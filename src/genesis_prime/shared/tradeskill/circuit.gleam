@@ -11,6 +11,7 @@
 //// The step, the limit and the unit 1/512 come from GameFormula 1229 (`0x140591bd0`).
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/table/game_formula.{type GameFormula}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
@@ -47,14 +48,7 @@ pub fn multiplier(
   charge_step charge_step: Int,
   limit limit: Int,
 ) -> Float {
-  let row = formula_requirement.required_row(tables:, id: charging_formula)
-  let unit =
-    float32.quotient(
-      1.0,
-      float32.product(int.to_float(row.dataint01), row.datafloat0),
-    )
-  let held = int.clamp(charge * charge_step, min: int.negate(limit), max: limit)
-  float.max(float32.sum(float32.product(int.to_float(held), unit), 1.0), unit)
+  multiplier_of(row: charging_row(tables:), charge:, charge_step:, limit:)
 }
 
 /// The five multipliers of a crafted item. A craft refuses a charge past its own limit, so a
@@ -63,11 +57,34 @@ pub fn multipliers(
   tables tables: table_store.Tables,
   crafted crafted: store.Crafted,
 ) -> List(Float) {
-  let limit =
-    formula_requirement.required_row(tables:, id: charging_formula).dataint03
+  let row = charging_row(tables:)
   list.map(crafted.charges, fn(charge) {
-    multiplier(tables:, charge:, charge_step: crafted.charge_step, limit:)
+    multiplier_of(
+      row:,
+      charge:,
+      charge_step: crafted.charge_step,
+      limit: row.dataint03,
+    )
   })
+}
+
+fn charging_row(tables tables: table_store.Tables) -> GameFormula {
+  formula_requirement.required_row(tables:, id: charging_formula)
+}
+
+fn multiplier_of(
+  row row: GameFormula,
+  charge charge: Int,
+  charge_step charge_step: Int,
+  limit limit: Int,
+) -> Float {
+  let unit =
+    float32.quotient(
+      1.0,
+      float32.product(int.to_float(row.dataint01), row.datafloat0),
+    )
+  let held = int.clamp(charge * charge_step, min: int.negate(limit), max: limit)
+  float.max(float32.sum(float32.product(int.to_float(held), unit), 1.0), unit)
 }
 
 /// The property word of the chosen `property_ids`, one for each ItemStat entry and 0 for

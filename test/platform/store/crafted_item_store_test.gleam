@@ -11,7 +11,6 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/list
 import gleam/option.{Some}
-import platform/store/account_store_support
 import platform/store/stack_store_support
 import pog
 import support/mail_store_support.{type Cast} as db
@@ -40,42 +39,18 @@ fn words(maker maker: Int) -> ItemWords {
 /// Practises a tradeskill and crafts the item into the bag slot 0 of `mine`, `maker` its maker,
 /// and returns what the store answered.
 fn craft(cast cast: Cast, maker maker: Int) -> List(HeldItem) {
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, 1, 0, true)",
-    )
-    |> pog.parameter(pog.int(cast.mine))
-    |> pog.execute(cast.store.pool)
-    as "the tradeskill is stored"
-  let assert store.ForItems(store.StacksMade(made:)) =
-    account_store_support.ask(
-      store: cast.store,
-      request: store.Items(
-        store.CraftItem(
-          account_id: cast.account,
-          character_id: store.character_id(cast.mine),
-          session_epoch: stack_store_support.epoch(
-            cast:,
-            character_id: cast.mine,
-          ),
-          tradeskill_id: 1,
-          experience: 0,
-          experience_after: 10,
-          taken: [],
-          satchel: [],
-          placed: [
-            store.Placed(item2_id: Item2Id(item2), grow: [], make: [
-              store.NewStack(
-                location: bags,
-                bag_index: 0,
-                stack_count: 1,
-                words: words(maker:),
-              ),
-            ]),
-          ],
+  stack_store_support.practised(cast:)
+  let assert store.StacksMade(made:) =
+    stack_store_support.craft(cast:, experience: 0, placed: [
+      store.Placed(item2_id: Item2Id(item2), grow: [], make: [
+        store.NewStack(
+          location: bags,
+          bag_index: 0,
+          stack_count: 1,
+          words: words(maker:),
         ),
-      ),
-    )
+      ]),
+    ])
     as "the craft is saved"
   made
 }

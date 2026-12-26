@@ -596,11 +596,12 @@ fn builder(
   use builder <- result.try(case crafted {
     None -> Ok(builder)
     Some(made) ->
-      built_levels(tables:, item2_id:, crafted:)
-      |> result.map(fn(levels) {
+      level_row(tables:, item: builder.item, crafted:)
+      |> result.map_error(NoRow(table: "Item2", id: _))
+      |> result.map(fn(source) {
         Builder(
           ..builder,
-          curve_level: levels.power_level,
+          curve_level: source.power_level,
           multipliers: circuit.multipliers(tables:, crafted: made),
           split: Some(made.split),
         )
@@ -727,28 +728,33 @@ pub fn is_always_soulbound(
   || int.bitwise_and(joined_flags, bindable_flag) == 0
 }
 
-/// The power level an item is built at and the level it asks of its wearer.
-pub type BuiltLevels {
-  BuiltLevels(power_level: Int, required_level: Int)
+/// The row an item's power and required levels come from: its own, `item`, or
+/// for a crafted item its power core's (ApplyItemPropertyFlags 0x14040d5d0). The
+/// error is the Item2 id of a core with no row.
+pub fn level_row(
+  tables tables: table_store.Tables,
+  item item: item2.Item2,
+  crafted crafted: Option(store.Crafted),
+) -> Result(item2.Item2, Int) {
+  case crafted {
+    None -> Ok(item)
+    Some(made) ->
+      item2.get(tables:, id: made.core_item2_id)
+      |> result.replace_error(made.core_item2_id.value)
+  }
 }
 
-/// The levels of the item: its own row's, or for a crafted item its power core's
-/// (ApplyItemPropertyFlags 0x14040d5d0). Only a missing Item2 row, the item's or
-/// the core's, is an error.
-pub fn built_levels(
+/// The level the item asks of its wearer, that of its `level_row`. Only a
+/// missing Item2 row, the item's or the core's, is an error.
+pub fn required_level(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
   crafted crafted: Option(store.Crafted),
-) -> Result(BuiltLevels, ItemPropertyError) {
+) -> Result(Int, ItemPropertyError) {
   use item <- result.try(item_row(tables:, item2_id:))
-  use source <- result.map(case crafted {
-    None -> Ok(item)
-    Some(made) -> item_row(tables:, item2_id: made.core_item2_id.value)
-  })
-  BuiltLevels(
-    power_level: source.power_level,
-    required_level: required_level_of(source),
-  )
+  level_row(tables:, item:, crafted:)
+  |> result.map(required_level_of)
+  |> result.map_error(NoRow(table: "Item2", id: _))
 }
 
 /// The level a row asks of its wearer: Item2.requiredLevel, or 1 when it is 0 or
@@ -788,8 +794,8 @@ pub fn is_commodity(
 
 /// What the client's equip check reads of an item (CheckEquipRequirements
 /// 0x1403b4710): masks of the races and classes that may wear it, the faction
-/// it needs, the prerequisites its own row and its ItemSpecial give, the mask
-/// of its proficiency and the level it needs.
+/// it needs, the prerequisites its own row and its ItemSpecial give and the mask
+/// of its proficiency.
 pub type EquipRequirements {
   EquipRequirements(
     /// Item2.raceRequired: bit race - 1 for each race; 0 for any.
@@ -804,8 +810,6 @@ pub type EquipRequirements {
     prerequisite_ids: List(Int),
     /// ItemProficiency.bitMask of the item's category; 0 for none.
     proficiency_mask: Int,
-    /// Item2.requiredLevel, or 1 when it is 0 or the item's flags hold bit 0.
-    required_level: Int,
   )
 }
 
@@ -857,7 +861,6 @@ pub fn equip_requirements(
       fn(id) { id != 0 },
     ),
     proficiency_mask:,
-    required_level: required_level_of(item),
   )
 }
 
@@ -1573,7 +1576,7 @@ pub fn takes_property(
 /// Whether a crafting socket may take the property (IsRandomItemProperty
 /// 0x14040f120): an item property, one of those a craft offers, of a crafting
 /// group.
-pub fn is_socket_property(
+fn is_socket_property(
   tables tables: table_store.Tables,
   property_id property_id: Int,
 ) -> Bool {
@@ -1924,8 +1927,7 @@ fn ratings(
 /// is from 0, toward the side its split byte says, from all the way to Assault at 0
 /// to all the way to Support at 255 (0x14040df10).
 fn split_lean(support support: Float, split split: Int) -> Float {
-  let share =
-    float32.product(int.to_float(split), float32.rounded(value: 1.0 /. 255.0))
+  let share = float32.product(int.to_float(split), float32.quotient(1.0, 255.0))
   float32.product(
     float.absolute_value(support),
     float32.difference(float32.product(share, 2.0), 1.0),

@@ -3718,6 +3718,7 @@ fn turn_in_quest(
           charges: row.charges,
           item_flags: row.item_flags,
           expires_at_unix_ms: row.expires_at_unix_ms,
+          crafted: None,
         )
       }),
     )
@@ -4015,6 +4016,7 @@ fn claim_daily_login(
               charges: row.charges,
               item_flags: row.item_flags,
               expires_at_unix_ms: row.expires_at_unix_ms,
+              crafted: None,
             )
           }),
           daily_login: store.HeldDailyLogin(
@@ -4163,6 +4165,7 @@ fn claim_reward_track(
               charges: made.charges,
               item_flags: made.item_flags,
               expires_at_unix_ms: made.expires_at_unix_ms,
+              crafted: None,
             )
           }),
           credits: first.credits,
@@ -4402,6 +4405,7 @@ fn take_account_item(
             charges: row.charges,
             item_flags: row.item_flags,
             expires_at_unix_ms: row.expires_at_unix_ms,
+            crafted: None,
           )
         }),
         total: option.or(first.total, first.entitlement_total),
@@ -4805,10 +4809,7 @@ fn made_items(rows: List(sql.CraftItemRow)) -> List(HeldItem) {
       charges: row.charges,
       item_flags: row.item_flags,
       expires_at_unix_ms: row.expires_at_unix_ms,
-    )
-    |> result.map(item_rows.with_crafted(
-      _,
-      item_rows.crafted(
+      crafted: item_rows.crafted(
         core_item2_id: row.core_item2_id,
         property_ids: row.property_ids,
         charges: row.socket_charges,
@@ -4816,7 +4817,7 @@ fn made_items(rows: List(sql.CraftItemRow)) -> List(HeldItem) {
         split: row.split,
         crafter_character_id: row.crafter_character_id,
       ),
-    ))
+    )
   })
 }
 
@@ -4975,10 +4976,7 @@ fn buy_from_vendor(
           refund_until_unix_ms: row.refund_until_unix_ms,
           refund_unit_price: row.refund_unit_price,
           refund_currency_type_id: row.refund_currency_type_id,
-        )
-        |> result.map(item_rows.with_crafted(
-          _,
-          item_rows.crafted(
+          crafted: item_rows.crafted(
             core_item2_id: row.core_item2_id,
             property_ids: row.property_ids,
             charges: row.socket_charges,
@@ -4986,7 +4984,7 @@ fn buy_from_vendor(
             split: row.split,
             crafter_character_id: row.crafter_character_id,
           ),
-        ))
+        )
       }),
     )
   })
@@ -5089,6 +5087,7 @@ fn move_from_satchel(
               refund_until_unix_ms: row.refund_until_unix_ms,
               refund_unit_price: row.refund_unit_price,
               refund_currency_type_id: row.refund_currency_type_id,
+              crafted: None,
             )
           }),
         )

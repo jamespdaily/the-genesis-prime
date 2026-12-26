@@ -161,30 +161,9 @@ fn runs_a_command(effects: List(chat.Effect)) -> Bool {
 }
 
 /// The tells between characters of the effects, in order.
-/// The lines of local chat the effects tell the speaker's map, in order.
-fn said_to_the_map(effects: List(chat.Effect)) -> List(chat_tell.Said) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      chat.TellSay(said:) -> Ok(said)
-      chat.Send(..)
-      | chat.Tell(..)
-      | chat.TellWatched(..)
-      | chat.UnknownZone(..)
-      | chat.Watch(..)
-      | chat.Unwatch(..)
-      | chat.JoinGroup(..)
-      | chat.LeaveGroup(..)
-      | chat.Unhandled(..)
-      | chat.SaysToParty(..)
-      | chat.SaysToGuild(..)
-      | chat.SaysToCustom(..)
-      | chat.RunCommand(..) -> Error(Nil)
-    }
-  })
-}
-
 fn nothing_told(effects: List(chat.Effect)) -> Bool {
-  chat_support.tells_of(effects) == [] && said_to_the_map(effects) == []
+  chat_support.tells_of(effects) == []
+  && chat_support.said_to_the_map(effects) == []
 }
 
 fn reader_of(speaker: chat_tell.Speaker) -> List(chat.Effect) {
@@ -247,7 +226,8 @@ pub fn the_speaker_tells_its_map_the_line_once_on_its_own_channel_type_test() ->
         chat: a_chat(),
         body: hello(type_id),
       )
-    let assert [Said(speaker: told, line:)] = said_to_the_map(effects)
+    let assert [Said(speaker: told, line:)] =
+      chat_support.said_to_the_map(effects)
       as "one tell to the map, which relays it to the players that see the speaker (design C: one sender for each pair)"
     assert told == chat_support.speaker()
     assert line
@@ -468,7 +448,7 @@ pub fn an_unclosed_type_1_or_2_format_goes_with_end_65535_and_other_ranges_are_c
       )
     assert chat_support.accepted(effects).chat_message_id == 5
       as "chat.format_bounds: an unclosed <#> or <*> is sent with end 65535, and a closed type 1 or 2 can have start = end"
-    let assert [Said(line:, ..)] = said_to_the_map(effects)
+    let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
     assert line.formats == [format]
       as "it is relayed as sent, end 65535 included"
   })
@@ -677,7 +657,7 @@ pub fn a_lone_surrogate_is_relayed_as_the_client_sent_it_test() -> Nil {
     )
   assert chat_support.accepted(effects).chat_message_id == 7
     as "0x1403e0ae0 lets 0xD800 through ParseChatText, so a sound client may send it and the server does not refuse it"
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
   assert line.text == text as "the unit reaches the readers unchanged"
 }
 
@@ -791,7 +771,8 @@ pub fn support_and_instance_are_refused_with_result_3_and_named_as_unhandled_tes
         as "Support and Instance are refused with result 3 (the server's choice)"
       assert list.contains(effects, chat.Unhandled(channel_type: channel.1))
         as "the channel is logged as unhandled"
-      assert said_to_the_map(effects) == [] as "nobody else gets anything"
+      assert chat_support.said_to_the_map(effects) == []
+        as "nobody else gets anything"
     },
   )
 }
@@ -815,7 +796,7 @@ pub fn text_and_formats_reach_readers_as_sent_with_no_format_added_and_no_word_r
     )
   assert chat_support.accepted(effects).chat_message_id == 1
     as "0x140c45f50: ParseChatText runs no word filter, so no line is refused for its words"
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
   assert line.text == text
   assert line.formats == formats
     as "0x140c45f50: each reader masks its own filter's words, so the server adds no type 7 format"
@@ -873,7 +854,7 @@ pub fn chat_link_a_held_item_is_sent_as_item_data_test() -> Nil {
       chat_support.held(guid: 5, item2_id: 20_791, random_stats: 0),
       sword,
     ])
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
   assert line.formats == [item_link(start: 4, end: 11, item: sword)]
     as "0x140409330: a type 9 link is looked up among the reader's own items and shows as plain text when it is not held, so a link to the speaker's item is sent as type 8, whose record 0x1404112e0 builds the link from: the guid and the Item2 id, the random-stat word as 0x111 carries it, and 0 in every field the server has no value for"
   assert line.text == bit_stream.utf16_units("see [Sword] now")
@@ -891,7 +872,7 @@ pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -
       ],
       items: [sword],
     )
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
   assert line.formats == [item_link(start: 4, end: 11, item: sword)]
     as "the server's choice, with bezgelor's drop as the lead: a type 9 link of a guid the speaker does not hold is dropped, because the reader's client would look the guid up among its own items (0x140409330 case 9) and could show the reader's own item for a guid that collides; the text stays and shows as plain text"
   assert chat_support.accepted(effects).items
@@ -899,7 +880,7 @@ pub fn chat_link_a_guid_not_held_is_dropped_or_kept_as_the_client_reads_test() -
     as "0x140403400: a dropped link has no record, and the speaker's own client keeps its type 9 link, which shows as plain text for a guid it does not hold"
   let effects =
     say_linking(formats: [guid_link(start: 0, end: 3, guid: 41)], items: [])
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
   assert line.formats == [] as "a speaker who holds nothing sends no link"
 }
 
@@ -919,7 +900,7 @@ pub fn chat_link_the_speakers_own_line_carries_the_item_records_test() -> Nil {
   assert chat_support.accepted(effects).items
     == [chat_support.item_record(shield), chat_support.item_record(sword)]
     as "opcode.0x1c2, 0x140403400: the accept carries one item record for each distinct guid linked, in the order of first link, because the client rewrites each type 9 format of the kept line by the first record of its GUID"
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
   assert list.length(line.formats) == 3
     as "each link is told to the readers as a type 8 format"
 }
@@ -941,7 +922,7 @@ pub fn chat_link_other_formats_are_relayed_unchanged_test() -> Nil {
     )),
   ]
   let effects = say_linking(formats:, items: [sword])
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
   assert line.formats == formats
     as "0x140402720: a format of any type but 9 is told as the speaker sent it; a held item with the same id changes nothing"
   assert chat_support.accepted(effects).items == []
@@ -1072,9 +1053,9 @@ pub fn with_the_setting_off_a_summon_line_is_a_say_line_and_nothing_is_asked_tes
   let effects = say_taken(text: "!summon 75048", dev_commands: False)
   assert chat_support.accepted(effects).chat_message_id == 1
     as "opcode.0x1c2: the speaker's own line is shown by the accept"
-  assert list.length(said_to_the_map(effects)) == 1
+  assert list.length(chat_support.said_to_the_map(effects)) == 1
     as "the design: with the setting off a `!` line is a Say line as any other, told to the map once"
-  let assert [Said(line:, ..), ..] = said_to_the_map(effects)
+  let assert [Said(line:, ..), ..] = chat_support.said_to_the_map(effects)
   assert line.text == bit_stream.utf16_units("!summon 75048")
     && line.channel_type == chat_channel.Say
   assert !runs_a_command(effects) as "nothing is asked of the map"
@@ -1085,7 +1066,7 @@ pub fn a_settle_line_is_an_ordinary_say_when_dev_commands_is_off_test() -> Nil {
   let effects = say_taken(text: "!settle", dev_commands: False)
   assert chat_support.accepted(effects).chat_message_id == 1
     as "opcode.0x1c2: the speaker's own line is shown by the accept"
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
     as "with the setting off a `!` line is a Say line as any other, told to the map once"
   assert line.text == bit_stream.utf16_units("!settle")
     && line.channel_type == chat_channel.Say
@@ -1100,7 +1081,7 @@ pub fn an_account_currency_line_is_an_ordinary_say_when_dev_commands_is_off_test
   let effects = say_taken(text: "!currency account 9 60", dev_commands: False)
   assert chat_support.accepted(effects).chat_message_id == 1
     as "opcode.0x1c2: the speaker's own line is shown by the accept"
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
     as "with the setting off a `!` line is a Say line as any other, told to the map once"
   assert line.text == bit_stream.utf16_units("!currency account 9 60")
     && line.channel_type == chat_channel.Say
@@ -1326,7 +1307,7 @@ pub fn a_bang_line_on_another_channel_is_a_line_of_that_channel_with_the_setting
             ),
             dev_commands: True,
           )
-        assert list.length(said_to_the_map(effects)) == 1
+        assert list.length(chat_support.said_to_the_map(effects)) == 1
           as "the design: a command is a line on Say only; a yell or an emote that starts with `!` is said"
         assert list.length(chat_support.frames_of(effects)) == 1
         assert !runs_a_command(effects)
@@ -2859,7 +2840,7 @@ pub fn a_chat_link_carries_the_same_item_words_as_the_bag_test() -> Nil {
     say_linking(formats: [guid_link(start: 4, end: 11, guid: 77)], items: [
       armor,
     ])
-  let assert [Said(line:, ..)] = said_to_the_map(effects)
+  let assert [Said(line:, ..)] = chat_support.said_to_the_map(effects)
   let assert [
     chat_format.ItemRecord(chat_format_item_record.ChatFormatItemRecord(
       item: linked,

@@ -140,15 +140,15 @@ pub fn of(
     return: sent,
   )
   let level = case
-    item_property.built_levels(
-      tables:,
-      item2_id: item2_id.value,
-      crafted: words.crafted,
-    )
+    item_property.level_row(tables:, item:, crafted: words.crafted)
   {
-    Ok(levels) -> levels.power_level
-    // The item's row is read above, so the row missing is its core's: saved data again.
-    Error(error) -> panic as item_property.describe(error:)
+    Ok(source) -> source.power_level
+    // The load cannot check the core's id either: saved data again.
+    Error(id) ->
+      panic as item_property.describe(error: item_property.NoRow(
+          table: "Item2",
+          id:,
+        ))
   }
   SentWords(
     ..sent,

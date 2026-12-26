@@ -16,7 +16,6 @@ import genesis_prime/platform/store/store.{
 import gleam/option.{None, Some}
 import platform/store/account_store_support
 import platform/store/stack_store_support
-import pog
 import support/mail_store_support.{type Cast} as db
 import tools/owned_test
 
@@ -84,28 +83,11 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
     )
   }
   // A craft earns experience of a tradeskill the character practises.
-  let assert Ok(_) =
-    pog.query(
-      "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, 1, 0, true)",
-    )
-    |> pog.parameter(pog.int(cast.mine))
-    |> pog.execute(cast.store.pool)
-    as "the tradeskill is stored"
+  stack_store_support.practised(cast:)
 
-  stack_store_support.items(
-    cast:,
-    request: store.CraftItem(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      tradeskill_id: 1,
-      experience: 0,
-      experience_after: 10,
-      taken: [],
-      satchel: [],
-      placed: [placed(bag_index: 0, words: made_words())],
-    ),
-  )
+  stack_store_support.craft(cast:, experience: 0, placed: [
+    placed(bag_index: 0, words: made_words()),
+  ])
   assert mine_at(cast:, bag_index: 0).words == made_words() as "craft"
 
   stack_store_support.items(
@@ -259,20 +241,9 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
       random_stats: 0,
       crafted: Some(stack_store_support.crafted(maker: cast.mine)),
     )
-  stack_store_support.items(
-    cast:,
-    request: store.CraftItem(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      tradeskill_id: 1,
-      experience: 10,
-      experience_after: 20,
-      taken: [],
-      satchel: [],
-      placed: [placed(bag_index: 9, words: mailable)],
-    ),
-  )
+  stack_store_support.craft(cast:, experience: 10, placed: [
+    placed(bag_index: 9, words: mailable),
+  ])
   let sent = mine_at(cast:, bag_index: 9)
   let sender = db.Cast(..cast, epoch: epoch())
   let mail_id =

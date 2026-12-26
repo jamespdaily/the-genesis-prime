@@ -52,7 +52,7 @@ import genesis_prime/shared/item/item_property
 import gleam/bool
 import gleam/float
 import gleam/int
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import gleam/result
 
 /// The GameFormula row of the price curve (ItemPriceLevelCurve 0x14041d200).
@@ -217,7 +217,7 @@ pub fn sell_price(
 /// The item's two sell amounts as the client fills them (`0x14040d160`): when neither of the
 /// row's SellToVendor currency types is set, the computed buy price times GameFormula 1026's
 /// fraction, at least 1, in credits, and nothing second; else the row's two SellToVendor slots.
-/// A crafted item's computed price reads its power core's level (`item_property.built_levels`).
+/// A crafted item's computed price reads its power core's level (`item_property.level_row`).
 pub fn sell_amounts(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
@@ -244,20 +244,14 @@ pub fn sell_amounts(
   {
     True -> Ok(#(first, second))
     False -> {
-      // The item's row is read above, so a row missing here is the core's.
-      use levels <- result.try(
-        item_property.built_levels(tables:, item2_id: raw_id, crafted:)
-        |> result.replace_error(
-          MissingRow(table: "Item2", id: case crafted {
-            Some(made) -> made.core_item2_id.value
-            None -> raw_id
-          }),
-        ),
+      use source <- result.try(
+        item_property.level_row(tables:, item:, crafted:)
+        |> result.map_error(MissingRow(table: "Item2", id: _)),
       )
       use computed <- result.map(computed_sell(
         tables:,
         item:,
-        level: levels.power_level,
+        level: source.power_level,
       ))
       #(computed, SellPrice(currency_type_id: 0, amount: 0))
     }

@@ -1,10 +1,11 @@
 //// What the store tests that follow a stack from place to place share: a login's read of the
-//// stack at a place, a write of the items, a move, and a crafted item's values.
+//// stack at a place, a write of the items, a craft, a move, and a crafted item's values.
 
-import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{type HeldItem}
 import gleam/list
 import platform/store/account_store_support
+import pog
+import support/crafted_support
 import support/mail_store_support.{type Cast}
 
 /// The stack `character_id` is loaded with at this place.
@@ -80,15 +81,42 @@ pub fn moved(
   Nil
 }
 
-/// The values of an item `maker` crafted, every one of them unlike its default. The store
-/// reads no item table, so the core is any item's number.
-pub fn crafted(maker maker: Int) -> store.Crafted {
-  store.Crafted(
-    core_item2_id: Item2Id(84_107),
-    property_ids: [32, 5, 0, 0, 0],
-    charges: [1, -4, 0, 0, 0],
-    charge_step: 32,
-    split: 255,
-    crafter_character_id: maker,
+/// Gives `mine` the tradeskill its crafts earn experience of.
+pub fn practised(cast cast: Cast) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, 1, 0, true)",
+    )
+    |> pog.parameter(pog.int(cast.mine))
+    |> pog.execute(cast.store.pool)
+    as "the tradeskill is stored"
+  Nil
+}
+
+/// A craft of `placed` by `mine`, its tradeskill at `experience` earning 10.
+pub fn craft(
+  cast cast: Cast,
+  experience experience: Int,
+  placed placed: List(store.Placed),
+) -> store.ItemsAnswer {
+  items(
+    cast:,
+    request: store.CraftItem(
+      account_id: cast.account,
+      character_id: store.character_id(cast.mine),
+      session_epoch: epoch(cast:, character_id: cast.mine),
+      tradeskill_id: 1,
+      experience:,
+      experience_after: experience + 10,
+      taken: [],
+      satchel: [],
+      placed:,
+    ),
   )
+}
+
+/// The values of an item `maker` crafted, every one of them unlike its default. The store
+/// reads no item table.
+pub fn crafted(maker maker: Int) -> store.Crafted {
+  crafted_support.overcharged(split: 255, maker:)
 }

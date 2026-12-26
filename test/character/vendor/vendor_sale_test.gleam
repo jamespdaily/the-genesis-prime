@@ -68,6 +68,7 @@ import gleam/string
 import qcheck
 import support/character_intent_support
 import support/character_tables
+import support/crafted_support
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -395,15 +396,7 @@ pub fn a_buyback_entry_sends_multipliers_of_one_test() -> Nil {
   // A crafted item sends its core and its own multipliers: one click of charge is 1/16
   // (`0x140591bd0`), so 0x3f880000 is 1.0625 and 0x3f400000 is 0.75.
   let core = fixture_tables.root("Item2", 84_107)
-  let crafted =
-    store.Crafted(
-      core_item2_id: Item2Id(core),
-      property_ids: [32, 5, 0, 0, 0],
-      charges: [1, -4, 0, 0, 0],
-      charge_step: 32,
-      split: 0,
-      crafter_character_id: 900,
-    )
+  let crafted = crafted_support.overcharged(split: 0, maker: 900)
   assert sent(
       fixture_tables.root("Item2", 81_404),
       store.ItemWords(..store.plain_words, crafted: Some(crafted)),

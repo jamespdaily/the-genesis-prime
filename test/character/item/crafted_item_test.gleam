@@ -26,18 +26,15 @@ import genesis_prime/data/message/trade_asked
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step.{ConnectionId}
-import genesis_prime/platform/store/store.{
-  type HeldItem, HeldItem, ItemWords, MailedItem,
-}
-import gleam/list
+import genesis_prime/platform/store/store.{MailedItem}
 import gleam/option.{type Option, None, Some}
 import support/character_intent_support
 import support/character_tables
 import support/chat_support
+import support/crafted_support
 import support/fixture_tables
 import support/mail_support
 import support/trade_desk_support as desk
-import support/vendor_support
 import tools/owned_test
 
 const weapon = 81_404
@@ -50,31 +47,13 @@ const maker = 900
 const word = 0x0100000000000621
 
 fn crafted() -> Option(store.Crafted) {
-  Some(store.Crafted(
-    core_item2_id: Item2Id(fixture_tables.root("Item2", core)),
-    property_ids: [32, 5, 0, 0, 0],
-    charges: [1, -4, 0, 0, 0],
-    charge_step: 32,
-    split: 0,
-    crafter_character_id: maker,
-  ))
+  Some(crafted_support.overcharged(split: 0, maker:))
 }
 
 /// The multipliers of `crafted`, as the messages' 32-bit floats.
 fn multipliers() -> List(Int) {
   // 1.0625, 0.75 and three times 1.0.
   [0x3F880000, 0x3F400000, 0x3F800000, 0x3F800000, 0x3F800000]
-}
-
-fn held(crafted crafted: Option(store.Crafted)) -> HeldItem {
-  let item =
-    vendor_support.in_bag(
-      guid: 11,
-      item2_id: fixture_tables.root("Item2", weapon),
-      index: 0,
-      count: 1,
-    )
-  HeldItem(..item, words: ItemWords(..item.words, crafted:))
 }
 
 /// An Engineer of the level who may use the weapon.
@@ -108,7 +87,8 @@ pub fn a_crafted_item_needs_the_cores_required_level_test() -> Nil {
 pub fn trade_mail_and_chat_carry_a_crafted_items_core_and_multipliers_test() -> Nil {
   use <- owned_test.run(10_000)
   let core_id = fixture_tables.root("Item2", core)
-  let item = held(crafted())
+  let item =
+    crafted_support.held(guid: 11, item2_id: weapon, crafted: crafted())
 
   // The trade's entry.
   let played =
@@ -200,13 +180,7 @@ pub fn trade_mail_and_chat_carry_a_crafted_items_core_and_multipliers_test() -> 
       dev_commands: False,
       items: [item],
     )
-  let assert [said] =
-    list.filter_map(effects, fn(effect) {
-      case effect {
-        chat.TellSay(said:) -> Ok(said)
-        _ -> Error(Nil)
-      }
-    })
+  let assert [said] = chat_support.said_to_the_map(effects)
     as "the line is said to the map"
   let assert [
     chat_format.ItemRecord(chat_format_item_record.ChatFormatItemRecord(

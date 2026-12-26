@@ -31,6 +31,7 @@ import gleam/string
 import support/character_tables
 import support/client_tables
 import support/fixture_tables
+import support/rune_slot_support
 import tools/owned_test
 import unitest
 
@@ -51,14 +52,6 @@ fn unrolled(
   )
 }
 
-/// The types of the eight slots of a rune slot word (`opcode.0x111.rune_words`), 0 for none.
-fn types(rune_slots: Int) -> List(Int) {
-  [0, 1, 2, 3, 4, 5, 6, 7]
-  |> list.map(fn(slot) {
-    int.bitwise_and(int.bitwise_shift_right(rune_slots, 7 + 3 * slot), 7)
-  })
-}
-
 /// Whether the word has no bit outside the eight slots' types.
 fn only_types(rune_slots: Int) -> Bool {
   int.bitwise_and(rune_slots, 0x7f) == 0
@@ -67,7 +60,7 @@ fn only_types(rune_slots: Int) -> Bool {
 
 /// Whether the first `count` slots are typed and no slot past them is.
 fn typed_up_to(rune_slots rune_slots: Int, count count: Int) -> Bool {
-  let #(counted, past) = list.split(types(rune_slots), count)
+  let #(counted, past) = list.split(rune_slot_support.types(rune_slots), count)
   only_types(rune_slots)
   && list.all(counted, fn(kind) { kind != 0 })
   && list.all(past, fn(kind) { kind == 0 })
@@ -75,7 +68,8 @@ fn typed_up_to(rune_slots rune_slots: Int, count count: Int) -> Bool {
 
 fn first_type(item2_id item2_id: Int, guid guid: Int) -> Int {
   let words = unrolled(tables: character_tables.shared(), item2_id:, guid:)
-  let assert [first, ..] = types(words.rune_slots) as "a word has eight slots"
+  let assert [first, ..] = rune_slot_support.types(words.rune_slots)
+    as "a word has eight slots"
   first
 }
 
@@ -103,7 +97,7 @@ pub fn an_item_has_as_many_typed_slots_as_the_client_counts_test() -> Nil {
 pub fn a_slot_the_items_row_types_keeps_that_type_and_the_rest_are_elements_test() -> Nil {
   use <- owned_test.run(10_000)
   let slots = fn(item2_id) {
-    types(
+    rune_slot_support.types(
       unrolled(tables: character_tables.shared(), item2_id:, guid: 7).rune_slots,
     )
   }
@@ -137,7 +131,7 @@ pub fn the_open_slots_of_an_item_hold_every_pair_of_elements_test() -> Nil {
     int.range(from: 1, to: 1001, with: [], run: fn(items, guid) {
       let words =
         unrolled(tables: character_tables.shared(), item2_id: 69_754, guid:)
-      [types(words.rune_slots), ..items]
+      [rune_slot_support.types(words.rune_slots), ..items]
     })
   list.each(list.combination_pairs([1, 2, 3, 4]), fn(slots) {
     let #(first, second) = slots
@@ -168,7 +162,9 @@ pub fn the_same_item_has_the_same_elements_every_time_and_other_items_differ_tes
     as "two items of one row differ by their ids"
   let second_types = fn(item2_id) {
     list.map(guids(), fn(guid) {
-      let assert [_, second, ..] = types(words(item2_id, guid)) as "eight slots"
+      let assert [_, second, ..] =
+        rune_slot_support.types(words(item2_id, guid))
+        as "eight slots"
       second
     })
   }

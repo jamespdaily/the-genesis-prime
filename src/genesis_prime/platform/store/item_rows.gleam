@@ -7,14 +7,6 @@ import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
-/// The stack with what it keeps as a crafted item.
-pub fn with_crafted(
-  item item: HeldItem,
-  crafted crafted: Option(store.Crafted),
-) -> HeldItem {
-  HeldItem(..item, words: ItemWords(..item.words, crafted:))
-}
-
 /// What a row holds of a crafted item: the columns of its crafted_item row, which are all set,
 /// or all NULL for an item no one crafted, as the left join gives them.
 pub fn crafted(
@@ -79,16 +71,17 @@ pub fn crafted_lists(placed placed: List(store.Placed)) -> CraftedLists {
         |> option.to_result(Nil)
       })
     })
+  let #(stacks, crafted) = list.unzip(made)
   CraftedLists(
-    locations: list.map(made, fn(one) { { one.0 }.location }),
-    bag_indexes: list.map(made, fn(one) { { one.0 }.bag_index }),
-    core_item2_ids: list.map(made, fn(one) { { one.1 }.core_item2_id.value }),
-    property_ids: list.flat_map(made, fn(one) { { one.1 }.property_ids }),
-    charges: list.flat_map(made, fn(one) { { one.1 }.charges }),
-    charge_steps: list.map(made, fn(one) { { one.1 }.charge_step }),
-    splits: list.map(made, fn(one) { { one.1 }.split }),
-    crafter_character_ids: list.map(made, fn(one) {
-      { one.1 }.crafter_character_id
+    locations: list.map(stacks, fn(stack) { stack.location }),
+    bag_indexes: list.map(stacks, fn(stack) { stack.bag_index }),
+    core_item2_ids: list.map(crafted, fn(kept) { kept.core_item2_id.value }),
+    property_ids: list.flat_map(crafted, fn(kept) { kept.property_ids }),
+    charges: list.flat_map(crafted, fn(kept) { kept.charges }),
+    charge_steps: list.map(crafted, fn(kept) { kept.charge_step }),
+    splits: list.map(crafted, fn(kept) { kept.split }),
+    crafter_character_ids: list.map(crafted, fn(kept) {
+      kept.crafter_character_id
     }),
   )
 }
@@ -105,6 +98,7 @@ pub fn made_item(
   charges charges: Option(Int),
   item_flags item_flags: Option(Int),
   expires_at_unix_ms expires_at_unix_ms: Option(Int),
+  crafted crafted: Option(store.Crafted),
 ) -> Result(HeldItem, Nil) {
   case
     item_guid,
@@ -137,7 +131,7 @@ pub fn made_item(
           item_flags:,
           expires_at_unix_ms:,
           refund: None,
-          crafted: None,
+          crafted:,
         ),
       ))
     _, _, _, _, _, _, _, _ -> Error(Nil)
@@ -160,6 +154,7 @@ pub fn made_with_refund(
   refund_until_unix_ms refund_until_unix_ms: Option(Int),
   refund_unit_price refund_unit_price: Option(Int),
   refund_currency_type_id refund_currency_type_id: Option(Int),
+  crafted crafted: Option(store.Crafted),
 ) -> Result(HeldItem, Nil) {
   case
     item_guid,
@@ -194,7 +189,7 @@ pub fn made_with_refund(
             unit_price: refund_unit_price,
             currency_type_id: refund_currency_type_id,
           ),
-          crafted: None,
+          crafted:,
         ),
       ))
     _, _, _, _, _, _, _ -> Error(Nil)

@@ -22,7 +22,7 @@
 ////   (`0x1403ca2b0`).
 //// - **Level:** the wearer's level must reach the item's required level, which is
 ////   1 for an item whose requiredLevel is 0 or whose flags hold bit 0; a crafted
-////   item asks its power core's (`item_property.built_levels`).
+////   item asks its power core's (`item_property.required_level`).
 ////
 //// The codes are the client's `GameLib.CodeEnumGenericError`.
 
@@ -131,8 +131,8 @@ pub fn check(
     item_property.equip_requirements(tables:, item2_id: item2_id.value)
     |> result.map_error(NoItemProperties),
   )
-  use levels <- result.try(
-    item_property.built_levels(tables:, item2_id: item2_id.value, crafted:)
+  use level <- result.try(
+    item_property.required_level(tables:, item2_id: item2_id.value, crafted:)
     |> result.map_error(NoItemProperties),
   )
   use <- first_failure(
@@ -170,10 +170,7 @@ pub fn check(
     fails: !proficient(required:, wearer:),
     code: failed_proficiency,
   )
-  use <- first_failure(
-    fails: wearer.level < levels.required_level,
-    code: level_too_low,
-  )
+  use <- first_failure(fails: wearer.level < level, code: level_too_low)
   Ok(Wearable)
 }
 

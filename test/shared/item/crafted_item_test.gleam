@@ -23,19 +23,19 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id, UnitProperty2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property.{type ItemProperties}
 import genesis_prime/shared/item/sent_words
 import gleam/dict
 import gleam/float
-import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import support/crafted_support
 import support/fixture_tables
 import support/planted_table.{Integer}
-import support/vendor_support
+import support/rune_slot_support
 import tools/owned_test
 
 const weapon = 81_404
@@ -46,34 +46,20 @@ const core = 84_107
 
 const maker = 900
 
-/// A crafted item's values: the core, what each entry chose and its clicks, and the split.
+/// A crafted item's values: what each entry chose and its clicks, and the split.
 fn crafted(
   property_ids property_ids: List(Int),
   charges charges: List(Int),
   split split: Int,
 ) -> Option(store.Crafted) {
-  Some(store.Crafted(
-    core_item2_id: Item2Id(fixture_tables.root("Item2", core)),
-    property_ids:,
-    charges:,
-    charge_step: 32,
-    split:,
-    crafter_character_id: maker,
-  ))
+  Some(crafted_support.crafted(property_ids:, charges:, split:, maker:))
 }
 
 fn held(
   item2_id item2_id: Int,
   crafted crafted: Option(store.Crafted),
 ) -> HeldItem {
-  let item =
-    vendor_support.in_bag(
-      guid: 7,
-      item2_id: fixture_tables.root("Item2", item2_id),
-      index: 0,
-      count: 1,
-    )
-  HeldItem(..item, words: ItemWords(..item.words, crafted:))
+  crafted_support.held(guid: 7, item2_id:, crafted:)
 }
 
 fn built(
@@ -164,11 +150,7 @@ fn rune_slot_count(
       item_guid: item.item_guid,
       words: item.words,
     )
-  [0, 1, 2, 3, 4, 5, 6, 7]
-  |> list.count(fn(slot) {
-    int.bitwise_and(int.bitwise_shift_right(sent.rune_slots, 7 + 3 * slot), 7)
-    != 0
-  })
+  list.count(rune_slot_support.types(sent.rune_slots), fn(kind) { kind != 0 })
 }
 
 pub fn every_reader_of_a_crafted_items_level_takes_the_cores_test() -> Nil {
@@ -188,7 +170,9 @@ pub fn every_reader_of_a_crafted_items_level_takes_the_cores_test() -> Nil {
 
   // The instant mail fee: 1000 and 0.0625 of the sell price.
   let fee = fn(crafted) {
-    mail.cost(tables:, delivery_speed: 0, items: [held(weapon, crafted)])
+    mail.cost(tables:, delivery_speed: 0, items: [
+      held(weapon, crafted),
+    ])
   }
   assert fee(None) == Ok(1118)
   assert fee(made) == Ok(1095)
