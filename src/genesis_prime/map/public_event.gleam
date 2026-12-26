@@ -51,8 +51,8 @@ import genesis_prime/shared/creature/static_object.{
   type DoorStand, DoorClosed, DoorOpen,
 }
 import genesis_prime/shared/public_event/news.{
-  type News, type ObjectiveNews, End, Ended as EventEnded, Joined, Left,
-  ObjectiveChanged, ObjectiveNews, Snapshot,
+  type News, type ObjectiveNews, type Who, End, Ended as EventEnded, Joined,
+  Left, ObjectiveChanged, ObjectiveNews, Snapshot,
 }
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import gleam/bool
@@ -98,13 +98,16 @@ pub type Input {
   /// The map started: the clocks are set.
   Began
   /// A player's client is ready in the map: once for each stay.
-  Loaded(player: UnitAddress, place: Place, faction: PlayerFaction)
+  Loaded(player: UnitAddress, place: Place, faction: PlayerFaction, who: Who)
   /// A `Loaded` player moved.
   Moved(player: UnitAddress, place: Place)
   /// A player left the map.
   Removed(player: UnitAddress, why: Removal)
   /// The players `by` share in the kill of `unit`; `key` names it when it is an event's unit.
   Killed(by: List(UnitAddress), unit: target_group.Unit, key: Option(Key))
+  /// The player `by` struck the blow that killed a creature, `unit` as the world stores it
+  /// and `key` when it is an event's. Told before what the death does to a run.
+  Struck(by: UnitAddress, unit: Option(target_group.Unit), key: Option(Key))
   /// An event's unit was killed, by whomever.
   UnitSlain(key: Key)
   /// An event's creature ended without being killed.
@@ -490,6 +493,7 @@ pub fn step(
     | Loaded(..)
     | Moved(..)
     | Killed(..)
+    | Struck(..)
     | UnitSlain(..)
     | UnitLost(..)
     | UnitNotStarted(..)
@@ -533,6 +537,7 @@ fn noted(state: State, input: Input) -> State {
     | Moved(..)
     | Removed(..)
     | Killed(..)
+    | Struck(..)
     | UnitSlain(..)
     | UnitLost(..)
     | UnitNotStarted(..)
@@ -754,6 +759,7 @@ fn apply(
     Killed(by:, unit:, key:), OpenWorld(plans:, ..) ->
       kill(state, tracked, plans, by, unit, key, now_ms)
     UnitSlain(key:), OpenWorld(..) -> slain(state, tracked, key, now_ms)
+    Struck(..), _ -> #(tracked, [])
     UnitLost(key:), OpenWorld(record:, ..) -> lost(tracked, record, key, now_ms)
     UnitNotStarted(key:), OpenWorld(..) ->
       case run_of(tracked, key) {
@@ -1491,6 +1497,7 @@ fn end(
               False -> Error(Nil)
             }
           }),
+          standing: None,
         )),
       )
     })

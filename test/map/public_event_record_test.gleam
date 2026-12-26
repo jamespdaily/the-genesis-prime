@@ -91,7 +91,12 @@ fn struck(by: Int, key: Key) -> Input {
 }
 
 fn arrives(number: Int, place: Place, faction: PlayerFaction) -> Input {
-  Loaded(player: map_support.address(number), place:, faction:)
+  Loaded(
+    player: map_support.address(number),
+    place:,
+    faction:,
+    who: news_of.who(number),
+  )
 }
 
 /// Player 1, ready at the centre.

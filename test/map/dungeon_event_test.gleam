@@ -90,7 +90,12 @@ fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
 }
 
 fn loaded(number: Int) -> Input {
-  Loaded(player: map_support.address(number), place: place(0.0), faction: Exile)
+  Loaded(
+    player: map_support.address(number),
+    place: place(0.0),
+    faction: Exile,
+    who: news_of.who(number),
+  )
 }
 
 /// A dungeon whose first player is ready.
@@ -112,15 +117,19 @@ fn ended(
   elapsed_ms elapsed_ms: Int,
   timer timer: public_event_objective_status.PublicEventObjectiveStatus,
 ) -> News {
-  EventEnded(
-    End(event_id: PublicEventId(161), won: True, elapsed_ms:, objectives: [
+  EventEnded(End(
+    event_id: PublicEventId(161),
+    won: True,
+    elapsed_ms:,
+    objectives: [
       #(PublicEventObjectiveId(445), Succeeded),
       #(PublicEventObjectiveId(444), Succeeded),
       #(PublicEventObjectiveId(446), Succeeded),
       #(PublicEventObjectiveId(449), Succeeded),
       #(PublicEventObjectiveId(3202), timer),
-    ]),
-  )
+    ],
+    standing: None,
+  ))
 }
 
 pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_test() -> Nil {
@@ -128,7 +137,10 @@ pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_te
   // No radius: the first player stands far from the event's place.
   let #(state, news) =
     news_of.run(dungeon(), [
-      #(start, Loaded(map_support.address(1), place(50_000.0), Exile)),
+      #(
+        start,
+        Loaded(map_support.address(1), place(50_000.0), Exile, news_of.who(1)),
+      ),
     ])
   assert told(news, 1) == news_of.fresh_kel_voreth_join(0)
   let #(state, news) = news_of.run(state, [#(6000, loaded(2))])

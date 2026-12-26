@@ -80,7 +80,12 @@ fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
 }
 
 fn loaded(number: Int, east: Float) -> Input {
-  Loaded(player: map_support.address(number), place: at(east), faction: Exile)
+  Loaded(
+    player: map_support.address(number),
+    place: at(east),
+    faction: Exile,
+    who: news_of.who(number),
+  )
 }
 
 fn moved(number: Int, east: Float) -> Input {
@@ -185,6 +190,7 @@ pub fn a_player_outside_the_radius_joins_nothing_test() -> Nil {
         z: centre_z,
       ),
       faction: Exile,
+      who: news_of.who(1),
     )
   let #(_, news) = news_of.run(whitevale(), [#(1000, above)])
   assert told(news, 1) == fresh_join(0)
@@ -268,17 +274,16 @@ pub fn the_last_kill_ends_the_event_once_test() -> Nil {
   let #(state, news) = news_of.run(state, [#(5000, kill(2))])
   let ended = [
     ObjectiveChanged(kill_news(Succeeded, 25, 5000)),
-    EventEnded(
-      End(
-        event_id: PublicEventId(401),
-        won: True,
-        elapsed_ms: 5000,
-        objectives: [
-          #(PublicEventObjectiveId(1665), Succeeded),
-          #(PublicEventObjectiveId(1666), Active),
-        ],
-      ),
-    ),
+    EventEnded(End(
+      event_id: PublicEventId(401),
+      won: True,
+      elapsed_ms: 5000,
+      objectives: [
+        #(PublicEventObjectiveId(1665), Succeeded),
+        #(PublicEventObjectiveId(1666), Active),
+      ],
+      standing: None,
+    )),
   ]
   assert told(news, 1) == ended
   assert told(news, 2) == ended

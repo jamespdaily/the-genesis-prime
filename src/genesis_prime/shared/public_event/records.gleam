@@ -6,6 +6,7 @@ import genesis_prime/data/table/id.{
   Creature2Id, PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/public_event.{
   type Record, type Start, type UnitRecord, Area, Brought, Circle, Clock,
   GoalRecord, Record, Stored, StoredElseBrought, UnitRecord, Zone,
@@ -89,6 +90,7 @@ pub fn select(
           )
         }),
         units: list.map(of(units), unit),
+        reward: event_medal.Unranked,
       )
     })
   case public_event.refusals(tables:, records:) {

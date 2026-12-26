@@ -9,6 +9,7 @@ import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/public_event.{
   type Record, type UnitRecord, Area, Brought, Clock, Record, Stored,
   StoredElseBrought, UnitRecord, Zone,
@@ -37,6 +38,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
+import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import support/client_tables
@@ -75,6 +77,77 @@ fn refused(tables: table_store.Tables, record: Record) -> List(String) {
     assert row == RowId(record.event_id.value)
     rule
   })
+}
+
+/// Each event's reward type as its retail record gives it ("Reward type" of
+/// `public-events.jsonl`, by the numbers of `0x140687d40`: 1 individual, 2 speed, 3
+/// completion, 0 none), and, for the six events no retail page gives, 0 as the server's choice.
+const reward_types = [
+  "43|2|retail_record",
+  "100|3|retail_record",
+  "142|0|retail_record",
+  "147|1|retail_record",
+  "154|0|retail_record",
+  "163|0|retail_record",
+  "238|1|retail_record",
+  "252|0|retail_record",
+  "254|1|retail_record",
+  "255|1|retail_record",
+  "256|1|retail_record",
+  "262|2|retail_record",
+  "263|2|retail_record",
+  "264|2|retail_record",
+  "265|2|retail_record",
+  "266|2|retail_record",
+  "267|2|retail_record",
+  "268|2|retail_record",
+  "401|0|server_choice",
+  "437|0|retail_record",
+  "484|0|retail_record",
+  "520|0|retail_record",
+  "532|2|retail_record",
+  "534|2|retail_record",
+  "535|2|retail_record",
+  "537|2|retail_record",
+  "538|2|retail_record",
+  "539|2|retail_record",
+  "540|2|retail_record",
+  "542|2|retail_record",
+  "546|2|retail_record",
+  "547|2|retail_record",
+  "548|2|retail_record",
+  "549|2|retail_record",
+  "551|2|retail_record",
+  "553|2|retail_record",
+  "569|2|retail_record",
+  "588|1|retail_record",
+  "701|0|retail_record",
+  "864|0|server_choice",
+  "865|0|server_choice",
+  "866|0|server_choice",
+  "867|0|server_choice",
+  "868|0|server_choice",
+]
+
+pub fn every_running_event_has_a_reward_type_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  assert content_support.psql(
+      database:,
+      sql: "select public_event_id, reward_type, reward_source from public_event_run order by public_event_id",
+    )
+    == string.join(reward_types, "\n")
+  // The load hands each record its type.
+  let records = migrated_records(fixture_tables.shared())
+  assert list.map(records, fn(record) {
+      int.to_string(record.event_id.value)
+      <> "|"
+      <> int.to_string(event_medal.kind_number(record.reward))
+    })
+    == list.map(reward_types, fn(row) {
+      let assert [id, kind, _] = string.split(row, "|")
+      id <> "|" <> kind
+    })
 }
 
 pub fn every_event_record_agrees_with_the_client_test() -> Nil {
@@ -307,7 +380,7 @@ fn plays(tables: table_store.Tables, record: Record) -> Result(Bool, Nil) {
   let #(state, arrived) =
     events.step(
       state:,
-      input: Loaded(map_support.address(1), place, Exile),
+      input: Loaded(map_support.address(1), place, Exile, news_of.who(1)),
       now_ms: 0,
     )
   let #(state, struck, now_ms) = case record.start {
