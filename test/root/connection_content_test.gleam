@@ -20,6 +20,7 @@ import genesis_prime/root/server
 import gleam/erlang/process.{type Name, type Pid}
 import gleam/int
 import gleam/list
+import gleam/result
 import mug
 import root/ask_support
 import shared/creature/spawn_support
@@ -137,11 +138,10 @@ pub fn a_listener_started_again_gives_its_connections_the_same_content_test() ->
     as "the game listener runs"
   process.kill(before)
   event_wait.until("the game listener to be started again", fn() {
-    case listener_supervisor(listener_name), listener.port(listener_name) {
-      Ok(now), Ok(_port) ->
-        now != before && ask_support.connections_of(listener_name) == []
-      Ok(_), Error(_) | Error(Nil), _ -> False
-    }
+    // The name has a port only once the listener that took the old one's place listens.
+    result.is_ok(listener.port(listener_name))
+    && listener_supervisor(listener_name) != Ok(before)
+    && ask_support.connections_of(listener_name) == []
   })
   let #(_client, again) = connected(started)
   assert again != first as "the restarted listener made a new connection"
