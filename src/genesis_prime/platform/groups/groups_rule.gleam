@@ -24,6 +24,7 @@
 //// leave:   Leave ──▶ Left(Left) ──▶ leaver; Removed ──▶ the others
 //// disband: Disband ──▶ Left(Disband) ──▶ every member
 //// camp:    Absent ──▶ FlagsChanged(disconnected) ──▶ others; Present ──▶ Joined ──▶ it
+//// no group: Present ──▶ NoGroup ──▶ it, only when it awaits an answer
 //// a member's connection ends `Crashed` ──▶ FlagsChanged(disconnected) ──▶ others
 //// ```
 ////
@@ -198,8 +199,10 @@ pub type Message {
 pub type Command {
   /// The character entered the world from character select. A second one from the same
   /// connection changes nothing; one from another connection replaces the first and takes a
-  /// new watch, and the old watch's end is told apart by its `WatchId`.
-  Present(card: Card)
+  /// new watch, and the old watch's end is told apart by its `WatchId`. A character in a
+  /// group is shown it (`Joined`); one in none is told so (`NoGroup`) only when
+  /// `awaits_answer`.
+  Present(card: Card, awaits_answer: Bool)
   /// The character left the world for character select.
   Absent(identity: Identity)
   /// An invite that passed the invitee's ignore check; `to` is the invitee's own card.
@@ -271,7 +274,7 @@ pub type Delivery {
   SayAnswered(request: Int, accepted: Bool)
   /// Another member's party line, said to the group `group`.
   Heard(group: GroupId, from: Identity, spoken: Spoken)
-  /// The answer to a `Present` of a character that is in no group.
+  /// The answer to a `Present` that awaits one, of a character that is in no group.
   NoGroup
   /// The service took the receiver's `Report` of the number `request`.
   ReportTaken(request: Int)
@@ -412,7 +415,8 @@ fn told(state state: State, message message: Message) -> Done {
     }
   }
   case command {
-    Present(card:) -> present(state:, card:, connection:)
+    Present(card:, awaits_answer:) ->
+      present(state:, card:, connection:, awaits_answer:)
     Absent(identity:) ->
       from_present(identity, fn() { absent(state:, identity:) })
     Offer(from:, to:) ->
@@ -468,6 +472,7 @@ fn present(
   state state: State,
   card card: Card,
   connection connection: ConnectionId,
+  awaits_answer awaits_answer: Bool,
 ) -> Done {
   let identity = card.identity
   let held = dict.get(state.online, identity)
@@ -486,7 +491,7 @@ fn present(
         Watch(watch:, target: Connection(connection)),
         ..ended
       ])
-      |> then(rejoin(_, card))
+      |> then(rejoin(_, card, awaits_answer))
     }
   }
 }
@@ -545,11 +550,18 @@ fn watch_ended(
 }
 
 /// The character's group, if it has one, takes its card as it is now and is shown to it, and
-/// its disconnected flag is cleared for the others. A character with no group is told so.
-fn rejoin(state: State, card: Card) -> Done {
+/// its disconnected flag is cleared for the others. A character with no group is told so when
+/// it awaits an answer.
+fn rejoin(state: State, card: Card, awaits_answer: Bool) -> Done {
   let identity = card.identity
   case group_of(state:, identity:) {
-    Error(Nil) -> #(state, send(state:, to: identity, delivery: NoGroup))
+    Error(Nil) -> {
+      let told = case awaits_answer {
+        True -> send(state:, to: identity, delivery: NoGroup)
+        False -> []
+      }
+      #(state, told)
+    }
     Ok(roster) -> {
       let was_offline = has(flags_of(roster, identity), disconnected)
       let roster =

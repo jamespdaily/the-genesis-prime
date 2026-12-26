@@ -37,9 +37,10 @@
 //// ```
 ////
 //// - Who may stay in a built dungeon's copy (`residence_map.stand`) is judged at the first
-////   answer to `Present` of an entry, at `Joined` and at `Left`: the countdown runs in another
-////   group's copy, and in a group's copy with no group. The player's own copy never counts it
-////   out.
+////   answer to `Present` of an entry into a group's copy, at `Joined` and at `Left`: the
+////   countdown runs in another group's copy, and in a group's copy with no group. The player's
+////   own copy never counts it out. Only that entry asks the service to answer a character in
+////   no group.
 //// - A restart of the groups service counts nobody out (a marked guess): the end of its watch
 ////   and its answers to the watch after do not judge, except a `Joined`.
 //// - A map change and a map crash keep the countdown and its moment; one that passed between
@@ -221,7 +222,8 @@ pub type State {
     removal: Option(Removal),
     /// The countdowns begun, the last one's number.
     removals: Int,
-    /// Whether the entry's first answer to `Present` is still awaited.
+    /// Whether the first answer to the `Present` of an entry into a group's copy is still
+    /// awaited: it judges whether the player may stay, also when it is in no group.
     awaiting_entry: Bool,
   )
 }
@@ -314,9 +316,9 @@ pub fn starting(next_watch next_watch: Int) -> State {
 }
 
 /// The character of `card` entered the world in `map`, or arrived in it after a map change: the
-/// service is watched and told, unless it was told before. An arrival in another map than the
-/// countdown's copy ends the countdown, one past its moment moves the player, and a player in
-/// a group is sent the record of its own place.
+/// service is watched and told, unless it was told before; an entry into a group's copy awaits
+/// its answer. An arrival in another map than the countdown's copy ends the countdown, one past
+/// its moment moves the player, and a player in a group is sent the record of its own place.
 pub fn entered(
   group group: State,
   connection connection: ConnectionId,
@@ -326,8 +328,13 @@ pub fn entered(
 ) -> #(State, List(Effect)) {
   let stands = State(..group, stands: Some(map))
   case group.service {
-    Unwatched ->
-      present(group: State(..stands, awaiting_entry: True), connection:, card:)
+    Unwatched -> {
+      let awaiting_entry = case residence_map.stand(map:) {
+        residence_map.GroupCopy(..) -> True
+        residence_map.OwnCopy | residence_map.NoDungeonCopy -> False
+      }
+      present(group: State(..stands, awaiting_entry:), connection:, card:)
+    }
     Up(..) | Down(..) -> {
       let #(stands, over) = case stands.removal {
         Some(removal) if removal.copy != map -> countdown_ended(group: stands)
@@ -838,7 +845,11 @@ fn present(
   let #(watch, group) = numbered(group:)
   #(State(..group, service: Up(watch:, me: card.identity)), [
     Shell(Watch(watch:, target: step.Groups)),
-    tell_groups(watch:, connection:, command: groups_rule.Present(card)),
+    tell_groups(
+      watch:,
+      connection:,
+      command: groups_rule.Present(card:, awaits_answer: group.awaiting_entry),
+    ),
   ])
 }
 

@@ -91,15 +91,9 @@ pub fn tell(
   Nil
 }
 
-/// The next delivery any stand-in passes on, with its connection's number. The answer that a
-/// character is in no group is passed over: every `Present` of such a character gets it, and
-/// the tests of the groups rule assert it.
+/// The next delivery any stand-in passes on, with its connection's number.
 pub fn next(groups groups: Groups, what what: String) -> #(Int, Addressed) {
-  let #(number, addressed) = open_wait.received(from: groups.deliveries, what:)
-  case addressed.delivery {
-    groups_rule.NoGroup -> next(groups:, what:)
-    _ -> #(number, addressed)
-  }
+  open_wait.received(from: groups.deliveries, what:)
 }
 
 /// The next `count` deliveries, in the order they reach the test.
@@ -129,11 +123,7 @@ pub fn of(
 /// world.
 pub fn present(groups groups: Groups, number number: Int) -> Pid {
   let pid = connect(groups:, connection: number)
-  tell(
-    groups:,
-    connection: number,
-    command: groups_rule.Present(rule.card(number)),
-  )
+  tell(groups:, connection: number, command: rule.here(rule.card(number)))
   pid
 }
 

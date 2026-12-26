@@ -85,7 +85,11 @@ pub fn main() -> Nil {
   let numbers = count(from: 1, to: members)
   list.each(numbers, stand_in(settings:, number: _, joined:, news:))
   list.each(numbers, fn(number) {
-    tell(settings, number, groups_rule.Present(card(number)))
+    tell(
+      settings,
+      number,
+      groups_rule.Present(card: card(number), awaits_answer: False),
+    )
   })
   let leaders = list.filter(numbers, fn(number) { number % group_size == 1 })
   list.each(leaders, fn(leader) {

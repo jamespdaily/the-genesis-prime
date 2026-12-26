@@ -347,7 +347,7 @@ pub fn groups_service_tell_from_before_a_restart_is_not_taken_test() -> Nil {
     service.tell(
       groups:,
       connection: number,
-      command: groups_rule.Present(rule.card(number)),
+      command: rule.here(rule.card(number)),
     )
   })
 

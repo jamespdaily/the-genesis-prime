@@ -834,11 +834,7 @@ pub fn groups_rule_reconnect_clears_the_offline_bit_test() -> Nil {
   let #(state, _) =
     groups.ended(state:, watch: watch_of(watches, 2), end: step.Crashed)
   let #(state, back) =
-    groups.told(
-      state:,
-      connection: 22,
-      command: groups_rule.Present(groups.card(2)),
-    )
+    groups.told(state:, connection: 22, command: groups.here(groups.card(2)))
   assert groups.reaching(done: back, connection: 22)
     == [
       #(
@@ -864,7 +860,7 @@ pub fn groups_rule_reconnect_clears_the_offline_bit_test() -> Nil {
     )
   }
   let #(state, _) =
-    groups.told(state:, connection: 32, command: groups_rule.Present(at(5)))
+    groups.told(state:, connection: 32, command: groups.here(at(5)))
   let #(state, _) =
     groups.told(
       state:,
@@ -872,7 +868,7 @@ pub fn groups_rule_reconnect_clears_the_offline_bit_test() -> Nil {
       command: groups_rule.Absent(groups.id(2)),
     )
   let #(_, six) =
-    groups.told(state:, connection: 42, command: groups_rule.Present(at(6)))
+    groups.told(state:, connection: 42, command: groups.here(at(6)))
   assert groups.reaching(done: six, connection: 42)
     == [
       #(
@@ -893,12 +889,23 @@ pub fn groups_rule_present_twice_sends_nothing_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) = groups.group(size: 2)
   let #(_, done) =
-    groups.told(
-      state:,
-      connection: 2,
-      command: groups_rule.Present(groups.card(2)),
-    )
+    groups.told(state:, connection: 2, command: groups.here(groups.card(2)))
   does_nothing(done, "the player is in the world already")
+}
+
+pub fn groups_rule_no_group_answers_only_a_present_that_awaits_it_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each([#(True, [groups_rule.NoGroup]), #(False, [])], fn(row) {
+    let #(awaits_answer, answered) = row
+    let #(_, done) =
+      groups.told(
+        state: groups.empty(),
+        connection: 1,
+        command: groups_rule.Present(card: groups.card(1), awaits_answer:),
+      )
+    assert #(awaits_answer, groups.to(done:, number: 1))
+      == #(awaits_answer, answered)
+  })
 }
 
 pub fn groups_rule_group_of_offline_members_is_dropped_test() -> Nil {
@@ -911,13 +918,8 @@ pub fn groups_rule_group_of_offline_members_is_dropped_test() -> Nil {
     groups.ended(state:, watch: watch_of(watches, 2), end: step.Crashed)
   let #(state, _) = groups.present(state:, number: 1)
   let #(state, back) =
-    groups.told(
-      state:,
-      connection: 2,
-      command: groups_rule.Present(groups.card(2)),
-    )
-  assert groups.to(done: back, number: 2) == [groups_rule.NoGroup]
-    as "there is no group to rejoin"
+    groups.told(state:, connection: 2, command: groups.here(groups.card(2)))
+  assert groups.to(done: back, number: 2) == [] as "there is no group to rejoin"
   let #(_, offered) = groups.offer(state:, inviter: 3, target: 1)
   assert groups.to(done: offered, number: 3)
     == [invite_result(1, group_result.Sent)]
@@ -973,11 +975,7 @@ pub fn groups_rule_absent_member_is_offline_and_invites_cancelled_test() -> Nil 
   assert groups.to(done: gone, number: 3) == [flags(group, 2, 1, 8, False)]
   assert groups.to(done: gone, number: 2) == []
   let #(_, back) =
-    groups.told(
-      state:,
-      connection: 2,
-      command: groups_rule.Present(groups.card(2)),
-    )
+    groups.told(state:, connection: 2, command: groups.here(groups.card(2)))
   let _joined = groups.group_in(done: back, number: 2)
   assert groups.to(done: back, number: 1) == [flags(group, 2, 1, 0, False)]
   // The inviter goes with an invite out, and an invitee with one in.
@@ -1003,11 +1001,7 @@ pub fn groups_rule_other_character_on_same_connection_gets_no_old_frames_test() 
     groups.group_of(state: groups.world([1, 4, 5]), leader: 1, members: [4])
   let #(state, _) = absent(state, 1)
   let #(state, _) =
-    groups.told(
-      state:,
-      connection: 1,
-      command: groups_rule.Present(groups.card(2)),
-    )
+    groups.told(state:, connection: 1, command: groups.here(groups.card(2)))
   let #(state, done) =
     groups.told(
       state:,
@@ -1035,11 +1029,7 @@ pub fn groups_rule_message_from_a_replaced_connection_is_dropped_test() -> Nil {
   let #(state, _) = groups.present(state:, number: 2)
   let #(state, group) = groups.group_of(state:, leader: 1, members: [2])
   let #(state, replaced) =
-    groups.told(
-      state:,
-      connection: 12,
-      command: groups_rule.Present(groups.card(1)),
-    )
+    groups.told(state:, connection: 12, command: groups.here(groups.card(1)))
   let assert [#(_, Connection(ConnectionId(12)))] = support.watches(replaced)
     as "the new connection is watched"
   assert groups.reaching(done: replaced, connection: 12)
@@ -1070,11 +1060,7 @@ pub fn groups_rule_message_from_a_replaced_connection_is_dropped_test() -> Nil {
       groups.ended(state:, watch: old_watch, end: step.Crashed)
     }),
     #("a second Present", fn(state) {
-      groups.told(
-        state:,
-        connection: 12,
-        command: groups_rule.Present(groups.card(1)),
-      )
+      groups.told(state:, connection: 12, command: groups.here(groups.card(1)))
     }),
   ]
   let state =
@@ -1094,11 +1080,7 @@ pub fn groups_rule_message_from_a_replaced_connection_is_dropped_test() -> Nil {
   assert groups.reaching(done:, connection: 12)
     == [#(groups.id(1), left(group, group_remove_reason.Disband))]
   let #(_, third) =
-    groups.told(
-      state:,
-      connection: 13,
-      command: groups_rule.Present(groups.card(1)),
-    )
+    groups.told(state:, connection: 13, command: groups.here(groups.card(1)))
   let assert [Watch(target: Connection(ConnectionId(13)), ..), ..] =
     support.effects_but_logs(third)
     as "a third connection takes a new watch"
@@ -1215,11 +1197,7 @@ fn replaced(
   number number: Int,
   connection connection: Int,
 ) -> #(State, groups.Step) {
-  groups.told(
-    state:,
-    connection:,
-    command: groups_rule.Present(groups.card(number)),
-  )
+  groups.told(state:, connection:, command: groups.here(groups.card(number)))
 }
 
 pub fn groups_rule_replaced_connection_ends_what_waits_on_it_test() -> Nil {
@@ -1230,14 +1208,12 @@ pub fn groups_rule_replaced_connection_ends_what_waits_on_it_test() -> Nil {
   let #(_, done) = replaced(state:, number: 1, connection: 11)
   assert groups.to(done:, number: 3)
     == [invite_result(1, group_result.ExpiredInvitee)]
-  assert groups.reaching(done:, connection: 11)
-    == [#(groups.id(1), groups_rule.NoGroup)]
+  assert groups.reaching(done:, connection: 11) == []
   assert support.service_timers(done) == [#(groups.timer_in(offered), None)]
   let #(_, done) = replaced(state:, number: 3, connection: 13)
   assert groups.to(done:, number: 1)
     == [invite_result(3, group_result.ExpiredInviter)]
-  // That and the new connection's `NoGroup`.
-  assert groups.sent_count(done) == 2
+  assert groups.sent_count(done) == 1
   // A second Present from the same connection ends nothing.
   let #(_, again) = replaced(state:, number: 3, connection: 3)
   does_nothing(again, "the player is in the world already")
@@ -1249,8 +1225,7 @@ pub fn groups_rule_replaced_connection_ends_what_waits_on_it_test() -> Nil {
   let #(after, done) = replaced(state:, number: 4, connection: 14)
   assert groups.to(done:, number: 1)
     == [request_result(4, group_result.ExpiredInvitee)]
-  assert groups.reaching(done:, connection: 14)
-    == [#(groups.id(4), groups_rule.NoGroup)]
+  assert groups.reaching(done:, connection: 14) == []
   let #(_, late) = reply(1, token, True)(after)
   does_nothing(late, "the request is gone")
   let #(_, done) = replaced(state:, number: 1, connection: 11)
@@ -1335,7 +1310,7 @@ fn taken(clients: Clients, event: Event) -> Clients {
         Ok(watch) -> Some(groups.ended(state:, watch:, end: step.Crashed))
         Error(Nil) -> None
       }
-    7, _ -> told(groups_rule.Present(groups.card(a)))
+    7, _ -> told(groups.here(groups.card(a)))
     8, _ -> told(groups_rule.Absent(groups.id(a)))
     9, _ ->
       case clients.timers {
@@ -1537,7 +1512,7 @@ pub fn a_party_line_for_a_group_the_character_has_left_is_refused_test() -> Nil 
     assert groups.sent_count(said) == 1 as what
   })
   // The character is on connection 9 now: its old connection's line is for no one.
-  let replaced = told(state, 9, groups_rule.Present(groups.card(2)))
+  let replaced = told(state, 9, groups.here(groups.card(2)))
   let #(_, stale) = say(state: replaced, connection: 2, number: 2, group:)
   assert support.sends(stale) == [] as "an old connection"
 }
@@ -1666,11 +1641,7 @@ pub fn a_membership_change_sends_every_members_values_and_places_test() -> Nil {
       command: groups_rule.Absent(groups.id(2)),
     )
   let #(state, back) =
-    groups.told(
-      state:,
-      connection: 2,
-      command: groups_rule.Present(groups.card(2)),
-    )
+    groups.told(state:, connection: 2, command: groups.here(groups.card(2)))
   let #(state, sent) = flushed(state:, done: back)
   assert groups.news(done: sent, number: 2) == [[#(1, 100), #(3, 300)]]
     as "the member that joined again"
@@ -1755,11 +1726,7 @@ pub fn a_report_that_comes_too_late_sends_nothing_test() -> Nil {
 
   // From an old connection, after the character logged in again on another.
   let #(again, _) =
-    groups.told(
-      state:,
-      connection: 23,
-      command: groups_rule.Present(groups.card(3)),
-    )
+    groups.told(state:, connection: 23, command: groups.here(groups.card(3)))
   let #(_, old) = groups.report(state: again, number: 3, health: 1)
   assert groups.sent_count(old) == 0 && news_timers(old) == []
     as "from an old connection"

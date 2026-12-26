@@ -263,7 +263,52 @@ pub fn group_feature_groups_watch_ended_clears_the_view_test() -> Nil {
     as "the retry watches the service again, then says it is here"
   assert target == step.Groups && told == fresh && fresh != watch
   assert message
-    == Message(connection: ConnectionId(1), command: Present(groups.card(1)))
+    == Message(
+      connection: ConnectionId(1),
+      command: Present(card: groups.card(1), awaits_answer: False),
+    )
+}
+
+/// What the effects tell the groups service.
+fn told_groups(effects: List(Effect)) -> List(groups_rule.Command) {
+  list.filter_map(shell(effects), fn(effect) {
+    case effect {
+      TellGroups(message:, ..) -> Ok(message.command)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn group_feature_only_an_entry_in_a_groups_copy_awaits_no_group_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #("outside", map_id.MapId(world_id: 870, instance: 0), False),
+      #("the own copy", map_id.MapId(world_id: 1336, instance: 42), False),
+      #("a group's copy", map_id.MapId(world_id: 1336, instance: -3), True),
+    ],
+    fn(row) {
+      let #(why, map, awaits_answer) = row
+      let #(state, entry) =
+        group.entered(
+          group: group.new(),
+          connection: ConnectionId(1),
+          card: groups.card(1),
+          map:,
+          now_ms: 0,
+        )
+      assert #(why, told_groups(entry))
+        == #(why, [Present(card: groups.card(1), awaits_answer:)])
+      // The watch after the service was lost judges nobody, so it asks for no answer.
+      let #(lost, _) = feature_support.crashed(state)
+      let #(_, again) =
+        group.retry_due(group: lost, connection: ConnectionId(1), card: fn(_) {
+          groups.card(1)
+        })
+      assert #(why, told_groups(again))
+        == #(why, [Present(card: groups.card(1), awaits_answer: False)])
+    },
+  )
 }
 
 pub fn group_feature_groups_watch_stopped_writes_nothing_test() -> Nil {
@@ -343,7 +388,7 @@ pub fn group_feature_map_change_and_map_crash_keep_membership_test() -> Nil {
     )
   let #(state, first) =
     driver.steps(state: entry.character, rules:, messages: [entered])
-  let assert [Present(card)] = told_service(first)
+  let assert [Present(card:, awaits_answer: False)] = told_service(first)
     as "once on entering the world"
   assert card.identity == me && card.details.level == 3
     as "the card is the character's as it is"
@@ -364,7 +409,8 @@ pub fn group_feature_map_change_and_map_crash_keep_membership_test() -> Nil {
 
   let #(_, next) =
     driver.steps(state: entry.character, rules:, messages: [entered])
-  assert told_service(next) == [Present(card)] as "once on the next entry"
+  assert told_service(next) == [Present(card:, awaits_answer: False)]
+    as "once on the next entry"
 }
 
 pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {

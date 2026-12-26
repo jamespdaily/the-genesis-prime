@@ -124,11 +124,16 @@ pub fn ended(
   groups_rule.step(state, support.input(step.WatchEnded(watch:, end:)))
 }
 
+/// The player of `card` is in the world, and waits for no answer if it is in no group.
+pub fn here(card card: Card) -> Command {
+  groups_rule.Present(card:, awaits_answer: False)
+}
+
 /// The player `number` enters the world on its own connection: the state after and the watch
 /// opened on the connection.
 pub fn present(state state: State, number number: Int) -> #(State, WatchId) {
   let #(state, done) =
-    told(state:, connection: number, command: groups_rule.Present(card(number)))
+    told(state:, connection: number, command: here(card(number)))
   let assert [#(watch, _)] = support.watches(done)
     as "a player who enters the world is watched"
   #(state, watch)
