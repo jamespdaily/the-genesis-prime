@@ -49,6 +49,17 @@ pub fn event_in(tables: table_store.Tables, id: PublicEventId) -> Event {
   event
 }
 
+/// A map of the one event and its record, with no stored creature.
+pub fn map_of(event event: Event, record record: Record) -> events.State {
+  events.new(
+    tables: fixture_tables.shared(),
+    events: [event],
+    records: [record],
+    stored: [],
+    found: set.new(),
+  )
+}
+
 /// A map of the one event and its record that stores the record's every unit that is a
 /// stored creature's.
 pub fn map_storing(

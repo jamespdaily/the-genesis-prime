@@ -49,16 +49,6 @@ fn in_zone(world_zone_id: Int) -> Place {
   place_support.at(world_id: 22, world_zone_id:, x: 0.0, y: 0.0, z: 0.0)
 }
 
-fn map_of(event: Event, record: Record) -> State {
-  events.new(
-    tables: fixture_tables.shared(),
-    events: [event],
-    records: [record],
-    stored: [],
-    found: set.new(),
-  )
-}
-
 /// A map that stores the record's every unit that is a stored creature's.
 fn map_storing(event: Event, record: Record) -> State {
   record_of.map_storing(tables: fixture_tables.shared(), event:, record:)
@@ -239,7 +229,7 @@ fn cave() -> Record {
 }
 
 fn cave_map() -> State {
-  map_of(record_of.event(262), cave())
+  record_of.map_of(record_of.event(262), cave())
 }
 
 /// Event 238 with its one stored creature, of this origin.
@@ -289,7 +279,7 @@ pub fn an_event_starts_by_its_record_test() -> Nil {
   assert joins(asks(cave_map(), 0, arrives(1, at(100.0), Exile)), 1)
   assert brought(asks(cave_map(), 0, arrives(1, at(110.0), Exile))) == []
   // A zone, and a zone inside it (WorldZone 4063, whose parent is 4062).
-  let zone = map_of(record_of.event(569), hideout())
+  let zone = record_of.map_of(record_of.event(569), hideout())
   assert joins(asks(zone, 0, arrives(1, in_zone(4062), Exile)), 1) as "the zone"
   assert joins(asks(zone, 0, arrives(1, in_zone(4063), Exile)), 1)
     as "a child of the zone"
@@ -297,7 +287,7 @@ pub fn an_event_starts_by_its_record_test() -> Nil {
     as "another zone"
   // A clock: not on arrival, at its time with a player on the map, and not without one.
   let clock =
-    map_of(
+    record_of.map_of(
       record_of.event(262),
       Record(
         ..cave(),
@@ -332,7 +322,10 @@ pub fn an_event_starts_by_its_record_test() -> Nil {
   let slain_first = events.stored(either, PublicEventId(238), 1, down: True)
   assert brought(asks(slain_first, 0, arrived())) == [1]
   // With no stored creature in the map at all, the event does not run here.
-  assert events.is_empty(map_of(record_of.event(238), ascendant(Stored)))
+  assert events.is_empty(record_of.map_of(
+    record_of.event(238),
+    ascendant(Stored),
+  ))
 }
 
 pub fn an_event_starts_once_for_two_arrivals_test() -> Nil {
@@ -348,7 +341,7 @@ pub fn a_goals_units_are_asked_for_when_it_opens_test() -> Nil {
   use <- owned_test.run(10_000)
   // Event 142 is three goals in order: the second's units come with its step.
   let resistance =
-    map_of(
+    record_of.map_of(
       record_of.event(142),
       record_of.record(
         event_id: 142,
@@ -372,7 +365,7 @@ pub fn a_goals_units_are_asked_for_when_it_opens_test() -> Nil {
   assert brought(last) == [6, 7, 8, 9, 10, 11, 12, 13]
   assert changes(last, 1) == [#(773, Succeeded, 5, 0), #(774, Active, 0, 0)]
   // A wave of event 100: the next comes when the last of it is slain.
-  let arena = map_of(record_of.event(100), arena())
+  let arena = record_of.map_of(record_of.event(100), arena())
   let #(state, first) = step(arena, 0, arrived())
   assert brought(first) == [1, 2]
   let #(state, one) = step(state, 1000, UnitSlain(key(100, 1, 1)))
@@ -437,7 +430,7 @@ pub fn each_goal_type_counts_its_own_units_test() -> Nil {
           ),
         )
       let #(state, _) =
-        step(map_of(record_of.event(event_id), record), 0, arrived())
+        step(record_of.map_of(record_of.event(event_id), record), 0, arrived())
       let objective = PublicEventObjectiveId(objective_id)
       assert events.marks(state, key(event_id, 1, 1))
         == Ok(#(PublicEventId(event_id), [objective]))
@@ -468,7 +461,7 @@ pub fn both_teams_goals_move_together_test() -> Nil {
   use <- owned_test.run(10_000)
   // Event 864: the same kill for team 3, the Exiles', and team 2, the Dominion's.
   let sarod =
-    map_of(
+    record_of.map_of(
       record_of.event(864),
       record_of.record(
         event_id: 864,
@@ -517,7 +510,7 @@ pub fn a_goal_sends_what_the_tracker_reads_test() -> Nil {
           units: record_of.brought(objective_id, creature:, from: 1, count:),
         )
       let #(state, first) =
-        step(map_of(record_of.event(event_id), record), 0, arrived())
+        step(record_of.map_of(record_of.event(event_id), record), 0, arrived())
       assert joined_to(first, 1) == [#(objective_id, joining.0, joining.1)]
         as name
       let #(_, slew) = step(state, 100, UnitSlain(key(event_id, 1, 1)))
@@ -531,12 +524,14 @@ pub fn an_event_is_won_by_its_goals_test() -> Nil {
   use <- owned_test.run(10_000)
   // A goal with flag 0x10 (255, event 100's timed win) ends the event with waves left.
   let arena = arena()
-  let state = after(map_of(record_of.event(100), arena), [#(0, arrived())])
+  let state =
+    after(record_of.map_of(record_of.event(100), arena), [#(0, arrived())])
   let #(_, timed) = step(state, 600_000, Due([]))
   assert ends(timed, 1) == [True] as "the winning goal succeeded"
   // With no such goal, every goal it waits for must succeed.
   let waves = Record(..arena, goals: list.drop(arena.goals, 1))
-  let state = after(map_of(record_of.event(100), waves), [#(0, arrived())])
+  let state =
+    after(record_of.map_of(record_of.event(100), waves), [#(0, arrived())])
   let #(state, first) = news_of.effects_of(state, slain(100, 1, 2, 1000))
   assert ends(first, 1) == [] as "a wave is left"
   let #(_, last) = news_of.effects_of(state, slain(100, 3, 4, 2000))
@@ -589,7 +584,8 @@ pub fn an_event_fails_at_its_failure_time_test() -> Nil {
       goals: [record_of.goal(2300, step: 1)],
       units: record_of.brought(2300, creature: 26_325, from: 1, count: 1),
     )
-  let #(state, _) = step(map_of(record_of.event(520), hunt), 0, arrived())
+  let #(state, _) =
+    step(record_of.map_of(record_of.event(520), hunt), 0, arrived())
   let #(_, late) = step(state, 300_000, Due([]))
   assert changes(late, 1) == [#(2300, Failed, 0, 0)]
   assert ends(late, 1) == [False]
@@ -612,7 +608,8 @@ pub fn an_event_fails_at_its_failure_time_test() -> Nil {
         record_of.brought(774, creature: 31_864, from: 6, count: 8),
       ),
     )
-  let #(state, _) = step(map_of(record_of.event(142), resistance), 0, arrived())
+  let #(state, _) =
+    step(record_of.map_of(record_of.event(142), resistance), 0, arrived())
   let #(_, late) = step(state, 90_000, Due([]))
   assert changes(late, 1) == [#(773, Failed, 0, 0)]
   assert ends(late, 1) == []

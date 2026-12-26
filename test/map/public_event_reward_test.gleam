@@ -7,22 +7,20 @@ import genesis_prime/data/table/id.{PublicEventId}
 import genesis_prime/data/world/event_medal.{
   Bronze, Gold, Individual, NoMedal, Reward,
 }
-import genesis_prime/data/world/public_event.{type Record, Area, Record}
+import genesis_prime/data/world/public_event.{Area, Record}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/public_event.{
   type Input, type Key, type State, Camped, Key, Killed, Loaded, Moved, Removed,
   Struck, UnitSlain,
-} as events
+} as _
 import genesis_prime/shared/public_event/news.{
   type News, type Standing, Ended, Participant, Standing,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/set
 import map/map_support
 import support/event_record_support as record_of
-import support/fixture_tables
 import support/place_support
 import support/public_event_support as news_of
 import tools/owned_test
@@ -43,17 +41,7 @@ fn cave(count: Int) -> State {
       ),
       reward: Individual,
     )
-  map_of(262, record)
-}
-
-fn map_of(event_id: Int, record: Record) -> State {
-  events.new(
-    tables: fixture_tables.shared(),
-    events: [record_of.event(event_id)],
-    records: [record],
-    stored: [],
-    found: set.new(),
-  )
+  record_of.map_of(event: record_of.event(262), record:)
 }
 
 fn loaded(number: Int) -> Input {
@@ -116,7 +104,10 @@ pub fn the_last_kill_counts_for_its_striker_test() -> Nil {
   // A kill of the world's creature of a goal's group, which is no unit of a record (event
   // 401): 24 by one player and the winning one by another.
   let zombies =
-    map_of(401, Record(..record_of.zombie_invasion(), reward: Individual))
+    record_of.map_of(
+      event: record_of.event(401),
+      record: Record(..record_of.zombie_invasion(), reward: Individual),
+    )
   let kill = fn(number: Int, at_ms: Int) {
     [
       #(
