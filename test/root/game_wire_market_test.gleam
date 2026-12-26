@@ -215,7 +215,7 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   assert result.result == auction_post_result.PostOk
     && result.order.order_id == 0
   assert mail_support.credit_totals_in(frames: bought.frames) == [4600]
-  let #(goods, buyer_have) = mailed(buyer, buyer_have, bought.frames)
+  let #(goods, _) = mailed(buyer, buyer_have, bought.frames)
   let assert [letter] = goods.mails
   assert letter.sender_type == 4
     && letter.text_value == 1
@@ -253,7 +253,6 @@ pub fn two_players_trade_through_the_exchange_test() -> Nil {
   let assert [letter] = returned.mails
   assert letter.text_value == 28
   assert list.map(letter.attachments, fn(held) { held.stack_count }) == [6]
-  let _ = buyer_have
   game_client.close(game: seller)
   game_client.close(game: buyer)
   login_support.stop(started)

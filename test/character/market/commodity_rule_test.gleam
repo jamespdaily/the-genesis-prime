@@ -15,6 +15,7 @@
 //// The items are the client's: 3908 (stacks to 250), 4685 (one charge), 50536 (five charges),
 //// 78089 (held by the supply satchel) and 11539 (bound on pickup).
 
+import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character_ask.{EndedBeforeAnswer, NoAnswerInTime}
 import genesis_prime/character/character_name
@@ -199,28 +200,11 @@ fn frames(effects: List(commodity.Effect)) -> List(Frame) {
   })
 }
 
-/// Each frame of `message_id` among these, read back.
-fn decoded(
-  frames: List(Frame),
-  message_id: Int,
-  decode: fn(BitArray) -> Result(a, b),
-) -> List(a) {
-  list.filter_map(frames, fn(sent) {
-    case sent.message_id == message_id {
-      True -> {
-        let assert Ok(message) = decode(sent.body) as "the frame reads back"
-        Ok(message)
-      }
-      False -> Error(Nil)
-    }
-  })
-}
-
 /// The result, the order and the cost of the 0x06DB among these effects.
 fn results(
   effects: List(commodity.Effect),
 ) -> List(#(AuctionPostResult, CommodityOrder, Int)) {
-  decoded(
+  bot_frames.decoded(
     frames(effects),
     commodity_order_result.message_id,
     commodity_order_result.decode,
@@ -607,14 +591,14 @@ pub fn a_posted_order_answers_with_its_id_and_a_filled_one_with_none_test() -> N
       ),
     )
   assert left.held.items == [plain(2, stack_item, 1, 2)]
-  assert decoded(
+  assert bot_frames.decoded(
       frames(left.effects),
       item_removed.message_id,
       item_removed.decode,
     )
     |> list.map(fn(gone) { #(gone.item_guid, gone.reason) })
     == [#(1, 13)]
-  assert decoded(
+  assert bot_frames.decoded(
       frames(left.effects),
       item_count_changed.message_id,
       item_count_changed.decode,
@@ -646,7 +630,7 @@ pub fn a_posted_order_answers_with_its_id_and_a_filled_one_with_none_test() -> N
     )
   assert left.held.credits == 69_400
   assert results(left.effects) == [#(auction_post_result.PostOk, sent, 600)]
-  assert decoded(
+  assert bot_frames.decoded(
       frames(left.effects),
       currency_changed.message_id,
       currency_changed.decode,
@@ -675,7 +659,7 @@ pub fn a_posted_order_answers_with_its_id_and_a_filled_one_with_none_test() -> N
     )
   assert left.held.materials
     == [store.HeldMaterial(material_id: material_id(), count: 25)]
-  assert decoded(
+  assert bot_frames.decoded(
       frames(left.effects),
       supply_satchel_update.message_id,
       supply_satchel_update.decode,
@@ -701,7 +685,7 @@ pub fn an_order_that_expires_while_its_owner_plays_leaves_the_list_test() -> Nil
         next_expiry_in_ms: None,
       ),
     )
-  assert decoded(
+  assert bot_frames.decoded(
       frames(left.effects),
       commodity_order_removed.message_id,
       commodity_order_removed.decode,
@@ -729,7 +713,7 @@ pub fn an_order_that_expires_while_its_owner_plays_leaves_the_list_test() -> Nil
   assert list.map(frames(left.effects), fn(sent) { sent.message_id })
     == [own_commodity_orders.message_id]
   let assert [listed] =
-    decoded(
+    bot_frames.decoded(
       frames(left.effects),
       own_commodity_orders.message_id,
       own_commodity_orders.decode,
@@ -765,7 +749,7 @@ pub fn a_cancel_that_names_no_order_of_the_player_changes_nothing_test() -> Nil 
     )
   assert left.held == nothing_held()
   let assert [listed] =
-    decoded(
+    bot_frames.decoded(
       frames(left.effects),
       own_commodity_orders.message_id,
       own_commodity_orders.decode,
@@ -782,7 +766,7 @@ pub fn a_cancel_that_names_no_order_of_the_player_changes_nothing_test() -> Nil 
         next_expiry_in_ms: None,
       ),
     )
-  assert decoded(
+  assert bot_frames.decoded(
       frames(left.effects),
       commodity_order_removed.message_id,
       commodity_order_removed.decode,
@@ -874,7 +858,7 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
       ]),
     )
   // The poster's own order among them is told to its own client at once.
-  assert decoded(
+  assert bot_frames.decoded(
       frames(left.effects),
       commodity_order_removed.message_id,
       commodity_order_removed.decode,
@@ -886,7 +870,7 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
   let order = record(order_id: 1, buy: False, count: 3, price: 10)
   let part =
     commodity.told(tell: chat_tell.OrderPartlyFilled(order:, filled: 2))
-  assert decoded(
+  assert bot_frames.decoded(
       frames(part),
       commodity_order_filled.message_id,
       commodity_order_filled.decode,
@@ -894,7 +878,7 @@ pub fn an_owner_online_is_told_of_each_fill_test() -> Nil {
     |> list.map(fn(sent) { #(sent.order, sent.filled_count) })
     == [#(order, 2)]
   let whole = commodity.told(tell: chat_tell.OrderFilledWhole(order:))
-  assert decoded(
+  assert bot_frames.decoded(
       frames(whole),
       commodity_order_removed.message_id,
       commodity_order_removed.decode,

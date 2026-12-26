@@ -543,6 +543,10 @@ pub const character_id_makers = [
     "reads a guild's member rows",
   ),
   #(
+    "src/genesis_prime/platform/store/market_requests.gleam",
+    "reads the owners of the order rows",
+  ),
+  #(
     "src/genesis_prime/link/character_select.gleam",
     "the client's pick and a delete, rename or play names a character by its number on the wire",
   ),
@@ -658,12 +662,14 @@ pub const unit_fact_features = [
 /// `unit_fact_features` and the features whose messages name them in the message schema, each
 /// with the ids of its messages.
 pub fn feature_messages() -> List(#(String, List(Int))) {
-  let trade =
-    list.filter(client_route.after_unit, fn(route) {
-      route.feature == client_route.Trade
-    })
+  let named = fn(feature) {
+    list.filter(client_route.after_unit, fn(route) { route.feature == feature })
     |> list.map(fn(route) { route.message_id })
-  list.append(unit_fact_features, [#("character/trade/trade", trade)])
+  }
+  list.append(unit_fact_features, [
+    #("character/trade/trade", named(client_route.Trade)),
+    #("character/market/commodity", named(client_route.Market)),
+  ])
 }
 
 /// The types the map's message module must hold: the map's inbox (`Message`), what it

@@ -42,10 +42,34 @@ pub fn run(
 ) -> Result(store.MarketAnswer, Nil) {
   case request {
     store.ReadPrices(item2_id:) -> read_prices(pool:, item2_id:)
-    store.PostOrder(account_id:, character_id:, session_epoch:, ..) ->
+    store.PostOrder(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      taker:,
+      credits_held:,
+      tax:,
+      order_limit:,
+      taken:,
+      satchel:,
+      limits:,
+      lifetime_seconds:,
+    ) ->
       write(pool:, account_id:, character_id:, session_epoch:, work: post(
         connection: _,
-        post: request,
+        post: Post(
+          account_id:,
+          character_id:,
+          session_epoch:,
+          taker:,
+          credits_held:,
+          tax:,
+          order_limit:,
+          taken:,
+          satchel:,
+          limits:,
+          lifetime_seconds:,
+        ),
       ))
     store.CancelOrder(
       account_id:,
@@ -200,11 +224,14 @@ fn read_prices(
       })
     }),
   )
-  let assert [#(buys, sells)] = rows as "the read gives both sides"
-  store.PricesRead(
-    buys: side(buys, order_book.Buy),
-    sells: side(sells, order_book.Sell),
-  )
+  case rows {
+    [#(buys, sells)] ->
+      store.PricesRead(
+        buys: side(buys, order_book.Buy),
+        sells: side(sells, order_book.Sell),
+      )
+    [] | [_, ..] -> panic as "the read gives both sides once"
+  }
 }
 
 fn lock_commodity(
@@ -280,11 +307,28 @@ fn next_expiry(orders: List(sql.ListOwnMarketOrdersRow)) -> Option(Int) {
   |> option.from_result
 }
 
+/// What a `store.PostOrder` carries.
+type Post {
+  Post(
+    account_id: store.AccountId,
+    character_id: store.CharacterId,
+    session_epoch: store.SessionEpoch,
+    taker: order_book.Taker,
+    credits_held: Int,
+    tax: Int,
+    order_limit: Int,
+    taken: List(store.SoldStack),
+    satchel: List(store.MaterialChange),
+    limits: order_book.Limits,
+    lifetime_seconds: Int,
+  )
+}
+
 fn post(
   connection connection: pog.Connection,
-  post post: store.MarketRequest,
+  post post: Post,
 ) -> Result(store.MarketAnswer, RolledBack) {
-  let assert store.PostOrder(
+  let Post(
     account_id: AccountId(account_id),
     character_id:,
     session_epoch:,
@@ -297,7 +341,6 @@ fn post(
     limits:,
     lifetime_seconds:,
   ) = post
-    as "only a post is posted"
   let owner = store.character_id_number(character_id)
   let refused = fn(refusal) { Ok(store.PostRefused(refusal:)) }
   use _ <- result.try(lock_commodity(connection:, item2_id: taker.item2_id))
@@ -392,9 +435,10 @@ fn post(
 }
 
 fn resting_of(by_id: Dict(Int, Resting), fill: order_book.Fill) -> Resting {
-  let assert Ok(resting) = dict.get(by_id, fill.order.order_id)
-    as "a fill is of an order that was read"
-  resting
+  case dict.get(by_id, fill.order.order_id) {
+    Ok(resting) -> resting
+    Error(Nil) -> panic as "a fill is of an order that was read"
+  }
 }
 
 /// The waiting order as it stands after `count` of it traded with a taker on `side`.

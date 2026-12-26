@@ -39,6 +39,7 @@ import support/mail_store_support.{type Cast} as db
 import support/table_lock_support
 import tools/open_wait
 import tools/owned_test
+import unitest
 
 const item = 3908
 
@@ -338,7 +339,7 @@ pub fn a_sell_order_takes_the_items_and_a_buy_order_the_credits_test() -> Nil {
 }
 
 pub fn a_fill_pays_both_sides_by_letter_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   the_buyer_posts()
   the_seller_posts()
   several_owners()
@@ -435,7 +436,7 @@ pub fn a_fill_reaches_an_owner_who_is_offline_test() -> Nil {
 }
 
 pub fn a_cancel_returns_what_is_left_and_keeps_the_tax_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // A buy: the credits come back by letter, the tax does not.
   let cast = db.cast()
   let oid = waits(cast, buying(cast, theirs(cast), 3, 20))
@@ -526,10 +527,10 @@ pub fn prices_average_the_best_1_10_and_50_units_test() -> Nil {
   let none = store.MarketSide(orders: 0, prices: #(0, 0, 0))
   assert prices() == store.PricesRead(buys: none, sells: none)
   let cheapest = waits(cast, selling(cast, mine(cast), 0, 1, 10))
-  let _ = waits(cast, selling(cast, mine(cast), 1, 9, 20))
-  let _ = waits(cast, selling(cast, mine(cast), 2, 5, 30))
-  let _ = waits(cast, buying(cast, theirs(cast), 1, 5))
-  let _ = waits(cast, buying(cast, theirs(cast), 2, 4))
+  let _order = waits(cast, selling(cast, mine(cast), 1, 9, 20))
+  let _order = waits(cast, selling(cast, mine(cast), 2, 5, 30))
+  let _order = waits(cast, buying(cast, theirs(cast), 1, 5))
+  let _order = waits(cast, buying(cast, theirs(cast), 2, 4))
   // The counts are of orders. Sells round up (the best 50 are all 15 units: 340/15), buys down
   // (13/3).
   let buys = store.MarketSide(orders: 2, prices: #(5, 4, 4))
@@ -555,7 +556,7 @@ pub fn own_orders_are_listed_test() -> Nil {
     == store.OrdersSettled(expired: [], orders: [], next_expiry_in_ms: None)
   let sell = waits(cast, selling(cast, mine(cast), 0, 2, 30))
   let buy = waits(cast, buying(cast, mine(cast), 3, 4))
-  let _ = waits(cast, buying(cast, theirs(cast), 1, 2))
+  let _order = waits(cast, buying(cast, theirs(cast), 1, 2))
   let assert store.OrdersSettled(expired: [], orders: listed, ..) =
     ask(cast, settle(mine(cast)))
   assert list.map(listed, fn(order) {
@@ -578,7 +579,7 @@ fn entry(
 }
 
 pub fn a_letter_is_sent_as_the_client_composes_it_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let cast = db.cast()
   // A trade of 4 at 10 makes a bought letter and a sold one.
   let traded = waits(cast, selling(cast, mine(cast), 0, 4, 10))
@@ -664,7 +665,7 @@ pub fn a_letter_is_sent_as_the_client_composes_it_test() -> Nil {
 pub fn a_letter_passes_a_full_inbox_and_cannot_be_returned_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let _ = waits(cast, selling(cast, mine(cast), 0, 5, 10))
+  let _order = waits(cast, selling(cast, mine(cast), 0, 5, 10))
   run(
     cast,
     "insert into \"character\".character_mail (recipient_id, sender_id, subject, body, sent_at, deliver_at, expires_at) select "
@@ -776,7 +777,7 @@ fn buy_now(cast: Cast) -> store.MarketRequest {
 }
 
 pub fn a_cancel_and_a_fill_at_once_leave_one_owner_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let cast = db.cast_with(pool_size: 4)
   let oid = waits(cast, selling(cast, mine(cast), 0, 10, 10))
   let #(cancelled, filled) =
@@ -811,11 +812,11 @@ pub fn a_cancel_and_a_fill_at_once_leave_one_owner_test() -> Nil {
 }
 
 pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   // Another player's fill meets the deletion of the order's owner: whichever runs first, both
   // are answered.
   let cast = db.cast_with(pool_size: 4)
-  let _ = waits(cast, selling(cast, mine(cast), 0, 10, 10))
+  let _order = waits(cast, selling(cast, mine(cast), 0, 10, 10))
   let fill = buy_now(cast)
   let gate = holding_character(cast, mine(cast))
   let deleted =
@@ -968,7 +969,7 @@ pub fn a_post_of_goods_no_longer_held_changes_nothing_test() -> Nil {
   let assert store.PostOrder(taken: [held], ..) = sell
   let assert store.PostOrder(..) as buy = buying(cast, mine(cast), 5, 10)
   let stale = store.PostOrder(..sell, session_epoch: cast.epoch)
-  let _ = login(cast, cast.mine)
+  let _superseded = login(cast, cast.mine)
   let fresh = login(cast, cast.mine)
   list.each(
     [
@@ -1005,7 +1006,7 @@ pub fn a_post_of_goods_no_longer_held_changes_nothing_test() -> Nil {
 pub fn a_post_committed_but_unanswered_counts_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
-  let _ = waits(cast, selling(cast, mine(cast), 0, 3, 10))
+  let _order = waits(cast, selling(cast, mine(cast), 0, 3, 10))
   let request = buying(cast, theirs(cast), 5, 10)
   // The answer is never read.
   db.asked(
@@ -1029,7 +1030,8 @@ pub fn a_post_committed_but_unanswered_counts_once_test() -> Nil {
 }
 
 pub fn a_payment_mail_passes_the_new_mail_checks_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database =
     database_support.database_before_migration(

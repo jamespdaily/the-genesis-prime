@@ -470,7 +470,7 @@ pub fn items_and_credits_are_conserved_by_any_match_test() -> Nil {
       let taker =
         Taker(owner: 1, side:, item2_id: 3908, count:, price:, at_once:)
       case order_book.match(book:, taker:) {
-        Error(_) -> {
+        Error(order_book.NothingOnOffer) | Error(order_book.PartOnly) -> {
           assert at_once as "only an at-once order is refused"
         }
         Ok(match) -> {

@@ -1093,7 +1093,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForGuilds(answer:), ExpectsGuilds(read:) ->
           ReadStore(reading: read(answer))
-        store.ForMarket(answer:), ExpectsMarket(read:) ->
+        store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
           ReadStore(reading: read(answer))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
           ReadStore(reading: read(answer))
@@ -1168,7 +1168,11 @@ type Expects {
   ExpectsTitles(read: fn(store.TitlesAnswer) -> Reading)
   ExpectsFriendships(read: fn(store.FriendshipsAnswer) -> Reading)
   ExpectsMail(read: fn(store.MailAnswer) -> Reading)
-  ExpectsMarket(read: fn(store.MarketAnswer) -> Reading)
+  ExpectsMarket(
+    asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    read: fn(store.MarketAnswer) -> Reading,
+  )
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
@@ -1274,7 +1278,9 @@ fn expects(kind kind: Kind) -> Expects {
     DeletingMail(mail_ids:, seq:) ->
       ExpectsMail(fn(answer) { ReadMailDeleted(mail_ids:, seq:, answer:) })
     Marketing(asking:, intent:) ->
-      ExpectsMarket(fn(answer) { ReadMarket(asking:, intent:, answer:) })
+      ExpectsMarket(asking:, intent:, read: fn(answer) {
+        ReadMarket(asking:, intent:, answer:)
+      })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     FindingReportedPlayer(facts:, own_realm:) ->
       ExpectsFriendships(fn(answer) {
@@ -1488,6 +1494,15 @@ fn without_answer(
   case expects(kind:) {
     // Nobody knows whether the swap is stored, which the trades service is told before the end.
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
+    // A settlement and a read of prices change nothing the player waits for, so they can be
+    // asked again. A post and a cancel may have committed.
+    ExpectsMarket(asking:, intent:, ..) -> {
+      let text = what(kind:) <> ": " <> why
+      case commodity.changes(asking:) {
+        True -> Lost(text:)
+        False -> MarketUnanswered(asking:, intent:, text:)
+      }
+    }
     ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
@@ -1502,7 +1517,6 @@ fn without_answer(
     | ExpectsTitles(..)
     | ExpectsFriendships(..)
     | ExpectsMail(..)
-    | ExpectsMarket(..)
     | ExpectsSupport(..)
     | ExpectsKeySets(..)
     | ExpectsAccountItems(..)
@@ -1513,29 +1527,11 @@ fn without_answer(
         kind == ListingMail(listing: mail.MailCame),
         MailUnlisted(text:),
       )
-      use <- repeatable_market(kind:, text:)
       case saved_then(kind:) {
         Some(_) -> SaveUnanswered(outcome:, saved:)
         None -> Lost(text:)
       }
     }
-  }
-}
-
-/// `MarketUnanswered` for a commodity ask that changes nothing the player waits for, which can
-/// be asked again: a settlement and a read of prices. A post and a cancel may have committed.
-fn repeatable_market(
-  kind kind: Kind,
-  text text: String,
-  otherwise otherwise: fn() -> Next,
-) -> Next {
-  case kind {
-    Marketing(asking:, intent:) ->
-      case commodity.changes(asking:) {
-        True -> otherwise()
-        False -> MarketUnanswered(asking:, intent:, text:)
-      }
-    _ -> otherwise()
   }
 }
 

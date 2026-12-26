@@ -24,6 +24,7 @@ import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/trainer_support as trainers
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -115,8 +116,8 @@ pub fn every_creature_with_the_commodity_flag_is_a_broker_test() -> Nil {
     assert taken.window == Opens(opened: Broker(unit_id: trainers.unit))
       as { "Creature2 " <> int.to_string(creature_id) }
   })
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let flagged =
     creature2.all(client_tables.shared())
     |> list.filter(fn(row) {
@@ -172,8 +173,8 @@ pub fn a_commodity_is_what_the_client_says_test() -> Nil {
       assert !item_property.is_commodity(tables: edited, item2_id: 3908) as what
     },
   )
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   assert list.count(item2.all(tables), fn(row) {
       item_property.is_commodity(tables:, item2_id: row.id)

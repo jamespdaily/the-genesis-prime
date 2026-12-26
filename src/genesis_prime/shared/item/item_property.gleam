@@ -699,16 +699,17 @@ pub fn is_commodity(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Bool {
-  case rows(tables:, item2_id:) {
-    Error(_) -> False
-    Ok(Rows(item:, joined_flags:, ..)) ->
-      !is_proxy(item)
-      && int.bitwise_and(joined_flags, commodity_flag) != 0
-      && int.bitwise_and(joined_flags, bindable_flag) != 0
-      && int.bitwise_and(item.bind_flags, bind_on_pickup_flag) == 0
-      && int.bitwise_and(item.flags, never_bindable_flags) == 0
-      && item.expiration_time_minutes == 0
-  }
+  rows(tables:, item2_id:)
+  |> result.map(fn(found) {
+    let Rows(item:, joined_flags:, ..) = found
+    !is_proxy(item)
+    && int.bitwise_and(joined_flags, commodity_flag) != 0
+    && int.bitwise_and(joined_flags, bindable_flag) != 0
+    && int.bitwise_and(item.bind_flags, bind_on_pickup_flag) == 0
+    && int.bitwise_and(item.flags, never_bindable_flags) == 0
+    && item.expiration_time_minutes == 0
+  })
+  |> result.unwrap(False)
 }
 
 /// What the client's equip check reads of an item (CheckEquipRequirements

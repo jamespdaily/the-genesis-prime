@@ -97,8 +97,7 @@ pub fn new() -> State {
 }
 
 /// The state once its timer has fired, so the next deadline starts a timer again.
-pub fn fired(state state: State) -> State {
-  let _ = state
+pub fn fired(state _state: State) -> State {
   State(expiry_ms: None)
 }
 
@@ -230,9 +229,8 @@ pub fn asked(
 /// The ask the expiry timer makes.
 pub fn due(
   player player: Player,
-  tables tables: table_store.Tables,
+  tables _tables: table_store.Tables,
 ) -> Planned {
-  let _ = tables
   settle(player:, asking: SettlingDue)
 }
 
@@ -303,9 +301,9 @@ fn post(
     order_book.Buy -> Ok(#([], []))
     order_book.Sell -> goods(sent:, player:, tables:)
   }
-  case goods {
-    Error(Nil) -> refuse(auction_post_result.ItemBadId)
-    Ok(#(taken, satchel)) -> {
+  case goods, limits(tables:, item2_id: sent.item_id) {
+    Error(Nil), _ | _, Error(Nil) -> refuse(auction_post_result.ItemBadId)
+    Ok(#(taken, satchel)), Ok(limits) -> {
       let at_once = sent.force_immediate == 1
       let charged = charged(tables:, sent:)
       Ask(
@@ -326,7 +324,7 @@ fn post(
           order_limit: player.order_limit,
           taken:,
           satchel:,
-          limits: limits(tables:, item2_id: sent.item_id),
+          limits:,
           lifetime_seconds: float.round(
             formula(tables:, id: lifetime_formula).datafloat01 *. 86_400.0,
           ),
@@ -337,13 +335,14 @@ fn post(
   }
 }
 
-/// What the letters of an item's trades are limited by.
+/// What the letters of an item's trades are limited by, `Error(Nil)` for an item with no row.
 fn limits(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
-) -> order_book.Limits {
-  let assert Ok(stack) = item_property.stack_limit(tables:, item2_id:)
-    as "a commodity has an Item2 row"
+) -> Result(order_book.Limits, Nil) {
+  use stack <- result.map(
+    item_property.stack_limit(tables:, item2_id:) |> result.replace_error(Nil),
+  )
   order_book.Limits(
     stack_size: option.unwrap(stack, 1),
     fee_percent: formula(tables:, id: fee_formula).dataint01,
@@ -370,9 +369,10 @@ fn goods(
     )
     == Ok(True)
   }
-  let assert Ok(charges) =
+  use charges <- result.try(
     item_property.max_charges(tables:, item2_id: sent.item_id)
-    as "a commodity has an Item2 row"
+    |> result.replace_error(Nil),
+  )
   let #(taken, wanted) =
     player.items
     |> list.filter(fn(item) {
@@ -434,99 +434,122 @@ pub fn answered(
   answer answer: store.MarketAnswer,
 ) -> Result(Left, Nil) {
   let same = fn(effects) { Ok(Left(state:, held:, effects:)) }
-  let timed = fn(next, effects) {
-    let after = option.map(next, fn(in_ms) { now_ms + in_ms })
-    #(
-      State(expiry_ms: after),
-      list.append(effects, moved(before: state.expiry_ms, after:, now_ms:)),
-    )
-  }
   let left = fn(held, next, effects) {
-    let #(state, effects) = timed(next, effects)
-    Ok(Left(state:, held:, effects:))
+    let after = option.map(next, fn(in_ms) { now_ms + in_ms })
+    Ok(Left(
+      state: State(expiry_ms: after),
+      held:,
+      effects: list.append(
+        effects,
+        moved(before: state.expiry_ms, after:, now_ms:),
+      ),
+    ))
   }
-  case asking, answer {
-    Posting(sent:, taken:, satchel:),
-      store.Posted(credits:, order:, fills:, next_expiry_in_ms:)
-    ->
-      left(
-        Held(
-          items: inventory.lowered(items: held.items, taken:),
-          materials: supply_satchel.after(
-            held: held.materials,
-            changes: satchel,
-          ),
-          credits:,
-        ),
-        next_expiry_in_ms,
-        list.flatten([
-          list.map(taken, fn(stack) {
-            Send(inventory.lowered_frame(stack:, reason: item_frame.auction))
-          }),
-          list.map(
-            character_frame.supply_satchel_frames(changes: satchel),
-            Send,
-          ),
-          credits_effects(before: held.credits, after: credits),
-          [posted_result(sent:, order:, tables:)],
-          fill_effects(fills:, character_id:),
-        ]),
-      )
-    Posting(sent:, ..), store.PostRefused(refusal:) ->
-      same([refused(result: code(refusal:), sent:)])
-    Posting(sent:, ..), store.MarketNotHeld ->
-      same([
-        Log(level: LogError, text: "the post found another state stored"),
-        refused(result: auction_post_result.DbFailure, sent:),
-      ])
-    Posting(sent:, ..), store.MarketRefused(constraint:) ->
-      same([
-        Log(level: LogError, text: "the post broke " <> constraint),
-        refused(result: auction_post_result.DbFailure, sent:),
-      ])
-    Cancelling, store.Cancelled(order:, next_expiry_in_ms:) ->
-      left(held, next_expiry_in_ms, [
-        Send(removed(
-          order: record(order:),
-          event_type: auction_event_type.Cancelled,
-        )),
-        ListMail,
-      ])
-    Cancelling, store.NoSuchOrder(orders:, next_expiry_in_ms:) ->
-      left(held, next_expiry_in_ms, [Send(own_list(orders:))])
-    ReadingPrices(item_id:), store.PricesRead(buys:, sells:) ->
-      same([Send(prices(item_id:, buys:, sells:))])
-    SettlingAsked, store.OrdersSettled(expired:, orders:, next_expiry_in_ms:) ->
-      left(held, next_expiry_in_ms, [
-        Send(own_list(orders:)),
-        ..listed(expired:)
-      ])
-    SettlingDue, store.OrdersSettled(expired:, next_expiry_in_ms:, ..) ->
-      left(
-        held,
-        next_expiry_in_ms,
-        list.append(
-          list.map(expired, fn(order) {
+  case answer {
+    store.Posted(credits:, order:, fills:, next_expiry_in_ms:) ->
+      case asking {
+        Posting(sent:, taken:, satchel:) ->
+          left(
+            Held(
+              items: inventory.lowered(items: held.items, taken:),
+              materials: supply_satchel.after(
+                held: held.materials,
+                changes: satchel,
+              ),
+              credits:,
+            ),
+            next_expiry_in_ms,
+            list.flatten([
+              list.map(taken, fn(stack) {
+                Send(inventory.lowered_frame(stack:, reason: item_frame.auction))
+              }),
+              list.map(
+                character_frame.supply_satchel_frames(changes: satchel),
+                Send,
+              ),
+              credits_effects(before: held.credits, after: credits),
+              [posted_result(sent:, order:, tables:)],
+              fill_effects(fills:, character_id:),
+            ]),
+          )
+        Cancelling | ReadingPrices(..) | SettlingAsked | SettlingDue ->
+          Error(Nil)
+      }
+    store.PostRefused(refusal:) ->
+      case asking {
+        Posting(sent:, ..) -> same([refused(result: code(refusal:), sent:)])
+        Cancelling | ReadingPrices(..) | SettlingAsked | SettlingDue ->
+          Error(Nil)
+      }
+    store.Cancelled(order:, next_expiry_in_ms:) ->
+      case asking {
+        Cancelling ->
+          left(held, next_expiry_in_ms, [
             Send(removed(
               order: record(order:),
-              event_type: auction_event_type.Expired,
-            ))
-          }),
-          listed(expired:),
-        ),
-      )
-    Cancelling, store.MarketNotHeld
-    | SettlingAsked, store.MarketNotHeld
-    | SettlingDue, store.MarketNotHeld
-    ->
-      same([
-        Log(level: LogError, text: "the exchange found another login stored"),
-      ])
-    Cancelling, store.MarketRefused(constraint:)
-    | SettlingAsked, store.MarketRefused(constraint:)
-    | SettlingDue, store.MarketRefused(constraint:)
-    -> same([Log(level: LogError, text: "the exchange broke " <> constraint)])
-    _, _ -> Error(Nil)
+              event_type: auction_event_type.Cancelled,
+            )),
+            ListMail,
+          ])
+        Posting(..) | ReadingPrices(..) | SettlingAsked | SettlingDue ->
+          Error(Nil)
+      }
+    store.NoSuchOrder(orders:, next_expiry_in_ms:) ->
+      case asking {
+        Cancelling -> left(held, next_expiry_in_ms, [Send(own_list(orders:))])
+        Posting(..) | ReadingPrices(..) | SettlingAsked | SettlingDue ->
+          Error(Nil)
+      }
+    store.PricesRead(buys:, sells:) ->
+      case asking {
+        ReadingPrices(item_id:) -> same([Send(prices(item_id:, buys:, sells:))])
+        Posting(..) | Cancelling | SettlingAsked | SettlingDue -> Error(Nil)
+      }
+    store.OrdersSettled(expired:, orders:, next_expiry_in_ms:) ->
+      case asking {
+        SettlingAsked ->
+          left(held, next_expiry_in_ms, [
+            Send(own_list(orders:)),
+            ..listed(expired:)
+          ])
+        SettlingDue ->
+          left(
+            held,
+            next_expiry_in_ms,
+            list.append(
+              list.map(expired, fn(order) {
+                Send(removed(
+                  order: record(order:),
+                  event_type: auction_event_type.Expired,
+                ))
+              }),
+              listed(expired:),
+            ),
+          )
+        Posting(..) | Cancelling | ReadingPrices(..) -> Error(Nil)
+      }
+    store.MarketNotHeld ->
+      failed(asking:, state:, held:, why: "found another state stored")
+    store.MarketRefused(constraint:) ->
+      failed(asking:, state:, held:, why: "broke " <> constraint)
+  }
+}
+
+/// A write the store did not make: a post is answered as failed, any other is only logged, and
+/// a read of prices is refused no write.
+fn failed(
+  asking asking: Asking,
+  state state: State,
+  held held: Held,
+  why why: String,
+) -> Result(Left, Nil) {
+  let log = Log(level: LogError, text: "the commodity exchange " <> why)
+  let left = fn(effects) { Ok(Left(state:, held:, effects:)) }
+  case asking {
+    Posting(sent:, ..) ->
+      left([log, refused(result: auction_post_result.DbFailure, sent:)])
+    Cancelling | SettlingAsked | SettlingDue -> left([log])
+    ReadingPrices(..) -> Error(Nil)
   }
 }
 
@@ -549,7 +572,7 @@ fn charged(
   case side(is_buy: sent.is_buy), sent.force_immediate {
     order_book.Buy, 0 ->
       tax(tables:, count: sent.count, price: sent.price_per_unit)
-    _, _ -> 0
+    order_book.Buy, _ | order_book.Sell, _ -> 0
   }
 }
 
@@ -611,17 +634,17 @@ fn fill_effects(
   list.flatten([
     list.flat_map(own, fn(fill) { told(tell: tell_of(fill:)) }),
     others
-      |> list.map(fn(fill) { fill.owner })
+      |> list.map(fn(fill) { #(fill.owner, fill.owner_name) })
       |> list.unique
-      |> list.flat_map(fn(owner) {
-        let theirs = list.filter(others, fn(fill) { fill.owner == owner })
-        let assert [first, ..] = theirs
-          as "the owner came from one of these fills"
+      |> list.flat_map(fn(other) {
+        let #(owner, name) = other
+        let tells =
+          others
+          |> list.filter(fn(fill) { fill.owner == owner })
+          |> list.map(fn(fill) { tell_of(fill:) })
         mail.arrival_effects(
-          name: first.owner_name,
-          tells: list.append(list.map(theirs, fn(fill) { tell_of(fill:) }), [
-            chat_tell.MailWaiting,
-          ]),
+          name:,
+          tells: list.append(tells, [chat_tell.MailWaiting]),
         )
         |> list.map(Chat)
       }),
@@ -775,7 +798,13 @@ pub fn told(tell tell: chat_tell.Tell) -> List(Effect) {
     chat_tell.OrderFilledWhole(order:) -> [
       Send(removed(order:, event_type: auction_event_type.Filled)),
     ]
-    _ -> []
+    chat_tell.ZoneLine(..)
+    | chat_tell.RealmLine(..)
+    | chat_tell.GuildLine(..)
+    | chat_tell.Whisper(..)
+    | chat_tell.Heard(..)
+    | chat_tell.NotHeard(..)
+    | chat_tell.MailWaiting -> []
   }
 }
 
@@ -796,9 +825,11 @@ pub fn tax(
 }
 
 fn formula(tables tables: table_store.Tables, id id: Int) -> GameFormula {
-  let assert Ok(row) = game_formula.get(tables:, id: GameFormulaId(id))
-    as "the exchange's GameFormula rows are required at load (requirements)"
-  row
+  case game_formula.get(tables:, id: GameFormulaId(id)) {
+    Ok(row) -> row
+    Error(Nil) ->
+      panic as "requirements() fails the load without the exchange's GameFormula rows"
+  }
 }
 
 /// What the tables must hold at load for the exchange.
