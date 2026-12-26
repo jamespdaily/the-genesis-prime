@@ -11,6 +11,7 @@ pub type Feature {
   HousingPlug
   HousingDecor
   Instance
+  Finder
 }
 
 /// A fact about the unit that a rule of the character reads.
@@ -58,4 +59,11 @@ pub const after_unit = [
   Route(0x057C, Instance, [LifeFact]),
   Route(0x0719, Instance, [LifeFact]),
   Route(0x07B4, Instance, [LifeFact]),
+  Route(0x05EF, Finder, [LifeFact]),
+  Route(0x05F3, Finder, [LifeFact]),
+  Route(0x05B4, Finder, [LifeFact]),
+  Route(0x05B5, Finder, [LifeFact]),
+  Route(0x05C8, Finder, [LifeFact]),
+  Route(0x05DA, Finder, [LifeFact]),
+  Route(0x0606, Finder, [LifeFact]),
 ]

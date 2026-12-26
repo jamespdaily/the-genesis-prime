@@ -33,6 +33,7 @@ import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -124,6 +125,8 @@ pub type Intent {
   /// 0x0510, the change of a plot's plug, or 0x0525, the ask for its list.
   HousingPlug(asked: HousingPlugAsked)
   Instance(asked: InstanceAsked)
+  /// One of the group finder's messages.
+  Finder(asked: FinderAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.

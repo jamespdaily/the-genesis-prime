@@ -1,0 +1,232 @@
+//// The group finder's messages against the client's layouts. Each body is written here by hand
+//// as the widths of the record `opcode.0x...` of its message, in their order
+//// (`message_support.packed`), and owes nothing to the codec under test. The values are the
+//// tests' own, every number its own, so a codec that swaps two fields of one width fails.
+
+import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
+import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
+import genesis_prime/data/message/finder_leave_queue.{FinderLeaveQueue}
+import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
+import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
+import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
+import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
+import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
+import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
+import genesis_prime/data/message/finder_queue.{FinderQueue}
+import genesis_prime/data/message/finder_queue_as_group.{FinderQueueAsGroup}
+import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
+import genesis_prime/data/message/finder_ready_answer.{FinderReadyAnswer}
+import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
+import genesis_prime/data/message/finder_result.{FinderResult}
+import genesis_prime/data/message/finder_state.{FinderState}
+import genesis_prime/data/message/finder_teleport.{FinderTeleport}
+import support/message_support
+import tools/owned_test
+
+/// The type 5, a count of 32 bits and the ids of 32 bits each, the game type 14, the flags, the
+/// roles and the prime level 32 each (`opcode.0x5ef`).
+fn queue_bits() -> BitArray {
+  message_support.packed([
+    #(5, 1),
+    #(32, 2),
+    #(32, 11),
+    #(32, 16),
+    #(14, 68),
+    #(32, 256),
+    #(32, 5),
+    #(32, 3),
+  ])
+}
+
+pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let empty = message_support.packed([])
+  message_support.assert_codec(
+    name: "0x5ef",
+    body: queue_bits(),
+    value: FinderQueue(
+      match_type: 1,
+      matching_game_map_ids: [11, 16],
+      matching_game_type_id: 68,
+      queue_flags: 256,
+      roles: 5,
+      prime_level: 3,
+    ),
+    encode: finder_queue.encode,
+    decode: finder_queue.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5f3",
+    body: queue_bits(),
+    value: FinderQueueAsGroup(
+      match_type: 1,
+      matching_game_map_ids: [11, 16],
+      matching_game_type_id: 68,
+      queue_flags: 256,
+      roles: 5,
+      prime_level: 3,
+    ),
+    encode: finder_queue_as_group.encode,
+    decode: finder_queue_as_group.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5b4",
+    body: empty,
+    value: FinderLeaveAllQueues,
+    encode: finder_leave_all_queues.encode,
+    decode: finder_leave_all_queues.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5b5",
+    body: message_support.packed([#(5, 1)]),
+    value: FinderLeaveQueue(match_type: 1),
+    encode: finder_leave_queue.encode,
+    decode: finder_leave_queue.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5c8",
+    body: message_support.packed([#(1, 1)]),
+    value: FinderReadyAnswer(accepted: 1),
+    encode: finder_ready_answer.encode,
+    decode: finder_ready_answer.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5da",
+    body: empty,
+    value: FinderLeaveMatch,
+    encode: finder_leave_match.encode,
+    decode: finder_leave_match.decode,
+  )
+  message_support.assert_codec(
+    name: "0x606",
+    body: empty,
+    value: FinderTeleport,
+    encode: finder_teleport.encode,
+    decode: finder_teleport.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5df",
+    body: message_support.packed([
+      #(5, 1),
+      #(32, 1),
+      #(32, 11),
+      #(14, 68),
+      #(32, 256),
+      #(5, 2),
+      #(1, 1),
+      #(32, 1500),
+      #(32, 45_000),
+      #(32, 4),
+    ]),
+    value: FinderQueueJoined(
+      match_type: 1,
+      matching_game_map_ids: [11],
+      matching_game_type_id: 68,
+      queue_flags: 256,
+      queued_match_type: 2,
+      as_group: 1,
+      time_in_queue_ms: 1500,
+      average_wait_ms: 45_000,
+      roles: 4,
+    ),
+    encode: finder_queue_joined.encode,
+    decode: finder_queue_joined.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5e1",
+    body: message_support.packed([#(6, 23), #(4, 5)]),
+    value: FinderResult(result: 23, status: 5),
+    encode: finder_result.encode,
+    decode: finder_result.decode,
+  )
+  // Status 4 bits, the joined type and the second type 5 each, then one bit for each of the 16
+  // match types: here those of the Dungeon (1) and of the last (15) are set.
+  message_support.assert_codec(
+    name: "0x5e3",
+    body: message_support.packed([
+      #(4, 5),
+      #(5, 16),
+      #(5, 1),
+      #(1, 0),
+      #(1, 1),
+      #(13, 0),
+      #(1, 1),
+    ]),
+    value: FinderState(
+      status: 5,
+      joined_match_type: 16,
+      ready_match_type: 1,
+      queued_battleground: 0,
+      queued_dungeon: 1,
+      queued_adventure: 0,
+      queued_arena: 0,
+      queued_warplot: 0,
+      queued_rated_battleground: 0,
+      queued_open_arena: 0,
+      queued_event: 0,
+      queued_shiphand: 0,
+      queued_world_story: 0,
+      queued_prime_level_dungeon: 0,
+      queued_prime_level_expedition: 0,
+      queued_prime_level_adventure: 0,
+      queued_scaled_prime_level_adventure: 0,
+      queued_scaled_prime_level_dungeon: 0,
+      queued_scaled_prime_level_expedition: 1,
+    ),
+    encode: finder_state.encode,
+    decode: finder_state.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5ca",
+    body: message_support.packed([#(5, 1), #(32, 3), #(32, 2)]),
+    value: FinderMatchReady(
+      match_type: 1,
+      allies_waiting: 3,
+      enemies_waiting: 2,
+    ),
+    encode: finder_match_ready.encode,
+    decode: finder_match_ready.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5cc",
+    body: message_support.packed([#(1, 1)]),
+    value: FinderMemberAccepted(ally: 1),
+    encode: finder_member_accepted.encode,
+    decode: finder_member_accepted.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5bc",
+    body: empty,
+    value: FinderReadyCheckOff,
+    encode: finder_ready_check_off.encode,
+    decode: finder_ready_check_off.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5c6",
+    body: message_support.packed([#(14, 113)]),
+    value: FinderMatchJoined(matching_game_map_id: 113),
+    encode: finder_match_joined.encode,
+    decode: finder_match_joined.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5bf",
+    body: message_support.packed([#(32, 113)]),
+    value: FinderMatchEntered(matching_game_map_id: 113),
+    encode: finder_match_entered.encode,
+    decode: finder_match_entered.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5c0",
+    body: empty,
+    value: FinderMatchExited,
+    encode: finder_match_exited.encode,
+    decode: finder_match_exited.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5dc",
+    body: message_support.packed([#(5, 1)]),
+    value: FinderMatchLeft(match_type: 1),
+    encode: finder_match_left.encode,
+    decode: finder_match_left.decode,
+  )
+}

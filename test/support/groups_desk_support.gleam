@@ -114,6 +114,18 @@ pub fn enter(desk desk: Desk, number number: Int) -> Desk {
   seat(desk:, number:, name: character.name, entered:)
 }
 
+/// `enter` for a player saved at `level`.
+pub fn enter_at_level(
+  desk desk: Desk,
+  number number: Int,
+  level level: Int,
+) -> Desk {
+  let character = store.Character(..character_of(number), level:)
+  let entered =
+    support.entered_from(in_character_select: selecting(number), character:)
+  seat(desk:, number:, name: character.name, entered:)
+}
+
 /// `enter` for a player saved in the world of `map`, which that map takes.
 pub fn enter_in(desk desk: Desk, number number: Int, map map: MapId) -> Desk {
   let character = placed_in(number:, map:)

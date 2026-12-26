@@ -56,6 +56,7 @@ import genesis_prime/data/message/group_character.{type GroupCharacter}
 import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type QuietServiceInput,
   type QuietServiceStep, type TimerId, type WatchId, CancelServiceTimer,
@@ -132,10 +133,17 @@ pub type Roster {
 /// How long an invite or a join request waits, a guess the server makes (the client's 30 s
 /// countdown is for display only), the most members a group holds (`GroupDisplay.sizes`), how
 /// long changed values wait to be sent together, a guess the server makes (the client gives no
-/// rate), and the number of this start of the service, higher than every earlier start's in the
-/// node.
+/// rate), the number of this start of the service, higher than every earlier start's in the
+/// node, and the finder's ready window and wait for a full team (`finder_rule.Settings`).
 pub type Settings {
-  Settings(invite_ms: Int, max_size: Int, news_ms: Int, start: Int)
+  Settings(
+    invite_ms: Int,
+    max_size: Int,
+    news_ms: Int,
+    start: Int,
+    ready_ms: Int,
+    short_ms: Int,
+  )
 }
 
 /// A party line and what it shows of its speaker, whose identity the command and the delivery
@@ -227,6 +235,8 @@ pub type Command {
   /// The character's values as its unit gives them now, numbered `request` by its
   /// connection, which `ReportTaken` names.
   Report(from: Identity, request: Int, values: MemberValues)
+  /// What the character of `card` asks of the group finder (`finder_rule`).
+  Finds(card: Card, ask: finder_rule.Ask)
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -280,6 +290,8 @@ pub type Delivery {
   ReportTaken(request: Int)
   /// The values of other members of the group that changed, in the roster's order.
   MemberNews(group: GroupId, members: List(Changed))
+  /// What the receiver is told of its place in the group finder.
+  Finder(notice: finder_rule.Notice)
 }
 
 /// Where a character in the world is reached, and the watch on that connection.
@@ -318,6 +330,7 @@ pub opaque type State {
     values: Dict(Identity, MemberValues),
     marked: Set(Identity),
     news_timer: Option(Int),
+    finder: finder_rule.State(Identity, Card),
   )
 }
 
@@ -327,7 +340,16 @@ pub fn rule(
 ) -> step.QuietServiceRule(Settings, State, Message, Addressed) {
   Rule(
     name: rule_name,
-    settings: Settings(invite_ms: 30_000, max_size: 5, news_ms: 1000, start:),
+    settings: Settings(
+      invite_ms: 30_000,
+      max_size: 5,
+      news_ms: 1000,
+      start:,
+      // `GameFormula.618`.
+      ready_ms: 60_000,
+      // A guess the server makes, taken from bezgelor's short start.
+      short_ms: 45_000,
+    ),
     new:,
     step:,
   )
@@ -348,7 +370,21 @@ pub fn new(settings: Settings) -> State {
     values: dict.new(),
     marked: set.new(),
     news_timer: None,
+    finder: finder_rule.new(finder_rule.Settings(
+      team_size: settings.max_size,
+      ready_ms: settings.ready_ms,
+      short_ms: settings.short_ms,
+    )),
   )
+}
+
+/// Where the finder holds the character, for a property over the whole state.
+@internal
+pub fn finder_place(
+  state state: State,
+  identity identity: Identity,
+) -> finder_rule.Held {
+  finder_rule.held(state: state.finder, player: identity)
 }
 
 /// Each grouped character's group and every group, for a property over the whole state.
@@ -443,6 +479,8 @@ fn told(state state: State, message message: Message) -> Done {
       from_present(from, fn() { said(state:, from:, group:, request:, spoken:) })
     Report(from:, request:, values:) ->
       from_present(from, fn() { reported(state:, from:, request:, values:) })
+    Finds(card:, ask:) ->
+      from_present(card.identity, fn() { found(state:, card:, ask:) })
   }
 }
 
@@ -460,6 +498,7 @@ fn command_name(command command: Command) -> String {
     Promote(..) -> "Promote"
     Said(..) -> "Said"
     Report(..) -> "Report"
+    Finds(..) -> "Finds"
   }
 }
 
@@ -1463,6 +1502,24 @@ fn marked_values(state: State, roster: Roster) -> List(Changed) {
     use <- bool.guard(!set.contains(state.marked, identity), return: Error(Nil))
     result.map(dict.get(state.values, identity), Changed(identity, _))
   })
+}
+
+// ---- the group finder ----
+
+fn found(
+  state state: State,
+  card card: Card,
+  ask ask: finder_rule.Ask,
+) -> Done {
+  let #(finder, _effects) =
+    finder_rule.ask(
+      state: state.finder,
+      player: card.identity,
+      card:,
+      ask:,
+      grouped: dict.has_key(state.member_of, card.identity),
+    )
+  #(State(..state, finder:), [])
 }
 
 // ---- the state ----

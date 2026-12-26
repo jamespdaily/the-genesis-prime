@@ -1,0 +1,711 @@
+//// The group finder's two pure halves joined for a test: each player's group feature
+//// (`character/group/group`) and the groups service's rule, with the service's timers driven by
+//// the test. A player's presses and the deliveries go the way the connection and the service
+//// carry them; no process runs. The players are numbered from 1, at level 30: 1 a Warrior, 2 a
+//// Medic, 3 a Stalker, 4 an Esper, 5 an Engineer, 6 and 7 Warriors (`opcode.0x5b2`: classes 1,
+//// 2 and 5 tank or damage, 3, 4 and 7 heal or damage).
+////
+//// The frames a test expects are built here with the generated codec, whose bytes
+//// `data/message/finder_message_vector_test` checks by hand. Their numbers are the client's:
+//// `MatchMakingLib.MatchType` (Dungeon 1), `MatchMakingLib.Roles`, `MatchMakingLib.MatchQueueResult`
+//// and `opcode.0x5e3.status`; MatchingGameMap 11 is the Ruins of Kel Voreth.
+
+import genesis_prime/character/group/finder
+import genesis_prime/character/group/group
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
+import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
+import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
+import genesis_prime/data/message/finder_leave_queue.{FinderLeaveQueue}
+import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
+import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
+import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
+import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
+import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
+import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
+import genesis_prime/data/message/finder_queue.{FinderQueue}
+import genesis_prime/data/message/finder_queue_as_group.{FinderQueueAsGroup}
+import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
+import genesis_prime/data/message/finder_ready_answer.{FinderReadyAnswer}
+import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
+import genesis_prime/data/message/finder_result.{FinderResult}
+import genesis_prime/data/message/finder_state.{FinderState}
+import genesis_prime/data/message/finder_teleport.{FinderTeleport}
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/groups/finder_rule
+import genesis_prime/platform/groups/groups_rule.{type Addressed}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{
+  type WatchId, CancelServiceTimer, ConnectionId, OwnEffect, StartServiceTimer,
+  TimerId,
+}
+import gleam/dict.{type Dict}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, Some}
+import support/connection_rule_support as support
+import support/fixture_tables
+import support/groups_rule_support as groups
+
+/// The Ruins of Kel Voreth's MatchingGameMap row and World.
+pub const kel_voreth_map = 11
+
+pub const kel_voreth_world = 1336
+
+/// The open world every player starts in.
+pub const open_world = MapId(world_id: 870, instance: 0)
+
+/// One player: its group feature, its connection's number while it has one, the watch the
+/// service opened on that connection, the map it stands in, what its client was sent and what
+/// its character was asked to do, both newest first.
+pub type Seat {
+  Seat(
+    group: group.State,
+    connection: Option(Int),
+    watch: Option(WatchId),
+    stands: MapId,
+    dead: Bool,
+    frames: List(Frame),
+    notices: List(finder_rule.Notice),
+    moves: List(group.Effect),
+  )
+}
+
+/// The service, the seats, the service's timers that run as `#(due, number)`, the timers it
+/// cancelled, the time and the next connection number.
+pub type Scene {
+  Scene(
+    service: groups_rule.State,
+    seats: Dict(Int, Seat),
+    timers: List(#(Int, Int)),
+    cancelled: List(Int),
+    now_ms: Int,
+    next_connection: Int,
+  )
+}
+
+/// The players 1 to `count` in the open world, with nothing sent yet.
+pub fn new(count: Int) -> Scene {
+  groups.numbers(count)
+  |> list.fold(
+    Scene(
+      service: groups.empty(),
+      seats: dict.new(),
+      timers: [],
+      cancelled: [],
+      now_ms: 0,
+      next_connection: 1,
+    ),
+    log_in,
+  )
+  |> cleared
+}
+
+pub fn class_of(number: Int) -> Int {
+  case number {
+    1 -> 1
+    2 -> 4
+    3 -> 5
+    4 -> 3
+    5 -> 2
+    _ -> 1
+  }
+}
+
+pub fn seat(scene: Scene, number: Int) -> Seat {
+  let assert Ok(seat) = dict.get(scene.seats, number) as "the player has a seat"
+  seat
+}
+
+fn put(scene: Scene, number: Int, seat: Seat) -> Scene {
+  Scene(..scene, seats: dict.insert(scene.seats, number, seat))
+}
+
+/// What every player was sent and asked so far is forgotten.
+pub fn cleared(scene: Scene) -> Scene {
+  Scene(
+    ..scene,
+    seats: dict.map_values(scene.seats, fn(_, seat) {
+      Seat(..seat, frames: [], notices: [], moves: [])
+    }),
+  )
+}
+
+/// The service's notices the player was sent are forgotten.
+pub fn forget_notices(scene: Scene, number: Int) -> Scene {
+  put(scene, number, Seat(..seat(scene, number), notices: []))
+}
+
+/// The player enters the world on a connection of its own, with a new client.
+pub fn log_in(scene: Scene, number: Int) -> Scene {
+  let connection = scene.next_connection
+  let stands = case dict.get(scene.seats, number) {
+    Ok(seat) -> seat.stands
+    Error(Nil) -> open_world
+  }
+  let #(state, effects) =
+    group.entered(
+      group: group.new(),
+      connection: ConnectionId(connection),
+      card: groups.card(number),
+      map: stands,
+    )
+  Scene(..scene, next_connection: connection + 1)
+  |> put(
+    number,
+    Seat(
+      group: state,
+      connection: Some(connection),
+      watch: option.None,
+      stands:,
+      dead: False,
+      frames: [],
+      notices: [],
+      moves: [],
+    ),
+  )
+  |> carried(number, effects)
+}
+
+/// The player's connection ends without a camp.
+pub fn disconnect(scene: Scene, number: Int) -> Scene {
+  let seat = seat(scene, number)
+  case seat.connection, seat.watch {
+    Some(_), Some(watch) -> {
+      let scene = put(scene, number, Seat(..seat, connection: option.None))
+      served(
+        scene,
+        groups.ended(state: scene.service, watch:, end: step.Crashed),
+      )
+    }
+    _, _ -> scene
+  }
+}
+
+/// The player camps to character select.
+pub fn camp(scene: Scene, number: Int) -> Scene {
+  let now = seat(scene, number)
+  let assert Some(connection) = now.connection as "the player is in the world"
+  let #(state, effects) =
+    group.left(group: now.group, connection: ConnectionId(connection))
+  let scene =
+    carried(put(scene, number, Seat(..now, group: state)), number, effects)
+  let after = seat(scene, number)
+  put(scene, number, Seat(..after, connection: option.None))
+}
+
+/// The player arrives in `map`.
+pub fn arrive(scene: Scene, number: Int, map: MapId) -> Scene {
+  let seat = seat(scene, number)
+  let assert Some(connection) = seat.connection as "the player is in the world"
+  let #(state, effects) =
+    group.entered(
+      group: seat.group,
+      connection: ConnectionId(connection),
+      card: groups.card(number),
+      map:,
+    )
+  scene
+  |> put(number, Seat(..seat, group: state, stands: map))
+  |> carried(number, effects)
+}
+
+/// The player presses a button of the finder.
+pub fn press(scene: Scene, number: Int, asked: FinderAsked) -> Scene {
+  let seat = seat(scene, number)
+  case seat.connection {
+    option.None -> scene
+    Some(connection) -> {
+      let #(state, effects) =
+        group.finder_asked(
+          group: seat.group,
+          connection: ConnectionId(connection),
+          card: fn(_) { groups.card(number) },
+          player: finder.Player(
+            tables: fixture_tables.shared(),
+            level: 30,
+            class_id: class_of(number),
+            dead: seat.dead,
+            stands: Some(seat.stands),
+          ),
+          asked:,
+        )
+      carried(put(scene, number, Seat(..seat, group: state)), number, effects)
+    }
+  }
+}
+
+/// The Queue button for Kel Voreth, with the class's damage role.
+pub fn queue(scene: Scene, number: Int) -> Scene {
+  queue_as(scene, number, 4)
+}
+
+/// The Queue button for Kel Voreth with the roles `roles`.
+pub fn queue_as(scene: Scene, number: Int, roles: Int) -> Scene {
+  press(scene, number, queue_asked(roles))
+}
+
+pub fn queue_asked(roles: Int) -> FinderAsked {
+  finder_asked.FinderQueue(message: FinderQueue(
+    match_type: 1,
+    matching_game_map_ids: [kel_voreth_map],
+    matching_game_type_id: 0,
+    queue_flags: 0,
+    roles:,
+    prime_level: 0,
+  ))
+}
+
+pub fn queue_as_group_asked() -> FinderAsked {
+  finder_asked.FinderQueueAsGroup(message: FinderQueueAsGroup(
+    match_type: 1,
+    matching_game_map_ids: [kel_voreth_map],
+    matching_game_type_id: 0,
+    queue_flags: 0,
+    roles: 4,
+    prime_level: 0,
+  ))
+}
+
+pub fn leave_queues() -> FinderAsked {
+  finder_asked.FinderLeaveAllQueues(message: FinderLeaveAllQueues)
+}
+
+pub fn leave_queue() -> FinderAsked {
+  finder_asked.FinderLeaveQueue(message: FinderLeaveQueue(match_type: 1))
+}
+
+pub fn answer(accepted: Int) -> FinderAsked {
+  finder_asked.FinderReadyAnswer(message: FinderReadyAnswer(accepted:))
+}
+
+pub fn leave_match() -> FinderAsked {
+  finder_asked.FinderLeaveMatch(message: FinderLeaveMatch)
+}
+
+pub fn teleport() -> FinderAsked {
+  finder_asked.FinderTeleport(message: FinderTeleport)
+}
+
+pub fn accept(scene: Scene, number: Int) -> Scene {
+  press(scene, number, answer(1))
+}
+
+pub fn refuse(scene: Scene, number: Int) -> Scene {
+  press(scene, number, answer(0))
+}
+
+/// Tells the service what the connection of the player would.
+pub fn tell(scene: Scene, number: Int, command: groups_rule.Command) -> Scene {
+  case seat(scene, number).connection {
+    option.None -> scene
+    Some(connection) ->
+      served(scene, groups.told(state: scene.service, connection:, command:))
+  }
+}
+
+/// `inviter` invites `target` and `target` accepts, if the invite is made.
+pub fn invite(scene: Scene, inviter: Int, target: Int) -> Scene {
+  case seat(scene, inviter).connection, seat(scene, target).connection {
+    Some(_), Some(connection) -> {
+      let #(service, offered) =
+        groups.told(
+          state: scene.service,
+          connection:,
+          command: groups_rule.Offer(
+            from: groups.card(inviter),
+            to: groups.card(target),
+          ),
+        )
+      let shown =
+        list.filter_map(support.sends(offered), fn(send) {
+          case send.1 {
+            groups_rule.Addressed(
+              delivery: groups_rule.Invited(invite:, ..),
+              ..,
+            ) -> Ok(invite)
+            _ -> Error(Nil)
+          }
+        })
+      let scene = served(scene, #(service, offered))
+      case shown {
+        [invite] ->
+          tell(
+            scene,
+            target,
+            groups_rule.Answer(invite:, accept: True, card: groups.card(target)),
+          )
+        _ -> scene
+      }
+    }
+    _, _ -> scene
+  }
+}
+
+/// The group the service holds the player in, as its client was told: 0 for none.
+pub fn group_id(scene: Scene, number: Int) -> Int {
+  group.held_id(group: seat(scene, number).group)
+}
+
+pub fn held(scene: Scene, number: Int) -> finder_rule.Held {
+  groups_rule.finder_place(state: scene.service, identity: groups.id(number))
+}
+
+/// `ms` pass: every timer due by then fires, in the order due.
+pub fn after(scene: Scene, ms: Int) -> Scene {
+  let until = scene.now_ms + ms
+  fire_until(scene, until)
+}
+
+fn fire_until(scene: Scene, until: Int) -> Scene {
+  let next =
+    scene.timers
+    |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+    |> list.first
+  case next {
+    Ok(#(due, number)) if due <= until -> {
+      let scene =
+        Scene(
+          ..scene,
+          now_ms: due,
+          timers: list.filter(scene.timers, fn(timer) { timer.1 != number }),
+        )
+      served(scene, groups.fired(state: scene.service, timer: TimerId(number)))
+      |> fire_until(until)
+    }
+    _ -> Scene(..scene, now_ms: until)
+  }
+}
+
+/// The service crashes and a new one starts: every connection's watch ends.
+pub fn lose_service(scene: Scene) -> Scene {
+  let scene = Scene(..scene, service: groups.empty(), timers: [], cancelled: [])
+  dict.keys(scene.seats)
+  |> list.sort(int.compare)
+  |> list.fold(scene, fn(scene, number) {
+    let seat = seat(scene, number)
+    case seat.connection, seat.group.service {
+      Some(_), group.Up(watch:, ..) -> {
+        let assert Ok(#(state, effects)) =
+          group.watch_ended(group: seat.group, watch:, end: step.Crashed)
+          as "the watch is the group feature's"
+        put(scene, number, Seat(..seat, group: state, watch: option.None))
+        |> carried(number, effects)
+      }
+      _, _ -> scene
+    }
+  })
+}
+
+/// The retry timer of a connection that lost the service fires.
+pub fn retry(scene: Scene, number: Int) -> Scene {
+  let seat = seat(scene, number)
+  case seat.connection {
+    option.None -> scene
+    Some(connection) -> {
+      let #(state, effects) =
+        group.retry_due(
+          group: seat.group,
+          connection: ConnectionId(connection),
+          card: fn(_) { groups.card(number) },
+        )
+      carried(put(scene, number, Seat(..seat, group: state)), number, effects)
+    }
+  }
+}
+
+/// What the player's group feature decided, carried out.
+fn carried(scene: Scene, number: Int, effects: List(group.Effect)) -> Scene {
+  list.fold(effects, scene, fn(scene, effect) {
+    let seat = seat(scene, number)
+    case effect {
+      group.Send(frame:) ->
+        put(scene, number, Seat(..seat, frames: [frame, ..seat.frames]))
+      group.Shell(effect: group.TellGroups(message:, ..)) -> {
+        served(
+          scene,
+          groups_rule.step(
+            scene.service,
+            support.input(step.OwnEvent(step.Told(message:))),
+          ),
+        )
+      }
+      group.Shell(..) | group.Log(..) | group.Chats(..) -> scene
+      group.CopiesToUnit(..) -> scene
+      group.MovesOut | group.Enters(..) ->
+        put(scene, number, Seat(..seat, moves: [effect, ..seat.moves]))
+    }
+  })
+}
+
+/// The service's step carried out: its timers, its watches and its deliveries, each to the
+/// connection it names.
+fn served(scene: Scene, done: #(groups_rule.State, groups.Step)) -> Scene {
+  let #(service, out) = done
+  let scene = Scene(..scene, service:)
+  let assert step.Effects(effects) = out
+  list.fold(effects, scene, fn(scene, effect) {
+    case effect {
+      OwnEffect(StartServiceTimer(timer: TimerId(number), after_ms:)) ->
+        Scene(
+          ..scene,
+          timers: list.append(scene.timers, [#(scene.now_ms + after_ms, number)]),
+        )
+      OwnEffect(CancelServiceTimer(TimerId(number))) ->
+        Scene(
+          ..scene,
+          timers: list.filter(scene.timers, fn(timer) { timer.1 != number }),
+          cancelled: [number, ..scene.cancelled],
+        )
+      OwnEffect(step.Send(to: step.Connection(ConnectionId(to)), message:)) ->
+        delivered(scene, to, message)
+      step.Watch(watch:, target: step.Connection(ConnectionId(to))) ->
+        watching(scene, to, watch)
+      _ -> scene
+    }
+  })
+}
+
+fn number_on(scene: Scene, connection: Int) -> Result(Int, Nil) {
+  dict.to_list(scene.seats)
+  |> list.find_map(fn(entry) {
+    case { entry.1 }.connection == Some(connection) {
+      True -> Ok(entry.0)
+      False -> Error(Nil)
+    }
+  })
+}
+
+fn watching(scene: Scene, connection: Int, watch: WatchId) -> Scene {
+  case number_on(scene, connection) {
+    Ok(number) ->
+      put(scene, number, Seat(..seat(scene, number), watch: Some(watch)))
+    Error(Nil) -> scene
+  }
+}
+
+fn delivered(scene: Scene, connection: Int, addressed: Addressed) -> Scene {
+  case number_on(scene, connection) {
+    Error(Nil) -> scene
+    Ok(number) -> {
+      let seat = seat(scene, number)
+      let notices = case addressed.delivery {
+        groups_rule.Finder(notice:) -> [notice, ..seat.notices]
+        _ -> seat.notices
+      }
+      let #(state, effects) = group.delivered(group: seat.group, addressed:)
+      carried(
+        put(scene, number, Seat(..seat, group: state, notices:)),
+        number,
+        effects,
+      )
+    }
+  }
+}
+
+// ---- what a player was sent ----
+
+/// The ids of the finder's frames.
+pub const finder_ids = [
+  0x5df, 0x5e1, 0x5e3, 0x5ca, 0x5cc, 0x5bc, 0x5c0, 0x5c6, 0x5bf, 0x5dc,
+]
+
+/// Every frame the player was sent since the last `cleared`, in order.
+pub fn frames(scene: Scene, number: Int) -> List(Frame) {
+  list.reverse(seat(scene, number).frames)
+}
+
+/// The finder's frames among them.
+pub fn finds(scene: Scene, number: Int) -> List(Frame) {
+  frames(scene, number)
+  |> list.filter(fn(frame) { list.contains(finder_ids, frame.message_id) })
+}
+
+/// The notices the service sent the player, in order.
+pub fn notices(scene: Scene, number: Int) -> List(finder_rule.Notice) {
+  list.reverse(seat(scene, number).notices)
+}
+
+/// What the player's character was asked to do, in order.
+pub fn moves(scene: Scene, number: Int) -> List(group.Effect) {
+  list.reverse(seat(scene, number).moves)
+}
+
+fn framed(
+  message_id: Int,
+  message: a,
+  encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
+) -> Frame {
+  Frame(message_id:, body: bit_stream.must(message, encode))
+}
+
+pub fn result_frame(result result: Int, status status: Int) -> Frame {
+  framed(
+    finder_result.message_id,
+    FinderResult(result:, status:),
+    finder_result.encode,
+  )
+}
+
+/// 0x5e3: `queued` sets the Dungeon bit; a type of 16 is none.
+pub fn state_frame(
+  status status: Int,
+  joined joined: Int,
+  ready ready: Int,
+  queued queued: Bool,
+) -> Frame {
+  let bit = case queued {
+    True -> 1
+    False -> 0
+  }
+  framed(
+    finder_state.message_id,
+    FinderState(
+      status:,
+      joined_match_type: joined,
+      ready_match_type: ready,
+      queued_battleground: 0,
+      queued_dungeon: bit,
+      queued_adventure: 0,
+      queued_arena: 0,
+      queued_warplot: 0,
+      queued_rated_battleground: 0,
+      queued_open_arena: 0,
+      queued_event: 0,
+      queued_shiphand: 0,
+      queued_world_story: 0,
+      queued_prime_level_dungeon: 0,
+      queued_prime_level_expedition: 0,
+      queued_prime_level_adventure: 0,
+      queued_scaled_prime_level_adventure: 0,
+      queued_scaled_prime_level_dungeon: 0,
+      queued_scaled_prime_level_expedition: 0,
+    ),
+    finder_state.encode,
+  )
+}
+
+/// The two frames of a queue taken: the entry and the state.
+pub fn queued_frames(roles: Int) -> List(Frame) {
+  [
+    framed(
+      finder_queue_joined.message_id,
+      FinderQueueJoined(
+        match_type: 1,
+        matching_game_map_ids: [kel_voreth_map],
+        matching_game_type_id: 0,
+        queue_flags: 0,
+        queued_match_type: 1,
+        as_group: 0,
+        time_in_queue_ms: 0,
+        average_wait_ms: 45_000,
+        roles:,
+      ),
+      finder_queue_joined.encode,
+    ),
+    waiting_state(),
+  ]
+}
+
+pub fn waiting_state() -> Frame {
+  state_frame(status: 1, joined: 16, ready: 16, queued: True)
+}
+
+pub fn idle_state() -> Frame {
+  state_frame(status: 0, joined: 16, ready: 16, queued: False)
+}
+
+/// A match found of `players`, the player included.
+pub fn found_frames(players: Int) -> List(Frame) {
+  [
+    framed(
+      finder_match_ready.message_id,
+      FinderMatchReady(
+        match_type: 1,
+        allies_waiting: players,
+        enemies_waiting: 0,
+      ),
+      finder_match_ready.encode,
+    ),
+    state_frame(status: 5, joined: 16, ready: 1, queued: True),
+  ]
+}
+
+pub fn accepted_frame() -> Frame {
+  framed(
+    finder_member_accepted.message_id,
+    FinderMemberAccepted(ally: 1),
+    finder_member_accepted.encode,
+  )
+}
+
+/// What the ones left in the check are sent when it is cancelled.
+pub fn cancelled_frames() -> List(Frame) {
+  [
+    framed(
+      finder_ready_check_off.message_id,
+      FinderReadyCheckOff,
+      finder_ready_check_off.encode,
+    ),
+    waiting_state(),
+  ]
+}
+
+/// What a player put out of a ready check is sent: result 23 first, then `result`.
+pub fn dropped_frames(result: Int) -> List(Frame) {
+  [
+    result_frame(result: 23, status: 0),
+    result_frame(result:, status: 0),
+    idle_state(),
+  ]
+}
+
+/// The two frames of a match joined.
+pub fn joined_frames() -> List(Frame) {
+  [
+    framed(
+      finder_match_joined.message_id,
+      FinderMatchJoined(matching_game_map_id: kel_voreth_map),
+      finder_match_joined.encode,
+    ),
+    state_frame(status: 6, joined: 1, ready: 16, queued: False),
+  ]
+}
+
+pub fn entered_frame() -> Frame {
+  framed(
+    finder_match_entered.message_id,
+    FinderMatchEntered(matching_game_map_id: kel_voreth_map),
+    finder_match_entered.encode,
+  )
+}
+
+pub fn exited_frame() -> Frame {
+  framed(
+    finder_match_exited.message_id,
+    FinderMatchExited,
+    finder_match_exited.encode,
+  )
+}
+
+/// What a player out of its match is sent.
+pub fn left_frames() -> List(Frame) {
+  [
+    framed(
+      finder_match_left.message_id,
+      FinderMatchLeft(match_type: 1),
+      finder_match_left.encode,
+    ),
+    idle_state(),
+  ]
+}
+
+/// The copy of Kel Voreth a player alone enters.
+pub fn own_copy(number: Int) -> MapId {
+  MapId(world_id: kel_voreth_world, instance: number)
+}
+
+/// The copy the group `group` shares.
+pub fn group_copy(group: Int) -> MapId {
+  MapId(world_id: kel_voreth_world, instance: -group)
+}

@@ -363,6 +363,9 @@ pub type Feature {
   /// The messages of a dungeon's copy, which the message schema names
   /// (genesis_prime/character/instance).
   Instance
+  /// The group finder's messages, which the message schema names
+  /// (genesis_prime/character/group/finder).
+  Finder
   /// The commodity exchange's messages, which the message schema names
   /// (genesis_prime/character/market/commodity).
   Market
@@ -1541,6 +1544,7 @@ fn after_unit_row(route: client_route.Route) -> Row {
     client_route.HousingDecor -> HousingDecor
     client_route.HousingPlug -> HousingPlug
     client_route.Instance -> Instance
+    client_route.Finder -> Finder
     client_route.Market -> Market
   }
   Row(

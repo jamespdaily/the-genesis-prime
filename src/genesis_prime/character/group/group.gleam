@@ -62,10 +62,12 @@
 
 import genesis_prime/character/character_name
 import genesis_prime/character/chat/chat
+import genesis_prime/character/group/finder
 import genesis_prime/character/residence/residence_map
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{NotInGroup, Throttled}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_add.{GroupAdd}
@@ -229,6 +231,8 @@ pub type State {
     /// Whether the first answer to the `Present` of an entry into a group's copy is still
     /// awaited: it judges whether the player may stay, also when it is in no group.
     awaiting_entry: Bool,
+    /// The player's place in the group finder.
+    finder: finder.State,
   )
 }
 
@@ -290,6 +294,9 @@ pub type Effect {
   CopiesToUnit(group_id: Int)
   /// The countdown ran out or the player asked to go now: the unit moves the player outside.
   MovesOut
+  /// The player is moved into the copy `copy` of its match, after the copy is asked to reset
+  /// when `reset`.
+  Enters(copy: MapId, reset: Bool)
 }
 
 /// A character that has not entered the world: no group, no invite, nothing watched.
@@ -310,6 +317,7 @@ pub fn new() -> State {
     removal: None,
     removals: 0,
     awaiting_entry: False,
+    finder: finder.new(),
   )
 }
 
@@ -349,7 +357,10 @@ pub fn entered(
         }
         None -> #(stands, [])
       }
-      #(stands, list.append(countdown, own_place(stands)))
+      let #(found, arrived) = finder.arrived(state: stands.finder, map:)
+      let #(stands, arrived) =
+        finder_said(group: State(..stands, finder: found), effects: arrived)
+      #(stands, list.flatten([countdown, own_place(stands), arrived]))
     }
   }
 }
@@ -387,6 +398,56 @@ pub fn leave_asked(group group: State) -> #(State, List(Effect)) {
       Log(LogWarning, "a request to be removed with no countdown running"),
     ])
   }
+}
+
+/// The client asked something of the group finder; `card` gives the character's card as it is
+/// now, from its realm's number.
+pub fn finder_asked(
+  group group: State,
+  connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
+  player player: finder.Player,
+  asked asked: FinderAsked,
+) -> #(State, List(Effect)) {
+  let up = case group.service {
+    Up(..) -> True
+    Down(..) | Unwatched -> False
+  }
+  let decided = finder.asked(state: group.finder, player:, up:, asked:)
+  finder_decided(group:, connection:, card:, decided:)
+}
+
+fn finder_decided(
+  group group: State,
+  connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
+  decided decided: #(finder.State, List(finder.Effect)),
+) -> #(State, List(Effect)) {
+  let #(state, effects) = decided
+  let group = State(..group, finder: state)
+  let effects =
+    list.flat_map(effects, fn(effect) {
+      case effect, group.service {
+        finder.ToService(ask:), Up(watch:, me:) -> [
+          tell_groups(
+            watch:,
+            connection:,
+            command: groups_rule.Finds(card: card(me.realm_id), ask:),
+          ),
+        ]
+        finder.ToService(..), Down(..) | finder.ToService(..), Unwatched -> []
+        finder.Log(level:, text:), _ -> [Log(level:, text:)]
+        finder.Send(frame:), _ -> [Send(frame:)]
+        finder.Enters(copy:, reset:), _ -> [Enters(copy:, reset:)]
+        finder.MovesOut, _ -> [MovesOut]
+      }
+    })
+  #(group, effects)
+}
+
+/// A move into the match's copy could not be made now: it is made at the next arrival.
+pub fn owes_move(group group: State) -> State {
+  State(..group, finder: finder.owes(group.finder))
 }
 
 /// The character the service was told of, `None` before the character entered the world.
@@ -901,6 +962,9 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
     |> dict.to_list
     |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
     |> list.map(fn(held) { refused_line(line: held.1, result: NotInGroup) })
+  let #(finder, unfound) = finder.lost(group.finder)
+  let #(group, unfound) =
+    finder_said(group: State(..group, finder:), effects: unfound)
   let group =
     State(
       ..group,
@@ -918,6 +982,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
     group,
     list.flatten([
       out,
+      unfound,
       closed,
       expired,
       unsent,
@@ -1156,8 +1221,29 @@ fn delivery_judged(
     | groups_rule.SayAnswered(..)
     | groups_rule.Heard(..)
     | groups_rule.ReportTaken(..)
-    | groups_rule.MemberNews(..) -> #(group, effects)
+    | groups_rule.MemberNews(..)
+    | groups_rule.Finder(..) -> #(group, effects)
   }
+}
+
+/// The effects of a finder that asks nothing of the service, as a delivery and an arrival do.
+fn finder_said(
+  group group: State,
+  effects effects: List(finder.Effect),
+) -> #(State, List(Effect)) {
+  #(
+    group,
+    list.map(effects, fn(effect) {
+      case effect {
+        finder.Log(level:, text:) -> Log(level:, text:)
+        finder.Send(frame:) -> Send(frame:)
+        finder.Enters(copy:, reset:) -> Enters(copy:, reset:)
+        finder.MovesOut -> MovesOut
+        finder.ToService(..) ->
+          panic as "a delivery or an arrival asks nothing of the groups service"
+      }
+    }),
+  )
 }
 
 /// The frame of one delivery, and what the feature keeps of it.
@@ -1168,6 +1254,17 @@ fn deliver(
 ) -> #(State, List(Effect)) {
   case delivery {
     groups_rule.NoGroup -> #(group, [])
+    groups_rule.Finder(notice:) -> {
+      let #(state, effects) =
+        finder.delivered(
+          state: group.finder,
+          notice:,
+          group_id: held_id(group:),
+          character_id: me.character_id,
+          stands: group.stands,
+        )
+      finder_said(group: State(..group, finder: state), effects:)
+    }
     groups_rule.ReportTaken(request:) -> report_taken(group:, request:)
     groups_rule.MemberNews(group: id, members:) ->
       case group.group == Some(id) {

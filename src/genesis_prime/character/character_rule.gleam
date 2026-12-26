@@ -153,6 +153,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
@@ -234,6 +235,7 @@ import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -3850,6 +3852,36 @@ fn instance_taken(
   }
 }
 
+/// A message of the feature `finder` (`finder.asked`), forwarded by the unit.
+fn finder_taken(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: FinderAsked,
+) -> #(State, List(Out)) {
+  let player =
+    finder.Player(
+      tables: rules.tables,
+      level: state.loaded.level,
+      class_id: state.loaded.class_id.value,
+      dead: facts.life.dead,
+      stands: state.group.stands,
+    )
+  let #(state, outs) =
+    group_decided(
+      state:,
+      decided: group.finder_asked(
+        group: state.group,
+        connection: rules.connection,
+        card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+        player:,
+        asked:,
+      ),
+    )
+  #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
+}
+
 /// 0x443 about the player itself, none before it entered the world.
 fn operation_result(
   state state: State,
@@ -4033,6 +4065,10 @@ fn group_decided(
         group.MovesOut -> #(
           state,
           AsCarried(ToUnit(unit_message.MovedOut(from: state.address))),
+        )
+        group.Enters(..) -> #(
+          state,
+          AsLine(level: LogWarning, text: "a move into a match"),
         )
         group.CopiesToUnit(group_id:) -> {
           let #(state, out, _) =
@@ -4732,6 +4768,8 @@ fn forwarded(
       guild_registered(state:, rules:, seq:, facts:, register:)
     intent_character.Instance(asked:) ->
       instance_taken(state:, rules:, seq:, facts:, asked:)
+    intent_character.Finder(asked:) ->
+      finder_taken(state:, rules:, seq:, facts:, asked:)
     intent_character.GuildInviteResponse(..) ->
       panic as "the guild invite answer is the character's own and is not forwarded by the unit"
     intent_character.Mail(asked:) ->

@@ -81,6 +81,8 @@ import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/level_differential_attribute
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loot_pinata_info
+import genesis_prime/data/table/matching_game_map
+import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_explorer_activate
 import genesis_prime/data/table/path_level
@@ -311,6 +313,8 @@ import genesis_prime/root/table_loader/requirement
 /// - InputAction: the actions a key set may bind (genesis_prime/character/keys/keys).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
 /// - GuildStandardPart: the parts a new guild's standard may name (genesis_prime/character/guild/founding).
+/// - MatchingGameMap and MatchingGameType: the dungeon, match type and level range of each map
+///   the group finder's queue names (genesis_prime/character/group/finder).
 pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
@@ -387,6 +391,8 @@ pub fn entries() -> List(store.Entry) {
     item_stat.entry(),
     level_differential_attribute.entry(),
     loot_pinata_info.entry(),
+    matching_game_map.entry(),
+    matching_game_type.entry(),
     path_episode.entry(),
     path_explorer_activate.entry(),
     path_level.entry(),

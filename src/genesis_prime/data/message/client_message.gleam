@@ -106,6 +106,15 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/finder_leave_all_queues.{
+  type FinderLeaveAllQueues,
+}
+import genesis_prime/data/message/finder_leave_match.{type FinderLeaveMatch}
+import genesis_prime/data/message/finder_leave_queue.{type FinderLeaveQueue}
+import genesis_prime/data/message/finder_queue.{type FinderQueue}
+import genesis_prime/data/message/finder_queue_as_group.{type FinderQueueAsGroup}
+import genesis_prime/data/message/finder_ready_answer.{type FinderReadyAnswer}
+import genesis_prime/data/message/finder_teleport.{type FinderTeleport}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -471,6 +480,13 @@ pub type ClientMessage {
   PendingRemovalLeave(message: PendingRemovalLeave)
   SavedInstancesRequest(message: SavedInstancesRequest)
   SavedInstancesResetRequest(message: SavedInstancesResetRequest)
+  FinderQueue(message: FinderQueue)
+  FinderQueueAsGroup(message: FinderQueueAsGroup)
+  FinderLeaveAllQueues(message: FinderLeaveAllQueues)
+  FinderLeaveQueue(message: FinderLeaveQueue)
+  FinderReadyAnswer(message: FinderReadyAnswer)
+  FinderLeaveMatch(message: FinderLeaveMatch)
+  FinderTeleport(message: FinderTeleport)
 }
 
 /// Why a body is not a message the client sends.
@@ -1036,6 +1052,28 @@ pub fn decode(
         saved_instances_reset_request.decode,
         SavedInstancesResetRequest,
       )
+    0x05EF -> decoded(body, message_id, finder_queue.decode, FinderQueue)
+    0x05F3 ->
+      decoded(
+        body,
+        message_id,
+        finder_queue_as_group.decode,
+        FinderQueueAsGroup,
+      )
+    0x05B4 ->
+      decoded(
+        body,
+        message_id,
+        finder_leave_all_queues.decode,
+        FinderLeaveAllQueues,
+      )
+    0x05B5 ->
+      decoded(body, message_id, finder_leave_queue.decode, FinderLeaveQueue)
+    0x05C8 ->
+      decoded(body, message_id, finder_ready_answer.decode, FinderReadyAnswer)
+    0x05DA ->
+      decoded(body, message_id, finder_leave_match.decode, FinderLeaveMatch)
+    0x0606 -> decoded(body, message_id, finder_teleport.decode, FinderTeleport)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1240,6 +1278,13 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     SavedInstancesRequest(message:) -> saved_instances_request.encode(message)
     SavedInstancesResetRequest(message:) ->
       saved_instances_reset_request.encode(message)
+    FinderQueue(message:) -> finder_queue.encode(message)
+    FinderQueueAsGroup(message:) -> finder_queue_as_group.encode(message)
+    FinderLeaveAllQueues(message:) -> finder_leave_all_queues.encode(message)
+    FinderLeaveQueue(message:) -> finder_leave_queue.encode(message)
+    FinderReadyAnswer(message:) -> finder_ready_answer.encode(message)
+    FinderLeaveMatch(message:) -> finder_leave_match.encode(message)
+    FinderTeleport(message:) -> finder_teleport.encode(message)
   }
 }
 
@@ -1421,6 +1466,13 @@ pub fn message_id(message: ClientMessage) -> Int {
     PendingRemovalLeave(..) -> pending_removal_leave.message_id
     SavedInstancesRequest(..) -> saved_instances_request.message_id
     SavedInstancesResetRequest(..) -> saved_instances_reset_request.message_id
+    FinderQueue(..) -> finder_queue.message_id
+    FinderQueueAsGroup(..) -> finder_queue_as_group.message_id
+    FinderLeaveAllQueues(..) -> finder_leave_all_queues.message_id
+    FinderLeaveQueue(..) -> finder_leave_queue.message_id
+    FinderReadyAnswer(..) -> finder_ready_answer.message_id
+    FinderLeaveMatch(..) -> finder_leave_match.message_id
+    FinderTeleport(..) -> finder_teleport.message_id
   }
 }
 
@@ -1601,7 +1653,14 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GroupInstanceGoto(..)
     | PendingRemovalLeave(..)
     | SavedInstancesRequest(..)
-    | SavedInstancesResetRequest(..) -> None
+    | SavedInstancesResetRequest(..)
+    | FinderQueue(..)
+    | FinderQueueAsGroup(..)
+    | FinderLeaveAllQueues(..)
+    | FinderLeaveQueue(..)
+    | FinderReadyAnswer(..)
+    | FinderLeaveMatch(..)
+    | FinderTeleport(..) -> None
   }
 }
 
@@ -1783,6 +1842,13 @@ pub fn name(message: ClientMessage) -> String {
     PendingRemovalLeave(..) -> "pending_removal_leave"
     SavedInstancesRequest(..) -> "saved_instances_request"
     SavedInstancesResetRequest(..) -> "saved_instances_reset_request"
+    FinderQueue(..) -> "finder_queue"
+    FinderQueueAsGroup(..) -> "finder_queue_as_group"
+    FinderLeaveAllQueues(..) -> "finder_leave_all_queues"
+    FinderLeaveQueue(..) -> "finder_leave_queue"
+    FinderReadyAnswer(..) -> "finder_ready_answer"
+    FinderLeaveMatch(..) -> "finder_leave_match"
+    FinderTeleport(..) -> "finder_teleport"
   }
 }
 
