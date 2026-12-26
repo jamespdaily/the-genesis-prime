@@ -633,22 +633,25 @@ pub fn a_row_naming_caster_and_area_reaches_a_counted_caster_once_test() -> Nil 
 
 // ---- children of a channel and of a dash ----
 
-/// A press whose Proxy, aimed by `target`, casts `spell` as its child, and the spell's own
-/// Spell4 id. The child is stripped of what a press of it would check.
+/// `spell` without what a press of it would check, in the bag slot of base `base`.
+fn unchecked(spell spell: Spell, base base: Int) -> Spell {
+  Spell(
+    ..spell,
+    spell4_base_id: Spell4BaseId(base),
+    costs: [],
+    requirements: [],
+    caster_cast: spell_plan.NoCasterCast,
+    weapon: spell_plan.NoWeaponNeeded,
+    cooldown_ms: 0,
+  )
+}
+
+/// A press whose Proxy, aimed by `target`, casts `spell` as its child.
 fn parent_casting(
   spell spell: Spell,
   target target: spell_plan.ProxyTarget,
 ) -> Spell {
-  let child =
-    Spell(
-      ..spell,
-      spell4_base_id: Spell4BaseId(4),
-      costs: [],
-      requirements: [],
-      caster_cast: spell_plan.NoCasterCast,
-      weapon: spell_plan.NoWeaponNeeded,
-      cooldown_ms: 0,
-    )
+  let child = unchecked(spell:, base: 4)
   support.with_effects(
     spell: support.child(spell4_id: 250_003, base: 3),
     kinds: [
@@ -830,6 +833,9 @@ fn at_goes(goes goes: List(#(Int, List(Int)))) -> List(#(Int, Int)) {
 type Pulses {
   Pulses(
     why: String,
+    /// The press is of the spell itself, so it is the caster's current cast, and not of a
+    /// parent that casts it.
+    pressed_itself: Bool,
     spell4_id: Int,
     child: Int,
     inside: List(List(Int)),
@@ -854,6 +860,7 @@ fn warden(
   let c = [41]
   Pulses(
     why:,
+    pressed_itself: False,
     spell4_id: 55_817,
     child: 70_790,
     inside: [a, a, a, b, b, c, c, c, c, c],
@@ -893,17 +900,27 @@ pub fn a_child_of_several_gos_starts_at_each_go_of_a_channel_and_once_in_a_dash_
         ),
         [#(1, [40]), #(2, [40]), #(3, [40])],
       ),
-      warden(
-        "Warden: the channel is stopped after the third pulse, and no further child starts",
-        Some(
-          #(3, fn(state, cast_id) {
-            cast.activation_stopped(cast: state, cast_id:)
+      Pulses(
+        why: "Runic Healing: the channel is stopped after its second pulse, and no further child starts",
+        pressed_itself: True,
+        spell4_id: 49_580,
+        child: 69_070,
+        inside: [[40], [40], [40], [40]],
+        stopped_after: Some(
+          #(2, fn(state, _) {
+            cast.stopped_by_placement(
+              cast: state,
+              caster: caster(),
+              now: support.at(ms: 2000),
+            )
           }),
         ),
-        [#(1, [40]), #(2, [40]), #(3, [40])],
+        children: [#(1, [40]), #(2, [40])],
+        own_heals: None,
       ),
       Pulses(
         why: "Runic Healing (\"every N s\", text 316193): the child at each of 4 pulses",
+        pressed_itself: False,
         spell4_id: 49_580,
         child: 69_070,
         inside: [[40], [40], [40, 41], [41]],
@@ -913,6 +930,7 @@ pub fn a_child_of_several_gos_starts_at_each_go_of_a_channel_and_once_in_a_dash_
       ),
       Pulses(
         why: "Emission (\"every N s\", text 508644): the child at each of 3 pulses",
+        pressed_itself: False,
         spell4_id: 60_119,
         child: 52_223,
         inside: [[40], [40, 41], [41]],
@@ -922,6 +940,7 @@ pub fn a_child_of_several_gos_starts_at_each_go_of_a_channel_and_once_in_a_dash_
       ),
       Pulses(
         why: "Projected Spirit (\"yourself and N allies\", text 292646; channelMaxTime 0): once on each unit in the whole dash, on the caster at the first go with nobody inside, on an ally met at two gos once, and on one met later when it is met",
+        pressed_itself: False,
         spell4_id: 36_696,
         child: 37_052,
         inside: [[], [40], [me, 40, 41], [me, 41], [42]],
@@ -934,7 +953,10 @@ pub fn a_child_of_several_gos_starts_at_each_go_of_a_channel_and_once_in_a_dash_
       let spell = planned(row.spell4_id)
       let run =
         run_of(
-          parent: parent_casting(spell:, target: spell_plan.OnCaster),
+          parent: case row.pressed_itself {
+            True -> unchecked(spell:, base: 3)
+            False -> parent_casting(spell:, target: spell_plan.OnCaster)
+          },
           script: Script(
             spell4_id: row.spell4_id,
             child: row.child,
