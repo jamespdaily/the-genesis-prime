@@ -3,7 +3,6 @@
 ////
 //// ```
 //// entrance creature ─▶ by_entrance ─▶ start          (unit/movement/portal)
-//// clicked entrance  ─▶ click_reach                   (unit/cast/cast, unit/movement/portal)
 //// exit creature     ─▶ by_exit     ─▶ return_place   (unit/player/objective)
 //// pad or lift       ─▶ pad_place, of the goals done  (unit/player/objective)
 //// place in the pit  ─▶ fall_landing ─▶ start         (unit/movement/movement_step)
@@ -23,9 +22,11 @@
 //// - **Return places:** WorldLocation2 24997, 12676, 32913 and 45623, beside each entrance
 ////   and outside it: this project's marked guesses, because no column names a row's
 ////   purpose.
-//// - **The boat's reach**, for its click and for Enter, is 6.0 between the two bodies'
-////   edges: the 3.0 target range of its spell 70322 (the boat's own row gives 0), and 3.0
-////   the client may add to a use, this project's marked guess.
+//// - **The boat's dialog** is taken up to 9.0 between the two bodies' edges, for Enter and
+////   for the end of the visit: the range 6.0 of interaction kind 36 (`0x140c48b70`) and the
+////   3.0 an interaction adds (`0x1403add00`), beyond which the client ends it
+////   (`0x1403e85d0.interaction_check`). Its click is held to its spell's range, as any
+////   activate cast is.
 //// - **Entrance circles:** Stormtalon's Lair's is from another server's testers, the
 ////   Sanctuary's is this project's guess; Kel Voreth's entrance asks within its portal's
 ////   own hit radius.
@@ -63,8 +64,8 @@ pub type Entry {
   /// Walked into: within `circle` on the ground, or within the portal's own hit radius
   /// for `None`.
   WalkedInto(circle: Option(public_event.Circle))
-  /// Clicked: the finished cast of its activate spell asks, from within `reach` between
-  /// the two bodies' edges.
+  /// Clicked: the finished cast of its activate spell asks. The dialog's answer is taken,
+  /// and the visit goes on, within `reach` between the two bodies' edges.
   Clicked(reach: Float)
 }
 
@@ -146,7 +147,7 @@ const dungeons: List(Dungeon) = [
     exit_creature_id: 40_772,
     start_location_id: 17_870,
     return_location_id: 45_623,
-    entry: Clicked(reach: 6.0),
+    entry: Clicked(reach: 9.0),
     fall_height: None,
   ),
 ]
@@ -179,16 +180,6 @@ pub fn by_entrance(
   list.find(dungeons, fn(dungeon) {
     dungeon.entrance_creature_id == creature_id.value
   })
-}
-
-/// The reach of a click of this Creature2 row, `Error(Nil)` for a creature that is no
-/// clicked entrance.
-pub fn click_reach(creature_id creature_id: Creature2Id) -> Result(Float, Nil) {
-  use built <- result.try(by_entrance(creature_id:))
-  case built.entry {
-    Clicked(reach:) -> Ok(reach)
-    WalkedInto(..) -> Error(Nil)
-  }
 }
 
 /// The dungeon the portal of this Creature2 row leads out of.

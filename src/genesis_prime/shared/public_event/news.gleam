@@ -115,7 +115,8 @@ pub fn succeeded(news news: News) -> List(PublicEventObjectiveId) {
       list.map(snapshot.objectives, fn(one) { #(one.id, one.status) })
     ObjectiveChanged(objective:) -> [#(objective.id, objective.status)]
     Ended(end:) -> end.objectives
-    Left(..) | Marked(..) -> []
+    Left(done:, ..) -> list.map(done, fn(id) { #(id, Succeeded) })
+    Marked(..) -> []
   }
   list.filter(told, fn(one) { one.1 == Succeeded })
   |> list.map(pair.first)

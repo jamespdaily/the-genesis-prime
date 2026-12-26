@@ -21,9 +21,10 @@
 ////   at the same heights (genesis_prime/data/world/dungeon). The
 ////   origin is the middle of a tall vortex, and the floor a player walks in on lies about
 ////   23 m below it.
-//// - **A clicked entrance** (Skullcano's boat) asks for no walk: its click and its Enter
-////   are taken within its reach of the player, edge to edge
-////   (genesis_prime/data/world/dungeon). Below the boat's level of 32 the client offers no
+//// - **A clicked entrance** (Skullcano's boat) asks for no walk. Its click is held to its
+////   spell's range as any activate cast, 3.0 edge to edge (`opcode.0x97.range`). Its Enter
+////   is taken, and its visit goes on, within the entrance's reach, the 9.0 the client holds
+////   the dialog to (genesis_prime/data/world/dungeon). Below the boat's level of 32 the client offers no
 ////   use of it (`prerequisiteIdAnimState` 19502). The client can close the dialog without a
 ////   word, so an open visit alone bars nothing. The client's 0x07EA of kind 0x24, sent for a
 ////   portal of type 1 (`0x1403b9720`), is left unanswered.
@@ -312,7 +313,7 @@ fn visit_asked(
 }
 
 /// What the finished cast of the activate spell at the unit `unit_id` does: at a clicked
-/// entrance still within reach, a new visit; at any other unit, nothing.
+/// entrance whose dialog would still be in reach, a new visit; at any other unit, nothing.
 pub fn clicked(
   entered entered: unit_state.State,
   tables tables: table_store.Tables,
