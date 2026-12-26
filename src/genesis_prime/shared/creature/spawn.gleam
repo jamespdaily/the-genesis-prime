@@ -391,8 +391,10 @@ pub fn routed_world_spawns(
 /// The spawns that go with a used object, for each spawn of the world, creature or
 /// static object, whose creature a type 12 objective of the tables names (`objective_kind.UseCreature`,
 /// the objective's data): the spawns of the same world at the same x and z, within
-/// 0.01 m, whose own creature no type 12 objective names, in spawn id order. y is
-/// not compared, since a captive stands up to 1.3 m off its trap. A spawn with no
+/// 0.01 m, whose own creature no type 12 objective names and gives or receives no
+/// quest (`creature_quest.gives_or_receives_quest`: a quest is turned in to a
+/// creature that stands), in spawn id order. y is not compared, since a captive
+/// stands up to 1.3 m off its trap. A spawn with no
 /// such neighbour has no entry. The world's spawns hold creatures and static
 /// objects both, so a captive may be either.
 pub fn captives(
@@ -408,6 +410,11 @@ pub fn captives(
     |> set.from_list
   let is_named = fn(creature_id: Creature2Id) {
     set.contains(named, creature_id.value)
+  }
+  let is_quest_person = fn(creature_id: Creature2Id) {
+    let assert Ok(row) = creature2.get(tables, creature_id)
+      as "the load takes no spawn whose creature has no Creature2 row"
+    creature_quest.gives_or_receives_quest(row)
   }
   let keys = list.append(dict.keys(world.by_id), dict.keys(world.objects))
   list.fold(keys, dict.new(), fn(found, id) {
@@ -428,6 +435,7 @@ pub fn captives(
             float.absolute_value(other_x -. trap_x) <=. captive_range
             && float.absolute_value(other_z -. trap_z) <=. captive_range
             && !is_named(creature_id)
+            && !is_quest_person(creature_id)
           _, _ -> False
         }
       })
