@@ -15,11 +15,8 @@
 ////   empty one; a dead player does not sync.
 
 import character/world_entry_support
-import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, AskCopy, AskMap, Joins, ToUnit,
-}
+import genesis_prime/character/character_rule.{type Out, AskCopy, ToUnit}
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -41,11 +38,8 @@ import genesis_prime/data/message/saved_instances_reset_request.{
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
-import genesis_prime/platform/groups/groups_rule.{
-  type Delivery, type Identity, Addressed, GroupId,
-}
+import genesis_prime/platform/groups/groups_rule.{type Identity, GroupId}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
@@ -56,9 +50,11 @@ import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import root/unit_take_support
-import support/character_rule_driver_support.{type Player} as driver
-import support/facts_support
-import support/friendship_support
+import support/character_rule_driver_support as driver
+import support/dungeon_scene_support.{
+  type Scene, arrives, delivery, ended, facts, group_copy, in_group, leaves,
+  map_change, new_scene, own_copy, steps,
+}
 import support/groups_rule_support as groups
 import support/place_support
 import support/portal_support
@@ -66,68 +62,9 @@ import support/quest_plan_support
 import tools/owned_test
 import unit/life/player_life_support
 
-/// The player of these tests in the world, with its identity to the groups.
-type Scene {
-  Scene(player: Player, rules: Rules, me: Identity, state: character.State)
-}
-
-fn new_scene() -> Scene {
-  let #(player, rules) = driver.a_medic_at(level: 22)
-  let me =
-    groups_rule.Identity(
-      realm_id: friendship_support.realm(),
-      character_id: store.character_id_number(
-        player.character.loaded.character_id,
-      ),
-    )
-  Scene(player:, rules:, me:, state: player.character)
-}
-
-fn steps(
-  scene: Scene,
-  messages: List(character_message.Message),
-) -> #(Scene, List(Out)) {
-  let #(state, outs) =
-    driver.steps(state: scene.state, rules: scene.rules, messages:)
-  #(Scene(..scene, state:), outs)
-}
-
-fn own_copy(scene: Scene) -> MapId {
-  MapId(world_id: 1336, instance: scene.me.character_id)
-}
-
-fn group_copy(number: Int) -> MapId {
-  MapId(world_id: 1336, instance: -number)
-}
-
-/// The player arrives in `map`.
-fn arrives(scene: Scene, map: MapId) -> Scene {
-  steps(scene, [
-    character_message.GroupEntered(own_realm: scene.me.realm_id, map:),
-  ]).0
-}
-
-fn delivery(scene: Scene, delivery: Delivery) -> character_message.Message {
-  character_message.GroupDelivered(Addressed(to: scene.me, delivery:))
-}
-
-/// The service's word that the player is in the group `number` that `leader` leads.
-fn joined(scene: Scene, number: Int, leader: Identity) -> Delivery {
-  let me =
-    groups_rule.Member(
-      ..groups.leader(1),
-      card: groups_rule.Card(..groups.card(1), identity: scene.me),
-    )
-  groups.joined(number:, leader:, members: [me, groups.member(2)])
-}
-
 /// The other member of the groups of these tests.
 fn other() -> Identity {
   groups.id(2)
-}
-
-fn in_group(scene: Scene, number: Int, leader: Identity) -> Scene {
-  steps(scene, [delivery(scene, joined(scene, number, leader))]).0
 }
 
 /// A player in the copy of the group 9 that has left it: the countdown number 1 runs.
@@ -140,11 +77,6 @@ fn counted_out() -> #(Scene, List(Out)) {
       groups_rule.Left(group: GroupId(9), reason: group_remove_reason.Left),
     ),
   ])
-}
-
-fn facts(dead dead: Bool) -> Facts {
-  let facts = facts_support.none()
-  unit_facts.Facts(..facts, life: unit_facts.OwnLife(..facts.life, dead:))
 }
 
 /// The client's message of the feature `instance`, forwarded by the unit.
@@ -176,55 +108,12 @@ fn orders_move_out(scene: Scene, outs: List(Out)) -> Bool {
   list.contains(outs, moved_out(scene))
 }
 
-/// The move the unit asks its character for, to `place`.
-fn map_change(scene: Scene, place: Place) -> character_message.Message {
-  character_message.MapChange(
-    from: scene.state.unit,
-    move: character_message.Move(
-      place:,
-      health: Some(100),
-      told: None,
-      kind: character_message.Ordered,
-    ),
-  )
-}
-
 fn return_place() -> Place {
   quest_plan_support.place_of(location_id: 24_997)
 }
 
 fn start_place() -> Place {
   quest_plan_support.place_of(location_id: 40_297)
-}
-
-fn leaves(outs: List(Out)) -> Int {
-  list.count(outs, fn(out) {
-    case out {
-      AskMap(message: map_message.Leave(..), ..) -> True
-      _ -> False
-    }
-  })
-}
-
-/// The leave's answer and the old unit's end: the places the outs join.
-fn ended(scene: Scene) -> #(Scene, List(Place)) {
-  let unit = scene.state.unit
-  let #(scene, outs) =
-    steps(scene, [
-      character_message.Answered(outcome: character_ask.Mapped(
-        answer: map_message.Left,
-      )),
-      driver.unit_ended(unit),
-    ])
-  #(
-    scene,
-    list.filter_map(outs, fn(out) {
-      case out {
-        Joins(place:, ..) -> Ok(place)
-        _ -> Error(Nil)
-      }
-    }),
-  )
 }
 
 pub fn the_countdowns_end_or_the_leave_button_moves_the_player_outside_test() -> Nil {

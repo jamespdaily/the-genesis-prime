@@ -10,10 +10,9 @@
 //// - That a player alone gets a fresh copy at its match's start, and that a dead player is not
 ////   moved, are this project's guesses.
 
-import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, AskCopy, AskMap, Grouped, Joins, ToUnit,
+  type Out, AskCopy, Grouped, ToUnit,
 }
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
@@ -26,67 +25,20 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
-import genesis_prime/platform/groups/groups_rule.{
-  type Delivery, type Identity, Addressed, GroupId,
-}
-import genesis_prime/platform/store/store
-import genesis_prime/shared/unit/unit_facts.{type Facts}
+import genesis_prime/platform/groups/groups_rule.{GroupId}
 import genesis_prime/unit/message as unit_message
 import gleam/list
-import gleam/option.{None, Some}
-import support/character_rule_driver_support.{type Player} as driver
-import support/facts_support
+import gleam/option.{Some}
+import support/character_rule_driver_support as driver
+import support/dungeon_scene_support.{
+  type Scene, Scene, arrives, delivery, ended, facts, group_copy, in_group,
+  leaves, map_change, new_scene, own_copy, steps,
+}
 import support/finder_scene_support as scenes
-import support/friendship_support
-import support/groups_rule_support as groups
 import support/quest_plan_support
 import tools/owned_test
 
-/// The player of these tests in the world, with its identity to the groups.
-type Scene {
-  Scene(player: Player, rules: Rules, me: Identity, state: character.State)
-}
-
-fn new_scene() -> Scene {
-  let #(player, rules) = driver.a_medic_at(level: 30)
-  let me =
-    groups_rule.Identity(
-      realm_id: friendship_support.realm(),
-      character_id: store.character_id_number(
-        player.character.loaded.character_id,
-      ),
-    )
-  Scene(player:, rules:, me:, state: player.character)
-}
-
-fn steps(
-  scene: Scene,
-  messages: List(character_message.Message),
-) -> #(Scene, List(Out)) {
-  let #(state, outs) =
-    driver.steps(state: scene.state, rules: scene.rules, messages:)
-  #(Scene(..scene, state:), outs)
-}
-
-fn own_copy(scene: Scene) -> MapId {
-  MapId(world_id: 1336, instance: scene.me.character_id)
-}
-
-fn group_copy(number: Int) -> MapId {
-  MapId(world_id: 1336, instance: -number)
-}
-
 const open_world = MapId(world_id: 22, instance: 0)
-
-fn arrives(scene: Scene, map: MapId) -> Scene {
-  steps(scene, [
-    character_message.GroupEntered(own_realm: scene.me.realm_id, map:),
-  ]).0
-}
-
-fn delivery(scene: Scene, delivery: Delivery) -> character_message.Message {
-  character_message.GroupDelivered(Addressed(to: scene.me, delivery:))
-}
 
 fn finder(
   scene: Scene,
@@ -95,30 +47,11 @@ fn finder(
   delivery(scene, groups_rule.Finder(notice:))
 }
 
-fn in_group(scene: Scene, number: Int) -> Scene {
-  let me =
-    groups_rule.Member(
-      ..groups.leader(1),
-      card: groups_rule.Card(..groups.card(1), identity: scene.me),
-    )
-  steps(scene, [
-    delivery(
-      scene,
-      groups.joined(number:, leader: scene.me, members: [me, groups.member(2)]),
-    ),
-  ]).0
-}
-
 fn left_group(scene: Scene, number: Int) -> character_message.Message {
   delivery(
     scene,
     groups_rule.Left(group: GroupId(number), reason: group_remove_reason.Left),
   )
-}
-
-fn facts(dead dead: Bool) -> Facts {
-  let facts = facts_support.none()
-  unit_facts.Facts(..facts, life: unit_facts.OwnLife(..facts.life, dead:))
 }
 
 /// The client's press of a button of the finder, forwarded by the unit.
@@ -184,48 +117,6 @@ fn reset_done(scene: Scene, outs: List(Out)) -> #(Scene, List(Out)) {
   #(scene, list.append(outs, after))
 }
 
-fn leaves(outs: List(Out)) -> Int {
-  list.count(outs, fn(out) {
-    case out {
-      AskMap(message: map_message.Leave(..), ..) -> True
-      _ -> False
-    }
-  })
-}
-
-fn map_change(scene: Scene, place: Place) -> character_message.Message {
-  character_message.MapChange(
-    from: scene.state.unit,
-    move: character_message.Move(
-      place:,
-      health: Some(100),
-      told: None,
-      kind: character_message.Ordered,
-    ),
-  )
-}
-
-/// The leave's answer and the old unit's end: where the player joins.
-fn ended(scene: Scene) -> #(Scene, List(Place)) {
-  let unit = scene.state.unit
-  let #(scene, outs) =
-    steps(scene, [
-      character_message.Answered(outcome: character_ask.Mapped(
-        answer: map_message.Left,
-      )),
-      driver.unit_ended(unit),
-    ])
-  #(
-    scene,
-    list.filter_map(outs, fn(out) {
-      case out {
-        Joins(place:, ..) -> Ok(place)
-        _ -> Error(Nil)
-      }
-    }),
-  )
-}
-
 /// The probe, the leave and the join of a move into a match's copy: the maps the move leads to.
 fn moved(scene: Scene, outs: List(Out)) -> List(Place) {
   assert leaves(outs) == 1 as "one leave of the map"
@@ -266,10 +157,10 @@ pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
     assert #(why, joins_copy(scene)) == #(why, [copy])
   }
   to("alone", outside, own_copy(fresh))
-  to("with others", in_group(outside, 9), group_copy(9))
+  to("with others", in_group(outside, 9, fresh.me), group_copy(9))
   to(
     "from its own copy, with others",
-    arrives(fresh, own_copy(fresh)) |> in_group(9),
+    arrives(fresh, own_copy(fresh)) |> in_group(9, fresh.me),
     group_copy(9),
   )
 
@@ -278,16 +169,16 @@ pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
     as "a player alone in its own copy stays"
 
   // In the copy of a group it has left, the countdown running.
-  let old = arrives(fresh, group_copy(5)) |> in_group(5)
+  let old = arrives(fresh, group_copy(5)) |> in_group(5, fresh.me)
   let #(old, outs) = steps(old, [left_group(old, 5)])
   assert frames(outs, pending_removal_start.message_id) == 1
-  let #(old, outs) = started(in_group(old, 9), dead: False)
+  let #(old, outs) = started(in_group(old, 9, fresh.me), dead: False)
   assert leaves(outs) == 1
     && frames(outs, pending_removal_cancel.message_id) == 1
     as "the countdown ends and the player is moved"
   assert joins_copy(old) == [group_copy(9)]
 
-  let #(_, outs) = started(in_group(outside, 9), dead: True)
+  let #(_, outs) = started(in_group(outside, 9, fresh.me), dead: True)
   assert probes(outs) != [] && leaves(outs) == 0 as "a dead player is not moved"
 }
 
@@ -296,7 +187,8 @@ pub fn a_move_lost_between_two_maps_is_made_at_the_next_arrival_test() -> Nil {
   let fresh = new_scene()
   let return_place = quest_plan_support.place_of(location_id: 24_997)
   list.each([False, True], fn(dead) {
-    let scene = arrives(fresh, MapId(world_id: 870, instance: 0)) |> in_group(9)
+    let scene =
+      arrives(fresh, MapId(world_id: 870, instance: 0)) |> in_group(9, fresh.me)
     // The match starts while the player leaves one map for another.
     let #(leaving, _) = steps(scene, [map_change(scene, return_place)])
     let #(leaving, _) =
@@ -359,7 +251,7 @@ pub fn only_the_start_of_a_match_alone_resets_the_copy_test() -> Nil {
   let #(_, outs) = steps(shown, [presses(scenes.teleport(), dead: False)])
   assert resets(outs) == [] && probes(outs) != [] as "Teleport to Instance"
 
-  let pair = in_group(outside, 9)
+  let pair = in_group(outside, 9, fresh.me)
   let #(_, outs) = steps(pair, [finder(pair, finder_rule.MatchStarted(11))])
   assert resets(outs) == [] && probes(outs) != [] as "a match of two"
 }
@@ -416,7 +308,7 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
   use <- owned_test.run(60_000)
   let fresh = new_scene()
   let matched = fn(map) {
-    let scene = arrives(fresh, map) |> in_group(9)
+    let scene = arrives(fresh, map) |> in_group(9, fresh.me)
     steps(scene, [finder(scene, finder_rule.MatchShown(11))]).0
   }
   let inside = matched(group_copy(9))

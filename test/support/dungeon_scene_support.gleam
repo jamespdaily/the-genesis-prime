@@ -1,0 +1,131 @@
+//// A player in the world for tests of the moves into and out of a dungeon's copies: the
+//// character's rule, the maps it stands in and the groups it is told of. The expected values are
+//// each test's.
+
+import genesis_prime/character/character
+import genesis_prime/character/character_ask
+import genesis_prime/character/character_rule.{
+  type Out, type Rules, AskMap, Joins,
+}
+import genesis_prime/character/message as character_message
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/platform/groups/groups_rule.{
+  type Delivery, type Identity, Addressed,
+}
+import genesis_prime/platform/store/store
+import genesis_prime/shared/unit/unit_facts.{type Facts}
+import gleam/list
+import gleam/option.{None, Some}
+import support/character_rule_driver_support.{type Player} as driver
+import support/facts_support
+import support/friendship_support
+import support/groups_rule_support as groups
+
+/// The player of these tests in the world, with its identity to the groups.
+pub type Scene {
+  Scene(player: Player, rules: Rules, me: Identity, state: character.State)
+}
+
+pub fn new_scene() -> Scene {
+  let #(player, rules) = driver.a_medic_at(level: 22)
+  let me =
+    groups_rule.Identity(
+      realm_id: friendship_support.realm(),
+      character_id: store.character_id_number(
+        player.character.loaded.character_id,
+      ),
+    )
+  Scene(player:, rules:, me:, state: player.character)
+}
+
+pub fn steps(
+  scene: Scene,
+  messages: List(character_message.Message),
+) -> #(Scene, List(Out)) {
+  let #(state, outs) =
+    driver.steps(state: scene.state, rules: scene.rules, messages:)
+  #(Scene(..scene, state:), outs)
+}
+
+pub fn own_copy(scene: Scene) -> MapId {
+  MapId(world_id: 1336, instance: scene.me.character_id)
+}
+
+pub fn group_copy(number: Int) -> MapId {
+  MapId(world_id: 1336, instance: -number)
+}
+
+/// The player arrives in `map`.
+pub fn arrives(scene: Scene, map: MapId) -> Scene {
+  steps(scene, [
+    character_message.GroupEntered(own_realm: scene.me.realm_id, map:),
+  ]).0
+}
+
+pub fn delivery(scene: Scene, delivery: Delivery) -> character_message.Message {
+  character_message.GroupDelivered(Addressed(to: scene.me, delivery:))
+}
+
+/// The service's word that the player is in the group `number` that `leader` leads.
+pub fn joined(scene: Scene, number: Int, leader: Identity) -> Delivery {
+  let me =
+    groups_rule.Member(
+      ..groups.leader(1),
+      card: groups_rule.Card(..groups.card(1), identity: scene.me),
+    )
+  groups.joined(number:, leader:, members: [me, groups.member(2)])
+}
+
+pub fn in_group(scene: Scene, number: Int, leader: Identity) -> Scene {
+  steps(scene, [delivery(scene, joined(scene, number, leader))]).0
+}
+
+pub fn facts(dead dead: Bool) -> Facts {
+  let facts = facts_support.none()
+  unit_facts.Facts(..facts, life: unit_facts.OwnLife(..facts.life, dead:))
+}
+
+/// The move the unit asks its character for, to `place`.
+pub fn map_change(scene: Scene, place: Place) -> character_message.Message {
+  character_message.MapChange(
+    from: scene.state.unit,
+    move: character_message.Move(
+      place:,
+      health: Some(100),
+      told: None,
+      kind: character_message.Ordered,
+    ),
+  )
+}
+
+pub fn leaves(outs: List(Out)) -> Int {
+  list.count(outs, fn(out) {
+    case out {
+      AskMap(message: map_message.Leave(..), ..) -> True
+      _ -> False
+    }
+  })
+}
+
+/// The leave's answer and the old unit's end: the places the outs join.
+pub fn ended(scene: Scene) -> #(Scene, List(Place)) {
+  let unit = scene.state.unit
+  let #(scene, outs) =
+    steps(scene, [
+      character_message.Answered(outcome: character_ask.Mapped(
+        answer: map_message.Left,
+      )),
+      driver.unit_ended(unit),
+    ])
+  #(
+    scene,
+    list.filter_map(outs, fn(out) {
+      case out {
+        Joins(place:, ..) -> Ok(place)
+        _ -> Error(Nil)
+      }
+    }),
+  )
+}

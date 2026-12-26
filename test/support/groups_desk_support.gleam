@@ -108,10 +108,7 @@ pub fn selecting(number: Int) -> game_connection.State {
 
 /// Starts the player's stand-in connection and takes it into the world.
 pub fn enter(desk desk: Desk, number number: Int) -> Desk {
-  let character = character_of(number)
-  let entered =
-    support.entered_from(in_character_select: selecting(number), character:)
-  seat(desk:, number:, name: character.name, entered:)
+  enter_at_level(desk:, number:, level: character_of(number).level)
 }
 
 /// `enter` for a player saved at `level`.

@@ -62,15 +62,6 @@ fn worlds(frames: List(Frame)) -> List(Int) {
   |> list.map(fn(change) { change.world_id })
 }
 
-/// The character ids of the players the frames create.
-fn players_in(frames: List(Frame)) -> List(Int) {
-  // Creatures are created by the same message, so each frame is read alone.
-  list.filter_map(frames, fn(frame) {
-    game_client.player_created_in(frames: [frame])
-  })
-  |> list.map(fn(player) { player.character_id })
-}
-
 /// What both clients are written until the server is quiet, twice, with the clock moved on
 /// between: a map change's leave and join.
 fn read_both(
@@ -125,8 +116,8 @@ pub fn two_strangers_queue_and_play_one_copy_on_the_wire_test() -> Nil {
     assert list.contains(ids(frames), finder_match_entered.message_id)
       as "told it is inside"
   })
-  assert list.contains(players_in(b), entered.first_character)
-    || list.contains(players_in(a), entered.second_character)
+  assert list.contains(game_wire_support.players_in(b), entered.first_character)
+    || list.contains(game_wire_support.players_in(a), entered.second_character)
     as "the two see each other: one copy"
 
   game_client.send_encoded(
