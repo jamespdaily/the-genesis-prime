@@ -3795,3 +3795,5 @@ Spell4	42494	Selene's special (migration 0128)	boss_ability_test, and every cont
 Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
 Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
 Item2	84107	a power core of level 18 that asks level 15	crafted_item_test
+Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
+Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements

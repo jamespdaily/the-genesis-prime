@@ -37,6 +37,7 @@
 ////   as reached (DungeonMedals.lua, `nPoints >= nBronze`).
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId, Creature2Id,
   PublicEventId, PublicEventObjectiveId,
@@ -340,9 +341,20 @@ pub fn medals(event_id: PublicEventId) -> Medals {
   |> result.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
 }
 
-/// Each row a record names must be an objective of its event.
+/// Each row a record names must be an objective of its event, and each creature of a named
+/// goal or a door must be in the tables.
 pub fn requirements() -> List(table_store.Requirement) {
   [
+    table_store.Requirement(
+      from_table: "dungeon events",
+      column: "Creature2 id of a goal or a door",
+      to_table: "Creature2",
+      missing: fn(tables) {
+        list.flat_map(all(), creatures_named)
+        |> list.filter(fn(id) { result.is_error(creature2.get(tables:, id:)) })
+        |> list.map(fn(id) { id.value })
+      },
+    ),
     table_store.Requirement(
       from_table: "dungeon events",
       column: "PublicEventObjective id of the event",
@@ -365,6 +377,19 @@ pub fn requirements() -> List(table_store.Requirement) {
 /// The goals of the record's steps, in the steps' order.
 pub fn goals(record: DungeonEvent) -> List(Goal) {
   list.flatten(record.steps)
+}
+
+/// The creatures of the record's named goals and doors.
+fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
+  list.append(
+    list.flat_map(goals(record), fn(goal) {
+      case goal {
+        Named(creatures:, ..) -> creatures
+        Counted(..) -> []
+      }
+    }),
+    list.map(record.doors, fn(door) { door.creature }),
+  )
 }
 
 /// Every row the record names: its steps', its timer bonus's and those that are not run.

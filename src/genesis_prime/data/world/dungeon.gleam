@@ -34,7 +34,8 @@
 ////   the start, this project's guess.
 
 import genesis_prime/data/kind/world_kind
-import genesis_prime/data/table/id.{type Creature2Id, WorldId}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id, WorldId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place.{type Place}
@@ -189,9 +190,24 @@ pub fn fall_landing(
   }
 }
 
-/// Each dungeon's start and return rows, and the pads' landing, must be in the tables.
+/// Each dungeon's start and return rows, the pads' landing and the Creature2 rows of the
+/// entrances, exits and pads must be in the tables.
 pub fn requirements() -> List(table_store.Requirement) {
   [
+    table_store.Requirement(
+      from_table: "dungeons",
+      column: "Creature2 id",
+      to_table: "Creature2",
+      missing: fn(tables) {
+        list.flat_map(dungeons, fn(dungeon) {
+          [dungeon.entrance_creature_id, dungeon.exit_creature_id]
+        })
+        |> list.append(pads)
+        |> list.filter(fn(id) {
+          result.is_error(creature2.get(tables:, id: Creature2Id(id)))
+        })
+      },
+    ),
     table_store.Requirement(
       from_table: "dungeons",
       column: "WorldLocation2 id",

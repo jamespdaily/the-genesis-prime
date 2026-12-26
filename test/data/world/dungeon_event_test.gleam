@@ -21,6 +21,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Goal, Counted, Named,
@@ -155,15 +156,22 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
   )
 }
 
-/// The fixture's rows as edited, loaded with the dungeon events' requirements.
+/// The fixture's rows as edited, loaded with the dungeons' and their events' requirements.
 fn loaded(
   rows: Result(fixture_tables.Rows, fixture_tables.Refusal),
 ) -> Result(store.Tables, store.LoadError) {
   let assert Ok(rows) = rows as "the edited row is the fixture's"
   fixture_tables.edited(
     rows:,
-    entries: [public_event_objective.entry()],
-    requirements: dungeon_event.requirements(),
+    entries: [
+      public_event_objective.entry(),
+      creature2.entry(),
+      world_location2.entry(),
+    ],
+    requirements: list.append(
+      dungeon_event.requirements(),
+      dungeon.requirements(),
+    ),
     derivations: [],
   )
 }
@@ -173,6 +181,9 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
   let rows = fixture_tables.rows()
   let table = "PublicEventObjective"
   let removed = fn(id) { fixture_tables.remove(rows:, table:, id:) }
+  let gone = fn(id) { fixture_tables.remove(rows:, table: "Creature2", id:) }
+  let objective = fn(id) { Some(#(table, id)) }
+  let creature = fn(id) { Some(#("Creature2", id)) }
   let moved =
     fixture_tables.change(rows:, table:, id: 444, with: [
       #("publicEventId", planted_table.Integer(401)),
@@ -180,10 +191,14 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
   list.each(
     [
       #("the committed rows load", Ok(rows), None),
-      #("a step's row is missing", removed(445), Some(445)),
-      #("the timer bonus's row is missing", removed(3202), Some(3202)),
-      #("a row that is not run is missing", removed(447), Some(447)),
-      #("a step's row is another event's", moved, Some(444)),
+      #("a step's row is missing", removed(445), objective(445)),
+      #("the timer bonus's row is missing", removed(3202), objective(3202)),
+      #("a row that is not run is missing", removed(447), objective(447)),
+      #("a step's row is another event's", moved, objective(444)),
+      #("a goal's creature is missing", gone(17_163), creature(17_163)),
+      #("a door's creature is missing", gone(29_894), creature(29_894)),
+      #("an entrance's creature is missing", gone(23_700), creature(23_700)),
+      #("a pad's creature is missing", gone(42_801), creature(42_801)),
     ],
     fn(row) {
       let #(reason, edited, refused) = row
@@ -192,11 +207,11 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
           let assert Ok(_) = loaded(edited) as reason
           Nil
         }
-        Some(id) -> {
+        Some(missing) -> {
           let assert Error(store.RowMissing(to_table:, id: named, ..)) =
             loaded(edited)
             as reason
-          assert to_table == table && named == id as reason
+          assert #(to_table, named) == missing as reason
         }
       }
     },
