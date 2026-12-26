@@ -144,7 +144,10 @@ import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
 import genesis_prime/data/message/mail_delete.{type MailDelete}
 import genesis_prime/data/message/mail_open.{type MailOpen}
+import genesis_prime/data/message/mail_pay_cod.{type MailPayCod}
+import genesis_prime/data/message/mail_return.{type MailReturn}
 import genesis_prime/data/message/mail_send.{type MailSend}
+import genesis_prime/data/message/mail_take_all.{type MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
@@ -375,6 +378,9 @@ pub type ClientMessage {
   MailSend(message: MailSend)
   MailOpen(message: MailOpen)
   MailDelete(message: MailDelete)
+  MailPayCod(message: MailPayCod)
+  MailReturn(message: MailReturn)
+  MailTakeAll(message: MailTakeAll)
   MailTakeItem(message: MailTakeItem)
   MailTakeCredits(message: MailTakeCredits)
   BugReport(message: BugReport)
@@ -782,6 +788,9 @@ pub fn decode(
     0x0168 -> decoded(body, message_id, mail_send.decode, MailSend)
     0x0122 -> decoded(body, message_id, mail_open.decode, MailOpen)
     0x011E -> decoded(body, message_id, mail_delete.decode, MailDelete)
+    0x0123 -> decoded(body, message_id, mail_pay_cod.decode, MailPayCod)
+    0x0124 -> decoded(body, message_id, mail_return.decode, MailReturn)
+    0x0125 -> decoded(body, message_id, mail_take_all.decode, MailTakeAll)
     0x0126 -> decoded(body, message_id, mail_take_item.decode, MailTakeItem)
     0x0127 ->
       decoded(body, message_id, mail_take_credits.decode, MailTakeCredits)
@@ -977,6 +986,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     MailSend(message:) -> mail_send.encode(message)
     MailOpen(message:) -> mail_open.encode(message)
     MailDelete(message:) -> mail_delete.encode(message)
+    MailPayCod(message:) -> mail_pay_cod.encode(message)
+    MailReturn(message:) -> mail_return.encode(message)
+    MailTakeAll(message:) -> mail_take_all.encode(message)
     MailTakeItem(message:) -> mail_take_item.encode(message)
     MailTakeCredits(message:) -> mail_take_credits.encode(message)
     BugReport(message:) -> bug_report.encode(message)
@@ -1133,6 +1145,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     MailSend(..) -> mail_send.message_id
     MailOpen(..) -> mail_open.message_id
     MailDelete(..) -> mail_delete.message_id
+    MailPayCod(..) -> mail_pay_cod.message_id
+    MailReturn(..) -> mail_return.message_id
+    MailTakeAll(..) -> mail_take_all.message_id
     MailTakeItem(..) -> mail_take_item.message_id
     MailTakeCredits(..) -> mail_take_credits.message_id
     BugReport(..) -> bug_report.message_id
@@ -1289,6 +1304,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | MailSend(..)
     | MailOpen(..)
     | MailDelete(..)
+    | MailPayCod(..)
+    | MailReturn(..)
+    | MailTakeAll(..)
     | MailTakeItem(..)
     | MailTakeCredits(..)
     | BugReport(..)
@@ -1445,6 +1463,9 @@ pub fn name(message: ClientMessage) -> String {
     MailSend(..) -> "mail_send"
     MailOpen(..) -> "mail_open"
     MailDelete(..) -> "mail_delete"
+    MailPayCod(..) -> "mail_pay_cod"
+    MailReturn(..) -> "mail_return"
+    MailTakeAll(..) -> "mail_take_all"
     MailTakeItem(..) -> "mail_take_item"
     MailTakeCredits(..) -> "mail_take_credits"
     BugReport(..) -> "bug_report"

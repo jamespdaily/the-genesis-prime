@@ -3,7 +3,8 @@
 -- read, keeping the moment of one that is read already, and not returnable. It changes only while
 -- the character is still held by the login that asks, that is while its `session_epoch` ($3) is
 -- still the one that login was told (load_character.sql), and only when the mail is the character's,
--- is due and holds the item; otherwise it changes nothing and returns no row. A slot that holds an
+-- is due, has not run out, asks nothing for its goods (or has no sender to ask it) and holds the
+-- item; otherwise it changes nothing and returns no row. A slot that holds an
 -- item breaks `character_item_one_per_slot`, and the statement changes nothing.
 --
 -- The statement runs after lock_character_for_save.sql and lock_mail.sql in one transaction.
@@ -16,6 +17,8 @@ with mail as (
     and character.session_epoch = $3
     and character_mail.mail_id = $4
     and character_mail.deliver_at <= now()
+    and (character_mail.expires_at is null or character_mail.expires_at > now())
+    and (character_mail.cod_credits = 0 or character_mail.sender_id is null)
 ),
 taken as (
   delete from mail_item as item

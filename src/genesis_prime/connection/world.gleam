@@ -86,6 +86,7 @@ import genesis_prime/character/character_frame
 import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
+import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/who_list
@@ -366,6 +367,8 @@ pub fn daily_login_due(
 /// - The loot holder: the drops whose corpse's time has run out are taken out of the holder, the
 ///   client is told of each (genesis_prime/character/loot_holder `due`), and the timer starts
 ///   again for the next deadline.
+/// - The mail timer: the inbox is asked of the store again (genesis_prime/character/mail/mail),
+///   and the answer sets the timer for the next moment.
 ///
 /// A firing before the earliest deadline, or after what it was for left, only starts the timer
 /// again.
@@ -383,14 +386,16 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.LootHolderTimer)
     character_rule.OfChallenge ->
       character_message.Timer(timer: character_message.ChallengeTimer)
+    character_rule.OfMail ->
+      character_message.Timer(timer: character_message.MailTimer)
   })
 }
 
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
 /// item expiry timer for the earliest moment a held item runs out and the loot holder timer for
 /// the earliest moment a drop's corpse ends and the challenge timer for the started challenge's
-/// time limit, when no timer runs: at entry and when the claim is
-/// made again.
+/// time limit, when no timer runs, and the mail timer of a player whose mail was listed
+/// (`mail.timer_started`): at entry and when the claim is made again.
 fn stay_timers_started(
   character character: character.State,
   now now: Now,
@@ -405,6 +410,10 @@ fn stay_timers_started(
       connection_effects.MovesDeadlineTimer(character_rule.OfQuests, _),
     ),
     item_expiry_started(character:, now:),
+    list.map(
+      mail.timer_started(state: character.mail),
+      connection_effects.MovesDeadlineTimer(character_rule.OfMail, _),
+    ),
     list.map(
       deadline_timer.moved(
         before: option.None,
@@ -441,7 +450,8 @@ fn item_expiry_started(
 }
 
 /// The link paused the character because Sessions went away: the player's save, quest
-/// reset, quest deadline, item expiry and loot holder timers are cancelled until `Resume`. Only a
+/// reset, quest deadline, item expiry, loot holder and mail timers, among the stay's
+/// (`connection_state.stay_timers_cancelled`), are cancelled until `Resume`. Only a
 /// player in the world is paused: a character in an ask, which the shell takes no watch
 /// end in, is a bug; one that holds no player has nothing to pause.
 pub fn paused(
@@ -1170,6 +1180,7 @@ fn entry_not_answered(
     | character_ask.ReadTrades(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
+    | character_ask.MailUnlisted(..)
     | character_ask.SaveUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"

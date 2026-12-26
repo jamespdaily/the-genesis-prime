@@ -157,6 +157,10 @@
 ////                                                (a send or a take may have committed, so no frame is
 ////                                                sent and nothing is asked again; the next login
 ////                                                loads the items, the credits and the mail)
+////                                     ─▶ MailUnlisted   instead, for a ListingMail after the entry's
+////                                                (`MailCame`): a warning, and the mail timer asks
+////                                                again, as a settle can be repeated and nothing of
+////                                                the bags or the purse waits on it
 //// SavingReport an answer of the support reports ─▶ ReadReportSaved
 //// FindingReportedPlayer an answer of the friendships (the find) ─▶ ReadReportedPlayerFound   (found: then the save of the report about that character)
 //// SavingPlayerReport an answer of the support reports ─▶ ReadPlayerReportSaved   (saved: then the ignore entry the report asked for, when it asked)
@@ -249,6 +253,7 @@ import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/unit/unit_facts
+import gleam/bool
 import gleam/int
 import gleam/option.{type Option, None, Some}
 
@@ -808,6 +813,10 @@ pub type Next {
   /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
   /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
   Unanswered(text: String)
+  /// The listing of the mail after the entry's (`mail.MailCame`) got no answer: the player plays
+  /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
+  /// or purse waits on its answer.
+  MailUnlisted(text: String)
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -1456,9 +1465,10 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
   }
 }
 
-/// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`;
-/// any other is lost, with the player's place saved by the connection's end unless the ask's own
-/// request saved it (a turn-in's, an AMP reset's), for the store may be committing it.
+/// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`,
+/// and the listing of the mail after the entry's is left to the mail timer. Any other is lost,
+/// with the player's place saved by the connection's end unless the ask's own request saved it
+/// (a turn-in's, an AMP reset's), for the store may be committing it.
 fn without_answer(
   kind kind: Kind,
   why why: String,
@@ -1487,11 +1497,17 @@ fn without_answer(
     | ExpectsKeySets(..)
     | ExpectsAccountItems(..)
     | ExpectsGuilds(..)
-    | ExpectsNone ->
+    | ExpectsNone -> {
+      let text = what(kind:) <> ": " <> why
+      use <- bool.guard(
+        kind == ListingMail(listing: mail.MailCame),
+        MailUnlisted(text:),
+      )
       case saved_then(kind:) {
         Some(_) -> SaveUnanswered(outcome:, saved:)
-        None -> Lost(text: what(kind:) <> ": " <> why)
+        None -> Lost(text:)
       }
+    }
   }
 }
 

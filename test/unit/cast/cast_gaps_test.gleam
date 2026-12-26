@@ -60,8 +60,8 @@ fn limits() -> List(Limit) {
     Limit(
       cast_press.gaps(),
       "Casting",
-      ["PvP flag or group", "in sight"],
-      "a PvP flag or group that changes while a player is in sight reaches no viewer",
+      ["PvP flag", "in sight"],
+      "a PvP flag that changes while a player is in sight reaches no viewer",
     ),
     Limit(
       cast_press.gaps(),

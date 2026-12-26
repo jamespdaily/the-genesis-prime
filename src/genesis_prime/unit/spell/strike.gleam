@@ -213,6 +213,7 @@ import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/sight/player_address.{
   type PlayerAddress, PlayerAddress,
 }
+import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/sight/shown.{type Picture}
 import gleam/bit_array
 import gleam/bool
@@ -256,6 +257,8 @@ pub type Attacker {
     /// Whether the unit is in the TargetGroup row of the id given (`shown.in_group` over the
     /// picture the strike selects from).
     in_group: fn(Int, Int) -> Bool,
+    /// The group the unit is in, 0 for none.
+    group_id: Int,
   )
 }
 
@@ -768,7 +771,8 @@ fn proxy_tick_seed(asked asked: ProxyTickAsked) -> Int {
 
 /// The units of the area at go `phase`, none for a go whose phase no hit row names
 /// (`spell_area.inside`). An area that finds the caster's allies selects the players the
-/// caster has an address for, which its valid targets allow (`spell_area.finds_players`); any
+/// caster has an address for, which its valid targets allow (`spell_area.finds_players`, and
+/// only the caster's group for a party-only spell, `of_the_party`); any
 /// other area selects creatures, which they allow (`spell_area.strikes_creatures`).
 fn area_selection(
   attacker attacker: Attacker,
@@ -791,6 +795,12 @@ fn area_selection(
             shown.ally_candidates(picture:, caster_unit_id: attacker.unit_id),
             fn(candidate) {
               dict.has_key(attacker.players_in_sight, candidate.unit_id)
+              && of_the_party(
+                attacker:,
+                picture:,
+                valid_targets:,
+                unit_id: candidate.unit_id,
+              )
             },
           )
         False -> []
@@ -856,6 +866,26 @@ fn area_selection(
             seed:,
           )
       }
+  }
+}
+
+/// Whether the valid targets allow the player `unit_id` of the picture by its group
+/// (`player_state.allows_group`).
+fn of_the_party(
+  attacker attacker: Attacker,
+  picture picture: Picture,
+  valid_targets valid_targets: Int,
+  unit_id unit_id: Int,
+) -> Bool {
+  case dict.get(picture, unit_id) {
+    Ok(shown.ShownPlayer(state:)) ->
+      player_state.allows_group(
+        valid_targets:,
+        group_id: attacker.group_id,
+        state:,
+      )
+    Ok(shown.ShownCreature(..)) | Ok(shown.ShownObject(..)) | Error(Nil) ->
+      False
   }
 }
 

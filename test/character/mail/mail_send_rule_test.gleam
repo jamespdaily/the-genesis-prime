@@ -48,7 +48,7 @@ const invalid_delivery_speed = 101
 
 const cannot_mail_self = 120
 
-const cannot_send_attachments = 158
+const no_attachment = 66
 
 const subject = "Hello"
 
@@ -344,11 +344,11 @@ pub fn mail_rule_gift_or_attachment_value_is_refused_test() -> Nil {
     MailSend(..plain, item_ids: <<7:size(64)-little, 0:size(576)>>),
     invalid_inventory_slot,
   )
-  // Cash on delivery: the server carries none (listed in `gaps()`).
+  // Cash on delivery asks for goods, and this mail has none.
   refused(
     "cash on delivery",
     MailSend(..plain, cash_on_delivery_amount: 5),
-    cannot_send_attachments,
+    no_attachment,
   )
   // A mailbox unit on a mail with neither is not read.
   support.finding(
