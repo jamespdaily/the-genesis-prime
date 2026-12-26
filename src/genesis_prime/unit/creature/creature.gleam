@@ -2984,7 +2984,9 @@ pub fn told_by_map(
     | map_message.UnitFailedToStart(..)
     | map_message.Relayed(..)
     | map_message.Looked(..)
-    | map_message.Noticed(..) -> Error(Nil)
+    | map_message.Noticed(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> Error(Nil)
   }
 }
 

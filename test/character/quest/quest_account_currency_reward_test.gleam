@@ -159,6 +159,7 @@ pub fn the_turn_in_request_carries_each_account_currencys_amount_to_add_test() -
         path_experience: character_support.no_path_experience,
         quests: [],
         action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        copy: None,
       )
       as "the request is a turn-in"
     account_currencies

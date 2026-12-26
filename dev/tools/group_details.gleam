@@ -46,7 +46,7 @@ pub fn details(
     word_10: 0,
     word_11: 0,
     word_12: 0,
-    place: GroupPlace(realm_id:, zone_id: 0, map_id: 0, phase_id: 0),
+    place: GroupPlace(realm_id:, world_id: 0, map_id: 0, phase_id: 0),
     unnamed_flag: 0,
     unnamed_value_b: 0,
     unnamed_value_c: 0,

@@ -355,6 +355,7 @@ pub fn save_at_a_spot(
     action_sets: limited_action_set.rows(saved: limited_action_set.none()),
     daily_login: store.no_daily_login,
     return_place: None,
+    copy: None,
   ))
 }
 
@@ -424,6 +425,7 @@ pub fn turn_in_request(
     tradeskills:,
     achievements:,
     track_points: None,
+    copy: None,
   ))
 }
 

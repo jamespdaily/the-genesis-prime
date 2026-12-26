@@ -29,7 +29,7 @@ pub fn roll_whole_server_slash_roll_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started = login_support.start(time:)
-  let realm = started.settings.game.settings.realm_id
+  let realm = started.settings.game.settings().realm_id
   let #(game, character) =
     game_wire_support.new_player_at_level(
       started:,

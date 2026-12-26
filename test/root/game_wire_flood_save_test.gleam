@@ -76,14 +76,9 @@ pub fn a_client_that_floods_after_a_kill_leaves_its_experience_and_quest_rows_in
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
-            tables:,
-            rate:,
-          ),
-        ),
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(..settings.game.settings(), tables:, rate:)
+        }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in(

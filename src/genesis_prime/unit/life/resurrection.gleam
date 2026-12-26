@@ -106,12 +106,15 @@ pub fn take(
       let #(life, effects) = player_life.came_back(life:)
       Ok(#(life, list.append(effects, [player_life.GoToHolocrypt])))
     }
-    ExitInstance -> {
-      let #(life, effects) = player_life.came_back(life:)
-      Ok(#(life, list.append(effects, [player_life.GoOutside])))
-    }
+    ExitInstance -> Ok(exit_instance(life:))
     OtherChoice(..) -> Error(NotOffered(choice:))
   }
+}
+
+/// What Exit Instance does to a dead player: it comes back and goes outside.
+pub fn exit_instance(life life: Life) -> #(Life, List(Effect)) {
+  let #(life, effects) = player_life.came_back(life:)
+  #(life, list.append(effects, [player_life.GoOutside]))
 }
 
 /// The choice 0x15a's 7 bits name.

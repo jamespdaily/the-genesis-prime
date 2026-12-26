@@ -30,6 +30,7 @@ import genesis_prime/data/message/group_position.{GroupPosition}
 import genesis_prime/data/message/group_remove
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_stat.{GroupStat}
+import genesis_prime/platform/address/map_id
 import genesis_prime/platform/groups/groups_rule.{
   type Addressed, type Command, type Delivery, type Identity, type MemberValues,
   Changed, GroupId, Identity, MemberValues, Roster,
@@ -659,6 +660,7 @@ fn enter(server: Server, number: Int) -> Server {
           group: held.feature,
           connection: ConnectionId(held.connection),
           card: groups.card(number),
+          map: map_id.MapId(world_id: 870, instance: 0),
         ),
       )
   }

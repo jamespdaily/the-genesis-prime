@@ -5,7 +5,7 @@
 ////
 //// ```
 //// content.load ─▶ rows(db) ─▶ vendor.select(vendors, items, tables) ─▶ put(key, vendors)
-//// the game listener's start ─▶ vendors(key) ─▶ each connection's settings, each spawn's check: no copy, no query
+//// each game connection's start ─▶ vendors(key) ─▶ its settings, each spawn's check: no copy, no query
 //// ```
 ////
 //// - **The queries** are `sql/load_vendors.sql` and `sql/load_vendor_items.sql`, run by

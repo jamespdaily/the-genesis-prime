@@ -350,6 +350,7 @@ fn the_0xad_carries_the_saved_world_and_position_bounded_to_the_clients_box() ->
           Ok(place)
         world_entry.AskMap(..)
         | world_entry.AskStore(..)
+        | world_entry.AskCopy(..)
         | world_entry.Send(..)
         | world_entry.Warn(..) -> Error(Nil)
       }

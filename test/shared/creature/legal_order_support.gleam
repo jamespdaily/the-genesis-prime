@@ -720,7 +720,9 @@ fn map_outgoing_name(message: map_message.Outgoing) -> String {
     | map_message.PlayerDied(..)
     | map_message.CasterGone(..)
     | map_message.Looked(..)
-    | map_message.ToldCreature(..) -> "another send"
+    | map_message.ToldCreature(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> "another send"
   }
 }
 

@@ -502,7 +502,7 @@ pub fn main() -> Nil {
       load_run.start_server_with(change: load_run.on_free_ports)
     })
   let ports = load_run.in_peer(peer, fn() { load_run.ports_of(settings) })
-  let tables = settings.game.settings.tables
+  let tables = settings.game.settings().tables
   let max_stack = fn(entry_id) {
     load_run.in_peer(peer, fn() {
       item2.get(tables:, id: Item2Id(entry_id))

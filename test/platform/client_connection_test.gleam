@@ -82,7 +82,7 @@ pub fn each_rules_bucket_in_the_servers_settings_holds_what_a_client_sends_at_th
   let settings = the_servers_settings()
   let sts = settings.login.sts.settings
   let auth = settings.login.auth.settings
-  let game = settings.game.settings
+  let game = settings.game.settings()
   // The waits are the rules' own: see their doc comments.
   let sent_through = fn(rate, wait_ms) {
     { client_connection.per_second(rate) * wait_ms + 999 } / 1000
@@ -198,7 +198,7 @@ fn charged_at(
 
 /// The game bucket of the server's settings.
 fn game_bucket() -> client_connection.Bucket {
-  the_servers_settings().game.settings.rate
+  the_servers_settings().game.settings().rate
 }
 
 pub fn the_game_bucket_takes_every_frame_the_recorded_dashing_client_sent_test() -> Nil {
