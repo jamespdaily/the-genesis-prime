@@ -3251,7 +3251,6 @@ PublicEventObjective	357	event 100: wave 17	public_event_record_test
 PublicEventObjective	358	event 100: wave 18	public_event_record_test
 PublicEventObjective	359	event 100: wave 19	public_event_record_test
 PublicEventObjective	360	event 100: wave 20	public_event_record_test
-Creature2	34966	the creature of event 262	public_event_record_test
 Creature2	72240	the creature of event 864	public_event_record_test
 Creature2	72446	the other creature of TargetGroup 14177	public_event_record_test
 Creature2	72241	the creature of event 865	public_event_record_test
@@ -3266,7 +3265,7 @@ Creature2	49949	the creature of event 484	public_event_record_test
 Creature2	37108	the creature of event 437	public_event_record_test
 Creature2	36135	the creature of event 588	public_event_record_test
 Creature2	33162	the stored creature of event 238	public_event_record_test
-Creature2	10788	the creature of event 147	public_event_record_test
+Creature2	10788	a creature that is no member of the kill group of event 864	public_event_record_test, records_test
 PublicEventObjective	2465	event 548: a type 8 goal with no count	public_event_record_test
 PublicEventObjective	1724	event 439: a type 20 goal with a count of 20	public_event_record_test
 PublicEventObjective	2599	the kill of event 569, a zone event	public_event_record_test

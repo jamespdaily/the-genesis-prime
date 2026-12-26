@@ -80,7 +80,6 @@ fn summoned_at_level(
       id: SpawnId(-1),
       creature_id: Creature2Id(creature_id),
       level:,
-      faction_id: None,
       place: summoned_place(),
     ),
   )
@@ -98,7 +97,6 @@ fn summoned_over(
       id: SpawnId(-1),
       creature_id: Creature2Id(creature_id),
       level: None,
-      faction_id: None,
       place: summoned_place(),
     ),
   )
@@ -315,7 +313,6 @@ pub fn commander_durek_summons_with_the_client_rows_faction_display_and_outfit_t
         id: SpawnId(-1),
         creature_id: Creature2Id(durek),
         level: None,
-        faction_id: None,
         place: summoned_place(),
       ),
     )
@@ -348,7 +345,6 @@ fn real_summon_at(
       id: SpawnId(-1),
       creature_id: Creature2Id(creature_id),
       level: Some(level),
-      faction_id: None,
       place: summoned_place(),
     ),
   )
@@ -474,7 +470,6 @@ pub fn a_summoned_crash_site_body_never_fights_test() -> Nil {
         id: SpawnId(-1),
         creature_id: Creature2Id(beast),
         level: None,
-        faction_id: None,
         place: summoned_place(),
       ),
     )
@@ -518,7 +513,6 @@ pub fn every_creature2_row_summons_the_same_after_the_drop_test() -> Nil {
         id: SpawnId(-1),
         creature_id: Creature2Id(row.id),
         level: None,
-        faction_id: None,
         place: summoned_place(),
       ),
     )

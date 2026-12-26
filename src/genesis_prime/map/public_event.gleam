@@ -571,7 +571,8 @@ fn earliest(times: List(Int)) -> Option(Int) {
 }
 
 /// The event and the objectives of the unit `key` names, to mark it with: `Error(Nil)` for a
-/// key of no running unit.
+/// key of no running unit and for one the run holds as slain, whose next death counts for
+/// nothing.
 pub fn marks(
   state state: State,
   key key: Key,
@@ -582,8 +583,9 @@ pub fn marks(
   case tracked.rules {
     DungeonRun(..) -> Error(Nil)
     OpenWorld(plans:, ..) -> {
-      use _live <- result.map(run_of(tracked, key))
-      #(
+      use #(_, held) <- result.try(held_unit(tracked, key))
+      use <- bool.guard(when: held.slain, return: Error(Nil))
+      Ok(#(
         key.event_id,
         list.filter_map(plans, fn(plan) {
           case plan.counts {
@@ -595,7 +597,7 @@ pub fn marks(
             WorldCreatures(..) -> Error(Nil)
           }
         }),
-      )
+      ))
     }
   }
 }
@@ -1121,12 +1123,13 @@ fn gather(
 fn within(start: Start, place: Place, radii radii: Float) -> Bool {
   case start {
     Zone(zones:, ..) -> set.contains(zones, start_place.world_zone_id(place))
-    Area(circle:) | Clock(circle:, ..) -> {
-      let east = start_place.x(place) -. circle.x
-      let north = start_place.z(place) -. circle.z
-      let limit = circle.radius *. radii
-      east *. east +. north *. north <=. limit *. limit
-    }
+    Area(circle:) | Clock(circle:, ..) ->
+      public_event.inside(
+        circle,
+        x: start_place.x(place),
+        z: start_place.z(place),
+        radii:,
+      )
   }
 }
 
@@ -1598,6 +1601,8 @@ pub fn gaps() -> List(gap.Entry) {
         "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only Kel Voreth's starts",
         "a sub-event of a parent event, a live event's event and an objective with a parent are not run",
         "what a timed win's end starts, such as a new wave, is not run",
+        "the countdowns to the return of the boss of The Ascendant (objective 949) and of Aggregor the Dust Eater (objective 2656) are not run, since no boss's return is",
+        "a player cannot walk into the caves of events 262 to 268, 532, 534, 535, 537 to 540, 542, 546 to 549, 551, 553 and 569: the world database holds no spawn of the entrance creature (Creature2 37865)",
         "a won event pays no reward and there are no votes, stats, medal points, scoreboard or end lists",
         "a bar goal's ratio is the number of units left over the total, not a unit's own health",
         "the goal of Maker Ward's event that a script counts (\"Use the Strain Cauterizer\") is not sent to anyone",

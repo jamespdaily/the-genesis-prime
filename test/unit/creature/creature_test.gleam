@@ -868,7 +868,6 @@ fn run_only_by_two() -> State {
         id: SpawnId(-1),
         creature_id: beast.creature_id,
         level: None,
-        faction_id: None,
         place: beast.place,
       )),
       spawn: beast,

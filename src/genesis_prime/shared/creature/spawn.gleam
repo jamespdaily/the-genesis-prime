@@ -1348,16 +1348,7 @@ pub fn summoned(
 ) -> Result(Spawn, SummonRefusal) {
   let SummonChecks(catalog:, formulas:, kinds:, factions:, vendor_creatures:) =
     checks
-  let Summoned(id:, creature_id:, level:, faction_id:, place:) = summoned
-  let factions = case faction_id {
-    Some(faction_id) ->
-      creature_faction.Factions(by_creature: dict.insert(
-        factions.by_creature,
-        creature_id.value,
-        faction_id.value,
-      ))
-    None -> factions
-  }
+  let Summoned(id:, creature_id:, level:, place:) = summoned
   use creature <- result.try(
     valid_creature(catalog:, creature_id:)
     |> result.map_error(FailsTheChecks),

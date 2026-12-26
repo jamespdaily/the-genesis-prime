@@ -172,9 +172,11 @@
 //// CreatureNotStarted(w)        ─▶ error line; the spawn stays empty for the run, or until a dungeon's
 ////                                 copy is fresh (after a respawn's removal too: the viewers saw it
 ////                                 removed and see no new unit)
-//// Slain(u, w) of the creature that runs (a dungeon's copy only, genesis_prime/map/dungeon_copy)
-////                              ─▶ no start above happens for the spawn until the copy has stood
-////                                 empty for its reset time; the events are told the copy's dead
+//// Slain(u, w) of the creature that runs
+////                              ─▶ the event that uses the unit is told it was slain. In a
+////                                 dungeon's copy (genesis_prime/map/dungeon_copy) no start above
+////                                 happens for the spawn until the copy has stood empty for its
+////                                 reset time; the events are told the copy's dead
 ////                                 A join into the fresh copy: new events, and a spawn that did
 ////                                 not start is tried again
 //// ```
@@ -955,7 +957,7 @@ pub opaque type State {
     captives: Dict(SpawnId, List(SpawnId)),
     released_objects: Set(SpawnId),
     chairs: Dict(Int, UnitAddress),
-    run_spawns: Dict(SpawnId, RunSpawn),
+    run_spawns: Dict(SpawnId, Spawn),
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
@@ -1093,12 +1095,6 @@ type Life {
   Dead
 }
 
-/// A run-only spawn, with the faction the server chose for it in place of its creature's
-/// row's, which its start names again.
-type RunSpawn {
-  RunSpawn(spawn: Spawn, faction_id: Option(Faction2Id))
-}
-
 /// A summon whose creature's start has no outcome yet: the connection that asked
 /// and the unit id the creature started under, held under the run-only spawn id
 /// until the timer started with the creature fires or its start is found to have
@@ -1148,7 +1144,6 @@ pub fn run_spawn(
   spawn spawn: SpawnId,
 ) -> Result(Spawn, Nil) {
   dict.get(state.run_spawns, spawn)
-  |> result.map(fn(made) { made.spawn })
 }
 
 /// The unit id the map holds for the spawn this run, or `Error(Nil)`, for a test.
@@ -1437,7 +1432,7 @@ fn home_place(state state: State, spawn spawn: SpawnId) -> Place {
     dict.get(state.run_spawns, spawn),
     dict.get(state.settings.spawns.by_id, spawn)
   {
-    Ok(made), _ -> made.spawn.place
+    Ok(run_spawn), _ -> run_spawn.place
     Error(Nil), Ok(stored) -> stored.place
     Error(Nil), Error(Nil) ->
       panic as "the map holds a state for a spawn that is neither in its world nor a run-only spawn"
@@ -1489,13 +1484,7 @@ fn summoned(
       case
         run_spawn_made(
           state:,
-          summoned: spawn_source.Summoned(
-            id:,
-            creature_id:,
-            level:,
-            faction_id: None,
-            place:,
-          ),
+          summoned: spawn_source.Summoned(id:, creature_id:, level:, place:),
         )
       {
         Error(refusal) -> refused(CreatureRefused(refusal:))
@@ -1542,11 +1531,7 @@ fn run_spawn_made(
   #(
     State(
       ..state,
-      run_spawns: dict.insert(
-        state.run_spawns,
-        summoned.id,
-        RunSpawn(spawn: run_spawn, faction_id: summoned.faction_id),
-      ),
+      run_spawns: dict.insert(state.run_spawns, summoned.id, run_spawn),
       next_run_only_id: spawn_source.run_only_id_after(id: summoned.id),
     ),
     run_spawn,
@@ -2036,7 +2021,9 @@ fn events_step(
 }
 
 /// The events' answers to `input` carried out, with each player told it takes part in an
-/// event.
+/// event. A creature the map cannot make drops its run: the run's later creatures are not
+/// made and nobody is told it joined, then the events are told, which removes the ones
+/// already made.
 fn events_carried(
   state state: State,
   input input: public_event.Input,
@@ -2048,76 +2035,112 @@ fn events_carried(
 ) {
   let #(events, answers) =
     public_event.step(state: state.events, input:, now_ms:)
-  list.fold(answers, #(State(..state, events:), [], []), fn(taken, answer) {
-    let #(state, done, joined) = taken
-    case answer {
-      public_event.Tell(to:, news:) -> {
-        let joined = case news {
-          public_event_news.Joined(snapshot:) ->
-            list.append(joined, [#(to, snapshot.event_id)])
-          public_event_news.Left(..)
-          | public_event_news.ObjectiveChanged(..)
-          | public_event_news.Ended(..)
-          | public_event_news.Marked(..) -> joined
-        }
-        let sent =
-          notice_to(address: to, notice: map_message.PublicEvent(news:))
-        #(state, list.append(done, [sent]), joined)
-      }
-      public_event.SpawnUnit(key:, unit:, world_zone_id:) -> {
-        case event_creature(state:, key:, unit:, world_zone_id:) {
-          Ok(#(state, started)) -> #(state, list.append(done, started), joined)
-          Error(why) -> {
-            let #(state, more, also) =
-              events_carried(
-                state:,
-                input: public_event.UnitNotStarted(key:),
-                now_ms:,
+  let #(state, done, joined, refused) =
+    list.fold(
+      answers,
+      #(State(..state, events:), [], [], dict.new()),
+      fn(taken, answer) {
+        let #(state, done, joined, refused) = taken
+        case answer {
+          public_event.Tell(to:, news:) ->
+            case news {
+              public_event_news.Joined(snapshot:) ->
+                case dict.has_key(refused, snapshot.event_id) {
+                  True -> taken
+                  False -> #(
+                    state,
+                    list.append(done, [news_noticed(to, news)]),
+                    list.append(joined, [#(to, snapshot.event_id)]),
+                    refused,
+                  )
+                }
+              public_event_news.Left(..)
+              | public_event_news.ObjectiveChanged(..)
+              | public_event_news.Ended(..)
+              | public_event_news.Marked(..) -> #(
+                state,
+                list.append(done, [news_noticed(to, news)]),
+                joined,
+                refused,
               )
+            }
+          public_event.SpawnUnit(key:, unit:, world_zone_id:) -> {
+            use <- bool.guard(
+              when: dict.has_key(refused, key.event_id),
+              return: taken,
+            )
+            case event_creature(state:, key:, unit:, world_zone_id:) {
+              Ok(#(state, started)) -> #(
+                state,
+                list.append(done, started),
+                joined,
+                refused,
+              )
+              Error(why) -> #(
+                state,
+                list.append(done, [not_made_line(state, key, why)]),
+                joined,
+                dict.insert(refused, key.event_id, key),
+              )
+            }
+          }
+          public_event.UseStored(key:) ->
+            case dict.get(state.event_stored, #(key.event_id, key.unit)) {
+              Ok(spawn) -> #(keyed_to(state, key, spawn), done, joined, refused)
+              Error(Nil) ->
+                panic as "an event uses only a stored creature the map found"
+            }
+          public_event.RemoveUnit(key:) -> {
+            let #(state, removed) = event_unit_removed(state:, key:)
+            #(state, list.append(done, removed), joined, refused)
+          }
+          public_event.RunDropped(event_id:, why:) -> {
             let line =
               log_error(
                 state:,
                 about: step.no_one,
-                text: "a creature of public event "
-                  <> int.to_string(key.event_id.value)
-                  <> " could not be made: "
-                  <> case why {
-                  MapOfNoWorld -> "the map is of no world"
-                  SummonRefused(refusal:) -> spawn.describe_refusal(refusal:)
-                },
+                text: "the run of public event "
+                  <> int.to_string(event_id.value)
+                  <> " was dropped: "
+                  <> why,
               )
-            #(
-              state,
-              list.flatten([done, [line], more]),
-              list.append(joined, also),
-            )
+            #(state, list.append(done, [line]), joined, refused)
           }
         }
-      }
-      public_event.UseStored(key:) ->
-        case dict.get(state.event_stored, #(key.event_id, key.unit)) {
-          Ok(spawn) -> #(keyed_to(state, key, spawn), done, joined)
-          Error(Nil) ->
-            panic as "an event uses only a stored creature the map found"
-        }
-      public_event.RemoveUnit(key:) -> {
-        let #(state, removed) = event_unit_removed(state:, key:)
-        #(state, list.append(done, removed), joined)
-      }
-      public_event.RunDropped(event_id:, why:) -> {
-        let line =
-          log_error(
-            state:,
-            about: step.no_one,
-            text: "the run of public event "
-              <> int.to_string(event_id.value)
-              <> " was dropped: "
-              <> why,
-          )
-        #(state, list.append(done, [line]), joined)
-      }
-    }
+      },
+    )
+  list.fold(dict.values(refused), #(state, done, joined), fn(taken, key) {
+    let #(state, done, joined) = taken
+    let #(state, more, also) =
+      events_carried(state:, input: public_event.UnitNotStarted(key:), now_ms:)
+    #(state, list.append(done, more), list.append(joined, also))
   })
+}
+
+fn news_noticed(
+  to: UnitAddress,
+  news: public_event_news.News,
+) -> Effect(ServiceEffect(Outgoing)) {
+  notice_to(address: to, notice: map_message.PublicEvent(news:))
+}
+
+/// The error line for an event's creature that could not be made.
+fn not_made_line(
+  state: State,
+  key: public_event.Key,
+  why: NotMade,
+) -> Effect(ServiceEffect(Outgoing)) {
+  log_error(
+    state:,
+    about: step.no_one,
+    text: "a creature of public event "
+      <> int.to_string(key.event_id.value)
+      <> " could not be made: "
+      <> case why {
+      MapOfNoWorld -> "the map is of no world"
+      SummonRefused(refusal:) -> spawn.describe_refusal(refusal:)
+    },
+  )
 }
 
 fn keyed_to(state: State, key: public_event.Key, spawn: SpawnId) -> State {
@@ -2169,8 +2192,7 @@ fn event_creature(
       summoned: spawn_source.Summoned(
         id:,
         creature_id: unit.creature_id,
-        level: None,
-        faction_id: unit.faction_id,
+        level: unit.level,
         place:,
       ),
     )
@@ -2881,11 +2903,13 @@ fn creature_not_started(
       )
       let key = dict.get(state.event_keys, spawn)
       let run_only = dict.has_key(state.run_spawns, spawn)
-      // A run-only spawn is dropped as if it had never been made; a stored one stays empty.
+      // A run-only spawn is dropped as if it had never been made; a stored one stays empty,
+      // and is down for the event that uses it.
       let state = case run_only {
         True -> without_run_spawn(state:, spawn:)
         False ->
           State(..state, spawns: dict.insert(state.spawns, spawn, Failed))
+          |> stored_noted(spawn:, down: True)
       }
       let state =
         State(
@@ -3656,12 +3680,11 @@ fn source_of(
   spawn spawn: SpawnId,
 ) -> spawn_source.SpawnSource {
   case dict.get(state.run_spawns, spawn) {
-    Ok(RunSpawn(spawn: run_spawn, faction_id:)) ->
+    Ok(run_spawn) ->
       spawn_source.RunOnly(summoned: spawn_source.Summoned(
         id: spawn,
         creature_id: run_spawn.creature_id,
         level: Some(run_spawn.level),
-        faction_id:,
         place: run_spawn.place,
       ))
     Error(Nil) -> spawn_source.Stored(id: spawn)
@@ -3742,8 +3765,8 @@ fn world_in_sight(
 ) -> #(Set(SpawnId), Set(SpawnId)) {
   let #(creatures, objects) = stored_in_sight(state:, place:, hidden:)
   #(
-    dict.fold(state.run_spawns, creatures, fn(found, id, made) {
-      case sight.sees(place, made.spawn.place) {
+    dict.fold(state.run_spawns, creatures, fn(found, id, run_spawn) {
+      case sight.sees(place, run_spawn.place) {
         True -> set.insert(found, id)
         False -> found
       }
@@ -4632,8 +4655,8 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
       }
     })
     |> set.from_list
-  dict.fold(state.run_spawns, stored, fn(found, id, made) {
-    case holds(made.spawn, made.spawn.place, range) {
+  dict.fold(state.run_spawns, stored, fn(found, id, run_spawn) {
+    case holds(run_spawn, run_spawn.place, range) {
       True -> set.insert(found, id)
       False -> found
     }

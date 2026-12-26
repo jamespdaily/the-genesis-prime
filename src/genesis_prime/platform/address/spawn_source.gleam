@@ -21,7 +21,7 @@
 //// - **A run-only spawn is not saved.** A map that ends or restarts loses its run
 ////   spawns with the rest of its state.
 
-import genesis_prime/data/table/id.{type Creature2Id, type Faction2Id}
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import gleam/option.{type Option}
@@ -30,15 +30,13 @@ import gleam/option.{type Option}
 /// summon named one (else its own minLevel), and the place it stands at, as the
 /// player who summoned it stands (position and facing). Its display,
 /// outfit and factions are worked out from the creature's Creature2 row
-/// (genesis_prime/shared/creature/spawn `summoned`), or its factions are `faction_id` where
-/// the server chooses one (a public event's creature), so the same value gives the same
+/// (genesis_prime/shared/creature/spawn `summoned`), so the same value gives the same
 /// spawn in the map and in the creature's start.
 pub type Summoned {
   Summoned(
     id: SpawnId,
     creature_id: Creature2Id,
     level: Option(Int),
-    faction_id: Option(Faction2Id),
     place: Place,
   )
 }

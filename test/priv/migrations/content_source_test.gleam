@@ -165,6 +165,18 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "loot_bag_content",
       "insert into loot_bag_content (bag_item2_id, item2_id, kills, drops, page_url, captured, source) values (1, 2, 10, 3, 'u', '20170902095552', 'retail_record')",
     ),
+    Row(
+      "public_event_run",
+      "insert into public_event_run (public_event_id, start_kind, world_zone_id, rest_ms, source) values (1, 'zone', 1, 1, 'server_choice')",
+    ),
+    Row(
+      "public_event_goal",
+      "insert into public_event_goal (public_event_id, objective_id, step, needed, may_fail, source) values (1, 1, 1, true, false, 'server_choice')",
+    ),
+    Row(
+      "public_event_unit",
+      "insert into public_event_unit (public_event_id, unit_number, objective_id, creature2_id, origin, x, y, z, facing, creature_source, source) values (1, 1, 1, 1, 'spawned', 0, 0, 0, 0, 'server_choice', 'server_choice')",
+    ),
   ]
   assert list.sort(list.map(rows, fn(row) { row.table }), string.compare)
     == string.split(content_support.psql(database:, sql: content_tables), "\n")

@@ -125,7 +125,7 @@ pub fn brought(
       y: 0.0,
       z: 0.0,
       facing: 0.0,
-      faction_id: None,
+      level: None,
     )
   })
 }

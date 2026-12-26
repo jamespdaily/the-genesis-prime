@@ -3,7 +3,7 @@
 
 import data/world/terrain_support
 import genesis_prime/data/content/refusal.{Refusal, RowId}
-import genesis_prime/data/table/id.{Faction2Id, PublicEventId, WorldId}
+import genesis_prime/data/table/id.{PublicEventId, WorldId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective
@@ -96,7 +96,7 @@ pub fn every_event_record_agrees_with_the_client_test() -> Nil {
       event_id: 262,
       start: Area(record_of.here()),
       goals: [record_of.goal(1020, step: 1)],
-      units: record_of.brought(1020, creature: 34_966, from: 1, count: 6),
+      units: record_of.brought(1020, creature: 12_740, from: 1, count: 6),
     )
   assert refused(tables, cave) == []
   assert refused(tables, Record(..cave, event_id: PublicEventId(99_999)))
@@ -117,19 +117,6 @@ pub fn every_event_record_agrees_with_the_client_test() -> Nil {
       ),
     )
     == ["unit 7 is a creature with no Creature2 row"]
-  assert refused(
-      tables,
-      Record(
-        ..cave,
-        units: list.map(cave.units, fn(unit) {
-          case unit.number {
-            1 -> UnitRecord(..unit, faction_id: Some(Faction2Id(16_000)))
-            _ -> unit
-          }
-        }),
-      ),
-    )
-    == ["unit 1 takes a faction with no Faction2 row"]
   // A unit outside the circle of an area, and of a clock's event: nobody there takes part.
   let far =
     list.map(cave.units, fn(unit) {
@@ -259,8 +246,7 @@ pub fn every_event_creature_starts_test() -> Nil {
             summoned: Summoned(
               id: SpawnId(1),
               creature_id: unit.creature_id,
-              level: None,
-              faction_id: unit.faction_id,
+              level: unit.level,
               place:,
             ),
           )
@@ -567,8 +553,7 @@ fn fought(
       summoned: Summoned(
         id: SpawnId(1),
         creature_id: unit.creature_id,
-        level: None,
-        faction_id: unit.faction_id,
+        level: unit.level,
         place: place_support.at(
           world_id: 22,
           world_zone_id: 1,
@@ -699,9 +684,18 @@ fn misplaced(
   }
 }
 
-/// The events with a brought creature that does not stand within 6 of the ground, each
-/// as `#(event, reason)`: their places are the event's own height.
-const off_their_ground = []
+/// The events with a brought creature that the sweep cannot place on its ground, each as
+/// `#(event, reason)`. Event 520's creatures stand in a cave, under the terrain's height;
+/// the worlds of 588 and 864 to 868 have no ground file.
+const off_their_ground = [
+  #(520, "more than 6 off the ground"),
+  #(588, "there is no ground file"),
+  #(864, "there is no ground file"),
+  #(865, "there is no ground file"),
+  #(866, "there is no ground file"),
+  #(867, "there is no ground file"),
+  #(868, "there is no ground file"),
+]
 
 pub fn every_brought_creature_stands_on_its_ground_test() -> Nil {
   use <- owned_test.run(60_000)

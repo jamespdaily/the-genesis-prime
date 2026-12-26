@@ -26,7 +26,6 @@ pub fn runs(db db: pog.Connection) -> Result(List(RunRow), pog.QueryError) {
         start_kind: row.start_kind,
         world_zone_id: row.world_zone_id,
         x: row.x,
-        y: row.y,
         z: row.z,
         radius: row.radius,
         first_after_ms: row.first_after_ms,
@@ -68,7 +67,7 @@ pub fn units(db db: pog.Connection) -> Result(List(UnitRow), pog.QueryError) {
         y: row.y,
         z: row.z,
         facing: row.facing,
-        faction_id: row.faction_id,
+        level: row.level,
       )
     })
   })

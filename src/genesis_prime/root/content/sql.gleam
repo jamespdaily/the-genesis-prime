@@ -778,7 +778,6 @@ pub type LoadPublicEventRunsRow {
     start_kind: String,
     world_zone_id: Option(Int),
     x: Option(Float),
-    y: Option(Float),
     z: Option(Float),
     radius: Option(Float),
     first_after_ms: Option(Int),
@@ -800,18 +799,16 @@ pub fn load_public_event_runs(
     use start_kind <- decode.field(1, decode.string)
     use world_zone_id <- decode.field(2, decode.optional(decode.int))
     use x <- decode.field(3, decode.optional(decode.float))
-    use y <- decode.field(4, decode.optional(decode.float))
-    use z <- decode.field(5, decode.optional(decode.float))
-    use radius <- decode.field(6, decode.optional(decode.float))
-    use first_after_ms <- decode.field(7, decode.optional(decode.int))
-    use every_ms <- decode.field(8, decode.optional(decode.int))
-    use rest_ms <- decode.field(9, decode.int)
+    use z <- decode.field(4, decode.optional(decode.float))
+    use radius <- decode.field(5, decode.optional(decode.float))
+    use first_after_ms <- decode.field(6, decode.optional(decode.int))
+    use every_ms <- decode.field(7, decode.optional(decode.int))
+    use rest_ms <- decode.field(8, decode.int)
     decode.success(LoadPublicEventRunsRow(
       public_event_id:,
       start_kind:,
       world_zone_id:,
       x:,
-      y:,
       z:,
       radius:,
       first_after_ms:,
@@ -822,7 +819,7 @@ pub fn load_public_event_runs(
 
   "-- How each open-world public event starts and rests, in event order.
 select
-  public_event_id, start_kind, world_zone_id, x, y, z, radius, first_after_ms,
+  public_event_id, start_kind, world_zone_id, x, z, radius, first_after_ms,
   every_ms, rest_ms
 from content.public_event_run
 order by public_event_id;
@@ -849,7 +846,7 @@ pub type LoadPublicEventUnitsRow {
     y: Float,
     z: Float,
     facing: Float,
-    faction_id: Option(Int),
+    level: Option(Int),
   )
 }
 
@@ -871,7 +868,7 @@ pub fn load_public_event_units(
     use y <- decode.field(6, decode.float)
     use z <- decode.field(7, decode.float)
     use facing <- decode.field(8, decode.float)
-    use faction_id <- decode.field(9, decode.optional(decode.int))
+    use level <- decode.field(9, decode.optional(decode.int))
     decode.success(LoadPublicEventUnitsRow(
       public_event_id:,
       unit_number:,
@@ -882,14 +879,14 @@ pub fn load_public_event_units(
       y:,
       z:,
       facing:,
-      faction_id:,
+      level:,
     ))
   }
 
   "-- Every creature a public event brings or uses, in event and unit order.
 select
   public_event_id, unit_number, objective_id, creature2_id, origin, x, y, z, facing,
-  faction_id
+  level
 from content.public_event_unit
 order by public_event_id, unit_number;
 "

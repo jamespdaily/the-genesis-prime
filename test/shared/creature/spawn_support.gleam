@@ -210,7 +210,6 @@ pub fn loaded_over(
         id: SpawnId(-1),
         creature_id: Creature2Id(creature_id),
         level: option.Some(level),
-        faction_id: option.None,
         place: place_support.at(
           world_id: 3460,
           world_zone_id: warfare_woods,
@@ -595,7 +594,6 @@ fn summoned_over(
       id: SpawnId(number),
       creature_id: Creature2Id(creature_id),
       level: option.None,
-      faction_id: option.None,
       place: place_support.at(
         world_id: 3460,
         world_zone_id: warfare_woods,

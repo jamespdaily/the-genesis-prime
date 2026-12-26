@@ -877,7 +877,7 @@ pub fn a_player_wins_a_hidden_cave_event_test() -> Nil {
   use <- owned_test.run(60_000)
   // PublicEvent 262 (a hidden cave, objective 1020: PublicEventObjective type 20 with no
   // count, so the tracker reads how many are left) in the test character's world, with two
-  // of its record's six marauders (Creature2 34966, given faction 233) at the test's places.
+  // of its record's six marauders (Creature2 12740, at level 8) at the test's places.
   use tables <- fixture_tables.changes(edits: [
     without_paralytic_surges_recharge,
     #("PublicEvent", 262, [#("worldId", planted_table.Integer(1387))]),
@@ -886,13 +886,13 @@ pub fn a_player_wins_a_hidden_cave_event_test() -> Nil {
     public_event.UnitRecord(
       number:,
       objective_id: id.PublicEventObjectiveId(1020),
-      creature_id: id.Creature2Id(34_966),
+      creature_id: id.Creature2Id(12_740),
       origin: public_event.Brought,
       x: 1.5,
       y: 2.5,
       z:,
       facing: 0.0,
-      faction_id: Some(id.Faction2Id(233)),
+      level: Some(8),
     )
   }
   let cave =

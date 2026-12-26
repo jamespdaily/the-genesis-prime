@@ -886,7 +886,12 @@ fn public_event_objectives() -> EngineDeclaration {
       let #(type_number, name, why) = type_of
       Missing(
         type_number:,
-        reason: "an objective of kind " <> name <> " is not run: " <> why,
+        reason: "an objective of type "
+          <> int.to_string(type_number)
+          <> " ("
+          <> name
+          <> ") is not run: "
+          <> why,
         fact_key:,
       )
     }),

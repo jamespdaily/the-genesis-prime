@@ -225,7 +225,7 @@ fn cave() -> Record {
     event_id: 262,
     start: Area(record_of.here()),
     goals: [record_of.goal(1020, step: 1)],
-    units: record_of.brought(1020, creature: 34_966, from: 1, count: 6),
+    units: record_of.brought(1020, creature: 12_740, from: 1, count: 6),
   )
 }
 
@@ -255,7 +255,6 @@ fn hideout() -> Record {
           start_kind: "zone",
           world_zone_id: Some(4062),
           x: None,
-          y: None,
           z: None,
           radius: None,
           first_after_ms: None,
@@ -406,8 +405,8 @@ pub fn each_goal_type_counts_its_own_units_test() -> Nil {
       #("type 1", 588, 2657, 36_135, 36_135),
       #("type 8", 520, 2300, 26_325, 26_325),
       #("type 14", 865, 5090, 72_241, 10_788),
-      #("type 15", 147, 319, 10_788, 10_788),
-      #("type 20", 262, 1020, 34_966, 34_966),
+      #("type 15", 147, 319, 9633, 9633),
+      #("type 20", 262, 1020, 12_740, 12_740),
     ],
     fn(row) {
       let #(name, event_id, objective_id, own, other) = row
@@ -489,9 +488,9 @@ pub fn a_goal_sends_what_the_tracker_reads_test() -> Nil {
   list.each(
     [
       // An Exterminate with no count sends how many are left.
-      #("20, no count", 262, 1020, 34_966, 6, #(6, 0), #(5, 0)),
+      #("20, no count", 262, 1020, 12_740, 6, #(6, 0), #(5, 0)),
       // One with a count sends how many are done.
-      #("20 with a count", 439, 1724, 34_966, 20, #(0, 0), #(1, 0)),
+      #("20 with a count", 439, 1724, 12_740, 20, #(0, 0), #(1, 0)),
       // With type flag 2 the client draws a bar of the server's own total.
       #("flag 2", 537, 2445, 56_425, 6, #(6, 6), #(5, 6)),
       // A type 8 with no count sends the total.

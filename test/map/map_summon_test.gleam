@@ -102,7 +102,6 @@ pub fn a_summon_starts_the_creature_at_the_players_place_and_facing_for_the_play
       id: SpawnId(-1),
       creature_id: Creature2Id(dagun),
       level: Some(1),
-      faction_id: None,
       place: standing(),
     ))
     as "the first run-only id, the creature asked for, the Dagun's minLevel 1 (Creature2.73465) the summon had no level to replace, and the asking player's place with its facing"
@@ -222,7 +221,6 @@ pub fn a_summon_at_a_level_starts_the_creature_at_that_level_test() -> Nil {
       id: SpawnId(-1),
       creature_id: Creature2Id(dagun),
       level: Some(3),
-      faction_id: None,
       place: standing(),
     ))
     as "the level asked for goes with the run-only spawn to the creature's start, which builds the spawn again from it"
@@ -295,7 +293,6 @@ pub fn a_creature2_id_with_no_row_is_refused_and_starts_nothing_test() -> Nil {
       id: SpawnId(-1),
       creature_id: Creature2Id(dagun),
       level: Some(1),
-      faction_id: None,
       place: standing(),
     ))
     as "a refusal takes no run-only id and no unit id"
@@ -570,7 +567,6 @@ pub fn a_summon_stands_at_the_place_the_map_holds_for_the_player_after_its_moves
       id: SpawnId(-1),
       creature_id: Creature2Id(dagun),
       level: Some(1),
-      faction_id: None,
       place: elsewhere,
     ))
     as "the place the player last moved to, with its facing"

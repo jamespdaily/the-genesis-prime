@@ -9,11 +9,9 @@
 
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/faction2
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Faction2Id, type PublicEventId,
-  type PublicEventObjectiveId, type WorldLocation2Id, Faction2Id,
-  WorldLocation2Id,
+  type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
+  type WorldLocation2Id, Faction2Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
@@ -271,6 +269,19 @@ pub type Circle {
   Circle(x: Float, z: Float, radius: Float)
 }
 
+/// Whether the place on the ground is within `radii` radii of the circle's centre.
+pub fn inside(
+  circle: Circle,
+  x x: Float,
+  z z: Float,
+  radii radii: Float,
+) -> Bool {
+  let east = x -. circle.x
+  let north = z -. circle.z
+  let limit = circle.radius *. radii
+  east *. east +. north *. north <=. limit *. limit
+}
+
 /// Where a unit of a record comes from.
 pub type Origin {
   /// The event brings a creature and takes it away.
@@ -305,9 +316,8 @@ pub type UnitRecord {
     y: Float,
     z: Float,
     facing: Float,
-    /// The faction the event's own creature takes in place of its row's, where the row's
-    /// keeps every player from striking it (a server choice).
-    faction_id: Option(Faction2Id),
+    /// The level the event's own creature stands at in place of its row's `minLevel`.
+    level: Option(Int),
   )
 }
 
@@ -459,23 +469,23 @@ fn record_refusals(
           )
       }
     })
-  let factions =
+  let outside =
     list.filter_map(record.units, fn(unit) {
-      case unit.faction_id {
-        Some(id) ->
-          case result.is_ok(faction2.get(tables:, id:)) {
+      case record.start {
+        Area(circle:) | Clock(circle:, ..) ->
+          case inside(circle, x: unit.x, z: unit.z, radii: 1.0) {
             True -> Error(Nil)
             False ->
               Ok(
                 "unit "
                 <> int.to_string(unit.number)
-                <> " takes a faction with no Faction2 row",
+                <> " stands outside its circle",
               )
           }
-        None -> Error(Nil)
+        Zone(..) -> Error(Nil)
       }
     })
-  list.flatten([kind, zone, creatures, factions, goals, unused])
+  list.flatten([kind, zone, creatures, outside, goals, unused])
 }
 
 fn objective_of(

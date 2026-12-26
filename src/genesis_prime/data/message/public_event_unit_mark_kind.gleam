@@ -6,9 +6,9 @@
 
 /// The values of a field, as the client's code names them.
 pub type PublicEventUnitMarkKind {
-  /// The value 0, the fact file's `0x14047e920`.
+  /// The value 0, the fact file's `0x14047e7e0`.
   PublicEventMark
-  /// The value 2, the fact file's `0x14047e880`.
+  /// The value 2, the fact file's `0x14047e920`.
   PublicEventObjectiveMark
   /// A value the schema does not name.
   Other(Int)

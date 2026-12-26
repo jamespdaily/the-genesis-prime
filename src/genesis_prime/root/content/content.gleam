@@ -916,20 +916,22 @@ fn events_queried(
   ),
   LoadError,
 ) {
-  let failed = fn(error) {
-    QueryFailed(
-      table: public_event.run_table,
-      reason: worker.describe_query_error(error),
-    )
+  let failed = fn(table) {
+    fn(error) {
+      QueryFailed(table:, reason: worker.describe_query_error(error))
+    }
   }
   use runs <- result.try(
-    content_public_event.runs(db) |> result.map_error(failed),
+    content_public_event.runs(db)
+    |> result.map_error(failed(public_event.run_table)),
   )
   use goals <- result.try(
-    content_public_event.goals(db) |> result.map_error(failed),
+    content_public_event.goals(db)
+    |> result.map_error(failed("public_event_goal")),
   )
   use units <- result.map(
-    content_public_event.units(db) |> result.map_error(failed),
+    content_public_event.units(db)
+    |> result.map_error(failed("public_event_unit")),
   )
   #(runs, goals, units)
 }

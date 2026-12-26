@@ -3,7 +3,7 @@
 
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
+  Creature2Id, PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/public_event.{
@@ -24,7 +24,6 @@ pub type RunRow {
     start_kind: String,
     world_zone_id: Option(Int),
     x: Option(Float),
-    y: Option(Float),
     z: Option(Float),
     radius: Option(Float),
     first_after_ms: Option(Int),
@@ -56,7 +55,7 @@ pub type UnitRow {
     y: Float,
     z: Float,
     facing: Float,
-    faction_id: Option(Int),
+    level: Option(Int),
   )
 }
 
@@ -136,6 +135,6 @@ fn unit(row: UnitRow) -> UnitRecord {
     y: row.y,
     z: row.z,
     facing: row.facing,
-    faction_id: option.map(row.faction_id, Faction2Id),
+    level: row.level,
   )
 }
