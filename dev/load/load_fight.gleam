@@ -361,7 +361,7 @@ pub fn main() -> Nil {
   let rounds = case scene.recorded {
     True ->
       Some(load_round.rounds_of(
-        answers: drain(answers, []),
+        answers: load_queue.drain(answers, []),
         strikers: list.fold(counts, dict.new(), fn(all, one) {
           dict.merge(all, one.strikers)
         }),
@@ -473,13 +473,6 @@ fn daguns_of(spawns: List(Spawn)) -> List(Spawn) {
   assert list.length(pack) == daguns
     as "migration 0008 places 27 Daguns hostile to the Dominion in World 3460"
   pack
-}
-
-fn drain(answers: Subject(Answer), found: List(Answer)) -> List(Answer) {
-  case process.receive(answers, within: 0) {
-    Ok(answer) -> drain(answers, [answer, ..found])
-    Error(Nil) -> found
-  }
 }
 
 /// The walkers' connection numbers, from 1.

@@ -115,9 +115,13 @@ import genesis_prime/data/message/group_left.{type GroupLeft}
 import genesis_prime/data/message/group_member_flags_changed.{
   type GroupMemberFlagsChanged,
 }
+import genesis_prime/data/message/group_member_positions.{
+  type GroupMemberPositions,
+}
 import genesis_prime/data/message/group_member_promoted.{
   type GroupMemberPromoted,
 }
+import genesis_prime/data/message/group_member_stats.{type GroupMemberStats}
 import genesis_prime/data/message/group_operation_result.{
   type GroupOperationResult,
 }
@@ -478,6 +482,8 @@ pub type ServerMessage {
   SupplySatchelUpdate(message: SupplySatchelUpdate)
   UnitTitle(message: UnitTitle)
   UnitGroupChanged(message: UnitGroupChanged)
+  GroupMemberStats(message: GroupMemberStats)
+  GroupMemberPositions(message: GroupMemberPositions)
   RewardTracksReload(message: RewardTracksReload)
   RewardTrackUpdate(message: RewardTrackUpdate)
   RewardTrackProgress(message: RewardTrackProgress)
@@ -977,6 +983,15 @@ pub fn decode(
     0x0189 -> decoded(body, message_id, unit_title.decode, UnitTitle)
     0x0936 ->
       decoded(body, message_id, unit_group_changed.decode, UnitGroupChanged)
+    0x0466 ->
+      decoded(body, message_id, group_member_stats.decode, GroupMemberStats)
+    0x0469 ->
+      decoded(
+        body,
+        message_id,
+        group_member_positions.decode,
+        GroupMemberPositions,
+      )
     0x07D3 ->
       decoded(body, message_id, reward_tracks_reload.decode, RewardTracksReload)
     0x07CD ->
@@ -1322,6 +1337,8 @@ pub fn name(message: ServerMessage) -> String {
     SupplySatchelUpdate(..) -> "supply_satchel_update"
     UnitTitle(..) -> "unit_title"
     UnitGroupChanged(..) -> "unit_group_changed"
+    GroupMemberStats(..) -> "group_member_stats"
+    GroupMemberPositions(..) -> "group_member_positions"
     RewardTracksReload(..) -> "reward_tracks_reload"
     RewardTrackUpdate(..) -> "reward_track_update"
     RewardTrackProgress(..) -> "reward_track_progress"

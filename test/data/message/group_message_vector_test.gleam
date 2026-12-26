@@ -8,6 +8,10 @@
 ////   `0x140084640`, `0x1400844f0`, `0x140083710`, `0x140083790`, `0x140084570`, `0x140083ac0`,
 ////   `0x1400850c0`, `0x1400838c0`; the member `0x1400828a0`, the member's details `0x140082420`,
 ////   the group `0x140082950`).
+//// - 0x466 and 0x469 have a `vector.opcode.0x...body` record each as well (readers
+////   `0x140083d30` and `0x140084030`, named by `opcode.0x466` and `opcode.0x469`). The order of
+////   the two 32-bit lists of 0x469 the reader cannot tell: the zones are first and the flags
+////   second by `opcode.0x469` and `0x140426bc0`.
 //// - The seven messages the client sends have no reader, so the bodies below are the widths of
 ////   the client's writers in their order (`message_support.packed`) and owe nothing to the codec
 ////   under test: 0x416 and 0x422 (two wide texts), 0x41A (`0x1400847b0`: a 64-bit invite id, one
@@ -18,12 +22,14 @@
 ////   registers (`0x140744d60`); `GroupDisplay.ktGroupLeftResultStrings` lists the six reasons a
 ////   Group_Left shows text for.
 
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/group_action_result
 import genesis_prime/data/message/group_add.{GroupAdd}
 import genesis_prime/data/message/group_character.{
   type GroupCharacter, GroupCharacter,
 }
 import genesis_prime/data/message/group_character_entry.{GroupCharacterEntry}
+import genesis_prime/data/message/group_identity.{GroupIdentity}
 import genesis_prime/data/message/group_info.{GroupInfo}
 import genesis_prime/data/message/group_invite.{GroupInvite}
 import genesis_prime/data/message/group_invite_response.{GroupInviteResponse}
@@ -39,9 +45,14 @@ import genesis_prime/data/message/group_member.{type GroupMember, GroupMember}
 import genesis_prime/data/message/group_member_flags_changed.{
   GroupMemberFlagsChanged,
 }
+import genesis_prime/data/message/group_member_positions.{
+  type GroupMemberPositions, GroupMemberPositions,
+}
 import genesis_prime/data/message/group_member_promoted.{GroupMemberPromoted}
+import genesis_prime/data/message/group_member_stats.{GroupMemberStats}
 import genesis_prime/data/message/group_operation_result.{GroupOperationResult}
 import genesis_prime/data/message/group_place.{GroupPlace}
+import genesis_prime/data/message/group_position.{GroupPosition}
 import genesis_prime/data/message/group_promote.{GroupPromote}
 import genesis_prime/data/message/group_remove.{GroupRemove}
 import genesis_prime/data/message/group_remove_reason.{
@@ -53,6 +64,7 @@ import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/group_request_result.{GroupRequestResult}
 import genesis_prime/data/message/group_result
 import genesis_prime/data/message/group_stat.{GroupStat}
+import genesis_prime/data/message/half_float
 import genesis_prime/data/message/unit_group_changed.{UnitGroupChanged}
 import gleam/int
 import gleam/list
@@ -688,5 +700,112 @@ pub fn the_group_of_a_unit_round_trips_test() -> Nil {
     value: UnitGroupChanged(unit_id: 4097, group_id: 0),
     encode: unit_group_changed.encode,
     decode: unit_group_changed.decode,
+  )
+}
+
+fn position(x: Float, y: Float, z: Float) -> group_position.GroupPosition {
+  GroupPosition(
+    x: float32.to_bits(x),
+    y: float32.to_bits(y),
+    z: float32.to_bits(z),
+  )
+}
+
+fn two_places() -> GroupMemberPositions {
+  GroupMemberPositions(
+    group_id: 0xABCDEF,
+    world_id: 870,
+    members: [
+      GroupIdentity(realm_id: 7, character_id: 153),
+      GroupIdentity(realm_id: 7, character_id: 154),
+    ],
+    positions: [position(1.5, -2.25, 3.0), position(100.0, 200.0, -300.5)],
+    world_zone_ids: [1417, 35],
+    flags: [2, 0],
+  )
+}
+
+pub fn the_member_values_and_places_round_trip_test() -> Nil {
+  use <- owned_test.run(60_000)
+  message_support.assert_vector(
+    name: "vector.opcode.0x466.body",
+    body: message_support.hex(
+      "efcdab000000000007402600000000000000a351002001800c20a00c40c00c60e00c80000da0007a0c960c960bc80b00084008480a700afa0b7a0ce0080069000000a000000040",
+    ),
+    value: GroupMemberStats(
+      group_id: 0xABCDEF,
+      realm_id: 7,
+      character_id: 153,
+      level: 12,
+      effective_level: 13,
+      group_finder_mask: 5,
+      unnamed_value: 9,
+      stat_1: GroupStat(value_16: 100, value_8: 1),
+      stat_2: GroupStat(value_16: 101, value_8: 2),
+      stat_3: GroupStat(value_16: 102, value_8: 3),
+      stat_4: GroupStat(value_16: 103, value_8: 4),
+      stat_5: GroupStat(value_16: 104, value_8: 5),
+      health: message_support.half(1000),
+      max_health: message_support.half(1200),
+      shield: message_support.half(300),
+      max_shield: message_support.half(400),
+      interrupt_armor: message_support.half(2),
+      max_interrupt_armor: message_support.half(3),
+      absorption: message_support.half(50),
+      max_absorption: message_support.half(60),
+      mana: message_support.half(500),
+      max_mana: message_support.half(1000),
+      healing_absorb: message_support.half(7),
+      max_healing_absorb: message_support.half(8),
+      phases_in: 3,
+      phases_seen: 5,
+      path: 2,
+    ),
+    encode: group_member_stats.encode,
+    decode: group_member_stats.decode,
+  )
+  message_support.assert_vector(
+    name: "vector.opcode.0x469.body",
+    body: message_support.hex(
+      "efcdab0000000000660301000080032013000000000000e000d004000000000000000000fe0100800006000002020040160200401a0200b21c4e2c000018010000100000000000000000",
+    ),
+    value: two_places(),
+    encode: group_member_positions.encode,
+    decode: group_member_positions.decode,
+  )
+  // The half floats of the vector read back as their numbers.
+  assert half_float.client_value(message_support.half(1200)) == Ok(1200.0)
+}
+
+pub fn a_place_message_names_zones_before_flags_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // One member in zone 1417 and in PvE combat (bit 1): the zone is the first of the two
+  // 32-bit lists and the flags word the second (`0x140426bc0` reads argument 5 as flags).
+  let body =
+    message_support.packed([
+      #(64, 3),
+      #(15, 870),
+      #(32, 1),
+      #(14, 7),
+      #(64, 153),
+      #(32, float32.to_bits(1.0)),
+      #(32, float32.to_bits(2.0)),
+      #(32, float32.to_bits(3.0)),
+      #(32, 1417),
+      #(32, 2),
+    ])
+  message_support.assert_codec(
+    name: "0x469 one member",
+    body:,
+    value: GroupMemberPositions(
+      group_id: 3,
+      world_id: 870,
+      members: [GroupIdentity(realm_id: 7, character_id: 153)],
+      positions: [position(1.0, 2.0, 3.0)],
+      world_zone_ids: [1417],
+      flags: [2],
+    ),
+    encode: group_member_positions.encode,
+    decode: group_member_positions.decode,
   )
 }

@@ -19,7 +19,6 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/shared/spell/spell_plan.{Spell}
 import genesis_prime/shared/spell/target_mechanic.{Targeted, Targeting}
-import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/state as cast_state
@@ -40,19 +39,6 @@ import support/game_connection_support
 import support/path_change_support as path_support
 import support/spell_tables
 import tools/owned_test
-
-/// The unit after it took the copy of its group `group_id`.
-fn grouped(
-  unit unit: unit_state.State,
-  group_id group_id: Int,
-) -> #(unit_state.State, List(unit_out.Out)) {
-  path_support.told_copy(
-    unit:,
-    unit_settings: unit_take_support.the_unit_settings(),
-    revision: 1,
-    change: copy.GroupChanged(group_id:),
-  )
-}
 
 /// The news that another player, of the unit id `unit_id`, appeared beside `viewer` in no
 /// group.
@@ -93,7 +79,13 @@ fn group_frames(outs outs: List(unit_out.Out)) -> List(UnitGroupChanged) {
 pub fn a_group_copy_sets_the_unit_and_tells_its_own_client_and_viewers_once_test() -> Nil {
   use <- owned_test.run(60_000)
   let unit = unit_take_support.entered()
-  let #(changed, outs) = grouped(unit:, group_id: 7)
+  let #(changed, outs) =
+    path_support.told_group(
+      unit:,
+      unit_settings: unit_take_support.the_unit_settings(),
+      revision: 1,
+      group_id: 7,
+    )
   assert changed.unit.group_id == 7 as "the unit's record holds the group"
   let assert [unit_out.Write(_), relayed, held, unit_out.ToCharacter(..)] = outs
     as "the frame, the news for the viewers, the tell the map keeps and the answer"
@@ -200,7 +192,13 @@ fn judged(
   let entered = unit_take_support.entered()
   let caster_unit = case caster {
     0 -> entered
-    group_id -> grouped(unit: entered, group_id:).0
+    group_id ->
+      path_support.told_group(
+        unit: entered,
+        unit_settings: settings,
+        revision: 1,
+        group_id:,
+      ).0
   }
   let other = caster_unit.unit_id + 1
   let seeing =
