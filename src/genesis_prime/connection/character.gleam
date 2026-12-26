@@ -1255,7 +1255,8 @@ pub fn groups_left(
         | group.Log(..)
         | group.Chats(..)
         | group.CopiesToUnit(..)
-        | group.MovesOut -> Error(Nil)
+        | group.MovesOut
+        | group.Enters(..) -> Error(Nil)
       }
     })
   #(Session(..session, next_group_watch: left.next_watch), shell)

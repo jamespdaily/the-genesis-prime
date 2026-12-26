@@ -21,9 +21,11 @@ import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/group_request_result
 import genesis_prime/data/message/group_result
 import genesis_prime/platform/address/map_id
+import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{
   type Identity, Absent, Addressed, Identity, InviteId, Message, Present,
 }
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId, WatchId}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/group/group_tell
@@ -34,6 +36,7 @@ import genesis_prime/unit/player/copies
 import gleam/list
 import gleam/option.{Some}
 import support/character_rule_driver_support as driver
+import support/finder_scene_support as finder_scene
 import support/friendship_support
 import support/group_feature_support as feature_support
 import support/groups_rule_support as groups
@@ -60,7 +63,8 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
       | Send(..)
       | group.Chats(..)
       | group.CopiesToUnit(..)
-      | group.MovesOut -> Error(Nil)
+      | group.MovesOut
+      | group.Enters(..) -> Error(Nil)
     }
   })
 }
@@ -530,7 +534,8 @@ pub fn group_feature_tell_with_no_service_is_not_delivered_test() -> Nil {
           | Shell(..)
           | group.Chats(..)
           | group.CopiesToUnit(..)
-          | group.MovesOut -> False
+          | group.MovesOut
+          | group.Enters(..) -> False
         }
       })
         as "and the request that was dropped is logged"
@@ -605,8 +610,12 @@ fn copied(effects: List(Effect)) -> List(Int) {
   list.filter_map(effects, fn(effect) {
     case effect {
       group.CopiesToUnit(group_id:) -> Ok(group_id)
-      group.Log(..) | Send(..) | Shell(..) | group.Chats(..) | group.MovesOut ->
-        Error(Nil)
+      group.Log(..)
+      | Send(..)
+      | Shell(..)
+      | group.Chats(..)
+      | group.MovesOut
+      | group.Enters(..) -> Error(Nil)
     }
   })
 }
@@ -692,4 +701,51 @@ pub fn a_group_copy_older_than_the_unit_changes_nothing_test() -> Nil {
     ])
   assert group_copies(left) == [#(2, 0)]
     as "the next change is above what the new unit holds"
+}
+
+/// The finder's frames among `effects`, in order.
+fn finder_told(effects: List(Effect)) -> List(Frame) {
+  list.filter(feature_support.frames(effects), fn(frame) {
+    list.contains(finder_scene.finder_ids, frame.message_id)
+  })
+}
+
+pub fn a_lost_groups_service_frees_the_clients_queue_test() -> Nil {
+  use <- owned_test.run(5000)
+  let notice = fn(state, notice) {
+    feature_support.delivered(state, groups_rule.Finder(notice:)).0
+  }
+  let up = feature_support.up(1)
+  let queued = notice(up, finder_rule.Queued(11, 4))
+  let checked = notice(queued, finder_rule.MatchFound(players: 1))
+  let grouped =
+    feature_support.delivered(
+      up,
+      groups_rule.Joined(roster: groups.roster_of_group_3()),
+    ).0
+  let matched = notice(grouped, finder_rule.MatchShown(11))
+  let idle = finder_scene.idle_state()
+  let removed = finder_scene.result_frame(result: 15, status: 0)
+  list.each(
+    [
+      #("queued", queued, [removed, idle]),
+      #("in a ready check", checked, [
+        finder_scene.result_frame(result: 23, status: 0),
+        removed,
+        idle,
+      ]),
+      #("in a match", matched, finder_scene.left_frames()),
+    ],
+    fn(row) {
+      let #(why, state, told) = row
+      let #(after, effects) = feature_support.crashed(state)
+      assert #(why, finder_told(effects)) == #(why, told)
+      assert !list.contains(effects, group.MovesOut)
+        as "the player stays where it stands"
+      // Nothing is left to tell at a second loss.
+      let #(_, again) =
+        feature_support.crashed(group.State(..after, service: state.service))
+      assert #(why, finder_told(again)) == #(why, [])
+    },
+  )
 }

@@ -246,6 +246,7 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.InstanceResetRequest(message: choice) ->
       ByUnit(unit.PortalReset(choice:))
     client_request.Instance(asked:) -> ByCharacter(character.Instance(asked:))
+    client_request.Finder(asked:) -> ByCharacter(character.Finder(asked:))
     client_request.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_request.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_request.RapidTransportRequest(message: press) ->
@@ -423,8 +424,9 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_request.ClientWrapper(..)
     | client_request.CreateCharacter(..)
     | client_request.ChooseRealm(..)
-    | client_request.PremiumLockboxKeyRequest(..)
-    | client_request.TakeMeHomeRequest(..) -> Outside
+    | client_request.PremiumLockboxKeyRequest(..) -> Outside
+    client_request.HousingVisit(asked:) ->
+      ByCharacter(character.HousingVisit(asked:))
     client_request.ChatChannelJoinRequest(message:) ->
       ByCharacter(
         character.Channel(asked: channel_rule.Join(

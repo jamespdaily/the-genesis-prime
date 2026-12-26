@@ -33,6 +33,7 @@ import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -47,6 +48,7 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
+import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
@@ -130,7 +132,12 @@ pub type Intent {
   Decor(asked: HousingDecorAsked)
   /// 0x0510, the change of a plot's plug, or 0x0525, the ask for its list.
   HousingPlug(asked: HousingPlugAsked)
+  /// A way to another player's home, or the way back to one's own (`opcode.0x531`,
+  /// `opcode.0x52e`).
+  HousingVisit(asked: HousingVisitAsked)
   Instance(asked: InstanceAsked)
+  /// One of the group finder's messages.
+  Finder(asked: FinderAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.

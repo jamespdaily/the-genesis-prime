@@ -24,11 +24,13 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/emote_request.{EmoteRequest}
+import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
 import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
@@ -37,6 +39,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/xp_per_level
 import genesis_prime/data/world/event_medal.{Gold, Speed}
 import genesis_prime/platform/address/map_id
+import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/store/store
@@ -50,6 +53,7 @@ import gleam/set
 import support/achievement_support.{type Listed, Listed}
 import support/character_info_support
 import support/character_rule_driver_support.{Player} as driver
+import support/connection_rule_support
 import support/decor_entry_support
 import support/decor_rule_support
 import support/facts_support
@@ -511,21 +515,94 @@ pub fn a_contract_turn_in_saves_its_achievements_with_the_quest_test() -> Nil {
 }
 
 fn group_joined(state state: State) -> List(character_message.Message) {
-  let me =
-    groups_rule.Identity(
-      realm_id: friendship_support.realm(),
-      character_id: store.character_id_number(id: state.loaded.character_id),
-    )
+  let me = identity_of(state)
   [
-    character_message.GroupEntered(
-      own_realm: me.realm_id,
-      map: map_id.MapId(world_id: 870, instance: 0),
-    ),
+    group_entered(me),
     character_message.GroupDelivered(groups_rule.Addressed(
       to: me,
       delivery: groups_rule.Joined(roster: groups.roster_of_group_3()),
     )),
   ]
+}
+
+/// What the groups service sends the player of `state` while it and the players `others` queue
+/// for the Ruins of Kel Voreth, wait out the short wait and all accept.
+fn matched_by_the_finder(
+  state state: State,
+  others others: List(Int),
+) -> List(character_message.Message) {
+  let me = identity_of(state)
+  let cards = [
+    #(1, groups_rule.Card(..groups.card(1), identity: me)),
+    ..list.map(others, fn(number) { #(number, groups.card(number)) })
+  ]
+  let told = fn(sent, command) {
+    list.fold(cards, sent, fn(sent, player) {
+      let #(connection, card) = player
+      let #(service, steps) = sent
+      let #(service, done) =
+        groups.told(state: service, connection:, command: command(card))
+      #(service, list.append(steps, [done]))
+    })
+  }
+  let #(service, queued) =
+    #(groups.empty(), [])
+    |> told(groups.here)
+    |> told(fn(card) {
+      groups_rule.Finds(
+        card:,
+        ask: finder_rule.Queue(matching_game_map_id: 11, roles: 4),
+      )
+    })
+  let assert [#(timer, _), ..] =
+    list.flat_map(queued, connection_rule_support.service_timers_started)
+    as "the first to queue starts the short wait"
+  let #(service, found) = groups.fired(state: service, timer:)
+  let #(_, steps) =
+    told(#(service, list.append(queued, [found])), fn(card) {
+      groups_rule.Finds(card:, ask: finder_rule.Answer(accept: True))
+    })
+  let delivered = list.flat_map(steps, groups.reaching(done: _, connection: 1))
+  assert list.any(delivered, fn(sent) {
+    case sent.1 {
+      groups_rule.Finder(finder_rule.MatchStarted(..)) -> True
+      _ -> False
+    }
+  })
+    as "the match starts"
+  [
+    group_entered(me),
+    ..list.map(delivered, fn(sent) {
+      character_message.GroupDelivered(groups_rule.Addressed(
+        to: sent.0,
+        delivery: sent.1,
+      ))
+    })
+  ]
+}
+
+fn group_left(state state: State) -> character_message.Message {
+  character_message.GroupDelivered(groups_rule.Addressed(
+    to: identity_of(state),
+    delivery: groups_rule.Left(
+      group: groups_rule.GroupId(group.held_id(group: state.group)),
+      reason: group_remove_reason.Left,
+    ),
+  ))
+}
+
+fn identity_of(state: State) -> groups_rule.Identity {
+  groups_rule.Identity(
+    realm_id: friendship_support.realm(),
+    character_id: store.character_id_number(id: state.loaded.character_id),
+  )
+}
+
+fn group_entered(me: groups_rule.Identity) -> character_message.Message {
+  character_message.GroupEntered(
+    own_realm: me.realm_id,
+    map: map_id.MapId(world_id: 870, instance: 0),
+  )
 }
 
 fn standing_told(
@@ -571,6 +648,38 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
     world_entry_support.rejoined(character: grouped, entered: player.unit)
   let #(_, after_move) = then_saves(state: moved, rules:, messages: [], of:)
   assert after_move == [] as "nor does a change of map"
+  // The group finder: a match of two is a group, and one alone is in none.
+  let #(matched, by_finder) =
+    then_saves(
+      state: start,
+      rules:,
+      messages: matched_by_the_finder(state: start, others: [2]),
+      of:,
+    )
+  assert group.held_id(group: matched.group) != 0
+    as "the finder's match is a group"
+  assert by_finder == [[achievement_support.met(id: 4885)]]
+    as "a first group the finder forms"
+  let #(_, matched_again) =
+    then_saves(
+      state: matched,
+      rules:,
+      messages: [
+        group_left(matched),
+        ..matched_by_the_finder(state: matched, others: [2])
+      ],
+      of:,
+    )
+  assert matched_again == [] as "the finder's next group counts no second time"
+  let #(alone, by_itself) =
+    then_saves(
+      state: start,
+      rules:,
+      messages: matched_by_the_finder(state: start, others: []),
+      of:,
+    )
+  assert group.held_id(group: alone.group) == 0 && by_itself == []
+    as "a match of one is no group"
   // The guild: found, joined or told at a login, the service sends the standing.
   let guild_entered = [
     character_message.GuildEntered(own_realm: friendship_support.realm()),

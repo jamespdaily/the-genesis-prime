@@ -48,6 +48,7 @@ import genesis_prime/platform/store/store.{
   type HeldDecor, DecorPosition, DecorRotation, FreeDecor, HeldDecor, Placement,
 }
 import genesis_prime/shared/combat/ability_charges
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
@@ -294,6 +295,7 @@ fn stand(
       float32.rounded(rw),
     )
     as "the reported turn has a length"
+  let assert Some(placement) = stored(pair).placed
   map_message.StandProp(
     unit: state.unit,
     prop: map_message.Prop(
@@ -312,6 +314,7 @@ fn stand(
           w: turn.w,
         )),
       link:,
+      stands_for: map_message.StoredAt(placement:),
     ),
   )
 }
@@ -321,6 +324,18 @@ fn linked_to(pair: Pair) -> Option(map_message.WorldLink) {
     world_object_id: first_id + pair.n,
     world_socket_id: house_socket,
   ))
+}
+
+/// What the map is told of a saved change to the player's own plot.
+fn changed(
+  state state: State,
+  placed placed: List(Int),
+  gone gone: List(Int),
+) -> map_message.CharacterTold {
+  map_message.PlotChanged(
+    unit: state.unit,
+    change: map_answer.PlotChange(placed:, gone:, house: map_answer.SameHouse),
+  )
 }
 
 fn removal(state state: State, n n: Int) -> map_message.CharacterTold {
@@ -333,7 +348,7 @@ fn refused(why why: Option(String)) -> List(#(step.LogLevel, String)) {
   |> list.map(fn(why) { #(step.LogInfo, "a prop's report is refused: " <> why) })
 }
 
-const another_residence = "a residence that is not the player's"
+const another_residence = "a residence that is not the home stood on"
 
 const unknown_state = "a state above 2"
 
@@ -479,10 +494,12 @@ pub fn a_report_the_residence_does_not_back_stands_nothing_test() {
       "another residence",
       Some(another_residence),
     ),
+    // An unload may come after the player left the home it is of, which the server keeps no
+    // list of, and says nothing it acts on.
     #(
       HousingDecorPropReport(..good, residence_id: 10, state: 1),
       "another residence, unloaded",
-      Some(another_residence),
+      None,
     ),
     #(at(999, 49), "a decor the server does not know", Some(unknown_decor)),
     #(
@@ -692,8 +709,9 @@ pub fn a_removed_then_loaded_decor_gets_a_new_unit_test() {
       rules:,
       outcome: decor_rule_support.saved(),
     )
-  assert decor_rule_support.told(outs) == []
-    as "a move takes nothing down by itself"
+  assert decor_rule_support.told(outs)
+    == [changed(state:, placed: [first_id], gone: [])]
+    as "a move takes nothing down by itself: the map is told what changed"
   [
     #(state, first, "the same place after a resize"),
     #(state, first, "a recolour"),
@@ -822,7 +840,11 @@ pub fn a_saved_crate_or_destroy_takes_the_prop_down_test() {
         rules:,
         outcome: decor_rule_support.saved(),
       )
-    assert decor_rule_support.told(outs) == [removal(state: after, n: 0)]
+    assert decor_rule_support.told(outs)
+      == [
+        changed(state: after, placed: [], gone: [first_id]),
+        removal(state: after, n: 0),
+      ]
       as { reason <> ": saved" }
     let #(kept, outs) =
       decor_rule_support.answered(

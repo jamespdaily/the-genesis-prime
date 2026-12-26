@@ -106,6 +106,15 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/finder_leave_all_queues.{
+  type FinderLeaveAllQueues,
+}
+import genesis_prime/data/message/finder_leave_match.{type FinderLeaveMatch}
+import genesis_prime/data/message/finder_leave_queue.{type FinderLeaveQueue}
+import genesis_prime/data/message/finder_queue.{type FinderQueue}
+import genesis_prime/data/message/finder_queue_as_group.{type FinderQueueAsGroup}
+import genesis_prime/data/message/finder_ready_answer.{type FinderReadyAnswer}
+import genesis_prime/data/message/finder_teleport.{type FinderTeleport}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -300,6 +309,7 @@ import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
 import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
+import genesis_prime/data/message/visit_home_request.{type VisitHomeRequest}
 import genesis_prime/data/message/watchdog_report.{type WatchdogReport}
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
@@ -446,6 +456,7 @@ pub type ClientMessage {
   HousingEditMode(message: HousingEditMode)
   HousingDecorCrateAll(message: HousingDecorCrateAll)
   HousingDecorPropReport(message: HousingDecorPropReport)
+  VisitHomeRequest(message: VisitHomeRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -486,6 +497,13 @@ pub type ClientMessage {
   PendingRemovalLeave(message: PendingRemovalLeave)
   SavedInstancesRequest(message: SavedInstancesRequest)
   SavedInstancesResetRequest(message: SavedInstancesResetRequest)
+  FinderQueue(message: FinderQueue)
+  FinderQueueAsGroup(message: FinderQueueAsGroup)
+  FinderLeaveAllQueues(message: FinderLeaveAllQueues)
+  FinderLeaveQueue(message: FinderLeaveQueue)
+  FinderReadyAnswer(message: FinderReadyAnswer)
+  FinderLeaveMatch(message: FinderLeaveMatch)
+  FinderTeleport(message: FinderTeleport)
   StoreCatalogRequest(message: StoreCatalogRequest)
   StorePurchase(message: StorePurchase)
   StorePurchaseForCharacter(message: StorePurchaseForCharacter)
@@ -931,6 +949,8 @@ pub fn decode(
         housing_decor_prop_report.decode,
         HousingDecorPropReport,
       )
+    0x0531 ->
+      decoded(body, message_id, visit_home_request.decode, VisitHomeRequest)
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -1068,6 +1088,28 @@ pub fn decode(
         saved_instances_reset_request.decode,
         SavedInstancesResetRequest,
       )
+    0x05EF -> decoded(body, message_id, finder_queue.decode, FinderQueue)
+    0x05F3 ->
+      decoded(
+        body,
+        message_id,
+        finder_queue_as_group.decode,
+        FinderQueueAsGroup,
+      )
+    0x05B4 ->
+      decoded(
+        body,
+        message_id,
+        finder_leave_all_queues.decode,
+        FinderLeaveAllQueues,
+      )
+    0x05B5 ->
+      decoded(body, message_id, finder_leave_queue.decode, FinderLeaveQueue)
+    0x05C8 ->
+      decoded(body, message_id, finder_ready_answer.decode, FinderReadyAnswer)
+    0x05DA ->
+      decoded(body, message_id, finder_leave_match.decode, FinderLeaveMatch)
+    0x0606 -> decoded(body, message_id, finder_teleport.decode, FinderTeleport)
     0x082D ->
       decoded(
         body,
@@ -1247,6 +1289,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     HousingDecorCrateAll(message:) -> housing_decor_crate_all.encode(message)
     HousingDecorPropReport(message:) ->
       housing_decor_prop_report.encode(message)
+    VisitHomeRequest(message:) -> visit_home_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1291,6 +1334,13 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     SavedInstancesRequest(message:) -> saved_instances_request.encode(message)
     SavedInstancesResetRequest(message:) ->
       saved_instances_reset_request.encode(message)
+    FinderQueue(message:) -> finder_queue.encode(message)
+    FinderQueueAsGroup(message:) -> finder_queue_as_group.encode(message)
+    FinderLeaveAllQueues(message:) -> finder_leave_all_queues.encode(message)
+    FinderLeaveQueue(message:) -> finder_leave_queue.encode(message)
+    FinderReadyAnswer(message:) -> finder_ready_answer.encode(message)
+    FinderLeaveMatch(message:) -> finder_leave_match.encode(message)
+    FinderTeleport(message:) -> finder_teleport.encode(message)
     StoreCatalogRequest(message:) -> store_catalog_request.encode(message)
     StorePurchase(message:) -> store_purchase.encode(message)
     StorePurchaseForCharacter(message:) ->
@@ -1438,6 +1488,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingEditMode(..) -> housing_edit_mode.message_id
     HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
+    VisitHomeRequest(..) -> visit_home_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1478,6 +1529,13 @@ pub fn message_id(message: ClientMessage) -> Int {
     PendingRemovalLeave(..) -> pending_removal_leave.message_id
     SavedInstancesRequest(..) -> saved_instances_request.message_id
     SavedInstancesResetRequest(..) -> saved_instances_reset_request.message_id
+    FinderQueue(..) -> finder_queue.message_id
+    FinderQueueAsGroup(..) -> finder_queue_as_group.message_id
+    FinderLeaveAllQueues(..) -> finder_leave_all_queues.message_id
+    FinderLeaveQueue(..) -> finder_leave_queue.message_id
+    FinderReadyAnswer(..) -> finder_ready_answer.message_id
+    FinderLeaveMatch(..) -> finder_leave_match.message_id
+    FinderTeleport(..) -> finder_teleport.message_id
     StoreCatalogRequest(..) -> store_catalog_request.message_id
     StorePurchase(..) -> store_purchase.message_id
     StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
@@ -1624,6 +1682,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | HousingEditMode(..)
     | HousingDecorCrateAll(..)
     | HousingDecorPropReport(..)
+    | VisitHomeRequest(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1664,6 +1723,13 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | PendingRemovalLeave(..)
     | SavedInstancesRequest(..)
     | SavedInstancesResetRequest(..)
+    | FinderQueue(..)
+    | FinderQueueAsGroup(..)
+    | FinderLeaveAllQueues(..)
+    | FinderLeaveQueue(..)
+    | FinderReadyAnswer(..)
+    | FinderLeaveMatch(..)
+    | FinderTeleport(..)
     | StoreCatalogRequest(..)
     | StorePurchase(..)
     | StorePurchaseForCharacter(..) -> None
@@ -1810,6 +1876,7 @@ pub fn name(message: ClientMessage) -> String {
     HousingEditMode(..) -> "housing_edit_mode"
     HousingDecorCrateAll(..) -> "housing_decor_crate_all"
     HousingDecorPropReport(..) -> "housing_decor_prop_report"
+    VisitHomeRequest(..) -> "visit_home_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
@@ -1850,6 +1917,13 @@ pub fn name(message: ClientMessage) -> String {
     PendingRemovalLeave(..) -> "pending_removal_leave"
     SavedInstancesRequest(..) -> "saved_instances_request"
     SavedInstancesResetRequest(..) -> "saved_instances_reset_request"
+    FinderQueue(..) -> "finder_queue"
+    FinderQueueAsGroup(..) -> "finder_queue_as_group"
+    FinderLeaveAllQueues(..) -> "finder_leave_all_queues"
+    FinderLeaveQueue(..) -> "finder_leave_queue"
+    FinderReadyAnswer(..) -> "finder_ready_answer"
+    FinderLeaveMatch(..) -> "finder_leave_match"
+    FinderTeleport(..) -> "finder_teleport"
     StoreCatalogRequest(..) -> "store_catalog_request"
     StorePurchase(..) -> "store_purchase"
     StorePurchaseForCharacter(..) -> "store_purchase_for_character"
