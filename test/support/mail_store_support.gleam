@@ -649,6 +649,27 @@ pub fn waiting_for(
   })
 }
 
+/// A new login of the account on the character: its epoch.
+pub fn login(cast: Cast, number: Int) -> store.SessionEpoch {
+  account_store_support.login_epoch(
+    store: cast.store,
+    account: cast.account,
+    character_id: store.character_id(number),
+  )
+}
+
+/// Asks the request and waits until `waiting` statements of the store wait.
+pub fn asked_waiting(
+  cast: Cast,
+  request: store.Request,
+  waiting waiting: Int,
+) -> process.Subject(store.Answer) {
+  let replies = process.new_subject()
+  asked(store: cast.store, request:, replies:)
+  waiting_for(store: cast.store, count: waiting, what: "the ask to wait")
+  replies
+}
+
 /// The cast with its two characters the other way round.
 pub fn swapped(cast: Cast) -> Cast {
   Cast(

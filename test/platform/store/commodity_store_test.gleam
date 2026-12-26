@@ -79,15 +79,7 @@ fn third(cast: Cast) -> Who {
     character_id: number,
     amount: db.cast_credits,
   )
-  Who(cast.account, number, login(cast, number))
-}
-
-fn login(cast: Cast, number: Int) -> store.SessionEpoch {
-  account_store_support.login_epoch(
-    store: cast.store,
-    account: cast.account,
-    character_id: store.character_id(number),
-  )
+  Who(cast.account, number, db.login(cast, number))
 }
 
 /// A stack of `count` of the item in the bag slot `slot` of the character, as what a sell takes
@@ -423,7 +415,7 @@ pub fn a_fill_reaches_an_owner_who_is_offline_test() -> Nil {
   let assert store.Posted(fills: [_], ..) =
     ask(cast, buying(cast, theirs(cast), 5, 10))
   // The next login of the owner reads the letter.
-  let later = Who(..mine(cast), epoch: login(cast, cast.mine))
+  let later = Who(..mine(cast), epoch: db.login(cast, cast.mine))
   assert letters(cast, later)
     == [#(Exchange(Sold), body(oid, 5, 10, 6), 44, [])]
   account_store_support.stop(cast.store)
@@ -707,18 +699,6 @@ fn holding_character(cast: Cast, who: Who) -> table_lock_support.Lock {
   )
 }
 
-/// Asks the request and waits until `waiting` statements of the store wait.
-fn waiting(
-  cast: Cast,
-  request: store.Request,
-  waiting waiting: Int,
-) -> process.Subject(store.Answer) {
-  let replies = process.new_subject()
-  db.asked(store: cast.store, request:, replies:)
-  db.waiting_for(store: cast.store, count: waiting, what: "the ask to wait")
-  replies
-}
-
 /// Both asked while the commodity is held, so each has read nothing when the other waits too.
 fn at_once(
   cast: Cast,
@@ -726,8 +706,8 @@ fn at_once(
   second: store.MarketRequest,
 ) -> #(store.MarketAnswer, store.MarketAnswer) {
   let gate = holding_commodity(cast)
-  let one = waiting(cast, store.Market(first), waiting: 1)
-  let two = waiting(cast, store.Market(second), waiting: 2)
+  let one = db.asked_waiting(cast, store.Market(first), waiting: 1)
+  let two = db.asked_waiting(cast, store.Market(second), waiting: 2)
   table_lock_support.release_lock(gate)
   let assert store.ForMarket(one) = account_race_support.answered(one)
   let assert store.ForMarket(two) = account_race_support.answered(two)
@@ -811,12 +791,12 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
   let fill = buy_now(cast)
   let gate = holding_character(cast, mine(cast))
   let deleted =
-    waiting(
+    db.asked_waiting(
       cast,
       db.deletion(account: cast.account, character_id: cast.mine),
       waiting: 1,
     )
-  let filled = waiting(cast, store.Market(fill), waiting: 2)
+  let filled = db.asked_waiting(cast, store.Market(fill), waiting: 2)
   table_lock_support.release_lock(gate)
   assert account_race_support.answered(deleted) == db.deleted()
   case account_race_support.answered(filled) {
@@ -837,12 +817,12 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
   let own = selling(cast, mine(cast), 0, 5, 10)
   let gate = holding_character(cast, mine(cast))
   let deleted =
-    waiting(
+    db.asked_waiting(
       cast,
       db.deletion(account: cast.account, character_id: cast.mine),
       waiting: 1,
     )
-  let posted = waiting(cast, store.Market(own), waiting: 2)
+  let posted = db.asked_waiting(cast, store.Market(own), waiting: 2)
   table_lock_support.release_lock(gate)
   assert account_race_support.answered(deleted) == db.deleted()
   assert account_race_support.answered(posted)
@@ -853,9 +833,9 @@ pub fn a_delete_and_a_fill_at_once_do_not_deadlock_test() -> Nil {
   let cast = db.cast_with(pool_size: 4)
   let own = selling(cast, mine(cast), 0, 5, 10)
   let gate = holding_character(cast, mine(cast))
-  let posted = waiting(cast, store.Market(own), waiting: 1)
+  let posted = db.asked_waiting(cast, store.Market(own), waiting: 1)
   let deleted =
-    waiting(
+    db.asked_waiting(
       cast,
       db.deletion(account: cast.account, character_id: cast.mine),
       waiting: 2,
@@ -1038,8 +1018,8 @@ pub fn a_post_of_goods_no_longer_held_changes_nothing_test() -> Nil {
     sell
   let assert store.PostOrder(..) as buy = buying(cast, mine(cast), 5, 10)
   let stale = store.PostOrder(..sell, session_epoch: cast.epoch)
-  let _superseded = login(cast, cast.mine)
-  let fresh = login(cast, cast.mine)
+  let _superseded = db.login(cast, cast.mine)
+  let fresh = db.login(cast, cast.mine)
   list.each(
     [
       #(
@@ -1100,7 +1080,7 @@ pub fn a_post_committed_but_unanswered_counts_once_test() -> Nil {
   })
   // The same request again finds the purse moved.
   assert ask(cast, request) == store.MarketNotHeld
-  let later = Who(..theirs(cast), epoch: login(cast, cast.theirs))
+  let later = Who(..theirs(cast), epoch: db.login(cast, cast.theirs))
   let assert store.OrdersSettled(expired: [], orders: [left], ..) =
     ask(cast, settle(later))
   assert left.count_left == 2

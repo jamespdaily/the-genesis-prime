@@ -27,14 +27,6 @@ pub fn theirs(cast: Cast) -> Who {
   Who(cast.account, cast.theirs, cast.their_epoch)
 }
 
-pub fn login(cast: Cast, number: Int) -> store.SessionEpoch {
-  account_store_support.login_epoch(
-    store: cast.store,
-    account: cast.account,
-    character_id: store.character_id(number),
-  )
-}
-
 pub fn facts() -> store.AuctionFacts {
   store.AuctionFacts(
     family: 1,

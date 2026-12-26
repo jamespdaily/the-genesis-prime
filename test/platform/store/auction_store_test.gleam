@@ -57,7 +57,7 @@ fn third(cast: Cast) -> house.Who {
     character_id: number,
     amount: db.cast_credits,
   )
-  house.Who(cast.account, number, house.login(cast, number))
+  house.Who(cast.account, number, db.login(cast, number))
 }
 
 /// Each auction's id, seller, leader and current bid, 0 for no one.
@@ -130,18 +130,6 @@ fn holding_character(cast: Cast, who: house.Who) -> table_lock_support.Lock {
   )
 }
 
-/// Asks the request and waits until `waiting` statements of the store wait.
-fn waiting(
-  cast: Cast,
-  request: store.Request,
-  waiting waiting: Int,
-) -> process.Subject(store.Answer) {
-  let replies = process.new_subject()
-  db.asked(store: cast.store, request:, replies:)
-  db.waiting_for(store: cast.store, count: waiting, what: "the ask to wait")
-  replies
-}
-
 fn answered(replies: process.Subject(store.Answer)) -> store.AuctionAnswer {
   let assert store.ForAuctionHouse(answer) =
     account_race_support.answered(replies)
@@ -157,8 +145,8 @@ fn at_once(
   second: store.AuctionRequest,
 ) -> #(store.AuctionAnswer, store.AuctionAnswer) {
   let gate = holding_auction(cast, auction_id)
-  let one = waiting(cast, store.AuctionHouse(first), waiting: 1)
-  let two = waiting(cast, store.AuctionHouse(second), waiting: 2)
+  let one = db.asked_waiting(cast, store.AuctionHouse(first), waiting: 1)
+  let two = db.asked_waiting(cast, store.AuctionHouse(second), waiting: 2)
   table_lock_support.release_lock(gate)
   #(answered(one), answered(two))
 }
@@ -623,7 +611,7 @@ pub fn deletes_and_a_bid_on_shared_auctions_do_not_deadlock_test() -> Nil {
     house.ask(cast, house.bidding(cast, house.mine(cast), two, 100))
   let gate = holding_character(cast, house.mine(cast))
   let first =
-    waiting(
+    db.asked_waiting(
       cast,
       db.deletion(account: cast.account, character_id: cast.mine),
       waiting: 1,
@@ -648,7 +636,7 @@ pub fn deletes_and_a_bid_on_shared_auctions_do_not_deadlock_test() -> Nil {
     house.ask(cast, house.bidding(cast, house.theirs(cast), id, 100))
   let gate = holding_auction(cast, id)
   let bid =
-    waiting(
+    db.asked_waiting(
       cast,
       store.AuctionHouse(house.bidding(cast, other, id, 200)),
       waiting: 1,
@@ -673,13 +661,13 @@ pub fn deletes_and_a_bid_on_shared_auctions_do_not_deadlock_test() -> Nil {
     house.ask(cast, house.bidding(cast, house.theirs(cast), id, 100))
   let gate = holding_character(cast, house.theirs(cast))
   let deleted =
-    waiting(
+    db.asked_waiting(
       cast,
       db.deletion(account: cast.account, character_id: cast.theirs),
       waiting: 1,
     )
   let bid =
-    waiting(
+    db.asked_waiting(
       cast,
       store.AuctionHouse(house.bidding(cast, other, id, 200)),
       waiting: 2,
