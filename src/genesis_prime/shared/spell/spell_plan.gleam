@@ -7414,9 +7414,16 @@ fn heals_allies(
   }
 }
 
+/// The one heal row aimed at the area alone that heals its caster too: Dual Shock's heal over
+/// time at tier 9, "to yourself and allies" (text 575344), whose spell 52075 does not count
+/// its caster by flag 0x20 (`target_mechanic.counts_caster`). The row is read as naming the
+/// caster, as the spell's instant heal 122997 does (targetFlags 5), so the caster takes none
+/// of the area's 4 places: text 575342 says "yourself and" that many allies.
+const area_heal_of_the_caster_too = 203_952
+
 /// The heal with its aim as the place reads it (`aim_in_place`), except that a row read for
 /// the allies of its place's area (`heals_allies`) is aimed as its targetFlags say, area
-/// included.
+/// included, and one of them at the caster too (`area_heal_of_the_caster_too`).
 fn heal_in_place(
   tables tables: table_store.Tables,
   place place: RowPlace,
@@ -7427,6 +7434,8 @@ fn heal_in_place(
     heals_allies(tables:, place:, effect:),
     aim_of(target_flags: effect.target_flags)
   {
+    True, Ok(AimsAtArea) if effect.id == area_heal_of_the_caster_too ->
+      AimsAtCasterAndArea
     True, Ok(aim) -> aim
     True, Error(Nil) | False, _ -> aim_in_place(place:, aim: heal.aim)
   }

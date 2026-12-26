@@ -3282,6 +3282,11 @@ pub fn an_area_counts_its_caster_by_flag_0x20_of_its_mechanics_test() -> Nil {
       #("Shield Surge's shield", 30_356, 0),
       #("Mending Banner's child", 54_497, 0),
       #("Spell Surge's heal, whose row names the caster too", 57_340, 1),
+      #(
+        "Dual Shock's heal at tier 9, whose rows name the caster beside its 4 allies",
+        52_075,
+        0,
+      ),
     ],
     fn(row) {
       let #(why, spell4_id, counted) = row

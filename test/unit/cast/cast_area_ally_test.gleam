@@ -445,7 +445,8 @@ fn planned(spell4_id spell4_id: Int) -> Spell {
 }
 
 /// The ticks of the cast's heal rows from the go at 1000 to the last: each as the time and
-/// the unit, in order, for a caster that sees every ally.
+/// the unit, in order, for a caster that sees every ally. An ally's tick asks its connection
+/// and the caster's own is applied at once.
 fn ticks(
   state state: State,
   waiting waiting: List(#(Int, TimerId)),
@@ -460,6 +461,14 @@ fn ticks(
         list.filter_map(effects, fn(effect) {
           case effect {
             cast_state.TickStrike(asked:) -> Ok(asked)
+            _ -> Error(Nil)
+          }
+        })
+      let on_the_caster =
+        list.filter_map(effects, fn(effect) {
+          case effect {
+            cast_state.CasterChangeStarts(change: cast_state.Heal(..), ..) ->
+              Ok(#(ms, me))
             _ -> Error(Nil)
           }
         })
@@ -487,10 +496,11 @@ fn ticks(
       ticks(
         state:,
         waiting: list.append(rest, more),
-        told: list.append(
+        told: list.flatten([
           list.reverse(list.map(asked, fn(tick) { #(ms, tick.unit_id) })),
+          on_the_caster,
           told,
-        ),
+        ]),
       )
     }
   }
@@ -512,7 +522,7 @@ pub fn a_heal_over_time_at_the_area_ticks_on_each_ally_chosen_at_the_go_test() -
         [2000, 3000, 4000, 5000, 6000],
       ),
       OverTime(
-        "Dual Shock's heal at tier 9 (row 203952: after 1000 ms, every 1000 ms for 3000 ms)",
+        "Dual Shock's heal at tier 9 (row 203952: after 1000 ms, every 1000 ms for 3000 ms; \"to yourself and allies\", text 575344)",
         52_075,
         [3000, 4000, 5000],
       ),
@@ -559,18 +569,63 @@ pub fn a_heal_over_time_at_the_area_ticks_on_each_ally_chosen_at_the_go_test() -
           #(1000 + started.1, started.0)
         })
       let told = ticks(state:, waiting:, told: [])
-      assert list.filter_map(told, fn(tick) {
-          case tick.1 == 40 {
+      let times_on = fn(unit_id) {
+        list.filter_map(told, fn(tick) {
+          case tick.1 == unit_id {
             True -> Ok(tick.0)
             False -> Error(Nil)
           }
         })
-        == row.at
+      }
+      assert times_on(40) == row.at
         as { row.why <> ": each of its ticks is told to the ally" }
+      assert times_on(me) == row.at
+        as { row.why <> ": and each is applied to the caster" }
       assert !list.any(told, fn(tick) { tick.1 == 41 })
         as { row.why <> ": an ally that came in after the go gets none" }
     },
   )
+}
+
+/// A row that names the caster and the area (targetFlags 5) reaches a caster its area counts
+/// too by both, and the go lists it on the caster once: Spell Surge's heal over time (57340,
+/// counted by flag 0x20), and Dual Shock's instant heal (52075), the caster planted in its
+/// round. The client's other spells of that shape, 62599, 76561, 55186 and 66245, are in no
+/// ability the server plays.
+pub fn a_row_naming_caster_and_area_reaches_a_counted_caster_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let areas = spell_area.areas(tables: client_tables.shared())
+  list.each([#(57_340, [136_859]), #(52_075, [122_997, 203_952])], fn(row) {
+    let #(spell4_id, rows) = row
+    let why = "Spell4 " <> int.to_string(spell4_id)
+    let assert Ok(found_area) =
+      spell_area.of_spell(areas:, spell4_id: Spell4Id(spell4_id))
+      as why
+    let spell =
+      Spell(
+        ..found_area.spell,
+        spell4_base_id: Spell4BaseId(3),
+        costs: [],
+        requirements: [],
+        caster_cast: spell_plan.NoCasterCast,
+        weapon: spell_plan.NoWeaponNeeded,
+        cooldown_ms: 0,
+      )
+    let #(_, _, effects) =
+      cast_at(
+        state: cast_state.new(),
+        spell:,
+        struck: found([me, 40]),
+        at: 1000,
+      )
+    let on_the_caster =
+      support.listed_with_delays(effects:)
+      |> list.filter(fn(entry) { entry.0 == me })
+      |> list.flat_map(fn(entry) { entry.1 })
+      |> list.map(fn(listed) { listed.0 })
+    assert on_the_caster == rows as why
+  })
 }
 
 // ---- fields ----
