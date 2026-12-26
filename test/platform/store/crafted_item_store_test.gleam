@@ -13,7 +13,7 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import platform/store/account_store_support
-import platform/store/crafted_item_support
+import platform/store/stack_store_support
 import pog
 import support/mail_store_support.{type Cast} as db
 import tools/owned_test
@@ -34,7 +34,7 @@ const price = 1530
 fn words(maker maker: Int) -> ItemWords {
   ItemWords(
     ..store.plain_words,
-    crafted: Some(crafted_item_support.crafted(maker:)),
+    crafted: Some(stack_store_support.crafted(maker:)),
   )
 }
 
@@ -89,72 +89,18 @@ fn craft(cast cast: Cast, maker maker: Int) -> List(HeldItem) {
   made
 }
 
-/// The stack of `character_id` at the place, read by a login.
-fn loaded_at(
-  cast cast: Cast,
-  character_id character_id: Int,
-  location location: Int,
-  bag_index bag_index: Int,
-) -> HeldItem {
-  let held =
-    account_store_support.held_by(
-      store: cast.store,
-      account: cast.account,
-      character_id: store.character_id(character_id),
-    )
-  let assert Ok(item) =
-    list.find(held, fn(item) {
-      item.location == location && item.bag_index == bag_index
-    })
-    as "the stack is loaded at its place"
-  item
-}
-
-fn items(
-  cast cast: Cast,
-  request request: store.ItemsRequest,
-) -> store.ItemsAnswer {
-  let assert store.ForItems(answer) =
-    account_store_support.ask(store: cast.store, request: store.Items(request:))
-  assert answer != store.ItemsNotSaved as "the write is saved"
-  answer
-}
-
-fn moved(
-  cast cast: Cast,
-  item item: HeldItem,
-  location location: Int,
-  bag_index bag_index: Int,
-) -> HeldItem {
-  items(
-    cast:,
-    request: store.MoveItems(
-      account_id: cast.account,
-      character_id: store.character_id(cast.mine),
-      session_epoch: epoch(cast:, character_id: cast.mine),
-      moves: [
-        store.ItemMove(
-          item_guid: item.item_guid,
-          from: store.ItemPlace(
-            location: item.location,
-            bag_index: item.bag_index,
-          ),
-          to: store.ItemPlace(location:, bag_index:),
-          flags_set: 0,
-        ),
-      ],
-    ),
-  )
-  loaded_at(cast:, character_id: cast.mine, location:, bag_index:)
-}
-
 pub fn a_made_crafted_item_is_stored_with_its_values_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()
   let assert [made] = craft(cast:, maker: cast.mine)
   assert made.words == words(maker: cast.mine) as "the craft's answer"
   let held =
-    loaded_at(cast:, character_id: cast.mine, location: bags, bag_index: 0)
+    stack_store_support.loaded_at(
+      cast:,
+      character_id: cast.mine,
+      location: bags,
+      bag_index: 0,
+    )
   assert held.words == words(maker: cast.mine) as "the next login"
   assert held.item_guid == made.item_guid
 }
@@ -168,12 +114,23 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
   let same = fn(item: HeldItem) {
     #(item.item_guid, item.words) == #(made.item_guid, kept)
   }
+  let at = fn(character_id, location, bag_index) {
+    stack_store_support.loaded_at(cast:, character_id:, location:, bag_index:)
+  }
 
-  let banked = moved(cast:, item: made, location: bank, bag_index: 0)
+  stack_store_support.moved(cast:, item: made, location: bank, bag_index: 0)
+  let banked = at(cast.mine, bank, 0)
   assert same(banked) as "bank"
-  let realm_banked = moved(cast:, item: banked, location: realm, bag_index: 0)
+  stack_store_support.moved(cast:, item: banked, location: realm, bag_index: 0)
+  let realm_banked = at(cast.mine, realm, 0)
   assert same(realm_banked) as "realm bank deposit"
-  let back = moved(cast:, item: realm_banked, location: bags, bag_index: 1)
+  stack_store_support.moved(
+    cast:,
+    item: realm_banked,
+    location: bags,
+    bag_index: 1,
+  )
+  let back = at(cast.mine, bags, 1)
   assert same(back) as "realm bank withdrawal"
 
   // Mailed to the other character and taken into its bag slot 3.
@@ -198,7 +155,12 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
       request: db.their_take_request(cast: receiver, mail_id:, item: back),
     )
   let taken =
-    loaded_at(cast:, character_id: cast.theirs, location: bags, bag_index: 3)
+    stack_store_support.loaded_at(
+      cast:,
+      character_id: cast.theirs,
+      location: bags,
+      bag_index: 3,
+    )
   assert same(taken) as "mail take"
 
   // Traded back.
@@ -213,7 +175,7 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
       gives:,
     )
   }
-  items(
+  stack_store_support.items(
     cast:,
     request: store.SwapTrade(swap: TradeSwap(
       inviter: side(cast.theirs, [GivenStack(item: taken, to_index: 2)]),
@@ -221,13 +183,18 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
     )),
   )
   let traded =
-    loaded_at(cast:, character_id: cast.mine, location: bags, bag_index: 2)
+    stack_store_support.loaded_at(
+      cast:,
+      character_id: cast.mine,
+      location: bags,
+      bag_index: 2,
+    )
   assert same(traded) as "trade"
 
   // Sold to a vendor and bought back.
   let credits = db.credits_of(store: cast.store, character_id: cast.mine)
   let assert store.Sold(words: [sold], ..) =
-    items(
+    stack_store_support.items(
       cast:,
       request: store.SellToVendor(
         account_id: cast.account,
@@ -249,7 +216,7 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
   assert sold == store.SoldWord(item_guid: made.item_guid, words: kept)
     as "the sale answers with the values the buyback entry shows"
   let assert store.Bought(made: [bought], ..) =
-    items(
+    stack_store_support.items(
       cast:,
       request: store.BuyFromVendor(
         account_id: cast.account,
@@ -273,7 +240,7 @@ pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
       ),
     )
   assert same(bought) as "buyback"
-  assert same(loaded_at(
+  assert same(stack_store_support.loaded_at(
     cast:,
     character_id: cast.mine,
     location: bags,
@@ -288,7 +255,12 @@ pub fn a_crafted_item_outlives_its_makers_character_test() -> Nil {
   let _ = craft(cast:, maker: cast.theirs)
   db.delete_character(cast:, character_id: cast.theirs)
   let held =
-    loaded_at(cast:, character_id: cast.mine, location: bags, bag_index: 0)
+    stack_store_support.loaded_at(
+      cast:,
+      character_id: cast.mine,
+      location: bags,
+      bag_index: 0,
+    )
   assert held.words == words(maker: cast.theirs)
     as "the item keeps its values and still names its maker"
 }

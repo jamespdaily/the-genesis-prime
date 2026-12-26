@@ -28,7 +28,6 @@ import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property.{type ItemProperties}
 import genesis_prime/shared/item/sent_words
-import genesis_prime/shared/tradeskill/circuit.{Crafted}
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -52,8 +51,8 @@ fn crafted(
   property_ids property_ids: List(Int),
   charges charges: List(Int),
   split split: Int,
-) -> Option(circuit.Crafted) {
-  Some(Crafted(
+) -> Option(store.Crafted) {
+  Some(store.Crafted(
     core_item2_id: Item2Id(fixture_tables.root("Item2", core)),
     property_ids:,
     charges:,
@@ -65,7 +64,7 @@ fn crafted(
 
 fn held(
   item2_id item2_id: Int,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
 ) -> HeldItem {
   let item =
     vendor_support.in_bag(
@@ -80,7 +79,7 @@ fn held(
 fn built(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
 ) -> ItemProperties {
   let assert Ok(properties) =
     item_property.of_item(

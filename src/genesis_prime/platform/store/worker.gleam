@@ -165,7 +165,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/store/unit_of_work.{
   type Failure, type Pool, Pool, Refused, Unexpected, Unreachable,
 }
-import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
@@ -6447,7 +6446,7 @@ fn quests_json(quests: List(QuestRow)) -> Json {
 }
 
 /// What a loaded row holds of a crafted item.
-fn loaded_crafted(row: sql.LoadCharacterItemsRow) -> Option(circuit.Crafted) {
+fn loaded_crafted(row: sql.LoadCharacterItemsRow) -> Option(store.Crafted) {
   item_rows.crafted(
     core_item2_id: row.core_item2_id,
     property_ids: row.property_ids,

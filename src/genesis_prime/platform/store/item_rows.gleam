@@ -4,14 +4,13 @@
 
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
-import genesis_prime/shared/tradeskill/circuit
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
 /// The stack with what it keeps as a crafted item.
 pub fn with_crafted(
   item item: HeldItem,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
 ) -> HeldItem {
   HeldItem(..item, words: ItemWords(..item.words, crafted:))
 }
@@ -25,7 +24,7 @@ pub fn crafted(
   charge_step charge_step: Option(Int),
   split split: Option(Int),
   crafter_character_id crafter_character_id: Option(Int),
-) -> Option(circuit.Crafted) {
+) -> Option(store.Crafted) {
   case
     core_item2_id,
     property_ids,
@@ -41,7 +40,7 @@ pub fn crafted(
       Some(split),
       Some(crafter_character_id)
     ->
-      Some(circuit.Crafted(
+      Some(store.Crafted(
         core_item2_id: Item2Id(core),
         property_ids:,
         charges:,

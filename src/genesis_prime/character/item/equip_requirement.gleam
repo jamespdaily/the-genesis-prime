@@ -30,9 +30,9 @@ import genesis_prime/character/quest/quest_reward_kind
 import genesis_prime/data/table/id.{type Item2Id, PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -124,7 +124,7 @@ pub fn describe(error error: CheckError) -> String {
 pub fn check(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
   wearer wearer: Wearer,
 ) -> Result(Verdict, CheckError) {
   use required <- result.try(

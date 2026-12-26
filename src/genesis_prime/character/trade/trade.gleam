@@ -857,9 +857,8 @@ fn change_frame(
           item_guid: item.item_guid,
           words: item.words,
         )
-      let assert [first, second, third, fourth, fifth] =
+      let #(first, second, third, fourth, fifth) =
         sent_words.five_multipliers(sent:)
-        as "five_multipliers gives five"
       written(
         trade_item_added.message_id,
         TradeItemAdded(

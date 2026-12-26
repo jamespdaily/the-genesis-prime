@@ -13,10 +13,9 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type HeldItem, type ItemWords, ItemWords, Refund,
 }
-import gleam/list
 import gleam/option.{None, Some}
 import platform/store/account_store_support
-import platform/store/crafted_item_support
+import platform/store/stack_store_support
 import pog
 import support/mail_store_support.{type Cast} as db
 import tools/owned_test
@@ -62,66 +61,12 @@ fn placed(bag_index bag_index: Int, words words: ItemWords) -> store.Placed {
   ])
 }
 
-/// The stack `character_id` is loaded with at this place.
-fn loaded_at(
-  cast cast: Cast,
-  character_id character_id: Int,
-  location location: Int,
-  bag_index bag_index: Int,
-) -> HeldItem {
-  let held =
-    account_store_support.held_by(
-      store: cast.store,
-      account: cast.account,
-      character_id: store.character_id(character_id),
-    )
-  let assert Ok(item) =
-    list.find(held, fn(item) {
-      item.location == location && item.bag_index == bag_index
-    })
-    as "the stack is loaded at its place"
-  item
-}
-
 fn mine_at(cast cast: Cast, bag_index bag_index: Int) -> HeldItem {
-  loaded_at(cast:, character_id: cast.mine, location: bags, bag_index:)
-}
-
-fn items(cast cast: Cast, request request: store.ItemsRequest) -> Nil {
-  let assert store.ForItems(answer) =
-    account_store_support.ask(store: cast.store, request: store.Items(request:))
-  assert answer != store.ItemsNotSaved as "the write is saved"
-  Nil
-}
-
-fn moved(
-  cast cast: Cast,
-  item item: HeldItem,
-  location location: Int,
-  bag_index bag_index: Int,
-) -> Nil {
-  items(
+  stack_store_support.loaded_at(
     cast:,
-    request: store.MoveItems(
-      account_id: cast.account,
-      character_id: store.character_id(cast.mine),
-      session_epoch: account_store_support.login_epoch(
-        store: cast.store,
-        account: cast.account,
-        character_id: store.character_id(cast.mine),
-      ),
-      moves: [
-        store.ItemMove(
-          item_guid: item.item_guid,
-          from: store.ItemPlace(
-            location: item.location,
-            bag_index: item.bag_index,
-          ),
-          to: store.ItemPlace(location:, bag_index:),
-          flags_set: 0,
-        ),
-      ],
-    ),
+    character_id: cast.mine,
+    location: bags,
+    bag_index:,
   )
 }
 
@@ -147,60 +92,66 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
     |> pog.execute(cast.store.pool)
     as "the tradeskill is stored"
 
-  items(
-    cast:,
-    request: store.CraftItem(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      tradeskill_id: 1,
-      experience: 0,
-      experience_after: 10,
-      taken: [],
-      satchel: [],
-      placed: [placed(bag_index: 0, words: made_words())],
-    ),
-  )
+  let _ =
+    stack_store_support.items(
+      cast:,
+      request: store.CraftItem(
+        account_id:,
+        character_id:,
+        session_epoch: epoch(),
+        tradeskill_id: 1,
+        experience: 0,
+        experience_after: 10,
+        taken: [],
+        satchel: [],
+        placed: [placed(bag_index: 0, words: made_words())],
+      ),
+    )
   assert mine_at(cast:, bag_index: 0).words == made_words() as "craft"
 
-  items(
-    cast:,
-    request: store.ClaimDailyLogin(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      expected_claimed_through: 0,
-      daily_login: store.HeldDailyLogin(
-        login_days: 1,
-        streak: 1,
-        last_login_day: 1,
-        claimed_through: 1,
+  let _ =
+    stack_store_support.items(
+      cast:,
+      request: store.ClaimDailyLogin(
+        account_id:,
+        character_id:,
+        session_epoch: epoch(),
+        expected_claimed_through: 0,
+        daily_login: store.HeldDailyLogin(
+          login_days: 1,
+          streak: 1,
+          last_login_day: 1,
+          claimed_through: 1,
+        ),
+        placed: [placed(bag_index: 1, words: made_words())],
+        held_days: [],
       ),
-      placed: [placed(bag_index: 1, words: made_words())],
-      held_days: [],
-    ),
-  )
+    )
   assert mine_at(cast:, bag_index: 1).words == made_words()
     as "daily login claim"
 
   let credits = db.credits_of(store: cast.store, character_id: cast.mine)
-  items(
-    cast:,
-    request: store.ClaimRewardTrack(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      expected_claimed_mask: 0,
-      row: store.HeldRewardTrack(
-        reward_track_id: 1,
-        points: 10,
-        claimed_mask: 1,
+  let _ =
+    stack_store_support.items(
+      cast:,
+      request: store.ClaimRewardTrack(
+        account_id:,
+        character_id:,
+        session_epoch: epoch(),
+        expected_claimed_mask: 0,
+        row: store.HeldRewardTrack(
+          reward_track_id: 1,
+          points: 10,
+          claimed_mask: 1,
+        ),
+        reward: store.TrackItem(placed: placed(
+          bag_index: 2,
+          words: made_words(),
+        )),
+        credits_held: credits,
+        credits_after: credits,
       ),
-      reward: store.TrackItem(placed: placed(bag_index: 2, words: made_words())),
-      credits_held: credits,
-      credits_after: credits,
-    ),
-  )
+    )
   assert mine_at(cast:, bag_index: 2).words == made_words()
     as "reward track claim"
 
@@ -212,17 +163,18 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
       bag_index: 3,
       stack_count: 1,
     )
-  items(
-    cast:,
-    request: store.OpenBag(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      bag:,
-      bag_after: 0,
-      placed: placed(bag_index: 4, words: made_words()),
-    ),
-  )
+  let _ =
+    stack_store_support.items(
+      cast:,
+      request: store.OpenBag(
+        account_id:,
+        character_id:,
+        session_epoch: epoch(),
+        bag:,
+        bag_after: 0,
+        placed: placed(bag_index: 4, words: made_words()),
+      ),
+    )
   assert mine_at(cast:, bag_index: 4).words == made_words() as "bag open"
 
   let assert store.ForAccountItems(store.AccountItemAdded(held: entry, ..)) =
@@ -251,47 +203,59 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
   assert mine_at(cast:, bag_index: 5).words == made_words()
     as "account item take"
 
-  items(
-    cast:,
-    request: store.MoveFromSatchel(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      material: store.MaterialChange(material_id: 1, held: 0, after: 0),
-      item2_id: Item2Id(item2),
-      grow: [],
-      make: [
-        store.NewStack(
-          location: bags,
-          bag_index: 6,
-          stack_count: 2,
-          words: refundable_words(),
-        ),
-      ],
-    ),
-  )
+  let _ =
+    stack_store_support.items(
+      cast:,
+      request: store.MoveFromSatchel(
+        account_id:,
+        character_id:,
+        session_epoch: epoch(),
+        material: store.MaterialChange(material_id: 1, held: 0, after: 0),
+        item2_id: Item2Id(item2),
+        grow: [],
+        make: [
+          store.NewStack(
+            location: bags,
+            bag_index: 6,
+            stack_count: 2,
+            words: refundable_words(),
+          ),
+        ],
+      ),
+    )
   let refundable = mine_at(cast:, bag_index: 6)
   assert refundable.words == refundable_words() as "move out of the satchel"
 
-  items(
-    cast:,
-    request: store.SplitItem(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      source: refundable,
-      count: 1,
-      to: store.ItemPlace(location: bags, bag_index: 7),
-    ),
-  )
+  let _ =
+    stack_store_support.items(
+      cast:,
+      request: store.SplitItem(
+        account_id:,
+        character_id:,
+        session_epoch: epoch(),
+        source: refundable,
+        count: 1,
+        to: store.ItemPlace(location: bags, bag_index: 7),
+      ),
+    )
   assert mine_at(cast:, bag_index: 7).words == refundable_words() as "split"
 
   // Into the realm bank and out of it again, the refundable stack.
-  moved(cast:, item: refundable, location: realm, bag_index: 0)
+  stack_store_support.moved(
+    cast:,
+    item: refundable,
+    location: realm,
+    bag_index: 0,
+  )
   let banked =
-    loaded_at(cast:, character_id: cast.mine, location: realm, bag_index: 0)
+    stack_store_support.loaded_at(
+      cast:,
+      character_id: cast.mine,
+      location: realm,
+      bag_index: 0,
+    )
   assert banked.words == made_words() as "realm bank deposit"
-  moved(cast:, item: banked, location: bags, bag_index: 8)
+  stack_store_support.moved(cast:, item: banked, location: bags, bag_index: 8)
   assert mine_at(cast:, bag_index: 8).words == made_words()
     as "realm bank withdrawal"
 
@@ -302,22 +266,23 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
       ..made_words(),
       expires_at_unix_ms: None,
       random_stats: 0,
-      crafted: Some(crafted_item_support.crafted(maker: cast.mine)),
+      crafted: Some(stack_store_support.crafted(maker: cast.mine)),
     )
-  items(
-    cast:,
-    request: store.CraftItem(
-      account_id:,
-      character_id:,
-      session_epoch: epoch(),
-      tradeskill_id: 1,
-      experience: 10,
-      experience_after: 20,
-      taken: [],
-      satchel: [],
-      placed: [placed(bag_index: 9, words: mailable)],
-    ),
-  )
+  let _ =
+    stack_store_support.items(
+      cast:,
+      request: store.CraftItem(
+        account_id:,
+        character_id:,
+        session_epoch: epoch(),
+        tradeskill_id: 1,
+        experience: 10,
+        experience_after: 20,
+        taken: [],
+        satchel: [],
+        placed: [placed(bag_index: 9, words: mailable)],
+      ),
+    )
   let sent = mine_at(cast:, bag_index: 9)
   let sender = db.Cast(..cast, epoch: epoch())
   let mail_id =
@@ -337,7 +302,7 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
       store: cast.store,
       request: db.their_take_request(cast:, mail_id:, item: sent),
     )
-  assert loaded_at(
+  assert stack_store_support.loaded_at(
       cast:,
       character_id: cast.theirs,
       location: bags,

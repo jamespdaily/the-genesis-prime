@@ -81,7 +81,6 @@ import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts
-import gleam/bit_array
 import gleam/bool
 import gleam/dict
 import gleam/float
@@ -1729,10 +1728,8 @@ fn attachment_of(
       item_guid: item.item_guid,
       words: item.words,
     )
-  let multipliers =
+  let #(first, second, third, fourth, fifth) =
     sent_words.five_multipliers(sent:)
-    |> list.map(fn(bits) { <<bits:size(32)-little>> })
-    |> bit_array.concat
   MailAttachment(
     item_id: item.item2_id.value,
     stack_count: item.stack_count,
@@ -1741,7 +1738,13 @@ fn attachment_of(
     rune_slots: sent.rune_slots,
     rune_value: 0,
     category_id: sent.core_item2_id,
-    multipliers:,
+    multipliers: <<
+      first:size(32)-little,
+      second:size(32)-little,
+      third:size(32)-little,
+      fourth:size(32)-little,
+      fifth:size(32)-little,
+    >>,
     list_b: <<0:size(256)>>,
   )
 }

@@ -47,8 +47,8 @@ import genesis_prime/data/table/item2_category
 import genesis_prime/data/table/item2_family
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_property
-import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
 import gleam/float
 import gleam/int
@@ -205,7 +205,7 @@ fn quality(
 pub fn sell_price(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
 ) -> Result(SellPrice, PriceError) {
   use #(first, second) <- result.try(sell_amounts(tables:, item2_id:, crafted:))
   case first.amount > 0 && second.amount > 0 {
@@ -221,7 +221,7 @@ pub fn sell_price(
 pub fn sell_amounts(
   tables tables: table_store.Tables,
   item2_id item2_id: Item2Id,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
 ) -> Result(#(SellPrice, SellPrice), PriceError) {
   let Item2Id(raw_id) = item2_id
   use item <- result.try(

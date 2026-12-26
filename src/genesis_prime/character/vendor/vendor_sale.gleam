@@ -945,9 +945,8 @@ fn entry_message(
   let Item2Id(item_id) = entry.item2_id
   // The client multiplies each fixed-budget stat point by its multiplier, so an item no
   // one crafted sends 1.0 (`opcode.0xba.random_stats`).
-  let assert [first, second, third, fourth, fifth] =
+  let #(first, second, third, fourth, fifth) =
     sent_words.five_multipliers(sent:)
-    as "five_multipliers gives five"
   buyback_entry.BuybackEntry(
     buyback_id: entry.buyback_id,
     item_id:,

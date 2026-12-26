@@ -74,7 +74,7 @@
 ////   less 1, which must be one a socket may take (IsRandomItemProperty
 ////   0x14040f120); a word with no data gives it nothing. No client row mixes
 ////   sockets with kind-2 entries.
-//// - **A crafted item** (`circuit.Crafted`) is read with the word of its chosen
+//// - **A crafted item** (`store.Crafted`) is read with the word of its chosen
 ////   properties, at its power core's power level (ApplyItemPropertyFlags
 ////   0x14040d5d0), each kind-1 entry's points times the multiplier of its
 ////   socket's charge, and its ratings split by its split byte in place of the
@@ -102,6 +102,7 @@ import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/unit_property2
+import genesis_prime/platform/store/store
 import genesis_prime/shared/item/item_stat_kind
 import genesis_prime/shared/item/random_stat_word
 import genesis_prime/shared/tradeskill/circuit
@@ -192,7 +193,8 @@ pub fn gaps() -> List(gap.Entry) {
   ])
 }
 
-/// Why the client refuses a budget entry (0x95 from 0x14040db30).
+/// Why the client refuses a budget entry (0x95 from 0x14040db30) or the property
+/// of a crafting socket (0x14040e6d0).
 pub type Refusal {
   /// A shield property (41, 175, 176, 178) on an item that is no shield.
   ShieldPropertyOnNonShield
@@ -201,6 +203,9 @@ pub type Refusal {
   /// A property whose UnitProperty2.equippedSlotFlags share no bit with the
   /// item's slot flags.
   OffTheItemsSlot
+  /// A crafting socket's property that no socket may take (`is_socket_property`),
+  /// which a socket with no property is.
+  NotASocketProperty
 }
 
 /// Why an item's properties cannot be given.
@@ -211,7 +216,8 @@ pub type ItemPropertyError {
   /// not follow (see the module's last point).
   Unread(item2_id: Int, gap: Gap)
   /// An item whose budget has an entry the client refuses (AddItemBudgetProperties
-  /// 0x14040ca70 fails with 0x95): the server gives this error in place of the
+  /// 0x14040ca70 fails with 0x95, a crafting socket's property 0x14040e6d0 with
+  /// 0x50): the server gives this error in place of the
   /// item's properties.
   Refused(item2_id: Int, property_id: Int, why: Refusal)
   /// A GameFormula row's curve has no value at the power level: a negative
@@ -221,9 +227,8 @@ pub type ItemPropertyError {
   /// each.
   TwoShields
   /// An item whose random-stat word has data and a choice the client refuses for
-  /// its entry `entry` (0 to 4): 0 or past its group's rows for a kind-2 entry,
-  /// or no property a socket may take for a crafting socket (0x14040e6d0 fails
-  /// the build).
+  /// its kind-2 entry `entry` (0 to 4): 0, or past its group's rows (0x14040e6d0
+  /// fails the build with 0x70).
   RandomStatsRefused(item2_id: Int, random_stats: Int, entry: Int)
 }
 
@@ -245,6 +250,7 @@ pub fn describe(error error: ItemPropertyError) -> String {
         ShieldPropertyOnNonShield -> "it is a shield property on a non-shield"
         NotAnItemProperty -> "the property's flags lack 4"
         OffTheItemsSlot -> "the property is for another slot than the item's"
+        NotASocketProperty -> "a crafting socket may not take it"
       }
     NoCurveValue(formula:, level:) ->
       "the curve of GameFormula "
@@ -259,7 +265,7 @@ pub fn describe(error error: ItemPropertyError) -> String {
       <> int.to_string(random_stats)
       <> ", whose choice for entry "
       <> int.to_string(entry)
-      <> " names no row of its group and no property a socket may take, which the client refuses"
+      <> " is 0 or past its group's rows, which the client refuses"
   }
 }
 
@@ -583,7 +589,7 @@ pub fn is_deprecated(
 fn builder(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
   level level: Int,
 ) -> Result(Builder, ItemPropertyError) {
   use builder <- result.try(slot_builder(tables:, item2_id:))
@@ -732,7 +738,7 @@ pub type BuiltLevels {
 pub fn built_levels(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
 ) -> Result(BuiltLevels, ItemPropertyError) {
   use item <- result.try(item_row(tables:, item2_id:))
   use source <- result.map(case crafted {
@@ -1180,7 +1186,7 @@ pub fn of_item(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
   random_stats random_stats: Int,
-  crafted crafted: Option(circuit.Crafted),
+  crafted crafted: Option(store.Crafted),
   level level: Int,
 ) -> Result(ItemProperties, ItemPropertyError) {
   use builder <- result.try(builder(tables:, item2_id:, crafted:, level:))
@@ -1384,7 +1390,7 @@ fn give_entry(
     item_stat_kind.CraftingSocket ->
       case choice {
         NoData -> Ok(given)
-        Chosen(entry: index, row:, word:) ->
+        Chosen(row:, ..) ->
           case is_socket_property(tables:, property_id: row - 1) {
             True ->
               give_property(
@@ -1397,10 +1403,10 @@ fn give_entry(
                 multiplier:,
               )
             False ->
-              Error(RandomStatsRefused(
+              Error(Refused(
                 item2_id: builder.item.id,
-                random_stats: word,
-                entry: index,
+                property_id: row - 1,
+                why: NotASocketProperty,
               ))
           }
       }

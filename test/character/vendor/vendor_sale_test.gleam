@@ -55,7 +55,6 @@ import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/creature/creature_combat.{type Hostile, Hostile}
 import genesis_prime/shared/item/buyback.{Buyback, BuybackEntry}
 import genesis_prime/shared/item/item_frame
-import genesis_prime/shared/tradeskill/circuit
 import genesis_prime/shared/unit/interaction_player.{Player}
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/unit/life/player_life.{type Life}
@@ -397,7 +396,7 @@ pub fn a_buyback_entry_sends_multipliers_of_one_test() -> Nil {
   // (`0x140591bd0`), so 0x3f880000 is 1.0625 and 0x3f400000 is 0.75.
   let core = fixture_tables.root("Item2", 84_107)
   let crafted =
-    circuit.Crafted(
+    store.Crafted(
       core_item2_id: Item2Id(core),
       property_ids: [32, 5, 0, 0, 0],
       charges: [1, -4, 0, 0, 0],

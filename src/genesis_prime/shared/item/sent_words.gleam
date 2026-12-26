@@ -83,9 +83,12 @@ pub const none =
   )
 
 /// The five multipliers of a message that always carries five: those of `sent`, or 1.0.
-pub fn five_multipliers(sent sent: SentWords) -> List(Int) {
+pub fn five_multipliers(sent sent: SentWords) -> #(Int, Int, Int, Int, Int) {
   let whole = float32.to_bits(1.0)
-  list.append(sent.multipliers, list.repeat(whole, 5)) |> list.take(5)
+  let at = fn(entry) {
+    list.drop(sent.multipliers, entry) |> list.first |> result.unwrap(whole)
+  }
+  #(at(0), at(1), at(2), at(3), at(4))
 }
 
 /// The load's checks that the rows the words read exist: the GameFormula row, and the
@@ -159,7 +162,7 @@ pub fn of(
 /// stops the player's process.
 fn of_crafted(
   tables tables: table_store.Tables,
-  crafted crafted: circuit.Crafted,
+  crafted crafted: store.Crafted,
 ) -> SentWords {
   let named =
     list.all(crafted.property_ids, fn(property_id) {

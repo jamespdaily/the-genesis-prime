@@ -1,4 +1,4 @@
-//// What the character's own flows do with a crafted weapon (`circuit.Crafted`): who may wear
+//// What the character's own flows do with a crafted weapon (`store.Crafted`): who may wear
 //// it, and what a trade, a mail and a chat link tell of it. Expected values come from these
 //// places.
 //// - `0x1403b4710.required_level`: the level asked is the power core's. Item2 81404 asks for
@@ -29,7 +29,6 @@ import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{
   type HeldItem, HeldItem, ItemWords, MailedItem,
 }
-import genesis_prime/shared/tradeskill/circuit.{Crafted}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import support/character_intent_support
@@ -50,8 +49,8 @@ const maker = 900
 /// The word of a weapon whose entries chose properties 32 and 5, split to Assault.
 const word = 0x0100000000000621
 
-fn crafted() -> Option(circuit.Crafted) {
-  Some(Crafted(
+fn crafted() -> Option(store.Crafted) {
+  Some(store.Crafted(
     core_item2_id: Item2Id(fixture_tables.root("Item2", core)),
     property_ids: [32, 5, 0, 0, 0],
     charges: [1, -4, 0, 0, 0],
@@ -67,7 +66,7 @@ fn multipliers() -> List(Int) {
   [0x3F880000, 0x3F400000, 0x3F800000, 0x3F800000, 0x3F800000]
 }
 
-fn held(crafted crafted: Option(circuit.Crafted)) -> HeldItem {
+fn held(crafted crafted: Option(store.Crafted)) -> HeldItem {
   let item =
     vendor_support.in_bag(
       guid: 11,

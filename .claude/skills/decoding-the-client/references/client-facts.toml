@@ -7331,6 +7331,11 @@ grade = "fairly sure"
 gap = "The PvP branch (Item2.flags 0x8000) and the change of b for an item with a random bias (builder 0x40, or 0x44 with an ItemStat entry of kind 4, and the quality byte at 0x88's 6) are read from the listing, not run with real rows; no Novice item has either."
 name = "AddItemInnateRatings"
 
+["0x14040df10.crafted_split"]
+statement = "The ratings of an item made with a power core lean by the split byte of its property word, byte 6 (bits 48 to 55): in place of Item2.supportPowerPercentage b they use |b| x (s x (1/255) x 2.0 - 1.0), so that s = 0 leans to Assault and s = 255 to Support as far as the row's own lean is from 0. The builder takes this branch for an item with a power core. It also takes it for an item with a crafting-socket entry (kind 4) when a second builder value is set, whose meaning is not decoded."
+proof = "llvm-objdump of 0x14040df10: 0x14040e070 cmp dword ptr [rdi + 0x40], ebx and 0x14040e075 cmp [rdi + 0x44] with the loop at 0x14040e090 for an entry of kind 4; 0x14040e0a2 mov rax, [rdi + 0x88]; 0x14040e0ae movzx eax, byte ptr [rax + 0x6]; 0x14040e0b2 andps xmm7 with 0x140b7b500 (|b|); 0x14040e0c0 mulss by 0x140b79d20 (bytes 8180803b, 1/255); 0x14040e0c8 mulss by 0x140b79f58 (00000040, 2.0); 0x14040e0d0 subss 1.0 (0x140b79ed0); 0x14040e0d5 mulss xmm7, xmm0. The builder's +0x40 is the core's Item2 id: ApplyItemPropertyFlags 0x14040d5d0 looks it up as an Item2 row and requires the category 0x8f. Test a_crafted_item_gives_its_chosen_properties_at_the_cores_level_test."
+grade = "sure"
+
 ["0x14041da70"]
 statement = "The rating curve for an item that is not a weapon: GameFormula 549's curve at the power level n, datafloat0 x e^(datafloat01 x (n - dataint0)) + datafloat02 x (n - dataint0)^datafloat03; with row 549 (0, 0, 3.6, 1) it is 3.6 x n."
 proof = "Decompiled: the same shape as GameFormula67Curve 0x14041e450 on GameFormula 0x225 (549): dataint0 at 4, datafloat0..03 at 0x18..0x24; 0x1408fbfc0 (powf) with e (0x140b79f98, 2.7182817). Slot 1 of the class 0x140b66a48 (bytes at 0x140b66a50). `gleam run -m tools/table_rows -- GameFormula 549`. Its output in AddItemInnateRatings' emulation, 3.6 x 2 = 7.1999998, matches."
@@ -11777,6 +11782,11 @@ grade = "fairly sure"
 gap = "The faction source at game+0x1bf0 is named from its use only; no Item2 row requires a faction."
 name = "CheckEquipRequirements"
 
+["0x1403b4710.required_level"]
+statement = "The level a held item asks of its wearer is the required level kept with the item's built properties. For an item made with a power core that is the core's Item2.requiredLevel, not the item's own."
+proof = "The check: 0x1403b471f mov rbp, r8 (the built properties; 0x1403b4745 takes the item's own record when there are none) and 0x1403b488f cmp edi, dword ptr [rbp + 0x8] (the player's level). Second proof, the caller: CheckItemEquipSlot passes the held item's built properties, 0x1403b12ef mov r8, qword ptr [r14 + 0x48] before 0x1403b1321 call 0x1403b4710, and BuildHeldItemProperties 0x14056a4f3 fills that word. The level in them: for an item of category 143, 0x14040d60b mov ecx, dword ptr [rax + 0x15c] (the core's required level) goes through 0x14040d618 to 0x14040d0b7 mov dword ptr [r14 + 0x8], eax."
+grade = "sure"
+
 ["0x1403ac840"]
 statement = "Counts the player's items of one Item2 id over a location mask: a stack counts its count, any other item counts 1. Bit 0 counts the equipped items, bit 1 the bags, bits 8 and 9 two item lists not yet named. When the mask has bit 1 or bit 6 set it also adds the item's supply satchel count, from the satchel counts message 0x25e fills. CanAcceptQuest check 7 calls it with mask 0x303 and Quest2.preq_item and refuses a count of 0."
 proof = "Saved C 0x1403ac840.c (cc54e920d5411539): bit 0 counts the lists at store +4 / +0x10, bit 1 at +0x1c / +0x28, bit 8 at +0x7c / +0x88, bit 9 at +0x94 / +0xa0; mask & 0x42 adds the u16 at store +0xa8 + idx*2 (game +0x148), idx being word 0x1c8 of the item's info. CanAcceptQuest 0x140552550 check 7 passes store game+0xa0, mask 0x303, preq_item (Quest2 offset 0x30). Lua Item:CanTakeFromSupplySatchel 0x140419fb0 (pair 0x140c58c98) reads the same game +0x148 array; opcode.0x25e fills it with 512 u16 counts."
@@ -15569,10 +15579,9 @@ gap = "That +8 is the crafter id rests on item+0x70 matching shared_item field_2
 
 ["0x140591bd0"]
 name = "CraftingChargeToMultiplier"
-statement = "Turns a crafting socket's charge into a budget multiplier: x = clamp(charge*inc, -D, D); f = 1/(GF1229.dataint01 * GF1229.datafloat0) = 1/512; m = max(f*x + 1, f). With inc = max(32 >> s, 1) and D = min(t*32 + 128, 512), the range is [1/512, 2.0], or 0.75..1.25 when D = 128."
-proof = "Saved C 0x140591bd0, 0x1405918a0 (+0x368 = max(GF1229.dataint0 >> (+0x19c & 31), 1); +0x36c = FUN_140591e40()), 0x140591e40 (min(+0x1b0*dataint02 + dataint01, dataint03)). `gleam run -m tools/table_rows -- GameFormula 1229`: dataint0 32, dataint01 128, dataint02 32, dataint03 512, datafloat0 4.0."
-grade = "fairly sure"
-gap = "What sets +0x19c (s) and +0x1b0 (t) is not decoded; they are likely the schematic's or circuit's tier."
+statement = "The stat multiplier a socket's charge gives in a circuit craft: the charge times the charge step, held between minus and plus the charge limit, times a unit, plus 1, and at least the unit. The unit is 1 / (GameFormula 1229 dataint01 x datafloat0) = 1 / 512. With no talent the step is 32 and the limit 128, so one click is 0.0625 and the multiplier runs from 0.75 to 1.25."
+proof = "0x140591bee imul eax, edx; 0x140591bf4 jl and 0x140591bf9 cmovg (the limits); 0x140591c11 mov ecx, 0x4cd (GameFormula 1229) for the integer and 0x140591c67 movss xmm3, [rax + 0x18] for the float; 0x140591ca0 mulss, 0x140591ca4 divss (the unit), 0x140591cab mulss, 0x140591cb4 addss 1.0, 0x140591cbb maxss. Row `table_rows -- GameFormula 1229`: 32, 128, 32, 512, 4.0."
+grade = "sure"
 
 ["0x1405917b0"]
 name = "BuildCraftingMultipliers"

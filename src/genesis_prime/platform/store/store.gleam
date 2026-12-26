@@ -10,7 +10,6 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
-import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -167,7 +166,7 @@ pub type ItemWords {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
-    crafted: Option(circuit.Crafted),
+    crafted: Option(Crafted),
   )
 }
 
@@ -178,6 +177,22 @@ pub type ItemWords {
 /// (genesis_prime/shared/item/item_refund).
 pub type Refund {
   Refund(until_unix_ms: Int, unit_price: Int, currency_type_id: Int)
+}
+
+/// What a crafted item keeps beside its other words. `property_ids` and `charges` hold one
+/// value for each of the five ItemStat entries: the UnitProperty2 id the player chose, 0 on an
+/// entry that is no crafting socket, and the clicks of the socket's charge. `charge_step` is
+/// what one click of charge was worth when the item was made, `split` the Assault and Support
+/// byte, and `crafter_character_id` the maker.
+pub type Crafted {
+  Crafted(
+    core_item2_id: Item2Id,
+    property_ids: List(Int),
+    charges: List(Int),
+    charge_step: Int,
+    split: Int,
+    crafter_character_id: Int,
+  )
 }
 
 /// The words of an item made with no roll, no charges, no flags and no time limit.
@@ -225,7 +240,7 @@ pub type UnsetItem {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
-    crafted: Option(circuit.Crafted),
+    crafted: Option(Crafted),
   )
 }
 
