@@ -322,7 +322,17 @@ fn listed_offer(
 }
 
 fn refused(offer_id offer_id: Int, refusal refusal: Refused) -> List(Effect) {
-  let answer = [
+  let outdated = case refusal {
+    Refused(..) -> []
+    CatalogOld(..) -> [
+      Send(frame_of(
+        store_catalog_outdated.message_id,
+        store_catalog_outdated.StoreCatalogOutdated,
+        store_catalog_outdated.encode,
+      )),
+    ]
+  }
+  [
     Log(
       level: LogWarning,
       text: "store purchase of offer "
@@ -330,34 +340,18 @@ fn refused(offer_id offer_id: Int, refusal refusal: Refused) -> List(Effect) {
         <> " refused: "
         <> refusal.why,
     ),
-    Send(result_frame(succeeded: False, error: refusal.error)),
+    Send(purchase_refusal.frame_with(error: refusal.error)),
+    ..outdated
   ]
-  case refusal {
-    Refused(..) -> answer
-    CatalogOld(..) ->
-      list.append(answer, [
-        Send(frame_of(
-          store_catalog_outdated.message_id,
-          store_catalog_outdated.StoreCatalogOutdated,
-          store_catalog_outdated.encode,
-        )),
-      ])
-  }
 }
 
-/// The 0x98C that answers a purchase. A purchase that succeeded sends the number 0.
-pub fn result_frame(
-  succeeded succeeded: Bool,
-  error error: store_error_code.StoreErrorCode,
-) -> Frame {
+/// The 0x98C that answers a purchase the store made: succeeded, with the number 0.
+pub fn bought_frame() -> Frame {
   frame_of(
     store_purchase_result.message_id,
     StorePurchaseResult(
-      succeeded: case succeeded {
-        True -> 1
-        False -> 0
-      },
-      error:,
+      succeeded: 1,
+      error: store_error_code.CatalogUnavailable,
     ),
     store_purchase_result.encode,
   )

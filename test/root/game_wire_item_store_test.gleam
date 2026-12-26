@@ -18,16 +18,20 @@ import bots/socket_read
 import character/world_entry_support as entry_support
 import genesis_prime/character/item_store/store_catalog.{OfferRow, Rows}
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/account_currency_list
+import genesis_prime/data/message/account_item_added
 import genesis_prime/data/message/account_item_take_request.{
   AccountItemTakeRequest,
 }
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_added
 import genesis_prime/data/message/store_catalog_begin
 import genesis_prime/data/message/store_catalog_end
 import genesis_prime/data/message/store_catalog_offers
 import genesis_prime/data/message/store_catalog_request.{StoreCatalogRequest}
 import genesis_prime/data/message/store_error_code
+import genesis_prime/data/message/store_history_request
 import genesis_prime/data/message/store_purchase.{StorePurchase}
 import genesis_prime/data/message/store_purchase_history
 import genesis_prime/data/message/store_purchase_result.{StorePurchaseResult}
@@ -45,12 +49,6 @@ import support/login_support
 import support/path_unlock_support.{account_of}
 import support/store_catalog_support
 import tools/owned_test
-
-const id_currency_list = 0x0966
-
-const id_added = 0x0975
-
-const id_items_added = 0x0111
 
 fn shop() -> store_catalog.Catalog {
   let offer =
@@ -144,7 +142,11 @@ pub fn a_player_opens_the_store_buys_and_finds_it_after_a_new_login_test() -> Ni
   )
   let #(bought, have) = read_settled(time:, game:, have:)
   assert ids(bought)
-    == [id_added, id_currency_list, store_purchase_result.message_id]
+    == [
+      account_item_added.message_id,
+      account_currency_list.message_id,
+      store_purchase_result.message_id,
+    ]
   assert entry_support.account_currency_totals(frames: bought) == [[#(6, 8)]]
   assert bot_frames.decoded(
       bought,
@@ -155,7 +157,11 @@ pub fn a_player_opens_the_store_buys_and_finds_it_after_a_new_login_test() -> Ni
   let assert [new] = entry_support.account_item_additions(frames: bought)
   assert new.entry.account_item_id == 180
 
-  game_client.send_world(game:, message_id: 0x082E, body: <<>>)
+  game_client.send_world(
+    game:,
+    message_id: store_history_request.message_id,
+    body: <<>>,
+  )
   let #(listed, have) = read_settled(time:, game:, have:)
   let assert [first] = history(listed)
   let assert [row] = first.purchases as "one purchase"
@@ -176,7 +182,7 @@ pub fn a_player_opens_the_store_buys_and_finds_it_after_a_new_login_test() -> Ni
     ),
   )
   let #(taken, _) = read_settled(time:, game:, have:)
-  assert list.contains(ids(taken), id_items_added)
+  assert list.contains(ids(taken), item_added.message_id)
 
   game_client.close(game:)
   login_support.await_no_game_connection(started)
@@ -210,7 +216,11 @@ pub fn a_player_opens_the_store_buys_and_finds_it_after_a_new_login_test() -> Ni
     added.held_item.item.item_id == 83_615
   })
     as "the item AccountItem 180 gives is in the bags"
-  game_client.send_world(game: next, message_id: 0x082E, body: <<>>)
+  game_client.send_world(
+    game: next,
+    message_id: store_history_request.message_id,
+    body: <<>>,
+  )
   let #(again, _) = read_settled(time:, game: next, have:)
   assert history(again) == [first] as "the history holds"
   game_client.close(game: next)

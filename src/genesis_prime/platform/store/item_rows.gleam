@@ -1,6 +1,7 @@
 //// The store's rows of items as the items they hold, for the statements of
 //// `genesis_prime/platform/store/worker`: a stack a statement made, its refund, and what a
-//// crafted item keeps (the crafted_item table).
+//// crafted item keeps (the crafted_item table). Also a row of the account's currencies as the
+//// total it holds, which `genesis_prime/platform/store/item_store_requests` reads too.
 
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/platform/store/sql

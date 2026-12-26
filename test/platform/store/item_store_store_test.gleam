@@ -217,17 +217,12 @@ pub fn two_purchases_at_once_spend_a_balance_once_test() -> Nil {
         Nil
       },
       requests: list.map(characters, fn(seated) {
-        AccountItems(
-          BuyOffer(
-            account_id: account,
-            character_id: seated.id,
-            session_epoch: seated.epoch,
-            offer_id: 10,
-            offer_name: "Made-up offer",
-            account_currency_type_id: omnibits,
-            price: 30,
-            account_item_ids: [180],
-          ),
+        buy(
+          account:,
+          character_id: store.character_id_number(seated.id),
+          epoch: seated.epoch,
+          price: 30,
+          things: [180],
         )
       }),
     )

@@ -267,7 +267,6 @@ import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/schematic_learned
-import genesis_prime/data/message/store_error_code
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback
@@ -324,6 +323,7 @@ import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/item_store/purchase_refusal
 import genesis_prime/shared/player/account_currency_frame
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/achievement_book
@@ -4895,10 +4895,7 @@ fn offer_bought_answered(
         before: [],
         frames: list.append(added, [
           paid(state),
-          item_store.result_frame(
-            succeeded: True,
-            error: store_error_code.CatalogUnavailable,
-          ),
+          item_store.bought_frame(),
         ]),
         told: quiet,
         copied: [],
@@ -4924,10 +4921,7 @@ fn offer_bought_answered(
         ],
         frames: [
           paid(state),
-          item_store.result_frame(
-            succeeded: False,
-            error: store_error_code.GenericFail,
-          ),
+          purchase_refusal.frame(),
         ],
         told: quiet,
         copied: [],

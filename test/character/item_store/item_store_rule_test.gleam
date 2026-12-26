@@ -39,6 +39,8 @@ import genesis_prime/character/item_store/store_catalog.{
   CostRow, GroupRow, OfferRow, Rows,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/account_currency_list
+import genesis_prime/data/message/account_item_added
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_store_asked
 import genesis_prime/data/message/store_catalog_begin
@@ -430,16 +432,8 @@ fn answered(
   )
 }
 
-fn store_answered(
-  state: State,
-  rules: Rules,
-  answer: store.AccountItemsAnswer,
-) -> #(State, List(Out)) {
-  answered(
-    state,
-    rules,
-    character_ask.Answered(answer: store.ForAccountItems(answer:)),
-  )
+fn store_says(answer: store.AccountItemsAnswer) -> character_ask.Outcome {
+  character_ask.Answered(answer: store.ForAccountItems(answer:))
 }
 
 /// The AccountItem ids a purchase that passed asks the store to add.
@@ -473,9 +467,10 @@ fn refused(
     as name
 }
 
-fn entries(count: Int, account_item_id: Int) -> List(store.HeldAccountItem) {
-  int.range(from: 0, to: count, with: [], run: fn(all, number) {
-    [HeldAccountItem(entry_id: number + 1, account_item_id:), ..all]
+/// An entry of the account's inventory for each AccountItem id.
+fn entries(account_item_ids: List(Int)) -> List(store.HeldAccountItem) {
+  list.index_map(account_item_ids, fn(account_item_id, at) {
+    HeldAccountItem(entry_id: at + 1, account_item_id:)
   })
 }
 
@@ -551,7 +546,11 @@ pub fn a_purchase_is_judged_in_order_test() -> Nil {
   // The inventory holds at most 1,000 entries after the purchase.
   let room = fn(count) {
     let #(state, rules) =
-      shopper(offers: [plain], held: entries(count, multi_thing), totals: [])
+      shopper(
+        offers: [plain],
+        held: entries(list.repeat(multi_thing, count)),
+        totals: [],
+      )
     bought(state, rules, good).1
   }
   assert asked_things(room(999)) == [item_thing]
@@ -602,9 +601,6 @@ pub fn an_offer_with_nothing_left_to_take_is_refused_test() -> Nil {
   let slot = [#(slot_thing, 1)]
   let unlock = [#(unlock_thing, 1)]
   let multi = [#(multi_thing, 1)]
-  let waiting = fn(ids) {
-    list.index_map(ids, fn(id, at) { HeldAccountItem(at + 1, id) })
-  }
   [
     #("one below its most", slot, [], 2, [], True),
     #("at its most", slot, [], 3, [], False),
@@ -636,7 +632,7 @@ pub fn an_offer_with_nothing_left_to_take_is_refused_test() -> Nil {
   |> list.each(fn(row) {
     let #(name, things, held, stored, unlocks, sold) = row
     let #(state, rules) =
-      shopper(offers: [offer_of(things)], held: waiting(held), totals: [])
+      shopper(offers: [offer_of(things)], held: entries(held), totals: [])
     let state =
       State(
         ..state,
@@ -689,8 +685,8 @@ fn result_of(
 
 pub fn a_bought_offer_is_told_items_then_balance_then_result_test() -> Nil {
   use <- owned_test.run(60_000)
-  let added = 0x0975
-  let totals = 0x0966
+  let added = account_item_added.message_id
+  let totals = account_currency_list.message_id
   let result = store_purchase_result.message_id
   // The offer's things, the totals the store answers after the purchase, and what is told.
   [
@@ -725,13 +721,15 @@ pub fn a_bought_offer_is_told_items_then_balance_then_result_test() -> Nil {
         HeldAccountItem(entry_id: 41 + at, account_item_id: id)
       })
     let #(after, outs) =
-      store_answered(
+      answered(
         asking,
         rules,
-        store.OfferBought(entries: new, account_currencies: [
-          HeldAccountCurrency(6, 8),
-          ..also
-        ]),
+        store_says(
+          store.OfferBought(entries: new, account_currencies: [
+            HeldAccountCurrency(6, 8),
+            ..also
+          ]),
+        ),
       )
     let frames = driver.settled_frames(outs:)
     assert list.map(frames, fn(frame) { frame.message_id }) == ids as name
@@ -763,14 +761,16 @@ pub fn a_purchase_too_dear_corrects_the_shown_balance_test() -> Nil {
     ])
   let #(asking, _) = bought(state, rules, purchase(state, rules))
   let #(after, outs) =
-    store_answered(
+    answered(
       asking,
       rules,
-      store.OfferTooDear(account_currencies: [HeldAccountCurrency(6, 1)]),
+      store_says(
+        store.OfferTooDear(account_currencies: [HeldAccountCurrency(6, 1)]),
+      ),
     )
   let frames = driver.settled_frames(outs:)
   assert list.map(frames, fn(frame) { frame.message_id })
-    == [0x0966, store_purchase_result.message_id]
+    == [account_currency_list.message_id, store_purchase_result.message_id]
   assert world_entry_support.account_currency_totals(frames) == [[#(6, 1)]]
   assert result_of(frames)
     == [StorePurchaseResult(0, store_error_code.GenericFail)]
@@ -796,9 +796,6 @@ pub fn a_purchase_not_held_or_not_answered_ends_the_connection_test() -> Nil {
     )
   assert driver.account_items_asked(outs)
     == store.ListPurchases(account_id: rules.account_id)
-  let store_says = fn(answer) {
-    character_ask.Answered(answer: store.ForAccountItems(answer:))
-  }
   [
     #(
       "a later login",
@@ -875,7 +872,11 @@ pub fn the_purchase_history_is_told_newest_first_test() -> Nil {
   |> list.each(fn(case_) {
     let #(name, held, told) = case_
     let #(_, outs) =
-      store_answered(reading, rules, store.PurchasesListed(purchases: held))
+      answered(
+        reading,
+        rules,
+        store_says(store.PurchasesListed(purchases: held)),
+      )
     let assert [history] = driver.settled_frames(outs:) as name
     assert history.message_id == store_purchase_history.message_id as name
     assert store_purchase_history.decode(history.body)
