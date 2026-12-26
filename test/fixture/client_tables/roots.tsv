@@ -3611,3 +3611,18 @@ WorldZone	1959	the zone of a pad above a hidden cave	cave_pads_test
 Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
 Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
 Item2	84107	a power core of level 18 that asks level 15	crafted_item_test
+Creature2	45058	the auctioneer of world 51	auction_rule_test
+Creature2	40537	an auctioneer	auction_table_test
+Creature2	41799	an auctioneer	auction_table_test
+Creature2	41800	an auctioneer	auction_table_test
+Creature2	41801	an auctioneer	auction_table_test
+Creature2	41802	an auctioneer	auction_table_test
+Creature2	45059	an auctioneer	auction_table_test
+Creature2	48538	an auctioneer	auction_table_test
+Creature2	48539	an auctioneer	auction_table_test
+Creature2	58580	an auctioneer	auction_table_test
+Creature2	59288	an auctioneer	auction_table_test
+Creature2	59290	an auctioneer	auction_table_test
+Creature2	59452	an auctioneer	auction_table_test
+Creature2	71191	an auctioneer	auction_table_test
+Item2	15049	joined type, category and family flags without 0x80, so no auction	auction_table_test

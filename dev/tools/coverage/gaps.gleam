@@ -39,6 +39,7 @@ import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
@@ -191,6 +192,7 @@ pub fn registry() -> List(Entry) {
     guild.gaps(),
     mail.gaps(),
     commodity.gaps(),
+    auction.gaps(),
     report.gaps(),
     keys.gaps(),
     routing.gaps(),

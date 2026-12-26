@@ -747,16 +747,6 @@ fn messages() -> EngineDeclaration {
         fact_key: "opcode.0xd5.combat_log_options",
       ),
       Missing(
-        type_number: 0x0269,
-        reason: "the reply 0x26A is not sent, so the CREDD tab shows no price",
-        fact_key: "opcode.0x269",
-      ),
-      Missing(
-        type_number: 0x03ED,
-        reason: "the reply 0x64D is not sent, so the player's auction list stays empty",
-        fact_key: "opcode.0x3ed",
-      ),
-      Missing(
         type_number: 0x03BC,
         reason: "the answers 1 and 3 to an invite are logged and not carried out, so the invite stays in the player's list",
         fact_key: "opcode.0x3bc",

@@ -171,6 +171,7 @@ import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
@@ -223,6 +224,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
@@ -426,6 +428,8 @@ pub type Deadline {
   OfMail
   /// The next moment one of the player's commodity orders runs out.
   OfMarket
+  /// The next moment an item auction the player sells or leads runs out.
+  OfAuction
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -1161,7 +1165,22 @@ fn taken(
     character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
       let #(market, effects) =
         commodity.told(state: state.market, order:, filled:)
-      market_told(state: State(..state, market:), seq: None, effects:)
+      market_told(
+        state: State(..state, market:),
+        timer: OfMarket,
+        seq: None,
+        effects:,
+      )
+    }
+    character_message.Told(tell: chat_tell.Auctioned(push:, auction: sent)) -> {
+      let #(auction, effects) =
+        auction.told(state: state.auction, push:, auction: sent)
+      market_told(
+        state: State(..state, auction:),
+        timer: OfAuction,
+        seq: None,
+        effects:,
+      )
     }
     character_message.Told(tell:) -> {
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
@@ -1788,6 +1807,8 @@ fn answered(
         character_ask.OwedAgain(text:) -> owed_again(state:, text:)
         character_ask.MarketUnanswered(asking:, intent:, text:) ->
           market_unanswered(state:, now:, asking:, intent:, text:)
+        character_ask.AuctionUnanswered(asking:, intent:, text:) ->
+          auction_unanswered(state:, now:, asking:, intent:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.Lost(..) as next
@@ -2067,6 +2088,8 @@ fn read_store(
       mail_deleted(state:, mail_ids:, seq:, answer:)
     character_ask.ReadMarket(asking:, intent:, answer:) ->
       market_answered(state:, rules:, now:, asking:, intent:, answer:)
+    character_ask.ReadAuction(asking:, intent:, answer:) ->
+      auction_answered(state:, rules:, now:, asking:, intent:, answer:)
     character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
       swap_answered(state:, rules:, now:, invite:, attempt:, swap:, answer:)
     character_ask.ReadReportSaved(answer:) ->
@@ -2656,7 +2679,8 @@ fn market_asked(
 ) -> #(State, List(Out)) {
   let player = market_player(state:, rules:, facts: Some(facts))
   case commodity.asked(asked:, player:, tables: rules.tables) {
-    commodity.Settled(effects:) -> market_told(state:, seq: Some(seq), effects:)
+    commodity.Settled(effects:) ->
+      market_told(state:, timer: OfMarket, seq: Some(seq), effects:)
     commodity.Ask(request:, asking:) ->
       asks_store(
         state:,
@@ -2716,50 +2740,73 @@ fn market_answered(
         text: "a commodity ask was answered with none it asks for",
       ),
     ])
-    Ok(left) -> {
-      let state =
-        State(..state, market: left.state, materials: left.held.materials)
-      let seq = option.map(intent, fn(intent) { intent.0 })
-      let #(state, outs) = case intent {
-        Some(#(_, facts)) if left.held != held -> {
-          let #(logs, frames, carried) = market_parts(effects: left.effects)
-          let held_before = state.items
-          let #(state, outs) =
-            items_left(
-              state:,
-              rules:,
-              now:,
-              facts:,
-              seq:,
-              left: ItemsLeft(
-                logs:,
-                frames:,
-                items: left.held.items,
-                currencies: currency.with_amount(
-                  currencies: state.currencies,
-                  currency_type_id: currency.credits_type,
-                  total: left.held.credits,
-                ),
-                buyback: state.buyback,
-                spend_answered: None,
-                timer: fn(after) {
-                  items_timer(before: held_before, after:, now:)
-                },
-              ),
-            )
-          #(state, list.append(outs, carried))
-        }
-        _ -> market_told(state:, seq:, effects: left.effects)
-      }
-      let #(state, listed) = case
-        list.contains(left.effects, commodity.ListMail)
-      {
-        True -> mail_waiting(state:, rules:)
-        False -> #(state, [])
-      }
-      #(state, list.append(outs, listed))
-    }
+    Ok(left) ->
+      market_left(
+        state: State(
+          ..state,
+          market: left.state,
+          materials: left.held.materials,
+        ),
+        rules:,
+        now:,
+        intent:,
+        changed: case left.held == held {
+          True -> None
+          False -> Some(#(left.held.items, left.held.credits))
+        },
+        timer: OfMarket,
+        effects: left.effects,
+      )
   }
+}
+
+/// A market's answer carried out, `state` already holding what the market itself keeps: the
+/// items and the credits it `changed` are taken as any item change is, and the letters made for
+/// the player have its mail listed again.
+fn market_left(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  changed changed: Option(#(List(store.HeldItem), Int)),
+  timer timer: Deadline,
+  effects effects: List(commodity.Effect),
+) -> #(State, List(Out)) {
+  let seq = option.map(intent, fn(intent) { intent.0 })
+  let #(state, outs) = case intent, changed {
+    Some(#(_, facts)), Some(#(items, credits)) -> {
+      let #(logs, frames, carried) = market_parts(effects:, timer:)
+      let held_before = state.items
+      let #(state, outs) =
+        items_left(
+          state:,
+          rules:,
+          now:,
+          facts:,
+          seq:,
+          left: ItemsLeft(
+            logs:,
+            frames:,
+            items:,
+            currencies: currency.with_amount(
+              currencies: state.currencies,
+              currency_type_id: currency.credits_type,
+              total: credits,
+            ),
+            buyback: state.buyback,
+            spend_answered: None,
+            timer: fn(after) { items_timer(before: held_before, after:, now:) },
+          ),
+        )
+      #(state, list.append(outs, carried))
+    }
+    _, _ -> market_told(state:, timer:, seq:, effects:)
+  }
+  let #(state, listed) = case list.contains(effects, commodity.ListMail) {
+    True -> mail_waiting(state:, rules:)
+    False -> #(state, [])
+  }
+  #(state, list.append(outs, listed))
 }
 
 /// A read or a settlement that got no answer: the intent is settled with nothing.
@@ -2779,19 +2826,21 @@ fn market_unanswered(
     )
   market_told(
     state: State(..state, market:),
+    timer: OfMarket,
     seq: option.map(intent, fn(intent) { intent.0 }),
     effects:,
   )
 }
 
-/// The commodity rule's effects carried out, settling the client's intent `seq` when they
-/// answer one.
+/// A market rule's effects carried out, settling the client's intent `seq` when they answer
+/// one; its timer is `timer`.
 fn market_told(
   state state: State,
+  timer timer: Deadline,
   seq seq: Option(Int),
   effects effects: List(commodity.Effect),
 ) -> #(State, List(Out)) {
-  let #(logs, frames, carried) = market_parts(effects:)
+  let #(logs, frames, carried) = market_parts(effects:, timer:)
   let #(state, outs) = case seq {
     Some(seq) ->
       intent_settled(
@@ -2810,21 +2859,173 @@ fn market_told(
   #(state, list.append(outs, carried))
 }
 
-/// The log lines, the frames and what the connection carries out of the commodity rule's
-/// effects, each in order.
+/// The log lines, the frames and what the connection carries out of a market rule's effects,
+/// each in order.
 fn market_parts(
   effects effects: List(commodity.Effect),
+  timer timer: Deadline,
 ) -> #(List(Out), List(Frame), List(Out)) {
   sorted(effects:, by: fn(effect) {
     case effect {
       commodity.Log(level:, text:) -> AsLine(level:, text:)
       commodity.Send(frame:) -> AsFrame(frame:)
       commodity.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
-      commodity.Timer(move:) ->
-        AsCarried(carried: MovesDeadline(timer: OfMarket, move:))
+      commodity.Timer(move:) -> AsCarried(carried: MovesDeadline(timer:, move:))
       commodity.ListMail -> AsNothing
     }
   })
+}
+
+// ---- the auction house ----
+
+/// What the auction rule reads of the player now: the auctioneer's window is held only for a
+/// request that came with the unit's facts.
+fn auction_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: Option(unit_facts.Facts),
+) -> auction.Player {
+  let system = reward_property.hybrid_system
+  let tier = reward_property.signature_tier
+  auction.Player(
+    character_id: state.character_id,
+    account_id: rules.account_id,
+    session_epoch: state.saves.session_epoch,
+    credits: currency.credits(currencies: state.currencies),
+    items: state.items,
+    offered: trade.offered(trade: state.trade, items: state.items),
+    allowed: allowances_of(state:, rules:),
+    listing_limit: reward_property.auction_listing_limit(
+      tables: rules.tables,
+      system:,
+      tier:,
+    ),
+    bid_limit: reward_property.auction_bid_limit(
+      tables: rules.tables,
+      system:,
+      tier:,
+    ),
+    auctioneer: case facts {
+      None -> False
+      Some(facts) ->
+        interaction.auctioneer_held(
+          window: state.window,
+          player: standing_of(state:, place: facts.place),
+          facts:,
+          tables: rules.tables,
+        )
+    },
+  )
+}
+
+/// The client's auction request: what needs no store is answered at once, any other asks the
+/// store, and the intent stays unsettled until the answer.
+fn auction_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: AuctionAsked,
+) -> #(State, List(Out)) {
+  let player = auction_player(state:, rules:, facts: Some(facts))
+  case auction.asked(asked:, player:, tables: rules.tables) {
+    auction.Settled(effects:) ->
+      market_told(state:, timer: OfAuction, seq: Some(seq), effects:)
+    auction.Ask(request:, asking:) ->
+      asks_store(
+        state:,
+        request: store.AuctionHouse(request:),
+        kind: character_ask.Auctioning(asking:, intent: Some(#(seq, facts))),
+      )
+  }
+}
+
+/// The end timer: the auctions are settled (`auction.due`).
+fn auction_due(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  let #(auction, request, asking) =
+    auction.due(
+      state: state.auction,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      tables: rules.tables,
+    )
+  asks_store(
+    state: State(..state, auction:),
+    request: store.AuctionHouse(request:),
+    kind: character_ask.Auctioning(asking:, intent: None),
+  )
+}
+
+/// The store's answer to an auction ask (`auction.answered`), carried out as the exchange's.
+fn auction_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  asking asking: auction.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  answer answer: store.AuctionAnswer,
+) -> #(State, List(Out)) {
+  let held =
+    auction.Held(
+      items: state.items,
+      credits: currency.credits(currencies: state.currencies),
+    )
+  case
+    auction.answered(
+      asking:,
+      character_id: state.character_id,
+      state: state.auction,
+      held:,
+      tables: rules.tables,
+      now_ms: now.monotonic_ms,
+      answer:,
+    )
+  {
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "an auction ask was answered with none it asks for",
+      ),
+    ])
+    Ok(left) ->
+      market_left(
+        state: State(..state, auction: left.state),
+        rules:,
+        now:,
+        intent:,
+        changed: case left.held == held {
+          True -> None
+          False -> Some(#(left.held.items, left.held.credits))
+        },
+        timer: OfAuction,
+        effects: left.effects,
+      )
+  }
+}
+
+/// A search or a settlement that got no answer: the intent is settled with what the rule
+/// answers without the store.
+fn auction_unanswered(
+  state state: State,
+  now now: Now,
+  asking asking: auction.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  text text: String,
+) -> #(State, List(Out)) {
+  let #(auction, effects) =
+    auction.unanswered(
+      asking:,
+      state: state.auction,
+      text:,
+      now_ms: now.monotonic_ms,
+    )
+  market_told(
+    state: State(..state, auction:),
+    timer: OfAuction,
+    seq: option.map(intent, fn(intent) { intent.0 }),
+    effects:,
+  )
 }
 
 /// The log lines, the frames and the chat effects of the mail rule's effects, each in order.
@@ -3352,6 +3553,7 @@ fn read_map(
     | character_ask.TakingMail(..)
     | character_ask.DeletingMail(..)
     | character_ask.Marketing(..)
+    | character_ask.Auctioning(..)
     | character_ask.SavingReport
     | character_ask.FindingReportedPlayer(..)
     | character_ask.SavingPlayerReport(..)
@@ -3641,7 +3843,8 @@ fn failed_in_the_end_wait(next next: character_ask.Next) -> List(Out) {
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
-    | character_ask.MarketUnanswered(..) ->
+    | character_ask.MarketUnanswered(..)
+    | character_ask.AuctionUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -3678,7 +3881,8 @@ fn ended_without_a_save(
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
-    | character_ask.MarketUnanswered(..) ->
+    | character_ask.MarketUnanswered(..)
+    | character_ask.AuctionUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -4621,6 +4825,7 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     | chat_tell.Heard(..)
     | chat_tell.MailWaiting
     | chat_tell.OrderFilled(..)
+    | chat_tell.Auctioned(..)
     | chat_tell.NotHeard(..) -> []
   }
 }
@@ -4783,6 +4988,8 @@ fn forwarded(
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Market(asked:) ->
       market_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Auction(asked:) ->
+      auction_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingPlug(asked:) ->
@@ -12349,6 +12556,7 @@ fn timer_fired(
   case timer {
     character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.MarketTimer -> market_due(state:, rules:)
+    character_message.AuctionTimer -> auction_due(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])

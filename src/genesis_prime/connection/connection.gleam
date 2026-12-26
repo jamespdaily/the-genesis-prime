@@ -752,6 +752,7 @@ fn character_intent(
     | intent_character.Mail(..)
     | intent_character.Trade(..)
     | intent_character.Market(..)
+    | intent_character.Auction(..)
     | intent_character.Decor(..)
     | intent_character.HousingPlug(..)
     | intent_character.Instance(..)

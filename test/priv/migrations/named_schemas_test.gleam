@@ -60,6 +60,7 @@ const table_schemas = [
   #("guild_member", "character"),
   #("guild_rank", "character"),
   #("mail_item", "character"),
+  #("market_auction", "character"),
   #("market_order", "character"),
   #("residence", "character"),
   #("residence_decor", "character"),

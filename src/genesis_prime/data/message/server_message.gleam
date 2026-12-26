@@ -91,6 +91,7 @@ import genesis_prime/data/message/communicator_message.{type CommunicatorMessage
 import genesis_prime/data/message/create_character_result.{
   type CreateCharacterResult,
 }
+import genesis_prime/data/message/credd_exchange_info.{type CreddExchangeInfo}
 import genesis_prime/data/message/currency_changed.{type CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{type CurrencyGained}
 import genesis_prime/data/message/daily_login_update.{type DailyLoginUpdate}
@@ -194,6 +195,24 @@ import genesis_prime/data/message/instance_settings_show.{
 }
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
+import genesis_prime/data/message/item_auction_bid_posted.{
+  type ItemAuctionBidPosted,
+}
+import genesis_prime/data/message/item_auction_bid_result.{
+  type ItemAuctionBidResult,
+}
+import genesis_prime/data/message/item_auction_cancel_result.{
+  type ItemAuctionCancelResult,
+}
+import genesis_prime/data/message/item_auction_expired.{type ItemAuctionExpired}
+import genesis_prime/data/message/item_auction_outbid.{type ItemAuctionOutbid}
+import genesis_prime/data/message/item_auction_post_result.{
+  type ItemAuctionPostResult,
+}
+import genesis_prime/data/message/item_auction_search_results.{
+  type ItemAuctionSearchResults,
+}
+import genesis_prime/data/message/item_auction_won.{type ItemAuctionWon}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
 import genesis_prime/data/message/item_count_changed.{type ItemCountChanged}
 import genesis_prime/data/message/item_flags_changed.{type ItemFlagsChanged}
@@ -215,6 +234,7 @@ import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
 import genesis_prime/data/message/own_commodity_orders.{type OwnCommodityOrders}
+import genesis_prime/data/message/owned_item_auctions.{type OwnedItemAuctions}
 import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{type OwnedTitles}
 import genesis_prime/data/message/path_change_result.{type PathChangeResult}
@@ -492,6 +512,16 @@ pub type ServerMessage {
   CommodityInfo(message: CommodityInfo)
   OwnCommodityOrders(message: OwnCommodityOrders)
   CommodityOrderResult(message: CommodityOrderResult)
+  ItemAuctionSearchResults(message: ItemAuctionSearchResults)
+  OwnedItemAuctions(message: OwnedItemAuctions)
+  ItemAuctionPostResult(message: ItemAuctionPostResult)
+  ItemAuctionBidResult(message: ItemAuctionBidResult)
+  ItemAuctionCancelResult(message: ItemAuctionCancelResult)
+  ItemAuctionBidPosted(message: ItemAuctionBidPosted)
+  ItemAuctionExpired(message: ItemAuctionExpired)
+  ItemAuctionOutbid(message: ItemAuctionOutbid)
+  ItemAuctionWon(message: ItemAuctionWon)
+  CreddExchangeInfo(message: CreddExchangeInfo)
   TradeItemAdded(message: TradeItemAdded)
   TradeItemRemoved(message: TradeItemRemoved)
   TradeMoneyChanged(message: TradeMoneyChanged)
@@ -984,6 +1014,50 @@ pub fn decode(
         commodity_order_result.decode,
         CommodityOrderResult,
       )
+    0x0563 ->
+      decoded(
+        body,
+        message_id,
+        item_auction_search_results.decode,
+        ItemAuctionSearchResults,
+      )
+    0x064D ->
+      decoded(body, message_id, owned_item_auctions.decode, OwnedItemAuctions)
+    0x06DD ->
+      decoded(
+        body,
+        message_id,
+        item_auction_post_result.decode,
+        ItemAuctionPostResult,
+      )
+    0x0560 ->
+      decoded(
+        body,
+        message_id,
+        item_auction_bid_result.decode,
+        ItemAuctionBidResult,
+      )
+    0x0565 ->
+      decoded(
+        body,
+        message_id,
+        item_auction_cancel_result.decode,
+        ItemAuctionCancelResult,
+      )
+    0x055F ->
+      decoded(
+        body,
+        message_id,
+        item_auction_bid_posted.decode,
+        ItemAuctionBidPosted,
+      )
+    0x0561 ->
+      decoded(body, message_id, item_auction_expired.decode, ItemAuctionExpired)
+    0x0562 ->
+      decoded(body, message_id, item_auction_outbid.decode, ItemAuctionOutbid)
+    0x0564 -> decoded(body, message_id, item_auction_won.decode, ItemAuctionWon)
+    0x026A ->
+      decoded(body, message_id, credd_exchange_info.decode, CreddExchangeInfo)
     0x018E -> decoded(body, message_id, trade_item_added.decode, TradeItemAdded)
     0x0195 ->
       decoded(body, message_id, trade_item_removed.decode, TradeItemRemoved)
@@ -1459,6 +1533,16 @@ pub fn name(message: ServerMessage) -> String {
     CommodityInfo(..) -> "commodity_info"
     OwnCommodityOrders(..) -> "own_commodity_orders"
     CommodityOrderResult(..) -> "commodity_order_result"
+    ItemAuctionSearchResults(..) -> "item_auction_search_results"
+    OwnedItemAuctions(..) -> "owned_item_auctions"
+    ItemAuctionPostResult(..) -> "item_auction_post_result"
+    ItemAuctionBidResult(..) -> "item_auction_bid_result"
+    ItemAuctionCancelResult(..) -> "item_auction_cancel_result"
+    ItemAuctionBidPosted(..) -> "item_auction_bid_posted"
+    ItemAuctionExpired(..) -> "item_auction_expired"
+    ItemAuctionOutbid(..) -> "item_auction_outbid"
+    ItemAuctionWon(..) -> "item_auction_won"
+    CreddExchangeInfo(..) -> "credd_exchange_info"
     TradeItemAdded(..) -> "trade_item_added"
     TradeItemRemoved(..) -> "trade_item_removed"
     TradeMoneyChanged(..) -> "trade_money_changed"

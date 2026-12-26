@@ -28,6 +28,11 @@
 ////                                   commodity exchange flag, within reach and not Hostile: the
 ////                                   broker's window is held on the unit and nothing is written
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 76}               ─▶ a shown, alive creature or static object whose row holds the
+////                                   auction house flag, within reach and not Hostile: the
+////                                   auctioneer's window is held on the unit and nothing is
+////                                   written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 68}               ─▶ nothing: the client opens its mail window itself
 //// 0x7EA {0, 0x65}                ─▶ nothing: the client's own end of an interaction
 //// 0x356 {}                       ─▶ nothing: the client shows a dialog with more than one response
@@ -105,6 +110,10 @@
 ////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.commodity`). A post is taken
 ////   only while the window is held and its unit passes the same check (`broker_held`); a
 ////   cancel, the prices and the player's own orders need no window.
+//// - **An auctioneer's click** (kind 76) is as the broker's: the client opens its own window and
+////   marks a unit so when its Creature2 activationFlags hold bit 0x40000
+////   (`Creature2.activationFlags.auction`). A post and a bid are taken only while the window is
+////   held (`auctioneer_held`); a cancel, a search and the player's own auctions need no window.
 //// - **A flight path creature's click** (kinds 45 to 48) opens no window. The client sends the one
 ////   kind it marks the creature with for this player (`taxi_unlock.chosen`), so a request of
 ////   another kind, of a creature with no node or of a node the client keeps out of its taxi graph
@@ -201,6 +210,8 @@ pub type OpenWindow {
   Registrar(unit_id: Int)
   /// The commodity exchange window is open on this broker.
   Broker(unit_id: Int)
+  /// The auction house window is open on this auctioneer.
+  Auctioneer(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -223,6 +234,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
 }
@@ -239,6 +251,7 @@ pub fn trainer_of(
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
 }
@@ -294,6 +307,7 @@ type Declined {
   NotABanker(unit_id: Int, creature_id: Creature2Id, kind: bank.Kind)
   NotARegistrar(unit_id: Int, creature_id: Creature2Id)
   NotABroker(unit_id: Int, creature_id: Creature2Id)
+  NotAnAuctioneer(unit_id: Int, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
@@ -376,6 +390,12 @@ pub const commodity_kind = 75
 
 /// The Creature2 activationFlags bit of a commodity broker (`Creature2.activationFlags.market`).
 const commodity_flag = 0x20000
+
+/// The kind of a request to open the auction house's window.
+pub const auction_kind = 76
+
+/// The Creature2 activationFlags bit of an auctioneer (`Creature2.activationFlags.auction`).
+const auction_flag = 0x40000
 
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).
 const bank_flag = 0x1
@@ -567,7 +587,7 @@ pub fn take(
 }
 
 /// A window a unit opens for one bit of its Creature2 row's activationFlags: a bank, the guild
-/// registrar's and the commodity broker's.
+/// registrar's, the commodity broker's and the auctioneer's.
 type FlaggedWindow {
   FlaggedWindow(
     unit_id: Int,
@@ -613,6 +633,17 @@ fn broker_window(unit_id unit_id: Int) -> FlaggedWindow {
     flag: commodity_flag,
     refusal: NotABroker(unit_id:, creature_id: _),
     opened: Broker(unit_id:),
+  )
+}
+
+fn auctioneer_window(unit_id unit_id: Int) -> FlaggedWindow {
+  FlaggedWindow(
+    unit_id:,
+    // Both market windows' clicks are checked alike.
+    click: BrokerClick,
+    flag: auction_flag,
+    refusal: NotAnAuctioneer(unit_id:, creature_id: _),
+    opened: Auctioneer(unit_id:),
   )
 }
 
@@ -685,14 +716,34 @@ pub fn broker_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
+  market_held(window:, of: broker_window, player:, facts:, tables:)
+}
+
+/// Whether the auctioneer's window is held and its unit still passes the click's check.
+pub fn auctioneer_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  market_held(window:, of: auctioneer_window, player:, facts:, tables:)
+}
+
+/// Whether the window held is the one `of` opens on its unit, and the unit still passes the
+/// click's check.
+fn market_held(
+  window window: Option(OpenWindow),
+  of of: fn(Int) -> FlaggedWindow,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
   case window {
-    Some(Broker(unit_id:)) ->
-      result.is_ok(flagged_checked(
-        window: broker_window(unit_id:),
-        player:,
-        facts:,
-        tables:,
-      ))
+    Some(Broker(unit_id:)) | Some(Auctioneer(unit_id:)) -> {
+      let wanted = of(unit_id)
+      window == Some(wanted.opened)
+      && result.is_ok(flagged_checked(window: wanted, player:, facts:, tables:))
+    }
     None
     | Some(Vendor(..))
     | Some(Trainer(..))
@@ -1100,6 +1151,7 @@ pub fn station_held(
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> Error(NoStationWindow(unit_id:))
   }
 }
@@ -1120,6 +1172,7 @@ pub fn bank_held(
     | Some(Station(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
   use #(unit_id, kind) <- option.then(held)
@@ -1366,6 +1419,7 @@ fn reason_of(declined declined: Declined) -> String {
     NotABanker(..) -> "not a banker"
     NotARegistrar(..) -> "not a guild registrar"
     NotABroker(..) -> "not a commodity broker"
+    NotAnAuctioneer(..) -> "not an auctioneer"
     BelowTrainerLevel(..) -> "below trainer level"
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
@@ -1482,6 +1536,14 @@ fn describe(declined declined: Declined) -> String {
       <> ", whose Creature2 row "
       <> int.to_string(creature_id.value)
       <> " has no activationFlags bit 0x20000"
+    NotAnAuctioneer(unit_id:, creature_id:) ->
+      "0x07EA kind "
+      <> int.to_string(auction_kind)
+      <> " names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " has no activationFlags bit 0x40000"
     NotABanker(unit_id:, creature_id:, kind:) -> {
       let #(sent, flag) = case kind {
         bank.CharacterBank -> #(bank_kind, "0x1")

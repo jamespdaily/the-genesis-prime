@@ -77,7 +77,6 @@ import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/combat_log_flag
 import genesis_prime/data/message/combat_log_kinds
 import genesis_prime/data/message/create_character_carrier
-import genesis_prime/data/message/credd_exchange_request
 import genesis_prime/data/message/daily_login_rewards_request
 import genesis_prime/data/message/dash
 import genesis_prime/data/message/dash_press
@@ -132,7 +131,6 @@ import genesis_prime/data/message/mail_take_credits
 import genesis_prime/data/message/mail_take_item
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
-import genesis_prime/data/message/own_auctions_request
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
@@ -366,6 +364,9 @@ pub type Feature {
   /// The commodity exchange's messages, which the message schema names
   /// (genesis_prime/character/market/commodity).
   Market
+  /// The auction house's messages, which the message schema names
+  /// (genesis_prime/character/market/auction).
+  Auction
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -1281,22 +1282,6 @@ const table = [
     [AtWorld],
   ),
   Row(
-    own_auctions_request.message_id,
-    InsideWorldMessage,
-    Dropped,
-    Link,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    credd_exchange_request.message_id,
-    InsideWorldMessage,
-    Dropped,
-    Link,
-    [],
-    [AtWorld],
-  ),
-  Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
     Keys,
@@ -1542,6 +1527,7 @@ fn after_unit_row(route: client_route.Route) -> Row {
     client_route.HousingPlug -> HousingPlug
     client_route.Instance -> Instance
     client_route.Market -> Market
+    client_route.Auction -> Auction
   }
   Row(
     message_id: route.message_id,

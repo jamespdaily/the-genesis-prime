@@ -46,13 +46,19 @@ pub fn run(
   case request {
     store.ReadPrices(item2_id:) -> read_prices(pool:, item2_id:)
     store.PostOrder(account_id:, character_id:, session_epoch:, order:) ->
-      write(pool:, account_id:, character_id:, session_epoch:, work: post(
-        connection: _,
+      exchange_write(
+        pool:,
         account_id:,
         character_id:,
         session_epoch:,
-        order:,
-      ))
+        work: post(
+          connection: _,
+          account_id:,
+          character_id:,
+          session_epoch:,
+          order:,
+        ),
+      )
     store.CancelOrder(
       account_id:,
       character_id:,
@@ -61,39 +67,72 @@ pub fn run(
       item2_id:,
       side:,
     ) ->
-      write(pool:, account_id:, character_id:, session_epoch:, work: cancel(
-        connection: _,
-        owner: store.character_id_number(character_id),
-        order_id:,
-        item2_id:,
-        side:,
-      ))
+      exchange_write(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        work: cancel(
+          connection: _,
+          owner: store.character_id_number(character_id),
+          order_id:,
+          item2_id:,
+          side:,
+        ),
+      )
     store.SettleOrders(account_id:, character_id:, session_epoch:) ->
-      write(pool:, account_id:, character_id:, session_epoch:, work: settle(
-        connection: _,
-        owner: store.character_id_number(character_id),
-      ))
+      exchange_write(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        work: settle(
+          connection: _,
+          owner: store.character_id_number(character_id),
+        ),
+      )
   }
 }
 
-/// One write as one transaction on the character's row lock, for the login that asks:
-/// `MarketNotHeld` for a login or goods the database no longer holds, `MarketRefused` for a
-/// constraint a write broke, with all of it rolled back.
-fn write(
+fn exchange_write(
   pool pool: Pool,
   account_id account_id: store.AccountId,
   character_id character_id: store.CharacterId,
   session_epoch session_epoch: store.SessionEpoch,
   work work: fn(pog.Connection) -> Result(store.MarketAnswer, RolledBack),
 ) -> Result(store.MarketAnswer, Nil) {
+  write(
+    pool:,
+    account_id:,
+    character_id:,
+    session_epoch:,
+    not_held: store.MarketNotHeld,
+    refused: fn(constraint) { store.MarketRefused(constraint:) },
+    work:,
+  )
+}
+
+/// One write of a market as one transaction on the character's row lock, for the login that
+/// asks: `not_held` for a login or goods the database no longer holds, `refused` with the
+/// constraint a write broke, with all of it rolled back. The auction house's writes go through
+/// it too (genesis_prime/platform/store/auction_requests).
+pub fn write(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  not_held not_held: answer,
+  refused refused: fn(String) -> answer,
+  work work: fn(pog.Connection) -> Result(answer, RolledBack),
+) -> Result(answer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   use connection <- unit_of_work.on_character_lock(
     pool:,
     account_id:,
     character_id:,
-    not_held: store.MarketNotHeld,
-    refused: fn(constraint) { store.MarketRefused(constraint:) },
+    not_held:,
+    refused:,
   )
   use _ <- result.try(
     unit_of_work.changed(sql.lock_character_of_login(

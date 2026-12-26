@@ -891,9 +891,14 @@ pub fn tax(
   count count: Int,
   price price: Int,
 ) -> Int {
-  let row = formula(tables:, id: tax_formula)
+  least_share(row: formula(tables:, id: tax_formula), amount: count * price)
+}
+
+/// The part of `amount` a GameFormula row takes: the amount as a 32-bit float times the row's
+/// datafloat0, cut to a whole number, and at least its dataint0.
+pub fn least_share(row row: GameFormula, amount amount: Int) -> Int {
   float32.product(
-    left: float32.rounded(value: int.to_float(count * price)),
+    left: float32.rounded(value: int.to_float(amount)),
     right: float32.rounded(value: row.datafloat0),
   )
   |> float.truncate

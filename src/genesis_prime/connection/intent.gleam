@@ -156,12 +156,9 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.Setting(option:)))
     client_request.ScanbotRequest(message: request) ->
       ByLink(link.Dropped(dropped.Scanbot(request:)))
-    client_request.OwnAuctionsRequest(message: request) ->
-      ByLink(link.Dropped(dropped.OwnAuctions(request:)))
-    client_request.CreddExchangeRequest(message: request) ->
-      ByLink(link.Dropped(dropped.CreddExchange(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
     client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
+    client_request.Auction(asked:) -> ByCharacter(character.Auction(asked:))
     client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
     client_request.HousingPlug(asked:) ->
       ByCharacter(character.HousingPlug(asked:))

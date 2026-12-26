@@ -15,6 +15,7 @@
 //// target conn  ── Heard | NotHeard ─────▶ the speaker's conn (Connection)
 //// ```
 
+import genesis_prime/data/message/auction_item.{type AuctionItem}
 import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/commodity_order.{type CommodityOrder}
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -88,4 +89,17 @@ pub type Tell {
   /// which stands as `order`, its count 0 when the trade took it whole
   /// (genesis_prime/character/market/commodity).
   OrderFilled(order: CommodityOrder, filled: Int)
+  /// What another player's bid or buyout does to an auction of the receiver's
+  /// (genesis_prime/character/market/auction).
+  Auctioned(push: AuctionPush, auction: AuctionItem)
+}
+
+/// What the receiver of an auction's tell learns of it.
+pub type AuctionPush {
+  /// Its auction has a higher bid.
+  BidPosted
+  /// Its bid is no longer the highest.
+  Outbid
+  /// Its auction is sold, or it has won one.
+  Won
 }

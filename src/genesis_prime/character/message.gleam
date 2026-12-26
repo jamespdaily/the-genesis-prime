@@ -478,6 +478,8 @@ pub type Timer {
   MailTimer
   /// The next moment one of the player's commodity orders runs out.
   MarketTimer
+  /// The next moment one of the player's item auctions, sold or led, runs out.
+  AuctionTimer
   /// The next UTC midnight, the start of the next login day.
   DailyLoginTimer
   /// The invite numbered `invite` has waited out its time

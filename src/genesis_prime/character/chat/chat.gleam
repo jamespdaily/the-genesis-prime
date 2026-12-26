@@ -1388,6 +1388,8 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
     chat_tell.MailWaiting -> #(chat, [])
     // Nor is the market's: the character's rule reads it (`commodity.told`).
     chat_tell.OrderFilled(..) -> #(chat, [])
+    // Nor the auction house's (`auction.told`).
+    chat_tell.Auctioned(..) -> #(chat, [])
   }
 }
 

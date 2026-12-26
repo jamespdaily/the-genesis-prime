@@ -14,6 +14,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/bag_item_to_bank.{type BagItemToBank}
 import genesis_prime/data/message/bug_report.{type BugReport}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
@@ -81,9 +82,6 @@ import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
-}
-import genesis_prime/data/message/credd_exchange_request.{
-  type CreddExchangeRequest,
 }
 import genesis_prime/data/message/daily_login_rewards_request.{
   type DailyLoginRewardsRequest,
@@ -176,7 +174,6 @@ import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
-import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/ping.{type Ping}
@@ -253,6 +250,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
 /// A message of the client, given to its feature.
 pub type ClientRequest {
+  Auction(asked: AuctionAsked)
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
   HousingPlug(asked: HousingPlugAsked)
@@ -344,8 +342,6 @@ pub type ClientRequest {
   PreGameActivity(message: PreGameActivity)
   ClientOption(message: ClientOption)
   ScanbotRequest(message: ScanbotRequest)
-  OwnAuctionsRequest(message: OwnAuctionsRequest)
-  CreddExchangeRequest(message: CreddExchangeRequest)
   InputKeySetRequest(message: InputKeySetRequest)
   InputKeySet(message: InputKeySet)
   InputKeySetSelect(message: InputKeySetSelect)
@@ -414,6 +410,18 @@ pub type ClientRequest {
 /// The message as its feature's.
 pub fn of(message: ClientMessage) -> ClientRequest {
   case message {
+    client_message.OwnAuctionsRequest(message:) ->
+      Auction(auction_asked.OwnAuctionsRequest(message:))
+    client_message.CreddExchangeRequest(message:) ->
+      Auction(auction_asked.CreddExchangeRequest(message:))
+    client_message.ItemAuctionCancel(message:) ->
+      Auction(auction_asked.ItemAuctionCancel(message:))
+    client_message.ItemAuctionBid(message:) ->
+      Auction(auction_asked.ItemAuctionBid(message:))
+    client_message.ItemAuctionPost(message:) ->
+      Auction(auction_asked.ItemAuctionPost(message:))
+    client_message.ItemAuctionSearch(message:) ->
+      Auction(auction_asked.ItemAuctionSearch(message:))
     client_message.OwnCommodityOrdersRequest(message:) ->
       Market(market_asked.OwnCommodityOrdersRequest(message:))
     client_message.CommodityOrderCancel(message:) ->
@@ -565,9 +573,6 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.PreGameActivity(message:) -> PreGameActivity(message:)
     client_message.ClientOption(message:) -> ClientOption(message:)
     client_message.ScanbotRequest(message:) -> ScanbotRequest(message:)
-    client_message.OwnAuctionsRequest(message:) -> OwnAuctionsRequest(message:)
-    client_message.CreddExchangeRequest(message:) ->
-      CreddExchangeRequest(message:)
     client_message.InputKeySetRequest(message:) -> InputKeySetRequest(message:)
     client_message.InputKeySet(message:) -> InputKeySet(message:)
     client_message.InputKeySetSelect(message:) -> InputKeySetSelect(message:)

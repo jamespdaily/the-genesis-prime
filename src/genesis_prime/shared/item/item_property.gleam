@@ -332,6 +332,41 @@ fn sum_in_32_bits(
   list.fold(items, 0.0, fn(total, item) { float32.sum(total, field(item)) })
 }
 
+/// Each property an item gives with its value, by its UnitProperty2 id; a property of 0 is
+/// left out.
+pub fn by_property_id(
+  properties properties: ItemProperties,
+) -> List(#(Int, Float)) {
+  let ItemProperties(
+    base_health:,
+    assault_rating:,
+    support_rating:,
+    armor:,
+    shield:,
+    budget:,
+  ) = properties
+  let own = [
+    #(base_health_property, base_health),
+    #(assault_rating_property, assault_rating),
+    #(support_rating_property, support_rating),
+    #(armor_property, armor),
+  ]
+  let shield = case shield {
+    None -> []
+    Some(Shield(capacity_max:, mitigation_max:, regen_percent:, reboot_time_ms:)) -> [
+      #(shield_capacity_property, capacity_max),
+      #(shield_mitigation_property, mitigation_max),
+      #(shield_regen_property, regen_percent),
+      #(shield_reboot_property, int.to_float(reboot_time_ms)),
+    ]
+  }
+  let budget =
+    dict.to_list(budget)
+    |> list.map(fn(entry) { #({ entry.0 }.value, entry.1) })
+  list.flatten([own, shield, budget])
+  |> list.filter(fn(property) { property.1 != 0.0 })
+}
+
 /// The flags the type, the category and the family of an item hold, joined,
 /// that mark an item that may take a slot, and with the slot's the shield
 /// (FillItemInfo 0x1404445d0, PrepareItemPropertyBuilder 0x14040c610).
@@ -771,19 +806,43 @@ pub fn required_level_of(item: item2.Item2) -> Int {
 /// The joined flag of an item the commodity exchange takes (`0x1406197b0`).
 const commodity_flag = 0x8000
 
+/// The joined flags, beside `commodity_flag`, of an item no auction takes (`0x1406198c0`).
+const unauctioned_flags = 0x18000
+
 /// Whether the commodity exchange takes the item (`0x1406197b0`): joined type, category and
-/// family flags with 0x8000 and 0x80, bindFlags bit 3 (bind on pickup) clear, Item2.flags bits 6
-/// and 7 clear and no expiry time. A proxy row is read as the row that binds on pickup
-/// (`0x1404445d0.proxy`), so it is none, and an item with no row is none.
+/// family flags with 0x8000, and `is_tradeable`.
 pub fn is_commodity(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
+) -> Bool {
+  is_tradeable(tables:, item2_id:, takes: fn(joined_flags) {
+    int.bitwise_and(joined_flags, commodity_flag) != 0
+  })
+}
+
+/// Whether the auction house takes the item's row (`0x1406198c0`): joined flags with neither
+/// 0x8000 nor 0x10000, and `is_tradeable`.
+pub fn is_auctionable(
+  tables _tables: table_store.Tables,
+  item2_id _item2_id: Int,
+) -> Bool {
+  False
+}
+
+/// What both markets ask of a row: joined flags with 0x80, bindFlags bit 3 (bind on pickup)
+/// clear, Item2.flags bits 6 and 7 clear, no expiry time, and the market's own test of the
+/// joined flags. A proxy row is read as the row that binds on pickup (`0x1404445d0.proxy`), so
+/// it is none, and an item with no row is none.
+fn is_tradeable(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+  takes takes: fn(Int) -> Bool,
 ) -> Bool {
   rows(tables:, item2_id:)
   |> result.map(fn(found) {
     let Rows(item:, joined_flags:, ..) = found
     !is_proxy(item)
-    && int.bitwise_and(joined_flags, commodity_flag) != 0
+    && takes(joined_flags)
     && int.bitwise_and(joined_flags, bindable_flag) != 0
     && int.bitwise_and(item.bind_flags, bind_on_pickup_flag) == 0
     && int.bitwise_and(item.flags, never_bindable_flags) == 0

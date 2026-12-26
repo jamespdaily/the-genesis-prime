@@ -239,6 +239,29 @@ fn value_of(
   sum_of(values: premium_values(tables:, system:, tier:), property_id:)
 }
 
+/// The most auctions the premium system lets a character list at once at the tier.
+pub fn auction_listing_limit(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> Int {
+  value_of(tables:, system:, tier:, property_id: auction_listings_property)
+}
+
+/// The most auctions the premium system lets a character lead at once at the tier.
+pub fn auction_bid_limit(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> Int {
+  value_of(tables:, system:, tier:, property_id: auction_bids_property)
+}
+
+/// The reward properties AuctionBids and AuctionListings.
+const auction_bids_property = 16
+
+const auction_listings_property = 17
+
 /// The most commodity orders of one side the premium system lets a character hold at the tier.
 pub fn commodity_order_limit(
   tables tables: table_store.Tables,

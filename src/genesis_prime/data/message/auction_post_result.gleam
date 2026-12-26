@@ -24,6 +24,18 @@ pub type AuctionPostResult {
   TooManyOrders
   /// The value 95, the fact file's `MarketplaceLib.AuctionPostResult`.
   OrderTooBig
+  /// The value 96, the fact file's `MarketplaceLib.AuctionPostResult`.
+  NotFound
+  /// The value 97, the fact file's `MarketplaceLib.AuctionPostResult`.
+  BidTooLow
+  /// The value 98, the fact file's `MarketplaceLib.AuctionPostResult`.
+  OwnItem
+  /// The value 99, the fact file's `MarketplaceLib.AuctionPostResult`.
+  BidTooHigh
+  /// The value 100, the fact file's `MarketplaceLib.AuctionPostResult`.
+  AlreadyHasBid
+  /// The value 146, the fact file's `MarketplaceLib.AuctionPostResult`.
+  TooManyBids
   /// A value the schema does not name.
   Other(Int)
 }
@@ -40,6 +52,12 @@ pub fn to_value(value: AuctionPostResult) -> Int {
     CannotFillOrder -> 90
     TooManyOrders -> 94
     OrderTooBig -> 95
+    NotFound -> 96
+    BidTooLow -> 97
+    OwnItem -> 98
+    BidTooHigh -> 99
+    AlreadyHasBid -> 100
+    TooManyBids -> 146
     Other(number) -> number
   }
 }
@@ -56,6 +74,12 @@ pub fn from_value(number: Int) -> AuctionPostResult {
     90 -> CannotFillOrder
     94 -> TooManyOrders
     95 -> OrderTooBig
+    96 -> NotFound
+    97 -> BidTooLow
+    98 -> OwnItem
+    99 -> BidTooHigh
+    100 -> AlreadyHasBid
+    146 -> TooManyBids
     other -> Other(other)
   }
 }

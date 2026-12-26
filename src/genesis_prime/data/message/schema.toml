@@ -4070,6 +4070,8 @@ fields = [
 id = 0x03ED
 name = "own_auctions_request"
 direction = "client_to_server"
+feature = "auction"
+process = "character_after_unit"
 evidence = "opcode.0x3ed"
 summary = "the client asks for the player's own auction list, with an empty body"
 fields = []
@@ -4088,6 +4090,8 @@ fields = []
 id = 0x0269
 name = "credd_exchange_request"
 direction = "client_to_server"
+feature = "auction"
+process = "character_after_unit"
 evidence = "opcode.0x269"
 summary = "the client asks for the CREDD exchange price, with an empty body"
 fields = []
@@ -4205,9 +4209,294 @@ direction = "server_to_client"
 evidence = "opcode.0x6db"
 summary = "the result of a posted commodity order, the order and the cost to post it"
 fields = [
-  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x6db", named_by = "MarketplaceLib.AuctionPostResult", values_type = "AuctionPostResult", values = [ { value = 0, name = "post_ok", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 5, name = "db_failure", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 6, name = "item_bad_id", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 19, name = "not_enough_to_fill_quantity", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 20, name = "not_enough_cash", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 89, name = "not_ready", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 90, name = "cannot_fill_order", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 94, name = "too_many_orders", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 95, name = "order_too_big", evidence = "MarketplaceLib.AuctionPostResult" } ] },
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x6db", named_by = "MarketplaceLib.AuctionPostResult", values_type = "AuctionPostResult", values = [ { value = 0, name = "post_ok", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 5, name = "db_failure", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 6, name = "item_bad_id", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 19, name = "not_enough_to_fill_quantity", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 20, name = "not_enough_cash", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 89, name = "not_ready", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 90, name = "cannot_fill_order", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 94, name = "too_many_orders", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 95, name = "order_too_big", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 96, name = "not_found", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 97, name = "bid_too_low", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 98, name = "own_item", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 99, name = "bid_too_high", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 100, name = "already_has_bid", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 146, name = "too_many_bids", evidence = "MarketplaceLib.AuctionPostResult" } ] },
   { name = "order", kind = "record", record = "commodity_order", evidence = "opcode.0x6db", named_by = "opcode.0x6db" },
   { name = "cost", kind = "unsigned", bits = 64, evidence = "opcode.0x6db", named_by = "LuaDocData.CommodityEvents" },
+]
+
+[[record]]
+name = "auction_item"
+evidence = "0x140099c90"
+summary = "one item auction as the client's reader takes it: its id, the seller, the minimum bid, the buyout (0 for none), the current bid, the top bidder, the seconds left, then the item's id, count and words"
+fields = [
+  { name = "auction_id", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "seller_character_id", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "buyout", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "min_bid", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "current_bid", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "top_bidder_character_id", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "seconds_left", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x1406a0620" },
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "stack_count", kind = "unsigned", bits = 32, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "budget_item_id", kind = "unsigned", bits = 18, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "stat_multipliers", kind = "array", count_bits = 3, element = "unsigned", element_bits = 32, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "random_stats", kind = "unsigned", bits = 64, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "rune_slots", kind = "unsigned", bits = 32, evidence = "0x140099c90", named_by = "0x140099c90" },
+  { name = "rune_value", kind = "unsigned", bits = 64, evidence = "0x140099c90", open = "What reads the parts of an item's 64-bit rune value? No reader of the unpacked parts was found (opcode.0x111.shared_item_fields); the server sends what it sends in an item record." },
+  { name = "last_word", kind = "unsigned", bits = 32, evidence = "0x140099c90", open = "What is the last 32-bit word of an auction record? The client's reader takes it and no use of it was found; the server sends 0, a guess." },
+]
+
+[[message]]
+id = 0x0094
+name = "item_auction_cancel"
+direction = "client_to_server"
+feature = "auction"
+process = "character_after_unit"
+evidence = "opcode.0x94"
+summary = "the client cancels one of the player's item auctions"
+fields = [
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x94", named_by = "opcode.0x94" },
+  { name = "auction_id", kind = "unsigned", bits = 64, evidence = "opcode.0x94", named_by = "opcode.0x94" },
+]
+
+[[message]]
+id = 0x055E
+name = "item_auction_bid"
+direction = "client_to_server"
+feature = "auction"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0x55e"
+summary = "the client bids on an item auction; a bid equal to the buyout buys it"
+fields = [
+  { name = "item_id", kind = "unsigned", bits = 18, evidence = "opcode.0x55e", named_by = "opcode.0x55e" },
+  { name = "auction_id", kind = "unsigned", bits = 64, evidence = "opcode.0x55e", named_by = "opcode.0x55e" },
+  { name = "bid", kind = "unsigned", bits = 64, evidence = "opcode.0x55e", named_by = "opcode.0x55e" },
+]
+
+[[message]]
+id = 0x06DC
+name = "item_auction_post"
+direction = "client_to_server"
+feature = "auction"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0x6dc"
+summary = "the client posts an item for auction"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x6dc", named_by = "opcode.0x6dc" },
+  { name = "min_bid", kind = "unsigned", bits = 64, evidence = "opcode.0x6dc", named_by = "opcode.0x6dc" },
+  { name = "buyout", kind = "unsigned", bits = 64, evidence = "opcode.0x6dc", named_by = "opcode.0x6dc" },
+]
+
+[[message]]
+id = 0x07DC
+name = "item_auction_search"
+direction = "client_to_server"
+feature = "auction"
+process = "character_after_unit"
+evidence = "opcode.0x7dc"
+summary = "the client searches the item auctions: by one of a family, a category, a type or a list of items, with filters, flags (bit 1 reverses), a sort, the sort's property and a page"
+fields = [
+  { name = "family_id", kind = "unsigned", bits = 14, evidence = "0x14009a7d0", named_by = "opcode.0x7dc" },
+  { name = "category_id", kind = "unsigned", bits = 14, evidence = "0x14009a7d0", named_by = "opcode.0x7dc" },
+  { name = "type_id", kind = "unsigned", bits = 14, evidence = "0x14009a7d0", named_by = "opcode.0x7dc" },
+  { name = "item_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "0x14009a7d0", named_by = "opcode.0x7dc" },
+  { name = "filters", kind = "array", count_bits = 32, element = "auction_filter", evidence = "0x14009a7d0", named_by = "opcode.0x7dc" },
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "0x14009a7d0", named_by = "opcode.0x7dc" },
+  { name = "sort", kind = "unsigned", bits = 3, evidence = "0x14009a7d0", named_by = "MarketplaceLib.AuctionSort" },
+  { name = "sort_property", kind = "unsigned", bits = 8, evidence = "0x14009a7d0", named_by = "opcode.0x7dc" },
+  { name = "page", kind = "unsigned", bits = 32, evidence = "0x14009a7d0", named_by = "opcode.0x7dc" },
+]
+
+[[union]]
+name = "auction_filter"
+evidence = "0x14009a620"
+summary = "one filter of an auction search: the kind in 3 bits picks its body"
+tag_bits = 3
+refused_from = 7
+variants = [
+  { tag = 0, name = "property_min", record = "auction_filter_property_min", named_by = "0x14009a620" },
+  { tag = 1, name = "property_max", record = "auction_filter_property_max", named_by = "0x14009a620" },
+  { tag = 2, name = "level", record = "auction_filter_level", named_by = "0x14009a620" },
+  { tag = 3, name = "quality", record = "auction_filter_quality", named_by = "0x14009a620" },
+  { tag = 4, name = "rune_slot", record = "auction_filter_rune_slot", named_by = "0x14009a620" },
+  { tag = 5, name = "buyout_max", record = "auction_filter_buyout_max", named_by = "0x14009a620" },
+  { tag = 6, name = "equippable", record = "auction_filter_equippable", named_by = "0x14009a620" },
+]
+
+[[record]]
+name = "auction_filter_property_min"
+evidence = "0x14009a620"
+summary = "an auction search filter of kind 0: property min"
+fields = [
+  { name = "kind", kind = "constant", bits = 3, value = 0, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "property_id", kind = "unsigned", bits = 8, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "value", kind = "float32", evidence = "0x14009a620", named_by = "0x14009a620" },
+]
+
+[[record]]
+name = "auction_filter_property_max"
+evidence = "0x14009a620"
+summary = "an auction search filter of kind 1: property max"
+fields = [
+  { name = "kind", kind = "constant", bits = 3, value = 1, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "property_id", kind = "unsigned", bits = 8, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "value", kind = "float32", evidence = "0x14009a620", named_by = "0x14009a620" },
+]
+
+[[record]]
+name = "auction_filter_level"
+evidence = "0x14009a620"
+summary = "an auction search filter of kind 2: level"
+fields = [
+  { name = "kind", kind = "constant", bits = 3, value = 2, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "maximum", kind = "unsigned", bits = 32, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "minimum", kind = "unsigned", bits = 32, evidence = "0x14009a620", named_by = "0x14009a620" },
+]
+
+[[record]]
+name = "auction_filter_quality"
+evidence = "0x14009a620"
+summary = "an auction search filter of kind 3: quality"
+fields = [
+  { name = "kind", kind = "constant", bits = 3, value = 3, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "minimum", kind = "unsigned", bits = 4, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "maximum", kind = "unsigned", bits = 4, evidence = "0x14009a620", named_by = "0x14009a620" },
+]
+
+[[record]]
+name = "auction_filter_rune_slot"
+evidence = "0x14009a620"
+summary = "an auction search filter of kind 4: rune slot"
+fields = [
+  { name = "kind", kind = "constant", bits = 3, value = 4, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "rune_type", kind = "unsigned", bits = 5, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "count", kind = "unsigned", bits = 32, evidence = "0x14009a620", named_by = "0x14009a620" },
+]
+
+[[record]]
+name = "auction_filter_buyout_max"
+evidence = "0x14009a620"
+summary = "an auction search filter of kind 5: buyout max"
+fields = [
+  { name = "kind", kind = "constant", bits = 3, value = 5, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "price", kind = "unsigned", bits = 64, evidence = "0x14009a620", named_by = "0x14009a620" },
+]
+
+[[record]]
+name = "auction_filter_equippable"
+evidence = "0x14009a620"
+summary = "an auction search filter of kind 6: equippable"
+fields = [
+  { name = "kind", kind = "constant", bits = 3, value = 6, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "race_id", kind = "unsigned", bits = 14, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "class_id", kind = "unsigned", bits = 14, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "faction_id", kind = "unsigned", bits = 14, evidence = "0x14009a620", named_by = "0x14009a620" },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "0x14009a620", named_by = "0x14009a620" },
+]
+
+[[message]]
+id = 0x0563
+name = "item_auction_search_results"
+direction = "server_to_client"
+evidence = "opcode.0x563"
+summary = "one page of an item auction search: the total of the matches, the page and its auctions"
+fields = [
+  { name = "total", kind = "unsigned", bits = 32, evidence = "opcode.0x563", named_by = "opcode.0x563" },
+  { name = "page", kind = "unsigned", bits = 32, evidence = "opcode.0x563", named_by = "opcode.0x563" },
+  { name = "auctions", kind = "array", count_bits = 32, element = "auction_item", evidence = "opcode.0x563", named_by = "opcode.0x563" },
+]
+
+[[message]]
+id = 0x064D
+name = "owned_item_auctions"
+direction = "server_to_client"
+evidence = "opcode.0x64d"
+summary = "the player's own item auctions: those the player sells and those the player leads"
+fields = [
+  { name = "auctions", kind = "array", count_bits = 32, element = "auction_item", evidence = "opcode.0x64d", named_by = "opcode.0x64d" },
+]
+
+[[message]]
+id = 0x06DD
+name = "item_auction_post_result"
+direction = "server_to_client"
+evidence = "opcode.0x6dd"
+summary = "the result of posting an item auction, with the auction"
+fields = [
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x6dd", named_by = "MarketplaceLib.AuctionPostResult", values_type = "AuctionPostResult", values = [ { value = 0, name = "post_ok", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 5, name = "db_failure", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 6, name = "item_bad_id", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 19, name = "not_enough_to_fill_quantity", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 20, name = "not_enough_cash", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 89, name = "not_ready", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 90, name = "cannot_fill_order", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 94, name = "too_many_orders", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 95, name = "order_too_big", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 96, name = "not_found", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 97, name = "bid_too_low", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 98, name = "own_item", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 99, name = "bid_too_high", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 100, name = "already_has_bid", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 146, name = "too_many_bids", evidence = "MarketplaceLib.AuctionPostResult" } ] },
+  { name = "auction", kind = "record", record = "auction_item", evidence = "opcode.0x6dd", named_by = "opcode.0x6dd" },
+]
+
+[[message]]
+id = 0x0560
+name = "item_auction_bid_result"
+direction = "server_to_client"
+evidence = "opcode.0x560"
+summary = "the result of a bid or a buyout, with the auction"
+fields = [
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x560", named_by = "MarketplaceLib.AuctionPostResult", values_type = "AuctionPostResult", values = [ { value = 0, name = "post_ok", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 5, name = "db_failure", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 6, name = "item_bad_id", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 19, name = "not_enough_to_fill_quantity", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 20, name = "not_enough_cash", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 89, name = "not_ready", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 90, name = "cannot_fill_order", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 94, name = "too_many_orders", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 95, name = "order_too_big", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 96, name = "not_found", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 97, name = "bid_too_low", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 98, name = "own_item", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 99, name = "bid_too_high", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 100, name = "already_has_bid", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 146, name = "too_many_bids", evidence = "MarketplaceLib.AuctionPostResult" } ] },
+  { name = "auction", kind = "record", record = "auction_item", evidence = "opcode.0x560", named_by = "opcode.0x560" },
+]
+
+[[message]]
+id = 0x0565
+name = "item_auction_cancel_result"
+direction = "server_to_client"
+evidence = "opcode.0x565"
+summary = "the result of cancelling an item auction: the auction, then the result"
+fields = [
+  { name = "auction", kind = "record", record = "auction_item", evidence = "opcode.0x565", named_by = "opcode.0x565" },
+  { name = "result", kind = "unsigned", bits = 8, evidence = "opcode.0x565", named_by = "MarketplaceLib.AuctionPostResult", values_type = "AuctionPostResult", values = [ { value = 0, name = "post_ok", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 5, name = "db_failure", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 6, name = "item_bad_id", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 19, name = "not_enough_to_fill_quantity", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 20, name = "not_enough_cash", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 89, name = "not_ready", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 90, name = "cannot_fill_order", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 94, name = "too_many_orders", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 95, name = "order_too_big", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 96, name = "not_found", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 97, name = "bid_too_low", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 98, name = "own_item", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 99, name = "bid_too_high", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 100, name = "already_has_bid", evidence = "MarketplaceLib.AuctionPostResult" }, { value = 146, name = "too_many_bids", evidence = "MarketplaceLib.AuctionPostResult" } ] },
+]
+
+[[message]]
+id = 0x055F
+name = "item_auction_bid_posted"
+direction = "server_to_client"
+evidence = "opcode.0x55f"
+summary = "a bid was placed on one of the player's auctions"
+fields = [
+  { name = "auction", kind = "record", record = "auction_item", evidence = "opcode.0x55f", named_by = "opcode.0x55f" },
+]
+
+[[message]]
+id = 0x0561
+name = "item_auction_expired"
+direction = "server_to_client"
+evidence = "opcode.0x561"
+summary = "one of the player's auctions ran out unsold"
+fields = [
+  { name = "auction", kind = "record", record = "auction_item", evidence = "opcode.0x561", named_by = "opcode.0x561" },
+]
+
+[[message]]
+id = 0x0562
+name = "item_auction_outbid"
+direction = "server_to_client"
+evidence = "opcode.0x562"
+summary = "the player was outbid"
+fields = [
+  { name = "auction", kind = "record", record = "auction_item", evidence = "opcode.0x562", named_by = "opcode.0x562" },
+]
+
+[[message]]
+id = 0x0564
+name = "item_auction_won"
+direction = "server_to_client"
+evidence = "opcode.0x564"
+summary = "the player's bid won an auction, or the player's auction sold"
+fields = [
+  { name = "auction", kind = "record", record = "auction_item", evidence = "opcode.0x564", named_by = "opcode.0x564" },
+]
+
+[[message]]
+id = 0x026A
+name = "credd_exchange_info"
+direction = "server_to_client"
+evidence = "opcode.0x26a"
+summary = "the CREDD exchange: the count of buy orders and their three prices, the same of sell orders, and the player's own orders, sent as none"
+fields = [
+  { name = "buy_order_count", kind = "unsigned", bits = 32, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
+  { name = "buy_price_top_1", kind = "unsigned", bits = 64, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
+  { name = "buy_price_top_10", kind = "unsigned", bits = 64, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
+  { name = "buy_price_top_50", kind = "unsigned", bits = 64, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
+  { name = "sell_order_count", kind = "unsigned", bits = 32, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
+  { name = "sell_price_top_1", kind = "unsigned", bits = 64, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
+  { name = "sell_price_top_10", kind = "unsigned", bits = 64, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
+  { name = "sell_price_top_50", kind = "unsigned", bits = 64, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
+  { name = "no_orders", kind = "constant", bits = 32, value = 0, evidence = "opcode.0x26a", named_by = "opcode.0x26a" },
 ]
 
 [[message]]

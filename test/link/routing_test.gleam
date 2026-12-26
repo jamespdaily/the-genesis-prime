@@ -300,7 +300,7 @@ pub fn interaction_messages_route_to_interaction_test() -> Nil {
 }
 
 const dropped_world_ids = [
-  0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x012B, 0x0180, 0x03ED, 0x0269,
+  0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x012B, 0x0180,
 ]
 
 pub fn each_report_and_window_request_is_taken_at_its_stages_test() -> Nil {
@@ -416,6 +416,11 @@ pub fn routing_table_test() -> Nil {
       ),
       // opcode.0x3ec, opcode.0x93, opcode.0x3e6 and opcode.0x6da.
       #([0x03EC, 0x0093, 0x03E6, 0x06DA], routing.Market, "commodity exchange"),
+      #(
+        [0x03ED, 0x0269, 0x0094, 0x055E, 0x06DC, 0x07DC],
+        routing.Auction,
+        "auction house",
+      ),
       #([0x0830, 0x0833, 0x06C5], routing.Report, "report"),
       #([0x0570, 0x056F, 0x0571], routing.Keys, "key bindings"),
       // opcode.0x416, opcode.0x422, opcode.0x41a, opcode.0x42b, opcode.0x428,
@@ -628,8 +633,6 @@ const owners = [
   #(InsideWorldMessage, 0x023D, Link, []),
   #(InsideWorldMessage, 0x012B, Link, []),
   #(InsideWorldMessage, 0x0180, Link, []),
-  #(InsideWorldMessage, 0x03ED, Link, []),
-  #(InsideWorldMessage, 0x0269, Link, []),
   // The unit: movement, camp, casts, the dash, the way back from death and the innate.
   #(InsideWorldMessage, 0x0637, Unit, []),
   #(InsideWorldMessage, 0x063A, Unit, []),
@@ -748,6 +751,12 @@ const owners = [
   #(InsideWorldMessage, 0x0093, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x03E6, CharacterAfterUnit, []),
   #(InsideWorldMessage, 0x03EC, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x03ED, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0269, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x0094, CharacterAfterUnit, []),
+  #(InsideWorldMessage, 0x055E, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x06DC, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x07DC, CharacterAfterUnit, []),
   // The AMP reset request reads the life: the character judges it against the dead and the fight.
   #(InsideWorldMessage, 0x0151, CharacterAfterUnit, [LifeFact]),
   #(InsideWorldMessage, 0x0174, CharacterAfterUnit, [LifeFact]),

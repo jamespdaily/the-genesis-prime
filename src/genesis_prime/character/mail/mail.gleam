@@ -70,6 +70,7 @@ import genesis_prime/data/table/id.{type Creature2Id, GameFormulaId, Item2Id}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/text_rule
+import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
@@ -160,6 +161,13 @@ const exchange_sender_type = 4
 /// The creature a letter of the exchange shows as its sender: a commodity broker. A guess of the
 /// server's.
 const exchange_sender_creature = 25_209
+
+/// `MailSystemLib.EmailType`: a letter of the auction house.
+const auction_sender_type = 5
+
+/// The creature a letter of the auction house shows as its sender: an auctioneer. A guess of the
+/// server's.
+const auction_sender_creature = 40_537
 
 /// The most mails that have not run out a character holds, the ones not yet due among them:
 /// bezgelor's value.
@@ -1709,15 +1717,32 @@ fn shown_of(kind kind: store.MailKind) -> Shown {
         body_text_id:,
       )
     }
+    store.Auctioned(letter:) -> {
+      let #(text_value, subject_text_id, body_text_id) = case letter {
+        auction.Sold -> #(4, 396_528, 396_529)
+        auction.Won -> #(5, 396_530, 396_531)
+        auction.Outbid -> #(6, 396_532, 396_533)
+        // The client names no text value for these two: a guess, the two after the last.
+        auction.Expired -> #(7, 396_534, 396_535)
+        auction.Cancelled -> #(8, 396_537, 396_538)
+      }
+      Shown(
+        sender_type: auction_sender_type,
+        text_value:,
+        creature_id: auction_sender_creature,
+        subject_text_id:,
+        body_text_id:,
+      )
+    }
   }
 }
 
 /// The mail of a stored row, as the client's inbox lists it: a character's mail (sender type 0,
 /// no creature), its gift in credits, what it asks for its goods, the days left as a float and its
 /// items in their order, the sender's realm the server's own. A payment's mail names the client's
-/// two texts in place of its own. A letter of the commodity exchange is of sender type 4 with a
-/// letter number as its text value, its creature the broker's and the client's two texts for it
-/// (`0x1406b1300`). The flags are 0x8 when it cannot go back (a mail from nobody
+/// two texts in place of its own. A letter of the commodity exchange is of sender type 4 and one
+/// of the auction house of sender type 5, each with a letter number as its text value, its
+/// creature the broker's and the client's two texts for it (`0x1406b1300`). The flags are 0x8 when it cannot go back (a mail from nobody
 /// cannot), 0x20 when it never runs out and 0x2 when it was opened.
 pub fn entry_of(
   tables tables: table_store.Tables,

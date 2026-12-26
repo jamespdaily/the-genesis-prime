@@ -117,6 +117,7 @@ import genesis_prime/platform/migration.{
 }
 import genesis_prime/platform/service/service.{type Sent, ToWorker}
 import genesis_prime/platform/step/deadline.{type Deadline}
+import genesis_prime/platform/store/auction_requests
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/item_rows
@@ -673,6 +674,8 @@ fn run_request(request: Request, pool: Pool) -> Answer {
       guild_requests.run(pool, request) |> result.map(store.ForGuilds)
     store.Market(request:) ->
       market_requests.run(pool, request) |> result.map(store.ForMarket)
+    store.AuctionHouse(request:) ->
+      auction_requests.run(pool, request) |> result.map(store.ForAuctionHouse)
   }
   result.unwrap(answer, Unavailable)
 }
@@ -2661,8 +2664,7 @@ fn change_answer(
     )
   case action {
     Kicked -> store.ChatKicked(target:, new_owner:)
-    PassOwner ->
-      store.ChatPassed(target:, asker_muted: row.asker_is_muted)
+    PassOwner -> store.ChatPassed(target:, asker_muted: row.asker_is_muted)
     AddModerator | RemoveModerator | Muted | Unmuted ->
       store.ChatMemberChanged(target:)
     AddPassword | RemovePassword -> store.ChatDone
@@ -6836,7 +6838,8 @@ type CreateRow {
 /// that keeps a channel whole must decide on rows no leave, kick, pass or join is changing,
 /// and the row lock of its guild (lock_guild_of_character.sql). The guild and the rank are
 /// read after that lock (find_guild_of_character.sql): the leader of a guild is not deleted,
-/// another member's row goes with the character. Then the row locks of the mail to and from it
+/// another member's row goes with the character. Then the auctions it sells or leads
+/// (`delete_auctions`), then the row locks of the mail to and from it
 /// (lock_character_mail.sql), and the mail that ends with it (delete_character_mail.sql): mail that
 /// holds the goods of a sender who exists stays, unless it never runs out, and the sender's next
 /// listing brings it home.
@@ -6879,6 +6882,7 @@ fn delete_character(
           [sql.FindGuildOfCharacterRow(rank_index: 0, ..)] ->
             Ok(unit_of_work.one(GuildLeaderRefused))
           rows -> {
+            use _ <- result.try(delete_auctions(connection, character_id))
             use _ <- result.try(sql.lock_character_mail(
               connection,
               character_id,
@@ -6913,6 +6917,26 @@ fn delete_character(
     [answer] -> answer
     _ -> panic as "a delete gives one answer"
   }
+}
+
+/// What a deletion does to the auctions the character sells or leads, with their rows locked
+/// first: it leads none any more, and one left with no seller and no leader goes with its item.
+/// One that a leader bids on runs on (the foreign key empties its seller).
+fn delete_auctions(
+  connection: pog.Connection,
+  character_id: Int,
+) -> Result(Nil, pog.QueryError) {
+  use held <- result.try(sql.lock_deleted_character_auctions(
+    connection,
+    character_id,
+  ))
+  use _ <- result.try(sql.clear_deleted_bidder(connection, character_id))
+  sql.delete_abandoned_auctions(
+    connection,
+    character_id,
+    list.map(held.rows, fn(row) { row.auction_id }),
+  )
+  |> result.replace(Nil)
 }
 
 /// Gives the account's marked character the name and clears the mark in one

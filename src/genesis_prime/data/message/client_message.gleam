@@ -182,6 +182,10 @@ import genesis_prime/data/message/instance_settings_closed.{
   type InstanceSettingsClosed,
 }
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
+import genesis_prime/data/message/item_auction_bid.{type ItemAuctionBid}
+import genesis_prime/data/message/item_auction_cancel.{type ItemAuctionCancel}
+import genesis_prime/data/message/item_auction_post.{type ItemAuctionPost}
+import genesis_prime/data/message/item_auction_search.{type ItemAuctionSearch}
 import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
@@ -388,6 +392,10 @@ pub type ClientMessage {
   CommodityOrderCancel(message: CommodityOrderCancel)
   CommodityInfoRequest(message: CommodityInfoRequest)
   CommodityOrderPost(message: CommodityOrderPost)
+  ItemAuctionCancel(message: ItemAuctionCancel)
+  ItemAuctionBid(message: ItemAuctionBid)
+  ItemAuctionPost(message: ItemAuctionPost)
+  ItemAuctionSearch(message: ItemAuctionSearch)
   TradeItemAdd(message: TradeItemAdd)
   TradeCommit(message: TradeCommit)
   TradeItemRemove(message: TradeItemRemove)
@@ -731,6 +739,13 @@ pub fn decode(
       )
     0x06DA ->
       decoded(body, message_id, commodity_order_post.decode, CommodityOrderPost)
+    0x0094 ->
+      decoded(body, message_id, item_auction_cancel.decode, ItemAuctionCancel)
+    0x055E -> decoded(body, message_id, item_auction_bid.decode, ItemAuctionBid)
+    0x06DC ->
+      decoded(body, message_id, item_auction_post.decode, ItemAuctionPost)
+    0x07DC ->
+      decoded(body, message_id, item_auction_search.decode, ItemAuctionSearch)
     0x018D -> decoded(body, message_id, trade_item_add.decode, TradeItemAdd)
     0x0190 -> decoded(body, message_id, trade_commit.decode, TradeCommit)
     0x0194 ->
@@ -1146,6 +1161,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CommodityOrderCancel(message:) -> commodity_order_cancel.encode(message)
     CommodityInfoRequest(message:) -> commodity_info_request.encode(message)
     CommodityOrderPost(message:) -> commodity_order_post.encode(message)
+    ItemAuctionCancel(message:) -> item_auction_cancel.encode(message)
+    ItemAuctionBid(message:) -> item_auction_bid.encode(message)
+    ItemAuctionPost(message:) -> item_auction_post.encode(message)
+    ItemAuctionSearch(message:) -> item_auction_search.encode(message)
     TradeItemAdd(message:) -> trade_item_add.encode(message)
     TradeCommit(message:) -> trade_commit.encode(message)
     TradeItemRemove(message:) -> trade_item_remove.encode(message)
@@ -1338,6 +1357,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     CommodityOrderCancel(..) -> commodity_order_cancel.message_id
     CommodityInfoRequest(..) -> commodity_info_request.message_id
     CommodityOrderPost(..) -> commodity_order_post.message_id
+    ItemAuctionCancel(..) -> item_auction_cancel.message_id
+    ItemAuctionBid(..) -> item_auction_bid.message_id
+    ItemAuctionPost(..) -> item_auction_post.message_id
+    ItemAuctionSearch(..) -> item_auction_search.message_id
     TradeItemAdd(..) -> trade_item_add.message_id
     TradeCommit(..) -> trade_commit.message_id
     TradeItemRemove(..) -> trade_item_remove.message_id
@@ -1519,6 +1542,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | CommodityOrderCancel(..)
     | CommodityInfoRequest(..)
     | CommodityOrderPost(..)
+    | ItemAuctionCancel(..)
+    | ItemAuctionBid(..)
+    | ItemAuctionPost(..)
+    | ItemAuctionSearch(..)
     | TradeItemAdd(..)
     | TradeCommit(..)
     | TradeItemRemove(..)
@@ -1700,6 +1727,10 @@ pub fn name(message: ClientMessage) -> String {
     CommodityOrderCancel(..) -> "commodity_order_cancel"
     CommodityInfoRequest(..) -> "commodity_info_request"
     CommodityOrderPost(..) -> "commodity_order_post"
+    ItemAuctionCancel(..) -> "item_auction_cancel"
+    ItemAuctionBid(..) -> "item_auction_bid"
+    ItemAuctionPost(..) -> "item_auction_post"
+    ItemAuctionSearch(..) -> "item_auction_search"
     TradeItemAdd(..) -> "trade_item_add"
     TradeCommit(..) -> "trade_commit"
     TradeItemRemove(..) -> "trade_item_remove"

@@ -6,8 +6,13 @@
 //// claims_again_and_started_on_the_claim_test` sees cancelled (2, 10, 11, 13 and 17) and
 //// started again (the save timer's period is `place_save.save_period_ms`); with the claim's ask out
 //// the shell takes no send or timer, so they wait in the mailbox for its answer (`ask_test`).
+//// The exchange's and the auction house's timers start again for the moments the character
+//// holds: the next time an order or an auction of its own runs out.
 
 import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/market/auction
+import genesis_prime/character/market/commodity
 import genesis_prime/character/world_entry
 import genesis_prime/connection/state.{
   type Session, Entering, FromCharacterSelect, InWorld, NotPlaying, Session,
@@ -88,7 +93,7 @@ fn not_playing() -> Session {
 
 /// The timers of the stay, the save timer first. The save retry's timer (19) is no stay timer:
 /// the character's rule cancels a periodic wait and keeps an end's.
-const stay_timers = [2, 10, 11, 13, 17, 21, 18, 23, 25, 27]
+const stay_timers = [2, 10, 11, 13, 17, 21, 18, 23, 25, 27, 29]
 
 /// A timer of the connection that is no timer of the stay: a cast's, a strike's.
 const another_timer = 1000
@@ -105,7 +110,7 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
     == list.map(stay_timers, fn(timer) {
       OwnEffect(CancelTimer(TimerId(timer)))
     })
-    as "the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail and commodity exchange timers are cancelled"
+    as "the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail, commodity exchange and auction house timers are cancelled"
   // A pause where no player is held has nothing to pause.
   let assert Continue(unchanged, []) =
     connection_world.paused(session: not_playing(), now:)
@@ -183,6 +188,63 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
     connection_world.claimed_again(session: playing(paused: False), now:)
   assert errors_logged(ended) == 1
     as "a resume with no pause is a bug that ends the connection"
+}
+
+/// The effects of a claim made again for a player whose next commodity order runs out at
+/// `order_ms` and whose next auction ends at `auction_ms`, both on the monotonic clock.
+fn claimed_with(
+  order_ms order_ms: option.Option(Int),
+  auction_ms auction_ms: option.Option(Int),
+) {
+  let character =
+    character.State(
+      ..world_entry_support.a_character(),
+      market: commodity.State(..commodity.new(), expiry_ms: order_ms),
+      auction: auction.State(..auction.new(), ends_ms: auction_ms),
+    )
+  let session =
+    Session(
+      ..game_connection_support.session_in(status: InWorld(
+        holder: game_connection_support.holder(),
+        character:,
+        unit: game_connection_support.the_unit(),
+      )),
+      paused: True,
+    )
+  let assert Continue(_, effects) =
+    connection_world.claimed_again(session:, now: world_entry_support.now())
+    as "resuming a paused player goes on"
+  effects
+}
+
+pub fn a_claim_starts_the_exchange_timer_again_for_a_character_with_a_waiting_order_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let now_ms = world_entry_support.now().monotonic_ms
+  let started = fn(effects, timer, after_ms) {
+    list.contains(effects, OwnEffect(StartTimer(TimerId(timer), after_ms)))
+  }
+  let runs = fn(effects, timer) {
+    list.any(effects, fn(effect) {
+      case effect {
+        OwnEffect(StartTimer(TimerId(number), _)) -> number == timer
+        _ -> False
+      }
+    })
+  }
+  let ahead = claimed_with(option.Some(now_ms + 5000), option.None)
+  assert started(ahead, 27, 5000)
+  assert !runs(ahead, 29) as "no auction of the player's runs"
+  let passed = claimed_with(option.Some(now_ms - 1), option.None)
+  assert started(passed, 27, 0) as "one that ran out is settled at once"
+  let none = claimed_with(option.None, option.None)
+  assert !runs(none, 27)
+  // The auction house's timer alike.
+  assert started(
+    claimed_with(option.None, option.Some(now_ms + 7000)),
+    29,
+    7000,
+  )
+  assert started(claimed_with(option.None, option.Some(now_ms - 1)), 29, 0)
 }
 
 /// How many error lines the step's effects log: a bug ends the connection with one.

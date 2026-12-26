@@ -28,6 +28,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -119,6 +120,8 @@ pub type Intent {
   Trade(asked: TradeAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
+  /// One of the auction house's messages.
+  Auction(asked: AuctionAsked)
   /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.
   Decor(asked: HousingDecorAsked)
   /// 0x0510, the change of a plot's plug, or 0x0525, the ask for its list.
