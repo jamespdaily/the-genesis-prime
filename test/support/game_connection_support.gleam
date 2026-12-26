@@ -1071,30 +1071,33 @@ pub fn map_of_world_with_four_players(
 /// A map of the tests' realm and tables, as the server starts one for the tests'
 /// connections, with no player and no spawn: the map `map_id` running as `run`.
 pub fn empty_map_of_world(map map_id: MapId, run run: Int) -> map.State {
-  map.new(map.Settings(
-    map: map_id,
-    incarnation: run,
-    realm_id: settings().realm_id,
-    tables: settings().tables,
-    spawns: spawn.no_spawns(),
-    summons: spawn_support.summon_checks(),
-    kinds: Kinds(
-      default: Kind(
-        respawn_ms: 60_000,
-        attack_spell4_id: Spell4Id(5649),
-        alternate_spell4_ids: [],
-        attack_interval_ms: 1500,
-        guard: option.None,
-        specials: [],
+  map.new(
+    map.Settings(
+      map: map_id,
+      incarnation: run,
+      realm_id: settings().realm_id,
+      tables: settings().tables,
+      spawns: spawn.no_spawns(),
+      summons: spawn_support.summon_checks(),
+      kinds: Kinds(
+        default: Kind(
+          respawn_ms: 60_000,
+          attack_spell4_id: Spell4Id(5649),
+          alternate_spell4_ids: [],
+          attack_interval_ms: 1500,
+          guard: option.None,
+          specials: [],
+        ),
+        no_strike: set.new(),
+        by_creature: dict.new(),
       ),
-      no_strike: set.new(),
-      by_creature: dict.new(),
+      numbers: spawn_support.numbers,
+      idle_stop_ms: 60_000,
+      sweep_ms: 10_000,
+      creature_sets: creature_set.none(),
+      event_records: [],
     ),
-    numbers: spawn_support.numbers,
-    idle_stop_ms: 60_000,
-    sweep_ms: 10_000,
-    creature_sets: creature_set.none(),
-  ))
+  )
 }
 
 /// The map's answer to the join the connection asked, which the real map gives:

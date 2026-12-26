@@ -787,6 +787,184 @@ order by creature_id, faction_enum;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_public_event_goals` query
+/// defined in `./src/genesis_prime/root/content/sql/load_public_event_goals.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadPublicEventGoalsRow {
+  LoadPublicEventGoalsRow(
+    public_event_id: Int,
+    objective_id: Int,
+    step: Int,
+    needed: Bool,
+    may_fail: Bool,
+  )
+}
+
+/// Every goal a public event runs, in event and objective order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_public_event_goals(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadPublicEventGoalsRow), pog.QueryError) {
+  let decoder = {
+    use public_event_id <- decode.field(0, decode.int)
+    use objective_id <- decode.field(1, decode.int)
+    use step <- decode.field(2, decode.int)
+    use needed <- decode.field(3, decode.bool)
+    use may_fail <- decode.field(4, decode.bool)
+    decode.success(LoadPublicEventGoalsRow(
+      public_event_id:,
+      objective_id:,
+      step:,
+      needed:,
+      may_fail:,
+    ))
+  }
+
+  "-- Every goal a public event runs, in event and objective order.
+select public_event_id, objective_id, step, needed, may_fail
+from content.public_event_goal
+order by public_event_id, objective_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_public_event_runs` query
+/// defined in `./src/genesis_prime/root/content/sql/load_public_event_runs.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadPublicEventRunsRow {
+  LoadPublicEventRunsRow(
+    public_event_id: Int,
+    start_kind: String,
+    world_zone_id: Option(Int),
+    x: Option(Float),
+    z: Option(Float),
+    radius: Option(Float),
+    first_after_ms: Option(Int),
+    every_ms: Option(Int),
+    rest_ms: Int,
+  )
+}
+
+/// How each open-world public event starts and rests, in event order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_public_event_runs(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadPublicEventRunsRow), pog.QueryError) {
+  let decoder = {
+    use public_event_id <- decode.field(0, decode.int)
+    use start_kind <- decode.field(1, decode.string)
+    use world_zone_id <- decode.field(2, decode.optional(decode.int))
+    use x <- decode.field(3, decode.optional(decode.float))
+    use z <- decode.field(4, decode.optional(decode.float))
+    use radius <- decode.field(5, decode.optional(decode.float))
+    use first_after_ms <- decode.field(6, decode.optional(decode.int))
+    use every_ms <- decode.field(7, decode.optional(decode.int))
+    use rest_ms <- decode.field(8, decode.int)
+    decode.success(LoadPublicEventRunsRow(
+      public_event_id:,
+      start_kind:,
+      world_zone_id:,
+      x:,
+      z:,
+      radius:,
+      first_after_ms:,
+      every_ms:,
+      rest_ms:,
+    ))
+  }
+
+  "-- How each open-world public event starts and rests, in event order.
+select
+  public_event_id, start_kind, world_zone_id, x, z, radius, first_after_ms,
+  every_ms, rest_ms
+from content.public_event_run
+order by public_event_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_public_event_units` query
+/// defined in `./src/genesis_prime/root/content/sql/load_public_event_units.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadPublicEventUnitsRow {
+  LoadPublicEventUnitsRow(
+    public_event_id: Int,
+    unit_number: Int,
+    objective_id: Int,
+    creature2_id: Int,
+    origin: String,
+    x: Float,
+    y: Float,
+    z: Float,
+    facing: Float,
+    level: Option(Int),
+  )
+}
+
+/// Every creature a public event brings or uses, in event and unit order.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_public_event_units(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadPublicEventUnitsRow), pog.QueryError) {
+  let decoder = {
+    use public_event_id <- decode.field(0, decode.int)
+    use unit_number <- decode.field(1, decode.int)
+    use objective_id <- decode.field(2, decode.int)
+    use creature2_id <- decode.field(3, decode.int)
+    use origin <- decode.field(4, decode.string)
+    use x <- decode.field(5, decode.float)
+    use y <- decode.field(6, decode.float)
+    use z <- decode.field(7, decode.float)
+    use facing <- decode.field(8, decode.float)
+    use level <- decode.field(9, decode.optional(decode.int))
+    decode.success(LoadPublicEventUnitsRow(
+      public_event_id:,
+      unit_number:,
+      objective_id:,
+      creature2_id:,
+      origin:,
+      x:,
+      y:,
+      z:,
+      facing:,
+      level:,
+    ))
+  }
+
+  "-- Every creature a public event brings or uses, in event and unit order.
+select
+  public_event_id, unit_number, objective_id, creature2_id, origin, x, y, z, facing,
+  level
+from content.public_event_unit
+order by public_event_id, unit_number;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_server_proxies` query
 /// defined in `./src/genesis_prime/root/content/sql/load_server_proxies.sql`.
 ///

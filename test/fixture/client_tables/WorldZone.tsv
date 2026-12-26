@@ -1493,6 +1493,7 @@ ID	localizedTextIdName	parentZoneId	allowAccess	color	soundZoneKitId	worldLocati
 4048	529040	697	false	0	931	0	8	0	0
 4057	529294	1228	false	0	796	0	0	0	0
 4062	529386	1957	false	0	774	0	8	0	0
+4063	529388	4062	false	0	0	0	0	0	0
 4067	529414	1568	false	0	766	0	8	0	0
 4072	529695	941	false	8388863	0	0	0	0	0
 4081	531478	143	false	0	958	0	8	0	0

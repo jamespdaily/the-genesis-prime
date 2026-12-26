@@ -187,6 +187,7 @@ import genesis_prime/platform/who_table
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/game_number as content_game_number
+import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/chat/who.{type WhoPlayer}
@@ -1441,6 +1442,7 @@ pub fn add_world(
             idle_stop_ms: world.idle_stop_ms,
             sweep_ms: world.sweep_ms,
             creature_sets: content_creature_set.sets(world.spawns),
+            event_records: content_public_event.records(world.spawns),
           ),
           reach: map_reach(world:, reach:),
           directory: service.no_asks,
