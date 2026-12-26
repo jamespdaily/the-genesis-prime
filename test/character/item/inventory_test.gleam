@@ -222,6 +222,7 @@ pub fn a_move_to_an_empty_slot_is_saved_then_answered_with_its_new_place_test() 
         from: ItemPlace(1, 0),
         to: ItemPlace(1, 5),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ]
     as "one move, the item from where it is held to where the client asked"
@@ -291,12 +292,14 @@ pub fn a_move_onto_an_item_swaps_the_two_test() -> Nil {
         from: ItemPlace(0, 0),
         to: ItemPlace(1, 0),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: 8,
         from: ItemPlace(1, 0),
         to: ItemPlace(0, 0),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ]
     as "two moves, each item to the other's place, which the store applies together"
@@ -546,12 +549,14 @@ pub fn gear_with_stats_is_equipped_into_its_slot_test() -> Nil {
         from: ItemPlace(1, 1),
         to: ItemPlace(0, 0),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: 1,
         from: ItemPlace(0, 0),
         to: ItemPlace(1, 1),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ]
     as "the statted chest piece is worn in place of the novice one, which goes to the bag slot it left"
@@ -1073,12 +1078,14 @@ pub fn a_move_onto_a_full_stack_or_an_item_that_does_not_stack_swaps_test() -> N
           from: ItemPlace(1, 1),
           to: ItemPlace(1, 2),
           flags_set: 0,
+          durability_lost: 0,
         ),
         ItemMove(
           item_guid: 21,
           from: ItemPlace(1, 2),
           to: ItemPlace(1, 1),
           flags_set: 0,
+          durability_lost: 0,
         ),
       ]
       as { what <> ": the two items trade places" }
@@ -1509,12 +1516,14 @@ pub fn gear_the_character_can_wear_is_equipped_test() -> Nil {
           from: ItemPlace(1, 0),
           to: ItemPlace(0, 0),
           flags_set:,
+          durability_lost: 0,
         ),
         ItemMove(
           item_guid: 1,
           from: ItemPlace(0, 0),
           to: ItemPlace(1, 0),
           flags_set: 0,
+          durability_lost: 0,
         ),
       ]
       as {
@@ -1645,6 +1654,7 @@ pub fn a_bag_worn_in_a_bag_slot_opens_its_slots_test() -> Nil {
           from: ItemPlace(1, 2),
           to: ItemPlace(0, slot),
           flags_set: 1,
+          durability_lost: 0,
         ),
       ]
       as {
@@ -1661,6 +1671,7 @@ pub fn a_bag_worn_in_a_bag_slot_opens_its_slots_test() -> Nil {
         from: ItemPlace(1, 1),
         to: ItemPlace(0, 17),
         flags_set: 1,
+        durability_lost: 0,
       ),
     ]
   assert inventory.request(
@@ -1834,6 +1845,17 @@ pub fn items_past_a_shrunk_inventory_move_to_free_slots_test() -> Nil {
       [worn_bag(guid: 20, item2_id: big, slot: 17)],
       fillers(indexes: [0, 1, 2, 4, 6, 8, 20, 21, 23]),
     ])
+    // A displaced item that has lost durability keeps its loss.
+    |> list.map(fn(item) {
+      case item.item_guid {
+        221 ->
+          HeldItem(
+            ..item,
+            words: store.ItemWords(..item.words, durability_lost: 3),
+          )
+        _ -> item
+      }
+    })
   let moving = asked(bagged(items:, from: #(0, 17), to: #(1, 3)))
   assert item_flags_support.moves_of(moving)
     == [
@@ -1842,24 +1864,28 @@ pub fn items_past_a_shrunk_inventory_move_to_free_slots_test() -> Nil {
         from: ItemPlace(0, 17),
         to: ItemPlace(1, 3),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: 220,
         from: ItemPlace(1, 20),
         to: ItemPlace(1, 5),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: 221,
         from: ItemPlace(1, 21),
         to: ItemPlace(1, 7),
         flags_set: 0,
+        durability_lost: 3,
       ),
       ItemMove(
         item_guid: 223,
         from: ItemPlace(1, 23),
         to: ItemPlace(1, 9),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ]
     as "the bag, then each item past the new end, in index order, to the lowest free slot but the bag's own"
@@ -2600,12 +2626,14 @@ pub fn a_merge_of_unequal_refunds_swaps_instead_of_merging_test() -> Nil {
               from: ItemPlace(1, 1),
               to: ItemPlace(1, 2),
               flags_set: 0,
+              durability_lost: 0,
             ),
             ItemMove(
               item_guid: 21,
               from: ItemPlace(1, 2),
               to: ItemPlace(1, 1),
               flags_set: 0,
+              durability_lost: 0,
             ),
           ]
           as { why <> ": the two stacks trade places and keep their words" }

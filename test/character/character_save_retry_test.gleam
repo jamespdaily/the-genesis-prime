@@ -17,7 +17,6 @@ import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
-import genesis_prime/shared/player/place_save
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
@@ -27,6 +26,7 @@ import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import support/character_rule_driver_support as driver
+import support/durability_support
 import support/facts_support
 import support/quest_support
 import tools/owned_test
@@ -377,7 +377,7 @@ pub fn an_ask_of_another_kind_that_fails_in_the_end_retry_wait_ends_nothing_and_
   })
 }
 
-// ---- a repair and a death's wear beside the place save ----
+// ---- a repair and a death's wear while a save waits ----
 
 /// The character once the store answered the repair it was asked: one item, from a loss to
 /// none.
@@ -406,64 +406,86 @@ fn repair_answered(
   ])
 }
 
-fn brings_the_save_forward(outs outs: List(Out)) -> Bool {
-  list.contains(
-    outs,
-    character_rule.RestartsSaveTimer(after_ms: place_save.wear_save_ms),
-  )
+/// The wear a place save holds, as each item's points lost by guid.
+fn wear_of(request request: store.Request) -> List(#(Int, Int)) {
+  let assert store.Move(store.SavePlace(wear:, ..)) = request as "a place save"
+  list.map(wear, fn(worn) { #(worn.item_guid, worn.lost) })
 }
 
-pub fn a_saved_repair_drops_the_periodic_save_waiting_to_be_asked_again_and_keeps_an_ends_test() -> Nil {
+/// The store ends a save's statement before the asker stops waiting for it
+/// (`platform/store/unit_of_work`), so a save asked again is the last word on an item's loss:
+/// with the losses of its first asking it would undo a repair paid for in the wait, or lose a
+/// death met in it.
+pub fn a_save_asked_again_holds_the_wear_the_character_has_now_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(player, rules) = driver.a_player_with(quests: [])
-  let #(waiting, _, _) = periodic_wait(player:, rules:, at: 1000)
-  let #(repaired, outs) =
-    repair_answered(state: waiting, rules:, answer: store.ItemsSaved)
-  assert repaired.retry == None
-    && cancels_the_wait(outs:)
-    && brings_the_save_forward(outs:)
-    as "asked again, the waiting save would write the losses from before the repair back: it is dropped and a new save brought forward"
-  let #(refused, outs) =
-    repair_answered(state: waiting, rules:, answer: store.ItemsNotSaved)
-  assert refused.retry == waiting.retry && !cancels_the_wait(outs:)
-    as "a repair that was not saved changed no row: the wait goes on"
-  let #(ending, rules, _) = end_wait(player:, rules:)
-  let #(kept, outs) =
-    repair_answered(state: ending, rules:, answer: store.ItemsSaved)
-  assert kept.retry == ending.retry && !cancels_the_wait(outs:)
-    as "an end's save is kept, for its notice waits for it"
-}
-
-/// Whether the player's death, met in `state`, wore its gear and brought the save forward.
-fn died_wearing(
-  state state: State,
-  player player: driver.Player,
-  rules rules: Rules,
-) -> #(Bool, Bool) {
-  let #(died, outs) =
-    driver.steps_at(state:, rules:, ms: 1000, messages: [
-      character_message.Event(
-        from: player.unit.address,
-        facts: facts_support.none(),
-        event: character_message.Died,
-      ),
-    ])
-  #(died.items != state.items, brings_the_save_forward(outs:))
-}
-
-pub fn a_death_brings_the_save_forward_only_while_the_stay_holds_its_timers_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let #(player, rules) = driver.a_player_with(quests: [])
-  let playing = player.character
-  assert died_wearing(state: playing, player:, rules:) == #(True, True)
-  let paused = character.State(..playing, paused: True)
-  assert died_wearing(state: paused, player:, rules:) == #(True, False)
-    as "a paused character has given up the stay's timers: its wear waits for the next save"
-  let camping =
-    character.State(
-      ..playing,
-      pulling: Some(character.Pulling(request: 1, then: after_save.Camped)),
+  // An armor of 25 points at the most, 3 of them lost.
+  let player =
+    driver.Player(
+      ..player,
+      character: character.State(..player.character, items: [
+        durability_support.item(
+          guid: 1,
+          item2_id: 13_154,
+          location: 0,
+          bag_index: 0,
+          lost: 3,
+        ),
+      ]),
     )
-  assert died_wearing(state: camping, player:, rules:) == #(True, False)
-    as "so has a camp whose report is out"
+  let repaired = fn(state, rules) {
+    repair_answered(state:, rules:, answer: store.ItemsSaved).0
+  }
+  let not_repaired = fn(state, rules) {
+    repair_answered(state:, rules:, answer: store.ItemsNotSaved).0
+  }
+  let died = fn(state, rules) {
+    let #(state, outs) =
+      driver.steps_at(state:, rules:, ms: 2000, messages: [
+        character_message.Event(
+          from: player.unit.address,
+          facts: facts_support.none(),
+          event: character_message.Died,
+        ),
+      ])
+    assert asks(outs:) == [] as "a death asks the store nothing"
+    state
+  }
+  let #(periodic, first, _) = periodic_wait(player:, rules:, at: 1000)
+  let #(ending, ending_rules, last) = end_wait(player:, rules:)
+  list.each(
+    [
+      #("a periodic save", periodic, rules, first),
+      #("an end's save", ending, ending_rules, last),
+    ],
+    fn(save) {
+      let #(which, waiting, rules, asked) = save
+      assert wear_of(request: asked) == [#(1, 3)] as which
+      list.each(
+        [
+          #("nothing", fn(state, _) { state }, [#(1, 3)]),
+          #("a repair", repaired, [#(1, 0)]),
+          #("a repair that was not saved", not_repaired, [#(1, 3)]),
+          #("a death", died, [#(1, 4)]),
+        ],
+        fn(row) {
+          let #(what, happens, wear) = row
+          let why = which <> " asked again after " <> what
+          let #(_, outs) =
+            driver.steps_at(
+              state: happens(waiting, rules),
+              rules:,
+              ms: 3000,
+              messages: [character_message.SaveRetry],
+            )
+          let again = asked_request(outs:)
+          assert wear_of(request: again) == wear as why
+          let assert store.Move(store.SavePlace(..) as first) = asked
+          let assert store.Move(store.SavePlace(..) as second) = again
+          assert store.SavePlace(..second, wear: first.wear) == first
+            as { why <> ": all else is the save first asked, its number too" }
+        },
+      )
+    },
+  )
 }

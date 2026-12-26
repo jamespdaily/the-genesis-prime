@@ -2030,10 +2030,17 @@ pub type ItemPlace {
 }
 
 /// One item's move: the item `item_guid`, held at `from`, goes to `to`, and the bits
-/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). A swap
-/// is two moves, each item to the other's place.
+/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). The row is
+/// given `durability_lost`, the loss the character holds, which a death since the last place
+/// save has raised above the row's. A swap is two moves, each item to the other's place.
 pub type ItemMove {
-  ItemMove(item_guid: Int, from: ItemPlace, to: ItemPlace, flags_set: Int)
+  ItemMove(
+    item_guid: Int,
+    from: ItemPlace,
+    to: ItemPlace,
+    flags_set: Int,
+    durability_lost: Int,
+  )
 }
 
 /// What the player's items ask the store. Each request changes the character's

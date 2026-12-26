@@ -418,7 +418,6 @@ fn is_pull(out: character_rule.Out) -> Bool {
     | character_rule.Joins(..)
     | character_rule.CancelsStayTimers
     | character_rule.StartsSaveTimer
-    | character_rule.RestartsSaveTimer(..)
     | character_rule.StartsSaveRetry(..)
     | character_rule.CancelsSaveRetry
     | character_rule.StartsQuestResetTimer(..)

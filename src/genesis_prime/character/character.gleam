@@ -346,12 +346,13 @@ pub type Pulling {
 
 /// The place save last asked, held from its first ask until its answer is decided, so that an
 /// answer that leaves the place unsaved can be asked again: the request as it was asked (the
-/// same epoch and save sequence, so a request that committed answers `NothingSaved`), what
-/// follows it, the asks made of it so far, and whether an ask of it that got no answer may have
-/// committed it. While no ask is out, it is a save waiting for its retry timer.
+/// same epoch and save sequence, so a request that committed answers `NothingSaved`; the wear
+/// it holds is read afresh at each ask), what follows it, the asks made of it so far, and
+/// whether an ask of it that got no answer may have committed it. While no ask is out, it is a
+/// save waiting for its retry timer.
 pub type Retry {
   Retry(
-    request: store.Request,
+    request: MoveRequest,
     then: after_save.AfterSave,
     tries: Int,
     saved: character_ask.Saved,

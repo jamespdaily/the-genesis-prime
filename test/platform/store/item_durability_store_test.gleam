@@ -134,6 +134,33 @@ fn version(cast cast: Cast, item item: HeldItem) -> Int {
   version
 }
 
+/// A place save of the character with this wear, and the store's answer.
+fn place_saved(
+  cast cast: Cast,
+  session_epoch session_epoch: store.SessionEpoch,
+  sequence sequence: Int,
+  wear wear: List(store.DurabilityChange),
+) -> store.MoveAnswer {
+  let assert store.Move(store.SavePlace(..) as asked) =
+    account_store_support.save_at_a_spot(
+      account: cast.account,
+      character_id: cast.mine,
+      epoch: session_epoch,
+      sequence:,
+      saved_at_unix_ms: 0,
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+    )
+    as "a save is a move"
+  let assert ForMove(answer) =
+    account_store_support.ask(
+      store: cast.store,
+      request: store.Move(store.SavePlace(..asked, wear:)),
+    )
+    as "a move is answered as a move"
+  answer
+}
+
 pub fn a_place_save_writes_the_wear_of_worn_and_carried_items_of_the_current_login_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = emptied()
@@ -142,24 +169,7 @@ pub fn a_place_save_writes_the_wear_of_worn_and_carried_items_of_the_current_log
   let bagged = holding(cast:, location: bags, bag_index: 0, lost: 0)
   let banked = holding(cast:, location: bank, bag_index: 0, lost: 0)
   let save = fn(session_epoch, sequence, wear) {
-    let assert store.Move(store.SavePlace(..) as asked) =
-      account_store_support.save_at_a_spot(
-        account: cast.account,
-        character_id: cast.mine,
-        epoch: session_epoch,
-        sequence:,
-        saved_at_unix_ms: 0,
-        rest_experience: 0,
-        path_experience: character_support.no_path_experience,
-      )
-      as "a save is a move"
-    let assert ForMove(answer) =
-      account_store_support.ask(
-        store: cast.store,
-        request: store.Move(store.SavePlace(..asked, wear:)),
-      )
-      as "a move is answered as a move"
-    answer
+    place_saved(cast:, session_epoch:, sequence:, wear:)
   }
   let stale = epoch(cast:)
   let current = epoch(cast:)
@@ -263,6 +273,7 @@ fn moved(
   location location: Int,
   bag_index bag_index: Int,
 ) -> Nil {
+  // The loss is the one the character holds, which the row may be behind.
   assert asked(
       cast:,
       request: store.MoveItems(
@@ -278,11 +289,88 @@ fn moved(
             ),
             to: store.ItemPlace(location:, bag_index:),
             flags_set: 0,
+            durability_lost: item.words.durability_lost,
           ),
         ],
       ),
     )
     == ItemsSaved
+}
+
+/// The swap of `item`, given by the character for nothing.
+fn traded_away(cast cast: Cast, item item: HeldItem) -> Nil {
+  let side = fn(character_id: Int, gives) {
+    store.TradeSide(
+      account_id: cast.account,
+      character_id: store.character_id(character_id),
+      session_epoch: account_store_support.login_epoch(
+        store: cast.store,
+        account: cast.account,
+        character_id: store.character_id(character_id),
+      ),
+      credits_held: db.credits_of(store: cast.store, character_id:),
+      credits_given: 0,
+      most_credits: 500_000,
+      gives:,
+    )
+  }
+  assert asked(
+      cast:,
+      request: store.SwapTrade(store.TradeSwap(
+        inviter: side(cast.mine, [store.GivenStack(item:, to_index: 5)]),
+        invited: side(cast.theirs, []),
+      )),
+    )
+    == ItemsSaved
+}
+
+/// A worn item whose row holds 1 point lost while the character holds 4, a death's wear no place
+/// save has written: however it leaves the worn slots its row holds the 4, and a place save that
+/// comes after and names it writes nothing to it once it is not the character's to wear or carry.
+pub fn an_item_worn_since_the_last_save_keeps_its_wear_however_it_leaves_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bagged = fn(cast, item) {
+    moved(cast:, item:, location: bags, bag_index: 0)
+    HeldItem(..item, location: bags, bag_index: 0)
+  }
+  [
+    #("the character's own bank", "character_item", fn(cast, item) {
+      moved(cast:, item:, location: bank, bag_index: 0)
+    }),
+    #("the realm bank", "account.realm_bank_item", fn(cast, item) {
+      moved(cast:, item: bagged(cast, item), location: realm, bag_index: 0)
+    }),
+    #("a mail", "\"character\".mail_item", fn(cast, item) {
+      let item = bagged(cast, item)
+      assert db.posted(
+          cast: db.Cast(..cast, epoch: epoch(cast:)),
+          gift: 0,
+          cod: 0,
+          items: [item],
+          after: 0,
+        )
+        > 0
+        as "the mail is sent"
+    }),
+    #("a trade", "character_item", fn(cast, item) {
+      traded_away(cast:, item: bagged(cast, item))
+    }),
+  ]
+  |> list.each(fn(row) {
+    let #(why, table, leave) = row
+    let cast = emptied()
+    let item = holding(cast:, location: equipped, bag_index: 0, lost: 1)
+    let item =
+      HeldItem(..item, words: ItemWords(..item.words, durability_lost: 4))
+    leave(cast, item)
+    assert lost_in(cast:, table:, guid: item.item_guid) == 4 as why
+    assert place_saved(cast:, session_epoch: epoch(cast:), sequence: 1, wear: [
+        change(item:, lost: 9),
+      ])
+      == PlaceSaved
+    assert lost_in(cast:, table:, guid: item.item_guid) == 4
+      as { why <> ": a later place save" }
+  })
 }
 
 pub fn wear_stays_on_an_item_through_the_bank_the_mail_and_a_trade_test() -> Nil {

@@ -73,3 +73,36 @@ pub fn a_death_wears_each_equipped_armor_and_weapon_and_nothing_else_test() -> N
   assert durability.fraction(most: 70, lost: 70) == 0.0
     as "the weapon is broken"
 }
+
+/// Two deaths with no place save between them: the save holds both losses, 2 of the armor's 25
+/// points and 8 of a weapon's 70, and a weapon 5 points from broken stops at its 70.
+pub fn two_deaths_before_a_save_are_both_in_it_and_an_item_stops_at_broken_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let worn = fn(guid, item2_id, bag_index, lost) {
+    durability_support.item(guid:, item2_id:, location: 0, bag_index:, lost:)
+  }
+  let died = fn(items) {
+    wear.death(
+      tables:,
+      items:,
+      worn: wear.taken(tables:, items:, percent: 5),
+      amount: 0.05,
+      unit_id: 1,
+    ).0
+  }
+  let after =
+    [
+      worn(1, 13_154, 0, 0),
+      worn(2, 37_683, 16, 0),
+      worn(3, 37_683, 17, 65),
+    ]
+    |> died
+    |> died
+  assert wear.to_save(tables:, items: after)
+    == [
+      DurabilityChange(item_guid: 1, lost: 2),
+      DurabilityChange(item_guid: 2, lost: 8),
+      DurabilityChange(item_guid: 3, lost: 70),
+    ]
+}

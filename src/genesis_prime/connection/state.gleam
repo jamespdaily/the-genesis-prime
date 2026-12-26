@@ -1077,7 +1077,6 @@ fn carried_save(
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers
         | character_rule.StartsSaveTimer
-        | character_rule.RestartsSaveTimer(..)
         | character_rule.StartsSaveRetry(..)
         | character_rule.StartsQuestResetTimer(..)
         | character_rule.StartsDailyLoginTimer(..)

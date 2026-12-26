@@ -1122,6 +1122,7 @@ fn moving(
       from: stored(from),
       to: stored(to),
       flags_set: first_bits,
+      durability_lost: item.words.durability_lost,
     )
   use #(moves, answer) <- result.try(case destination {
     Error(Nil) -> Ok(#([first], frame_of_move(guid: item.item_guid, place: to)))
@@ -1140,6 +1141,7 @@ fn moving(
             from: stored(to),
             to: stored(from),
             flags_set: second_bits,
+            durability_lost: other.words.durability_lost,
           ),
         ],
         frame_of_swap(first: #(item.item_guid, to), second: #(
@@ -1184,6 +1186,7 @@ fn moving(
             ),
             to: store.ItemPlace(location: held.location, bag_index: index),
             flags_set: 0,
+            durability_lost: held.words.durability_lost,
           )
         }),
       ),

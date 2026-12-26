@@ -118,6 +118,7 @@ fn moved(
           ),
           to: store.ItemPlace(location:, bag_index:),
           flags_set: 0,
+          durability_lost: 0,
         ),
       ],
     ),

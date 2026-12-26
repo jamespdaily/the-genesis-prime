@@ -2743,6 +2743,7 @@ pub fn a_moved_and_a_swapped_item_are_where_the_next_login_finds_them_test() -> 
         from: ItemPlace(location: 0, bag_index: 5),
         to: ItemPlace(location: 1, bag_index: 2),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsSaved)
@@ -2753,12 +2754,14 @@ pub fn a_moved_and_a_swapped_item_are_where_the_next_login_finds_them_test() -> 
         from: ItemPlace(location: 0, bag_index: 0),
         to: ItemPlace(location: 1, bag_index: 2),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: hands.item_guid,
         from: ItemPlace(location: 1, bag_index: 2),
         to: ItemPlace(location: 0, bag_index: 0),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsSaved)
@@ -2803,6 +2806,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
       from: ItemPlace(location: 0, bag_index: 0),
       to: ItemPlace(location: 1, bag_index: 2),
       flags_set: 0,
+      durability_lost: 0,
     )
   let stale = epoch_of_load(store:, account:, character_id: number)
   let current = epoch_of_load(store:, account:, character_id: number)
@@ -2819,6 +2823,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
         from: ItemPlace(location: 1, bag_index: 9),
         to: ItemPlace(location: 0, bag_index: 0),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsNotSaved)
@@ -2834,6 +2839,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
         from: ItemPlace(location: 0, bag_index: 0),
         to: ItemPlace(location: 0, bag_index: 31),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(SaveRefused(
@@ -2847,6 +2853,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
         from: ItemPlace(location: 0, bag_index: 5),
         to: ItemPlace(location: 1, bag_index: 2),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
@@ -2924,24 +2931,28 @@ pub fn a_bag_off_and_its_displaced_items_save_all_or_none_test() -> Nil {
         from: ItemPlace(location: 0, bag_index: 17),
         to: ItemPlace(location: 1, bag_index: 3),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: far_20.item_guid,
         from: ItemPlace(location: 1, bag_index: 20),
         to: ItemPlace(location: 1, bag_index: 5),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: far_21.item_guid,
         from: ItemPlace(location: 1, bag_index: 21),
         to: ItemPlace(location: 1, bag_index: 7),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: far_23.item_guid,
         from: ItemPlace(location: 1, bag_index: last_from),
         to: ItemPlace(location: 1, bag_index: 9),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ]
   }
@@ -7096,6 +7107,7 @@ pub fn a_move_sets_the_flag_bits_it_carries_and_never_clears_one_test() -> Nil {
       from: ItemPlace(location: from.0, bag_index: from.1),
       to: ItemPlace(location: to.0, bag_index: to.1),
       flags_set:,
+      durability_lost: 0,
     )
   }
   let chest_flags = fn() { item_flags_of(store:, guid: chest.item_guid) }
@@ -7121,12 +7133,14 @@ pub fn a_move_sets_the_flag_bits_it_carries_and_never_clears_one_test() -> Nil {
         from: ItemPlace(location: 0, bag_index: 1),
         to: ItemPlace(location: 0, bag_index: 5),
         flags_set: 1,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: hands.item_guid,
         from: ItemPlace(location: 0, bag_index: 5),
         to: ItemPlace(location: 0, bag_index: 1),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsSaved)
@@ -7189,6 +7203,7 @@ pub fn a_move_that_does_not_match_binds_nothing_test() -> Nil {
       from: ItemPlace(location: 0, bag_index: 0),
       to: ItemPlace(location: 1, bag_index: 2),
       flags_set: 1,
+      durability_lost: 0,
     )
   assert moved(store:, account:, character_id:, epoch: stale, moves: [
       chest_binding,
@@ -7202,6 +7217,7 @@ pub fn a_move_that_does_not_match_binds_nothing_test() -> Nil {
         from: ItemPlace(location: 1, bag_index: 9),
         to: ItemPlace(location: 0, bag_index: 0),
         flags_set: 1,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsNotSaved)
@@ -7250,6 +7266,7 @@ pub fn a_move_with_a_refused_flag_bit_is_save_refused_and_moves_nothing_test() -
         from: ItemPlace(location: 0, bag_index: 0),
         to: ItemPlace(location: 1, bag_index: 2),
         flags_set: 2,
+        durability_lost: 0,
       ),
     ])
     == ForItems(SaveRefused(

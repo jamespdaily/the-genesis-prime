@@ -162,12 +162,12 @@ pub fn loss_frame(unit_id unit_id: Int, amount amount: Float) -> Frame {
   Frame(message_id: combat_log.message_id, body:)
 }
 
-/// Where an item's stored loss is behind the character's.
+/// When a death's wear is lost.
 pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Gear durability",
-      missing: "A sale, a mail, a trade or a move to a bank copies the loss the item's row holds, which is behind the character's by the wear that no place save has written (about a second after a death, longer while the store is failing); the buyback list alone keeps the character's loss.",
+      missing: "A connection that crashes after a death and before the next place save, at most 60 seconds later while the store answers, loses that death's wear, as it loses the experience of that time.",
     ),
   ]
 }

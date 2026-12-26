@@ -12,9 +12,7 @@
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/platform/socket/exchange.{AskStore, FromStore} as _
-import genesis_prime/platform/step/step.{
-  type ConnectionStep, LogInfo, OwnEffect, StartTimer,
-}
+import genesis_prime/platform/step/step.{type ConnectionStep, LogInfo}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/unit/exchange.{type Request} as _
@@ -25,6 +23,7 @@ import gleam/string
 import support/connection_rule_support as support
 import support/durability_support
 import support/game_connection_support as connection_support
+import support/map_loss_support
 import tools/owned_test
 
 /// A worn armor that lost `armor_lost` points, a worn weapon that lost `weapon_lost`, and a
@@ -113,7 +112,7 @@ pub fn a_death_with_every_item_broken_saves_and_sends_nothing_test() -> Nil {
     support.timers_started(all_broken),
     connection_state.save_timer,
   )
-    as "no save is brought forward"
+    as "the save timer is left as it runs, with nothing to save"
 }
 
 /// The server saves a health of 0 for a player who left dead, and world entry builds the dead
@@ -257,8 +256,9 @@ fn wear_saved(taken taken: ConnectionStep(Request)) -> List(#(Int, Int)) {
 }
 
 /// A death is one step: the client is told of it and of the wear, and the store is asked
-/// nothing. The wear is saved by the place save, which the death brings forward to 1000 ms,
-/// the server's guess; the firing starts the ordinary period of 60 s again.
+/// nothing. The wear is saved by the next place save, and the save timer is left as it runs: a
+/// save asked soon after the death would hold the click on the resurrection window until its
+/// answer, up to 5 s with a slow store, since the connection takes no input while an ask is out.
 pub fn a_death_is_told_whole_with_its_wear_and_asks_the_store_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, death) = died(items: gear(armor_lost: 0, weapon_lost: 0))
@@ -271,20 +271,57 @@ pub fn a_death_is_told_whole_with_its_wear_and_asks_the_store_nothing_test() -> 
     == [0x0262, 0x01B3, 0x0636]
     as "the ghost, the resurrection window and the control change are in the death's own step"
   assert list.count(ids, fn(id) { id == 0x01A7 }) == 2
-  assert connection_support.restarts_timer(
-    taken: death,
-    timer: connection_state.save_timer,
-    after_ms: 1000,
+  assert !list.contains(
+    support.timers_started(death),
+    connection_state.save_timer,
   )
-    as "the save timer is brought forward"
+    as "the save timer is left as it runs"
   let #(_, fired) = save_timer_fired(state:)
   assert wear_saved(taken: fired) == [#(1, 1), #(2, 4), #(3, 0)]
     as "the save holds the loss of each item worn or in the bags"
-  assert list.contains(
-    support.effects_of(fired),
-    OwnEffect(StartTimer(timer: connection_state.save_timer, after_ms: 60_000)),
-  )
-    as "the firing starts the ordinary period again"
+}
+
+/// What ends or moves the stay right after a death, before the 60 s save: each save that follows
+/// holds the death's wear. A map change saves nothing of its own, so its row is the next save.
+pub fn the_save_of_a_logout_a_map_change_a_lost_map_and_a_stop_hold_a_deaths_wear_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(dead, _) = died(items: gear(armor_lost: 0, weapon_lost: 0))
+  [
+    #("a logout", fn() {
+      let #(state, _) =
+        connection_support.read(
+          state: dead,
+          bytes: connection_support.camp_request_message(True),
+        )
+      connection_support.read(
+        state:,
+        bytes: connection_support.camp_finished_message(),
+      ).1
+    }),
+    #("a map change", fn() {
+      let #(state, _) = connection_support.at_the_holocrypt_from(dead:)
+      save_timer_fired(state:).1
+    }),
+    #("a lost map", fn() {
+      map_loss_support.map_lost_at(
+        state: dead,
+        address: connection_support.own_address(),
+        ms: 2000,
+        report: map_loss_support.report_with(health: Some(0)),
+      ).1
+    }),
+    #("a server stop", fn() {
+      connection_support.at(
+        state: dead,
+        ms: 2000,
+        event: step.Stopping(deadline_ms: 9000),
+      ).1
+    }),
+  ]
+  |> list.each(fn(row) {
+    let #(why, saves) = row
+    assert wear_saved(taken: saves()) == [#(1, 1), #(2, 4), #(3, 0)] as why
+  })
 }
 
 pub fn a_place_save_that_fails_after_a_death_keeps_the_player_and_saves_the_wear_on_the_next_try_test() -> Nil {

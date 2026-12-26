@@ -5344,6 +5344,7 @@ fn move_items(
         list.map(moves, fn(move) { move.to.location }),
         list.map(moves, fn(move) { move.to.bag_index }),
         list.map(moves, fn(move) { move.flags_set }),
+        list.map(moves, fn(move) { move.durability_lost }),
       )
     },
   )

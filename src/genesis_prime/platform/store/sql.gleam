@@ -8211,10 +8211,12 @@ pub type MoveCharacterItemsRow {
 }
 
 /// Moves held items to other places, all or none, in one statement: the moves are
-/// the lists $4 to $9 at the same position (an item's guid, the location and bag
+/// the lists $4 to $10 at the same position (an item's guid, the location and bag
 /// index it is held at, the location and bag index it goes to, the flag bits the move
-/// sets in the item's flags byte). A move only ever adds bits: the byte after it is the
-/// byte before OR the bits. It moves only
+/// sets in the item's flags byte, the points of durability the item has lost). A move only ever
+/// adds bits: the byte after it is the byte before OR the bits. The loss is the one the
+/// character holds: a death's wear reaches the row by the next place save, which writes only
+/// items worn or in the bags, and a mail, a trade and a bank copy the row. It moves only
 /// while the character is still held by the login that asks, that is while its
 /// `session_epoch` ($3) is still the one that login was told (load_character.sql),
 /// and only when every item is at the place its move leaves; otherwise it changes
@@ -8242,6 +8244,7 @@ pub fn move_character_items(
   arg_7: List(Int),
   arg_8: List(Int),
   arg_9: List(Int),
+  arg_10: List(Int),
 ) -> Result(pog.Returned(MoveCharacterItemsRow), pog.QueryError) {
   let decoder = {
     use item_guid <- decode.field(0, decode.int)
@@ -8249,10 +8252,12 @@ pub fn move_character_items(
   }
 
   "-- Moves held items to other places, all or none, in one statement: the moves are
--- the lists $4 to $9 at the same position (an item's guid, the location and bag
+-- the lists $4 to $10 at the same position (an item's guid, the location and bag
 -- index it is held at, the location and bag index it goes to, the flag bits the move
--- sets in the item's flags byte). A move only ever adds bits: the byte after it is the
--- byte before OR the bits. It moves only
+-- sets in the item's flags byte, the points of durability the item has lost). A move only ever
+-- adds bits: the byte after it is the byte before OR the bits. The loss is the one the
+-- character holds: a death's wear reaches the row by the next place save, which writes only
+-- items worn or in the bags, and a mail, a trade and a bank copy the row. It moves only
 -- while the character is still held by the login that asks, that is while its
 -- `session_epoch` ($3) is still the one that login was told (load_character.sql),
 -- and only when every item is at the place its move leaves; otherwise it changes
@@ -8267,11 +8272,12 @@ pub fn move_character_items(
 -- is raising the epoch and then reads the epoch that login stored.
 with incoming as (
   select *
-  from unnest($4::bigint[], $5::int[], $6::int[], $7::int[], $8::int[], $9::int[])
-    as move (item_guid, from_location, from_index, to_location, to_index, flags_set)
+  from unnest($4::bigint[], $5::int[], $6::int[], $7::int[], $8::int[], $9::int[], $10::int[])
+    as move (item_guid, from_location, from_index, to_location, to_index, flags_set, durability_lost)
 ),
 matched as (
-  select held.item_guid, incoming.to_location, incoming.to_index, incoming.flags_set
+  select held.item_guid, incoming.to_location, incoming.to_index, incoming.flags_set,
+    incoming.durability_lost
   from incoming
   join character_item as held on held.item_guid = incoming.item_guid
   join character on character.character_id = held.character_id
@@ -8284,7 +8290,8 @@ matched as (
 update character_item as held
 set location = matched.to_location::smallint,
   bag_index = matched.to_index,
-  item_flags = (held.item_flags | matched.flags_set)::smallint
+  item_flags = (held.item_flags | matched.flags_set)::smallint,
+  durability_lost = matched.durability_lost::smallint
 from matched
 where held.item_guid = matched.item_guid
   and (select count(*) from matched) = (select count(*) from incoming)
@@ -8300,6 +8307,7 @@ returning held.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_10))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -10860,7 +10868,7 @@ pub type SavePlaceRow {
 /// it names is written, both only through the row the fence above matched. A row has no
 /// value but its key, so one already held is not written.
 ///
-/// The wear is $37, a JSON array with one object for each item worn or in the bags that holds
+/// The wear is $39, a JSON array with one object for each item worn or in the bags that holds
 /// durability, whose keys are `item_guid` and `durability_lost`. A row of `character_item` whose
 /// loss differs is written, only through the row the fence above matched, so a save the fence
 /// refuses writes no item either; a row that does not differ is not written or locked, and no

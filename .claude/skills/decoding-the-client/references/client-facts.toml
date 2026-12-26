@@ -27878,7 +27878,7 @@ name = "ItemRepairCost"
 statement = "An item's repair cost in credits: 0 when its current durability equals its most; else trunc(f x ((most - current) / most) x value + 0.5) in single precision, where f is GameFormula 559 datafloat03 (0.25) and value is the item's computed vendor buy price (power level curve x quality x category, type and family multipliers), with no vendor multiplier and whatever currency the row names."
 proof = "0x1403b551a cvtsi2ss (most - current); 0x1403b551f cvtsi2ss most; 0x1403b5524 divss; 0x1403b552a movl $0x22f; 0x1403b5543 movss 0x24(%rax) (datafloat03); 0x1403b556a mulss; 0x1403b5570 cvtsi2ssq 0x88 (the value); 0x1403b5579 mulss; 0x1403b5585 addss 0x140b79e48 (bytes 0000003f = 0.5); 0x1403b55a8 cvttss2si. The value word is written by BuildItemPrices 0x14040d160 (cc54e920d5411539) from ItemVendorBuyPrice before any currency choice."
 grade = "fairly sure"
-gap = "Not run against the client. A repair cost for a known item has not been compared on screen."
+gap = "Run in the emulator, not on a running client: the client's own code gave the 18 costs of test/character/vendor/item_price_test.gleam (a_repair_costs_what_the_clients_window_shows_test) from the table's row 559 and the computed buy prices 525, 281, 105000 and 168750. No repair cost has been compared on screen."
 
 ["0x140569f10"]
 name = "IsItemRepairable"
