@@ -107,10 +107,21 @@ fn entrance(
 }
 
 fn inside(entrance entrance: Entrance, place place: Place) -> Bool {
-  let dx = start_place.x(place) -. start_place.x(entrance.place)
-  let dy = start_place.y(place) -. start_place.y(entrance.place)
-  let dz = start_place.z(place) -. start_place.z(entrance.place)
-  dx *. dx +. dz *. dz <=. entrance.radius *. entrance.radius
+  within(centre: entrance.place, place:, radius: entrance.radius, half_height:)
+}
+
+/// Whether `place` is within `radius` of `centre` on the ground and within `half_height`
+/// above or below it.
+pub fn within(
+  centre centre: Place,
+  place place: Place,
+  radius radius: Float,
+  half_height half_height: Float,
+) -> Bool {
+  let dx = start_place.x(place) -. start_place.x(centre)
+  let dy = start_place.y(place) -. start_place.y(centre)
+  let dz = start_place.z(place) -. start_place.z(centre)
+  dx *. dx +. dz *. dz <=. radius *. radius
   && float.absolute_value(dy) <=. half_height
 }
 

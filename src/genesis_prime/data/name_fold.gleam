@@ -1,5 +1,5 @@
 //// How a character name is folded to compare two names, one place for every rule that does so.
-//// The `character` level and the `shared` level both read it (`character_name.fold` calls it).
+//// The `platform`, `character` and `shared` levels read it (`character_name.fold` calls it).
 
 import gleam/string
 

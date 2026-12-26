@@ -20,6 +20,7 @@ import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/readiness
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/dict
 import gleam/list
 import root/unit_take_support
@@ -59,9 +60,26 @@ pub fn seeing(
   creature_id creature_id: Int,
   place place: Place,
 ) -> unit_state.State {
+  seeing_as(
+    unit:,
+    unit_id: portal_unit,
+    spawn: portal_unit,
+    creature_id:,
+    place:,
+  )
+}
+
+/// `unit` shown an object of `creature_id` as the unit `unit_id`, of the spawn, at `place`.
+pub fn seeing_as(
+  unit unit: unit_state.State,
+  unit_id unit_id: Int,
+  spawn spawn: Int,
+  creature_id creature_id: Int,
+  place place: Place,
+) -> unit_state.State {
   let object =
     shown.ShownObject(
-      spawn_id: SpawnId(portal_unit),
+      spawn_id: SpawnId(spawn),
       creature_id: Creature2Id(creature_id),
       faction_id: 219,
       checklist_index: 0,
@@ -69,7 +87,7 @@ pub fn seeing(
       hit_radius: 4.0,
       hostile_to: creature_combat.Hostile(exile: False, dominion: False),
     )
-  unit_state.State(..unit, shown: dict.insert(unit.shown, portal_unit, object))
+  unit_state.State(..unit, shown: dict.insert(unit.shown, unit_id, object))
 }
 
 /// The unit after the client's move to `to`, and what it did.
@@ -77,8 +95,19 @@ pub fn walked(
   unit unit: unit_state.State,
   to to: Place,
 ) -> #(unit_state.State, List(Out)) {
-  unit_take_support.take(
+  walked_under(unit:, to:, unit_settings: unit_take_support.the_unit_settings())
+}
+
+/// As `walked`, under these unit settings.
+pub fn walked_under(
+  unit unit: unit_state.State,
+  to to: Place,
+  unit_settings unit_settings: UnitSettings,
+) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take_under(
     state: unit,
+    monotonic_ms: 0,
+    unit_settings:,
     input: unit_input.Intended(
       intent: intent_unit.Moving(
         movement: intent_unit.PlayerMoved(
