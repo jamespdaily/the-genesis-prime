@@ -42,11 +42,26 @@ import genesis_prime/data/message/character_select_start.{
 import genesis_prime/data/message/chat_channel_join_request.{
   type ChatChannelJoinRequest,
 }
+import genesis_prime/data/message/chat_channel_kick_request.{
+  type ChatChannelKickRequest,
+}
 import genesis_prime/data/message/chat_channel_leave_request.{
   type ChatChannelLeaveRequest,
 }
 import genesis_prime/data/message/chat_channel_list_request.{
   type ChatChannelListRequest,
+}
+import genesis_prime/data/message/chat_channel_moderator_request.{
+  type ChatChannelModeratorRequest,
+}
+import genesis_prime/data/message/chat_channel_mute_request.{
+  type ChatChannelMuteRequest,
+}
+import genesis_prime/data/message/chat_channel_owner_request.{
+  type ChatChannelOwnerRequest,
+}
+import genesis_prime/data/message/chat_channel_password_request.{
+  type ChatChannelPasswordRequest,
 }
 import genesis_prime/data/message/choose_realm.{type ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
@@ -66,6 +81,13 @@ import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
 import genesis_prime/data/message/close_notice.{type CloseNotice}
 import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
 import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
+import genesis_prime/data/message/commodity_info_request.{
+  type CommodityInfoRequest,
+}
+import genesis_prime/data/message/commodity_order_cancel.{
+  type CommodityOrderCancel,
+}
+import genesis_prime/data/message/commodity_order_post.{type CommodityOrderPost}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -112,6 +134,7 @@ import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
 import genesis_prime/data/message/graphics_report.{type GraphicsReport}
+import genesis_prime/data/message/group_instance_goto.{type GroupInstanceGoto}
 import genesis_prime/data/message/group_invite.{type GroupInvite}
 import genesis_prime/data/message/group_invite_response.{
   type GroupInviteResponse,
@@ -138,12 +161,20 @@ import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport,
 }
 import genesis_prime/data/message/housing_decor_update.{type HousingDecorUpdate}
+import genesis_prime/data/message/housing_door_use.{type HousingDoorUse}
 import genesis_prime/data/message/housing_edit_mode.{type HousingEditMode}
+import genesis_prime/data/message/housing_plug_update.{type HousingPlugUpdate}
+import genesis_prime/data/message/housing_vendor_list_request.{
+  type HousingVendorListRequest,
+}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
 import genesis_prime/data/message/input_key_set_request.{type InputKeySetRequest}
 import genesis_prime/data/message/input_key_set_select.{type InputKeySetSelect}
+import genesis_prime/data/message/instance_reset_request.{
+  type InstanceResetRequest,
+}
 import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen,
 }
@@ -174,6 +205,9 @@ import genesis_prime/data/message/own_commodity_orders_request.{
 }
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
+import genesis_prime/data/message/pending_removal_leave.{
+  type PendingRemovalLeave,
+}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
@@ -202,6 +236,12 @@ import genesis_prime/data/message/reward_rotation_request.{
 }
 import genesis_prime/data/message/reward_track_claim_request.{
   type RewardTrackClaimRequest,
+}
+import genesis_prime/data/message/saved_instances_request.{
+  type SavedInstancesRequest,
+}
+import genesis_prime/data/message/saved_instances_reset_request.{
+  type SavedInstancesResetRequest,
 }
 import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
@@ -299,6 +339,11 @@ pub type ClientMessage {
   SendWhisper(message: SendWhisper)
   ChatChannelJoinRequest(message: ChatChannelJoinRequest)
   ChatChannelLeaveRequest(message: ChatChannelLeaveRequest)
+  ChatChannelKickRequest(message: ChatChannelKickRequest)
+  ChatChannelModeratorRequest(message: ChatChannelModeratorRequest)
+  ChatChannelMuteRequest(message: ChatChannelMuteRequest)
+  ChatChannelOwnerRequest(message: ChatChannelOwnerRequest)
+  ChatChannelPasswordRequest(message: ChatChannelPasswordRequest)
   ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
   CastAbility(message: CastAbility)
@@ -340,6 +385,9 @@ pub type ClientMessage {
   OwnAuctionsRequest(message: OwnAuctionsRequest)
   OwnCommodityOrdersRequest(message: OwnCommodityOrdersRequest)
   CreddExchangeRequest(message: CreddExchangeRequest)
+  CommodityOrderCancel(message: CommodityOrderCancel)
+  CommodityInfoRequest(message: CommodityInfoRequest)
+  CommodityOrderPost(message: CommodityOrderPost)
   TradeItemAdd(message: TradeItemAdd)
   TradeCommit(message: TradeCommit)
   TradeItemRemove(message: TradeItemRemove)
@@ -375,6 +423,9 @@ pub type ClientMessage {
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
+  HousingVendorListRequest(message: HousingVendorListRequest)
+  HousingDoorUse(message: HousingDoorUse)
+  HousingPlugUpdate(message: HousingPlugUpdate)
   HousingDecorUpdate(message: HousingDecorUpdate)
   HousingDecorItemUse(message: HousingDecorItemUse)
   HousingEditMode(message: HousingEditMode)
@@ -415,6 +466,11 @@ pub type ClientMessage {
   EmoteRequest(message: EmoteRequest)
   InstanceSettingsChosen(message: InstanceSettingsChosen)
   InstanceSettingsClosed(message: InstanceSettingsClosed)
+  InstanceResetRequest(message: InstanceResetRequest)
+  GroupInstanceGoto(message: GroupInstanceGoto)
+  PendingRemovalLeave(message: PendingRemovalLeave)
+  SavedInstancesRequest(message: SavedInstancesRequest)
+  SavedInstancesResetRequest(message: SavedInstancesResetRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -513,6 +569,41 @@ pub fn decode(
         message_id,
         chat_channel_leave_request.decode,
         ChatChannelLeaveRequest,
+      )
+    0x01BD ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_kick_request.decode,
+        ChatChannelKickRequest,
+      )
+    0x01CD ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_moderator_request.decode,
+        ChatChannelModeratorRequest,
+      )
+    0x01CE ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_mute_request.decode,
+        ChatChannelMuteRequest,
+      )
+    0x01CF ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_owner_request.decode,
+        ChatChannelOwnerRequest,
+      )
+    0x01D0 ->
+      decoded(
+        body,
+        message_id,
+        chat_channel_password_request.decode,
+        ChatChannelPasswordRequest,
       )
     0x01D2 ->
       decoded(
@@ -624,6 +715,22 @@ pub fn decode(
         credd_exchange_request.decode,
         CreddExchangeRequest,
       )
+    0x0093 ->
+      decoded(
+        body,
+        message_id,
+        commodity_order_cancel.decode,
+        CommodityOrderCancel,
+      )
+    0x03E6 ->
+      decoded(
+        body,
+        message_id,
+        commodity_info_request.decode,
+        CommodityInfoRequest,
+      )
+    0x06DA ->
+      decoded(body, message_id, commodity_order_post.decode, CommodityOrderPost)
     0x018D -> decoded(body, message_id, trade_item_add.decode, TradeItemAdd)
     0x0190 -> decoded(body, message_id, trade_commit.decode, TradeCommit)
     0x0194 ->
@@ -757,6 +864,16 @@ pub fn decode(
         character_info_request.decode,
         CharacterInfoRequest,
       )
+    0x0525 ->
+      decoded(
+        body,
+        message_id,
+        housing_vendor_list_request.decode,
+        HousingVendorListRequest,
+      )
+    0x052F -> decoded(body, message_id, housing_door_use.decode, HousingDoorUse)
+    0x0510 ->
+      decoded(body, message_id, housing_plug_update.decode, HousingPlugUpdate)
     0x050B ->
       decoded(body, message_id, housing_decor_update.decode, HousingDecorUpdate)
     0x04E7 ->
@@ -889,6 +1006,36 @@ pub fn decode(
         instance_settings_closed.decode,
         InstanceSettingsClosed,
       )
+    0x0153 ->
+      decoded(
+        body,
+        message_id,
+        instance_reset_request.decode,
+        InstanceResetRequest,
+      )
+    0x0411 ->
+      decoded(body, message_id, group_instance_goto.decode, GroupInstanceGoto)
+    0x057C ->
+      decoded(
+        body,
+        message_id,
+        pending_removal_leave.decode,
+        PendingRemovalLeave,
+      )
+    0x0719 ->
+      decoded(
+        body,
+        message_id,
+        saved_instances_request.decode,
+        SavedInstancesRequest,
+      )
+    0x07B4 ->
+      decoded(
+        body,
+        message_id,
+        saved_instances_reset_request.decode,
+        SavedInstancesResetRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -941,6 +1088,16 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       chat_channel_join_request.encode(message)
     ChatChannelLeaveRequest(message:) ->
       chat_channel_leave_request.encode(message)
+    ChatChannelKickRequest(message:) ->
+      chat_channel_kick_request.encode(message)
+    ChatChannelModeratorRequest(message:) ->
+      chat_channel_moderator_request.encode(message)
+    ChatChannelMuteRequest(message:) ->
+      chat_channel_mute_request.encode(message)
+    ChatChannelOwnerRequest(message:) ->
+      chat_channel_owner_request.encode(message)
+    ChatChannelPasswordRequest(message:) ->
+      chat_channel_password_request.encode(message)
     ChatChannelListRequest(message:) ->
       chat_channel_list_request.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
@@ -986,6 +1143,9 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     OwnCommodityOrdersRequest(message:) ->
       own_commodity_orders_request.encode(message)
     CreddExchangeRequest(message:) -> credd_exchange_request.encode(message)
+    CommodityOrderCancel(message:) -> commodity_order_cancel.encode(message)
+    CommodityInfoRequest(message:) -> commodity_info_request.encode(message)
+    CommodityOrderPost(message:) -> commodity_order_post.encode(message)
     TradeItemAdd(message:) -> trade_item_add.encode(message)
     TradeCommit(message:) -> trade_commit.encode(message)
     TradeItemRemove(message:) -> trade_item_remove.encode(message)
@@ -1026,6 +1186,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       reward_track_claim_request.encode(message)
     RewardRotationRequest(message:) -> reward_rotation_request.encode(message)
     CharacterInfoRequest(message:) -> character_info_request.encode(message)
+    HousingVendorListRequest(message:) ->
+      housing_vendor_list_request.encode(message)
+    HousingDoorUse(message:) -> housing_door_use.encode(message)
+    HousingPlugUpdate(message:) -> housing_plug_update.encode(message)
     HousingDecorUpdate(message:) -> housing_decor_update.encode(message)
     HousingDecorItemUse(message:) -> housing_decor_item_use.encode(message)
     HousingEditMode(message:) -> housing_edit_mode.encode(message)
@@ -1070,6 +1234,12 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     EmoteRequest(message:) -> emote_request.encode(message)
     InstanceSettingsChosen(message:) -> instance_settings_chosen.encode(message)
     InstanceSettingsClosed(message:) -> instance_settings_closed.encode(message)
+    InstanceResetRequest(message:) -> instance_reset_request.encode(message)
+    GroupInstanceGoto(message:) -> group_instance_goto.encode(message)
+    PendingRemovalLeave(message:) -> pending_removal_leave.encode(message)
+    SavedInstancesRequest(message:) -> saved_instances_request.encode(message)
+    SavedInstancesResetRequest(message:) ->
+      saved_instances_reset_request.encode(message)
   }
 }
 
@@ -1119,6 +1289,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     SendWhisper(..) -> send_whisper.message_id
     ChatChannelJoinRequest(..) -> chat_channel_join_request.message_id
     ChatChannelLeaveRequest(..) -> chat_channel_leave_request.message_id
+    ChatChannelKickRequest(..) -> chat_channel_kick_request.message_id
+    ChatChannelModeratorRequest(..) -> chat_channel_moderator_request.message_id
+    ChatChannelMuteRequest(..) -> chat_channel_mute_request.message_id
+    ChatChannelOwnerRequest(..) -> chat_channel_owner_request.message_id
+    ChatChannelPasswordRequest(..) -> chat_channel_password_request.message_id
     ChatChannelListRequest(..) -> chat_channel_list_request.message_id
     WhoRequest(..) -> who_request.message_id
     CastAbility(..) -> cast_ability.message_id
@@ -1160,6 +1335,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     OwnAuctionsRequest(..) -> own_auctions_request.message_id
     OwnCommodityOrdersRequest(..) -> own_commodity_orders_request.message_id
     CreddExchangeRequest(..) -> credd_exchange_request.message_id
+    CommodityOrderCancel(..) -> commodity_order_cancel.message_id
+    CommodityInfoRequest(..) -> commodity_info_request.message_id
+    CommodityOrderPost(..) -> commodity_order_post.message_id
     TradeItemAdd(..) -> trade_item_add.message_id
     TradeCommit(..) -> trade_commit.message_id
     TradeItemRemove(..) -> trade_item_remove.message_id
@@ -1195,6 +1373,9 @@ pub fn message_id(message: ClientMessage) -> Int {
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
     CharacterInfoRequest(..) -> character_info_request.message_id
+    HousingVendorListRequest(..) -> housing_vendor_list_request.message_id
+    HousingDoorUse(..) -> housing_door_use.message_id
+    HousingPlugUpdate(..) -> housing_plug_update.message_id
     HousingDecorUpdate(..) -> housing_decor_update.message_id
     HousingDecorItemUse(..) -> housing_decor_item_use.message_id
     HousingEditMode(..) -> housing_edit_mode.message_id
@@ -1235,6 +1416,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     EmoteRequest(..) -> emote_request.message_id
     InstanceSettingsChosen(..) -> instance_settings_chosen.message_id
     InstanceSettingsClosed(..) -> instance_settings_closed.message_id
+    InstanceResetRequest(..) -> instance_reset_request.message_id
+    GroupInstanceGoto(..) -> group_instance_goto.message_id
+    PendingRemovalLeave(..) -> pending_removal_leave.message_id
+    SavedInstancesRequest(..) -> saved_instances_request.message_id
+    SavedInstancesResetRequest(..) -> saved_instances_reset_request.message_id
   }
 }
 
@@ -1284,6 +1470,11 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | SendWhisper(..)
     | ChatChannelJoinRequest(..)
     | ChatChannelLeaveRequest(..)
+    | ChatChannelKickRequest(..)
+    | ChatChannelModeratorRequest(..)
+    | ChatChannelMuteRequest(..)
+    | ChatChannelOwnerRequest(..)
+    | ChatChannelPasswordRequest(..)
     | ChatChannelListRequest(..)
     | WhoRequest(..)
     | CastAbility(..)
@@ -1325,6 +1516,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | OwnAuctionsRequest(..)
     | OwnCommodityOrdersRequest(..)
     | CreddExchangeRequest(..)
+    | CommodityOrderCancel(..)
+    | CommodityInfoRequest(..)
+    | CommodityOrderPost(..)
     | TradeItemAdd(..)
     | TradeCommit(..)
     | TradeItemRemove(..)
@@ -1360,6 +1554,9 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
     | CharacterInfoRequest(..)
+    | HousingVendorListRequest(..)
+    | HousingDoorUse(..)
+    | HousingPlugUpdate(..)
     | HousingDecorUpdate(..)
     | HousingDecorItemUse(..)
     | HousingEditMode(..)
@@ -1399,7 +1596,12 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | ChairSitRequest(..)
     | EmoteRequest(..)
     | InstanceSettingsChosen(..)
-    | InstanceSettingsClosed(..) -> None
+    | InstanceSettingsClosed(..)
+    | InstanceResetRequest(..)
+    | GroupInstanceGoto(..)
+    | PendingRemovalLeave(..)
+    | SavedInstancesRequest(..)
+    | SavedInstancesResetRequest(..) -> None
   }
 }
 
@@ -1449,6 +1651,11 @@ pub fn name(message: ClientMessage) -> String {
     SendWhisper(..) -> "send_whisper"
     ChatChannelJoinRequest(..) -> "chat_channel_join_request"
     ChatChannelLeaveRequest(..) -> "chat_channel_leave_request"
+    ChatChannelKickRequest(..) -> "chat_channel_kick_request"
+    ChatChannelModeratorRequest(..) -> "chat_channel_moderator_request"
+    ChatChannelMuteRequest(..) -> "chat_channel_mute_request"
+    ChatChannelOwnerRequest(..) -> "chat_channel_owner_request"
+    ChatChannelPasswordRequest(..) -> "chat_channel_password_request"
     ChatChannelListRequest(..) -> "chat_channel_list_request"
     WhoRequest(..) -> "who_request"
     CastAbility(..) -> "cast_ability"
@@ -1490,6 +1697,9 @@ pub fn name(message: ClientMessage) -> String {
     OwnAuctionsRequest(..) -> "own_auctions_request"
     OwnCommodityOrdersRequest(..) -> "own_commodity_orders_request"
     CreddExchangeRequest(..) -> "credd_exchange_request"
+    CommodityOrderCancel(..) -> "commodity_order_cancel"
+    CommodityInfoRequest(..) -> "commodity_info_request"
+    CommodityOrderPost(..) -> "commodity_order_post"
     TradeItemAdd(..) -> "trade_item_add"
     TradeCommit(..) -> "trade_commit"
     TradeItemRemove(..) -> "trade_item_remove"
@@ -1525,6 +1735,9 @@ pub fn name(message: ClientMessage) -> String {
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
     CharacterInfoRequest(..) -> "character_info_request"
+    HousingVendorListRequest(..) -> "housing_vendor_list_request"
+    HousingDoorUse(..) -> "housing_door_use"
+    HousingPlugUpdate(..) -> "housing_plug_update"
     HousingDecorUpdate(..) -> "housing_decor_update"
     HousingDecorItemUse(..) -> "housing_decor_item_use"
     HousingEditMode(..) -> "housing_edit_mode"
@@ -1565,6 +1778,11 @@ pub fn name(message: ClientMessage) -> String {
     EmoteRequest(..) -> "emote_request"
     InstanceSettingsChosen(..) -> "instance_settings_chosen"
     InstanceSettingsClosed(..) -> "instance_settings_closed"
+    InstanceResetRequest(..) -> "instance_reset_request"
+    GroupInstanceGoto(..) -> "group_instance_goto"
+    PendingRemovalLeave(..) -> "pending_removal_leave"
+    SavedInstancesRequest(..) -> "saved_instances_request"
+    SavedInstancesResetRequest(..) -> "saved_instances_reset_request"
   }
 }
 

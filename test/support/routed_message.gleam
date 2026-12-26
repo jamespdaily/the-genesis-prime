@@ -69,6 +69,9 @@ fn bits_of(
         #(bits, int.max(limit - 1 - index, 0)),
       ]
       message_schema.Constant(bits:, value:) -> [#(bits, value)]
+      message_schema.RawBytes(count:) -> [
+        #(count * 8, pattern(index, count * 8)),
+      ]
       message_schema.Float32 -> [#(32, pattern(index, 32))]
       message_schema.WideText ->
         message_support.basic_text_bits(text: "text " <> int.to_string(index))

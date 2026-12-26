@@ -1056,7 +1056,14 @@ pub fn wearable_at(
     when: int.bitwise_and(flags, bit) == 0,
     return: Error(Code(not_valid_for_slot)),
   )
-  case equip_requirement.check(tables:, item2_id: item.item2_id, wearer:) {
+  case
+    equip_requirement.check(
+      tables:,
+      item2_id: item.item2_id,
+      crafted: item.words.crafted,
+      wearer:,
+    )
+  {
     Error(error) ->
       Error(Broken(EquipCheckBroken(item2_id: item.item2_id, error:)))
     Ok(equip_requirement.Wearable) -> Ok(Nil)
@@ -1694,6 +1701,36 @@ pub fn describe(refusal refusal: Refusal) -> String {
 /// Whether a stack in a take or a sale is taken whole: every item it holds is gone.
 pub fn whole(stack stack: store.SoldStack) -> Bool {
   stack.sold_count >= stack.held_count
+}
+
+/// What `wanted` items take from the stacks of `held`, lowest bag index first, and the count
+/// those stacks are short of it.
+pub fn drawn(
+  held held: List(HeldItem),
+  wanted wanted: Int,
+) -> #(List(store.SoldStack), Int) {
+  let #(taken, short) =
+    held
+    |> list.sort(fn(one, two) { int.compare(one.bag_index, two.bag_index) })
+    |> list.fold(#([], wanted), fn(so_far, item) {
+      let #(taken, short) = so_far
+      case int.min(short, item.stack_count) {
+        0 -> so_far
+        count -> #(
+          [
+            store.SoldStack(
+              item_guid: item.item_guid,
+              location: item.location,
+              held_count: item.stack_count,
+              sold_count: count,
+            ),
+            ..taken
+          ],
+          short - count,
+        )
+      }
+    })
+  #(list.reverse(taken), short)
 }
 
 /// The items with each stack of `taken` removed, or lowered by the part taken.

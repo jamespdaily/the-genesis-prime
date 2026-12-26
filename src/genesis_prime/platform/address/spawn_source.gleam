@@ -16,8 +16,10 @@
 //// - **A run-only spawn id is negative**, counting down from -1. A stored spawn's
 ////   id is an identity value above 0 (migration 0008's `spawn_id_is_positive`),
 ////   and a map's sweep timer is 0, so no run-only id is ever a stored id, a timer
-////   or 0. A server choice: a run-only spawn is a test creature that no spawn row
-////   names, so it takes an id no stored spawn can hold.
+////   or 0. A server choice: a run-only spawn is a test creature, an event's creature or
+////   a decor's prop, which no spawn row names, so it takes an id no stored spawn can
+////   hold. A static object with a run-only id is always a prop, which
+////   genesis_prime/unit/spell/casting `spawned_unit` relies on.
 //// - **A run-only spawn is not saved.** A map that ends or restarts loses its run
 ////   spawns with the rest of its state.
 

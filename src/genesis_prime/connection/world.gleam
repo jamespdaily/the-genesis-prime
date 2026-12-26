@@ -87,6 +87,7 @@ import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/who_list
@@ -106,6 +107,7 @@ import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/message as link_message
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}
@@ -131,6 +133,7 @@ import genesis_prime/unit/exchange.{
 }
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
+import gleam/bool
 import gleam/list
 import gleam/option.{type Option}
 import gleam/result
@@ -162,6 +165,7 @@ fn outside_the_world(
         | option.Some(character_ask.PayingFare(..))
         | option.Some(character_ask.Spending(..))
         | option.Some(character_ask.Learning(..))
+        | option.Some(character_ask.LearningReward(..))
         | option.Some(character_ask.Tradeskilling(..))
         | option.Some(character_ask.Unlocking(..))
         | option.Some(character_ask.ClaimingDailyLogin(..))
@@ -176,6 +180,7 @@ fn outside_the_world(
         | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
+        | option.Some(character_ask.JudgingAchievements(..))
         | option.Some(character_ask.SavingPathMissions(..))
         | option.Some(character_ask.SavingTitle(..))
         | option.Some(character_ask.SavingTaxiNode(..))
@@ -193,6 +198,7 @@ fn outside_the_world(
         | option.Some(character_ask.OpeningMail(..))
         | option.Some(character_ask.TakingMail(..))
         | option.Some(character_ask.DeletingMail(..))
+        | option.Some(character_ask.Marketing(..))
         | option.Some(character_ask.SavingReport)
         | option.Some(character_ask.FindingReportedPlayer(..))
         | option.Some(character_ask.SavingPlayerReport(..))
@@ -204,6 +210,8 @@ fn outside_the_world(
         | option.Some(character_ask.Readying)
         | option.Some(character_ask.Swapping(..))
         | option.Some(character_ask.Summoning(..))
+        | option.Some(character_ask.Visiting(..))
+        | option.Some(character_ask.Resetting(..))
         | option.Some(character_ask.Loading)
         | option.Some(character_ask.Joining)
         | option.None ->
@@ -388,6 +396,8 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.ChallengeTimer)
     character_rule.OfMail ->
       character_message.Timer(timer: character_message.MailTimer)
+    character_rule.OfMarket ->
+      character_message.Timer(timer: character_message.MarketTimer)
   })
 }
 
@@ -413,6 +423,10 @@ fn stay_timers_started(
     list.map(
       mail.timer_started(state: character.mail),
       connection_effects.MovesDeadlineTimer(character_rule.OfMail, _),
+    ),
+    list.map(
+      commodity.timer_started(state: character.market, now_ms: now.monotonic_ms),
+      connection_effects.MovesDeadlineTimer(character_rule.OfMarket, _),
     ),
     list.map(
       deadline_timer.moved(
@@ -960,48 +974,29 @@ pub fn entry_answered(
   from from: EntryFrom,
   outcome outcome: Outcome(Answer),
 ) -> exchange.Handled(Session) {
+  use <- bool.lazy_guard(
+    when: world_entry.awaiting(entry) == world_entry.AwaitingCopy,
+    return: fn() {
+      saved_copy_answered(session:, now:, holder:, entry:, from:, outcome:)
+    },
+  )
   case outcome {
-    step.Answer(FromStore(store.ForWorld(answer))) -> {
-      case
-        world_entry.loaded(
-          entry,
-          answer:,
-          connection: client_connection.connection(session.link),
-          tables: session.settings.tables,
-          visibility: session.settings.visibility,
-          spawns: session.settings.loaded_spawns,
-          invite_numbers: session.invite_numbers,
-          next_group_watch: session.next_group_watch,
-          next_guild_invite: session.next_guild_invite,
-          last_channel_entry: session.last_channel_entry,
-          origin: origin_of(session:, now:),
-          now:,
-        )
-      {
-        Ok(world_entry.Join(state:, effects:))
-        | Ok(world_entry.Fill(state:, effects:)) ->
-          connection_entry.entering_world(
-            session:,
-            now:,
-            holder:,
-            entry: state,
-            from:,
-            effects:,
-            written: [],
-          )
-        Ok(world_entry.Refused(character_id:, warning:)) ->
-          refused(session:, character_id:, warning:)
-        Ok(world_entry.Fault(text:)) ->
-          connection_state.told(
-            session:,
-            now:,
-            reason: LostUserServer,
-            level: step.LogError,
-            text:,
-          )
-        Error(Nil) -> entry_unasked(session, now)
-      }
-    }
+    step.Answer(FromStore(store.ForWorld(answer))) ->
+      world_entry.loaded(
+        entry,
+        answer:,
+        connection: client_connection.connection(session.link),
+        tables: session.settings.tables,
+        visibility: session.settings.visibility,
+        spawns: session.settings.loaded_spawns,
+        invite_numbers: session.invite_numbers,
+        next_group_watch: session.next_group_watch,
+        next_guild_invite: session.next_guild_invite,
+        last_channel_entry: session.last_channel_entry,
+        origin: origin_of(session:, now:),
+        now:,
+      )
+      |> entry_taken_on(session:, now:, holder:, from:, loaded: _)
     step.Answer(FromGame(FromMap(answer))) ->
       case
         world_entry.joined(
@@ -1114,6 +1109,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
     | step.Answer(FromStore(store.ForMail(..)))
+    | step.Answer(FromStore(store.ForMarket(..)))
     | step.Answer(FromStore(store.ForSupport(..)))
     | step.Answer(FromStore(store.ForKeySets(..)))
     | step.Answer(FromStore(store.ForChat(..)))
@@ -1151,6 +1147,66 @@ fn origin_of(session session: Session, now now: Now) -> world_entry.Origin {
   )
 }
 
+/// What world entry made of the store's answer, or of the answer about the saved copy,
+/// carried out: the join goes on, or the play is refused.
+fn entry_taken_on(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  from from: EntryFrom,
+  loaded loaded: Result(world_entry.Loaded, Nil),
+) -> exchange.Handled(Session) {
+  case loaded {
+    Ok(world_entry.Join(state:, effects:))
+    | Ok(world_entry.Fill(state:, effects:)) ->
+      connection_entry.entering_world(
+        session:,
+        now:,
+        holder:,
+        entry: state,
+        from:,
+        effects:,
+        written: [],
+      )
+    Ok(world_entry.Refused(character_id:, warning:)) ->
+      refused(session:, character_id:, warning:)
+    Ok(world_entry.Fault(text:)) ->
+      connection_state.told(
+        session:,
+        now:,
+        reason: LostUserServer,
+        level: step.LogError,
+        text:,
+      )
+    Error(Nil) -> entry_unasked(session, now)
+  }
+}
+
+/// The outcome of the ask about the saved copy of a dungeon: only the map's word that it is in
+/// use takes the character back into it. A server that is stopping goes on with nothing.
+fn saved_copy_answered(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entry entry: world_entry.State,
+  from from: EntryFrom,
+  outcome outcome: Outcome(Answer),
+) -> exchange.Handled(Session) {
+  case outcome {
+    step.StoppedWaiting -> connection_state.stopped(session, now)
+    step.Answer(_)
+    | step.NotRunning
+    | step.NoAnswerInTime
+    | step.EndedBeforeAnswer -> {
+      let in_use =
+        outcome
+        == step.Answer(FromGame(FromMap(map_message.CopyUse(in_use: True))))
+      world_entry.copy_answered(entry, in_use:)
+      |> entry_taken_on(session:, now:, holder:, from:, loaded: _)
+    }
+  }
+}
+
 /// An outcome of world entry's ask that is none of its own answers: the ask table says what
 /// it is (genesis_prime/character/character_ask `Loading` and `Joining`, by the ask that is out).
 fn entry_not_answered(
@@ -1162,6 +1218,8 @@ fn entry_not_answered(
   let kind = case world_entry.awaiting(entry) {
     world_entry.AwaitingStore -> character_ask.Loading
     world_entry.AwaitingMap -> character_ask.Joining
+    world_entry.AwaitingCopy ->
+      panic as "the saved copy's answer is read before any other"
   }
   case
     character_ask.next(
@@ -1193,6 +1251,8 @@ fn entry_not_answered(
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
+    | character_ask.OwedAgain(..)
+    | character_ask.MarketUnanswered(..)
     | character_ask.SaveUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
@@ -1324,6 +1384,7 @@ fn in_the_world(
     now:,
     message: character_message.GroupEntered(
       own_realm: session.settings.realm_id,
+      map: placement.map,
     ),
   )
   |> decided_by_character(

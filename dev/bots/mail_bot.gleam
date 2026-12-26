@@ -2,7 +2,8 @@
 //// it as a world message, reads what the server wrote in answer and gives that decoded. The
 //// answer to every action is all the server wrote up to its pong, which is all it wrote before
 //// it took the ping (`game_client.read_until_pong`); the open has no answer of its own, so its
-//// frames are what the server wrote while it took the open.
+//// frames are what the server wrote while it took the open. The `post` forms send and read
+//// nothing.
 
 import bots/bot_frames
 import bots/game_client.{type Game}
@@ -13,11 +14,21 @@ import genesis_prime/data/message/mail_item_result.{type MailItemResult}
 import genesis_prime/data/message/mail_open.{MailOpen}
 import genesis_prime/data/message/mail_pay_cod.{MailPayCod}
 import genesis_prime/data/message/mail_result.{type MailResult}
+import genesis_prime/data/message/mail_return.{MailReturn}
 import genesis_prime/data/message/mail_send.{type MailSend, MailSend}
+import genesis_prime/data/message/mail_take_all.{MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/list
 import gleam/result
+
+/// The ten item ids of a send as the client writes them (0x0168): each 64 bits, the low byte
+/// first, these guids and then zeros.
+pub fn item_ids(guids guids: List(Int)) -> BitArray {
+  list.append(guids, list.repeat(0, 10 - list.length(guids)))
+  |> list.fold(<<>>, fn(ids, guid) { <<ids:bits, guid:size(64)-little>> })
+}
 
 /// What the server wrote in answer to an action, each message kind decoded in the order it came,
 /// and every frame as it came.
@@ -94,9 +105,14 @@ pub fn send_message(
   have have: BitArray,
   message message: MailSend,
 ) -> #(Answer, BitArray) {
-  asked(
+  post(game:, message:)
+  read_answer(game:, have:)
+}
+
+/// Sends the mail `message` and reads nothing, for a client that goes on reading its socket.
+pub fn post(game game: Game, message message: MailSend) -> Nil {
+  game_client.send_encoded(
     game:,
-    have:,
     message_id: mail_send.message_id,
     encoded: mail_send.encode(message),
   )
@@ -150,11 +166,42 @@ pub fn pay(
   mail_id mail_id: Int,
   mailbox_unit_id mailbox_unit_id: Int,
 ) -> #(Answer, BitArray) {
-  asked(
+  post_pay(game:, mail_id:, mailbox_unit_id:)
+  read_answer(game:, have:)
+}
+
+/// Sends the payment of the mail's cash on delivery and reads nothing.
+pub fn post_pay(
+  game game: Game,
+  mail_id mail_id: Int,
+  mailbox_unit_id mailbox_unit_id: Int,
+) -> Nil {
+  game_client.send_encoded(
     game:,
-    have:,
     message_id: mail_pay_cod.message_id,
     encoded: mail_pay_cod.encode(MailPayCod(mail_id:, mailbox_unit_id:)),
+  )
+}
+
+/// Sends the return of the mail to its sender and reads nothing.
+pub fn post_return(game game: Game, mail_id mail_id: Int) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: mail_return.message_id,
+    encoded: mail_return.encode(MailReturn(mail_id:)),
+  )
+}
+
+/// Sends the take of everything the mails hold and reads nothing.
+pub fn post_take_all(
+  game game: Game,
+  mail_ids mail_ids: List(Int),
+  mailbox_unit_id mailbox_unit_id: Int,
+) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: mail_take_all.message_id,
+    encoded: mail_take_all.encode(MailTakeAll(mail_ids:, mailbox_unit_id:)),
   )
 }
 

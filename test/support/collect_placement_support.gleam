@@ -2,10 +2,12 @@
 //// creature, and the placement the content load makes over the fixture's tables with one stored
 //// row of a creature no objective names in each world a test holds spawns for.
 
+import data/world/terrain_support
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/checklist_index.{type Candidate}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/objective_spawn.{type Placed}
 import genesis_prime/shared/creature/creature_faction
@@ -159,4 +161,43 @@ pub fn from_centre(
   let dz = row.z -. circle.position2
   let assert Ok(distance) = float.square_root(dx *. dx +. dz *. dz)
   distance
+}
+
+/// The checklist units placed of the creature.
+pub fn checklist_units(
+  placed placed: Placed,
+  creature creature: Int,
+) -> List(Row) {
+  list.filter(placed.checklist_rows, fn(row: Row) {
+    row.creature_id == creature
+  })
+}
+
+/// The spawns of the rows as the checklist index reads them (`spawn.checklist_candidate`).
+pub fn candidates_of(
+  tables tables: store.Tables,
+  rows rows: List(Row),
+) -> List(Candidate) {
+  list.map(rows, fn(row: Row) {
+    let assert Ok(creature) =
+      creature2.get(tables, Creature2Id(row.creature_id))
+      as "the client holds the creature of every row"
+    spawn.checklist_candidate(
+      spawn_id: row.id,
+      creature:,
+      faction_id: row.faction_id,
+    )
+  })
+}
+
+/// The shortest distance across (x, z) between two of the rows, as an infinity when
+/// fewer than two stand.
+pub fn nearest_pair(rows rows: List(Row)) -> Float {
+  list.fold(list.combination_pairs(rows), 1.0e30, fn(least, pair) {
+    let #(one, other) = pair
+    float.min(
+      least,
+      terrain_support.distance(across: one.x -. other.x, down: one.z -. other.z),
+    )
+  })
 }

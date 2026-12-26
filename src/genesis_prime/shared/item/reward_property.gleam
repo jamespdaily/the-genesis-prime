@@ -239,6 +239,19 @@ fn value_of(
   sum_of(values: premium_values(tables:, system:, tier:), property_id:)
 }
 
+/// The most commodity orders of one side the premium system lets a character hold at the tier.
+pub fn commodity_order_limit(
+  tables tables: table_store.Tables,
+  system system: Int,
+  tier tier: Int,
+) -> Int {
+  value_of(tables:, system:, tier:, property_id: commodity_orders_property)
+}
+
+/// The reward property CommodityOrders (the client's window counts the orders of each side
+/// against it).
+const commodity_orders_property = 15
+
 /// The sum of the property's values among these, 0 when it has none.
 fn sum_of(values values: List(Value), property_id property_id: Int) -> Int {
   values

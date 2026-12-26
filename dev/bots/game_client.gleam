@@ -580,7 +580,7 @@ fn spell_point(position: SpellPosition) -> #(Float, Float, Float) {
 }
 
 /// A float32 the server wrote, in a position or a property.
-fn finite(bits: Int) -> Float {
+pub fn finite(bits: Int) -> Float {
   let assert Ok(value) = float32.bits(bits) |> result.try(float32.value)
     as "the server writes a finite float32"
   value
@@ -2069,7 +2069,8 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
     )),
   )
   case unit_type {
-    static_object.Door
+    static_object.Creature
+    | static_object.Door
     | static_object.Mailbox
     | static_object.InstancePortal
     | static_object.BindPoint -> Error(Nil)
@@ -2154,7 +2155,7 @@ fn moved(others others: Others, body body: BitArray) -> Others {
 
 /// Where a unit stands after one more command: a kind 2 puts it there, any
 /// other kind leaves it.
-fn last_position(
+pub fn last_position(
   at: #(Float, Float, Float),
   command: relayed_movement.RelayedMovement,
 ) -> #(Float, Float, Float) {

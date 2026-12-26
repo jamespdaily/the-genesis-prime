@@ -293,10 +293,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Loot drops",
-      missing: "groups and tagging: no drop is shared with a group and no creature is tagged to its first attacker",
-    ),
-    gap.Entry(
-      area: "Loot drops",
       missing: "loot rolls: no roll among players for an item",
     ),
     gap.Entry(

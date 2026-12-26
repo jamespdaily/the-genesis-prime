@@ -316,7 +316,9 @@ fn approaches_in_full(
       | map_message.Left
       | map_message.StartsUnit(..)
       | map_message.Looked(..)
-      | map_message.UnitFailedToStart(..) -> Error(Nil)
+      | map_message.UnitFailedToStart(..)
+      | map_message.CopyUse(..)
+      | map_message.CopyReset(..) -> Error(Nil)
     }
   })
 }

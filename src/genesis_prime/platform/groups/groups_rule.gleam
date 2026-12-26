@@ -5,7 +5,7 @@
 ////
 //// A tell goes to the process the connection's watch found, never to whatever holds the name,
 //// so none from before a restart reaches the new service, whose invite and request numbers
-//// start at 1 again; a group's number is never used again (`group_id`). Each
+//// start at 1 again; a group's number is not used again while the node runs (`group_id`). Each
 //// `Message` names its connection, and the service drops one whose connection is not the
 //// character's present one. Each delivery names its character (`Addressed`): a camp keeps the
 //// connection, which drops what is for a character it no longer plays.
@@ -24,6 +24,7 @@
 //// leave:   Leave ──▶ Left(Left) ──▶ leaver; Removed ──▶ the others
 //// disband: Disband ──▶ Left(Disband) ──▶ every member
 //// camp:    Absent ──▶ FlagsChanged(disconnected) ──▶ others; Present ──▶ Joined ──▶ it
+//// no group: Present ──▶ NoGroup ──▶ it, only when it awaits an answer
 //// a member's connection ends `Crashed` ──▶ FlagsChanged(disconnected) ──▶ others
 //// ```
 ////
@@ -198,8 +199,10 @@ pub type Message {
 pub type Command {
   /// The character entered the world from character select. A second one from the same
   /// connection changes nothing; one from another connection replaces the first and takes a
-  /// new watch, and the old watch's end is told apart by its `WatchId`.
-  Present(card: Card)
+  /// new watch, and the old watch's end is told apart by its `WatchId`. A character in a
+  /// group is shown it (`Joined`); one in none is told so (`NoGroup`) only when
+  /// `awaits_answer`.
+  Present(card: Card, awaits_answer: Bool)
   /// The character left the world for character select.
   Absent(identity: Identity)
   /// An invite that passed the invitee's ignore check; `to` is the invitee's own card.
@@ -271,6 +274,8 @@ pub type Delivery {
   SayAnswered(request: Int, accepted: Bool)
   /// Another member's party line, said to the group `group`.
   Heard(group: GroupId, from: Identity, spoken: Spoken)
+  /// The answer to a `Present` that awaits one, of a character that is in no group.
+  NoGroup
   /// The service took the receiver's `Report` of the number `request`.
   ReportTaken(request: Int)
   /// The values of other members of the group that changed, in the roster's order.
@@ -410,7 +415,8 @@ fn told(state state: State, message message: Message) -> Done {
     }
   }
   case command {
-    Present(card:) -> present(state:, card:, connection:)
+    Present(card:, awaits_answer:) ->
+      present(state:, card:, connection:, awaits_answer:)
     Absent(identity:) ->
       from_present(identity, fn() { absent(state:, identity:) })
     Offer(from:, to:) ->
@@ -466,6 +472,7 @@ fn present(
   state state: State,
   card card: Card,
   connection connection: ConnectionId,
+  awaits_answer awaits_answer: Bool,
 ) -> Done {
   let identity = card.identity
   let held = dict.get(state.online, identity)
@@ -484,7 +491,7 @@ fn present(
         Watch(watch:, target: Connection(connection)),
         ..ended
       ])
-      |> then(rejoin(_, card))
+      |> then(rejoin(_, card, awaits_answer))
     }
   }
 }
@@ -543,11 +550,18 @@ fn watch_ended(
 }
 
 /// The character's group, if it has one, takes its card as it is now and is shown to it, and
-/// its disconnected flag is cleared for the others.
-fn rejoin(state: State, card: Card) -> Done {
+/// its disconnected flag is cleared for the others. A character with no group is told so when
+/// it awaits an answer.
+fn rejoin(state: State, card: Card, awaits_answer: Bool) -> Done {
   let identity = card.identity
   case group_of(state:, identity:) {
-    Error(Nil) -> #(state, [])
+    Error(Nil) -> {
+      let told = case awaits_answer {
+        True -> send(state:, to: identity, delivery: NoGroup)
+        False -> []
+      }
+      #(state, told)
+    }
     Ok(roster) -> {
       let was_offline = has(flags_of(roster, identity), disconnected)
       let roster =
@@ -1467,8 +1481,10 @@ fn put_group(state state: State, roster roster: Roster) -> State {
 
 /// The id of the last group made: the start's number in the high 40 bits, the groups made since in
 /// the low 24. So no id is used again after a restart of the service, and a late line or copy
-/// never reaches another group; the end of the node ends every holder of an id. A clock would not
-/// do for the start: the system time of Erlang 29 may step back (`multi_time_warp`).
+/// never reaches another group. The start's number begins again with the node, and a saved place
+/// holds a copy's number longer than that, so a saved copy is told from a later group's by the
+/// time it was made new (`genesis_prime/map/dungeon_copy` `in_use`). A clock would not do for the
+/// start: the system time of Erlang 29 may step back (`multi_time_warp`).
 fn group_id(state: State) -> GroupId {
   GroupId(state.settings.start * groups_a_start + state.groups_made)
 }

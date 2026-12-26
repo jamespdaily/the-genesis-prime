@@ -113,6 +113,9 @@
 ////   that does not cast the projector spell, a landing outside World 3460, an objective that
 ////   is not the creature's use or a zone the landing lies in, or one of the other faction's
 ////   quests is refused.
+//// - **The cave entrances** are checked against the client's PublicEvent and WorldLocation2
+////   rows (genesis_prime/unit/movement/pad): a cave whose event or arrival marker the tables
+////   lack, or whose pads and marker are not in the event's world, is refused.
 //// - **The vendors** are checked against the client's Creature2 and Item2 rows
 ////   (genesis_prime/character/vendor/vendor): a vendor naming a creature, an item naming an Item2 row
 ////   the tables lack, or an item of a creature with no vendor row is refused.
@@ -150,6 +153,7 @@ import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/game_number
+import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
@@ -159,6 +163,7 @@ import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/boss_ability as content_boss_ability
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_drop as content_creature_drop
@@ -172,6 +177,7 @@ import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
@@ -192,6 +198,7 @@ import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/zone_welcome
+import genesis_prime/shared/public_event/records as event_records
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/spell/class_resource
@@ -199,6 +206,7 @@ import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/sight
+import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/projector
 import gleam/bool
 import gleam/dict
@@ -450,6 +458,15 @@ fn read(
       )
     }),
   )
+  use cave_rows <- result.try(
+    content_cave_entrance.rows(db)
+    |> result.map_error(fn(error) {
+      QueryFailed(
+        table: content_cave_entrance.table,
+        reason: worker.describe_query_error(error),
+      )
+    }),
+  )
   use vendor_rows <- result.try(
     content_vendor.vendor_rows(db)
     |> result.map_error(fn(error) {
@@ -487,6 +504,7 @@ fn read(
     }),
   )
   use harvest_rows <- result.try(harvest_queried(db))
+  use event_rows <- result.try(events_queried(db))
   let classes = class_resource.select(rows: class_rows, tables:)
   let class_refusals = case classes {
     Ok(..) -> []
@@ -514,6 +532,8 @@ fn read(
     objective_set.accepted(checked: objectives, table: kill_objective.table)
   let projectors = projector.select(rows: projector_rows, tables:)
   let projector_refusals = result.unwrap_error(projectors, or: [])
+  let cave_pads = pad.select(rows: cave_rows, tables:)
+  let cave_refusals = result.unwrap_error(cave_pads, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)
   let drop_refusals = result.unwrap_error(drops, or: [])
   let bags = loot_bag_content.select(rows: bag_rows, tables:)
@@ -527,6 +547,15 @@ fn read(
       tables:,
     )
   let harvest_refusals = result.unwrap_error(harvest, or: [])
+  let #(run_rows, goal_rows, unit_rows) = event_rows
+  let events =
+    event_records.select(
+      runs: run_rows,
+      goals: goal_rows,
+      units: unit_rows,
+      tables:,
+    )
+  let event_refusals = result.unwrap_error(events, or: [])
   let vendors =
     vendor.select(vendors: vendor_rows, items: vendor_item_rows, tables:)
   let vendor_refusals = case vendors {
@@ -666,6 +695,8 @@ fn read(
         unread_links: [],
         stand_rows: [],
         stand_skipped: [],
+        checklist_rows: [],
+        checklist_skipped: [],
       )
   }
   let spawn_rows = list.append(rows, objective_spawn.rows_of(placed))
@@ -684,10 +715,12 @@ fn read(
       tutorial_refusals,
       objective_set.refusals(checked: objectives),
       projector_refusals,
+      cave_refusals,
       vendor_refusals,
       drop_refusals,
       bag_refusals,
       harvest_refusals,
+      event_refusals,
     ])
   // The worlds are judged and put one at a time (`judge_spawns`), so the spawns of every world are
   // never held at once. With a refusal already known, no world is put; the worlds are still judged,
@@ -840,6 +873,10 @@ fn read(
         Ok(landings) -> content_projector_landing.put(key:, landings:)
         Error(..) -> Nil
       }
+      case cave_pads {
+        Ok(pads) -> content_cave_entrance.put(key:, pads:)
+        Error(..) -> Nil
+      }
       case vendors {
         Ok(vendors) -> content_vendor.put(key:, vendors:)
         Error(..) -> Nil
@@ -854,6 +891,10 @@ fn read(
       }
       case harvest {
         Ok(harvest) -> content_harvest.put(key:, harvest:)
+        Error(..) -> Nil
+      }
+      case events {
+        Ok(records) -> content_public_event.put(key:, records:)
         Error(..) -> Nil
       }
       case sets {
@@ -900,6 +941,37 @@ fn harvest_queried(
     |> result.map_error(failed(harvest_yield.grant_table)),
   )
   #(yields, steps, grants)
+}
+
+/// The rows of the three public event tables.
+fn events_queried(
+  db: pog.Connection,
+) -> Result(
+  #(
+    List(event_records.RunRow),
+    List(event_records.GoalRow),
+    List(event_records.UnitRow),
+  ),
+  LoadError,
+) {
+  let failed = fn(table) {
+    fn(error) {
+      QueryFailed(table:, reason: worker.describe_query_error(error))
+    }
+  }
+  use runs <- result.try(
+    content_public_event.runs(db)
+    |> result.map_error(failed(public_event.run_table)),
+  )
+  use goals <- result.try(
+    content_public_event.goals(db)
+    |> result.map_error(failed("public_event_goal")),
+  )
+  use units <- result.map(
+    content_public_event.units(db)
+    |> result.map_error(failed("public_event_unit")),
+  )
+  #(runs, goals, units)
 }
 
 /// What judging the worlds' spawn rows one at a time leaves behind: the parts of a

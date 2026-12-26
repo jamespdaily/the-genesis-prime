@@ -14,14 +14,18 @@
 ////   gives 4 (then 5) and any state else gives 3, which fails the readiness. The stage indexes the
 ////   build's eight model entries (`build + 0x44 + stage * 4`), so a stage outside them reads past
 ////   the array.
+//// - The house plot's building is a unit of type 15 (Plug): the client loads the plug's world,
+////   and then the plot's decor, only from it (`opcode.0x262.plug`, `0x1403dc9f0`).
 //// - A table that cannot build the plots fails the load, as every game table row the server
 ////   reads does.
 
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/data/table/housing_build.{type HousingBuild}
 import genesis_prime/data/table/housing_plot_info
-import genesis_prime/data/table/housing_plug_item
-import genesis_prime/data/table/id.{HousingBuildId, HousingPlugItemId}
+import genesis_prime/data/table/housing_plug_item.{type HousingPlugItem}
+import genesis_prime/data/table/id.{
+  HousingBuildId, HousingPlotInfoId, HousingPlugItemId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import gleam/bool
 import gleam/int
@@ -39,9 +43,10 @@ pub type Plot {
   )
 }
 
-/// The plug of the house plot: HousingPlugItem 531, whose HousingBuild is 3 ("Private 2x2
-/// Generic"). It is bezgelor's choice for a new house plot, a marked source.
-const house_plug_item_id = 531
+/// The plug of a house plot with no house, the Construction Yard: HousingPlugItem 531, whose
+/// HousingBuild is 3 ("Private 2x2 Generic"). It is bezgelor's choice for a new house plot, a
+/// marked source.
+pub const house_plug_item_id = 531
 
 /// The build state the house plot is sent in: the client's SetPlotBuildState makes a message
 /// state of 4 the plot's state 4 and refreshes it to 5 (`0x1405a9a00`).
@@ -167,6 +172,65 @@ pub fn plots_of(
     ),
     ..list.map(others, empty)
   ])
+}
+
+/// The WorldSocket of the house plot the load built, which the building of every plug on it
+/// names, or why the tables cannot give it.
+fn house_socket_of(
+  tables tables: table_store.Tables,
+) -> Result(Int, PlotsError) {
+  let no_plots =
+    NoPlots(property_id: skyplot_property.skyplot(tables:).property_id)
+  use house <- result.try(
+    list.first(plots(tables:)) |> result.replace_error(no_plots),
+  )
+  housing_plot_info.get(tables:, id: HousingPlotInfoId(house.plot_info_id))
+  |> result.map(fn(info) { info.world_socket_id })
+  |> result.replace_error(no_plots)
+}
+
+/// The World of a plug at a facing.
+pub fn plug_world(plug plug: HousingPlugItem, facing facing: Int) -> Int {
+  at_facing(
+    facing:,
+    first: plug.world_id_plug00,
+    second: plug.world_id_plug01,
+    third: plug.world_id_plug02,
+    last: plug.world_id_plug03,
+  )
+}
+
+/// The one of a row's four facing columns for the facing: the client takes the last for any
+/// other value.
+pub fn at_facing(
+  facing facing: Int,
+  first first: Int,
+  second second: Int,
+  third third: Int,
+  last last: Int,
+) -> Int {
+  case facing {
+    0 -> first
+    1 -> second
+    2 -> third
+    _ -> last
+  }
+}
+
+/// The house plot's WorldSocket as the tables' load finds it once, after the plots.
+pub fn house_socket_derivation() -> table_store.Derivation {
+  table_store.derivation(key: house_socket_key, build: fn(tables) {
+    house_socket_of(tables:)
+    |> result.map_error(describe)
+  })
+}
+
+const house_socket_key: table_store.DerivedKey(Int) =
+  table_store.DerivedKey("SkyplotHouseSocket")
+
+/// The house plot's WorldSocket the load found.
+pub fn house_socket(tables tables: table_store.Tables) -> Int {
+  table_store.derived(tables:, key: house_socket_key)
 }
 
 /// The plots as the tables' load builds them once, from the Skyplot property the load found.

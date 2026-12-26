@@ -953,6 +953,7 @@ pub fn an_owners_clock_is_the_origin_joined_carried_mod_2_to_the_32_for_its_0x63
     address:,
     incarnation:,
     clock_origin_ms: _,
+    buildings:,
   ) = game_connection_support.map_answer(taken)
   let #(state, _) =
     game_connection_support.answer(
@@ -966,6 +967,7 @@ pub fn an_owners_clock_is_the_origin_joined_carried_mod_2_to_the_32_for_its_0x63
             address:,
             incarnation:,
             clock_origin_ms: 600,
+            buildings:,
           )),
         ),
       ),
@@ -1813,6 +1815,7 @@ pub fn a_viewer_writes_the_creatures_kind_3_flight_test() -> Nil {
     address:,
     incarnation:,
     clock_origin_ms: _,
+    buildings:,
   ) = game_connection_support.map_answer(taken)
   let #(state, _) =
     game_connection_support.answer(
@@ -1826,6 +1829,7 @@ pub fn a_viewer_writes_the_creatures_kind_3_flight_test() -> Nil {
             address:,
             incarnation:,
             clock_origin_ms: 600,
+            buildings:,
           )),
         ),
       ),
@@ -4836,7 +4840,7 @@ pub fn a_viewer_writes_the_0x93e_of_a_creature_only_while_it_shows_it_test() -> 
   let tag = fn(tagger) {
     game_connection_support.news_sent_by_a_peer(
       unit_id: 40,
-      news: unit_news.Tagged(tagger_unit_id: tagger),
+      news: unit_news.Tagged(tagger_unit_id: tagger, group_id: 0),
     )
   }
   let created_tagged = fn(tagger) {
@@ -4855,6 +4859,7 @@ pub fn a_viewer_writes_the_0x93e_of_a_creature_only_while_it_shows_it_test() -> 
         unit: creature_unit.with_tagger(
           unit: appeared.unit,
           tagger_unit_id: tagger,
+          group_id: 0,
         ),
       ),
     ))

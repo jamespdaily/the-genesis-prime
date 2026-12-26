@@ -49,7 +49,10 @@ pub fn world_entry_loads_learned_schematics_and_drops_a_stale_id_test() -> Nil {
         list.filter_map(effects, fn(effect) {
           case effect {
             Warn(text:) -> Ok(text)
-            AskStore(..) | AskMap(..) | world_entry.Send(..) -> Error(Nil)
+            AskStore(..)
+            | AskMap(..)
+            | world_entry.AskCopy(..)
+            | world_entry.Send(..) -> Error(Nil)
           }
         })
       case dropped {
@@ -108,7 +111,10 @@ pub fn a_map_change_keeps_the_learned_schematics_test() -> Nil {
   assert list.any(effects, fn(effect) {
       case effect {
         AskStore(..) -> True
-        AskMap(..) | Warn(..) | world_entry.Send(..) -> False
+        AskMap(..)
+        | world_entry.AskCopy(..)
+        | Warn(..)
+        | world_entry.Send(..) -> False
       }
     })
     == False
@@ -143,7 +149,10 @@ pub fn a_stale_recipe_id_on_the_charges_path_is_warned_of_once_test() -> Nil {
     list.filter_map(effects, fn(effect) {
       case effect {
         Warn(text:) -> Ok(text)
-        AskStore(..) | AskMap(..) | world_entry.Send(..) -> Error(Nil)
+        AskStore(..)
+        | AskMap(..)
+        | world_entry.AskCopy(..)
+        | world_entry.Send(..) -> Error(Nil)
       }
     })
   }

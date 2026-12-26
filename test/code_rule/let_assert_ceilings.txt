@@ -5,7 +5,7 @@ dev/bots/item_bot 6
 dev/bots/login_client 12
 dev/bots/quest_bot 1
 dev/bots/scripted_client 7
-dev/bots/sitting_bot 16
+dev/bots/sitting_bot 15
 dev/bots/sitting_bot/effects 4
 dev/bots/tutorial_bot 4
 dev/load/load_deadline 2

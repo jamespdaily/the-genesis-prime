@@ -30,6 +30,7 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/item/item_property
 import gleam/bool
+import gleam/option.{None}
 
 /// The digit of the item id for the wearer: "0", "2" or "3" (never "1": the client's CanEquip
 /// needs IsEquippable), "x" for an id with no row, "?" for one the server cannot judge. A row
@@ -48,7 +49,14 @@ pub fn digit_of(
     Error(error) -> panic as item_property.describe(error:)
   }
   use <- bool.guard(when: !equippable, return: "0")
-  case equip_requirement.check(tables:, item2_id: Item2Id(item2_id), wearer:) {
+  case
+    equip_requirement.check(
+      tables:,
+      item2_id: Item2Id(item2_id),
+      crafted: None,
+      wearer:,
+    )
+  {
     Ok(Wearable) -> "3"
     Ok(Refused(code: _)) -> "2"
     Ok(PrerequisiteNotRead(prerequisite_type: _)) -> "?"

@@ -95,6 +95,7 @@ fn object_notices(
       | map_message.Noticed(notice: map_message.ChairInUse(..))
       | map_message.Noticed(notice: map_message.DoorStands(..))
       | map_message.Noticed(notice: map_message.ForCharacter(..))
+      | map_message.Noticed(notice: map_message.PlugsStood(..))
       | map_message.Noticed(notice: map_message.PublicEvent(..))
       | map_message.Joined(..)
       | map_message.NotJoined(..)
@@ -112,7 +113,9 @@ fn object_notices(
       | map_message.PlayerDied(..)
       | map_message.CasterGone(..)
       | map_message.Looked(..)
-      | map_message.ToldCreature(..) -> Error(Nil)
+      | map_message.ToldCreature(..)
+      | map_message.CopyUse(..)
+      | map_message.CopyReset(..) -> Error(Nil)
     }
   })
 }
@@ -232,7 +235,9 @@ pub fn objects_creatures_and_players_share_one_id_space_test() -> Nil {
           | map_message.PlayerDied(..)
           | map_message.CasterGone(..)
           | map_message.Looked(..)
-          | map_message.ToldCreature(..) -> Error(Nil)
+          | map_message.ToldCreature(..)
+          | map_message.CopyUse(..)
+          | map_message.CopyReset(..) -> Error(Nil)
         }
       })
     })

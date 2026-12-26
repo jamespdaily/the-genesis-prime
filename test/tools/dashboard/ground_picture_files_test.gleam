@@ -116,10 +116,10 @@ pub fn the_real_ground_of_each_asset_folder_gives_a_picture_of_the_expected_size
     RealFolder(
       "Eastern",
       1152,
-      1152,
+      1280,
       -1536,
       -6656,
-      905_175,
+      986_678,
       -1190.0988189336833,
       273.9458601641895,
     ),

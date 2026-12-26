@@ -16,7 +16,6 @@ import bots/quest_plan.{
 }
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
@@ -38,6 +37,7 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/ability_book
@@ -459,7 +459,7 @@ pub fn a_checklist_the_server_counts_only_by_use_is_a_press_even_with_a_directio
   // Quest 6780 slot 1 is QuestObjective 10601 (type 14, count 5, QuestDirection 593) over
   // TargetGroup 2766, which lists Creature2 26016. Its spell4IdActivate00 is Spell4 1817
   // with no prerequisite (`table_rows -- Creature2 26016`), so it is offered a use and
-  // `place_objective.is_place_counted` is false: the server counts a press of a flare and
+  // `place_count.is_place_counted` is false: the server counts a press of a flare and
   // never a visit to the direction's place. Its activateSpellCastTime is 1500.
   list.each([0, 0b00011], fn(bits) {
     assert plan(frames: quest_plan_support.holding_at(
@@ -2161,7 +2161,7 @@ fn worked_out(
     objective_kind.used_checklist_group(objective.kind)
     as "the objective is a checklist of a group's units, of type 10 or 14"
   use <- bool.guard(
-    place_objective.is_place_counted(tables:, objective: row),
+    place_count.is_place_counted(tables:, objective: row),
     Visits,
   )
   let listed =
@@ -2383,7 +2383,7 @@ pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test
           id: QuestObjectiveId({ pair.0 }.objective.objective_id),
         )
         as "the objective's row is in the tables"
-      case place_objective.is_place_counted(tables:, objective: row) {
+      case place_count.is_place_counted(tables:, objective: row) {
         True -> Error(Nil)
         False -> Ok({ pair.0 }.quest_id)
       }

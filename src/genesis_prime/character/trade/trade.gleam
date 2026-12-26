@@ -64,7 +64,6 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/giving
 import genesis_prime/character/item/inventory
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/trade_asked.{
   type TradeAsked, TradeAccept, TradeCancel, TradeCommit, TradeDecline,
   TradeInvite, TradeItemAdd, TradeItemRemove, TradeMoneySet,
@@ -856,10 +855,10 @@ fn change_frame(
           tables: holdings.tables,
           item2_id: item.item2_id,
           item_guid: item.item_guid,
-          random_stats: item.words.random_stats,
+          words: item.words,
         )
-      // Each multiplier of the item's stats leaves it as it is.
-      let whole = float32.to_bits(1.0)
+      let #(first, second, third, fourth, fifth) =
+        sent_words.five_multipliers(sent:)
       written(
         trade_item_added.message_id,
         TradeItemAdded(
@@ -871,12 +870,12 @@ fn change_frame(
           random_stats: sent.random_stats,
           rune_slots: sent.rune_slots,
           value: 0,
-          budget_item_id: 0,
-          stat_multiplier_1: whole,
-          stat_multiplier_2: whole,
-          stat_multiplier_3: whole,
-          stat_multiplier_4: whole,
-          stat_multiplier_5: whole,
+          budget_item_id: sent.core_item2_id,
+          stat_multiplier_1: first,
+          stat_multiplier_2: second,
+          stat_multiplier_3: third,
+          stat_multiplier_4: fourth,
+          stat_multiplier_5: fifth,
         ),
         trade_item_added.encode,
       )

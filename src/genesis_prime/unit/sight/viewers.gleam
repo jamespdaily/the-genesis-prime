@@ -220,6 +220,7 @@ import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/public_event/frame as public_event_frame
+import genesis_prime/shared/public_event/news as public_event_news
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
@@ -259,7 +260,8 @@ import gleam/result
 import gleam/set
 
 /// The map's answer to a tell of the character, handed to the character as the map sent it,
-/// with the facts the unit holds now.
+/// with the facts the unit holds now; a prop's unit with the unit's own alone, since its rule
+/// reads none and a plot holds up to 1,000 props.
 fn map_answered(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -268,11 +270,11 @@ fn map_answered(
 ) -> Out {
   out.ToCharacter(message: character_message.Event(
     from: entered.address,
-    facts: unit_state.event_facts_of(
-      entered:,
-      tables: unit_settings.tables,
-      now:,
-    ),
+    facts: case answer {
+      map_answer.PropStood(..) -> unit_state.own_facts_of(entered:)
+      map_answer.ChairClaimed(..) | map_answer.ChairRefused(..) ->
+        unit_state.event_facts_of(entered:, tables: unit_settings.tables, now:)
+    },
     event: character_message.MapAnswered(answer:),
   ))
 }
@@ -433,6 +435,15 @@ pub fn map_sent(
         ),
       )
     }
+    // The client marks only a unit it holds (opcode.0x8bb).
+    map_message.PublicEvent(
+      news: public_event_news.Marked(unit_id:, ..) as news,
+    ) ->
+      shown_frame(
+        entered:,
+        shown: dict.has_key(entered.shown, unit_id),
+        frame: fn() { public_event_frame.of(news) },
+      )
     map_message.PublicEvent(news:) -> #(entered, [
       out.Write(public_event_frame.of(news)),
     ])
@@ -460,12 +471,33 @@ pub fn map_sent(
           )
         },
       )
+    map_message.PlugsStood(buildings:) -> {
+      let #(refused, named) =
+        list.partition(buildings, fn(building) {
+          names_own_unit(entered:, unit_id: building.unit_id)
+        })
+      let held =
+        list.fold(named, entered.buildings, fn(ids, building) {
+          set.insert(ids, building.unit_id)
+        })
+      #(
+        unit_state.State(..entered, buildings: held),
+        list.append(
+          list.map(refused, fn(building) {
+            refusal_logged(unit_id: building.unit_id)
+          }),
+          list.map(named, fn(building) {
+            out.Write(static_object.plug_frame(building:))
+          }),
+        ),
+      )
+    }
     map_message.ObjectsUnseen(unit_ids:) -> {
       let #(refused, named) =
         list.partition(unit_ids, fn(unit_id) {
           names_own_unit(entered:, unit_id:)
         })
-      let shown_ids = list.filter(named, dict.has_key(entered.shown, _))
+      let shown_ids = list.filter(named, on_client(entered:, unit_id: _))
       let #(forgotten, removals) =
         list.fold(shown_ids, #(entered, []), fn(so_far, unit_id) {
           let #(entered, removals) = so_far
@@ -967,12 +999,12 @@ pub fn viewer_takes(
           ),
         )
       })
-    unit_news.Tagged(tagger_unit_id:) ->
+    unit_news.Tagged(tagger_unit_id:, group_id:) ->
       shown_frame(entered:, shown:, frame: fn() {
         Frame(
           message_id: unit_tag.message_id,
           body: bit_stream.must(
-            UnitTag(unit_id:, tagger_unit_id:, group_id: 0),
+            UnitTag(unit_id:, tagger_unit_id:, group_id:),
             unit_tag.encode,
           ),
         )
@@ -1153,7 +1185,7 @@ pub fn viewer_takes(
 
 /// Whether a 0x262 or 0x355 would name unit 0 or this player's own unit: the
 /// client makes the controlled unit of a 0x262 with either id and removes a unit
-/// with a 0x355 (0x1403d9760, 0x1403d9590). `viewer_takes`, `ObjectsSeen` and
+/// with a 0x355 (0x1403d9760, 0x1403d9590). `viewer_takes`, `ObjectsSeen`, `PlugsStood` and
 /// `ObjectsUnseen` refuse such a unit and write nothing for it.
 fn names_own_unit(
   entered entered: unit_state.State,
@@ -1745,7 +1777,7 @@ pub fn unit_removed(
   keeping keeping: List(Int),
 ) -> #(unit_state.State, Removal) {
   let forgotten = unit_forgotten(entered:, unit_id:)
-  use <- bool.guard(when: !dict.has_key(entered.shown, unit_id), return: #(
+  use <- bool.guard(when: !on_client(entered:, unit_id:), return: #(
     forgotten,
     Removal(written: [], ended: []),
   ))
@@ -1768,6 +1800,13 @@ pub fn unit_removed(
       ended:,
     ),
   )
+}
+
+/// Whether the player's client holds the unit: one its picture shows, or a plot's building.
+/// A building counts so that the `ObjectsUnseen` of a replaced one is written.
+fn on_client(entered entered: unit_state.State, unit_id unit_id: Int) -> Bool {
+  dict.has_key(entered.shown, unit_id)
+  || set.contains(entered.buildings, unit_id)
 }
 
 /// 0x7fe for each cast of the unit that this client was sent the start of and no
@@ -2081,6 +2120,7 @@ fn unit_forgotten(
       unit_id:,
       change: dict.delete(_, unit_id),
     ),
+    buildings: set.delete(entered.buildings, unit_id),
     client_casts: client_casts.unit_forgotten(
       casts: entered.client_casts,
       unit_id:,

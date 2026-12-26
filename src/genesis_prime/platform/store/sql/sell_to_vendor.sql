@@ -14,6 +14,8 @@
 -- each with the amount after the sale and the stack's random-stat word, charges, flags byte, moment it runs
 -- out and refund as the database held them (-1 for an item that does not run out, which the union's
 -- column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
+-- The columns after them are the stack's crafted_item row, all NULL for an item no one crafted;
+-- the row itself stays, for the buy back that names the item's id again.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 -- a login that is raising the epoch and then reads the epoch that login stored.
@@ -82,11 +84,18 @@ select
   coalesce(gone.expires_at_unix_ms, -1) as expires_at_unix_ms,
   coalesce(gone.refund_until_unix_ms, -1) as refund_until_unix_ms,
   coalesce(gone.refund_unit_price, -1) as refund_unit_price,
-  coalesce(gone.refund_currency_type_id, -1) as refund_currency_type_id
+  coalesce(gone.refund_currency_type_id, -1) as refund_currency_type_id,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
 from paid
 join (
   select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id from removed
   union all
   select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id from lowered
 ) as gone on true
+left join crafted_item as crafted on crafted.item_guid = gone.item_guid
 order by gone.item_guid;

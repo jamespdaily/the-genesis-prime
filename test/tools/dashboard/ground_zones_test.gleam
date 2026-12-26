@@ -64,10 +64,12 @@ pub fn worlds_on_one_asset_folder_share_one_zone_and_all_are_listed_under_it_tes
         ZoneWorld(22, "World 22"),
         ZoneWorld(870, "World 870"),
         ZoneWorld(1387, "World 1387"),
+        ZoneWorld(1496, "World 1496"),
       ]),
       Zone("Eastern", [
         ZoneWorld(51, "World 51"),
         ZoneWorld(426, "World 426"),
+        ZoneWorld(647, "World 647"),
         ZoneWorld(990, "World 990"),
       ]),
     ])

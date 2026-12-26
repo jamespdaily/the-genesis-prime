@@ -2658,6 +2658,25 @@ HousingPlotInfo	169	plot 4 of property 35, plot type 1	skyplot_plots_test
 HousingPlotInfo	170	plot 5 of property 35, plot type 1	skyplot_plots_test
 HousingPlotInfo	554	plot 6 of property 35, plot type 2	skyplot_plots_test
 HousingPlugItem	531	Construction Yard: the plug of the house plot, HousingBuild 3	skyplot_plots_test
+HousingPlugItem	80	a listed house design	house_rule_test
+HousingPlugItem	83	a listed house design	house_rule_test
+HousingPlugItem	86	a listed house design	house_rule_test
+HousingPlugItem	125	a house plug with no HousingBuild row, not listed	house_rule_test
+HousingPlugItem	291	a listed house design	house_rule_test
+HousingPlugItem	292	a listed house design	house_rule_test
+HousingPlugItem	293	a listed house design	house_rule_test
+HousingPlugItem	294	a listed house design	house_rule_test
+HousingPlugItem	295	a listed house design	house_rule_test
+HousingPlugItem	296	a listed house design	house_rule_test
+HousingPlugItem	297	a listed house design	house_rule_test
+HousingPlugItem	298	a listed house design	house_rule_test
+HousingPlugItem	299	a listed house design	house_rule_test
+HousingPlugItem	367	a listed house design	house_rule_test
+HousingPlugItem	530	a listed house design, door only	house_rule_test
+HousingPlugItem	534	a listed house design, door only	house_rule_test
+HousingPlugItem	543	a listed house design	house_rule_test
+HousingPlugItem	554	a listed house design	house_rule_test
+HousingPlugItem	557	a listed house design	house_rule_test
 HousingBuild	3	Private 2x2 Generic: the build of plug 531	skyplot_plots_test
 Quest2	4639	the quest completed before quest 4645, which a path change test completes so the quest behind the Explorer path is offered	character_path_change_rule_test
 Item2	5607	quest-start item of quest 2577, Exile only (questPlayerFactionEnum 0)	quest_start_item_test
@@ -3212,6 +3231,224 @@ Item2	18669	additive 96, Cooking tier 2	grid_craft_test, character_grid_craft_ru
 TradeskillSchematic2	1277	a tradeskill 17 grid base, tier 1, whose variants 1278 and 1280 overlap	grid_craft_test
 TradeskillSchematic2	1278	its variant at (-5.0,2.5), radius 1.0, record 1992 of the client's file	grid_craft_test
 TradeskillSchematic2	1280	its variant at (-5.5,3.5), radius 1.0, record 1964 of the client's file	grid_craft_test
+PublicEventObjective	1020	the kill of event 262, a hidden cave: type 20 with no count	public_event_record_test
+PublicEventObjective	5087	event 864: the kill of one team, type 0, group 14177	public_event_record_test
+PublicEventObjective	5088	event 864: the same kill of the other team	public_event_record_test
+PublicEventObjective	5089	event 865: a type 14 kill, group 14178	public_event_record_test
+PublicEventObjective	5090	event 865: the same kill of the other team	public_event_record_test
+PublicEventObjective	773	event 142: the first step	public_event_record_test
+PublicEventObjective	774	event 142: the second step	public_event_record_test
+PublicEventObjective	308	event 142: the last step	public_event_record_test
+PublicEventObjective	2300	event 520: a type 8 kill with a count	public_event_record_test
+PublicEventObjective	2445	event 537: type 8 with type flag 2 and no count	public_event_record_test
+PublicEventObjective	2078	event 484: type 20 with type flag 2	public_event_record_test
+PublicEventObjective	1709	event 437: type 20 with a count	public_event_record_test
+PublicEventObjective	2656	event 588: the timed goal that may fail	public_event_record_test
+PublicEventObjective	2657	event 588: the kill whose success wins	public_event_record_test
+PublicEventObjective	946	event 238: the kill	public_event_record_test
+PublicEventObjective	949	event 238: the timed goal	public_event_record_test
+PublicEventObjective	319	event 147: a type 15 kill	public_event_record_test
+PublicEventObjective	320	event 147: the timed goal	public_event_record_test
+PublicEventObjective	255	event 100: the timer over the waves	public_event_record_test
+PublicEventObjective	341	event 100: wave 1	public_event_record_test
+PublicEventObjective	342	event 100: wave 2	public_event_record_test
+PublicEventObjective	343	event 100: wave 3	public_event_record_test
+PublicEventObjective	344	event 100: wave 4	public_event_record_test
+PublicEventObjective	345	event 100: wave 5	public_event_record_test
+PublicEventObjective	346	event 100: wave 6	public_event_record_test
+PublicEventObjective	347	event 100: wave 7	public_event_record_test
+PublicEventObjective	348	event 100: wave 8	public_event_record_test
+PublicEventObjective	349	event 100: wave 9	public_event_record_test
+PublicEventObjective	350	event 100: wave 10	public_event_record_test
+PublicEventObjective	351	event 100: wave 11	public_event_record_test
+PublicEventObjective	352	event 100: wave 12	public_event_record_test
+PublicEventObjective	353	event 100: wave 13	public_event_record_test
+PublicEventObjective	354	event 100: wave 14	public_event_record_test
+PublicEventObjective	355	event 100: wave 15	public_event_record_test
+PublicEventObjective	356	event 100: wave 16	public_event_record_test
+PublicEventObjective	357	event 100: wave 17	public_event_record_test
+PublicEventObjective	358	event 100: wave 18	public_event_record_test
+PublicEventObjective	359	event 100: wave 19	public_event_record_test
+PublicEventObjective	360	event 100: wave 20	public_event_record_test
+Creature2	72240	the creature of event 864	public_event_record_test
+Creature2	72446	the other creature of TargetGroup 14177	public_event_record_test
+Creature2	72241	the creature of event 865	public_event_record_test
+Creature2	31895	a creature of event 142	public_event_record_test
+Creature2	31864	a creature of event 142	public_event_record_test
+Creature2	31792	the stored Warbot of event 142	public_event_record_test
+Creature2	11790	a creature of event 100	public_event_record_test
+Creature2	11791	a creature of event 100	public_event_record_test
+Creature2	26325	the creature of event 520	public_event_record_test
+Creature2	56425	the creature of event 537	public_event_record_test
+Creature2	49949	the creature of event 484	public_event_record_test
+Creature2	37108	the creature of event 437	public_event_record_test
+Creature2	36135	the creature of event 588	public_event_record_test
+Creature2	33162	the stored creature of event 238	public_event_record_test
+Creature2	10788	a creature that is no member of the kill group of event 864	public_event_record_test, records_test
+PublicEventObjective	2465	event 548: a type 8 goal with no count	public_event_record_test
+PublicEventObjective	1724	event 439: a type 20 goal with a count of 20	public_event_record_test
+PublicEventObjective	2599	the kill of event 569, a zone event	public_event_record_test
+Creature2	58421	the creature of event 569	public_event_record_test
+WorldZone	4063	a zone inside 4062, the zone of event 569	public_event_record_test
+TargetGroup	14177	the group of event 864's kills	public_event_record_test
+TargetGroup	14178	the group of event 865's kills	public_event_record_test
+PublicEvent	43	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	100	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	142	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	147	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	154	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	163	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	238	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	252	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	254	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	255	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	256	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	262	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	263	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	264	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	265	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	266	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	267	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	268	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	437	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	484	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	520	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	532	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	534	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	535	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	537	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	538	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	539	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	540	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	542	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	546	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	547	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	548	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	549	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	551	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	553	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	569	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	588	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	701	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	864	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	865	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	866	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	867	an event with a record	content_load_test (the content load checks every event record)
+PublicEvent	868	an event with a record	content_load_test (the content load checks every event record)
+PublicEventObjective	52	a goal of event 43	content_load_test (the content load checks every event record)
+PublicEventObjective	53	a goal of event 43	content_load_test (the content load checks every event record)
+PublicEventObjective	371	a goal of event 154	content_load_test (the content load checks every event record)
+PublicEventObjective	417	a goal of event 163	content_load_test (the content load checks every event record)
+PublicEventObjective	999	a goal of event 252	content_load_test (the content load checks every event record)
+PublicEventObjective	1004	a goal of event 254	content_load_test (the content load checks every event record)
+PublicEventObjective	1008	a goal of event 255	content_load_test (the content load checks every event record)
+PublicEventObjective	1009	a goal of event 256	content_load_test (the content load checks every event record)
+PublicEventObjective	1021	a goal of event 263	content_load_test (the content load checks every event record)
+PublicEventObjective	1022	a goal of event 264	content_load_test (the content load checks every event record)
+PublicEventObjective	1023	a goal of event 265	content_load_test (the content load checks every event record)
+PublicEventObjective	1024	a goal of event 266	content_load_test (the content load checks every event record)
+PublicEventObjective	1025	a goal of event 267	content_load_test (the content load checks every event record)
+PublicEventObjective	1026	a goal of event 268	content_load_test (the content load checks every event record)
+PublicEventObjective	2436	a goal of event 532	content_load_test (the content load checks every event record)
+PublicEventObjective	2438	a goal of event 534	content_load_test (the content load checks every event record)
+PublicEventObjective	2439	a goal of event 535	content_load_test (the content load checks every event record)
+PublicEventObjective	2446	a goal of event 538	content_load_test (the content load checks every event record)
+PublicEventObjective	2448	a goal of event 539	content_load_test (the content load checks every event record)
+PublicEventObjective	2449	a goal of event 540	content_load_test (the content load checks every event record)
+PublicEventObjective	2458	a goal of event 542	content_load_test (the content load checks every event record)
+PublicEventObjective	2462	a goal of event 546	content_load_test (the content load checks every event record)
+PublicEventObjective	2470	a goal of event 546	content_load_test (the content load checks every event record)
+PublicEventObjective	2464	a goal of event 547	content_load_test (the content load checks every event record)
+PublicEventObjective	2466	a goal of event 549	content_load_test (the content load checks every event record)
+PublicEventObjective	2468	a goal of event 551	content_load_test (the content load checks every event record)
+PublicEventObjective	2472	a goal of event 553	content_load_test (the content load checks every event record)
+PublicEventObjective	4514	a goal of event 701	content_load_test (the content load checks every event record)
+PublicEventObjective	4515	a goal of event 701	content_load_test (the content load checks every event record)
+PublicEventObjective	4516	a goal of event 701	content_load_test (the content load checks every event record)
+PublicEventObjective	4521	a goal of event 701	content_load_test (the content load checks every event record)
+PublicEventObjective	4522	a goal of event 701	content_load_test (the content load checks every event record)
+PublicEventObjective	4523	a goal of event 701	content_load_test (the content load checks every event record)
+PublicEventObjective	5091	a goal of event 866	content_load_test (the content load checks every event record)
+PublicEventObjective	5092	a goal of event 866	content_load_test (the content load checks every event record)
+PublicEventObjective	5093	a goal of event 867	content_load_test (the content load checks every event record)
+PublicEventObjective	5094	a goal of event 867	content_load_test (the content load checks every event record)
+PublicEventObjective	5095	a goal of event 868	content_load_test (the content load checks every event record)
+PublicEventObjective	5096	a goal of event 868	content_load_test (the content load checks every event record)
+Creature2	22192	a creature of event 43	content_load_test (the content load checks every event record)
+Creature2	22193	a creature of event 43	content_load_test (the content load checks every event record)
+Creature2	37395	a creature of event 43	content_load_test (the content load checks every event record)
+Creature2	19287	a creature of event 43	content_load_test (the content load checks every event record)
+Creature2	27575	a creature of event 252	content_load_test (the content load checks every event record)
+Creature2	36770	a creature of event 254	content_load_test (the content load checks every event record)
+Creature2	36893	a creature of event 255	content_load_test (the content load checks every event record)
+Creature2	36923	a creature of event 256	content_load_test (the content load checks every event record)
+Creature2	20978	a creature of event 263	content_load_test (the content load checks every event record)
+Creature2	21003	a creature of event 264	content_load_test (the content load checks every event record)
+Creature2	19349	a creature of event 265	content_load_test (the content load checks every event record)
+Creature2	14581	a creature of event 267	content_load_test (the content load checks every event record)
+Creature2	16824	a creature of event 267	content_load_test (the content load checks every event record)
+Creature2	14583	a creature of event 267	content_load_test (the content load checks every event record)
+Creature2	14582	a creature of event 267	content_load_test (the content load checks every event record)
+Creature2	16666	a creature of event 267	content_load_test (the content load checks every event record)
+Creature2	59837	a creature of event 268	content_load_test (the content load checks every event record)
+Creature2	17089	a creature of event 268	content_load_test (the content load checks every event record)
+Creature2	17087	a creature of event 268	content_load_test (the content load checks every event record)
+Creature2	59839	a creature of event 268	content_load_test (the content load checks every event record)
+Creature2	17088	a creature of event 268	content_load_test (the content load checks every event record)
+Creature2	17086	a creature of event 268	content_load_test (the content load checks every event record)
+Creature2	59836	a creature of event 268	content_load_test (the content load checks every event record)
+Creature2	59838	a creature of event 268	content_load_test (the content load checks every event record)
+Creature2	61751	a creature of event 532	content_load_test (the content load checks every event record)
+Creature2	41883	a creature of event 534	content_load_test (the content load checks every event record)
+Creature2	56963	a creature of event 535	content_load_test (the content load checks every event record)
+Creature2	56299	a creature of event 538	content_load_test (the content load checks every event record)
+Creature2	19562	a creature of event 539	content_load_test (the content load checks every event record)
+Creature2	56386	a creature of event 540	content_load_test (the content load checks every event record)
+Creature2	56376	a creature of event 542	content_load_test (the content load checks every event record)
+Creature2	56358	a creature of event 546	content_load_test (the content load checks every event record)
+Creature2	56325	a creature of event 548	content_load_test (the content load checks every event record)
+Creature2	24249	a creature of event 549	content_load_test (the content load checks every event record)
+Creature2	56312	a creature of event 553	content_load_test (the content load checks every event record)
+Creature2	68251	a creature of event 701	content_load_test (the content load checks every event record)
+Creature2	68254	a creature of event 701	content_load_test (the content load checks every event record)
+Creature2	72243	a creature of event 866	content_load_test (the content load checks every event record)
+Creature2	72244	a creature of event 867	content_load_test (the content load checks every event record)
+Creature2	72245	a creature of event 868	content_load_test (the content load checks every event record)
+WorldZone	331	the zone of event 238	content_load_test (the content load checks every event record)
+WorldZone	4163	the zone of event 534	content_load_test (the content load checks every event record)
+WorldZone	4164	the zone of event 535	content_load_test (the content load checks every event record)
+WorldZone	4057	the zone of event 538	content_load_test (the content load checks every event record)
+WorldZone	4111	the zone of event 539	content_load_test (the content load checks every event record)
+WorldZone	4108	the zone of event 540	content_load_test (the content load checks every event record)
+WorldZone	4085	the zone of event 542	content_load_test (the content load checks every event record)
+WorldZone	4137	the zone of event 546	content_load_test (the content load checks every event record)
+WorldZone	4081	the zone of event 547	content_load_test (the content load checks every event record)
+WorldZone	4128	the zone of event 549	content_load_test (the content load checks every event record)
+WorldZone	4100	the zone of event 551	content_load_test (the content load checks every event record)
+WorldZone	4116	the zone of event 553	content_load_test (the content load checks every event record)
+WorldZone	4062	the zone of event 569	content_load_test (the content load checks every event record)
+Item2	3908	a commodity that stacks to 250	commodity_table_test
+Item2	4685	a commodity that stacks to 100 and holds one charge	commodity_rule_test
+Item2	23309	a commodity that does not stack	commodity_table_test
+Item2	50536	a commodity of five charges	commodity_rule_test
+Item2	78089	a commodity the supply satchel holds	commodity_rule_test
+Item2	11539	bound on pickup, so no commodity	commodity_table_test
+Item2	1175	its joined flags lack 0x8000, so no commodity	commodity_table_test
+Item2	6964	a proxy whose type, category and family would make a commodity	commodity_table_test
+Creature2	25209	Commodities Broker Rastius	commodity_rule_test
+Creature2	45060	the commodity broker of world 51	commodity_rule_test
+Creature2	35104	a commodity broker	commodity_table_test
+Creature2	35219	a commodity broker	commodity_table_test
+Creature2	35220	a commodity broker	commodity_table_test
+Creature2	45062	a commodity broker	commodity_table_test
+Creature2	45338	a commodity broker	commodity_table_test
+Creature2	58576	a commodity broker	commodity_table_test
+Creature2	58577	a commodity broker	commodity_table_test
+Creature2	58578	a commodity broker	commodity_table_test
+Creature2	59285	a commodity broker	commodity_table_test
+Creature2	59287	a commodity broker	commodity_table_test
+Creature2	59451	a commodity broker	commodity_table_test
+Creature2	71193	a commodity broker	commodity_table_test
 Creature2	33049	Darkwitch Gurka, which migration 0115 stands in the Ruins of Kel Voreth	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	37281	Grond's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	37282	Grond's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
@@ -3235,6 +3472,18 @@ HousingDecorInfo	685	hookTypeId 53, warplot, not sold on a plot	decor_rule_test
 HousingDecorInfo	588	needs prerequisite 18 (base faction 166)	decor_rule_test
 HousingDecorInfo	1894	flags 12, needs prerequisite 36568	decor_rule_test
 HousingDecorInfo	1727	needs quest 9585 completed	decor_rule_test
+HousingDecorInfo	49	a chair, sold	decor_prop_rule_test
+HousingDecorInfo	168	a sofa chair	decor_prop_rule_test
+HousingDecorInfo	455	a chair	decor_prop_rule_test
+HousingDecorInfo	457	a chair	decor_prop_rule_test
+HousingDecorInfo	461	a chair	decor_prop_rule_test
+HousingDecorInfo	476	a mailbox	decor_prop_rule_test
+HousingDecorInfo	5380	a person, its hook an invisible box	decor_prop_rule_test
+HousingDecorInfo	1778	a target dummy	decor_prop_rule_test
+HousingDecorInfo	26	a house door	decor_prop_rule_test
+HousingDecorInfo	1819	a prop with an activate spell of its own	decor_prop_rule_test
+HousingDecorInfo	3194	a prop with no click	decor_prop_rule_test
+HousingDecorInfo	61	a prop of creature -1	decor_prop_rule_test
 Quest2	9585	prerequisite 31743 of decor 1727 wants it completed	decor_rule_test
 HousingDecorInfo	1897	flags 12, costs nothing, needs prerequisite 36569	decor_rule_test
 HousingDecorInfo	2464	costs currency 9	decor_rule_test
@@ -3247,7 +3496,347 @@ Achievement	5743	prerequisite 36569 wants it	decor_rule_test
 Achievement	5744	prerequisite 36568 wants it	decor_rule_test
 TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
 TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test
+Achievement	1471	craft 3 of Item2 14838 (type 35); reward row 162 names it	achievement_event_test, game_wire_craft_test
+Achievement	1844	use Creature2 30056 (type 15)	achievement_event_test
+Achievement	1132	use the Secret Stash Creature2 23111 (type 82)	achievement_event_test
+Creature2	30056	the creature Achievement 1844 counts a use of	achievement_event_test
+Creature2	23111	the creature Achievement 1132 counts a use of	achievement_event_test
+TradeskillAchievementReward	162	Achievement 1471 rewards recipe 2954	achievement_reward_test, game_wire_craft_test
+TradeskillSchematic2	2954	a tradeskill 16 recipe of tier 1 with flags 8, which the client does not learn itself	achievement_reward_test, game_wire_craft_test
+Creature2	12740	a creature of event 262	content_load_test (the content load checks every event record)
+Creature2	12742	a creature of event 262	content_load_test (the content load checks every event record)
+Creature2	12743	a creature of event 262	content_load_test (the content load checks every event record)
+Creature2	12739	a creature of event 262	content_load_test (the content load checks every event record)
+Creature2	17900	a creature of event 266	content_load_test (the content load checks every event record)
+Creature2	17907	a creature of event 266	content_load_test (the content load checks every event record)
+Creature2	19328	a creature of event 266	content_load_test (the content load checks every event record)
+Creature2	16665	a creature of event 267	content_load_test (the content load checks every event record)
+Creature2	56383	a creature of event 532	content_load_test (the content load checks every event record)
+Creature2	56381	a creature of event 532	content_load_test (the content load checks every event record)
+Creature2	56807	a creature of event 534	content_load_test (the content load checks every event record)
+Creature2	56806	a creature of event 534	content_load_test (the content load checks every event record)
+Creature2	56385	a creature of event 539	content_load_test (the content load checks every event record)
+Creature2	56384	a creature of event 539	content_load_test (the content load checks every event record)
+Creature2	32665	a creature of event 546	content_load_test (the content load checks every event record)
+Creature2	32688	a creature of event 546	content_load_test (the content load checks every event record)
+Creature2	32698	a creature of event 546	content_load_test (the content load checks every event record)
+Creature2	56378	a creature of event 547	content_load_test (the content load checks every event record)
+Creature2	56328	a creature of event 549	content_load_test (the content load checks every event record)
+Creature2	56326	a creature of event 549	content_load_test (the content load checks every event record)
+Creature2	56359	a creature of event 551	content_load_test (the content load checks every event record)
+WorldLocation2	29370	a place of the zone of event 262	records_test (where an event's creatures stand)
+WorldLocation2	44765	a place of the zone of event 262	records_test (where an event's creatures stand)
+WorldLocation2	52781	a place of the zone of event 262	records_test (where an event's creatures stand)
+WorldLocation2	29371	a place of the zone of event 263	records_test (where an event's creatures stand)
+WorldLocation2	44766	a place of the zone of event 263	records_test (where an event's creatures stand)
+WorldLocation2	52782	a place of the zone of event 263	records_test (where an event's creatures stand)
+WorldLocation2	29372	a place of the zone of event 264	records_test (where an event's creatures stand)
+WorldLocation2	44767	a place of the zone of event 264	records_test (where an event's creatures stand)
+WorldLocation2	29374	a place of the zone of event 266	records_test (where an event's creatures stand)
+WorldLocation2	44769	a place of the zone of event 266	records_test (where an event's creatures stand)
+WorldLocation2	29375	a place of the zone of event 267	records_test (where an event's creatures stand)
+WorldLocation2	44770	a place of the zone of event 267	records_test (where an event's creatures stand)
+WorldLocation2	52789	a place of the zone of event 267	records_test (where an event's creatures stand)
+WorldLocation2	52790	a place of the zone of event 268	records_test (where an event's creatures stand)
+WorldLocation2	52784	a place of the zone of event 532	records_test (where an event's creatures stand)
+WorldLocation2	43552	a place of the zone of event 534	records_test (where an event's creatures stand)
+WorldLocation2	44820	a place of the zone of event 534	records_test (where an event's creatures stand)
+WorldLocation2	52794	a place of the zone of event 534	records_test (where an event's creatures stand)
+WorldLocation2	44821	a place of the zone of event 535	records_test (where an event's creatures stand)
+WorldLocation2	43643	a place of the zone of event 537	records_test (where an event's creatures stand)
+WorldLocation2	43577	a place of the zone of event 538	records_test (where an event's creatures stand)
+WorldLocation2	43575	a place of the zone of event 539	records_test (where an event's creatures stand)
+WorldLocation2	52779	a place of the zone of event 539	records_test (where an event's creatures stand)
+WorldLocation2	43443	a place of the zone of event 542	records_test (where an event's creatures stand)
+WorldLocation2	44818	a place of the zone of event 542	records_test (where an event's creatures stand)
+WorldLocation2	52792	a place of the zone of event 542	records_test (where an event's creatures stand)
+WorldLocation2	43510	a place of the zone of event 546	records_test (where an event's creatures stand)
+WorldLocation2	44802	a place of the zone of event 546	records_test (where an event's creatures stand)
+WorldLocation2	52777	a place of the zone of event 546	records_test (where an event's creatures stand)
+WorldLocation2	43516	a place of the zone of event 547	records_test (where an event's creatures stand)
+WorldLocation2	44775	a place of the zone of event 547	records_test (where an event's creatures stand)
+WorldLocation2	52796	a place of the zone of event 547	records_test (where an event's creatures stand)
+WorldLocation2	43651	a place of the zone of event 548	records_test (where an event's creatures stand)
+WorldLocation2	43611	a place of the zone of event 549	records_test (where an event's creatures stand)
+WorldLocation2	44777	a place of the zone of event 549	records_test (where an event's creatures stand)
+WorldLocation2	43841	a place of the zone of event 551	records_test (where an event's creatures stand)
+WorldLocation2	44814	a place of the zone of event 551	records_test (where an event's creatures stand)
+WorldLocation2	52770	a place of the zone of event 551	records_test (where an event's creatures stand)
+WorldLocation2	43596	a place of the zone of event 553	records_test (where an event's creatures stand)
+WorldLocation2	44763	a place of the zone of event 569	records_test (where an event's creatures stand)
+WorldLocation2	14279	the row at the place of event 43	records_test (the event's place lies in its zone)
+WorldLocation2	17144	the row at the place of event 100	records_test (the event's place lies in its zone)
+WorldLocation2	24546	the row at the place of event 142	records_test (the event's place lies in its zone)
+WorldLocation2	17764	the row at the place of event 147	records_test (the event's place lies in its zone)
+WorldLocation2	44757	the row at the place of event 254	records_test (the event's place lies in its zone)
+WorldLocation2	19532	the row at the place of event 520	records_test (the event's place lies in its zone)
+WorldLocation2	45763	the row at the place of event 588	records_test (the event's place lies in its zone)
+WorldLocation2	50988	the row at the place of event 864	records_test (the event's place lies in its zone)
+WorldLocation2	50989	the row at the place of event 865	records_test (the event's place lies in its zone)
+WorldLocation2	50990	the row at the place of event 866	records_test (the event's place lies in its zone)
+WorldLocation2	50991	the row at the place of event 867	records_test (the event's place lies in its zone)
+WorldLocation2	50992	the row at the place of event 868	records_test (the event's place lies in its zone)
+WorldLocation2	29380	the row at the place of event 484	records_test (the event's place lies in its zone)
+WorldLocation2	22964	the row at the place of event 484	records_test (the event's place lies in its zone)
+WorldLocation2	29376	the row at the place of event 532	records_test (the event's place lies in its zone)
+WorldLocation2	29373	the row at the place of event 265	records_test (the event's place lies in its zone)
+WorldLocation2	49090	the row at the place of event 255	records_test (the event's place lies in its zone)
+WorldLocation2	44823	the row at the place of event 256	records_test (the event's place lies in its zone)
+WorldLocation2	18766	the row at the place of event 401	records_test (the event's place lies in its zone)
+WorldLocation2	48946	the row at the place of event 701	records_test (the event's place lies in its zone)
 Prerequisite	26482	a Normal world beside another nested gate: the target gate of Spell4Effects 75446	creature_attack_test
 Prerequisite	26483	a Veteran world beside another nested gate: the target gate of Spell4Effects 158937	creature_attack_test
 Prerequisite	29501	a Normal world and no player: the target gate of Spell4Effects 75203	creature_attack_test
 Prerequisite	29502	a Veteran world and no player: the target gate of Spell4Effects 178565	creature_attack_test
+Creature2	50430	an open creature of difficulty 0 and type 0	first_hit_test
+Creature2	71928	a first-hit creature by flag 0x400	first_hit_test
+Creature2	17160	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	17166	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	17163	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	24474	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	28600	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28721	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28727	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28733	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28735	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28736	the Veteran of 28735	objective_spawn_test
+WorldLocation2	43969	marker of QuestObjective 18654, 18656, 18830 and 18842	objective_spawn_test
+Creature2	28985	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28992	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28995	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	41219	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	17153	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	34697	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36758	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36796	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36854	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36859	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36861	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36862	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	28580	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28612	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28660	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28665	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28780	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28795	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28801	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28878	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	28929	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	29248	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	29251	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	29303	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	29804	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	30208	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	41203	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	41214	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	35180	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	40735	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36078	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	36079	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	29894	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	39856	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	44332	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	40770	stands in World 382	content_load_test, kel_voreth_spawn_test
+Creature2	41148	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	42801	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	42803	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	42804	stands in World 1271	content_load_test, kel_voreth_spawn_test
+Creature2	23700	Stormtalon's Lair entrance	dungeon_test, portal_test
+Creature2	52411	Sanctuary of the Swordmaiden entrance	dungeon_test, portal_test
+WorldLocation2	17697	Stormtalon's Lair start	dungeon.requirements
+WorldLocation2	12676	Stormtalon's Lair return place	dungeon.requirements
+WorldLocation2	34428	Swordmaiden start	dungeon.requirements, portal_test
+WorldLocation2	32913	Swordmaiden return place	dungeon.requirements
+WorldLocation2	51099	Stormtalon's Lair exit	dungeon_test
+WorldLocation2	51100	Swordmaiden exit	dungeon_test
+WorldLocation2	22069	the teleport pads' landing	dungeon.requirements, portal_test
+WorldLocation2	12733	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	12734	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	12736	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	17903	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22123	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22124	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22125	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22126	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22128	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22129	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22130	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	22135	a boss anchor	kel_voreth_spawn_test
+WorldLocation2	32024	a boss anchor	kel_voreth_spawn_test
+PublicEvent	145	Stormtalon's Lair	dungeon_event_test
+PublicEvent	166	Sanctuary of the Swordmaiden	dungeon_event_test
+PublicEventObjective	312	a goal of event 145	dungeon_event_test
+PublicEventObjective	313	a goal of event 145	dungeon_event_test
+PublicEventObjective	314	a goal of event 145	dungeon_event_test
+PublicEventObjective	464	a goal of event 145	dungeon_event_test
+PublicEventObjective	479	a goal of event 166	dungeon_event_test
+PublicEventObjective	480	a goal of event 166	dungeon_event_test
+PublicEventObjective	481	a goal of event 166	dungeon_event_test
+PublicEventObjective	482	a goal of event 166	dungeon_event_test
+PublicEventObjective	483	a goal of event 166	dungeon_event_test
+PublicEventObjective	486	a goal of event 166	dungeon_event_test
+PublicEventObjective	492	a goal of event 166	dungeon_event_test
+PublicEventObjective	493	a goal of event 166	dungeon_event_test
+PublicEventObjective	494	a goal of event 166	dungeon_event_test
+PublicEventObjective	495	a goal of event 166	dungeon_event_test
+PublicEventObjective	496	a goal of event 166	dungeon_event_test
+PublicEventObjective	497	a goal of event 166	dungeon_event_test
+PublicEventObjective	499	a goal of event 166	dungeon_event_test
+PublicEventObjective	500	a goal of event 166	dungeon_event_test
+PublicEventObjective	501	a goal of event 166	dungeon_event_test
+PublicEventObjective	502	a goal of event 166	dungeon_event_test
+PublicEventObjective	503	a goal of event 166	dungeon_event_test
+PublicEventObjective	504	a goal of event 166	dungeon_event_test
+PublicEventObjective	505	a goal of event 166	dungeon_event_test
+PublicEventObjective	539	a goal of event 145	dungeon_event_test
+PublicEventObjective	540	a goal of event 145	dungeon_event_test
+PublicEventObjective	554	a goal of event 145	dungeon_event_test
+PublicEventObjective	555	a goal of event 145	dungeon_event_test
+PublicEventObjective	556	a goal of event 145	dungeon_event_test
+PublicEventObjective	557	a goal of event 145	dungeon_event_test
+PublicEventObjective	558	a goal of event 145	dungeon_event_test
+PublicEventObjective	559	a goal of event 145	dungeon_event_test
+PublicEventObjective	561	a goal of event 145	dungeon_event_test
+PublicEventObjective	562	a goal of event 145	dungeon_event_test
+PublicEventObjective	613	a goal of event 166	dungeon_event_test
+PublicEventObjective	614	a goal of event 166	dungeon_event_test
+PublicEventObjective	615	a goal of event 166	dungeon_event_test
+PublicEventObjective	627	a goal of event 166	dungeon_event_test
+PublicEventObjective	628	a goal of event 166	dungeon_event_test
+PublicEventObjective	629	a goal of event 166	dungeon_event_test
+PublicEventObjective	630	a goal of event 166	dungeon_event_test
+PublicEventObjective	639	a goal of event 166	dungeon_event_test
+PublicEventObjective	641	a goal of event 166	dungeon_event_test
+PublicEventObjective	655	a goal of event 166	dungeon_event_test
+PublicEventObjective	661	a goal of event 166	dungeon_event_test
+PublicEventObjective	662	a goal of event 166	dungeon_event_test
+PublicEventObjective	828	a goal of event 145	dungeon_event_test
+PublicEventObjective	842	a goal of event 145	dungeon_event_test
+PublicEventObjective	843	a goal of event 145	dungeon_event_test
+PublicEventObjective	844	a goal of event 145	dungeon_event_test
+PublicEventObjective	1366	a goal of event 166	dungeon_event_test
+PublicEventObjective	1468	a goal of event 166	dungeon_event_test
+PublicEventObjective	1469	a goal of event 166	dungeon_event_test
+PublicEventObjective	1470	a goal of event 166	dungeon_event_test
+PublicEventObjective	1503	a goal of event 166	dungeon_event_test
+PublicEventObjective	1504	a goal of event 166	dungeon_event_test
+PublicEventObjective	1506	a goal of event 166	dungeon_event_test
+PublicEventObjective	1692	a goal of event 145	dungeon_event_test
+PublicEventObjective	1700	a goal of event 166	dungeon_event_test
+PublicEventObjective	2211	a goal of event 166	dungeon_event_test
+PublicEventObjective	2212	a goal of event 166	dungeon_event_test
+PublicEventObjective	2380	a goal of event 145	dungeon_event_test
+PublicEventObjective	2381	a goal of event 145	dungeon_event_test
+PublicEventObjective	2382	a goal of event 145	dungeon_event_test
+PublicEventObjective	2383	a goal of event 166	dungeon_event_test
+PublicEventObjective	2384	a goal of event 166	dungeon_event_test
+PublicEventObjective	2385	a goal of event 166	dungeon_event_test
+PublicEventObjective	2386	a goal of event 166	dungeon_event_test
+PublicEventObjective	2387	a goal of event 166	dungeon_event_test
+PublicEventObjective	2487	a goal of event 145	dungeon_event_test
+PublicEventObjective	3201	a goal of event 145	dungeon_event_test
+PublicEventObjective	3204	a goal of event 166	dungeon_event_test
+PublicEventObjective	4867	a goal of event 145	dungeon_event_test
+PublicEventObjective	5177	a goal of event 145	dungeon_event_test
+PublicEventObjective	5180	a goal of event 166	dungeon_event_test
+PublicEventObjective	5343	a goal of event 145	dungeon_event_test
+PublicEventObjective	5346	a goal of event 166	dungeon_event_test
+PublicEvent	202	the Sanctuary's other event, read with its world's	dungeon_event_test
+PublicEventObjective	489	a goal of event 202	dungeon_event_test
+PublicEventObjective	677	a goal of event 202	dungeon_event_test
+PublicEventObjective	678	a goal of event 202	dungeon_event_test
+TargetGroup	1661	a group of event 145	dungeon_event_test
+TargetGroup	3193	a group of event 166	dungeon_event_test
+TargetGroup	3164	a group of event 166	dungeon_event_test
+TargetGroup	5755	a group of event 166	dungeon_event_test
+TargetGroup	5756	a group of event 166	dungeon_event_test
+TargetGroup	3375	a group of event 166	dungeon_event_test
+TargetGroup	3380	a group of event 166	dungeon_event_test
+TargetGroup	5701	a group of event 166	dungeon_event_test
+TargetGroup	1831	a group of event 145	dungeon_event_test
+TargetGroup	2548	a group of event 145	dungeon_event_test
+TargetGroup	2978	a group of event 145	dungeon_event_test
+TargetGroup	3679	a group of event 145	dungeon_event_test
+TargetGroup	3474	a group of event 145	dungeon_event_test
+TargetGroup	4419	a group of event 145	dungeon_event_test
+TargetGroup	3419	a group of event 166	dungeon_event_test
+TargetGroup	3391	a group of event 166	dungeon_event_test
+TargetGroup	3392	a group of event 166	dungeon_event_test
+TargetGroup	5702	a group of event 166	dungeon_event_test
+TargetGroup	5704	a group of event 166	dungeon_event_test
+TargetGroup	3367	a group of event 166	dungeon_event_test
+TargetGroup	5634	a group of event 166	dungeon_event_test
+TargetGroup	5636	a group of event 166	dungeon_event_test
+TargetGroup	5635	a group of event 166	dungeon_event_test
+TargetGroup	6005	a group of event 166	dungeon_event_test
+TargetGroup	6522	a group of event 145	dungeon_event_test
+TargetGroup	6570	a group of event 166	dungeon_event_test
+TargetGroup	14476	a group of event 145	dungeon_event_test
+Spell4	38818	Blade-Wind's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39935	Blade-Wind's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	63233	Blade-Wind's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39579	Stormtalon's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39596	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	77340	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	77339	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39796	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39826	Stormtalon's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	70404	Aethros's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	70405	Aethros's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	35474	Aethros's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	35475	Aethros's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	34969	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	36042	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39730	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39684	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	39682	Aethros's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42008	Shallaos's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42116	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42345	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42043	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42039	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42095	Shallaos's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	34235	Ondu's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	34236	Ondu's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42420	Ondu's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	43316	Ondu's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42063	Skash's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42064	Skash's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42056	Skash's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	63469	Skash's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42051	Rayna's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42059	Rayna's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	75935	Rayna's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42378	Selene's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42379	Selene's auto-attack (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	64823	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42472	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42434	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42478	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42675	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Spell4	42494	Selene's special (migration 0128)	boss_ability_test, and every content load over a migrated database
+Creature2	37865	the teleport pad at a hidden cave	cave_pads_test, game_wire_cave_test
+Creature2DisplayGroupEntry	28846	the display of the pad at a hidden cave	cave_pads_test
+WorldLocation2	43571	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43553	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43590	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43576	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43608	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	43437	the exit marker of a hidden cave	cave_pads_test
+WorldLocation2	44768	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44771	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44772	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44780	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44779	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44812	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44813	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44776	the arrival marker of a hidden cave	cave_pads_test
+WorldLocation2	44782	the arrival marker of a hidden cave	cave_pads_test
+WorldZone	4746	the zone of a pad above a hidden cave	cave_pads_test
+WorldZone	1547	the zone of a pad above a hidden cave	cave_pads_test
+WorldZone	1959	the zone of a pad above a hidden cave	cave_pads_test
+Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
+Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
+Item2	84107	a power core of level 18 that asks level 15	crafted_item_test
+Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
+Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements

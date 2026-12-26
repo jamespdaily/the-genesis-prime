@@ -29,7 +29,8 @@
 ////   caster (`caster_of`, `cast.dead_player`) and takes 0x15a from inside
 ////   0x038C. Wake Here writes the coming back where the body lies. The Holocrypt
 ////   writes the same, then leaves the map and joins again at the Holocrypt place
-////   (`start_place.holocrypt`, else the place the stay entered at) with no store
+////   (`start_place.holocrypt`, else the place the stay entered at; on a plot the
+////   plot's arrival place) with no store
 ////   ask; the save timer stops at the leave and starts again with the burst. Exit
 ////   Instance does the same to the dungeon's return place, in another world:
 ////
@@ -243,6 +244,34 @@ pub fn life_message(
   }
 }
 
+/// The player is moved out of the dungeon copy it stands in: a dead one comes back and goes as
+/// Exit Instance takes it, a living one goes with the health it has.
+pub fn moved_out(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  case player_life.state(life: entered.life) {
+    player_life.Dead -> {
+      let #(life, effects) = resurrection.exit_instance(life: entered.life)
+      life_carried(
+        entered: unit_state.State(..entered, life:),
+        unit_settings:,
+        now:,
+        effects:,
+      )
+    }
+    player_life.Alive ->
+      leaving_for(
+        entered:,
+        unit_settings:,
+        destination: OutsideTheDungeon,
+        health: Some(player_life.saved_health(life: entered.life)),
+        before: [],
+      )
+  }
+}
+
 /// What player_life decided, carried out in order, then what its death, coming
 /// back and combat flag did to the class resource (`resource.life_effects`): the
 /// frames and news as `life_effects` makes them, `BlowTaken` as the cast rule's
@@ -260,7 +289,13 @@ fn life_carried(
     carried(entered:, unit_settings:, now:, effects:)
   case destination {
     Some(destination) ->
-      leaving_for(entered:, unit_settings:, destination:, before: written)
+      leaving_for(
+        entered:,
+        unit_settings:,
+        destination:,
+        health: None,
+        before: written,
+      )
     None -> #(entered, written)
   }
 }
@@ -540,6 +575,8 @@ fn blow_without_facts(
 /// start in a built dungeon (a marked guess), else the start of the player's race and
 /// faction in its world (`start_place.holocrypt`), or, when its world holds none, the
 /// place the player entered this stay at (the server's choice, `death.server_choices`).
+/// On a plot it is the plot's arrival place, a marked guess: the stay may have begun inside
+/// a house that has been replaced since.
 /// The place outside is the built dungeon's return place. After the outs `before`, the
 /// unit asks the character to move there (`MapChange`), which leaves the unit's viewers,
 /// chat groups, casts and strikes and asks the map to take the player out, with the join
@@ -548,11 +585,14 @@ fn leaving_for(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   destination destination: Destination,
+  health health: Option(Int),
   before before: List(Out),
 ) -> #(unit_state.State, List(Out)) {
   let world_id = start_place.world_id(movement.place(entered.movement))
   let built = dungeon.by_world(world_id:)
   let place = case destination {
+    HolocryptPlace if world_id == start_place.skyplot_world ->
+      Ok(unit_settings.plot_arrival)
     HolocryptPlace ->
       built
       |> result.try(dungeon.start(tables: unit_settings.tables, dungeon: _))
@@ -578,7 +618,7 @@ fn leaving_for(
         from: entered.address,
         move: character_message.Move(
           place:,
-          health: None,
+          health:,
           told: None,
           kind: character_message.Ordered,
         ),

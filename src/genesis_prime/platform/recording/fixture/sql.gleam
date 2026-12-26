@@ -309,6 +309,7 @@ pub type CharactersOfAccountsNamedRow {
     return_rotation_yaw: Option(Float),
     return_rotation_pitch: Option(Float),
     return_rotation_roll: Option(Float),
+    copy_instance: Option(Int),
     last_saved_at_unix_ms: Int,
   )
 }
@@ -324,7 +325,7 @@ pub type CharactersOfAccountsNamedRow {
 /// last path change (NULL when it never changed its path, in Unix milliseconds as
 /// the column holds it), the title it shows (0 for none), the action set it plays and the
 /// time of its last save, with the place it left for a plot (all eight columns
-/// NULL when it has left for none)
+/// NULL when it has left for none), the dungeon copy its place lies in (NULL for none)
 /// (`last_saved_at_unix_ms`,
 /// in whole Unix milliseconds, the precision load_character.sql answers it at: a
 /// replay applies the fixture later than the recording, and the entry counts the
@@ -384,7 +385,8 @@ pub fn characters_of_accounts_named(
     use return_rotation_yaw <- decode.field(41, decode.optional(decode.float))
     use return_rotation_pitch <- decode.field(42, decode.optional(decode.float))
     use return_rotation_roll <- decode.field(43, decode.optional(decode.float))
-    use last_saved_at_unix_ms <- decode.field(44, decode.int)
+    use copy_instance <- decode.field(44, decode.optional(decode.int))
+    use last_saved_at_unix_ms <- decode.field(45, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -430,6 +432,7 @@ pub fn characters_of_accounts_named(
       return_rotation_yaw:,
       return_rotation_pitch:,
       return_rotation_roll:,
+      copy_instance:,
       last_saved_at_unix_ms:,
     ))
   }
@@ -445,7 +448,7 @@ pub fn characters_of_accounts_named(
 -- last path change (NULL when it never changed its path, in Unix milliseconds as
 -- the column holds it), the title it shows (0 for none), the action set it plays and the
 -- time of its last save, with the place it left for a plot (all eight columns
--- NULL when it has left for none)
+-- NULL when it has left for none), the dungeon copy its place lies in (NULL for none)
 -- (`last_saved_at_unix_ms`,
 -- in whole Unix milliseconds, the precision load_character.sql answers it at: a
 -- replay applies the fixture later than the recording, and the entry counts the
@@ -497,6 +500,7 @@ select
   return_rotation_yaw,
   return_rotation_pitch,
   return_rotation_roll,
+  copy_instance,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character
@@ -504,6 +508,83 @@ where account_id in (
   select account_id from account where login_name = any($1)
 )
 order by character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `crafted_items_of_accounts_named` query
+/// defined in `./src/genesis_prime/platform/recording/fixture/sql/crafted_items_of_accounts_named.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type CraftedItemsOfAccountsNamedRow {
+  CraftedItemsOfAccountsNamedRow(
+    item_guid: Int,
+    core_item2_id: Int,
+    property_ids: List(Int),
+    charges: List(Int),
+    charge_step: Int,
+    split: Int,
+    crafter_character_id: Int,
+  )
+}
+
+/// The crafted_item rows of the items `items_of_characters_of_accounts_named.sql` lists, in the
+/// order of their guids, with every column: what a crafted item keeps beside its row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn crafted_items_of_accounts_named(
+  db: pog.Connection,
+  arg_1: List(String),
+) -> Result(pog.Returned(CraftedItemsOfAccountsNamedRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    use core_item2_id <- decode.field(1, decode.int)
+    use property_ids <- decode.field(2, decode.list(decode.int))
+    use charges <- decode.field(3, decode.list(decode.int))
+    use charge_step <- decode.field(4, decode.int)
+    use split <- decode.field(5, decode.int)
+    use crafter_character_id <- decode.field(6, decode.int)
+    decode.success(CraftedItemsOfAccountsNamedRow(
+      item_guid:,
+      core_item2_id:,
+      property_ids:,
+      charges:,
+      charge_step:,
+      split:,
+      crafter_character_id:,
+    ))
+  }
+
+  "-- The crafted_item rows of the items `items_of_characters_of_accounts_named.sql` lists, in the
+-- order of their guids, with every column: what a crafted item keeps beside its row.
+select
+  item_guid,
+  core_item2_id,
+  property_ids,
+  charges,
+  charge_step,
+  split,
+  crafter_character_id
+from crafted_item
+where item_guid in (
+  select item_guid
+  from character_item
+  where character_id in (
+    select character_id
+    from character
+    where account_id in (
+      select account_id from account where login_name = any($1)
+    )
+  )
+)
+order by item_guid;
 "
   |> pog.query
   |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_1))

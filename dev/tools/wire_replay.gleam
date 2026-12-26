@@ -24,8 +24,8 @@
 ////                        (`taken`, how many recorded input lines its script
 ////                        has given a `Now`),
 ////                        and until the work its player's other shells have in
-////                        flight has ended (`quiet`; not for a read right after a
-////                        read, below),
+////                        flight has ended (`quiet`; not for an early read,
+////                        below),
 ////                        then sends the bytes, fires the timer at the
 ////                        scheduler or closes the socket
 ////                      an input line the server causes (an answer, a
@@ -67,12 +67,13 @@
 ////
 //// The client's bytes are sent as the recording holds
 //// them, one send for each read line, each only after the shell has taken the
-//// input before it. A read the recording holds right after another of the same
-//// connection, with no other line of the session between them, came while the
+//// input before it. A read the recording holds right after another, or right after an ask's
+//// answer, of the same connection, with no other line of the session between them but the
+//// connection's pong to a read of one ping and a service's message to it, came while the
 //// first one's work was still on its way back to the connection, if it sent any: the
 //// client sends it as soon as the first is taken, and what the player's other
 //// shells send the connection waits until it is taken too
-//// (tools/wire_replay/table). A message that had reached the connection between
+//// (`early_inputs`, tools/wire_replay/table). A message that had reached the connection between
 //// the two and wrote nothing left no line, so it is taken after the second.
 //// An input another shell of the player takes of its own is not held: one taken before the
 //// second read is an ordering failure. Each recorded read reaches the rule as one input: the
@@ -100,6 +101,8 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/ascii
 import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/data/message/client_message
+import genesis_prime/data/message/ping
+import genesis_prime/data/message/pong
 import genesis_prime/data/message/server_message
 import genesis_prime/link/link as game_link
 import genesis_prime/platform/login/auth_connection
@@ -666,7 +669,7 @@ pub fn replay(
   wait_ms wait_ms: Int,
 ) -> Replay {
   let subject = process.named_subject(table.name)
-  let reads_after_reads = reads_after_reads(session)
+  let early_inputs = early_inputs(session)
   replay_table.load(
     table: subject,
     connections: list.map(session.connections, fn(connection) {
@@ -675,7 +678,7 @@ pub fn replay(
         ordinal: connection.recording.header.accept_ordinal,
         seed: connection.recording.header.seed,
         inputs: inputs_of(connection),
-        reads_after_reads: reads_after_reads
+        early_inputs: early_inputs
           |> list.key_filter(connection.name)
           |> set.from_list,
         closing_line: list.length(connection.recording.lines) + 1,
@@ -1001,31 +1004,70 @@ fn items_in_order(session: Session) -> List(Item) {
   |> list.sort(fn(a, b) { int.compare(a.sequence, b.sequence) })
 }
 
-/// The connection and the line of each read that the session holds right after another read of
-/// the same connection.
-fn reads_after_reads(session: Session) -> List(#(String, Int)) {
-  items_in_order(session)
-  |> list.window_by_2
-  |> list.filter_map(fn(pair) {
-    case pair {
-      #(
-        Item(
-          connection: before,
-          what: InputLine(input: wire_recording.Read(..), ..),
-          ..,
-        ),
-        Item(
-          connection:,
-          line:,
-          what: InputLine(input: wire_recording.Read(..), ..),
-          ..,
-        ),
-      )
-        if before == connection
-      -> Ok(#(connection, line))
-      _ -> Error(Nil)
-    }
-  })
+/// The connection and the line of each input that the connection took before what its player's
+/// other shells had under way reached it: a read right after another read or an ask's answer of the
+/// same connection, but for lines that need no other shell of the player, which are the
+/// connection's pong to a read of one ping and a message of a service to it; and such a message
+/// before such a read. A pong to a read that holds more waits for what came before the ping in it,
+/// which may need the unit. A message line names no sender, but it is never the unit's: a unit's
+/// message to its connection carries a stamp (`stamped_by_the_unit`, genesis_prime/root/server),
+/// and the shell records no line for a stamped message.
+fn early_inputs(session: Session) -> List(#(String, Int)) {
+  list.fold(
+    items_in_order(session),
+    Early(None, False, [], []),
+    fn(so_far, item) {
+      let follows = so_far.after == Some(item.connection)
+      let line = #(item.connection, item.line)
+      case item.what {
+        InputLine(input: wire_recording.Read(bytes:), ..) ->
+          Early(
+            after: Some(item.connection),
+            a_ping: is_one(bytes, ping.message_id),
+            messages: [],
+            found: case follows {
+              True -> [line, ..list.append(so_far.messages, so_far.found)]
+              False -> so_far.found
+            },
+          )
+        InputLine(input: wire_recording.Answered(..), ..) ->
+          Early(
+            ..so_far,
+            after: Some(item.connection),
+            a_ping: False,
+            messages: [],
+          )
+        InputLine(input: wire_recording.Woken, own: True, ..) if follows ->
+          Early(..so_far, messages: [line, ..so_far.messages])
+        WriteLine(bytes:) if follows ->
+          case so_far.a_ping && is_one(bytes, pong.message_id) {
+            True -> so_far
+            False -> Early(..so_far, after: None, messages: [])
+          }
+        InputLine(..) | WriteLine(..) | ClosingLine(..) ->
+          Early(..so_far, after: None, messages: [])
+      }
+    },
+  ).found
+}
+
+/// What `early_inputs` holds as it goes through the lines: the connection whose read or answer the
+/// next read would follow, whether that was a read of one ping, the services' messages since, and
+/// the lines found.
+type Early {
+  Early(
+    after: Option(String),
+    a_ping: Bool,
+    messages: List(#(String, Int)),
+    found: List(#(String, Int)),
+  )
+}
+
+/// Whether the bytes are one whole frame of the message id.
+fn is_one(bytes: BitArray, message_id: Int) -> Bool {
+  frame.parse(whole: bytes)
+  |> result.map(fn(parsed) { parsed.message_id == message_id })
+  |> result.unwrap(False)
 }
 
 /// One line of the session as `plan` sorts and acts on it.
@@ -1034,8 +1076,9 @@ type Item {
 }
 
 type What {
-  /// An input, with how many inputs came before it on its connection.
-  InputLine(input: Input, before: Int)
+  /// An input, with how many inputs came before it on its connection, and whether the
+  /// connection's own shell took it.
+  InputLine(input: Input, before: Int, own: Bool)
   WriteLine(bytes: BitArray)
   /// The closing line, with how many inputs the connection took in all.
   ClosingLine(by: Side, inputs: Int)
@@ -1055,7 +1098,10 @@ fn items_of(connection: Connection) -> List(Item) {
                 sequence:,
                 connection: connection.name,
                 line: index + 1,
-                what: InputLine(input:, before: inputs),
+                what: InputLine(input:, before: inputs, own: case line {
+                  TookBy(..) -> False
+                  Took(..) | Wrote(..) -> True
+                }),
               ),
               ..items
             ],
@@ -1092,7 +1138,7 @@ fn items_of(connection: Connection) -> List(Item) {
 fn actions_of(item: Item) -> List(Action) {
   let Item(connection:, line:, what:, ..) = item
   case what {
-    InputLine(input:, before:) ->
+    InputLine(input:, before:, ..) ->
       case input {
         wire_recording.Accepted -> [
           AwaitTaken(connection:, line:, inputs: before + 1, input:),

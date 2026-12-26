@@ -54,7 +54,9 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/dash_step
 import genesis_prime/unit/movement/departures as connection_departures
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
+import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
@@ -340,6 +342,24 @@ fn from_character(
           ])
         }
       })
+    unit_message.EntranceAnswered(from:, visit:, in_use:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() {
+          portal.entrance_answered(entered: state, number: visit, in_use:)
+        })
+      })
+    unit_message.ResetAnswered(from:, visit:, world_id:, done:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() {
+          portal.reset_answered(entered: state, number: visit, world_id:, done:)
+        })
+      })
+    unit_message.MovedOut(from:) ->
+      attached(state:, from:, then: fn() {
+        while_alive(state:, then: fn() {
+          connection_life.moved_out(entered: state, unit_settings:, now:)
+        })
+      })
     unit_message.BindHeld(from:) ->
       attached(state:, from:, then: fn() {
         while_alive(state:, then: fn() {
@@ -411,8 +431,8 @@ fn arrived(
   }
 }
 
-/// The player placed at `place` by a development command's `!go`: the current cast stopped as the
-/// client's 0x83c stops it, then the placement's frames and tells.
+/// The player placed at `place` by a development command's `!go`, a pad or a house door: the
+/// current cast stopped as the client's 0x83c stops it, then the placement's frames and tells.
 fn placed(
   state state: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -478,7 +498,18 @@ fn intended(
           )
         None -> #(raised, [])
       }
-      #(sprinting, list.flatten([outs, procs, sprint_outs]))
+      let #(stepped, pad_outs) = case
+        pad.walked(
+          entered: sprinting,
+          pads: unit_settings.cave_pads,
+          from: movement.place(state: state.movement),
+          to: movement.place(state: moved.movement),
+        )
+      {
+        Some(place) -> placed(state: sprinting, unit_settings:, now:, place:)
+        None -> #(sprinting, [])
+      }
+      #(stepped, list.flatten([outs, procs, sprint_outs, pad_outs]))
     }
     intent_unit.Camping(camp:) -> camped(state:, unit_settings:, asked: camp)
     intent_unit.Casting(cast:) ->
@@ -597,7 +628,12 @@ fn intended(
     intent_unit.ToggledWeapons(toggle:) -> weapons.took(entered: state, toggle:)
     intent_unit.PortalChosen(choice:) ->
       portal.answered(entered: state, tables: unit_settings.tables, choice:)
-    intent_unit.PortalDialogClosed -> #(state, [])
+    intent_unit.PortalDialogClosed -> #(
+      portal.dialog_closed(entered: state),
+      [],
+    )
+    intent_unit.PortalReset(choice:) ->
+      portal.reset_chosen(entered: state, choice:)
     intent_unit.GridFinishing(press:) ->
       connection_casting.grid_finish_message(
         entered: state,

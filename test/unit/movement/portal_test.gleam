@@ -6,6 +6,8 @@
 ////   origin in height, half of the vortex model's 83 m (this project's marked guess).
 //// - `WorldLocation2 24997`: the floor of the stairs beside the entrance, at y -817.8, 23 m
 ////   below the portal's stored y of -794.98.
+//// - `opcode.0x153`, `0x154`, `0x155`: the dialog's Reset and its two answers. `opcode.0x158`:
+////   the restricted form of the dialog, for a player below the level.
 //// - `opcode.0x164`: the dialog the server shows, its 82 bits. Allowed difficulties bit 0 is
 ////   Normal; an existing difficulty of 2 is no saved instance.
 //// - `opcode.0xd3`: the server hides the dialog of a portal that is not of type 1.
@@ -14,75 +16,51 @@
 //// - `WorldLocation2 40297`: the dungeon's start (another server's value, a marked guess).
 //// - `Creature2.40771`: the exit portal, whose activate spell 1817 casts for 2,000 ms.
 
-import bots/game_client
 import character/world_entry_support
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/residence_map
 import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/instance_reset_failed
+import genesis_prime/data/message/instance_reset_request.{InstanceResetRequest}
+import genesis_prime/data/message/instance_reset_result
+import genesis_prime/data/message/instance_restricted_show
 import genesis_prime/data/message/instance_settings_chosen.{
   type InstanceSettingsChosen, InstanceSettingsChosen,
 }
 import genesis_prime/data/message/instance_settings_hide
-import genesis_prime/data/message/instance_settings_show.{InstanceSettingsShow}
-import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/spell_cast_confirmed
-import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}
+import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{type TimerId}
-import genesis_prime/shared/creature/creature_combat
+import genesis_prime/platform/store/store
 import genesis_prime/shared/player/departures
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/leave
-import genesis_prime/unit/readiness
-import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_timer
-import gleam/dict
 import gleam/float
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/pair
+import gleam/result
 import root/unit_take_support
 import support/fixture_tables
+import support/message_support
+import support/portal_support
 import tools/owned_test
 import unit/life/player_life_support
 
-const entrance_creature = 33_528
-
 const exit_creature = 40_771
-
-/// The unit id the portal is shown under.
-const portal_unit = 9
-
-/// A ready player of the level, at the place the take tests start a unit at.
-fn player(level level: Int) -> unit_state.State {
-  unit_state.State(
-    ..unit_take_support.entered_as(class_id: 4, level:),
-    readiness: readiness.ClientReady,
-  )
-}
-
-fn here(unit: unit_state.State) -> Place {
-  movement.place(state: unit.movement)
-}
-
-/// The place `metres` along x from where the player of `unit` stands.
-fn along_x(unit unit: unit_state.State, metres metres: Float) -> Place {
-  let at = here(unit)
-  start_place.moved(
-    place: at,
-    x: start_place.x(at) +. metres,
-    y: start_place.y(at),
-    z: start_place.z(at),
-  )
-}
 
 /// `place` moved up by `metres`.
 fn up(place place: Place, metres metres: Float) -> Place {
@@ -94,121 +72,61 @@ fn up(place place: Place, metres metres: Float) -> Place {
   )
 }
 
-/// `unit` shown an object of `creature_id` at `place`.
-fn seeing(
-  unit unit: unit_state.State,
-  creature_id creature_id: Int,
-  place place: Place,
-) -> unit_state.State {
-  let object =
-    shown.ShownObject(
-      spawn_id: SpawnId(portal_unit),
-      creature_id: Creature2Id(creature_id),
-      faction_id: 219,
-      checklist_index: 0,
-      place:,
-      hit_radius: 4.0,
-      hostile_to: creature_combat.Hostile(exile: False, dominion: False),
-    )
-  unit_state.State(..unit, shown: dict.insert(unit.shown, portal_unit, object))
-}
-
-/// The unit after the client's move to `to`, and what it did.
-fn walked(
-  unit unit: unit_state.State,
-  to to: Place,
-) -> #(unit_state.State, List(Out)) {
-  unit_take_support.take(
-    state: unit,
-    input: unit_input.Intended(
-      intent: intent_unit.Moving(
-        movement: intent_unit.PlayerMoved(
-          moves: PlayerMovement(client_clock: 2000, commands: [
-            game_client.position_command(
-              x: start_place.x(to),
-              y: start_place.y(to),
-              z: start_place.z(to),
-            ),
-          ]),
-        ),
-      ),
-    ),
-  )
-}
-
-/// The frames among `outs` that show or hide the entrance's dialog.
-fn dialog_frames(outs: List(Out)) -> List(Frame) {
-  list.filter(out.frames(outs:), fn(frame) {
-    frame.message_id == instance_settings_show.message_id
-    || frame.message_id == instance_settings_hide.message_id
-  })
-}
-
+/// Whether the unit asks its character about the copy, which is how the entrance begins.
 fn asked(outs: List(Out)) -> Bool {
-  case dialog_frames(outs) {
-    [] -> False
-    [frame] -> {
-      assert frame.message_id == instance_settings_show.message_id
-      assert instance_settings_show.decode(frame.body)
-        == Ok(InstanceSettingsShow(
-          unit_id: portal_unit,
-          allowed_difficulties: 1,
-          flags: 0,
-          existing_difficulty: 2,
-          max_prime_level_world: 0,
-          max_prime_level_group: 0,
-          scaling_level: 0,
-          existing_scaling: 0,
-          existing_prime_level: 0,
-          is_raid: 0,
-          prime_allowed: 0,
-        ))
-      True
-    }
-    _ -> panic as "one dialog frame for one move"
-  }
+  result.is_ok(portal_support.visit(outs))
 }
 
 fn hidden(outs: List(Out)) -> Bool {
-  list.any(dialog_frames(outs), fn(frame) {
+  list.any(portal_support.dialog_frames(outs), fn(frame) {
     frame.message_id == instance_settings_hide.message_id
   })
 }
 
 pub fn walking_into_the_entrance_asks_once_and_again_only_after_leaving_it_test() -> Nil {
   use <- owned_test.run(30_000)
-  let start = player(level: 22)
+  let start = portal_support.player(level: 22)
   // The entrance stands 100 m from the player.
-  let entrance = along_x(unit: start, metres: 100.0)
-  let outside = along_x(unit: start, metres: 90.0)
-  let inside = along_x(unit: start, metres: 99.0)
-  let deeper = along_x(unit: start, metres: 100.5)
+  let entrance = portal_support.along_x(unit: start, metres: 100.0)
+  let outside = portal_support.along_x(unit: start, metres: 90.0)
+  let inside = portal_support.along_x(unit: start, metres: 99.0)
+  let deeper = portal_support.along_x(unit: start, metres: 100.5)
   let unit =
-    seeing(unit: start, creature_id: entrance_creature, place: entrance)
+    portal_support.seeing(
+      unit: start,
+      creature_id: portal_support.entrance_creature,
+      place: entrance,
+    )
 
-  let #(near, outs) = walked(unit:, to: outside)
-  assert dialog_frames(outs) == [] as "10 m away asks nothing"
-  let #(entered, outs) = walked(unit: near, to: inside)
-  assert asked(outs) as "from outside to inside, level 22: the dialog"
-  let #(still, outs) = walked(unit: entered, to: deeper)
-  assert dialog_frames(outs) == [] as "a move inside asks no second time"
+  let #(near, outs) = portal_support.walked(unit:, to: outside)
+  assert portal_support.dialog_frames(outs) == [] as "10 m away asks nothing"
+  let #(entered, outs) = portal_support.walked(unit: near, to: inside)
+  let assert Ok(first) = portal_support.visit(outs)
+    as "from outside to inside, level 22: the question"
+  let #(entered, outs) =
+    portal_support.answered(unit: entered, visit: first, in_use: False)
+  assert portal_support.shown_existing(outs) == Ok(2)
+    as "and the dialog at the answer"
+  let #(still, outs) = portal_support.walked(unit: entered, to: deeper)
+  assert portal_support.dialog_frames(outs) == []
+    as "a move inside asks no second time"
   let #(closed, outs) =
     unit_take_support.take(
       state: still,
       input: unit_input.Intended(intent: intent_unit.PortalDialogClosed),
     )
   assert outs == [] as "0x00D2 does nothing"
-  let #(closed, outs) = walked(unit: closed, to: inside)
-  assert dialog_frames(outs) == []
+  let #(closed, outs) = portal_support.walked(unit: closed, to: inside)
+  assert portal_support.dialog_frames(outs) == []
     as "closed and still inside: no second dialog"
-  let #(away, outs) = walked(unit: closed, to: outside)
+  let #(away, outs) = portal_support.walked(unit: closed, to: outside)
   assert hidden(outs) as "from inside to outside hides the dialog"
   assert instance_settings_hide.decode({
-      let assert [frame] = dialog_frames(outs)
+      let assert [frame] = portal_support.dialog_frames(outs)
       frame.body
     })
     == Ok(instance_settings_hide.InstanceSettingsHide(unread_1: 0))
-  let #(_, outs) = walked(unit: away, to: inside)
+  let #(_, outs) = portal_support.walked(unit: away, to: inside)
   assert asked(outs) as "back in after leaving asks again"
 
   // The portal's origin is the middle of its vortex, so the floor is far below it.
@@ -221,47 +139,61 @@ pub fn walking_into_the_entrance_asks_once_and_again_only_after_leaving_it_test(
     fn(row) {
       let #(why, metres, asks) = row
       let unit =
-        seeing(
+        portal_support.seeing(
           unit: near,
-          creature_id: entrance_creature,
+          creature_id: portal_support.entrance_creature,
           place: up(place: entrance, metres:),
         )
-      let #(_, outs) = walked(unit:, to: inside)
+      let #(_, outs) = portal_support.walked(unit:, to: inside)
       assert asked(outs) == asks as why
     },
   )
 
   let low =
-    seeing(
-      unit: player(level: 21),
-      creature_id: entrance_creature,
+    portal_support.seeing(
+      unit: portal_support.player(level: 21),
+      creature_id: portal_support.entrance_creature,
       place: entrance,
     )
-  let #(low, _) = walked(unit: low, to: outside)
-  let #(_, outs) = walked(unit: low, to: inside)
+  let #(low, _) = portal_support.walked(unit: low, to: outside)
+  let #(_, outs) = portal_support.walked(unit: low, to: inside)
   assert !asked(outs) as "level 21 is below the portal's 22"
 
   let seen_inside =
-    seeing(unit: start, creature_id: entrance_creature, place: here(start))
-  let #(_, outs) = walked(unit: seen_inside, to: along_x(start, 0.5))
-  assert dialog_frames(outs) == [] as "a player first seen inside has no edge"
+    portal_support.seeing(
+      unit: start,
+      creature_id: portal_support.entrance_creature,
+      place: portal_support.here(start),
+    )
+  let #(_, outs) =
+    portal_support.walked(
+      unit: seen_inside,
+      to: portal_support.along_x(start, 0.5),
+    )
+  assert portal_support.dialog_frames(outs) == []
+    as "a player first seen inside has no edge"
 
   let dead = unit_state.State(..near, life: player_life_support.dead())
-  let #(_, outs) = walked(unit: dead, to: inside)
-  assert dialog_frames(outs) == [] as "a dead player's move is dropped"
+  let #(_, outs) = portal_support.walked(unit: dead, to: inside)
+  assert portal_support.dialog_frames(outs) == []
+    as "a dead player's move is dropped"
 }
 
 /// `opcode.0xd3`: the client leaves the dialog open unless the server hides it.
 pub fn a_player_moved_out_of_the_entrance_has_the_dialog_hidden_test() -> Nil {
   use <- owned_test.run(30_000)
-  let start = player(level: 22)
+  let start = portal_support.player(level: 22)
   let inside =
-    seeing(unit: start, creature_id: entrance_creature, place: here(start))
-  let beside =
-    seeing(
+    portal_support.seeing(
       unit: start,
-      creature_id: entrance_creature,
-      place: along_x(unit: start, metres: 5.0),
+      creature_id: portal_support.entrance_creature,
+      place: portal_support.here(start),
+    )
+  let beside =
+    portal_support.seeing(
+      unit: start,
+      creature_id: portal_support.entrance_creature,
+      place: portal_support.along_x(unit: start, metres: 5.0),
     )
   let left = fn(unit: unit_state.State) {
     leave.left(
@@ -271,7 +203,8 @@ pub fn a_player_moved_out_of_the_entrance_has_the_dialog_hidden_test() -> Nil {
     ).1
   }
   assert hidden(left(inside)) as "a leave of the map from inside"
-  assert dialog_frames(left(beside)) == [] as "a leave from outside"
+  assert portal_support.dialog_frames(left(beside)) == []
+    as "a leave from outside"
 
   let placed = fn(unit: unit_state.State, place: Place) {
     projector_step.placed_at(
@@ -281,23 +214,26 @@ pub fn a_player_moved_out_of_the_entrance_has_the_dialog_hidden_test() -> Nil {
       place:,
     ).1
   }
-  assert hidden(placed(inside, along_x(unit: start, metres: 50.0)))
+  assert hidden(placed(
+    inside,
+    portal_support.along_x(unit: start, metres: 50.0),
+  ))
     as "the server places the player outside"
-  assert asked(placed(beside, along_x(unit: start, metres: 5.0)))
+  assert asked(placed(beside, portal_support.along_x(unit: start, metres: 5.0)))
     as "the server places the player inside"
 }
 
 /// Normal difficulty, as the stock dialog sends it.
 fn normal() -> InstanceSettingsChosen {
   InstanceSettingsChosen(
-    unit_id: portal_unit,
+    unit_id: portal_support.portal_unit,
     difficulty: 0,
     prime_level: 0,
     flags: 0,
   )
 }
 
-fn answered(
+fn chose(
   unit unit: unit_state.State,
   choice choice: InstanceSettingsChosen,
 ) -> #(unit_state.State, List(Out)) {
@@ -330,10 +266,14 @@ fn only_logs(outs: List(Out)) -> Bool {
 
 pub fn a_portal_answer_the_client_could_not_give_is_refused_test() -> Nil {
   use <- owned_test.run(30_000)
-  let start = player(level: 22)
+  let start = portal_support.player(level: 22)
   let inside =
-    seeing(unit: start, creature_id: entrance_creature, place: here(start))
-  let #(leaving, outs) = answered(unit: inside, choice: normal())
+    portal_support.seeing(
+      unit: start,
+      creature_id: portal_support.entrance_creature,
+      place: portal_support.here(start),
+    )
+  let #(leaving, outs) = chose(unit: inside, choice: normal())
   assert leaving.departing == Some(dungeon_start())
     as "Normal inside the entrance moves the player to the dungeon's start"
   assert list.filter(outs, fn(out) {
@@ -345,10 +285,10 @@ pub fn a_portal_answer_the_client_could_not_give_is_refused_test() -> Nil {
     == [out.StartTimer(timer: departures.timer, after_ms: 0)]
 
   let low =
-    seeing(
-      unit: player(level: 21),
-      creature_id: entrance_creature,
-      place: here(start),
+    portal_support.seeing(
+      unit: portal_support.player(level: 21),
+      creature_id: portal_support.entrance_creature,
+      place: portal_support.here(start),
     )
   let rows = [
     #("Veteran", inside, InstanceSettingsChosen(..normal(), difficulty: 1)),
@@ -361,15 +301,19 @@ pub fn a_portal_answer_the_client_could_not_give_is_refused_test() -> Nil {
     #("unit id 0", inside, InstanceSettingsChosen(..normal(), unit_id: 0)),
     #(
       "a unit that is no portal",
-      seeing(unit: start, creature_id: 1, place: here(start)),
+      portal_support.seeing(
+        unit: start,
+        creature_id: 1,
+        place: portal_support.here(start),
+      ),
       normal(),
     ),
     #(
       "outside the radius",
-      seeing(
+      portal_support.seeing(
         unit: start,
-        creature_id: entrance_creature,
-        place: along_x(unit: start, metres: 5.0),
+        creature_id: portal_support.entrance_creature,
+        place: portal_support.along_x(unit: start, metres: 5.0),
       ),
       normal(),
     ),
@@ -382,26 +326,29 @@ pub fn a_portal_answer_the_client_could_not_give_is_refused_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(why, unit, choice) = row
-    let #(after, outs) = answered(unit:, choice:)
+    let #(after, outs) = chose(unit:, choice:)
     assert after.departing == None as why
     assert out.frames(outs:) == [] as why
     assert only_logs(outs) as why
   })
-  let #(twice, outs) = answered(unit: leaving, choice: normal())
+  let #(twice, outs) = chose(unit: leaving, choice: normal())
   assert twice.departing == leaving.departing
   assert only_logs(outs)
     as "a second answer finds the unit leaving and does nothing"
 }
 
-/// The player's right-click of the exit portal, shown 3 m off: the unit, the cast's timer and
-/// the id the server confirmed the cast under.
-fn pressed_exit() -> #(unit_state.State, TimerId, Int) {
-  let start = player(level: 22)
+/// The right-click of the object of `creature`, shown 3 m from the player of `unit`: the
+/// unit, the cast's timer of `cast_ms` and the id the server confirmed the cast under.
+fn pressed(
+  unit start: unit_state.State,
+  creature creature: Int,
+  cast_ms cast_ms: Int,
+) -> #(unit_state.State, TimerId, Int) {
   let unit =
-    seeing(
+    portal_support.seeing(
       unit: start,
-      creature_id: exit_creature,
-      place: along_x(unit: start, metres: 3.0),
+      creature_id: creature,
+      place: portal_support.along_x(unit: start, metres: 3.0),
     )
   let #(casting, outs) =
     unit_take_support.take(
@@ -409,18 +356,18 @@ fn pressed_exit() -> #(unit_state.State, TimerId, Int) {
       input: unit_input.Intended(
         intent: intent_unit.Activating(press: CastActivate(
           client_cast_id: 9,
-          target_unit_id: portal_unit,
+          target_unit_id: portal_support.portal_unit,
         )),
       ),
     )
   let assert [timer] =
     list.filter_map(outs, fn(out) {
       case out {
-        out.StartTimer(timer:, after_ms: 2000) -> Ok(timer)
+        out.StartTimer(timer:, after_ms:) if after_ms == cast_ms -> Ok(timer)
         _ -> Error(Nil)
       }
     })
-    as "the activate cast lasts 2,000 ms"
+    as "the activate cast lasts the creature's cast time"
   let assert Ok(confirmed) =
     list.find(out.frames(outs:), fn(frame) {
       frame.message_id == spell_cast_confirmed.message_id
@@ -429,6 +376,16 @@ fn pressed_exit() -> #(unit_state.State, TimerId, Int) {
   #(casting, timer, confirmed.server_cast_id)
 }
 
+/// The player's right-click of the exit portal, whose cast lasts 2,000 ms.
+fn pressed_exit() -> #(unit_state.State, TimerId, Int) {
+  pressed(
+    unit: portal_support.player(level: 22),
+    creature: exit_creature,
+    cast_ms: 2000,
+  )
+}
+
+/// The timer fired once the longest cast here, a teleport pad's 2,500 ms, is over.
 fn fired(
   unit unit: unit_state.State,
   timer timer: TimerId,
@@ -437,7 +394,190 @@ fn fired(
   unit_take_support.take_at(
     state: unit,
     input: unit_input.TimerFired(timer: family),
-    monotonic_ms: world_entry_support.now().monotonic_ms + 2000,
+    monotonic_ms: world_entry_support.now().monotonic_ms + 2500,
+  )
+}
+
+/// The place the fixture's WorldLocation2 row gives.
+fn place_of_row(location_id: Int) -> Place {
+  let assert Ok(place) =
+    start_place.place_of_row(tables: fixture_tables.shared(), location_id:)
+    as "the row is in the fixture"
+  place
+}
+
+/// A level 40 player in the world of `place`, standing at it.
+fn standing_at(place: Place) -> unit_state.State {
+  let unit = portal_support.player(level: 40)
+  unit_state.State(
+    ..unit,
+    movement: movement.placed(state: unit.movement, place:),
+  )
+}
+
+/// The place of `unit`'s world at these coordinates.
+fn at(unit: unit_state.State, x: Float, y: Float, z: Float) -> Place {
+  start_place.moved(place: portal_support.here(unit), x:, y:, z:)
+}
+
+/// Each walk-in entrance asks inside its own circle on the ground: Stormtalon's Lair within
+/// 2.5 m of (5592.87, -1783.6), 5.7 m from the portal's stored place, and the Sanctuary
+/// within 4 m of (549.6, -3801.0). Kel Voreth records no circle and asks within its portal's
+/// hit radius. The entrances' stored places are the world database's rows of Creature2 23700
+/// and 52411 and Kel Voreth's portal.
+pub fn a_walk_in_entrance_asks_inside_its_own_circle_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let kel_voreth = #(33_528, -756.6497, -794.98, -435.6624)
+  let stormtalon = #(23_700, 5597.29, -997.71, -1787.27)
+  let swordmaiden = #(52_411, 549.62, -520.93, -3800.95)
+  list.each(
+    [
+      #("Kel Voreth, 3.5 m along x", kel_voreth, -753.15, -435.6624, Ok(1336)),
+      #("Kel Voreth, 4.5 m along x", kel_voreth, -752.15, -435.6624, Error(Nil)),
+      #(
+        "Stormtalon, the circle's centre",
+        stormtalon,
+        5592.87,
+        -1783.6,
+        Ok(382),
+      ),
+      #(
+        "Stormtalon, 2.4 m from the centre toward the portal",
+        stormtalon,
+        5594.72,
+        -1785.13,
+        Ok(382),
+      ),
+      #(
+        "Stormtalon, 2.6 m from the centre and 3.1 m from the portal",
+        stormtalon,
+        5594.87,
+        -1785.26,
+        Error(Nil),
+      ),
+      #("the Sanctuary, 3.5 m along x", swordmaiden, 553.1, -3801.0, Ok(1271)),
+      #("the Sanctuary, 4.5 m along x", swordmaiden, 554.1, -3801.0, Error(Nil)),
+    ],
+    fn(row) {
+      let #(why, #(creature, px, py, pz), x, z, expected) = row
+      let start = portal_support.player(level: 40)
+      let unit =
+        portal_support.seeing(
+          unit: start,
+          creature_id: creature,
+          place: at(start, px, py, pz),
+        )
+      let #(away, outs) =
+        portal_support.walked(unit:, to: at(start, px +. 20.0, py, pz))
+      assert portal_support.asked(outs) == Error(Nil) as why
+      let #(_, outs) =
+        portal_support.walked(unit: away, to: at(start, x, py, z))
+      assert result.map(portal_support.asked(outs), pair.first) == expected
+        as why
+    },
+  )
+}
+
+/// `Creature2.42801`, 42803 and 42804: the teleport pads of the Sanctuary's wings, used for
+/// 2,500 ms with the exit portal's spell 1817. That each moves its user to WorldLocation2
+/// 22069, outside the sanctum door, inside the copy it is in, is this project's guess.
+pub fn a_teleport_pad_moves_its_user_inside_the_copy_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let landing = place_of_row(22_069)
+  let user = standing_at(place_of_row(34_428))
+  let copy = MapId(world_id: 1271, instance: 3)
+  list.each([42_801, 42_803, 42_804], fn(pad) {
+    let #(casting, timer, _) = pressed(unit: user, creature: pad, cast_ms: 2500)
+    assert casting.departing == None as "the cast's start moves nobody"
+    let #(leaving, _) = fired(unit: casting, timer:)
+    assert leaving.departing == Some(landing) as "the finished cast moves it"
+    let #(_, outs) = fired(unit: leaving, timer: departures.timer)
+    let assert [out.ToCharacter(character_message.MapChange(move:, ..))] = outs
+      as "the departure asks the character for the map change"
+    assert move.place == landing
+    list.each([#("alone", 0), #("grouped", 7)], fn(row) {
+      let #(why, group_id) = row
+      assert residence_map.map_of(
+          tables: fixture_tables.shared(),
+          place: move.place,
+          residence: None,
+          character_id: store.character_id(7),
+          group_id:,
+          held: Some(copy),
+        )
+        == copy
+        as why
+    })
+  })
+
+  let #(casting, timer, server_cast_id) =
+    pressed(unit: user, creature: 42_801, cast_ms: 2500)
+  let elsewhere = Some(place_of_row(34_428))
+  let #(still, outs) =
+    fired(unit: unit_state.State(..casting, departing: elsewhere), timer:)
+  assert still.departing == elsewhere as "a unit already leaving stays so"
+  assert !list.contains(
+    outs,
+    out.StartTimer(timer: departures.timer, after_ms: 0),
+  )
+
+  let #(cancelled, _) =
+    unit_take_support.take(
+      state: casting,
+      input: unit_input.Intended(
+        intent: intent_unit.Casting(
+          cast: intent_unit.Cancelled(cancel: CancelCast(
+            cast_id: server_cast_id,
+            reason: cast_result.SpellCancelled,
+            cancelled: 1,
+          )),
+        ),
+      ),
+    )
+  let #(after, _) = fired(unit: cancelled, timer:)
+  assert after.departing == None as "a broken cast moves nobody"
+}
+
+/// Below the Sanctuary's fall height of -900 lies the pit, whose ground is at -1156.6 (the
+/// client's files); its lowest platform is near -858. That a living player under it is moved
+/// to the dungeon's start is this project's guess.
+pub fn a_player_below_the_fall_height_is_moved_to_the_start_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let start = place_of_row(34_428)
+  let platform = standing_at(start)
+  let lair = standing_at(place_of_row(17_697))
+  let elsewhere = Some(place_of_row(22_069))
+  list.each(
+    [
+      #("on a platform, above the height", platform, -870.0, None),
+      #("below the height", platform, -950.0, Some(start)),
+      #(
+        "a dead player below it",
+        unit_state.State(..platform, life: player_life_support.dead()),
+        -950.0,
+        None,
+      ),
+      #(
+        "a player already leaving",
+        unit_state.State(..platform, departing: elsewhere),
+        -950.0,
+        elsewhere,
+      ),
+      #("a dungeon with no fall height", lair, -5000.0, None),
+    ],
+    fn(row) {
+      let #(why, unit, y, departing) = row
+      let here = portal_support.here(unit)
+      let to = at(unit, start_place.x(here), y, start_place.z(here))
+      let #(after, outs) = portal_support.walked(unit:, to:)
+      assert after.departing == departing as why
+      assert list.contains(
+          outs,
+          out.StartTimer(timer: departures.timer, after_ms: 0),
+        )
+        == { departing != unit.departing }
+        as why
+    },
   )
 }
 
@@ -470,7 +610,7 @@ pub fn the_exit_portals_finished_cast_returns_the_player_beside_the_entrance_tes
       input: unit_input.Intended(
         intent: intent_unit.Activating(press: CastActivate(
           client_cast_id: 10,
-          target_unit_id: portal_unit,
+          target_unit_id: portal_support.portal_unit,
         )),
       ),
     )
@@ -507,4 +647,143 @@ pub fn the_exit_portals_finished_cast_returns_the_player_beside_the_entrance_tes
 
 fn square(value: Float) -> Float {
   value *. value
+}
+
+/// The player in the entrance with the dialog open, the visit it was shown for, and what the
+/// answer `in_use` showed.
+fn at_the_dialog(
+  in_use in_use: Bool,
+) -> #(unit_state.State, Int, Result(Int, Nil)) {
+  let #(_, inside, number) = portal_support.walked_in()
+  let #(shown, outs) =
+    portal_support.answered(unit: inside, visit: number, in_use:)
+  #(shown, number, portal_support.shown_existing(outs))
+}
+
+pub fn the_entrance_shows_a_copy_in_use_as_an_existing_instance_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // An existing difficulty of 0 is a saved instance of Normal, 2 none.
+  list.each([#(True, 0), #(False, 2)], fn(row) {
+    let #(in_use, existing) = row
+    assert at_the_dialog(in_use:).2 == Ok(existing)
+  })
+}
+
+pub fn a_reset_answer_is_told_only_to_the_dialog_that_asked_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(open, number, _) = at_the_dialog(in_use: True)
+  let press = fn(unit: unit_state.State) {
+    unit_take_support.take(
+      state: unit,
+      input: unit_input.Intended(
+        intent: intent_unit.PortalReset(choice: InstanceResetRequest(
+          unit_id: portal_support.portal_unit,
+        )),
+      ),
+    )
+  }
+  let #(asking, outs) = press(open)
+  let assert [
+    out.ToCharacter(character_message.ResetAsked(visit:, world_id: 1336, ..)),
+  ] = outs
+    as "the open dialog's Reset asks the character"
+  assert visit == number
+
+  let taken = fn(unit, intent) {
+    unit_take_support.take(state: unit, input: unit_input.Intended(intent:)).0
+  }
+  let off = portal_support.along_x(unit: asking, metres: -9.0)
+  let walked_off = portal_support.walked(unit: asking, to: off).0
+  let rows = [
+    #("the dialog is open", asking, True),
+    #("closed", taken(asking, intent_unit.PortalDialogClosed), False),
+    #("walked off", walked_off, False),
+    #(
+      "walked off and back",
+      portal_support.walked(unit: walked_off, to: portal_support.here(asking)).0,
+      False,
+    ),
+    #("entered", taken(asking, intent_unit.PortalChosen(normal())), False),
+  ]
+  let answers = [
+    #(
+      True,
+      Frame(
+        message_id: instance_reset_result.message_id,
+        body: message_support.packed([#(15, 1336), #(1, 1)]),
+      ),
+    ),
+    #(
+      False,
+      Frame(
+        message_id: instance_reset_failed.message_id,
+        body: message_support.packed([#(32, 0)]),
+      ),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    list.each(answers, fn(answer) {
+      let #(why, unit, told) = row
+      let #(done, frame) = answer
+      let #(_, outs) =
+        unit_take_support.take(
+          state: unit,
+          input: unit_input.FromCharacter(unit_message.ResetAnswered(
+            from: unit.character,
+            visit:,
+            world_id: 1336,
+            done:,
+          )),
+        )
+      let expected = case told {
+        True -> [frame]
+        False -> []
+      }
+      assert #(why, done, out.frames(outs:)) == #(why, done, expected)
+    })
+  })
+
+  // With no dialog open the button asks nothing.
+  let #(_, outs) = press(taken(open, intent_unit.PortalDialogClosed))
+  assert list.all(outs, fn(written) {
+    case written {
+      out.ToCharacter(..) -> False
+      _ -> True
+    }
+  })
+}
+
+pub fn a_player_below_the_level_is_told_it_cannot_enter_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let entering = fn(level: Int) {
+    let start = portal_support.player(level:)
+    let entrance = portal_support.along_x(unit: start, metres: 100.0)
+    let unit =
+      portal_support.seeing(
+        unit: start,
+        creature_id: portal_support.entrance_creature,
+        place: entrance,
+      )
+    let #(near, _) =
+      portal_support.walked(
+        unit:,
+        to: portal_support.along_x(unit: start, metres: 90.0),
+      )
+    portal_support.walked(
+      unit: near,
+      to: portal_support.along_x(unit: start, metres: 99.0),
+    ).1
+  }
+  let restricted = fn(outs: List(Out)) {
+    list.count(out.frames(outs:), fn(frame) {
+      frame.message_id == instance_restricted_show.message_id
+    })
+  }
+  let outs = entering(21)
+  assert restricted(outs) == 1
+    && !asked(outs)
+    && portal_support.dialog_frames(outs) == []
+    as "level 21 is below the portal's 22: 0x158 and no question"
+  let outs = entering(22)
+  assert restricted(outs) == 0 && asked(outs)
 }

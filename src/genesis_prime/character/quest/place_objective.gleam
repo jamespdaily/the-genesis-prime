@@ -1,39 +1,29 @@
 //// Where a quest objective is done by the player's position: the arrival test of the
-//// client's place check, the places of a type 22 objective and of a checklist of
-//// Primal-Manifestation kind, and the unit a place counts.
+//// client's place check, the marker of a type 22 objective, and the unit a place of a
+//// place-counted checklist counts.
 ////
 //// - A type 22 objective's marker is the WorldLocation2 rows its
 ////   worldLocationsIdIndicator00 to 03 name, any one of them (`QuestObjective.type.22`).
 ////   The client sends nothing for it and the server tells the objective's progress
 ////   (`opcode.0x361`), so the position decides here.
-//// - A type 14 objective whose TargetGroup holds only creatures the client never
-////   offers (no activate spell, no prerequisite on one, no questAnimStateId and no
-////   prerequisiteIdAnimState on their Creature2 row) and whose questDirectionId is not 0
-////   is counted by presence: the places of its QuestDirection are the rows its
-////   QuestDirectionEntry rows name, and the unit that stands in a place the player
-////   reached is the one counted (`QuestObjective.21294.places`).
+//// - A place-counted type 14 objective (`place_count`) counts the unit that stands in a
+////   place the player reached (`QuestObjective.21294.places`).
 ////
 //// Rules over the client's tables and the units the player is shown; the tests are
 //// `objective_place_test` and `place_objective_test`.
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{
-  Faction2Id, QuestDirectionEntryId, QuestDirectionId, QuestObjectiveId,
-  WorldLocation2Id,
-}
+import genesis_prime/data/table/id.{Faction2Id, QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest_direction
-import genesis_prime/data/table/quest_direction_entry
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/spawn
-import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/unit_standing
-import genesis_prime/shared/spell/activate
 import gleam/bool
 import gleam/dict
 import gleam/float
@@ -93,7 +83,7 @@ pub fn markers(
   tables tables: table_store.Tables,
   objective objective: QuestObjective,
 ) -> List(WorldLocation2) {
-  quest_row.marker_ids(objective:) |> locations(tables:)
+  quest_row.marker_ids(objective:) |> place_count.locations(tables:)
 }
 
 /// The objectives of type 22 with no marker row: nothing tells where they are done.
@@ -131,106 +121,9 @@ pub fn at_marker(
   }
 }
 
-/// The objectives a unit standing in a place counts: type 14, with a questDirectionId,
-/// over a TargetGroup of creature ids that the client never offers.
-pub fn place_counted(
-  tables tables: table_store.Tables,
-) -> List(QuestObjective) {
-  quest_objective.all(tables)
-  |> list.filter(fn(row) { is_place_counted(tables:, objective: row) })
-}
-
-/// Whether the objective is one `place_counted` lists.
-pub fn is_place_counted(
-  tables tables: table_store.Tables,
-  objective objective: QuestObjective,
-) -> Bool {
-  use <- bool.guard(objective.quest_direction_id == 0, False)
-  let kind = objective_kind.of_row(objective)
-  case objective_kind.used_checklist_group(kind) {
-    // A type 10 objective with a group is a use-each checklist too, but only the server's
-    // guess counts it (a use or a kill), and no place does.
-    Ok(target_group_id)
-      if kind == objective_kind.ChecklistUse(target_group_id:)
-    ->
-      case target_group.creatures_of(tables:, group: target_group_id.value) {
-        [] -> False
-        creatures ->
-          list.all(creatures, fn(creature_id) {
-            case creature2.get(tables:, id: creature_id) {
-              Ok(row) -> never_offered(row:)
-              Error(Nil) -> False
-            }
-          })
-      }
-    Ok(_) | Error(Nil) -> False
-  }
-}
-
 /// Whether the objective is one of a place (type 22).
 fn is_place(row row: QuestObjective) -> Bool {
   objective_kind.of_row(row) == objective_kind.ReachPlace
-}
-
-/// Whether nothing of the creature's row makes the client offer a use of it: no
-/// activate spell, no prerequisite on one, no quest animation state and no prerequisite
-/// on an animation state.
-fn never_offered(row row: creature2.Creature2) -> Bool {
-  list.all(activate.creature_of(row).columns, fn(column) {
-    column.spell4_id == 0 && column.prerequisite_id == 0
-  })
-  && !objective_link.has_link(row:)
-}
-
-/// The places of a place-counted objective: the WorldLocation2 rows of its
-/// QuestDirection's entries (the entries' inactive rows are not places).
-pub fn places(
-  tables tables: table_store.Tables,
-  objective objective: QuestObjective,
-) -> List(WorldLocation2) {
-  case
-    quest_direction.get(
-      tables:,
-      id: QuestDirectionId(objective.quest_direction_id),
-    )
-  {
-    Ok(direction) ->
-      [
-        direction.quest_direction_entry_id00,
-        direction.quest_direction_entry_id01,
-        direction.quest_direction_entry_id02,
-        direction.quest_direction_entry_id03,
-        direction.quest_direction_entry_id04,
-        direction.quest_direction_entry_id05,
-        direction.quest_direction_entry_id06,
-        direction.quest_direction_entry_id07,
-        direction.quest_direction_entry_id08,
-        direction.quest_direction_entry_id09,
-        direction.quest_direction_entry_id10,
-        direction.quest_direction_entry_id11,
-        direction.quest_direction_entry_id12,
-        direction.quest_direction_entry_id13,
-        direction.quest_direction_entry_id14,
-        direction.quest_direction_entry_id15,
-      ]
-      |> list.filter_map(fn(entry_id) {
-        quest_direction_entry.get(tables:, id: QuestDirectionEntryId(entry_id))
-      })
-      |> list.map(fn(entry) { entry.world_location2_id })
-      |> locations(tables:)
-    Error(Nil) -> []
-  }
-}
-
-/// The WorldLocation2 rows the ids name that the table holds, an id of 0 naming none.
-fn locations(
-  ids ids: List(Int),
-  tables tables: table_store.Tables,
-) -> List(WorldLocation2) {
-  list.filter(ids, fn(location_id) { location_id != 0 })
-  |> list.filter_map(fn(location_id) {
-    world_location2.get(tables:, id: WorldLocation2Id(location_id))
-  })
 }
 
 /// The checklist indexes a position counts for the place-counted objective of this
@@ -247,7 +140,7 @@ pub fn indexes_counted(
 ) -> List(Int) {
   case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
     Ok(row) ->
-      case is_place_counted(tables:, objective: row) {
+      case place_count.is_place_counted(tables:, objective: row) {
         False -> []
         True -> counted_under_places(tables:, row:, place:, standing:)
       }
@@ -264,7 +157,7 @@ fn counted_under_places(
   standing standing: fn() -> List(unit_standing.Standing),
 ) -> List(Int) {
   let reached_places =
-    places(tables:, objective: row)
+    place_count.places(tables:, objective: row)
     |> list.filter(fn(location) { reached(location:, place:) })
   use <- bool.guard(when: reached_places == [], return: [])
   let standing =
@@ -301,9 +194,9 @@ pub fn places_without_unit(
   tables tables: table_store.Tables,
   standings spawned: List(unit_standing.Standing),
 ) -> List(#(Int, List(Int))) {
-  list.filter_map(place_counted(tables:), fn(objective) {
+  list.filter_map(place_count.place_counted(tables:), fn(objective) {
     let empty =
-      places(tables:, objective:)
+      place_count.places(tables:, objective:)
       |> list.filter(fn(location) {
         !list.any(spawned, fn(stand) {
           stand.world_id == location.world_id

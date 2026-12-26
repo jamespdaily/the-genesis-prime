@@ -28,7 +28,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/news.{
-  End, Ended, Joined, Left, ObjectiveChanged, ObjectiveNews, Snapshot,
+  End, Ended, Joined, Left, Marked, ObjectiveChanged, ObjectiveNews, Snapshot,
 }
 import gleam/list
 import gleam/option.{None, Some}
@@ -73,6 +73,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
       status: Active,
       count:,
       needed:,
+      dynamic_required: 0,
       elapsed_ms: 5000,
       place:,
     )
@@ -81,6 +82,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
     public_event_frame.of(
       Joined(Snapshot(
         event_id: PublicEventId(401),
+        team_id: 1,
         elapsed_ms: 5000,
         objectives: [
           objective(1665, 1, 25, Some(WorldLocation2Id(18_766))),
@@ -115,6 +117,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
       Joined(
         Snapshot(
           event_id: PublicEventId(161),
+          team_id: 1,
           elapsed_ms: 5000,
           objectives: [],
           places: [],
@@ -138,7 +141,14 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   assert sent == Frame(message_id: public_event_join.message_id, body:)
   let ended =
     public_event_frame.of(
-      Ended(End(event_id: PublicEventId(161), elapsed_ms: 5000, objectives: [])),
+      Ended(
+        End(
+          event_id: PublicEventId(161),
+          won: True,
+          elapsed_ms: 5000,
+          objectives: [],
+        ),
+      ),
     )
   let assert Ok(end) = public_event_end.decode(ended.body)
     as "the body is a 0x00D6"
@@ -155,6 +165,7 @@ pub fn an_objective_update_carries_the_ratio_pool_three_and_no_dynamic_count_tes
         status: Succeeded,
         count: 25,
         needed: 25,
+        dynamic_required: 0,
         elapsed_ms: 5000,
         place: Some(WorldLocation2Id(18_766)),
       )),
@@ -184,10 +195,15 @@ pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
   let ended =
     public_event_frame.of(
       Ended(
-        End(event_id: PublicEventId(401), elapsed_ms: 5000, objectives: [
-          #(PublicEventObjectiveId(1665), Succeeded),
-          #(PublicEventObjectiveId(1666), Active),
-        ]),
+        End(
+          event_id: PublicEventId(401),
+          won: True,
+          elapsed_ms: 5000,
+          objectives: [
+            #(PublicEventObjectiveId(1665), Succeeded),
+            #(PublicEventObjectiveId(1666), Active),
+          ],
+        ),
       ),
     )
   assert ended.message_id == public_event_end.message_id
@@ -218,4 +234,41 @@ pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
     as "the body is a 0x0113"
   assert leave
     == public_event_leave.PublicEventLeave(event_id: 401, reason: LeftArea)
+  // A failed event's end has the other reason.
+  let failed =
+    public_event_frame.of(
+      Ended(
+        End(
+          event_id: PublicEventId(401),
+          won: False,
+          elapsed_ms: 5000,
+          objectives: [],
+        ),
+      ),
+    )
+  let assert Ok(end) = public_event_end.decode(failed.body)
+    as "the body is a 0x00D6"
+  assert end.end_reason == 2
+}
+
+pub fn unit_marks_match_the_clients_reader_test() -> Nil {
+  use <- owned_test.run(5000)
+  let sent =
+    public_event_frame.of(
+      Marked(unit_id: 77, event_id: PublicEventId(262), objectives: [
+        PublicEventObjectiveId(1020),
+      ]),
+    )
+  // The reader at 0x14007bfb0: the unit's id, a count, then each entry's id and 3 bits of
+  // kind, 0 for an event and 2 for an objective.
+  let assert Ok(body) =
+    bit_stream.new_writer()
+    |> bit_stream.write_unsigned("unit_id", 77, 32)
+    |> bit_stream.write_unsigned("count", 2, 32)
+    |> bit_stream.write_unsigned("id", 262, 32)
+    |> bit_stream.write_unsigned("kind", 0, 3)
+    |> bit_stream.write_unsigned("id", 1020, 32)
+    |> bit_stream.write_unsigned("kind", 2, 3)
+    |> bit_stream.finish
+  assert sent == Frame(message_id: 0x08BB, body:)
 }

@@ -1220,6 +1220,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       path_changed_at: None,
       saved_at_unix_ms: 0,
       return_place: None,
+      copy: None,
     ))
     as "the load reads the same row the same way, and raises the epoch of a character made at 0 to 1"
   account_store_support.stop(store)
@@ -1356,6 +1357,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       path_changed_at: None,
       saved_at_unix_ms: 0,
       return_place: None,
+      copy: None,
     ))
     as "the row as character_support inserted it: the saved world, zone and position come with it, the epoch the load raised from 0 to 1, and no saved health: a character never saved enters at full health"
   assert account_store_support.ask(
@@ -1652,6 +1654,7 @@ fn save_progress(
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
       return_place: None,
+      copy: None,
     )),
   )
 }
@@ -3070,6 +3073,7 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
         item_flags: 0,
         expires_at_unix_ms: None,
         refund: None,
+        crafted: None,
       ),
     )
     as "opcode.0x111.guid: the new row has the guid the store answered, the same Item2, the destination and the count"
@@ -3350,6 +3354,7 @@ fn save_log(
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       daily_login: store.no_daily_login,
       return_place: None,
+      copy: None,
     )),
   )
 }
@@ -4572,6 +4577,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
         store.NewStack(
@@ -4584,6 +4590,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ],
@@ -4694,6 +4701,7 @@ fn buy_one_stack(
           item_flags: 0,
           expires_at_unix_ms: None,
           refund: None,
+          crafted: None,
         ),
       ),
     ],
@@ -4795,6 +4803,7 @@ pub fn a_buy_under_a_stale_epoch_changes_nothing_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ],
@@ -4832,6 +4841,7 @@ pub fn a_buy_with_too_few_credits_saved_changes_nothing_test() -> Nil {
         item_flags: 0,
         expires_at_unix_ms: None,
         refund: None,
+        crafted: None,
       ),
     ),
   ]
@@ -4971,6 +4981,7 @@ pub fn a_buy_into_a_taken_place_changes_nothing_and_names_the_constraint_test() 
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ],
@@ -5024,6 +5035,7 @@ fn sold_with_no_word(
           item_flags: 0,
           expires_at_unix_ms: None,
           refund: None,
+          crafted: None,
         ),
       )
     }),
@@ -5569,6 +5581,7 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ],
@@ -5750,6 +5763,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ],
@@ -5765,6 +5779,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
           item_flags: 0,
           expires_at_unix_ms: None,
           refund: None,
+          crafted: None,
         ),
       ),
     ]),
@@ -5810,6 +5825,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
                 item_flags: 0,
                 expires_at_unix_ms: None,
                 refund: None,
+                crafted: None,
               ),
             ),
           ],
@@ -5825,6 +5841,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
               item_flags: 0,
               expires_at_unix_ms: None,
               refund: None,
+              crafted: None,
             ),
           ),
         ]),
@@ -6254,6 +6271,7 @@ fn rolled_stack(
       item_flags: 0,
       expires_at_unix_ms: None,
       refund: None,
+      crafted: None,
     ),
   )
 }
@@ -6408,6 +6426,7 @@ pub fn a_sale_returns_the_sold_items_word_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ]),
@@ -6653,6 +6672,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ],
@@ -6684,6 +6704,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
                 item_flags: 0,
                 expires_at_unix_ms: None,
                 refund: None,
+                crafted: None,
               ),
             ),
           ],
@@ -6730,6 +6751,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ]),
@@ -7325,6 +7347,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
         item_flags:,
         expires_at_unix_ms: None,
         refund: None,
+        crafted: None,
       ),
     )
   }
@@ -7421,6 +7444,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
         store.SoldWord(
@@ -7431,6 +7455,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             item_flags: 1,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ]),
@@ -7519,6 +7544,7 @@ fn timed_stack(
       item_flags: 0,
       expires_at_unix_ms:,
       refund: None,
+      crafted: None,
     ),
   )
 }
@@ -7763,6 +7789,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: Some(9_000_000_000_000),
             refund: None,
+            crafted: None,
           ),
         ),
         store.SoldWord(
@@ -7773,6 +7800,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            crafted: None,
           ),
         ),
       ]),
@@ -8008,6 +8036,7 @@ fn save_sets_and_quests(
       action_sets:,
       daily_login: store.no_daily_login,
       return_place: None,
+      copy: None,
     )),
   )
 }

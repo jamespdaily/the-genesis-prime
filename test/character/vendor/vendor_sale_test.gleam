@@ -68,6 +68,7 @@ import gleam/string
 import qcheck
 import support/character_intent_support
 import support/character_tables
+import support/crafted_support
 import support/facts_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -365,30 +366,42 @@ fn assert_entry(
 
 pub fn a_buyback_entry_sends_multipliers_of_one_test() -> Nil {
   use <- owned_test.run(10_000)
-  let message =
-    vendor_sale.buyback_entry_message(
-      tables: character_tables.shared(),
-      entry: BuybackEntry(
-        buyback_id: 3,
-        item2_id: Item2Id(14_838),
-        item_guid: 11,
-        quantity: 1,
-        currency_type_id: currency.credits_type,
-        amount: 10,
-        words: store.plain_words,
-      ),
-    )
-  // `opcode.0xba.random_stats`: the client builds the properties with 5 multipliers read
-  // as 32-bit floats, and 0x3f800000 is the float 1.0 (IEEE 754 single precision).
-  assert [
+  let sent = fn(item2_id, words) {
+    let message =
+      vendor_sale.buyback_entry_message(
+        tables: character_tables.shared(),
+        entry: BuybackEntry(
+          buyback_id: 3,
+          item2_id: Item2Id(item2_id),
+          item_guid: 11,
+          quantity: 1,
+          currency_type_id: currency.credits_type,
+          amount: 10,
+          words:,
+        ),
+      )
+    #(message.budget_item_id, [
       message.multiplier_1,
       message.multiplier_2,
       message.multiplier_3,
       message.multiplier_4,
       message.multiplier_5,
-    ]
-    == [0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000]
+    ])
+  }
+  // `opcode.0xba.random_stats`: the client builds the properties with 5 multipliers read
+  // as 32-bit floats, and 0x3f800000 is the float 1.0 (IEEE 754 single precision).
+  assert sent(14_838, store.plain_words)
+    == #(0, [0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000])
     as "fields 9 to 13 are the five multipliers, 1.0 so a fixed stat keeps its full value"
+  // A crafted item sends its core and its own multipliers: one click of charge is 1/16
+  // (`0x140591bd0`), so 0x3f880000 is 1.0625 and 0x3f400000 is 0.75.
+  let core = fixture_tables.root("Item2", 84_107)
+  let crafted = crafted_support.overcharged(split: 0, maker: 900)
+  assert sent(
+      fixture_tables.root("Item2", 81_404),
+      store.ItemWords(..store.plain_words, crafted: Some(crafted)),
+    )
+    == #(core, [0x3f880000, 0x3f400000, 0x3f800000, 0x3f800000, 0x3f800000])
 }
 
 pub fn selling_a_whole_stack_removes_it_pays_the_shown_price_and_adds_a_buyback_entry_test() -> Nil {

@@ -69,6 +69,7 @@ ID	prerequisiteIdGeneric00	localizedTextIdName	spell4IdOnEquip	spell4IdOnActivat
 6283	0	0	0	52592
 6311	0	0	0	52578
 6630	0	487105	0	53260
+6633	0	487112	0	53264
 6656	0	0	0	56728
 6667	0	0	0	56739
 6679	0	0	0	56752
@@ -83,6 +84,7 @@ ID	prerequisiteIdGeneric00	localizedTextIdName	spell4IdOnEquip	spell4IdOnActivat
 7476	0	0	0	34776
 7522	0	0	0	34993
 7527	0	0	62538	0
+7829	0	0	0	65458
 7831	0	0	0	65474
 7953	0	0	0	67740
 7954	0	0	0	67741
@@ -97,6 +99,7 @@ ID	prerequisiteIdGeneric00	localizedTextIdName	spell4IdOnEquip	spell4IdOnActivat
 8742	36150	0	0	67476
 8756	36188	0	0	67476
 8759	0	0	0	77545
+8789	0	639466	0	77893
 8812	0	0	0	78921
 8813	0	0	0	78922
 8822	37662	0	0	78691

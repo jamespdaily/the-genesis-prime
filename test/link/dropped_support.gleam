@@ -38,7 +38,7 @@ pub fn statistic_event_changed(
   body
 }
 
-/// Every body of the thirteen messages the client was seen to send, one or
+/// Every body of the twelve messages the client was seen to send, one or
 /// more for each.
 pub fn recorded() -> List(Recorded) {
   [
@@ -360,12 +360,6 @@ pub fn recorded() -> List(Recorded) {
     ),
     Recorded(
       message_id: 0x03ED,
-      body: <<>>,
-      what: "an empty body",
-      seen_in: "2026-11-05-main",
-    ),
-    Recorded(
-      message_id: 0x03EC,
       body: <<>>,
       what: "an empty body",
       seen_in: "2026-11-05-main",

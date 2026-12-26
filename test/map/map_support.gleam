@@ -3,6 +3,7 @@
 
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/public_event
 import genesis_prime/map/map.{type State}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -81,6 +82,7 @@ pub fn in_map_with_objects(
     objects:,
     kinds: default_kinds(),
     summons: spawn_support.summon_checks(),
+    events: [],
   )
 }
 
@@ -109,11 +111,12 @@ pub fn with_objects(
   )
 }
 
-/// The same map on the tables the test chooses, with these spawns.
+/// The same map on the tables the test chooses, with these spawns and public event records.
 pub fn on_tables(
   tables tables: table_store.Tables,
   spawns spawns: List(Spawn),
   kinds kinds: Kinds,
+  events events: List(public_event.Record),
 ) -> State {
   built(
     map: ship,
@@ -123,6 +126,7 @@ pub fn on_tables(
     objects: [],
     kinds:,
     summons: spawn_support.summon_checks(),
+    events:,
   )
 }
 
@@ -142,6 +146,7 @@ pub fn with_summons(
     objects:,
     kinds:,
     summons:,
+    events: [],
   )
 }
 
@@ -158,6 +163,7 @@ fn built(
   objects objects: List(StaticObject),
   kinds kinds: Kinds,
   summons summons: spawn.SummonChecks,
+  events events: List(public_event.Record),
 ) -> State {
   map.new(map.Settings(
     map:,
@@ -171,6 +177,7 @@ fn built(
     idle_stop_ms:,
     sweep_ms:,
     creature_sets: creature_set.none(),
+    event_records: events,
   ))
 }
 
@@ -180,30 +187,33 @@ pub fn with_world(
   incarnation incarnation: Int,
   world world: spawn.WorldSpawns,
 ) -> State {
-  map.new(map.Settings(
-    map: MapId(world_id: 3460, instance: 0),
-    incarnation:,
-    realm_id:,
-    tables: character_tables.shared(),
-    spawns: world,
-    summons: spawn_support.summon_checks(),
-    kinds: Kinds(
-      default: Kind(
-        respawn_ms:,
-        attack_spell4_id: Spell4Id(5649),
-        alternate_spell4_ids: [],
-        attack_interval_ms: 1500,
-        guard: option.None,
-        specials: [],
+  map.new(
+    map.Settings(
+      map: MapId(world_id: 3460, instance: 0),
+      incarnation:,
+      realm_id:,
+      tables: character_tables.shared(),
+      spawns: world,
+      summons: spawn_support.summon_checks(),
+      kinds: Kinds(
+        default: Kind(
+          respawn_ms:,
+          attack_spell4_id: Spell4Id(5649),
+          alternate_spell4_ids: [],
+          attack_interval_ms: 1500,
+          guard: option.None,
+          specials: [],
+        ),
+        no_strike: set.new(),
+        by_creature: dict.new(),
       ),
-      no_strike: set.new(),
-      by_creature: dict.new(),
+      numbers: spawn_support.numbers,
+      idle_stop_ms:,
+      sweep_ms:,
+      creature_sets: creature_set.none(),
+      event_records: [],
     ),
-    numbers: spawn_support.numbers,
-    idle_stop_ms:,
-    sweep_ms:,
-    creature_sets: creature_set.none(),
-  ))
+  )
 }
 
 /// A Dominion human male whose id is `number`, with the look of

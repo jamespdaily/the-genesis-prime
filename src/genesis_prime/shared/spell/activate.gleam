@@ -151,7 +151,13 @@ pub fn offers_click(row row: creature2.Creature2) -> Bool {
   && int.bitwise_and(row.activation_flags, no_spell_offer_flag) == 0
   && row.datacube_id == 0
   && row.datacube_volume_id == 0
-  && int.bitwise_and(row.ui_flags, path_lock_flag) == 0
+  && !path_locked(row)
+}
+
+/// Whether the creature's clicks are locked to the path kinds unless its quest link is open:
+/// uiFlags bit 0x80 (`0x14046c6a0`).
+pub fn path_locked(row row: creature2.Creature2) -> Bool {
+  int.bitwise_and(row.ui_flags, path_lock_flag) != 0
 }
 
 /// Which spell a creature casts for a player.

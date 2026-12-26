@@ -57,8 +57,13 @@ import genesis_prime/data/message/challenge_choice
 import genesis_prime/data/message/character_info_request
 import genesis_prime/data/message/character_select_start
 import genesis_prime/data/message/chat_channel_join_request
+import genesis_prime/data/message/chat_channel_kick_request
 import genesis_prime/data/message/chat_channel_leave_request
 import genesis_prime/data/message/chat_channel_list_request
+import genesis_prime/data/message/chat_channel_moderator_request
+import genesis_prime/data/message/chat_channel_mute_request
+import genesis_prime/data/message/chat_channel_owner_request
+import genesis_prime/data/message/chat_channel_password_request
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_control_echoed
@@ -107,6 +112,7 @@ import genesis_prime/data/message/innate_index_chosen
 import genesis_prime/data/message/input_key_set
 import genesis_prime/data/message/input_key_set_request
 import genesis_prime/data/message/input_key_set_select
+import genesis_prime/data/message/instance_reset_request
 import genesis_prime/data/message/instance_settings_chosen
 import genesis_prime/data/message/instance_settings_closed
 import genesis_prime/data/message/interaction_request
@@ -127,7 +133,6 @@ import genesis_prime/data/message/mail_take_item
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/own_auctions_request
-import genesis_prime/data/message/own_commodity_orders_request
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
@@ -204,6 +209,9 @@ pub type Feature {
   /// A change of the player's decor, or the use of a decor item from the bags
   /// (genesis_prime/character/residence/decor).
   HousingDecor
+  /// A change of a plot's plug, or the ask for its list
+  /// (genesis_prime/character/residence/house).
+  HousingPlug
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/unit/cast/cast `activate`).
   Activation
@@ -352,6 +360,12 @@ pub type Feature {
   /// The player trade's messages, which the message schema names
   /// (genesis_prime/character/trade/trade).
   Trade
+  /// The messages of a dungeon's copy, which the message schema names
+  /// (genesis_prime/character/instance).
+  Instance
+  /// The commodity exchange's messages, which the message schema names
+  /// (genesis_prime/character/market/commodity).
+  Market
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -703,6 +717,14 @@ const table = [
   ),
   Row(
     instance_settings_closed.message_id,
+    InsideWorldMessage,
+    Portal,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    instance_reset_request.message_id,
     InsideWorldMessage,
     Portal,
     Unit,
@@ -1267,14 +1289,6 @@ const table = [
     [AtWorld],
   ),
   Row(
-    own_commodity_orders_request.message_id,
-    InsideWorldMessage,
-    Dropped,
-    Link,
-    [],
-    [AtWorld],
-  ),
-  Row(
     credd_exchange_request.message_id,
     InsideWorldMessage,
     Dropped,
@@ -1349,6 +1363,46 @@ const table = [
   ),
   Row(
     chat_channel_list_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_kick_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_moderator_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_mute_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_owner_request.message_id,
+    InsideWorldMessage,
+    Channel,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    chat_channel_password_request.message_id,
     InsideWorldMessage,
     Channel,
     Character,
@@ -1485,6 +1539,9 @@ fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade
     client_route.HousingDecor -> HousingDecor
+    client_route.HousingPlug -> HousingPlug
+    client_route.Instance -> Instance
+    client_route.Market -> Market
   }
   Row(
     message_id: route.message_id,

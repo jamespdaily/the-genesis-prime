@@ -448,6 +448,8 @@ fn killed_by(from from: unit_address.UnitAddress) -> character_message.Message {
       level: 1,
       place: place_support.live_character_place(),
       corpse_for_ms: 60_000,
+      share: kill_credit.Full,
+      checklist_index: 0,
     )),
   )
 }
@@ -917,6 +919,7 @@ fn entering_with_the_chain(
         address: map_support.address(number: 1),
         incarnation: 1,
         clock_origin_ms: 0,
+        buildings: [],
       ),
       realm_id: 1,
       next_whisper: 1,

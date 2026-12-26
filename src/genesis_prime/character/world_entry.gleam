@@ -194,6 +194,7 @@ import genesis_prime/character/guild/guild
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
@@ -201,8 +202,10 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/decor
+import genesis_prime/character/residence/decor_prop
+import genesis_prime/character/residence/house
+import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/residence_map
-import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/reward/contract_track.{
   type TrackOwner, TrackOwner,
 }
@@ -224,21 +227,19 @@ import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
 import genesis_prime/data/message/housing_basics.{HousingBasics}
-import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
-import genesis_prime/data/message/housing_plots.{HousingPlots}
-import genesis_prime/data/message/housing_residence.{HousingResidence}
-import genesis_prime/data/message/housing_residences.{HousingResidences}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/reward_properties
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/address/map_id.{type MapId}
+import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type ConnectionId, type Now}
 import genesis_prime/platform/store/store.{
@@ -246,6 +247,7 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/ability_charges.{type Book}
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/item_frame
@@ -289,6 +291,9 @@ pub type Effect {
   AskStore(request: store.WorldRequest)
   /// Ask the map; its answer comes back to `joined`.
   AskMap(map: MapId, message: map_message.Message)
+  /// Ask the map when it is running, never starting it; the answer comes back to
+  /// `copy_answered`.
+  AskCopy(map: MapId, message: map_message.Message)
   /// Send this message to the client, in the game wrapper under the
   /// connection's cipher.
   Send(frame: Frame)
@@ -300,6 +305,14 @@ pub type Effect {
 pub opaque type State {
   /// The store is asked for the character.
   Loading(account_id: AccountId, character_id: CharacterId)
+  /// The copy of a dungeon the character was saved in is asked whether it is in use: `enter`
+  /// takes the character on to `place` in `copy`, or to `outside` when it is not.
+  Placing(
+    copy: MapId,
+    place: Place,
+    outside: Place,
+    enter: fn(Place, Option(MapId)) -> Loaded,
+  )
   /// The store is asked to store the charges of the items the load found with none
   /// (`store.FillCharges`); the rest is what the join needs once it answers, `items` being
   /// every item the character holds, with the charges the fill gives.
@@ -308,6 +321,11 @@ pub opaque type State {
     character: Character,
     place: Place,
     return_place: Option(Place),
+    /// The instance of the dungeon copy `place` lies in, `None` for any other place.
+    copy: Option(Int),
+    /// The time of the save the load gave, in Unix milliseconds: the question about `copy`
+    /// carries it.
+    saved_at_unix_ms: Int,
     session_epoch: store.SessionEpoch,
     saved_health: Option(Int),
     saved_experience: Option(Int),
@@ -489,6 +507,8 @@ type Entry {
   InWorldEntry(
     completing: List(Int),
     titles_owed: List(Int),
+    recipes_owed: List(Int),
+    stands: character.Stands,
     home_asked: Bool,
     told: Option(String),
   )
@@ -496,7 +516,8 @@ type Entry {
 
 /// What the store's read of the character leads to.
 pub type Loaded {
-  /// The map is asked to take the player.
+  /// The map is asked to take the player, or the copy of a dungeon it was saved in whether it
+  /// is in use.
   Join(state: State, effects: List(Effect))
   /// The store is asked to store the charges of the items the load found with none; its
   /// answer comes back to `loaded`, which then goes on to the join.
@@ -625,7 +646,7 @@ fn start_or_fault(
         origin:,
       ))
     }
-    Loading(..) | Filling(..) -> Error(NoJoin)
+    Loading(..) | Placing(..) | Filling(..) -> Error(NoJoin)
   }
 }
 
@@ -757,7 +778,7 @@ pub fn frames_of(effects effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      AskStore(..) | AskMap(..) | Warn(..) -> Error(Nil)
+      AskStore(..) | AskMap(..) | AskCopy(..) | Warn(..) -> Error(Nil)
     }
   })
 }
@@ -767,7 +788,7 @@ pub fn warnings_of(effects effects: List(Effect)) -> List(String) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Warn(text:) -> Ok(text)
-      AskStore(..) | AskMap(..) | Send(..) -> Error(Nil)
+      AskStore(..) | AskMap(..) | AskCopy(..) | Send(..) -> Error(Nil)
     }
   })
 }
@@ -777,6 +798,8 @@ pub fn warnings_of(effects effects: List(Effect)) -> List(String) {
 pub type Awaiting {
   AwaitingStore
   AwaitingMap
+  /// The copy of a dungeon the character was saved in.
+  AwaitingCopy
 }
 
 /// The client's request to play, 0x07DD, read for this account: the store is
@@ -803,7 +826,7 @@ pub fn take(
 pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
   case entry {
     Joining(group:, ..) -> Ok(group)
-    Loading(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Placing(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -814,7 +837,7 @@ pub fn channels_held(
   case entry {
     Joining(channels:, character:, ..) ->
       Ok(#(channels, character.character_id, character.name))
-    Loading(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Placing(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -824,7 +847,7 @@ pub fn guild_held(
 ) -> Result(#(guild.State, store.CharacterId), Nil) {
   case entry {
     Joining(guild:, character:, ..) -> Ok(#(guild, character.character_id))
-    Loading(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Placing(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -833,6 +856,57 @@ pub fn awaiting(state state: State) -> Awaiting {
   case state {
     Loading(..) | Filling(..) -> AwaitingStore
     Joining(..) -> AwaitingMap
+    Placing(..) -> AwaitingCopy
+  }
+}
+
+/// The answer to the ask about the saved copy: in use, the character enters it at its saved
+/// place; else it enters at the dungeon's return place. With no copy asked about, it is none
+/// this module asked for and gives an `Error`.
+pub fn copy_answered(
+  state state: State,
+  in_use in_use: Bool,
+) -> Result(Loaded, Nil) {
+  case state {
+    Placing(copy:, place:, outside:, enter:) ->
+      Ok(case in_use {
+        True -> enter(place, Some(copy))
+        False -> enter(outside, None)
+      })
+    Loading(..) | Filling(..) | Joining(..) -> Error(Nil)
+  }
+}
+
+/// The character saved at `place`, at `saved_at_unix_ms`, goes on by `enter`. A place in a
+/// built dungeon is entered only in the copy it was saved in while that copy is in use and is
+/// the run of that save, which is asked first; with no saved copy the character enters at the
+/// dungeon's return place.
+fn at_the_saved_copy(
+  tables tables: table_store.Tables,
+  place place: Place,
+  copy copy: Option(Int),
+  saved_at_unix_ms saved_at_unix_ms: Int,
+  enter enter: fn(Place, Option(MapId)) -> Loaded,
+) -> Loaded {
+  case dungeon.by_world(start_place.world_id(place)) {
+    Error(Nil) -> enter(place, None)
+    Ok(built) ->
+      case dungeon.return_place(tables:, dungeon: built), copy {
+        Error(Nil), _ ->
+          Fault(
+            text: "the tables hold no return place for the dungeon of world "
+            <> int.to_string(built.world_id),
+          )
+        Ok(outside), None -> enter(outside, None)
+        Ok(outside), Some(instance) -> {
+          let copy = MapId(world_id: built.world_id, instance:)
+          let message =
+            map_message.InUse(saved_at_unix_ms: Some(saved_at_unix_ms))
+          Join(state: Placing(copy:, place:, outside:, enter:), effects: [
+            AskCopy(map: copy, message:),
+          ])
+        }
+      }
   }
 }
 
@@ -913,6 +987,7 @@ pub fn loaded(
         path_changed_at:,
         saved_at_unix_ms:,
         return_place:,
+        copy:,
       )
     -> {
       let account_entitlements =
@@ -955,6 +1030,8 @@ pub fn loaded(
                     character:,
                     place:,
                     return_place:,
+                    copy:,
+                    saved_at_unix_ms:,
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
@@ -1004,6 +1081,8 @@ pub fn loaded(
                     character:,
                     place:,
                     return_place:,
+                    copy:,
+                    saved_at_unix_ms:,
                     session_epoch:,
                     saved_health:,
                     saved_experience:,
@@ -1049,6 +1128,8 @@ pub fn loaded(
       character:,
       place:,
       return_place:,
+      copy:,
+      saved_at_unix_ms:,
       session_epoch:,
       saved_health:,
       saved_experience:,
@@ -1091,6 +1172,8 @@ pub fn loaded(
             character:,
             place:,
             return_place:,
+            copy:,
+            saved_at_unix_ms:,
             session_epoch:,
             saved_health:,
             saved_experience:,
@@ -1161,6 +1244,7 @@ pub fn loaded(
     Loading(..), store.ChargesFilled(..)
     | Filling(..), store.CharacterLoaded(..)
     | Filling(..), store.NotTheAccounts
+    | Placing(..), _
     | Joining(..), _
     -> Error(Nil)
   }
@@ -1199,6 +1283,8 @@ fn charges_asked(
   character character: Character,
   place place: Place,
   return_place return_place: Option(Place),
+  copy copy: Option(Int),
+  saved_at_unix_ms saved_at_unix_ms: Int,
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
@@ -1254,6 +1340,8 @@ fn charges_asked(
           character:,
           place:,
           return_place:,
+          copy:,
+          saved_at_unix_ms:,
           session_epoch:,
           saved_health:,
           saved_experience:,
@@ -1336,8 +1424,10 @@ fn lost_spawns_warned(
   }
 }
 
-/// The play of a character at its saved place, or at a departures terminal's landing when
-/// the save lies between the terminal's count and its move (`departures.recovered`): the
+/// The play of a character at its saved place, at the plot's arrival place when the saved one
+/// is on a plot and no longer exists (`house_door.entry_place`), or at a departures terminal's
+/// landing when the save lies between the terminal's count and its move
+/// (`departures.recovered`): the
 /// map is asked to take it with its 0x25E ready, or the play is refused for a level with no
 /// XpPerLevel row.
 /// The entry's effects begin with the warning that names the used objects dropped at the load
@@ -1346,6 +1436,8 @@ fn joining_a_play(
   character character: Character,
   place saved_place: Place,
   return_place return_place: Option(Place),
+  copy copy: Option(Int),
+  saved_at_unix_ms saved_at_unix_ms: Int,
   session_epoch session_epoch: store.SessionEpoch,
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
@@ -1396,7 +1488,7 @@ fn joining_a_play(
     departures.recovered(
       tables:,
       quests: quest_log.view(log: quests),
-      place: saved_place,
+      place: house_door.entry_place(tables:, residence:, saved: saved_place),
     )
   case
     experience.entering(
@@ -1447,112 +1539,122 @@ fn joining_a_play(
           )
         }
         Ok(track_entries) -> {
-          case
-            joining(
-              character:,
-              place:,
-              moving: False,
-              saves: Saves(
-                session_epoch:,
-                return_place:,
-                save_sequence: 0,
-                asked: None,
-                acknowledged: None,
-              ),
-              previous: None,
-              saved_health:,
-              experience:,
-              rest_experience:,
-              path_experience:,
-              unlocked_paths:,
-              path_missions:,
-              path_changed_at:,
-              items:,
-              currencies:,
-              standings:,
-              account_currencies:,
-              quests:,
-              action_sets:,
-              // The set holds the recipes the client learns for itself at the book's tiers, which the
-              // login list leaves out and no store row holds.
-              schematics: set.union(
-                schematics.known,
-                tradeskill_book.auto_recipes(book: tradeskills, tables:),
-              ),
-              tradeskills:,
-              achievements:,
-              titles:,
-              materials:,
-              friendships:,
-              invites: friend_invite.starting(numbers: invite_numbers),
-              group: group.starting(next_watch: next_group_watch),
-              guild: guild.starting(next_invite: next_guild_invite),
-              channels: custom_channels.starting(entry: last_channel_entry),
-              who: who_list.new(),
-              reward_tracks: reward_tracks.kept,
-              daily_login:,
-              generic_unlocks:,
-              account_items: held_account_items.kept,
-              account_entitlements:,
-              taxi_nodes:,
-              residence:,
-              decor:,
-              current_craft:,
-              hidden_centres:,
-              bind_point_id: bind_point.held,
-              buyback: Buyback(next_id: 1, entries: []),
-              loot_holder: loot_holder.empty(),
-              connection:,
-              entry: PlayEntry(
-                character_state: frame,
-                reward_tracks: contract_track.frame(entries: track_entries),
-              ),
-              tables:,
-              visibility:,
-              origin:,
-            )
-          {
-            Error(fault) -> Fault(text: describe_fault(fault:, what: "a play"))
-            Ok(#(state, effects)) ->
-              Join(
-                state:,
-                effects: list.flatten([
-                  lost_spawns_warned(
-                    character_id: character_number(character),
-                    lost:,
-                  ),
-                  dropped_rows_warned(
-                    character:,
-                    holds: "stored recipes",
-                    dropped: schematics.dropped,
-                    named: fn(dropped) { schematic_book.dropped_text(dropped:) },
-                  ),
-                  dropped_rows_warned(
-                    character:,
-                    holds: "stored reward tracks the tables do not allow, which it drops",
-                    dropped: reward_tracks.dropped,
-                    named: fn(dropped) { contract_track.dropped_text(dropped:) },
-                  ),
-                  dropped_rows_warned(
-                    character:,
-                    holds: "stored account items the tables do not allow, which it drops",
-                    dropped: held_account_items.dropped,
-                    named: fn(dropped) {
-                      account_inventory.dropped_text(dropped:)
-                    },
-                  ),
-                  dropped_rows_warned(
-                    character:,
-                    holds: "a stored bind point the tables do not allow, which it drops",
-                    dropped: bind_point.dropped,
-                    named: fn(dropped) {
-                      bind_point_held.dropped_text(dropped:)
-                    },
-                  ),
-                  effects,
-                ]),
+          let enter = fn(place: Place, held: Option(MapId)) {
+            case
+              joining(
+                character:,
+                place:,
+                held:,
+                moving: False,
+                saves: Saves(
+                  session_epoch:,
+                  return_place:,
+                  copy: None,
+                  save_sequence: 0,
+                  asked: None,
+                  acknowledged: None,
+                ),
+                previous: None,
+                saved_health:,
+                experience:,
+                rest_experience:,
+                path_experience:,
+                unlocked_paths:,
+                path_missions:,
+                path_changed_at:,
+                items:,
+                currencies:,
+                standings:,
+                account_currencies:,
+                quests:,
+                action_sets:,
+                // The set holds the recipes the client learns for itself at the book's tiers, which the
+                // login list leaves out and no store row holds.
+                schematics: set.union(
+                  schematics.known,
+                  tradeskill_book.auto_recipes(book: tradeskills, tables:),
+                ),
+                tradeskills:,
+                achievements:,
+                titles:,
+                materials:,
+                friendships:,
+                invites: friend_invite.starting(numbers: invite_numbers),
+                group: group.starting(next_watch: next_group_watch),
+                guild: guild.starting(next_invite: next_guild_invite),
+                channels: custom_channels.starting(entry: last_channel_entry),
+                who: who_list.new(),
+                reward_tracks: reward_tracks.kept,
+                daily_login:,
+                generic_unlocks:,
+                account_items: held_account_items.kept,
+                account_entitlements:,
+                taxi_nodes:,
+                residence:,
+                decor:,
+                current_craft:,
+                hidden_centres:,
+                bind_point_id: bind_point.held,
+                buyback: Buyback(next_id: 1, entries: []),
+                loot_holder: loot_holder.empty(),
+                connection:,
+                entry: PlayEntry(
+                  character_state: frame,
+                  reward_tracks: contract_track.frame(entries: track_entries),
+                ),
+                tables:,
+                visibility:,
+                origin:,
               )
+            {
+              Error(fault) ->
+                Fault(text: describe_fault(fault:, what: "a play"))
+              Ok(#(state, effects)) ->
+                Join(
+                  state:,
+                  effects: list.flatten([
+                    lost_spawns_warned(
+                      character_id: character_number(character),
+                      lost:,
+                    ),
+                    dropped_rows_warned(
+                      character:,
+                      holds: "stored recipes",
+                      dropped: schematics.dropped,
+                      named: fn(dropped) {
+                        schematic_book.dropped_text(dropped:)
+                      },
+                    ),
+                    dropped_rows_warned(
+                      character:,
+                      holds: "stored reward tracks the tables do not allow, which it drops",
+                      dropped: reward_tracks.dropped,
+                      named: fn(dropped) {
+                        contract_track.dropped_text(dropped:)
+                      },
+                    ),
+                    dropped_rows_warned(
+                      character:,
+                      holds: "stored account items the tables do not allow, which it drops",
+                      dropped: held_account_items.dropped,
+                      named: fn(dropped) {
+                        account_inventory.dropped_text(dropped:)
+                      },
+                    ),
+                    dropped_rows_warned(
+                      character:,
+                      holds: "a stored bind point the tables do not allow, which it drops",
+                      dropped: bind_point.dropped,
+                      named: fn(dropped) {
+                        bind_point_held.dropped_text(dropped:)
+                      },
+                    ),
+                    effects,
+                  ]),
+                )
+            }
           }
+          at_the_saved_copy(tables:, place:, copy:, saved_at_unix_ms:, enter:)
         }
       }
     }
@@ -1638,6 +1740,7 @@ pub fn joined(
           address:,
           incarnation:,
           clock_origin_ms:,
+          buildings:,
         ) -> {
           let placement =
             Placement(
@@ -1647,6 +1750,7 @@ pub fn joined(
               unit:,
               loadout:,
               clock_origin_ms:,
+              buildings:,
             )
           let worn = gear.of_items(tables:, items:, level: character.level)
           use max_health <- with_max_health(
@@ -1841,6 +1945,7 @@ pub fn joined(
                 place:,
                 residence:,
                 decor:,
+                buildings:,
                 tables:,
               ),
             ])
@@ -1889,9 +1994,11 @@ pub fn joined(
               daily_login_told: False,
               residence:,
               decor:,
+              props: decor_prop.entered(place:),
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,
+              market: commodity.new(),
               buttons:,
               completing:,
               gear: worn,
@@ -1907,7 +2014,7 @@ pub fn joined(
                 ),
                 next_whisper:,
               ),
-              saves:,
+              saves: Saves(..saves, copy: saved_copy(map:)),
               unit: address,
               address: carried_character,
               loadout:,
@@ -1947,6 +2054,13 @@ pub fn joined(
                 achievements:,
                 titles:,
               ),
+              recipes_owed: recipes_owed_at(
+                entry:,
+                tables:,
+                achievements:,
+                known: schematics,
+              ),
+              stands: stands_at(entry:, now:),
               logged: set.new(),
               challenges: challenged.book,
               reported_zone: 0,
@@ -2005,10 +2119,21 @@ pub fn joined(
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
         | map_message.ToldCreature(..)
-        | map_message.Looked(..) -> Error(Nil)
+        | map_message.Looked(..)
+        | map_message.CopyUse(..)
+        | map_message.CopyReset(..) -> Error(Nil)
       }
     }
-    Loading(..) | Filling(..) -> Error(Nil)
+    Loading(..) | Placing(..) | Filling(..) -> Error(Nil)
+  }
+}
+
+/// The copy of a dungeon the map `map` is, which a place save writes; `None` for any other
+/// map.
+fn saved_copy(map map: MapId) -> Option(Int) {
+  case residence_map.stand(map:) {
+    residence_map.NoDungeonCopy -> None
+    residence_map.OwnCopy | residence_map.GroupCopy(..) -> Some(map.instance)
   }
 }
 
@@ -2426,6 +2551,31 @@ fn titles_owed_at(
   }
 }
 
+/// The recipes a play owes: those the completed achievements the character holds reward that it
+/// does not know (`achievement_earn.rewards_of`). A join from inside the world owes what the
+/// stay it leaves still owed.
+fn recipes_owed_at(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  achievements achievements: List(store.HeldAchievement),
+  known known: Set(Int),
+) -> List(Int) {
+  case entry {
+    PlayEntry(..) ->
+      achievement_earn.rewards_of(tables:, known:, changes: achievements)
+    InWorldEntry(recipes_owed:, ..) -> recipes_owed
+  }
+}
+
+/// How far the judging of the saved state is: owed at a play, and at a join from inside the world
+/// what the stay it leaves had done.
+fn stands_at(entry entry: Entry, now now: Now) -> character.Stands {
+  case entry {
+    PlayEntry(..) -> character.StandsOwed(played_filetime: now.filetime)
+    InWorldEntry(stands:, ..) -> stands
+  }
+}
+
 /// Whether the stay has asked for the home a housing quest owes: not at a play, and at a join
 /// from inside the world what the stay it leaves had done.
 fn home_asked_at(entry entry: Entry) -> Bool {
@@ -2561,6 +2711,7 @@ pub fn rejoining(
   joining(
     character: character.loaded,
     place:,
+    held: character.group.stands,
     moving:,
     saves: character.saves,
     previous: Some(#(character.address, character.barrier)),
@@ -2605,6 +2756,8 @@ pub fn rejoining(
     entry: InWorldEntry(
       completing: character.completing,
       titles_owed: character.titles_owed,
+      recipes_owed: character.recipes_owed,
+      stands: character.stands,
       home_asked: character.home_asked,
       told:,
     ),
@@ -2621,6 +2774,7 @@ pub fn rejoining(
 fn joining(
   character character: Character,
   place place: Place,
+  held held: Option(MapId),
   moving moving: Bool,
   saves saves: character.Saves,
   previous previous: Option(#(CharacterAddress, Barrier)),
@@ -2673,6 +2827,8 @@ fn joining(
       place:,
       residence:,
       character_id: character.character_id,
+      group_id: group.held_id(group:),
+      held:,
     )
   let hidden =
     visibility.hidden_at_entry(
@@ -2748,6 +2904,10 @@ fn joining(
         ordinal: origin.ordinal,
         stamp: origin.stamp,
         writer: None,
+        plugs: case residence, residence_map.on_a_plot(place:) {
+          Some(held), True -> [house.building(tables:, residence: held)]
+          Some(_), False | None, _ -> []
+        },
       ),
     ),
   ])
@@ -2796,6 +2956,8 @@ const housing_shortcut_set = 1553
 /// with the residence and the 0x04E1 list of its plots, in that order, after the 0x00AD that
 /// wipes the client's residences (`housing.entry_order`). The 0x04DE frames of its decor
 /// follow, none for a residence with no decor (`opcode.0x4de.count_zero`).
+/// - The 0x262 of each of the plot's buildings goes ahead of the residence and its plots, so
+///   the client has the unit before the loading screen ends (`opcode.0x61`, `opcode.0x262.plug`).
 /// - 0x016C puts the housing bar up at every entry into the Skyplot, for a visitor too: its
 ///   Escape button puts a player back at the plot's arrival place, a visitor as an owner
 ///   (`opcode.0x16c`, `ActionBarShortcutSet.1553.send`). The 0x00AD of the next world change
@@ -2804,20 +2966,18 @@ const housing_shortcut_set = 1553
 ///   residence can be settled after the play (`opcode.0x10e`).
 /// - The 0x04DF record names the player as the owner (the client's own residence is the one
 ///   whose owner id and realm are the player's, `0x1405b0f50`) of the held property, with the
-///   realm the entry is configured with, remove flag 0 and the type `own_residence_type`. A
-///   field no client reader settles is a marked guess of 0 (the name empty, the 64 raw bytes
-///   zero): the neighbourhood, the community owner, the tile and the eleven values bezgelor
-///   names residence info to garden split.
-/// - The 0x04E1 list is the plots of the tables' Skyplot property (`skyplot_plots`) with the
-///   residence's realm and id, so the client finds the residence 0x04DF filled. A plot's
-///   upkeep, bonus and build time are 0, and its two blocks of 20 raw bytes are zero, marked
-///   guesses of the same kind.
+///   realm the entry is configured with, remove flag 0 and the type `own_residence_type`, and
+///   the parts of the house that stands (`house.frames`).
+/// - The 0x04E1 list is the plots of the tables' Skyplot property with the residence's realm
+///   and id, so the client finds the residence 0x04DF filled, the house plot with its standing
+///   plug (`house.frames`).
 fn housing_sent(
   owner owner: Int,
   realm_id realm_id: Int,
   place place: Place,
   residence residence: Option(store.HeldResidence),
   decor held_decor: List(store.HeldDecor),
+  buildings buildings: List(UnitCreatePlug),
   tables tables: table_store.Tables,
 ) -> List(Effect) {
   let on_a_plot = residence_map.on_a_plot(place:)
@@ -2832,61 +2992,21 @@ fn housing_sent(
       case on_a_plot {
         False -> [basics]
         True -> {
-          let listed =
-            decor.entry_frames(realm_id:, residence: held, decor: held_decor)
-            |> list.map(Send)
-          [
-            basics,
-            Send(Frame(
-              message_id: housing_residences.message_id,
-              body: bit_stream.must(
-                HousingResidences(residences: [
-                  HousingResidence(
-                    realm: realm_id,
-                    residence_id: held.residence_id,
-                    field_3: 0,
-                    owner_character_id: owner,
-                    community_owner_id: 0,
-                    residence_type: residence_map.own_residence_type,
-                    tile: 0,
-                    name: "",
-                    property_info_id: held.housing_property_info_id,
-                    field_10: 0,
-                    field_11: 0,
-                    field_12: 0,
-                    field_13: 0,
-                    field_14: 0,
-                    field_15: 0,
-                    field_16: 0,
-                    field_17: 0,
-                    field_18: 0,
-                    field_19: 0,
-                    field_20: 0,
-                    field_21: <<0:size(512)>>,
-                    remove: 0,
-                  ),
-                ]),
-                housing_residences.encode,
-              ),
-            )),
-            Send(Frame(
-              message_id: housing_plots.message_id,
-              body: bit_stream.must(
-                HousingPlots(
-                  realm: realm_id,
-                  residence_id: held.residence_id,
-                  plots: list.map(skyplot_plots.plots(tables:), plot_sent),
-                ),
-                housing_plots.encode,
-              ),
-            )),
-            ..listed
-          ]
+          let frames =
+            list.append(
+              house.frames(tables:, realm_id:, owner:, residence: held),
+              decor.entry_frames(realm_id:, residence: held, decor: held_decor),
+            )
+          [basics, ..list.map(frames, Send)]
         }
       }
     }
   }
-  list.append(messages, bar)
+  let buildings =
+    list.map(buildings, fn(building) {
+      Send(static_object.plug_frame(building:))
+    })
+  list.flatten([buildings, messages, bar])
 }
 
 /// The 0x016C that puts the housing bar on bar 7 (`ActionBarShortcutSet.1553.send`). Every
@@ -2902,25 +3022,6 @@ fn housing_bar_frame() -> Frame {
       ),
       action_bar_shortcuts.encode,
     ),
-  )
-}
-
-/// A plot as the 0x04E1 record lists it: the tables' index, plug and build, and the guesses of 0
-/// for what no client reader settles.
-fn plot_sent(plot: skyplot_plots.Plot) -> HousingPlot {
-  HousingPlot(
-    index: plot.index,
-    plug_item_id: plot.plug_item_id,
-    plug_facing: 0,
-    plot_info_id: plot.plot_info_id,
-    field_5: <<0:size(160)>>,
-    field_6: <<0:size(160)>>,
-    upkeep_charges: 0,
-    upkeep_time: 0,
-    build_state: plot.build_state,
-    build_stage: plot.build_stage,
-    build_bonus: 0,
-    build_start_time: 0,
   )
 }
 
@@ -3062,15 +3163,15 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the 0x04DF residence record's fields no client reader settles (the name, the neighbourhood, the community owner, the tile, the eleven values after the property and the 64 raw bytes): the server sends each as 0 or empty, a marked guess",
+      missing: "the 0x04DF residence record's fields no client reader settles (the name, the neighbourhood, the community owner, the tile, the six values after the house's parts and the 64 raw bytes): the server sends each as 0 or empty, a marked guess",
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the 0x04E1 plot fields no client reader settles (the plug facing, the two 20-byte blocks, the upkeep charges and time, the build bonus and the build start time): the server sends each as 0, a marked guess",
+      missing: "the 0x04E1 plot fields no client reader settles (the two 20-byte blocks, the upkeep charges and time, the build bonus and the build start time): the server sends each as 0, a marked guess",
     ),
     gap.Entry(
       area: "Housing entry",
-      missing: "the house plot's own plug and build progress: the server stores neither, so every house plot is sent as plug 531, build state 4 and stage 0",
+      missing: "the house plot's build progress: a house stands at once, sent as build state 4 and stage 0 with no build animation",
     ),
     gap.Entry(
       area: "Housing entry",

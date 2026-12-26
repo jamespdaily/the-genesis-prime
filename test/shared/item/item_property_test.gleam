@@ -158,7 +158,13 @@ fn given_with(
   random_stats random_stats: Int,
 ) -> ItemProperties {
   let assert Ok(properties) =
-    item_property.of_item(tables:, level: 1, item2_id:, random_stats:)
+    item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats:,
+    )
     as "the item's rows are in the tables and the reader follows its branches"
   properties
 }
@@ -347,7 +353,13 @@ pub fn a_shield_property_on_an_item_that_is_no_shield_is_refused_test() -> Nil {
   use tables <- fixture_tables.changed(table: "ItemStat", id: 4, with: [
     #("itemStatData00", Integer(41)),
   ])
-  assert item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0)
+  assert item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats: 0,
+    )
     == Error(item_property.Refused(
       item2_id:,
       property_id: 41,
@@ -366,7 +378,13 @@ pub fn a_property_without_flag_4_or_off_the_items_slot_is_refused_test() -> Nil 
     use tables <- fixture_tables.changed(table: "ItemStat", id: 4, with: [
       #("itemStatData00", Integer(30)),
     ])
-    item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0)
+    item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats: 0,
+    )
   }
   assert without_flag
     == Error(item_property.Refused(
@@ -378,7 +396,13 @@ pub fn a_property_without_flag_4_or_off_the_items_slot_is_refused_test() -> Nil 
   use tables <- fixture_tables.changed(table: "UnitProperty2", id: 34, with: [
     #("equippedSlotFlags", Integer(1)),
   ])
-  assert item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0)
+  assert item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats: 0,
+    )
     == Error(item_property.Refused(
       item2_id:,
       property_id: 34,
@@ -397,13 +421,25 @@ pub fn a_budget_id_or_a_stat_id_of_0_while_the_other_is_set_is_refused_test() ->
   use tables <- fixture_tables.changed(table: "Item2", id: item2_id, with: [
     #("itemBudgetId", Integer(0)),
   ])
-  assert item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0)
+  assert item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats: 0,
+    )
     == Error(item_property.NoRow(table: "ItemBudget", id: 0))
     as "0x14040ca70: a stat with no budget row is refused"
   use tables <- fixture_tables.changed(table: "Item2", id: item2_id, with: [
     #("itemStatId", Integer(0)),
   ])
-  assert item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0)
+  assert item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats: 0,
+    )
     == Error(item_property.NoRow(table: "ItemStat", id: 0))
     as "0x14040ca70: a budget with no stat row is refused"
   let assert Ok(rows) =
@@ -439,7 +475,13 @@ pub fn a_resource_maximum_is_one_of_the_clients_slot_properties_whatever_its_nam
       #("itemStatData00", Integer(12)),
     ])
   use tables <- fixture_tables.on_rows(rows:, reaching: [])
-  assert item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0)
+  assert item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats: 0,
+    )
     == Error(item_property.Unread(item2_id:, gap: item_property.ResourceMaximum))
     as "UnitProperty2 12 is slot 3's maximum by the client's map"
   assert !list.contains(
@@ -497,7 +539,13 @@ pub fn a_resource_maximum_from_a_budget_is_unread_with_its_reason_test() -> Nil 
     #("itemStatData00", Integer(12)),
   ])
   let result =
-    item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0)
+    item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats: 0,
+    )
   assert result
     == Error(item_property.Unread(item2_id:, gap: item_property.ResourceMaximum))
     as "UnitProperty2 12 is a ResourceMax property"
@@ -513,7 +561,13 @@ fn given_at(
   level level: Int,
 ) -> ItemProperties {
   let assert Ok(properties) =
-    item_property.of_item(tables:, level:, item2_id:, random_stats: 0)
+    item_property.of_item(
+      tables:,
+      crafted: None,
+      level:,
+      item2_id:,
+      random_stats: 0,
+    )
     as "the item's rows are in the tables and the reader follows its branches"
   properties
 }
@@ -718,7 +772,15 @@ pub fn a_pvp_or_proxy_rune_is_still_refused_with_its_gap_test() -> Nil {
   let tables = fixture_tables.shared()
   let gap_of = fn(item2_id) {
     let item2_id = fixture_tables.root("Item2", item2_id)
-    case item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0) {
+    case
+      item_property.of_item(
+        tables:,
+        crafted: None,
+        level: 1,
+        item2_id:,
+        random_stats: 0,
+      )
+    {
       Error(item_property.Unread(item2_id: unread, gap:))
         if unread == item2_id
       -> Ok(gap)
@@ -801,6 +863,7 @@ pub fn every_client_item_of_the_four_kinds_is_read_or_refused_only_for_another_g
       list.map(of_the_four_kinds, fn(item) {
         item_property.of_item(
           tables:,
+          crafted: None,
           level:,
           item2_id: item.id,
           random_stats: 0,
@@ -868,6 +931,7 @@ pub fn every_client_wearable_row_is_given_or_unread_with_a_named_reason_test() -
         item,
         item_property.of_item(
           tables:,
+          crafted: None,
           level: 1,
           item2_id: item.id,
           random_stats: 0,
@@ -1019,7 +1083,13 @@ fn rolled(
   random_stats random_stats: Int,
 ) -> ItemProperties {
   let assert Ok(properties) =
-    item_property.of_item(tables:, level: 1, item2_id:, random_stats:)
+    item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats:,
+    )
     as "the item's rows are in the tables and the word is one the client accepts"
   properties
 }
@@ -1159,7 +1229,13 @@ pub fn a_word_with_data_and_a_bad_byte_is_refused_whole_test() -> Nil {
   let bracer = fixture_tables.root("Item2", 48_169)
   let shield = fixture_tables.root("Item2", 48_170)
   let refused = fn(item2_id, random_stats) {
-    item_property.of_item(tables:, level: 1, item2_id:, random_stats:)
+    item_property.of_item(
+      tables:,
+      crafted: None,
+      level: 1,
+      item2_id:,
+      random_stats:,
+    )
   }
   assert refused(bracer, 0x0100000000010106)
     == Error(item_property.RandomStatsRefused(
@@ -1222,6 +1298,7 @@ pub fn a_picked_random_row_of_another_kind_than_1_is_unread_with_its_kind_test()
   let word = 0x0100000000030201
   assert result.is_ok(item_property.of_item(
     tables: fixture_tables.shared(),
+    crafted: None,
     level: 1,
     item2_id:,
     random_stats: word,
@@ -1233,6 +1310,7 @@ pub fn a_picked_random_row_of_another_kind_than_1_is_unread_with_its_kind_test()
     ])
     assert item_property.of_item(
         tables:,
+        crafted: None,
         level: 1,
         item2_id:,
         random_stats: word,
@@ -1271,7 +1349,13 @@ pub fn an_item_stat_entry_gives_nothing_for_kinds_0_2_and_4_and_is_unread_for_an
     use tables <- fixture_tables.changed(table: "ItemStat", id: 4, with: [
       #("itemStatTypeEnum00", Integer(kind)),
     ])
-    assert item_property.of_item(tables:, level: 1, item2_id:, random_stats: 0)
+    assert item_property.of_item(
+        tables:,
+        crafted: None,
+        level: 1,
+        item2_id:,
+        random_stats: 0,
+      )
       == Error(item_property.Unread(
         item2_id:,
         gap: item_property.StatKind(kind:),

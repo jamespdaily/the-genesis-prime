@@ -24,7 +24,8 @@
 -- `character_item_pkey`, and the statement changes nothing.
 --
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
--- runs out and refund it was made with; one row with
+-- runs out and refund it was made with, and the crafted_item row of its id, all NULL for an item
+-- no one crafted, which a buy back of a crafted item finds there; one row with
 -- no stack when none is made. A place that holds an item breaks the table's
 -- `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 -- the currency and the raised stacks included. Whether a stack may hold its new count is the
@@ -121,7 +122,14 @@ select
   made.expires_at_unix_ms,
   made.refund_until_unix_ms,
   made.refund_unit_price,
-  made.refund_currency_type_id
+  made.refund_currency_type_id,
+  crafted.core_item2_id,
+  crafted.property_ids,
+  crafted.charges as socket_charges,
+  crafted.charge_step,
+  crafted.split,
+  crafted.crafter_character_id
 from spent
 left join made on true
+left join crafted_item as crafted on crafted.item_guid = made.item_guid
 order by made.item_guid;

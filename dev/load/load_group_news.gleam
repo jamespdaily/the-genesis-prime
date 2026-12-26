@@ -85,7 +85,11 @@ pub fn main() -> Nil {
   let numbers = count(from: 1, to: members)
   list.each(numbers, stand_in(settings:, number: _, joined:, news:))
   list.each(numbers, fn(number) {
-    tell(settings, number, groups_rule.Present(card(number)))
+    tell(
+      settings,
+      number,
+      groups_rule.Present(card: card(number), awaits_answer: False),
+    )
   })
   let leaders = list.filter(numbers, fn(number) { number % group_size == 1 })
   list.each(leaders, fn(leader) {
@@ -330,7 +334,7 @@ fn sends(arrivals: List(Int)) -> List(Int) {
 }
 
 /// The whole numbers from `from` to `to`, both in.
-fn count(from from: Int, to to: Int) -> List(Int) {
+pub fn count(from from: Int, to to: Int) -> List(Int) {
   int.range(from: to, to: from - 1, with: [], run: list.prepend)
 }
 

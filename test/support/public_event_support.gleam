@@ -19,8 +19,9 @@ import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/public_event as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
+import genesis_prime/platform/step/step.{type QuietServiceStep}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
+import genesis_prime/shared/combat/kill_share
 import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, Joined, Left, ObjectiveNews, Snapshot,
 }
@@ -43,6 +44,7 @@ pub fn kill_news(
     status:,
     count:,
     needed:,
+    dynamic_required: 0,
     elapsed_ms:,
     place: Some(WorldLocation2Id(18_766)),
   )
@@ -59,6 +61,7 @@ pub fn timed_news(
     status:,
     count:,
     needed: 1,
+    dynamic_required: 0,
     elapsed_ms:,
     place: Some(WorldLocation2Id(18_766)),
   )
@@ -89,6 +92,7 @@ fn join_of(
     Joined(
       Snapshot(
         event_id: PublicEventId(event_id),
+        team_id: 1,
         elapsed_ms:,
         objectives:,
         places: [WorldLocation2Id(place)],
@@ -124,6 +128,7 @@ pub fn kel_voreth_news(
       445 -> 3
       _ -> 1
     },
+    dynamic_required: 0,
     elapsed_ms:,
     place: case id {
       444 | 445 -> Some(WorldLocation2Id(25_145))
@@ -193,11 +198,13 @@ pub fn credit(
     level: 1,
     place: place_support.live_character_place(),
     corpse_for_ms: 60_000,
+    share: kill_credit.Full,
+    checklist_index: 0,
   )
 }
 
-/// The creature of the spawn tells the unit of connection `connection` that it made the
-/// kill, at `at_ms`.
+/// The creature of the spawn tells its map it died to the strikes of the unit of connection
+/// `connection` alone, at `at_ms`.
 pub fn relay_kill(
   state state: State,
   at_ms at_ms: Int,
@@ -207,23 +214,20 @@ pub fn relay_kill(
   faction_id faction_id: Int,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let #(unit_id, life) = spawns.creature_of(state:, spawn:)
-  spawns.feed(
+  let hitter =
+    kill_share.Hit(
+      address: map_support.unit(state:, connection:),
+      unit_id: connection,
+      group_id: 0,
+      away: False,
+    )
+  spawns.share_kill(
     state:,
     at_ms:,
-    event: OwnEvent(
-      Told(
-        message: map_message.Tells(map_message.Relay(
-          unit_id:,
-          life:,
-          to: map_support.unit(state:, connection:),
-          payload: map_message.KillCredit(credit: credit(
-            unit_id:,
-            creature_id:,
-            faction_id:,
-          )),
-        )),
-      ),
-    ),
+    life:,
+    credit: credit(unit_id:, creature_id:, faction_id:),
+    hits: [hitter],
+    fights: True,
   )
 }
 
@@ -261,7 +265,50 @@ pub fn run(
   state: events.State,
   inputs: List(#(Int, events.Input)),
 ) -> #(events.State, List(#(UnitAddress, News))) {
+  let #(state, effects) = effects_of(state, inputs)
+  #(state, told(effects))
+}
+
+/// The rule's state after the inputs, each at its time, and everything the last one asked of
+/// the map.
+pub fn effects_of(
+  state: events.State,
+  inputs: List(#(Int, events.Input)),
+) -> #(events.State, List(events.Effect)) {
   list.fold(inputs, #(state, []), fn(taken, input) {
     events.step(state: taken.0, input: input.1, now_ms: input.0)
   })
+}
+
+/// The news among the effects, each with the address it is for.
+pub fn told(effects: List(events.Effect)) -> List(#(UnitAddress, News)) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      events.Tell(to:, news:) -> Ok(#(to, news))
+      events.SpawnUnit(..)
+      | events.UseStored(..)
+      | events.RemoveUnit(..)
+      | events.RunDropped(..) -> Error(Nil)
+    }
+  })
+}
+
+/// A creature no objective's group holds.
+pub fn bystander() -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(1),
+    faction_id: Faction2Id(1),
+    unit_race_id: UnitRaceId(0),
+    set_id: 0,
+  )
+}
+
+/// A zombie of faction 874, which event 401's TargetGroup holds.
+pub fn zombie() -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(24_039),
+    faction_id: Faction2Id(874),
+    unit_race_id: UnitRaceId(0),
+    set_id: 0,
+  )
 }

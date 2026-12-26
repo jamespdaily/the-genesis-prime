@@ -85,6 +85,7 @@ fn join_hidden_saved_at(
           Ok(hidden)
         world_entry.AskMap(..)
         | world_entry.AskStore(..)
+        | world_entry.AskCopy(..)
         | world_entry.Send(..)
         | world_entry.Warn(..) -> Error(Nil)
       }

@@ -44,6 +44,10 @@ pub const script = 10
 /// (`Item.CodeEnumItemUpdateReason`).
 pub const trade = 23
 
+/// The reason Auction of an item that went to the commodity exchange
+/// (`Item.CodeEnumItemUpdateReason`).
+pub const auction = 13
+
 /// The reason of the frames that tell the materials a craft took and the item it made: 17
 /// Crafting (`Item.CodeEnumItemUpdateReason`).
 pub const crafting = 17
@@ -66,7 +70,7 @@ pub fn held_item_frame(
       tables:,
       item2_id: item.item2_id,
       item_guid: item.item_guid,
-      random_stats: item.words.random_stats,
+      words: item.words,
     )
   item_added_frame(
     item_guid: item.item_guid,
@@ -74,8 +78,7 @@ pub fn held_item_frame(
     location: item.location,
     bag_index: item.bag_index,
     stack_count: item.stack_count,
-    random_stats: sent.random_stats,
-    rune_slots: sent.rune_slots,
+    sent:,
     charges: item.words.charges,
     item_flags: item.words.item_flags,
     time_left_ms: item_expiry.time_left_ms(
@@ -101,8 +104,7 @@ pub fn item_added_frame(
   location location: Int,
   bag_index bag_index: Int,
   stack_count stack_count: Int,
-  random_stats random_stats: Int,
-  rune_slots rune_slots: Int,
+  sent sent: sent_words.SentWords,
   charges charges: Int,
   item_flags item_flags: Int,
   time_left_ms time_left_ms: Int,
@@ -123,14 +125,14 @@ pub fn item_added_frame(
       ItemAdded(held_item: held_item.HeldItem(
         item: SharedItem(
           item_guid:,
-          crafter_character_id: 0,
+          crafter_character_id: sent.crafter_character_id,
           item_id:,
           location:,
           bag_index:,
           stack_count:,
           charges:,
-          random_stats:,
-          rune_slots:,
+          random_stats: sent.random_stats,
+          rune_slots: sent.rune_slots,
           field_10: 0,
           durability: float32.to_bits(1.0),
           dye_channels: 0,
@@ -144,8 +146,8 @@ pub fn item_added_frame(
           refund_cost_1_kind: 0,
           refund_cost_1_value_a: 0,
           refund_cost_1_value_b: 0,
-          budget_item_id: 0,
-          stat_multipliers: [],
+          budget_item_id: sent.core_item2_id,
+          stat_multipliers: sent.multipliers,
           socketed_rune_item_ids: [],
           field_27: 0,
         ),

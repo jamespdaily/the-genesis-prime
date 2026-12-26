@@ -29,6 +29,7 @@ import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/registry as world_map_registry
@@ -40,6 +41,7 @@ import genesis_prime/platform/readiness
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/content
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/objective_set
@@ -932,16 +934,16 @@ pub fn with_world_data_over(
       as "the content load puts the seeded spawns in the world's term"
     server.Settings(
       ..settings,
-      game: server.Served(
-        ..settings.game,
-        settings: connection_state.Settings(
-          ..settings.game.settings,
+      game: server.Served(..settings.game, settings: fn() {
+        connection_state.Settings(
+          ..settings.game.settings(),
           visibility: content_spawn.visibility(key:),
           reused_unit_objectives: content_spawn.reused_unit_objectives(key:),
           loaded_spawns: content_spawn.loaded_spawns(key:),
           bind_places: content_spawn.bind_places(key:),
-        ),
-      ),
+          cave_pads: content_cave_entrance.pads(key:),
+        )
+      }),
       world: server.World(..settings.world, spawns: key),
     )
     |> adjusted
@@ -1006,17 +1008,20 @@ pub fn players_placed(
 }
 
 /// The unit id of the one static object the 0x262s among the frames create (the one station or
-/// chair of the planted spawn beside the player).
+/// chair of the planted spawn beside the player). The pads of the hidden caves (migration 0124)
+/// within sight are left out: they stand in every migrated database.
 pub fn only_object_unit(frames frames: List(Frame)) -> Int {
   let assert [unit_id] =
     list.filter_map(frames, fn(frame) {
-      case frame.message_id == 0x0262 {
-        False -> Error(Nil)
-        True ->
+      case frame.message_id == 0x0262, unit_create_static.decode(frame.body) {
+        True, Ok(object) if object.creature_id == spawn.cave_pad_creature ->
+          Error(Nil)
+        True, _ ->
           case game_client.created_unit(body: frame.body) {
             Ok(game_client.ObjectCreated(unit_id:, ..)) -> Ok(unit_id)
             _ -> Error(Nil)
           }
+        False, _ -> Error(Nil)
       }
     })
     as "opcode.0x262: the entry creates the one object unit for the player beside it"
@@ -1178,36 +1183,38 @@ pub fn game_adjusted(
     let key = settings.world.spawns
     let held =
       connection_state.Settings(
-        ..settings.game.settings,
-        numbers: numbers(settings.game.settings.numbers),
-        game: game(settings.game.settings.game),
+        ..settings.game.settings(),
+        numbers: numbers(settings.game.settings().numbers),
+        game: game(settings.game.settings().game),
         harvest: content_harvest.content(key:),
       )
     server.Settings(
       ..settings,
-      game: server.Served(..settings.game, settings: case tutorial {
-        True ->
-          connection_state.Settings(
-            ..held,
-            tables:,
-            tutorial_chain: content_tutorial_quest.chain(key:),
-            projector_landings: content_projector_landing.landings(key:),
-            arrival_objectives: objective_set.read(
-              key:,
-              table: arrival_objective.table,
-            ),
-            held_objectives: objective_set.read(
-              key:,
-              table: held_objective.table,
-            ),
-            script_rows: objective.ScriptRows(
-              kills: objective_set.read(key:, table: kill_objective.table),
-              clicks: objective_set.read(key:, table: click_objective.table),
-              tools: objective_set.read(key:, table: tool_objective.table),
-              virtual_panes: content_spawn.virtual_pane_objectives(key:),
-            ),
-          )
-        False -> connection_state.Settings(..held, tables:)
+      game: server.Served(..settings.game, settings: fn() {
+        case tutorial {
+          True ->
+            connection_state.Settings(
+              ..held,
+              tables:,
+              tutorial_chain: content_tutorial_quest.chain(key:),
+              projector_landings: content_projector_landing.landings(key:),
+              arrival_objectives: objective_set.read(
+                key:,
+                table: arrival_objective.table,
+              ),
+              held_objectives: objective_set.read(
+                key:,
+                table: held_objective.table,
+              ),
+              script_rows: objective.ScriptRows(
+                kills: objective_set.read(key:, table: kill_objective.table),
+                clicks: objective_set.read(key:, table: click_objective.table),
+                tools: objective_set.read(key:, table: tool_objective.table),
+                virtual_panes: content_spawn.virtual_pane_objectives(key:),
+              ),
+            )
+          False -> connection_state.Settings(..held, tables:)
+        }
       }),
     )
   }
@@ -1491,10 +1498,9 @@ pub fn started_on(
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
-      game: server.Served(
-        ..settings.game,
-        settings: connection_state.Settings(..settings.game.settings, tables:),
-      ),
+      game: server.Served(..settings.game, settings: fn() {
+        connection_state.Settings(..settings.game.settings(), tables:)
+      }),
     )
   })
 }
@@ -1527,10 +1533,9 @@ pub fn started_with_late_maps(
     server.Settings(
       ..settings,
       world: server.World(..settings.world, maps_reach:),
-      game: server.Served(
-        ..settings.game,
-        settings: connection_state.Settings(..settings.game.settings, tables:),
-      ),
+      game: server.Served(..settings.game, settings: fn() {
+        connection_state.Settings(..settings.game.settings(), tables:)
+      }),
     )
   })
 }
@@ -1600,10 +1605,9 @@ pub fn world_with_a_dagun_and_late_maps(
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
-      game: server.Served(
-        ..settings.game,
-        settings: connection_state.Settings(..settings.game.settings, tables:),
-      ),
+      game: server.Served(..settings.game, settings: fn() {
+        connection_state.Settings(..settings.game.settings(), tables:)
+      }),
       world: server.World(
         ..settings.world,
         maps_reach:,
@@ -1669,22 +1673,53 @@ pub fn world_with_objects_in(
   tables tables: table_store.Tables,
   time time: driven_time.Time,
 ) -> login_support.Started {
+  world_keyed(
+    key: spawn_support.key_in_with_objects(
+      world_id:,
+      spawns:,
+      objects:,
+      respawn_ms:,
+    ),
+    tables:,
+    time:,
+  )
+}
+
+/// As `world_with_spawns_in`, the maps running the public events of these records.
+pub fn world_with_events_in(
+  world_id world_id: Int,
+  spawns spawns: List(creature_spawn.Spawn),
+  events events: List(public_event.Record),
+  respawn_ms respawn_ms: Int,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+) -> login_support.Started {
+  world_keyed(
+    key: spawn_support.key_in_with_events(
+      world_id:,
+      spawns:,
+      events:,
+      respawn_ms:,
+    ),
+    tables:,
+    time:,
+  )
+}
+
+/// A server whose world's content is the terms under `key` and whose game connections
+/// take `tables`.
+fn world_keyed(
+  key key: table_store.Key,
+  tables tables: table_store.Tables,
+  time time: driven_time.Time,
+) -> login_support.Started {
   login_support.start_with(time:, change: fn(settings) {
     server.Settings(
       ..settings,
-      game: server.Served(
-        ..settings.game,
-        settings: connection_state.Settings(..settings.game.settings, tables:),
-      ),
-      world: server.World(
-        ..settings.world,
-        spawns: spawn_support.key_in_with_objects(
-          world_id:,
-          spawns:,
-          objects:,
-          respawn_ms:,
-        ),
-      ),
+      game: server.Served(..settings.game, settings: fn() {
+        connection_state.Settings(..settings.game.settings(), tables:)
+      }),
+      world: server.World(..settings.world, spawns: key),
     )
   })
 }
@@ -1741,6 +1776,11 @@ pub fn read_after_the_map_and_the_creature_took_it(
   let #(second, have) =
     game_client.read_until_pong(game:, have:, number: pongs.1)
   #(list.append(first, second), have)
+}
+
+/// The frames of this message id, in the order they came.
+pub fn of_id(frames frames: List(Frame), id id: Int) -> List(Frame) {
+  list.filter(frames, fn(frame) { frame.message_id == id })
 }
 
 /// Every frame the connection wrote once the processes that read the driven clock

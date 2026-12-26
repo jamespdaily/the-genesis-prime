@@ -12,6 +12,7 @@
 //// ```
 
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{type Creature2Id, type PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -26,6 +27,7 @@ import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/chat/chat_tell.{type Said as ChatSaid}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/combat/player_change.{type PlayerChange}
 import genesis_prime/shared/combat/strike_tell.{
   type Answered, type Fight, type PlayerAnswered, type PlayerEvent,
@@ -49,7 +51,7 @@ import gleam/set.{type Set}
 pub type Payload {
   /// The answer to the player's strike on the creature.
   Struck(answered: Answered)
-  /// The credit for the kill the player's blow made.
+  /// The credit for a kill the player is owed (`KillShared`).
   KillCredit(credit: Credit)
   /// The player's blow broke a harvest node: its items and experience are owed.
   /// Not a re-wrap: a creature can tell only a payload of its map, and the character hears it
@@ -193,6 +195,11 @@ pub type Told {
     generation: Generation,
     burst: List(PeerNews),
   )
+  /// The creature of `credit.unit_id` and life `life` was killed: the players that hit it, in
+  /// the order of each one's first blow, whether it fights, and its credit. A tell, from a
+  /// creature. The map picks the players the kill is owed to
+  /// (genesis_prime/shared/combat/kill_share) and sends each its `KillCredit`.
+  KillShared(life: Int, credit: Credit, hits: List(Hit), fights: Bool)
   /// News of the creature `unit_id` of life `life` for every player that holds a
   /// relation with it in the state of relaying. A tell, from a creature. The map relays
   /// it to each such player, in the order of their addresses, and to no player awaiting its snapshot
@@ -212,7 +219,9 @@ pub type Told {
   /// A player's blow killed the creature `unit_id` of life `life`: a despawn is no kill. A
   /// tell, from a creature, sent as the first effect of the kill, so it is queued before
   /// the creature's end is seen. A dungeon copy keeps the spawn killed
-  /// (genesis_prime/map/dungeon_copy); an open world's map changes nothing.
+  /// (genesis_prime/map/dungeon_copy), the public event that uses the unit is told it
+  /// was slain (genesis_prime/map/public_event), and a stored creature an event's record
+  /// names is noted as down.
   Slain(unit_id: Int, life: Int)
   /// A tell of the player of the unit `from` to the creature `unit_id` of life `life`: a
   /// strike, a move, an answer or an effect of its casts (`map_message.Inbound`). A tell,
@@ -283,6 +292,38 @@ pub type CharacterTold {
   /// The player of the unit `unit` no longer sits in the chair `chair_unit_id`. A
   /// release from a unit that does not hold the claim changes nothing.
   ReleaseChair(unit: UnitAddress, chair_unit_id: Int)
+  /// The player of the unit `unit` has a decor whose active prop stands: the map holds it as
+  /// a static object with no process, under a run-only spawn id, shows it to the players who
+  /// see it and answers `map_answer.PropStood` with its unit id. A prop it already holds for
+  /// the decor is replaced.
+  StandProp(unit: UnitAddress, prop: Prop)
+  /// The prop of the decor `decor_id` of the unit's player is gone: the map takes it from the
+  /// players who see it.
+  RemoveProp(unit: UnitAddress, decor_id: Int)
+  /// The plot of the unit's player now holds these plugs: the map takes the units of the plugs
+  /// it held for the player (`ObjectsUnseen`) and then makes one for each of these
+  /// (`PlugsStood`), since the client loads nothing for a socket that still holds a plug
+  /// (`0x1403dc9f0.socket`).
+  StandPlugs(unit: UnitAddress, plugs: List(static_object.Plug))
+}
+
+/// One decor's active prop as the character asks the map to stand it.
+pub type Prop {
+  Prop(
+    decor_id: Int,
+    /// HousingDecorInfo.creature2IdActiveProp of the decor.
+    creature_id: Creature2Id,
+    /// Where the client reported the prop to stand, and its facing.
+    place: Place,
+    /// The decor's model, which the unit claims (`opcode.0x262.simple`), `None` for a decor
+    /// whose model is an invisible box.
+    link: Option(WorldLink),
+  )
+}
+
+/// A world object a unit claims: its 64-bit id and its WorldSocket id.
+pub type WorldLink {
+  WorldLink(world_object_id: Int, world_socket_id: Int)
 }
 
 /// What a connection asks or tells a map: the four asks, each answered, and `Tells`.
@@ -315,6 +356,10 @@ pub type Message {
     /// connection's own join (`character/world_entry`) holds `None`; the connection's shell
     /// puts its writer in before the ask leaves (`platform/socket/shell`, `Settings.recorded`).
     writer: Option(Writer),
+    /// The plugs of the joiner's plot, for which the map makes the units the answer holds
+    /// (`Joined.buildings`): the client loads a plot's building, and then its decor, only from
+    /// its plug's unit (`opcode.0x262.plug`). Empty off a plot.
+    plugs: List(static_object.Plug),
   )
   /// Take the player of the unit `unit` out of the map, with its unit, the watch on its
   /// connection and the registration of its address. An ask, answered `Left` whether the
@@ -335,6 +380,14 @@ pub type Message {
   /// it changes nothing in the map, and asks no creature (a creature is shown at
   /// its spawn's place, not where it walks).
   Look
+  /// Is this copy of a dungeon in use (genesis_prime/map/dungeon_copy `in_use`)? An ask,
+  /// answered `CopyUse`. A login gives the time of its save, in Unix milliseconds, and the
+  /// copy is in use for it only if it was made new before that time; the entrance's question
+  /// gives none.
+  InUse(saved_at_unix_ms: Option(Int))
+  /// Reset this copy of a dungeon, when no player is inside or starting. An ask, answered
+  /// `CopyReset`.
+  ResetCopy
   /// Every tell of a connection or a creature, held in this one variant (`Delivered` has a `Tell` already) so a sender that holds only
   /// a `Told` cannot build an ask. No one answers a tell.
   Tells(told: Told)
@@ -380,6 +433,8 @@ pub type Outgoing {
     address: UnitAddress,
     incarnation: Int,
     clock_origin_ms: Int,
+    /// One 0x262 for each plug of the join, under unit ids of this run.
+    buildings: List(UnitCreatePlug),
   )
   /// The character cannot be in the map: nothing was kept, no unit id was
   /// given and no watch was opened. An answer to a join, never a send.
@@ -408,6 +463,10 @@ pub type Outgoing {
   StartsUnit(launch: UnitLaunch)
   /// A send to `Unit(address)` of a player, never an answer: the notice.
   Noticed(notice: Notice)
+  /// The answer to `InUse`, never a send.
+  CopyUse(in_use: Bool)
+  /// The answer to `ResetCopy`: whether the copy was reset. Never a send.
+  CopyReset(reset: Bool)
   /// A send to a creature: the player of the unit `by` sees it from the sight
   /// `generation` names, so it answers with a snapshot of that generation.
   Seen(by: UnitAddress, generation: Generation)
@@ -518,9 +577,11 @@ pub type Notice {
   /// followed by its own `ChairInUse` notice in the same step, since a chair the client
   /// creates starts free.
   ObjectsSeen(units: List(#(SpawnId, static_object.Created)))
-  /// The player no longer sees the static objects of these unit ids: the
-  /// connection writes a 0x355 for each one its client shows.
+  /// The player no longer sees the static objects, or the plot's buildings, of these unit ids:
+  /// the connection writes a 0x355 for each one its client shows.
   ObjectsUnseen(unit_ids: List(Int))
+  /// The units of the plugs the player's plot now holds (`StandPlugs`), each as its 0x262.
+  PlugsStood(buildings: List(UnitCreatePlug))
   /// The chair `chair_unit_id` is taken (`in_use` True) or free again (`in_use` False): the
   /// connection writes 0x0755 for it when its client shows the unit. Sent to each player that
   /// shows the chair, the holder included.

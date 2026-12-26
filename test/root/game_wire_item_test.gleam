@@ -22,6 +22,7 @@ import genesis_prime/root/server
 import genesis_prime/shared/item/item_property
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import pog
 import shared/creature/spawn_support
 import support/driven_time
@@ -101,14 +102,13 @@ pub fn a_bot_moves_splits_equips_deletes_buys_sells_buys_back_and_levels_up_and_
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(
+            ..settings.game.settings(),
             tables:,
             vendors:,
-          ),
-        ),
+          )
+        }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in(
@@ -482,6 +482,7 @@ pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test(
       && equip_requirement.check(
         tables:,
         item2_id: Item2Id(item2_id),
+        crafted: None,
         wearer: medic,
       )
       == Ok(Wearable)
@@ -503,14 +504,13 @@ pub fn a_bought_item_is_refunded_inside_its_window_and_sold_plain_after_it_test(
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(
-            ..settings.game.settings,
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(
+            ..settings.game.settings(),
             tables:,
             vendors:,
-          ),
-        ),
+          )
+        }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in(

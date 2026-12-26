@@ -167,12 +167,55 @@ pub fn a_second_save_of_the_same_achievement_replaces_the_first_test() -> Nil {
     as "the completion time of the same words is a change"
   assert rows_of(store:, character_id: mine) == [done]
     as "the row holds the completed entry and is still one row"
-  assert save(store:, account:, character_id: mine, epoch:, changes: [
-      counter(id: 342, progress: 5),
-    ])
-    == AchievementsSaved
-    as "an entry whose time is 0 replaces a completed one: the save writes the whole entry"
-  assert rows_of(store:, character_id: mine) == [counter(id: 342, progress: 5)]
+  account_store_support.stop(store)
+}
+
+pub fn a_complete_row_is_never_made_incomplete_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, _) =
+    account_store_support.two_characters(store:, class_id: 1)
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
+  let day = 134_410_736_000_000_000
+  // Each case: the row the store holds, the entry saved over it, the answer and the row after.
+  let cases = [
+    #(
+      "a complete row and an incomplete entry: the row is left",
+      HeldAchievement(342, 7, 0, day),
+      HeldAchievement(342, 6, 0, 0),
+      AchievementsAlreadyStored,
+      HeldAchievement(342, 7, 0, day),
+    ),
+    #(
+      "an incomplete row and a complete entry: stored",
+      HeldAchievement(346, 3, 0, 0),
+      HeldAchievement(346, 7, 0, day),
+      AchievementsSaved,
+      HeldAchievement(346, 7, 0, day),
+    ),
+    #(
+      "a complete row and a complete entry of other words: stored",
+      HeldAchievement(352, 3, 0, day),
+      HeldAchievement(352, 7, 1, day + 1),
+      AchievementsSaved,
+      HeldAchievement(352, 7, 1, day + 1),
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(label, held, entry, answer, after) = row
+    assert save(store:, account:, character_id: mine, epoch:, changes: [held])
+      == AchievementsSaved
+      as label
+    assert save(store:, account:, character_id: mine, epoch:, changes: [entry])
+      == answer
+      as label
+    assert list.contains(rows_of(store:, character_id: mine), after) as label
+  })
   account_store_support.stop(store)
 }
 

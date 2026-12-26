@@ -19,6 +19,8 @@ import genesis_prime/platform/step/step.{
   Told,
 }
 import genesis_prime/platform/store/store.{type Character, Character}
+import genesis_prime/shared/combat/kill_credit.{type Credit}
+import genesis_prime/shared/combat/kill_share.{type Hit}
 import genesis_prime/shared/creature/creature_kind.{type Kinds, Kind, Kinds}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
@@ -60,12 +62,16 @@ pub fn standing(x x: Float, y y: Float) -> Place {
   )
 }
 
+/// The map's step on `event` at `at_ms` of the monotonic clock. Its system clock reads `at_ms`
+/// Unix milliseconds, so a test names one number for both.
 pub fn feed(
   state state: State,
   at_ms at_ms: Int,
   event event: Event(ServiceEvent(map_message.Message, step.NoAnswer)),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  map.step(state, support.input_at_ms(ms: at_ms, event:))
+  let filetime = support.filetime_of_unix_ms(at_ms)
+  let now = step.Now(monotonic_ms: at_ms, filetime:)
+  map.step(state, step.Input(now:, event:))
 }
 
 /// A map with a spawn at each of these x positions, numbered from 1, started.
@@ -340,6 +346,7 @@ pub fn join_unstarted_of(
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
         writer:,
+        plugs: [],
       ),
     )),
   )
@@ -498,6 +505,11 @@ pub fn release_chair(
   )
 }
 
+/// Whether the map holds no state for the spawn.
+pub fn dormant(state state: State, spawn spawn: Int) -> Bool {
+  map.spawn_state(state:, spawn: SpawnId(spawn)) == Error(Nil)
+}
+
 /// The unit id and life of the creature of the spawn, in any state that runs one.
 pub fn creature_of(state state: State, spawn spawn: Int) -> #(Int, Int) {
   case map.spawn_state(state:, spawn: SpawnId(spawn)) {
@@ -585,6 +597,49 @@ pub fn timers(
       | step.Unwatch(..)
       | step.Log(..)
       | step.Stop -> Error(Nil)
+    }
+  })
+}
+
+/// A creature of life `life` tells the map at `at_ms` that it was killed (`KillShared`), with
+/// the credit, which names its unit, and the players that hit it.
+pub fn share_kill(
+  state state: State,
+  at_ms at_ms: Int,
+  life life: Int,
+  credit credit: Credit,
+  hits hits: List(Hit),
+  fights fights: Bool,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(
+        message: map_message.Tells(map_message.KillShared(
+          life:,
+          credit:,
+          hits:,
+          fights:,
+        )),
+      ),
+    ),
+  )
+}
+
+/// The kill credits the step sends, each with the unit it goes to, in order.
+pub fn credits_sent(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(#(step.Address, Credit)) {
+  list.filter_map(sends(taken), fn(sent) {
+    case sent {
+      #(
+        to,
+        map_message.Relayed(delivered: map_message.Tell(payload: map_message.KillCredit(
+          credit:,
+        ))),
+      ) -> Ok(#(to, credit))
+      _ -> Error(Nil)
     }
   })
 }
@@ -716,6 +771,16 @@ pub fn said(message: map_message.Outgoing) -> String {
       )
     map_message.Noticed(notice: map_message.ObjectsUnseen(unit_ids:)) ->
       "Objects unseen " <> string.join(list.map(unit_ids, int.to_string), " ")
+    map_message.Noticed(notice: map_message.PlugsStood(buildings:)) ->
+      "Plugs stood "
+      <> string.join(
+        list.map(buildings, fn(building) {
+          int.to_string(building.unit_id)
+          <> " of world "
+          <> int.to_string(building.world_id)
+        }),
+        " ",
+      )
     map_message.Noticed(notice: map_message.UnseenBy(by:, ..)) ->
       "Unwatched by " <> int.to_string(unit_address.rank(address: by))
     map_message.Noticed(notice: map_message.ForCharacter(answer:)) ->
@@ -724,6 +789,11 @@ pub fn said(message: map_message.Outgoing) -> String {
           "Chair claimed " <> int.to_string(chair_unit_id)
         map_answer.ChairRefused(chair_unit_id:) ->
           "Chair refused " <> int.to_string(chair_unit_id)
+        map_answer.PropStood(decor_id:, unit_id:) ->
+          "Prop "
+          <> int.to_string(decor_id)
+          <> " stood "
+          <> int.to_string(unit_id)
       }
     map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->
       "Door "
@@ -749,6 +819,11 @@ pub fn said(message: map_message.Outgoing) -> String {
           <> " count "
           <> int.to_string(objective.count)
         news.Ended(end:) -> "Event ended " <> int.to_string(end.event_id.value)
+        news.Marked(unit_id:, event_id:, ..) ->
+          "Unit "
+          <> int.to_string(unit_id)
+          <> " marked for event "
+          <> int.to_string(event_id.value)
       }
     map_message.Seen(by:, ..) ->
       "Seen by " <> int.to_string(unit_address.rank(address: by))
@@ -780,7 +855,9 @@ pub fn said(message: map_message.Outgoing) -> String {
     | map_message.NotSummoned(..)
     | map_message.StartsUnit(..)
     | map_message.Looked(..)
-    | map_message.UnitFailedToStart(..) -> "an answer"
+    | map_message.UnitFailedToStart(..)
+    | map_message.CopyUse(..)
+    | map_message.CopyReset(..) -> "an answer"
   }
 }
 
@@ -1054,7 +1131,9 @@ pub fn joined_unit_id(taken: QuietServiceStep(map_message.Outgoing)) -> Int {
         | map_message.PlayerDied(..)
         | map_message.CasterGone(..)
         | map_message.Looked(..)
-        | map_message.ToldCreature(..) -> Error(Nil)
+        | map_message.ToldCreature(..)
+        | map_message.CopyUse(..)
+        | map_message.CopyReset(..) -> Error(Nil)
       }
     })
     as "a join is answered with one Joined"
@@ -1176,4 +1255,26 @@ pub fn slain(
       Told(message: map_message.Tells(map_message.Slain(unit_id:, life:))),
     ),
   )
+}
+
+/// The connection joins at `x` and its client is ready, both at `at_ms`, and the step the
+/// ready took.
+pub fn arrive(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  x x: Float,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, _) = join(state:, at_ms:, connection:, x:)
+  ready(state:, at_ms:, connection:)
+}
+
+/// The creature of the spawn tells its map it was killed.
+pub fn slay(
+  state state: State,
+  at_ms at_ms: Int,
+  spawn spawn: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(unit_id, life) = creature_of(state:, spawn:)
+  slain(state:, at_ms:, unit_id:, life:)
 }

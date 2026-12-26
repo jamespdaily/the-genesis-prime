@@ -70,6 +70,13 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
+/// The player's latest stay inside a dungeon's entrance
+/// (genesis_prime/unit/movement/portal): its number, the portal's unit, and whether the dialog
+/// it was shown is open.
+pub type Visit {
+  Visit(number: Int, unit_id: Int, open: Bool)
+}
+
 /// A player's unit in the world: the one process's state, which is one stay.
 pub type State {
   State(
@@ -107,6 +114,10 @@ pub type State {
     viewers: Dict(UnitAddress, player_address.Viewer),
     /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
+    /// The units of the plots' buildings its client was sent, at the join
+    /// (`map_message.Joined.buildings`) or since (`map_message.PlugsStood`). Nothing is read of
+    /// one, so it is no unit of `shown`: only the map's `ObjectsUnseen` reaches it.
+    buildings: Set(Int),
     /// The unit id the player's target is, which the client's last 0x0185 named and the
     /// picture showed: none when it holds none (genesis_prime/unit/sight/held_target).
     held_target: Option(Int),
@@ -150,6 +161,10 @@ pub type State {
     /// The place the player's departures terminal lands it at, from the end of its cast until
     /// the move begins (genesis_prime/shared/player/departures); none otherwise.
     departing: Option(Place),
+    /// The entrance the player stands inside, `None` outside every entrance.
+    visit: Option(Visit),
+    /// The visits of this stay begun, the last one's number.
+    visits: Int,
     /// The move the character bounced while it was paused, which the unit sends again when its
     /// departures timer fires (`DepartureHeld`); none otherwise.
     held_move: Option(character_message.Move),
@@ -224,6 +239,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     clock_origin_ms: derived.clock_origin_ms,
     viewers: dict.new(),
     shown: dict.new(),
+    buildings: set.new(),
     held_target: None,
     facers: facers.new(),
     client_casts: client_casts.new(),
@@ -246,6 +262,8 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     strike: strike.new(),
     hidden: start.hidden,
     departing: None,
+    visit: None,
+    visits: 0,
     held_move: None,
     group_report: group_report.new(),
     bind_held: start.bind_held,
@@ -333,15 +351,20 @@ pub fn event_facts_of(
     quest_view.reads_units(view: entered.copies.quests.view, tables: tables)
   {
     True -> facts_of(entered:, now:)
-    False ->
-      unit_facts.Facts(
-        units: dict.new(),
-        life: player_life.own(life: entered.life),
-        control: own_control(entered:),
-        place: movement.place(state: entered.movement),
-        own_unit_id: entered.unit_id,
-      )
+    False -> own_facts_of(entered:)
   }
+}
+
+/// The facts of the player's own unit alone, with no unit of its picture: for a message whose
+/// rule reads none, such as the two that come once for each prop of a plot.
+pub fn own_facts_of(entered entered: State) -> unit_facts.Facts {
+  unit_facts.Facts(
+    units: dict.new(),
+    life: player_life.own(life: entered.life),
+    control: own_control(entered:),
+    place: movement.place(state: entered.movement),
+    own_unit_id: entered.unit_id,
+  )
 }
 
 /// The unit with its report counter raised, and the report of the unit now: the place it stands

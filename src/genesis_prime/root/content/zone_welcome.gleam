@@ -5,7 +5,7 @@
 ////
 //// ```
 //// content.load ─▶ rows(db) ─▶ zone_welcome.select(rows, tables) ─▶ put(key, welcomes)
-//// the game listener's start ─▶ zone_welcomes(key) ─▶ each connection's settings: no copy, no query
+//// each game connection's start ─▶ zone_welcomes(key) ─▶ its settings: no copy, no query
 //// ```
 ////
 //// - **The query** is `sql/load_zone_welcomes.sql`, run by the load's own pool

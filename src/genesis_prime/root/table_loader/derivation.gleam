@@ -16,6 +16,7 @@ import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/work_order
+import genesis_prime/character/residence/house_design
 import genesis_prime/character/residence/skyplot_plots
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/reward/contract_track
@@ -24,6 +25,7 @@ import genesis_prime/character/reward/reward_rotation
 import genesis_prime/data/client_folder
 import genesis_prime/data/language_file
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/shared/combat/focus
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_attack
@@ -68,6 +70,8 @@ import gleam/set.{type Set}
 ///   (a cycle among them) are left out and listed (genesis_prime/shared/spell/spell_plan `tier_derivation`).
 /// - Spell Surge's spell, GameFormula 913's dataint0, whose missing row fails the load
 ///   (genesis_prime/unit/spell/spell_surge).
+/// - The dungeon records' doors: records that give one creature two rules fail the load
+///   (genesis_prime/data/world/dungeon_event `derivation`).
 /// - The range of a vacuum, GameFormula 326's datafloat0, whose missing row fails the load
 ///   (genesis_prime/character/loot_take).
 /// - The activations: the spell each creature's right-click casts and the plans of those
@@ -159,6 +163,9 @@ import gleam/set.{type Set}
 /// - The Skyplot plots: the seven HousingPlotInfo rows of that property, each with the plug and
 ///   build the house plot is sent with, whose missing rows fail the load
 ///   (genesis_prime/character/residence/skyplot_plots).
+/// - The house designs: each plug a house plot can be sold, with its World, price, parts and
+///   frame, whose missing or double rows fail the load
+///   (genesis_prime/character/residence/house_design).
 /// - The entries of each GenericUnlockSet row, whose scope other than 0, entry count other than one
 ///   or entry without a row fails the load (genesis_prime/character/generic_unlock).
 /// - The work-order rows: the type 38 row each Work Order quest's crafting slot takes, which the
@@ -196,6 +203,7 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     spell_plan.tier_derivation(area_checked: spell_area.checker),
     spell_plan.amp_derivation(area_checked: spell_area.checker),
     spell_surge.derivation(),
+    dungeon_event.derivation(),
     loot_take.derivation(),
     activate.derivation(),
     objective_link.derivation(),
@@ -232,6 +240,8 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     experience.derivation(),
     skyplot_property.derivation(),
     skyplot_plots.derivation(),
+    skyplot_plots.house_socket_derivation(),
+    house_design.derivation(),
     work_order.derivation(texts:),
   ]
 }

@@ -128,16 +128,15 @@ pub fn the_shared_sources_hold_the_tables_landings_kinds_and_scripts_of_the_give
   let settings =
     server.Settings(
       ..served,
-      game: server.Served(
-        ..served.game,
-        settings: connection_state.Settings(
-          ..served.game.settings,
+      game: server.Served(..served.game, settings: fn() {
+        connection_state.Settings(
+          ..served.game.settings(),
           projector_landings: projector_support.landings(),
           arrival_objectives: set.from_list([21_325]),
           held_objectives: set.from_list([21_356]),
           script_rows: scripts,
-        ),
-      ),
+        )
+      }),
     )
 
   let sources = row_data.sources(tables:, settings:, veteran_landing:)

@@ -55,6 +55,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
   type CurrencyChange, type DecorRotation, type HeldDecor, type HeldItem,
@@ -75,7 +76,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 
 /// What a change of decor is judged against: the character as it is now.
 pub type At {
@@ -148,6 +149,22 @@ pub type Save {
     facts: unit_facts.Facts,
     seq: Int,
   )
+  /// A change of the house plot's plug (0x0510): the plug stored after it, none for the
+  /// Construction Yard, and the money and crated decor saved with it.
+  SavingPlug(
+    plug: Option(Int),
+    change: Change,
+    facts: unit_facts.Facts,
+    seq: Int,
+  )
+}
+
+/// What a save is called in a log line.
+pub fn save_named(save save: Save) -> String {
+  case save {
+    SavingChange(..) | SavingItem(..) -> "a change of decor"
+    SavingPlug(..) -> "a change of the house plot's plug"
+  }
 }
 
 /// The client's HousingResult codes of the refusals (`opcode.0x536`; HousingAlerts.lua's texts
@@ -244,6 +261,10 @@ const colour_formula = 2369
 
 const credits = 1
 
+/// The height of the plot's ground in the world, which a stored place is measured from
+/// (`0x1404c27a0`).
+pub const plot_height = -715.0
+
 const service_token = 9
 
 /// The rotation w of no turn as its 32 bits (`opcode.0x4de.decor_entry`).
@@ -267,14 +288,23 @@ pub fn requirements() -> List(table_store.Requirement) {
   })
 }
 
-/// What the client can ask of decor that the server does not do.
+/// What the client can ask of decor that the server does not do. The client sends one entry
+/// for each decor whose colour it shows changed, a linked one too (`0x1404b8110`), which is
+/// why the server cannot tell the two colour cases from a paid change.
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "the client's tests that a place overlaps nothing and lies on the property's ground (0x1404c2a60): they need its models, and the server takes any place within its bounds",
       "the plot a decor stands on: it is taken as the client sends it, since where the house stands is not known; a wrong index misplaces only the player's own decor",
       "the lowest a decor stands (-300) and the farthest sideways from the plot's middle (1,024): marked guesses",
-      "the unit of a decor's active prop: 3,196 of the 6,930 decor a vendor sells name one, the server spawns none, and a report of a prop's or a door's place (0x04E6) changes nothing",
+      "the unit of a house door placed as a decor: none stands for the 51 decor whose active prop is one; only the two doors of the standing house get a unit",
+      "the unit of a prop whose creature is locked to a path: none stands for those 35 decor",
+      "the unit of a prop with another activate spell of its own than 1817: none stands for those 5 decor",
+      "the unit of a mannequin: none stands for those 2 decor",
+      "the unit of a target dummy, a prop the player may attack: none stands for those 5 decor",
+      "the visibility prerequisite of 17 decor's prop creatures: a residence's world holds no index of them, so each of those units stands for every player",
+      "a use of a prop on another player's plot counts for no quest objective, so the quests that ask for it (9732, 9772, 10459, 10460) can not be done by it",
+      "what the value 63 of a plot building's 0x0262 means: it is bezgelor's, sent as it is",
       "the buffs a decor gives the inside of a house: none is given",
       "an unlock prerequisite with a condition the server does not read (datacubes for 37 of the decor sold, login days for 6): the decor is refused with HousingResult 25 although the client lists it once the condition is met",
       "what retail answered for a colour with no ColorShift row, a use of an item with no decor and an operation above 2: the server sends HousingResult 24, 31 and 1, marked guesses",
@@ -326,19 +356,19 @@ pub fn own_residence(
 }
 
 /// `own_residence` for a change, which the client sends from the plot.
-fn on_own_plot(
+pub fn on_own_plot(
   at at: At,
   residence_realm residence_realm: Int,
   residence_id residence_id: Int,
-) -> Result(Nil, Int) {
-  use _ <- result.try(own_residence(
+) -> Result(HeldResidence, Int) {
+  use residence <- result.try(own_residence(
     held: at.residence,
     realm_id: at.realm_id,
     residence_realm:,
     residence_id:,
   ))
   case at.on_plot {
-    True -> Ok(Nil)
+    True -> Ok(residence)
     False -> Error(off_the_plot)
   }
 }
@@ -383,14 +413,7 @@ pub fn judge(
         }
       },
     )
-  // One row for each decor, whatever number of entries named it.
-  let changed =
-    list.filter_map(at.decor, fn(held) {
-      case dict.get(done.decor, held.decor_id) {
-        Ok(after) if after != held -> Ok(after)
-        Ok(_) | Error(Nil) -> Error(Nil)
-      }
-    })
+  let changed = differing(held: at.decor, after: done.decor)
   let removed =
     list.filter(at.decor, fn(held) { !dict.has_key(done.decor, held.decor_id) })
   let change = case done.added, changed, removed {
@@ -416,8 +439,21 @@ fn by_id(decor: List(HeldDecor)) -> Dict(Int, HeldDecor) {
   })
 }
 
+/// The decor of `held` that `after` holds otherwise, one row for each, in `held`'s order.
+fn differing(
+  held held: List(HeldDecor),
+  after after: Dict(Int, HeldDecor),
+) -> List(HeldDecor) {
+  list.filter_map(held, fn(held) {
+    case dict.get(after, held.decor_id) {
+      Ok(after) if after != held -> Ok(after)
+      Ok(_) | Error(Nil) -> Error(Nil)
+    }
+  })
+}
+
 /// The totals that differ, by currency id.
-fn changes(
+pub fn changes(
   before before: Dict(Int, Int),
   after after: Dict(Int, Int),
 ) -> List(CurrencyChange) {
@@ -490,21 +526,30 @@ fn destroyed(
     return: Error(cannot_delete),
   )
   let decor = dict.delete(running.decor, held.decor_id)
-  Ok(Running(..running, decor: unlinked(decor:, parent: held.decor_id)))
+  Ok(
+    Running(
+      ..running,
+      decor: unlinked(decor:, parents: set.from_list([held.decor_id])),
+    ),
+  )
 }
 
-/// The decor with every link to `parent` cleared.
+/// The decor with every link to one of `parents` cleared.
 fn unlinked(
   decor decor: Dict(Int, HeldDecor),
-  parent parent: Int,
+  parents parents: Set(Int),
 ) -> Dict(Int, HeldDecor) {
   dict.map_values(decor, fn(_, held) {
     case held.placed {
-      Some(placement) if placement.parent_decor_id == Some(parent) ->
-        HeldDecor(
-          ..held,
-          placed: Some(Placement(..placement, parent_decor_id: None)),
-        )
+      Some(Placement(parent_decor_id: Some(parent), ..) as placement) ->
+        case set.contains(parents, parent) {
+          True ->
+            HeldDecor(
+              ..held,
+              placed: Some(Placement(..placement, parent_decor_id: None)),
+            )
+          False -> held
+        }
       Some(_) | None -> held
     }
   })
@@ -561,7 +606,7 @@ fn restated(
       HeldDecor(..held, color_shift_id: colour, placed:),
     )
   let decor = case placed {
-    None -> unlinked(decor:, parent: held.decor_id)
+    None -> unlinked(decor:, parents: set.from_list([held.decor_id]))
     Some(_) -> decor
   }
   Running(..running, decor:)
@@ -725,15 +770,16 @@ fn placement_of(
   )
 }
 
-/// The float of an entry's 32 bits, refused when it is infinite or no number.
-fn finite(bits: Int) -> Result(Float, Int) {
+/// The float of 32 bits a client sent, refused when it is infinite or no number.
+pub fn finite(bits: Int) -> Result(Float, Int) {
   float32.bits(number: bits)
   |> result.try(float32.value)
   |> result.replace_error(bad_place)
 }
 
-/// The turn at length 1, each part rounded to the 32-bit float it is held and sent as.
-fn normalised(
+/// The turn at length 1, each part rounded to the 32-bit float it is held and sent as, refused
+/// when it has no length.
+pub fn normalised(
   x: Float,
   y: Float,
   z: Float,
@@ -815,10 +861,24 @@ type Side {
 }
 
 fn side_of(tables tables: table_store.Tables, height height: Float) -> Side {
-  case height <. side_line(tables:) {
+  case inside(tables:, height:) {
     True -> Inside
     False -> Outside
   }
+}
+
+/// Whether a height above the plot's (`plot_height`) is inside the house, for a decor and for
+/// the player.
+pub fn inside(tables tables: table_store.Tables, height height: Float) -> Bool {
+  height <. side_line(tables:)
+}
+
+/// Whether a place on the plot is inside the house (`inside`).
+pub fn inside_at(
+  tables tables: table_store.Tables,
+  place place: Place,
+) -> Bool {
+  inside(tables:, height: start_place.y(place) -. plot_height)
 }
 
 /// The height below which a decor is inside the house.
@@ -977,7 +1037,7 @@ fn charged(
 }
 
 /// The totals after each cost of the price is taken, or 21 when one of them does not have it.
-fn paid(
+pub fn paid(
   amounts amounts: Dict(Int, Int),
   price price: List(#(Int, Int)),
 ) -> Result(Dict(Int, Int), Int) {
@@ -991,6 +1051,27 @@ fn paid(
   })
 }
 
+/// Every placed decor `which` takes, put in the crate, with each link to one of them cleared:
+/// the rows that change.
+pub fn crated(
+  held: List(HeldDecor),
+  which which: fn(Placement) -> Bool,
+) -> List(HeldDecor) {
+  let taken =
+    list.filter(held, fn(one) { option.map(one.placed, which) == Some(True) })
+    |> list.map(fn(one) { one.decor_id })
+    |> set.from_list
+  let after =
+    unlinked(decor: by_id(held), parents: taken)
+    |> dict.map_values(fn(decor_id, one) {
+      case set.contains(taken, decor_id) {
+        True -> HeldDecor(..one, placed: None)
+        False -> one
+      }
+    })
+  differing(held:, after:)
+}
+
 /// What Crate All stores: every placed decor in the crate, none when nothing is placed.
 pub fn crate_all(
   at at: At,
@@ -998,14 +1079,7 @@ pub fn crate_all(
   residence_id residence_id: Int,
 ) -> Result(Option(Change), Int) {
   use _ <- result.map(on_own_plot(at:, residence_realm:, residence_id:))
-  let crated =
-    list.filter_map(at.decor, fn(held) {
-      case held.placed {
-        Some(_) -> Ok(HeldDecor(..held, placed: None))
-        None -> Error(Nil)
-      }
-    })
-  case crated {
+  case crated(at.decor, which: fn(_) { True }) {
     [] -> None
     changed -> Some(Change(..no_change, changed:))
   }

@@ -22,7 +22,7 @@
 
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
-import genesis_prime/map/map.{type State}
+import genesis_prime/map/map
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
@@ -63,10 +63,6 @@ fn spawn_of_unit(
 }
 
 /// Whether the spawn is dormant: no creature, no wait, no failure.
-fn dormant(state state: State, spawn spawn: Int) -> Bool {
-  map.spawn_state(state:, spawn: SpawnId(spawn)) == Error(Nil)
-}
-
 pub fn a_started_map_starts_its_sweep_timer_and_no_creature_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, taken) = spawns.started(at: [0.0, 100.0])
@@ -74,7 +70,7 @@ pub fn a_started_map_starts_its_sweep_timer_and_no_creature_test() -> Nil {
     as "a map stands no creature until a player sees one"
   assert spawns.timers(taken) == [#(0, map_support.sweep_ms)]
     as "the sweep timer is TimerId(0): spawn numbers start at 1, so no spawn's timer is it"
-  assert dormant(state:, spawn: 1) && dormant(state:, spawn: 2)
+  assert spawns.dormant(state:, spawn: 1) && spawns.dormant(state:, spawn: 2)
     as "every spawn is dormant"
 }
 
@@ -145,7 +141,7 @@ pub fn a_join_starts_exactly_the_spawns_within_1024_with_the_player_as_first_vie
     as "the join watches the unit, then answers"
   assert list.drop(labels, 2) == ["start", "start", "start"]
     as "then the starts"
-  assert dormant(state:, spawn: 4) && dormant(state:, spawn: 5)
+  assert spawns.dormant(state:, spawn: 4) && spawns.dormant(state:, spawn: 5)
     as "a spawn beyond sight has no process and no state"
 }
 
@@ -251,7 +247,7 @@ pub fn a_spawn_stopped_and_seen_again_keeps_its_unit_id_under_a_new_life_test() 
     as "a clean stop sends no Gone: the 0x355 went with the last viewer"
   assert spawns.starts(taken) == [] && spawns.timers(taken) == []
     as "the spawn is dormant, with no restart timer"
-  assert dormant(state:, spawn: 1)
+  assert spawns.dormant(state:, spawn: 1)
   let #(_, taken) = spawns.move(state:, at_ms: 90_000, connection: 1, x: 0.0)
   let #(second_watch, second) = the_start(taken)
   assert second.unit_id == first.unit_id
@@ -300,7 +296,7 @@ pub fn a_player_who_saw_a_retiring_spawn_and_went_away_before_its_end_leaves_it_
     spawns.move(state:, at_ms: 75_060, connection: 1, x: spawns.far)
   let #(state, taken) =
     spawns.feed(state:, at_ms: 75_100, event: WatchEnded(watch, step.Crashed))
-  assert spawns.starts(taken) == [] && dormant(state:, spawn: 1)
+  assert spawns.starts(taken) == [] && spawns.dormant(state:, spawn: 1)
     as "the player who was held has gone: the creature's end leaves the spawn dormant"
   let #(state, _) = spawns.move(state:, at_ms: 75_200, connection: 1, x: 0.0)
   let #(state, taken) =
@@ -360,7 +356,7 @@ pub fn a_creature_that_crashes_while_retiring_is_taken_as_retired_test() -> Nil 
     spawns.feed(state:, at_ms: 75_010, event: WatchEnded(watch, step.Crashed))
   assert spawns.player_sends(taken) == [] && spawns.timers(taken) == []
     as "no client shows the unit: no Gone and no restart timer"
-  assert dormant(state:, spawn: 1)
+  assert spawns.dormant(state:, spawn: 1)
 }
 
 pub fn a_spawn_whose_creature_crashes_waits_the_respawn_time_of_its_creatures_kind_test() -> Nil {
@@ -528,7 +524,7 @@ pub fn a_restart_timer_that_fires_with_no_one_in_sight_leaves_the_spawn_dormant_
     )
   assert spawns.starts(taken) == []
     as "no one sees the spawn: no creature starts"
-  assert dormant(state:, spawn: 1)
+  assert spawns.dormant(state:, spawn: 1)
 }
 
 pub fn a_creature_that_does_not_start_leaves_its_spawn_empty_for_the_run_and_the_others_appear_test() -> Nil {

@@ -39,6 +39,7 @@ import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -52,6 +53,7 @@ import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/residence/decor
+import genesis_prime/character/residence/house
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
@@ -160,6 +162,7 @@ pub fn registry() -> List(Entry) {
     reward_rotation.gaps(),
     currency.gaps(),
     decor.gaps(),
+    house.gaps(),
     flight_purchase.gaps(),
     rapid_transport.gaps(),
     seat.gaps(),
@@ -188,6 +191,7 @@ pub fn registry() -> List(Entry) {
     group.gaps(),
     guild.gaps(),
     mail.gaps(),
+    commodity.gaps(),
     report.gaps(),
     keys.gaps(),
     routing.gaps(),

@@ -6,8 +6,11 @@
 
 /// A feature that takes messages.
 pub type Feature {
+  Market
   Trade
+  HousingPlug
   HousingDecor
+  Instance
 }
 
 /// A fact about the unit that a rule of the character reads.
@@ -31,6 +34,10 @@ pub type Route {
 /// The messages the character takes after its unit, which arrive inside 0x038C
 /// with the player in the world, in the schema's order.
 pub const after_unit = [
+  Route(0x03EC, Market, []),
+  Route(0x0093, Market, []),
+  Route(0x03E6, Market, []),
+  Route(0x06DA, Market, [PictureFact, PlaceFact]),
   Route(0x018D, Trade, []),
   Route(0x0190, Trade, []),
   Route(0x0194, Trade, []),
@@ -39,9 +46,16 @@ pub const after_unit = [
   Route(0x018C, Trade, []),
   Route(0x0191, Trade, []),
   Route(0x0192, Trade, [PictureFact, PlaceFact, LifeFact]),
+  Route(0x0525, HousingPlug, []),
+  Route(0x052F, HousingPlug, [LifeFact, PlaceFact]),
+  Route(0x0510, HousingPlug, [PlaceFact]),
   Route(0x050B, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x04E7, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x053C, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x04EC, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
-  Route(0x04E6, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x04E6, HousingDecor, []),
+  Route(0x0411, Instance, [LifeFact]),
+  Route(0x057C, Instance, [LifeFact]),
+  Route(0x0719, Instance, [LifeFact]),
+  Route(0x07B4, Instance, [LifeFact]),
 ]

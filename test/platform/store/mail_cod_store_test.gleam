@@ -80,7 +80,7 @@ pub fn a_paid_cod_moves_the_price_to_the_sellers_mail_once_test() -> Nil {
     && list.length(bought.items) == 1
   let assert [payment] = db.mine_settles(cast:).mails
     as "the seller has one mail"
-  assert payment.payment
+  assert payment.kind == store.Payment
     && payment.gift_credits == price
     && payment.cod_credits == 0
     && payment.sender_id == Some(cast.theirs)

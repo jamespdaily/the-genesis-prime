@@ -707,6 +707,7 @@ pub fn request_name(request request: exchange.Request) -> String {
     | connection_exchange.AskGame(exchange.AskMap(..))
     | connection_exchange.AskGame(exchange.AskMapRun(..))
     | connection_exchange.AskGame(exchange.AskPresence(..))
+    | connection_exchange.AskGame(exchange.AskRunning(..))
     | connection_exchange.AskGame(exchange.AskTrades(..)) -> "an ask"
   }
 }
@@ -727,6 +728,9 @@ fn told_name(told told: map_message.Told) -> String {
         map_message.Released(..) -> "TellReleased"
         map_message.ClaimChair(..) -> "TellClaimChair"
         map_message.ReleaseChair(..) -> "TellReleaseChair"
+        map_message.StandProp(..) -> "TellStandProp"
+        map_message.RemoveProp(..) -> "TellRemoveProp"
+        map_message.StandPlugs(..) -> "TellStandPlugs"
       }
     map_message.Ready(..) -> "TellReady"
     map_message.StealthChanged(..) -> "TellStealthChanged"
@@ -738,7 +742,8 @@ fn told_name(told told: map_message.Told) -> String {
     | map_message.Broadcast(..)
     | map_message.Relay(..)
     | map_message.Expired(..)
-    | map_message.Slain(..) -> "TellMap"
+    | map_message.Slain(..)
+    | map_message.KillShared(..) -> "TellMap"
   }
 }
 
@@ -1043,7 +1048,8 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Info(..)
     | store.Guilds(..)
     | store.GridCraft(..)
-    | store.Decor(..) ->
+    | store.Decor(..)
+    | store.Market(..) ->
       panic as "the scene answers the store's save of a camp and no other ask"
   }
 }

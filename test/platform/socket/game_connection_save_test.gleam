@@ -577,6 +577,7 @@ pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started
       OwnEffect(CancelTimer(TimerId(18))),
       OwnEffect(CancelTimer(TimerId(23))),
       OwnEffect(CancelTimer(TimerId(25))),
+      OwnEffect(CancelTimer(TimerId(27))),
     ]
     as "the save timer is cancelled with the claim's wait, so no save fires while the claim is out; a firing already queued is dropped by the shell; the save retry's timer is not a stay timer, so the character's rule cancels it (a periodic wait) or keeps it (an end's wait), and none runs here"
   let #(state, taken) =

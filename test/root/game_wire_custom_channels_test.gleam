@@ -4,16 +4,22 @@
 //// The tree, the logins and the players come from `game_wire_support`. Expected values come
 //// from `client-facts.toml` ("opcode.0x1bc", "opcode.0x1bf", "opcode.0x1c0", "opcode.0x1c8").
 
+import bots/channel_bot
 import bots/game_client
+import genesis_prime/data/message/chat_channel_action
+import genesis_prime/data/message/chat_channel_action_taken.{
+  ChatChannelActionTaken,
+}
+import genesis_prime/data/message/chat_channel_flags.{ChatChannelFlags}
 import genesis_prime/data/message/chat_channel_joined.{
   type ChatChannelJoined, ChatChannelJoined,
 }
 import genesis_prime/data/message/chat_channel_left.{ChatChannelLeft}
 import genesis_prime/data/message/chat_channel_members.{ChatChannelMembers}
+import genesis_prime/data/message/chat_channel_result
+import genesis_prime/data/message/chat_result.{ChatResult}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
-import support/channels_rule_support
 import support/driven_time
 import support/game_wire_support.{type Seat, Seat}
 import support/login_support
@@ -45,44 +51,22 @@ fn loaded(seat: Seat) -> Seat {
 }
 
 fn join(seat: Seat, name: String) -> #(ChatChannelJoined, Seat) {
-  game_client.send_world(
-    game: seat.game,
-    message_id: 0x01BA,
-    body: channels_rule_support.join_body(name),
-  )
+  channel_bot.join(game: seat.game, name:, password: "", command_number: 0)
   custom_joined(seat)
-}
-
-fn custom_of(frames: List(Frame)) -> List(ChatChannelJoined) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == 0x01BC, chat_channel_joined.decode(frame.body) {
-      True, Ok(joined) if joined.channel_type == 18 -> Ok(joined)
-      _, _ -> Error(Nil)
-    }
-  })
 }
 
 /// Reads until the server joins the player to a custom channel.
 fn custom_joined(seat: Seat) -> #(ChatChannelJoined, Seat) {
   let #(frames, have) =
     game_client.read_until(game: seat.game, have: seat.have, found: fn(frames) {
-      custom_of(frames) != []
+      channel_bot.joined_in(frames:) != []
     })
-  let assert [joined] = custom_of(frames) as "one custom channel"
+  let assert [joined] = channel_bot.joined_in(frames:) as "one custom channel"
   #(joined, Seat(..seat, have:))
 }
 
-/// Sends a leave (0x1be) or a list request (0x1d2) of the custom channel.
-fn ask_of(seat: Seat, message_id: Int, channel_id: Int) -> Nil {
-  game_client.send_world(
-    game: seat.game,
-    message_id:,
-    body: channels_rule_support.channel_body(channel_id),
-  )
-}
-
 fn members_of(seat: Seat, channel_id: Int) -> #(List(#(String, Int)), Seat) {
-  ask_of(seat, 0x01D2, channel_id)
+  channel_bot.list_members(game: seat.game, channel_id:)
   let #(frame, seat) =
     game_wire_support.wait_for_frame(seat:, message_id: 0x01C0)
   let assert Ok(ChatChannelMembers(names:, member_flags:, ..)) =
@@ -92,7 +76,7 @@ fn members_of(seat: Seat, channel_id: Int) -> #(List(#(String, Int)), Seat) {
 }
 
 fn left(seat: Seat, channel_id: Int) -> Seat {
-  ask_of(seat, 0x01BE, channel_id)
+  channel_bot.leave(game: seat.game, channel_id:)
   let #(frame, seat) =
     game_wire_support.wait_for_frame(seat:, message_id: 0x01BF)
   assert chat_channel_left.decode(frame.body)
@@ -166,6 +150,77 @@ pub fn two_players_join_talk_list_and_leave_a_channel_test() -> Nil {
   let #(members, zed) = members_of(zed, id)
   assert members == [#("Zed Qu", 1)]
   let zed = left(zed, id)
+  list.each([zed, ann], fn(seat) { game_client.close(game: seat.game) })
+  login_support.stop(started)
+}
+
+/// Reads the channel action the server tells the seat and then its own flag word.
+fn standing(seat: Seat) -> #(Int, Int, Seat) {
+  let #(acted, seat) =
+    game_wire_support.wait_for_frame(seat:, message_id: 0x01B5)
+  let assert Ok(ChatChannelActionTaken(action:, ..)) =
+    chat_channel_action_taken.decode(acted.body)
+    as "the action decodes"
+  let #(flagged, seat) = flags_of(seat)
+  #(chat_channel_action.to_value(action), flagged, seat)
+}
+
+fn flags_of(seat: Seat) -> #(Int, Seat) {
+  let #(frame, seat) =
+    game_wire_support.wait_for_frame(seat:, message_id: 0x01B7)
+  let assert Ok(ChatChannelFlags(flags:, ..)) =
+    chat_channel_flags.decode(frame.body)
+    as "the flag word decodes"
+  #(flags, seat)
+}
+
+// Whole server: a new client flow over two connections, the service and Postgres
+pub fn an_owner_mutes_hands_on_and_is_kicked_from_a_channel_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let #(zed, _) = entered(started:, time:, number: 1, character_name: "Zed Qu")
+  let #(ann, _) = entered(started:, time:, number: 2, character_name: "Ann Qu")
+  let #(alpha, zed) = join(zed, "Alpha")
+  let #(_, ann) = join(ann, "Alpha")
+  let id = alpha.channel_id
+
+  // Zed mutes Ann, whose line is then refused with 5, Muted (`opcode.0x1d3`).
+  channel_bot.mute(game: zed.game, channel_id: id, name: "ann qu", on: True)
+  let #(action, flags, ann) = standing(ann)
+  assert #(action, flags) == #(4, 4)
+  game_client.send_line(
+    game: ann.game,
+    channel_type: 18,
+    channel_id: id,
+    text: "hi",
+    chat_message_id: 1,
+  )
+  let #(refused, ann) =
+    game_wire_support.wait_for_frame(seat: ann, message_id: 0x01D3)
+  let assert Ok(ChatResult(result: chat_channel_result.Muted, ..)) =
+    chat_result.decode(refused.body)
+    as "the muted line is refused"
+  channel_bot.mute(game: zed.game, channel_id: id, name: "ann qu", on: False)
+  let #(action, flags, ann) = standing(ann)
+  assert #(action, flags) == #(5, 0)
+
+  // Zed passes the ownership on: Ann is the owner and Zed a plain member.
+  channel_bot.pass_owner(game: zed.game, channel_id: id, name: "ANN QU")
+  let #(action, flags, ann) = standing(ann)
+  assert #(action, flags) == #(1, 1)
+  let #(zed_flags, zed) = flags_of(zed)
+  assert zed_flags == 0
+
+  // Ann kicks Zed, who reads the line and then loses the channel, and may join again.
+  channel_bot.kick(game: ann.game, channel_id: id, name: "zed qu")
+  let #(gone, zed) =
+    game_wire_support.wait_for_frame(seat: zed, message_id: 0x01BF)
+  assert chat_channel_left.decode(gone.body)
+    == Ok(ChatChannelLeft(channel_type: 18, channel_id: id, reason: 1))
+  let #(again, zed) = join(zed, "Alpha")
+  assert #(again.channel_id, again.flags) == #(id, 0)
+
   list.each([zed, ann], fn(seat) { game_client.close(game: seat.game) })
   login_support.stop(started)
 }

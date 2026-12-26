@@ -20,6 +20,7 @@ import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
 import genesis_prime/data/message/group_request_result
 import genesis_prime/data/message/group_result
+import genesis_prime/platform/address/map_id
 import genesis_prime/platform/groups/groups_rule.{
   type Identity, Absent, Addressed, Identity, InviteId, Message, Present,
 }
@@ -55,8 +56,11 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      group.Log(..) | Send(..) | group.Chats(..) | group.CopiesToUnit(..) ->
-        Error(Nil)
+      group.Log(..)
+      | Send(..)
+      | group.Chats(..)
+      | group.CopiesToUnit(..)
+      | group.MovesOut -> Error(Nil)
     }
   })
 }
@@ -259,7 +263,51 @@ pub fn group_feature_groups_watch_ended_clears_the_view_test() -> Nil {
     as "the retry watches the service again, then says it is here"
   assert target == step.Groups && told == fresh && fresh != watch
   assert message
-    == Message(connection: ConnectionId(1), command: Present(groups.card(1)))
+    == Message(
+      connection: ConnectionId(1),
+      command: Present(card: groups.card(1), awaits_answer: False),
+    )
+}
+
+/// What the effects tell the groups service.
+fn told_groups(effects: List(Effect)) -> List(groups_rule.Command) {
+  list.filter_map(shell(effects), fn(effect) {
+    case effect {
+      TellGroups(message:, ..) -> Ok(message.command)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn group_feature_only_an_entry_in_a_groups_copy_awaits_no_group_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #("outside", map_id.MapId(world_id: 870, instance: 0), False),
+      #("the own copy", map_id.MapId(world_id: 1336, instance: 42), False),
+      #("a group's copy", map_id.MapId(world_id: 1336, instance: -3), True),
+    ],
+    fn(row) {
+      let #(why, map, awaits_answer) = row
+      let #(state, entry) =
+        group.entered(
+          group: group.new(),
+          connection: ConnectionId(1),
+          card: groups.card(1),
+          map:,
+        )
+      assert #(why, told_groups(entry))
+        == #(why, [Present(card: groups.card(1), awaits_answer:)])
+      // The watch after the service was lost judges nobody, so it asks for no answer.
+      let #(lost, _) = feature_support.crashed(state)
+      let #(_, again) =
+        group.retry_due(group: lost, connection: ConnectionId(1), card: fn(_) {
+          groups.card(1)
+        })
+      assert #(why, told_groups(again))
+        == #(why, [Present(card: groups.card(1), awaits_answer: False)])
+    },
+  )
 }
 
 pub fn group_feature_groups_watch_stopped_writes_nothing_test() -> Nil {
@@ -332,10 +380,14 @@ pub fn group_feature_map_change_and_map_crash_keep_membership_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(entry, rules) = driver.a_medic_at(level: 3)
   let me = identity_of(entry)
-  let entered = character_message.GroupEntered(own_realm: me.realm_id)
+  let entered =
+    character_message.GroupEntered(
+      own_realm: me.realm_id,
+      map: map_id.MapId(world_id: 870, instance: 0),
+    )
   let #(state, first) =
     driver.steps(state: entry.character, rules:, messages: [entered])
-  let assert [Present(card)] = told_service(first)
+  let assert [Present(card:, awaits_answer: False)] = told_service(first)
     as "once on entering the world"
   assert card.identity == me && card.details.level == 3
     as "the card is the character's as it is"
@@ -356,7 +408,8 @@ pub fn group_feature_map_change_and_map_crash_keep_membership_test() -> Nil {
 
   let #(_, next) =
     driver.steps(state: entry.character, rules:, messages: [entered])
-  assert told_service(next) == [Present(card)] as "once on the next entry"
+  assert told_service(next) == [Present(card:, awaits_answer: False)]
+    as "once on the next entry"
 }
 
 pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
@@ -365,7 +418,12 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
   let connection = ConnectionId(1)
   let #(state, _) = group.left(group: feature_support.up(1), connection:)
   let #(state, _) =
-    group.entered(group: state, connection:, card: groups.card(2))
+    group.entered(
+      group: state,
+      connection:,
+      card: groups.card(2),
+      map: map_id.MapId(world_id: 870, instance: 0),
+    )
   let holder =
     Player(..player(2, []), connection:, card: groups.card(2), ignored: [])
   let tells = fn(named: String) {
@@ -468,8 +526,11 @@ pub fn group_feature_tell_with_no_service_is_not_delivered_test() -> Nil {
       assert list.any(effects, fn(effect) {
         case effect {
           group.Log(..) -> True
-          Send(..) | Shell(..) | group.Chats(..) | group.CopiesToUnit(..) ->
-            False
+          Send(..)
+          | Shell(..)
+          | group.Chats(..)
+          | group.CopiesToUnit(..)
+          | group.MovesOut -> False
         }
       })
         as "and the request that was dropped is logged"
@@ -544,7 +605,8 @@ fn copied(effects: List(Effect)) -> List(Int) {
   list.filter_map(effects, fn(effect) {
     case effect {
       group.CopiesToUnit(group_id:) -> Ok(group_id)
-      group.Log(..) | Send(..) | Shell(..) | group.Chats(..) -> Error(Nil)
+      group.Log(..) | Send(..) | Shell(..) | group.Chats(..) | group.MovesOut ->
+        Error(Nil)
     }
   })
 }
@@ -611,7 +673,10 @@ pub fn a_group_copy_older_than_the_unit_changes_nothing_test() -> Nil {
   }
   let #(state, joined) =
     driver.steps(state: entry.character, rules:, messages: [
-      character_message.GroupEntered(own_realm: me.realm_id),
+      character_message.GroupEntered(
+        own_realm: me.realm_id,
+        map: map_id.MapId(world_id: 870, instance: 0),
+      ),
       delivered(groups_rule.Joined(roster: roster_of_group_3())),
     ])
   assert group_copies(joined) == [#(1, 3)] as "the unit is copied the group"

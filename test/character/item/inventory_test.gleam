@@ -64,6 +64,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/root/table_loader/derivation
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/item_frame
+import genesis_prime/shared/item/sent_words
 import genesis_prime/unit/life/player_life.{type Life}
 import gleam/int
 import gleam/list
@@ -2030,13 +2031,12 @@ pub fn item_added_frames_carry_the_held_charges_test() -> Nil {
   let charges_of = fn(charges) {
     let frame =
       item_frame.item_added_frame(
-        rune_slots: 0,
+        sent: sent_words.none,
         item_guid: 5,
         item_id: stackable(),
         location: 1,
         bag_index: 0,
         stack_count: 1,
-        random_stats: 0,
         charges:,
         reason: 0,
         item_flags: 0,
@@ -2233,13 +2233,12 @@ pub fn item_added_frames_carry_the_held_flags_test() -> Nil {
   let flags_of = fn(item_flags) {
     let frame =
       item_frame.item_added_frame(
-        rune_slots: 0,
+        sent: sent_words.none,
         item_guid: 5,
         item_id: stackable(),
         location: 1,
         bag_index: 0,
         stack_count: 1,
-        random_stats: 0,
         charges: 0,
         item_flags:,
         reason: 0,

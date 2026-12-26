@@ -7,6 +7,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/guild/founding
 import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/commodity
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
@@ -30,6 +31,7 @@ import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/level
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/tradeskill/circuit
 import genesis_prime/shared/unit/pinata_look
 import genesis_prime/unit/spell/class_attack
 import gleam/list
@@ -87,6 +89,8 @@ import gleam/list
 ///   nearest distance of a rapid transport (genesis_prime/shared/spell/rapid_transport).
 /// - GameFormula row 1024, the lowest power level with rune slots, and the ItemQuality row of
 ///   each armor and weapon (genesis_prime/shared/item/sent_words).
+/// - GameFormula row 1229, the step, limit and unit of a circuit craft's charges
+///   (genesis_prime/shared/tradeskill/circuit).
 /// - The PublicEventObjective rows a dungeon's event record names, each a row of its event
 ///   (genesis_prime/data/world/dungeon_event).
 pub fn all() -> List(store.Requirement) {
@@ -116,10 +120,12 @@ pub fn all() -> List(store.Requirement) {
     path_mission.requirements(),
     path_window.requirements(),
     mail.requirements(),
+    commodity.requirements(),
     challenge.requirements(),
     flight_purchase.requirements(),
     founding.requirements(),
     rapid_transport.requirements(),
     sent_words.requirements(),
+    circuit.requirements(),
   ])
 }

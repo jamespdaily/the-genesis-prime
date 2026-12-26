@@ -6,7 +6,7 @@
 ////
 //// ```
 //// content.load ─▶ rows(db) ─▶ class_resource.select(rows) ─▶ put(key, classes)
-//// the game listener's start ─▶ classes(key) ─▶ each connection's settings: no copy, no query
+//// each game connection's start ─▶ classes(key) ─▶ its settings: no copy, no query
 //// ```
 ////
 //// - **The query** is `sql/load_class_resources.sql`, run by the load's own pool

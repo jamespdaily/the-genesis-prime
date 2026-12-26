@@ -25,6 +25,7 @@ import genesis_prime/platform/store/store.{HeldItem, ItemWords, Refund}
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_refund.{Offer}
+import genesis_prime/shared/item/sent_words
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -383,13 +384,12 @@ pub fn item_added_and_held_item_frames_carry_the_same_refund_fields_test() -> Ni
     )
   let from_builder =
     item_frame.item_added_frame(
-      rune_slots: 0,
+      sent: sent_words.none,
       item_guid: item.item_guid,
       item_id: item.item2_id.value,
       location: item.location,
       bag_index: item.bag_index,
       stack_count: item.stack_count,
-      random_stats: 0,
       charges: 0,
       item_flags: 0,
       time_left_ms: 0,
@@ -406,13 +406,12 @@ pub fn item_added_and_held_item_frames_carry_the_same_refund_fields_test() -> Ni
     as "and the builder writes the offer it is given"
   let without =
     item_frame.item_added_frame(
-      rune_slots: 0,
+      sent: sent_words.none,
       item_guid: 1,
       item_id: 14_838,
       location: 1,
       bag_index: 0,
       stack_count: 1,
-      random_stats: 0,
       charges: 0,
       item_flags: 0,
       time_left_ms: 0,

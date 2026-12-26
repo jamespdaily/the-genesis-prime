@@ -31,6 +31,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
@@ -98,7 +99,7 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
 
   // The place-counted checklists and, from the world database's rows of their units,
   // the places that hold none.
-  let counted = place_objective.place_counted(tables:)
+  let counted = place_count.place_counted(tables:)
   assert list.map(counted, fn(row) { row.id })
     == [9730, 10_099, 16_307, 16_365, 18_202, 21_294, 21_307]
     as "the seven type 14 rows of never-offered creatures with places"
@@ -159,7 +160,7 @@ pub fn places_of_a_place_counted_objective_are_its_direction_entries_test() -> N
     let assert Ok(row) =
       quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
       as "the fixture holds the objective"
-    place_objective.places(tables:, objective: row)
+    place_count.places(tables:, objective: row)
     |> list.map(fn(location) { location.id })
   }
   // QuestObjective 21294 names QuestDirection 2488, whose entries name WorldLocation2
@@ -180,7 +181,7 @@ pub fn a_type_10_group_objective_is_not_counted_by_standing_at_a_direction_test(
   let place_counted = fn(tables, id) {
     let assert Ok(row) = quest_objective.get(tables:, id: QuestObjectiveId(id))
       as "the tables hold the objective"
-    place_objective.is_place_counted(tables:, objective: row)
+    place_count.is_place_counted(tables:, objective: row)
   }
   // Control: QuestObjective 21294 (type 14, TargetGroup 14425) is counted by presence, so the
   // refusal of the same row as a type 10 is the type's and not the group's.
@@ -199,7 +200,7 @@ pub fn a_type_10_group_objective_is_not_counted_by_standing_at_a_direction_test(
           target_group_id: id.TargetGroupId(row.data),
         )
         as "the edited row reads as a type 10 checklist of its group"
-      assert !place_objective.is_place_counted(tables:, objective: row)
+      assert !place_count.is_place_counted(tables:, objective: row)
         as "the same row as a type 10 is not counted by standing at its places"
     },
   )
@@ -227,7 +228,7 @@ pub fn a_type_10_group_objective_is_not_counted_by_standing_at_a_direction_test(
         row.data,
       ))
       as "a type 10 row that names a group reads as a group checklist"
-    assert !place_objective.is_place_counted(tables:, objective: row)
+    assert !place_count.is_place_counted(tables:, objective: row)
       as "and is not place-counted"
   })
   let with_a_direction =
@@ -242,7 +243,7 @@ pub fn a_type_10_group_objective_is_not_counted_by_standing_at_a_direction_test(
   assert list.all(
     quest_objective.all(tables)
       |> list.filter(fn(row) { row.type_ == 10 && row.data != 0 }),
-    fn(row) { !place_objective.is_place_counted(tables:, objective: row) },
+    fn(row) { !place_count.is_place_counted(tables:, objective: row) },
   )
     as "none of the 15 type 10 rows with data is place-counted, the five whose data names no group included"
 }

@@ -1457,6 +1457,8 @@ fn kills_told(
               level: 1,
               place: place_support.live_character_place(),
               corpse_for_ms: 60_000,
+              share: kill_credit.Full,
+              checklist_index: 0,
             )),
           ),
         ])
@@ -1985,6 +1987,7 @@ pub fn objective_rows_6_test() -> Nil {
         address: map_support.address(number: 1),
         incarnation: 1,
         clock_origin_ms: 0,
+        buildings: [],
       ),
       realm_id: 1,
       next_whisper: 1,

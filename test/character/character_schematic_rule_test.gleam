@@ -253,6 +253,7 @@ fn holding_on(
     )
   let state =
     character.State(..played, items: [held], schematics: set.from_list(known))
+    |> world_entry_support.judged
   #(
     state,
     world_entry_support.character_rules(character: played, tables:),

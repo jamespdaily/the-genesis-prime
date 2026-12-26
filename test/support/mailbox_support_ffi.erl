@@ -80,15 +80,18 @@ in_a_receive(Pid) ->
         _ -> false
     end.
 
-%% The processes a process holds a monitor on, one entry for each monitor.
-%% Monitors of ports and of names are left out.
 linked(Pid) ->
     {links, Links} = process_info(Pid, links),
     [Linked || Linked <- Links, is_pid(Linked)].
 
+%% The processes a process holds a monitor on, one entry for each monitor.
+%% Monitors of ports and of names are left out. A process that has ended has none.
 monitored(Pid) ->
-    {monitors, Monitors} = process_info(Pid, monitors),
-    [Monitored || {process, Monitored} <- Monitors, is_pid(Monitored)].
+    case process_info(Pid, monitors) of
+        {monitors, Monitors} ->
+            [Monitored || {process, Monitored} <- Monitors, is_pid(Monitored)];
+        undefined -> []
+    end.
 
 %% The processes that hold a monitor on a process, one entry for each monitor. Monitors of
 %% ports and of names are left out. A process that has ended has none.

@@ -545,6 +545,10 @@ pub const character_id_makers = [
     "reads a guild's member rows",
   ),
   #(
+    "src/genesis_prime/platform/store/market_requests.gleam",
+    "reads the owners of the order rows",
+  ),
+  #(
     "src/genesis_prime/link/character_select.gleam",
     "the client's pick and a delete, rename or play names a character by its number on the wire",
   ),
@@ -563,6 +567,10 @@ pub const character_id_makers = [
   #(
     "src/genesis_prime/character/support/report.gleam",
     "a report about a player names the reported character by its number on the wire",
+  ),
+  #(
+    "dev/load/load_channels.gleam",
+    "a load run seeds its characters and reads their numbers back",
   ),
   #(
     "dev/load/load_walk.gleam",
@@ -589,7 +597,7 @@ pub const unit_fact_features = [
     0x00FC,
     0x0635,
   ]),
-  #("unit/movement/portal", [0x0163, 0x00D2]),
+  #("unit/movement/portal", [0x0163, 0x00D2, 0x0153]),
   #("unit/player/camp", [0x00BF, 0x00C0]),
   #("unit/cast/cast", [
     0x009A,
@@ -655,7 +663,9 @@ pub const unit_fact_features = [
   #("character/challenge/challenge", [0x00C5]),
   #("character/account_inventory", [0x0839]),
   #("character/who_list", [0x0959]),
-  #("character/chat/custom_channels", [0x01BA, 0x01BE, 0x01D2]),
+  #("character/chat/custom_channels", [
+    0x01BA, 0x01BD, 0x01BE, 0x01CD, 0x01CE, 0x01CF, 0x01D0, 0x01D2,
+  ]),
 ]
 
 /// `unit_fact_features` and the features whose messages name them in the message schema, each
@@ -667,7 +677,10 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
   }
   list.append(unit_fact_features, [
     #("character/trade/trade", messages_of(client_route.Trade)),
+    #("character/instance", messages_of(client_route.Instance)),
     #("character/residence/decor", messages_of(client_route.HousingDecor)),
+    #("character/residence/house", messages_of(client_route.HousingPlug)),
+    #("character/market/commodity", messages_of(client_route.Market)),
   ])
 }
 

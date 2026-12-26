@@ -235,11 +235,12 @@ fn player(
             hidden: set.new(),
             start: load_join.start(
               place: place(x:, y:, z:),
-              tables: settings.game.settings.tables,
+              tables: settings.game.settings().tables,
             ),
             ordinal: 1,
             stamp: runtime.now(),
             writer: None,
+            plugs: [],
           ),
           fn(answer) { process.send(replies, answer) },
         )

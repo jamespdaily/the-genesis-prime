@@ -30,6 +30,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/class_resource
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -215,7 +216,12 @@ pub fn a_proxy_row_has_digit_0_test() -> Nil {
     as "13,086 of the 72,106 Item2 rows hold flags 0x4000"
   let wearable_proxies =
     list.filter(proxies, fn(row) {
-      equip_requirement.check(tables:, item2_id: Item2Id(row.id), wearer:)
+      equip_requirement.check(
+        tables:,
+        item2_id: Item2Id(row.id),
+        crafted: None,
+        wearer:,
+      )
       == Ok(Wearable)
     })
   assert wearable_proxies != []

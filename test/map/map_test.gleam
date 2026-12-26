@@ -91,6 +91,7 @@ fn answer_of(
     address:,
     incarnation:,
     clock_origin_ms: 0,
+    buildings: [],
   )
 }
 
@@ -134,6 +135,7 @@ fn join_unstarted(
         ordinal: 1,
         stamp: step.Now(monotonic_ms: 0, filetime: 0),
         writer: None,
+        plugs: [],
       ),
     )),
   )
@@ -523,6 +525,7 @@ pub fn a_tell_sent_as_an_ask_and_an_ask_sent_as_a_tell_panic_test() -> Nil {
       ordinal: 1,
       stamp: step.Now(monotonic_ms: 0, filetime: 0),
       writer: None,
+      plugs: [],
     )
   let rows = [
     #("Asked(Tells)", OwnEvent(Asked(caller: CallerId(1), message: tell))),
@@ -539,10 +542,15 @@ pub fn a_tell_sent_as_an_ask_and_an_ask_sent_as_a_tell_panic_test() -> Nil {
       ),
     ),
     #("Told(Look)", OwnEvent(step.Told(message: map_message.Look))),
+    #(
+      "Told(InUse)",
+      OwnEvent(step.Told(message: map_message.InUse(saved_at_unix_ms: None))),
+    ),
+    #("Told(ResetCopy)", OwnEvent(step.Told(message: map_message.ResetCopy))),
   ]
   list.each(rows, fn(row) {
     assert crash_of(event: row.1)
-      == "a map is asked Join, Leave, Summon and Look and told Tells only"
+      == "a map is asked Join, Leave, Summon, Look, InUse and ResetCopy and told Tells only"
       as {
         row.0
         <> ": the map's panic arms refuse an ask sent as a tell and a tell sent as an ask"

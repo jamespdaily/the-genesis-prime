@@ -315,7 +315,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   let placed = placement.rows
   assert list.count(placed, fn(row) { row.creature_id == 74_862 }) == 2
     as "the Dominion Sim-Turret has no stored row, so its 2 are placed; the Exile Sim-Turret's 2 stored rows hold it"
-  let stored_worlds = set.from_list(list.map(rows, fn(row) { row.world_id }))
+  let stored_worlds = spawn_support.creature_worlds(rows:)
   assert list.all(placed, fn(row) { set.contains(stored_worlds, row.world_id) })
     as "no row is placed in a world with no stored spawn"
   // The placed rows the load starts are those the selection starts of them.
@@ -392,12 +392,13 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     as "the 11 creatures that fight on sight with no stored spawn"
   assert placed_class == [12_211, 13_714, 19_378]
     as "objective_spawn places 3 of them; the objectives of the other 8 name no marker (4034, 5931, 7882) or a marker in a world with no stored spawn (13100 in 1229, 14018 in 1068)"
-  // The talk, use, choice and receiver stands start beside them: the talk, use and choice stands
-  // in every world with a circle, the receivers' in every world that holds a stored spawn.
+  // The talk, use, choice and receiver stands and the checklist units start beside them: the
+  // talk, use and choice stands and the checklist units in every world with a circle, the
+  // receivers' in every world that holds a stored spawn.
   let stands_selection =
     spawn.select(
       kills: content_support.objective_ids(table: kill_objective.table),
-      rows: placement.stand_rows,
+      rows: list.append(placement.stand_rows, placement.checklist_rows),
       tables:,
       formulas: rating.formulas(tables:),
       kinds: spawn_support.turret_kinds(),
@@ -411,8 +412,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     |> result.map(fn(world) { world.started })
     |> result.unwrap(0)
   }
-  let worlds_with_stored_spawns =
-    set.from_list(list.map(rows, fn(row) { row.world_id }))
+  let worlds_with_stored_spawns = spawn_support.creature_worlds(rows:)
   assert list.count(placement.stand_rows, fn(row) {
       !set.contains(worlds_with_stored_spawns, row.world_id)
     })
@@ -428,15 +428,15 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       clicks: content_support.objective_ids(table: click_objective.table),
       grounds: dict.new(),
     ).click_rows
-  assert list.length(clicked) == 363
-    as "the click targets' rows placed in all: 348 of the click objectives and the 15 of the collect objectives' creatures that no stored row serves (14 in World 22, 1 in World 426)"
+  assert list.length(clicked) == 364
+    as "the click targets' rows placed in all: 348 of the click objectives, the 15 of the collect objectives' creatures that no stored row serves (14 in World 22, 1 in World 426) and Silverblade (Creature2 56800) in World 1271, which holds stored spawns"
   assert list.count(clicked, fn(row) { row.entity_type == 0 }) == 113
     as "the click rows placed as units"
   assert list.map(
-      [22, 51, 426, 870, 990, 1061, 1387, 3460, 1535, 3022],
+      [22, 51, 426, 870, 990, 1061, 1271, 1387, 3460, 1535, 3022],
       fn(world_id) { list.count(clicked, fn(row) { row.world_id == world_id }) },
     )
-    == [126, 117, 6, 0, 2, 106, 3, 3, 0, 0]
+    == [126, 117, 6, 0, 2, 106, 1, 3, 3, 0, 0]
     as "the click rows placed in each world"
   assert list.map(
       [22, 51, 426, 870, 990, 1061, 1387, 3460, 1535, 3022],
@@ -636,17 +636,17 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   }
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
-      171 + 11,
-      4380 + 135 + 9 + 13,
-      17_904 + 71 + 1 + 6 + 14 + 312 + 1,
+      171 + 11 + 31,
+      4380 + 135 + 9 + 13 + 33 + 1,
+      17_904 + 71 + 1 + 6 + 14 + 312 + 1 + 514 + 3,
       491 + 4,
       101,
       239 + 1,
-      79 + 2 + 1 + 1,
+      79 + 2 + 1 + 1 + 2,
       44,
-      1178 + 23 + 2 + 8,
+      1178 + 23 + 2 + 8 + 37 + 44,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
@@ -664,7 +664,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     as "one place for each bind point whose creature has a spawn row"
   assert list.all(objects, fn(object) {
     case object.unit_type {
-      static_object.Turret | static_object.SimpleCollidable ->
+      static_object.Creature
+      | static_object.Turret
+      | static_object.SimpleCollidable ->
         case object.health {
           Some(static_object.Health(value:, ..)) -> value > 0
           None -> False

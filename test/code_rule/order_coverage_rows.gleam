@@ -355,6 +355,14 @@ fn notice_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Notice",
+      variants: ["PlugsStood"],
+      cover: Owner(
+        "root/game_wire_decor_test.a_home_owner_buys_a_house_and_sees_it_stand_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Notice",
       variants: ["ForCharacter"],
       cover: Owner(
         "unit/sight/map_answer_test.the_unit_adds_the_facts_and_passes_the_maps_chair_answer_to_the_character_test",
@@ -646,6 +654,30 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "CharacterTold",
+      variants: ["StandProp"],
+      cover: Order(
+        "map/map_prop_test.an_owner_who_leaves_takes_their_props_and_an_old_logins_leave_keeps_the_new_ones_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
+      variants: ["RemoveProp"],
+      cover: Order(
+        "map/map_prop_test.a_chair_prop_that_goes_frees_its_claim_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
+      variants: ["StandPlugs"],
+      cover: Order(
+        "map/map_plug_test.an_objects_removal_reaches_the_player_before_the_unit_that_replaces_it_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
       variants: ["Released"],
       cover: Owner(
         "map/map_release_test.a_released_creature_is_gone_for_every_viewer_and_starts_again_after_the_release_time_test",
@@ -657,6 +689,14 @@ fn map_message_rows() -> List(Row) {
       variants: ["Snapshot", "Broadcast", "Expired"],
       cover: Owner(
         "shared/creature/legal_order_test.a_viewer_that_arrives_or_leaves_as_the_creature_expires_is_shown_one_picture_in_every_legal_order_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
+      variants: ["KillShared"],
+      cover: Order(
+        "map/map_kill_share_test.the_map_sends_each_player_owed_its_own_credit_once_test",
       ),
     ),
     Row(
@@ -742,8 +782,16 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "Message",
-      variants: ["Look"],
+      variants: ["Look", "InUse"],
       cover: Independent(a_read),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Message",
+      variants: ["ResetCopy"],
+      cover: Order(
+        "map/map_dungeon_test.a_join_still_starting_keeps_the_copy_from_a_reset_test",
+      ),
     ),
     Row(
       module: map_message,
@@ -870,7 +918,7 @@ pub fn family_rows() -> List(Row) {
     Row(
       module: connection,
       type_name: "GameAsk",
-      variants: ["AskMap", "AskMapRun"],
+      variants: ["AskMap", "AskMapRun", "AskRunning"],
       cover: Independent(fenced_ask),
     ),
     Row(
@@ -909,6 +957,7 @@ pub fn family_rows() -> List(Row) {
       type_name: "Input",
       variants: [
         "TimerFired",
+        "LastBlow",
         "Killed",
         "Despawned",
         "Controlled",

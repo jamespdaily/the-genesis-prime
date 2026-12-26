@@ -13,15 +13,10 @@ import bots/bot_frames
 import bots/game_client
 import bots/group_bot
 import bots/item_bot
-import genesis_prime/data/message/trade_accept.{TradeAccept}
-import genesis_prime/data/message/trade_cancel.{TradeCancel}
-import genesis_prime/data/message/trade_commit.{TradeCommit}
-import genesis_prime/data/message/trade_invite.{TradeInvite}
+import bots/trade_bot
 import genesis_prime/data/message/trade_invited
-import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/message/trade_item_added
 import genesis_prime/data/message/trade_money_changed
-import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
 import genesis_prime/data/message/trade_result.{TradeResult}
 import gleam/dynamic/decode
 import gleam/list
@@ -100,11 +95,7 @@ pub fn two_players_open_and_cancel_a_trade_test() -> Nil {
     )
   let first_unit = unit_of(seen_first)
 
-  game_client.send_encoded(
-    game: entered.first,
-    message_id: trade_invite.message_id,
-    encoded: trade_invite.encode(TradeInvite(partner_unit_id: second_unit)),
-  )
+  trade_bot.invite(game: entered.first, partner_unit_id: second_unit)
   let #(invite, second_have) =
     group_bot.await(
       game: entered.second,
@@ -114,11 +105,7 @@ pub fn two_players_open_and_cancel_a_trade_test() -> Nil {
     )
   assert invite.inviter_unit_id == first_unit
 
-  game_client.send_encoded(
-    game: entered.first,
-    message_id: trade_cancel.message_id,
-    encoded: trade_cancel.encode(TradeCancel),
-  )
+  trade_bot.cancel(game: entered.first)
   let #(first_told, _) =
     group_bot.await(
       game: entered.first,
@@ -140,14 +127,6 @@ pub fn two_players_open_and_cancel_a_trade_test() -> Nil {
   login_support.stop(entered.started)
 }
 
-fn send(
-  game: game_client.Game,
-  message_id: Int,
-  encoded: Result(BitArray, error),
-) -> Nil {
-  game_client.send_encoded(game:, message_id:, encoded:)
-}
-
 // Whole server: a trade from the invite to the next login of each: no layer below holds the sockets, both connections, the service, the store's transaction and the relog together
 pub fn two_players_swap_an_item_for_credits_and_keep_them_over_a_relog_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -167,11 +146,7 @@ pub fn two_players_swap_an_item_for_credits_and_keep_them_over_a_relog_test() ->
   let second_unit = unit_of(entered.seen_second)
   let assert [stack] = rations_in(entered.first_burst)
     as "the first enters with the stack of rations"
-  send(
-    entered.first,
-    trade_invite.message_id,
-    trade_invite.encode(TradeInvite(partner_unit_id: second_unit)),
-  )
+  trade_bot.invite(game: entered.first, partner_unit_id: second_unit)
   let #(_, second_have) =
     group_bot.await(
       game: entered.second,
@@ -179,19 +154,11 @@ pub fn two_players_swap_an_item_for_credits_and_keep_them_over_a_relog_test() ->
       message_id: trade_invited.message_id,
       decode: trade_invited.decode,
     )
-  send(
-    entered.second,
-    trade_accept.message_id,
-    trade_accept.encode(TradeAccept),
-  )
+  trade_bot.accept(game: entered.second)
   let first_have = awaited(entered.first, entered.first_have, 3)
   let second_have = awaited(entered.second, second_have, 3)
 
-  send(
-    entered.first,
-    trade_item_add.message_id,
-    trade_item_add.encode(TradeItemAdd(item_guid: stack)),
-  )
+  trade_bot.add_item(game: entered.first, item_guid: stack)
   let #(added, second_have) =
     group_bot.await(
       game: entered.second,
@@ -200,11 +167,7 @@ pub fn two_players_swap_an_item_for_credits_and_keep_them_over_a_relog_test() ->
       decode: trade_item_added.decode,
     )
   assert added.item_guid == stack
-  send(
-    entered.second,
-    trade_money_set.message_id,
-    trade_money_set.encode(TradeMoneySet(amount: 500)),
-  )
+  trade_bot.set_money(game: entered.second, amount: 500)
   let #(money, first_have) =
     group_bot.await(
       game: entered.first,
@@ -222,12 +185,8 @@ pub fn two_players_swap_an_item_for_credits_and_keep_them_over_a_relog_test() ->
     )
   // Past the time in which a commit is not taken after the partner's change.
   driven_time.advance(time:, ms: 1000)
-  send(entered.first, trade_commit.message_id, trade_commit.encode(TradeCommit))
-  send(
-    entered.second,
-    trade_commit.message_id,
-    trade_commit.encode(TradeCommit),
-  )
+  trade_bot.commit(game: entered.first)
+  trade_bot.commit(game: entered.second)
   let first_have = awaited(entered.first, first_have, 11)
   let second_have = awaited(entered.second, second_have, 11)
 

@@ -163,6 +163,12 @@ pub fn accept(
   have have: BitArray,
   invite_id invite_id: Int,
 ) -> #(Answer, BitArray) {
+  send_accept(game:, invite_id:)
+  read_answer(game:, have:)
+}
+
+/// Sends the answer to the held invite with the mutual response and reads nothing.
+pub fn send_accept(game game: Game, invite_id invite_id: Int) -> Nil {
   game_client.send_encoded(
     game:,
     message_id: friendship_invite_response.message_id,
@@ -171,7 +177,6 @@ pub fn accept(
       response: Mutual,
     )),
   )
-  read_answer(game:, have:)
 }
 
 /// The note `note` set on the entry about the character `character_id` of the realm `realm_id`:

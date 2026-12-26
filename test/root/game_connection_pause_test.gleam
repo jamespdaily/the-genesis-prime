@@ -86,9 +86,9 @@ fn not_playing() -> Session {
   game_connection_support.session_in(status: NotPlaying)
 }
 
-/// The nine timers of the stay, the save timer first. The save retry's timer (19) is no stay timer:
+/// The timers of the stay, the save timer first. The save retry's timer (19) is no stay timer:
 /// the character's rule cancels a periodic wait and keeps an end's.
-const stay_timers = [2, 10, 11, 13, 17, 21, 18, 23, 25]
+const stay_timers = [2, 10, 11, 13, 17, 21, 18, 23, 25, 27]
 
 /// A timer of the connection that is no timer of the stay: a cast's, a strike's.
 const another_timer = 1000
@@ -96,7 +96,7 @@ const another_timer = 1000
 pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
   use <- owned_test.run(10_000)
   let now = world_entry_support.now()
-  // Pause: the stay's nine timers are cancelled and the character is paused.
+  // Pause: the stay's timers are cancelled and the character is paused.
   let assert Continue(paused, cancelled) =
     connection_world.paused(session: playing(paused: False), now:)
     as "pausing a player in the world goes on"
@@ -105,7 +105,7 @@ pub fn pause_and_resume_change_the_rests_timers_and_holds_test() -> Nil {
     == list.map(stay_timers, fn(timer) {
       OwnEffect(CancelTimer(TimerId(timer)))
     })
-    as "the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list and mail timers are cancelled"
+    as "the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail and commodity exchange timers are cancelled"
   // A pause where no player is held has nothing to pause.
   let assert Continue(unchanged, []) =
     connection_world.paused(session: not_playing(), now:)

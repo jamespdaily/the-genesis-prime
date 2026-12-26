@@ -116,6 +116,8 @@ fn of_notice(notice: Notice) -> Told {
           static_object.unit_id(created: pair.second(unit))
         }),
       )
+    map_message.PlugsStood(buildings:) ->
+      Creation(list.map(buildings, fn(building) { building.unit_id }))
     map_message.SeenBy(..)
     | map_message.UnseenBy(..)
     | map_message.ChairInUse(..)

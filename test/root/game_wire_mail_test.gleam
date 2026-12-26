@@ -209,14 +209,7 @@ const tonic = 14_974
 /// An Exile at the mailbox: the mailbox is of an Exile faction, hostile to the support's
 /// Dominion character, and the client's mailbox test leaves a hostile one out.
 fn beside(pool pool: pog.Connection, character character: Int) -> Nil {
-  let assert Ok(_) =
-    pog.query(
-      "update character set faction_id = 167, race_id = 1 where character_id = $1",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "the character is an Exile"
-  character_support.move_to(
+  character_support.exile_at(
     pool:,
     character_id: character,
     world_id: 51,

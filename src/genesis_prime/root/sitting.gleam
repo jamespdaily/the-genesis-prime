@@ -132,7 +132,7 @@ pub fn recorded(
   content content: Option(Manifest),
 ) -> server.Settings {
   let login = settings.login
-  let game = settings.game.settings.game
+  let game = settings.game.settings().game
   // The settings and the content show in the game connection's bytes only; the
   // STS and auth rules write neither, so their headers hold none of them.
   let recorder_of = fn(tables_digest, realm, is_game) {

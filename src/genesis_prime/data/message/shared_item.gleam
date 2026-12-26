@@ -21,8 +21,6 @@ import gleam/result
 pub type SharedItem {
   SharedItem(
     item_guid: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     crafter_character_id: Int,
     item_id: Int,
     location: Int,
@@ -52,11 +50,7 @@ pub type SharedItem {
     refund_cost_1_kind: Int,
     refund_cost_1_value_a: Int,
     refund_cost_1_value_b: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     budget_item_id: Int,
-    /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
-    /// field no use the server needs, and that fact shows its value is safe.
     stat_multipliers: List(Int),
     /// Safe by `opcode.0x111.shared_item_unnamed`: the client's code gives this
     /// field no use the server needs, and that fact shows its value is safe.

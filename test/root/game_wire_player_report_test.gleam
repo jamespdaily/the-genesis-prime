@@ -33,7 +33,7 @@ pub fn player_report_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let started = login_support.start(time: driven_time.new())
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let realm_id = started.settings.game.settings.realm_id
+  let realm_id = started.settings.game.settings().realm_id
   let #(game, mine) =
     new_player_at_level(
       started:,

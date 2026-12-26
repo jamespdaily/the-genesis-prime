@@ -160,6 +160,8 @@ fn a_kill_taken_after_the_answer_of_a_buy_counts_once() -> Nil {
           level: 1,
           place: place_support.live_character_place(),
           corpse_for_ms: 60_000,
+          share: kill_credit.Full,
+          checklist_index: 0,
         )),
       ),
     ])
@@ -348,6 +350,7 @@ fn the_0xad_carries_the_saved_world_and_position_bounded_to_the_clients_box() ->
           Ok(place)
         world_entry.AskMap(..)
         | world_entry.AskStore(..)
+        | world_entry.AskCopy(..)
         | world_entry.Send(..)
         | world_entry.Warn(..) -> Error(Nil)
       }

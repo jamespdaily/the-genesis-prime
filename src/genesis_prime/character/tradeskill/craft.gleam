@@ -73,6 +73,9 @@ pub type Crafted {
     taken: List(store.SoldStack),
     satchel: List(store.MaterialChange),
     placed: store.Placed,
+    /// How many crafts this is: one count of an achievement for each, however many items each
+    /// makes, a guess of this server.
+    crafts: Int,
     logged: Set(String),
   )
 }
@@ -199,6 +202,7 @@ pub fn decide(
     taken: paid.taken,
     satchel:,
     placed:,
+    crafts: count,
     logged:,
   ))
 }
@@ -436,33 +440,12 @@ fn from_bags(
   wanted wanted: Int,
   schematic_id schematic_id: Int,
 ) -> Result(List(store.SoldStack), Refusal) {
-  let held =
-    list.filter(items, fn(item) {
-      item.location == 1 && item.item2_id == item2_id
-    })
-    |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
   let #(stacks, short) =
-    list.fold(held, #([], wanted), fn(state, item) {
-      let #(stacks, short) = state
-      let sold = int.min(short, item.stack_count)
-      case sold {
-        0 -> state
-        _ -> #(
-          [
-            store.SoldStack(
-              item_guid: item.item_guid,
-              location: item.location,
-              held_count: item.stack_count,
-              sold_count: sold,
-            ),
-            ..stacks
-          ],
-          short - sold,
-        )
-      }
-    })
+    items
+    |> list.filter(fn(item) { item.location == 1 && item.item2_id == item2_id })
+    |> inventory.drawn(wanted:)
   case short {
-    0 -> Ok(list.reverse(stacks))
+    0 -> Ok(stacks)
     _ ->
       Error(MaterialShort(
         schematic_id:,

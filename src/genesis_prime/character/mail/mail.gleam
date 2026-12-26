@@ -70,6 +70,7 @@ import genesis_prime/data/table/id.{type Creature2Id, GameFormulaId, Item2Id}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/text_rule
+import genesis_prime/platform/market/order_book
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
 import genesis_prime/platform/store/store
@@ -152,6 +153,13 @@ const latest_wake_ms = 60_000
 const payment_subject_text_id = 175_766
 
 const payment_body_text_id = 175_768
+
+/// `MailSystemLib.EmailType`: a letter of the commodity exchange.
+const exchange_sender_type = 4
+
+/// The creature a letter of the exchange shows as its sender: a commodity broker. A guess of the
+/// server's.
+const exchange_sender_creature = 25_209
 
 /// The most mails that have not run out a character holds, the ones not yet due among them:
 /// bezgelor's value.
@@ -561,6 +569,7 @@ fn item_cost(
   use #(first, second) <- result.map(item_price.sell_amounts(
     tables:,
     item2_id: item.item2_id,
+    crafted: item.words.crafted,
   ))
   [first, second]
   |> list.filter(item_price.is_credit_price)
@@ -1224,18 +1233,24 @@ pub fn sent(
   }
 }
 
-/// The notice to a character that may be online that a mail waits: a watch of its name, one tell
-/// through the watch and the end of the watch, the way a whisper reaches a character.
+/// The notice to a character that may be online that a mail waits.
 fn arrival(name name: String) -> List(Effect) {
+  arrival_effects(name:, tells: [chat_tell.MailWaiting]) |> list.map(Chat)
+}
+
+/// What reaches a character that may be online: a watch of its name, the tells through the watch
+/// and the end of the watch, the way a whisper reaches a character. The commodity exchange tells
+/// the owners of the orders a post traded with through it.
+pub fn arrival_effects(
+  name name: String,
+  tells tells: List(chat_tell.Tell),
+) -> List(chat.Effect) {
   let target = step.CharacterNamed(folded_name: character_name.fold(name:))
-  [
-    Chat(effect: chat.Watch(watch: arrival_watch, target:)),
-    Chat(effect: chat.TellWatched(
-      watch: arrival_watch,
-      tell: chat_tell.MailWaiting,
-    )),
-    Chat(effect: chat.Unwatch(watch: arrival_watch)),
-  ]
+  list.flatten([
+    [chat.Watch(watch: arrival_watch, target:)],
+    list.map(tells, fn(tell) { chat.TellWatched(watch: arrival_watch, tell:) }),
+    [chat.Unwatch(watch: arrival_watch)],
+  ])
 }
 
 /// The ask that moves the item or the credits of a take.
@@ -1656,20 +1671,60 @@ fn inbox_frames(
   })
 }
 
+/// What a mail's kind sets of the client's entry.
+type Shown {
+  Shown(
+    sender_type: Int,
+    text_value: Int,
+    creature_id: Int,
+    subject_text_id: Int,
+    body_text_id: Int,
+  )
+}
+
+fn shown_of(kind kind: store.MailKind) -> Shown {
+  let written = Shown(0, 0, 0, 0, 0)
+  case kind {
+    store.Written -> written
+    store.Payment ->
+      Shown(
+        ..written,
+        subject_text_id: payment_subject_text_id,
+        body_text_id: payment_body_text_id,
+      )
+    store.Exchange(letter:) -> {
+      let #(text_value, subject_text_id, body_text_id) = case letter {
+        order_book.Bought -> #(1, 396_520, 396_521)
+        order_book.BuyCancelled -> #(2, 396_524, 396_525)
+        order_book.BuyExpired -> #(3, 396_526, 396_527)
+        order_book.Sold -> #(27, 543_644, 543_646)
+        order_book.SellCancelled -> #(28, 543_649, 543_650)
+        order_book.SellExpired -> #(29, 543_655, 543_656)
+      }
+      Shown(
+        sender_type: exchange_sender_type,
+        text_value:,
+        creature_id: exchange_sender_creature,
+        subject_text_id:,
+        body_text_id:,
+      )
+    }
+  }
+}
+
 /// The mail of a stored row, as the client's inbox lists it: a character's mail (sender type 0,
 /// no creature), its gift in credits, what it asks for its goods, the days left as a float and its
 /// items in their order, the sender's realm the server's own. A payment's mail names the client's
-/// two texts in place of its own. The flags are 0x8 when it cannot go back (a mail from nobody
+/// two texts in place of its own. A letter of the commodity exchange is of sender type 4 with a
+/// letter number as its text value, its creature the broker's and the client's two texts for it
+/// (`0x1406b1300`). The flags are 0x8 when it cannot go back (a mail from nobody
 /// cannot), 0x20 when it never runs out and 0x2 when it was opened.
 pub fn entry_of(
   tables tables: table_store.Tables,
   stored stored: store.StoredMail,
   own_realm own_realm: Int,
 ) -> MailEntry {
-  let #(subject_text_id, body_text_id) = case stored.payment {
-    True -> #(payment_subject_text_id, payment_body_text_id)
-    False -> #(0, 0)
-  }
+  let shown = shown_of(kind: stored.kind)
   let flag = fn(set, bit) {
     case set {
       True -> bit
@@ -1682,13 +1737,13 @@ pub fn entry_of(
   }
   MailEntry(
     mail_id: stored.mail_id,
-    sender_type: 0,
-    text_value: 0,
+    sender_type: shown.sender_type,
+    text_value: shown.text_value,
     subject: stored.subject,
     body: stored.body,
-    subject_text_id:,
-    body_text_id:,
-    creature_id: 0,
+    subject_text_id: shown.subject_text_id,
+    body_text_id: shown.body_text_id,
+    creature_id: shown.creature_id,
     gift_currency_type: currency.credits_type,
     gift_amount: stored.gift_credits,
     cash_on_delivery_amount: stored.cod_credits,
@@ -1713,9 +1768,9 @@ pub fn entry_of(
   )
 }
 
-/// An item of a mail as 0x05A3 carries it: its words as the client's other item messages have
-/// them, and five stat multipliers of 1.0 with no list B, which leave the item's stats as its
-/// row gives them (`opcode.0x5a3.attachment_properties`).
+/// An item of a mail as 0x05A3 carries it: its words, core and five stat multipliers as the
+/// client's other item messages have them (1.0 each for an item no one crafted), and no list
+/// B (`opcode.0x5a3.attachment_properties`).
 fn attachment_of(
   tables tables: table_store.Tables,
   item item: store.MailedItem,
@@ -1725,9 +1780,10 @@ fn attachment_of(
       tables:,
       item2_id: item.item2_id,
       item_guid: item.item_guid,
-      random_stats: item.words.random_stats,
+      words: item.words,
     )
-  let one = <<1.0:float-size(32)-little>>
+  let #(first, second, third, fourth, fifth) =
+    sent_words.five_multipliers(sent:)
   MailAttachment(
     item_id: item.item2_id.value,
     stack_count: item.stack_count,
@@ -1735,8 +1791,14 @@ fn attachment_of(
     random_stat_word: sent.random_stats,
     rune_slots: sent.rune_slots,
     rune_value: 0,
-    category_id: 0,
-    multipliers: <<one:bits, one:bits, one:bits, one:bits, one:bits>>,
+    category_id: sent.core_item2_id,
+    multipliers: <<
+      first:size(32)-little,
+      second:size(32)-little,
+      third:size(32)-little,
+      fourth:size(32)-little,
+      fifth:size(32)-little,
+    >>,
     list_b: <<0:size(256)>>,
   )
 }

@@ -62,10 +62,9 @@ pub fn a_kill_moves_a_mission_and_the_next_login_keeps_it_test() -> Nil {
     login_support.start_with(time:, change: fn(settings) {
       server.Settings(
         ..settings,
-        game: server.Served(
-          ..settings.game,
-          settings: connection_state.Settings(..settings.game.settings, tables:),
-        ),
+        game: server.Served(..settings.game, settings: fn() {
+          connection_state.Settings(..settings.game.settings(), tables:)
+        }),
         world: server.World(
           ..settings.world,
           spawns: spawn_support.key_in(

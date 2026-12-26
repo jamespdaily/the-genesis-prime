@@ -370,7 +370,7 @@ pub fn mail_codec_inbox_record_values_test() -> Nil {
       gift_credits: 0,
       cod_credits: 0,
       returnable: False,
-      payment: False,
+      kind: store.Written,
       expires_in_ms: None,
       items: [],
     )

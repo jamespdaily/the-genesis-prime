@@ -39,6 +39,11 @@ pub fn unix_ms_of_filetime(filetime filetime: Int) -> Int {
   filetime / 10_000 - 11_644_473_600_000
 }
 
+/// The system time, as a FILETIME, at which `unix_ms_of_filetime` gives `unix_ms`.
+pub fn filetime_of_unix_ms(unix_ms unix_ms: Int) -> Int {
+  { unix_ms + 11_644_473_600_000 } * 10_000
+}
+
 /// The most bytes a connection holds that it has not taken as frames: the
 /// client's frame limit, 131,070 (MessageSizeLimit 0x140335ec0), which one
 /// whole frame may fill, and one read of 16,384, the server's choice for the

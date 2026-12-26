@@ -56,6 +56,8 @@ pub type GroupActionResult {
   InvalidMarkTarget
   /// The value 25, the fact file's `lua.GroupLib.ActionResult`.
   MentoringInCombat
+  /// The value 27, the fact file's `lua.GroupLib.ActionResult.late`.
+  AlreadyInGroupInstance
   /// A value the schema does not name.
   Other(Int)
 }
@@ -88,6 +90,7 @@ pub fn to_value(value: GroupActionResult) -> Int {
     MentoringNotAllowed -> 23
     InvalidMarkTarget -> 24
     MentoringInCombat -> 25
+    AlreadyInGroupInstance -> 27
     Other(number) -> number
   }
 }
@@ -120,6 +123,7 @@ pub fn from_value(number: Int) -> GroupActionResult {
     23 -> MentoringNotAllowed
     24 -> InvalidMarkTarget
     25 -> MentoringInCombat
+    27 -> AlreadyInGroupInstance
     other -> Other(other)
   }
 }

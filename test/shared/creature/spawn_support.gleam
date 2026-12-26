@@ -14,10 +14,12 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers, GameNumbers}
+import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{type SpawnId, LoadedSpawns, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/terrain
 import genesis_prime/platform/address/spawn_source.{Summoned}
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -27,6 +29,7 @@ import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
@@ -71,6 +74,7 @@ import support/owned_key
 import support/place_support
 import support/planted_table
 import unit/cast/class_resource_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 
 /// Warfare Woods, WorldZone 5967 (Quest2.10518).
@@ -1040,14 +1044,51 @@ pub fn key_in_with_objects(
   objects objects: List(StaticObject),
   respawn_ms respawn_ms: Int,
 ) -> table_store.Key {
+  keyed(
+    spawns_world:,
+    spawns:,
+    objects:,
+    events: [],
+    respawn_ms:,
+    book: creature_route_book.empty(),
+  )
+}
+
+/// As `key_in`, the maps running the public events of these records.
+pub fn key_in_with_events(
+  world_id spawns_world: Int,
+  spawns spawns: List(Spawn),
+  events events: List(public_event.Record),
+  respawn_ms respawn_ms: Int,
+) -> table_store.Key {
+  keyed(
+    spawns_world:,
+    spawns:,
+    objects: [],
+    events:,
+    respawn_ms:,
+    book: creature_route_book.empty(),
+  )
+}
+
+fn keyed(
+  spawns_world spawns_world: Int,
+  spawns spawns: List(Spawn),
+  objects objects: List(StaticObject),
+  events events: List(public_event.Record),
+  respawn_ms respawn_ms: Int,
+  book book: creature_route_book.RouteBook,
+) -> table_store.Key {
   let key = owned_key.new_fixture_key()
   put_worlds(
     key:,
     spawns_world:,
     spawns:,
     objects:,
+    events:,
     respawn_ms:,
-    book: creature_route_book.empty(),
+    book:,
+    more_ids: [],
   )
   key
 }
@@ -1060,9 +1101,7 @@ pub fn key_in_routed(
   book book: creature_route_book.RouteBook,
   respawn_ms respawn_ms: Int,
 ) -> table_store.Key {
-  let key = owned_key.new_fixture_key()
-  put_worlds(key:, spawns_world:, spawns:, objects: [], respawn_ms:, book:)
-  key
+  keyed(spawns_world:, spawns:, objects: [], events: [], respawn_ms:, book:)
 }
 
 /// The key every test with no spawns shares: the terms are put once per run and
@@ -1075,11 +1114,30 @@ pub fn key_without_spawns() -> table_store.Key {
       spawns_world: 3460,
       spawns: [],
       objects: [],
+      events: [],
       respawn_ms: 60_000,
       book: creature_route_book.empty(),
+      more_ids: [],
     )
     key
   })
+}
+
+/// A key with no spawn whose loaded content holds `ids` as the stored spawn rows: content of a
+/// size the test chooses, erased with the test.
+pub fn key_with_loaded_spawns(ids ids: List(SpawnId)) -> table_store.Key {
+  let key = owned_key.new_fixture_key()
+  put_worlds(
+    key:,
+    spawns_world: 3460,
+    spawns: [],
+    objects: [],
+    events: [],
+    respawn_ms: 60_000,
+    book: creature_route_book.empty(),
+    more_ids: ids,
+  )
+  key
 }
 
 fn put_worlds(
@@ -1087,8 +1145,10 @@ fn put_worlds(
   spawns_world spawns_world: Int,
   spawns spawns: List(Spawn),
   objects objects: List(StaticObject),
+  events events: List(public_event.Record),
   respawn_ms respawn_ms: Int,
   book book: creature_route_book.RouteBook,
+  more_ids more_ids: List(SpawnId),
 ) -> Nil {
   content_game_number.put(key:, numbers:)
   manifest.put(key:, manifest: option.None)
@@ -1101,10 +1161,13 @@ fn put_worlds(
   content_spawn.put_loaded_spawns(
     key:,
     loaded: LoadedSpawns(
-      ids: set.from_list(list.append(
-        list.map(spawns, fn(spawn) { spawn.id }),
-        list.map(objects, fn(object) { object.id }),
-      )),
+      ids: set.from_list(
+        list.flatten([
+          list.map(spawns, fn(spawn) { spawn.id }),
+          list.map(objects, fn(object) { object.id }),
+          more_ids,
+        ]),
+      ),
       beaconed: set.new(),
     ),
   )
@@ -1116,11 +1179,13 @@ fn put_worlds(
     objective_set.put(key:, table:, objectives: set.new())
   })
   content_projector_landing.put(key:, landings: projector_support.none())
+  content_cave_entrance.put(key:, pads: pad_support.none())
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
   content_creature_set.put(key:, sets: creature_set.none())
   content_harvest.put(key:, harvest: harvest_yield.none())
+  content_public_event.put(key:, records: events)
   content_creature_kind.put(
     key:,
     kinds: Kinds(..kinds(), default: Kind(..kinds().default, respawn_ms:)),
@@ -1411,3 +1476,11 @@ pub const default_kind_row =
     attack_interval_ms: 1500,
     guard: option.None,
   )
+
+/// The worlds these rows stand creatures in. A pad of a hidden cave is a way between two places,
+/// so it makes no world served (`objective_spawn.place`).
+pub fn creature_worlds(rows rows: List(Row)) -> set.Set(Int) {
+  list.filter(rows, fn(row) { row.creature_id != spawn.cave_pad_creature })
+  |> list.map(fn(row) { row.world_id })
+  |> set.from_list
+}
