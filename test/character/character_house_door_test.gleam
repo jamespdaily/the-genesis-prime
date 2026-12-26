@@ -104,6 +104,7 @@ fn loaded(
 /// The ask to stand the unit of the door `decor_id` at `door`, claiming the door's model.
 fn stand(
   state state: State,
+  house house: House,
   decor_id decor_id: Int,
   door door: Door,
 ) -> map_message.CharacterTold {
@@ -117,6 +118,7 @@ fn stand(
         world_object_id: decor_id,
         world_socket_id: house_socket,
       )),
+      stands_for: map_message.DoorOf(plug_item_id: house.plug),
     ),
   )
 }
@@ -139,10 +141,10 @@ fn with_both_doors(house house: House) -> #(State, Rules) {
       report: loaded(house, top, house.inside),
     )
   assert decor_rule_support.told(first)
-    == [stand(state:, decor_id: plain, door: house.outside)]
+    == [stand(state:, house:, decor_id: plain, door: house.outside)]
     as "the door of the Outside column stands"
   assert decor_rule_support.told(second)
-    == [stand(state:, decor_id: top, door: house.inside)]
+    == [stand(state:, house:, decor_id: top, door: house.inside)]
     as "the door of the Inside column stands"
   #(state, rules)
 }
@@ -182,7 +184,7 @@ pub fn each_house_door_report_stands_a_door_linked_to_that_door_test() {
           rules:,
           report: loaded(house, decor_id, door),
         )
-      assert decor_rule_support.told(outs) == [stand(state:, decor_id:, door:)]
+      assert decor_rule_support.told(outs) == [stand(state:, house:, decor_id:, door:)]
         as reason
       assert driver.all_frames(outs) == [] as reason
       // The map's answer is told the client by nothing: it needs no 0x053A for a door.
@@ -277,7 +279,7 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
   let #(state, rules) = living_in(house:)
   let #(state, first) = decor_rule_support.reports(state:, rules:, report: good)
   assert decor_rule_support.told(first)
-    == [stand(state:, decor_id: plain, door: house.outside)]
+    == [stand(state:, house:, decor_id: plain, door: house.outside)]
   let removal = fn(decor_id, info) {
     house_door_support.removal(realm:, residence_id:, decor_id:, info:)
   }
@@ -309,12 +311,12 @@ pub fn a_later_door_report_at_another_place_replaces_the_door_test() {
     house_door_support.Door(..house.outside, x: house.outside.x +. 1.0)
   let #(state, first) = decor_rule_support.reports(state:, rules:, report: good)
   assert decor_rule_support.told(first)
-    == [stand(state:, decor_id: plain, door: house.outside)]
+    == [stand(state:, house:, decor_id: plain, door: house.outside)]
   [
     #(good, [], "the same place"),
     #(
       loaded(house, plain, nearby),
-      [stand(state:, decor_id: plain, door: nearby)],
+      [stand(state:, house:, decor_id: plain, door: nearby)],
       "another place",
     ),
     #(HousingDecorPropReport(..good, state: 1), [], "unloaded"),
@@ -330,7 +332,7 @@ pub fn a_later_door_report_at_another_place_replaces_the_door_test() {
     ),
     #(
       good,
-      [stand(state:, decor_id: plain, door: house.outside)],
+      [stand(state:, house:, decor_id: plain, door: house.outside)],
       "loaded again",
     ),
   ]

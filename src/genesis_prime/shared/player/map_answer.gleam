@@ -19,4 +19,12 @@ pub type Answer {
   ChairRefused(chair_unit_id: Int)
   /// The prop of the decor `decor_id` stands as the unit `unit_id`.
   PropStood(decor_id: Int, unit_id: Int)
+  /// The owner saved a change of the home the player stands on.
+  PlotChanged(change: PlotChange)
+}
+
+/// What one saved change of a home changed: the decor ids placed after it, the decor ids that
+/// no longer stand, and whether the house plot's plug changed.
+pub type PlotChange {
+  PlotChange(placed: List(Int), gone: List(Int), house: Bool)
 }

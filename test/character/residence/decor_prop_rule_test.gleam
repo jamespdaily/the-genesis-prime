@@ -294,6 +294,7 @@ fn stand(
       float32.rounded(rw),
     )
     as "the reported turn has a length"
+  let assert Some(placement) = stored(pair).placed
   map_message.StandProp(
     unit: state.unit,
     prop: map_message.Prop(
@@ -312,6 +313,7 @@ fn stand(
           w: turn.w,
         )),
       link:,
+      stands_for: map_message.StoredAt(placement:),
     ),
   )
 }

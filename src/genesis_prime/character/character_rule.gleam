@@ -6097,6 +6097,7 @@ fn event_taken(
           State(..state, claiming: None),
           [],
         )
+        map_answer.PlotChanged(change: _) -> #(state, [])
         map_answer.PropStood(decor_id:, unit_id:) ->
           writing(
             state,

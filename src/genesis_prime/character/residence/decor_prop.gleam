@@ -353,6 +353,7 @@ fn door_loaded(
       creature_id: house.creature_id,
       place:,
       link: Some(model_link(tables:, object_id: door_id)),
+      stands_for: map_message.DoorOf(plug_item_id: design.plug_item_id),
     ),
   )
 }
@@ -515,6 +516,7 @@ fn loaded(
       creature_id: Creature2Id(row.creature2_id_active_prop),
       place:,
       link: link(tables:, row:, decor_id: one.decor_id),
+      stands_for: map_message.StoredAt(placement:),
     ),
   )
 }
