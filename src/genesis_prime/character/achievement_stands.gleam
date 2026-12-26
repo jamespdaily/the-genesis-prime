@@ -1,26 +1,38 @@
 //// What the saved state of a character already proves to the achievements, as the subjects the
 //// earn rule reads (`achievement_earn.earned_by`): the level, the standings, the tiers of the
-//// active tradeskills, and each quest completed, recipe known, achievement completed and item
-//// held that a row of the index names. A play judges them once
+//// active tradeskills, each quest completed, recipe known, achievement completed and item held
+//// that a row of the index names, the completed path missions of the path and of each mission
+//// type, a friend and the open taxi nodes. A play judges them once
 //// (`character_rule.achievements_started`), so a row whose need the character met without the
 //// server counting it, or whose save was lost, is earned then; a reward recipe a slot names and
 //// an event after a judging with no answer have them judged in play. A kill, a craft and a use leave
-//// no state that names them, so none is judged. That the server judges at a play is its own
-//// choice: the client holds no rule for what raises an achievement's progress. An event that
-//// changes a standing or a tradeskill makes its subjects the same way (`standing_reached`,
-//// `tiers_reached`).
+//// no state that names them, so none is judged; a guild and a group are judged when their service
+//// tells them. `gained` is what one input added to such state, which each step is judged for.
+//// That the server judges at a play is its own choice: the client holds no rule for what raises an
+//// achievement's progress. An event that changes a standing or a tradeskill makes its subjects the
+//// same way (`standing_reached`, `tiers_reached`).
 
 import genesis_prime/character/achievement_earn
+import genesis_prime/character/challenge/challenge
 import genesis_prime/character/character.{type State}
+import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/group
+import genesis_prime/character/guild/guild
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_book
+import genesis_prime/data/table/id.{PathMissionId, TaxiNodeId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_mission
+import genesis_prime/data/table/taxi_node
 import genesis_prime/platform/store/store
 import genesis_prime/shared/unit/faction_level
 import gleam/bool
 import gleam/dict
+import gleam/int
 import gleam/list
+import gleam/option
 import gleam/result
 import gleam/set
 
@@ -52,7 +64,8 @@ pub fn subjects(
         achievement_earn.Achievement(achievement_id:) ->
           set.contains(achieved, achievement_id)
         achievement_earn.ItemGained(item2_id:) -> set.contains(held, item2_id)
-        // A level, a standing and a tier are read from the state below; the rest are events.
+        // A level, a standing, a tier, a path total, a friend and an open taxi node are read
+        // from the state below; the rest are events.
         achievement_earn.Creature(..)
         | achievement_earn.Zone(..)
         | achievement_earn.UsedCreature(..)
@@ -87,7 +100,137 @@ pub fn subjects(
     tiers,
     list.take(quests, 1) |> list.map(achievement_earn.Quest),
     named,
+    path_totals(state:, tables:),
+    case has_friend(state:) {
+      True -> [achievement_earn.FriendAdded]
+      False -> []
+    },
+    open_taxis(state:, tables:),
   ])
+}
+
+/// What an input added to the state that only the state shows: a first group, guild or friend,
+/// the path totals once a mission more is completed, the open taxi nodes once the level or the
+/// nodes unlocked changed, and one subject for each challenge completed. Every step is judged
+/// for it (`character_rule.progress_gained`), so each comparison is skipped where the state it
+/// reads did not change.
+pub fn gained(
+  before before: State,
+  after after: State,
+  tables tables: table_store.Tables,
+) -> List(achievement_earn.Subject) {
+  let grouped = case
+    group.held_id(group: before.group),
+    group.held_id(group: after.group)
+  {
+    0, id if id != 0 -> [achievement_earn.GroupJoined]
+    _, _ -> []
+  }
+  let guilded = case
+    guild.nameplate(state: before.guild),
+    guild.nameplate(state: after.guild)
+  {
+    option.None, option.Some(_) -> [achievement_earn.GuildJoined]
+    option.None, option.None | option.Some(_), _ -> []
+  }
+  let befriended = case
+    before.friendships != after.friendships
+    && !has_friend(state: before)
+    && has_friend(state: after)
+  {
+    True -> [achievement_earn.FriendAdded]
+    False -> []
+  }
+  let missions = case
+    before.path_book.rows != after.path_book.rows
+    && completed_missions(state: after) > completed_missions(state: before)
+  {
+    True -> path_totals(state: after, tables:)
+    False -> []
+  }
+  let taxis = case
+    before.loaded.level != after.loaded.level
+    || before.taxi_nodes != after.taxi_nodes
+  {
+    True -> open_taxis(state: after, tables:)
+    False -> []
+  }
+  let challenges = case before.challenges == after.challenges {
+    True -> []
+    False ->
+      list.repeat(
+        achievement_earn.ChallengeCompleted,
+        challenge.completed_since(
+          before: before.challenges,
+          after: after.challenges,
+        ),
+      )
+  }
+  list.flatten([grouped, guilded, befriended, missions, taxis, challenges])
+}
+
+fn has_friend(state state: State) -> Bool {
+  list.any(state.friendships, friendship.is_friend)
+}
+
+fn completed_missions(state state: State) -> Int {
+  list.count(state.path_book.rows, fn(row) { row.completed })
+}
+
+/// The completed path missions of the character's path, all of them and those of each mission
+/// type that has one.
+fn path_totals(
+  state state: State,
+  tables tables: table_store.Tables,
+) -> List(achievement_earn.Subject) {
+  let kinds =
+    list.filter_map(state.path_book.rows, fn(row) {
+      use <- bool.guard(when: !row.completed, return: Error(Nil))
+      use mission <- result.try(path_mission.get(
+        tables:,
+        id: PathMissionId(row.path_mission_id),
+      ))
+      use <- bool.guard(
+        when: mission.path_type_enum != state.loaded.path,
+        return: Error(Nil),
+      )
+      Ok(mission.path_mission_type_enum)
+    })
+  case kinds {
+    [] -> []
+    _ -> [
+      achievement_earn.PathMissionsCompleted(completed: list.length(kinds)),
+      ..list.group(kinds, fn(kind) { kind })
+      |> dict.to_list
+      |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+      |> list.map(fn(entry) {
+        achievement_earn.MissionKindCompleted(
+          mission_type: entry.0,
+          completed: list.length(entry.1),
+        )
+      })
+    ]
+  }
+}
+
+/// The taxi nodes a slot names that the client shows open (`taxi_unlock.is_open`).
+fn open_taxis(
+  state state: State,
+  tables tables: table_store.Tables,
+) -> List(achievement_earn.Subject) {
+  achievement_earn.indexed(tables:, kind: achievement_earn.TaxiNodeOpen)
+  |> list.filter(fn(node_id) {
+    case taxi_node.get(tables:, id: TaxiNodeId(node_id)) {
+      Ok(node) ->
+        taxi_unlock.is_open(
+          node:,
+          level: state.loaded.level,
+          held: state.taxi_nodes,
+        )
+      Error(Nil) -> False
+    }
+  })
+  |> list.map(achievement_earn.TaxiNodeOpen)
 }
 
 /// The subject of a standing of `reputation` with a faction: the reputation level it is.

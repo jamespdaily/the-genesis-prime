@@ -969,12 +969,14 @@ pub fn an_answer_of_another_kind_is_not_read_test() -> Nil {
         "dev command !currency 1: the answer is none a currency set asked for",
       ),
       #(
-        character_ask.Learning(message: SchematicLearned(
-          tradeskill_id: 17,
-          tradeskill_schematic2_id: 374,
-          centre_x: 0,
-          centre_y: 0,
-        )),
+        character_ask.Learning(messages: [
+          SchematicLearned(
+            tradeskill_id: 17,
+            tradeskill_schematic2_id: 374,
+            centre_x: 0,
+            centre_y: 0,
+          ),
+        ]),
         "the learn of the recipe 374: the answer is none a learn asked for",
       ),
       #(

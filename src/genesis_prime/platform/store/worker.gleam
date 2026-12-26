@@ -137,32 +137,31 @@ import genesis_prime/platform/store/store.{
   type UnsetItem, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
   AccountFound, AccountId, Achievements, AchievementsAlreadyStored,
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
-  ActionSlotRow, ActiveQuest, AddFriendship, AmpRow, Bind,
-  BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath,
-  Character, CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild,
-  CharacterFound, CharacterLoaded, CharacterNotFound, CharacterRenamed,
-  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
-  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
-  FindAccount, FindCharacterByName, ForAchievements, ForBind, ForFriendships,
-  ForInfo, ForItems, ForLogin, ForMove, ForPathMissions, ForSchematics,
-  ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
-  FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
-  FriendshipRefused, FriendshipSaved, Friendships, GuildLeaderRefused,
-  HealthRefused, HeldCurrency, HeldItem, Ignore, Info, InfoNotFound, ItemMade,
-  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, Learned, ListCharacters,
-  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move,
-  MoveFromSatchel, MoveItems, MoveToSatchel, NameBreaksRule, NameStands,
-  NameTaken, NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot,
-  NoSuchAccount, NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved,
-  PathMissions, PathMissionsAlreadyStored, PathMissionsNotHeld,
-  PathMissionsRefused, PathMissionsSaved, PlaceRefused, PlaceSaved,
-  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
-  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePathMissions,
-  SavePlace, SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
-  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
-  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
-  UnlockPath, UnsetItem, UsedSpawn, World,
+  ActionSlotRow, ActiveQuest, AddFriendship, AmpRow, Bind, BindNotHeld,
+  BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath, Character,
+  CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild, CharacterFound,
+  CharacterLoaded, CharacterNotFound, CharacterRenamed, ChargesFilled,
+  CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
+  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
+  FindCharacterByName, ForAchievements, ForBind, ForFriendships, ForInfo,
+  ForItems, ForLogin, ForMove, ForPathMissions, ForSchematics, ForSelect,
+  ForTradeskills, ForWorld, Friend, FriendAndRival, FriendshipAlreadyStored,
+  FriendshipMissing, FriendshipNotHeld, FriendshipRefused, FriendshipSaved,
+  Friendships, GuildLeaderRefused, HealthRefused, HeldCurrency, HeldItem, Ignore,
+  Info, InfoNotFound, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
+  LearnSchematic, Learned, ListCharacters, Listed, ListedCharacter,
+  LoadCharacter, Login, MergeItems, Move, MoveFromSatchel, MoveItems,
+  MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
+  NotHeld, NotTheAccounts, NothingSaved, PathMissions, PathMissionsAlreadyStored,
+  PathMissionsNotHeld, PathMissionsRefused, PathMissionsSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter,
+  Renamed, RetypeFriendship, Rival, SaveAchievements, SaveBindPoint,
+  SavePathMissions, SavePlace, SaveRefused, SaveTradeskills, SchematicRefused,
+  Schematics, Select, SellToVendor, SetAccountCurrency, SetCurrency,
+  SetFriendshipNote, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
+  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
+  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import genesis_prime/platform/store/unit_of_work.{
   type Failure, type Pool, type RolledBack, Failed, Pool, Refused, Unchanged,
@@ -679,8 +678,8 @@ fn run_request(request: Request, pool: Pool) -> Answer {
 
 /// Runs one of the player's learned recipes' requests: one transaction, the character's row
 /// lock (lock_character_for_save.sql) and then learn_character_schematic.sql, which names the
-/// account, the character and the epoch. A recipe stored is `Added`, one already stored
-/// `AlreadyStored`, a character another login holds `NotHeld`, and a refusal of the id check
+/// account, the character and the epoch. The list stored is `Learned` with the ids the statement
+/// added, a character another login holds `NotHeld`, and a refusal of the id check
 /// `SchematicRefused`; `Error(Nil)` when the database is away.
 fn schematics(
   pool: Pool,
@@ -692,7 +691,6 @@ fn schematics(
     session_epoch:,
     tradeskill_schematic2_ids:,
   ) = request
-  let assert [tradeskill_schematic2_id] = tradeskill_schematic2_ids
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let attempted =
@@ -702,7 +700,7 @@ fn schematics(
         character_id,
         account_id,
         store.session_epoch_number(session_epoch),
-        tradeskill_schematic2_id,
+        tradeskill_schematic2_ids,
       )
     })
   one_row_answer(
@@ -710,9 +708,7 @@ fn schematics(
     answer: fn(row) {
       case row {
         sql.LearnCharacterSchematicRow(held: 0, ..) -> NotHeld
-        sql.LearnCharacterSchematicRow(held: _, added: 0) -> Learned(added: [])
-        sql.LearnCharacterSchematicRow(held: _, added: _) ->
-          Learned(added: [tradeskill_schematic2_id])
+        sql.LearnCharacterSchematicRow(held: _, added:) -> Learned(added:)
       }
     },
     refused: SchematicRefused,

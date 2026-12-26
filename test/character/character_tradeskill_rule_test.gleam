@@ -47,8 +47,8 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  type HeldTradeskill, BindSaved, ForBind, ForItems, ForMove,
-  ForSchematics, ForTradeskills, ItemsNotSaved, ItemsSaved, PlaceSaved,
+  type HeldTradeskill, BindSaved, ForBind, ForItems, ForMove, ForSchematics,
+  ForTradeskills, ItemsNotSaved, ItemsSaved, PlaceSaved,
   TradeskillsAlreadyStored, TradeskillsNotHeld, TradeskillsRefused,
   TradeskillsSaved,
 }
@@ -550,12 +550,14 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
         "dev command !currency 1: the answer is none a currency set asked for",
       ),
       #(
-        character_ask.Learning(message: SchematicLearned(
-          tradeskill_id: 17,
-          tradeskill_schematic2_id: 374,
-          centre_x: 0,
-          centre_y: 0,
-        )),
+        character_ask.Learning(messages: [
+          SchematicLearned(
+            tradeskill_id: 17,
+            tradeskill_schematic2_id: 374,
+            centre_x: 0,
+            centre_y: 0,
+          ),
+        ]),
         "the learn of the recipe 374: the answer is none a learn asked for",
       ),
       #(

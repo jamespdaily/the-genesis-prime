@@ -124,6 +124,15 @@ pub fn taught(
   )
 }
 
+/// The recipes as a log names them: "the recipe 374", "the recipes 374, 982".
+pub fn named(recipes recipes: List(Int)) -> String {
+  let numbers = string.join(list.map(recipes, int.to_string), ", ")
+  case recipes {
+    [_] -> "the recipe " <> numbers
+    [] | [_, _, ..] -> "the recipes " <> numbers
+  }
+}
+
 /// The sentence every path that drops recipes the table has no row for ends its warning with.
 pub fn dropped_text(dropped dropped: List(Int)) -> String {
   "the TradeskillSchematic2 table has no row for the recipes "

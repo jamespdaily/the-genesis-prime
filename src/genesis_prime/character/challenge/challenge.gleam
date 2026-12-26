@@ -419,6 +419,14 @@ fn completed(book book: Book, challenge_id challenge_id: Int) -> Int {
   dict.get(book.completions, challenge_id) |> result.unwrap(0)
 }
 
+/// How many times a challenge of `after` completed that `before` did not count: a count that
+/// fell, as a new stay's book starts, is none.
+pub fn completed_since(before before: Book, after after: Book) -> Int {
+  dict.fold(after.completions, 0, fn(sum, challenge_id, count) {
+    sum + int.max(0, count - completed(book: before, challenge_id:))
+  })
+}
+
 /// The player entered a zone (the client's report, or the entry): the client's list becomes the
 /// zone's challenges. A list the client held is cleared first (kind 13 on id 0, a row the table
 /// does not have), and the challenge the player had started ends with kind 5 when the zone is
@@ -583,15 +591,22 @@ fn ended(
   active active: Active,
   kind kind: Int,
 ) -> Step {
-  let completions = completed(book:, challenge_id: row.id)
-  let #(shown, tiers) = case kind == kind_abandoned {
-    True -> #(Idle(completions:), 0)
-    False -> #(
-      Ended(count: active.count, tiers: active.tiers, completions:),
-      active.tiers,
-    )
+  let tiers = case kind == kind_abandoned {
+    True -> 0
+    False -> active.tiers
   }
-  let book = Book(..book, active: None)
+  // An end by time or by leaving the area after a tier is a completion: the client shows it as
+  // one (`0x14048e2b0`). That leaving is one too is a marked guess.
+  let held = completed(book:, challenge_id: row.id)
+  let #(completions, completions_by_id) = case tiers > 0 {
+    True -> #(held + 1, dict.insert(book.completions, row.id, held + 1))
+    False -> #(held, book.completions)
+  }
+  let shown = case kind == kind_abandoned {
+    True -> Idle(completions:)
+    False -> Ended(count: active.count, tiers:, completions:)
+  }
+  let book = Book(..book, active: None, completions: completions_by_id)
   let #(book, reward, unsent) = rewarded(tables:, book:, owner:, row:, tiers:)
   Step(
     book:,

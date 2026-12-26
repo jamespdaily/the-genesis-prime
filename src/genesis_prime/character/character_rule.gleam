@@ -57,7 +57,7 @@
 ////        0x01A3), then at the unit's Applied Settled; a set whose bar, tiers and AMPs are the
 ////        old set's ─▶ Settled with those frames and no copy
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
-////        its answer: Added or AlreadyStored ─▶ the set, one 0x085F and Copy(Items); NotHeld and
+////        its answer: Learned ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
 ////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
 ////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
@@ -103,6 +103,10 @@
 ////   when the player's own use of the creature made it, never a use by an item, and never the
 ////   quest advance that carries a use. The completion's time is
 ////   the draining input's FILETIME.
+//// - **What only the state shows** is owed by the step that changed it (`progress_gained`): a
+////   first group, guild or friend, a completed path mission, an open taxi node and a completed
+////   challenge. A decor bought is owed by its saved answer, and an emote a slot names by the
+////   unit's answer to a probe (`emoted_at`).
 //// - **A judging of the saved state** (`achievement_stands`, `JudgingAchievements`) goes before
 ////   the events' batch: a play owes one, and so does a reward recipe a slot names. No answer to it
 ////   ends nothing; the next event asks it again (`achievements_started`).
@@ -271,9 +275,11 @@ import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
-  type Item2Id, type TradeskillId, CurrencyTypeId, Item2Id,
+  type Item2Id, type TradeskillId, CurrencyTypeId, Item2Id, Quest2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/periodic_quest_group
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/grid_point
@@ -331,6 +337,7 @@ import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/prerequisite.{Factions}
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/cast_refusal
@@ -565,6 +572,7 @@ pub fn step(
     Some(_), _ | None, _ -> taken(state:, rules:, now:, message:)
   }
   let after = items_gained(before: state.items, state: after, rules:)
+  let after = progress_gained(before: state, state: after, rules:)
   let #(after, copied) =
     tiers_copied(before: state.tradeskills, state: after, rules:)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
@@ -707,6 +715,24 @@ fn items_gained(
     state:,
     rules:,
     subjects: list.map(grown, achievement_earn.ItemGained),
+  )
+}
+
+/// What the step added to the state that only the state shows, owed to the achievements
+/// (`achievement_stands.gained`).
+fn progress_gained(
+  before before: State,
+  state state: State,
+  rules rules: Rules,
+) -> State {
+  achievements_owed_by(
+    state:,
+    rules:,
+    subjects: achievement_stands.gained(
+      before:,
+      after: state,
+      tables: rules.tables,
+    ),
   )
 }
 
@@ -879,7 +905,7 @@ fn taken(
           learn_taken(
             state:,
             rules:,
-            tradeskill_schematic2_id:,
+            tradeskill_schematic2_ids: [tradeskill_schematic2_id],
             asking: character_ask.Learning,
           )
       }
@@ -1306,7 +1332,7 @@ fn taken(
       rotation_asked(state:, rules:, now:, content_type:)
     character_message.RollRequested(request:, own_realm:) ->
       roll_requested(state:, request:, own_realm:)
-    character_message.Emoted(request:) -> emoted(state:, request:)
+    character_message.Emoted(request:) -> emoted(state:, rules:, request:)
     character_message.FlightPurchased(request:) ->
       flight_purchased(state:, rules:, request:)
     character_message.Friended(asked:, own_realm:) ->
@@ -1961,13 +1987,13 @@ fn read_store(
       )
     character_ask.ReadSave(then:, answer:) ->
       save_answered(state:, rules:, now:, then:, answer:)
-    character_ask.ReadLearning(message:, answer:) ->
-      learn_answered(state:, rules:, message:, by: TaughtByPlayer, answer:)
-    character_ask.ReadLearningReward(message:, answer:) ->
+    character_ask.ReadLearning(messages:, answer:) ->
+      learn_answered(state:, rules:, messages:, by: TaughtByPlayer, answer:)
+    character_ask.ReadLearningReward(messages:, answer:) ->
       learn_answered(
         state:,
         rules:,
-        message:,
+        messages:,
         by: TaughtByReward(now_filetime: now.filetime),
         answer:,
       )
@@ -5120,6 +5146,19 @@ fn decor_answered(
     store.DecorRefused(constraint:) ->
       unsaved("the database refused it by " <> constraint)
     store.DecorSaved(added:) -> {
+      // Each entry a change adds is one bought; a decor made from an item was not bought.
+      let state = case save {
+        decor.SavingChange(..) ->
+          achievements_owed_by(
+            state:,
+            rules:,
+            subjects: list.repeat(
+              achievement_earn.DecorBought,
+              list.length(added),
+            ),
+          )
+        decor.SavingPlug(..) | decor.SavingItem(..) -> state
+      }
       let held_before = state.items
       let #(change, refusals, items, item_frames) = case save {
         decor.SavingChange(change:, refusals:, ..) -> #(
@@ -5534,14 +5573,54 @@ fn tells_map(state state: State, told told: map_message.CharacterTold) -> Out {
 /// other writes nothing.
 fn emoted(
   state state: State,
+  rules rules: Rules,
   request request: EmoteRequest,
 ) -> #(State, List(Out)) {
-  case seat.emoted(request:, seated: state.seat) {
+  let #(state, seated) = case seat.emoted(request:, seated: state.seat) {
     seat.Stands(frame:) -> stood(state:, frame:)
     seat.Unanswered -> #(state, [])
     seat.Refused(refusal:) -> #(state, [
       Log(level: LogWarning, text: seat.describe(refusal:)),
     ])
+  }
+  // Only an aimed emote that a slot names asks the unit what it is aimed at (`opcode.0x37e`).
+  let asks =
+    request.has_target == 1
+    && achievement_earn.emote_named(
+      tables: rules.tables,
+      emote_id: request.emote_id,
+    )
+  use <- bool.guard(when: !asks, return: #(state, seated))
+  let #(state, probed) =
+    fired(
+      state:,
+      trigger: character_message.EmoteAt(
+        emote_id: request.emote_id,
+        target_unit_id: request.target_unit_id,
+      ),
+    )
+  #(state, list.append(seated, probed))
+}
+
+/// The emote `emote_id` aimed at the unit `target_unit_id`, as the unit's facts show it: a
+/// creature owes the achievements a slot of which names it with the emote, anything else nothing.
+fn emoted_at(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  emote_id emote_id: Int,
+  target_unit_id target_unit_id: Int,
+) -> State {
+  case dict.get(facts.units, target_unit_id) {
+    Ok(unit_facts.Creature(talkable:)) ->
+      achievements_owed_by(state:, rules:, subjects: [
+        achievement_earn.EmotedAt(
+          emote_id:,
+          creature_id: talkable.creature_id.value,
+        ),
+      ])
+    Ok(unit_facts.Object(..)) | Ok(unit_facts.AnotherPlayer(..)) | Error(Nil) ->
+      state
   }
 }
 
@@ -6897,12 +6976,10 @@ fn titles_reconciled(
   }
 }
 
-/// The recipes completed achievements reward that the character has not learned
-/// (`State.recipes_owed`), taken one at a time after the titles: each is taken off the queue and
-/// tried once, as a unit's teaching is (`learn_taken`), so one the character holds or that has no
-/// row asks nothing and the next is taken, and one the database refuses waits for the next play.
-/// The entry of the achievement is saved before its recipe, so a recipe lost between the two is
-/// owed again at the next play (`world_entry`). When none is asked the input goes on to the
+/// The recipes owed to the character, all asked in one save before anything else is made of the
+/// end of the input. They are taken off the queue as they are asked, so each is tried once: a list
+/// the store did not take is owed again at the next play (`world_entry`). One the character holds
+/// or that has no row asks nothing (`learn_taken`). When none is asked the input goes on to the
 /// achievements.
 fn recipes_reconciled(
   state state: State,
@@ -6912,18 +6989,19 @@ fn recipes_reconciled(
 ) -> #(State, List(Out)) {
   case state.recipes_owed {
     [] -> achievements_started(state:, rules:, now:, facts:)
-    [recipe, ..rest] -> {
+    recipes -> {
       let #(state, outs) =
         learn_taken(
-          state: State(..state, recipes_owed: rest),
+          state: State(..state, recipes_owed: []),
           rules:,
-          tradeskill_schematic2_id: recipe,
+          tradeskill_schematic2_ids: recipes,
           asking: character_ask.LearningReward,
         )
       case state.asking {
         Some(_) -> #(state, outs)
         None -> {
-          let #(state, more) = recipes_reconciled(state:, rules:, now:, facts:)
+          let #(state, more) =
+            achievements_started(state:, rules:, now:, facts:)
           #(state, list.append(outs, more))
         }
       }
@@ -8537,8 +8615,13 @@ fn achievements_earned(
     held: state.achievements,
     subjects: list.append(
       case turn_in.source {
-        quest_turn_in.OfQuest(quest_id:) -> [achievement_earn.Quest(quest_id:)]
-        quest_turn_in.OfEvent(..) -> []
+        quest_turn_in.OfQuest(quest_id:) -> [
+          achievement_earn.Quest(quest_id:),
+          ..contracts_of(quest_id:, tables: rules.tables)
+        ]
+        quest_turn_in.OfEvent(event_id:) -> [
+          achievement_earn.EventWon(public_event_id: event_id.value),
+        ]
       },
       list.flatten([
         reached,
@@ -8554,6 +8637,30 @@ fn achievements_earned(
     asker: asker_of(state: after, rules:, place: facts.place),
     now_filetime: now.filetime,
   )
+}
+
+/// The contract a turned-in quest is, when it is one, by the quality and the type of its
+/// PeriodicQuestGroup, 0 for a group the tables do not hold.
+fn contracts_of(
+  quest_id quest_id: Int,
+  tables tables: table_store.Tables,
+) -> List(achievement_earn.Subject) {
+  case quest2.get(tables:, id: Quest2Id(quest_id)) {
+    Error(Nil) -> []
+    Ok(quest) -> {
+      use <- bool.guard(when: !quest_row.is_contract(quest:), return: [])
+      let #(quality, contract_type) = case
+        periodic_quest_group.get(
+          tables:,
+          id: quest2.periodic_quest_group_id(quest),
+        )
+      {
+        Ok(group) -> #(group.contract_quality_enum, group.contract_type_enum)
+        Error(Nil) -> #(0, 0)
+      }
+      [achievement_earn.ContractCompleted(quality:, contract_type:)]
+    }
+  }
 }
 
 /// A log line for each tick the gate held back because it could not read a prerequisite: a
@@ -9243,40 +9350,50 @@ fn sold(
 fn learn_taken(
   state state: State,
   rules rules: Rules,
-  tradeskill_schematic2_id tradeskill_schematic2_id: Int,
-  asking kind: fn(schematic_learned.SchematicLearned) -> character_ask.Kind,
+  tradeskill_schematic2_ids tradeskill_schematic2_ids: List(Int),
+  asking kind: fn(List(schematic_learned.SchematicLearned)) ->
+    character_ask.Kind,
 ) -> #(State, List(Out)) {
   let taught =
     schematic_book.taught(
       known: state.schematics,
       tables: rules.tables,
-      recipes: [tradeskill_schematic2_id],
+      recipes: tradeskill_schematic2_ids,
       places: places_of(state:),
     )
-  case taught.told, taught.dropped {
-    [message, ..], _ ->
-      asks_store(
-        state:,
-        request: store.Schematics(store.LearnSchematic(
-          account_id: rules.account_id,
-          character_id: state.character_id,
-          session_epoch: state.saves.session_epoch,
-          tradeskill_schematic2_ids: [tradeskill_schematic2_id],
-        )),
-        kind: kind(message),
-      )
-    [], [_, ..] -> #(state, [
+  let dropped = case taught.dropped {
+    [] -> []
+    _ -> [
       Log(
         level: LogWarning,
         text: "a learn of a recipe was dropped: "
           <> schematic_book.dropped_text(dropped: taught.dropped),
       ),
-    ])
+    ]
+  }
+  case taught.told, taught.dropped {
+    [_, ..], _ -> {
+      let #(state, asked) =
+        asks_store(
+          state:,
+          request: store.Schematics(store.LearnSchematic(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            tradeskill_schematic2_ids: list.map(taught.told, fn(message) {
+              message.tradeskill_schematic2_id
+            }),
+          )),
+          kind: kind(taught.told),
+        )
+      #(state, list.append(dropped, asked))
+    }
+    [], [_, ..] -> #(state, dropped)
     [], [] -> #(state, [
       Log(
         level: LogDebug,
-        text: "a learn of the recipe "
-          <> int.to_string(tradeskill_schematic2_id)
+        text: "a learn of "
+          <> schematic_book.named(recipes: tradeskill_schematic2_ids)
           <> ", which the character holds, was dropped",
       ),
     ])
@@ -9302,60 +9419,46 @@ fn judging_owed(state state: State, now_filetime now_filetime: Int) -> State {
   State(..state, stands: character.StandsOwed(played_filetime:))
 }
 
-/// The store answered a learn: a recipe stored, or already stored, is added to the set and told in
-/// 0x085F, because the client holds only a recipe this login told it and the set lacked this one
-/// (`schematic_book`); the unit is given the set in an items copy. A recipe the set lacked and a
-/// slot names ticks, so one the store held and the set did not (`AlreadyStored`) ticks too, a
-/// marked guess of the server: one the player taught is owed to the achievements
-/// (`achievements_owed_by`), and a reward's owes the judging of the saved state (`Teacher`). A
-/// character another login holds, or an id the database refused, changes nothing, tells nothing and
-/// owes nothing, and play goes on.
+/// The store answered a learn. Each recipe told is added to the set and told in one 0x085F,
+/// because the client holds only a recipe this login told it and the set lacked it
+/// (`schematic_book`); the unit is given the set in one items copy. A learn the player made tells
+/// its recipe whether the store added it or held it already; a list of rewards tells the ids the
+/// save added. A recipe the set lacked and a slot names ticks: one the player taught is owed to
+/// the achievements (`achievements_owed_by`), and a reward's owes the judging of the saved state
+/// (`Teacher`). A character another login holds, or an id the database refused, changes nothing,
+/// tells nothing and owes nothing, and play goes on.
 fn learn_answered(
   state state: State,
   rules rules: Rules,
-  message message: schematic_learned.SchematicLearned,
+  messages messages: List(schematic_learned.SchematicLearned),
   by by: Teacher,
   answer answer: store.SchematicsAnswer,
 ) -> #(State, List(Out)) {
-  let named = "the recipe " <> int.to_string(message.tradeskill_schematic2_id)
-  let taught =
-    State(
-      ..state,
-      schematics: set.insert(state.schematics, message.tradeskill_schematic2_id),
+  let named =
+    schematic_book.named(
+      recipes: list.map(messages, fn(message) {
+        message.tradeskill_schematic2_id
+      }),
     )
-  let subject =
-    achievement_earn.Schematic(
-      tradeskill_schematic2_id: message.tradeskill_schematic2_id,
-    )
-  let added = case
-    set.contains(state.schematics, message.tradeskill_schematic2_id),
-    by
-  {
-    True, _ -> taught
-    False, TaughtByPlayer ->
-      achievements_owed_by(state: taught, rules:, subjects: [subject])
-    False, TaughtByReward(now_filetime:) ->
-      case achievement_earn.names(tables: rules.tables, subject:) {
-        True -> judging_owed(state: taught, now_filetime:)
-        False -> taught
-      }
-  }
-  let told = fn(state, logs) {
-    let #(state, written) =
-      writing(state:, frames: [schematic_book.frame(message:)])
-    let #(state, copied, _) =
-      items_copied(state:, items: state.items, before: [])
-    #(state, list.flatten([logs, written, copied]))
-  }
   case answer {
-    store.Learned(added: [_, ..]) -> told(added, [])
-    store.Learned(added: []) ->
-      told(added, [
-        already_stored_log(
-          named:,
-          earlier: "the character learned it before, and the answer was not seen",
-        ),
-      ])
+    store.Learned(added:) -> {
+      let #(told, logs) = case by, added {
+        TaughtByPlayer, [] -> #(messages, [
+          already_stored_log(
+            named:,
+            earlier: "the character learned it before, and the answer was not seen",
+          ),
+        ])
+        TaughtByPlayer, _ -> #(messages, [])
+        TaughtByReward(..), _ -> #(
+          list.filter(messages, fn(message) {
+            list.contains(added, message.tradeskill_schematic2_id)
+          }),
+          [],
+        )
+      }
+      recipes_told(state:, rules:, messages: told, by:, logs:)
+    }
     // A later login refuses every save that follows, so no other reward recipe is asked.
     store.NotHeld -> #(State(..state, recipes_owed: []), [
       not_held_log(named: "the learn of " <> named, holder: "a later login"),
@@ -9364,6 +9467,43 @@ fn learn_answered(
       refused_log(named:, constraint:, undone: "learned"),
     ])
   }
+}
+
+/// The recipes `messages` are added to the set, owed to the achievements (`Teacher`) and told,
+/// with one items copy for them all.
+fn recipes_told(
+  state state: State,
+  rules rules: Rules,
+  messages messages: List(schematic_learned.SchematicLearned),
+  by by: Teacher,
+  logs logs: List(Out),
+) -> #(State, List(Out)) {
+  use <- bool.guard(when: list.is_empty(messages), return: #(state, logs))
+  let ids = list.map(messages, fn(message) { message.tradeskill_schematic2_id })
+  let subjects =
+    list.filter(ids, fn(id) { !set.contains(state.schematics, id) })
+    |> list.map(achievement_earn.Schematic)
+  let taught =
+    State(..state, schematics: list.fold(ids, state.schematics, set.insert))
+  let owed = case by {
+    TaughtByPlayer -> achievements_owed_by(state: taught, rules:, subjects:)
+    TaughtByReward(now_filetime:) ->
+      case
+        list.any(subjects, fn(subject) {
+          achievement_earn.names(tables: rules.tables, subject:)
+        })
+      {
+        True -> judging_owed(state: taught, now_filetime:)
+        False -> taught
+      }
+  }
+  let #(state, written) =
+    writing(
+      state: owed,
+      frames: list.map(messages, fn(message) { schematic_book.frame(message:) }),
+    )
+  let #(state, copied, _) = items_copied(state:, items: state.items, before: [])
+  #(state, list.flatten([logs, written, copied]))
 }
 
 /// The client's 0x0857: a learn from no open trainer window or for a tradeskill the window does
@@ -12831,8 +12971,8 @@ fn fired(
 
 /// Whether a probe already out answers for `trigger` fired again: the item expiry, the owed
 /// quest and a held change read the player's state when the answer comes, so a second firing
-/// adds nothing. A development command is one decision of the player's, whatever it carries,
-/// and each is probed.
+/// adds nothing, and nor does the same emote at the same unit, whose slot is met once. A
+/// development command is one decision of the player's, whatever it carries, and each is probed.
 fn answered_by_a_probe_out(
   trigger trigger: character_message.Trigger,
   probing probing: List(character.Probing),
@@ -12840,7 +12980,8 @@ fn answered_by_a_probe_out(
   case trigger {
     character_message.ItemExpiry
     | character_message.OwedCompletion
-    | character_message.HeldChange ->
+    | character_message.HeldChange
+    | character_message.EmoteAt(..) ->
       list.any(probing, fn(out) { out.trigger == trigger })
     character_message.ItemGiven(..)
     | character_message.QuestFinished(..)
@@ -12871,6 +13012,24 @@ fn faced(
         probing: list.filter(state.probing, fn(out) { out.probe != probe }),
       ),
       [Goes(destination:, facts:, residence: state.residence)],
+    )
+    True,
+      Ok(character.Probing(
+        trigger: character_message.EmoteAt(emote_id:, target_unit_id:),
+        ..,
+      ))
+    -> #(
+      emoted_at(
+        state: State(
+          ..state,
+          probing: list.filter(state.probing, fn(out) { out.probe != probe }),
+        ),
+        rules:,
+        facts:,
+        emote_id:,
+        target_unit_id:,
+      ),
+      [],
     )
     True, Ok(character.Probing(trigger: character_message.Placed(text:), ..)) -> {
       let #(state, outs) =
@@ -12923,6 +13082,8 @@ fn input_of(
       panic as "a `!go` is not an input of the character: `faced` gives the host its facts"
     character_message.Placed(..) ->
       panic as "a placement is not an input of the character: `faced` writes its line and settles"
+    character_message.EmoteAt(..) ->
+      panic as "an emote is not an input of the character: `faced` owes what it earns"
   }
 }
 

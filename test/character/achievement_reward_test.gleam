@@ -1,4 +1,4 @@
-//// The recipes a completed achievement rewards, queued and learned one at a time
+//// The recipes a completed achievement rewards, queued and learned in one save
 //// (`character_rule`: `achievements_answered`, `turn_in_answered`, `recipes_reconciled`,
 //// `learn_answered`). Expected values come from these places.
 //// - TradeskillAchievementReward row 162: achievement 1471 rewards recipe 2954, a plain recipe of
@@ -345,11 +345,10 @@ pub fn the_checklists_of_reward_recipes_are_judged_once_when_the_queue_is_empty_
     fn(row) {
       let #(which, stands, filetime) = row
       let queued = State(..state, stands:, recipes_owed: [reward, other])
-      let #(first, _) = end(state: queued, rules:)
-      let #(second, outs) = end(state: answered(first), rules:)
-      assert learns(outs:) == [[other]] && reward_saves(outs:) == []
-        as { which <> ": the queue is drained before any achievement is asked" }
-      let #(judging, outs) = end(state: answered(second), rules:)
+      let #(first, outs) = end(state: queued, rules:)
+      assert learns(outs:) == [[reward, other]] && reward_saves(outs:) == []
+        as { which <> ": the queue is learned before any achievement is asked" }
+      let #(judging, outs) = end(state: answered(first), rules:)
       assert reward_saves(outs:) == [#(True, complete(filetime))]
         as { which <> ": one judging holds both checklists" }
       let #(judged, _) =

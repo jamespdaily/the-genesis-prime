@@ -4,8 +4,9 @@
 ////   tradeSkillId 17), the recipe and two floats the server writes 0.0; the client's learned list
 ////   appends with no check for a duplicate (0x140003460), so a recipe the character holds is told
 ////   nothing.
-//// - The store's contract (`LearnSchematic`, `SchematicsAnswer`): the first learn is `Added`, and
-////   `learn_character_schematic.sql` stores the row, which the next login's load gives back.
+//// - The store's contract (`LearnSchematic`, `SchematicsAnswer`): the first learn answers
+////   `Learned` with the recipe added, and `learn_character_schematic.sql` stores the row, which
+////   the next login's load gives back.
 //// - A write whose answer is not seen may have committed, so the connection tells the client
 ////   nothing, ends with reason 8 after the place is saved, and the next entry reads the rows (the
 ////   death table of the learn's design).
@@ -56,7 +57,8 @@ pub fn a_learn_writes_one_0x85f_and_saves_and_a_second_writes_nothing_test() -> 
   assert support.written_ids(taken) == []
     as "nothing is written until the store has answered"
   let outcome = store_support.stored_answer(stored:, taken:)
-  assert outcome == step.Answer(FromStore(ForSchematics(store.Learned(added: [recipe]))))
+  assert outcome
+    == step.Answer(FromStore(ForSchematics(store.Learned(added: [recipe]))))
     as "the store stores the recipe"
   let #(state, answered) = support.answer(state:, taken:, outcome:)
   let assert [frame] = support.heard(taken: answered, cipher: support.keyed())
