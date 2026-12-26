@@ -954,20 +954,17 @@ fn experience_paid(
   level level: Int,
   tables tables: table_store.Tables,
 ) -> Int {
-  case
+  let by_level =
     experience_of(
       con_level: row.con_level,
       difficulty_id: quest2.quest2_difficulty_id(row),
       level:,
       tables:,
     )
-  {
-    Ok(paid) ->
-      case row.reward_xp_override {
-        0 -> paid
-        override -> override
-      }
-    Error(Nil) -> 0
+  case by_level, row.reward_xp_override {
+    Ok(paid), 0 -> paid
+    Ok(_), override -> override
+    Error(Nil), _ -> 0
   }
 }
 

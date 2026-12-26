@@ -1603,6 +1603,7 @@ fn standing_at(
             points: points_of(live, player),
           )
         })
+      let players = list.length(participants)
       let total_points =
         int.sum(list.map(participants, fn(taken) { taken.points }))
       let all_succeeded =
@@ -1615,7 +1616,7 @@ fn standing_at(
             limit_ms: tracked.event.failure_time_ms,
             points:,
             total_points:,
-            players: list.length(participants),
+            players:,
             all_succeeded:,
           )
         let tier = case won {

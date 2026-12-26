@@ -90,6 +90,7 @@ import support/game_wire_support.{
   world_with_events_in,
 }
 import support/login_support
+import support/mail_store_support
 import support/mailbox_support
 import support/planted_table
 import tools/open_wait
@@ -670,27 +671,11 @@ pub fn a_won_event_pays_each_player_once_test() -> Nil {
   assert public_event_ids(after) == []
   assert event_gains(after) == []
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  assert credits_saved(pool, stays_id) == [1383]
-  assert credits_saved(pool, leaves_id) == []
+  assert mail_store_support.credits_in(pool:, character_id: stays_id) == 1383
+  assert mail_store_support.credits_in(pool:, character_id: leaves_id) == 0
   game_client.close(game: stays)
   game_client.close(game: leaves)
   login_support.stop(started)
-}
-
-/// The credits the store holds of the character, none when it holds no row.
-fn credits_saved(pool: pog.Connection, character_id: Int) -> List(Int) {
-  let assert Ok(pog.Returned(rows:, ..)) =
-    pog.query(
-      "select amount from character_currency where character_id = $1 and currency_type_id = 1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning({
-      use amount <- decode.field(0, decode.int)
-      decode.success(amount)
-    })
-    |> pog.execute(pool)
-    as "the credits are read"
-  rows
 }
 
 // ---- delete and rename ----
