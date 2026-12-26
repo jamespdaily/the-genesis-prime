@@ -1861,6 +1861,7 @@ pub fn a_summoned_creature_takes_its_chosen_faction_test() -> Nil {
         id: SpawnId(-1),
         creature_id: Creature2Id(73_499),
         level: option.None,
+        faction_id: None,
         place: place_support.at(
           world_id: 3460,
           world_zone_id: 5968,
@@ -3898,6 +3899,7 @@ pub fn a_creature_with_a_chosen_faction_row_stays_out_and_keeps_that_faction_tes
         id: SpawnId(-1),
         creature_id: Creature2Id(73_499),
         level: Some(1),
+        faction_id: None,
         place: place_support.at(
           world_id: 3460,
           world_zone_id: 0,
@@ -4026,6 +4028,7 @@ pub fn a_creature_that_fights_on_sight_starts_and_one_left_out_by_the_activate_s
         id: SpawnId(-1),
         creature_id: Creature2Id(creature_id),
         level: option.Some(1),
+        faction_id: None,
         place: place_support.at(
           world_id: 3460,
           world_zone_id: 5968,

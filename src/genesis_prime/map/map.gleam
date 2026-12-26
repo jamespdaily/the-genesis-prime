@@ -613,6 +613,11 @@
 ////   is a test tool). The creature's own corpse timer ends it after the kind's respawn time.
 ////   The sweep never retires a run-only creature, since a retired spawn goes dormant and a
 ////   creature would stand there again at full health.
+//// - **A public event's creature** is a run-only spawn the event rule asks for, started for
+////   the players who see its place, or for none, and retired when the event has no more use
+////   for it; its corpse goes at its timer. A stored creature the event uses stays the world's,
+////   and the sweep leaves it running while the event has it. A player is sent an event's unit's
+////   mark (0x8BB) after what creates it or tells the player of the event.
 //// - **The answer waits for the start's outcome**: the shell reports only a start that
 ////   failed, as the next input after the step (genesis_prime/platform/service/shell `take`), so the
 ////   summon's timer under its run-only id (0 ms, which no stored spawn or sweep uses)
@@ -768,6 +773,8 @@
 //// | a summoned creature ends before the answer | the run-only spawn is dropped as at any end; the asker is answered `Summoned` when the summon's timer fires, since the start did not fail (`a_creature_that_ends_before_the_answer_is_still_answered_summoned_test`) |
 //// | a summon names a level with no CreatureLevel row, or the last row, 101, which holds the properties from 100 up and is no level | answered `NotSummoned(CreatureRefused(why))` at once, naming the level; nothing changes (`a_level_with_no_creature_level_row_is_refused_naming_it_and_starts_nothing_test`, `a_summon_at_level_101_the_row_of_the_properties_from_100_up_is_refused_naming_it_test`) |
 //// | a summon is asked for a connection with no player here | answered `NotSummoned(NoPlayerHere)`; nothing changes (`a_connection_with_no_player_here_is_answered_no_player_here_and_nothing_starts_test`) |
+//// | a creature an event asks for does not start | the event's run is dropped: each player is told the leave, the other creatures retire, and an error line is written for the creature and for the run (`a_creature_that_fails_to_start_is_no_summon_test`) |
+//// | an event ends while its creatures' corpses lie | each goes at its own timer and nothing starts it again (`a_removed_event_creature_stays_gone_test`) |
 //// | two summons are asked at once | each takes the next run-only id and unit id, and each caller is held under its own id, so the answers are told apart (`two_summons_get_two_distinct_negative_run_only_ids_never_a_stored_one_test`) |
 //// | a creature crashes as soon as it is told of a player | the same, once for each respawn time: no creature is started or told anything before the timer fires (`a_creature_that_crashes_while_seen_is_gone_to_every_player_and_returns_under_a_new_unit_id_if_seen_test`, `a_creature_that_crashes_with_a_despawn_pending_is_gone_and_returns_new_test`) |
 //// | the respawn timer fires after the map ended | cannot happen: the timer lives in the process |
@@ -811,7 +818,8 @@
 //// | the map crashes and restarts while a chair is claimed | the claims are held in the map's state and never saved, so a restarted map starts with none; every connection of the run ended with it, and a player enters again with its seat cleared (`map_lost_rejoin_clears_seat_and_claiming_test`) |
 
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Faction2Id, type PrerequisiteId, Faction2Id,
+  type Creature2Id, type Faction2Id, type PrerequisiteId, type PublicEventId,
+  Faction2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -866,8 +874,10 @@ import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer
+import genesis_prime/shared/public_event/news as public_event_news
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/player_unit.{type PlayerUnit}
 import genesis_prime/shared/unit/sight
 import genesis_prime/shared/unit/unit_id_range
@@ -875,6 +885,7 @@ import genesis_prime/shared/unit/unit_news.{type PeerNews, Appeared, PeerNews}
 import genesis_prime/unit/start.{type UnitStart, Placement, UnitLaunch}
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -914,6 +925,8 @@ pub type Settings {
     sweep_ms: Int,
     /// The creature-set value of each creature that has one: a kill's unit carries it.
     creature_sets: creature_set.Sets,
+    /// How each open-world event runs (content tables), for every world's events.
+    event_records: List(event_rows.Record),
   )
 }
 
@@ -944,10 +957,19 @@ pub opaque type State {
     released_objects: Set(SpawnId),
     chairs: Dict(Int, UnitAddress),
     run_spawns: Dict(SpawnId, Spawn),
+    /// The faction of each run-only spawn whose summon chose one, which its start names
+    /// again.
+    run_factions: Dict(SpawnId, Faction2Id),
     summoning: Dict(SpawnId, Summoning),
     starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
     events: public_event.State,
+    /// The spawn of each unit a running event has, and the unit of each such spawn.
+    event_spawns: Dict(public_event.Key, SpawnId),
+    event_keys: Dict(SpawnId, public_event.Key),
+    /// The stored spawn of each record's stored unit, by event and unit number, and back.
+    event_stored: Dict(#(PublicEventId, Int), SpawnId),
+    event_stored_of: Dict(SpawnId, #(PublicEventId, Int)),
     event_timer: EventTimer,
     copy: dungeon_copy.Copy,
     next_unit_id: Int,
@@ -1153,6 +1175,7 @@ pub fn rule(
   idle_stop_ms idle_stop_ms: Int,
   sweep_ms sweep_ms: Int,
   creature_sets creature_sets: creature_set.Sets,
+  event_records event_records: List(event_rows.Record),
 ) -> QuietServiceRule(Settings, State, Message, Outgoing) {
   step.Rule(
     name: rule_name,
@@ -1168,6 +1191,7 @@ pub fn rule(
       idle_stop_ms:,
       sweep_ms:,
       creature_sets:,
+      event_records:,
     ),
     new:,
     step:,
@@ -1182,11 +1206,17 @@ pub fn new(settings: Settings) -> State {
       tables: settings.tables,
       world_id: settings.map.world_id,
     )
-  // Only an event's start reads the stored creatures.
+  // Only a dungeon event's start reads the stored creatures.
   let stored = case events {
     [] -> []
     [_, ..] -> stored_units(settings)
   }
+  let records =
+    list.filter(settings.event_records, fn(record) {
+      list.any(events, fn(event) { event.id == record.event_id })
+    })
+  let event_stored = event_stored_spawns(settings:, records:)
+  let found = set.from_list(dict.keys(event_stored))
   State(
     settings:,
     players: dict.new(),
@@ -1198,10 +1228,23 @@ pub fn new(settings: Settings) -> State {
     released_objects: set.new(),
     chairs: dict.new(),
     run_spawns: dict.new(),
+    run_factions: dict.new(),
     summoning: dict.new(),
     starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
-    events: public_event.new(events:, stored:),
+    events: public_event.new(
+      tables: settings.tables,
+      events:,
+      records:,
+      stored:,
+      found:,
+    ),
+    event_spawns: dict.new(),
+    event_keys: dict.new(),
+    event_stored:,
+    event_stored_of: dict.fold(event_stored, dict.new(), fn(of, unit, spawn) {
+      dict.insert(of, spawn, unit)
+    }),
     copy: dungeon_copy.new(
       tables: settings.tables,
       world_id: settings.map.world_id,
@@ -1238,7 +1281,12 @@ pub fn step(
       started(State(..state, started_ms: input.now.monotonic_ms))
     Stopping(..) -> #(state, Effects([Stop]))
     OwnEvent(step.CreatureNotStarted(watch:, reason:)) ->
-      creature_not_started(state:, watch:, reason:)
+      creature_not_started(
+        state:,
+        watch:,
+        reason:,
+        now_ms: input.now.monotonic_ms,
+      )
     OwnEvent(step.UnitStarted(watch:)) ->
       unit_started(state:, watch:, now_ms: input.now.monotonic_ms)
     OwnEvent(step.UnitNotStarted(watch:, reason:)) ->
@@ -1288,7 +1336,8 @@ pub fn step(
       panic as "a map is asked Join, Leave, Summon and Look and told Tells only"
     WatchEnded(watch:, ..) ->
       case dict.get(state.creature_watches, watch) {
-        Ok(spawn) -> creature_ended(state:, spawn:, watch:)
+        Ok(spawn) ->
+          creature_ended(state:, spawn:, watch:, now_ms: input.now.monotonic_ms)
         Error(Nil) -> ended(state:, watch:, now_ms: input.now.monotonic_ms)
       }
   }
@@ -1432,19 +1481,19 @@ fn summoned(
       let id = state.next_run_only_id
       let place = player_unit.place(summoner.unit)
       case
-        spawn.summoned(
-          checks: state.settings.summons,
-          summoned: spawn_source.Summoned(id:, creature_id:, level:, place:),
+        run_spawn_made(
+          state:,
+          summoned: spawn_source.Summoned(
+            id:,
+            creature_id:,
+            level:,
+            faction_id: None,
+            place:,
+          ),
         )
       {
         Error(refusal) -> refused(CreatureRefused(refusal:))
-        Ok(run_spawn) -> {
-          let state =
-            State(
-              ..state,
-              run_spawns: dict.insert(state.run_spawns, id, run_spawn),
-              next_run_only_id: spawn_source.run_only_id_after(id:),
-            )
+        Ok(#(state, run_spawn)) -> {
           let state = standing_for_players(state:, spawn: id, run_spawn:)
           let #(state, started) =
             started_for_those_who_see(state:, spawn: id, ring: [])
@@ -1472,6 +1521,31 @@ fn summoned(
       }
     }
   }
+}
+
+/// The run-only spawn of the summon, checked as a spawn is (`spawn.summoned`) and kept
+/// under its id, which is the next run-only id.
+fn run_spawn_made(
+  state state: State,
+  summoned summoned: spawn_source.Summoned,
+) -> Result(#(State, creature_spawn.Spawn), spawn.SummonRefusal) {
+  use run_spawn <- result.map(spawn.summoned(
+    checks: state.settings.summons,
+    summoned:,
+  ))
+  #(
+    State(
+      ..state,
+      run_spawns: dict.insert(state.run_spawns, summoned.id, run_spawn),
+      run_factions: case summoned.faction_id {
+        Some(faction_id) ->
+          dict.insert(state.run_factions, summoned.id, faction_id)
+        None -> state.run_factions
+      },
+      next_run_only_id: spawn_source.run_only_id_after(id: summoned.id),
+    ),
+    run_spawn,
+  )
 }
 
 /// The state with each player who sees the new run-only spawn's place having it in
@@ -1812,7 +1886,7 @@ fn snapshot_taken(
         ),
       ),
       Effects(
-        list.append(
+        list.flatten([
           list.map(burst, news_relayed(to: by, news: _)),
           case dict.has_key(state.chairs, unit_id) {
             True -> [
@@ -1823,7 +1897,8 @@ fn snapshot_taken(
             ]
             False -> []
           },
-        ),
+          marked(state:, spawn:, unit_id:, to: by),
+        ]),
       ),
     )
     Error(Nil) -> #(state, Effects([]))
@@ -1894,6 +1969,7 @@ fn relayed(
                 creature_id: credit.creature_id,
                 faction_id: credit.faction_id,
               ),
+              key: event_key(state:, unit_id:, life:),
             ),
             now_ms:,
           )
@@ -1938,22 +2014,320 @@ fn stored_units(settings: Settings) -> List(public_event.Stored) {
   })
 }
 
-/// Put `input` to the map's events: each player they name is sent its news, and their timer
-/// follows their earliest deadline.
+/// Put `input` to the map's events, carry out what they answer, and set their timer to
+/// their earliest deadline. A creature the map cannot make is told back to them in the same
+/// step, and each unit a player now sees as an event's is marked after what tells it.
 fn events_step(
   state state: State,
   input input: public_event.Input,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let before = state.events
-  let #(events, news) = public_event.step(state: state.events, input:, now_ms:)
-  let #(state, timed) =
-    event_timer_moved(state: State(..state, events:), now_ms:)
-  let sends =
-    list.map(news, fn(item) {
-      notice_to(address: item.0, notice: map_message.PublicEvent(news: item.1))
+  let keyed = state.event_spawns
+  let #(state, done, told) = events_carried(state:, input:, now_ms:)
+  let marks = marks_owed(state:, keyed:, joined: told)
+  let #(state, timed) = event_timer_moved(state:, now_ms:)
+  #(state, list.flatten([done, doors_changed(state:, before:), marks, timed]))
+}
+
+/// The events' answers to `input` carried out, with each player told it takes part in an
+/// event.
+fn events_carried(
+  state state: State,
+  input input: public_event.Input,
+  now_ms now_ms: Int,
+) -> #(
+  State,
+  List(Effect(ServiceEffect(Outgoing))),
+  List(#(UnitAddress, PublicEventId)),
+) {
+  let #(events, answers) =
+    public_event.step(state: state.events, input:, now_ms:)
+  list.fold(answers, #(State(..state, events:), [], []), fn(taken, answer) {
+    let #(state, done, joined) = taken
+    case answer {
+      public_event.Tell(to:, news:) -> {
+        let joined = case news {
+          public_event_news.Joined(snapshot:) ->
+            list.append(joined, [#(to, snapshot.event_id)])
+          _ -> joined
+        }
+        let sent =
+          notice_to(address: to, notice: map_message.PublicEvent(news:))
+        #(state, list.append(done, [sent]), joined)
+      }
+      public_event.SpawnUnit(key:, unit:, world_zone_id:) -> {
+        case event_creature(state:, key:, unit:, world_zone_id:) {
+          Ok(#(state, started)) -> #(state, list.append(done, started), joined)
+          Error(refusal) -> {
+            let #(state, more, also) =
+              events_carried(
+                state:,
+                input: public_event.UnitRefused(key:),
+                now_ms:,
+              )
+            let line =
+              log_error(
+                state:,
+                about: step.no_one,
+                text: "a creature of public event "
+                  <> int.to_string(key.event_id.value)
+                  <> " could not be made: "
+                  <> spawn.describe_refusal(refusal:),
+              )
+            #(
+              state,
+              list.flatten([done, [line], more]),
+              list.append(joined, also),
+            )
+          }
+        }
+      }
+      public_event.UseStored(key:) ->
+        case dict.get(state.event_stored, #(key.event_id, key.unit)) {
+          Ok(spawn) -> #(keyed_to(state, key, spawn), done, joined)
+          Error(Nil) ->
+            panic as "an event uses only a stored creature the map found"
+        }
+      public_event.RemoveUnit(key:) -> {
+        let #(state, removed) = event_unit_removed(state:, key:)
+        #(state, list.append(done, removed), joined)
+      }
+      public_event.RunDropped(event_id:, why:) -> {
+        let line =
+          log_error(
+            state:,
+            about: step.no_one,
+            text: "the run of public event "
+              <> int.to_string(event_id.value)
+              <> " was dropped: "
+              <> why,
+          )
+        #(state, list.append(done, [line]), joined)
+      }
+    }
+  })
+}
+
+fn keyed_to(state: State, key: public_event.Key, spawn: SpawnId) -> State {
+  State(
+    ..state,
+    event_spawns: dict.insert(state.event_spawns, key, spawn),
+    event_keys: dict.insert(state.event_keys, spawn, key),
+  )
+}
+
+/// A creature an event brings: a run-only spawn made and started as a summon's is, under the
+/// next run-only id, at the unit's place, for the players who see it, or for none.
+fn event_creature(
+  state state: State,
+  key key: public_event.Key,
+  unit unit: event_rows.UnitRecord,
+  world_zone_id world_zone_id: Int,
+) -> Result(
+  #(State, List(Effect(ServiceEffect(Outgoing)))),
+  spawn.SummonRefusal,
+) {
+  let id = state.next_run_only_id
+  let assert Ok(place) =
+    start_place.place(
+      world_id: state.settings.map.world_id,
+      world_zone_id:,
+      x: unit.x,
+      y: unit.y,
+      z: unit.z,
+      facing: start_place.Facing(yaw: unit.facing, pitch: 0.0, roll: 0.0),
+    )
+    as "a map is of a world"
+  use #(state, run_spawn) <- result.map(run_spawn_made(
+    state:,
+    summoned: spawn_source.Summoned(
+      id:,
+      creature_id: unit.creature_id,
+      level: None,
+      faction_id: unit.faction_id,
+      place:,
+    ),
+  ))
+  let state = keyed_to(state, key, id)
+  let state = standing_for_players(state:, spawn: id, run_spawn:)
+  let #(state, start) =
+    start_creature(
+      state:,
+      spawn: id,
+      viewers: players_seeing(state:, spawn: id),
+      ring: [],
+    )
+  #(state, [start, ..approaches_at_start(state:, spawn: id)])
+}
+
+/// An event has no more use for the unit. A stored creature only loses its name. A brought
+/// one is told to retire; it stays a run-only spawn until it has ended, as a corpse does at
+/// its timer, and is then dropped like a summon's, so nothing starts it again.
+fn event_unit_removed(
+  state state: State,
+  key key: public_event.Key,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  case dict.get(state.event_spawns, key) {
+    Error(Nil) -> #(state, [])
+    Ok(spawn) -> {
+      let state =
+        State(
+          ..state,
+          event_spawns: dict.delete(state.event_spawns, key),
+          event_keys: dict.delete(state.event_keys, spawn),
+        )
+      case
+        dict.has_key(state.run_spawns, spawn),
+        dict.get(state.spawns, spawn)
+      {
+        True, Ok(Live(unit_id:, life:, ..)) -> #(state, [
+          tell_creature(state:, unit_id:, life:, message: Retire),
+        ])
+        _, _ -> #(state, [])
+      }
+    }
+  }
+}
+
+/// The key of the unit the creature `unit_id` of life `life` is to an event.
+fn event_key(
+  state state: State,
+  unit_id unit_id: Int,
+  life life: Int,
+) -> Option(public_event.Key) {
+  running(state:, unit_id:, life:)
+  |> result.try(fn(found) { dict.get(state.event_keys, found.0) })
+  |> option.from_result
+}
+
+/// The mark of the spawn's unit for one player, when it is an event's.
+fn marked(
+  state state: State,
+  spawn spawn: SpawnId,
+  unit_id unit_id: Int,
+  to to: UnitAddress,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  let marks = {
+    use key <- result.try(dict.get(state.event_keys, spawn))
+    public_event.marks(state: state.events, key:)
+  }
+  case marks {
+    Ok(#(event_id, objectives)) -> [
+      notice_to(
+        address: to,
+        notice: map_message.PublicEvent(news: public_event_news.Marked(
+          unit_id:,
+          event_id:,
+          objectives:,
+        )),
+      ),
+    ]
+    Error(Nil) -> []
+  }
+}
+
+/// The marks a step owes, for units whose 0x262 the map has already relayed: each player
+/// that joined an event, for the event's units it sees, since the client puts a unit into an
+/// event's list only once it holds the event; and each player that sees a unit the step gave
+/// to an event. A unit whose snapshot is on its way is marked when it comes.
+fn marks_owed(
+  state state: State,
+  keyed keyed: Dict(public_event.Key, SpawnId),
+  joined joined: List(#(UnitAddress, PublicEventId)),
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  dict.to_list(state.event_keys)
+  |> list.sort(fn(one, other) { compare_spawns(one.0, other.0) })
+  |> list.flat_map(fn(entry) {
+    let #(spawn, key) = entry
+    case dict.get(state.spawns, spawn) {
+      Ok(Live(unit_id:, relations:, ..)) -> {
+        let new = !dict.has_key(keyed, key)
+        unit_address.sorted_entries(relations)
+        |> list.flat_map(fn(relation) {
+          let #(viewer, held) = relation
+          let owed = new || list.contains(joined, #(viewer, key.event_id))
+          case held.state {
+            Relaying if owed -> marked(state:, spawn:, unit_id:, to: viewer)
+            Relaying | AwaitingSnapshot -> []
+          }
+        })
+      }
+      _ -> []
+    }
+  })
+}
+
+/// The stored spawn of each record's stored unit: the lowest spawn id of the unit's creature
+/// at its place on the ground that no other unit took. Height is not compared, since a
+/// creature is put on the ground at load.
+fn event_stored_spawns(
+  settings settings: Settings,
+  records records: List(event_rows.Record),
+) -> Dict(#(PublicEventId, Int), SpawnId) {
+  use <- bool.guard(when: records == [], return: dict.new())
+  let by_creature =
+    dict.to_list(settings.spawns.by_id)
+    |> list.sort(fn(one, other) { compare_spawns(one.0, other.0) })
+    |> list.group(fn(entry) { { entry.1 }.creature_id })
+  let #(found, _) =
+    list.fold(records, #(dict.new(), set.new()), fn(taken, record) {
+      list.fold(record.units, taken, fn(taken, unit) {
+        let #(found, used) = taken
+        use <- bool.guard(
+          when: unit.origin == event_rows.Brought,
+          return: taken,
+        )
+        // `list.group` gives each group in reverse order.
+        let spawns =
+          dict.get(by_creature, unit.creature_id)
+          |> result.unwrap([])
+          |> list.reverse
+        case
+          list.find(spawns, fn(entry) {
+            let #(id, stored) = entry
+            !set.contains(used, id)
+            && float.absolute_value(start_place.x(stored.place) -. unit.x)
+            <. stored_unit_reach
+            && float.absolute_value(start_place.z(stored.place) -. unit.z)
+            <. stored_unit_reach
+          })
+        {
+          Ok(#(id, _)) -> #(
+            dict.insert(found, #(record.event_id, unit.number), id),
+            set.insert(used, id),
+          )
+          Error(Nil) -> taken
+        }
+      })
     })
-  #(state, list.flatten([sends, doors_changed(state:, before:), timed]))
+  found
+}
+
+/// How far a stored spawn may lie from a record's stored unit, on each ground axis: the
+/// record holds the spawn's own place, which a 32-bit float carries.
+const stored_unit_reach = 0.1
+
+/// Note for the events a stored creature their records name that was killed (`down`), or
+/// that stands again.
+fn stored_noted(
+  state state: State,
+  spawn spawn: SpawnId,
+  down down: Bool,
+) -> State {
+  case dict.get(state.event_stored_of, spawn) {
+    Ok(#(event_id, unit)) ->
+      State(
+        ..state,
+        events: public_event.stored(
+          state: state.events,
+          event_id:,
+          unit:,
+          down:,
+        ),
+      )
+    Error(Nil) -> state
+  }
 }
 
 /// Tell each player of each door it was shown whose stand is no longer what it was
@@ -2270,6 +2644,11 @@ fn with_relations(
 /// A map's start: its clock is set and the sweep timer starts. No creature
 /// starts: a spawn gets one when a player first sees it.
 fn started(state: State) -> #(State, QuietServiceStep(Outgoing)) {
+  let #(state, begun) = case public_event.is_empty(state.events) {
+    True -> #(state, [])
+    False ->
+      events_step(state:, input: public_event.Began, now_ms: state.started_ms)
+  }
   #(
     state,
     Effects([
@@ -2277,6 +2656,7 @@ fn started(state: State) -> #(State, QuietServiceStep(Outgoing)) {
         timer: sweep_timer,
         after_ms: state.settings.sweep_ms,
       )),
+      ..begun
     ]),
   )
 }
@@ -2357,7 +2737,13 @@ fn killed(
       let state =
         State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:))
       let #(state, told) = dead_told(state:, now_ms:)
-      #(state, Effects(told))
+      let #(state, slain) = case dict.get(state.event_keys, spawn) {
+        Ok(key) ->
+          events_step(state:, input: public_event.UnitSlain(key:), now_ms:)
+        Error(Nil) -> #(state, [])
+      }
+      let state = stored_noted(state:, spawn:, down: True)
+      #(state, Effects(list.append(told, slain)))
     }
     Error(Nil) -> #(state, Effects([]))
   }
@@ -2461,13 +2847,21 @@ fn creature_not_started(
   state state: State,
   watch watch: WatchId,
   reason reason: String,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.creature_watches, watch) {
     Ok(spawn) -> {
       let SpawnId(number) = spawn
       use <- bool.lazy_guard(
-        when: dict.has_key(state.run_spawns, spawn),
+        when: dict.has_key(state.summoning, spawn),
         return: fn() { summon_not_started(state:, spawn:, watch:, reason:) },
+      )
+      use <- bool.lazy_guard(
+        when: dict.has_key(state.run_spawns, spawn)
+          || dict.has_key(state.event_keys, spawn),
+        return: fn() {
+          event_creature_not_started(state:, spawn:, watch:, reason:, now_ms:)
+        },
       )
       #(
         State(
@@ -2489,6 +2883,41 @@ fn creature_not_started(
     }
     Error(Nil) -> panic as "a creature that did not start was never started"
   }
+}
+
+/// An event's creature that did not start, brought or stored: an error line, and the event
+/// that has its unit is told it was refused. A brought one is dropped as if it had never
+/// been made; a stored one's spawn stays empty as any other does.
+fn event_creature_not_started(
+  state state: State,
+  spawn spawn: SpawnId,
+  watch watch: WatchId,
+  reason reason: String,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let SpawnId(number) = spawn
+  let key = dict.get(state.event_keys, spawn)
+  let state = case dict.has_key(state.run_spawns, spawn) {
+    True -> without_run_spawn(state:, spawn:)
+    False -> State(..state, spawns: dict.insert(state.spawns, spawn, Failed))
+  }
+  let state =
+    State(..state, creature_watches: dict.delete(state.creature_watches, watch))
+  let line =
+    log_error(
+      state:,
+      about: step.no_one,
+      text: "the creature of an event, spawn "
+        <> int.to_string(number)
+        <> ", did not start: "
+        <> reason,
+    )
+  let #(state, refused) = case key {
+    Ok(key) ->
+      events_step(state:, input: public_event.UnitRefused(key:), now_ms:)
+    Error(Nil) -> #(state, [])
+  }
+  #(state, Effects([line, ..refused]))
 }
 
 /// A summoned creature that did not start: an error line, the asker is answered
@@ -2536,6 +2965,7 @@ fn without_run_spawn(state state: State, spawn spawn: SpawnId) -> State {
       Error(Nil) -> state.chairs
     },
     run_spawns: dict.delete(state.run_spawns, spawn),
+    run_factions: dict.delete(state.run_factions, spawn),
     spawns: dict.delete(state.spawns, spawn),
     unit_of_spawn: dict.delete(state.unit_of_spawn, spawn),
     players: dict.map_values(state.players, fn(_connection, player) {
@@ -2571,7 +3001,11 @@ fn swept(
         | Failed -> Error(Nil)
       }
     })
-    |> list.filter(fn(idle) { !dict.has_key(state.run_spawns, idle.0) })
+    |> list.filter(fn(idle) {
+      // A stored creature an event uses stands while its run needs it.
+      !dict.has_key(state.run_spawns, idle.0)
+      && !dict.has_key(state.event_keys, idle.0)
+    })
     |> list.sort(fn(first, second) { compare_spawns(first.0, second.0) })
   let spawns =
     list.fold(idle, state.spawns, fn(spawns, retired) {
@@ -2617,6 +3051,7 @@ fn creature_ended(
   state state: State,
   spawn spawn: SpawnId,
   watch watch: WatchId,
+  now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let state =
     State(..state, creature_watches: dict.delete(state.creature_watches, watch))
@@ -2624,12 +3059,7 @@ fn creature_ended(
     Ok(Live(unit_id:, ..)) -> {
       use <- bool.lazy_guard(
         when: dict.has_key(state.run_spawns, spawn),
-        return: fn() {
-          #(
-            without_run_spawn(state:, spawn:),
-            Effects(gone_to_every_player(state:, unit_id:)),
-          )
-        },
+        return: fn() { run_spawn_ended(state:, spawn:, unit_id:, now_ms:) },
       )
       waiting_for_restart(
         state:,
@@ -2646,6 +3076,33 @@ fn creature_ended(
     Ok(WaitingForRestart) | Ok(Failed) | Error(Nil) ->
       panic as "a watch ended for a creature the map holds no live, retiring, respawning or released spawn for"
   }
+}
+
+/// A run-only creature ended: every player is sent `Gone` of its unit and the spawn is
+/// dropped. One that an event still names ended without the event letting it go, so the
+/// event is told it was lost, which a slain unit's corpse timer is too and changes nothing.
+fn run_spawn_ended(
+  state state: State,
+  spawn spawn: SpawnId,
+  unit_id unit_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let key = dict.get(state.event_keys, spawn)
+  let gone = gone_to_every_player(state:, unit_id:)
+  let state = without_run_spawn(state:, spawn:)
+  let #(state, lost) = case key {
+    Ok(key) -> {
+      let state =
+        State(
+          ..state,
+          event_spawns: dict.delete(state.event_spawns, key),
+          event_keys: dict.delete(state.event_keys, spawn),
+        )
+      events_step(state:, input: public_event.UnitLost(key:), now_ms:)
+    }
+    Error(Nil) -> #(state, [])
+  }
+  #(state, Effects(list.append(gone, lost)))
 }
 
 /// How long a spawn whose creature crashed waits before a creature starts there
@@ -3099,6 +3556,8 @@ fn started_for_those_who_see(
   spawn spawn: SpawnId,
   ring ring: List(RingMember),
 ) -> #(State, QuietServiceStep(Outgoing)) {
+  // A stored creature an event uses that had been killed stands again, or waits to be seen.
+  let state = stored_noted(state:, spawn:, down: False)
   case
     dungeon_copy.stays_dead(copy: state.copy, spawn:),
     players_seeing(state:, spawn:)
@@ -3199,6 +3658,7 @@ fn source_of(
         id: spawn,
         creature_id: run_spawn.creature_id,
         level: Some(run_spawn.level),
+        faction_id: option.from_result(dict.get(state.run_factions, spawn)),
         place: run_spawn.place,
       ))
     Error(Nil) -> spawn_source.Stored(id: spawn)
@@ -3858,6 +4318,7 @@ fn ready(
           input: public_event.Loaded(
             player: unit,
             place: player_unit.place(player.unit),
+            faction: faction_of(player.unit),
           ),
           now_ms:,
         )
@@ -3867,6 +4328,14 @@ fn ready(
     }
     Ok(Player(readiness: Loaded, ..)) | Error(Nil) -> #(state, Effects([]))
   }
+}
+
+/// The faction of a player's unit.
+fn faction_of(unit: PlayerUnit) -> player_faction.PlayerFaction {
+  let assert Ok(faction) =
+    player_faction.faction_of(player_unit.faction_id(unit))
+    as "a character's faction is Exile or Dominion (start_place)"
+  faction
 }
 
 /// The player of the unit `unit` entered stealth or left it. An address that is no unit of the

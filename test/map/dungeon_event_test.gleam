@@ -25,8 +25,11 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/public_event/news.{
   type News, End, Ended as EventEnded, ObjectiveChanged,
 }
+import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
+import support/fixture_tables
 import support/place_support
 import support/public_event_support as news_of
 import tools/owned_test
@@ -83,8 +86,11 @@ fn all_but_trogun() -> List(target_group.Unit) {
 
 fn dungeon() -> State {
   events.new(
+    tables: fixture_tables.shared(),
     events: [news_of.kel_voreth()],
+    records: [],
     stored: news_of.stored([trogun(), slave(), ..all_but_trogun()]),
+    found: set.new(),
   )
 }
 
@@ -93,7 +99,7 @@ fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
 }
 
 fn loaded(number: Int) -> Input {
-  Loaded(player: address(number), place: place(0.0))
+  Loaded(player: address(number), place: place(0.0), faction: Exile)
 }
 
 /// A dungeon whose first player is ready.
@@ -116,7 +122,7 @@ fn ended(
   timer timer: public_event_objective_status.PublicEventObjectiveStatus,
 ) -> News {
   EventEnded(
-    End(event_id: PublicEventId(161), elapsed_ms:, objectives: [
+    End(event_id: PublicEventId(161), won: True, elapsed_ms:, objectives: [
       #(PublicEventObjectiveId(445), Succeeded),
       #(PublicEventObjectiveId(444), Succeeded),
       #(PublicEventObjectiveId(446), Succeeded),
@@ -131,7 +137,7 @@ pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_te
   // No radius: the first player stands far from the event's place.
   let #(state, news) =
     news_of.run(dungeon(), [
-      #(start, Loaded(player: address(1), place: place(50_000.0))),
+      #(start, Loaded(address(1), place(50_000.0), Exile)),
     ])
   assert told(news, 1) == news_of.fresh_kel_voreth_join(0)
   let #(state, news) = news_of.run(state, [#(6000, loaded(2))])

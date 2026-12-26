@@ -43,6 +43,7 @@ pub fn kill_news(
     status:,
     count:,
     needed:,
+    dynamic_required: 0,
     elapsed_ms:,
     place: Some(WorldLocation2Id(18_766)),
   )
@@ -59,6 +60,7 @@ pub fn timed_news(
     status:,
     count:,
     needed: 1,
+    dynamic_required: 0,
     elapsed_ms:,
     place: Some(WorldLocation2Id(18_766)),
   )
@@ -89,6 +91,7 @@ fn join_of(
     Joined(
       Snapshot(
         event_id: PublicEventId(event_id),
+        team_id: 1,
         elapsed_ms:,
         objectives:,
         places: [WorldLocation2Id(place)],
@@ -124,6 +127,7 @@ pub fn kel_voreth_news(
       445 -> 3
       _ -> 1
     },
+    dynamic_required: 0,
     elapsed_ms:,
     place: case id {
       444 | 445 -> Some(WorldLocation2Id(25_145))
@@ -261,7 +265,30 @@ pub fn run(
   state: events.State,
   inputs: List(#(Int, events.Input)),
 ) -> #(events.State, List(#(UnitAddress, News))) {
+  let #(state, effects) = effects_of(state, inputs)
+  #(state, told(effects))
+}
+
+/// The rule's state after the inputs, each at its time, and everything the last one asked of
+/// the map.
+pub fn effects_of(
+  state: events.State,
+  inputs: List(#(Int, events.Input)),
+) -> #(events.State, List(events.Effect)) {
   list.fold(inputs, #(state, []), fn(taken, input) {
     events.step(state: taken.0, input: input.1, now_ms: input.0)
+  })
+}
+
+/// The news among the effects, each with the address it is for.
+pub fn told(effects: List(events.Effect)) -> List(#(UnitAddress, News)) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      events.Tell(to:, news:) -> Ok(#(to, news))
+      events.SpawnUnit(..)
+      | events.UseStored(..)
+      | events.RemoveUnit(..)
+      | events.RunDropped(..) -> Error(Nil)
+    }
   })
 }

@@ -6704,3 +6704,23 @@ fields = [
   { name = "silver_threshold", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
   { name = "gold_threshold", kind = "unsigned", bits = 32, evidence = "0x14007bb80", named_by = "opcode.0xd6" },
 ]
+
+[[record]]
+name = "public_event_unit_mark"
+evidence = "0x14007bfb0"
+summary = "one thing a unit counts toward: a public event or an objective of one, told apart by its kind"
+fields = [
+  { name = "id", kind = "unsigned", bits = 32, evidence = "0x14007bf40", named_by = "0x14047e920" },
+  { name = "kind", kind = "unsigned", bits = 3, evidence = "0x14007bf40", named_by = "0x14047e920", values_type = "PublicEventUnitMarkKind", values = [ { value = 0, name = "public_event_mark", evidence = "0x14047e920" }, { value = 2, name = "public_event_objective_mark", evidence = "0x14047e880" } ] },
+]
+
+[[message]]
+id = 0x08BB
+name = "unit_public_events"
+direction = "server_to_client"
+evidence = "opcode.0x8bb"
+summary = "the public events and objectives one unit counts toward: the client keeps them on the unit it holds, an event only while it takes part in it"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007bfb0", named_by = "0x14047e7e0" },
+  { name = "marks", kind = "array", count_bits = 32, element = "public_event_unit_mark", evidence = "0x14007bfb0", named_by = "0x14047e7e0" },
+]

@@ -747,6 +747,11 @@ pub fn said(message: map_message.Outgoing) -> String {
           <> " count "
           <> int.to_string(objective.count)
         news.Ended(end:) -> "Event ended " <> int.to_string(end.event_id.value)
+        news.Marked(unit_id:, event_id:, ..) ->
+          "Unit "
+          <> int.to_string(unit_id)
+          <> " marked for event "
+          <> int.to_string(event_id.value)
       }
     map_message.Seen(by:, ..) ->
       "Seen by " <> int.to_string(unit_address.rank(address: by))

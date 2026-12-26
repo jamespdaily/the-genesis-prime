@@ -603,6 +603,7 @@ pub fn a_summoned_creature_aggroes_the_first_player_that_approaches_it_and_strik
         id: SpawnId(-1),
         creature_id: spawn.creature_id,
         level: None,
+        faction_id: None,
         place: spawn.place,
       )),
       spawn:,

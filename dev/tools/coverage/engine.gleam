@@ -875,60 +875,24 @@ fn public_event_objectives() -> EngineDeclaration {
     partial: list.map(public_event.handled_types(), fn(type_number) {
       let reason = case type_number {
         9 | 25 -> "only as a step or the timer bonus a dungeon's record names"
-        _ -> "only in an event the start rule starts"
+        _ -> "only in an event that has a record"
       }
       Missing(type_number:, reason:, fact_key:)
     }),
     unread_rows: no_unread_rows,
     unreachable_rows: no_unreachable_rows,
     unread_starting_rows: no_unread_starting_rows,
-    missing: list.map(unrun_objective_kinds, fn(kind) {
-      let #(type_number, name) = kind
+    missing: list.map(public_event.unrun_types(), fn(type_of) {
+      let #(type_number, name, why) = type_of
       Missing(
         type_number:,
-        reason: "an objective of kind "
-          <> name
-          <> " is not run, so an event with one never starts",
+        reason: "an objective of kind " <> name <> " is not run: " <> why,
         fact_key:,
       )
     }),
     starting_abilities: None,
   )
 }
-
-/// The objective kinds with rows that the event rule does not run, each with the
-/// name the client registers for it.
-const unrun_objective_kinds = [
-  #(1, "KillEventUnit"),
-  #(2, "CollectItem"),
-  #(3, "ActivateTargetGroup"),
-  #(4, "ActivateTargetGroupChecklist"),
-  #(5, "Script"),
-  #(6, "ParticipantsInTriggerVolume"),
-  #(7, "InteractDepot"),
-  #(8, "KillEventObjectiveUnit"),
-  #(10, "KillOtherTeam"),
-  #(11, "ControlPointDefend"),
-  #(12, "DefendObjectiveUnits"),
-  #(14, "KillClusterTargetGroup"),
-  #(15, "KillClusterEventUnit"),
-  #(16, "KillClusterEventObjectiveUnit"),
-  #(17, "TalkTo"),
-  #(18, "TalkToChecklist"),
-  #(19, "Turnstile"),
-  #(20, "Exterminate"),
-  #(21, "ResourcePool"),
-  #(22, "VirtualCollect"),
-  #(23, "ContestedArea"),
-  #(24, "State"),
-  #(26, "GatherResource"),
-  #(27, "CapturePointDefend"),
-  #(28, "28, which has no registered name,"),
-  #(30, "CapturePoint"),
-  #(31, "BombDeployment"),
-  #(32, "VictoryPool"),
-  #(34, "HardMode"),
-]
 
 /// Every engine's declaration, in the order they print.
 pub fn all() -> List(EngineDeclaration) {

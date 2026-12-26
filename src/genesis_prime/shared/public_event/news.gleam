@@ -23,12 +23,20 @@ pub type News {
   ObjectiveChanged(objective: ObjectiveNews)
   /// An event the player takes part in ended.
   Ended(end: End)
+  /// The unit `unit_id` belongs to the event and counts for these of its objectives.
+  Marked(
+    unit_id: Int,
+    event_id: PublicEventId,
+    objectives: List(PublicEventObjectiveId),
+  )
 }
 
 /// An event as it stands.
 pub type Snapshot {
   Snapshot(
     event_id: PublicEventId,
+    /// The PublicEventTeam the player takes part for.
+    team_id: Int,
     /// How long the run has gone on.
     elapsed_ms: Int,
     objectives: List(ObjectiveNews),
@@ -45,6 +53,8 @@ pub type ObjectiveNews {
     count: Int,
     /// How many it needs.
     needed: Int,
+    /// The number of units it needs, sent where its row gives none; 0 sends none.
+    dynamic_required: Int,
     /// How long it has been open.
     elapsed_ms: Int,
     /// Where it is shown, `None` for nowhere.
@@ -56,6 +66,8 @@ pub type ObjectiveNews {
 pub type End {
   End(
     event_id: PublicEventId,
+    /// Whether the event was won; else it failed.
+    won: Bool,
     elapsed_ms: Int,
     /// Each objective with its status at the end.
     objectives: List(#(PublicEventObjectiveId, PublicEventObjectiveStatus)),

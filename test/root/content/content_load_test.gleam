@@ -224,6 +224,7 @@ pub fn a_summon_of_the_boss_after_the_load_takes_its_chosen_faction_test() -> Ni
         id: SpawnId(-1),
         creature_id: Creature2Id(73_499),
         level: option.None,
+        faction_id: None,
         place: place_support.at(
           world_id: 3460,
           world_zone_id: 5968,

@@ -305,6 +305,7 @@ import genesis_prime/data/message/unit_movement.{type UnitMovement}
 import genesis_prime/data/message/unit_properties_changed.{
   type UnitPropertiesChanged,
 }
+import genesis_prime/data/message/unit_public_events.{type UnitPublicEvents}
 import genesis_prime/data/message/unit_seat_set.{type UnitSeatSet}
 import genesis_prime/data/message/unit_stand_state.{type UnitStandState}
 import genesis_prime/data/message/unit_stat_changed.{type UnitStatChanged}
@@ -543,6 +544,7 @@ pub type ServerMessage {
   PublicEventLeave(message: PublicEventLeave)
   PublicEventObjective(message: PublicEventObjective)
   PublicEventEnd(message: PublicEventEnd)
+  UnitPublicEvents(message: UnitPublicEvents)
 }
 
 /// Why a body is not a message the server sends.
@@ -1156,6 +1158,8 @@ pub fn decode(
         PublicEventObjective,
       )
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
+    0x08BB ->
+      decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1382,6 +1386,7 @@ pub fn name(message: ServerMessage) -> String {
     PublicEventLeave(..) -> "public_event_leave"
     PublicEventObjective(..) -> "public_event_objective"
     PublicEventEnd(..) -> "public_event_end"
+    UnitPublicEvents(..) -> "unit_public_events"
   }
 }
 

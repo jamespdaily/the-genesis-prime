@@ -14,9 +14,15 @@ import genesis_prime/data/message/public_event_objective_update.{
   type PublicEventObjectiveUpdate, PublicEventObjectiveUpdate,
 }
 import genesis_prime/data/message/public_event_stats.{PublicEventStats}
+import genesis_prime/data/message/public_event_unit_mark.{
+  type PublicEventUnitMark, PublicEventUnitMark,
+}
+import genesis_prime/data/message/public_event_unit_mark_kind.{
+  type PublicEventUnitMarkKind,
+}
+import genesis_prime/data/message/unit_public_events.{UnitPublicEvents}
 import genesis_prime/data/table/id.{type WorldLocation2Id}
 import genesis_prime/data/world/dungeon_event
-import genesis_prime/data/world/public_event
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/public_event/news.{type News, type ObjectiveNews}
 import gleam/int
@@ -26,10 +32,12 @@ import gleam/option
 /// The PublicEventObjective's resource pool 3: the objective shows none.
 const no_resource_pool = 3
 
-/// 0x0D6's end reason for an event that succeeded: a guess from 0x113's leave reasons, where 1
-/// is a complete success, since the client's names for this field are not proved
-/// (`opcode.0xd6`).
+/// 0x0D6's end reasons for an event that succeeded and one that failed: guesses from 0x113's
+/// leave reasons, where 1 is a complete success and 2 a failure, since the client's names for
+/// this field are not proved (`opcode.0xd6`).
 const succeeded = 1
+
+const failed = 2
 
 /// The frame that tells `news`.
 pub fn of(news: News) -> Frame {
@@ -49,7 +57,7 @@ pub fn of(news: News) -> Frame {
         body: bit_stream.must(
           PublicEventJoin(
             event_id: snapshot.event_id.value,
-            team_id: public_event.public_team,
+            team_id: snapshot.team_id,
             elapsed_ms: snapshot.elapsed_ms,
             busy: 0,
             objectives: list.map(snapshot.objectives, update),
@@ -79,7 +87,10 @@ pub fn of(news: News) -> Frame {
         body: bit_stream.must(
           PublicEventEnd(
             event_id: end.event_id.value,
-            end_reason: succeeded,
+            end_reason: case end.won {
+              True -> succeeded
+              False -> failed
+            },
             elapsed_ms: end.elapsed_ms,
             own_stats: PublicEventStats(mask: 0, values: []),
             teams: [],
@@ -100,7 +111,19 @@ pub fn of(news: News) -> Frame {
         ),
       )
     }
+    news.Marked(unit_id:, ..) ->
+      Frame(
+        message_id: unit_public_events.message_id,
+        body: bit_stream.must(
+          UnitPublicEvents(unit_id:, marks: []),
+          unit_public_events.encode,
+        ),
+      )
   }
+}
+
+fn mark(id: Int, kind: PublicEventUnitMarkKind) -> PublicEventUnitMark {
+  PublicEventUnitMark(id:, kind:)
 }
 
 /// The client shows `ratio` as the percentage done, so it is the count over the count needed.
@@ -109,7 +132,7 @@ fn update(objective: ObjectiveNews) -> PublicEventObjectiveUpdate {
     objective_id: objective.id.value,
     status: objective.status,
     count: objective.count,
-    dynamic_required: 0,
+    dynamic_required: objective.dynamic_required,
     ratio: float32.to_bits(
       value: int.to_float(objective.count) /. int.to_float(objective.needed),
     ),
