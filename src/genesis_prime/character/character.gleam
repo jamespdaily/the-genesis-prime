@@ -23,6 +23,7 @@ import genesis_prime/character/barrier.{type Barrier}
 import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
@@ -153,6 +154,9 @@ pub type State {
     /// The guild the client shows and the watch on the guilds service, as a map change keeps
     /// them and a camp clears them (genesis_prime/character/guild/guild).
     guild: guild.State,
+    /// The custom channels the client holds and the watch on the channels service, as a map
+    /// change keeps them and a camp clears them (genesis_prime/character/chat/custom_channels).
+    channels: custom_channels.State,
     /// The trade record the client holds and the watch on the trades service; every end of a
     /// stay resets it (genesis_prime/character/trade/trade).
     trade: trade.State,

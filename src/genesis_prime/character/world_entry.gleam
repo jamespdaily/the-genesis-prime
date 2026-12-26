@@ -184,6 +184,7 @@ import genesis_prime/character/character.{
 import genesis_prime/character/character_frame
 import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
+import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/experience
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friendship
@@ -434,6 +435,8 @@ pub opaque type State {
     group: group.State,
     /// The guild the client shows and the watch on the guilds service, kept the same way.
     guild: guild.State,
+    /// The custom channels the client holds, kept the same way.
+    channels: custom_channels.State,
     /// The count of /who requests and the row the who index was last told; a map change keeps
     /// them, a play starts with none.
     who: who_list.State,
@@ -804,6 +807,17 @@ pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
   }
 }
 
+/// As `group_held`, for the custom channels feature, with the character it is of and its name.
+pub fn channels_held(
+  entry entry: State,
+) -> Result(#(custom_channels.State, store.CharacterId, String), Nil) {
+  case entry {
+    Joining(channels:, character:, ..) ->
+      Ok(#(channels, character.character_id, character.name))
+    Loading(..) | Filling(..) -> Error(Nil)
+  }
+}
+
 /// As `group_held`, for the guild feature, with the character it is of.
 pub fn guild_held(
   entry entry: State,
@@ -848,6 +862,7 @@ pub fn loaded(
   invite_numbers invite_numbers: friend_invite.Numbers,
   next_group_watch next_group_watch: Int,
   next_guild_invite next_guild_invite: Int,
+  last_channel_entry last_channel_entry: Int,
   origin origin: Origin,
   now now: Now,
 ) -> Result(Loaded, Nil) {
@@ -980,6 +995,7 @@ pub fn loaded(
                     invite_numbers:,
                     next_group_watch:,
                     next_guild_invite:,
+                    last_channel_entry:,
                     origin:,
                   )
                 _ ->
@@ -1113,6 +1129,7 @@ pub fn loaded(
             invite_numbers:,
             next_group_watch:,
             next_guild_invite:,
+            last_channel_entry:,
             origin:,
           )
         store.ItemsNotSaved ->
@@ -1367,6 +1384,7 @@ fn joining_a_play(
   invite_numbers invite_numbers: friend_invite.Numbers,
   next_group_watch next_group_watch: Int,
   next_guild_invite next_guild_invite: Int,
+  last_channel_entry last_channel_entry: Int,
   origin origin: Origin,
 ) -> Loaded {
   let schematics = schematic_book.judged(tables:, stored: stored_schematics)
@@ -1469,6 +1487,7 @@ fn joining_a_play(
               invites: friend_invite.starting(numbers: invite_numbers),
               group: group.starting(next_watch: next_group_watch),
               guild: guild.starting(next_invite: next_guild_invite),
+              channels: custom_channels.starting(entry: last_channel_entry),
               who: who_list.new(),
               reward_tracks: reward_tracks.kept,
               daily_login:,
@@ -1588,6 +1607,7 @@ pub fn joined(
       invites:,
       group:,
       guild:,
+      channels:,
       who:,
       reward_tracks:,
       daily_login:,
@@ -1857,6 +1877,7 @@ pub fn joined(
               invites:,
               group:,
               guild:,
+              channels:,
               trade: trade.new(),
               who:,
               reward_tracks:,
@@ -2565,6 +2586,7 @@ pub fn rejoining(
     invites: character.invites,
     group: character.group,
     guild: character.guild,
+    channels: character.channels,
     who: character.who,
     reward_tracks: character.reward_tracks,
     daily_login: character.daily_login,
@@ -2624,6 +2646,7 @@ fn joining(
   invites invites: Invites,
   group group: group.State,
   guild guild: guild.State,
+  channels channels: custom_channels.State,
   who who: who_list.State,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   daily_login daily_login: store.HeldDailyLogin,
@@ -2692,6 +2715,7 @@ fn joining(
       invites:,
       group:,
       guild:,
+      channels:,
       who:,
       reward_tracks:,
       daily_login:,

@@ -105,6 +105,7 @@ pub fn friendship_entry_realm_matches_chat_test() -> Nil {
         | chat.Unhandled(..)
         | chat.SaysToParty(..)
         | chat.SaysToGuild(..)
+        | chat.SaysToCustom(..)
         | chat.RunCommand(..) -> Error(Nil)
       }
     })

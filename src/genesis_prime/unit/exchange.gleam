@@ -12,6 +12,7 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/account_session
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/socket/exchange
@@ -123,6 +124,9 @@ pub type GameAsk {
   /// character's name, about a guild invite (genesis_prime/shared/guild/guild_tell). Never
   /// asked, and never told to a map.
   TellGuildPeer(tell: guild_tell.Tell)
+  /// What a `Tell` effect sends the channels service (genesis_prime/platform/step/step
+  /// `Channels`).
+  TellChannels(message: channels_rule.Message)
   /// What a `Tell` effect sends the unit of the connection's own player, which is a process
   /// of its own: the link's, the character's or the decoded client message it takes
   /// (genesis_prime/unit/message `HostTold`), with the time `stamp` of the input the rule was
@@ -191,6 +195,9 @@ pub type Message {
   SentByGroups(addressed: groups_rule.Addressed)
   /// What the guilds service tells this connection's player.
   SentByGuilds(addressed: guilds_rule.Addressed)
+  /// What the channels service sent the connection, or a custom channel's group all of its
+  /// members (genesis_prime/platform/channels/channels_rule).
+  SentByChannels(addressed: channels_rule.Addressed)
   /// What the connection of another player sent it without waiting: a guild invite, or a reply
   /// to the invite this player sent (genesis_prime/shared/guild/guild_tell).
   SentByGuildPeer(tell: guild_tell.Tell)
