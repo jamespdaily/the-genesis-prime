@@ -15,6 +15,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import simplifile
+import support/committed_schema
 import tools/message_schema
 import tools/owned_test
 import unitest
@@ -806,11 +807,7 @@ fn unclassified_movement_tags(
 pub fn the_movement_unions_classify_every_kind_the_client_reads_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema file could not be read"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is not a schema"
+  let schema = committed_schema.read()
   let fact_keys = repository.fact_keys()
   let unions = ["start_movement", "relayed_movement"]
   assert list.map(unions, fn(name) {
@@ -862,11 +859,7 @@ pub fn the_real_schema_has_no_untraced_field_or_unclassified_tag_test() -> Nil {
 pub fn reward_properties_schema_names_the_properties_it_carries_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema file could not be read"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is not a schema"
+  let schema = committed_schema.read()
   let assert Ok(message) =
     list.find(schema.messages, fn(message) { message.id == 0x092C })
     as "the schema holds 0x092C"
@@ -880,11 +873,7 @@ pub fn reward_properties_schema_names_the_properties_it_carries_test() -> Nil {
 pub fn no_message_the_client_sends_holds_an_unmarked_placeholder_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema file could not be read"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is not a schema"
+  let schema = committed_schema.read()
   // CLAUDE.md: every field of a message the client sends is named by what the client's
   // code writes into it, or open with its question; none keeps its position as its name.
   rule_report.check(
@@ -941,11 +930,7 @@ const combat_and_stat_rows = [
 pub fn the_combat_log_and_stat_unions_classify_every_tag_the_client_reads_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema file could not be read"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is not a schema"
+  let schema = committed_schema.read()
   let fact_keys = repository.fact_keys()
   list.each(combat_and_stat_rows, fn(row) {
     let assert Ok(union) =
@@ -1038,11 +1023,7 @@ fn untraced_fields(
 
 /// Asserts that every field of each owner is traced or open.
 fn assert_owners_are_traced(owners: List(String)) -> Nil {
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema file could not be read"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is not a schema"
+  let schema = committed_schema.read()
   let fact_keys = repository.fact_keys()
   assert list.map(owners, fn(owner) {
       #(owner, untraced_fields(schema:, owner:, fact_keys:))
@@ -1094,11 +1075,7 @@ pub fn the_messages_carry_no_untraced_field_test() -> Nil {
 pub fn the_loot_items_explosion_bit_is_named_by_the_pickup_check_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema file could not be read"
-  let assert Ok(schema) = message_schema.parse(text)
-    as "the schema file is not a schema"
+  let schema = committed_schema.read()
   let assert Ok(fields) = message_schema.fields_of(schema:, owner: "loot_item")
     as "no owner named loot_item in the schema"
   let assert Ok(explosion) =

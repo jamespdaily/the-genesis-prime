@@ -24,12 +24,10 @@ import gleam/bit_array
 import gleam/int
 import gleam/list
 import qcheck
-import simplifile
+import support/committed_schema
 import support/message_support
 import tools/message_schema
 import tools/owned_test
-
-const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 const largest_32_bit_value = 4_294_967_295
 
@@ -140,9 +138,7 @@ pub fn the_professions_list_0x856_round_trips_test() -> Nil {
     as "a byte after the time is left unread"
   // The record is the whole body of 0x860 (reader 0x1400a3850 serves both): the schema gives that
   // message the one record field, so the two layouts cannot differ.
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   let assert [_] =
     list.filter(schema.records, fn(record) { record.name == "profession_entry" })
     as "the schema holds the profession record once"
