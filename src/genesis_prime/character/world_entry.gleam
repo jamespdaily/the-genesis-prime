@@ -935,18 +935,14 @@ fn at_the_saved_home(
       _, Some(_) -> at_home(skyplot_property.skyplot(tables).entry, None)
       _, None ->
         case
-          plot_exit.destination(
-            map: MapId(world_id: residence_map.skyplot_world_id, instance: 0),
-            alive: True,
+          plot_exit.way_off(
             held: return_place,
             bind_point_id:,
             faction_id: character.faction_id,
             bind_places:,
           )
         {
-          Error(plot_exit.NowhereToGo)
-          | Error(plot_exit.NotOnAPlot)
-          | Error(plot_exit.Dead) ->
+          Error(Nil) ->
             Fault(
               text: "a play of character "
               <> int.to_string(store.character_id_number(character.character_id))
@@ -2260,13 +2256,13 @@ pub fn joined(
 /// The map a place save of the stay names by its instance: a dungeon's copy, or a visited
 /// home's; `None` for any other map.
 fn saved_copy(map map: MapId, visiting visiting: visit.Visit) -> Option(MapId) {
-  case residence_map.stand(map:), visiting {
-    residence_map.NoDungeonCopy, visit.NotVisiting -> None
-    residence_map.NoDungeonCopy, visit.Entering(..)
-    | residence_map.NoDungeonCopy, visit.Shown(..)
-    | residence_map.OwnCopy, _
-    | residence_map.GroupCopy(..), _
-    -> Some(map)
+  case visiting {
+    visit.Entering(..) | visit.Shown(..) -> Some(map)
+    visit.NotVisiting ->
+      case residence_map.stand(map:) {
+        residence_map.NoDungeonCopy -> None
+        residence_map.OwnCopy | residence_map.GroupCopy(..) -> Some(map)
+      }
   }
 }
 

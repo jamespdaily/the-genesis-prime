@@ -27,7 +27,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer
 import gleam/bool
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -278,17 +277,11 @@ pub fn changed(
   }
 }
 
-/// The timer fired: what the store is asked, if anything.
-pub fn due(
-  visit visit: Visit,
-  reader reader: CharacterId,
-) -> #(Visit, Option(store.HomeRequest)) {
+/// The timer fired: the residence whose home the store is asked for, and the rows of it, if
+/// anything.
+pub fn due(visit visit: Visit) -> #(Visit, Option(#(Int, store.HomeRows))) {
   let read = fn(home: store.Home, rows) {
-    Some(store.ReadHome(
-      residence_id: home.residence.residence_id,
-      reader:,
-      rows:,
-    ))
+    Some(#(home.residence.residence_id, rows))
   }
   case visit {
     Entering(home:) -> #(visit, read(home, store.EveryRow))
@@ -331,10 +324,16 @@ pub fn read(
     Shown(home:, decor: held, unread:) ->
       case answer {
         Some(store.HomeRead(home: now, ignored: False, decor: stored)) ->
-          later_read(tables, visitor.realm_id, #(home, held, unread), rows, #(
-            now,
-            stored,
-          ))
+          later_read(
+            tables:,
+            realm_id: visitor.realm_id,
+            shown: home,
+            held:,
+            unread:,
+            rows:,
+            now:,
+            stored:,
+          )
         Some(store.HomeRead(ignored: True, ..))
         | Some(store.HomeFound(..))
         | Some(store.NoHome(..))
@@ -391,23 +390,24 @@ fn first_read(
 /// A later read sends what differs from what was shown. Only a change of the house asks for
 /// every row, and sends the house again; a read of some rows keeps the house shown.
 fn later_read(
-  tables: table_store.Tables,
-  realm_id: Int,
-  shown: #(store.Home, List(HeldDecor), Unread),
-  rows: store.HomeRows,
-  now: #(store.Home, List(HeldDecor)),
+  tables tables: table_store.Tables,
+  realm_id realm_id: Int,
+  shown shown: store.Home,
+  held held: List(HeldDecor),
+  unread unread: Unread,
+  rows rows: store.HomeRows,
+  now now: store.Home,
+  stored stored: List(HeldDecor),
 ) -> Read {
-  let #(home, held, unread) = shown
-  let #(read_home, stored) = now
   let asked = case rows {
     store.EveryRow -> list.map(held, fn(held) { held.decor_id })
     store.OnlyRows(decor_ids:) -> decor_ids
   }
-  let stored_ids =
-    dict.from_list(list.map(stored, fn(row) { #(row.decor_id, row) }))
-  let updated = list.filter(stored, fn(row) { !list.contains(held, row) })
+  let stored_ids = set.from_list(list.map(stored, fn(row) { row.decor_id }))
+  let sent = set.from_list(held)
+  let updated = list.filter(stored, fn(row) { !set.contains(sent, row) })
   let removed =
-    list.filter(asked, fn(id) { !dict.has_key(stored_ids, id) })
+    list.filter(asked, fn(id) { !set.contains(stored_ids, id) })
     |> list.map(fn(decor_id) {
       HeldDecor(
         decor_id:,
@@ -421,12 +421,12 @@ fn later_read(
     list.filter(held, fn(held) { !set.contains(asked, held.decor_id) })
   let #(home, house_told, plug, replaced) = case rows {
     store.EveryRow -> #(
-      read_home,
-      house_frames(tables, realm_id, read_home),
-      other_building(tables, home.residence, read_home.residence),
+      now,
+      house_frames(tables, realm_id, now),
+      other_building(tables, shown.residence, now.residence),
       True,
     )
-    store.OnlyRows(..) -> #(home, [], None, False)
+    store.OnlyRows(..) -> #(shown, [], None, False)
   }
   let decor_frames =
     decor.changed_frames(

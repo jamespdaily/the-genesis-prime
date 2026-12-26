@@ -15,15 +15,13 @@ import genesis_prime/data/message/housing_decor
 import genesis_prime/data/message/housing_plots
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
-import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/visit_home_request.{
   type VisitHomeRequest, VisitHomeRequest,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldDecor, type HeldResidence, type Home, ByCharacter, ByName, EveryRow,
-  FreeDecor, HeldDecor, HeldResidence, Home, HomeRead, HousedResidence, NoHome,
-  NoOwner, OnlyRows,
+  FreeDecor, HeldDecor, HeldResidence, Home, HomeRead, NoHome, NoOwner, OnlyRows,
 }
 import genesis_prime/shared/player/map_answer.{PlotChange}
 import gleam/list
@@ -31,32 +29,18 @@ import gleam/option.{None, Some}
 import support/character_tables
 import support/decor_entry_support
 import support/decor_rule_support
+import support/visit_support
 import tools/owned_test
 
 const realm = 1
 
 const own_residence = 9
 
-const visited_residence = 12
-
 /// A decor the client's tables place (HousingDecorInfo 32).
 const info = 32
 
 fn own() -> HeldResidence {
   HeldResidence(residence_id: own_residence, housing_property_info_id: 35)
-}
-
-fn yard() -> HeldResidence {
-  HeldResidence(residence_id: visited_residence, housing_property_info_id: 35)
-}
-
-/// The visited home with a house on its house plot (HousingPlugItem 295).
-fn housed() -> HeldResidence {
-  HousedResidence(
-    residence_id: visited_residence,
-    housing_property_info_id: 35,
-    house_plug_item_id: 295,
-  )
 }
 
 fn home_of(residence: HeldResidence) -> Home {
@@ -77,7 +61,10 @@ fn visitor() -> Visitor {
 }
 
 fn visiting() -> Visitor {
-  visit.Visitor(..visitor(), visit: visit.Entering(home: home_of(yard())))
+  visit.Visitor(
+    ..visitor(),
+    visit: visit.Entering(home: home_of(visit_support.yard())),
+  )
 }
 
 fn nothing() -> VisitHomeRequest {
@@ -88,18 +75,10 @@ fn pressed(message: VisitHomeRequest) -> HousingVisitAsked {
   housing_visit_asked.VisitHomeRequest(message:)
 }
 
-fn by_name(name: String) -> HousingVisitAsked {
-  pressed(VisitHomeRequest(..nothing(), character_name: name))
-}
-
 fn by_identity(realm realm: Int, id id: Int) -> HousingVisitAsked {
   pressed(
     VisitHomeRequest(..nothing(), character_realm: realm, character_id: id),
   )
-}
-
-fn take_me_home() -> HousingVisitAsked {
-  housing_visit_asked.TakeMeHomeRequest(message: TakeMeHomeRequest)
 }
 
 pub fn a_visit_finds_a_home_or_is_refused_with_its_code_test() -> Nil {
@@ -116,7 +95,7 @@ fn presses() -> Nil {
     [
       #(
         "a name is searched for without its capitals",
-        by_name("Bea Owner"),
+        visit_support.by_name("Bea Owner"),
         player,
         visit.Searches(by: ByName(folded: "bea owner"), name: "Bea Owner"),
       ),
@@ -131,25 +110,25 @@ fn presses() -> Nil {
       ),
       #(
         "a dead player is refused a visit",
-        by_name("Bea Owner"),
+        visit_support.by_name("Bea Owner"),
         visit.Visitor(..player, dead: True),
         own_refused(23),
       ),
       #(
         "a dead player is refused the way home",
-        take_me_home(),
+        visit_support.take_me_home(),
         visit.Visitor(..visiting(), dead: True),
         own_refused(23),
       ),
       #(
         "a visit starts only on a plot: in the open world or a dungeon it does not",
-        by_name("Bea Owner"),
+        visit_support.by_name("Bea Owner"),
         visit.Visitor(..player, on_a_plot: False),
         own_refused(15),
       ),
       #(
         "the way home starts only on a plot",
-        take_me_home(),
+        visit_support.take_me_home(),
         visit.Visitor(..player, on_a_plot: False),
         own_refused(15),
       ),
@@ -189,13 +168,13 @@ fn presses() -> Nil {
       ),
       #(
         "the way home from a visited plot",
-        take_me_home(),
+        visit_support.take_me_home(),
         visiting(),
         visit.GoesHome,
       ),
       #(
         "the player's own name, in any capitals, is the way home",
-        by_name("VI SITOR"),
+        visit_support.by_name("VI SITOR"),
         visiting(),
         visit.GoesHome,
       ),
@@ -207,13 +186,13 @@ fn presses() -> Nil {
       ),
       #(
         "the way home of a player with no home",
-        take_me_home(),
+        visit_support.take_me_home(),
         homeless,
         own_refused(5),
       ),
       #(
         "the own name of a player with no home",
-        by_name("Vi Sitor"),
+        visit_support.by_name("Vi Sitor"),
         homeless,
         own_refused(5),
       ),
@@ -224,10 +203,13 @@ fn presses() -> Nil {
     },
   )
   // At home already, nobody moves.
-  list.each([take_me_home(), by_name("vi sitor")], fn(asked) {
-    let assert visit.Stays(..) = visit.judge(asked:, visitor: player)
-      as "a player at home asking for its own home moves nobody"
-  })
+  list.each(
+    [visit_support.take_me_home(), visit_support.by_name("vi sitor")],
+    fn(asked) {
+      let assert visit.Stays(..) = visit.judge(asked:, visitor: player)
+        as "a player at home asking for its own home moves nobody"
+    },
+  )
 }
 
 fn answers() -> Nil {
@@ -247,7 +229,7 @@ fn answers() -> Nil {
     == visit.Refused(code: 5, name: "Bea Owner")
     as "a character with no home: its name"
   assert found(
-      store.HomeFound(home: home_of(yard()), ignored: True),
+      store.HomeFound(home: home_of(visit_support.yard()), ignored: True),
       identified,
       "",
       player,
@@ -255,16 +237,16 @@ fn answers() -> Nil {
     == visit.Refused(code: 27, name: "Bea Owner")
     as "an owner who ignores the player: the owner's name"
   assert found(
-      store.HomeFound(home: home_of(yard()), ignored: False),
+      store.HomeFound(home: home_of(visit_support.yard()), ignored: False),
       named,
       "Bea Owner",
       player,
     )
-    == visit.Joins(home: home_of(yard()))
+    == visit.Joins(home: home_of(visit_support.yard()))
     as "the home is joined"
   let assert visit.Stays(..) =
     found(
-      store.HomeFound(home: home_of(yard()), ignored: False),
+      store.HomeFound(home: home_of(visit_support.yard()), ignored: False),
       named,
       "Bea Owner",
       visiting(),
@@ -306,27 +288,20 @@ fn changed(
   visit.changed(visit:, change: PlotChange(placed:, gone:, house: False))
 }
 
-fn due(visit: Visit) -> #(Visit, option.Option(store.HomeRequest)) {
-  visit.due(visit:, reader: store.character_id(7))
-}
-
-fn read_of(rows: store.HomeRows) -> option.Option(store.HomeRequest) {
-  Some(store.ReadHome(
-    residence_id: visited_residence,
-    reader: store.character_id(7),
-    rows:,
-  ))
+fn read_of(rows: store.HomeRows) -> option.Option(#(Int, store.HomeRows)) {
+  Some(#(visit_support.visited_id, rows))
 }
 
 pub fn a_visitor_reads_a_changed_home_once_for_many_changes_test() -> Nil {
   use <- owned_test.run(60_000)
-  let entering = visit.Entering(home: home_of(yard()))
+  let entering = visit.Entering(home: home_of(visit_support.yard()))
   assert visit.timer_started(entering) == [0]
     as "the stay's first read of the home starts at once"
-  assert due(entering).1 == read_of(EveryRow) as "and reads the whole home"
+  assert visit.due(entering).1 == read_of(EveryRow)
+    as "and reads the whole home"
   assert changed(visit: entering, placed: [1], gone: []).1 == None
     as "a change before the first read is covered by it"
-  let settled = shown(yard(), [])
+  let settled = shown(visit_support.yard(), [])
   assert visit.timer_started(settled) == [] as "a shown home is not read again"
   let #(first, started) = changed(visit: settled, placed: [1], gone: [])
   assert started == Some(500) as "the first change starts the timer"
@@ -335,7 +310,7 @@ pub fn a_visitor_reads_a_changed_home_once_for_many_changes_test() -> Nil {
   assert #(again, once_more) == #(None, None) as "one timer at a time"
   assert visit.timer_started(third) == [500]
     as "a claim made again starts the timer the pause cancelled"
-  let #(reading, asked) = due(third)
+  let #(reading, asked) = visit.due(third)
   assert asked == read_of(OnlyRows([1, 2, 3])) as "one read for the three"
   // A change while the read is out is kept for the next one.
   let #(during, started) = changed(visit: reading, placed: [4], gone: [])
@@ -346,13 +321,15 @@ pub fn a_visitor_reads_a_changed_home_once_for_many_changes_test() -> Nil {
       visit: during,
       visitor: visitor(),
       rows: OnlyRows([1, 2, 3]),
-      answer: Some(HomeRead(home: home_of(yard()), ignored: False, decor: [])),
+      answer: Some(
+        HomeRead(home: home_of(visit_support.yard()), ignored: False, decor: []),
+      ),
     )
   let assert visit.Showing(visit: after, ..) = read
-  assert due(after).1 == read_of(OnlyRows([4]))
+  assert visit.due(after).1 == read_of(OnlyRows([4]))
   // A read that got no answer is not asked again until the home changes again, and then asks
   // for what it asked before too.
-  let #(reading, _) = due(first)
+  let #(reading, _) = visit.due(first)
   let assert visit.Kept(visit: kept) =
     visit.read(
       tables: character_tables.shared(),
@@ -365,16 +342,16 @@ pub fn a_visitor_reads_a_changed_home_once_for_many_changes_test() -> Nil {
   assert visit.timer_started(kept) == [] as "no timer is left running"
   let #(next, started) = changed(visit: kept, placed: [5], gone: [])
   assert started == Some(500)
-  assert due(next).1 == read_of(OnlyRows([1, 5]))
+  assert visit.due(next).1 == read_of(OnlyRows([1, 5]))
   // A change of the house reads the whole home.
   let #(rebuilt, _) =
     visit.changed(
       visit: first,
       change: PlotChange(placed: [], gone: [], house: True),
     )
-  assert due(rebuilt).1 == read_of(EveryRow)
+  assert visit.due(rebuilt).1 == read_of(EveryRow)
   // A timer that fires after the visit ended does nothing.
-  assert due(visit.NotVisiting) == #(visit.NotVisiting, None)
+  assert visit.due(visit.NotVisiting) == #(visit.NotVisiting, None)
   assert visit.timer_started(visit.NotVisiting) == []
   assert changed(visit: visit.NotVisiting, placed: [1], gone: [])
     == #(visit.NotVisiting, None)
@@ -387,14 +364,18 @@ fn entries(frames: List(Frame)) -> List(DecorEntry) {
 }
 
 fn entry(held: HeldDecor) -> DecorEntry {
-  decor_entry_support.held_entry(realm:, residence_id: visited_residence, held:)
+  decor_entry_support.held_entry(
+    realm:,
+    residence_id: visit_support.visited_id,
+    held:,
+  )
 }
 
 /// The entry that removes the decor of this id.
 fn removal(decor_id: Int) -> DecorEntry {
   decor_entry_support.crate_entry(
     realm:,
-    residence_id: visited_residence,
+    residence_id: visit_support.visited_id,
     decor_id:,
     info: 0,
     colour: 0,
@@ -405,7 +386,7 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
   use <- owned_test.run(60_000)
   let a = placed(decor_id: 1, x: 1.0)
   let b = placed(decor_id: 2, x: 2.0)
-  let settled = shown(yard(), [a, b])
+  let settled = shown(visit_support.yard(), [a, b])
   let read = fn(visit, rows, home, ignored, decor) {
     visit.read(
       tables: character_tables.shared(),
@@ -417,7 +398,7 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
   }
   let partial = fn(visit, ids, decor) {
     let assert visit.Showing(visit:, frames:, plug:, replaced:) =
-      read(visit, OnlyRows(ids), home_of(yard()), False, decor)
+      read(visit, OnlyRows(ids), home_of(visit_support.yard()), False, decor)
     assert #(plug, replaced) == #(None, False)
     #(visit, frames)
   }
@@ -437,10 +418,18 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
   assert partial(removed, [2, 3], [b, c]).1 == []
   // Another house: the residence and its plots, what else changed, and the building for the map.
   let assert visit.Showing(visit: rebuilt, frames:, plug:, replaced:) =
-    read(settled, EveryRow, home_of(housed()), False, [a, moved_to(b)])
+    read(settled, EveryRow, home_of(visit_support.housed()), False, [
+      a,
+      moved_to(b),
+    ])
   let tables = character_tables.shared()
   let house_frames =
-    house.frames(tables:, realm_id: realm, owner: 42, residence: housed())
+    house.frames(
+      tables:,
+      realm_id: realm,
+      owner: 42,
+      residence: visit_support.housed(),
+    )
   assert list.take(frames, 2) == house_frames
   assert list.length(bot_frames.decoded(
       frames,
@@ -455,11 +444,12 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
     ))
     == 1
   assert entries(frames) == [entry(moved_to(b))]
-  assert plug == Some(house.building(tables:, residence: housed()))
+  assert plug
+    == Some(house.building(tables:, residence: visit_support.housed()))
   assert replaced
   // A decor the new read does not hold is removed.
   let assert visit.Showing(frames:, ..) =
-    read(rebuilt, EveryRow, home_of(housed()), False, [a])
+    read(rebuilt, EveryRow, home_of(visit_support.housed()), False, [a])
   assert entries(frames) == [removal(2)]
   // The home is gone, the owner now ignores the player, or the read got no answer: what was
   // shown stays.
@@ -471,7 +461,8 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
       rows: EveryRow,
       answer: Some(NoOwner),
     )
-  let assert visit.Kept(..) = read(settled, EveryRow, home_of(yard()), True, [])
+  let assert visit.Kept(..) =
+    read(settled, EveryRow, home_of(visit_support.yard()), True, [])
     as "an owner who now ignores the visitor changes nothing it is shown"
   Nil
 }

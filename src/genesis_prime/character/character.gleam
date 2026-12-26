@@ -498,13 +498,10 @@ pub type Saves {
 /// The instance a save of `place` writes: the stay's, for a place in the world of the stay's
 /// map. The map is named at its join, so the save of a move to another world writes none.
 pub fn copy_beside(saves saves: Saves, place place: Place) -> Option(Int) {
+  let world_id = start_place.world_id(place)
   case saves.copy {
-    Some(map) ->
-      case map.world_id == start_place.world_id(place) {
-        True -> Some(map.instance)
-        False -> None
-      }
-    None -> None
+    Some(map) if map.world_id == world_id -> Some(map.instance)
+    Some(_) | None -> None
   }
 }
 

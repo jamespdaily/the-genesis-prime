@@ -4227,6 +4227,8 @@ fn props_removed(
   now_ms now_ms: Int,
   gone gone: List(#(SpawnId, StandingProp)),
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  // Most reports and changes take nothing down, so no player's sight is decided for them.
+  use <- bool.guard(when: list.is_empty(gone), return: #(state, []))
   let ids = set.from_list(list.map(gone, fn(prop) { prop.0 }))
   let #(state, unseen) =
     objects_decided_for_all(state:, now_ms:, part: fn(_, player) {

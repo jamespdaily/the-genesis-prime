@@ -1561,9 +1561,9 @@ fn recall_taken(
                 from:,
               ),
             )
-          ordered_to(
+          to_plots(
             state: State(..state, saves:),
-            place: entry,
+            rules:,
             health:,
             kind: character_message.ToHome,
           )
@@ -5042,17 +5042,19 @@ fn visit_due(
   state state: State,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  let #(visiting, request) =
-    visit.due(visit: state.visiting, reader: state.character_id)
+  let #(visiting, due) = visit.due(visit: state.visiting)
   let state = State(..state, visiting:)
-  case request {
-    Some(store.ReadHome(rows:, ..) as request) ->
+  case due {
+    Some(#(residence_id, rows)) ->
       asks_store(
         state:,
-        request: store.Homes(request),
+        request: store.Homes(store.ReadHome(
+          residence_id:,
+          reader: state.character_id,
+          rows:,
+        )),
         kind: character_ask.ReadingHome(rows:, facts:),
       )
-    Some(store.FindHome(..)) -> panic as "a visit's timer reads a home"
     None -> #(state, [])
   }
 }
@@ -5113,13 +5115,15 @@ fn home_read(
         [] -> []
         _ -> [ToLink(link_message.Frames(frames:))]
       }
-      let stood =
-        list.map(option.values([plug]), fn(plug) {
+      let stood = case plug {
+        Some(plug) -> [
           tells_map(
             state:,
             told: map_message.StandPlugs(unit: state.unit, plugs: [plug]),
-          )
-        })
+          ),
+        ]
+        None -> []
+      }
       #(state, list.flatten([sent, stood, put_out]))
     }
   }
@@ -5516,20 +5520,19 @@ fn decor_answered(
         )
       // The props and doors held are those of the plot stood on: on another's, a change of the
       // own decor takes none down, and the map there is told of none.
-      let #(props, taken) = case state.visiting {
-        visit.NotVisiting ->
-          decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
-        visit.Entering(..) | visit.Shown(..) -> #(state.props, [])
-      }
-      // A new plug, or none, has other doors than the house before it.
-      let #(props, doors_gone) = case save, state.visiting {
-        decor.SavingPlug(..), visit.NotVisiting ->
-          decor_prop.house_changed(held: props, unit: state.unit)
-        decor.SavingPlug(..), visit.Entering(..)
-        | decor.SavingPlug(..), visit.Shown(..)
-        | decor.SavingChange(..), _
-        | decor.SavingItem(..), _
-        -> #(props, [])
+      let #(props, taken, doors_gone) = case state.visiting {
+        visit.NotVisiting -> {
+          let #(props, taken) =
+            decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
+          // A new plug, or none, has other doors than the house before it.
+          let #(props, doors_gone) = case save {
+            decor.SavingPlug(..) ->
+              decor_prop.house_changed(held: props, unit: state.unit)
+            decor.SavingChange(..) | decor.SavingItem(..) -> #(props, [])
+          }
+          #(props, taken, doors_gone)
+        }
+        visit.Entering(..) | visit.Shown(..) -> #(state.props, [], [])
       }
       // The map is told of the change first, so that no visitor reads it too early for the
       // units it moves.
