@@ -10,6 +10,9 @@
 ////
 //// - The list is a 9-bit count, so 511 entries at most, in cast id order
 ////   (`opcode.0x262.casts`).
+//// - A create must also fit a wrapper (`encrypted_frame.largest_inner_body`). When the
+////   casts do not all fit beside `other_fields_bytes`, `entries_of` keeps those that do,
+////   the current cast first and then by cast id (the server's guess, `gaps`).
 //// - An entry's bit is 1 for a cast whose first go has not gone and 0 after,
 ////   the client's cast state 2 or 3 (`cast.state`, `RestoreCastFromCreate
 ////   0x14053da80`).
@@ -69,20 +72,36 @@
 ////   (tier 9 of Protection Probes), are listed on it by the caster's own node and by no
 ////   ledger.
 
+import genesis_prime/data/gap
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/spell_target_info.{type SpellTargetInfo}
 import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
 import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
+import genesis_prime/platform/socket/encrypted_frame
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/target_info
 import gleam/int
 import gleam/list
+import gleam/pair
 import gleam/result
 
 /// The most entries the list's 9-bit count holds.
 const most_entries = 511
+
+/// The bytes of a create kept for everything but its casts. The server's own creates hold
+/// far less; this is above a create whose other lists are each at their count's most.
+const other_fields_bytes = 8192
+
+/// The bits of an entry of `entry_of` before its targets, of one of its targets before
+/// its effects and of one effect, whose result is the bit (the schema's
+/// `unit_create_cast`, `spell_target_info` and `spell_effect_info`).
+const entry_bits = 163
+
+const target_bits = 76
+
+const effect_bits = 118
 
 /// When a held effect ends.
 pub type EffectEnd {
@@ -167,14 +186,13 @@ pub fn target_of(
   }
 }
 
-/// The views a create lists: the current cast and each cast
-/// that holds a target, with a cast id above 0, in cast id order, at most 511.
+/// The views a create may list: the current cast and each cast
+/// that holds a target, with a cast id above 0, in cast id order.
 pub fn listed(views views: List(CastView)) -> List(CastView) {
   views
   |> list.filter(fn(view) { view.current || view.targets != [] })
   |> list.filter(fn(view) { view.cast_id > 0 })
   |> list.sort(fn(left, right) { int.compare(left.cast_id, right.cast_id) })
-  |> list.take(most_entries)
 }
 
 /// The entry of one cast at the monotonic time `now_ms`, or `Error(Nil)` for a cast
@@ -215,13 +233,65 @@ pub fn targets_of(
   })
 }
 
-/// The entries a create lists at `now_ms`: those of `listed` views.
+/// The entries a create lists at `now_ms`: those of `listed` views, in cast id order.
+/// When they do not all fit the list, the ones that do, the current cast first.
 pub fn entries_of(
   views views: List(CastView),
   now_ms now_ms: Int,
 ) -> List(UnitCreateCast) {
-  listed(views:)
-  |> list.filter_map(fn(view) { entry_of(view:, now_ms:) })
+  let entries =
+    listed(views:)
+    |> list.filter_map(fn(view) {
+      entry_of(view:, now_ms:) |> result.map(pair.new(view.current, _))
+    })
+  let in_id_order = list.map(entries, pair.second)
+  let room = { encrypted_frame.largest_inner_body() - other_fields_bytes } * 8
+  let bits =
+    list.fold(in_id_order, 0, fn(total, entry) { total + bits_of(entry) })
+  case list.length(in_id_order) <= most_entries && bits <= room {
+    True -> in_id_order
+    False -> {
+      let #(current, others) = list.partition(entries, pair.first)
+      fitting(list.map(list.append(current, others), pair.second), room:)
+    }
+  }
+}
+
+/// The entries that fit a create's list, taken in order: each that fits the bits of
+/// `room` the ones before it left, at most `most_entries`.
+fn fitting(
+  entries: List(UnitCreateCast),
+  room room: Int,
+) -> List(UnitCreateCast) {
+  let #(_, _, kept) =
+    list.fold(entries, #(room, most_entries, []), fn(taken, entry) {
+      let #(room, places, kept) = taken
+      let bits = bits_of(entry)
+      case bits <= room && places > 0 {
+        True -> #(room - bits, places - 1, [entry, ..kept])
+        False -> taken
+      }
+    })
+  list.reverse(kept)
+}
+
+/// The bits of one entry of `entry_of`: the list packs its entries with none between them.
+/// They are counted from the entry's targets and effects, so that no create encodes its
+/// casts twice.
+pub fn bits_of(entry: UnitCreateCast) -> Int {
+  list.fold(entry.targets, entry_bits, fn(bits, target) {
+    bits + target_bits + effect_bits * list.length(target.effects)
+  })
+}
+
+/// What the client does that the server does not (`gap.Entry`).
+pub fn gaps() -> List(gap.Entry) {
+  [
+    gap.Entry(
+      area: "Unit create",
+      missing: "which casts retail leaves out of a unit create whose casts do not all fit one frame: the server keeps the current cast first and then each cast by its id that still fits, its guess",
+    ),
+  ]
 }
 
 /// The target info of one target: each held effect with the delay still to run and the

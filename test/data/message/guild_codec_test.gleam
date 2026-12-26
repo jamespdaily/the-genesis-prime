@@ -68,11 +68,11 @@ import gleam/result
 import gleam/string
 import simplifile
 import support/client_tables
+import support/committed_schema
 import support/fact_file
 import support/message_support
 import support/whole_data
 import tools/coverage/fact_record
-import tools/message_schema
 import tools/owned_test
 import unitest
 
@@ -633,10 +633,7 @@ pub fn guild_codec_guild_data_vector_test() -> Nil {
     as "a list whose members are fewer than its guilds is refused when written"
   // Each field the reader settles names its fact key, and each the reader cannot settle is
   // marked open with its question; these are the open ones.
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   let from_messages =
     list.filter(schema.messages, fn(message) {
       string.starts_with(message.name, "guild_")

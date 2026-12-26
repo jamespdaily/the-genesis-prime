@@ -120,6 +120,7 @@ import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/sprint
 import genesis_prime/shared/spell/ticking
+import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/control as cast_control
@@ -208,6 +209,7 @@ pub fn registry() -> List(Entry) {
     spell_effect.gaps(),
     ticking.gaps(),
     forced_move.gaps(),
+    unit_casts.gaps(),
     unit_properties.gaps(),
     gear.gaps(),
     creature_control.gaps(),

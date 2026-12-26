@@ -14,11 +14,10 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import qcheck
-import simplifile
+import support/committed_schema
 import support/fact_file
 import support/message_support
 import tools/coverage/fact_record
-import tools/message_schema
 import tools/owned_test
 
 const largest_16_bit_value = 65_535
@@ -145,10 +144,7 @@ pub fn the_fact_records_name_each_report_message_test() -> Nil {
     assert fact_record.has_record(facts: fact_file.records(), key:)
       as { "the fact file holds " <> key }
   })
-  let assert Ok(text) =
-    simplifile.read("src/genesis_prime/data/message/schema.toml")
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   let fields =
     list.filter(schema.messages, fn(message) {
       message.id == 0x0830 || message.id == 0x0833

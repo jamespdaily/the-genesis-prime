@@ -21,10 +21,7 @@ import genesis_prime/data/message/owned_titles.{OwnedTitles}
 import genesis_prime/data/message/path_experience.{PathExperience}
 import genesis_prime/data/message/supply_satchel_update.{SupplySatchelUpdate}
 import genesis_prime/data/message/unit_dialog_open.{UnitDialogOpen}
-import genesis_prime/data/message/vendor_item.{VendorItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems, VendorItems}
-import genesis_prime/data/message/vendor_price_slot.{VendorPriceSlot}
-import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
@@ -43,31 +40,13 @@ pub fn dialog_open_frame(unit_id unit_id: Int) -> Frame {
 }
 
 /// 0x90b that opens a vendor's window with its stock (`opcode.0x90b`): one item for each
-/// row in position order, named by its position, with price slots of kind 0 so the client
-/// computes each price from its own tables, and no tabs, which the client shows as General.
+/// row in position order (`vendor.listed_item`), and no tabs, which the client shows as
+/// General.
 pub fn vendor_items_frame(
   unit_id unit_id: Int,
   vendor vendor: Vendor,
 ) -> Frame {
-  let items =
-    list.map(vendor.items, fn(stocked) {
-      let Item2Id(entry_id) = stocked.item_id
-      VendorItem(
-        unique_id: stocked.position,
-        kind: 0,
-        entry_id:,
-        currency_type_id: 0,
-        stock_count: 0,
-        prerequisite_id: 0,
-        amount: 0,
-        tab_id: 0,
-        flags: 0,
-        field_10: 0,
-        field_11: 0,
-        price_slot_1: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
-        price_slot_2: VendorPriceSlot(kind: 0, amount: 0, currency_id: 0),
-      )
-    })
+  let items = list.map(vendor.items, vendor.listed_item)
   vendor_items_message(VendorItems(
     unit_id:,
     tabs: [],

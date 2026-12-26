@@ -23,12 +23,9 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import qcheck
-import simplifile
+import support/committed_schema
 import support/message_support
-import tools/message_schema
 import tools/owned_test
-
-const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 const largest_32_bit_value = 4_294_967_295
 
@@ -144,9 +141,7 @@ pub fn daily_login_rewards_request_has_empty_body_test() -> Nil {
 
 pub fn update_fields_with_an_open_question_are_marked_test() -> Nil {
   use <- owned_test.run(10_000)
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   let assert [message] =
     list.filter(schema.messages, fn(message) { message.id == 0x096E })
     as "the schema holds 0x96E once"

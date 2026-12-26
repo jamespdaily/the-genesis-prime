@@ -18,13 +18,11 @@ import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
-import simplifile
+import support/committed_schema
 import support/fact_file
 import support/message_support
 import tools/message_schema.{type Field}
 import tools/owned_test
-
-const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 /// The named fields of the cast messages the server sends a default for, by the
 /// owner's name, with the fact each names and the words of that fact's
@@ -55,9 +53,7 @@ const sent_defaults = [
 ]
 
 fn fields_of(owner owner: String) -> List(Field) {
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema file is read from the project folder"
-  let assert Ok(schema) = message_schema.parse(text) as "the real schema parses"
+  let schema = committed_schema.read()
   let assert Ok(fields) = message_schema.fields_of(schema:, owner:)
     as { "the schema holds no message or record named " <> owner }
   fields
@@ -131,9 +127,7 @@ pub fn the_invulnerability_cast_results_are_named_with_their_evidence_test() -> 
   // `Spell.CodeEnumCastResult.306_308` and the table `Spell4CastResult` rows 306 to 308
   // (enumName Target_HostileInvulnerability, Target_InvulnerableToOther and
   // Target_BeneficialInvulnerability).
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema file is read from the project folder"
-  let assert Ok(schema) = message_schema.parse(text) as "the real schema parses"
+  let schema = committed_schema.read()
   list.each(cast_result_lists, fn(place) {
     let #(owner, field_name) = place
     let assert Ok(fields) = message_schema.fields_of(schema:, owner:)
@@ -205,7 +199,7 @@ pub fn cast_result_330_in_all_four_copies_test() -> Nil {
   list.each(cast_result_copies, fn(place) {
     let #(owner, field_name) = place
     let assert Ok(fields) =
-      message_schema.fields_of(schema: the_schema(), owner:)
+      message_schema.fields_of(schema: committed_schema.read(), owner:)
       as { "the schema holds the message or record " <> owner }
     let assert Ok(message_schema.Field(
       kind: message_schema.Unsigned(values: Some(named), ..),
@@ -246,13 +240,6 @@ pub fn cast_result_330_in_all_four_copies_test() -> Nil {
     as "and writes the name back as 331"
 }
 
-fn the_schema() -> message_schema.Schema {
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema file is read from the project folder"
-  let assert Ok(schema) = message_schema.parse(text) as "the real schema parses"
-  schema
-}
-
 pub fn cast_result_has_stacking_results_test() -> Nil {
   use <- owned_test.run(10_000)
   // `Spell.CodeEnumCastResult.stacking`: the client's names for the results a server gives a
@@ -282,7 +269,7 @@ pub fn cast_result_has_stacking_results_test() -> Nil {
     list.each(cast_result_copies, fn(place) {
       let #(owner, field_name) = place
       let assert Ok(fields) =
-        message_schema.fields_of(schema: the_schema(), owner:)
+        message_schema.fields_of(schema: committed_schema.read(), owner:)
         as { "the schema holds the message or record " <> owner }
       let assert Ok(message_schema.Field(
         kind: message_schema.Unsigned(values: Some(named), ..),

@@ -21,13 +21,10 @@ import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import qcheck
-import simplifile
 import support/character_tables
+import support/committed_schema
 import support/message_support
-import tools/message_schema
 import tools/owned_test
-
-const schema_path = "src/genesis_prime/data/message/schema.toml"
 
 const largest_32_bit_value = 4_294_967_295
 
@@ -73,9 +70,7 @@ pub fn schematic_0x85f_round_trips_test() -> Nil {
 
 pub fn schematic_0x85f_open_floats_are_marked_test() -> Nil {
   use <- owned_test.run(10_000)
-  let assert Ok(text) = simplifile.read(schema_path)
-    as "the schema is committed"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   let assert [message] =
     list.filter(schema.messages, fn(message) { message.id == 0x085F })
     as "the schema holds 0x85F once"

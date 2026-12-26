@@ -6,19 +6,16 @@
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import simplifile
+import support/committed_schema
 import tools/coverage/fact_record.{Guess}
 import tools/message_schema.{type Field, Float32, Unsigned}
 import tools/named_fields
 import tools/owned_test
 
-const schema_path = "src/genesis_prime/data/message/schema.toml"
-
 /// Every field definition of the schema's messages and records, with the name of
 /// the generated type that holds it.
 fn definitions() -> List(#(String, Field)) {
-  let assert Ok(text) = simplifile.read(schema_path) as "the schema file reads"
-  let assert Ok(schema) = message_schema.parse(text) as "the schema parses"
+  let schema = committed_schema.read()
   list.append(
     list.flat_map(schema.messages, fn(message) {
       list.map(message.fields, fn(field) {
