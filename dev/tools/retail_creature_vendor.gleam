@@ -530,7 +530,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Vendor stock",
-      missing: "an item the client prices in credits that retail sold for another currency or an item: no vendor stocks it",
+      missing: "an item the client prices in credits that retail sold for another currency or an item: that vendor does not stock it",
+    ),
+    gap.Entry(
+      area: "Vendor stock",
+      missing: "the stock of a creature the client marks as a shop that the retail record has no list for: its window opens empty",
     ),
     gap.Entry(
       area: "Vendor stock",
