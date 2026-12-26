@@ -475,7 +475,11 @@ fn own_place(group: State) -> List(Effect) {
         ),
       ]
     }
-    _, _, _ -> []
+    None, _, _
+    | Some(_), Down(..), _
+    | Some(_), Unwatched, _
+    | Some(_), Up(..), None
+    -> []
   }
 }
 
@@ -499,14 +503,10 @@ pub fn left(
     Up(watch: WatchId(number), ..) if number + 1 == group.next_watch -> number
     Up(..) | Down(..) | Unwatched -> group.next_watch
   }
-  let #(_, countdown) = countdown_ended(group:)
-  let timers =
-    list.filter(countdown, fn(effect) {
-      case effect {
-        Shell(CancelsRemoval(..)) -> True
-        _ -> False
-      }
-    })
+  let timers = case group.removal {
+    Some(removal) -> [Shell(CancelsRemoval(number: removal.number))]
+    None -> []
+  }
   // The countdowns' numbers go on, so no timer of an earlier stay names a new one.
   let fresh = State(..starting(next_watch:), removals: group.removals)
   #(fresh, list.flatten([service, told, timers]))
@@ -1123,14 +1123,40 @@ fn delivery_judged(
   let asks = case delivery {
     groups_rule.NoGroup -> group.awaiting_entry
     groups_rule.Joined(..) | groups_rule.Left(..) -> True
-    _ -> False
+    groups_rule.Invited(..)
+    | groups_rule.InviteResult(..)
+    | groups_rule.JoinRequested(..)
+    | groups_rule.RequestResult(..)
+    | groups_rule.Added(..)
+    | groups_rule.Removed(..)
+    | groups_rule.Promoted(..)
+    | groups_rule.ActionResult(..)
+    | groups_rule.FlagsChanged(..)
+    | groups_rule.SayAnswered(..)
+    | groups_rule.Heard(..)
+    | groups_rule.ReportTaken(..)
+    | groups_rule.MemberNews(..) -> False
   }
   let #(group, effects) = deliver(group:, me:, delivery:)
   use <- bool.guard(when: !asks, return: #(group, effects))
   let group = State(..group, awaiting_entry: False)
   let place = case delivery {
     groups_rule.Joined(..) -> own_place(group)
-    _ -> []
+    groups_rule.Invited(..)
+    | groups_rule.InviteResult(..)
+    | groups_rule.JoinRequested(..)
+    | groups_rule.RequestResult(..)
+    | groups_rule.Added(..)
+    | groups_rule.Removed(..)
+    | groups_rule.Left(..)
+    | groups_rule.Promoted(..)
+    | groups_rule.ActionResult(..)
+    | groups_rule.FlagsChanged(..)
+    | groups_rule.SayAnswered(..)
+    | groups_rule.Heard(..)
+    | groups_rule.NoGroup
+    | groups_rule.ReportTaken(..)
+    | groups_rule.MemberNews(..) -> []
   }
   let #(group, countdown) = judged(group:, now_ms:)
   #(group, list.flatten([effects, place, countdown]))

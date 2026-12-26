@@ -196,7 +196,10 @@ pub fn entrance_answered(
       ),
       [show(unit_id: visit.unit_id, in_use:)],
     )
-    _, _, _ -> #(entered, [])
+    Some(_), player_life.Alive, _ | Some(_), player_life.Dead, _ | None, _, _ -> #(
+      entered,
+      [],
+    )
   }
 }
 

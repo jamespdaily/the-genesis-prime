@@ -882,19 +882,21 @@ fn at_the_saved_copy(
 ) -> Loaded {
   case dungeon.by_world(start_place.world_id(place)) {
     Error(Nil) -> enter(place, None)
-    Ok(built) -> {
-      let assert Ok(outside) = dungeon.return_place(tables:, dungeon: built)
-        as "the tables hold each dungeon's return place"
-      case copy {
-        None -> enter(outside, None)
-        Some(instance) -> {
+    Ok(built) ->
+      case dungeon.return_place(tables:, dungeon: built), copy {
+        Error(Nil), _ ->
+          Fault(
+            text: "the tables hold no return place for the dungeon of world "
+            <> int.to_string(built.world_id),
+          )
+        Ok(outside), None -> enter(outside, None)
+        Ok(outside), Some(instance) -> {
           let copy = MapId(world_id: built.world_id, instance:)
           Join(state: Placing(copy:, place:, outside:, enter:), effects: [
             AskCopy(map: copy, message: map_message.InUse),
           ])
         }
       }
-    }
   }
 }
 

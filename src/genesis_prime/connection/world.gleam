@@ -1183,7 +1183,10 @@ fn saved_copy_answered(
 ) -> exchange.Handled(Session) {
   case outcome {
     step.StoppedWaiting -> connection_state.stopped(session, now)
-    _ -> {
+    step.Answer(_)
+    | step.NotRunning
+    | step.NoAnswerInTime
+    | step.EndedBeforeAnswer -> {
       let in_use =
         outcome
         == step.Answer(FromGame(FromMap(map_message.CopyUse(in_use: True))))

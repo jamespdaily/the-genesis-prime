@@ -3529,7 +3529,7 @@ fn instance_taken(
   let decision =
     instance.take(
       asked:,
-      facts:,
+      life: facts.life,
       stands: state.group.stands,
       group_id: group.held_id(group: state.group),
       leads: group.leads(group: state.group),

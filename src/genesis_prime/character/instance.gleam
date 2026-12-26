@@ -15,7 +15,7 @@ import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/saved_instances.{SavedInstances}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/shared/unit/unit_facts.{type Facts}
+import genesis_prime/shared/unit/unit_facts.{type OwnLife}
 import gleam/option.{type Option, None, Some}
 
 /// What the character does about one of the feature's messages.
@@ -40,7 +40,7 @@ pub type Decision {
 /// none) and may reset its copies when `leads`.
 pub fn take(
   asked asked: InstanceAsked,
-  facts facts: Facts,
+  life life: OwnLife,
   stands stands: Option(MapId),
   group_id group_id: Int,
   leads leads: Bool,
@@ -54,7 +54,7 @@ pub fn take(
         False -> NotTheLeader
       }
     instance_asked.GroupInstanceGoto(message:) ->
-      synced(asked: message.group_id, dead: facts.life.dead, stands:, group_id:)
+      synced(asked: message.group_id, dead: life.dead, stands:, group_id:)
   }
 }
 
