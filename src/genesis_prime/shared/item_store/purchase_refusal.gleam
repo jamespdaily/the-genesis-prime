@@ -1,6 +1,6 @@
-//// The answer to a store purchase the server does not take (0x828 in the world, both
-//// messages at character select), which the character's rule and the link give: message 0x98C, not succeeded. The window then
-//// ends its wait with one "purchase failed" text whatever the number
+//// The answer to a store purchase the server does not take (0x828 in the world, both messages
+//// at character select), which the character's rule and the link give: message 0x98C, not
+//// succeeded. The window then ends its wait with one "purchase failed" text whatever the number
 //// (`Storefront.purchase_wait`), so the number is the server's choice.
 
 import genesis_prime/data/message/bit_stream
