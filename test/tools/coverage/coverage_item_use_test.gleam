@@ -279,3 +279,36 @@ pub fn item_use_coverage_plays_the_type_38_items_and_names_the_rest_test() -> Ni
   })
     as "each spell of the non-proxy items whose recipes all have a row is cast on the user and teaches the schematics its type 38 rows name, in orderIndex order"
 }
+
+pub fn an_item_played_with_a_row_left_out_has_a_line_of_its_own_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let report = item_use.measure(tables:)
+  let shortcuts = shortcut_spell.shortcuts(tables:)
+  let activations = activate.activations(tables:)
+  // The rows that are no proxy, cast at a unit, whose activate plan leaves a row out.
+  let in_part =
+    list.count(item2.all(tables), fn(row) {
+      let spell4_id = own_spell(tables:, row:)
+      !is_proxy(row:)
+      && spell4_id != 0
+      && spell4.get(tables:, id: id.Spell4Id(spell4_id)) != Error(Nil)
+      && shortcut_spell.item_spell_of(shortcuts:, spell4_id:)
+      == shortcut_spell.OnAUnit
+      && case activate.planned_of(activations:, spell4_id:) {
+        Ok(activate.Planned(dropped:, ..)) -> dropped.left_out != []
+        Ok(activate.NoSpell4Row)
+        | Ok(activate.CannotBePlanned(..))
+        | Error(Nil) -> False
+      }
+    })
+  assert in_part > 0 as "the client holds such an item"
+  assert report.played_in_part == in_part
+    as "the items played in part are those whose activate plan leaves a row out"
+  assert list.any(string.split(item_use.render(report:), "\n"), fn(line) {
+    string.starts_with(line, "Played in part: " <> int.to_string(in_part))
+  })
+    as "and the measure shows them on a line of their own"
+}

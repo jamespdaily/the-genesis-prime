@@ -11,6 +11,7 @@ import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/tool_objective
+import genesis_prime/data/message/enter_world.{EnterWorld}
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
@@ -196,9 +197,19 @@ pub fn credited(
   Frame(message_id:, body:)
 }
 
-/// A 0x00AD, the server's entry into a world; the planner reads only that it came.
+/// A 0x00AD, the server's entry into World 870; the planner reads only that it came.
 pub fn entered_world() -> Frame {
-  Frame(message_id: 0x00AD, body: <<>>)
+  message_support.encoded_frame(
+    enter_world.message_id,
+    enter_world.encode(EnterWorld(
+      world_id: 870,
+      position_x: 0,
+      position_y: 0,
+      position_z: 0,
+      unread_5: 0,
+      unread_6: 0,
+    )),
+  )
 }
 
 /// The log after these frames, heard in one read.

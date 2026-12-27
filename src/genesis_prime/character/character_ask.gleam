@@ -165,6 +165,14 @@
 ////                                                (a find wrote nothing; a write or an accept may have
 ////                                                committed, so no frame is sent and the next login
 ////                                                loads the rows)
+//// FindingNeighbour an answer of the residence ─▶ ReadNeighbourFound (whose home the name or the
+////             unavailable, not running, ended, no answer in time   identity of an invite names)
+////                                     ─▶ ReadNeighbourFound(None)   the read changed nothing
+//// Neighbouring an answer of the neighbours ─▶ ReadNeighbouring   (an accept, an evict, a level)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads the list the store holds)
 //// FindingMailRecipient, SendingMail, TakingMail, ListingMail, OpeningMail, DeletingMail
 ////             an answer of the friendships (the find) or of the mail ─▶ ReadMailRecipient, ReadMailSent,
 ////                                        ReadMailTaken, ReadMailListed, ReadMailOpened, ReadMailDeleted
@@ -257,6 +265,7 @@ import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/residence/decor
+import genesis_prime/character/residence/neighbours.{type Neighbour}
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
@@ -269,6 +278,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -280,6 +290,7 @@ import genesis_prime/platform/store/store.{
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
 }
 import genesis_prime/platform/trades/trades_rule.{type InviteRef}
+import genesis_prime/shared/friendship/neighbour_tell
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
@@ -597,6 +608,21 @@ pub type Kind {
   /// The store is asked for the home the player visits, these rows of its decor; `facts` are
   /// the unit's as the read is asked.
   ReadingHome(rows: store.HomeRows, facts: unit_facts.Facts)
+  /// The store is asked whose home the player of an invite to be neighbours names; `name` is
+  /// what the player typed.
+  FindingNeighbour(by: store.HomeBy, name: String)
+  /// The store is asked to write a change of the neighbour links.
+  Neighbouring(asked: NeighbourAsk)
+}
+
+/// A change of the neighbour links the store is asked for, with what its answer does not carry.
+pub type NeighbourAsk {
+  /// The accept of the invite of `inviter`: both rows of the link.
+  AcceptingInvite(inviter: neighbour_tell.Sender)
+  /// The evict of a neighbour: both rows of the link.
+  Evicting(neighbour: Neighbour)
+  /// The level the player's home gives a neighbour.
+  Leveling(neighbour: Neighbour, level: NeighbourLevel)
 }
 
 /// Who asked the store to settle a residence, which decides what its answer tells the player.
@@ -903,6 +929,15 @@ pub type Reading {
   ReadOwnStatusSaved(write: own_status.Write, answer: store.OwnStatusAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
+  /// The store's answer about the player an invite to be neighbours names, `None` when it gave
+  /// none.
+  ReadNeighbourFound(
+    by: store.HomeBy,
+    name: String,
+    answer: Option(store.HomeAnswer),
+  )
+  /// The answer of the write of a change of the neighbour links.
+  ReadNeighbouring(asked: NeighbourAsk, answer: store.NeighbourAnswer)
   /// The answer of a saved residence, with who asked for it.
   ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
   ReadDecor(save: decor.Save, answer: store.DecorAnswer)
@@ -1043,6 +1078,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | FindingNeighbour(..)
+    | Neighbouring(..)
     | Readying
     | Swapping(..) -> None
   }
@@ -1118,6 +1155,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | FindingNeighbour(..)
+    | Neighbouring(..)
     | Readying
     | Swapping(..)
     | Summoning(..)
@@ -1210,6 +1249,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | FindingNeighbour(..)
+    | Neighbouring(..)
     | Swapping(..) -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -1292,6 +1333,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
           ReadStore(reading: read(answer))
+        store.ForNeighbours(answer:), ExpectsNeighbours(read:) ->
+            ReadStore(reading: read(answer))
         store.ForAuctionHouse(answer:), ExpectsAuction(read:, ..) ->
           ReadStore(reading: read(answer))
         store.ForHomes(answer:), ExpectsHome(read:) ->
@@ -1314,6 +1357,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForTaxiNodes(..), _
         | store.ForBind(..), _
         | store.ForFriendships(..), _
+        | store.ForNeighbours(..), _
         | store.ForInfo(..), _
         | store.ForResidence(..), _
         | store.ForHomes(..), _
@@ -1388,6 +1432,7 @@ type Expects {
     read: fn(store.AuctionAnswer) -> Reading,
   )
   ExpectsHome(read: fn(Option(store.HomeAnswer)) -> Reading)
+  ExpectsNeighbours(read: fn(store.NeighbourAnswer) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsOwnStatus(read: fn(store.OwnStatusAnswer) -> Reading)
@@ -1546,6 +1591,10 @@ fn expects(kind kind: Kind) -> Expects {
       })
     ReadingHome(rows:, facts:) ->
       ExpectsHome(fn(answer) { ReadHomeRead(rows:, facts:, answer:) })
+    FindingNeighbour(by:, name:) ->
+      ExpectsHome(fn(answer) { ReadNeighbourFound(by:, name:, answer:) })
+    Neighbouring(asked:) ->
+      ExpectsNeighbours(fn(answer) { ReadNeighbouring(asked:, answer:) })
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
@@ -1747,6 +1796,11 @@ fn what(kind kind: Kind) -> String {
     Decorating(save:) -> decor.save_named(save:)
     FindingHome(..) -> "the find of a home to visit"
     ReadingHome(..) -> "the read of the visited home"
+    FindingNeighbour(..) -> "the find of a player to be neighbours with"
+    Neighbouring(asked: AcceptingInvite(..)) ->
+      "the accept of a neighbour invite"
+    Neighbouring(asked: Evicting(..)) -> "the evict of a neighbour"
+    Neighbouring(asked: Leveling(..)) -> "the save of a neighbour's level"
     Visiting(..) -> "the entrance's question about a dungeon copy"
     Resetting(..) -> "the reset of a dungeon copy"
   }
@@ -1839,6 +1893,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | FindingNeighbour(..)
+    | Neighbouring(..)
     | Marketing(..)
     | Auctioning(..)
     | Visiting(..)
@@ -1895,6 +1951,7 @@ fn without_answer(
     | ExpectsPathMissions(..)
     | ExpectsTitles(..)
     | ExpectsFriendships(..)
+    | ExpectsNeighbours(..)
     | ExpectsMail(..)
     | ExpectsSupport(..)
     | ExpectsKeySets(..)
@@ -1995,6 +2052,9 @@ fn not_asked(kind kind: Kind) -> Next {
     Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
     FindingHome(..) -> asked_for(kind:, asked: "a find of a home")
     ReadingHome(..) -> asked_for(kind:, asked: "a read of a home")
+    FindingNeighbour(..) ->
+      asked_for(kind:, asked: "a find of a player to be neighbours with")
+    Neighbouring(..) -> asked_for(kind:, asked: "a write of a neighbour link")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

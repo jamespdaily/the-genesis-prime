@@ -1045,6 +1045,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Titles(..)
     | store.Bind(..)
     | store.Friendships(..)
+    | store.Neighbours(..)
     | store.Mail(..)
     | store.Support(..)
     | store.Chat(..)

@@ -330,11 +330,12 @@ pub fn turn_in(
   have have: BitArray,
   quest_id quest_id: Int,
   reward_id reward_id: Int,
+  by_communicator by_communicator: Bool,
 ) -> #(Answer, BitArray) {
   game_client.send_world(
     game:,
     message_id: quest_turn_in.message_id,
-    body: turn_in_body(quest_id:, reward_id:),
+    body: turn_in_body(quest_id:, reward_id:, by_communicator:),
   )
   let #(frames, have) =
     game_client.read_until(game:, have:, found: fn(frames) {
@@ -354,23 +355,29 @@ pub fn turn_in_settled(
   read read: Reading,
   quest_id quest_id: Int,
   reward_id reward_id: Int,
+  by_communicator by_communicator: Bool,
 ) -> #(Answer, BitArray) {
   acted(
     game:,
     have:,
     read:,
     message_id: quest_turn_in.message_id,
-    body: turn_in_body(quest_id:, reward_id:),
+    body: turn_in_body(quest_id:, reward_id:, by_communicator:),
   )
 }
 
-fn turn_in_body(quest_id quest_id: Int, reward_id reward_id: Int) -> BitArray {
+fn turn_in_body(
+  quest_id quest_id: Int,
+  reward_id reward_id: Int,
+  by_communicator by_communicator: Bool,
+) -> BitArray {
   encoded(
-    result: quest_turn_in.encode(QuestTurnIn(
-      quest_id:,
-      reward_id:,
-      by_communicator: 0,
-    )),
+    result: quest_turn_in.encode(
+      QuestTurnIn(quest_id:, reward_id:, by_communicator: case by_communicator {
+        True -> 1
+        False -> 0
+      }),
+    ),
     message: "0x35D encodes",
   )
 }

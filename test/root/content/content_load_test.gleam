@@ -361,8 +361,8 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
     ),
     ObjectiveTable(
       table: click_objective.table,
-      size: 5,
-      members: [7652, 7653, 7654, 9002, 16_170],
+      size: 4,
+      members: [7652, 7653, 7654, 16_170],
       not_a_member: 7515,
       carried: fn(settings) { settings.script_rows.clicks },
       refused: 4_000_000,

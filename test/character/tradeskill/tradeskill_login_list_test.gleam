@@ -104,9 +104,9 @@ pub fn the_professions_list_is_one_frame_between_the_login_lists_and_the_quest_l
   assert list.length(support.professions_lists(frames:)) == 1
     as "a book of two entries sends one 0x856"
   let ids = list.map(frames, fn(frame) { frame.message_id })
-  assert list.drop_while(ids, fn(id) { id != 0x03A6 }) |> list.take(3)
-    == [0x03A6, message_0x856, 0x035F]
-    as "the list follows the login lists (0x3BE, 0x3A6) and precedes the quest log 0x35F"
+  assert list.drop_while(ids, fn(id) { id != 0x03A6 }) |> list.take(4)
+    == [0x03A6, 0x0507, message_0x856, 0x035F]
+    as "the list follows the login lists (0x3BE, 0x3A6, 0x507) and precedes the quest log 0x35F"
   let #(frames, _) = play(book: [], recipes: [])
   assert support.professions_lists(frames:) == []
     as "a character with no entry and no recipe is sent no 0x856 (a marked guess)"

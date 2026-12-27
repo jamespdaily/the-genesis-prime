@@ -1162,6 +1162,13 @@ pub fn a_field_leaves_out_the_dead_the_unseen_and_the_other_faction_test() -> Ni
       [40],
       False,
     ),
+    #(
+      "of the other faction, in the caster's party",
+      82_830,
+      ally_at(2.0, PlayerState(..grouped, disposition: faction_level.Hostile)),
+      [40],
+      True,
+    ),
     #("a stranger of the same faction", 82_830, ally_at(2.0, ally), [40], True),
     #(
       "the same stranger at a party-only field",

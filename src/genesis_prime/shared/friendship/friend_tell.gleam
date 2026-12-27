@@ -12,6 +12,7 @@
 
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/friendship/neighbour_tell
 
 /// Who sends an invite, as the invitee's 0x03BA shows the sender and as the store fences the
 /// accept: the character's identity in the realm, its name, class, path and level, and the
@@ -51,4 +52,7 @@ pub type Tell {
   Refused(watch: Int, inviter: Int, invitee: Int, result: Int)
   /// The invitee accepted and the store holds both entries: `entry` is the sender's own.
   Accepted(watch: Int, inviter: Int, invitee: Int, entry: store.HeldFriendship)
+  /// A tell of the neighbour links (genesis_prime/shared/friendship/neighbour_tell), which the
+  /// friend invites pass on.
+  Neighbour(tell: neighbour_tell.Tell)
 }
