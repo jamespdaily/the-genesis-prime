@@ -25,18 +25,21 @@ pub type TradeskillTalentPick {
 /// written.
 pub fn encode(message: TradeskillTalentPick) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("tradeskill_id", message.tradeskill_id, 8)
-  |> bit_stream.write_unsigned("tier_index", message.tier_index, 8)
-  |> bit_stream.write_unsigned("bonus_id", message.bonus_id, 8)
+  |> bit_stream.write_unsigned("tradeskill_id", message.tradeskill_id, 32)
+  |> bit_stream.write_unsigned("tier_index", message.tier_index, 32)
+  |> bit_stream.write_unsigned("bonus_id", message.bonus_id, 32)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(TradeskillTalentPick, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(tradeskill_id, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
-  use #(tier_index, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
-  use #(bonus_id, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
+  use #(tradeskill_id, reader) <- result.try(bit_stream.read_unsigned(
+    reader,
+    32,
+  ))
+  use #(tier_index, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(bonus_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(TradeskillTalentPick(tradeskill_id:, tier_index:, bonus_id:))
 }

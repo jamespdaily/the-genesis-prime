@@ -5229,9 +5229,9 @@ direction = "client_to_server"
 evidence = "opcode.0x84e"
 summary = "the client asks to pick a talent of a tradeskill: the tradeskill, the talent tier's index from 0 and the TradeskillBonus id (Lua CraftingLib.PickTradeskillTalent, which sends it only when its own checks pass; no station and no order between tiers)"
 fields = [
-  { name = "tradeskill_id", kind = "unsigned", bits = 8, evidence = "opcode.0x84e", named_by = "opcode.0x84e" },
-  { name = "tier_index", kind = "unsigned", bits = 8, evidence = "opcode.0x84e", named_by = "opcode.0x84e" },
-  { name = "bonus_id", kind = "unsigned", bits = 8, evidence = "opcode.0x84e", named_by = "opcode.0x84e" },
+  { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x84e", named_by = "opcode.0x84e" },
+  { name = "tier_index", kind = "unsigned", bits = 32, evidence = "opcode.0x84e", named_by = "opcode.0x84e" },
+  { name = "bonus_id", kind = "unsigned", bits = 32, evidence = "opcode.0x84e", named_by = "opcode.0x84e" },
 ]
 
 [[message]]
@@ -5241,7 +5241,7 @@ direction = "client_to_server"
 evidence = "opcode.0x858"
 summary = "the client asks to reset the talents picked in a tradeskill (Lua CraftingLib.ResetTradeskillTalents, sent when the tradeskill is active and holds a pick; the sender checks no price)"
 fields = [
-  { name = "tradeskill_id", kind = "unsigned", bits = 8, evidence = "opcode.0x858", named_by = "opcode.0x858" },
+  { name = "tradeskill_id", kind = "unsigned", bits = 32, evidence = "opcode.0x858", named_by = "opcode.0x858" },
 ]
 
 [[message]]
