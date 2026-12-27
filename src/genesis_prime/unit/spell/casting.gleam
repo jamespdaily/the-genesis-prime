@@ -1419,18 +1419,16 @@ pub fn action_set_changed(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
-  let #(changed, decided) =
-    cast.action_set_changed(
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.action_set_changed(
       cast: entered.cast,
       caster: caster_of(tables: unit_settings.tables, entered:),
       bases: set.from_list(option.values(entered.copies.bars.bar)),
       now:,
-    )
-  cast_effects(
-    entered: with_cast(entered:, cast: changed),
-    unit_settings:,
-    now:,
-    effects: decided,
+    ),
   )
 }
 
@@ -1441,12 +1439,11 @@ pub fn owner_left(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
-  let #(changed, decided) = cast.owner_left(cast: entered.cast, now:)
-  cast_effects(
-    entered: with_cast(entered:, cast: changed),
+  cast_carried(
+    entered:,
     unit_settings:,
     now:,
-    effects: decided,
+    taken: cast.owner_left(cast: entered.cast, now:),
   )
 }
 
@@ -2635,34 +2632,27 @@ fn bot_went(
   let struck = option.values([struck])
   let went =
     cast_frame.creature_went(cast_id:, phase: 0, place: asked.place, struck:)
-  let missed = cast_frame.creature_missed(cast_id:, struck:)
-  let frames =
+  // Each message of the go as the owner is written it and as the map is told it.
+  let messages =
     list.flatten([
-      [cast_frame.went_frame(go: went)],
-      case missed {
-        Some(missed) -> [cast_frame.missed_frame(missed:)]
+      [#(cast_frame.went_frame(go: went), unit_news.CastWent(go: went))],
+      case cast_frame.creature_missed(cast_id:, struck:) {
+        Some(missed) -> [
+          #(cast_frame.missed_frame(missed:), unit_news.CastMissed(missed:)),
+        ]
         None -> []
       },
-      [cast_frame.finished_frame(cast_id:)],
-    ])
-  let news =
-    list.flatten([
-      [unit_news.CastWent(go: went)],
-      case missed {
-        Some(missed) -> [unit_news.CastMissed(missed:)]
-        None -> []
-      },
-      [unit_news.CastFinished(cast_id:)],
+      [
+        #(cast_frame.finished_frame(cast_id:), unit_news.CastFinished(cast_id:)),
+      ],
     ])
   #(
     entered,
     list.append(
-      list.map(frames, out.Write),
-      list.map(news, unit_tell.owned(
-        entered:,
-        unit_id: asked.bot_unit_id,
-        news: _,
-      )),
+      list.map(messages, fn(message) { out.Write(frame: message.0) }),
+      list.map(messages, fn(message) {
+        unit_tell.owned(entered:, unit_id: asked.bot_unit_id, news: message.1)
+      }),
     ),
   )
 }

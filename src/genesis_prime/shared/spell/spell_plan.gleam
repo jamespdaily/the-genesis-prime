@@ -1460,12 +1460,26 @@ pub type SummonClass {
 pub fn summon_class(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(SummonClass, Nil) {
-  case effect.effect_type {
-    36 -> Ok(SummonRefused(why: SummonMountNotRead))
-    21 | 98 | 137 -> Ok(unit_summon_class(effect:))
-    _ -> Error(Nil)
+  let kind = effect_kind.kind_of(effect_type: effect.effect_type)
+  use <- bool.guard(
+    when: kind == effect_kind.Unread(effect_type: mount_type),
+    return: Ok(SummonRefused(why: SummonMountNotRead)),
+  )
+  case list.contains(unit_summon_kinds, kind) {
+    True -> Ok(unit_summon_class(effect:))
+    False -> Error(Nil)
   }
 }
+
+/// The effect type of a mount's summon (`Spell4Effects.effectType`).
+const mount_type = 36
+
+/// The other types of a summoned unit: 21, SummonPet (98) and 137.
+const unit_summon_kinds = [
+  effect_kind.Unread(effect_type: 21),
+  effect_kind.SummonPet,
+  effect_kind.Unread(effect_type: 137),
+]
 
 fn unit_summon_class(
   effect effect: spell4_effects.Spell4Effects,
@@ -1497,7 +1511,7 @@ fn stands_until_removed(effect: spell4_effects.Spell4Effects) -> Bool {
 /// Whether a covered type 98 row makes a bot: behind the faction prerequisite 30100 or
 /// 30101, until removed and at its go. Every other covered row is left out until its build.
 fn makes_a_bot(effect effect: spell4_effects.Spell4Effects) -> Bool {
-  effect.effect_type == 98
+  effect_kind.kind_of(effect_type: effect.effect_type) == effect_kind.SummonPet
   && {
     effect.prerequisite_id_caster_apply == 30_100
     || effect.prerequisite_id_caster_apply == 30_101

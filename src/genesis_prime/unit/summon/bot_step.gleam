@@ -248,13 +248,9 @@ fn attacking(
           let to = creature_path.along(from: here, to: place, fraction:)
           let heading =
             creature_path.distance(from: creature_path.end(bot.path), to: place)
-          case
-            heading <=. reach
-            && now_ms < creature_path.arrives_ms(bot.path, now_ms)
-          {
-            True -> #(bot, [
-              Wait(creature_path.arrives_ms(bot.path, now_ms) - now_ms),
-            ])
+          let arrives_ms = creature_path.arrives_ms(bot.path, now_ms)
+          case heading <=. reach && now_ms < arrives_ms {
+            True -> #(bot, [Wait(arrives_ms - now_ms)])
             False -> run(bot:, from: here, via: [], to:, seen:)
           }
         }

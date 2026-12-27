@@ -6741,7 +6741,7 @@ fn go(
           rolls: aimed.rolls_left,
           now_ms:,
         )
-      let before_children = cast_ids(cast:)
+      let before_children = cast
       let #(cast, children, _) =
         list.fold(starting, #(cast, [], rolls_left), fn(so_far, one) {
           let #(cast, effects, rolls) = so_far
@@ -6780,19 +6780,11 @@ fn go(
       let #(cast, limiting) = case summoning {
         False -> #(cast, [])
         True ->
-          set.difference(cast_ids(cast:), before_children)
+          set.difference(cast_ids(cast:), cast_ids(cast: before_children))
           |> set.to_list
           |> list.sort(int.compare)
-          |> list.fold(#(cast, []), fn(so_far, limiter) {
-            let #(cast, done) = so_far
-            let #(cast, more) =
-              summon_stepped(
-                cast:,
-                input: summon.LimiterStarted(cast_id:, limiter:),
-                now_ms:,
-              )
-            #(cast, list.append(done, more))
-          })
+          |> list.map(summon.LimiterStarted(cast_id:, limiter: _))
+          |> summons_stepped(cast:, inputs: _, now_ms:)
       }
       let #(cast, fielded) = case
         spell_plan.is_field(spell:) && live.gone == 1,
@@ -6984,30 +6976,37 @@ fn summons_applied(
       subject:,
       rolls:,
     )
-  let #(cast, made) =
-    list.fold(passing, #(cast, logs), fn(so_far, row) {
-      let #(cast, done) = so_far
-      let #(cast, more) =
-        summon_stepped(
-          cast:,
-          input: summon.Summoned(
-            owner: caster.unit_id,
-            key: summon.Key(cast_id:, effect_id: row.effect_id, phase:),
-            spell4_id: spell.spell4_id,
-            spell4_base: spell.spell4_base_id,
-            bot: summon.Bot(creature_id: row.creature_id, attack: row.attack),
-            alive: !caster.dead,
-          ),
-          now_ms:,
-        )
-      #(cast, list.append(done, more))
+  let inputs =
+    list.map(passing, fn(row) {
+      summon.Summoned(
+        owner: caster.unit_id,
+        key: summon.Key(cast_id:, effect_id: row.effect_id, phase:),
+        spell4_id: spell.spell4_id,
+        spell4_base: spell.spell4_base_id,
+        bot: summon.Bot(creature_id: row.creature_id, attack: row.attack),
+        alive: !caster.dead,
+      )
     })
-  #(cast, made, passing != [], rolls)
+  let #(cast, made) = summons_stepped(cast:, inputs:, now_ms:)
+  #(cast, list.append(logs, made), passing != [], rolls)
 }
 
 /// The ids of the casts the state holds, live or lingering.
 fn cast_ids(cast cast: State) -> Set(Int) {
   set.from_list(list.append(dict.keys(cast.casts), dict.keys(cast.lingering)))
+}
+
+/// Each input to the summon rule in turn, carried out (`summon_stepped`).
+fn summons_stepped(
+  cast cast: State,
+  inputs inputs: List(summon.Input),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  list.fold(inputs, #(cast, []), fn(so_far, input) {
+    let #(cast, done) = so_far
+    let #(cast, more) = summon_stepped(cast:, input:, now_ms:)
+    #(cast, list.append(done, more))
+  })
 }
 
 /// One input to the summon rule, carried out: a summon made or gone is told to the unit,
@@ -7037,24 +7036,13 @@ fn limiters_reconciled(
   cast cast: State,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let held = cast_ids(cast:)
   summon.summons(cast.summons)
-  |> list.filter_map(fn(one) {
-    case one.limiter {
-      Some(limiter) ->
-        case set.contains(held, limiter) {
-          True -> Error(Nil)
-          False -> Ok(limiter)
-        }
-      None -> Error(Nil)
-    }
+  |> list.filter_map(fn(one) { option.to_result(one.limiter, Nil) })
+  |> list.filter(fn(limiter) {
+    !dict.has_key(cast.casts, limiter) && !dict.has_key(cast.lingering, limiter)
   })
-  |> list.fold(#(cast, []), fn(so_far, limiter) {
-    let #(cast, done) = so_far
-    let #(cast, more) =
-      summon_stepped(cast:, input: summon.LimiterEnded(limiter:), now_ms:)
-    #(cast, list.append(done, more))
-  })
+  |> list.map(summon.LimiterEnded)
+  |> summons_stepped(cast:, inputs: _, now_ms:)
 }
 
 /// What a go does to the caster's stealth, after the go's other effects: each Stealth row
