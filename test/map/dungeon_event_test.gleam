@@ -535,9 +535,7 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
       )
     })
   }
-  let at = fn(x, z) {
-    place_support.at(world_id: 1232, world_zone_id: 1157, x:, y: -500.0, z:)
-  }
+  let at = fn(x, z) { place_support.in_infestation(x:, z:) }
   let vent = boss(22_493)
   let breach = boss(36_844)
   let panel = boss(22_662)

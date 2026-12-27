@@ -25,9 +25,7 @@ import genesis_prime/map/public_event.{
   type Input, type State, Dead, Loaded, Moved, Removed, Reset, UsedUnit,
 } as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/shared/public_event/news.{
-  type News, type ObjectiveNews, Joined, ObjectiveChanged,
-}
+import genesis_prime/shared/public_event/news.{type News, type ObjectiveNews}
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/int
 import gleam/list
@@ -51,13 +49,7 @@ const medical_bay = #(-34.5, 69.1)
 const outside = #(0.0, 11.5)
 
 fn place(at: #(Float, Float)) -> Place {
-  place_support.at(
-    world_id: 1232,
-    world_zone_id: 1157,
-    x: at.0,
-    y: -500.0,
-    z: at.1,
-  )
+  place_support.in_infestation(x: at.0, z: at.1)
 }
 
 fn vent() -> target_group.Unit {
@@ -168,13 +160,8 @@ fn goal(objective: ObjectiveNews) -> Told {
 /// bonus, in the order of their ids.
 fn told(news: List(#(UnitAddress, News)), number: Int) -> List(Told) {
   list.key_filter(news, map_support.address(number))
-  |> list.flat_map(fn(one) {
-    case one {
-      Joined(snapshot:) -> list.map(snapshot.objectives, goal)
-      ObjectiveChanged(objective:) -> [goal(objective)]
-      _ -> []
-    }
-  })
+  |> news_of.objectives_in
+  |> list.map(goal)
   |> list.filter(fn(one) { one.id != timer })
   |> list.sort(fn(first, second) { int.compare(first.id, second.id) })
 }

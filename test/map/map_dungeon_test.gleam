@@ -821,7 +821,7 @@ const lumbering = 42
 const breaches = [11, 12, 13, 14, 15, 16]
 
 fn aboard(x: Float, z: Float) -> Place {
-  place_support.at(world_id: 1232, world_zone_id: 1157, x:, y: -500.0, z:)
+  place_support.in_infestation(x:, z:)
 }
 
 /// Where a player sees everything of the ship, in no goal's circle.
@@ -909,16 +909,6 @@ fn told_to_map(
   )
 }
 
-fn walks(
-  state: State,
-  at_ms: Int,
-  connection: Int,
-  place: Place,
-) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  let unit = map_support.unit(state:, connection:)
-  told_to_map(state, at_ms, map_message.Moved(unit:, place:, seq: at_ms))
-}
-
 /// The use of the unit of `spawn` that the player of the address `from` finished.
 fn use_told(
   state: State,
@@ -981,13 +971,7 @@ fn counted_of(
   connection: Int,
   id: Int,
 ) -> List(Int) {
-  list.flat_map(news_of.noticed_to(taken, state, connection), fn(item) {
-    case item {
-      news.Joined(snapshot:) -> snapshot.objectives
-      ObjectiveChanged(objective:) -> [objective]
-      _ -> []
-    }
-  })
+  news_of.objectives_in(news_of.noticed_to(taken, state, connection))
   |> list.filter_map(fn(objective) {
     case objective.id.value == id {
       True -> Ok(objective.counted)
@@ -999,14 +983,20 @@ fn counted_of(
 /// Player 1 aboard, in the circle of objective 1005, so the vents' goal is open.
 fn at_the_vents() -> State {
   let #(state, _, _) = boards(infestation_copy_state(), 6000, 1, deck())
-  walks(state, 6500, 1, aboard(-0.2, 87.6)).0
+  spawns.move_to(state:, at_ms: 6500, connection: 1, place: aboard(-0.2, 87.6)).0
 }
 
 /// Player 1 with every goal up to the supplies' done, so the parasites' step is open: the
 /// state and the step that opened it.
 fn at_the_parasites() -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let #(state, _) = uses(at_the_vents(), [1, 2, 3, ..breaches])
-  let #(state, _) = walks(state, 6600, 1, aboard(-34.5, 69.1))
+  let #(state, _) =
+    spawns.move_to(
+      state:,
+      at_ms: 6600,
+      connection: 1,
+      place: aboard(-34.5, 69.1),
+    )
   uses(state, [21])
 }
 
@@ -1039,20 +1029,44 @@ pub fn a_held_spawn_appears_when_its_goal_opens_test() -> Nil {
   assert objects_seen(joined, state, 1) == [1, 2, 3, 21]
   assert starts_at(joined) == [panel]
   let #(state, _, _) = boards(state, 6000, 2, aboard(spawns.far, 0.0))
-  let #(state, _) = walks(state, 6500, 1, aboard(-0.2, 87.6))
+  let #(state, _) =
+    spawns.move_to(
+      state:,
+      at_ms: 6500,
+      connection: 1,
+      place: aboard(-0.2, 87.6),
+    )
   // The breaches' goal opens: the player who sees them is sent them, the other is not.
   let #(state, opened) = uses(state, [1, 2, 3])
   assert objects_seen(opened, state, 1) == breaches
   assert objects_seen(opened, state, 2) == []
   // Out of sight and back after the goal closed: they are still there.
   let #(state, _) = uses(state, breaches)
-  let #(state, _) = walks(state, 6600, 1, aboard(spawns.far, 0.0))
-  let #(state, back) = walks(state, 6700, 1, aboard(-34.5, 69.1))
+  let #(state, _) =
+    spawns.move_to(
+      state:,
+      at_ms: 6600,
+      connection: 1,
+      place: aboard(spawns.far, 0.0),
+    )
+  let #(state, back) =
+    spawns.move_to(
+      state:,
+      at_ms: 6700,
+      connection: 1,
+      place: aboard(-34.5, 69.1),
+    )
   assert list.filter(objects_seen(back, state, 1), list.contains(breaches, _))
     == breaches
   // The parasites start for those who see them when their step opens. The other player
   // comes to the Medical Bay too, whose goal needs everyone.
-  let #(state, _) = walks(state, 6800, 2, aboard(-34.5, 69.1))
+  let #(state, _) =
+    spawns.move_to(
+      state:,
+      at_ms: 6800,
+      connection: 2,
+      place: aboard(-34.5, 69.1),
+    )
   let #(state, opened) = uses(state, [21])
   assert starts_at(opened) == [boss, lumbering]
   // Slain, the boss counts and stays dead.
@@ -1063,8 +1077,15 @@ pub fn a_held_spawn_appears_when_its_goal_opens_test() -> Nil {
   let #(state, ended) =
     spawns.creature_ended(state:, at_ms: 8000, watch: WatchId(life))
   assert starts_at(ended) == []
-  let #(state, _) = walks(state, 9000, 1, aboard(spawns.far, 0.0))
-  let #(_, back) = walks(state, 9100, 1, deck())
+  let #(state, _) =
+    spawns.move_to(
+      state:,
+      at_ms: 9000,
+      connection: 1,
+      place: aboard(spawns.far, 0.0),
+    )
+  let #(_, back) =
+    spawns.move_to(state:, at_ms: 9100, connection: 1, place: deck())
   assert !list.contains(starts_at(back), boss)
 }
 

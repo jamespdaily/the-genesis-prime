@@ -22,10 +22,8 @@ import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/resurrection_window
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
@@ -45,6 +43,7 @@ import gleam/option.{None, Some}
 import root/unit_take_support
 import support/house_door_support
 import support/place_support
+import support/public_event_support
 import support/quest_plan_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -243,13 +242,7 @@ fn used_exit(
   unit unit: unit_state.State,
   creature_id creature_id: Int,
 ) -> #(unit_state.State, List(Out)) {
-  let target =
-    target_group.Unit(
-      creature_id: Creature2Id(creature_id),
-      faction_id: Faction2Id(219),
-      unit_race_id: UnitRaceId(0),
-      set_id: 0,
-    )
+  let target = public_event_support.creature(creature_id, 219)
   objective.used(
     entered: unit,
     unit_settings: world_entry_support.unit_settings(),

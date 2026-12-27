@@ -23,7 +23,8 @@ import genesis_prime/platform/step/step.{type QuietServiceStep}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
 import genesis_prime/shared/combat/kill_share
 import genesis_prime/shared/public_event/news.{
-  type News, type ObjectiveNews, Joined, Left, ObjectiveNews, Snapshot,
+  type News, type ObjectiveNews, Joined, Left, ObjectiveChanged, ObjectiveNews,
+  Snapshot,
 }
 import gleam/list
 import gleam/option.{None, Some}
@@ -261,6 +262,17 @@ pub fn creature(creature_id: Int, faction_id: Int) -> target_group.Unit {
     unit_race_id: UnitRaceId(0),
     set_id: 0,
   )
+}
+
+/// The objectives the news tells, by a join or by a change, in its order.
+pub fn objectives_in(told: List(News)) -> List(ObjectiveNews) {
+  list.flat_map(told, fn(one) {
+    case one {
+      Joined(snapshot:) -> snapshot.objectives
+      ObjectiveChanged(objective:) -> [objective]
+      _ -> []
+    }
+  })
 }
 
 /// A creature of Kel Voreth, of faction 691 and this UnitRace.
