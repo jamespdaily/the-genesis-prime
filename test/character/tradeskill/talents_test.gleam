@@ -30,7 +30,7 @@ import gleam/int
 import gleam/list
 import support/character_tables
 import support/client_tables
-import support/tradeskill_learn_support.{held_active, held_inactive}
+import support/tradeskill_learn_support as learning
 import tools/owned_test
 import unitest
 
@@ -73,7 +73,7 @@ pub fn talent_pick_refusals_test() -> Nil {
   let row =
     PickRow(
       why: "the points the tier needs and a bonus of the tier",
-      book: [held_active(weaponsmith, 0)],
+      book: [learning.held_active(weaponsmith, 0)],
       points: 3,
       picked: [],
       tradeskill: weaponsmith,
@@ -101,7 +101,7 @@ pub fn talent_pick_refusals_test() -> Nil {
       PickRow(
         ..row,
         why: "a tradeskill the character dropped",
-        book: [held_inactive(weaponsmith, 0)],
+        book: [learning.held_inactive(weaponsmith, 0)],
         expected: Error(talents.PickNotActive),
       ),
       PickRow(
@@ -114,7 +114,7 @@ pub fn talent_pick_refusals_test() -> Nil {
       PickRow(
         ..row,
         why: "a tier index with no row: Technologist has six",
-        book: [held_active(technologist, 0)],
+        book: [learning.held_active(technologist, 0)],
         points: 100,
         tradeskill: technologist,
         tier: 6,
@@ -211,7 +211,10 @@ pub fn talent_reset_costs_the_highest_tier_in_its_currency_test() -> Nil {
     fn(row) {
       let #(why, tradeskill_id, picks, held, reset, price) = row
       assert talents.reset(
-          book: [held_active(weaponsmith, 0), held_active(cooking, 0)],
+          book: [
+            learning.held_active(weaponsmith, 0),
+            learning.held_active(cooking, 0),
+          ],
           picks:,
           currencies: holding(held),
           tables:,
@@ -231,7 +234,7 @@ pub fn talent_reset_refusals_test() -> Nil {
     [
       #(
         "a dropped tradeskill",
-        [held_inactive(weaponsmith, 0)],
+        [learning.held_inactive(weaponsmith, 0)],
         picked,
         500,
         talents.ResetNotActive,
@@ -239,21 +242,21 @@ pub fn talent_reset_refusals_test() -> Nil {
       #("a tradeskill not held", [], picked, 500, talents.ResetNotActive),
       #(
         "nothing picked, so a reset sent twice",
-        [held_active(weaponsmith, 0)],
+        [learning.held_active(weaponsmith, 0)],
         [],
         500,
         talents.NothingPicked,
       ),
       #(
         "only another tradeskill's pick",
-        [held_active(weaponsmith, 0)],
+        [learning.held_active(weaponsmith, 0)],
         [HeldTalent(cooking, 0, 146)],
         500,
         talents.NothingPicked,
       ),
       #(
         "one voucher short, whatever the credits",
-        [held_active(weaponsmith, 0)],
+        [learning.held_active(weaponsmith, 0)],
         picked,
         99,
         talents.PriceShort,
@@ -342,9 +345,9 @@ fn all_points(
 }
 
 pub fn every_talent_point_row_belongs_to_one_tradeskill_test() -> Nil {
+  use <- owned_test.run(60_000)
   use <- unitest.tags(["real_tables"])
   use <- unitest.guard(client_tables.present())
-  use <- owned_test.run(120_000)
   let tables = client_tables.shared()
   let rows =
     list.filter(tradeskill_achievement_reward.all(tables), fn(row) {
