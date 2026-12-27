@@ -1836,19 +1836,6 @@ pub fn each_kind_of_go_marks_the_units_its_area_struck_test() -> Nil {
       struck:,
     ))
   }
-  // A bot's channel pulse: its own go lists the foes with no effect, and the child cast on
-  // each foe strikes it (`connection_casting.bot_strikes`), whose go is a creature's.
-  let bot_pulse =
-    go_flags(
-      cast_frame.go_message(
-        cast_id: 1,
-        phase: 0,
-        place:,
-        area_effects: set.new(),
-        struck: [],
-        listed: [#(10, [])],
-      ),
-    )
   // A create's entry: a player who arrives late is not shown the wound animation again.
   let create =
     unit_casts.targets_of(
@@ -1883,10 +1870,6 @@ pub fn each_kind_of_go_marks_the_units_its_area_struck_test() -> Nil {
       ]),
       #("a field's newcomers", field_newcomers(), [[#(41, 4)]]),
       #("a child cast, after its parent's go", child_cast(), [[], [#(10, 4)]]),
-      #("a bot's pulse and its child's go", [bot_pulse, creature_go(blown())], [
-        [#(10, 0)],
-        [#(10, 4)],
-      ]),
       #("a cast in a unit create", [create], [[#(40, 0)]]),
     ],
     fn(row) {

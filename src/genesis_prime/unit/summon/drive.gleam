@@ -380,6 +380,7 @@ fn swept(
       phase:,
       place:,
       area_effects: set.new(),
+      in_area: [],
       struck: [],
       listed: list.map(foes, fn(foe) { #(foe.0, []) }),
     )

@@ -2683,6 +2683,7 @@ pub fn bot_shields(
           phase: 0,
           place:,
           area_effects:,
+          in_area: [],
           struck: [],
           listed: [#(entered.unit_id, [listed])],
         )
@@ -2983,7 +2984,14 @@ fn strike_carried_out(
         out.StartTimer(timer:, after_ms:),
       ])
       strike.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
-      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:) -> {
+      strike.Went(
+        asked:,
+        in_area:,
+        struck:,
+        gates_passed:,
+        node_left_out:,
+        stack_lodged:,
+      ) -> {
         let needed =
           cast_gate.rolls_needed(
             cast: entered.cast,
@@ -3025,6 +3033,7 @@ fn strike_carried_out(
             gates_passed:,
             node_left_out:,
             stack_lodged:,
+            in_area:,
             poses: shown.poses_of(
               picture: entered.shown,
               unit_ids:,

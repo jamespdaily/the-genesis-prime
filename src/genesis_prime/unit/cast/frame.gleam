@@ -415,6 +415,7 @@ pub fn go_message(
   phase phase: Int,
   place place: Place,
   area_effects area_effects: Set(Int),
+  in_area _in_area: List(Int),
   struck struck: List(Struck),
   listed listed: List(#(Int, List(Listed))),
 ) -> SpellGo {
@@ -617,7 +618,15 @@ pub fn creature_went(
         Deflected(..) -> Error(Nil)
       }
     })
-  go_message(cast_id:, phase:, place:, area_effects:, struck:, listed:)
+  go_message(
+    cast_id:,
+    phase:,
+    place:,
+    area_effects:,
+    in_area: [],
+    struck:,
+    listed:,
+  )
 }
 
 /// 0x7f4 for the one go, phase 0, of a creature's cast that applies effects to one unit, as the

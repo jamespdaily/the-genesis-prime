@@ -853,6 +853,9 @@ pub fn a_spell_that_only_selects_names_each_unit_at_once_without_a_tell_test() -
       ]),
     ]
     as "Crush's first spell has only a Proxy on its area: the go names its foe with no effect info (Spell4.32812.area)"
+  let assert [strike.Went(in_area:, ..)] =
+    strike_support.only(effects:, kinds: [strike_support.RoundClosed])
+  assert in_area == [10] as "the closed round names the units the area chose"
   assert tells(effects:) == []
 }
 
@@ -4030,7 +4033,14 @@ fn round_closed_in_four_walks(round round: strike.Round) -> strike.Effect {
     })
   case round.asked {
     strike.ForGo(asked:) ->
-      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:)
+      strike.Went(
+        asked:,
+        in_area: [],
+        struck:,
+        gates_passed:,
+        node_left_out:,
+        stack_lodged:,
+      )
     strike.ForTick(asked:) ->
       strike.Ticked(asked:, struck: list.first(struck) |> option.from_result)
     strike.ForBot(asked:) ->

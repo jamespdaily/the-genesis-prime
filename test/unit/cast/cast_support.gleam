@@ -1961,6 +1961,7 @@ pub fn went_of_spell(
     gates_passed: dict.new(),
     node_left_out: dict.new(),
     stack_lodged: [],
+    in_area: [],
     fired:,
   )
 }
@@ -2040,6 +2041,7 @@ pub fn went_stacked(
     gates_passed: dict.new(),
     node_left_out:,
     stack_lodged:,
+    in_area: [],
     fired:,
   )
 }
@@ -2218,6 +2220,7 @@ pub fn answered_finding(
             gates_passed: dict.new(),
             node_left_out: dict.new(),
             stack_lodged: [],
+            in_area: [],
             fired: asked.fired,
           )
           |> then_procs_known(caster:, at: ms, poses:, units:, drawn: None)

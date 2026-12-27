@@ -2238,6 +2238,7 @@ fn closed_with(struck struck: List(cast_state.Struck)) -> List(Effect) {
     strike.CancelTimer(timer: strike.strike_timer),
     strike.Went(
       asked: go(primary_target: 9, spell4_id: mind_over_body),
+      in_area: [],
       struck:,
       gates_passed: dict.new(),
       node_left_out: dict.new(),
@@ -2400,6 +2401,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
           [
             strike.Went(
               asked: go(primary_target: 9, spell4_id: mind_over_body),
+              in_area: [],
               struck: [creature_hit()],
               gates_passed: dict.new(),
               node_left_out: dict.new(),
@@ -2420,6 +2422,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
           [
             strike.Went(
               asked: go(primary_target: 9, spell4_id: mind_over_body),
+              in_area: [],
               struck: [],
               gates_passed: dict.new(),
               node_left_out: dict.new(),
@@ -2445,6 +2448,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
           [
             strike.Went(
               asked: go(primary_target: 9, spell4_id: mind_over_body),
+              in_area: [],
               struck: [],
               gates_passed: dict.new(),
               node_left_out: dict.new(),
@@ -2813,6 +2817,7 @@ pub fn a_late_answer_to_a_critical_heal_is_dropped_test() -> Nil {
     == [
       strike.Went(
         asked: go(primary_target: 9, spell4_id: mind_over_body),
+        in_area: [],
         struck: [],
         gates_passed: dict.new(),
         node_left_out: dict.new(),

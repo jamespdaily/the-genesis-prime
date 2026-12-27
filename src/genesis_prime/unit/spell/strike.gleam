@@ -366,6 +366,7 @@ pub type Effect {
   /// (`cast.went`); this rule decides nothing about the entry.
   Went(
     asked: GoAsked,
+    in_area: List(Int),
     struck: List(Struck),
     gates_passed: Dict(Int, List(Int)),
     node_left_out: Dict(Int, NodeLeftOut),
@@ -2592,6 +2593,7 @@ pub fn round_closed(round round: Round) -> Effect {
     ForGo(asked:) ->
       Went(
         asked:,
+        in_area: [],
         struck:,
         gates_passed: dict.from_list(gates_passed),
         node_left_out: dict.from_list(node_left_out),

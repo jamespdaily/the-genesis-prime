@@ -383,50 +383,79 @@ pub fn a_unit_struck_by_an_area_row_has_target_flag_4_test() -> Nil {
     )
   list.each(
     [
-      #("struck by an area row", [struck(40, [area_row])], [], [#(40, 4)]),
-      #("struck by a primary row only", [struck(40, [primary_row])], [], [
+      #("struck by an area row", [], [struck(40, [area_row])], [], [#(40, 4)]),
+      #("struck by a primary row only", [], [struck(40, [primary_row])], [], [
         #(40, 0),
       ]),
-      #("struck by both", [struck(40, [primary_row, area_row])], [], [#(40, 4)]),
+      #("struck by both", [], [struck(40, [primary_row, area_row])], [], [
+        #(40, 4),
+      ]),
       #(
         "an area row that only lists a state",
+        [],
         [struck(40, [])],
         [#(40, [listed(area_row)])],
         [#(40, 4)],
       ),
       #(
         "the caster by its own row, beside a struck unit",
+        [],
         [struck(40, [area_row])],
         [#(7, [listed(primary_row)])],
         [#(40, 4), #(7, 0)],
       ),
       #(
-        "a deflected unit has no entry",
+        "a deflected unit has no entry, though the area chose it",
+        [41, 40],
         [cast_state.Deflected(unit_id: 41), struck(40, [area_row])],
         [],
         [#(40, 4)],
       ),
       #(
         "an immune unit an area row lists an effect on",
+        [],
         [immune],
         [#(40, [listed(area_row)])],
         [#(40, 4)],
       ),
       #(
-        "an immune unit the go lists nothing on has no row to be marked by",
+        "an immune unit the go lists nothing on, not chosen by the area",
+        [],
         [immune],
         [],
         [#(40, 0)],
       ),
+      #(
+        "a unit the area chose that lists nothing: a channel pulse whose one area row is a Proxy (Spell4 35503)",
+        [40],
+        [struck(40, [])],
+        [],
+        [#(40, 4)],
+      ),
+      #(
+        "a unit the area chose whose stun its interrupt armor stopped",
+        [40],
+        [immune],
+        [],
+        [#(40, 4)],
+      ),
+      #(
+        "a primary target outside the area that an area row reaches, beside a unit the area chose",
+        [41],
+        [struck(40, [area_row]), struck(41, [])],
+        [],
+        [#(40, 4), #(41, 4)],
+      ),
     ],
     fn(row) {
-      let #(name, struck, listed, expected) = row
+      let #(name, in_area, struck, listed, expected) = row
       let go =
         cast_frame.go_message(
           cast_id: 1,
           phase: 0,
           place: support.caster().place,
           area_effects: set.from_list([area_row]),
+          in_area:,
           struck:,
           listed:,
         )

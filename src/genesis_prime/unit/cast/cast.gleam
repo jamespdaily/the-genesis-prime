@@ -4636,6 +4636,7 @@ pub fn went(
   gates_passed gates_passed: Dict(Int, List(Int)),
   node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
   stack_lodged stack_lodged: List(#(Int, Int)),
+  in_area _in_area: List(Int),
   poses poses: Dict(Int, area.Pose),
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
@@ -6706,6 +6707,7 @@ fn go(
           phase:,
           place: place_of(placed: live.placed, caster:),
           area_effects: spell.area_effects,
+          in_area: [],
           struck: struck_listed(struck:, listed: aimed.units, node_left_out:),
           listed: aimed.units,
         )
@@ -9133,6 +9135,7 @@ fn field_given(
               phase: field.phase,
               place: place_of(placed: live.placed, caster:),
               area_effects: spell.area_effects,
+              in_area: [],
               struck: struck_listed(
                 struck:,
                 listed: aimed.units,
