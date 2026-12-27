@@ -777,6 +777,17 @@ pub fn a_go_with_a_child_on_each_struck_unit_opens_one_child_cast_for_each_test(
     })
     == [unit_of(1)]
     as "a player the go does not strike has no child"
+  // The cast's target leaves the world before the go: the circle on it strikes nobody.
+  let assert Ok(target) = dict.get(opened.players, 1) as "player 1"
+  let gone = run(opened, 3000) |> told(input: creature_fight.Unseen(by: target))
+  // The harness takes the viewers from its players.
+  let nobody = Fight(..gone, players: dict.delete(gone.players, 1)) |> run(5000)
+  assert list.map(went(nobody, one_cast(nobody, bellow).cast_id), fn(go) {
+      { go.1 }.targets
+    })
+    == [[]]
+    as "the parent goes and names no one"
+  assert casts(nobody, subdue) == [] as "nobody struck: no child"
 }
 
 pub fn a_delayed_child_opens_after_its_delay_and_outlives_its_parents_close_test() -> Nil {
