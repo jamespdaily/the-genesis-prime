@@ -12,15 +12,14 @@
 //// - A reset pays Crafting Vouchers (currency 4), or credits (currency 1) for a hobby. The talent
 ////   window redraws on a currency change (`TradeskillTalents.lua`), so the record goes first.
 
+import bots/bot_frames
 import character/character_loot_support as loot
 import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{
-  type Out, type Rules, ToLink, ToUnit,
-}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
@@ -29,16 +28,14 @@ import genesis_prime/data/message/profession_entry.{type ProfessionEntry}
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type HeldTalent, type HeldTradeskill, CurrencyChange, ForTalents,
-  HeldAchievement, HeldTalent,
+  type HeldTalent, type HeldTradeskill, CurrencyChange, ForTalents, HeldTalent,
 }
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
+import support/achievement_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
@@ -61,22 +58,11 @@ const outfitter = 14
 
 const technologist = 16
 
-const filetime = 133_000_000_000_000_000
-
 const weapon_pick = HeldTalent(1, 0, 359)
-
-fn completed(achievement_id: Int) -> store.HeldAchievement {
-  HeldAchievement(
-    achievement_id:,
-    word_a: 1,
-    word_b: 0,
-    completed_filetime: filetime,
-  )
-}
 
 /// Weaponsmith's 3 points.
 fn three_points() -> List(store.HeldAchievement) {
-  [completed(6675), completed(6676)]
+  [achievement_support.met(6675), achievement_support.met(6676)]
 }
 
 /// A level 3 player that holds this book, these achievements and these picks, with nothing owed.
@@ -157,24 +143,12 @@ fn record(
 
 /// The records of the 0x0860 frames, in order.
 fn updates(frames frames: List(Frame)) -> List(#(Int, Int, List(Int))) {
-  list.filter(frames, fn(frame) {
-    frame.message_id == tradeskill_update.message_id
-  })
-  |> list.map(fn(frame) {
-    let assert Ok(update) = tradeskill_update.decode(frame.body)
-      as "a 0x0860 the codec reads"
-    said(update.entry)
-  })
-}
-
-/// The frames the settled intents carry, one list for each.
-fn settled(outs outs: List(Out)) -> List(List(Frame)) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Settled(frames:, ..)) -> Ok(frames)
-      _ -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(
+    frames,
+    tradeskill_update.message_id,
+    tradeskill_update.decode,
+  )
+  |> list.map(fn(update) { said(update.entry) })
 }
 
 fn pick_359() -> intent_character.TalentAsked {
@@ -204,7 +178,8 @@ pub fn a_pick_is_saved_then_told_test() -> Nil {
       )),
     ]
     as "the store is asked to save the pick"
-  assert settled(outs) == [] as "the intent waits for the answer"
+  assert path_unlock_support.settled(outs:) == []
+    as "the intent waits for the answer"
   assert asking.talent_picks == [] as "nothing is held before the answer"
   list.each(
     [
@@ -222,7 +197,8 @@ pub fn a_pick_is_saved_then_told_test() -> Nil {
           rules:,
           outcome: Answered(ForTalents(answer)),
         )
-      let assert [frames] = settled(outs) as { why <> ": the intent settles" }
+      let assert [#(_, frames)] = path_unlock_support.settled(outs:)
+        as { why <> ": the intent settles" }
       assert #(after.talent_picks, updates(frames:))
         == case told {
           True -> #([weapon_pick], [record(weaponsmith, 3, [359])])
@@ -240,7 +216,8 @@ pub fn a_pick_is_saved_then_told_test() -> Nil {
     )
   let #(_, outs) = asked_of_the_window(state: saved, rules:, asked: pick_359())
   assert path_unlock_support.asked(outs:) == [] as "a second pick asks nothing"
-  assert settled(outs) == [[]] as "and settles with no frame"
+  assert path_unlock_support.settled(outs:) == [#(seq, [])]
+    as "and settles with no frame"
 }
 
 pub fn a_reset_takes_the_price_then_tells_the_picks_gone_test() -> Nil {
@@ -259,7 +236,7 @@ pub fn a_reset_takes_the_price_then_tells_the_picks_gone_test() -> Nil {
         "Cooking pays credits",
         cooking,
         HeldTalent(cooking, 0, 146),
-        [completed(2531)],
+        [achievement_support.met(2531)],
         1,
         1,
       ),
@@ -305,7 +282,7 @@ pub fn a_reset_takes_the_price_then_tells_the_picks_gone_test() -> Nil {
           rules:,
           outcome: Answered(ForTalents(store.TalentsReset(amount: 400))),
         )
-      let assert [[told, paid]] = settled(outs)
+      let assert [#(_, [told, paid])] = path_unlock_support.settled(outs:)
         as { why <> ": two frames settle the intent" }
       assert updates(frames: [told]) == [record(tradeskill, points, [])]
         as { why <> ": the record first, its picks gone" }
@@ -321,7 +298,8 @@ pub fn a_reset_takes_the_price_then_tells_the_picks_gone_test() -> Nil {
           rules:,
           outcome: Answered(ForTalents(store.TalentsNotReset)),
         )
-      assert kept.talent_picks == [pick] && settled(outs) == [[]]
+      assert kept.talent_picks == [pick]
+        && path_unlock_support.settled(outs:) == [#(seq, [])]
         as { why <> ": not reset at the store: nothing changes or is told" }
     },
   )
@@ -392,8 +370,8 @@ pub fn picked_talents_are_told_at_login_test() -> Nil {
     as "and sends no list again"
 }
 
-/// The frames the unit writes before each copy the answer sends it, then those the answer and
-/// the applied copies write or settle with.
+/// The frames the answer writes, with those the unit writes before each copy it is sent, then
+/// those that settle the intent and those the applied copies release.
 fn frames_after(
   state state: State,
   rules rules: Rules,
@@ -401,19 +379,12 @@ fn frames_after(
 ) -> #(State, List(Frame)) {
   let #(state, outs) = driver.steps(state:, rules:, messages: [message])
   let #(state, released) = driver.applied_each(state:, rules:, outs:)
-  let copied =
-    list.flat_map(outs, fn(out) {
-      case out {
-        ToUnit(unit_message.Copy(before:, ..)) -> before
-        _ -> []
-      }
-    })
   #(
     state,
     list.flatten([
-      copied,
-      dorian_support.frames_of(outs:),
-      dorian_support.frames_of(outs: released),
+      loot.written(outs:),
+      driver.settled_frames(outs:),
+      driver.all_frames(outs: released),
     ]),
   )
 }
@@ -535,7 +506,7 @@ pub fn every_profession_record_carries_points_and_picks_test() -> Nil {
   let #(asking, rules, saved) =
     crafting(
       tables: character_tables.shared(),
-      achievements: [completed(1471)],
+      achievements: [achievement_support.met(1471)],
       picks: [HeldTalent(technologist, 0, 52)],
     )
   let #(_, frames) = frames_after(state: asking, rules:, message: saved)
@@ -685,7 +656,9 @@ pub fn a_completed_achievement_tells_the_new_points_test() -> Nil {
       ..player.character,
       tradeskills: [learning.held_active(weaponsmith, 0)],
       achievements: [],
-      stands: character.StandsOwed(played_filetime: filetime),
+      stands: character.StandsOwed(
+        played_filetime: world_entry_support.filetime,
+      ),
     )
   let #(judging, _) =
     driver.steps(state:, rules:, messages: [loot.end_of_input()])

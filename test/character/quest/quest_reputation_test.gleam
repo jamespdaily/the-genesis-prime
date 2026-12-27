@@ -31,7 +31,6 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{Gain}
-import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{type Effect, Log, Send}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/reputation.{Reputation}
@@ -61,6 +60,7 @@ import support/facts_support
 import support/planted_table.{type Cell, Float, Integer}
 import support/quest_request_support
 import support/quest_walker_support
+import support/tradeskill_learn_support
 import support/vendor_support
 import tools/coverage/gaps
 import tools/owned_test
@@ -98,7 +98,7 @@ fn after_saving(
       currencies: support.credits(total: scene.credits),
       account_currencies: support.no_account_currencies(),
       tradeskills: [],
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: scene.credits,
         made: [],

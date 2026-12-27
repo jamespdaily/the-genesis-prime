@@ -289,6 +289,7 @@ import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_repair
@@ -1839,12 +1840,7 @@ fn what(kind kind: Kind) -> String {
       "the learn of "
       <> schematic_book.named(recipes: schematic_book.ids(messages:))
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
-    ChangingTalents(request: store.PickTalent(pick:, ..), ..) ->
-      "the pick of a talent of the tradeskill "
-      <> int.to_string(pick.tradeskill_id)
-    ChangingTalents(request: store.ResetTalents(tradeskill_id:, ..), ..) ->
-      "the reset of the talents of the tradeskill "
-      <> int.to_string(tradeskill_id)
+    ChangingTalents(request:, ..) -> talents.save_named(request:)
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       achievement_book.save_named(changes:)
     SavingPathMissions(missions:, ..) -> path_mission.save_named(missions:)

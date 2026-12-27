@@ -32,7 +32,6 @@ import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/data/table/quest2_reward.{Quest2Reward}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
-import gleam/dict
 import gleam/list
 import gleam/option.{None}
 import gleam/string
@@ -160,7 +159,7 @@ pub fn an_experience_reward_whose_tier_gives_no_quest_experience_changes_nothing
       currencies: support.held_currencies(scene:),
       account_currencies: support.no_account_currencies(),
       tradeskills: turn_in.tradeskills,
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: turn_in.credits_after,
         made: [],

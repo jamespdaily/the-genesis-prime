@@ -24,12 +24,12 @@ import genesis_prime/data/message/tradeskill_update.{TradeskillUpdate}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/store/store.{HeldTradeskill}
 import gleam/bit_array
-import gleam/dict
 import gleam/list
 import gleam/option.{None}
 import qcheck
 import support/committed_schema
 import support/message_support
+import support/tradeskill_learn_support
 import tools/owned_test
 
 const largest_32_bit_value = 4_294_967_295
@@ -80,13 +80,13 @@ pub fn tradeskill_update_0x860_round_trips_test() -> Nil {
   // The book writes the frame through the codec: an active entry says 1, an inactive one 0.
   assert tradeskill_book.frame(
       entry: HeldTradeskill(tradeskill_id: 1, experience: 300, active: True),
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
     )
     == Frame(message_id: 0x0860, body:)
     as "the book's frame for an active entry is the hand-worked body"
   assert tradeskill_book.frame(
       entry: HeldTradeskill(tradeskill_id: 13, experience: 700, active: False),
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
     )
     == Frame(
       message_id: 0x0860,

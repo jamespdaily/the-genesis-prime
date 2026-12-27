@@ -46,28 +46,6 @@ fn answer(
   answer
 }
 
-/// The rows the table holds for the character, read without a load.
-fn rows_of(
-  store store: Store,
-  character_id character_id: Int,
-) -> List(HeldTalent) {
-  let row = {
-    use tradeskill_id <- decode.field(0, decode.int)
-    use tier_index <- decode.field(1, decode.int)
-    use bonus_id <- decode.field(2, decode.int)
-    decode.success(HeldTalent(tradeskill_id:, tier_index:, bonus_id:))
-  }
-  let assert Ok(found) =
-    pog.query(
-      "select tradeskill_id, tier_index, bonus_id from character_tradeskill_talent where character_id = $1 order by tradeskill_id, tier_index",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning(row)
-    |> pog.execute(store.pool)
-    as "the rows are read"
-  found.rows
-}
-
 fn vouchers_of(
   store store: Store,
   character_id character_id: Int,
@@ -115,7 +93,8 @@ pub fn a_pick_is_saved_once_and_loaded_at_login_test() -> Nil {
     as "the same pick again is already stored"
   assert pick(mine, epoch, HeldTalent(1, 1, 308)) == store.TalentTierTaken
     as "another pick in the tier is not"
-  assert rows_of(store:, character_id: mine) == [HeldTalent(1, 1, 306)]
+  assert account_store_support.talents_of(pool: store.pool, character_id: mine)
+    == [HeldTalent(1, 1, 306)]
     as "and changes nothing"
   assert pick(mine, epoch, HeldTalent(1, 0, 359)) == store.TalentPicked
     as "another tier"
@@ -136,7 +115,8 @@ pub fn a_pick_is_saved_once_and_loaded_at_login_test() -> Nil {
     HeldTalent(1, 1, 306),
     HeldTalent(2, 0, 146),
   ]
-  assert rows_of(store:, character_id: mine) == stored
+  assert account_store_support.talents_of(pool: store.pool, character_id: mine)
+    == stored
   assert loaded_picks(store:, account:, character_id: mine) == stored
     as "a login loads them by tradeskill and tier, so one saved with no answer is told"
   assert loaded_picks(store:, account:, character_id: theirs) == []
@@ -149,7 +129,8 @@ pub fn a_pick_is_saved_once_and_loaded_at_login_test() -> Nil {
       mine,
     ],
   )
-  assert rows_of(store:, character_id: mine) == []
+  assert account_store_support.talents_of(pool: store.pool, character_id: mine)
+    == []
     as "a deleted character's picks go with it"
   account_store_support.stop(store)
 }
@@ -201,7 +182,10 @@ pub fn a_reset_removes_the_picks_and_takes_the_price_together_test() -> Nil {
     )
   }
   let untouched = fn(why) {
-    assert rows_of(store:, character_id: mine)
+    assert account_store_support.talents_of(
+        pool: store.pool,
+        character_id: mine,
+      )
       == [
         HeldTalent(1, 0, 359),
         HeldTalent(1, 1, 306),
@@ -238,7 +222,8 @@ pub fn a_reset_removes_the_picks_and_takes_the_price_together_test() -> Nil {
   )
   assert reset(epoch, priced, 500) == store.TalentsReset(amount: 300)
     as "the price is taken"
-  assert rows_of(store:, character_id: mine) == [HeldTalent(2, 0, 146)]
+  assert account_store_support.talents_of(pool: store.pool, character_id: mine)
+    == [HeldTalent(2, 0, 146)]
     as "the tradeskill's picks are gone, the other's stay"
   assert vouchers_of(store:, character_id: mine) == [300]
   assert reset(epoch, priced, 300) == store.TalentsNotReset

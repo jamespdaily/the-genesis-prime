@@ -886,50 +886,39 @@ fn talents(
       let character_id = store.character_id_number(character_id)
       let session_epoch = store.session_epoch_number(session_epoch)
       let priced = list.length(picks)
-      let answered = fn(answer) { pog.Returned(count: 1, rows: [answer]) }
-      let transaction = fn() {
-        unit_of_work.in_unit(pool, fn(connection) {
-          use _ <- result.try(
-            sql.lock_character_for_save(connection, character_id, account_id)
-            |> result.map_error(Failed),
-          )
-          use counted <- result.try(
-            unit_of_work.changed(sql.reset_character_talents(
-              connection,
-              character_id,
-              account_id,
-              session_epoch,
-              tradeskill_id,
-              list.map(picks, fn(pick) { pick.tier_index }),
-              list.map(picks, fn(pick) { pick.bonus_id }),
-            )),
-          )
-          use <- bool.guard(
-            counted.held == 0,
-            Ok(answered(store.TalentsNotHeld)),
-          )
-          use <- bool.guard(
-            counted.stored != priced || counted.removed != priced,
-            Error(Unchanged),
-          )
-          use _ <- result.try(
-            set_currencies(
-              connection:,
-              account_id:,
-              character_id:,
-              session_epoch:,
-              currencies: [price],
-            ),
-          )
-          Ok(answered(store.TalentsReset(amount: price.after)))
-        })
-      }
-      unit_of_work.attempt_transaction(transaction)
-      |> rows_answer(
-        saved: fn(answer, _) { answer },
-        not_saved: store.TalentsNotReset,
+      use connection <- unit_of_work.on_character_lock(
+        pool:,
+        account_id:,
+        character_id:,
+        not_held: store.TalentsNotReset,
         refused: store.TalentsRefused,
       )
+      use counted <- result.try(
+        unit_of_work.changed(sql.reset_character_talents(
+          connection,
+          character_id,
+          account_id,
+          session_epoch,
+          tradeskill_id,
+          list.map(picks, fn(pick) { pick.tier_index }),
+          list.map(picks, fn(pick) { pick.bonus_id }),
+        )),
+      )
+      use <- bool.guard(counted.held == 0, Ok(store.TalentsNotHeld))
+      use <- bool.guard(
+        counted.stored != priced || counted.removed != priced,
+        Error(Unchanged),
+      )
+      use _ <- result.try(
+        set_currencies(
+          connection:,
+          account_id:,
+          character_id:,
+          session_epoch:,
+          currencies: [price],
+        ),
+      )
+      Ok(store.TalentsReset(amount: price.after))
     }
   }
 }

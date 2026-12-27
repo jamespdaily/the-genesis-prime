@@ -17,8 +17,8 @@ import genesis_prime/data/message/tradeskill_talent_pick.{TradeskillTalentPick}
 import genesis_prime/data/message/tradeskill_talent_reset.{TradeskillTalentReset}
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/dynamic/decode
 import gleam/list
+import platform/store/account_store_support
 import platform/store/craft_store_support
 import pog
 import support/driven_time
@@ -31,19 +31,8 @@ fn stored(
   pool pool: pog.Connection,
   character_id character_id: Int,
 ) -> List(Int) {
-  let row = {
-    use bonus_id <- decode.field(0, decode.int)
-    decode.success(bonus_id)
-  }
-  let assert Ok(found) =
-    pog.query(
-      "select bonus_id from character_tradeskill_talent where character_id = $1 order by tier_index",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.returning(row)
-    |> pog.execute(pool)
-    as "the rows are read"
-  found.rows
+  account_store_support.talents_of(pool:, character_id:)
+  |> list.map(fn(pick) { pick.bonus_id })
 }
 
 /// Weaponsmith's talent points and first tier's pick in a record.

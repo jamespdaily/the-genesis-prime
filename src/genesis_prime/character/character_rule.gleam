@@ -10854,6 +10854,17 @@ fn turn_in_answered(
   seq seq: Option(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
+  // What a saved turn-in leaves, which its 0x0860s tell and the state then holds.
+  let tradeskills =
+    tradeskill_book.applied(
+      book: state.tradeskills,
+      changes: turn_in.tradeskills,
+    )
+  let achievements =
+    achievement_earn.applied(
+      held: state.achievements,
+      changes: turn_in.achievements,
+    )
   case
     quest_turn_in.answered(
       tables: rules.tables,
@@ -10861,15 +10872,9 @@ fn turn_in_answered(
       items: state.items,
       currencies: state.currencies,
       account_currencies: state.account_currencies,
-      tradeskills: tradeskill_book.applied(
-        book: state.tradeskills,
-        changes: turn_in.tradeskills,
-      ),
+      tradeskills:,
       talents: talents.of(
-        achievements: achievement_earn.applied(
-          held: state.achievements,
-          changes: turn_in.achievements,
-        ),
+        achievements:,
         picks: state.talent_picks,
         tables: rules.tables,
       ),
@@ -10903,10 +10908,7 @@ fn turn_in_answered(
           items:,
           currencies:,
           account_currencies:,
-          achievements: achievement_earn.applied(
-            held: state.achievements,
-            changes: turn_in.achievements,
-          ),
+          achievements:,
           // Its save held the judged rows too when the judging's own had no answer.
           stands: case state.stands {
             character.StandsOwed(..) as owed -> owed
@@ -10917,10 +10919,7 @@ fn turn_in_answered(
             standings: state.standings,
             gains: turn_in.gains,
           ),
-          tradeskills: tradeskill_book.applied(
-            book: state.tradeskills,
-            changes: turn_in.tradeskills,
-          ),
+          tradeskills:,
           quests: turn_in.log,
           reward_tracks: case turn_in.track_points {
             Some(store.RewardTrackPoints(held:, after:)) ->
@@ -11930,8 +11929,9 @@ fn tradeskills_asked(
   )
 }
 
-/// A learn or a change of talents that is not taken: one log line (a warning the first time its key is met on the
-/// connection, a debug line after), and the intent settles at once with no frame.
+/// A learn or a change of talents that is not taken: one log line (a warning the first time its
+/// key is met on the connection, a debug line after), and the intent settles at once with no
+/// frame.
 fn tradeskill_refused(
   state state: State,
   seq seq: Int,
@@ -12052,12 +12052,7 @@ fn talents_answered(
     let state = State(..state, talent_picks: [pick, ..state.talent_picks])
     settled(state, logs, records(state, pick.tradeskill_id))
   }
-  let named = case request {
-    store.PickTalent(pick:, ..) ->
-      "the talent pick of the tradeskill " <> int.to_string(pick.tradeskill_id)
-    store.ResetTalents(tradeskill_id:, ..) ->
-      "the talent reset of the tradeskill " <> int.to_string(tradeskill_id)
-  }
+  let named = talents.save_named(request:)
   let unchanged = fn(why) {
     settled(
       state,
@@ -17097,6 +17092,8 @@ fn profession_frames(
   rules rules: Rules,
   entries entries: List(store.HeldTradeskill),
 ) -> List(Frame) {
+  // Most achievement saves raise no point, so the talents are worked out only for a frame.
+  use <- bool.guard(when: list.is_empty(entries), return: [])
   let talents = talents_of(state:, rules:)
   list.map(entries, fn(entry) { tradeskill_book.frame(entry:, talents:) })
 }

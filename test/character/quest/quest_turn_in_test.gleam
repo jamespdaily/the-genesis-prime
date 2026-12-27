@@ -31,7 +31,6 @@ import genesis_prime/character/experience.{GainSent, LevelRose, Progress}
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
-import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
 }
@@ -62,6 +61,7 @@ import support/planted_table.{Float, Integer}
 import support/quest_support
 import support/quest_walker_support
 import support/simple_unit_support
+import support/tradeskill_learn_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -1180,7 +1180,7 @@ pub fn a_quest_reward_with_random_stats_is_made_rolled_test() -> Nil {
       currencies: support.credits(total: 0),
       account_currencies: support.no_account_currencies(),
       tradeskills: [],
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(credits: 0, made: [made], account_currencies: []),
       now_unix_ms: 0,
     )
@@ -1231,7 +1231,7 @@ pub fn a_credit_reward_sends_the_gain_after_the_total_test() -> Nil {
       currencies: support.credits(total: 1000),
       account_currencies: support.no_account_currencies(),
       tradeskills: [],
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(credits: 1145, made: [], account_currencies: []),
       now_unix_ms: 0,
     )
@@ -1272,7 +1272,7 @@ pub fn a_turn_in_with_no_credits_sends_no_gain_test() -> Nil {
       currencies: support.credits(total: 0),
       account_currencies: support.no_account_currencies(),
       tradeskills: [],
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
       now_unix_ms: 0,
     )
@@ -1478,7 +1478,7 @@ pub fn a_server_completion_of_a_quest_with_a_reward_choice_gives_only_its_fixed_
       currencies: support.credits(total: 0),
       account_currencies: support.no_account_currencies(),
       tradeskills: [],
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: 0,
         made: [
@@ -1538,7 +1538,7 @@ pub fn a_server_completion_answered_saved_ends_with_0x35c_state_3_test() -> Nil 
       currencies: support.credits(total: 0),
       account_currencies: support.no_account_currencies(),
       tradeskills: [],
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(credits: 145, made:, account_currencies: []),
       now_unix_ms: 0,
     )

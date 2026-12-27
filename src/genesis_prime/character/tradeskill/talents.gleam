@@ -225,13 +225,13 @@ fn reset_currency(
   tables tables: table_store.Tables,
   tradeskill_id tradeskill_id: Int,
 ) -> Int {
-  case tradeskill.get(tables:, id: TradeskillId(tradeskill_id)) {
-    Ok(row) ->
-      case tradeskill_book.hobby(row:) {
-        True -> currency.credits_type
-        False -> crafting_vouchers_type
-      }
-    Error(Nil) -> crafting_vouchers_type
+  let hobby =
+    tradeskill.get(tables:, id: TradeskillId(tradeskill_id))
+    |> result.map(tradeskill_book.hobby)
+    |> result.unwrap(False)
+  case hobby {
+    True -> currency.credits_type
+    False -> crafting_vouchers_type
   }
 }
 
@@ -276,6 +276,16 @@ pub fn owed(
       && !list.contains(told, entry.tradeskill_id)
     }),
   )
+}
+
+/// How a change asked of the store is named in the log.
+pub fn save_named(request request: store.TalentsRequest) -> String {
+  case request {
+    store.PickTalent(pick:, ..) ->
+      "the talent pick of the tradeskill " <> int.to_string(pick.tradeskill_id)
+    store.ResetTalents(tradeskill_id:, ..) ->
+      "the talent reset of the tradeskill " <> int.to_string(tradeskill_id)
+  }
 }
 
 /// What the talents do not do yet, for the coverage measure.

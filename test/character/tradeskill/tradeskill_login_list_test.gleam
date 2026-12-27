@@ -244,7 +244,7 @@ fn assert_listed(row row: Row, tables tables: table_store.Tables) -> Nil {
       learned: set.from_list(row.learned),
       tables:,
       places: discovery.Places(character_id: 1, stored: dict.new()),
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: learning.no_talents(),
     )
   assert list.length(frames) == 1 as { row.why <> ": one frame" }
   let assert [listing] = support.professions_lists(frames:)

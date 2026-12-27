@@ -567,17 +567,22 @@ pub fn talent_points(
   held held: List(store.HeldAchievement),
 ) -> Dict(Int, Int) {
   let Index(talent_points:, ..) = table_store.derived(tables:, key: index_key)
-  completed_rows(tables:, changes: held)
-  |> list.filter_map(fn(row) { dict.get(talent_points, row.id) })
-  |> list.fold(dict.new(), fn(sums, found) {
-    let #(tradeskill_id, points) = found
-    dict.upsert(sums, tradeskill_id, fn(sum) { option.unwrap(sum, 0) + points })
+  list.fold(held, dict.new(), fn(sums, entry) {
+    use <- bool.guard(when: entry.completed_filetime == 0, return: sums)
+    case dict.get(talent_points, entry.achievement_id) {
+      Error(Nil) -> sums
+      Ok(#(tradeskill_id, points)) ->
+        dict.upsert(sums, tradeskill_id, fn(sum) {
+          option.unwrap(sum, 0) + points
+        })
+    }
   })
 }
 
 /// By achievement id, the tradeskill whose achievementCategoryId is the achievement's category or
 /// a parent of it, and the talent points the achievement's reward rows give. A row whose
-/// achievement is under no tradeskill's category is left out (none of the client's rows is).
+/// achievement is under no tradeskill's category, or is not listed (`achievement_book.is_listed`),
+/// is left out (none of the client's rows is).
 fn points_rewarded(
   tables tables: table_store.Tables,
 ) -> Dict(Int, #(Int, Int)) {
@@ -598,6 +603,10 @@ fn points_rewarded(
         tables:,
         id: AchievementId(row.achievement_id),
       ))
+      use <- bool.guard(
+        when: !achievement_book.is_listed(row: earned),
+        return: Error(Nil),
+      )
       tradeskill_of(
         category: earned.achievement_category_id,
         tradeskills:,

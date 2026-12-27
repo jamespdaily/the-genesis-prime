@@ -21,7 +21,6 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/item/currency
 import genesis_prime/character/quest/quest_currency_reward.{Rewarded}
 import genesis_prime/character/quest/quest_turn_in
-import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{CurrencyGained}
 import genesis_prime/data/message/reputation_changed.{ReputationChanged}
@@ -29,7 +28,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{CurrencyChange, HeldCurrency}
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None}
@@ -39,6 +37,7 @@ import support/client_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{Float, Integer}
+import support/tradeskill_learn_support
 import support/vendor_support
 import tools/owned_test
 import unitest
@@ -248,7 +247,7 @@ fn after_saving(
       currencies: support.held_currencies(scene:),
       account_currencies: support.no_account_currencies(),
       tradeskills: [],
-      talents: tradeskill_book.Talents(dict.new(), dict.new()),
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: turn_in.credits_after,
         made: [],

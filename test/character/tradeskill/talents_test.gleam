@@ -22,12 +22,12 @@ import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_achievement_reward
 import genesis_prime/platform/store/store.{
-  type HeldTalent, type HeldTradeskill, CurrencyChange, HeldAchievement,
-  HeldTalent,
+  type HeldTalent, type HeldTradeskill, CurrencyChange, HeldTalent,
 }
 import gleam/dict
 import gleam/int
 import gleam/list
+import support/achievement_support
 import support/character_tables
 import support/client_tables
 import support/tradeskill_learn_support as learning
@@ -39,8 +39,6 @@ const weaponsmith = 1
 const cooking = 2
 
 const technologist = 16
-
-const filetime = 133_000_000_000_000_000
 
 fn value(
   points points: List(#(Int, Int)),
@@ -164,13 +162,8 @@ pub fn talent_pick_refusals_test() -> Nil {
 }
 
 fn holding(amounts: List(#(Int, Int))) -> currency.Currencies {
-  list.fold(amounts, currency.from_held([]), fn(held, pair) {
-    currency.with_amount(
-      currencies: held,
-      currency_type_id: pair.0,
-      total: pair.1,
-    )
-  })
+  list.map(amounts, fn(pair) { store.HeldCurrency(pair.0, pair.1) })
+  |> currency.from_held
 }
 
 pub fn talent_reset_costs_the_highest_tier_in_its_currency_test() -> Nil {
@@ -277,41 +270,44 @@ pub fn talent_reset_refusals_test() -> Nil {
   )
 }
 
-fn completed(achievement_id: Int) -> store.HeldAchievement {
-  HeldAchievement(
-    achievement_id:,
-    word_a: 1,
-    word_b: 0,
-    completed_filetime: filetime,
-  )
+/// The talent points these entries give, by tradeskill id.
+fn points_of(
+  achievements achievements: List(store.HeldAchievement),
+  tables tables: table_store.Tables,
+) -> List(#(Int, Int)) {
+  talents.of(achievements:, picks: [], tables:).points
+  |> dict.to_list
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
 }
 
 pub fn talent_points_are_the_completed_achievements_of_the_tradeskill_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
-  let points = fn(achievements) {
-    talents.of(achievements:, picks: [], tables:).points
-    |> dict.to_list
-    |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
-  }
   list.each(
     [
-      #("through a child category", [completed(6675)], [#(weaponsmith, 1)]),
+      #("through a child category", [achievement_support.met(6675)], [
+        #(weaponsmith, 1),
+      ]),
       #(
         "an entry that is not complete",
-        [HeldAchievement(..completed(6675), completed_filetime: 0)],
+        [achievement_support.ticked(id: 6675, word_a: 1)],
         [],
       ),
-      #("an achievement with no reward row", [completed(342)], []),
+      #("an achievement with no reward row", [achievement_support.met(342)], []),
       #(
         "two tradeskills, each with its sum",
-        [completed(342), completed(2531), completed(6675), completed(6676)],
+        [
+          achievement_support.met(342),
+          achievement_support.met(2531),
+          achievement_support.met(6675),
+          achievement_support.met(6676),
+        ],
         [#(weaponsmith, 3), #(cooking, 1)],
       ),
     ],
     fn(row) {
       let #(why, achievements, expected) = row
-      assert points(achievements) == expected as why
+      assert points_of(achievements:, tables:) == expected as why
     },
   )
   assert talents.of(
@@ -335,13 +331,12 @@ fn all_points(
   rows rows: List(tradeskill_achievement_reward.TradeskillAchievementReward),
   tables tables: table_store.Tables,
 ) -> List(#(Int, Int)) {
-  talents.of(
-    achievements: list.map(rows, fn(row) { completed(row.achievement_id) }),
-    picks: [],
+  points_of(
+    achievements: list.map(rows, fn(row) {
+      achievement_support.met(row.achievement_id)
+    }),
     tables:,
-  ).points
-  |> dict.to_list
-  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+  )
 }
 
 pub fn every_talent_point_row_belongs_to_one_tradeskill_test() -> Nil {
