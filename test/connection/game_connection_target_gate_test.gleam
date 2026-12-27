@@ -23,7 +23,6 @@
 
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state.{Settings}
-import genesis_prime/data/message/spell_started
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int
@@ -68,7 +67,7 @@ fn impale_children(
   steps steps: List(ConnectionStep(Request)),
 ) -> List(#(Int, Int)) {
   list.flat_map(steps, fn(taken) { support.heard(taken, support.keyed()) })
-  |> support.decoded(spell_started.message_id, spell_started.decode)
+  |> support.starts_in
   |> list.filter(fn(start) {
     start.spell4_id == 39_426 || start.spell4_id == 39_427
   })

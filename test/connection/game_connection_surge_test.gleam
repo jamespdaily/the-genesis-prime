@@ -33,8 +33,6 @@ import genesis_prime/data/message/action_shortcut.{ActionShortcut}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/spell_failed
-import genesis_prime/data/message/spell_finished
-import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/message/spell_threshold_opened
@@ -113,21 +111,11 @@ fn surging() -> #(game_connection.State, Int, Int) {
   assert connection_support.refusal_results(taken: pressed) == []
     as "Spell Surge 47273 is cast at 100 Spell Power"
   let assert [surge_cast] =
-    list.filter(started_casts(frames: frames(steps:)), fn(start) {
+    list.filter(connection_support.starts_in(frames: frames(steps:)), fn(start) {
       start.spell4_id == 47_439
     })
     as "the press starts the buff 47439"
   #(state, unit_id, surge_cast.cast_id)
-}
-
-fn started_casts(
-  frames frames: List(Frame),
-) -> List(spell_started.SpellStarted) {
-  connection_support.decoded(
-    frames,
-    spell_started.message_id,
-    spell_started.decode,
-  )
 }
 
 /// The Quick Draw each root cast of the frames is, as its Spell4 id: a press tells the
@@ -173,7 +161,7 @@ fn quick_draw_casts(frames frames: List(Frame)) -> List(Int) {
 
 /// The Spell4Effects id of each effect the frames' gos list, in order.
 fn go_effects(frames frames: List(Frame)) -> List(Int) {
-  connection_support.decoded(frames, spell_go.message_id, spell_go.decode)
+  connection_support.gos_in(frames:)
   |> list.flat_map(fn(go) {
     list.flat_map(go.targets, fn(target) {
       list.map(target.effects, fn(effect) { effect.spell4_effects_id })
@@ -343,13 +331,8 @@ pub fn four_surged_quick_draws_spend_spell_power_to_0_and_end_surge_test() -> Ni
     as "0x7f9 names the player's unit (cast.target_node_end)"
   assert cast_result.to_value(failed.result) == 282
     as "Spell4.47439's persistence 36425 gives Prereq_CasterPersistence, 282"
-  let assert [finished] =
-    connection_support.decoded(
-      written,
-      spell_finished.message_id,
-      spell_finished.decode,
-    )
-  assert finished.cast_id == surge_cast_id
+  let assert [finished] = connection_support.finishes_in(written)
+  assert finished == surge_cast_id
     as "0x7fe ends the cast of 47439 that the Surge press started"
   let #(_, fifth) = press(state:, bag_index: quick_draw, ms: 16_000)
   let all = frames(steps: fifth)
@@ -396,13 +379,8 @@ pub fn a_surged_charged_shot_at_25_ends_surge_and_its_key_up_fires_the_surged_st
   let assert Ok(failed) = spell_failed.decode(failure.body)
     as "the 0x7f9 decodes"
   assert failed.unit_id == unit_id && cast_result.to_value(failed.result) == 282
-  let assert [finished] =
-    connection_support.decoded(
-      written,
-      spell_finished.message_id,
-      spell_finished.decode,
-    )
-  assert finished.cast_id == surge_cast_id
+  let assert [finished] = connection_support.finishes_in(written)
+  assert finished == surge_cast_id
   let #(_, up) = key(state:, bag_index: charged_shot, held: 0, ms: 13_700)
   assert connection_support.refusal_results(taken: up) == []
   assert go_effects(frames: connection_support.written(taken: up)) == [80_980]

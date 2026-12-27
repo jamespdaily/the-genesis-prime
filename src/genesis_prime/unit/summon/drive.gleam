@@ -7,12 +7,17 @@
 ////                                       │
 ////                                       ▼
 ////      path, place and cast: to the owner as frames, to the map as `OwnedNews`
-////      a cast that goes off: the strike rule (genesis_prime/unit/spell/casting `bot_strikes`)
+////      a shot that goes: the strike rule (genesis_prime/unit/spell/casting `bot_strikes`)
+////      a channel's pulse: a child cast on each foe in the area, then `bot_strikes`
+////      a shield due: a child cast on the owner (genesis_prime/unit/spell/casting `bot_shields`)
 //// ```
 ////
 //// The bot's `Wait` sets its own timer anew, whose firing is an input like any other.
 
+import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/shared/combat/area
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/unit_news
@@ -32,7 +37,8 @@ import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The speed a bot runs at, in metres a second, before the owner's MoveSpeedMultiplier: the
 /// client's land speed of a unit with no display (`0x1405b4780`). A guess, without the
@@ -91,10 +97,7 @@ fn bot_settled(
             property: unit_properties.move_speed_multiplier,
           ),
           target:,
-          cast_id: summoned_unit.next_cast_id(
-            state: entered.summoned,
-            owner: entered.unit_id,
-          ),
+          cast_id: next_cast_id(entered:),
           now_ms: now.monotonic_ms,
         ),
       )
@@ -179,76 +182,101 @@ fn carried(
         ]),
       )
     }
-    bot_step.Placed(place:) -> #(entered, [
-      out.Write(frame: connection_frames.placed_frame(
+    bot_step.Placed(place:) -> #(
+      entered,
+      connection_casting.bot_told(
         entered:,
-        unit_id:,
-        place:,
-        at_ms: now_ms,
-        replaces_route: False,
-      )),
-      unit_tell.owned(
-        entered:,
-        unit_id:,
+        bot_unit_id: unit_id,
+        frame: connection_frames.placed_frame(
+          entered:,
+          unit_id:,
+          place:,
+          at_ms: now_ms,
+          replaces_route: False,
+        ),
         news: unit_news.CreaturePlaced(place:, at_ms: now_ms),
       ),
-    ])
-    bot_step.CastStarted(cast_id:, unit_id: target_unit_id) ->
-      case running.summon.bot.attack {
-        None -> #(entered, [])
-        Some(attack) -> {
-          let start =
-            cast_frame.creature_started(
-              cast_id:,
-              spell4_id: attack.spell4_id.value,
-              caster_unit_id: unit_id,
-              target_unit_id:,
-              place:,
-              opening: telegraph_entries.none,
-              parent: None,
-            )
-          #(
-            unit_state.State(
-              ..entered,
-              summoned: summoned_unit.cast_taken(state: entered.summoned),
-            ),
-            [
-              out.Write(frame: cast_frame.started_frame(start:)),
-              unit_tell.owned(
-                entered:,
-                unit_id:,
-                news: unit_news.CastStarted(start:),
-              ),
-            ],
-          )
-        }
-      }
-    bot_step.Cancelled(cast_id:) -> #(entered, [
-      out.Write(frame: cast_frame.finished_frame(cast_id:)),
-      unit_tell.owned(
+    )
+    bot_step.CastStarted(cast_id:, spell4_id:, target:) ->
+      started(
         entered:,
-        unit_id:,
-        news: unit_news.CastFinished(cast_id:),
-      ),
-    ])
-    bot_step.Struck(cast_id:, unit_id: target_unit_id, life:) ->
-      case running.summon.bot.attack {
-        None -> #(entered, [])
-        Some(attack) ->
-          connection_casting.bot_strikes(
-            entered:,
-            unit_settings:,
-            now:,
-            asked: strike.BotAsked(
-              cast_id:,
-              bot_unit_id: unit_id,
-              place:,
-              unit_id: target_unit_id,
-              life:,
-            ),
-            attack:,
-          )
-      }
+        bot_unit_id: unit_id,
+        cast_id:,
+        spell4_id:,
+        parent: None,
+        target_unit_id: option.unwrap(target, unit_id),
+        place:,
+      )
+    bot_step.Ended(cast_id:) -> #(
+      entered,
+      connection_casting.bot_finished(entered:, bot_unit_id: unit_id, cast_id:),
+    )
+    bot_step.Struck(
+      cast_id:,
+      spell4_id:,
+      damage_effect_id:,
+      unit_id: target_unit_id,
+      life:,
+    ) ->
+      connection_casting.bot_strikes(
+        entered:,
+        unit_settings:,
+        now:,
+        asked: strike.BotAsked(
+          cast_id:,
+          bot_unit_id: unit_id,
+          place:,
+          unit_id: target_unit_id,
+          life:,
+        ),
+        spell4_id:,
+        damage_effect_id:,
+      )
+    bot_step.Swept(
+      cast_id:,
+      phase:,
+      parent:,
+      row:,
+      spell4_id:,
+      damage_effect_id:,
+    ) ->
+      swept(
+        entered:,
+        unit_settings:,
+        now:,
+        bot_unit_id: unit_id,
+        place:,
+        cast_id:,
+        phase:,
+        parent:,
+        row:,
+        spell4_id:,
+        damage_effect_id:,
+      )
+    // The shield's spell is cast at its caster (`Spell4TargetMechanics.targetType` 2), and
+    // its go lists the owner.
+    bot_step.Shielded(parent:, shield:) -> {
+      let #(child, entered, announced) =
+        child_started(
+          entered:,
+          bot_unit_id: unit_id,
+          spell4_id: shield.spell4_id,
+          parent:,
+          target_unit_id: unit_id,
+          place:,
+        )
+      let #(entered, gone) =
+        connection_casting.bot_shields(
+          entered:,
+          unit_settings:,
+          now:,
+          cast_id: child,
+          bot_unit_id: unit_id,
+          place:,
+          heal: shield.heal,
+        )
+      #(entered, list.append(announced, gone))
+    }
     // The step says when to wake at each input, so the bot's timer often runs already, and
     // the service shell ends a process that starts a running timer.
     bot_step.Wait(after_ms:) -> {
@@ -256,4 +284,160 @@ fn carried(
       #(entered, [out.CancelTimer(timer:), out.StartTimer(timer:, after_ms:)])
     }
   }
+}
+
+/// The id the unit's next bot cast takes.
+fn next_cast_id(entered entered: unit_state.State) -> Int {
+  summoned_unit.next_cast_id(state: entered.summoned, owner: entered.unit_id)
+}
+
+/// The bot's cast `cast_id` of the spell `spell4_id` starts at a unit: it takes the id and
+/// its 0x7ff is written and told. A cast another starts names that one as its `parent`.
+fn started(
+  entered entered: unit_state.State,
+  bot_unit_id bot_unit_id: Int,
+  cast_id cast_id: Int,
+  spell4_id spell4_id: Spell4Id,
+  parent parent: Option(Spell4Id),
+  target_unit_id target_unit_id: Int,
+  place place: Place,
+) -> #(unit_state.State, List(Out)) {
+  let start =
+    cast_frame.creature_started(
+      cast_id:,
+      spell4_id: spell4_id.value,
+      caster_unit_id: bot_unit_id,
+      target_unit_id:,
+      place:,
+      opening: telegraph_entries.none,
+      parent:,
+    )
+  #(
+    unit_state.State(
+      ..entered,
+      summoned: summoned_unit.cast_taken(state: entered.summoned),
+    ),
+    connection_casting.bot_told(
+      entered:,
+      bot_unit_id:,
+      frame: cast_frame.started_frame(start:),
+      news: unit_news.CastStarted(start:),
+    ),
+  )
+}
+
+/// A cast the bot's cast of `parent` starts at a unit, as `started`, with the id it took.
+fn child_started(
+  entered entered: unit_state.State,
+  bot_unit_id bot_unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+  parent parent: Spell4Id,
+  target_unit_id target_unit_id: Int,
+  place place: Place,
+) -> #(Int, unit_state.State, List(Out)) {
+  let cast_id = next_cast_id(entered:)
+  let #(entered, announced) =
+    started(
+      entered:,
+      bot_unit_id:,
+      cast_id:,
+      spell4_id:,
+      parent: Some(parent),
+      target_unit_id:,
+      place:,
+    )
+  #(cast_id, entered, announced)
+}
+
+/// A channel's pulse: its go names the creatures of the area around the bot, with no effect
+/// info, and a child cast on each strikes it. The client counts the channel's gos before its
+/// 0x7fe (`cast.channel_sequence`), so the go is sent though the area holds nobody.
+fn swept(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  bot_unit_id bot_unit_id: Int,
+  place place: Place,
+  cast_id cast_id: Int,
+  phase phase: Int,
+  parent parent: Spell4Id,
+  row row: area.Row,
+  spell4_id spell4_id: Spell4Id,
+  damage_effect_id damage_effect_id: Spell4EffectsId,
+) -> #(unit_state.State, List(Out)) {
+  let foes =
+    foes_around(entered:, bot_unit_id:, place:, row:, now_ms: now.monotonic_ms)
+  let go =
+    cast_frame.go_message(
+      cast_id:,
+      phase:,
+      place:,
+      struck: [],
+      listed: list.map(foes, fn(foe) { #(foe.0, []) }),
+    )
+  let went =
+    connection_casting.bot_told(
+      entered:,
+      bot_unit_id:,
+      frame: cast_frame.went_frame(go:),
+      news: unit_news.CastWent(go:),
+    )
+  list.fold(foes, #(entered, went), fn(so_far, foe) {
+    let #(entered, done) = so_far
+    let #(unit_id, life) = foe
+    let #(child, entered, announced) =
+      child_started(
+        entered:,
+        bot_unit_id:,
+        spell4_id:,
+        parent:,
+        target_unit_id: unit_id,
+        place:,
+      )
+    let #(entered, struck) =
+      connection_casting.bot_strikes(
+        entered:,
+        unit_settings:,
+        now:,
+        asked: strike.BotAsked(
+          cast_id: child,
+          bot_unit_id:,
+          place:,
+          unit_id:,
+          life:,
+        ),
+        spell4_id:,
+        damage_effect_id:,
+      )
+    #(entered, list.flatten([done, announced, struck]))
+  })
+}
+
+/// The creatures the area around the bot strikes, each with its life: of those the owner may
+/// hurt, whether or not they fight the owner, the ones the area row selects, in its order. No
+/// telegraph row names a bot's area spell, so the row alone says who is inside.
+fn foes_around(
+  entered entered: unit_state.State,
+  bot_unit_id bot_unit_id: Int,
+  place place: Place,
+  row row: area.Row,
+  now_ms now_ms: Int,
+) -> List(#(Int, Int)) {
+  shown.candidates(
+    picture: entered.shown,
+    faction: connection_casting.faction_of(entered:),
+    caster_unit_id: bot_unit_id,
+    now_ms:,
+  )
+  // The order is by distance, which reads no seed.
+  |> area.select_ordered(
+    centre: area.pose_of(place:),
+    row:,
+    inside: area.InsideRow,
+    seed: 0,
+  )
+  |> list.filter_map(fn(unit_id) {
+    shown.life_of(picture: entered.shown, unit_id:)
+    |> result.map(fn(life) { #(unit_id, life) })
+  })
 }

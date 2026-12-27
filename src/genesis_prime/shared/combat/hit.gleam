@@ -17,7 +17,7 @@
 ////                                                                 x (1 - mitigation of its damage type)
 ////                                                                 x damage taken multiplier + damage taken offset, never below 0
 ////                                                                 the absorbs whose mask holds its type take from it, oldest first
-////                                                                 the shield takes up to its share of the rest, limited by what it holds
+////                                                                 the shield takes up to its share of the rest, limited by the rest and by what it holds
 ////                                                      health' = max(0, health - damage); killed at 0
 //// ```
 ////
@@ -153,7 +153,8 @@ pub type Defence {
     tech_mitigation: Float,
     magic_mitigation: Float,
     /// The most of each blow the shield takes, as a fraction (ShieldMitigationMax,
-    /// property 175): 0 for a unit with no shield.
+    /// property 175): 0 for a unit with no shield. A spell can raise it past 1, which is the
+    /// whole blow.
     shield_mitigation_max: Float,
     /// Physical damage taken: DamageTakenMultiplier_Physical (159) and
     /// DamageTakenOffset_Physical (150).
@@ -430,10 +431,9 @@ pub fn apply(
               )
             let rest = taken - soaked
             let shielded =
-              int.min(
-                shield_left,
-                float.round(int.to_float(rest) *. defence.shield_mitigation_max),
-              )
+              float.round(int.to_float(rest) *. defence.shield_mitigation_max)
+              |> int.min(rest)
+              |> int.min(shield_left)
             let to_health = rest - shielded
             let overkill = int.max(0, to_health - left)
             let kills = left > 0 && to_health >= left
