@@ -1488,6 +1488,19 @@ pub fn a_stun_after_pin_closed_drops_or_breaks_big_bang_test() -> Nil {
   })
 }
 
+pub fn a_stun_while_pins_answer_is_out_ends_the_hold_after_pin_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Pin's last go is at 2166 ms; player 1 never answers, so it closes at its deadline, 1000 ms
+  // later. Pin's delay row 86662 would then hold him for 6500 ms.
+  let opened = fought(rows: mordechais_kit())
+  let opened = Fight(..opened, silent: [#(unit_of(1), pin)])
+  let fight =
+    run(opened, 2300) |> controlled |> run(2800) |> let_go |> run(9999)
+  assert casts(fight, big_bang) == [] as "the waiting Big Bang is dropped"
+  assert cast_times(fight, barrage) == [4666]
+    as "he acts an attack interval after Pin closes, with no hold"
+}
+
 pub fn vicious_barrage_strikes_along_four_facings_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 38465 casts 38461 at gos 0 to 3 (1500 ms apart) and turns by -0.1 of a turn in
