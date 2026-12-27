@@ -15,20 +15,47 @@ import genesis_prime/data/message/spell_target_info.{
 }
 import gleam/int
 import gleam/list
+import gleam/set.{type Set}
 
-/// One unit's target info: its place in the list, target flags 0
-/// (`opcode.0x7f4.target_info`), the cast's count on it and the combat result.
+/// The one target flag the client reads (`opcode.0x7f4.target_flags`): the unit is one the
+/// cast's each-target visuals and telegraphs belong to.
+const area_flag = 4
+
+/// One unit's target info: its place in the list, the cast's count on it, the combat result
+/// and its target flags, `area_flag` or 0. A unit is marked in either of two cases:
+/// - `in_area`: the area of a player's go or of a bot's pulse chose it, whether or not the go
+///   lists an effect on it. The client's test reads no effect count (`0x140541130`); what the
+///   retail server sent for a unit with none is a guess.
+/// - One of the `effects` is of a row in `area_effects`, the rows of the cast's spell aimed
+///   at the area (`spell_plan.area_effects`). This marks the units of a creature's go and of
+///   a bot's blow, which pass no chosen ids, and in a player's go the primary target the
+///   strike appends outside the area when an area row reaches it.
+///
+/// Guesses: that a unit reached by both an area row and a row at it alone is marked; that a
+/// caster a row of targetFlags 5 or 7 names is marked though only the caster half of its aim
+/// reached it; and that a caster the area did not choose, reached only by its own rows, is
+/// not.
 pub fn target(
   index index: Int,
   unit_id unit_id: Int,
   instance_count instance_count: Int,
   combat_result combat_result: CombatResult,
   effects effects: List(SpellEffectInfo),
+  in_area in_area: Bool,
+  area_effects area_effects: Set(Int),
 ) -> SpellTargetInfo {
   SpellTargetInfo(
     unit_id:,
     index:,
-    flags: 0,
+    flags: case
+      in_area
+      || list.any(effects, fn(effect) {
+        set.contains(area_effects, effect.spell4_effects_id)
+      })
+    {
+      True -> area_flag
+      False -> 0
+    },
     instance_count:,
     combat_result:,
     effects:,

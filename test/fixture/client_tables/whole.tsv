@@ -101,6 +101,7 @@ TaxiNode
 TaxiRoute
 Tradeskill
 TradeskillAdditive
+TradeskillBonus
 TradeskillHarvestingInfo
 TradeskillMaterial
 TradeskillTalentTier

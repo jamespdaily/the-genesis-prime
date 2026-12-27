@@ -35,6 +35,7 @@ import genesis_prime/shared/player/level
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/tradeskill/circuit
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/pinata_look
 import genesis_prime/unit/spell/class_attack
 import gleam/list
@@ -99,6 +100,8 @@ import gleam/list
 ///   (genesis_prime/shared/item/rune_effects).
 /// - GameFormula row 1229, the step, limit and unit of a circuit craft's charges
 ///   (genesis_prime/shared/tradeskill/circuit).
+/// - The TradeskillBonus row of each bonus a TradeskillTalentTier row offers
+///   (genesis_prime/shared/tradeskill/talent_bonus).
 /// - The PublicEventObjective rows a dungeon's event record names, each a row of its event
 ///   (genesis_prime/data/world/dungeon_event).
 pub fn all() -> List(store.Requirement) {
@@ -138,5 +141,6 @@ pub fn all() -> List(store.Requirement) {
     rune_fit.requirements(),
     rune_effects.requirements(),
     circuit.requirements(),
+    talent_bonus.requirements(),
   ])
 }

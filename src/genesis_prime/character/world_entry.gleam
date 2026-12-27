@@ -284,6 +284,7 @@ import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/copy.{Revisions}
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/start.{
@@ -2245,6 +2246,7 @@ pub fn joined(
                 character_id: store.character_id_number(character.character_id),
                 tradeskills:,
                 talents: talents.of(achievements:, picks: talent_picks, tables:),
+                talent_picks:,
                 schematics:,
                 current_craft:,
                 hidden_centres:,
@@ -3106,12 +3108,15 @@ fn titles_left_out_warned(
 /// (`0x1405e4aa0`) and reads only the tables and the game object (`0x1405e4cd0`), so the frame's
 /// place after the friendship lists and before the quest log is the server's.
 /// A character that holds a grid craft is told it with 0x854 after the list: the client holds
-/// none after a new login, and nothing else gives it one (`opcode.0x854.resume`).
+/// none after a new login, and nothing else gives it one (`opcode.0x854.resume`). The bonuses of
+/// its talents go between them in one 0x084C, none when there is no bonus, as each world session
+/// starts with none (`0x1405e4ba0`): the craft window sets a circuit craft's limits on that 0x854.
 fn professions_sent(
   entry entry: Entry,
   character_id character_id: Int,
   tradeskills tradeskills: List(store.HeldTradeskill),
   talents talents: tradeskill_book.Talents,
+  talent_picks talent_picks: List(store.HeldTalent),
   schematics schematics: Set(Int),
   current_craft current_craft: Option(store.CurrentCraft),
   hidden_centres hidden_centres: Dict(Int, GridPoint),
@@ -3122,6 +3127,11 @@ fn professions_sent(
     Some(_) -> [grid_craft.frame(current: current_craft)]
     None -> []
   }
+  let bonuses = talent_bonus.of(picks: talent_picks, tables:)
+  let bonuses_told = case talent_bonus.is_none(bonuses:) {
+    True -> []
+    False -> [talent_bonus.frame(bonuses:)]
+  }
   tradeskill_book.login_list(
     book: tradeskills,
     learned: schematics,
@@ -3129,6 +3139,7 @@ fn professions_sent(
     places: discovery.Places(character_id:, stored: hidden_centres),
     talents:,
   )
+  |> list.append(bonuses_told)
   |> list.append(resumed)
   |> list.map(Send)
 }
