@@ -303,12 +303,14 @@ fn save_a_place(scene scene: Scene) -> store.Request {
 }
 
 fn learn_a_recipe(scene scene: Scene) -> store.Request {
-  Schematics(store.LearnSchematic(
-    account_id: scene.account,
-    character_id: scene.character_id,
-    session_epoch: scene.epoch,
-    tradeskill_schematic2_id: 1,
-  ))
+  Schematics(
+    store.LearnSchematic(
+      account_id: scene.account,
+      character_id: scene.character_id,
+      session_epoch: scene.epoch,
+      tradeskill_schematic2_ids: [1],
+    ),
+  )
 }
 
 pub fn a_save_behind_a_held_character_ends_in_the_database_before_the_deadline_test() -> Nil {

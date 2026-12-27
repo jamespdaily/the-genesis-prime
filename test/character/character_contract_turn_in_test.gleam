@@ -11,74 +11,22 @@
 //// - A turn-in the store did not save changes no held row and sends no 0x7D5.
 
 import character/quest/dorian_support
-import character/quest/quest_turn_in_support
-import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
-import genesis_prime/character/quest/quest_log
+import genesis_prime/character/character_rule.{type Out, Ask}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/reward_track_progress
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{HeldRewardTrack, RewardTrackPoints}
-import genesis_prime/shared/unit/copy
-import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{Some}
-import support/character_rule_driver_support.{type Player, Player}
-import support/facts_support
+import support/character_rule_driver_support.{Player}
 import support/fixture_tables
-import support/quest_support
-import support/quest_walker_support
 import tools/owned_test
 
 const pvp_track = 4
 
 /// The quest-state frame (`opcode.0x35c`) that closes a turn-in's frames.
 const message_0x035c = 0x035C
-
-/// The player at the Dorian scene, holding these contracts Achieved, with the dispenser beside
-/// them in place of Dorian Walker.
-fn at_the_dispenser(
-  tables tables: table_store.Tables,
-  contracts contracts: List(Int),
-  tracks tracks: List(store.HeldRewardTrack),
-) -> #(Player, Rules, unit_facts.Facts) {
-  let assert [first, ..] = contracts
-  let #(entered, rules, _) =
-    dorian_support.a_player_at_dorian_holding(
-      tables:,
-      quest_id: first,
-      tradeskills: [],
-    )
-  let log =
-    quest_support.log_of(
-      rows: list.map(contracts, fn(quest_id) {
-        quest_turn_in_support.achieved(quest_id:)
-      }),
-    )
-  let state =
-    State(
-      ..entered.character,
-      quests: log,
-      sent_quests: copy.Quests(
-        ..entered.character.sent_quests,
-        view: quest_log.view(log:),
-      ),
-      reward_tracks: tracks,
-    )
-  let facts =
-    facts_support.at(
-      picture: quest_walker_support.creature(
-        creature_id: 69_721,
-        gap: 1.0,
-        alive: True,
-        hostile: False,
-      ),
-      now_ms: 0,
-    )
-  #(Player(..entered, character: state), rules, facts)
-}
 
 /// The points the ask of the store carries, and the turn-in it waits on.
 fn asked_points(
@@ -119,7 +67,7 @@ pub fn the_turn_in_answer_sends_the_new_track_state_test() -> Nil {
   let held =
     HeldRewardTrack(reward_track_id: pvp_track, points: 200, claimed_mask: 5)
   let #(entered, rules, facts) =
-    at_the_dispenser(tables:, contracts: [9884], tracks: [held])
+    dorian_support.at_the_dispenser(tables:, contracts: [9884], tracks: [held])
   let #(state, outs) =
     dorian_support.turn_in_of_asked(entered:, rules:, facts:, quest_id: 9884)
   let #(points, turn_in) = asked_points(outs:)
@@ -162,7 +110,7 @@ pub fn a_turn_in_the_store_did_not_save_adds_no_points_to_the_held_track_test() 
   let held =
     HeldRewardTrack(reward_track_id: pvp_track, points: 200, claimed_mask: 5)
   let #(entered, rules, facts) =
-    at_the_dispenser(tables:, contracts: [9884], tracks: [held])
+    dorian_support.at_the_dispenser(tables:, contracts: [9884], tracks: [held])
   let #(asked, outs) =
     dorian_support.turn_in_of_asked(entered:, rules:, facts:, quest_id: 9884)
   let #(points, _) = asked_points(outs:)
@@ -191,7 +139,11 @@ pub fn a_second_contract_in_one_stay_adds_to_the_points_the_first_left_test() ->
   let tables = fixture_tables.shared()
   // No row is held: the first contract starts the track from 0 points.
   let #(entered, rules, facts) =
-    at_the_dispenser(tables:, contracts: [9884, 9886], tracks: [])
+    dorian_support.at_the_dispenser(
+      tables:,
+      contracts: [9884, 9886],
+      tracks: [],
+    )
   let #(state, outs) =
     dorian_support.turn_in_of_asked(entered:, rules:, facts:, quest_id: 9884)
   let #(first, turn_in) = asked_points(outs:)

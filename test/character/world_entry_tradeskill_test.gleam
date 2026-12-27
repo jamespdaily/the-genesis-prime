@@ -130,6 +130,7 @@ pub fn a_map_change_keeps_the_tradeskills_test() -> Nil {
         AskStore(..) -> True
         AskMap(..)
         | world_entry.AskCopy(..)
+        | world_entry.AskHome(..)
         | Warn(..)
         | world_entry.Send(..) -> False
       }

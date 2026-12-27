@@ -118,7 +118,9 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             generic_unlocks: [],
             account_items: [],
             account_entitlements: [],
+            own_status: store.no_own_status,
             friendships: [],
+            friend_cards: [],
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -502,7 +504,9 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               generic_unlocks: [],
               account_items: [],
               account_entitlements: [],
+              own_status: store.no_own_status,
               friendships: [],
+              friend_cards: [],
               residence: None,
               decor: [],
               rest_experience: 0,
@@ -623,8 +627,10 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
       OwnEffect(CancelTimer(TimerId(23))),
       OwnEffect(CancelTimer(TimerId(25))),
       OwnEffect(CancelTimer(TimerId(27))),
+      OwnEffect(CancelTimer(TimerId(28))),
+      OwnEffect(CancelTimer(TimerId(30))),
     ]
-    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail and commodity exchange timers are cancelled meanwhile"
+    as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail, commodity exchange, friend status and visit timers are cancelled meanwhile"
   assert support.writes(taken) == [] as "the client sees nothing"
   let #(state, taken) =
     game_connection_support.feed(state, OwnEvent(TimerFired(TimerId(1))))

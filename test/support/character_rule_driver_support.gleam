@@ -16,6 +16,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
@@ -554,6 +555,7 @@ pub fn speaker() -> chat_tell.Speaker {
     unit_id: 5,
     map: MapId(world_id: 3460, instance: 0),
     incarnation: 77,
+    presence: friendship_presence.Available,
   )
 }
 
@@ -699,4 +701,17 @@ pub fn settle_request(
     session_epoch: state.saves.session_epoch,
     housing_property_info_id: property,
   ))
+}
+
+/// The request of the account's items among the outs, which hold one ask and it of that group.
+pub fn account_items_asked(outs outs: List(Out)) -> store.AccountItemsRequest {
+  let assert [Ask(request: store.AccountItems(request:), ..)] =
+    list.filter(outs, fn(out) {
+      case out {
+        Ask(..) -> True
+        _ -> False
+      }
+    })
+    as "the account's items are asked of the store once"
+  request
 }

@@ -328,11 +328,11 @@ pub fn no_unit_module_builds_a_map_ask_test() -> Nil {
 /// dungeon's copy, whichever its run, is `AskRunning`. The groups
 /// service is no map and holds no connection's state, so its tell and the group tell between
 /// two connections are variants of their own, as the guild invite's tell is. So are the tells of the guilds and the trades
-/// service and of the channels service, the trade tell to another player's unit, the tell of the who index and the read of
-/// the who table: none goes to a map.
+/// service and of the channels service, the trade tell to another player's unit, the tell of the who index, the read of
+/// the who table and the ask for friends' rows of it (`AskFriends`): none goes to a map.
 const game_asks = [
-  "AskMap", "AskMapRun", "AskRunning", "AskPresence", "AskTrades", "TellMap",
-  "TellMove", "TellChat", "TellFriend", "TellUnit", "TellGroups",
+  "AskMap", "AskMapRun", "AskRunning", "AskPresence", "AskFriends", "AskTrades",
+  "TellMap", "TellMove", "TellChat", "TellFriend", "TellUnit", "TellGroups",
   "TellGroupPeer", "TellTrades", "TellTrader", "TellWhoIndex", "ReadWho",
   "TellGuilds", "TellGuildPeer", "TellChannels",
 ]
@@ -358,10 +358,10 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
     ])
   assert game_asks_off_the_list(file: planted_file)
     == [
-      "TellBroadcast", "AskMapRun", "AskRunning", "AskPresence", "AskTrades",
-      "TellMove", "TellChat", "TellFriend", "TellUnit", "TellGroups",
-      "TellGroupPeer", "TellTrades", "TellTrader", "TellWhoIndex", "ReadWho",
-      "TellGuilds", "TellGuildPeer", "TellChannels",
+      "TellBroadcast", "AskMapRun", "AskRunning", "AskPresence", "AskFriends",
+      "AskTrades", "TellMove", "TellChat", "TellFriend", "TellUnit",
+      "TellGroups", "TellGroupPeer", "TellTrades", "TellTrader", "TellWhoIndex",
+      "ReadWho", "TellGuilds", "TellGuildPeer", "TellChannels",
     ]
     as "a request built like a map tell is off the list, and each missing one is reported"
   let exchange =
@@ -370,5 +370,5 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
       text: source.read("src/genesis_prime/unit/exchange.gleam"),
     )
   assert game_asks_off_the_list(file: exchange) == []
-    as "GameAsk holds the asks of a map, its run and the registry, the tell of a map, the chat, friend, unit, move, group, guild, channel and trade tells, and the who list's tell and read"
+    as "GameAsk holds the asks of a map, its run and the registry, the tell of a map, the chat, friend, unit, move, group, guild, channel and trade tells, and the who list's tell, its read and the ask for friends' rows"
 }

@@ -72,6 +72,18 @@ pub fn destination(
     return: Error(NotOnAPlot),
   )
   use <- bool.guard(when: !alive, return: Error(Dead))
+  way_off(held:, bind_point_id:, faction_id:, bind_places:)
+  |> result.replace_error(NowhereToGo)
+}
+
+/// Where a player that leaves the plots goes: the place kept, else the bind point, else the
+/// capital of its faction. `Error(Nil)` when none of them names a place.
+pub fn way_off(
+  held held: Option(Place),
+  bind_point_id bind_point_id: Int,
+  faction_id faction_id: Int,
+  bind_places bind_places: Dict(Int, Place),
+) -> Result(Place, Nil) {
   let capital = case faction_id == faction_level.exile_faction {
     True -> exile_capital
     False -> dominion_capital
@@ -79,7 +91,6 @@ pub fn destination(
   option.to_result(held, Nil)
   |> result.lazy_or(fn() { dict.get(bind_places, bind_point_id) })
   |> result.lazy_or(fn() { dict.get(bind_places, capital) })
-  |> result.replace_error(NowhereToGo)
 }
 
 /// What the server does not do on the way off a plot, each a marked guess.

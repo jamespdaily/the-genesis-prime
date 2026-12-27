@@ -80,6 +80,7 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/socket/frame.{Frame}
@@ -92,6 +93,7 @@ import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/craft_spell
@@ -138,6 +140,9 @@ import genesis_prime/data/message/rapid_transport_request.{
 }
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{
   type TradeskillGridFinish,
@@ -154,7 +159,9 @@ import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
-import genesis_prime/platform/step/step.{type Now, type TimerId, LogWarning}
+import genesis_prime/platform/step/step.{
+  type Now, type TimerId, LogError, LogWarning,
+}
 import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell.{
@@ -166,11 +173,13 @@ import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/unit_state as held_unit_state
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown
@@ -179,6 +188,8 @@ import genesis_prime/unit/spell/passed_in_value
 import genesis_prime/unit/spell/spell_surge
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/summon/bot_step
+import genesis_prime/unit/summon/summoned_unit
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bit_array
@@ -188,6 +199,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 
 /// What the cast messages do, taken from inside 0x038C, in the world
 /// (genesis_prime/unit/cast/cast): the press is refused or accepted and its writes,
@@ -361,6 +373,29 @@ pub fn grid_finish_message(
       caster: world_cast.caster,
       activations: unit_settings.activations(unit_settings:),
       verdict: craft_spell.grid_verdict(
+        tables: unit_settings.tables,
+        schematic_id: press.schematic_id,
+      ),
+      now:,
+    )
+  })
+}
+
+/// The client's 0x84f, the finish of a circuit craft, decided as a grid finish is
+/// (`cast.circuit_finish`).
+pub fn circuit_finish_message(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: TradeskillCircuitFinish,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
+    cast.circuit_finish(
+      cast: entered.cast,
+      press:,
+      caster: world_cast.caster,
+      activations: unit_settings.activations(unit_settings:),
+      verdict: craft_spell.circuit_verdict(
         tables: unit_settings.tables,
         schematic_id: press.schematic_id,
       ),
@@ -649,7 +684,7 @@ fn used_unit(
   fn(unit_id) {
     use one <- result.try(dict.get(picture, unit_id))
     use #(unit, alive, body) <- result.try(case one {
-      shown.ShownPlayer(..) -> Error(Nil)
+      shown.ShownPlayer(..) | shown.ShownPet(..) -> Error(Nil)
       shown.ShownObject(spawn_id:, place:, hit_radius:, ..) ->
         Ok(#(
           objective_event.SpawnedUnit(unit_id:, spawn_id:),
@@ -682,13 +717,13 @@ fn used_unit(
 /// The shown unit `unit_id` as the quest log remembers a use of it: by the spawn the
 /// picture holds for it (`shown.spawn_of`), with the unit id the release names.
 /// `Error(Nil)` for another player's, and for an object the map made for this run only, which
-/// is a decor's prop. The check refuses a use of any prop, since the picture does not hold a
-/// prop's owner; only a residence's owner is on its map. A use of one's own prop counts for
-/// no objective (marked guess): quests 9732 and 9772 (objectives 18639 and 18729,
-/// TargetGroup 11100, creature 66088 the Candy Bowl; texts 623391 and 631199) say "Collect
-/// candy from ... on different housing sky plots", and quests 10459 and 10460 (texts 735351
-/// and 735385) "Sing jingles at ... on different housing sky plots". 72513, the creature of
-/// the last two, is locked to a path, so it has no unit.
+/// is a decor's prop. The check refuses a use of any prop, since the picture does not hold whose
+/// plot a prop stands on, so a use on another player's plot counts for nothing either
+/// (`decor.gaps`). A use of one's own prop counts for no objective (marked guess): quests 9732
+/// and 9772 (objectives 18639 and 18729, TargetGroup 11100, creature 66088 the Candy Bowl;
+/// texts 623391 and 631199) say "Collect candy from ... on different housing sky plots", and
+/// quests 10459 and 10460 (texts 735351 and 735385) "Sing jingles at ... on different housing
+/// sky plots". 72513, the creature of the last two, is locked to a path, so it has no unit.
 pub fn spawned_unit(
   shown one: shown.Shown,
   unit_id unit_id: Int,
@@ -696,7 +731,8 @@ pub fn spawned_unit(
   use spawn_id <- result.try(shown.spawn_of(shown: one))
   let prop = case one {
     shown.ShownObject(..) -> spawn_source.is_run_only_id(id: spawn_id)
-    shown.ShownPlayer(..) | shown.ShownCreature(..) -> False
+    shown.ShownPlayer(..) | shown.ShownCreature(..) | shown.ShownPet(..) ->
+      False
   }
   case prop {
     True -> Error(Nil)
@@ -819,7 +855,7 @@ fn activate_target(
 ) -> fn(Int) -> activate.Target {
   fn(unit_id) {
     case dict.get(picture, unit_id) {
-      Error(Nil) -> activate.Unseen
+      Error(Nil) | Ok(shown.ShownPet(..)) -> activate.Unseen
       Ok(shown.ShownPlayer(..)) -> activate.AnotherPlayer
       Ok(shown.ShownCreature(
         spawn_id:,
@@ -1213,6 +1249,7 @@ pub fn caster_of(
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
+    goals: entered.goals,
     state_flags: movement.state_flags(state: entered.movement),
     charges_of: fn(base) {
       let tier =
@@ -1404,6 +1441,40 @@ pub fn wanted_of(
   )
 }
 
+/// The action set changed: each bot whose button the set does not hold ends.
+pub fn action_set_changed(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.action_set_changed(
+      cast: entered.cast,
+      caster: caster_of(tables: unit_settings.tables, entered:),
+      bases: set.from_list(option.values(entered.copies.bars.bar)),
+      now:,
+    ),
+  )
+}
+
+/// The player leaves its map: each bot ends, with its limiter, while the map still holds
+/// the player, so every viewer is told.
+pub fn owner_left(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.owner_left(cast: entered.cast, now:),
+  )
+}
+
 /// The player's standing casts made what `wanted_of` lists: the cast rule logs each spell
 /// the plans leave out, starts each wanted spell that does not stand and ends each standing
 /// spell no longer wanted (`cast.standing_changed`), and its effects are carried out as any
@@ -1471,7 +1542,10 @@ fn counted_target(
   use one <- result.try(dict.get(picture, unit_id))
   case one {
     shown.ShownCreature(alive: False, ..) if alive_at_press -> Error(Nil)
-    shown.ShownCreature(..) | shown.ShownPlayer(..) | shown.ShownObject(..) ->
+    shown.ShownCreature(..)
+    | shown.ShownPlayer(..)
+    | shown.ShownObject(..)
+    | shown.ShownPet(..) ->
       shown.target_of(tables:, shown: one)
       |> result.map(fn(target) { #(target.0, target.1, one) })
   }
@@ -1922,6 +1996,9 @@ fn effect_carried(
       field_units_found(entered:, unit_settings:, now:, asked:)
     cast_state.FindProxyTickUnits(asked:) ->
       proxy_tick_units_found(entered:, unit_settings:, now:, asked:)
+    cast_state.SummonMade(summon:) ->
+      bot_made(entered:, unit_settings:, now:, summon:)
+    cast_state.SummonGone(summon:) -> bot_gone(entered:, summon:)
     cast_state.Bound(bind_point_id:) -> #(entered, [
       out.ToCharacter(message: character_message.Bind(
         from: entered.address,
@@ -1982,7 +2059,12 @@ fn effect_carried(
             True -> [leave_plot_asked(entered:)]
             False -> []
           }
-          #(entered, list.flatten([counted, stopped, moved, visit, leave]))
+          // A click of a clicked dungeon entrance asks to enter.
+          let #(entered, asked) = portal.clicked(entered:, tables:, unit_id:)
+          #(
+            entered,
+            list.flatten([counted, stopped, moved, visit, leave, asked]),
+          )
         }
         Error(Nil) -> #(entered, [])
       }
@@ -2297,6 +2379,7 @@ fn used_unit_despawned(
     Ok(shown.ShownCreature(alive: False, ..))
     | Ok(shown.ShownObject(..))
     | Ok(shown.ShownPlayer(..))
+    | Ok(shown.ShownPet(..))
     | Error(Nil) -> []
   }
 }
@@ -2407,6 +2490,199 @@ fn tick_strike_begins(
     unit_settings:,
     now:,
     effects:,
+  )
+}
+
+/// A bot the summon rule made: it stands beside its owner, who is told its unit and pet,
+/// and the map its news.
+fn bot_made(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  summon summon: summon.Summon,
+) -> #(unit_state.State, List(Out)) {
+  let place = movement.place(entered.movement)
+  case
+    summoned_unit.pet_of(
+      tables: unit_settings.tables,
+      summon:,
+      owner_unit_id: entered.unit_id,
+      level: unit_state.level_of(entered:),
+      faction_id: entered.unit.tail.faction_id,
+      place:,
+    )
+  {
+    Ok(pet) -> {
+      let frames =
+        summoned_unit.made_frames(
+          summon:,
+          pet:,
+          server_time_ms: server_clock.server_time(
+            origin_ms: entered.clock_origin_ms,
+            monotonic_ms: now.monotonic_ms,
+          ),
+        )
+      #(
+        unit_state.State(
+          ..entered,
+          summoned: summoned_unit.added(state: entered.summoned, summon:, pet:),
+        ),
+        list.append(list.map(frames, out.Write), [
+          unit_tell.owned(
+            entered:,
+            unit_id: summon.unit_id,
+            news: unit_news.PetAppeared(pet:),
+          ),
+        ]),
+      )
+    }
+    Error(why) -> #(entered, [
+      out.Log(
+        level: LogError,
+        text: "no bot of Creature2 "
+          <> int.to_string(summon.bot.creature_id.value)
+          <> " is made: "
+          <> summoned_unit.pet_error_text(why),
+      ),
+    ])
+  }
+}
+
+/// A bot the summon rule ended: its timer is cancelled, and its owner is told the pet and
+/// the unit are gone, and the map. A summon that had no bot writes nothing.
+fn bot_gone(
+  entered entered: unit_state.State,
+  summon summon: summon.Summon,
+) -> #(unit_state.State, List(Out)) {
+  case summoned_unit.bot(state: entered.summoned, unit_id: summon.unit_id) {
+    Error(Nil) -> #(entered, [])
+    Ok(running) -> #(
+      unit_state.State(
+        ..entered,
+        summoned: summoned_unit.removed(
+          state: entered.summoned,
+          key: summon.key,
+        ),
+      ),
+      list.flatten([
+        [out.CancelTimer(timer: summoned_unit.timer(running:))],
+        // The cast the bot holds open ends before its unit does.
+        case running.bot.phase {
+          bot_step.Casting(cast_id:, ..) -> [
+            out.Write(frame: cast_frame.finished_frame(cast_id:)),
+          ]
+          bot_step.Idle(..) -> []
+        },
+        list.map(summoned_unit.gone_frames(summon:), out.Write),
+        [
+          unit_tell.owned(
+            entered:,
+            unit_id: summon.unit_id,
+            news: unit_news.Removed,
+          ),
+        ],
+      ]),
+    )
+  }
+}
+
+/// A bot's cast goes off: the strike of its one damage row, with the owner as it is now.
+pub fn bot_strikes(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  asked asked: strike.BotAsked,
+  attack attack: spell_plan.BotAttack,
+) -> #(unit_state.State, List(Out)) {
+  let tables = unit_settings.tables
+  let blow =
+    spell4_effects.get(tables, attack.damage_effect_id)
+    |> result.replace_error(Nil)
+    |> result.try(fn(effect) {
+      spell_area.damage_row_of(
+        tables:,
+        spell4_id: attack.spell4_id.value,
+        effect:,
+      )
+      |> result.replace_error(Nil)
+    })
+  case blow {
+    Ok(spell_area.Once(effect: blow)) -> {
+      let #(entered, entropy) =
+        drawn(entered:, count: strike.bot_entropy_needed)
+      let #(updated, effects) =
+        strike.begin_bot(
+          strike: entered.strike,
+          asked:,
+          blow:,
+          attacker: attacker_of(unit_settings:, entered:),
+          formulas: rating.formulas(tables:),
+          entropy:,
+          now:,
+        )
+      strike_carried_out(
+        entered: with_strike(entered:, strike: updated),
+        unit_settings:,
+        now:,
+        effects:,
+      )
+    }
+    Ok(spell_area.Periodic(..)) | Error(Nil) -> #(entered, [
+      out.Log(
+        level: LogError,
+        text: "the damage row of the bot's attack, Spell4 "
+          <> int.to_string(attack.spell4_id.value)
+          <> ", is not one blow, so the bot strikes nothing",
+      ),
+    ])
+  }
+}
+
+/// The round of a bot's blow closed: the owner and the viewers are told the go of the
+/// bot's cast and its end. For a bot that is gone by then the owner is told the end alone,
+/// so its client holds no cast of it.
+fn bot_went(
+  entered entered: unit_state.State,
+  asked asked: strike.BotAsked,
+  struck struck: Option(cast_state.Struck),
+) -> #(unit_state.State, List(Out)) {
+  let cast_id = asked.cast_id
+  let gone =
+    result.is_error(summoned_unit.bot(
+      state: entered.summoned,
+      unit_id: asked.bot_unit_id,
+    ))
+  use <- bool.guard(
+    when: gone,
+    return: #(entered, [
+      out.Write(frame: cast_frame.finished_frame(cast_id:)),
+    ]),
+  )
+  let struck = option.values([struck])
+  let went =
+    cast_frame.creature_went(cast_id:, phase: 0, place: asked.place, struck:)
+  // Each message of the go as the owner is written it and as the map is told it.
+  let messages =
+    list.flatten([
+      [#(cast_frame.went_frame(go: went), unit_news.CastWent(go: went))],
+      case cast_frame.creature_missed(cast_id:, struck:) {
+        Some(missed) -> [
+          #(cast_frame.missed_frame(missed:), unit_news.CastMissed(missed:)),
+        ]
+        None -> []
+      },
+      [
+        #(cast_frame.finished_frame(cast_id:), unit_news.CastFinished(cast_id:)),
+      ],
+    ])
+  #(
+    entered,
+    list.append(
+      list.map(messages, fn(message) { out.Write(frame: message.0) }),
+      list.map(messages, fn(message) {
+        unit_tell.owned(entered:, unit_id: asked.bot_unit_id, news: message.1)
+      }),
+    ),
   )
 }
 
@@ -2669,6 +2945,7 @@ fn strike_carried_out(
           effects: cast_effects_out,
         )
       }
+      strike.BotWent(asked:, struck:) -> bot_went(entered:, asked:, struck:)
       strike.Released(unit_id:, news:) -> #(
         entered,
         creature_news_frames(entered:, unit_id:, news:),
@@ -2740,6 +3017,7 @@ pub fn creature_news_frames(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> []
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> []
   }
 }

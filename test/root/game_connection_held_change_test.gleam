@@ -505,9 +505,13 @@ pub fn a_start_is_refused_with_nothing_written_for_a_caster_that_does_not_see_th
       effect: hold.effect,
     )
   }
-  let seen_by_two_and_three =
+  let scene = fn() {
     support.watched_by(state: support.in_world(), viewers: [2, 3])
-  let dead = support.killed(seen_by_two_and_three).0
+  }
+  let dead = support.killed(scene()).0
+  // Built after the death: a state equal to one that stands beside another unit takes the unit
+  // made last (`unit_driver`), so the living rows read a living, unthreatened unit.
+  let seen_by_two_and_three = scene()
   // The player, the caster whose change is told and whose unseen notice follows, and the
   // changes told it.
   let rows = [

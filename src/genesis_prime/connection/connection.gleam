@@ -55,7 +55,7 @@ import genesis_prime/connection/intent
 import genesis_prime/connection/link_host as connection_link_host
 import genesis_prime/connection/state.{
   type Session, Asked, Entering, InWorld, Looking, NoPlayer, NotPlaying, Present,
-  Session, Waiting,
+  Refused, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/world as connection_world
 import genesis_prime/data/message/create_character
@@ -757,10 +757,13 @@ fn character_intent(
     | intent_character.Mail(..)
     | intent_character.Trade(..)
     | intent_character.Market(..)
+    | intent_character.FriendWindow(..)
     | intent_character.ItemStore(..)
     | intent_character.Decor(..)
     | intent_character.HousingPlug(..)
+    | intent_character.HousingVisit(..)
     | intent_character.Instance(..)
+    | intent_character.Finder(..)
     | intent_character.GridCraft(..) ->
       connection_link_host.taken(
         session:,
@@ -772,6 +775,7 @@ fn character_intent(
     | intent_character.Purchase(..)
     | intent_character.BuyBack(..)
     | intent_character.Sale(..)
+    | intent_character.Repair(..)
     | intent_character.LootTake(..)
     | intent_character.LootVacuum
     | intent_character.TradeskillLearn(..) ->
@@ -976,8 +980,10 @@ fn answered(
         from:,
         outcome:,
       )
-    Waiting(holder:, on: Looking(row:, realm:, ..)) ->
-      connection_world.looked(session:, now:, holder:, row:, realm:, outcome:)
+    Waiting(on: Refused, ..) ->
+      connection_world.refused_save_answered(session:, now:, outcome:)
+    Waiting(holder:, on: Looking(what:, ..)) ->
+      connection_world.looked(session:, now:, holder:, what:, outcome:)
     Waiting(holder:, on: Asked(character:, ..)) ->
       case option.then(character.asking, character_ask.saved_then) {
         Some(_) ->
@@ -1096,6 +1102,12 @@ fn timer_due(
         session:,
         now:,
         message: character_message.Timer(character_message.ChannelRetryTimer),
+      )
+    _ if timer == connection_state.friend_round_timer ->
+      connection_character.taken(
+        session:,
+        now:,
+        message: character_message.Timer(character_message.FriendRoundTimer),
       )
     _ if timer == connection_state.who_resend_timer ->
       connection_character.taken(

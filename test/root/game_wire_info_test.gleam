@@ -20,7 +20,6 @@
 import bots/bot_frames
 import bots/game_client
 import bots/socket_read
-import genesis_prime/character/character_name
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/character_info_full_answer.{
   type CharacterInfoFullAnswer, CharacterInfoFullAnswer,
@@ -31,13 +30,11 @@ import genesis_prime/data/message/disconnect_notice.{
 }
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/socket/registry
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/root/server
 import gleam/erlang/atom
 import gleam/erlang/process
 import gleam/list
-import gleam/result
 import load/load_wait_lock
 import mug
 import pog
@@ -128,26 +125,6 @@ fn lookup_of(
       character_id:,
     )),
   )
-}
-
-/// Waits until the registry holds the folded name's character or no longer does: the group
-/// the character joins at its entry, and leaves when its connection ends.
-fn await_in_registry(
-  started started: login_support.Started,
-  name name: String,
-  present present: Bool,
-) -> Nil {
-  let what = case present {
-    True -> name <> " is in the registry"
-    False -> name <> " is out of the registry"
-  }
-  event_wait.until(what, fn() {
-    result.is_ok(registry.find_named(
-      started.settings.registry,
-      character_name.fold(name:),
-    ))
-    == present
-  })
 }
 
 /// A pool of the test's own for the lock and for the counts of what waits for it: the server's
@@ -257,7 +234,7 @@ pub fn bot_asks_about_its_own_character_and_decodes_the_0x599_test() -> Nil {
       level: 3,
     )
   let unknown_id = 999_999
-  await_in_registry(started:, name: "Ann Qu", present: True)
+  login_support.await_in_registry(started:, name: "Ann Qu", present: True)
   // One write holds the four lookups, so the answers come in the order asked.
   game_client.send_worlds(
     game: zed,
@@ -372,7 +349,7 @@ pub fn registry_decides_online_not_the_stored_row_test() -> Nil {
     in_the_world(started:, number: 1, name: "Zed Qu", class_id: 4, level: 9)
   let #(ann, ann_id, _ann_have) =
     in_the_world(started:, number: 2, name: "Ann Qu", class_id: 1, level: 5)
-  await_in_registry(started:, name: "Ann Qu", present: True)
+  login_support.await_in_registry(started:, name: "Ann Qu", present: True)
   game_client.send_worlds(game: zed, messages: [
     lookup_of(started:, character_id: ann_id),
   ])
@@ -391,7 +368,7 @@ pub fn registry_decides_online_not_the_stored_row_test() -> Nil {
     as "and its last-online float is 0 or more"
   // The stored row is the same before and after: only the registry changes.
   game_client.close(game: ann)
-  await_in_registry(started:, name: "Ann Qu", present: False)
+  login_support.await_in_registry(started:, name: "Ann Qu", present: False)
   game_client.send_worlds(game: zed, messages: [
     lookup_of(started:, character_id: ann_id),
   ])

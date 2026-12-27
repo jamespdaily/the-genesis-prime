@@ -28,6 +28,7 @@ import platform/store/account_store_support.{type Store}
 import pog
 import root/ask_support
 import support/already_there
+import support/character_info_support as info_support
 import support/character_support
 import tools/owned_test
 
@@ -43,20 +44,13 @@ fn plant(
   friendship_type friendship_type: Int,
   note note: String,
 ) -> Result(Int, pog.QueryError) {
-  pog.query(
-    "insert into character_friendship (character_id, other_character_id, friendship_type, note) values ($1, $2, $3, $4) returning friendship_id",
+  account_store_support.plant_friendship(
+    pool: store.pool,
+    character_id:,
+    other_character_id:,
+    friendship_type:,
+    note:,
   )
-  |> pog.parameter(pog.int(character_id))
-  |> pog.parameter(pog.int(other_character_id))
-  |> pog.parameter(pog.int(friendship_type))
-  |> pog.parameter(pog.text(note))
-  |> pog.returning(decode.at([0], decode.int))
-  |> pog.execute(store.pool)
-  |> result.map(fn(returned) {
-    let assert [friendship_id] = returned.rows
-      as "an insert returns its row's id"
-    friendship_id
-  })
 }
 
 /// A row planted with the id given, which the identity column refuses unless the insert says it
@@ -506,5 +500,66 @@ pub fn a_failed_friendship_read_fails_the_load_test() -> Nil {
   assert store.session_epoch_number(epoch_after)
     == store.session_epoch_number(epoch_before) + 1
     as "the failed load's transaction ended, so the epoch it raised was not kept"
+  account_store_support.stop(store)
+}
+
+pub fn the_friendship_load_brings_each_friends_card_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: 1)
+  let third =
+    character_support.insert_at_level(
+      pool: store.pool,
+      account:,
+      name: "Cy Dee",
+      class_id: 4,
+      path: 1,
+      level: 17,
+    )
+  account_store_support.set_saved_back(
+    pool: store.pool,
+    character_id: third,
+    seconds: 172_800,
+  )
+  let assert Ok(_) =
+    plant(
+      store:,
+      character_id: mine,
+      other_character_id: third,
+      friendship_type: 0,
+      note: "",
+    )
+    as "a friend"
+  let assert Ok(_) =
+    plant(
+      store:,
+      character_id: mine,
+      other_character_id: theirs,
+      friendship_type: 4,
+      note: "",
+    )
+    as "a friend and rival"
+  let card = fn(character_id, name, class_id, path, level) {
+    store.CharacterInfo(
+      ..info_support.row(
+        character_id:,
+        name:,
+        faction_id: 166,
+        class_id:,
+        path:,
+        level:,
+      ),
+      last_saved_ms: account_store_support.saved_ms(store:, character_id:),
+    )
+  }
+  let assert CharacterLoaded(friend_cards:, ..) =
+    account_store_support.load_character(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
+  assert friend_cards
+    == [card(third, "Cy Dee", 4, 1, 17), card(theirs, "Abe Cd", 1, 2, 9)]
   account_store_support.stop(store)
 }

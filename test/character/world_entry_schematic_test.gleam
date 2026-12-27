@@ -52,6 +52,7 @@ pub fn world_entry_loads_learned_schematics_and_drops_a_stale_id_test() -> Nil {
             AskStore(..)
             | AskMap(..)
             | world_entry.AskCopy(..)
+            | world_entry.AskHome(..)
             | world_entry.Send(..) -> Error(Nil)
           }
         })
@@ -113,6 +114,7 @@ pub fn a_map_change_keeps_the_learned_schematics_test() -> Nil {
         AskStore(..) -> True
         AskMap(..)
         | world_entry.AskCopy(..)
+        | world_entry.AskHome(..)
         | Warn(..)
         | world_entry.Send(..) -> False
       }
@@ -152,6 +154,7 @@ pub fn a_stale_recipe_id_on_the_charges_path_is_warned_of_once_test() -> Nil {
         AskStore(..)
         | AskMap(..)
         | world_entry.AskCopy(..)
+        | world_entry.AskHome(..)
         | world_entry.Send(..) -> Error(Nil)
       }
     })

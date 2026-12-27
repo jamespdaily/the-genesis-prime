@@ -3175,14 +3175,18 @@ pub fn a_chat_decision_is_written_in_one_order_while_a_level_is_pending_test() -
       Seen(..driver.nothing_seen(), frames: [chat_line.message_id], chatted: [
         chat.Tell(
           to: step.Connection(ConnectionId(2)),
-          tell: chat_tell.Heard(whisper: 7, name: "Ab Cd"),
+          tell: chat_tell.Heard(whisper: 7, name: "Ab Cd", reply: None),
         ),
       ]),
     ),
     #(
       "the speaker's Heard: its 0x1c2 comes before the watch it drops",
       whispered,
-      character_message.Told(tell: chat_tell.Heard(whisper: 1, name: "Cd Ef")),
+      character_message.Told(tell: chat_tell.Heard(
+        whisper: 1,
+        name: "Cd Ef",
+        reply: None,
+      )),
       Seen(
         ..driver.nothing_seen(),
         frames: [chat_line_accepted.message_id],
@@ -3493,7 +3497,7 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
       Seen(..driver.nothing_seen(), frames: [chat_line.message_id], chatted: [
         chat.Tell(
           to: step.Connection(ConnectionId(2)),
-          tell: chat_tell.Heard(whisper: 7, name: "Ab Cd"),
+          tell: chat_tell.Heard(whisper: 7, name: "Ab Cd", reply: None),
         ),
       ]),
     ),
@@ -3508,7 +3512,11 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
     ),
     #(
       "a reply to a whisper the player never made is dropped",
-      character_message.Told(tell: chat_tell.Heard(whisper: 5, name: "Cd Ef")),
+      character_message.Told(tell: chat_tell.Heard(
+        whisper: 5,
+        name: "Cd Ef",
+        reply: None,
+      )),
       driver.nothing_seen(),
     ),
     #(
@@ -3603,7 +3611,11 @@ pub fn a_chat_input_is_written_by_the_process_that_takes_it_test() -> Nil {
   let #(_, outs) =
     step_on(
       one,
-      character_message.Told(tell: chat_tell.Heard(whisper: 1, name: "Cd Ef")),
+      character_message.Told(tell: chat_tell.Heard(
+        whisper: 1,
+        name: "Cd Ef",
+        reply: None,
+      )),
     )
   assert driver.seen(outs)
     == Seen(
@@ -5165,6 +5177,7 @@ fn the_input_fields(
     daily_login:,
     return_place: _,
     copy: _,
+    wear:,
   ) = one
   [
     #("place", place != other.place),
@@ -5176,6 +5189,7 @@ fn the_input_fields(
     #("quests", quests != other.quests),
     #("action_sets", action_sets != other.action_sets),
     #("daily_login", daily_login != other.daily_login),
+    #("wear", wear != other.wear),
   ]
 }
 
@@ -5320,6 +5334,20 @@ pub fn a_place_save_differing_in_any_one_field_is_asked_test() -> Nil {
             last_login_day: 1,
             claimed_through: 1,
           ),
+        )
+      },
+    ),
+    Change(
+      ..a_change(field: "wear", why: "a death wore the gear"),
+      after: fn(state) {
+        State(
+          ..state,
+          items: list.map(state.items, fn(item) {
+            store.HeldItem(
+              ..item,
+              words: store.ItemWords(..item.words, durability_lost: 1),
+            )
+          }),
         )
       },
     ),

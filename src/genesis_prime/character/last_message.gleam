@@ -1,5 +1,5 @@
-//// Which messages to the character are a unit's last: the one
-//// answer the host's port, the link's telling and the tests share. A unit ends with exactly one
+//// What the link is told of a unit's messages to the character, and which are a unit's last: the
+//// one answer the host's port, the link's telling and the tests share. A unit ends with exactly one
 //// of them: `UnitEnded`, `MapEnded`, `MapLost` or `UnitFailed`, or `UnitLost` when the host saw it stop with
 //// none.
 
@@ -7,21 +7,30 @@ import genesis_prime/character/message.{type Message}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/unit/unit_carried.{type Carried}
 
-/// The unit that sent `message` as its last, or `Error(Nil)` for any other message.
-pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
+/// What the link is told of a message the unit sent the character.
+pub type ForLink {
+  /// The unit's last message.
+  Last(from: UnitAddress)
+  /// The unit forwarded the client message the link numbered `seq`: the character has it.
+  Took(seq: Int)
+}
+
+/// What the link is told of `message`, or `Error(Nil)` when it is told nothing.
+pub fn for_link(message message: Message) -> Result(ForLink, Nil) {
   case message {
+    message.Forwarded(seq:, ..) -> Ok(Took(seq:))
     message.UnitEnded(from:, ..)
     | message.MapEnded(from:, ..)
     | message.MapLost(from:, ..)
     | message.UnitFailed(from:, ..)
-    | message.UnitLost(from:) -> Ok(from)
+    | message.UnitLost(from:) -> Ok(Last(from:))
     message.Start(..)
     | message.Stop(..)
     | message.Pause
     | message.Resume
-    | message.Forwarded(..)
     | message.Event(..)
     | message.Expiring(..)
+    | message.VisitReading(..)
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
@@ -39,6 +48,7 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.TitleShowRequested(..)
     | message.Credited(..)
     | message.HeldChanged(..)
+    | message.MatchMoved(..)
     | message.QuestDone(..)
     | message.Spend(..)
     | message.Learn(..)
@@ -92,7 +102,9 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.WhoAsked(..)
     | message.WhoFound(..)
     | message.EntranceAsked(..)
-    | message.ResetAsked(..) -> Error(Nil)
+    | message.ResetAsked(..)
+    | message.FriendsEntered
+    | message.FriendsRead(..) -> Error(Nil)
   }
 }
 
@@ -112,6 +124,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.Forwarded(..)
     | message.Event(..)
     | message.Expiring(..)
+    | message.VisitReading(..)
     | message.ItemsGiven(..)
     | message.CurrencySet(..)
     | message.AccountCurrencySet(..)
@@ -129,6 +142,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.TitleShowRequested(..)
     | message.Credited(..)
     | message.HeldChanged(..)
+    | message.MatchMoved(..)
     | message.QuestDone(..)
     | message.Spend(..)
     | message.Learn(..)
@@ -182,6 +196,8 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.WhoAsked(..)
     | message.WhoFound(..)
     | message.EntranceAsked(..)
-    | message.ResetAsked(..) -> Error(Nil)
+    | message.ResetAsked(..)
+    | message.FriendsEntered
+    | message.FriendsRead(..) -> Error(Nil)
   }
 }

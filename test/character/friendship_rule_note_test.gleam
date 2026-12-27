@@ -22,12 +22,20 @@
 //// this server's (1), the limit of 100 entries of a type, and that a removal changes only the
 //// player's own entry.
 
+import character/character_take_support
+import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Rules, Log}
+import genesis_prime/character/character_rule.{type Out, type Rules, Log}
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/data/message/friend_window_asked
 import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged}
+import genesis_prime/data/message/friendship_set_note_by_name.{
+  FriendshipSetNoteByName,
+}
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
+import genesis_prime/link/message as link_message
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import gleam/int
@@ -35,6 +43,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import support/character_rule_driver_support as driver
+import support/facts_support
 import support/friendship_support as support
 import tools/owned_test
 
@@ -813,4 +822,127 @@ pub fn friendship_rule_remove_a_friend_entry_test() -> Nil {
       )
     },
   )
+}
+
+// ---- 17. the note by name ----
+
+/// The character's step on the client's 0x03C8 for the character `name` of the realm named
+/// `realm_name`.
+fn noted_by_name(
+  state state: State,
+  rules rules: Rules,
+  name name: String,
+  realm_name realm_name: String,
+  note note: String,
+) -> #(State, List(Out)) {
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_take_support.forwarded(
+      intent: intent_character.FriendWindow(
+        asked: friend_window_asked.FriendshipSetNoteByName(
+          message: FriendshipSetNoteByName(name:, realm_name:, note:),
+        ),
+      ),
+      facts: facts_support.none(),
+    ),
+  )
+}
+
+pub fn a_note_by_name_is_set_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules, entry) = holding_one(number: 0, note: "old")
+  let request =
+    friendship.Request(
+      name: sent_name,
+      mark: friendship.Friend,
+      note: "Hello",
+      own_realm: rules.realm_id,
+    )
+  let find = support.the_note_find(request:)
+  let by_name = fn(state, rules) {
+    noted_by_name(
+      state:,
+      rules:,
+      name: sent_name,
+      realm_name: support.realm_name(),
+      note: "Hello",
+    )
+  }
+
+  // The name is found, the entry takes the note and the client is told by its friendship id.
+  let #(finding, outs) = by_name(state, rules)
+  assert outs
+    == [character_rule.ToLink(link_message.Settled(seq: 1, frames: [])), find]
+  let #(writing, outs) =
+    support.answered(
+      state: finding,
+      rules:,
+      answer: support.found(number: other_number, name: stored_name),
+    )
+  assert support.asks_of(outs:)
+    == [
+      support.the_set_note(
+        state:,
+        rules:,
+        note: "Hello",
+        friendship_id: entry.friendship_id,
+      ),
+    ]
+  let #(done, outs) =
+    support.answered(
+      state: writing,
+      rules:,
+      answer: store.FriendshipSaved(friendship_id: entry.friendship_id),
+    )
+  assert done.friendships == [store.HeldFriendship(..entry, note: "Hello")]
+  assert support.note_changes_in(frames: support.written(outs:))
+    == [
+      FriendshipNoteChanged(friendship_id: entry.friendship_id, note: "Hello"),
+    ]
+
+  // [guess] A character the player does not list is result 5.
+  let #(empty, rules) = support.a_player()
+  let #(finding, _) = by_name(empty, rules)
+  let #(_, outs) =
+    support.answered(
+      state: finding,
+      rules:,
+      answer: support.found(number: other_number, name: stored_name),
+    )
+  assert support.results_of(outs:) == [#(sent_name, friendship_not_found)]
+  assert support.asks_of(outs:) == []
+
+  // No character has the name.
+  let #(finding, _) = by_name(state, rules)
+  let #(_, outs) =
+    support.answered(state: finding, rules:, answer: store.CharacterNotFound)
+  assert support.results_of(outs:) == [#(sent_name, not_found)]
+  assert support.asks_of(outs:) == []
+
+  // A note past the client's rule and another realm are refused before any find.
+  list.each(support.notes_past_the_rule(), fn(refused) {
+    let #(what, note) = refused
+    let #(_, outs) =
+      noted_by_name(
+        state:,
+        rules:,
+        name: sent_name,
+        realm_name: support.realm_name(),
+        note:,
+      )
+    assert support.results_of(outs:) == [#(sent_name, invalid_note)] as what
+    assert support.asks_of(outs:) == [] as what
+  })
+  let #(_, outs) =
+    noted_by_name(
+      state:,
+      rules:,
+      name: sent_name,
+      realm_name: "Elsewhere",
+      note: "Hello",
+    )
+  assert support.results_of(outs:) == [#(sent_name, unknown_realm)]
+  assert support.asks_of(outs:) == []
 }

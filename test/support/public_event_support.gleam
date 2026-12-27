@@ -79,7 +79,7 @@ pub fn who(number: Int) -> news.Who {
 }
 
 pub fn leave() -> News {
-  Left(event_id: PublicEventId(401), reason: LeftArea)
+  Left(event_id: PublicEventId(401), reason: LeftArea, done: [])
 }
 
 /// The leave and the join a player is sent, with the run's progress.
@@ -151,7 +151,7 @@ pub fn kel_voreth_news(
 }
 
 pub fn kel_voreth_leave() -> News {
-  Left(event_id: PublicEventId(161), reason: LeftArea)
+  Left(event_id: PublicEventId(161), reason: LeftArea, done: [])
 }
 
 /// The leave and the join a player of Kel Voreth's event is sent.

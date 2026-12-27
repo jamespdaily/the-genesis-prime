@@ -9,6 +9,7 @@
 ////   QuestObjective 21323 (flags 3: it waits for the earlier objectives without flag 0x20,
 ////   which are 21321 and 21324 at indexes 0 and 2, so a done mask of 0b101 opens it).
 
+import genesis_prime/data/message/public_event_objective_status.{Active}
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite, Subject}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -125,6 +126,27 @@ pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one
     )
     == set.new()
     as "a type-188 condition reads as not read, which does not hide the unit"
+  // A goal the player is told of is not read by visibility: types 118 and 119 show and hide
+  // as they do with no goal, while a gate reads the goal.
+  let status_gate =
+    prerequisite_support.single(id: 8, condition: #(118, 1, 228, 1))
+  let bit_gate =
+    prerequisite_support.single(id: 9, condition: #(119, 2, 228, 0))
+  let without = player_with(log: quest_support.view_of(rows: []))
+  let told =
+    prerequisite_support.told_of(subject: without, objectives: [
+      prerequisite_support.goal(id: 228, status: Active, count: 0),
+    ])
+  assert prerequisite.check(prerequisite: status_gate, subject: told)
+    == prerequisite.Passes
+    && prerequisite.check(prerequisite: bit_gate, subject: told)
+    == prerequisite.Passes
+    as "a gate reads goal 228 as open with no bit counted"
+  list.each([without, told], fn(subject) {
+    assert visibility.hidden([status_gate, bit_gate], subject)
+      == set.from_list([PrerequisiteId(8)])
+      as "type 118 reads inactive and type 119 is not read, so only the first hides"
+  })
 }
 
 pub fn a_mount_display_is_hidden_from_a_dominion_character_and_shown_to_an_exile_test() -> Nil {

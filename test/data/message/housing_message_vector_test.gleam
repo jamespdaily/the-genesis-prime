@@ -50,6 +50,9 @@ import genesis_prime/data/message/housing_vendor_list_request.{
   HousingVendorListRequest,
 }
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
+import genesis_prime/data/message/visit_home_request.{
+  type VisitHomeRequest, VisitHomeRequest,
+}
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -1148,6 +1151,65 @@ pub fn take_me_home_request_is_an_empty_body_test() -> Nil {
   assert take_me_home_request.decode(<<0>>)
     == Error(bit_stream.TrailingBytes(1))
     as "one byte after the empty body is refused"
+}
+
+// ---- 0x0531: the visit ----
+
+pub fn the_visit_message_reads_the_clients_bits_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // `opcode.0x531`: a 64-bit value every sender leaves 0, a character identity (realm 14, id
+  // 64), a character name, a community identity (14, 64) and a community name. A sender fills
+  // one of the four.
+  let empty = VisitHomeRequest(0, 0, 0, "", 0, 0, "")
+  let cases = [
+    #("a name", VisitHomeRequest(..empty, character_name: "Bea Owner")),
+    #(
+      "an identity",
+      VisitHomeRequest(
+        ..empty,
+        character_realm: 0x2ABC,
+        character_id: 0x8000000000000001,
+      ),
+    ),
+    #(
+      "a community name",
+      VisitHomeRequest(..empty, community_name: "The Guild"),
+    ),
+    #(
+      "a community identity",
+      VisitHomeRequest(
+        ..empty,
+        community_realm: 5,
+        community_id: largest_64_bit_value,
+      ),
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let #(named, value) = row
+    message_support.assert_codec(
+      name: "0x531 with " <> named,
+      body: visit_body(value),
+      value:,
+      encode: visit_home_request.encode,
+      decode: visit_home_request.decode,
+    )
+  })
+}
+
+/// The bytes of a 0x0531 as the client's writer lays them out.
+fn visit_body(value value: VisitHomeRequest) -> BitArray {
+  let text = fn(of: String) {
+    message_support.wide_text_bits(units: message_support.basic_units(of))
+  }
+  message_support.packed(
+    list.flatten([
+      [#(64, value.unused), #(14, value.character_realm)],
+      [#(64, value.character_id)],
+      text(value.character_name),
+      [#(14, value.community_realm), #(64, value.community_id)],
+      text(value.community_name),
+    ]),
+  )
 }
 
 // ---- 0x0525, 0x0508 and 0x0510: the plug messages ----

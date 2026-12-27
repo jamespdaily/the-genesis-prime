@@ -41,6 +41,7 @@ import genesis_prime/data/message/spell_target_info.{
 import genesis_prime/data/message/store_catalog_begin
 import genesis_prime/data/message/store_offer
 import genesis_prime/data/message/store_offer_price
+import genesis_prime/data/message/store_purchase_row
 import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
@@ -257,6 +258,7 @@ pub fn generated_codecs_are_current_and_every_housing_field_is_named_or_open_tes
     #(0x010E, "housing_basics", message_schema.ServerToClient),
     #(0x04DF, "housing_residences", message_schema.ServerToClient),
     #(0x04E1, "housing_plots", message_schema.ServerToClient),
+    #(0x0531, "visit_home_request", message_schema.ClientToServer),
     #(0x0536, "housing_result", message_schema.ServerToClient),
   ])
   assert_empty_body_codec_current_and_facts_named(#(
@@ -771,6 +773,7 @@ fn generated_gaps() -> List(#(String, List(gap.Entry))) {
     #("store_catalog_begin", store_catalog_begin.gaps()),
     #("store_offer", store_offer.gaps()),
     #("store_offer_price", store_offer_price.gaps()),
+    #("store_purchase_row", store_purchase_row.gaps()),
     #("vendor_items", vendor_items.gaps()),
   ]
 }

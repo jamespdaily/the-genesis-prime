@@ -5,6 +5,7 @@
 -- item's flags byte as the client reads it and `expires_at_unix_ms` the moment it runs out
 -- (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 -- `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
+-- `durability_lost` is the points of durability the item has lost.
 -- The columns after them are the item's crafted_item row, all NULL for an item no one crafted.
 select
   item.item_guid,
@@ -19,6 +20,7 @@ select
   item.refund_until_unix_ms,
   item.refund_unit_price,
   item.refund_currency_type_id,
+  item.durability_lost::int as durability_lost,
   crafted.core_item2_id,
   crafted.property_ids,
   crafted.charges as socket_charges,

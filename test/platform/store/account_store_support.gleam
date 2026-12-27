@@ -333,30 +333,33 @@ pub fn save_at_a_spot(
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
 ) -> store.Request {
-  Move(SavePlace(
-    account_id: account,
-    character_id: store.character_id(character_id),
-    session_epoch: epoch,
-    save_sequence: sequence,
-    saved_at_unix_ms:,
-    place: place_support.at(
-      world_id: 3460,
-      world_zone_id: 6009,
-      x: 10.0,
-      y: 20.0,
-      z: 30.0,
+  Move(
+    SavePlace(
+      account_id: account,
+      character_id: store.character_id(character_id),
+      session_epoch: epoch,
+      save_sequence: sequence,
+      saved_at_unix_ms:,
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 6009,
+        x: 10.0,
+        y: 20.0,
+        z: 30.0,
+      ),
+      health: None,
+      experience: 0,
+      rest_experience:,
+      path_experience:,
+      level: 1,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      daily_login: store.no_daily_login,
+      return_place: None,
+      copy: None,
+      wear: [],
     ),
-    health: None,
-    experience: 0,
-    rest_experience:,
-    path_experience:,
-    level: 1,
-    quests: [],
-    action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-    daily_login: store.no_daily_login,
-    return_place: None,
-    copy: None,
-  ))
+  )
 }
 
 /// The session epoch of a login of the character, as a value a request takes.
@@ -392,41 +395,44 @@ pub fn turn_in_request(
   achievements achievements: List(store.HeldAchievement),
   path_experience path_experience: store.PathExperience,
 ) -> store.Request {
-  store.Items(TurnInQuest(
-    account_id: account,
-    character_id:,
-    session_epoch: character_support.epoch(epoch),
-    save_sequence: sequence,
-    saved_at_unix_ms: 0,
-    place: start_place.turned(
-      place_support.at(
-        world_id: 3460,
-        world_zone_id: 6009,
-        x: 10.0,
-        y: 20.0,
-        z: 30.0,
+  store.Items(
+    TurnInQuest(
+      account_id: account,
+      character_id:,
+      session_epoch: character_support.epoch(epoch),
+      save_sequence: sequence,
+      saved_at_unix_ms: 0,
+      place: start_place.turned(
+        place_support.at(
+          world_id: 3460,
+          world_zone_id: 6009,
+          x: 10.0,
+          y: 20.0,
+          z: 30.0,
+        ),
+        Facing(yaw: 0.0, pitch: 0.0, roll: 0.0),
       ),
-      Facing(yaw: 0.0, pitch: 0.0, roll: 0.0),
+      return_place: None,
+      health: None,
+      experience: 300,
+      rest_experience: 0,
+      path_experience:,
+      level: 2,
+      quests:,
+      action_sets:,
+      credits_held:,
+      credits_after:,
+      currencies:,
+      placed:,
+      reputations:,
+      account_currencies:,
+      tradeskills:,
+      achievements:,
+      track_points: None,
+      copy: None,
+      wear: [],
     ),
-    return_place: None,
-    health: None,
-    experience: 300,
-    rest_experience: 0,
-    path_experience:,
-    level: 2,
-    quests:,
-    action_sets:,
-    credits_held:,
-    credits_after:,
-    currencies:,
-    placed:,
-    reputations:,
-    account_currencies:,
-    tradeskills:,
-    achievements:,
-    track_points: None,
-    copy: None,
-  ))
+  )
 }
 
 /// A character the real store holds, with its account.
@@ -579,6 +585,8 @@ pub fn own_request(
       )
     store.OpenBag(..) ->
       store.OpenBag(..request, account_id:, character_id:, session_epoch:)
+    store.RepairItems(..) ->
+      store.RepairItems(..request, account_id:, character_id:, session_epoch:)
     store.CraftItem(..) ->
       store.CraftItem(..request, account_id:, character_id:, session_epoch:)
     store.ResetAmps(place_save:, ..) ->
@@ -898,6 +906,39 @@ pub fn character_int(
     as { "the " <> column <> " was read" }
   let assert [value] = returned.rows as "the character exists"
   value
+}
+
+/// The time the character's row holds as its last save, in milliseconds.
+pub fn saved_ms(store store: Store, character_id character_id: Int) -> Int {
+  character_int(
+    store:,
+    column: "(extract(epoch from last_saved_at) * 1000)::bigint",
+    character_id:,
+  )
+}
+
+/// A friendship row planted in the table: the id the database gave it, or the error it gave.
+pub fn plant_friendship(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  other_character_id other_character_id: Int,
+  friendship_type friendship_type: Int,
+  note note: String,
+) -> Result(Int, pog.QueryError) {
+  pog.query(
+    "insert into character_friendship (character_id, other_character_id, friendship_type, note) values ($1, $2, $3, $4) returning friendship_id",
+  )
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(other_character_id))
+  |> pog.parameter(pog.int(friendship_type))
+  |> pog.parameter(pog.text(note))
+  |> pog.returning(decode.at([0], decode.int))
+  |> pog.execute(pool)
+  |> result.map(fn(returned) {
+    let assert [friendship_id] = returned.rows
+      as "an insert returns its row's id"
+    friendship_id
+  })
 }
 
 /// The named column of the character's row set to `value`, as a test seeds a state the

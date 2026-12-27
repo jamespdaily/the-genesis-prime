@@ -259,7 +259,7 @@ pub fn a_lethal_blow_ends_the_stealth_before_the_death_is_written_test() -> Nil 
   use <- owned_test.run(60_000)
   let #(state, _) = stealthed()
   let taken = support.killed(state).1
-  assert only(frames: support.written(taken:), ids: [
+  assert only(frames: support.without_the_wear(support.written(taken:)), ids: [
       0x0811,
       0x08F5,
       0x088C,
@@ -277,7 +277,8 @@ pub fn a_death_while_stealthed_by_a_kept_on_damage_source_ends_the_casts_then_th
     |> list.filter(fn(started) { started.spell4_id == 38_784 })
     |> list.map(fn(started) { started.cast_id })
   assert list.length(stealth_cast) == 1 as "the press starts Stealth 38784 once"
-  let frames = support.written(taken: support.killed(state).1)
+  let frames =
+    support.without_the_wear(support.written(taken: support.killed(state).1))
   let positions = fn(wanted: Int) {
     list.index_map(cast_support.ids(frames:), fn(id, index) { #(id, index) })
     |> list.filter_map(fn(entry) {

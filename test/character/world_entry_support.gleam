@@ -272,6 +272,7 @@ pub fn loaded_unlocking(
   generic_unlocks generic_unlocks: List(Int),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
+    own_status: store.no_own_status,
     tables:,
     character:,
     items:,
@@ -305,6 +306,8 @@ pub fn loaded_unlocking(
     now: now(),
     current_craft: None,
     hidden_centres: [],
+    return_place: None,
+    copy: None,
   )
 }
 
@@ -593,6 +596,7 @@ fn loaded_answer(
   friendships friendships: List(store.HeldFriendship),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
+    own_status: store.no_own_status,
     tables:,
     character:,
     items:,
@@ -626,12 +630,15 @@ fn loaded_answer(
     now: now(),
     current_craft: None,
     hidden_centres: [],
+    return_place: None,
+    copy: None,
   )
 }
 
 /// `loaded_answer` for a store that holds this rested pool and these path experiences, saved at
 /// `saved_at_unix_ms`, and an entry made at `now`.
 fn loaded_after_rest(
+  own_status own_status: store.OwnStatus,
   tables tables: table_store.Tables,
   character character: Character,
   items items: List(HeldItem),
@@ -665,6 +672,8 @@ fn loaded_after_rest(
   now now: Now,
   current_craft current_craft: Option(store.CurrentCraft),
   hidden_centres hidden_centres: List(store.HiddenCentre),
+  return_place return_place: Option(Place),
+  copy copy: Option(Int),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let state = asked_to_play()
   let assert Ok(loaded) =
@@ -693,11 +702,13 @@ fn loaded_after_rest(
         titles:,
         materials:,
         friendships:,
+        friend_cards: [],
         daily_login: store.no_daily_login,
         taxi_nodes:,
         generic_unlocks:,
         account_items:,
         account_entitlements:,
+        own_status:,
         residence:,
         decor:,
         rest_experience:,
@@ -705,8 +716,8 @@ fn loaded_after_rest(
         unlocked_paths: character_support.only_its_own_path(character:),
         path_changed_at: None,
         saved_at_unix_ms:,
-        return_place: None,
-        copy: None,
+        return_place:,
+        copy:,
       ),
       connection: ConnectionId(1),
       tables:,
@@ -721,6 +732,58 @@ fn loaded_after_rest(
     )
     as "the store's answer is the one world entry asked for"
   #(state, loaded)
+}
+
+/// What a play of a character saved at its place in the map of the instance `copy` leads to,
+/// with the place it left for the plots and the bind point the store holds.
+pub fn loaded_saved_at(
+  tables tables: table_store.Tables,
+  character character: Character,
+  residence residence: Option(store.HeldResidence),
+  copy copy: Option(Int),
+  return_place return_place: Option(Place),
+  bind_point_id bind_point_id: Int,
+) -> world_entry.Loaded {
+  let #(_, loaded) =
+    loaded_after_rest(
+      own_status: store.no_own_status,
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
+      reward_tracks: [],
+      bind_point_id:,
+      account_currencies: [],
+      tradeskills: [],
+      achievements: [],
+      titles: [],
+      materials: [],
+      friendships: [],
+      taxi_nodes: [],
+      generic_unlocks: [],
+      account_items: [],
+      account_entitlements: [],
+      residence:,
+      decor: [],
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+      current_craft: None,
+      hidden_centres: [],
+      return_place:,
+      copy:,
+    )
+  loaded
 }
 
 /// The join a fill asked for leads to once the store answers the fill `ItemsSaved`.
@@ -980,6 +1043,7 @@ fn loaded_with_decor(
 ) -> #(world_entry.State, world_entry.Loaded) {
   let character = Character(..saved, place: Some(place))
   loaded_after_rest(
+    own_status: store.no_own_status,
     tables:,
     character:,
     items: novice_items(character:),
@@ -1013,6 +1077,8 @@ fn loaded_with_decor(
     now: now(),
     current_craft: None,
     hidden_centres: [],
+    return_place: None,
+    copy: None,
   )
 }
 
@@ -1071,6 +1137,7 @@ pub fn entry_holding_a_craft(
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let #(_, loaded) =
     loaded_after_rest(
+      own_status: store.no_own_status,
       tables:,
       character:,
       items: novice_items(character:),
@@ -1108,6 +1175,8 @@ pub fn entry_holding_a_craft(
       now: now(),
       current_craft:,
       hidden_centres:,
+      return_place: None,
+      copy: None,
     )
   let Played(character: played, unit:, effects:, ..) =
     played_in(joined_after_the_load_in_realm(
@@ -1435,9 +1504,33 @@ pub fn entry_after_the_stored_load(
   #(effects, played)
 }
 
+/// The play of a character the store holds this own status for: the entry's effects, in order,
+/// the character the entry builds and its unit.
+pub fn entry_with_status(
+  tables tables: table_store.Tables,
+  character character: Character,
+  status status: store.OwnStatus,
+) -> Played {
+  let #(_, loaded) =
+    loaded_after_pools(
+      tables:,
+      character:,
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
+      account_entitlements: [],
+      own_status: status,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+    )
+  played_in(joined_after_the_load(tables:, character:, loaded:))
+}
+
 /// `loaded_after_rest` for a character with its novice items and nothing else stored, holding
-/// this rested pool, these path experiences and taxi nodes, and these inventory entries and
-/// currency totals of its account.
+/// this rested pool, these path experiences and taxi nodes, these inventory entries and
+/// currency totals of its account, and this own status.
 fn loaded_after_pools(
   tables tables: table_store.Tables,
   character character: Character,
@@ -1447,10 +1540,12 @@ fn loaded_after_pools(
   account_items account_items: List(store.HeldAccountItem),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
+  own_status own_status: store.OwnStatus,
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
+    own_status:,
     tables:,
     character:,
     items: novice_items(character:),
@@ -1484,6 +1579,8 @@ fn loaded_after_pools(
     now:,
     current_craft: None,
     hidden_centres: [],
+    return_place: None,
+    copy: None,
   )
 }
 
@@ -1504,6 +1601,7 @@ pub fn entry_with_path_experience(
       account_items: [],
       account_currencies: [],
       account_entitlements: [],
+      own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1529,6 +1627,7 @@ pub fn entry_with_taxi_nodes(
       account_items: [],
       account_currencies: [],
       account_entitlements: [],
+      own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1589,6 +1688,7 @@ pub fn entry_with_account_items(
       account_items:,
       account_currencies:,
       account_entitlements:,
+      own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1967,6 +2067,7 @@ pub fn pool_on_entry(
       account_items: [],
       account_currencies: [],
       account_entitlements: [],
+      own_status: store.no_own_status,
       saved_at_unix_ms:,
       now:,
     )
@@ -2421,4 +2522,15 @@ pub fn joined_plugs(
   effects: List(world_entry.Effect),
 ) -> List(static_object.Plug) {
   joined(effects).1
+}
+
+/// Each 0x966 among the frames as its pairs of currency and total.
+pub fn account_currency_totals(
+  frames frames: List(Frame),
+) -> List(List(#(Int, Int))) {
+  list.map(account_currency_lists(frames:), fn(message) {
+    list.map(message.entries, fn(total) {
+      #(total.account_currency_type_id, total.total)
+    })
+  })
 }

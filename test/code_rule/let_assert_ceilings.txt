@@ -37,7 +37,6 @@ genesis_prime/character/character_state 1
 genesis_prime/character/chat/dev_command 3
 genesis_prime/character/experience 8
 genesis_prime/character/interaction 1
-genesis_prime/character/item/currency 1
 genesis_prime/character/item/random_stat 4
 genesis_prime/character/quest/click_objective 1
 genesis_prime/character/quest/communicator 1

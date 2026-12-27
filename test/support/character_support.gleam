@@ -532,6 +532,24 @@ pub fn give_residence(
   residence_id
 }
 
+/// Stores a free decor of the HousingDecorInfo row standing on plot 0 of the character's
+/// residence, at x 10, y 0.5, z 20.
+pub fn place_decor(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+  housing_decor_info_id housing_decor_info_id: Int,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "insert into residence_decor (residence_id, housing_decor_info_id, decor_type, plot_index, scale, position_x, position_y, position_z) select residence_id, $2, 4, 0, 1, 10, 0.5, 20 from residence where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(housing_decor_info_id))
+    |> pog.execute(pool)
+    as "the decor is stored"
+  Nil
+}
+
 /// A player that entered World 3460, zone 6009, at (1.0, 2.0, 3.0), facing 0, 0, 0.
 pub fn entered() -> movement.State {
   movement.entered(place: place_support.at(

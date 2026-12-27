@@ -15,6 +15,9 @@
 ////   The 30 stored rows of taxi creatures (a flight master has a node and no quest) start too,
 ////   so a player can click them, a server choice that is the rule of `spawn.left_out_of`: no
 ////   stored row is left out as a service link, and the 5 of them Friendly to both start.
+////   So do the stored rows of a creature the migrations make a vendor: of those the four
+////   vendbots (Creature2 35997, 36130, 36131 and 36133, faction 219) are Friendly to both with
+////   no quest or link, 7, 8 and 4 rows in worlds 22, 51 and 1061.
 //// - The rows of faction 0 start (`0x14045a950.faction_zero`: Neutral to both player
 ////   factions). A scratch Python script apart from the server's code, over
 ////   `spawn.tsv` (faction1, entity type, stat 0) and the client's Creature2 rows
@@ -446,7 +449,10 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       // The 12, 13 and 5 stored rows of taxi creatures in worlds 22, 51 and 1061 start besides the
       // stored spawns the header counts, as do the 215 stored rows with a captured health of 0:
       // 41, 66, 9, 1, 11, 86 and 1 by world, the last term of each.
+      // The 7, 8 and 4 stored rows of the vendbots (Creature2 35997, 36130, 36131 and 36133 of
+      // faction 219, Friendly to both), which start because the migrations store them as vendors.
       11_852
+        + 7
         + 12
         + 214
         + placed_started_in(22)
@@ -459,6 +465,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // the rows captured at a health of 0
         + 41,
       13_756
+        + 8
         + 13
         + 180
         + placed_started_in(51)
@@ -474,6 +481,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       702 + placed_started_in(870) + stands_started_in(870) + 1,
       799 + placed_started_in(990) + stands_started_in(990) + 11,
       13_508
+        + 4
         + 5
         + 38
         + placed_started_in(1061)
@@ -618,8 +626,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5477, 0, 0]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight and the 5 taxi rows), no service link, and no row dead"
+    == [5458, 0, 0]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows and the 19 vendbot rows), no service link, and no row dead"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -636,17 +644,17 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   }
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
-      171 + 11 + 31,
+      171 + 11 + 31 + 4,
       4380 + 135 + 9 + 13 + 33 + 1,
-      17_904 + 71 + 1 + 6 + 14 + 312 + 1 + 514 + 3,
+      17_904 + 71 + 1 + 6 + 14 + 312 + 1 + 514 + 3 + 2,
       491 + 4,
       101,
       239 + 1,
-      79 + 2 + 1 + 1 + 2,
+      79 + 2 + 1 + 1 + 2 + 1,
       44,
       1178 + 23 + 2 + 8 + 37 + 44,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
@@ -706,8 +714,8 @@ pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_te
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5477, 0, 0]
-    as "the rows left out in all worlds: no service link, the 5 taxi rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
+    == [5458, 0, 0]
+    as "the rows left out in all worlds: no service link, the 5 taxi rows and the 19 vendbot rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })

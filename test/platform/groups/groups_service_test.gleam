@@ -11,6 +11,9 @@
 //// - `opcode.0x437`, the table at 0x140c39100: bit 3 of a member's flags word is
 ////   bDisconnected. [client]
 
+import genesis_prime/data/message/finder_queue
+import genesis_prime/data/message/finder_queue_joined
+import genesis_prime/data/message/finder_state
 import genesis_prime/data/message/group_invite_result
 import genesis_prime/data/message/group_join
 import genesis_prime/data/message/group_left
@@ -30,6 +33,7 @@ import gleam/erlang/process
 import gleam/list
 import root/ask_support
 import support/driven_time
+import support/finder_scene_support as finder_scene
 import support/groups_desk_support as desk_support
 import support/groups_rule_support as rule
 import support/groups_service_support.{type Groups} as service
@@ -153,6 +157,53 @@ pub fn groups_service_restart_removes_members_and_they_can_be_invited_again_test
     == [group_result.Sent, group_result.Accepted]
   assert joined_group(desk) > first
     as "the new service's groups are past the old one's"
+
+  // A player queued in the group finder before the service ends may queue after it.
+  queued_before_the_end_may_queue_after_it()
+}
+
+fn queued_before_the_end_may_queue_after_it() -> Nil {
+  let groups = service.started()
+  // A Medic of level 30 queues for Kel Voreth with the damage role.
+  let assert Ok(queue) = finder_queue.encode(finder_scene.kel_voreth_queue(4))
+  let press = fn(desk) {
+    desk_support.send(
+      desk:,
+      number: 1,
+      message_id: finder_queue.message_id,
+      body: queue,
+    )
+  }
+  let written = fn(desk, id) {
+    desk_support.written_among(desk:, number: 1, ids: [id]) != []
+  }
+  let desk =
+    desk_support.open(groups)
+    |> desk_support.enter_at_level(number: 1, level: 30)
+    |> press
+    |> desk_support.until(what: "the queue to be taken", done: written(
+      _,
+      finder_queue_joined.message_id,
+    ))
+    |> desk_support.forget
+  let old = dashboard_coverage_support.holder(groups.settings.groups)
+  process.kill(old)
+  let desk =
+    desk_support.until(desk:, what: "the queue to be dropped", done: written(
+      _,
+      finder_state.message_id,
+    ))
+  let _new = ask_support.await_new_pid(name: groups.settings.groups, not: old)
+  let _queued =
+    desk
+    |> desk_support.forget
+    |> desk_support.retry(number: 1)
+    |> press
+    |> desk_support.until(what: "the queue to be taken again", done: written(
+      _,
+      finder_queue_joined.message_id,
+    ))
+  Nil
 }
 
 /// The id of the group player 1 joined since the last `forget`.

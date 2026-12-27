@@ -17,6 +17,7 @@ import genesis_prime/data/message/account_currency_list.{
   type AccountCurrencyList,
 }
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
+import genesis_prime/data/message/account_display_name.{type AccountDisplayName}
 import genesis_prime/data/message/account_entitlement_changed.{
   type AccountEntitlementChanged,
 }
@@ -27,6 +28,11 @@ import genesis_prime/data/message/account_item_removed.{type AccountItemRemoved}
 import genesis_prime/data/message/account_operation_result.{
   type AccountOperationResult,
 }
+import genesis_prime/data/message/account_presence.{type AccountPresence}
+import genesis_prime/data/message/account_privacy_flags.{
+  type AccountPrivacyFlags,
+}
+import genesis_prime/data/message/account_public_note.{type AccountPublicNote}
 import genesis_prime/data/message/achievement_list.{type AchievementList}
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/action_bar_shortcuts.{type ActionBarShortcuts}
@@ -49,6 +55,7 @@ import genesis_prime/data/message/challenge_share_expired.{
   type ChallengeShareExpired,
 }
 import genesis_prime/data/message/challenge_shared.{type ChallengeShared}
+import genesis_prime/data/message/character_flags.{type CharacterFlags}
 import genesis_prime/data/message/character_info_full_answer.{
   type CharacterInfoFullAnswer,
 }
@@ -100,6 +107,20 @@ import genesis_prime/data/message/delete_character_result.{
 import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/finder_match_entered.{type FinderMatchEntered}
+import genesis_prime/data/message/finder_match_exited.{type FinderMatchExited}
+import genesis_prime/data/message/finder_match_joined.{type FinderMatchJoined}
+import genesis_prime/data/message/finder_match_left.{type FinderMatchLeft}
+import genesis_prime/data/message/finder_match_ready.{type FinderMatchReady}
+import genesis_prime/data/message/finder_member_accepted.{
+  type FinderMemberAccepted,
+}
+import genesis_prime/data/message/finder_queue_joined.{type FinderQueueJoined}
+import genesis_prime/data/message/finder_ready_check_off.{
+  type FinderReadyCheckOff,
+}
+import genesis_prime/data/message/finder_result.{type FinderResult}
+import genesis_prime/data/message/finder_state.{type FinderState}
 import genesis_prime/data/message/friendship_added.{type FriendshipAdded}
 import genesis_prime/data/message/friendship_invite_removed.{
   type FriendshipInviteRemoved,
@@ -107,9 +128,16 @@ import genesis_prime/data/message/friendship_invite_removed.{
 import genesis_prime/data/message/friendship_invites_received.{
   type FriendshipInvitesReceived,
 }
+import genesis_prime/data/message/friendship_level_changed.{
+  type FriendshipLevelChanged,
+}
 import genesis_prime/data/message/friendship_list.{type FriendshipList}
+import genesis_prime/data/message/friendship_locations.{type FriendshipLocations}
 import genesis_prime/data/message/friendship_note_changed.{
   type FriendshipNoteChanged,
+}
+import genesis_prime/data/message/friendship_online_changed.{
+  type FriendshipOnlineChanged,
 }
 import genesis_prime/data/message/friendship_removed.{type FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{type FriendshipResult}
@@ -196,6 +224,9 @@ import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
 import genesis_prime/data/message/item_count_changed.{type ItemCountChanged}
+import genesis_prime/data/message/item_durability_changed.{
+  type ItemDurabilityChanged,
+}
 import genesis_prime/data/message/item_flags_changed.{type ItemFlagsChanged}
 import genesis_prime/data/message/item_moved.{type ItemMoved}
 import genesis_prime/data/message/item_removed.{type ItemRemoved}
@@ -232,6 +263,8 @@ import genesis_prime/data/message/pending_removal_cancel.{
 import genesis_prime/data/message/pending_removal_start.{
   type PendingRemovalStart,
 }
+import genesis_prime/data/message/pet_added.{type PetAdded}
+import genesis_prime/data/message/pet_removed.{type PetRemoved}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -304,7 +337,13 @@ import genesis_prime/data/message/spell_update.{type SpellUpdate}
 import genesis_prime/data/message/store_catalog_begin.{type StoreCatalogBegin}
 import genesis_prime/data/message/store_catalog_end.{type StoreCatalogEnd}
 import genesis_prime/data/message/store_catalog_offers.{type StoreCatalogOffers}
+import genesis_prime/data/message/store_catalog_outdated.{
+  type StoreCatalogOutdated,
+}
 import genesis_prime/data/message/store_error.{type StoreError}
+import genesis_prime/data/message/store_purchase_history.{
+  type StorePurchaseHistory,
+}
 import genesis_prime/data/message/store_purchase_result.{
   type StorePurchaseResult,
 }
@@ -336,6 +375,7 @@ import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox.{type UnitCreateMailbox}
+import genesis_prime/data/message/unit_create_pet.{type UnitCreatePet}
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
@@ -369,6 +409,7 @@ import genesis_prime/data/message/unit_tether_anchor.{type UnitTetherAnchor}
 import genesis_prime/data/message/unit_threat.{type UnitThreat}
 import genesis_prime/data/message/unit_title.{type UnitTitle}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
+import genesis_prime/data/message/vendor_repair_done.{type VendorRepairDone}
 import genesis_prime/data/message/whisper_failed.{type WhisperFailed}
 import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/world_loading_screen_shown.{
@@ -390,6 +431,9 @@ pub type ServerMessage {
   CharacterList(message: CharacterList)
   PremiumTier(message: PremiumTier)
   AccountEntitlements(message: AccountEntitlements)
+  UnitCreatePet(message: UnitCreatePet)
+  PetAdded(message: PetAdded)
+  PetRemoved(message: PetRemoved)
   AccountCurrencyList(message: AccountCurrencyList)
   AccountCurrencySet(message: AccountCurrencySet)
   CreateCharacterResult(message: CreateCharacterResult)
@@ -512,6 +556,8 @@ pub type ServerMessage {
   GenericError(message: GenericError)
   RewardProperties(message: RewardProperties)
   BuybackRemoved(message: BuybackRemoved)
+  VendorRepairDone(message: VendorRepairDone)
+  ItemDurabilityChanged(message: ItemDurabilityChanged)
   CurrencyChanged(message: CurrencyChanged)
   ReputationChanged(message: ReputationChanged)
   CurrencyGained(message: CurrencyGained)
@@ -536,6 +582,14 @@ pub type ServerMessage {
   FriendshipNoteChanged(message: FriendshipNoteChanged)
   FriendshipInvitesReceived(message: FriendshipInvitesReceived)
   FriendshipInviteRemoved(message: FriendshipInviteRemoved)
+  CharacterFlags(message: CharacterFlags)
+  AccountDisplayName(message: AccountDisplayName)
+  AccountPrivacyFlags(message: AccountPrivacyFlags)
+  AccountPresence(message: AccountPresence)
+  AccountPublicNote(message: AccountPublicNote)
+  FriendshipLocations(message: FriendshipLocations)
+  FriendshipLevelChanged(message: FriendshipLevelChanged)
+  FriendshipOnlineChanged(message: FriendshipOnlineChanged)
   OwnedTitles(message: OwnedTitles)
   OwnedTitleUpdate(message: OwnedTitleUpdate)
   SupplySatchelUpdate(message: SupplySatchelUpdate)
@@ -622,11 +676,23 @@ pub type ServerMessage {
   PublicEventObjective(message: PublicEventObjective)
   PublicEventEnd(message: PublicEventEnd)
   UnitPublicEvents(message: UnitPublicEvents)
+  FinderQueueJoined(message: FinderQueueJoined)
+  FinderResult(message: FinderResult)
+  FinderState(message: FinderState)
+  FinderMatchReady(message: FinderMatchReady)
+  FinderMemberAccepted(message: FinderMemberAccepted)
+  FinderReadyCheckOff(message: FinderReadyCheckOff)
+  FinderMatchJoined(message: FinderMatchJoined)
+  FinderMatchEntered(message: FinderMatchEntered)
+  FinderMatchExited(message: FinderMatchExited)
+  FinderMatchLeft(message: FinderMatchLeft)
   StoreCatalogBegin(message: StoreCatalogBegin)
   StoreCatalogOffers(message: StoreCatalogOffers)
   StoreCatalogEnd(message: StoreCatalogEnd)
   StoreError(message: StoreError)
   StorePurchaseResult(message: StorePurchaseResult)
+  StoreCatalogOutdated(message: StoreCatalogOutdated)
+  StorePurchaseHistory(message: StorePurchaseHistory)
 }
 
 /// Why a body is not a message the server sends.
@@ -669,6 +735,53 @@ pub fn decode(
         account_entitlements.decode,
         AccountEntitlements,
       )
+    0x0262 ->
+      decoded(body, message_id, unit_create_pet.decode, UnitCreatePet)
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_player.decode, UnitCreatePlayer)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_creature.decode,
+          UnitCreateCreature,
+        )
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_door.decode, UnitCreateDoor)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_bind_point.decode,
+          UnitCreateBindPoint,
+        )
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_portal.decode, UnitCreatePortal)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_ghost.decode, UnitCreateGhost)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_pinata.decode, UnitCreatePinata)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_static.decode, UnitCreateStatic)
+      })
+    0x0068 -> decoded(body, message_id, pet_added.decode, PetAdded)
+    0x077F -> decoded(body, message_id, pet_removed.decode, PetRemoved)
     0x0966 ->
       decoded(
         body,
@@ -711,48 +824,6 @@ pub fn decode(
     0x0179 -> decoded(body, message_id, server_tutorial.decode, ServerTutorial)
     0x036A ->
       decoded(body, message_id, disconnect_notice.decode, DisconnectNotice)
-    0x0262 ->
-      decoded(body, message_id, unit_create_player.decode, UnitCreatePlayer)
-      |> result.lazy_or(fn() {
-        decoded(
-          body,
-          message_id,
-          unit_create_creature.decode,
-          UnitCreateCreature,
-        )
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_door.decode, UnitCreateDoor)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
-      })
-      |> result.lazy_or(fn() {
-        decoded(
-          body,
-          message_id,
-          unit_create_bind_point.decode,
-          UnitCreateBindPoint,
-        )
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_portal.decode, UnitCreatePortal)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_ghost.decode, UnitCreateGhost)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_pinata.decode, UnitCreatePinata)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_static.decode, UnitCreateStatic)
-      })
     0x019B -> decoded(body, message_id, unit_is_player.decode, UnitIsPlayer)
     0x025E ->
       decoded(
@@ -1012,6 +1083,15 @@ pub fn decode(
     0x092C ->
       decoded(body, message_id, reward_properties.decode, RewardProperties)
     0x00BD -> decoded(body, message_id, buyback_removed.decode, BuybackRemoved)
+    0x014D ->
+      decoded(body, message_id, vendor_repair_done.decode, VendorRepairDone)
+    0x01A7 ->
+      decoded(
+        body,
+        message_id,
+        item_durability_changed.decode,
+        ItemDurabilityChanged,
+      )
     0x0919 ->
       decoded(body, message_id, currency_changed.decode, CurrencyChanged)
     0x01A5 ->
@@ -1090,6 +1170,41 @@ pub fn decode(
         message_id,
         friendship_invite_removed.decode,
         FriendshipInviteRemoved,
+      )
+    0x00FE -> decoded(body, message_id, character_flags.decode, CharacterFlags)
+    0x039C ->
+      decoded(body, message_id, account_display_name.decode, AccountDisplayName)
+    0x03A5 ->
+      decoded(
+        body,
+        message_id,
+        account_privacy_flags.decode,
+        AccountPrivacyFlags,
+      )
+    0x03AA ->
+      decoded(body, message_id, account_presence.decode, AccountPresence)
+    0x03AD ->
+      decoded(body, message_id, account_public_note.decode, AccountPublicNote)
+    0x03C0 ->
+      decoded(
+        body,
+        message_id,
+        friendship_locations.decode,
+        FriendshipLocations,
+      )
+    0x03C6 ->
+      decoded(
+        body,
+        message_id,
+        friendship_level_changed.decode,
+        FriendshipLevelChanged,
+      )
+    0x03CA ->
+      decoded(
+        body,
+        message_id,
+        friendship_online_changed.decode,
+        FriendshipOnlineChanged,
       )
     0x018B -> decoded(body, message_id, owned_titles.decode, OwnedTitles)
     0x018A ->
@@ -1343,6 +1458,34 @@ pub fn decode(
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     0x08BB ->
       decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
+    0x05DF ->
+      decoded(body, message_id, finder_queue_joined.decode, FinderQueueJoined)
+    0x05E1 -> decoded(body, message_id, finder_result.decode, FinderResult)
+    0x05E3 -> decoded(body, message_id, finder_state.decode, FinderState)
+    0x05CA ->
+      decoded(body, message_id, finder_match_ready.decode, FinderMatchReady)
+    0x05CC ->
+      decoded(
+        body,
+        message_id,
+        finder_member_accepted.decode,
+        FinderMemberAccepted,
+      )
+    0x05BC ->
+      decoded(
+        body,
+        message_id,
+        finder_ready_check_off.decode,
+        FinderReadyCheckOff,
+      )
+    0x05C6 ->
+      decoded(body, message_id, finder_match_joined.decode, FinderMatchJoined)
+    0x05BF ->
+      decoded(body, message_id, finder_match_entered.decode, FinderMatchEntered)
+    0x05C0 ->
+      decoded(body, message_id, finder_match_exited.decode, FinderMatchExited)
+    0x05DC ->
+      decoded(body, message_id, finder_match_left.decode, FinderMatchLeft)
     0x0988 ->
       decoded(body, message_id, store_catalog_begin.decode, StoreCatalogBegin)
     0x098B ->
@@ -1356,6 +1499,20 @@ pub fn decode(
         message_id,
         store_purchase_result.decode,
         StorePurchaseResult,
+      )
+    0x0989 ->
+      decoded(
+        body,
+        message_id,
+        store_catalog_outdated.decode,
+        StoreCatalogOutdated,
+      )
+    0x098E ->
+      decoded(
+        body,
+        message_id,
+        store_purchase_history.decode,
+        StorePurchaseHistory,
       )
     _ -> Error(UnknownMessage(message_id:))
   }
@@ -1376,6 +1533,9 @@ pub fn name(message: ServerMessage) -> String {
     CharacterList(..) -> "character_list"
     PremiumTier(..) -> "premium_tier"
     AccountEntitlements(..) -> "account_entitlements"
+    UnitCreatePet(..) -> "unit_create_pet"
+    PetAdded(..) -> "pet_added"
+    PetRemoved(..) -> "pet_removed"
     AccountCurrencyList(..) -> "account_currency_list"
     AccountCurrencySet(..) -> "account_currency_set"
     CreateCharacterResult(..) -> "create_character_result"
@@ -1498,6 +1658,8 @@ pub fn name(message: ServerMessage) -> String {
     GenericError(..) -> "generic_error"
     RewardProperties(..) -> "reward_properties"
     BuybackRemoved(..) -> "buyback_removed"
+    VendorRepairDone(..) -> "vendor_repair_done"
+    ItemDurabilityChanged(..) -> "item_durability_changed"
     CurrencyChanged(..) -> "currency_changed"
     ReputationChanged(..) -> "reputation_changed"
     CurrencyGained(..) -> "currency_gained"
@@ -1522,6 +1684,14 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipNoteChanged(..) -> "friendship_note_changed"
     FriendshipInvitesReceived(..) -> "friendship_invites_received"
     FriendshipInviteRemoved(..) -> "friendship_invite_removed"
+    CharacterFlags(..) -> "character_flags"
+    AccountDisplayName(..) -> "account_display_name"
+    AccountPrivacyFlags(..) -> "account_privacy_flags"
+    AccountPresence(..) -> "account_presence"
+    AccountPublicNote(..) -> "account_public_note"
+    FriendshipLocations(..) -> "friendship_locations"
+    FriendshipLevelChanged(..) -> "friendship_level_changed"
+    FriendshipOnlineChanged(..) -> "friendship_online_changed"
     OwnedTitles(..) -> "owned_titles"
     OwnedTitleUpdate(..) -> "owned_title_update"
     SupplySatchelUpdate(..) -> "supply_satchel_update"
@@ -1608,11 +1778,23 @@ pub fn name(message: ServerMessage) -> String {
     PublicEventObjective(..) -> "public_event_objective"
     PublicEventEnd(..) -> "public_event_end"
     UnitPublicEvents(..) -> "unit_public_events"
+    FinderQueueJoined(..) -> "finder_queue_joined"
+    FinderResult(..) -> "finder_result"
+    FinderState(..) -> "finder_state"
+    FinderMatchReady(..) -> "finder_match_ready"
+    FinderMemberAccepted(..) -> "finder_member_accepted"
+    FinderReadyCheckOff(..) -> "finder_ready_check_off"
+    FinderMatchJoined(..) -> "finder_match_joined"
+    FinderMatchEntered(..) -> "finder_match_entered"
+    FinderMatchExited(..) -> "finder_match_exited"
+    FinderMatchLeft(..) -> "finder_match_left"
     StoreCatalogBegin(..) -> "store_catalog_begin"
     StoreCatalogOffers(..) -> "store_catalog_offers"
     StoreCatalogEnd(..) -> "store_catalog_end"
     StoreError(..) -> "store_error"
     StorePurchaseResult(..) -> "store_purchase_result"
+    StoreCatalogOutdated(..) -> "store_catalog_outdated"
+    StorePurchaseHistory(..) -> "store_purchase_history"
   }
 }
 

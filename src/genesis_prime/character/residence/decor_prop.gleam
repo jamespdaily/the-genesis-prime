@@ -7,14 +7,15 @@
 //// 0x04E6 state 2 ─▶ reported ─▶ RemoveProp
 //// 0x04E6 refused ─▶ reported ─▶ one info line for each reason in a stay
 //// a saved crate or destroy ─▶ saved ─▶ RemoveProp
+//// a read of a visited home  ─▶ saved ─▶ the decor taken away is held no more, nothing is told
 //// a saved change of the house ─▶ house_changed ─▶ RemoveProp of each door
 //// ```
 ////
 //// - The client reports by itself where each prop stands (`opcode.0x4e6`), and the unit stands
 ////   there. The server takes the report only where it agrees with the decor it holds: the
-////   residence is the player's, the decor is placed, the info id is the decor's in every state,
-////   and the place is the stored one seen from the plot, or on the house plot from the standing
-////   house (`at_stored_place`).
+////   residence is the home the player stands on, the decor is placed, the info id is the
+////   decor's in every state, and the place is the stored one seen from the plot, or on the
+////   house plot from the standing house (`at_stored_place`).
 //// - A house's doors report under ids no decor has (genesis_prime/character/residence/house_door)
 ////   and nothing of them is stored. Their info id is the standing house's door decor at states 0
 ////   and 2, and a loaded door's place is the table's one of that id's column. A removal of another
@@ -22,8 +23,10 @@
 ////   designs share a door decor, so the place is what tells a loaded report of the house before.
 ////   A door's unit stands as a prop under its door id and claims the door's model; the client is
 ////   told nothing of it, since a door needs no 0x053A.
-//// - A refused report of a loaded prop is logged, and so is one of another residence or of
-////   a state above 2. One an ordinary client sends that changes nothing is quiet.
+//// - A refused report of a loaded prop is logged, and so is one of a state above 2. One of
+////   another residence than the home stood on is logged too, unless its state is 1 or 2, which
+////   may come after the player left that home. One an ordinary client sends that changes
+////   nothing is quiet.
 //// - A state of 1 (unloaded) changes nothing, so the unit keeps its id while the client has no
 ////   model of the decor; a state of 2 (removed) takes it down.
 
@@ -146,7 +149,7 @@ pub fn served(class class: Class) -> Bool {
   }
 }
 
-/// The props and the doors of the player's residence in a stay.
+/// The props and the doors of the home the player stands on, in a stay.
 pub type Held {
   /// The stay is not on a plot, or has ended: a report is nothing.
   Away
@@ -190,7 +193,7 @@ const wrong_door_place_words = "a place that is not the door's"
 /// What the log line says of a refusal.
 fn words(refusal refusal: Refusal) -> String {
   case refusal {
-    AnotherResidence -> "a residence that is not the player's"
+    AnotherResidence -> "a residence that is not the home stood on"
     UnknownState -> "a state above 2"
     UnknownDecor -> "a decor the residence does not hold"
     AnotherInfo -> "an info id that is not the decor's"
@@ -252,6 +255,7 @@ pub fn reported(
   realm_id realm_id: Int,
   residence residence: Option(HeldResidence),
   decor held_decor: List(HeldDecor),
+  visiting visiting: Bool,
 ) -> #(Held, List(map_message.CharacterTold), Option(String)) {
   case held {
     Away -> #(held, [], None)
@@ -265,7 +269,11 @@ pub fn reported(
             residence_realm: report.residence_realm,
             residence_id: report.residence_id,
           )
-          |> result.replace_error(Some(AnotherResidence)),
+          // A removal may come after the player left the home it is of, and says nothing.
+          |> result.replace_error(case report.state {
+            1 | 2 -> None
+            _ -> Some(AnotherResidence)
+          }),
         )
         let is_door =
           house_door.is_door(
@@ -283,6 +291,12 @@ pub fn reported(
         }
         |> result.map(fn(taken) {
           let #(units, told) = taken
+          // A visitor's client removing a prop says nothing of the decor itself, so the map is
+          // told of no removal: the unit stands while the owner's decor does.
+          let told = case visiting, report.state {
+            True, 2 -> []
+            _, _ -> told
+          }
           case is_door {
             True -> #(OnPlot(standing:, doors: units, logged:), told)
             False -> #(OnPlot(standing: units, doors:, logged:), told)
@@ -353,6 +367,7 @@ fn door_loaded(
       creature_id: house.creature_id,
       place:,
       link: Some(model_link(tables:, object_id: door_id)),
+      stands_for: map_message.DoorOf(plug_item_id: design.plug_item_id),
     ),
   )
 }
@@ -515,6 +530,7 @@ fn loaded(
       creature_id: Creature2Id(row.creature2_id_active_prop),
       place:,
       link: link(tables:, row:, decor_id: one.decor_id),
+      stands_for: map_message.StoredAt(placement:),
     ),
   )
 }
@@ -627,8 +643,9 @@ fn removed(
   Ok(taken_down(units: standing, unit:, ids: [decor_id]))
 }
 
-/// The store saved a change of the decor, which leaves `decor_after`: each unit that stands for
-/// a decor no longer placed is taken down.
+/// The decor of the home stood on is `decor_after`, by a saved change or by a read of a visited
+/// home: each unit that stands for a decor not placed there is taken down. A visitor's character
+/// drops the asks, since it takes no unit down.
 pub fn saved(
   held held: Held,
   unit unit: UnitAddress,

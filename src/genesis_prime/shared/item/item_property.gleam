@@ -186,10 +186,6 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Item properties",
       missing: "the runes set in an item's sockets: the server stores none",
     ),
-    gap.Entry(
-      area: "Item properties",
-      missing: "the stack limit and the deletable flag of a proxy item: the client reads them from the item GameFormula 1214 names, and the server reads the proxy's own row",
-    ),
   ])
 }
 
@@ -366,6 +362,9 @@ const bind_on_pickup_flag = 8
 const never_bindable_flags = 0xC0
 
 const bindable_flag = 0x80
+
+/// Item2.bindFlags bit 0: the item is unique (`0x140672150.unique`).
+const unique_flag = 1
 
 /// Item2.bindFlags bit 1: only one of the item may be equipped (0x1403ad100,
 /// `Item2.bindFlags`).
@@ -617,6 +616,51 @@ fn builder(
     True -> Builder(..builder, curve_level: level)
     False -> builder
   })
+}
+
+/// What a circuit craft's arithmetic reads of the item built with `crafted`: the scale of its
+/// budget, and the points each of its five entries holds after its charge.
+pub type CraftPoints {
+  CraftPoints(scale: Float, points: List(Float))
+}
+
+/// The points of a crafted item's entries: the ItemBudget row's share times the scale at the
+/// core's power level, times the charge's multiplier, 1.0 for an entry with no charge
+/// (`0x14040d060`, `0x1405917b0`). It reads no property: `of_item` refuses one the item may not
+/// take.
+pub fn craft_points(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+  crafted crafted: store.Crafted,
+) -> Result(CraftPoints, ItemPropertyError) {
+  use core <- result.try(item_row(
+    tables:,
+    item2_id: crafted.core_item2_id.value,
+  ))
+  use builder <- result.try(builder(
+    tables:,
+    item2_id:,
+    crafted: Some(crafted),
+    level: core.power_level,
+  ))
+  use #(_, shares) <- result.try(budget_entries(tables:, item: builder.item))
+  use scale <- result.map(scale(tables:, builder:))
+  CraftPoints(
+    scale:,
+    points: list.map2(shares, builder.multipliers, fn(share, multiplier) {
+      float32.product(float32.product(share, scale), multiplier)
+    }),
+  )
+}
+
+/// The crafting groups of the property, a bit for each element (`0x14040f160`).
+pub fn crafting_groups_of(
+  tables tables: table_store.Tables,
+  property_id property_id: Int,
+) -> Result(Int, ItemPropertyError) {
+  unit_property2.get(tables:, id: UnitProperty2Id(property_id))
+  |> result.replace_error(NoRow(table: "UnitProperty2", id: property_id))
+  |> result.map(fn(row) { row.item_crafting_group_flag_bit_mask })
 }
 
 /// The builder's view of the item's slot and power level, whatever its flags: only a
@@ -1040,18 +1084,44 @@ fn missing_prerequisites(
 /// The most the item's stack holds, for an item that stacks: Item2.maxStackCount
 /// when the flags of its type, category and family, joined, hold 0x4 (the drop
 /// handler 0x1406d50f0 merges a drop only onto such an item), `None` for an item
-/// that does not stack. Only a missing row is an error. The client takes the
-/// fields of an item whose Item2.flags hold 0x4000 from GameFormula 1214's item
-/// (FillItemInfo 0x1404445d0), which this does not read: such an item is judged
-/// by its own row.
+/// that does not stack. Only a missing row is an error. A proxy item (Item2.flags 0x4000)
+/// has the joined flags 0x10004, which hold 0x4, and keeps its own maxStackCount
+/// (`0x1404445d0.proxy`).
 pub fn stack_limit(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Result(Option(Int), ItemPropertyError) {
   use rows <- result.map(rows(tables:, item2_id:))
-  case int.bitwise_and(rows.joined_flags, stackable_flag) {
-    0 -> None
-    _ -> Some(rows.item.max_stack_count)
+  case
+    is_proxy(rows.item)
+    || int.bitwise_and(rows.joined_flags, stackable_flag) != 0
+  {
+    True -> Some(rows.item.max_stack_count)
+    False -> None
+  }
+}
+
+/// The most of a unique item a player may hold, `None` for an item that is not unique: a row
+/// (for a proxy item its source row) whose bindFlags hold bit 0 allows 1 of a bag and else
+/// the item's own maxStackCount (`0x140672150.unique`, `Item2.bindFlags`). The client also
+/// reads no limit from a stack word of 0 and cuts it to 1 for an item that does not stack or
+/// has charges too; each of the table's 1,603 unique rows has the same limit without those two
+/// steps. Only a missing row is an error.
+pub fn unique_limit(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Result(Option(Int), ItemPropertyError) {
+  use source <- result.try(source_row(tables:, item2_id:))
+  use <- bool.guard(
+    int.bitwise_and(source.bind_flags, unique_flag) == 0,
+    Ok(None),
+  )
+  use bag <- result.try(bag_size(tables:, item2_id:))
+  case bag {
+    Some(_) -> Ok(Some(1))
+    None ->
+      item_row(tables:, item2_id:)
+      |> result.map(fn(item) { Some(item.max_stack_count) })
   }
 }
 
@@ -1168,12 +1238,12 @@ pub fn sellable(
 
 /// Whether the player may destroy the item: Item2.flags lacks 0x10000
 /// (SendItemDelete 0x1403c1360 refuses with Item_CannotBeDeleted when it holds
-/// it). Like `stack_limit`, a proxy item is judged by its own row.
+/// it). A proxy item's flags are its proxy row's (`0x1404445d0.proxy`).
 pub fn deletable(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Result(Bool, ItemPropertyError) {
-  use item <- result.map(item_row(tables:, item2_id:))
+  use item <- result.map(source_row(tables:, item2_id:))
   int.bitwise_and(item.flags, undeletable_flag) == 0
 }
 
@@ -1337,21 +1407,7 @@ fn budget(
     item.item_stat_id == 0 && item.item_budget_id == 0,
     Ok(none),
   )
-  use stat <- result.try(
-    item_stat.get(tables:, id: ItemStatId(item.item_stat_id))
-    |> result.replace_error(NoRow(table: "ItemStat", id: item.item_stat_id)),
-  )
-  use budget_row <- result.try(
-    item_budget.get(tables:, id: ItemBudgetId(item.item_budget_id))
-    |> result.replace_error(NoRow(table: "ItemBudget", id: item.item_budget_id)),
-  )
-  let shares = [
-    budget_row.budget00,
-    budget_row.budget01,
-    budget_row.budget02,
-    budget_row.budget03,
-    budget_row.budget04,
-  ]
+  use #(stat, shares) <- result.try(budget_entries(tables:, item:))
   use scale <- result.try(scale(tables:, builder:))
   list.try_fold(
     list.index_map(entries(stat:, shares:), fn(entry, index) { #(index, entry) }),
@@ -1373,6 +1429,22 @@ fn budget(
     },
   )
   |> result.map(fn(given) { Given(..given, values: list.reverse(given.values)) })
+}
+
+/// The item's ItemStat row and the five shares of its ItemBudget row.
+fn budget_entries(
+  tables tables: table_store.Tables,
+  item item: item2.Item2,
+) -> Result(#(item_stat.ItemStat, List(Float)), ItemPropertyError) {
+  use stat <- result.try(
+    item_stat.get(tables:, id: ItemStatId(item.item_stat_id))
+    |> result.replace_error(NoRow(table: "ItemStat", id: item.item_stat_id)),
+  )
+  use row <- result.map(
+    item_budget.get(tables:, id: ItemBudgetId(item.item_budget_id))
+    |> result.replace_error(NoRow(table: "ItemBudget", id: item.item_budget_id)),
+  )
+  #(stat, [row.budget00, row.budget01, row.budget02, row.budget03, row.budget04])
 }
 
 /// The entries of an ItemStat: each kind and share of the ItemBudget.
@@ -1543,6 +1615,16 @@ pub fn stat_entries_of(
   item_stat.get(tables:, id: ItemStatId(item.item_stat_id))
   |> result.replace_error(NoRow(table: "ItemStat", id: item.item_stat_id))
   |> result.map(item_stat_kind.of_stat)
+}
+
+/// Which of an item's five ItemStat entries are crafting sockets, none for an item with no
+/// ItemStat.
+pub fn crafting_sockets_of(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Result(List(Bool), ItemPropertyError) {
+  stat_entries_of(tables:, item2_id:)
+  |> result.map(list.map(_, fn(kind) { kind == item_stat_kind.CraftingSocket }))
 }
 
 /// Whether the client's builder accepts the property for an entry of the item: `False`

@@ -12,6 +12,19 @@ import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
+import genesis_prime/data/message/account_set_auto_replies.{
+  type AccountSetAutoReplies,
+}
+import genesis_prime/data/message/account_set_display_name.{
+  type AccountSetDisplayName,
+}
+import genesis_prime/data/message/account_set_ignore_strangers.{
+  type AccountSetIgnoreStrangers,
+}
+import genesis_prime/data/message/account_set_presence.{type AccountSetPresence}
+import genesis_prime/data/message/account_set_public_note.{
+  type AccountSetPublicNote,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -106,6 +119,15 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/finder_leave_all_queues.{
+  type FinderLeaveAllQueues,
+}
+import genesis_prime/data/message/finder_leave_match.{type FinderLeaveMatch}
+import genesis_prime/data/message/finder_leave_queue.{type FinderLeaveQueue}
+import genesis_prime/data/message/finder_queue.{type FinderQueue}
+import genesis_prime/data/message/finder_queue_as_group.{type FinderQueueAsGroup}
+import genesis_prime/data/message/finder_ready_answer.{type FinderReadyAnswer}
+import genesis_prime/data/message/finder_teleport.{type FinderTeleport}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -122,13 +144,20 @@ import genesis_prime/data/message/friendship_invite_response.{
 import genesis_prime/data/message/friendship_invites_seen.{
   type FriendshipInvitesSeen,
 }
+import genesis_prime/data/message/friendship_locations_request.{
+  type FriendshipLocationsRequest,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   type FriendshipRemoveByIdentity,
 }
 import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
+import genesis_prime/data/message/friendship_set_lock.{type FriendshipSetLock}
 import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
+import genesis_prime/data/message/friendship_set_note_by_name.{
+  type FriendshipSetNoteByName,
+}
 import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
@@ -251,6 +280,9 @@ import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/store_catalog_request.{
   type StoreCatalogRequest,
 }
+import genesis_prime/data/message/store_history_request.{
+  type StoreHistoryRequest,
+}
 import genesis_prime/data/message/store_purchase.{type StorePurchase}
 import genesis_prime/data/message/store_purchase_for_character.{
   type StorePurchaseForCharacter,
@@ -279,6 +311,9 @@ import genesis_prime/data/message/trade_money_set.{type TradeMoneySet}
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd,
 }
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_abandon.{
   type TradeskillCraftAbandon,
@@ -292,8 +327,10 @@ import genesis_prime/data/message/tradeskill_grid_finish.{
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/message/vendor_repair.{type VendorRepair}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
 import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
+import genesis_prime/data/message/visit_home_request.{type VisitHomeRequest}
 import genesis_prime/data/message/watchdog_report.{type WatchdogReport}
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
@@ -412,8 +449,10 @@ pub type ClientMessage {
   VendorSale(message: VendorSale)
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
+  VendorRepair(message: VendorRepair)
   TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
   TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillCircuitFinish(message: TradeskillCircuitFinish)
   TradeskillGridFinish(message: TradeskillGridFinish)
   TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
@@ -426,6 +465,14 @@ pub type ClientMessage {
   FriendshipInvitesSeen(message: FriendshipInvitesSeen)
   FriendshipSetNote(message: FriendshipSetNote)
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
+  FriendshipLocationsRequest(message: FriendshipLocationsRequest)
+  FriendshipSetNoteByName(message: FriendshipSetNoteByName)
+  FriendshipSetLock(message: FriendshipSetLock)
+  AccountSetDisplayName(message: AccountSetDisplayName)
+  AccountSetIgnoreStrangers(message: AccountSetIgnoreStrangers)
+  AccountSetPresence(message: AccountSetPresence)
+  AccountSetPublicNote(message: AccountSetPublicNote)
+  AccountSetAutoReplies(message: AccountSetAutoReplies)
   TitleShowRequest(message: TitleShowRequest)
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
@@ -438,6 +485,7 @@ pub type ClientMessage {
   HousingEditMode(message: HousingEditMode)
   HousingDecorCrateAll(message: HousingDecorCrateAll)
   HousingDecorPropReport(message: HousingDecorPropReport)
+  VisitHomeRequest(message: VisitHomeRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -478,9 +526,17 @@ pub type ClientMessage {
   PendingRemovalLeave(message: PendingRemovalLeave)
   SavedInstancesRequest(message: SavedInstancesRequest)
   SavedInstancesResetRequest(message: SavedInstancesResetRequest)
+  FinderQueue(message: FinderQueue)
+  FinderQueueAsGroup(message: FinderQueueAsGroup)
+  FinderLeaveAllQueues(message: FinderLeaveAllQueues)
+  FinderLeaveQueue(message: FinderLeaveQueue)
+  FinderReadyAnswer(message: FinderReadyAnswer)
+  FinderLeaveMatch(message: FinderLeaveMatch)
+  FinderTeleport(message: FinderTeleport)
   StoreCatalogRequest(message: StoreCatalogRequest)
   StorePurchase(message: StorePurchase)
   StorePurchaseForCharacter(message: StorePurchaseForCharacter)
+  StoreHistoryRequest(message: StoreHistoryRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -773,6 +829,7 @@ pub fn decode(
     0x0166 -> decoded(body, message_id, vendor_sale.decode, VendorSale)
     0x00BB -> decoded(body, message_id, vendor_buyback.decode, VendorBuyback)
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
+    0x014C -> decoded(body, message_id, vendor_repair.decode, VendorRepair)
     0x084A ->
       decoded(
         body,
@@ -786,6 +843,13 @@ pub fn decode(
         message_id,
         tradeskill_craft_abandon.decode,
         TradeskillCraftAbandon,
+      )
+    0x084F ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_circuit_finish.decode,
+        TradeskillCircuitFinish,
       )
     0x0850 ->
       decoded(
@@ -851,6 +915,52 @@ pub fn decode(
         friendship_add_by_identity.decode,
         FriendshipAddByIdentity,
       )
+    0x03BF ->
+      decoded(
+        body,
+        message_id,
+        friendship_locations_request.decode,
+        FriendshipLocationsRequest,
+      )
+    0x03C8 ->
+      decoded(
+        body,
+        message_id,
+        friendship_set_note_by_name.decode,
+        FriendshipSetNoteByName,
+      )
+    0x00B8 ->
+      decoded(body, message_id, friendship_set_lock.decode, FriendshipSetLock)
+    0x039B ->
+      decoded(
+        body,
+        message_id,
+        account_set_display_name.decode,
+        AccountSetDisplayName,
+      )
+    0x039E ->
+      decoded(
+        body,
+        message_id,
+        account_set_ignore_strangers.decode,
+        AccountSetIgnoreStrangers,
+      )
+    0x03A7 ->
+      decoded(body, message_id, account_set_presence.decode, AccountSetPresence)
+    0x03AC ->
+      decoded(
+        body,
+        message_id,
+        account_set_public_note.decode,
+        AccountSetPublicNote,
+      )
+    0x03B7 ->
+      decoded(
+        body,
+        message_id,
+        account_set_auto_replies.decode,
+        AccountSetAutoReplies,
+      )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
     0x07CE ->
@@ -909,6 +1019,8 @@ pub fn decode(
         housing_decor_prop_report.decode,
         HousingDecorPropReport,
       )
+    0x0531 ->
+      decoded(body, message_id, visit_home_request.decode, VisitHomeRequest)
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -1046,6 +1158,28 @@ pub fn decode(
         saved_instances_reset_request.decode,
         SavedInstancesResetRequest,
       )
+    0x05EF -> decoded(body, message_id, finder_queue.decode, FinderQueue)
+    0x05F3 ->
+      decoded(
+        body,
+        message_id,
+        finder_queue_as_group.decode,
+        FinderQueueAsGroup,
+      )
+    0x05B4 ->
+      decoded(
+        body,
+        message_id,
+        finder_leave_all_queues.decode,
+        FinderLeaveAllQueues,
+      )
+    0x05B5 ->
+      decoded(body, message_id, finder_leave_queue.decode, FinderLeaveQueue)
+    0x05C8 ->
+      decoded(body, message_id, finder_ready_answer.decode, FinderReadyAnswer)
+    0x05DA ->
+      decoded(body, message_id, finder_leave_match.decode, FinderLeaveMatch)
+    0x0606 -> decoded(body, message_id, finder_teleport.decode, FinderTeleport)
     0x082D ->
       decoded(
         body,
@@ -1060,6 +1194,13 @@ pub fn decode(
         message_id,
         store_purchase_for_character.decode,
         StorePurchaseForCharacter,
+      )
+    0x082E ->
+      decoded(
+        body,
+        message_id,
+        store_history_request.decode,
+        StoreHistoryRequest,
       )
     _ -> Error(UnknownMessage(message_id:))
   }
@@ -1188,8 +1329,11 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorSale(message:) -> vendor_sale.encode(message)
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
+    VendorRepair(message:) -> vendor_repair.encode(message)
     TradeskillAdditiveAdd(message:) -> tradeskill_additive_add.encode(message)
     TradeskillCraftAbandon(message:) -> tradeskill_craft_abandon.encode(message)
+    TradeskillCircuitFinish(message:) ->
+      tradeskill_circuit_finish.encode(message)
     TradeskillGridFinish(message:) -> tradeskill_grid_finish.encode(message)
     TradeskillGridCraft(message:) -> tradeskill_grid_craft.encode(message)
     TradeskillCraft(message:) -> tradeskill_craft.encode(message)
@@ -1206,6 +1350,17 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FriendshipSetNote(message:) -> friendship_set_note.encode(message)
     FriendshipAddByIdentity(message:) ->
       friendship_add_by_identity.encode(message)
+    FriendshipLocationsRequest(message:) ->
+      friendship_locations_request.encode(message)
+    FriendshipSetNoteByName(message:) ->
+      friendship_set_note_by_name.encode(message)
+    FriendshipSetLock(message:) -> friendship_set_lock.encode(message)
+    AccountSetDisplayName(message:) -> account_set_display_name.encode(message)
+    AccountSetIgnoreStrangers(message:) ->
+      account_set_ignore_strangers.encode(message)
+    AccountSetPresence(message:) -> account_set_presence.encode(message)
+    AccountSetPublicNote(message:) -> account_set_public_note.encode(message)
+    AccountSetAutoReplies(message:) -> account_set_auto_replies.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     RewardTrackClaimRequest(message:) ->
       reward_track_claim_request.encode(message)
@@ -1221,6 +1376,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     HousingDecorCrateAll(message:) -> housing_decor_crate_all.encode(message)
     HousingDecorPropReport(message:) ->
       housing_decor_prop_report.encode(message)
+    VisitHomeRequest(message:) -> visit_home_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1265,10 +1421,18 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     SavedInstancesRequest(message:) -> saved_instances_request.encode(message)
     SavedInstancesResetRequest(message:) ->
       saved_instances_reset_request.encode(message)
+    FinderQueue(message:) -> finder_queue.encode(message)
+    FinderQueueAsGroup(message:) -> finder_queue_as_group.encode(message)
+    FinderLeaveAllQueues(message:) -> finder_leave_all_queues.encode(message)
+    FinderLeaveQueue(message:) -> finder_leave_queue.encode(message)
+    FinderReadyAnswer(message:) -> finder_ready_answer.encode(message)
+    FinderLeaveMatch(message:) -> finder_leave_match.encode(message)
+    FinderTeleport(message:) -> finder_teleport.encode(message)
     StoreCatalogRequest(message:) -> store_catalog_request.encode(message)
     StorePurchase(message:) -> store_purchase.encode(message)
     StorePurchaseForCharacter(message:) ->
       store_purchase_for_character.encode(message)
+    StoreHistoryRequest(message:) -> store_history_request.encode(message)
   }
 }
 
@@ -1384,8 +1548,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorSale(..) -> vendor_sale.message_id
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
+    VendorRepair(..) -> vendor_repair.message_id
     TradeskillAdditiveAdd(..) -> tradeskill_additive_add.message_id
     TradeskillCraftAbandon(..) -> tradeskill_craft_abandon.message_id
+    TradeskillCircuitFinish(..) -> tradeskill_circuit_finish.message_id
     TradeskillGridFinish(..) -> tradeskill_grid_finish.message_id
     TradeskillGridCraft(..) -> tradeskill_grid_craft.message_id
     TradeskillCraft(..) -> tradeskill_craft.message_id
@@ -1398,6 +1564,14 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipInvitesSeen(..) -> friendship_invites_seen.message_id
     FriendshipSetNote(..) -> friendship_set_note.message_id
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
+    FriendshipLocationsRequest(..) -> friendship_locations_request.message_id
+    FriendshipSetNoteByName(..) -> friendship_set_note_by_name.message_id
+    FriendshipSetLock(..) -> friendship_set_lock.message_id
+    AccountSetDisplayName(..) -> account_set_display_name.message_id
+    AccountSetIgnoreStrangers(..) -> account_set_ignore_strangers.message_id
+    AccountSetPresence(..) -> account_set_presence.message_id
+    AccountSetPublicNote(..) -> account_set_public_note.message_id
+    AccountSetAutoReplies(..) -> account_set_auto_replies.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
@@ -1410,6 +1584,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingEditMode(..) -> housing_edit_mode.message_id
     HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
+    VisitHomeRequest(..) -> visit_home_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1450,9 +1625,17 @@ pub fn message_id(message: ClientMessage) -> Int {
     PendingRemovalLeave(..) -> pending_removal_leave.message_id
     SavedInstancesRequest(..) -> saved_instances_request.message_id
     SavedInstancesResetRequest(..) -> saved_instances_reset_request.message_id
+    FinderQueue(..) -> finder_queue.message_id
+    FinderQueueAsGroup(..) -> finder_queue_as_group.message_id
+    FinderLeaveAllQueues(..) -> finder_leave_all_queues.message_id
+    FinderLeaveQueue(..) -> finder_leave_queue.message_id
+    FinderReadyAnswer(..) -> finder_ready_answer.message_id
+    FinderLeaveMatch(..) -> finder_leave_match.message_id
+    FinderTeleport(..) -> finder_teleport.message_id
     StoreCatalogRequest(..) -> store_catalog_request.message_id
     StorePurchase(..) -> store_purchase.message_id
     StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
+    StoreHistoryRequest(..) -> store_history_request.message_id
   }
 }
 
@@ -1568,8 +1751,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | VendorSale(..)
     | VendorBuyback(..)
     | VendorSellJunk(..)
+    | VendorRepair(..)
     | TradeskillAdditiveAdd(..)
     | TradeskillCraftAbandon(..)
+    | TradeskillCircuitFinish(..)
     | TradeskillGridFinish(..)
     | TradeskillGridCraft(..)
     | TradeskillCraft(..)
@@ -1582,6 +1767,14 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FriendshipInvitesSeen(..)
     | FriendshipSetNote(..)
     | FriendshipAddByIdentity(..)
+    | FriendshipLocationsRequest(..)
+    | FriendshipSetNoteByName(..)
+    | FriendshipSetLock(..)
+    | AccountSetDisplayName(..)
+    | AccountSetIgnoreStrangers(..)
+    | AccountSetPresence(..)
+    | AccountSetPublicNote(..)
+    | AccountSetAutoReplies(..)
     | TitleShowRequest(..)
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
@@ -1594,6 +1787,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | HousingEditMode(..)
     | HousingDecorCrateAll(..)
     | HousingDecorPropReport(..)
+    | VisitHomeRequest(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1634,9 +1828,17 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | PendingRemovalLeave(..)
     | SavedInstancesRequest(..)
     | SavedInstancesResetRequest(..)
+    | FinderQueue(..)
+    | FinderQueueAsGroup(..)
+    | FinderLeaveAllQueues(..)
+    | FinderLeaveQueue(..)
+    | FinderReadyAnswer(..)
+    | FinderLeaveMatch(..)
+    | FinderTeleport(..)
     | StoreCatalogRequest(..)
     | StorePurchase(..)
-    | StorePurchaseForCharacter(..) -> None
+    | StorePurchaseForCharacter(..)
+    | StoreHistoryRequest(..) -> None
   }
 }
 
@@ -1752,8 +1954,10 @@ pub fn name(message: ClientMessage) -> String {
     VendorSale(..) -> "vendor_sale"
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
+    VendorRepair(..) -> "vendor_repair"
     TradeskillAdditiveAdd(..) -> "tradeskill_additive_add"
     TradeskillCraftAbandon(..) -> "tradeskill_craft_abandon"
+    TradeskillCircuitFinish(..) -> "tradeskill_circuit_finish"
     TradeskillGridFinish(..) -> "tradeskill_grid_finish"
     TradeskillGridCraft(..) -> "tradeskill_grid_craft"
     TradeskillCraft(..) -> "tradeskill_craft"
@@ -1766,6 +1970,14 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipInvitesSeen(..) -> "friendship_invites_seen"
     FriendshipSetNote(..) -> "friendship_set_note"
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
+    FriendshipLocationsRequest(..) -> "friendship_locations_request"
+    FriendshipSetNoteByName(..) -> "friendship_set_note_by_name"
+    FriendshipSetLock(..) -> "friendship_set_lock"
+    AccountSetDisplayName(..) -> "account_set_display_name"
+    AccountSetIgnoreStrangers(..) -> "account_set_ignore_strangers"
+    AccountSetPresence(..) -> "account_set_presence"
+    AccountSetPublicNote(..) -> "account_set_public_note"
+    AccountSetAutoReplies(..) -> "account_set_auto_replies"
     TitleShowRequest(..) -> "title_show_request"
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
@@ -1778,6 +1990,7 @@ pub fn name(message: ClientMessage) -> String {
     HousingEditMode(..) -> "housing_edit_mode"
     HousingDecorCrateAll(..) -> "housing_decor_crate_all"
     HousingDecorPropReport(..) -> "housing_decor_prop_report"
+    VisitHomeRequest(..) -> "visit_home_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
@@ -1818,9 +2031,17 @@ pub fn name(message: ClientMessage) -> String {
     PendingRemovalLeave(..) -> "pending_removal_leave"
     SavedInstancesRequest(..) -> "saved_instances_request"
     SavedInstancesResetRequest(..) -> "saved_instances_reset_request"
+    FinderQueue(..) -> "finder_queue"
+    FinderQueueAsGroup(..) -> "finder_queue_as_group"
+    FinderLeaveAllQueues(..) -> "finder_leave_all_queues"
+    FinderLeaveQueue(..) -> "finder_leave_queue"
+    FinderReadyAnswer(..) -> "finder_ready_answer"
+    FinderLeaveMatch(..) -> "finder_leave_match"
+    FinderTeleport(..) -> "finder_teleport"
     StoreCatalogRequest(..) -> "store_catalog_request"
     StorePurchase(..) -> "store_purchase"
     StorePurchaseForCharacter(..) -> "store_purchase_for_character"
+    StoreHistoryRequest(..) -> "store_history_request"
   }
 }
 

@@ -22,13 +22,10 @@ import bots/bot_frames
 import bots/game_client.{type Game}
 import character/world_entry_support
 import genesis_prime/data/message/decor_entry.{type DecorEntry, DecorEntry}
-import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor
 import genesis_prime/data/message/housing_decor_crate_all.{HousingDecorCrateAll}
 import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
-import genesis_prime/data/message/housing_decor_prop_report.{
-  HousingDecorPropReport,
-}
+import genesis_prime/data/message/housing_decor_prop_report
 import genesis_prime/data/message/housing_decor_unit
 import genesis_prime/data/message/housing_decor_update
 import genesis_prime/data/message/housing_door_use.{HousingDoorUse}
@@ -50,7 +47,6 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import gleam/dynamic/decode
 import gleam/list
-import gleam/result
 import platform/store/craft_store_support
 import pog
 import support/character_support
@@ -58,7 +54,7 @@ import support/character_tables
 import support/decor_entry_support
 import support/decor_rule_support
 import support/driven_time
-import support/game_wire_support.{await_settled, in_select, send_play}
+import support/game_wire_support.{await_settled, creates, in_select, send_play}
 import support/house_door_support.{type Door}
 import support/login_support
 import support/path_unlock_support
@@ -417,27 +413,14 @@ pub fn the_owner_places_moves_crates_all_and_relogs_test() -> Nil {
   login_support.stop(started)
 }
 
-/// Every message of the frames that this reader takes: several layouts share 0x0262.
-fn creates(
-  frames frames: List(Frame),
-  decode decode: fn(BitArray) -> Result(a, e),
-) -> List(a) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id {
-      0x0262 -> decode(frame.body) |> result.replace_error(Nil)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 // Whole server: a new message and a new order across the connection, the character, the map and the unit
 pub fn a_decor_prop_stands_on_the_plot_after_the_client_reports_it_test() -> Nil {
   use <- owned_test.run(60_000)
   let Owner(time:, pool:, game:, character:, ..) = owner_on_its_plot()
-  craft_store_support.seed(
+  character_support.place_decor(
     pool:,
-    sql: "insert into residence_decor (residence_id, housing_decor_info_id, decor_type, plot_index, scale, position_x, position_y, position_z) select residence_id, $2, 4, 0, 1, 10, 0.5, 20 from residence where character_id = $1",
-    params: [character, 49],
+    character_id: character,
+    housing_decor_info_id: 49,
   )
   let #(entry, have) = enter(time:, game:, character:)
   let assert [_building] =
@@ -446,19 +429,11 @@ pub fn a_decor_prop_stands_on_the_plot_after_the_client_reports_it_test() -> Nil
   let #(realm, residence_id) = residence_of(frames: entry)
   let assert [decor] = decor_of(frames: entry) as "the placed chair"
   let report =
-    HousingDecorPropReport(
-      ..decor_entry_support.prop_report(
-        realm:,
-        residence_id:,
-        decor_id: decor.decor_id,
-        info: 49,
-        state: 0,
-      ),
-      position_x: float32.to_bits(1491.9940185546875),
-      position_y: float32.to_bits(-715.3342895507812),
-      position_z: float32.to_bits(1429.9998779296875),
-      rotation_y: float32.to_bits(0.7071065902709961),
-      rotation_w: float32.to_bits(0.70710688829422),
+    decor_entry_support.chair_report(
+      realm:,
+      residence_id:,
+      decor_id: decor.decor_id,
+      state: 0,
     )
   let assert Ok(body) = housing_decor_prop_report.encode(report)
   game_client.send_world(

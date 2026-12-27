@@ -920,7 +920,8 @@ pub fn health_news_of_a_unit_of_an_open_round_is_held_until_the_rounds_go_test()
         strike.Ticked(..) -> "ticked"
         strike.Released(unit_id:, ..) -> "released " <> unit_label(unit_id)
         strike.CancelTimer(..) -> "cancel"
-        strike.TellStrike(..)
+        strike.BotWent(..)
+        | strike.TellStrike(..)
         | strike.TellPlayerStrike(..)
         | strike.StartTimer(..)
         | strike.Log(..) -> "other"
@@ -975,6 +976,7 @@ fn effect_label(effect: Effect) -> String {
   case effect {
     strike.Went(..) -> "went"
     strike.Ticked(..) -> "ticked"
+    strike.BotWent(..) -> "bot went"
     strike.Released(..) -> "released"
     strike.CancelTimer(..) -> "cancel"
     strike.StartTimer(..) -> "start"
@@ -1026,6 +1028,7 @@ pub fn the_news_held_for_a_unit_is_dropped_when_the_unit_is_forgotten_test() -> 
         | strike.CancelTimer(..)
         | strike.Went(..)
         | strike.Ticked(..)
+        | strike.BotWent(..)
         | strike.Log(..) -> Error(Nil)
       }
     })
@@ -4030,6 +4033,8 @@ fn round_closed_in_four_walks(round round: strike.Round) -> strike.Effect {
       strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:)
     strike.ForTick(asked:) ->
       strike.Ticked(asked:, struck: list.first(struck) |> option.from_result)
+    strike.ForBot(asked:) ->
+      strike.BotWent(asked:, struck: list.first(struck) |> option.from_result)
   }
 }
 
