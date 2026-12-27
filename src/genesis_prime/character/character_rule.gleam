@@ -582,6 +582,8 @@ pub type Out {
   Invited(effect: friend_invite.ShellEffect)
   /// A watch, tell or retry timer of the group feature that the host carries out.
   Grouped(effect: group.ShellEffect)
+  /// A change of the group of a home's visitors, or a tell to it, that the host carries out.
+  Visitors(effect: visit.VisitorsEffect)
   /// A watch, unwatch, tell, channel change or retry timer of the guild feature that the host
   /// carries out.
   Guilded(effect: guild.ShellEffect)
@@ -649,6 +651,7 @@ pub fn step(
         connection: rules.connection,
       ),
     )
+  let #(after, reopened) = entry_rights_changed(before: state, state: after)
   // A changed friend or neighbour list drops what was held of a character that left it and
   // starts the rounds of a first one.
   let #(after, befriended) = friends_changed(before: state, state: after)
@@ -691,6 +694,7 @@ pub fn step(
     list.flatten([
       copied,
       told,
+      reopened,
       befriended,
       levelled,
       lapsed,
@@ -730,6 +734,67 @@ fn tiers_copied(
   let #(state, out, _) =
     copy_sent(state:, change: TradeskillsChanged(tiers:), before: [])
   #(state, [out])
+}
+
+/// A step that changed who may enter the player's home (its level, its neighbour list or whom
+/// it ignores) tells those who visit that home. The same change may end a link by which the
+/// player itself visits another, so it reads that visit again too. The store holds the change by
+/// then.
+fn entry_rights_changed(
+  before before: State,
+  state state: State,
+) -> #(State, List(Out)) {
+  use <- bool.guard(
+    when: state.privacy == before.privacy
+      && state.neighbouring.neighbours == before.neighbouring.neighbours
+      && {
+      state.friendships == before.friendships
+      || ignored_characters(state:) == ignored_characters(state: before)
+    },
+    return: #(state, []),
+  )
+  let told = case state.residence {
+    Some(held) -> [
+      Visitors(effect: visit.TellsVisitors(residence_id: held.residence_id)),
+    ]
+    None -> []
+  }
+  let #(state, reads) = visit_changed(state:, change: nothing_placed)
+  #(state, list.append(told, reads))
+}
+
+/// A change of the visited home that moves no decor: only who may enter it.
+const nothing_placed =
+  map_answer.PlotChange(placed: [], gone: [], house: map_answer.SameHouse)
+
+/// The visited home changed (`visit.changed`): the timer that reads it again starts, unless one
+/// runs, or the player is on its way out, where the claim made again starts it.
+fn visit_changed(
+  state state: State,
+  change change: map_answer.PlotChange,
+) -> #(State, List(Out)) {
+  let #(visiting, start) = visit.changed(visit: state.visiting, change:)
+  let state = State(..state, visiting:)
+  case start, between_maps(state) || stay_held(state:) {
+    Some(after_ms), False -> #(state, [
+      MovesDeadline(
+        timer: OfVisit,
+        move: deadline_timer.StartDeadlineTimer(after_ms:),
+      ),
+    ])
+    Some(_), True | None, _ -> #(state, [])
+  }
+}
+
+/// `effect` for the group of those who visit the home `visiting` is of, none when it is of none.
+fn visitors_group(
+  visiting visiting: visit.Visit,
+  effect effect: fn(Int) -> visit.VisitorsEffect,
+) -> List(Out) {
+  case visit.stood_on(visit: visiting, own: None) {
+    Some(held) -> [Visitors(effect: effect(held.residence_id))]
+    None -> []
+  }
 }
 
 /// The friends' state after a step that changed the friend list or the neighbour list.
@@ -1665,6 +1730,9 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
       ),
       release:,
     )
+  let joined =
+    visitors_group(visiting: state.visiting, effect: visit.JoinsVisitors)
+  let released = list.append(joined, released)
   // A new unit shows no guild until it is told.
   case guild.nameplate(state.guild) {
     Some(shown) -> {
@@ -1915,8 +1983,6 @@ fn map_change_taken(
         | character_message.Landing -> state.saves.copy
       }
   }
-  let state =
-    State(..state, visiting:, saves: character.Saves(..state.saves, copy:))
   // A move to another world leaves the dungeon copy the player stands in, which closes the
   // countdown's window before the client changes world.
   let world_id = start_place.world_id(place)
@@ -1926,6 +1992,9 @@ fn map_change_taken(
     Some(_) | None -> #(state, [])
   }
   let #(state, left_behind) = left_behind(state:, unit_told: True)
+  // Held after the leave, which is of the old visit.
+  let state =
+    State(..state, visiting:, saves: character.Saves(..state.saves, copy:))
   let #(state, asked) =
     leave_asked(state:, then: character_ask.JoinAt(place:, health:, told:))
   #(state, list.flatten([departed, left_behind, asked]))
@@ -1954,6 +2023,7 @@ fn left_behind(
       friends: friend_status.left(state.friends),
     ),
     list.flatten([
+      visitors_group(visiting: state.visiting, effect: visit.LeavesVisitors),
       chat_outs,
       trade_outs,
       case unit_told {
@@ -3944,6 +4014,13 @@ fn friend_told(
         )
       invite_decided(state: State(..state, friendships:), invites:, effects:)
     }
+    // Dropped by a player that does not visit that home.
+    friend_tell.HomeChanged(residence_id:) ->
+      case visit.stood_on(visit: state.visiting, own: None) {
+        Some(held) if held.residence_id == residence_id ->
+          visit_changed(state:, change: nothing_placed)
+        Some(_) | None -> #(state, [])
+      }
     friend_tell.Neighbour(tell:) -> {
       let neighbour_invite.Told(state: neighbouring, card:, effects:) =
         neighbour_invite.told(
@@ -6419,11 +6496,16 @@ fn to_plots(
   ordered_to(state:, place:, health:, kind:)
 }
 
-/// The visit's timer fired: the store is asked for what the visit needs of the home.
+/// The visit's timer fired: the store is asked for what the visit needs of the home. A player
+/// on its way out is not judged, and what was to be read is kept.
 fn visit_due(
   state state: State,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
+  use <- bool.guard(
+    when: between_maps(state) || stay_held(state:),
+    return: #(state, []),
+  )
   let #(visiting, due) = visit.due(visit: state.visiting)
   let state = State(..state, visiting:)
   case due {
@@ -7854,19 +7936,7 @@ fn event_taken(
           State(..state, claiming: None),
           [],
         )
-        map_answer.PlotChanged(change:) -> {
-          let #(visiting, start) = visit.changed(visit: state.visiting, change:)
-          let moves = case start {
-            Some(after_ms) -> [
-              MovesDeadline(
-                timer: OfVisit,
-                move: deadline_timer.StartDeadlineTimer(after_ms:),
-              ),
-            ]
-            None -> []
-          }
-          #(State(..state, visiting:), moves)
-        }
+        map_answer.PlotChanged(change:) -> visit_changed(state:, change:)
         map_answer.PropStood(decor_id:, unit_id:) ->
           writing(
             state,
@@ -9332,6 +9402,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | StartsFriendRound(..)
     | Invited(..)
     | Grouped(..)
+    | Visitors(..)
     | Guilded(..)
     | Channelled(..)
     | Traded(..)
@@ -13818,6 +13889,19 @@ fn settle_answered(
   }
 }
 
+/// Whether the player is paused, or camps or ends from the pull of its unit's report on: nothing
+/// is asked for it then.
+fn stay_held(state state: State) -> Bool {
+  let pulls_to_leave = case state.pulling {
+    Some(character.Pulling(then: after_save.Camped, ..))
+    | Some(character.Pulling(then: after_save.Leaving(..), ..)) -> True
+    Some(character.Pulling(then: after_save.Playing, ..))
+    | Some(character.Pulling(then: after_save.Rejoining(..), ..))
+    | None -> False
+  }
+  state.paused || pulls_to_leave || save_held(state:)
+}
+
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the
 /// player's own delete is, with the reason Expired. A firing before the earliest moment, or
 /// after the item left, only starts the timer again. A paused player is asked nothing, as the
@@ -13830,17 +13914,7 @@ fn expiring(
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  let pulls_to_leave = case state.pulling {
-    Some(character.Pulling(then: after_save.Camped, ..))
-    | Some(character.Pulling(then: after_save.Leaving(..), ..)) -> True
-    Some(character.Pulling(then: after_save.Playing, ..))
-    | Some(character.Pulling(then: after_save.Rejoining(..), ..))
-    | None -> False
-  }
-  use <- bool.guard(
-    when: state.paused || pulls_to_leave || save_held(state:),
-    return: #(state, []),
-  )
+  use <- bool.guard(when: stay_held(state:), return: #(state, []))
   case
     item_expiry.due(
       items: state.items,

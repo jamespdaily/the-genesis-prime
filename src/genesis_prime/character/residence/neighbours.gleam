@@ -383,7 +383,6 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "a level is stored and shown, and gives a right to enter and none to decorate: a roommate cannot decorate",
-      "an evicted visitor stays on the plot",
       "the level Account (2) is refused, and a player's own other characters are not made roommates",
       "half of a surrogate pair in a typed name ends the connection at the decode, as for a friend's name",
       "a tell to a player who is between two maps finds nobody, so an accept or an evict by the other reaches that player's window only at the next login",

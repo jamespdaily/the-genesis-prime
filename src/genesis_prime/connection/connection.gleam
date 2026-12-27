@@ -195,6 +195,7 @@ pub fn step(
                 sprint_setting: sprint.sprint_setting,
                 moving: False,
                 charges: ability_charges.new(),
+                camping: False,
               ),
               plays: 0,
               starts: 0,

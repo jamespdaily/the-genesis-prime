@@ -606,6 +606,7 @@ pub fn locate(settings: Settings) -> Locate {
       step.ZoneChannel(..)
       | step.RealmChannel(..)
       | step.GuildChannel(..)
+      | step.HomeVisitors(..)
       | step.CustomChannel(..) -> Error(Nil)
       step.Unit(address: unit) -> unit_registry.find(settings.world.units, unit)
       step.Creature(map:, incarnation:, unit_id:, life:) ->
@@ -716,6 +717,7 @@ fn connection_locate(
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
       | step.GuildChannel(..)
+      | step.HomeVisitors(..)
       | step.CustomChannel(..)
       | step.WhoIndex
       | step.WhoTable
@@ -929,6 +931,7 @@ fn connection_deliver(
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
       | step.GuildChannel(..)
+      | step.HomeVisitors(..)
       | step.CustomChannel(..)
       | step.Sessions
       | step.HandOff
@@ -1113,6 +1116,7 @@ fn send_to_a_connection(
     step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.GuildChannel(..)
+    | step.HomeVisitors(..)
     | step.CustomChannel(..) -> registry.deliver_group(registry, to, message)
     step.Unit(..)
     | step.Sessions
@@ -1369,6 +1373,7 @@ fn who_index_sent(
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.GuildChannel(..)
+    | step.HomeVisitors(..)
     | step.CustomChannel(..)
     | step.WhoIndex
     | step.Groups
@@ -1541,6 +1546,7 @@ fn reach_locate(
       | step.ZoneChannel(..), _
       | step.RealmChannel(..), _
       | step.GuildChannel(..), _
+      | step.HomeVisitors(..), _
       | step.CustomChannel(..), _
       | step.WhoIndex, _
       | step.WhoTable, _
@@ -1585,6 +1591,7 @@ fn map_reach(
             | step.ZoneChannel(..)
             | step.RealmChannel(..)
             | step.GuildChannel(..)
+            | step.HomeVisitors(..)
             | step.CustomChannel(..)
             | step.WhoIndex
             | step.WhoTable
@@ -1644,6 +1651,7 @@ fn map_reach(
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
         | step.GuildChannel(..)
+        | step.HomeVisitors(..)
         | step.CustomChannel(..)
         | step.WhoIndex
         | step.WhoTable
@@ -1943,6 +1951,7 @@ fn creature_reach(
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
         | step.GuildChannel(..)
+        | step.HomeVisitors(..)
         | step.CustomChannel(..)
         | step.WhoIndex
         | step.WhoTable

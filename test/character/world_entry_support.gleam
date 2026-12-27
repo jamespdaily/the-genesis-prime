@@ -2615,6 +2615,7 @@ pub fn origin() -> world_entry.Origin {
     unrelayed_logged: set.new(),
     sprint_setting: sprint_rule.sprint_setting,
     charges: ability_charges.new(),
+    camping: False,
     seed: <<0>>,
     stay: 1,
     ordinal: 1,
