@@ -172,7 +172,9 @@ fn participant(taken: Participant) -> PublicEventParticipantStats {
   )
 }
 
-/// The client shows `ratio` as the percentage done, so it is the count over the count needed.
+/// The client shows `ratio` as the percentage done, so it is the number counted over the
+/// number needed. The count sent beside it is what the goal's type shows, which may be a
+/// mask or the number left.
 fn update(objective: ObjectiveNews) -> PublicEventObjectiveUpdate {
   PublicEventObjectiveUpdate(
     objective_id: objective.id.value,

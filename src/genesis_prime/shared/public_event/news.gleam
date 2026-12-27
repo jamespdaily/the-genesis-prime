@@ -63,7 +63,8 @@ pub type ObjectiveNews {
     needed: Int,
     /// How many of them the ratio shows as done.
     counted: Int,
-    /// The number of units it needs, sent where its row gives none; 0 sends none.
+    /// The number it needs, sent where its row gives none and for an arrival goal, whose
+    /// client shows how many it waits for; 0 sends none.
     dynamic_required: Int,
     /// How long it has been open.
     elapsed_ms: Int,
