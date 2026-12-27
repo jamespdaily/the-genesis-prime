@@ -326,9 +326,70 @@ pub fn in_unit_order(picture picture: Picture) -> List(#(Int, Shown)) {
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }
 
-/// The alive foes of a player of `faction` in the picture, as candidates for an
-/// area at monotonic time `now_ms`, in unit id order, never the caster
-/// `caster_unit_id` and never a creature an area may not pick (`area_pickable`).
+/// A creature of the picture that a player may attack (`foe`), with what its readers need
+/// of it.
+pub type FoeCreature {
+  FoeCreature(unit_id: Int, life: Int, path: Path, hit_radius: Float)
+}
+
+/// The unit `unit_id` as a foe of a player of `faction` whose unit is `caster_unit_id`: a
+/// creature that is alive, is not the caster, may be picked by an area (`area_pickable`) and
+/// may be attacked by the faction. `Error(Nil)` for any other unit, or one not shown.
+pub fn foe(
+  picture picture: Picture,
+  unit_id unit_id: Int,
+  faction faction: PlayerFaction,
+  caster_unit_id caster_unit_id: Int,
+) -> Result(FoeCreature, Nil) {
+  dict.get(picture, unit_id)
+  |> result.try(foe_of(shown: _, unit_id:, faction:, caster_unit_id:))
+}
+
+/// Every foe of the picture (`foe`), in no order, for a reader whose answer depends on none.
+pub fn every_foe(
+  picture picture: Picture,
+  faction faction: PlayerFaction,
+  caster_unit_id caster_unit_id: Int,
+) -> List(FoeCreature) {
+  dict.fold(picture, [], fn(found, unit_id, shown) {
+    case foe_of(shown:, unit_id:, faction:, caster_unit_id:) {
+      Ok(one) -> [one, ..found]
+      Error(Nil) -> found
+    }
+  })
+}
+
+fn foe_of(
+  shown shown: Shown,
+  unit_id unit_id: Int,
+  faction faction: PlayerFaction,
+  caster_unit_id caster_unit_id: Int,
+) -> Result(FoeCreature, Nil) {
+  case shown {
+    ShownPlayer(..) | ShownObject(..) | ShownPet(..) -> Error(Nil)
+    ShownCreature(
+      path:,
+      life:,
+      alive:,
+      hit_radius:,
+      attackable:,
+      area_pickable:,
+      ..,
+    ) ->
+      case
+        alive
+        && area_pickable
+        && unit_id != caster_unit_id
+        && may_attack(faction:, attackable:)
+      {
+        True -> Ok(FoeCreature(unit_id:, life:, path:, hit_radius:))
+        False -> Error(Nil)
+      }
+  }
+}
+
+/// The foes of a player of `faction` in the picture (`foe`), as candidates for an area at
+/// monotonic time `now_ms`, in unit id order.
 pub fn candidates(
   picture picture: Picture,
   faction faction: PlayerFaction,
@@ -338,26 +399,14 @@ pub fn candidates(
   in_unit_order(picture:)
   |> list.filter_map(fn(entry) {
     let #(unit_id, shown) = entry
-    case shown {
-      ShownPlayer(..) | ShownObject(..) | ShownPet(..) -> Error(Nil)
-      ShownCreature(path:, alive:, hit_radius:, attackable:, area_pickable:, ..) ->
-        case
-          alive
-          && area_pickable
-          && unit_id != caster_unit_id
-          && may_attack(faction:, attackable:)
-        {
-          True ->
-            Ok(Candidate(
-              unit_id:,
-              at: area.point_of(creature_path.place_at(path:, now_ms:)),
-              hit_radius:,
-              health: 0,
-              missing_health: 0,
-            ))
-          False -> Error(Nil)
-        }
-    }
+    use found <- result.map(foe_of(shown:, unit_id:, faction:, caster_unit_id:))
+    Candidate(
+      unit_id:,
+      at: area.point_of(creature_path.place_at(path: found.path, now_ms:)),
+      hit_radius: found.hit_radius,
+      health: 0,
+      missing_health: 0,
+    )
   })
 }
 

@@ -24,6 +24,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/result
 
 /// A pet's stance, as the client's bits name it (`GameLib.CodeEnumPetStance`).
 pub type Stance {
@@ -129,6 +130,43 @@ pub fn after(orders orders: Orders, event event: Event) -> Orders {
   }
 }
 
+/// Whether the event stops what the bot is doing, its cast and its run, before its next
+/// step: Stop, and a pick of Stay or Passive, whose texts keep a bot out of combat.
+pub fn halts(event event: Event) -> Bool {
+  case event {
+    StopPressed(..) -> True
+    StancePicked(stance:, ..) ->
+      case stance {
+        Stay | Passive -> True
+        Assist | Defensive | Aggressive -> False
+      }
+    AttackPressed(..)
+    | GoToPressed(..)
+    | OrderTargetGone
+    | TargetChanged(..)
+    | OwnerJumped(..) -> False
+  }
+}
+
+/// Whether the bot's next step may take a creature that nothing names, so that its sight
+/// must hold every creature the owner may attack: only an Aggressive bot does, and none
+/// that runs on its way. One that stands on its way may have arrived, and a halt stops its
+/// run before the step looks.
+pub fn takes_any_foe(
+  orders orders: Orders,
+  bot bot: bot_step.Bot,
+  halt halt: Bool,
+  now_ms now_ms: Int,
+) -> Bool {
+  case orders.stance {
+    Aggressive ->
+      orders.way == There
+      || halt
+      || result.is_ok(bot_step.standing(bot:, now_ms:))
+    Assist | Stay | Passive | Defensive -> False
+  }
+}
+
 /// The orders after the owner picked a stance. Which of Assist, Defensive and Aggressive
 /// keep an Attack order and the left target is bezgelor's; that a pick ends a bot's way is
 /// this server's guess.
@@ -222,14 +260,12 @@ fn by_stance(
     -> Ok(foe)
     Assist, _ -> nearest_of(fn(foe) { foe.fighting })
     Defensive, _ -> nearest_of(struck_near)
-    Aggressive, Ok(foe) ->
-      case near(foe, aggro_reach) {
-        True -> Ok(foe)
-        False ->
+    Aggressive, _ ->
+      case result.map(held, near(_, aggro_reach)) {
+        Ok(True) -> held
+        Ok(False) | Error(Nil) ->
           nearest_of(fn(foe) { near(foe, aggro_reach) || struck_near(foe) })
       }
-    Aggressive, Error(Nil) ->
-      nearest_of(fn(foe) { near(foe, aggro_reach) || struck_near(foe) })
   }
 }
 
@@ -244,18 +280,18 @@ fn nearest(
     list.find(foes, fn(foe) { casting_at == Some(foe.target.unit_id) })
   case cast_at {
     Ok(foe) -> Ok(foe)
+    // The greatest under the reversed order is the nearest.
     Error(Nil) ->
-      list.sort(foes, fn(first, second) {
+      list.max(foes, fn(first, second) {
         float.compare(
-          far(here, first.target.place),
           far(here, second.target.place),
+          far(here, first.target.place),
         )
         |> order.break_tie(int.compare(
-          first.target.unit_id,
           second.target.unit_id,
+          first.target.unit_id,
         ))
       })
-      |> list.first
   }
 }
 

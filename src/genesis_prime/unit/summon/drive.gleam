@@ -67,7 +67,16 @@ pub fn settled(
           owner: movement.place(entered.movement),
           jumped:,
           held: entered.held_target,
-          foes: foes(entered:, now_ms: now.monotonic_ms),
+          foes: summoned_unit.sighted(
+            state: summoned,
+            picture: entered.shown,
+            held: entered.held_target,
+            faction: connection_casting.faction_of(entered:),
+            owner_unit_id: entered.unit_id,
+            fighters: player_life.fighters(life: entered.life),
+            strikers: player_life.strikers(life: entered.life),
+            now_ms: now.monotonic_ms,
+          ),
         )
       list.fold(bots, #(entered, []), fn(so_far, running) {
         let #(entered, done) = so_far
@@ -117,21 +126,6 @@ fn bot_settled(
       carried(entered:, unit_settings:, now:, running:, bot:, effect:)
     #(entered, list.append(done, more))
   })
-}
-
-/// The creatures the owner may attack, as its bots read them.
-fn foes(
-  entered entered: unit_state.State,
-  now_ms now_ms: Int,
-) -> List(pet_order.Foe) {
-  summoned_unit.foes(
-    picture: entered.shown,
-    faction: connection_casting.faction_of(entered:),
-    owner_unit_id: entered.unit_id,
-    fighters: player_life.fighters(life: entered.life),
-    strikers: player_life.strikers(life: entered.life),
-    now_ms:,
-  )
 }
 
 /// The owner's 0x68E, a stance picked for one pet or for all: each pet it names is
@@ -188,7 +182,15 @@ pub fn commanded(
       ordered(summoned_unit.attack_pressed(
         state: entered.summoned,
         held: entered.held_target,
-        foes: foes(entered:, now_ms: now.monotonic_ms),
+        foes: summoned_unit.named_foes(
+          picture: entered.shown,
+          unit_ids: option.values([entered.held_target]),
+          faction: connection_casting.faction_of(entered:),
+          owner_unit_id: entered.unit_id,
+          fighters: player_life.fighters(life: entered.life),
+          strikers: player_life.strikers(life: entered.life),
+          now_ms: now.monotonic_ms,
+        ),
       ))
     Ok(summoned_unit.StopButton) ->
       ordered(summoned_unit.stop_pressed(

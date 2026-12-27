@@ -35,7 +35,7 @@ import genesis_prime/shared/unit/unit_news.{type Pet, Pet}
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/summon/bot_step
 import genesis_prime/unit/summon/pet_order
-import gleam/dict
+import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -288,25 +288,16 @@ pub fn button(
 /// The spells the command bar's buttons place, whose plans are built with the other
 /// shortcut spells' (genesis_prime/unit/spell/shortcut_spell).
 pub fn placed_spells(tables tables: table_store.Tables) -> List(Int) {
-  case
-    action_bar_shortcut_set.get(
-      tables:,
-      id: ActionBarShortcutSetId(command_set),
-    )
-  {
-    Error(Nil) -> []
-    Ok(_) ->
-      list.filter_map([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], fn(slot) {
-        case button(tables:, bar: command_bar, slot:) {
-          Ok(GoToButton(spell4_id:)) -> Ok(spell4_id.value)
-          Ok(AttackButton)
-          | Ok(StopButton)
-          | Ok(DismissAllButton)
-          | Ok(DismissButton)
-          | Error(Nil) -> Error(Nil)
-        }
-      })
-  }
+  list.filter_map([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], fn(slot) {
+    case button(tables:, bar: command_bar, slot:) {
+      Ok(GoToButton(spell4_id:)) -> Ok(spell4_id.value)
+      Ok(AttackButton)
+      | Ok(StopButton)
+      | Ok(DismissAllButton)
+      | Ok(DismissButton)
+      | Error(Nil) -> Error(Nil)
+    }
+  })
 }
 
 /// The button of the command bar in this slot, shown only while a bot is out.
@@ -316,10 +307,11 @@ fn shown_command(
   bar bar: Int,
   slot slot: Int,
 ) -> Result(Button, Nil) {
-  case bar == command_bar && state.bots != [] {
-    True -> button(tables:, bar:, slot:)
-    False -> Error(Nil)
-  }
+  use <- bool.guard(
+    when: bar != command_bar || state.bots == [],
+    return: Error(Nil),
+  )
+  button(tables:, bar:, slot:)
 }
 
 /// The command of a press of a pet command button (0x73).
@@ -379,9 +371,9 @@ fn pet_bar(running: Running) -> Int {
   first_pet_bar + running.slot
 }
 
-/// The creatures the owner may attack (`shown.candidates`), each as a bot reads it: whether
-/// it holds the owner on its threat list, by the life it is in, and whether it has struck
-/// the owner.
+/// Every creature the owner may attack (`shown.foe`), each as a bot reads it: whether it
+/// holds the owner on its threat list, by the life it is in, and whether it has struck the
+/// owner.
 pub fn foes(
   picture picture: shown.Picture,
   faction faction: PlayerFaction,
@@ -390,27 +382,99 @@ pub fn foes(
   strikers strikers: Set(Int),
   now_ms now_ms: Int,
 ) -> List(pet_order.Foe) {
-  shown.candidates(picture:, faction:, caster_unit_id: owner_unit_id, now_ms:)
-  |> list.filter_map(fn(candidate) {
-    let unit_id = candidate.unit_id
-    case dict.get(picture, unit_id) {
-      Ok(shown.ShownCreature(path:, life:, hit_radius:, ..)) ->
-        Ok(pet_order.Foe(
-          target: bot_step.Target(
-            unit_id:,
-            life:,
-            place: creature_path.place_at(path:, now_ms:),
-            hit_radius:,
-          ),
-          fighting: list.contains(fighters, #(unit_id, life)),
-          struck: set.contains(strikers, unit_id),
-        ))
-      Ok(shown.ShownPlayer(..))
-      | Ok(shown.ShownObject(..))
-      | Ok(shown.ShownPet(..))
-      | Error(Nil) -> Error(Nil)
+  shown.every_foe(picture:, faction:, caster_unit_id: owner_unit_id)
+  |> list.map(read(_, fighters:, strikers:, now_ms:))
+}
+
+/// Of the units `unit_ids`, those the owner may attack, each read as by `foes`.
+pub fn named_foes(
+  picture picture: shown.Picture,
+  unit_ids unit_ids: List(Int),
+  faction faction: PlayerFaction,
+  owner_unit_id owner_unit_id: Int,
+  fighters fighters: List(#(Int, Int)),
+  strikers strikers: Set(Int),
+  now_ms now_ms: Int,
+) -> List(pet_order.Foe) {
+  list.unique(unit_ids)
+  |> list.filter_map(shown.foe(
+    picture:,
+    unit_id: _,
+    faction:,
+    caster_unit_id: owner_unit_id,
+  ))
+  |> list.map(read(_, fighters:, strikers:, now_ms:))
+}
+
+/// The creatures the bots' next step reads, which gives each bot the pick that `foes` would:
+/// every one the owner may attack while a bot may take one that nothing names
+/// (`pet_order.takes_any_foe`), else of the owner's fighters (its strikers are among them),
+/// its held target and the creature of each Attack order those it may attack.
+pub fn sighted(
+  state state: State,
+  picture picture: shown.Picture,
+  held held: Option(Int),
+  faction faction: PlayerFaction,
+  owner_unit_id owner_unit_id: Int,
+  fighters fighters: List(#(Int, Int)),
+  strikers strikers: Set(Int),
+  now_ms now_ms: Int,
+) -> List(pet_order.Foe) {
+  let any =
+    list.any(state.bots, fn(one) {
+      pet_order.takes_any_foe(
+        orders: one.orders,
+        bot: one.bot,
+        halt: one.halt,
+        now_ms:,
+      )
+    })
+  case any {
+    True ->
+      foes(picture:, faction:, owner_unit_id:, fighters:, strikers:, now_ms:)
+    False -> {
+      let ordered =
+        list.filter_map(state.bots, fn(one) {
+          case one.orders.attack {
+            Some(pet_order.Ordered(unit_id:, ..)) -> Ok(unit_id)
+            None -> Error(Nil)
+          }
+        })
+      named_foes(
+        picture:,
+        unit_ids: list.flatten([
+          list.map(fighters, fn(fighter) { fighter.0 }),
+          option.values([held]),
+          ordered,
+        ]),
+        faction:,
+        owner_unit_id:,
+        fighters:,
+        strikers:,
+        now_ms:,
+      )
     }
-  })
+  }
+}
+
+/// A creature the owner may attack, as a bot reads it at `now_ms`.
+fn read(
+  found found: shown.FoeCreature,
+  fighters fighters: List(#(Int, Int)),
+  strikers strikers: Set(Int),
+  now_ms now_ms: Int,
+) -> pet_order.Foe {
+  let shown.FoeCreature(unit_id:, life:, path:, hit_radius:) = found
+  pet_order.Foe(
+    target: bot_step.Target(
+      unit_id:,
+      life:,
+      place: creature_path.place_at(path:, now_ms:),
+      hit_radius:,
+    ),
+    fighting: list.contains(fighters, #(unit_id, life)),
+    struck: set.contains(strikers, unit_id),
+  )
 }
 
 /// Each bot's orders after the event.
@@ -419,7 +483,11 @@ fn ordered(state: State, change: fn(Running) -> Running) -> State {
 }
 
 fn told(running: Running, event: pet_order.Event) -> Running {
-  Running(..running, orders: pet_order.after(orders: running.orders, event:))
+  Running(
+    ..running,
+    orders: pet_order.after(orders: running.orders, event:),
+    halt: running.halt || pet_order.halts(event:),
+  )
 }
 
 /// The owner pressed Attack with `held` as its target: each bot is ordered at it when it is
@@ -440,9 +508,7 @@ pub fn attack_pressed(
 
 /// The owner pressed Stop with `held` as its target: each bot stops and returns.
 pub fn stop_pressed(state state: State, held held: Option(Int)) -> State {
-  ordered(state, fn(running) {
-    Running(..told(running, pet_order.StopPressed(held:)), halt: True)
-  })
+  ordered(state, told(_, pet_order.StopPressed(held:)))
 }
 
 /// The owner placed Go To at `point`, which faces as the owner does.
@@ -456,15 +522,16 @@ pub fn go_to(state state: State, point point: Place) -> State {
   )
 }
 
-/// The stances and their bits (`GameLib.CodeEnumPetStance`).
-const stance_bits = [
-  #(0x01, pet_order.Assist),
-  #(0x02, pet_order.Stay),
-  #(0x04, pet_order.Passive),
-  #(0x08, pet_order.Defensive),
-  #(0x10, pet_order.Aggressive),
+/// The stances a pick may name.
+const stances = [
+  pet_order.Assist,
+  pet_order.Stay,
+  pet_order.Passive,
+  pet_order.Defensive,
+  pet_order.Aggressive,
 ]
 
+/// The bit of a stance (`GameLib.CodeEnumPetStance`).
 fn bits_of(stance: pet_order.Stance) -> Int {
   case stance {
     pet_order.Assist -> 0x01
@@ -501,7 +568,7 @@ pub fn stance_picked(
   let named = fn(one: Running) { unit_id == 0 || one.summon.unit_id == unit_id }
   let #(state, why) = case
     list.any(state.bots, named),
-    list.key_find(stance_bits, bits)
+    list.find(stances, fn(stance) { bits_of(stance) == bits })
   {
     False, _ -> #(state, Some("no bot of the unit is out"))
     True, Error(Nil) -> #(state, Some("it is not one stance's bit"))
@@ -511,15 +578,7 @@ pub fn stance_picked(
           False -> running
           True -> {
             let here = bot_step.place(bot: running.bot, now_ms:)
-            let halts = case stance {
-              pet_order.Stay | pet_order.Passive -> True
-              pet_order.Assist | pet_order.Defensive | pet_order.Aggressive ->
-                False
-            }
-            Running(
-              ..told(running, pet_order.StancePicked(stance:, here:)),
-              halt: running.halt || halts,
-            )
+            told(running, pet_order.StancePicked(stance:, here:))
           }
         }
       }),

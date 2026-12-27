@@ -508,8 +508,9 @@ pub fn attack_with_nothing_the_owner_may_attack_changes_nothing_test() -> Nil {
     fn(row) {
       let #(name, picture, held, ordered) = row
       let foes =
-        summoned_unit.foes(
+        summoned_unit.named_foes(
           picture:,
+          unit_ids: option.values([held]),
           faction: player_faction.Exile,
           owner_unit_id: pet_support.owner_unit_id,
           fighters: [],
@@ -736,4 +737,123 @@ pub fn a_bot_keeps_its_spot_however_far_its_owner_goes_test() -> Nil {
   assert seen(held, True) == #([], []) as "jumped"
   assert seen(pet_order.new(), True) == #([], [far])
     as "a bot with no spot is placed beside"
+}
+
+/// A picture of creatures at these metres along the ground.
+fn creatures_at(places: List(#(Int, Float))) -> shown.Picture {
+  list.map(places, fn(place) {
+    #(
+      place.0,
+      shown_creature_support.a_creature(
+        at: pet_support.here(place.1, 0.0),
+        face: None,
+        faced_yaw: None,
+      ),
+    )
+  })
+  |> dict.from_list
+}
+
+pub fn the_bots_sight_gives_each_stance_the_pick_the_whole_picture_does_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let owner = pet_support.here(0.0, 0.0)
+  // The owner holds 50, idle; 51 has struck it and 52 has not; 60 is idle and takes the
+  // Attack order; 70 is idle and the nearest, and nothing names it.
+  let picture =
+    creatures_at([#(50, 20.0), #(51, 10.0), #(52, 8.0), #(60, 14.0), #(70, 3.0)])
+  let held = Some(50)
+  // The creatures of `a_creature` are in their life 4.
+  let fighters = [#(51, 4), #(52, 4)]
+  let strikers = set.from_list([51])
+  let whole =
+    summoned_unit.foes(
+      picture:,
+      faction: player_faction.Exile,
+      owner_unit_id: pet_support.owner_unit_id,
+      fighters:,
+      strikers:,
+      now_ms: 10_100,
+    )
+  let in_stance = fn(bits) { in_bits(pet_support.one_bot(), bits) }
+  let ordered_at_60 = fn(state) {
+    summoned_unit.attack_pressed(state:, held: Some(60), foes: whole)
+  }
+  // An Aggressive bot that has run toward a Go To point 40 m away since 10_000.
+  let going =
+    summoned_unit.go_to(
+      state: in_stance(0x10),
+      point: pet_support.here(-40.0, 0.0),
+    )
+  let assert [running] = summoned_unit.bots(state: going)
+  let #(orders, bot, _) =
+    turn(
+      orders: running.orders,
+      bot: running.bot,
+      owner:,
+      held:,
+      foes: whole,
+      halt: running.halt,
+      at: 10_000,
+    )
+  let going = summoned_unit.stepped(state: going, running:, bot:, orders:)
+  list.each(
+    [
+      #("Assist", in_stance(0x01), Some(52), False),
+      #("Defensive", in_stance(0x08), Some(51), False),
+      #(
+        "Stay with an Attack order",
+        ordered_at_60(in_stance(0x02)),
+        Some(60),
+        False,
+      ),
+      #(
+        "Passive with an Attack order",
+        ordered_at_60(in_stance(0x04)),
+        Some(60),
+        False,
+      ),
+      #("Aggressive takes what nothing names", in_stance(0x10), Some(70), True),
+      #(
+        "Aggressive beside its owner after Stop, not yet marked arrived",
+        summoned_unit.stop_pressed(state: in_stance(0x10), held:),
+        Some(70),
+        True,
+      ),
+      #("Aggressive running on its way", going, None, False),
+    ],
+    fn(row) {
+      let #(name, state, expected, takes_unnamed) = row
+      let sight =
+        summoned_unit.sighted(
+          state:,
+          picture:,
+          held:,
+          faction: player_faction.Exile,
+          owner_unit_id: pet_support.owner_unit_id,
+          fighters:,
+          strikers:,
+          now_ms: 10_100,
+        )
+      assert list.any(sight, fn(foe) { foe.target.unit_id == 70 })
+        == takes_unnamed
+        as name
+      let assert [running] = summoned_unit.bots(state:)
+      let step = fn(foes) {
+        turn(
+          orders: running.orders,
+          bot: running.bot,
+          owner:,
+          held:,
+          foes:,
+          halt: running.halt,
+          at: 10_100,
+        )
+      }
+      let #(_, _, effects) = step(sight)
+      assert step(sight) == step(whole) as name
+      assert list.filter_map(cast_at(effects), option.to_result(_, Nil))
+        == option.values([expected])
+        as name
+    },
+  )
 }
