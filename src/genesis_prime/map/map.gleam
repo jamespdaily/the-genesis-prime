@@ -985,9 +985,9 @@ pub type Settings {
 /// no player sees one. `events` are the world's public events
 /// (genesis_prime/map/public_event), told of each player's arrival, moves, removal and
 /// kills, and of the uses a player finishes in a copy. `holdable` are the stored spawns a
-/// goal of one holds back until it opens: while it does, no player sees the object and no
-/// creature starts at the spawn; a run made new holds them again and tells a live creature
-/// to retire. `copy` is what a dungeon's copy remembers as killed
+/// goal of one holds back, until it opens or once it has spent them: while it does, no player
+/// sees the object and no creature starts at the spawn; a run made new holds the unopened again,
+/// tells a live creature of those to retire and lets the spent go. `copy` is what a dungeon's copy remembers as killed
 /// (genesis_prime/map/dungeon_copy).
 pub opaque type State {
   State(
@@ -2237,7 +2237,8 @@ fn stored_units(settings: Settings) -> List(public_event.Stored) {
   })
 }
 
-/// The stored spawns a goal of the map's events holds back until it opens, each as its unit.
+/// The stored spawns a goal of the map's events holds back, until it opens or once it has spent
+/// them, each as its unit.
 fn holdable_spawns(
   settings settings: Settings,
   events events: public_event.State,
@@ -2261,7 +2262,7 @@ fn held_back(
   spawn spawn: SpawnId,
 ) -> Bool {
   case dict.get(state.holdable, spawn) {
-    Ok(unit) -> public_event.held(state: events, unit:)
+    Ok(unit) -> public_event.held(state: events, unit:, spawn:)
     Error(Nil) -> False
   }
 }

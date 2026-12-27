@@ -18,8 +18,8 @@
 //// - The props a door claims: the scan's list (scripts/data/dungeon_scan.py) of every prop
 ////   of a built dungeon whose model holds more than one collision shape; that such a model
 ////   can open is this project's guess from the files.
-//// - Those of event 680 (Fragment Zero, World 3180): nineteen goals are steps, 4690 the
-////   timer bonus and 14 are not run. Which Creature2 finishes each goal is its row's
+//// - Those of event 680 (Fragment Zero, World 3180): nineteen goals are steps, ten stand
+////   beside them as bonus goals, 4690 is the timer bonus and 4 are not run. Which Creature2 finishes each goal is its row's
 ////   TargetGroup; the eight ambushers of 4425 are 67999 and 68000, each within 10 of
 ////   WorldLocation2 49225 (9894.7, -6032.5), where retail records see them (this project's
 ////   spread). The Skeech 67991 walks beside no goal. Creature2 65769 is the airlocks' iris
@@ -38,7 +38,7 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, Counted, Named,
-  PropDoor, Used,
+  PropDoor, Used, UsedOf,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
@@ -111,7 +111,8 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     list.each(dungeon_event.goals(record), fn(goal) {
       case goal {
         Counted(..) | Used(..) | Arrived(..) -> Nil
-        Named(creatures:, ..) -> are_creatures(tables, creatures)
+        Named(creatures:, ..) | UsedOf(creatures:, ..) ->
+          are_creatures(tables, creatures)
       }
     })
     case record.medals {
@@ -138,10 +139,7 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
         976, 977, 5178, 5344,
       ]),
       #(95, [231, 1006, 4698, 4699]),
-      #(680, [
-        4416, 4431, 4448, 4454, 4455, 4584, 4585, 4586, 4632, 4635, 4655, 4684,
-        4686, 4693,
-      ]),
+      #(680, [4655, 4684, 4686, 4693]),
       #(145, [
         464, 539, 540, 554, 555, 556, 557, 558, 559, 561, 562, 828, 842, 843,
         844, 2380, 2381, 2382, 2487, 4867, 5177, 5343,
@@ -611,10 +609,13 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
   )
 }
 
-/// The entity types of a stored creature and of a static object a player uses.
+/// The entity types of a stored creature, of a static object a player uses and of one a
+/// player collects.
 const creature_entity = 0
 
 const static_entity = 10
+
+const collectible_entity = 8
 
 fn by_world_and_prop(first: #(Int, Int), second: #(Int, Int)) -> order.Order {
   order.break_tie(
@@ -637,7 +638,10 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
     let units =
       list.filter(rows, fn(row) {
         row.world_id == world_id
-        && list.contains([creature_entity, static_entity], row.entity_type)
+        && list.contains(
+          [creature_entity, static_entity, collectible_entity],
+          row.entity_type,
+        )
       })
       |> list.map(fn(row) {
         let assert Ok(creature) =
@@ -735,6 +739,80 @@ fn fragment_zero_has_what_its_goals_need(key: store.Key) -> Nil {
     as "event 680 runs in a map of the load"
 }
 
+/// The stored rows and the load of Fragment Zero (World 3180).
+fn fragment_zero_loaded() -> #(List(spawn.Row), spawn.WorldSpawns) {
+  let database = database_support.new_database(on: database_support.shared())
+  let rows =
+    content_support.stored_spawns(database:)
+    |> list.filter(fn(row) { row.world_id == 3180 })
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the content loads"
+  #(rows, content_spawn.world(key:, world_id: 3180))
+}
+
+/// Fragment Zero stores as many units as each of its bonus goals counts, and the load starts
+/// them: 200 of the Skeech of TargetGroup 12254 (goal 4586), 10 cargo crates (4431), 30 eggs
+/// (4632), 3 control panels (4635) and the 2 recordings (4448). Each panel has a checklist
+/// index of its own, the bit goal 4635's count gets for it.
+pub fn fragment_zero_stores_enough_units_for_its_bonus_goals_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let #(rows, world) = fragment_zero_loaded()
+  let started =
+    list.append(
+      list.map(dict.values(world.by_id), fn(one) { one.creature_id.value }),
+      list.map(dict.values(world.objects), fn(one) { one.creature_id.value }),
+    )
+  list.each(
+    [
+      #([67_516, 67_518, 67_519, 67_520], 200),
+      #([67_965], 10),
+      #([68_811, 68_812], 30),
+      #([68_856], 3),
+      #([67_967], 1),
+      #([67_968], 1),
+    ],
+    fn(wanted) {
+      let #(creatures, count) = wanted
+      let why =
+        "the units of Creature2 "
+        <> string.join(list.map(creatures, int.to_string), " or ")
+      assert list.count(rows, fn(row) {
+          list.contains(creatures, row.creature_id)
+        })
+        >= count
+        as why
+      assert list.count(started, list.contains(creatures, _)) >= count as why
+    },
+  )
+  let indexes =
+    dict.values(world.objects)
+    |> list.filter(fn(one) { one.creature_id == Creature2Id(68_856) })
+    |> list.map(fn(one) { one.checklist_index })
+  assert list.length(indexes) == 3
+  assert list.length(list.unique(indexes)) == 3
+    as "each panel has a checklist index of its own"
+}
+
+/// A player can hit a Xenobite egg, and it takes no part in combat: it never strikes and
+/// never follows.
+pub fn an_egg_never_strikes_and_never_follows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let #(_, world) = fragment_zero_loaded()
+  let eggs =
+    dict.values(world.by_id)
+    |> list.filter(fn(one) {
+      list.contains([68_811, 68_812], one.creature_id.value)
+    })
+  assert list.length(eggs) >= 30
+  list.each(eggs, fn(egg) {
+    let why = "an egg of Creature2 " <> int.to_string(egg.creature_id.value)
+    assert egg.combat.attackable.exile && egg.combat.attackable.dominion as why
+    assert !egg.combat.fights as why
+  })
+}
+
 /// Infestation (World 1232): each goal finished by a use has as many stored units of its
 /// TargetGroup as it needs, each goal finished by arriving has a place to arrive at, and the
 /// control panel that opens its last door is a creature no player can attack.
@@ -780,7 +858,7 @@ fn infestation_has_what_its_goals_need(
           as "an arrival goal has a place"
         assert anchor.world_id == 1232 as int.to_string(row.id)
       }
-      Counted(..) | Named(..) -> Nil
+      Counted(..) | Named(..) | UsedOf(..) -> Nil
     }
   })
   let assert [panel] =

@@ -29548,6 +29548,43 @@ proof = "`gleam run -m tools/table_rows -- PublicEvent 680`, `-- PublicEventObje
 grade = "fairly sure"
 gap = "Read from the table rows alone: no client instruction that reads them was traced for this record."
 
+["0x1405f6560"]
+name = "ListPublicEventVirtualItems"
+statement = "Lists the virtual items the player's public events hold, for the bag window. It goes through every goal of every event in the client's public event manager and takes those that are open to show. A goal of type 22 (VirtualCollect) gives one entry: the PublicEventObjective row's objectId as the VirtualItem id, the goal's count as last sent by the server, and the objective id. A goal of type 28 gives one entry for each item of its depot. So the client learns an event's virtual items from the goal's count alone."
+proof = "Saved C 0x1405f6560.c (8eb22adb6de47956): the manager DAT_140c65980, its events and their goals; the test of slot 0x68; slot 0x150 (the row's type) equal to 0x16, then the entry of 12 bytes from slot 0x160 (objectId), slot 0x98 (the count) and slot 0x158 (the objective id); the type 0x1c branch walks the list at the goal's word 0x1d. Caller: the Lua function GetVirtualItems 0x1404165e0."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The goal's slot 0x68 is taken as 'to show' by its use here and was not read. The quest side's list (0x1405fcd70) is a separate function."
+
+["0x140c48c00"]
+statement = "Interaction kind 38 (Datacube) in the interaction kind table: range 0.0, the walk-to flag set, the dead-unit and hostile-unit flags clear, and the handler ActivateUnit, the same as kinds 39 (Interact) and 50 (Spell). The client offers it on a creature with a datacube or a datacube volume that the player has not collected yet. So a click on a lore object with an activate spell casts that spell, as a click on any other object does."
+proof = "Bytes at 0x140c48c00 (0x140c48150 + 38 x 0x48), 72 bytes, read from the PE: 26000000 00000001 01010100 00000000 00000000 ... 0055b040 01000000 a0d43940 01000000: kind 0x26, dead 0, hostile 0, walk-to 1, range 0.0, name 'Datacube', handler 0x14039d4a0. The mark: saved C 0x140479560.c, creature record words 0x7c (datacubeId) and 0x80 (datacubeVolumeId) looked up through 0x1404a7eb0 and 0x1404a7f00, 0x1404a8180 answering 0, then byte 0x23c4 = 0x1914 + 38 x 0x48. Offsets follow record 0x140c48150."
+grade = "fairly sure"
+gap = "Not run live. That 0x1404a8180 means 'already collected' is read from its form, not from the message that fills it."
+
+["PublicEvent.680.optional_rows"]
+statement = "Event 680 has 13 rows beside its main road. Type 0, all on TargetGroup 12254 (Creature2 67516, 67518, 67519, 67520): 4416 count 20, 4584 count 50, 4585 count 100, 4586 count 200. Type 0 on TargetGroup 12567 (unit race 34, Skeech): 4686 count 250. Type 4: 4454 (TargetGroup 12276, 67967) count 1, 4455 (12279, 67968) count 1, 4635 (12461, 68856) count 3. Type 5: 4448 count 2, 4632 count 30. Type 22: 4431 count 10 and 4684 count 100, both VirtualItem 1176, whose text names creature 67965; 4693 count 1, VirtualItem 1190. All have category Optional but 4693, which has Main. No column of the table names a difficulty."
+proof = "`gleam run -m tools/table_rows -- PublicEventObjective publicEventId=680` and `-- PublicEventObjective --columns`; `-- TargetGroup 12254 12567 12276 12279 12461`; `-- VirtualItem 1176 1190`; client texts 630939, 637926, 637929, 637931, 651196, 651216, 653993."
+grade = "fairly sure"
+gap = "Whether 4684, 4686 and 4693 belong to the Veteran version is not settled: only their text ids, which lie among those of the Veteran creatures 69767 (651215) and 69802 (653269), point to it. The group of 4584 to 4586 holds no Veteran Skeech (69629 to 69632). No Creature2 was found for the Black Box of 4693."
+
+["Creature2.67965"]
+statement = "Fragment Zero's cargo crate, Creature2 67965: creation type 8 (collectable), activate spell 1817 with a cast time of 2,000 ms and a range of 2, levels 5 to 8, faction 219. The client offers its click while objective 4431 or 4684 of event 680 is open (prerequisiteIdAnimState 35749: type 118, any of the two equal to 1)."
+proof = "`gleam run -m tools/table_rows -- Creature2 67965`; `-- Prerequisite 35749` (flags 1, types 118 and 118, comparison 1, objects 4431 and 4684, values 1). How the column leads to a click: record Creature2.objective_link."
+grade = "fairly sure"
+gap = "Read from the rows. Not run live."
+
+["Creature2.68856"]
+statement = "Fragment Zero's Facility Defense Control Panel, Creature2 68856, and its two recordings, 67967 (datacube volume 405) and 67968 (406): creation type 10, activate spell 1817, range 5. The client offers the panel's click while objective 4635 is open and the panel's checklist bit is not counted (prerequisiteIdAnimState 36462). The recordings have no such condition."
+proof = "`gleam run -m tools/table_rows -- Creature2 68856 67967 67968`; `-- Prerequisite 36462` (type 118 comparison 1 value 1, and type 119 comparison 2, both on 4635). QuestDirection 2346 of 4635 names WorldLocation2 49354, 49355 and 49356."
+grade = "fairly sure"
+gap = "Read from the rows. Not run live."
+
+["Creature2.68811"]
+statement = "Fragment Zero's Xenobite eggs: Creature2 68811 (small) and 68812 (large), and 69132 (large) and 69133 (small), whose descriptions say 'Spawns Xenobite'. All four are of level 1, unit race 37, faction 248, with no activate spell, so a player destroys them by damage. Their visibility prerequisite 36456 passes while objective 4632 of event 680 is open."
+proof = "`gleam run -m tools/table_rows -- Creature2 68811 68812 69132 69133`; `-- Prerequisite 36456` (type 118, comparison 1, object 4632, value 1). The client never tests the visibility column itself: record Creature2.prerequisiteIdVisibility."
+grade = "fairly sure"
+gap = "Read from the rows. Not run live. No client row links the eggs to 4632 but this prerequisite and their descriptions ('Quest Object')."
+
 ["World.3180.iris_doors"]
 statement = "Each of Fragment Zero's three wings has two PRP_Door_IrisEldanMicro_000 props, and each wing's airlock place lies between its two. Incubation Complex: active prop ids 16071773869041 at (9696, -769, -6097) and 16316587004913 at (9665, -769, -6100), with WorldLocation2 48711 between. Biomatics Chamber: 52694960002010 at (10103, -774, -6118) and 52798039217114 at (10133, -782, -6118), with 48712 between. Life-Overseer's Creche: 46372768142324 at (9834, -782, -6301) and 46269688927220 at (9828, -782, -6332), with 48713 between. A seventh such prop of the world stands far from the three wings. Round each of these doors stands a second prop, PRP_Door_IrisEldanMicro_001, a frame with one collision shape, whose threshold is drawn from both sides."
 proof = "The rows of world 3180 in test/fixture/dungeon_props.tsv, which scripts/data/dungeon_scan.py writes (asset Map/ShiphandLevel6); `gleam run -m tools/table_rows -- WorldLocation2 48711 48712 48713`. The frames, read with a scratch script over scripts/data/dungeon_scan.py: prop 16067478901745 at (9696, -769, -6097) and six more, each at its door's place; the model has one collision shape of 5,400 triangles, and at (9696.2, -6097.1) surfaces that face both ways lie at -769.21 and -767.35, over the cave's floor at -769.5."
