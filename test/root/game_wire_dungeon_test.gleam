@@ -1067,7 +1067,7 @@ fn kill_all(walker: Walker, creature_id: Int) -> Walker {
 
 // Whole server: the use's cast, the map's tell and the tracker's message are one client flow that no rule test joins, from the shuttle's click to the exit
 pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
   let time = driven_time.new()
   let started =
@@ -1105,7 +1105,6 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
       unit_id: shuttle.unit_id,
     )
   say_yes(game:, confirmed: cast.confirmed, spell4_base: 16_198)
-  driven_time.advance(time:, ms: 100)
   let #(finished, have) = read_settled(time:, game:, have:)
   let shown =
     dialog_in(
@@ -1121,6 +1120,7 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
     message_id: terrain_loaded.message_id,
     body: loaded,
   )
+  let #(landed, have) = read_settled(time:, game:, have:)
   let walker =
     Walker(
       time:,
@@ -1131,7 +1131,7 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
       units: dict.new(),
       frames: [],
     )
-  let walker = saw(walker, aboard, have) |> settle
+  let walker = saw(walker, list.append(aboard, landed), have)
 
   // Step 1 and the three vents, after which the airlock opens.
   let walker = walk_to(walker, -0.2, -500.0, 87.6)
@@ -1229,7 +1229,6 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
       unit_id: exit.0,
     )
   say_yes(game:, confirmed: cast.confirmed, spell4_base: 16_098)
-  driven_time.advance(time:, ms: 100)
   let #(outside, _) = changed_to(world_id: 51, time:, game:, have:)
   let own = game_client.unit_create_player_in(frames: outside)
   let back = quest_plan_support.place_of(location_id: 16_585)

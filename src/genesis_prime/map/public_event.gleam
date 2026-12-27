@@ -556,8 +556,11 @@ fn goal(
           row: table_row(tables, objective.id),
           place:,
         )
-      let assert Ok(spot) = world_location2.get(tables:, id: location)
-        as "the circle of an arrival goal is a WorldLocation2 row"
+      let spot = case world_location2.get(tables:, id: location) {
+        Ok(spot) -> spot
+        Error(_) ->
+          panic as "the circle of an arrival goal is a WorldLocation2 row"
+      }
       Goal(
         objective:,
         by: Stand(
@@ -578,9 +581,10 @@ fn table_row(
   tables: table_store.Tables,
   id: PublicEventObjectiveId,
 ) -> public_event_objective.PublicEventObjective {
-  let assert Ok(row) = public_event_objective.get(tables:, id:)
-    as "the row a dungeon's event names is in the tables"
-  row
+  case public_event_objective.get(tables:, id:) {
+    Ok(row) -> row
+    Error(_) -> panic as "the row a dungeon's event names is in the tables"
+  }
 }
 
 /// Whether no event of the map can run, so no input does anything.

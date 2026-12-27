@@ -28834,34 +28834,41 @@ grade = "sure"
 ["Creature2.22988"]
 statement = "The two shuttles to Infestation are InstancePortal units (CreationTypeEnum 14) that a player clicks: Creature2 22988, 'Transport to Blue Sparrow - W1232 (EXILE)', with InstancePortal 7, and 36831, '(DOMINION)', with InstancePortal 31. Both portals are type 1, levels 17 to 24. Both creatures have activate spell 29750, an activate cast time of 0 and an activate range of 3. Spell4 29750 has a range of 5 and one effect, of type 7; its Spell4Base 16198 is of castMethod 5, so its cast waits for the client's 0x805."
 proof = "gleam run -m tools/table_rows -- Creature2 22988 36831, InstancePortal 7 31, Spell4 29750, and Spell4Effects spellId=29750 (row 52835); test/fixture/client_tables Spell4Base 16198, column castMethod."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the client's tables alone; what the client's code does with these rows is not read."
 
 ["Creature2.22806"]
 statement = "The way out of Infestation: Creature2 22806, 'Return to Nexus - W1232 Shiphand Infestation - Instance Exit', is an InstancePortal unit (CreationTypeEnum 14) of InstancePortal 8, type 3, with activate spell 29644, whose one effect is of type 17 and whose Spell4Base 16098 is of castMethod 5. No column says where it stands."
 proof = "gleam run -m tools/table_rows -- Creature2 22806, InstancePortal 8, Spell4Effects spellId=29644 (row 52427) and Spell4 29644, spell4BaseIdBaseSpell; Spell4Base 16098, column castMethod."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the client's tables alone; what the client's code does with these rows is not read."
 
 ["Creature2.22493"]
 statement = "The objects of Infestation's use goals. Objective 228 (type 4, count 3) takes TargetGroup 2324, Creature2 22493 'Vent', with activate spell 42366, a cast of 4000 ms. Objective 1007 (type 4, count 6) takes TargetGroup 4516, 36844 'Hull Breach', with spell 42384 and an activate cast time of 1000 ms, range 8. Objective 230 (type 3, count 1) takes TargetGroup 2323, 22489 'Medical Supplies', with spell 1817 and an activate cast time of 2000 ms, range 3. All three have CreationTypeEnum 10."
 proof = "table_rows PublicEventObjective publicEventId=95; TargetGroup 2323 2324 4516; Creature2 22493 36844 22489; Spell4 42366 (castTime 4000)."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the client's tables alone; what the client's code does with these rows is not read."
 
 ["WorldLocation2.1232"]
 statement = "Some WorldLocation2 rows of World 1232, by place (x, height, z). 16349 (-78.6, -525.6, 52.0) radius 4.0; 16461 (-28.2, -521.0, 89.0) radius 1.0; 32902 (-34.5, -522.7, 69.1) radius 16.0; 32904 (-101.7, -502.2, 171.7) radius 1.0; 32905 (-141.3, -510.3, 117.8) radius 1.0; 32906 (-132.4, -503.3, 185.6) radius 1.0; 32907 (-165.3, -492.5, 139.2) radius 1.0; 32908 (-132.7, -505.4, 90.8) radius 1.0; 32909 (-123.6, -510.2, 103.3) radius 1.0; 32910 (-155.3, -504.1, 106.5) radius 1.0; 32911 (-84.7, -487.9, 102.3) radius 1.0; 32912 (-83.0, -509.1, 160.1) radius 1.0; 33170 (5.5, -500.0, -12.1) radius 5.0; 33174 (-0.2, -500.0, 87.6) radius 1.0; 33177 (11.0, -500.0, 67.3) radius 1.0; 33178 (-5.3, -500.0, 30.9) radius 1.0; 33179 (-10.9, -499.7, 78.6) radius 1.0; 49446 (-0.3, -500.0, 35.1) radius 5.6; 49654 (0.0, -499.9, 11.5) radius 3.0. No column names what a row is for."
 proof = "gleam run -m tools/table_rows -- WorldLocation2 worldId=1232."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the client's table alone; no column says what a row is for, and no code that reads one is read."
 
 ["Creature2.22494"]
 statement = "Creature2 22494, 'Shiphand Door - W1232', is a Door (CreationTypeEnum 4). No column names the prop it stands at."
 proof = "gleam run -m tools/table_rows -- Creature2 22494."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the client's tables alone; what the client's code does with these rows is not read."
 
 ["PublicEventObjective.types.by_place"]
 statement = "How many PublicEventObjective rows the use, arrival, talk and extermination types have, first in the 187 events of 24 instance maps, then in the events of type 0 and 11 outside those maps (the open world). Type 3: 138 and 99. Type 4: 56 and 31. Type 6: 150 and 89. Type 17: 105 and 52. Type 18: 10 and 0. Type 19: 42 and 20. Type 20: 161 and 149. The maps are Worlds 382, 1149, 1181, 1232, 1233, 1263, 1271, 1319, 1323, 1336, 1393, 1437, 1627, 2149, 2183, 2188, 2980, 3044, 3094, 3173, 3176, 3180, 3404 and 3522."
 proof = "table_rows PublicEvent and PublicEventObjective, joined on publicEventId and counted by a scratch script. In all, type 6 has 245 rows, 179 with count 0 and 165 with a worldLocation2Id; type 4 has 102 rows, type 19 has 67."
-grade = "sure"
+grade = "fairly sure"
+gap = "Counted once by a scratch script over the tables; no test holds the counts."
 
 ["PublicEvent.95"]
 statement = "PublicEvent 95, 'Expedition: Infestation' (event type 19), is the event of World 1232. Its main goals are 1005 (type 6, count 1), 228 (type 4, 3), 1007 (type 4, 6), 1438 (type 6, count 0, no location), 230 (type 3, 1), 229 and 1500 (type 20, count 0, no TargetGroup) and 4698 (type 0, TargetGroup 12905, a level 50 creature). Its optional goals are 231, 1006, 4699 and 4703, a type 25 goal with a failure time of 1080000 ms. No row has a medalPointValue, and no column gives their order."
 proof = "table_rows PublicEvent 95 and PublicEventObjective publicEventId=95 (12 rows); TargetGroup 12905 holds Creature2 69871, level 50."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the client's tables alone; what the client's code does with these rows is not read."

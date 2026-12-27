@@ -733,6 +733,14 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
+      type_name: "Told",
+      variants: ["UsedInCopy"],
+      cover: Order(
+        "map/map_dungeon_test.a_use_told_after_its_player_left_counts_test",
+      ),
+    ),
+    Row(
+      module: map_message,
       type_name: "CharacterTold",
       variants: ["Say"],
       cover: Owner(
