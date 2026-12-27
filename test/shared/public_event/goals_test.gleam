@@ -43,7 +43,7 @@ pub fn the_goals_held_follow_the_news_test() -> Nil {
     prerequisite_support.joined(event_id: 401, objectives: [
       prerequisite_support.goal(id: 1665, status: Active, count: 1),
     ])
-  let left = Left(event_id: PublicEventId(95), reason: LeftArea)
+  let left = Left(event_id: PublicEventId(95), reason: LeftArea, done: [])
   let ended =
     Ended(End(
       event_id: PublicEventId(95),

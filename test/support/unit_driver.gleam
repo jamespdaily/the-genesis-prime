@@ -178,7 +178,7 @@ pub fn step(
     ToTheUnit(..), None | Dropped, _ -> run
     ToTheHost, _ -> hosted(run:, input:)
   }
-  let run = delivered_after(run:)
+  let run = delivered_after(run:) |> entry_saves_answered(now: input.now)
   finish(run:)
 }
 
@@ -231,6 +231,43 @@ fn inbox_answered(
       host_stepped(run: Run(..run, state:, ask: None), taken: answered)
     }
     None -> run
+  }
+}
+
+/// The saves the entry ends in, answered as the store answers a save it made: a play judges once
+/// what the saved character already proves (`character/achievement_stands`), so over the client's
+/// whole tables an entry owes the achievements it finds and the title one of them names. Only the
+/// step that takes the map's answer to the join is meant: a later save is left to the test.
+fn entry_saves_answered(run run: Run, now now: Now) -> Run {
+  case run.joined, option.then(run.ask, save_answer) {
+    Some(_), Some(event) -> {
+      let #(state, taken) = game_connection.step(run.state, Input(now:, event:))
+      host_stepped(run: Run(..run, state:, ask: None), taken:)
+      |> delivered_after
+      |> entry_saves_answered(now:)
+    }
+    Some(_), None | None, _ -> run
+  }
+}
+
+/// The event that says the store made the save of achievements or of a title that `ask` asks for.
+fn save_answer(
+  ask: Ask(Request),
+) -> Option(Event(ConnectionEvent(Message, Answer))) {
+  let saved = fn(answer) {
+    Some(
+      OwnEvent(step.Answered(
+        ask: ask.ask,
+        outcome: step.Answer(connection_exchange.FromStore(answer)),
+      )),
+    )
+  }
+  case ask.request {
+    connection_exchange.AskStore(store.Achievements(store.SaveAchievements(..))) ->
+      saved(store.ForAchievements(store.AchievementsSaved))
+    connection_exchange.AskStore(store.Titles(store.SaveTitle(..))) ->
+      saved(store.ForTitles(store.TitleSaved))
+    _ -> None
   }
 }
 

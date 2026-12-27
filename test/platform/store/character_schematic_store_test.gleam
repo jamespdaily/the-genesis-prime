@@ -9,9 +9,9 @@
 ////   changes nothing (`character_rule`).
 
 import genesis_prime/platform/store/store.{
-  type AccountId, AccountId, Added, AlreadyStored, CharacterLoaded,
-  ForSchematics, ForWorld, LearnSchematic, LoadCharacter, NotHeld,
-  SchematicRefused, Schematics, World,
+  type AccountId, AccountId, CharacterLoaded, ForSchematics, ForWorld,
+  LearnSchematic, Learned, LoadCharacter, NotHeld, SchematicRefused, Schematics,
+  World,
 }
 import genesis_prime/platform/store/worker
 import gleam/int
@@ -40,12 +40,12 @@ fn loaded(
   #(session_epoch, schematics)
 }
 
-fn learn(
+fn learn_list(
   store store: Store,
   account account: AccountId,
   character_id character_id: Int,
   epoch epoch: store.SessionEpoch,
-  recipe recipe: Int,
+  recipes recipes: List(Int),
 ) -> store.SchematicsAnswer {
   let assert ForSchematics(answer) =
     account_store_support.ask(
@@ -54,11 +54,49 @@ fn learn(
         account_id: account,
         character_id: store.character_id(character_id),
         session_epoch: epoch,
-        tradeskill_schematic2_id: recipe,
+        tradeskill_schematic2_ids: recipes,
       )),
     )
     as "a learn is answered with the answer of the recipes"
   answer
+}
+
+fn learn(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: Int,
+  epoch epoch: store.SessionEpoch,
+  recipe recipe: Int,
+) -> store.SchematicsAnswer {
+  learn_list(store:, account:, character_id:, epoch:, recipes: [recipe])
+}
+
+/// The list is one statement: the ids it stored come back in id order, one held already is not
+/// among them, and a later login's epoch stores none of the list.
+pub fn a_list_of_recipes_is_saved_in_one_statement_under_the_epoch_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, _) =
+    account_store_support.two_characters(store:, class_id: 4)
+  let #(epoch, _) = loaded(store:, account:, character_id: mine)
+  let learn = fn(recipes) {
+    learn_list(store:, account:, character_id: mine, epoch:, recipes:)
+  }
+  assert learn([982, 374]) == Learned(added: [374, 982])
+    as "all new: each is stored"
+  assert learn([374, 12]) == Learned(added: [12])
+    as "one held already: only the other is stored"
+  assert learn([374, 982]) == Learned(added: [])
+    as "all held: the list is stored and nothing is added, so a retry is safe"
+  assert learn([]) == Learned(added: []) as "an empty list adds nothing"
+  // Another login raises the epoch.
+  let #(_, held) = loaded(store:, account:, character_id: mine)
+  assert held == [12, 374, 982]
+  assert learn([1, 2]) == NotHeld as "the old login stores nothing"
+  assert account_store_support.recipes_of(pool: store.pool, character_id: mine)
+    == [12, 374, 982]
+    as "none of its list is stored"
+  account_store_support.stop(store)
 }
 
 pub fn learned_schematics_save_is_idempotent_and_keyed_test() -> Nil {
@@ -69,10 +107,11 @@ pub fn learned_schematics_save_is_idempotent_and_keyed_test() -> Nil {
   let #(epoch, held) = loaded(store:, account:, character_id: mine)
   assert held == [] as "a character that learned none loads none"
   let #(their_epoch, _) = loaded(store:, account:, character_id: theirs)
-  assert learn(store:, account:, character_id: mine, epoch:, recipe:) == Added
+  assert learn(store:, account:, character_id: mine, epoch:, recipe:)
+    == Learned(added: [recipe])
     as "the first learn stores the recipe"
   assert learn(store:, account:, character_id: mine, epoch:, recipe:)
-    == AlreadyStored
+    == Learned(added: [])
     as "the same recipe again is already stored, so a retry is safe"
   assert account_store_support.recipes_of(pool: store.pool, character_id: mine)
     == [recipe]
@@ -84,10 +123,10 @@ pub fn learned_schematics_save_is_idempotent_and_keyed_test() -> Nil {
       epoch: their_epoch,
       recipe:,
     )
-    == Added
+    == Learned(added: [recipe])
     as "another character learns the same recipe: the key includes the character"
   assert learn(store:, account:, character_id: mine, epoch:, recipe: 12)
-    == Added
+    == Learned(added: [12])
   assert loaded(store:, account:, character_id: mine).1 == [12, recipe]
     as "a load gives the character's recipes in id order"
   assert loaded(store:, account:, character_id: theirs).1 == [recipe]

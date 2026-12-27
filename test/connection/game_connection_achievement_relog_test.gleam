@@ -28,7 +28,7 @@ import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  Achievements, AchievementsSaved, Added, ForAchievements, ForSchematics,
+  Achievements, AchievementsSaved, ForAchievements, ForSchematics,
   ForTradeskills, HeldAchievement, HeldTradeskill, SaveAchievements,
   TradeskillsSaved,
 }
@@ -168,13 +168,14 @@ fn answered(answer answer: store.Answer) -> character_message.Message {
 }
 
 /// The rule's ends of input with each ask answered by the real store, until it asks nothing: the
-/// state it ends in and every frame it wrote.
+/// state it ends in, every frame it wrote and every request it made of the store.
 fn until_idle(
   stored stored: account_store_support.Stored,
   state state: character.State,
   rules rules: character_rule.Rules,
   frames frames: List(Frame),
-) -> #(character.State, List(Frame)) {
+  requests requests: List(store.Request),
+) -> #(character.State, List(Frame), List(store.Request)) {
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [loot.end_of_input()])
   let frames = list.append(frames, driver.all_frames(outs:))
@@ -186,7 +187,7 @@ fn until_idle(
       }
     })
   case asked {
-    Error(Nil) -> #(state, frames)
+    Error(Nil) -> #(state, frames, requests)
     Ok(request) -> {
       let #(state, outs) =
         driver.steps(state:, rules:, messages: [
@@ -197,6 +198,7 @@ fn until_idle(
         state:,
         rules:,
         frames: list.append(frames, driver.all_frames(outs:)),
+        requests: list.append(requests, [request]),
       )
     }
   }
@@ -213,6 +215,8 @@ type Play {
     updated: List(Int),
     /// The recipes of the 0x85F frames after the entry.
     taught: List(Int),
+    /// The list of each learn the play asked of the store.
+    asked: List(List(Int)),
   )
 }
 
@@ -227,11 +231,19 @@ fn played(
     )
   let entry_frames = world_entry_support.frames_of(effects:)
   let rules = world_entry_support.character_rules(character: entered, tables:)
-  let #(_, frames) = until_idle(stored:, state: entered, rules:, frames: [])
+  let #(_, frames, requests) =
+    until_idle(stored:, state: entered, rules:, frames: [], requests: [])
   let assert [listing] =
     world_entry_support.achievement_lists(frames: entry_frames)
     as "the play sends one 0xAE"
   Play(
+    asked: list.filter_map(requests, fn(request) {
+      case request {
+        store.Schematics(store.LearnSchematic(tradeskill_schematic2_ids:, ..)) ->
+          Ok(tradeskill_schematic2_ids)
+        _ -> Error(Nil)
+      }
+    }),
     listed_recipes: world_entry_support.professions_lists(frames: entry_frames)
       |> list.flat_map(fn(list) { list.learned_schematic2_ids }),
     listed: list.map(listing.entries, fn(entry) { entry.achievement_id }),
@@ -281,15 +293,17 @@ fn stored_rewarded(recipe_saved recipe_saved: Bool) {
   case recipe_saved {
     False -> Nil
     True -> {
-      let assert ForSchematics(Added) =
+      let assert ForSchematics(store.Learned(added: [1256, 2954])) =
         store_support.through_the_store(
           stored:,
-          request: store.Schematics(store.LearnSchematic(
-            account_id:,
-            character_id:,
-            session_epoch:,
-            tradeskill_schematic2_id: 2954,
-          )),
+          request: store.Schematics(
+            store.LearnSchematic(
+              account_id:,
+              character_id:,
+              session_epoch:,
+              tradeskill_schematic2_ids: [2954, 1256],
+            ),
+          ),
         )
       Nil
     }
@@ -299,15 +313,21 @@ fn stored_rewarded(recipe_saved recipe_saved: Bool) {
 
 pub fn a_reload_after_a_lost_answer_or_a_lost_save_pays_once_test() -> Nil {
   use <- owned_test.run(60_000)
-  let tables = character_tables.shared()
-  let once = fn(play: Play) {
-    list.count(play.listed_recipes, fn(recipe) { recipe == 2954 })
+  // A second reward row for 1471, so that the play owes a list of two recipes.
+  use tables <- achievement_support.with_rewards(listed: [], rewards: [
+    #(1471, [1256]),
+  ])
+  let times = fn(play: Play, recipe) {
+    list.count(play.listed_recipes, fn(listed) { listed == recipe })
   }
-  // The recipe's save committed: it is in the list and told no second time.
+  // The list's save committed: each is in the list and told no second time.
   let committed = stored_rewarded(recipe_saved: True)
   let play = played(tables:, stored: committed)
-  assert once(play) == 1 && play.taught == []
-    as "a committed recipe is listed once and no 0x85F follows"
+  assert times(play, 2954) == 1
+    && times(play, 1256) == 1
+    && play.taught == []
+    && play.asked == []
+    as "committed recipes are listed once, none is asked again and no 0x85F follows"
   assert list.contains(play.listed, 1471) && !list.contains(play.updated, 1471)
     as "a committed achievement is in the 0xAE and in no 0xAF"
   // The play judges what the saved state proves, the tradeskill's first tier, and saves it.
@@ -318,13 +338,17 @@ pub fn a_reload_after_a_lost_answer_or_a_lost_save_pays_once_test() -> Nil {
   assert list.contains(next.listed, 1470) && !list.contains(next.updated, 1470)
     as "and the next play lists it in the 0xAE and tells no 0xAF"
   account_store_support.stop(committed.store)
-  // The recipe's save did not commit: the play teaches it.
+  // The list's save did not commit: the play teaches it.
   let lost = stored_rewarded(recipe_saved: False)
   let play = played(tables:, stored: lost)
-  assert once(play) == 0 && play.taught == [2954]
-    as "a recipe lost before its save is asked at the play and told in one 0x85F"
+  assert times(play, 2954) == 0 && play.asked == [[2954, 1256]]
+    as "recipes lost before their save are asked at the play in one save"
+  assert play.taught == [2954, 1256] as "and each is told in one 0x85F"
   let again = played(tables:, stored: lost)
-  assert once(again) == 1 && again.taught == []
-    as "and the play after it lists it once and tells nothing"
+  assert times(again, 2954) == 1
+    && times(again, 1256) == 1
+    && again.taught == []
+    && again.asked == []
+    as "and the play after it lists them once and tells nothing"
   account_store_support.stop(lost.store)
 }

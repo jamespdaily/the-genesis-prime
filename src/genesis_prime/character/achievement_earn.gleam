@@ -36,23 +36,37 @@
 //// - 44: a checklist of recipes, ticked by learning one (`schematic_checklist_type`).
 //// - 45: distinct completed quests of the checklist (`QuestsListed`).
 //// - 54: the character's level at `value` (`level_type`).
+//// - 57: a public event won (`WinsEvent`).
+//// - 62 and 63: the completed path missions of the character's path, all of them or those of one
+////   mission type (`PathTotal`, `KindTotal`).
+//// - 72: challenges completed (`CompletesChallenges`).
 //// - 76: crafts that made an item of the checklist (`MakesListed`).
 //// - 80: a checklist of items, ticked by consuming one (`item_use_checklist_type`).
+//// - 101: a checklist of taxi nodes, ticked by one the client shows open (`taxi_checklist_type`).
+//// - 104: a checklist of emotes used at creatures (`emote_checklist_type`).
+//// - 106, 107 and 108: a guild joined, a group joined and a friend added (`JoinsGuild`,
+////   `JoinsGroup`, `AddsFriend`).
+//// - 113: decor bought (`BuysDecor`).
+//// - 130, 131 and 133: contracts turned in, of a level, of a side or any (`ContractsOfQuality`,
+////   `ContractsOfSide`, `Contracts`).
 
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/title_grant
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/id.{
-  AchievementId, Creature2Id, Faction2Id, Item2Id, Quest2Id,
-  TradeskillSchematic2Id, TradeskillTierId, WorldZoneId,
+  AchievementId, Creature2Id, Faction2Id, Item2Id, PublicEventId, Quest2Id,
+  TaxiNodeId, TradeskillSchematic2Id, TradeskillTierId, WorldZoneId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/public_event
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/tradeskill_achievement_reward
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
@@ -149,6 +163,19 @@ const item_use_checklist_type = 80
 /// (`NameAchievementChecklistSlot` `0x14048c100`).
 const item_craft_checklist_type = 40
 
+/// The type of a checklist of taxi nodes: each slot's objectId is a TaxiNode
+/// (`Achievement.type101.slots`).
+const taxi_checklist_type = 101
+
+/// The type of a checklist of emotes used at creatures: a slot's objectId is the creature and its
+/// objectIdAlt the emote (`AchievementChecklist.type104.objectIdAlt`). The client tests no range
+/// for an aimed emote (`opcode.0x37e.target`), and the server tests none, a marked guess.
+const emote_checklist_type = 104
+
+/// The publicEventTypeEnum of a dungeon (`0x140687d40`). Nothing tells the character that a
+/// dungeon ended, so a dungeon's rows are not counted.
+const dungeon_event_type = 1
+
 /// What the object of a checklist slot names.
 type SlotObject {
   NamesKilledCreature
@@ -160,6 +187,8 @@ type SlotObject {
   NamesGainedItem
   NamesUsedItem
   NamesCraftedItem
+  NamesTaxiNode
+  NamesEmote
 }
 
 /// The achievement types that a slot ticks, each with what its slot names.
@@ -173,6 +202,8 @@ const slot_types = [
   #(item_gain_checklist_type, NamesGainedItem),
   #(item_use_checklist_type, NamesUsedItem),
   #(item_craft_checklist_type, NamesCraftedItem),
+  #(taxi_checklist_type, NamesTaxiNode),
+  #(emote_checklist_type, NamesEmote),
 ]
 
 /// What word A of a row counts or holds, for the types the client names no event for: the types,
@@ -191,6 +222,33 @@ type Meaning {
   QuestsListed
   /// The distinct completed quests that cannot be taken again.
   QuestsDone
+  /// The PublicEvent `objectId` won (`Achievement.type57.objectId`): a row of objectIdAlt 0 or 1,
+  /// which any win meets, a marked guess (bezgelor's reading; no medal is counted). A row of a
+  /// medal of 2 or 3, or of a dungeon, is not counted.
+  WinsEvent
+  /// The completed path missions of the character's path (`Achievement.type62.path`): the path is
+  /// the row's prerequisite's.
+  PathTotal
+  /// The completed path missions of the mission type `objectId` (`Achievement.type63.objectId`).
+  /// The text of 4552 to 4554 also names Specimen Survey, another type: counting their objectId
+  /// alone is a guess (`Achievement.type63.objectId.specimen_survey`).
+  KindTotal
+  /// Challenges completed, each time one completes (`Achievement.type72.repeats`).
+  CompletesChallenges
+  /// A guild joined: the row of `objectId` 1 (`Achievement.type106.objectId`; 2 is a circle).
+  JoinsGuild
+  /// A group joined (`Achievement.plain_counts`).
+  JoinsGroup
+  /// A friend added (`Achievement.plain_counts`).
+  AddsFriend
+  /// Decor bought (`Achievement.plain_counts`).
+  BuysDecor
+  /// Contracts turned in of the quality `objectId` (`Achievement.type130.objectId`).
+  ContractsOfQuality
+  /// Contracts turned in of the contract type `objectId` (`Achievement.type131.objectId`).
+  ContractsOfSide
+  /// Contracts turned in (`Achievement.type133.objectId`).
+  Contracts
 }
 
 /// The rule of each such type.
@@ -200,8 +258,19 @@ const meanings = [
   #(35, MakesObject),
   #(37, HoldsTier),
   #(45, QuestsListed),
+  #(57, WinsEvent),
+  #(62, PathTotal),
+  #(63, KindTotal),
+  #(72, CompletesChallenges),
   #(76, MakesListed),
   #(82, UsesObject),
+  #(106, JoinsGuild),
+  #(107, JoinsGroup),
+  #(108, AddsFriend),
+  #(113, BuysDecor),
+  #(130, ContractsOfQuality),
+  #(131, ContractsOfSide),
+  #(133, Contracts),
 ]
 
 /// The first bit of a checklist's word A that no slot has: the word holds 32 slots.
@@ -233,10 +302,8 @@ pub type Earned {
   Earned(changes: List(store.HeldAchievement), unread: List(Unread))
 }
 
-/// What a slot names: a quest, as a type 6 slot does, a creature, as a type 5 slot does, a
-/// WorldZone, as a type 8 slot does, a creature used, as a type 16 slot does, or a
-/// TradeskillSchematic2 row, as a type 44 slot does. The kinds are numbered apart in the tables,
-/// so a bare id would name a slot of another kind.
+/// An event or a state that a slot or a counted row waits for. The kinds are numbered apart in the
+/// tables, so a bare id would name a slot of another kind.
 pub type Subject {
   Quest(quest_id: Int)
   Creature(creature_id: Int)
@@ -265,6 +332,32 @@ pub type Subject {
   /// A tier an active tradeskill holds: a type 37 row of this tradeskill at this tier or below is
   /// met.
   TierReached(trade_skill_id: Int, tier: Int)
+  /// A contract turned in, by its PeriodicQuestGroup's contractQualityEnum and contractTypeEnum:
+  /// types 133, 130 and 131.
+  ContractCompleted(quality: Int, contract_type: Int)
+  /// A challenge completed: type 72. A repeat counts again, a guess
+  /// (`Achievement.type72.repeats`).
+  ChallengeCompleted
+  /// A public event won: a type 57 row of this PublicEvent.
+  EventWon(public_event_id: Int)
+  /// A decor bought: type 113.
+  DecorBought
+  /// The character came to be in a guild: type 106.
+  GuildJoined
+  /// The character came to be in a group: type 107.
+  GroupJoined
+  /// The character came to hold a friend: type 108.
+  FriendAdded
+  /// The completed path missions of the character's path, all of them: a type 62 row's word A is
+  /// this number.
+  PathMissionsCompleted(completed: Int)
+  /// The completed path missions of one pathMissionTypeEnum: a type 63 row's word A is this
+  /// number.
+  MissionKindCompleted(mission_type: Int, completed: Int)
+  /// A TaxiNode the client shows as open: a type 101 slot.
+  TaxiNodeOpen(taxi_node_id: Int)
+  /// An emote used at a creature: a type 104 slot.
+  EmotedAt(emote_id: Int, creature_id: Int)
 }
 
 /// What a counted row waits for: a creature a TargetGroup holds, killed; a kill of one
@@ -281,11 +374,17 @@ type Need {
   TierAtLeast(trade_skill_id: Int, tier: Int)
   QuestsAmong(quest_ids: set.Set(Int))
   LastingQuests
+  /// One subject that names nothing but itself, counted each time.
+  Occurs(subject: Subject)
+  /// A contract of the quality and the side named; `None` asks nothing of it.
+  ContractOf(quality: option.Option(Int), contract_type: option.Option(Int))
+  MissionsDone
+  MissionsDoneOfKind(mission_type: Int)
 }
 
 /// An achievement counted by events, not by a slot: it completes when its word A reaches
 /// `count`. Word A counts one for each event that meets the need, except for the needs of
-/// completed quests, where it is how many of the quests the log holds completed (`measured`).
+/// completed quests and path missions, where it is how many the state holds (`measured`).
 type Counted {
   Counted(achievement_id: Int, count: Int, need: Need)
 }
@@ -298,6 +397,9 @@ type Key {
   AnyLevel
   AnyStanding(faction2_id: Int)
   AnyTier(trade_skill_id: Int)
+  AnyContract
+  AnyMissionTotal
+  AnyKindTotal(mission_type: Int)
 }
 
 /// The slots that name each subject, the counters of one kill that name each (each as a slot at bit
@@ -315,6 +417,7 @@ type Index {
     groups: List(Counted),
     every_quest: List(Counted),
     subjects: List(Subject),
+    emotes: set.Set(Int),
     rewards: Dict(Int, List(Int)),
   )
 }
@@ -364,10 +467,9 @@ fn build(tables tables: table_store.Tables) -> Index {
   let in_order =
     list.filter_map(kept, fn(found) {
       let #(row, type_id) = found
-      result.map(
-        named_subject(tables:, type_id:, object_id: row.object_id),
-        fn(subject) { #(row, subject) },
-      )
+      result.map(named_subject(tables:, type_id:, slot: row), fn(subject) {
+        #(row, subject)
+      })
     })
     |> list.sort(fn(a, b) {
       int.compare(
@@ -413,7 +515,11 @@ fn build(tables tables: table_store.Tables) -> Index {
         | UseOf(..)
         | TierAtLeast(..)
         | QuestsAmong(..)
-        | LastingQuests -> False
+        | LastingQuests
+        | Occurs(..)
+        | ContractOf(..)
+        | MissionsDone
+        | MissionsDoneOfKind(..) -> False
       }
     }),
     every_quest: list.filter(counted, fn(row) { row.need == LastingQuests }),
@@ -422,11 +528,22 @@ fn build(tables tables: table_store.Tables) -> Index {
       list.filter_map(dict.keys(keyed), fn(key) {
         case key {
           Named(subject:) -> Ok(subject)
-          AnyLevel | AnyStanding(..) | AnyTier(..) -> Error(Nil)
+          AnyLevel
+          | AnyStanding(..)
+          | AnyTier(..)
+          | AnyContract
+          | AnyMissionTotal
+          | AnyKindTotal(..) -> Error(Nil)
         }
       }),
     )
       |> list.unique,
+    emotes: in_order
+      |> list.filter(fn(found) {
+        dict.get(types, found.0.achievement_id) == Ok(emote_checklist_type)
+      })
+      |> list.map(fn(found) { found.0.object_id_alt })
+      |> set.from_list,
     rewards: rewarded(tables:),
   )
 }
@@ -475,6 +592,10 @@ fn keys_of(need: Need) -> List(Key) {
     TierAtLeast(trade_skill_id:, ..) -> [AnyTier(trade_skill_id:)]
     QuestsAmong(quest_ids:) ->
       list.map(set.to_list(quest_ids), fn(id) { Named(Quest(id)) })
+    Occurs(subject:) -> [Named(subject)]
+    ContractOf(..) -> [AnyContract]
+    MissionsDone -> [AnyMissionTotal]
+    MissionsDoneOfKind(mission_type:) -> [AnyKindTotal(mission_type:)]
     InGroup(..) | LastingQuests -> []
   }
 }
@@ -485,6 +606,9 @@ fn key_of(subject: Subject) -> Key {
     LevelReached(..) -> AnyLevel
     ReputationLevel(faction2_id:, ..) -> AnyStanding(faction2_id:)
     TierReached(trade_skill_id:, ..) -> AnyTier(trade_skill_id:)
+    ContractCompleted(..) -> AnyContract
+    PathMissionsCompleted(..) -> AnyMissionTotal
+    MissionKindCompleted(mission_type:, ..) -> AnyKindTotal(mission_type:)
     Quest(..)
     | Creature(..)
     | Zone(..)
@@ -494,7 +618,15 @@ fn key_of(subject: Subject) -> Key {
     | Achievement(..)
     | ItemGained(..)
     | ItemUsed(..)
-    | ItemCrafted(..) -> Named(subject)
+    | ItemCrafted(..)
+    | ChallengeCompleted
+    | EventWon(..)
+    | DecorBought
+    | GuildJoined
+    | GroupJoined
+    | FriendAdded
+    | TaxiNodeOpen(..)
+    | EmotedAt(..) -> Named(subject)
   }
 }
 
@@ -602,12 +734,46 @@ fn need_of(
       Ok(#(count, QuestsAmong(listed)))
     }
     QuestsDone -> Ok(#(count, LastingQuests))
+    WinsEvent -> {
+      use <- bool.guard(
+        when: row.object_id_alt < 0 || row.object_id_alt > 1,
+        return: Error(Nil),
+      )
+      use event <- result.try(public_event.get(
+        tables:,
+        id: PublicEventId(row.object_id),
+      ))
+      use <- bool.guard(
+        when: event.public_event_type_enum == dungeon_event_type,
+        return: Error(Nil),
+      )
+      Ok(#(count, Occurs(EventWon(row.object_id))))
+    }
+    PathTotal -> Ok(#(count, MissionsDone))
+    KindTotal -> Ok(#(count, MissionsDoneOfKind(row.object_id)))
+    CompletesChallenges -> Ok(#(count, Occurs(ChallengeCompleted)))
+    JoinsGuild -> {
+      use <- bool.guard(
+        when: row.object_id != guild_kind.guild,
+        return: Error(Nil),
+      )
+      Ok(#(count, Occurs(GuildJoined)))
+    }
+    JoinsGroup -> Ok(#(count, Occurs(GroupJoined)))
+    AddsFriend -> Ok(#(count, Occurs(FriendAdded)))
+    BuysDecor -> Ok(#(count, Occurs(DecorBought)))
+    ContractsOfQuality ->
+      Ok(#(count, ContractOf(option.Some(row.object_id), option.None)))
+    ContractsOfSide ->
+      Ok(#(count, ContractOf(option.None, option.Some(row.object_id))))
+    Contracts -> Ok(#(count, ContractOf(option.None, option.None)))
   }
 }
 
 /// Whether an event that names this subject meets what a counted row waits for.
 fn meets(need need: Need, subject subject: Subject) -> Bool {
-  case subject, need {
+  need == Occurs(subject:)
+  || case subject, need {
     KilledUnit(unit:), InGroup(tree:) -> target_group.holds(tree:, unit:)
     Creature(creature_id: killed), KillOf(creature_id:) -> killed == creature_id
     LevelReached(level: reached), LevelAtLeast(level:) -> reached >= level
@@ -624,6 +790,15 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
       set.contains(quest_ids, quest_id)
     // Whether the quest is one that cannot be taken again, `measured` reads.
     Quest(..), LastingQuests -> True
+    ContractCompleted(quality:, contract_type:),
+      ContractOf(quality: wanted_quality, contract_type: wanted_type)
+    ->
+      option.unwrap(wanted_quality, quality) == quality
+      && option.unwrap(wanted_type, contract_type) == contract_type
+    PathMissionsCompleted(..), MissionsDone -> True
+    MissionKindCompleted(mission_type: done, ..),
+      MissionsDoneOfKind(mission_type:)
+    -> done == mission_type
     Quest(..), _
     | Creature(..), _
     | Zone(..), _
@@ -637,6 +812,17 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     | ItemUsed(..), _
     | ItemCrafted(..), _
     | TierReached(..), _
+    | ContractCompleted(..), _
+    | ChallengeCompleted, _
+    | EventWon(..), _
+    | DecorBought, _
+    | GuildJoined, _
+    | GroupJoined, _
+    | FriendAdded, _
+    | PathMissionsCompleted(..), _
+    | MissionKindCompleted(..), _
+    | TaxiNodeOpen(..), _
+    | EmotedAt(..), _
     -> False
   }
 }
@@ -663,7 +849,18 @@ fn looked_up_counted(
     | ItemGained(..)
     | ItemUsed(..)
     | ItemCrafted(..)
-    | TierReached(..) -> under()
+    | TierReached(..)
+    | ContractCompleted(..)
+    | ChallengeCompleted
+    | EventWon(..)
+    | DecorBought
+    | GuildJoined
+    | GroupJoined
+    | FriendAdded
+    | PathMissionsCompleted(..)
+    | MissionKindCompleted(..)
+    | TaxiNodeOpen(..)
+    | EmotedAt(..) -> under()
   }
 }
 
@@ -713,14 +910,16 @@ fn kill_counters(tables tables: table_store.Tables) -> List(#(Subject, Slot)) {
 /// What a slot of an achievement of this type names, when it names anything: a type 5 or type 16
 /// slot names a Creature2 row, a type 8 slot a WorldZone row, a type 44 slot a TradeskillSchematic2
 /// row, a type 7 slot an Achievement row (`NameAchievementChecklistSlot` `0x14048c100`; the row's
-/// name text is not read); a type 6 slot, a quest. A type 9 or type 80 slot is taken to name an
+/// name text is not read); a type 6 slot, a quest; a type 101 slot a TaxiNode row, a type 104 slot
+/// a Creature2 row and the emote in its objectIdAlt. A type 9 or type 80 slot is taken to name an
 /// Item2 row, which is open (`item_gain_checklist_type`). A slot of any other type, or one whose row is
 /// missing, names nothing.
 fn named_subject(
   tables tables: table_store.Tables,
   type_id type_id: Int,
-  object_id object_id: Int,
+  slot slot: AchievementChecklist,
 ) -> Result(Subject, Nil) {
+  let object_id = slot.object_id
   use object <- result.try(list.key_find(slot_types, type_id))
   case object {
     NamesKilledCreature -> named_creature(tables:, object_id:, kind: Creature)
@@ -744,6 +943,15 @@ fn named_subject(
     NamesCraftedItem ->
       item2.get(tables:, id: Item2Id(object_id))
       |> result.replace(ItemCrafted(item2_id: object_id))
+    NamesTaxiNode ->
+      taxi_node.get(tables:, id: TaxiNodeId(object_id))
+      |> result.replace(TaxiNodeOpen(taxi_node_id: object_id))
+    NamesEmote ->
+      creature2.get(tables:, id: Creature2Id(object_id))
+      |> result.replace(EmotedAt(
+        emote_id: slot.object_id_alt,
+        creature_id: object_id,
+      ))
   }
 }
 
@@ -790,6 +998,16 @@ fn counters_of(
   result.unwrap(dict.get(counters, subject), [])
 }
 
+/// Whether a slot of the index names the emote, at any creature: an emote that none names asks
+/// nothing of the unit.
+pub fn emote_named(
+  tables tables: table_store.Tables,
+  emote_id emote_id: Int,
+) -> Bool {
+  let Index(emotes:, ..) = table_store.derived(tables:, key: index_key)
+  set.contains(emotes, emote_id)
+}
+
 /// Whether an achievement of the index is ticked by an event that names this subject: a slot
 /// names it, a counter of one kill does, or a counted row's need is met by it.
 pub fn names(
@@ -822,7 +1040,8 @@ pub fn indexed(
 }
 
 /// The number a subject holds in its kind: the quest, creature, WorldZone or TradeskillSchematic2
-/// row it names. A subject of a unit, a level or a standing is no slot's, so it holds none.
+/// row it names, or a path total's completed missions. A subject of a unit, a level or a standing
+/// is no slot's, so it holds none.
 fn number_of(subject: Subject) -> Result(Int, Nil) {
   case subject {
     Quest(quest_id:) -> Ok(quest_id)
@@ -833,8 +1052,21 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     | ItemGained(item2_id: number)
     | ItemUsed(item2_id: number)
     | ItemCrafted(item2_id: number) -> Ok(number)
-    KilledUnit(..) | LevelReached(..) | ReputationLevel(..) | TierReached(..) ->
-      Error(Nil)
+    KilledUnit(..)
+    | LevelReached(..)
+    | ReputationLevel(..)
+    | TierReached(..)
+    | ContractCompleted(..)
+    | ChallengeCompleted
+    | EventWon(..)
+    | DecorBought
+    | GuildJoined
+    | GroupJoined
+    | FriendAdded
+    | EmotedAt(..) -> Error(Nil)
+    PathMissionsCompleted(completed:) | MissionKindCompleted(completed:, ..) ->
+      Ok(completed)
+    TaxiNodeOpen(taxi_node_id:) -> Ok(taxi_node_id)
   }
 }
 
@@ -998,6 +1230,7 @@ fn earned_round(
         row:,
         met: result.unwrap(dict.get(met, row.achievement_id), 0),
         lasting:,
+        subjects:,
         entry: entry_of(entries:, achievement_id: row.achievement_id),
         asker:,
         now_filetime:,
@@ -1092,7 +1325,8 @@ pub fn titles_of(
 }
 
 /// The subjects the index holds slots or counted rows under, each once. A level, a reputation
-/// level and a tier are not among them, as they are read against each row's own.
+/// level, a tier, a contract and a path total are not among them, as they are read against each
+/// row's own.
 pub fn indexed_subjects(tables tables: table_store.Tables) -> List(Subject) {
   let Index(subjects:, ..) = table_store.derived(tables:, key: index_key)
   subjects
@@ -1277,6 +1511,7 @@ fn tick_counted(
   row row: Counted,
   met met: Int,
   lasting lasting: Int,
+  subjects subjects: List(Subject),
   entry entry: store.HeldAchievement,
   asker asker: quest.Asker,
   now_filetime now_filetime: Int,
@@ -1291,7 +1526,7 @@ fn tick_counted(
         return: Ticked(change: option.None, unread: []),
       )
       use <- past_gate(tables:, achievement:, entry:, asker:, now_filetime:)
-      let word_a = case measured(need: row.need, asker:, lasting:) {
+      let word_a = case measured(need: row.need, asker:, lasting:, subjects:) {
         option.Some(done) -> int.max(entry.word_a, int.min(done, row.count))
         option.None -> int.min(entry.word_a + met, row.count)
       }
@@ -1316,13 +1551,27 @@ fn tick_counted(
   }
 }
 
+/// The greatest number the subjects that meet a need hold. It is read for a counter of path
+/// missions alone (`measured`), whose subjects carry the completed total.
+fn carried_total(
+  need need: Need,
+  subjects subjects: List(Subject),
+) -> option.Option(Int) {
+  list.filter(subjects, fn(subject) { meets(need:, subject:) })
+  |> list.filter_map(number_of)
+  |> list.reduce(int.max)
+  |> option.from_result
+}
+
 /// How far the state is toward a need it holds whole, so that no event is counted twice and a
 /// lost one is made up: the completed quests of the list, or those that cannot be taken again
-/// (`lasting`, `lasting_quests_done`). The other needs count their events.
+/// (`lasting`, `lasting_quests_done`), and the completed path missions the subjects carry
+/// (`carried_total`). The other needs count their events.
 fn measured(
   need need: Need,
   asker asker: quest.Asker,
   lasting lasting: Int,
+  subjects subjects: List(Subject),
 ) -> option.Option(Int) {
   case need {
     QuestsAmong(quest_ids:) ->
@@ -1334,13 +1583,16 @@ fn measured(
         ),
       )
     LastingQuests -> option.Some(lasting)
+    MissionsDone | MissionsDoneOfKind(..) -> carried_total(need:, subjects:)
     KillOf(..)
     | InGroup(..)
     | LevelAtLeast(..)
     | StandingAtLeast(..)
     | CraftOf(..)
     | UseOf(..)
-    | TierAtLeast(..) -> option.None
+    | TierAtLeast(..)
+    | Occurs(..)
+    | ContractOf(..) -> option.None
   }
 }
 
