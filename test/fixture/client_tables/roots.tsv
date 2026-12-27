@@ -3930,3 +3930,10 @@ Spell4	38461	Skullcano boss kit	boss_ability_test, and every content load over a
 Spell4	39491	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Spell4	39493	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test
+Creature2	22493	Infestation vent, offered by Prerequisite 7393	prerequisite_event_goal_test, game_connection_activate_test
+Creature2	36844	Infestation hull breach, offered by Prerequisite 14337	prerequisite_event_goal_test
+Creature2	22489	Infestation medical supplies, offered by Prerequisite 7404	prerequisite_event_goal_test
+PublicEventObjective	228	Infestation vent checklist objective	game_connection_activate_test
+PublicEventObjective	230	Infestation supplies objective	prerequisite_event_goal_test
+PublicEventObjective	1007	Infestation hull breach objective	prerequisite_event_goal_test
+PublicEventObjective	4698	Infestation objective that closes the supplies	prerequisite_event_goal_test

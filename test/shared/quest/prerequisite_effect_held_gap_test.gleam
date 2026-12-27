@@ -1,7 +1,7 @@
 //// The picture of what the server leaves undone for prerequisite types 102, 117 and 123
 //// (`prerequisite.gaps`): the coverage measure prints it, so it must name what a reader
 //// needs to know about whose effect list type 102 reads and which effects the list holds, and
-//// that the checks do not read the map's public events for types 117, 118 and 123.
+//// what of the map's public events the checks leave unread for types 117, 118, 119 and 123.
 
 import genesis_prime/data/gap
 import genesis_prime/shared/column_reading.{Reads}
@@ -77,8 +77,8 @@ pub fn type_123_reads_and_its_gap_is_listed_test() -> Nil {
   use <- unitest.tag("gaps")
   assert prerequisite.prerequisite_type_reading(prerequisite_type: 123) == Reads
     as "type 123 is decoded, so it reads and leaves no question open"
-  // Types 117, 118 and 123 are one gap: the one state, the map's public events, which the
-  // checks do not read, answers all three.
+  // Types 117, 118, 119 and 123 are one gap: what of the public events the checks leave
+  // unread.
   let entries =
     list.filter(prerequisite.gaps(), fn(entry) {
       let gap.Entry(missing:, ..) = entry
@@ -89,14 +89,23 @@ pub fn type_123_reads_and_its_gap_is_listed_test() -> Nil {
   assert area == "Prerequisites"
   list.each(
     [
-      #("types 117, 118 and 123", "it names the three types that share the gap"),
-      #(
-        "do not read the map's public events",
-        "it names what the checks do not read",
-      ),
+      #("types 117, 118, 119 and 123", "it names the types that share the gap"),
       #("type 117", "it says what type 117 gives"),
-      #("type 118", "it says what type 118 gives"),
       #("counts 0", "it says every objective counts 0 for type 123"),
+      #(
+        "the visibility of a creature reads every event goal as inactive",
+        "it says what visibility gives type 118",
+      ),
+      #("leaves type 119 not read", "it says what visibility does with 119"),
+      #(
+        "the character's checks",
+        "it names the checks that are told of no goal",
+      ),
+      #(
+        "a creature's own gates",
+        "it names the other checks that hold no goal",
+      ),
+      #("no bit as counted", "it says what they give type 119"),
     ],
     fn(word) {
       let #(text, why) = word
