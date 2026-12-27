@@ -1,6 +1,6 @@
 //// The store's rows of items as the items they hold, for the statements of
 //// `genesis_prime/platform/store/worker`: a stack a statement made, its refund, and what a
-//// crafted item keeps (the crafted_item table). Also a row of the account's currencies as the
+//// crafted item keeps (the crafted_item table) and a filled item's runes (the item_runes table). Also a row of the account's currencies as the
 //// total it holds, which `genesis_prime/platform/store/item_store_requests` reads too.
 
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
@@ -8,6 +8,19 @@ import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+
+/// What a row holds of an item's runes: the columns of its item_runes row, which are all set,
+/// or all NULL for an item no rune was put into, as the left join gives them.
+pub fn runes(
+  slot_word slot_word: Option(Int),
+  rune_item_ids rune_item_ids: Option(List(Int)),
+) -> Option(store.ItemRunes) {
+  case slot_word, rune_item_ids {
+    Some(slot_word), Some(rune_item_ids) ->
+      Some(store.ItemRunes(slot_word:, rune_item_ids:))
+    _, _ -> None
+  }
+}
 
 /// What a row holds of a crafted item: the columns of its crafted_item row, which are all set,
 /// or all NULL for an item no one crafted, as the left join gives them.
@@ -160,6 +173,7 @@ pub fn made_with_refund(
   refund_currency_type_id refund_currency_type_id: Option(Int),
   durability_lost durability_lost: Int,
   crafted crafted: Option(store.Crafted),
+  runes runes: Option(store.ItemRunes),
 ) -> Result(HeldItem, Nil) {
   case
     item_guid,
@@ -196,7 +210,7 @@ pub fn made_with_refund(
           ),
           durability_lost:,
           crafted:,
-          runes: None,
+          runes:,
         ),
       ))
     _, _, _, _, _, _, _ -> Error(Nil)

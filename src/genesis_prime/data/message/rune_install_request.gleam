@@ -24,7 +24,7 @@ pub type RuneInstallRequest {
 /// written.
 pub fn encode(message: RuneInstallRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("item_guid", message.item_guid, 32)
+  |> bit_stream.write_unsigned("item_guid", message.item_guid, 64)
   |> bit_stream.write_unsigned_array(
     "rune_item_ids",
     message.rune_item_ids,
@@ -37,7 +37,7 @@ pub fn encode(message: RuneInstallRequest) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(RuneInstallRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(item_guid, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(item_guid, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(rune_item_ids, reader) <- result.try(bit_stream.read_unsigned_array(
     reader,
     32,

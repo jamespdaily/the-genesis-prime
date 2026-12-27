@@ -29,7 +29,7 @@ pub fn encode(message: RuneResult) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned(
     "result",
     code_enum_tradeskill_result.to_value(message.result),
-    5,
+    4,
   )
   |> bit_stream.finish
 }
@@ -37,7 +37,7 @@ pub fn encode(message: RuneResult) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(RuneResult, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(result, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
+  use #(result, reader) <- result.try(bit_stream.read_unsigned(reader, 4))
   let result = code_enum_tradeskill_result.from_value(result)
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(RuneResult(result:))

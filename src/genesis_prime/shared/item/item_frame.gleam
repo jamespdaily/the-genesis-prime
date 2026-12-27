@@ -156,7 +156,7 @@ pub fn item_added_frame(
           refund_cost_1_value_b: 0,
           budget_item_id: sent.core_item2_id,
           stat_multipliers: sent.multipliers,
-          socketed_rune_item_ids: [],
+          socketed_rune_item_ids: sent.rune_item_ids,
           field_27: 0,
         ),
         reason:,

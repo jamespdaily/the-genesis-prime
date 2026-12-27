@@ -180,6 +180,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
+import genesis_prime/character/item/rune_install
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/item/wear
@@ -258,6 +259,7 @@ import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/code_enum_tradeskill_result
 import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
@@ -297,6 +299,8 @@ import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/repair_asked
+import genesis_prime/data/message/rune_install_request.{type RuneInstallRequest}
+import genesis_prime/data/message/rune_slots_asked
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
@@ -2225,6 +2229,8 @@ fn read_store(
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
       repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
+    character_ask.ReadChangingRunes(install:, facts:, seq:, answer:) ->
+      runes_answered(state:, rules:, now:, install:, facts:, seq:, answer:)
     character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
     character_ask.ReadTakingCash(
@@ -4337,6 +4343,7 @@ fn read_map(
     | character_ask.Buying(..)
     | character_ask.Selling(..)
     | character_ask.Repairing(..)
+    | character_ask.ChangingRunes(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
     | character_ask.PayingFare(..)
@@ -5929,15 +5936,9 @@ fn forwarded(
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->
       visit_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.RuneSlots(asked: _) ->
-      intent_settled(
-        state:,
-        seq:,
-        before: [],
-        frames: [],
-        told: quiet,
-        copied: [],
-      )
+    intent_character.RuneSlots(asked: rune_slots_asked.RuneInstallRequest(
+      message:,
+    )) -> rune_fill_requested(state:, rules:, facts:, seq:, message:)
   }
 }
 
@@ -14515,6 +14516,138 @@ fn repair_answered(
       timer: fn(held) { items_timer(before: held_before, after: held, now:) },
     ),
   )
+}
+
+/// 0x085B: the runes put into the slots of an item. A request the rule accepts is saved by
+/// the store before anything is told; any other is answered at once with its 0x085D and
+/// changes nothing. An item offered in the open trade is refused as busy.
+fn rune_fill_requested(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  message message: RuneInstallRequest,
+) -> #(State, List(Out)) {
+  let refused = fn(frame) {
+    intent_settled(
+      state:,
+      seq:,
+      before: [],
+      frames: [frame],
+      told: quiet,
+      copied: [],
+    )
+  }
+  use <- unless_offered(state:, guids: [message.item_guid], refused: fn(guid) {
+    refused(busy_frame(guid))
+  })
+  case
+    rune_install.plan(
+      tables: rules.tables,
+      items: state.items,
+      offered: trade.offered(trade: state.trade, items: state.items),
+      wearer: wearer_of(state:, rules:, place: facts.place),
+      guid: message.item_guid,
+      ids: message.rune_item_ids,
+    )
+  {
+    Ok(install) ->
+      asks_store(
+        state:,
+        request: store.Items(store.ChangeItemRunes(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          item: install.item,
+          flags_set: item_property.soulbound_bit,
+          runes: install.runes,
+          taken: install.taken,
+        )),
+        kind: character_ask.ChangingRunes(install:, facts:, seq:),
+      )
+    Error(rune_install.Refused(code:)) ->
+      refused(rune_install.result_frame(result: code))
+    Error(rune_install.Broken(item2_id:, error:)) -> #(state, [
+      Breaks(
+        text: "the equip check of Item2 "
+        <> int.to_string(item2_id.value)
+        <> " for a rune cannot read the tables: "
+        <> equip_requirement.describe(error:),
+      ),
+    ])
+  }
+}
+
+/// The store answered the runes put into an item. Saved: the runes leave the bags, the item
+/// is soulbound and holds them, and the client is told in that order, then the result
+/// (`rune_install.installed`). A save the store did not make changes nothing and is told
+/// UnknownError. Any other answer ends the connection, the state kept.
+fn runes_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  install install: rune_install.Install,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let named =
+    "the runes put into item " <> int.to_string(install.item.item_guid)
+  let held_before = state.items
+  let left = fn(logs, frames, items) {
+    items_left(
+      state:,
+      rules:,
+      now:,
+      facts:,
+      seq: Some(seq),
+      left: ItemsLeft(
+        logs:,
+        frames:,
+        items:,
+        currencies: state.currencies,
+        buyback: state.buyback,
+        spend_answered: None,
+        timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+      ),
+    )
+  }
+  let not_made = fn(level, why) {
+    left(
+      [Log(level:, text: named <> " changed nothing: " <> why)],
+      [
+        rune_install.result_frame(
+          result: code_enum_tradeskill_result.UnknownError,
+        ),
+      ],
+      state.items,
+    )
+  }
+  case answer {
+    store.ItemsSaved -> {
+      let #(items, frames) =
+        rune_install.installed(items: state.items, install:)
+      left([], frames, items)
+    }
+    store.ItemsNotSaved ->
+      not_made(
+        LogWarning,
+        "a later login holds the character, or the item or the runes are not as the server held them",
+      )
+    store.SaveRefused(constraint:) ->
+      not_made(
+        LogError,
+        "the store refused the change by the constraint " <> constraint,
+      )
+    _ ->
+      items_answer_ends(
+        state:,
+        named:,
+        answer:,
+        held: "the item and the runes",
+        asked: "a rune fill",
+      )
+  }
 }
 
 /// The store answered the currency total a development command set, a character's or an

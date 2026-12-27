@@ -17,6 +17,9 @@
 ////   (`durability.is_broken`).
 //// - **An item the reader refuses is worn and shown and gives no properties**; it is
 ////   listed in `unread` with its reason, which the connection logs once.
+//// - **A worn item's runes** add their own properties to the item's, each rune that fits
+////   its slot (`rune_fit.fitting`); an item that gives nothing gives nothing of its runes,
+////   and a rune that is not read is listed in `unread` under its own Item2.
 //// - **The equip spells** are those the worn items' specials name, each with its item, in the
 ////   order the items are worn (bag index), an exact repeat listed once. No other rule decides
 ////   between items that name one spell: the 19 spells several items name are each named by
@@ -45,7 +48,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/table/creature_level
 import genesis_prime/data/table/id.{
-  type Item2Id, type UnitProperty2Id, CreatureLevelId, UnitProperty2Id,
+  type Item2Id, type UnitProperty2Id, CreatureLevelId, Item2Id, UnitProperty2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem}
@@ -56,6 +59,7 @@ import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_property.{
   type ItemProperties, type ItemPropertyError, Shield,
 }
+import genesis_prime/shared/item/rune_fit
 import genesis_prime/shared/item/worn_gear.{EquipSpell, Gear}
 import genesis_prime/shared/item/worn_visual
 import genesis_prime/shared/spell/equip_spell
@@ -91,20 +95,27 @@ pub fn of_items(
     })
   let working =
     list.filter(worn, fn(item) { !durability.is_broken(tables:, item:) })
-  let read =
+  let #(read, unread_runes) =
     list.map(working, fn(item) {
-      #(
-        item,
+      let #(runes, unread) = rune_properties(tables:, item:, level:)
+      let result =
         item_property.of_item(
           tables:,
           item2_id: item.item2_id.value,
           random_stats: item.words.random_stats,
           crafted: item.words.crafted,
           level:,
-        ),
-      )
+        )
+        |> result.map(fn(own) {
+          let assert Ok(whole) = item_property.sum(items: [own, ..runes])
+            as "a rune gives no shield, so an item and its runes sum"
+          whole
+        })
+      #(#(item, result), unread)
     })
+    |> list.unzip
   let #(given, unread) = keep_one_shield(read:)
+  let unread = list.append(unread, list.flatten(unread_runes))
   let assert Ok(properties) = item_property.sum(items: given)
     as "at most one shield is kept, so the items sum"
   let seen =
@@ -129,6 +140,34 @@ pub fn of_items(
     })
     |> list.unique
   Gear(properties:, visuals:, weapon:, unread:, undrawn:, equip_spells:)
+}
+
+/// What each rune that fits `item` gives, in slot order, and each rune that is not read
+/// with its reason: the properties of the rune's own row, whatever item holds it
+/// (`0x14040cba0`).
+fn rune_properties(
+  tables tables: table_store.Tables,
+  item item: HeldItem,
+  level level: Int,
+) -> #(List(ItemProperties), List(#(Item2Id, ItemPropertyError))) {
+  case rune_fit.fitting(tables:, item:) {
+    Error(error) -> #([], [#(item.item2_id, error)])
+    Ok(runes) -> {
+      let #(given, unread) =
+        list.map(runes, fn(rune_id) {
+          item_property.of_item(
+            tables:,
+            item2_id: rune_id,
+            random_stats: 0,
+            crafted: None,
+            level:,
+          )
+          |> result.map_error(fn(error) { #(Item2Id(rune_id), error) })
+        })
+        |> result.partition
+      #(list.reverse(given), list.reverse(unread))
+    }
+  }
 }
 
 /// What each worn item gives, and each that gives nothing with its reason: an item the

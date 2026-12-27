@@ -1019,6 +1019,8 @@ pub type BuyFromVendorRow {
     charge_step: Option(Int),
     split: Option(Int),
     crafter_character_id: Option(Int),
+    rune_slot_word: Option(Int),
+    rune_item_ids: Option(List(Int)),
   )
 }
 
@@ -1049,8 +1051,8 @@ pub type BuyFromVendorRow {
 ///
 /// The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
 /// runs out, refund and lost durability it was made with, and the crafted_item row of its id, all
-/// NULL for an item no one crafted, which a buy back of a crafted item finds there; one row with
-/// no stack when none is made. A place that holds an item breaks the table's
+/// NULL for an item no one crafted, which a buy back of a crafted item finds there, and so with
+/// its item_runes row; one row with no stack when none is made. A place that holds an item breaks the table's
 /// `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 /// the currency and the raised stacks included. Whether a stack may hold its new count is the
 /// Item2's maxStackCount, which the rule checks. The statement runs after
@@ -1114,6 +1116,11 @@ pub fn buy_from_vendor(
     use charge_step <- decode.field(16, decode.optional(decode.int))
     use split <- decode.field(17, decode.optional(decode.int))
     use crafter_character_id <- decode.field(18, decode.optional(decode.int))
+    use rune_slot_word <- decode.field(19, decode.optional(decode.int))
+    use rune_item_ids <- decode.field(
+      20,
+      decode.optional(decode.list(decode.int)),
+    )
     decode.success(BuyFromVendorRow(
       amount:,
       item_guid:,
@@ -1134,6 +1141,8 @@ pub fn buy_from_vendor(
       charge_step:,
       split:,
       crafter_character_id:,
+      rune_slot_word:,
+      rune_item_ids:,
     ))
   }
 
@@ -1164,8 +1173,8 @@ pub fn buy_from_vendor(
 --
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
 -- runs out, refund and lost durability it was made with, and the crafted_item row of its id, all
--- NULL for an item no one crafted, which a buy back of a crafted item finds there; one row with
--- no stack when none is made. A place that holds an item breaks the table's
+-- NULL for an item no one crafted, which a buy back of a crafted item finds there, and so with
+-- its item_runes row; one row with no stack when none is made. A place that holds an item breaks the table's
 -- `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 -- the currency and the raised stacks included. Whether a stack may hold its new count is the
 -- Item2's maxStackCount, which the rule checks. The statement runs after
@@ -1268,10 +1277,13 @@ select
   crafted.charges as socket_charges,
   crafted.charge_step,
   crafted.split,
-  crafted.crafter_character_id
+  crafted.crafter_character_id,
+  runes.slot_word as rune_slot_word,
+  runes.rune_item_ids
 from spent
 left join made on true
 left join crafted_item as crafted on crafted.item_guid = made.item_guid
+left join item_runes as runes on runes.item_guid = made.item_guid
 order by made.item_guid;
 "
   |> pog.query
@@ -1588,6 +1600,152 @@ select
   |> pog.parameter(pog.text(arg_3))
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.text(arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `change_item_runes` query
+/// defined in `./src/genesis_prime/platform/store/sql/change_item_runes.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ChangeItemRunesRow {
+  ChangeItemRunesRow(character_id: Int)
+}
+
+/// The runes put into an item, all or none, in one statement. Each stack of the lists `$9` to
+/// `$12` at the same position (an item's guid, the location it is held at, the count it is held
+/// with, the count taken) that is taken whole (the count taken is the count held) is deleted,
+/// and each taken in part is lowered by the count taken. The bits `$6` are set in the flags byte
+/// of the item `$4`, and its item_runes row holds the slot word `$7` and the runes `$8`.
+///
+/// It changes only while the character `$1` of the account `$2` is still held by the login that
+/// asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql), only while the item is the character's at the location `$5`, and only
+/// when every stack taken is the character's, at the location named, with the count it is held
+/// with and at least the count taken; otherwise it changes nothing and returns no row. Runes
+/// that a check of the table refuses break the statement and it changes nothing. The statement
+/// runs after lock_character_for_save.sql in one transaction, so it waits for a login that is
+/// raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn change_item_runes(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  host_item_guid: Int,
+  host_location: Int,
+  arg_6: Int,
+  arg_7: Int,
+  arg_8: List(Int),
+  arg_9: List(Int),
+  arg_10: List(Int),
+  arg_11: List(Int),
+  arg_12: List(Int),
+) -> Result(pog.Returned(ChangeItemRunesRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(ChangeItemRunesRow(character_id:))
+  }
+
+  "-- The runes put into an item, all or none, in one statement. Each stack of the lists `$9` to
+-- `$12` at the same position (an item's guid, the location it is held at, the count it is held
+-- with, the count taken) that is taken whole (the count taken is the count held) is deleted,
+-- and each taken in part is lowered by the count taken. The bits `$6` are set in the flags byte
+-- of the item `$4`, and its item_runes row holds the slot word `$7` and the runes `$8`.
+--
+-- It changes only while the character `$1` of the account `$2` is still held by the login that
+-- asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql), only while the item is the character's at the location `$5`, and only
+-- when every stack taken is the character's, at the location named, with the count it is held
+-- with and at least the count taken; otherwise it changes nothing and returns no row. Runes
+-- that a check of the table refuses break the statement and it changes nothing. The statement
+-- runs after lock_character_for_save.sql in one transaction, so it waits for a login that is
+-- raising the epoch and then reads the epoch that login stored.
+with taken as (
+  select take.item_guid, take.location, take.held_count, take.taken_count
+  from unnest($9::bigint[], $10::int[], $11::int[], $12::int[])
+    as take (item_guid, location, held_count, taken_count)
+),
+allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and exists (
+      select 1
+      from character_item as host
+      where host.item_guid = $4
+        and host.character_id = $1
+        and host.location = $5
+    )
+    and (
+      select count(*)
+      from taken
+      join character_item as held on held.item_guid = taken.item_guid
+      where held.character_id = $1
+        and held.location = taken.location
+        and held.stack_count = taken.held_count
+        and taken.taken_count >= 1
+        and taken.taken_count <= taken.held_count
+    ) = (select count(*) from taken)
+),
+removed as (
+  delete from character_item as held
+  using taken
+  where held.item_guid = taken.item_guid
+    and held.character_id = $1
+    and taken.taken_count = taken.held_count
+    and exists (select 1 from allowed)
+  returning held.item_guid
+),
+lowered as (
+  update character_item as held
+  set stack_count = taken.held_count - taken.taken_count
+  from taken
+  where held.item_guid = taken.item_guid
+    and held.character_id = $1
+    and taken.taken_count < taken.held_count
+    and exists (select 1 from allowed)
+  returning held.item_guid
+),
+flagged as (
+  update character_item as host
+  set item_flags = (host.item_flags | $6::int)::smallint
+  where host.item_guid = $4
+    and host.character_id = $1
+    and exists (select 1 from allowed)
+  returning host.item_guid
+),
+stored as (
+  insert into item_runes (item_guid, slot_word, rune_item_ids)
+  select flagged.item_guid, $7, $8::int[]
+  from flagged
+  on conflict (item_guid) do update
+    set slot_word = excluded.slot_word, rune_item_ids = excluded.rune_item_ids
+  returning item_guid
+)
+select character_id
+from allowed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(host_item_guid))
+  |> pog.parameter(pog.int(host_location))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_10))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_11))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_12))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -6980,6 +7138,8 @@ pub type LoadCharacterItemsRow {
     charge_step: Option(Int),
     split: Option(Int),
     crafter_character_id: Option(Int),
+    rune_slot_word: Option(Int),
+    rune_item_ids: Option(List(Int)),
   )
 }
 
@@ -6991,7 +7151,8 @@ pub type LoadCharacterItemsRow {
 /// (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 /// `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
 /// `durability_lost` is the points of durability the item has lost.
-/// The columns after them are the item's crafted_item row, all NULL for an item no one crafted.
+/// The columns after them are the item's crafted_item row, all NULL for an item no one crafted,
+/// then its item_runes row, NULL for an item no rune was put into.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -7026,6 +7187,11 @@ pub fn load_character_items(
     use charge_step <- decode.field(16, decode.optional(decode.int))
     use split <- decode.field(17, decode.optional(decode.int))
     use crafter_character_id <- decode.field(18, decode.optional(decode.int))
+    use rune_slot_word <- decode.field(19, decode.optional(decode.int))
+    use rune_item_ids <- decode.field(
+      20,
+      decode.optional(decode.list(decode.int)),
+    )
     decode.success(LoadCharacterItemsRow(
       item_guid:,
       item2_id:,
@@ -7046,6 +7212,8 @@ pub fn load_character_items(
       charge_step:,
       split:,
       crafter_character_id:,
+      rune_slot_word:,
+      rune_item_ids:,
     ))
   }
 
@@ -7057,7 +7225,8 @@ pub fn load_character_items(
 -- (NULL for an item that does not). `refund_until_unix_ms`, `refund_unit_price` and
 -- `refund_currency_type_id` are the open refund of a stack bought from a vendor, all NULL for any other.
 -- `durability_lost` is the points of durability the item has lost.
--- The columns after them are the item's crafted_item row, all NULL for an item no one crafted.
+-- The columns after them are the item's crafted_item row, all NULL for an item no one crafted,
+-- then its item_runes row, NULL for an item no rune was put into.
 select
   item.item_guid,
   item.item2_id,
@@ -7077,9 +7246,12 @@ select
   crafted.charges as socket_charges,
   crafted.charge_step,
   crafted.split,
-  crafted.crafter_character_id
+  crafted.crafter_character_id,
+  runes.slot_word as rune_slot_word,
+  runes.rune_item_ids
 from character_item as item
 left join crafted_item as crafted on crafted.item_guid = item.item_guid
+left join item_runes as runes on runes.item_guid = item.item_guid
 where item.character_id = $1
 order by item.location, item.bag_index;
 "
@@ -13923,6 +14095,8 @@ pub type SellToVendorRow {
     charge_step: Option(Int),
     split: Option(Int),
     crafter_character_id: Option(Int),
+    rune_slot_word: Option(Int),
+    rune_item_ids: Option(List(Int)),
   )
 }
 
@@ -13943,7 +14117,8 @@ pub type SellToVendorRow {
 /// out, lost durability and refund as the database held them (-1 for an item that does not run out, which the union's
 /// column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
 /// The columns after them are the stack's crafted_item row, all NULL for an item no one crafted;
-/// the row itself stays, for the buy back that names the item's id again.
+/// the row itself stays, for the buy back that names the item's id again. So with its item_runes
+/// row, in the last two columns.
 ///
 /// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 /// a login that is raising the epoch and then reads the epoch that login stored.
@@ -13987,6 +14162,11 @@ pub fn sell_to_vendor(
     use charge_step <- decode.field(13, decode.optional(decode.int))
     use split <- decode.field(14, decode.optional(decode.int))
     use crafter_character_id <- decode.field(15, decode.optional(decode.int))
+    use rune_slot_word <- decode.field(16, decode.optional(decode.int))
+    use rune_item_ids <- decode.field(
+      17,
+      decode.optional(decode.list(decode.int)),
+    )
     decode.success(SellToVendorRow(
       amount:,
       item_guid:,
@@ -14004,6 +14184,8 @@ pub fn sell_to_vendor(
       charge_step:,
       split:,
       crafter_character_id:,
+      rune_slot_word:,
+      rune_item_ids:,
     ))
   }
 
@@ -14024,7 +14206,8 @@ pub fn sell_to_vendor(
 -- out, lost durability and refund as the database held them (-1 for an item that does not run out, which the union's
 -- column would otherwise type as never NULL), which the buyback entry keeps (a sale names at least one stack).
 -- The columns after them are the stack's crafted_item row, all NULL for an item no one crafted;
--- the row itself stays, for the buy back that names the item's id again.
+-- the row itself stays, for the buy back that names the item's id again. So with its item_runes
+-- row, in the last two columns.
 --
 -- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
 -- a login that is raising the epoch and then reads the epoch that login stored.
@@ -14100,7 +14283,9 @@ select
   crafted.charges as socket_charges,
   crafted.charge_step,
   crafted.split,
-  crafted.crafter_character_id
+  crafted.crafter_character_id,
+  runes.slot_word as rune_slot_word,
+  runes.rune_item_ids
 from paid
 join (
   select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost from removed
@@ -14108,6 +14293,7 @@ join (
   select item_guid, random_stats, charges, item_flags, expires_at_unix_ms, refund_until_unix_ms, refund_unit_price, refund_currency_type_id, durability_lost from lowered
 ) as gone on true
 left join crafted_item as crafted on crafted.item_guid = gone.item_guid
+left join item_runes as runes on runes.item_guid = gone.item_guid
 order by gone.item_guid;
 "
   |> pog.query

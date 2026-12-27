@@ -3785,7 +3785,25 @@ fn info(
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
-    store.ChangeItemRunes(..) -> Ok(ItemsNotSaved)
+    store.ChangeItemRunes(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      item:,
+      flags_set:,
+      runes:,
+      taken:,
+    ) ->
+      change_item_runes(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        item:,
+        flags_set:,
+        runes:,
+        taken:,
+      )
     store.RepairItems(
       account_id:,
       character_id:,
@@ -5162,7 +5180,10 @@ fn sell_to_vendor(
               split: row.split,
               crafter_character_id: row.crafter_character_id,
             ),
-            runes: None,
+            runes: item_rows.runes(
+              slot_word: row.rune_slot_word,
+              rune_item_ids: row.rune_item_ids,
+            ),
           ),
         )
       }),
@@ -5616,6 +5637,40 @@ fn repair_items(
   |> items_answer(saved: fn(_) { ItemsSaved })
 }
 
+/// The runes put into an item: change_item_runes.sql, answered with `ItemsSaved` when it took
+/// the rune stacks, set the item's flags and stored its runes.
+fn change_item_runes(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  item item: HeldItem,
+  flags_set flags_set: Int,
+  runes runes: store.ItemRunes,
+  taken taken: List(store.SoldStack),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.change_item_runes(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      item.item_guid,
+      item.location,
+      flags_set,
+      runes.slot_word,
+      runes.rune_item_ids,
+      list.map(taken, fn(stack) { stack.item_guid }),
+      list.map(taken, fn(stack) { stack.location }),
+      list.map(taken, fn(stack) { stack.held_count }),
+      list.map(taken, fn(stack) { stack.sold_count }),
+    )
+  })
+  |> items_answer(saved: fn(_) { ItemsSaved })
+}
+
 /// A purchase: buy_from_vendor.sql, answered with `Bought`, the amount left of the
 /// currency and the stacks it made in the order the database made them, when it took the
 /// cost.
@@ -5693,6 +5748,10 @@ fn buy_from_vendor(
             charge_step: row.charge_step,
             split: row.split,
             crafter_character_id: row.crafter_character_id,
+          ),
+          runes: item_rows.runes(
+            slot_word: row.rune_slot_word,
+            rune_item_ids: row.rune_item_ids,
           ),
         )
       }),
@@ -5799,6 +5858,7 @@ fn move_from_satchel(
               refund_currency_type_id: row.refund_currency_type_id,
               durability_lost: 0,
               crafted: None,
+              runes: None,
             )
           }),
         )
@@ -7200,6 +7260,14 @@ fn loaded_crafted(row: sql.LoadCharacterItemsRow) -> Option(store.Crafted) {
   )
 }
 
+/// What a loaded row holds of an item's runes.
+fn loaded_runes(row: sql.LoadCharacterItemsRow) -> Option(store.ItemRunes) {
+  item_rows.runes(
+    slot_word: row.rune_slot_word,
+    rune_item_ids: row.rune_item_ids,
+  )
+}
+
 /// The rows of a character's items as the items they hold, in the order the query gave
 /// them, and apart from those the rows that hold no charges (`UnsetItem`). A moment is read
 /// as the row holds it: a timed row saved before the column has none and never runs out.
@@ -7229,7 +7297,7 @@ fn held_items(
               ),
               durability_lost: row.durability_lost,
               crafted: loaded_crafted(row),
-              runes: None,
+              runes: loaded_runes(row),
             ),
           ),
           ..set
@@ -7253,7 +7321,7 @@ fn held_items(
           ),
           durability_lost: row.durability_lost,
           crafted: loaded_crafted(row),
-          runes: None,
+          runes: loaded_runes(row),
         ),
         ..unset
       ])

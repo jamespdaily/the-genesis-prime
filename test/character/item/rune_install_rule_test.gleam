@@ -37,6 +37,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/sent_words
 import gleam/dict
+import gleam/float
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
@@ -540,7 +541,12 @@ pub fn a_set_rune_is_once_on_an_item_and_a_plain_rune_is_not_test() -> Nil {
     dict.get(state.gear.properties.budget, UnitProperty2Id(34))
     |> result.unwrap(0.0)
   }
-  assert fire_property(filled) -. fire_property(state) == 160.0
+  // The items are summed in 32-bit steps, so the difference of two sums is near 160.
+  assert float.loosely_equals(
+    fire_property(filled) -. fire_property(state),
+    with: 160.0,
+    tolerating: 0.001,
+  )
     as "both copies of a plain rune give their stats"
 }
 

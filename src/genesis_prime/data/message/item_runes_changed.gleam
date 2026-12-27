@@ -30,7 +30,7 @@ pub fn encode(message: ItemRunesChanged) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_unsigned_array(
     "rune_item_ids",
     message.rune_item_ids,
-    5,
+    4,
     32,
   )
   |> bit_stream.finish
@@ -43,7 +43,7 @@ pub fn decode(body: BitArray) -> Result(ItemRunesChanged, DecodeError) {
   use #(rune_slots, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(rune_item_ids, reader) <- result.try(bit_stream.read_unsigned_array(
     reader,
-    5,
+    4,
     32,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))

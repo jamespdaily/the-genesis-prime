@@ -180,11 +180,23 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item properties",
-      missing: "the removal of what a destroyed crafted item kept: the row of its core and properties stays, and no item takes its guid again",
+      missing: "the removal of what a destroyed item kept: the row of its crafted core and properties and the row of its runes stay, and no item takes its guid again",
     ),
     gap.Entry(
       area: "Item properties",
-      missing: "the runes set in an item's sockets: the server stores none",
+      missing: "the spells of the runes in an item and the bonuses of a rune set: a rune gives its own item's properties and nothing else",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "the property of the runes 90633 and 90636, a class resource maximum, which the server does not give",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "a rune slot added to an item, cleared or rolled again",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "the type of a rune slot the item's table leaves open, which the client rolls at random: the server derives one from the item and the slot, a guess",
     ),
   ])
 }
@@ -447,6 +459,11 @@ pub fn is_level_scaled(flags flags: Int) -> Bool {
 /// Item2.flags 0x8000: a PvP item.
 const pvp_flag = 0x8000
 
+/// Whether Item2.flags make the item a PvP one (0x8000).
+pub fn is_pvp(item: item2.Item2) -> Bool {
+  int.bitwise_and(item.flags, pvp_flag) != 0
+}
+
 /// Item2.flags 0x4000: an item whose fields the client takes from the proxy item
 /// of GameFormula 1214 (FillItemInfo 0x1404445d0).
 const proxy_flag = 0x4000
@@ -642,10 +659,7 @@ fn builder(
       })
   })
   let item = builder.item
-  use <- bool.guard(
-    int.bitwise_and(item.flags, pvp_flag) != 0,
-    Error(Unread(item2_id:, gap: PvpItem)),
-  )
+  use <- bool.guard(is_pvp(item), Error(Unread(item2_id:, gap: PvpItem)))
   use <- bool.guard(is_proxy(item), Error(Unread(item2_id:, gap: ProxyItem)))
   Ok(case is_level_scaled(flags: item.flags) {
     True -> Builder(..builder, curve_level: level)
