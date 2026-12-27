@@ -271,6 +271,7 @@ fn fact_of(
           hit_radius:,
           alive: True,
           hostile_to:,
+          held: [],
         )),
       )
     ShownCreature(
@@ -281,6 +282,7 @@ fn fact_of(
       alive:,
       hit_radius:,
       hostile_to:,
+      held:,
       ..,
     ) ->
       Ok(
@@ -292,6 +294,7 @@ fn fact_of(
           hit_radius:,
           alive:,
           hostile_to:,
+          held: held_state.states(held:),
         )),
       )
   }

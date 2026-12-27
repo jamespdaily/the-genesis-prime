@@ -20,15 +20,18 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, PayingFare, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a spend: the store may have committed the spend and
 ////                                                its recipes together, so the next entry reads both;
 ////                                                no copy and no 0x085F is sent)
-//// Learning    an answer of the schematics ─▶ ReadLearning   (Added, AlreadyStored, NotHeld, SchematicRefused)
+////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
+////                                                that ran out: a warning, the item stays and its
+////                                                timer asks again, as the player asked for nothing
+//// Learning    an answer of the schematics ─▶ ReadLearning   (Learned, NotHeld, SchematicRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the set stays)
@@ -243,8 +246,10 @@ import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -253,6 +258,7 @@ import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
@@ -268,11 +274,12 @@ import gleam/bool
 import gleam/int
 import gleam/option.{type Option, None, Some}
 
-/// Who asked for a reset: the dialog of the visit `visit`, or the command `/resetinstances`,
-/// forwarded as `seq`.
+/// Who asked for a reset: the dialog of the visit `visit`, the command `/resetinstances`,
+/// forwarded as `seq`, or the start of a group finder's match of one, whose copy is `copy`.
 pub type ResetAsker {
   ByDialog(visit: Int)
   ByCommand(seq: Int)
+  ByMatch(copy: MapId)
 }
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
@@ -336,6 +343,8 @@ pub type Kind {
   )
   /// A sale the store is asked to save, for the client's intent `seq`.
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
+  /// A repair the store is asked to save, for the client's intent `seq`.
+  Repairing(repair: vendor_repair.Repair, facts: unit_facts.Facts, seq: Int)
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
   /// The take of the held cash of loot id `loot_id`: the store is asked to set the currency
@@ -364,12 +373,13 @@ pub type Kind {
     teaches: List(Int),
     open_sets: List(Int),
   )
-  /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
-  /// `message`): the frame and the set change wait for the store's answer.
-  Learning(message: SchematicLearned)
-  /// The learn of a recipe a completed achievement rewards (`character_rule.recipes_reconciled`):
-  /// as `Learning`, but nobody asked for it and the next play owes it again.
-  LearningReward(message: SchematicLearned)
+  /// The learn of the crafting recipes the store is asked to save (`schematic_book.learn` made
+  /// each of `messages`): the frames and the set change wait for the store's answer.
+  Learning(messages: List(SchematicLearned))
+  /// The learn of the recipes completed achievements reward
+  /// (`character_rule.recipes_reconciled`): as `Learning`, but nobody asked for it and the next
+  /// play owes it again.
+  LearningReward(messages: List(SchematicLearned))
   /// The entries `changes` of the character's tradeskill book the store is asked to save (a learn
   /// or a swap: `tradeskill_book.learn` made them), made against `facts` (what the answer's quest
   /// count reads), for the client's intent `seq`: the book change and the frames of 0x0860 wait
@@ -551,6 +561,12 @@ pub type Kind {
   Settling(asker: SettleAsker)
   /// The store is asked to save a change of the player's decor, in one transaction.
   Decorating(save: decor.Save)
+  /// The store is asked whose home the player pressed to visit (`visit`): `name` is what the
+  /// player typed, and `facts` are the unit's at the press, for the move.
+  FindingHome(by: store.HomeBy, name: String, seq: Int, facts: unit_facts.Facts)
+  /// The store is asked for the home the player visits, these rows of its decor; `facts` are
+  /// the unit's as the read is asked.
+  ReadingHome(rows: store.HomeRows, facts: unit_facts.Facts)
 }
 
 /// Who asked the store to settle a residence, which decides what its answer tells the player.
@@ -628,6 +644,13 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to a repair.
+  ReadRepairing(
+    repair: vendor_repair.Repair,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a currency set.
   ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
   /// The answer of the items to the take of cash.
@@ -652,10 +675,13 @@ pub type Reading {
   )
   /// The answer of a save of the player's place, with what follows the save.
   ReadSave(then: AfterSave, answer: store.MoveAnswer)
-  /// The answer of a learned recipe.
-  ReadLearning(message: SchematicLearned, answer: store.SchematicsAnswer)
-  /// The answer of the learn of a reward recipe (`LearningReward`).
-  ReadLearningReward(message: SchematicLearned, answer: store.SchematicsAnswer)
+  /// The answer of learned recipes.
+  ReadLearning(messages: List(SchematicLearned), answer: store.SchematicsAnswer)
+  /// The answer of the learn of reward recipes (`LearningReward`).
+  ReadLearningReward(
+    messages: List(SchematicLearned),
+    answer: store.SchematicsAnswer,
+  )
   /// The answer of saved tradeskill entries.
   ReadTradeskilling(
     changes: List(store.HeldTradeskill),
@@ -785,6 +811,20 @@ pub type Reading {
   ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// The answer to whose home was pressed for, `None` when the store gave none.
+  ReadHomeFound(
+    by: store.HomeBy,
+    name: String,
+    seq: Int,
+    facts: unit_facts.Facts,
+    answer: Option(store.HomeAnswer),
+  )
+  /// The answer of a read of the visited home, `None` when the store gave none.
+  ReadHomeRead(
+    rows: store.HomeRows,
+    facts: unit_facts.Facts,
+    answer: Option(store.HomeAnswer),
+  )
   /// The answer of a commodity ask.
   ReadMarket(
     asking: commodity.Asking,
@@ -857,6 +897,9 @@ pub type Next {
   /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
   /// or purse waits on its answer.
   MailUnlisted(text: String)
+  /// The delete of an item that ran out (`inventory.removes_expired`) got no answer: the player
+  /// plays on, the item stays and its timer asks again. Nothing the player did waits on it.
+  ExpiryUnanswered(text: String)
   /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
   /// player plays on, so a store that is away disconnects no player for it.
   OwedAgain(text: String)
@@ -884,6 +927,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -936,6 +980,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
+    | FindingHome(..)
+    | ReadingHome(..)
     | Readying
     | Swapping(..) -> None
   }
@@ -957,6 +1003,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1003,6 +1050,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
+    | FindingHome(..)
+    | ReadingHome(..)
     | Readying
     | Swapping(..)
     | Summoning(..)
@@ -1041,6 +1090,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1087,6 +1137,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
+    | FindingHome(..)
+    | ReadingHome(..)
     | Swapping(..) -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -1128,8 +1180,9 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
             saved: NotSaved,
             outcome: save_retry.Unavailable,
           )
-        store.ForItems(answer:), ExpectsItems(read:) ->
-          ReadStore(reading: read(answer))
+        store.ForItems(answer:), ExpectsItems(read:)
+        | store.ForItems(answer:), ExpectsExpiry(read:)
+        -> ReadStore(reading: read(answer))
         store.ForMove(answer:), ExpectsMove(read:) ->
           ReadStore(reading: read(answer))
         store.ForSchematics(answer:), ExpectsSchematics(read:) ->
@@ -1166,6 +1219,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
           ReadStore(reading: read(answer))
+        store.ForHomes(answer:), ExpectsHome(read:) ->
+          ReadStore(reading: read(Some(answer)))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(answer:), ExpectsSwap(read:) ->
@@ -1185,6 +1240,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForFriendships(..), _
         | store.ForInfo(..), _
         | store.ForResidence(..), _
+        | store.ForHomes(..), _
         | store.ForDecor(..), _
         | store.ForGuilds(..), _
         | store.ForMarket(..), _
@@ -1225,6 +1281,9 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
 /// that group: an answer of any other group is none the kind asked for.
 type Expects {
   ExpectsItems(read: fn(store.ItemsAnswer) -> Reading)
+  /// The items' answer to the delete of an item that ran out, which is no action of the
+  /// player's (`inventory.removes_expired`).
+  ExpectsExpiry(read: fn(store.ItemsAnswer) -> Reading)
   /// The items' answer to a swap, or none: the trades service is told of either.
   ExpectsSwap(read: fn(Result(store.ItemsAnswer, Nil)) -> Reading)
   ExpectsMove(read: fn(store.MoveAnswer) -> Reading)
@@ -1246,6 +1305,7 @@ type Expects {
     intent: Option(#(Int, unit_facts.Facts)),
     read: fn(store.MarketAnswer) -> Reading,
   )
+  ExpectsHome(read: fn(Option(store.HomeAnswer)) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
@@ -1264,8 +1324,13 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadResettingAmps(saved:, frames:, seq:, answer:)
       })
-    MovingItem(moving:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) })
+    MovingItem(moving:, facts:, seq:) -> {
+      let read = fn(answer) { ReadMovingItem(moving:, facts:, seq:, answer:) }
+      case inventory.removes_expired(moving.change) {
+        True -> ExpectsExpiry(read:)
+        False -> ExpectsItems(read:)
+      }
+    }
     MovingSatchel(moving:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
         ReadMovingSatchel(moving:, facts:, seq:, answer:)
@@ -1274,6 +1339,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadBuying(purchase:, facts:, seq:, answer:) })
     Selling(sale:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
+    Repairing(repair:, facts:, seq:) ->
+      ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
     TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
@@ -1293,10 +1360,10 @@ fn expects(kind kind: Kind) -> Expects {
         ReadSpending(ref:, item:, spend:, facts:, teaches:, open_sets:, answer:)
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
-    Learning(message:) ->
-      ExpectsSchematics(fn(answer) { ReadLearning(message:, answer:) })
-    LearningReward(message:) ->
-      ExpectsSchematics(fn(answer) { ReadLearningReward(message:, answer:) })
+    Learning(messages:) ->
+      ExpectsSchematics(fn(answer) { ReadLearning(messages:, answer:) })
+    LearningReward(messages:) ->
+      ExpectsSchematics(fn(answer) { ReadLearningReward(messages:, answer:) })
     Tradeskilling(changes:, facts:, seq:) ->
       ExpectsTradeskills(fn(answer) {
         ReadTradeskilling(changes:, facts:, seq:, answer:)
@@ -1378,6 +1445,12 @@ fn expects(kind kind: Kind) -> Expects {
     Settling(asker:) ->
       ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
     Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
+    FindingHome(by:, name:, seq:, facts:) ->
+      ExpectsHome(fn(answer) {
+        ReadHomeFound(by:, name:, seq:, facts:, answer:)
+      })
+    ReadingHome(rows:, facts:) ->
+      ExpectsHome(fn(answer) { ReadHomeRead(rows:, facts:, answer:) })
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
@@ -1497,6 +1570,7 @@ fn what(kind kind: Kind) -> String {
     MovingSatchel(moving:, ..) -> satchel_move.not_done(change: moving.change)
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
+    Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
@@ -1506,9 +1580,9 @@ fn what(kind kind: Kind) -> String {
       "the payment of the rapid transport fare of " <> int.to_string(fare)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
-    Learning(message:) | LearningReward(message:) ->
-      "the learn of the recipe "
-      <> int.to_string(message.tradeskill_schematic2_id)
+    Learning(messages:) | LearningReward(messages:) ->
+      "the learn of "
+      <> schematic_book.named(recipes: schematic_book.ids(messages:))
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       achievement_book.save_named(changes:)
@@ -1566,6 +1640,8 @@ fn what(kind kind: Kind) -> String {
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
     Decorating(save:) -> decor.save_named(save:)
+    FindingHome(..) -> "the find of a home to visit"
+    ReadingHome(..) -> "the read of the visited home"
     Visiting(..) -> "the entrance's question about a dungeon copy"
     Resetting(..) -> "the reset of a dungeon copy"
   }
@@ -1599,6 +1675,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
+    | Repairing(..)
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
@@ -1649,6 +1726,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
+    | FindingHome(..)
+    | ReadingHome(..)
     | Marketing(..)
     | Visiting(..)
     | Resetting(..) -> False
@@ -1656,10 +1735,11 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
 }
 
 /// An ask that ended with no answer: a save is decided by `save_retry.decide` from `outcome`,
-/// the listing of the mail after the entry's is left to the mail timer, and a save the next play
-/// owes again is left to it (`owed_at_a_play`). Any other is lost,
-/// with the player's place saved by the connection's end unless the ask's own request saved it
-/// (a turn-in's, an AMP reset's), for the store may be committing it.
+/// the delete of an item that ran out is left to the item timer, the listing of the mail after
+/// the entry's to the mail timer, and a save the next play owes again to that play
+/// (`owed_at_a_play`). Any other is lost, with the player's place saved by the connection's end
+/// unless the ask's own request saved it (a turn-in's, an AMP reset's), for the store may be
+/// committing it.
 fn without_answer(
   kind kind: Kind,
   why why: String,
@@ -1669,6 +1749,9 @@ fn without_answer(
   case expects(kind:) {
     // Nobody knows whether the swap is stored, which the trades service is told before the end.
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
+    // A read of a home changes nothing, and the visit says what a missing answer leaves.
+    ExpectsHome(read:) -> ReadStore(reading: read(None))
+    ExpectsExpiry(..) -> ExpiryUnanswered(text: what(kind:) <> ": " <> why)
     // A settlement and a read of prices change nothing the player waits for, so they can be
     // asked again. A post and a cancel may have committed.
     ExpectsMarket(asking:, intent:, ..) -> {
@@ -1726,6 +1809,7 @@ fn not_asked(kind kind: Kind) -> Next {
     MovingSatchel(..) -> asked_for(kind:, asked: "a move of crafting material")
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
+    Repairing(..) -> asked_for(kind:, asked: "a repair")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
     PayingFare(for: Flight(..), ..) ->
@@ -1781,6 +1865,8 @@ fn not_asked(kind kind: Kind) -> Next {
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling(..) -> asked_for(kind:, asked: "a settle")
     Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
+    FindingHome(..) -> asked_for(kind:, asked: "a find of a home")
+    ReadingHome(..) -> asked_for(kind:, asked: "a read of a home")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

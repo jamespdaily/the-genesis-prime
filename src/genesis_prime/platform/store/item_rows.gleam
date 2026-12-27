@@ -131,6 +131,7 @@ pub fn made_item(
           item_flags:,
           expires_at_unix_ms:,
           refund: None,
+          durability_lost: 0,
           crafted:,
         ),
       ))
@@ -154,6 +155,7 @@ pub fn made_with_refund(
   refund_until_unix_ms refund_until_unix_ms: Option(Int),
   refund_unit_price refund_unit_price: Option(Int),
   refund_currency_type_id refund_currency_type_id: Option(Int),
+  durability_lost durability_lost: Int,
   crafted crafted: Option(store.Crafted),
 ) -> Result(HeldItem, Nil) {
   case
@@ -189,6 +191,7 @@ pub fn made_with_refund(
             unit_price: refund_unit_price,
             currency_type_id: refund_currency_type_id,
           ),
+          durability_lost:,
           crafted:,
         ),
       ))

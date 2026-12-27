@@ -3,6 +3,7 @@
 //// front of a terminal, and the client's 0x97 and 0x805 that press it and answer its
 //// window.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/client_side_interaction_result.{
@@ -19,22 +20,32 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame} as _
 import genesis_prime/platform/step/step.{
   type ConnectionStep, type TimerId, OwnEffect, OwnEvent, StartTimer, TimerFired,
+  Woken,
 }
 import genesis_prime/platform/store/store.{type QuestRow}
+import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/static_object.{type Created, StaticObject}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate.{type Link}
+import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/unit/unit_carried
+import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state as cast_state
-import genesis_prime/unit/exchange.{type Request, AskMap, FromMap}
+import genesis_prime/unit/exchange.{
+  type Request, AskMap, AskMapRun, FromMap, SentToCharacter,
+}
 import gleam/list
+import gleam/option.{Some}
+import gleam/set
 import shared/creature/spawn_support
 import support/character_tables
 import support/connection_rule_support as support
 import support/game_connection_support as connection_support
 import support/quest_support
+import support/unit_driver
 import unit/cast/cast_support
 
 /// The unit id the terminal has in the player's picture.
@@ -302,5 +313,52 @@ pub fn link_of(quests quests: QuestView, creature_id creature_id: Int) -> Link {
     quests:,
     row:,
     checklist_index: 0,
+  )
+}
+
+/// The map and the place of the join the step asks for.
+pub fn join_asked(taken: ConnectionStep(Request)) -> #(MapId, Place) {
+  case connection_support.ask_request(taken) {
+    AskGame(AskMap(map:, message: Join(place:, ..))) -> #(map, place)
+    AskGame(AskMapRun(map:, message: Join(place:, ..), ..)) -> #(map, place)
+    _ -> panic as "the step asks a map to take the player"
+  }
+}
+
+/// The map lost under the player's unit, which stands at `place`: the unit sends its last
+/// report, the character saves it, and the step that follows the store's answer joins again.
+pub fn map_lost(
+  state state: game_connection.State,
+  place place: Place,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let assert Some(unit) = unit_driver.unit_of(state:) as "a unit stands"
+  let message =
+    character_message.MapLost(
+      from: unit.address,
+      carried: unit_carried.Carried(
+        move_seq: 0,
+        report_seq: 1000,
+        unrelayed_logged: set.new(),
+        sprint_setting: sprint_rule.sprint_setting,
+        charges: ability_charges.new(),
+        moving: False,
+      ),
+      report: unit_report.Report(revision: 1000, place:, health: Some(100)),
+    )
+  let #(state, asking) =
+    connection_support.feed(
+      state:,
+      event: OwnEvent(
+        Woken(SentToCharacter(
+          stamp: step.Now(monotonic_ms: 0, filetime: 0),
+          from: unit.address,
+          message:,
+        )),
+      ),
+    )
+  connection_support.answer(
+    state:,
+    taken: asking,
+    outcome: connection_support.place_saved(),
   )
 }

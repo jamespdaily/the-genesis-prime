@@ -17,8 +17,8 @@ import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/map/message.{CopyUse, InUse, Join, Leave, Left} as map_message
-import genesis_prime/platform/address/map_id.{type MapId, MapId}
+import genesis_prime/map/message.{CopyUse, InUse, Leave, Left} as map_message
+import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/groups/groups_rule.{GroupId}
 import genesis_prime/platform/socket/exchange.{AskGame, FromGame} as _
@@ -28,17 +28,12 @@ import genesis_prime/platform/step/step.{
   TimerFired, Woken,
 }
 import genesis_prime/platform/store/store
-import genesis_prime/shared/combat/ability_charges
-import genesis_prime/shared/spell/sprint as sprint_rule
-import genesis_prime/shared/unit/unit_carried
-import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/exchange.{
-  type Answer, type Request, AskMap, AskMapRun, AskRunning, FromMap,
-  SentByGroups, SentToCharacter,
+  type Answer, type Request, AskMapRun, AskRunning, FromMap, SentByGroups,
+  SentToCharacter,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/set
 import shared/player/departures_support
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
@@ -75,14 +70,6 @@ fn login(
 }
 
 /// The map and the place of the join the step asks.
-fn join_asked(taken: ConnectionStep(Request)) -> #(MapId, Place) {
-  case support.ask_request(taken) {
-    AskGame(AskMap(map:, message: Join(place:, ..))) -> #(map, place)
-    AskGame(AskMapRun(map:, message: Join(place:, ..), ..)) -> #(map, place)
-    _ -> panic as "the step asks a map to take the player"
-  }
-}
-
 fn answered(
   step_before: #(game_connection.State, ConnectionStep(Request)),
   outcome: Outcome(Answer),
@@ -106,7 +93,8 @@ pub fn a_login_enters_the_saved_copy_in_use_or_stands_outside_test() -> Nil {
     assert #(why, map, saved_at_unix_ms)
       == #(why, copy, Some(world_entry_support.saved_at_entry()))
     let entering = answered(asking, from_map(CopyUse(in_use: True)))
-    assert join_asked(entering.1) == #(copy, place_support.in_kel_voreth())
+    assert departures_support.join_asked(entering.1)
+      == #(copy, place_support.in_kel_voreth())
       as why
   })
   list.each(
@@ -120,11 +108,12 @@ pub fn a_login_enters_the_saved_copy_in_use_or_stands_outside_test() -> Nil {
       let #(why, outcome) = row
       let asking = login(Some(-3))
       let entering = answered(asking, outcome)
-      assert #(why, join_asked(entering.1))
+      assert #(why, departures_support.join_asked(entering.1))
         == #(why, #(outside, return_place()))
     },
   )
-  assert join_asked(login(None).1) == #(outside, return_place())
+  assert departures_support.join_asked(login(None).1)
+    == #(outside, return_place())
     as "a place in the dungeon with no saved copy"
   let asking = login(Some(-3))
   let assert AskGame(AskRunning(..)) = support.ask_request(asking.1)
@@ -233,31 +222,6 @@ fn start_move() -> fn(unit_address.UnitAddress) -> character_message.Message {
   }
 }
 
-/// The map lost under the unit: it sends its last report, which the character saves before it
-/// joins the map again.
-fn map_lost(state: game_connection.State) -> State {
-  let asking =
-    unit_says(state, fn(from) {
-      character_message.MapLost(
-        from:,
-        carried: unit_carried.Carried(
-          move_seq: 0,
-          report_seq: 1000,
-          unrelayed_logged: set.new(),
-          sprint_setting: sprint_rule.sprint_setting,
-          charges: ability_charges.new(),
-          moving: False,
-        ),
-        report: unit_report.Report(
-          revision: 1000,
-          place: place_support.in_kel_voreth(),
-          health: Some(100),
-        ),
-      )
-    })
-  answered(asking, support.place_saved())
-}
-
 /// The join asked, taken by a map of the copy: the client closed the window at the world
 /// change (`0x1403b6de0.resets`), so it is sent again with 30 seconds anew, and the countdown's
 /// old timer `timer` is cancelled. The state, and the new timer.
@@ -266,7 +230,8 @@ fn joined_again(
   timer: TimerId,
   why: String,
 ) -> #(game_connection.State, TimerId) {
-  assert #(why, join_asked(joining.1).0) == #(why, group_copy)
+  assert #(why, departures_support.join_asked(joining.1).0)
+    == #(why, group_copy)
   let #(state, joined) =
     departures_support.joined_in_map(
       state: joining.0,
@@ -309,7 +274,12 @@ pub fn a_countdown_starts_again_in_a_new_map_and_ends_with_a_camp_test() -> Nil 
 
   // A lost map.
   let #(state, timer) = counted_out()
-  let #(state, anew) = joined_again(map_lost(state), timer, "a lost map")
+  let #(state, anew) =
+    joined_again(
+      departures_support.map_lost(state:, place: place_support.in_kel_voreth()),
+      timer,
+      "a lost map",
+    )
   assert leaves(fired(state, anew).1)
 
   // The old countdown's 30 seconds pass between the two maps: the player is shown the window

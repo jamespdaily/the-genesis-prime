@@ -1,6 +1,7 @@
 //// The player's friend, ignore and rival entries about other characters: the client's add by name
 //// (0x03B4), add by identity (0x03B3, which the client sends for `/friend` with a target), set of a note
-//// (0x03C7) and removal by identity (0x03C1) or by name (0x03C2) are checked, then the store is
+//// by identity (0x03C7) or by name (0x03C8, `/friendNote`) and removal by identity (0x03C1) or by
+//// name (0x03C2) are checked, then the store is
 //// asked to find the name, to write the entry or to remove its row, and the answers become the
 //// held list and the frames of the friends window (0x03B5 an entry added, 0x03CB its type
 //// changed, 0x03C9 its note changed, 0x03C3 an entry removed, 0x03C4 a refusal). A pure rule: the
@@ -12,7 +13,7 @@
 //// 0x03BC ─▶ plan ─▶ Answers(message)                      the invite rule takes it
 //// 0x03B4 ─▶ plan ─▶ Settled(effects)                      a refusal or a log, no ask
 //// 0x03C2 ─▶      └▶ Find(then) ─ the store finds the name ─▶ found ─▶ Refused(effects)
-////                                                                └▶ Write(change) ─ the store writes ─▶ listed
+//// 0x03C8 ─▶                                                      └▶ Write(change) ─ the store writes ─▶ listed
 //// 0x03C1 ─▶      └▶ WriteAtOnce(change) ─ the held entry or the message's identity names the row
 //// 0x03B3 ─▶                              ─▶ the store writes ─▶ listed
 //// 0x03C7 ─▶
@@ -48,6 +49,9 @@ import genesis_prime/data/message/friendship_remove_by_name.{
 import genesis_prime/data/message/friendship_removed.{FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{FriendshipResult}
 import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
+import genesis_prime/data/message/friendship_set_note_by_name.{
+  type FriendshipSetNoteByName,
+}
 import genesis_prime/data/message/friendship_type_changed.{FriendshipTypeChanged}
 import genesis_prime/data/text_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -119,6 +123,9 @@ pub type Asked {
   SeesInvites(message: FriendshipInvitesSeen)
   /// The client's 0x03C7: set the note of the entry of the character with this realm and id.
   SetsNote(message: FriendshipSetNote)
+  /// The client's 0x03C8: set the note of the entry of the character with this name and realm
+  /// name.
+  SetsNoteByName(message: FriendshipSetNoteByName)
   /// The client's 0x03B3: add the character with this realm and id.
   AddsByIdentity(message: FriendshipAddByIdentity)
 }
@@ -144,6 +151,8 @@ pub type Then {
   AddAs(request: Request)
   /// The entry held for the character found is removed, when it is of the kind `request` names.
   RemoveAs(request: Request)
+  /// The entry held for the character found takes the note of `request`, whatever its kind.
+  NoteAs(request: Request)
 }
 
 /// The write the store is asked to make for the character found.
@@ -321,6 +330,19 @@ pub fn is_ignored(entry entry: store.HeldFriendship) -> Bool {
   mark_of(number: entry.friendship_type) == Ok(Ignore)
 }
 
+/// The character id of each entry of the held list that `such_as` picks, in the list's order.
+pub fn others(
+  held held: List(store.HeldFriendship),
+  such_as such_as: fn(store.HeldFriendship) -> Bool,
+) -> List(Int) {
+  list.filter_map(held, fn(entry) {
+    case such_as(entry) {
+      True -> Ok(entry.other_character_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
 /// Whether the held entry lists its character as a friend: the type 0, or the type 4 that is a
 /// friend and rival at once.
 pub fn is_friend(entry entry: store.HeldFriendship) -> Bool {
@@ -384,6 +406,8 @@ pub fn plan(
 ) -> Plan {
   case asked {
     SetsNote(message:) -> set_note(message:, own_realm:, held:)
+    SetsNoteByName(message:) ->
+      set_note_by_name(message:, own_realm:, realm_name:)
     AnswersInvite(message:) -> Answers(message:)
     SeesInvites(message:) -> invites_seen(message:)
     AddByName(message:) ->
@@ -537,6 +561,7 @@ fn what_of(asked asked: Asked) -> String {
     AnswersInvite(..) -> "answer to an invite"
     SeesInvites(..) -> "list of invites seen"
     SetsNote(..) -> "set of a note"
+    SetsNoteByName(..) -> "set of a note by name"
     AddsByIdentity(..) -> "add by identity"
   }
 }
@@ -592,6 +617,27 @@ fn set_note(
         friendship_id: entry.friendship_id,
       ))
   }
+}
+
+/// The plan of the client's set of a note by name: the note, then the realm and the name, then a
+/// find. The mark of the request is not read: the note goes on the entry held, of any kind.
+fn set_note_by_name(
+  message message: FriendshipSetNoteByName,
+  own_realm own_realm: Int,
+  realm_name realm_name: String,
+) -> Plan {
+  let request =
+    Request(name: message.name, mark: Friend, note: message.note, own_realm:)
+  use <- bool.guard(
+    when: note_refused(note: message.note),
+    return: Settled(effects: refuse(request:, refusal: InvalidNote)),
+  )
+  named(
+    request:,
+    sent_realm: message.realm_name,
+    then: NoteAs(request:),
+    realm_name:,
+  )
 }
 
 /// The checks of a request by name that need no store: the realm the client sent, then the length
@@ -660,7 +706,7 @@ fn not_held(request request: Request) -> List(Effect) {
 /// The request the find is for.
 pub fn requested(then then: Then) -> Request {
   case then {
-    AddAs(request:) | RemoveAs(request:) -> request
+    AddAs(request:) | RemoveAs(request:) | NoteAs(request:) -> request
   }
 }
 
@@ -754,6 +800,19 @@ pub fn found(
           {
             Ok(change) -> Write(change:)
             Error(effects) -> Refused(effects:)
+          }
+        NoteAs(request:) ->
+          case
+            held_of(held:, other_number: store.character_id_number(id: other))
+          {
+            Ok(entry) ->
+              Write(change: SetNote(
+                note: request.note,
+                friendship_id: entry.friendship_id,
+              ))
+            // A character the player does not list: the same marked guess as a set by identity.
+            Error(Nil) ->
+              Refused(effects: refuse(request:, refusal: FriendshipNotFound))
           }
       })
     store.FriendshipSaved(..)

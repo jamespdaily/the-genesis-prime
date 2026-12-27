@@ -118,8 +118,8 @@ pub fn the_messages_in_the_clients_wrapper_are_rows_with_the_stages_that_take_th
 
 pub fn a_message_with_no_row_is_taken_at_no_stage_either_way_test() -> Nil {
   use <- owned_test.run(5000)
-  // 0x082D is a message the game connection's tests log as unhandled.
-  list.each([0x082D], fn(id) {
+  // 0x0825 is a message the game connection's tests log as unhandled.
+  list.each([0x0825], fn(id) {
     list.each(stages, fn(stage) {
       assert routing.route(stage, OnItsOwn, id) == Error(Nil)
       assert routing.route(stage, InsideWorldMessage, id) == Error(Nil)
@@ -768,7 +768,11 @@ const owners = [
   #(InsideWorldMessage, 0x0400, Character, []),
   // The character after the unit, reading the picture and the place: the talk to a
   // unit and the accept and retry of a quest.
-  #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    ControlFact,
+  ]),
   #(InsideWorldMessage, 0x0356, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x035B, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x0365, CharacterAfterUnit, [PictureFact, PlaceFact]),
@@ -782,21 +786,25 @@ const owners = [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x00BB, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x0166, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x0167, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   // The take and the vacuum of held loot, which read the life and the place.
   #(InsideWorldMessage, 0x014F, CharacterAfterUnit, [LifeFact, PlaceFact]),

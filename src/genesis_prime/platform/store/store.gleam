@@ -157,7 +157,9 @@ pub type Character {
 /// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/shared/item/item_expiry):
 /// `None` for an item that does not, the source's for a split and the earlier of the two for
 /// a merge. `refund` is the refund a vendor buy gave the stack (`Refund`), `None` for a stack
-/// no buy made. A stack made, held, sold and bought back carries the same record at each step.
+/// no buy made. `durability_lost` is the points of durability the item has lost, 0 for a whole
+/// item and for one that holds no durability (genesis_prime/shared/item/durability). A stack
+/// made, held, sold and bought back carries the same record at each step.
 /// `crafted` is what a crafted item keeps (`None` for any other); its `random_stats` is 0,
 /// since the word the client is sent is worked out from `crafted`.
 pub type ItemWords {
@@ -167,8 +169,15 @@ pub type ItemWords {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    durability_lost: Int,
     crafted: Option(Crafted),
   )
+}
+
+/// The points of durability one held item has lost after a death's wear or a repair, or as a
+/// place save holds it.
+pub type DurabilityChange {
+  DurabilityChange(item_guid: Int, lost: Int)
 }
 
 /// The refund of a stack bought from a vendor: the moment its window ends, in Unix milliseconds
@@ -204,6 +213,7 @@ pub const plain_words =
     item_flags: 0,
     expires_at_unix_ms: None,
     refund: None,
+    durability_lost: 0,
     crafted: None,
   )
 
@@ -241,6 +251,7 @@ pub type UnsetItem {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    durability_lost: Int,
     crafted: Option(Crafted),
   )
 }
@@ -260,6 +271,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       item_flags: unset.item_flags,
       expires_at_unix_ms: unset.expires_at_unix_ms,
       refund: unset.refund,
+      durability_lost: unset.durability_lost,
       crafted: unset.crafted,
     ),
   )
@@ -803,7 +815,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -826,6 +838,7 @@ pub type Request {
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
+  Homes(request: HomeRequest)
   Decor(request: DecorRequest)
   Guilds(request: GuildsRequest)
   Market(request: MarketRequest)
@@ -1551,6 +1564,48 @@ pub type ResidenceRequest {
   )
 }
 
+/// The reads of a home that is not the asker's to write, each in no transaction and with no lock,
+/// so the owner is not touched. All are answered by `ForHomes`.
+pub type HomeRequest {
+  /// Whose home `by` names, and whether its owner ignores the character `reader`. Answered
+  /// `HomeFound`, `NoHome` or `NoOwner`.
+  FindHome(by: HomeBy, reader: CharacterId)
+  /// The home of the residence `residence_id` with these placed decor of it. A decor in the
+  /// crate is the owner's alone and is never read. Answered `HomeRead`, or `NoOwner` when no
+  /// character holds the residence.
+  ReadHome(residence_id: Int, reader: CharacterId, rows: HomeRows)
+}
+
+/// How a home is named: by its owner's name, folded (`character_name.fold`), by its owner's
+/// character id, or by its residence id.
+pub type HomeBy {
+  ByName(folded: String)
+  ByCharacter(character_id: CharacterId)
+  ByResidence(residence_id: Int)
+}
+
+/// Which of a home's placed decor a read takes.
+pub type HomeRows {
+  EveryRow
+  OnlyRows(decor_ids: List(Int))
+}
+
+/// A home another character may visit: its residence, with its house plug, and its owner.
+pub type Home {
+  Home(residence: HeldResidence, owner: CharacterId, owner_name: String)
+}
+
+/// What the store answers a `HomeRequest`.
+pub type HomeAnswer {
+  /// `ignored` is whether the owner holds an ignore entry for the reader.
+  HomeFound(home: Home, ignored: Bool)
+  HomeRead(home: Home, ignored: Bool, decor: List(HeldDecor))
+  /// The character exists and holds no residence.
+  NoHome(owner_name: String)
+  /// No character has the name or the id, or holds the residence.
+  NoOwner
+}
+
 /// What the player's decor and house ask the store. Each request is one transaction on the
 /// character's row lock that changes rows only while the character's `session_epoch` is still
 /// `session_epoch`, and changes everything it names or nothing. All are answered by `ForDecor`.
@@ -1695,8 +1750,8 @@ pub type AcceptRefusal {
 
 /// What a character info lookup asks the store.
 pub type InfoRequest {
-  /// The name, faction, class, path and level of the character with this id, whoever holds it:
-  /// a read by primary key that changes nothing (the character's `session_epoch` stays the
+  /// The name, faction, class, path, level and last save of the character with this id, whoever
+  /// holds it: a read by primary key that changes nothing (the character's `session_epoch` stays the
   /// one its login was told). A deleted character has no row. Answered by `ForInfo`.
   ReadInfo(character_id: CharacterId)
 }
@@ -1712,6 +1767,9 @@ pub type CharacterInfo {
     class_id: ClassId,
     path: Int,
     level: Int,
+    /// The time of the character's last save in Unix milliseconds: every save of its place
+    /// sets it, so it is when a character not in the world was last there.
+    last_saved_ms: Int,
   )
 }
 
@@ -1892,8 +1950,8 @@ pub type BindRequest {
 
 /// What the player's learned crafting recipes ask the store.
 pub type SchematicsRequest {
-  /// Stores that the character has learned the recipe `tradeskill_schematic2_id` (a
-  /// TradeskillSchematic2 id): one statement, in the transaction that holds the character's
+  /// Stores that the character has learned the recipes `tradeskill_schematic2_ids`
+  /// (TradeskillSchematic2 ids): one statement, in the transaction that holds the character's
   /// row lock, that changes the rows only while the character's `session_epoch` is still
   /// `session_epoch`, the one the login was told. Storing a recipe the character holds
   /// changes nothing, so a retry is safe. Answered by `ForSchematics`.
@@ -1901,7 +1959,7 @@ pub type SchematicsRequest {
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
-    tradeskill_schematic2_id: Int,
+    tradeskill_schematic2_ids: List(Int),
   )
 }
 
@@ -2057,7 +2115,10 @@ pub type MoveRequest {
   /// statement under the same fence; a value the table refuses, below 0 or above
   /// 2,147,483,647, is `PlaceRefused` with the check's name, and nothing of the save is
   /// written. A total below the stored one leaves the stored one: `SavePathMissions` writes
-  /// the totals too, and a place save made before it may arrive after it.
+  /// the totals too, and a place save made before it may arrive after it. `wear` is the points
+  /// of durability lost of each item worn or in the bags that holds durability: the same
+  /// statement writes the rows that differ, under the same fence, and touches no item at
+  /// another location.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2077,6 +2138,7 @@ pub type MoveRequest {
     quests: List(QuestRow),
     action_sets: ActionSets,
     daily_login: HeldDailyLogin,
+    wear: List(DurabilityChange),
   )
 }
 
@@ -2092,10 +2154,17 @@ pub type ItemPlace {
 }
 
 /// One item's move: the item `item_guid`, held at `from`, goes to `to`, and the bits
-/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). A swap
-/// is two moves, each item to the other's place.
+/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). The row is
+/// given `durability_lost`, the loss the character holds, which a death since the last place
+/// save has raised above the row's. A swap is two moves, each item to the other's place.
 pub type ItemMove {
-  ItemMove(item_guid: Int, from: ItemPlace, to: ItemPlace, flags_set: Int)
+  ItemMove(
+    item_guid: Int,
+    from: ItemPlace,
+    to: ItemPlace,
+    flags_set: Int,
+    durability_lost: Int,
+  )
 }
 
 /// What the player's items ask the store. Each request changes the character's
@@ -2170,6 +2239,19 @@ pub type ItemsRequest {
     item2_id: Item2Id,
     grow: List(StackGrowth),
     make: List(NewStack),
+  )
+  /// Repairs items for `cost` of the currency `currency_type_id`, all or none: one statement
+  /// that takes the cost while the purse holds `held` and sets each item of `repaired`, worn or
+  /// in the bags, to its `lost`, whatever loss its row holds, since the row may still wait for
+  /// a place save. Answered by `ItemsSaved`.
+  RepairItems(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    currency_type_id: Int,
+    held: Int,
+    cost: Int,
+    repaired: List(DurabilityChange),
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
@@ -2313,8 +2395,8 @@ pub type ItemsRequest {
     after: Int,
   )
   /// A quest turned in, all or none: the place, experience, rested pool, path experience,
-  /// level, quest rows and action
-  /// sets saved as `SavePlace` saves them (the quest log then holds the quest Completed, and
+  /// level, quest rows, action sets and wear saved as `SavePlace` saves them (the quest log
+  /// then holds the quest Completed, and
   /// the action sets are the whole held list, as a place save's), and then
   /// the credits set to `credits_after` only while the character holds exactly
   /// `credits_held` of them (a missing row reads as 0) and each stack of `placed` raised and
@@ -2355,6 +2437,7 @@ pub type ItemsRequest {
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
     track_points: Option(RewardTrackPoints),
+    wear: List(DurabilityChange),
   )
   /// The daily login rewards claimed, all or none, in one transaction that holds the character's
   /// row lock: only while the login is the character's current one and the account's
@@ -2577,6 +2660,7 @@ pub type Answer {
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
+  ForHomes(answer: HomeAnswer)
   ForDecor(answer: DecorAnswer)
   ForGuilds(answer: GuildsAnswer)
   ForMarket(answer: MarketAnswer)
@@ -2870,12 +2954,10 @@ pub type BindAnswer {
 
 /// What the store answers a `LearnSchematic`.
 pub type SchematicsAnswer {
-  /// The recipe is stored: the character's `session_epoch` was the request's and it held
-  /// none of that recipe.
-  Added
-  /// The character's `session_epoch` was the request's and the recipe was already stored,
-  /// by an earlier learn whose answer was not seen.
-  AlreadyStored
+  /// The character's `session_epoch` was the request's and every recipe of the request is
+  /// stored. `added` holds the ids this request stored: one the character already held, by an
+  /// earlier learn whose answer was not seen, is not among them.
+  Learned(added: List(Int))
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
   NotHeld
@@ -2929,8 +3011,10 @@ pub type WorldAnswer {
   /// titles it owns (`titles`,
   /// by CharacterTitle id, a character's own only; none for a character with no row) and the
   /// crafting materials its supply satchel holds (`materials`, by TradeskillMaterial id; none
-  /// for a satchel that holds none) and its ignore and rival entries
+  /// for a satchel that holds none) and its entries about other characters
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
+  /// and, for each of those entries, what the character it names is in the character table
+  /// (`friend_cards`, in the same order)
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
   /// an account that holds none) and the entries of its account's inventory
   /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
@@ -2977,6 +3061,7 @@ pub type WorldAnswer {
     account_items: List(HeldAccountItem),
     account_entitlements: List(HeldAccountEntitlement),
     friendships: List(HeldFriendship),
+    friend_cards: List(CharacterInfo),
     residence: Option(HeldResidence),
     decor: List(HeldDecor),
     rest_experience: Int,

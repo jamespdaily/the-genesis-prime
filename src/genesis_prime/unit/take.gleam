@@ -764,11 +764,12 @@ fn copied(
 }
 
 /// What the unit does with `then` while it is not ended: a client message, a send and a timer of
-/// an ended unit are dropped. None reaches an `Ended` unit the connection still holds: the camp's
+/// an ended unit are dropped. The connection holds an `Ended` unit while a camp's save waits to
+/// be asked again, so a send or a timer can reach it then. Otherwise none does: the camp's
 /// `Leave` is followed in its step by the save and the map's leave ask, the map change sends the
 /// leave and asks in its step, `MapEnded` is followed by the save and the end of the connection,
 /// and a camp's save that meets the stop ends it. An `Entering` unit's `entry.holding` changes
-/// nothing for the same reason: `Begin` is the first input of the step that starts the unit.
+/// nothing, for `Begin` is the first input of the step that starts the unit.
 fn while_alive(
   state state: unit_state.State,
   then then: fn() -> #(unit_state.State, List(Out)),

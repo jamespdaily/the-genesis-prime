@@ -626,7 +626,7 @@ pub fn a_refused_command_writes_only_its_line_and_asks_tells_logs_and_changes_no
       Refused(
         state: fn() { holding(credits: 0) },
         text: "!item 29213",
-        line: "!item does not give a proxy item (29213): the client reads its stack limit and its deletable flag from another item, and the server reads the item's own row",
+        line: "!item does not give a proxy item (29213): its row is deprecated, and the client builds it from another item",
         why: "Item2 29213 has the proxy flag 0x4000",
       ),
       Refused(
@@ -1005,52 +1005,31 @@ fn skyplot_map(instance instance: Int) -> MapId {
 
 pub fn a_go_to_the_skyplot_without_a_residence_says_so_and_moves_nobody_test() -> Nil {
   use <- owned_test.run(60_000)
-  // No residence: from the map of another world and from the Skyplot's own map of instance 0
-  // (the map a character with none joins), the line is the one answer.
-  list.each(
-    [
-      #("from the map of World 3460", camp_player()),
-      #(
-        "from the Skyplot's map of instance 0",
-        dev_support.in_world_at_place_in_map(
-          place: world_entry_support.skyplot_place(),
-          map: skyplot_map(instance: 0),
-        ),
-      ),
-    ],
-    fn(row) {
-      let #(name, start) = row
-      let place_before = dev_support.saved_place(state: start)
-      let #(state, taken) = dev_support.said(state: start, text: skyplot_go)
-      assert support.written_ids(taken) == [0x01C2, 0x01C8]
-        as { name <> ": the line's echo and the one System line, no placement" }
-      assert support.system_lines(taken) == [no_residence_line]
-        as { name <> ": the refusal says why" }
-      assert rule_support.asked(taken) == None
-        as { name <> ": no leave of the map and no join" }
-      assert support.told_the_map(taken) == []
-        as { name <> ": the map is told no move" }
-      assert rule_support.logs(taken) == []
-        as { name <> ": a refused command is its System line, with no log" }
-      assert dev_support.saved_place(state:) == place_before
-        as { name <> ": the place is as it was" }
-    },
-  )
+  // No residence: the line is the one answer. A character with none can not stand in the
+  // Skyplot's own map of instance 0: a login there leaves for the place it left for the plots
+  // (a_login_on_a_visited_plot_returns_there_or_falls_back_test).
+  list.each([#("from the map of World 3460", camp_player())], fn(row) {
+    let #(name, start) = row
+    let place_before = dev_support.saved_place(state: start)
+    let #(state, taken) = dev_support.said(state: start, text: skyplot_go)
+    assert support.written_ids(taken) == [0x01C2, 0x01C8]
+      as { name <> ": the line's echo and the one System line, no placement" }
+    assert support.system_lines(taken) == [no_residence_line]
+      as { name <> ": the refusal says why" }
+    assert rule_support.asked(taken) == None
+      as { name <> ": no leave of the map and no join" }
+    assert support.told_the_map(taken) == []
+      as { name <> ": the map is told no move" }
+    assert rule_support.logs(taken) == []
+      as { name <> ": a refused command is its System line, with no log" }
+    assert dev_support.saved_place(state:) == place_before
+      as { name <> ": the place is as it was" }
+  })
   // A residence the store settled: the map the player is in is left and the map of its
-  // residence joined, from another world and in the same World 1229 too.
+  // residence joined.
   let residence = store.HeldResidence(7, the_property)
   list.each(
-    [
-      #("from the map of World 3460", camp_player(), support.leave_asked()),
-      #(
-        "from the Skyplot's map of instance 0",
-        dev_support.in_world_at_place_in_map(
-          place: world_entry_support.skyplot_place(),
-          map: skyplot_map(instance: 0),
-        ),
-        support.leave_asked_in(map: skyplot_map(instance: 0)),
-      ),
-    ],
+    [#("from the map of World 3460", camp_player(), support.leave_asked())],
     fn(row) {
       let #(name, start, leave) = row
       let settled = dev_support.settled(state: start, residence:)

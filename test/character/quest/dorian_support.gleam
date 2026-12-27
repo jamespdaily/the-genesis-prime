@@ -9,6 +9,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, type Rules, Rules, ToLink,
 }
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/quest_turn_in
@@ -86,6 +87,7 @@ pub fn a_player_at_dorian_holding(
       numbers: spawn_support.numbers,
       drops: creature_drop.none(),
       bag_contents: loot_bag_content.none(),
+      store_catalog: store_catalog.none(),
       harvest: harvest_yield.none(),
       loadout: entered.unit.loadout,
       account_id: AccountId(7),
@@ -209,4 +211,43 @@ pub fn after(
   let #(state, outs) = driver.steps(state:, rules:, messages: [message])
   let #(state, released) = driver.applied_each(state:, rules:, outs:)
   #(state, list.append(frames_of(outs:), frames_of(outs: released)))
+}
+
+/// The player at the Dorian scene, holding these contracts Achieved, with the dispenser beside
+/// them in place of Dorian Walker.
+pub fn at_the_dispenser(
+  tables tables: table_store.Tables,
+  contracts contracts: List(Int),
+  tracks tracks: List(store.HeldRewardTrack),
+) -> #(Player, Rules, unit_facts.Facts) {
+  let assert [first, ..] = contracts
+  let #(entered, rules, _) =
+    a_player_at_dorian_holding(tables:, quest_id: first, tradeskills: [])
+  let log =
+    quest_support.log_of(
+      rows: list.map(contracts, fn(quest_id) {
+        quest_turn_in_support.achieved(quest_id:)
+      }),
+    )
+  let state =
+    State(
+      ..entered.character,
+      quests: log,
+      sent_quests: copy.Quests(
+        ..entered.character.sent_quests,
+        view: quest_log.view(log:),
+      ),
+      reward_tracks: tracks,
+    )
+  let facts =
+    facts_support.at(
+      picture: quest_walker_support.creature(
+        creature_id: 69_721,
+        gap: 1.0,
+        alive: True,
+        hostile: False,
+      ),
+      now_ms: 0,
+    )
+  #(Player(..entered, character: state), rules, facts)
 }

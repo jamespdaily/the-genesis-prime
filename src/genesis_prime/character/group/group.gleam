@@ -62,10 +62,12 @@
 
 import genesis_prime/character/character_name
 import genesis_prime/character/chat/chat
+import genesis_prime/character/group/finder
 import genesis_prime/character/residence/residence_map
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{NotInGroup, Throttled}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_add.{GroupAdd}
@@ -229,6 +231,8 @@ pub type State {
     /// Whether the first answer to the `Present` of an entry into a group's copy is still
     /// awaited: it judges whether the player may stay, also when it is in no group.
     awaiting_entry: Bool,
+    /// The player's place in the group finder.
+    finder: finder.State,
   )
 }
 
@@ -290,6 +294,9 @@ pub type Effect {
   CopiesToUnit(group_id: Int)
   /// The countdown ran out or the player asked to go now: the unit moves the player outside.
   MovesOut
+  /// The player is moved into the copy `copy` of its match, after the copy is asked to reset
+  /// when `reset`.
+  Enters(copy: MapId, reset: Bool)
 }
 
 /// A character that has not entered the world: no group, no invite, nothing watched.
@@ -310,6 +317,7 @@ pub fn new() -> State {
     removal: None,
     removals: 0,
     awaiting_entry: False,
+    finder: finder.new(),
   )
 }
 
@@ -349,7 +357,12 @@ pub fn entered(
         }
         None -> #(stands, [])
       }
-      #(stands, list.append(countdown, own_place(stands)))
+      let #(found, arrived) = finder.arrived(state: stands.finder, map:)
+      let stands = State(..stands, finder: found)
+      #(
+        stands,
+        list.flatten([countdown, own_place(stands), finder_said(arrived)]),
+      )
     }
   }
 }
@@ -389,6 +402,58 @@ pub fn leave_asked(group group: State) -> #(State, List(Effect)) {
   }
 }
 
+/// The client asked something of the group finder; `card` gives the character's card as it is
+/// now, from its realm's number.
+pub fn finder_asked(
+  group group: State,
+  connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
+  player player: finder.Player,
+  asked asked: FinderAsked,
+) -> #(State, List(Effect)) {
+  let up = case group.service {
+    Up(..) -> True
+    Down(..) | Unwatched -> False
+  }
+  let #(state, ask, effects) =
+    finder.asked(state: group.finder, player:, up:, asked:)
+  // The service is asked first: a player leaving its match is moved out after.
+  let told = case ask {
+    None -> []
+    Some(ask) ->
+      case group.service {
+        Up(watch:, me:) -> [
+          tell_groups(
+            watch:,
+            connection:,
+            command: groups_rule.Finds(card: card(me.realm_id), ask:),
+          ),
+        ]
+        Down(..) | Unwatched -> []
+      }
+  }
+  #(State(..group, finder: state), list.append(told, finder_said(effects)))
+}
+
+/// The player is owed the move into its match's copy, or none (`finder.owes`).
+pub fn owes_move(
+  group group: State,
+  copy copy: MapId,
+  owed owed: Option(Bool),
+) -> State {
+  State(..group, finder: finder.owes(group.finder, copy:, owed:))
+}
+
+/// The move owed into its match's copy (`finder.owed`).
+pub fn owed_move(group group: State, copy copy: MapId) -> Option(Bool) {
+  finder.owed(group.finder, copy:)
+}
+
+/// The player can be moved again after a pause: a move still owed is made.
+pub fn resumed(group group: State) -> #(State, List(Effect)) {
+  #(group, finder_said(finder.resumed(group.finder)))
+}
+
 /// The character the service was told of, `None` before the character entered the world.
 pub fn me(group group: State) -> Option(Identity) {
   case group.service {
@@ -426,7 +491,11 @@ fn judged(group group: State) -> #(State, List(Effect)) {
       case group_id == held_id(group:), group.removal {
         True, _ -> countdown_ended(group:)
         False, Some(removal) if removal.copy == map -> #(group, [])
-        False, _ -> countdown_began(group:, map:)
+        False, _ ->
+          case finder.leaves_by_panel(group.finder, map:) {
+            True -> #(group, [])
+            False -> countdown_began(group:, map:)
+          }
       }
     residence_map.OwnCopy | residence_map.NoDungeonCopy ->
       countdown_ended(group:)
@@ -656,8 +725,10 @@ pub fn says(
     Some(id), Up(watch:, me:) -> {
       let throttled = #(group, [refused_line(line:, result: Throttled)])
       case
-        client_connection.spend(
-          allowance: line_allowance(group, now_ms),
+        client_connection.spend_fixed(
+          left: group.allowance,
+          burst: line_burst,
+          per_second: lines_a_second,
           now_ms:,
         )
       {
@@ -722,16 +793,6 @@ fn report_taken(
     }
     Awaiting(..) | Idle -> #(group, [])
   }
-}
-
-fn line_allowance(group: State, now_ms: Int) -> Allowance {
-  option.lazy_unwrap(group.allowance, fn() {
-    client_connection.fixed_allowance(
-      burst: line_burst,
-      per_second: lines_a_second,
-      now_ms:,
-    )
-  })
 }
 
 fn refused_line(
@@ -901,9 +962,11 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
     |> dict.to_list
     |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
     |> list.map(fn(held) { refused_line(line: held.1, result: NotInGroup) })
+  let #(found, unfound) = finder.lost(group.finder)
   let group =
     State(
       ..group,
+      finder: found,
       service: Down(me:),
       group: None,
       leader: None,
@@ -918,6 +981,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
     group,
     list.flatten([
       out,
+      finder_said(unfound),
       closed,
       expired,
       unsent,
@@ -1156,8 +1220,21 @@ fn delivery_judged(
     | groups_rule.SayAnswered(..)
     | groups_rule.Heard(..)
     | groups_rule.ReportTaken(..)
-    | groups_rule.MemberNews(..) -> #(group, effects)
+    | groups_rule.MemberNews(..)
+    | groups_rule.Finder(..) -> #(group, effects)
   }
+}
+
+/// What the finder decided, as effects of the group feature.
+fn finder_said(effects: List(finder.Effect)) -> List(Effect) {
+  list.map(effects, fn(effect) {
+    case effect {
+      finder.Log(level:, text:) -> Log(level:, text:)
+      finder.Send(frame:) -> Send(frame:)
+      finder.Enters(copy:, reset:) -> Enters(copy:, reset:)
+      finder.MovesOut -> MovesOut
+    }
+  })
 }
 
 /// The frame of one delivery, and what the feature keeps of it.
@@ -1168,6 +1245,17 @@ fn deliver(
 ) -> #(State, List(Effect)) {
   case delivery {
     groups_rule.NoGroup -> #(group, [])
+    groups_rule.Finder(notice:) -> {
+      let #(state, effects) =
+        finder.delivered(
+          state: group.finder,
+          notice:,
+          group_id: held_id(group:),
+          character_id: me.character_id,
+          stands: group.stands,
+        )
+      #(State(..group, finder: state), finder_said(effects))
+    }
     groups_rule.ReportTaken(request:) -> report_taken(group:, request:)
     groups_rule.MemberNews(group: id, members:) ->
       case group.group == Some(id) {

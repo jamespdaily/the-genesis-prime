@@ -1,8 +1,11 @@
 //// How a map shares a kill a creature tells it (`KillShared`): which of its players are sent
-//// a credit. The rule of who is owed is `shared/combat/kill_share_test`'s; here are the players'
-//// places, lives and groups as the map holds them. World 3460 is no dungeon; World 1336, the Ruins
-//// of Kel Voreth, is one (World type 11).
+//// a credit, and which of them its events score. The rule of who is owed is
+//// `shared/combat/kill_share_test`'s; here are the players' places, lives and groups as the map
+//// holds them. World 3460 is no dungeon; World 1336, the Ruins of Kel Voreth, is one (World
+//// type 11).
 
+import genesis_prime/data/world/event_medal.{Gold, Individual, NoMedal, Reward}
+import genesis_prime/data/world/public_event.{type Record, Area, Circle, Record}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
@@ -10,10 +13,13 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{OwnEvent, Started, Told}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Full, QuestOnly}
 import genesis_prime/shared/combat/kill_share.{type Hit, Hit}
+import genesis_prime/shared/public_event/news.{Ended}
 import gleam/int
 import gleam/list
+import gleam/option
 import map/map_support
 import shared/creature/spawn_support
+import support/event_record_support as records
 import support/map_spawn_support as spawns
 import support/public_event_support as news_of
 import tools/owned_test
@@ -35,6 +41,11 @@ fn map_with(map: MapId, players: List(#(Int, Float, Int))) -> State {
       at_ms: 5000,
       event: OwnEvent(Started),
     )
+  with_players(state, players)
+}
+
+/// The started map `state` with these players joined and ready.
+fn with_players(state: State, players: List(#(Int, Float, Int))) -> State {
   list.fold(players, state, fn(state, player) {
     let #(connection, x, group_id) = player
     let #(state, _) = spawns.join(state:, at_ms: 6000, connection:, x:)
@@ -223,4 +234,73 @@ fn the_shares_by_world() -> Nil {
         <> ": the dead member and the far one are owed the quest in a dungeon and nothing elsewhere"
       }
   })
+}
+
+/// Event 262 rewarded by each one's share of the kills, its one kill a brought beast 5
+/// metres east, in an area no player of the test leaves.
+fn cave() -> Record {
+  let record =
+    records.record(
+      event_id: 262,
+      start: Area(Circle(x: 0.0, z: 0.0, radius: 100_000.0)),
+      goals: [records.goal(1020, step: 1)],
+      units: records.brought(1020, creature: open_creature, from: 1, count: 1)
+        |> list.map(fn(unit) { public_event.UnitRecord(..unit, x: 5.0) }),
+    )
+  Record(..record, reward: Individual)
+}
+
+pub fn every_member_owed_the_winning_kill_earns_its_points_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Players 1 and 2 are a party near the corpse and player 3, of their party, is far off. Only
+  // player 1 struck the brought beast, whose death wins the run.
+  use state <- spawns.on_event(record: cave(), stored: [])
+  let state = with_players(state, [#(1, 1.0, 7), #(2, 2.0, 7), #(3, 500.0, 7)])
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: -1)
+  let striker = map_support.unit(state:, connection: 1)
+  // As the creature tells it: the death first, then who had a part in it.
+  let #(state, first) =
+    spawns.feed(
+      state:,
+      at_ms: 7000,
+      event: OwnEvent(
+        Told(
+          message: map_message.Tells(map_message.Slain(
+            unit_id:,
+            life:,
+            shared: True,
+          )),
+        ),
+      ),
+    )
+  let #(state, second) =
+    spawns.share_kill(
+      state:,
+      at_ms: 7000,
+      life:,
+      credit: kill_credit.Credit(
+        ..news_of.credit(unit_id:, creature_id: open_creature, faction_id: 219),
+        place: spawns.at(0.0),
+      ),
+      hits: [hit(striker, 7)],
+      fights: True,
+    )
+  let standing = fn(connection) {
+    let ends =
+      list.flat_map([first, second], news_of.noticed_to(_, state, connection))
+      |> list.filter_map(fn(news) {
+        case news {
+          Ended(end:) -> option.to_result(end.standing, Nil)
+          _ -> Error(Nil)
+        }
+      })
+    let assert [standing] = ends as "the player is told of one end"
+    #(standing.own_points, standing.reward)
+  }
+  let gold = #(10, Reward(kind: Individual, tier: Gold))
+  assert standing(1) == gold as "the striker"
+  assert standing(2) == gold
+    as "the member that is owed the kill and never struck"
+  assert standing(3) == #(0, Reward(kind: Individual, tier: NoMedal))
+    as "the member too far off to be owed it"
 }

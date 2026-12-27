@@ -27,9 +27,9 @@ left_bags as (
     and (held.item_flags | 8) = (named.item_flags | 8)
     and held.expires_at_unix_ms is null
   returning held.item_guid, held.item2_id, held.stack_count, held.random_stats, held.charges,
-    held.item_flags, named.position
+    held.item_flags, held.durability_lost, named.position
 )
-insert into mail_item (item_guid, mail_id, position, item2_id, stack_count, random_stats, charges, item_flags)
-select item_guid, $2, position, item2_id, stack_count, random_stats, charges, item_flags
+insert into mail_item (item_guid, mail_id, position, item2_id, stack_count, random_stats, charges, item_flags, durability_lost)
+select item_guid, $2, position, item2_id, stack_count, random_stats, charges, item_flags, durability_lost
 from left_bags
 returning item_guid;

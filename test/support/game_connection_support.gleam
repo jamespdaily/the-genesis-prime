@@ -12,6 +12,7 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/connection/connection as game_connection
@@ -21,6 +22,8 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/combat_log.{CombatLog}
+import genesis_prime/data/message/combat_log_entry
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/create_character.{CreateCharacter}
 import genesis_prime/data/message/damage_type
@@ -197,6 +200,7 @@ pub fn settings() -> game_connection.Settings {
     vendors: vendor.none(),
     drops: creature_drop.none(),
     bag_contents: loot_bag_content.none(),
+    store_catalog: store_catalog.none(),
     harvest: harvest_yield.none(),
     creature_sets: creature_set.none(),
     numbers: spawn_support.numbers,
@@ -997,6 +1001,7 @@ pub fn joining_holding_rested(
           account_items: [],
           account_entitlements: [],
           friendships:,
+          friend_cards: [],
           residence:,
           decor:,
           rest_experience:,
@@ -1021,6 +1026,22 @@ pub fn joining_in_copy(
   character character: store.Character,
   copy copy: Option(Int),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  joining_in_copy_holding(
+    in_character_select:,
+    character:,
+    copy:,
+    residence: None,
+  )
+}
+
+/// `joining_in_copy` for a character that holds `residence`. The copy of a saved place in the
+/// Skyplot is the visited residence's id.
+pub fn joining_in_copy_holding(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  copy copy: Option(Int),
+  residence residence: Option(store.HeldResidence),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   joining_holding_rested(
     in_character_select:,
     character:,
@@ -1033,7 +1054,7 @@ pub fn joining_in_copy(
     reputations: [],
     friendships: [],
     account_currencies: [],
-    residence: None,
+    residence:,
     rest_experience: 0,
     seconds_away: 0,
     return_place: None,
@@ -1666,6 +1687,7 @@ pub fn entered_stocking_with_quests(
             account_items: [],
             account_entitlements: [],
             friendships: [],
+            friend_cards: [],
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -1865,6 +1887,26 @@ pub fn save_asked_keeping(
   place place: Place,
   health health: Option(Int),
 ) -> Request {
+  save_asked_wearing(sequence:, place:, health:, lost: 0)
+}
+
+/// The save of a player that died once in the world and has not come back: health 0, and
+/// the death's point of durability on each item of its novice gear.
+pub fn save_asked_after_a_death(
+  sequence sequence: Int,
+  place place: Place,
+) -> Request {
+  save_asked_wearing(sequence:, place:, health: Some(0), lost: 1)
+}
+
+/// The save of the tests' player with its novice gear (`world_entry_support.novice_items`):
+/// each item that holds durability is held by the save at the points lost given.
+fn save_asked_wearing(
+  sequence sequence: Int,
+  place place: Place,
+  health health: Option(Int),
+  lost lost: Int,
+) -> Request {
   AskStore(
     Move(SavePlace(
       account_id: AccountId(7),
@@ -1883,6 +1925,9 @@ pub fn save_asked_keeping(
       daily_login: world_entry_support.daily_login_at_entry,
       return_place: None,
       copy: None,
+      wear: list.map([1, 2, 3, 4, 5, 7], fn(item_guid) {
+        store.DurabilityChange(item_guid:, lost:)
+      }),
     )),
   )
 }
@@ -2314,6 +2359,7 @@ pub fn mapped_logging(
     | AskGame(exchange.TellWhoIndex(..))
     | AskGame(exchange.ReadWho(..))
     | connection_exchange.AskGame(exchange.AskPresence(..))
+    | connection_exchange.AskGame(exchange.AskFriends(..))
     | connection_exchange.AskGame(exchange.AskTrades(..)) ->
       panic as "the step ends in an ask of the map: a store, hand-off or Sessions ask, the registry's presence ask, or a tell, is none"
   }
@@ -3097,6 +3143,7 @@ pub fn entered_with_dev_commands(
             account_items: [],
             account_entitlements: [],
             friendships: [],
+            friend_cards: [],
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -4066,6 +4113,36 @@ pub fn killed(
   feed(state:, event: a_killing_strike())
 }
 
+/// The frames that are not of a death's wear (0x1a7, and 0x247 of type 29), in their order.
+/// Where the wear stands among a death's frames is the order of two processes, which the unit
+/// driver does not keep, so a test of what else a death writes leaves them out.
+pub fn without_the_wear(frames frames: List(Frame)) -> List(Frame) {
+  list.filter(frames, fn(frame) {
+    case frame.message_id, combat_log.decode(frame.body) {
+      0x01A7, _ -> False
+      0x0247, Ok(CombatLog(entry: combat_log_entry.DurabilityLoss(_))) -> False
+      _, _ -> True
+    }
+  })
+}
+
+/// Whether the step cancels the timer and then starts it for `after_ms`: the shell ends a
+/// connection that starts a timer id already running, so the start follows a cancel.
+pub fn restarts_timer(
+  taken taken: ConnectionStep(Request),
+  timer timer: step.TimerId,
+  after_ms after_ms: Int,
+) -> Bool {
+  let cancel = OwnEffect(step.CancelTimer(timer:))
+  let start = OwnEffect(step.StartTimer(timer:, after_ms:))
+  let effects = support.effects_of(taken)
+  list.contains(effects, start)
+  && list.contains(
+    list.take_while(effects, fn(effect) { effect != start }),
+    cancel,
+  )
+}
+
 /// The tests' player in the world, seen by connection 2, struck dead.
 pub fn dead_in_world() -> #(game_connection.State, ConnectionStep(Request)) {
   killed(watched_by(state: in_world(), viewers: [2]))
@@ -4119,6 +4196,40 @@ pub fn holocrypt_chosen() -> #(game_connection.State, ConnectionStep(Request)) {
 pub fn holocrypt_joining() -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = holocrypt_chosen()
   answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(Left))))
+}
+
+/// The Holocrypt chosen by the dead player `dead`, its leave answered `Left` and its join
+/// refused for want of a loadout, up to what that refusal makes.
+pub fn holocrypt_refusing(
+  dead dead: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, taken) = read(state: dead, bytes: holocrypt())
+  let #(state, taken) =
+    answer(state:, taken:, outcome: step.Answer(FromGame(FromMap(Left))))
+  answer(
+    state:,
+    taken:,
+    outcome: step.Answer(
+      FromGame(
+        FromMap(
+          map_message.NotJoined(reason: map_message.NoLoadout(
+            class_id: 1,
+            faction_id: 166,
+          )),
+        ),
+      ),
+    ),
+  )
+}
+
+/// `holocrypt_refusing` with the save it asks answered: the client goes to character select. The
+/// step is the refusal's.
+pub fn holocrypt_refused(
+  dead dead: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, refused) = holocrypt_refusing(dead:)
+  let #(state, _) = answer(state:, taken: refused, outcome: place_saved())
+  #(state, refused)
 }
 
 /// The Holocrypt's join answered by a map that gave the player's first unit

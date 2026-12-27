@@ -1609,6 +1609,8 @@ Spell4	49166	Ignite (Spell4Base 20718) tier 8	spell_tier_test, limited_action_se
 Spell4	49167	Ignite (Spell4Base 20718) tier 9	spell_tier_test, limited_action_set_test, game_connection_limited_action_set_test
 Item2	38020	(a worn item with equip spell 62538, whose root holds eight UnitPropertyModifier rows; no level, class, race, prerequisite or proficiency)	game_connection_inventory_test
 Item2	13272	(a worn item of power level 10 with equip spell 30116)	world_entry_innate_test
+Item2	6411	(armor of power level 99 with an equip spell, not a proxy)	gear_test
+Item2	12585	(a weapon that does not bind on pickup, so it may be offered)	vendor_repair_rule_test
 Item2	42059	(a level-scaled worn item, flags bit 3, power level -1, equip spell 69687)	world_entry_innate_test
 Item2	36382	(a level-scaled worn item, flags bit 3, power level 50, equip spell 58657)	world_entry_innate_test
 Spell4	51979	Medic Paralytic Surge, tier 2	held_tier_test, game_wire_ability_test
@@ -3496,6 +3498,7 @@ Achievement	5743	prerequisite 36569 wants it	decor_rule_test
 Achievement	5744	prerequisite 36568 wants it	decor_rule_test
 TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
 TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test
+Item2	12314	(armor of power level 60 priced 2000 of currency 5, so its repair is priced from its computed credit price)	vendor_repair_test
 Achievement	1471	craft 3 of Item2 14838 (type 35); reward row 162 names it	achievement_event_test, game_wire_craft_test
 Achievement	1844	use Creature2 30056 (type 15)	achievement_event_test
 Achievement	1132	use the Secret Stash Creature2 23111 (type 82)	achievement_event_test
@@ -3838,6 +3841,14 @@ WorldZone	1959	the zone of a pad above a hidden cave	cave_pads_test
 Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
 Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
 Item2	84107	a power core of level 18 that asks level 15	crafted_item_test
+StoreDisplayInfo	159	a store tile with a display of its own	item_store
+AccountItem	28	a thing of a made-up store offer	item_store
+AccountItem	726	a thing of a made-up store offer	item_store
+AccountItem	85	a thing of a made-up store offer	item_store
+AccountItem	2	a thing of a made-up store offer	item_store
+AccountItem	5	a thing of a made-up store offer	item_store
+AccountItem	22	a thing of a made-up store offer	item_store
+AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
 Spell4	42814	Artillerybot summon tier 1	summon_test
@@ -3861,3 +3872,4 @@ Creature2	59848	Bruiserbot of the Dominion	summon_test
 SpellLevel	1229	Engineer Diminisherbot, level 22 (class 2)	bot_fight_test, owned_unit_test
 SpellLevel	1230	Engineer Artillerybot, level 4 (class 2)	bot_fight_test, owned_unit_test
 Spell4	56259	Artillerybot attack tier 4	summon_test
+Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test

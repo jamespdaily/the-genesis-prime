@@ -67,6 +67,17 @@ pub fn timed_news(
   )
 }
 
+/// Who the player `number` is, as a map would name it.
+pub fn who(number: Int) -> news.Who {
+  news.Who(
+    unit_id: number,
+    realm_id: 1,
+    character_id: 100 + number,
+    class_id: 1,
+    path_id: 0,
+  )
+}
+
 pub fn leave() -> News {
   Left(event_id: PublicEventId(401), reason: LeftArea)
 }
