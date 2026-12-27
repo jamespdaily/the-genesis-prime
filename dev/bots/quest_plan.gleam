@@ -62,6 +62,7 @@ import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/wearer
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_log
@@ -1355,7 +1356,37 @@ pub fn slot_action(
       {
         Ok(projection) -> project(tables:, quest_id:, slot:, projection:)
         Error(Nil) ->
-          use_or_press(tables:, quest_id:, slot:, creature: creature2_id.value)
+          case objective_kind.is_use_of_no_creature(objective.kind) {
+            False ->
+              use_or_press(
+                tables:,
+                quest_id:,
+                slot:,
+                creature: creature2_id.value,
+              )
+            // The first creature the server counts: one that links the slot, else one of
+            // its reward pane.
+            True ->
+              case
+                objective_units.units_of(
+                  tables:,
+                  quest_id:,
+                  index: slot,
+                  objective:,
+                )
+              {
+                objective_units.Listed([creature, ..]) ->
+                  use_or_press(
+                    tables:,
+                    quest_id:,
+                    slot:,
+                    creature: creature.value,
+                  )
+                objective_units.Listed([])
+                | objective_units.Unlisted
+                | objective_units.NoUnitEvent -> unhandled
+              }
+          }
       }
     objective_kind.VisitZone(..) ->
       case

@@ -37,6 +37,9 @@
 ////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
 ////   for it (`objective_action`), and a stand-in on accept or with the quest
 ////   (`stand_in_scripts`, a server choice); a held one stays open.
+//// - A type 12 objective whose data is 0 names no creature: a use of a creature that links
+////   it counts, as for a type 5, and so does a use of a unit of its reward pane, as the
+////   client counts it (`0x140550c50`).
 //// - A type 32 objective (a virtual item) that no creature links is done by a kill of a
 ////   creature of its reward pane where `ScriptRows.virtual_panes` holds it (`killed_in_pane`,
 ////   a server choice: the client counts no virtual item).
@@ -566,7 +569,10 @@ pub fn counts(
       }
       || {
         !by_item
-        && in_script_rows(objective:, rows: scripts.clicks)
+        && {
+          objective_kind.is_use_of_no_creature(objective.kind)
+          || in_script_rows(objective:, rows: scripts.clicks)
+        }
         && in_listed_pane(tables:, objective:, unit: target)
       }
     Cast(spell4_id:, target:) ->

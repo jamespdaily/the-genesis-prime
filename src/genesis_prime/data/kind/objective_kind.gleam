@@ -593,12 +593,19 @@ pub fn finished_quest(kind: Kind) -> Result(Quest2Id, Nil) {
   }
 }
 
-/// Whether a use counts for the objective only through the creature the server links
-/// to it (`genesis_prime/shared/quest/objective_link`): types 5 and 32 (`QuestObjective.type.5`,
-/// `QuestObjective.type.32`).
+/// Whether the objective is a use that names no creature: type 12 with data 0. The client
+/// then counts a unit of its reward pane alone (`0x140550c50`).
+pub fn is_use_of_no_creature(kind: Kind) -> Bool {
+  used_creature(kind) == Ok(Creature2Id(0))
+}
+
+/// Whether a use counts for the objective through the creature the server links to it
+/// (`genesis_prime/shared/quest/objective_link`): types 5 and 32 (`QuestObjective.type.5`,
+/// `QuestObjective.type.32`), and a use that names no creature (`is_use_of_no_creature`).
 pub fn is_linked_use(kind: Kind) -> Bool {
   case kind {
     Scripted | CollectVirtualItem(_) -> True
+    UseCreature(_) -> is_use_of_no_creature(kind)
     Unconditional
     | KillCreature(_)
     | TalkTo(_)
@@ -607,7 +614,6 @@ pub fn is_linked_use(kind: Kind) -> Bool {
     | ServerChecklist
     | ServerGroupChecklist(_)
     | CastSpell(_)
-    | UseCreature(_)
     | ChecklistUse(_)
     | KillByCluster(_)
     | VisitZone(_)
