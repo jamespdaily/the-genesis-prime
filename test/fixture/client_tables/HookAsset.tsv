@@ -7,6 +7,7 @@ ID	asset	scale	offsetX	offsetY	offsetZ	rotationX	rotationY	rotationZ
 49	Art\\Prop\\Constructed\\Chair\\SanctuaryCommon\\PRP_Chair_SanctuaryCommonHighBack_Blue_000.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 50	Art\\Prop\\Constructed\\Chair\\SanctuaryCommon\\PRP_Chair_SanctuaryCommonPlush_Orange_000.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 60	Art\\Prop\\Constructed\\FirePit\\Marauder\\PRP_Marauder_BBQ_000.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+67	Art\\Prop\\Constructed\\Lootpile\\PRP_LootPile_Generic_Gold_000.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 86	Art\\Prop\\Constructed\\Light\\Aurin\\PRP_Light_Aurin_WallLamp_002.m3	0x3f800000	0x00000000	0x3ba906d3	0x3b8b1bbb	0x42b40000	0x00000000	0x00000000
 109	Art\\Prop\\Housing\\Decor\\Greenery\\PRP_Greenery_HangingPlant_001.m3	0x3f800000	0x00000000	0x3defc2f2	0x3defc2f2	0x42b40000	0x00000000	0x00000000
 194	Art\\Prop\\Housing\\Decor\\Furniture\\Sofas\\PRP_Sofa_BenchSeat_000.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
@@ -19,7 +20,10 @@ ID	asset	scale	offsetX	offsetY	offsetZ	rotationX	rotationY	rotationZ
 217	Art\\Prop\\Housing\\Decor\\Entry\\Exile\\PRP_Entry_Exile_A.m3	0x3f800000	0x00000000	0x40a00000	0x00000000	0x42b40000	0x00000000	0x00000000
 218	Art\\Prop\\Housing\\Decor\\Door\\PRP_Door_Assorted_Stone_000.m3	0x3f800000	0x00000000	0x4027c205	0xbeba799b	0x42b40000	0x00000000	0x00000000
 224	Art\\Prop\\Housing\\Decor\\Roof\\Aurin\\PRP_Roof_Aurin_Small_A.m3	0x3f800000	0x3ede1ae2	0x414088f4	0xc06060eb	0x00000000	0x00000000	0x00000000
+328	Art\\Prop\\Constructed\\Book\\PRP_Books_Generic_006.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+347	Art\\Prop\\Constructed\\Fireplace\\Defiance\\PRP_Wood_FireWoodStack_000.m3	0x3faaaaab	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 360	Art\\Prop\\Constructed\\JujuStick\\PRP_Mask_Moodie_001.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+446	Art\\Prop\\Constructed\\Weapon\\Marauder\\PRP_Weapon_Pistol_RMC_000.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 477	Art\\Prop\\Constructed\\Canopy\\PRP_Canopy_AwningWoodPegs_Brown_000.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 478	Art\\Prop\\Constructed\\Canopy\\PRP_Canopy_AwningWoodPegs_Brown_001.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
 479	Art\\Prop\\Constructed\\Canopy\\PRP_Canopy_AwningWoodPegs_Brown_003.m3	0x3f800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000

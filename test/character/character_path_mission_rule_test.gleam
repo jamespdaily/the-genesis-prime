@@ -84,20 +84,6 @@ fn killed(
   ])
 }
 
-fn answered(
-  state state: State,
-  rules rules: Rules,
-  outcome outcome: character_ask.Outcome,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    character_message.Answered(outcome:),
-  ])
-}
-
-fn saved(answer answer: store.PathMissionsAnswer) -> character_ask.Outcome {
-  character_ask.Answered(answer: store.ForPathMissions(answer:))
-}
-
 fn row(
   mission mission: Int,
   completed completed: Bool,
@@ -136,16 +122,15 @@ fn save_of(
   missions missions: List(HeldPathMission),
   soldier_total soldier_total: Int,
 ) -> store.Request {
-  store.PathMissions(store.SavePathMissions(
-    account_id: rules.account_id,
-    character_id: state.character_id,
-    session_epoch: state.saves.session_epoch,
+  driver.path_missions_save(
+    state:,
+    rules:,
     missions:,
     path_experience: PathExperience(
       ..state.path_experience,
       soldier: soldier_total,
     ),
-  ))
+  )
 }
 
 /// The two rows the first kill moves: 1790 completed, 1792 one of nine.
@@ -166,7 +151,11 @@ pub fn one_kill_that_fits_two_missions_makes_one_save_and_two_progress_messages_
   assert driver.link_frames(outs:) == []
     as "nothing is written before the answer"
   let #(_, outs) =
-    answered(state: asking, rules:, outcome: saved(store.PathMissionsSaved))
+    driver.answered(
+      state: asking,
+      rules:,
+      outcome: driver.path_missions_answer(store.PathMissionsSaved),
+    )
   assert driver.link_frames(outs:)
     == [
       update(row(mission: 1790, completed: True, word: 1)),
@@ -203,15 +192,19 @@ pub fn a_mission_saves_answer_decides_its_messages_test() -> Nil {
       character_frame.path_experience_frame(total: 125),
     ])
   let #(after, outs) =
-    answered(state: asking, rules:, outcome: saved(store.PathMissionsSaved))
+    driver.answered(
+      state: asking,
+      rules:,
+      outcome: driver.path_missions_answer(store.PathMissionsSaved),
+    )
   assert driver.link_frames(outs:) == told as "a saved row is told"
   assert after.path_book.rows == first_rows() as "and held"
   assert after.path_experience.soldier == 125 as "with the new total"
   let #(after, outs) =
-    answered(
+    driver.answered(
       state: asking,
       rules:,
-      outcome: saved(store.PathMissionsAlreadyStored),
+      outcome: driver.path_missions_answer(store.PathMissionsAlreadyStored),
     )
   assert driver.link_frames(outs:) == told
     as "a row already stored is told too: the client may not hold it"
@@ -220,10 +213,14 @@ pub fn a_mission_saves_answer_decides_its_messages_test() -> Nil {
     as "and logged"
   list.each(
     [
-      #("not held", saved(store.PathMissionsNotHeld), LogWarning),
+      #(
+        "not held",
+        driver.path_missions_answer(store.PathMissionsNotHeld),
+        LogWarning,
+      ),
       #(
         "refused",
-        saved(store.PathMissionsRefused(
+        driver.path_missions_answer(store.PathMissionsRefused(
           constraint: "character_path_mission_id_in_range",
         )),
         LogError,
@@ -231,7 +228,7 @@ pub fn a_mission_saves_answer_decides_its_messages_test() -> Nil {
     ],
     fn(case_) {
       let #(when, outcome, level) = case_
-      let #(after, outs) = answered(state: asking, rules:, outcome:)
+      let #(after, outs) = driver.answered(state: asking, rules:, outcome:)
       assert driver.link_frames(outs:) == [] as { when <> ": nothing is told" }
       assert !driver.ends(outs:) as { when <> ": play goes on" }
       assert after.path_book.rows == [] as { when <> ": nothing is held" }
@@ -260,7 +257,7 @@ pub fn a_mission_saves_answer_decides_its_messages_test() -> Nil {
     ],
     fn(case_) {
       let #(outcome, why) = case_
-      let #(after, outs) = answered(state: asking, rules:, outcome:)
+      let #(after, outs) = driver.answered(state: asking, rules:, outcome:)
       assert outs == [Ends(level: LogError, text: named <> ": " <> why)]
         as { why <> ": the connection ends and nothing is written" }
       assert after.path_book.rows == []
@@ -274,7 +271,11 @@ pub fn completing_a_mission_adds_the_formula_experience_once_and_sends_0x6bb_the
   let #(state, player, rules) = a_soldier(total: 100)
   let #(asking, _) = killed(state:, player:, rules:)
   let #(state, outs) =
-    answered(state: asking, rules:, outcome: saved(store.PathMissionsSaved))
+    driver.answered(
+      state: asking,
+      rules:,
+      outcome: driver.path_missions_answer(store.PathMissionsSaved),
+    )
   assert list.map(driver.link_frames(outs:), fn(frame) { frame.message_id })
     == [0x06BB, 0x06BB, 0x01AA]
   assert state.path_experience.soldier == 125
@@ -291,7 +292,11 @@ pub fn completing_a_mission_adds_the_formula_experience_once_and_sends_0x6bb_the
     ]
     as "a completed mission is not counted again, and adds nothing"
   let #(_, outs) =
-    answered(state: asking, rules:, outcome: saved(store.PathMissionsSaved))
+    driver.answered(
+      state: asking,
+      rules:,
+      outcome: driver.path_missions_answer(store.PathMissionsSaved),
+    )
   assert driver.link_frames(outs:)
     == [update(row(mission: 1792, completed: False, word: 2))]
   // At level 30 the mission completes and no experience is added.
@@ -308,7 +313,11 @@ pub fn completing_a_mission_adds_the_formula_experience_once_and_sends_0x6bb_the
     ]
     as "a path at level 30 gains nothing"
   let #(_, outs) =
-    answered(state: asking, rules:, outcome: saved(store.PathMissionsSaved))
+    driver.answered(
+      state: asking,
+      rules:,
+      outcome: driver.path_missions_answer(store.PathMissionsSaved),
+    )
   assert driver.link_frames(outs:) == list.map(first_rows(), update)
     as "no 0x1AA follows"
 }

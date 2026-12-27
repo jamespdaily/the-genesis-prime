@@ -1971,6 +1971,14 @@ pub type PathMissionsRequest {
     missions: List(HeldPathMission),
     path_experience: PathExperience,
   )
+  /// Gives the character the item of the PathReward row `path_reward_id`.
+  ClaimPathReward(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    path_reward_id: Int,
+    placed: Placed,
+  )
 }
 
 /// What the player's owned titles ask the store.
@@ -3027,21 +3035,22 @@ pub type AchievementsAnswer {
   AchievementsRefused(constraint: String)
 }
 
-/// What the store answers a `SavePathMissions`.
+/// What the store answers a `SavePathMissions` or a `ClaimPathReward`.
 pub type PathMissionsAnswer {
   /// The rows and the totals are stored: the character's `session_epoch` was the request's and at
   /// least one row or total differed from what was held.
   PathMissionsSaved
+  /// The reward row and its item are stored: the stacks made.
+  PathRewardPaid(made: List(HeldItem))
   /// The character's `session_epoch` was the request's and everything already held its values, by
-  /// an earlier save whose answer was not seen.
+  /// an earlier save whose answer was not seen; for a claim, the ledger held the reward already.
   PathMissionsAlreadyStored
   /// Nothing was stored: a later login raised the character's `session_epoch` past the request's,
-  /// or the account has no such character.
+  /// the account has no such character, or a claim's stack is no longer as held.
   PathMissionsNotHeld
-  /// The database refused a row for the check constraint of this name
-  /// (`character_path_mission_id_in_range`, `character_path_mission_objective_word_in_range` or
-  /// `character_path_mission_state_word_in_range`), which no row of the rule's breaks: a bug of
-  /// the server's, so nothing was stored.
+  /// The database refused a row for the constraint of this name, such as
+  /// `character_path_mission_id_in_range` or a claim's taken place, which nothing of the rule's
+  /// breaks: a bug of the server's, so nothing was stored.
   PathMissionsRefused(constraint: String)
 }
 
@@ -3184,6 +3193,8 @@ pub type WorldAnswer {
     hidden_centres: List(HiddenCentre),
     achievements: List(HeldAchievement),
     path_missions: List(HeldPathMission),
+    /// The PathReward rows whose items the character has been given.
+    path_rewards: List(Int),
     titles: List(HeldTitle),
     materials: List(HeldMaterial),
     daily_login: HeldDailyLogin,

@@ -751,6 +751,7 @@ fn character_intent(
     | intent_character.QuestTurnedIn(..)
     | intent_character.PathUnlock(..)
     | intent_character.PathChange(..)
+    | intent_character.PathPlace(..)
     | intent_character.AccountItemTake(..)
     | intent_character.ChairSit(..)
     | intent_character.GuildRegister(..)
