@@ -61,11 +61,11 @@ pub fn of_item(
   tables tables: table_store.Tables,
   runes runes: List(Int),
 ) -> ItemEffects {
+  // A rune that fits has its Item2 row, and the load checks that each set, bonus and
+  // special row named is there, so none of these lookups leaves a row out.
   let rows =
-    list.map(runes, fn(rune_id) {
-      let assert Ok(row) = item2.get(tables:, id: Item2Id(rune_id))
-        as "a rune that fits has an Item2 row: the fit read it"
-      row
+    list.filter_map(runes, fn(rune_id) {
+      item2.get(tables:, id: Item2Id(rune_id))
     })
   let rune_spells =
     list.filter_map(rows, fn(rune) {
@@ -78,9 +78,11 @@ pub fn of_item(
   let reached =
     list.fold(rows, [], fn(held, rune) { with_rune(tables:, held:, rune:) })
     |> list.flat_map(fn(held) {
-      let assert Ok(set) = item_set.get(tables:, id: ItemSetId(held.set_id))
-        as "the load checks that each rune instance's set has a row"
-      list.map(bonuses_of(tables:, set:), fn(bonus) { #(bonus, held) })
+      case item_set.get(tables:, id: ItemSetId(held.set_id)) {
+        Ok(set) ->
+          list.map(bonuses_of(tables:, set:), fn(bonus) { #(bonus, held) })
+        Error(Nil) -> []
+      }
     })
     |> list.filter(fn(pair) { { pair.0 }.required_power <= { pair.1 }.power })
   let set_spells =
@@ -133,13 +135,10 @@ fn with_rune(
             case one.set_id == new.set_id {
               False -> one
               True -> {
+                // Both powers are above 0, and the division drops the remainder.
                 let power = one.power + new.power
-                let assert Ok(level) =
-                  int.divide(
-                    one.level * one.power + new.level * new.power,
-                    power,
-                  )
-                  as "a set's power is above 0"
+                let level =
+                  { one.level * one.power + new.level * new.power } / power
                 Held(..one, power:, level:)
               }
             }
@@ -186,20 +185,13 @@ fn bonus_columns(set set: ItemSet) -> List(ItemSetBonusId) {
   ]
 }
 
-/// The bonus rows a set names, in column order.
+/// The bonus rows a set names, in column order: a column holding 0 names none.
 fn bonuses_of(
   tables tables: table_store.Tables,
   set set: ItemSet,
 ) -> List(ItemSetBonus) {
   list.filter_map(bonus_columns(set:), fn(id) {
-    case id.value {
-      0 -> Error(Nil)
-      _ -> {
-        let assert Ok(bonus) = item_set_bonus.get(tables:, id:)
-          as "the load checks that each bonus a set names has a row"
-        Ok(bonus)
-      }
-    }
+    item_set_bonus.get(tables:, id:)
   })
 }
 

@@ -85,7 +85,7 @@ fn set_spells(tables tables, items items: List(HeldItem)) {
 }
 
 pub fn each_set_spell_stands_once_and_a_higher_tier_takes_the_lower_ones_place_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let power3 = [runes.chest([runes.set52_power2, runes.set52_a])]
   let power2 = [runes.chest([runes.set52_power2, 0])]
