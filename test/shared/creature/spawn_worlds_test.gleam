@@ -363,7 +363,7 @@ fn started_by_world() -> Int {
       grounds: dict.new(),
     )
   list.fold(spawn.world_ids(plan:), 0, fn(count, world_id) {
-    let found = spawn.judge_world(plan:, world_id:)
+    let found = live_words.held(spawn.judge_world(plan:, world_id:))
     count
     + list.length(
       option.values([found.spawns])
@@ -380,6 +380,7 @@ fn started_at_once() -> Int {
       kinds: spawn_support.kinds(),
       rows: generated_rows(),
     )
+    |> live_words.held
   list.fold(dict.values(selection.worlds), 0, fn(count, spawns) {
     count + dict.size(spawns.by_id)
   })
@@ -388,9 +389,9 @@ fn started_at_once() -> Int {
 pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // 18,000 rows in nine worlds. Judged one world at a time the process holds the rows, the
-  // plan and one world's data, 0.90 million words at most; judged at once it holds every
-  // world's, 1.91 million, 2.1 times as much. The 1.5 asked for is a guess of this
-  // project, about as far from 2.1 as from 1, where the worlds' data would pile up. On the
+  // plan and one world's data, 0.97 million words at most; judged at once it holds every
+  // world's, 1.95 million, twice as much. The 1.5 asked for is a guess of this
+  // project, about as far from 2 as from 1, where the worlds' data would pile up. On the
   // play data the same direction is measured by hand (world 51 alone held 575 MiB of main
   // heap at its judged mark against 991 MiB for all rows).
   //

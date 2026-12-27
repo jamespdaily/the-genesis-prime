@@ -101,7 +101,8 @@
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads the row and the bags the store holds)
 //// TakingAccountItem, GivingAccountItem an answer of the account inventory ─▶ ReadTakingAccountItem, ReadGivingAccountItem
-////             (taken or added, the entry gone, not saved, refused)
+//// BuyingOffer, ListingPurchases        an answer of the account inventory ─▶ ReadBuyingOffer, ReadListingPurchases
+////             (taken, added or bought, the entry gone, too dear, not saved, refused, listed)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
@@ -183,6 +184,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a save may have committed; the client sends a set
 ////                                                only to the server and asks for it again at entry)
+//// SavingOwnStatus an answer of the save   ─▶ ReadOwnStatusSaved   (saved, name taken, not held,
+////                                                           refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the save may have committed; the next login shows
+////                                                what the store holds)
 //// Decorating  an answer of the decor    ─▶ ReadDecor   (DecorSaved, DecorNotSaved, DecorRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -233,6 +240,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/guild/founding
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
@@ -416,6 +424,11 @@ pub type Kind {
   /// A new entry of the account's inventory the store is asked to save. The entry and its
   /// frames wait for the store's answer.
   GivingAccountItem
+  /// A purchase of the item store the store is asked to make, paid in the currency. The
+  /// entries, the total and the result wait for the store's answer.
+  BuyingOffer(seq: Int, account_currency_type_id: Int)
+  /// The account's purchase history the store is asked to list.
+  ListingPurchases(seq: Int)
   /// The use of the item `item` for its generic unlock: the store is asked to save the item's
   /// `spend` together with the account's `entries`. The frames, the items and the account's
   /// entries wait for the store's answer.
@@ -552,6 +565,8 @@ pub type Kind {
   Swapping(invite: InviteRef, attempt: Int, swap: store.TradeSwap)
   /// The store is asked to keep the kind of key set the client chose (3 or 4).
   SavingKeySetKind(kind: Int)
+  /// The store is asked to save a value of the player's own status.
+  SavingOwnStatus(write: own_status.Write)
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
@@ -709,6 +724,12 @@ pub type Reading {
   )
   /// The answer of the account inventory to a new entry.
   ReadGivingAccountItem(answer: store.AccountItemsAnswer)
+  ReadBuyingOffer(
+    seq: Int,
+    account_currency_type_id: Int,
+    answer: store.AccountItemsAnswer,
+  )
+  ReadListingPurchases(seq: Int, answer: store.AccountItemsAnswer)
   /// The answer of the items to the use of an item for its generic unlock.
   ReadUnlockingGeneric(
     item: HeldItem,
@@ -852,6 +873,7 @@ pub type Reading {
   ReadKeySetSaved(answer: store.KeySetsAnswer)
   /// The answer of the save of the kind of key set the client chose.
   ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
+  ReadOwnStatusSaved(write: own_status.Write, answer: store.OwnStatusAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence, with who asked for it.
@@ -940,6 +962,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
     | GivingAccountItem
+    | BuyingOffer(..)
+    | ListingPurchases(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -977,6 +1001,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | LoadingKeySet(..)
     | SavingKeySet
     | SavingKeySetKind(..)
+    | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
@@ -1016,6 +1041,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
     | GivingAccountItem
+    | BuyingOffer(..)
+    | ListingPurchases(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -1047,6 +1074,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | LoadingKeySet(..)
     | SavingKeySet
     | SavingKeySetKind(..)
+    | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
@@ -1103,6 +1131,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
     | GivingAccountItem
+    | BuyingOffer(..)
+    | ListingPurchases(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -1134,6 +1164,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | LoadingKeySet(..)
     | SavingKeySet
     | SavingKeySetKind(..)
+    | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
@@ -1213,6 +1244,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForSupport(answer:), ExpectsSupport(read:) ->
           ReadStore(reading: read(answer))
+        store.ForOwnStatus(answer:), ExpectsOwnStatus(read:) ->
+          ReadStore(reading: read(answer))
         store.ForKeySets(answer:), ExpectsKeySets(read:) ->
           ReadStore(reading: read(answer))
         store.ForGuilds(answer:), ExpectsGuilds(read:) ->
@@ -1230,6 +1263,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForMail(..), _
         | store.ForSupport(..), _
         | store.ForKeySets(..), _
+        | store.ForOwnStatus(..), _
         | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
@@ -1308,6 +1342,7 @@ type Expects {
   ExpectsHome(read: fn(Option(store.HomeAnswer)) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
+  ExpectsOwnStatus(read: fn(store.OwnStatusAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
   ExpectsGuilds(read: fn(store.GuildsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
@@ -1382,6 +1417,12 @@ fn expects(kind kind: Kind) -> Expects {
       })
     GivingAccountItem ->
       ExpectsAccountItems(fn(answer) { ReadGivingAccountItem(answer:) })
+    BuyingOffer(seq:, account_currency_type_id:) ->
+      ExpectsAccountItems(fn(answer) {
+        ReadBuyingOffer(seq:, account_currency_type_id:, answer:)
+      })
+    ListingPurchases(seq:) ->
+      ExpectsAccountItems(fn(answer) { ReadListingPurchases(seq:, answer:) })
     UnlockingGeneric(item:, spend:, entries:) ->
       ExpectsItems(fn(answer) {
         ReadUnlockingGeneric(item:, spend:, entries:, answer:)
@@ -1440,6 +1481,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsSwap(fn(answer) { ReadSwap(invite:, attempt:, swap:, answer:) })
     SavingKeySetKind(kind:) ->
       ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
+    SavingOwnStatus(write:) ->
+      ExpectsOwnStatus(fn(answer) { ReadOwnStatusSaved(write:, answer:) })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling(asker:) ->
@@ -1602,6 +1645,8 @@ fn what(kind kind: Kind) -> String {
     ClaimingRewardTrack(..) -> "the claim of a reward track milestone"
     TakingAccountItem(..) -> "the take of an account inventory entry"
     GivingAccountItem -> "a new entry of the account inventory"
+    BuyingOffer(..) -> "a purchase of a store offer"
+    ListingPurchases(..) -> "a read of the purchase history"
     UnlockingGeneric(item:, ..) ->
       "the generic unlock of the item " <> int.to_string(item.item_guid)
     OpeningBag(bag:, ..) ->
@@ -1637,6 +1682,7 @@ fn what(kind kind: Kind) -> String {
     Swapping(..) -> "the swap of a trade"
     SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
+    SavingOwnStatus(..) -> "the save of the player's own status"
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
     Decorating(save:) -> decor.save_named(save:)
@@ -1688,6 +1734,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
     | GivingAccountItem
+    | BuyingOffer(..)
+    | ListingPurchases(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -1723,6 +1771,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Readying
     | Swapping(..)
     | SavingKeySetKind(..)
+    | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
@@ -1778,6 +1827,7 @@ fn without_answer(
     | ExpectsMail(..)
     | ExpectsSupport(..)
     | ExpectsKeySets(..)
+    | ExpectsOwnStatus(..)
     | ExpectsAccountItems(..)
     | ExpectsGuilds(..)
     | ExpectsNone -> {
@@ -1825,6 +1875,9 @@ fn not_asked(kind kind: Kind) -> Next {
     TakingAccountItem(..) ->
       asked_for(kind:, asked: "a take of an account item")
     GivingAccountItem -> asked_for(kind:, asked: "a new account item")
+    BuyingOffer(..) -> asked_for(kind:, asked: "a purchase of a store offer")
+    ListingPurchases(..) ->
+      asked_for(kind:, asked: "a read of the purchase history")
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")
@@ -1863,6 +1916,8 @@ fn not_asked(kind kind: Kind) -> Next {
     SavingKeySetKind(..) ->
       asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
+    SavingOwnStatus(..) ->
+      asked_for(kind:, asked: "a save of the player's own status")
     Settling(..) -> asked_for(kind:, asked: "a settle")
     Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
     FindingHome(..) -> asked_for(kind:, asked: "a find of a home")

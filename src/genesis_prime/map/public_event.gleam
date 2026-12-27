@@ -1229,8 +1229,16 @@ fn run_of(tracked: Tracked, key: Key) -> Result(Live, Nil) {
   }
 }
 
+/// What tells a player it takes no part in the event. A dungeon's run that is done has had
+/// every goal succeed, as `stand` reads it, and a player who arrives at one learns that from
+/// this alone, for its lift (genesis_prime/data/world/dungeon).
 fn leave(tracked: Tracked) -> News {
-  Left(event_id: tracked.event.id, reason: LeftArea)
+  let done = case tracked.run, tracked.rules {
+    Done, DungeonRun(steps:, ..) ->
+      list.map(list.flatten(steps), fn(goal) { goal.objective.id })
+    Done, OpenWorld(..) | Idle, _ | Running(..), _ | Resting(..), _ -> []
+  }
+  Left(event_id: tracked.event.id, reason: LeftArea, done:)
 }
 
 /// Whether the event may start: every stored creature it needs stands.
@@ -1741,7 +1749,9 @@ pub fn gaps() -> List(gap.Entry) {
         "a sub-event of a parent event, a live event's event and an objective with a parent are not run",
         "what a timed win's end starts, such as a new wave, is not run",
         "the countdowns to the return of the boss of The Ascendant (objective 949) and of Aggregor the Dust Eater (objective 2656) are not run, since no boss's return is",
-        "52 of the 109 creatures of the hidden caves stand more than 2 above or below the floor of the client's model of their cave, or over no floor; they are in the caves of events 262 to 268, 532, 539, 542, 547, 549, 551 and 569",
+        "the boss of event 540 stands behind doors of its cave that no walk of the client's model passes, so a player may not reach the boss",
+        "the six creatures of event 265 stand in the entrance chamber of its cave, a guess, since rocks close the way to the hall in the client's files",
+        "the exit pad of event 542 stands 1.8 under the floor of its cave, at the client's own marker, so it may not be seen",
         "there are no votes, medal points or live scoreboard, and the end lists no team and no stat but each player's contribution, so the results window shows 0 for damage and healing",
         "a kill gives the same points to every player it is owed to, whatever damage or healing each did",
         "an event's join tells the client reward type 0, whatever the event's type; none of the client's own windows reads it during an event (`opcode.0x112`)",

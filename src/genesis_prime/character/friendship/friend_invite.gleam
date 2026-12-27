@@ -155,6 +155,10 @@ pub fn none() -> Invites {
 /// invited player ignores and for an ignore or rival the player adds for the sender.
 const declined = 2
 
+/// The client's result for a player who blocks friend requests
+/// (`lua.FriendshipLib.FriendshipResult`).
+const player_blocks_requests = 26
+
 /// The result for a sender the invited player lists as a friend when the list changes: a guess.
 const already_friend = 3
 
@@ -353,11 +357,13 @@ fn without_held(invites invites: Invites, id id: Int) -> Invites {
 }
 
 /// What an invite sent to this character leaves: a refusal for a sender the character ignores,
-/// for a full list of invites (unless the invite replaces one held) or for an id at its bound, else the invite held, shown, timed and
-/// told held. An invite of the same sender held already is closed first, as the new one replaces it.
+/// for a character that blocks friend requests, for a full list of invites (unless the invite
+/// replaces one held) or for an id at its bound, else the invite held, shown, timed and told
+/// held. An invite of the same sender held already is closed first, as the new one replaces it.
 pub fn invitee_told(
   invites invites: Invites,
   friendships friendships: List(store.HeldFriendship),
+  blocked blocked: Bool,
   tell tell: friend_tell.Tell,
 ) -> #(Invites, List(Effect)) {
   case tell {
@@ -375,13 +381,15 @@ pub fn invitee_told(
         })
       let refusal = case
         ignored,
+        blocked,
         !replaces && list.length(invites.held) >= held_limit,
         invites.next_id >= id_bound
       {
-        True, _, _ -> Ok(declined)
-        False, True, _ -> Ok(too_many_requests)
-        False, False, True -> Ok(too_many_invites)
-        False, False, False -> Error(Nil)
+        True, _, _, _ -> Ok(declined)
+        False, True, _, _ -> Ok(player_blocks_requests)
+        False, False, True, _ -> Ok(too_many_requests)
+        False, False, False, True -> Ok(too_many_invites)
+        False, False, False, False -> Error(Nil)
       }
       case refusal {
         Ok(number) -> #(invites, [

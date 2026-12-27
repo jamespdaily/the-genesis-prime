@@ -469,7 +469,10 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     let #(third, outs) = dungeon_scene_support.steps(second, [answer])
     assert copy_asks(outs) == asked(1271)
     assert lines(outs) == 0
-    let #(_, outs) = dungeon_scene_support.steps(third, [answer])
+    let #(fourth, outs) = dungeon_scene_support.steps(third, [answer])
+    assert copy_asks(outs) == asked(1263)
+    assert lines(outs) == 0
+    let #(_, outs) = dungeon_scene_support.steps(fourth, [answer])
     assert list.map(driver.settled_frames(outs), fn(frame) { frame.message_id })
       == [chat_line.message_id]
       as "one system line, and neither 0x154 nor 0x155"

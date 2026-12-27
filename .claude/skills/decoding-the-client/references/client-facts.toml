@@ -3565,10 +3565,27 @@ grade = "fairly sure"
 gap = "The enum's registration call and its other entries are not read; that this entry belongs to CodeEnumRewardProperty rests on the one 'CharacterSlots' text and GetBaseCharacterSlots's 29."
 
 ["AccountItemLib.CodeEnumEntitlement"]
-statement = "The Lua enum of account entitlements holds BaseCharacterSlots = 12: each one the account holds is one more character slot (Entitlement row 12, maxCount 12). Its other entries are not read here."
-proof = "Bytes at 0x140c32950: f83cab4001000000 0c000000 (the pointer to the UTF-16 text 'BaseCharacterSlots' at 0x140ab3cf8, value 12). CharacterSelect.lua lines 345-347 add AccountItemLib.GetAccountEntitlement(AccountItemLib.CodeEnumEntitlement.BaseCharacterSlots).nCount to the slots. Entitlement.tbl row 12: maxCount 12, localizedTextIdName 731103."
+statement = "The client's own names of the entitlements a trial account lacks: BaseCharacterProgressionCaps = 10, BaseCurrencyCaps = 14, EconomyParticipation = 15, GuildsAccess = 16, FullSocialParticipation = 17, CREDDUsage = 18, InGameCSAccess = 19, GameLogin = 20. Others of the enum are BaseCharacterSlots = 12 (one more character slot for each), Signature = 22 and FullGuildsAccess = 38."
+proof = "Pre-game enum table, a name pointer and a value for each entry: bytes at 0x140c32940 (value 0x0a, BaseCharacterProgressionCaps), 0x140c32950 (0x0c, BaseCharacterSlots), 0x140c32960 (0x0e, BaseCurrencyCaps), 0x140c32970 (0x0f), 0x140c32980 (0x10), 0x140c32990 (0x11), 0x140c329a0 (0x12), 0x140c329b0 (0x13), 0x140c329c0 (0x14, GameLogin), 0x140c32a80 (0x26, FullGuildsAccess). In-world registration 0x1404e7f60: 0x1404e8320 lea rdx, 'BaseCharacterProgressionCaps' with 0x1404e8333 mov rcx, 0x4024000000000000 (10.0); 0x1404e83c6 lea rdx, 'BaseCurrencyCaps' with 0x1404e83d9 mov rcx, 0x402c000000000000 (14.0); 0x1404e8419 and 0x1404e842c (15.0); 0x1404e846c and 0x1404e847f (16.0); 0x1404e84bf and 0x1404e84d2 (17.0); 0x1404e8512 and 0x1404e8525 (18.0); 0x1404e8565 and 0x1404e8578 (19.0); 0x1404e85b8 and 0x1404e85cb (Signature, 22.0); 0x1404e8757 and 0x1404e876a (38.0)."
 grade = "fairly sure"
-gap = "The enum's registration call and its other entries are not read."
+gap = "That a trial account is what lacks 10 and 14 to 20 is read from their names, from the trial numbers behind 10 and 14 (GameFormula.trial_caps) and from the text the Lua shows without 15 ('This feature is disabled for trial accounts'); the client holds no list of a trial account's entitlements. GameLogin 20 is only in the pre-game table."
+
+["AccountItem.trial_entitlements"]
+statement = "The client's own table gives the entitlements a trial account lacks to the account, not to a character: AccountItem 26 gives one of entitlement 10, AccountItem 33 one of entitlement 14 and AccountItem 34 one of entitlement 15, each with entitlementScopeEnum 2, which the client counts in the account's list."
+proof = "`gleam run -m tools/table_rows -- AccountItem entitlementId=10`, `... entitlementId=14` and `... entitlementId=15`: rows 26, 33 and 34, entitlementCount 1, entitlementScopeEnum 2. The scope's reader: 0x1404e2bee cmp dword ptr [r12 + 0x14], 0x2, then the account's list at 0x1404e2c07 mov rdx, qword ptr [rcx + 0xa0]; else 0x1404e2c5c call 0x1403d2140."
+grade = "sure"
+
+["Entitlement.trial_readers"]
+statement = "What the client asks of the entitlements a trial account lacks. 10: only GetUnlockedLevelCap and GetUnlockedPathLevelCap. 14: only GetCurrencyCap. 15: only Lua, which refuses to start a trade and to open the commodity and CREDD windows. 16 (GuildsAccess): only RewardPropertyPremiumModifier row 76, which adds to the most value of reward property 23, a property the Signature tier gives by itself (row 80). 17, 18, 19 and 20: no reader. The mail, friend and neighbor texts about trial accounts are shown only for a result the server sends."
+proof = "All 31 calls of 0x1403d2140 (query refs_to), with the id each passes: 0x1403b5a86 mov edx, 0xe; 0x14070585a mov edx, 0xa; 0x1406f0ab1 mov edx, 0xa; the others pass 21, 22, 32, 36, 39, 49, 74, 75, or an id from a message, a Lua argument, an AccountItem row or a Prerequisite row. The 10 other functions that read the account's list themselves (search of the saved C for the list's length word), and the 3 callers of the list lookup 0x1400068f0, look for 49, 73, an id from a row or a Lua argument, or walk the whole list. Table users: `gleam run -m tools/table_rows -- Prerequisite` (type 273 names none of 10 and 14 to 20 in 32,131 rows), `-- CharacterCreation` (61 and 62 only), `-- AccountItem` (entitlementIdPurchase 63 only), `-- RewardPropertyPremiumModifier`. Lua: grep of CodeEnumEntitlement in the extracted UI folder (trading.lua 350, MarketplaceCommodity.lua 117, MarketplaceCREDD.lua 179); Mail.lua 478, FriendsList.lua 160 and HousingAlerts.lua 48 map a result number to the text."
+grade = "fairly sure"
+gap = "The ids of the other calls and the readers of the account's list are read from the saved C. A reader that takes the list through a pointer kept elsewhere would not show."
+
+["GameLib.GetUnlockedLevelCap.users"]
+statement = "No window of the stock UI asks GetUnlockedLevelCap, GetUnlockedPathLevelCap, GetPathLevelCap or CurrencyCap, so a player without entitlement 10 sees no level 20 anywhere in it; only an addon would. MatchMaker, the one window that asks a level cap, calls GetLevelCap, which is 50 for every account."
+proof = "Bytes at 0x140b43558 ('GetUnlockedLevelCap'), 0x140b40040, 0x140b40058 and 0x140b42778 name the four. grep -rla of the four names in the 16,286 files of the extracted UI folder: only LuaDocData/data.xml (the documentation list, lines 5189, 5190, 5200, 5779 and 5780). GetLevelCap: MatchMaker.lua lines 1502, 1783, 1983 and 4124."
+grade = "fairly sure"
+gap = "Read from the extracted files, not seen in the running client; a name built at run time would not show."
 
 ["AccountItemLib.CodeEnumAccountCurrency"]
 statement = "The Lua enum of account currencies: 1 CREDD, 2 RealmTransfer, 3 NameChange, 4 Essence, 5 MysticShiny, 6 Omnibits, 7 NCoins, 8 Loyalty, 9 ServiceToken, 11 Protobucks, 12 GiantPoints, 13 PromotionToken, 14 PromissoryNote, 15 RedEssence, 16 BlueEssence, 17 GreenEssence, 18 PurpleEssence (17 entries, no 10). The client keeps one 64-bit amount per id below 19; the path unlock and change checks read id 9, ServiceToken."
@@ -11473,7 +11490,7 @@ gap = "The body is read from the decompile; whether a subclass overrides slot 0x
 statement = "Prerequisite type 123 ('Public event objective requirement not met', text 175872): the count of public event objective objectId (a PublicEventObjective id) compared with value: 1 equal, 2 not equal, 3 greater than, 4 at least, 5 less than, 6 at most, unsigned. The count is the objective's raw count while its event is active; an objective the client does not hold, or whose event is not active, counts 0. With no public event manager the check fails. The units are not read. Rows: 184 conditions in 130 Prerequisite rows; slot 0 on 127, slot 1 on 32, slot 2 on 25; comparison 1 on 86, 4 on 86, 5 on 7, 3 on 3, 6 on 2; 55 distinct objectIds, all PublicEventObjective ids (2620, 2621 and 2622 on 25 each; 1851 and 5125 on 8 each); 37 distinct values (1 on 42, 2 on 33, 0 on 30). 13 conditions sit in OR rows. Row texts include 'No Bug Bombs available' (508312) and 'No Medical Grenades available' (508310). Through type 11 links they reach 35 Spell4 rows: prerequisiteIdCasterCast on 29, prerequisiteIdRunner00 on 6."
 proof = "Case 0x7b of the prerequisite switch 0x1404a2100 (jump table 0x1404a4848 entry 123 - 1) calls slot 0x568 of the prerequisite class 0x140b67740 with the comparison, value and objectId; bytes at 0x140b67ca8 give 0x1404a09d0 (saved C 6ba38d868f75acff): no manager at 0x140c65980 returns 0; 0x1404a0a15 call qword ptr [rax+0x40] (0x140498bd0: the objective, then its event); the event's slot 0x68 must be nonzero; 0x1404a0a47 call qword ptr [rax+0x98] gives the objective's count, else 0; 0x1404a0a6b jmp to ComparePrerequisiteValue 0x1404a2090. The objective lookup is 0x140498af0, as in type 118's 0x1404a0590. Lua PublicEventObjective:GetCount 0x14068e110 (name from table 0x140c5cc80) returns the same count slot for plain objectives. Counts: `gleam run -m tools/table_rows -- Prerequisite`, `-- PublicEventObjective` and the Spell4 dump, joined by a scratch script."
 grade = "fairly sure"
-gap = "As for type 118: the public event messages that fill the manager and the meaning of the event's slot 0x68 are not read. Lua scales the count of objectives with flag 0x4000 and of some objective types; this check reads the raw count, and whether that matters for any row is not read."
+gap = "Lua scales the count of objectives with flag 0x4000 and of some objective types; this check reads the raw count, and whether that matters for any row is not read."
 
 ["Prerequisite.prerequisiteTypeId.235"]
 statement = "Prerequisite type 235: the player's bonus ability tier points (message 0x25e's 32-bit value after the bonus AMP power) compared with the condition's value. The check's first unit must be a player (unit type 20) or a ghost (23), else it fails. Its 2 rows use comparison 5 (less than) with value 7: 'Maximum Ability Tier points reached'."
@@ -12179,18 +12196,23 @@ grade = "fairly sure"
 gap = "Read from the saved C. What kind 29's timer is, and the second 32-bit value of the combat momentum kinds, are not read."
 
 ["0x1403b5730"]
-statement = "Sets one of the player's currencies. Types 1 to 14 only: another type is logged and nothing is stored or raised. At or above the type's cap (when the CurrencyType row exists) it prints the cap notice (text 431795) in chat. It always raises PlayerCurrencyChanged (throttled)."
-proof = "Saved C: if (0xd < type-1) ReportError and return; stores value at game+0x15f0 + 8*type; if value >= GetCurrencyCap 0x1403b59f0(type) and 0x1401fa4a0(type) != 0, 0x140003890 shows text 0x69eb3 on channel 0x1a; RaiseThrottledUiEvent on GameMgr+0x1020."
-grade = "fairly sure"
-gap = "Read from the saved C. Whether the stored value is clamped to the cap is as read: it is not."
 name = "SetCurrency"
+statement = "Sets one of the player's currencies to the amount given, for types 1 to 14; another type is reported as an error and nothing is stored. The amount is stored as given, with no clamp. When it is at or above the type's cap (GetCurrencyCap, compared signed) and the CurrencyType row exists, the chat shows text 433843, 'You have reached the cap for %s and can no longer earn more!', with the currency's name. It then raises PlayerCurrencyChanged."
+proof = "0x1403b574f cmp eax, 0xd and 0x1403b5752 ja 0x1403b593f (types 1 to 14); 0x1403b575a mov qword ptr [rcx + rbx*0x8 + 0x15f0], r8 (stored before the cap is asked); 0x1403b5762 call 0x1403b59f0; 0x1403b5767 cmp rdi, rax and 0x1403b576a jl 0x1403b591c (below the cap: no notice); 0x1403b5777 call 0x1401fa4a0 and 0x1403b5782 jz 0x1403b5917 (no row: no notice); 0x1403b5790 mov edx, 0x69eb3 (433843) and 0x1403b57a2 call GetLocalizedText. `client_files.py text 433843`."
+grade = "fairly sure"
+gap = "The print on the chat channel (0x140003890, channel 0x1a) and the raise of PlayerCurrencyChanged after it are read from the saved C. The world entry's message 0x25e writes the amounts without this function, so it shows no notice (record 0x1403b5f80)."
 
 ["0x1403b59f0"]
-statement = "A currency's cap: the CurrencyType row's capAmount, or no cap when it is 0 or there is no row. Without account flag 14 (an entitlement check), credits are capped at GameFormula 1115 dataint0 (500000) and Renown at GameFormula 1116 dataint0 (5000)."
-proof = "Saved C: row = 0x1401fa4a0(type); cap = row+0x20 or i64 max; when FUN_1403d2140(game, 0xe) == 0: type 1 -> GameFormula 1115 dataint0 (default 500000), type 2 -> GameFormula 1116 dataint0 (default 5000). GameFormula rows read by table_rows: 1115 dataint0 500000, 1116 dataint0 5000."
-grade = "fairly sure"
-gap = "What flag 14 of FUN_1403d2140 is (likely the signature entitlement) is not read; the server should treat the player as having it or send credits below 500000."
 name = "GetCurrencyCap"
+statement = "The most the client says a player holds of a currency type. While the player's count of entitlement 14 (account plus character) is 0, credits (type 1) answer GameFormula 1115's dataint0 and Renown (type 2) GameFormula 1116's. In every other case the answer is the CurrencyType row's capAmount, or 9223372036854775807 when that is 0 or the row is missing. It is asked in two places: when a currency is set (SetCurrency) and by the Lua function GameLib.CurrencyCap."
+proof = "0x1403b59fe call 0x1401fa4a0 (the CurrencyType row); 0x1403b5a08 mov rdi, qword ptr [rax + 0x20] (capAmount); 0x1403b5a0c test rdi, rdi; 0x1403b5a11 mov rdi, 0x7fffffffffffffff; 0x1403b5a28 mov ecx, 0x45b (1115) and 0x1403b5a42 mov eax, 0x7a120 (500000 with no row); 0x1403b5a5a mov ecx, 0x45c (1116) and 0x1403b5a74 mov eax, 0x1388 (5000 with no row); 0x1403b5a86 mov edx, 0xe and 0x1403b5a8b call 0x1403d2140; 0x1403b5a92 jnz 0x1403b5ac0 (a count above 0: the row's cap); 0x1403b5a94 dec ebx and 0x1403b5a98 dec ebx pick types 1 and 2; 0x1403b5ac0 mov rax, rdi. References to 0x1403b59f0: calls at 0x1403b5762 and 0x1406f7aae only."
+grade = "sure"
+
+["0x1406f7a40"]
+name = "LuaCurrencyCap"
+statement = "The Lua function GameLib.CurrencyCap(type): the cap GetCurrencyCap gives for that currency type, as a Money object of the type."
+proof = "Bytes at 0x140b729a0: 7827b44001000000 407a6f4001000000 (the name pointer 0x140b42778 and this function); bytes at 0x140b42778: 43757272656e637943617000 ('CurrencyCap'). 0x1406f7aa8 cvttsd2si esi, qword ptr [rdx] (the type); 0x1406f7aae call 0x1403b59f0; 0x1406f7add mov qword ptr [rax], rbx (the cap) and 0x1406f7ae0 mov qword ptr [rax + 0x8], rcx (the type); 0x1406f7af1 lea rdx, 'Game.Money'."
+grade = "sure"
 
 ["0x1401fa4a0"]
 statement = "Looks up a CurrencyType row by id."
@@ -14467,6 +14489,12 @@ statement = "Interaction kind 50 (Spell) in the interaction kind table: range 3.
 proof = "Bytes at 0x140c48f60 (0x140c48150 + 50 x 0x48), 72 bytes, query bytes request: 32000000 00010000 00010100 00000000 00004040 ... 685db040 01000000 b85cb040 01000000 85840200 00000000 585db040 01000000 a0d43940 01000000. Offset 0 kind 0x32; 4 active 0; 5 dead 1; 6 hostile 0; 9 walk-to 1; 0xd flag 0; 0x10 range 0x40400000 = 3.0; 0x40 handler 0x14039d4a0 (ActivateUnit). Offsets follow record 0x140c48150."
 grade = "sure"
 
+["0x140c48b70"]
+statement = "Interaction kind 36 (InstancePortal) in the interaction kind table: range 6.0, the walk-to flag set, the dead-unit and hostile-unit flags clear, and the handler ActivateUnit. It is the interaction the client starts when it shows the dialog of a portal of type 1. An interaction adds 3.0 to its kind's range, so the client keeps that dialog open up to 9.0 between the player's and the portal's edges, and ends the interaction beyond it."
+proof = "Bytes at 0x140c48b70 (0x140c48150 + 36 x 0x48), 72 bytes, read from the PE with client_pe.py: 24000000 00000001 00010100 00000000 0000c040 00000000 00000000 00000000 a851b040 01000000 1851b040 01000000 b78b0200 00000000 f850b040 01000000 a0d43940 01000000. Offset 0 kind 0x24; 4 active 0; 5 dead 0; 6 hostile 0; 9 walk-to 1; 0x10 range 0x40c00000 = 6.0; 0x38 name, the UTF-16 'InstancePortal'; 0x40 handler 0x14039d4a0 (ActivateUnit). Offsets follow record 0x140c48150. 0x1403b9720 starts interaction 0x24 on message 0x164; 0x1403e85d0.interaction_check runs CheckInteractionTarget 0x1403add00 every frame, which adds the 3.0 at 0x140b79fa0 to the range."
+grade = "fairly sure"
+gap = "Not run live. The range that the per-frame check passes for the current kind is assumed from SetInteraction's call (record 0x1403e85d0.interaction_check)."
+
 ["0x140c48c48"]
 statement = "Interaction kind 39 (Interact) in the interaction kind table: range 0.0, so ClickInteraction's test takes its default 5.0 (edge to edge, no margin, since a unit offering Interact has no activate spell and so no range of its own); the walk-to flag set, the dead-unit flag clear, the hostile-unit flag clear, and the handler ActivateUnit, which sends 0xb3 when the unit's activate pick is no spell."
 proof = "Bytes at 0x140c48c48 (0x140c48150 + 39 x 0x48), 72 bytes, read from the PE: 27000000 00000001 01010100 00000000 00000000 00000000 00000000 00000000 e854b040 01000000 c054b040 01000000 cc8a0200 00000000 8053b040 01000000 a0d43940 01000000. Offset 0 kind 0x27; 4 active 0; 5 dead 0; 6 hostile 0; 9 walk-to 1; 0xd flag 0; 0x10 range 0.0; 0x40 handler 0x14039d4a0 (ActivateUnit). Offsets follow record 0x140c48150. ClickInteraction 0x14039d2c0 takes DAT_140b79ff8 (5.0) for a range not above 0."
@@ -14756,10 +14784,14 @@ grade = "fairly sure"
 gap = "Read from the Lua source, which names no client code address; not seen live."
 
 ["GetCurrencyCap.entitlement_14"]
-statement = "The server's player holds no entitlement 14, so the client caps credits at 500000 (GameFormula 1115): the server sends only entitlement 12 (base character slots). Entitlement row 14 has maxCount 1, flags 3 and no name text."
-proof = "GetCurrencyCap 0x1403b59f0.c (e9b6b6af37d00314): FUN_1403d2140(game, 0xe) == 0 -> type 1 returns GameFormula 0x45b dataint0 (500000 when the row is missing). FUN_1403d2140 (8eb22adb6de47956) sums the counts of entitlement 14 in game+0x7f58 and in the account list, capped at the Entitlement row's maxCount. genesis_prime/link/character_select.gleam on main sends AccountEntitlements with one HeldEntitlement, base_character_slots_entitlement_id = 12. `table_rows -- Entitlement 14`."
-grade = "fairly sure"
-gap = "What entitlement 14 grants beyond the cap is not read; the client prints the cap notice (text 431795) at or above the cap and does not clamp (record 0x1403b5730)."
+statement = "Entitlement 14 (BaseCurrencyCaps) lifts the trial account's two currency caps. Without it credits are capped at 500,000 copper and Renown at 5,000. With a count of 1 both take their CurrencyType row's capAmount, which is 0 for both, so neither has a cap: the client's number is then 9223372036854775807. The rows that keep a cap are Prestige 12,000, Shade's Eve 5,000, Winterfest 5,000 and Triploons 200."
+proof = "0x1403b5a8b call 0x1403d2140 with 0x1403b5a86 mov edx, 0xe, and 0x1403b5a11 mov rdi, 0x7fffffffffffffff (record 0x1403b59f0). `gleam run -m tools/table_rows -- GameFormula 1115 1116` (dataint0 500000 and 5000); `gleam run -m tools/table_rows -- CurrencyType` (capAmount: rows 1, 2, 3, 4, 7 and 11 to 14 are 0; 5 is 12000; 6 and 9 are 5000; 10 is 200); `gleam run -m tools/table_rows -- Entitlement 14` (maxCount 1, flags 3)."
+grade = "sure"
+
+["GameFormula.trial_caps"]
+statement = "The caps of a trial account and of a full one, in dataint0: character level 20 (row 1098) against 50 (row 145); path level 12 (row 1114) against the 30 levels of each path in PathLevel; credits 500,000 copper (row 1115) and Renown 5,000 (row 1116) against no cap."
+proof = "`gleam run -m tools/table_rows -- GameFormula 145 1098 1114 1115 1116`; readers 0x14070585f call 0x1403d2140 (rows 1098 and 145), 0x1406f0ab6 call 0x1403d2140 (row 1114) and 0x1403b5a8b call 0x1403d2140 (rows 1115 and 1116). `gleam run -m tools/table_rows -- PathLevel` (pathLevel 1 to 30)."
+grade = "sure"
 
 ["item.bags_sellable"]
 statement = "All 142 bag rows of Item2 (joined flags holding 0x100: Item2Family 5, Item2Category 88, Item2Type 134) pass the sellable rule (0x14040d160.sell_cleared): category or type adds flag 0x20, and family 5 alone holds only 0x100. So a bag in the bags sells; only a worn bag is refused, with 25 (0x1403d6a10)."
@@ -16893,10 +16925,25 @@ gap = "Read from the decompile. The game-mode branches of 0x140479560 (lines 98 
 
 
 ["Prerequisite.prerequisiteTypeId.118"]
-statement = "Prerequisite type 118 ('Public event objective requirement not met', text 175855): the status of public event objective objectId (a PublicEventObjective id) compared with value: comparison 1 equal, 2 different, any other fails. Status values: 0 Inactive, 1 Active, 2 Succeeded, 3 Failed. An objective the client does not hold has status 0, and a missing manager gives false. The units are not read. Rows: 2,422 conditions in 2,065 rows; comparison 1 on 2,139, 2 on 283; value 1 on 1,689, 2 on 658, 0 on 43, 3 on 32. Users: Creature2 AnimState 619, GossipEntry 319, Creature2 Visibility 253, Creature2 Priority00 250, Spell4 CasterPersistence 104, Spell4 CasterCast 93, Creature2 ActivateSpell00 81, Quest2 51, Spell4Effects target apply 49, caster apply 34."
-proof = "Saved C 0x1404a0590.c (hash 8eb22adb6de47956): the manager DAT_140c65980 (vtable 0x140b67420, made by 0x140496660), slot 0x40 = 0x140498bd0 -> slot 0x30 = 0x140498af0 (map at +0x10 keyed 0, event map at +0x70 keyed by objective id, node +0x28); the status is objective slot +0x38 when slot +0x68 is nonzero, else 0. The Lua registration 0x14068c2c0 pushes Inactive 0, Active 1, Succeeded 2, Failed 3; Lua GetStatus 0x14068dd50 (name from table 0x140c5cc80) returns slot +0x38. Counts: Prerequisite and user table dumps (scratch pq.py, users.py); 2,392 of 2,418 nonzero objectIds are PublicEventObjective ids. The server holds no public event, so every objective is Inactive: the tests an_objective_condition_reads_every_objective_as_inactive_test and casts_behind_type_47_or_an_inactive_objective_are_refused_test."
-grade = "fairly sure"
-gap = "The public event messages that fill the manager are not decoded and the meaning of slot +0x68 is not read. The server's public event state waits for the issue 'Public events and challenges work on the real client'."
+statement = "Prerequisite type 118 ('Public event objective requirement not met', text 175855): the status of public event objective objectId compared with value: comparison 1 equal, 2 different, any other fails. Status values: 0 Inactive, 1 Active, 2 Succeeded, 3 Failed. An objective the client does not hold, or whose event is not joined, has status 0, also when it was Succeeded before the event ended. With no public event manager the check fails. The units are not read. Rows: 2,422 conditions in 2,065 rows; comparison 1 on 2,139, 2 on 283; value 1 on 1,689, 2 on 658, 0 on 43, 3 on 32. Users: Creature2 AnimState 619, GossipEntry 319, Creature2 Visibility 253, Creature2 Priority00 250, Spell4 CasterPersistence 104, Spell4 CasterCast 93, Creature2 ActivateSpell00 81, Quest2 51, Spell4Effects target apply 49, caster apply 34."
+proof = "Saved C 0x1404a0590.c: the manager DAT_140c65980 (vtable 0x140b67420, made by 0x140496660), slot 0x40 = 0x140498bd0 gives the objective's event, whose slot 0x68 (0x14038c790) returns its word 0x18: the join 0x1405f2ae0 sets it to 1 and the reset sets it to 0 (0x1405f4df0). When it is not 0, slot 0x30 gives the objective, whose slot 0x38 is the status. The Lua registration 0x14068c2c0 pushes Inactive 0, Active 1, Succeeded 2, Failed 3; Lua GetStatus 0x14068dd50 returns slot 0x38. Counts: Prerequisite and user table dumps."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.119"]
+statement = "Prerequisite type 119: whether a creature's bit is counted by public event objective objectId. The creature is the first unit when it is not a player (unit type 0x14 or 0x17), else the second unit when that is not one. With no such creature, comparison 2 passes and any other fails. Otherwise the bit is counted when the objective's event is joined, the client holds the objective, the creature's checklist index (word 0x35f8) is 0 or more, and the objective's count word has bit (index and 31) set. The word is read as bits for an objective of any type. Comparison 1 passes when the bit is counted, 2 when it is not, any other fails. The value is not read. With no public event manager the check fails. Rows: 122 conditions in 122 Prerequisite rows, comparison 2 on 102 and 1 on 20; 100 name an objective of type 4, 7 of type 3, 7 of type 5, 1 of type 20, and 7 name no row."
+proof = "Saved C 0x1404a2100.c case 0x77 calls slot 0x548 of the prerequisite class 0x140b67740 with both units, the comparison and the objectId: 0x1404a0650 (saved C 8eb22adb6de47956). Its bytes at the index test: mov edx, [rsi+0x35f8]; test edx, edx; js; mov rax, [rax]; call [rax+0x90]. The four objective tables 0x140b6e670, 0x140b6eb10, 0x140b6ed20 and 0x140b6ef30 all hold 0x1405f6b70 at slot 0x90: 1 << (index & 0x1f) & the word at 0x18, the word slot 0x98 (0x1405f76f0) counts the bits of for types 4 and 18. The table start is fixed by slot 0x1c8, 0x1405f1820, which the join 0x1405f2ae0 calls with the notification mode. Counts: table_rows Prerequisite and PublicEventObjective, joined by a scratch script."
+grade = "sure"
+
+["0x1405f4df0"]
+statement = "When the client forgets a public event. An event's reset (slot 0xb8, 0x1405f27c0) marks it not joined and sets the client's refresh word (0x6f98 of the object at 0x140c65898) to 1. It runs for the event a 0x113 names, for the event a 0x112 joins, before its goals are taken (one already joined is refused before the reset, 0x1405f2ae0), and for every event at each 0xad in the world. The join, the leave and the objective update 0x132 set the refresh word too. The event manager itself is made at the client's start."
+proof = "Saved C. 0x1405f27c0 calls 0x1405f8340, whose param_1[3] = 0 clears word 0x18, and sets 0x6f98 = 1. Calls of slot 0xb8: 0x1405f2e90 line 70 (0x113), 0x1405f2ae0 line 23 (0x112), 0x1405f4df0 line 46, in a loop over the manager's events; 0x1403b6de0 (0xad in the world) calls 0x1405f4df0. Refresh word = 1: 0x1405f2ae0 line 119, 0x1405f2e90 line 72, 0x1405f3520 line 48 (0x132). 0x140496660, which makes the manager, is called by the start 0x14000b690."
+grade = "sure"
+name = "ResetPublicEvents"
+
+["Prerequisite.7393"]
+statement = "What the use objects of World 1232 ask before the client offers them (Creature2.prerequisiteIdAnimState; every condition must pass). 22493 'Vent', row 7393: type 119 comparison 2 on objective 228, and type 118, 228 equal to 1. 36844 'Hull Breach', row 14337: the same two on objective 1007. 22489 'Medical Supplies', row 7404: type 118, 230 equal to 1, and type 118, 4698 different from 1. The spells 42366, 42384 and 1817 have one effect each, of type 7."
+proof = "table_rows Prerequisite 7393 14337 7404 (flags 0); Creature2 22493 36844 22489; Spell4Effects spellId=42366, 42384, 1817 (rows 96191, 96275, 2821). A creature whose offer prerequisite fails offers nothing: 0x140479706 cmpl $0x1, 0x1900(%rbx), in 0x140479560 (0x140479560.anim_state_exit). The offer over these rows: test/shared/quest/prerequisite_event_goal_test.gleam."
+grade = "sure"
 
 ["Prerequisite.prerequisiteTypeId.47"]
 statement = "Prerequisite type 47 ('You cannot do that right now', text 97969) always fails on the client whatever the comparison. Rows: 1,788 conditions; comparison 2 on 941, 1 on 847; objectId 0 on 1,650; value 1,315 distinct numbers 2-29,808 that match no client table by meaning. Users: Spell4Effects target apply 202, Spell4 CasterCast 122, Spell4Effects caster apply 118, GossipEntry 43, Spell4 TargetCast 41, AoeTarget 23. The server fails it in a cast, an effect or a gossip entry, and leaves a creature it gates by visibility shown."
@@ -20010,7 +20057,7 @@ name = "ReadFriendshipResult"
 statement = "Message 0x3a6 (934), world server to client: the player's own account status. Body in wire order: a wide text (the public note), a wide text (the display name), the presence state (3 bits) and the ignore-stranger-invites flag (1 bit). The client keeps the two texts, the state and the flag and raises FriendshipAccountPersonalStatusUpdate. FriendshipLib.GetPersonalStatus() returns the display name as strDisplayName, the note as strPublicNote and the state as nPresenceState. A status never sent does not leave a nil for Lua: the client's text converter (0x14018f28c) hands Lua a text of no characters, so FriendsList.lua line 1326, which formats strDisplayName when the Add Friend button is pressed, cannot fail for an unset name; what raised the add-on error the player met on 2026-12-02 is open (its text was not captured)."
 proof = "Registered in 0x14006c290 line 866 (saved C hash 8eb22adb6de47956): id 0x3a6, record 24 bytes, reader 0x14009c7a0 (ReadWideText into the record's first word, ReadWideText into its second, ReadBits32 3, ReadBits32 1). The jump table of HandleWorldMessage (0x1403f1344, index id minus 0x61) gives the case 0x1403f0aaf: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405e16c0. Handler 0x1405e16c0 (saved C hash 2580df99bb1ce2aa): copies the first text to the manager's word at +0x298 and the second to +0x2a0, stores the 3-bit value at +0x290 and +0x2f0 and the flag at +0x2a8, and raises 'FriendshipAccountPersonalStatusUpdate'. GetPersonalStatus 0x1405e2d90 (saved C): pushes nPresenceState from +0x2f0, strDisplayName from +0x2a0, then strPublicNote from +0x298, so the second text is the display name. Emulator: vector.opcode.0x3a6.body."
 grade = "fairly sure"
-gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting with the add-on error capture, or the error dialog's copied text, records it. Whether the client refuses a blank display name when a player adds a friend is not read: the server sends a blank one for now. Review of 2026-12-03: the earlier claim that an unset status raises the error at FriendsList.lua:1326 was wrong."
+gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting with the add-on error capture, or the error dialog's copied text, records it. Whether the client refuses a blank display name when a player adds a friend is not read: the server sends a blank one for an account that set none. Review of 2026-12-03: the earlier claim that an unset status raises the error at FriendsList.lua:1326 was wrong."
 
 ["vector.opcode.0x3a6.body"]
 statement = "Message 0x3a6's body read by the client: the note 'Hi', the display name 'Jo', presence 2 and the ignore flag 1 are the 84 bits 04 48 00 69 00 04 4a 00 6f 00 0a (11 bytes), which the reader takes back as those two texts (the first at the record's first word), the 3-bit value 2 and the flag 1, with success."
@@ -22135,6 +22182,12 @@ proof = "Saved C 0x1404e62f0.c: line 33 nLoginDay from row +4; line 45 eDailyLog
 grade = "fairly sure"
 gap = "Read from Ghidra's decompile."
 name = "BuildDailyLoginRewardTable"
+
+["0x1404ed920"]
+statement = "Builds one store offer's Lua table, with the flags the buy button reads for each game item. eClaimState of an account entitlement is 2 (AccountMaxed) when the account's count is at the most, 3 (AccountMaxedWithPending) when the count and the pending items together are, else 0; of a character entitlement 1 (CharacterMaxed) or 0. bAccountUnlockAlreadyOwned is true when every unlock of the item's set is held; a set the AccountItem row names itself is read last and decides. For a row that can be redeemed more than once, bAlreadyOwnPendingMultiRedeem says a pending group holds one and bAlreadyOwnBoundMultiRedeem that the account inventory does. So an entry that waits in the account inventory (messages 0x96D and 0x975) blocks the button only for a row that can be redeemed more than once, not for an entitlement or an unlock."
+proof = "Read in llvm-objdump's listing and the saved C. Entitlement: 0x1404ee0bf call 0x1400068f0 (the count), 0x1404ee0c4 cmp eax, dword ptr [r15 + 0x4] (maxCount), 0x1404ee0ca mov ebx, 0x2; 0x1404ee0d4 call 0x140006930 with 0x1404ee0df mov ebx, 0x3; a character's: 0x1404ee0f9 call 0x1403d2140, 0x1404ee10b cmovae ebx, eax. 0x140006930 adds to the count the items of the lists at 0x14000697c cmp qword ptr [rbp + 0x30], rbx and 0x140006a10 mov rax, qword ptr [rbp + 0x38], and reads no other. Unlock: 0x1404ee1ae mov edx, dword ptr [rax + 0x78] (Item2) with 0x1404ee1b5 call 0x140452750, then 0x1404ee1bd mov edx, dword ptr [r14 + 0x50] (AccountItem) with 0x1404ee1c5 call 0x140452750, both kept by the same word; 0x140452750 counts the held entries (0x140452803 and 0x140452809, the account's and the character's flag) and compares at 0x140452829 cmp esi, r14d. More than once: 0x1404ee1cd test byte ptr [r14 + 0x4], 0x2, the pending groups 0x1404ee1ee mov r10, qword ptr [r10 + 0x38], and the account inventory 0x1404ee319 mov rax, qword ptr [rax + 0x68] with 0x1404ee324 cmp dword ptr [rax], r8d, the list record 0x140006000 adds each entry to (0x140006030 mov rax, qword ptr [rcx + 0x68]). Storefront.lua OnPurchaseWithCheck, lines 2536 to 2549, joins the flags."
+grade = "sure"
+name = "LuaStoreOfferInfo"
 
 ["0x1404e34b0"]
 statement = "Builds an AccountItem's Lua table: the item, name, description, entitlement, event, currency, cooldown (milliseconds left), multiRedeem (flags bit 1), prereqId and canClaim. canClaim is false when any of these holds: every unlock the item gives is held already; the entitlement's count is at its maximum; the row has an instantEventEnum; the player in the world fails the prerequisite; the row gives currency 5 (Fortune Coin) while entitlement 49 is held; the row's cooldown group is still running. It is true otherwise. Bag space is not part of it."
@@ -26066,10 +26119,28 @@ grade = "sure"
 
 ["0x1403d2140"]
 name = "GetTotalEntitlementCount"
-statement = "The count of one entitlement the player holds in the world: the character's own count (message 0x918) plus the account's count (messages 0x968 and 0x973), cut to Entitlement.maxCount. A maxCount of 0, or no Entitlement row, cuts nothing."
-proof = "Disassembled: 0x1403d2151 call 0x1401fe020 (the Entitlement row), 0x1403d215b reads its word at +4 (maxCount), 0x1403d21e9 lea ecx, [r9 + r10] (the sum), 0x1403d21ed cmp, 0x1403d21f0 cmovc (the cut). Saved C 0x1403d2140.c (8eb22adb6de47956): the character's list is at the game object's +0x7f58 with its length at +0x7f60, the account's at +0x98 and +0xa0 of the account object that SetAccountEntitlement 0x1400062c0 fills."
+statement = "The count of one entitlement the player holds in the world: the character's own count (messages 0x25e and 0x918) plus the account's count (messages 0x968 and 0x973), cut to Entitlement.maxCount. A maxCount of 0, or no Entitlement row, cuts nothing. Either list alone is enough."
+proof = "0x1403d2151 call 0x1401fe020 (the Entitlement row); 0x1403d215b mov r8d, dword ptr [rax + 0x4] (maxCount), 0x1403d215f test r8d, r8d and 0x1403d2164 or r8d, 0xffffffff (no cut); the character's list: 0x1403d2168 mov rdx, qword ptr [rdi + 0x7f60], 0x1403d217a mov r10, qword ptr [rdi + 0x7f58], 0x1403d2185 cmp dword ptr [rcx], ebx, 0x1403d21d5 mov r10d (its count); the account's: 0x1403d2198 mov rax, qword ptr [0x140c635f0], 0x1403d219f mov rcx, qword ptr [rax + 0x15d0], 0x1403d21a9 and 0x1403d21b5 (length and list), 0x1403d21c0 cmp dword ptr [rcx], ebx, 0x1403d21df mov r9d (its count); 0x1403d21e9 lea ecx, [r9 + r10*0x1]; 0x1403d21ed cmp ecx, r8d; 0x1403d21f0 cmovc r8d, ecx."
+grade = "sure"
+
+["0x140705830"]
+name = "LuaGetUnlockedLevelCap"
+statement = "The Lua function GameLib.GetUnlockedLevelCap(): the highest character level the account allows. It is GameFormula 145's dataint0 (50) when the player holds entitlement 10, and GameFormula 1098's (20) when not; 1 when the row is missing, nil outside the world."
+proof = "Bytes at 0x140b733a0: a pointer to the text at 0x140b43558 ('GetUnlockedLevelCap') and 0x140705830. 0x14070585a mov edx, 0xa and 0x14070585f call 0x1403d2140; 0x140705864 mov ecx, 0x44a (1098); 0x140705869 mov edx, 0x91 (145); 0x14070586e test eax, eax and 0x140705870 cmovnz ecx, edx; 0x140705873 call FindGameFormulaRow; 0x14070587d mov ecx, dword ptr [rax + 0x4]; 0x140705882 mov ecx, 0x1. `gleam run -m tools/table_rows -- GameFormula 145 1098`."
+grade = "sure"
+
+["0x1407057e0"]
+name = "LuaGetLevelCap"
+statement = "The Lua function GameLib.GetLevelCap(): the game's highest character level, GameFormula 145's dataint0 (50), for every account. It asks no entitlement."
+proof = "Bytes at 0x140b73390: a pointer to the text at 0x140b43570 ('GetLevelCap') and 0x1407057e0. 0x1407057e9 mov ecx, 0x91 (145); 0x1407057ee call FindGameFormulaRow; 0x1407057f8 mov edx, dword ptr [rax + 0x4]; 0x1407057fd mov edx, 0x32 (50 with no row). `gleam run -m tools/table_rows -- GameFormula 145`."
+grade = "sure"
+
+["0x1406f0a40"]
+name = "LuaGetUnlockedPathLevelCap"
+statement = "The Lua function PlayerPathLib.GetUnlockedPathLevelCap(path): the highest path level the account allows, for the path given or the player's own. Without entitlement 10 it is GameFormula 1114's dataint0 (12); with it, the number of levels the path has (30). GetPathLevelCap (0x1406f09a0) gives the second number and asks no entitlement."
+proof = "Bytes at 0x140b72320: a pointer to the text at 0x140b40040 ('GetUnlockedPathLevelCap') and 0x1406f0a40. 0x1406f0ab1 mov edx, 0xa and 0x1406f0ab6 call 0x1403d2140; 0x1406f0abd jz 0x1406f0ac8; 0x1406f0ac1 call 0x140491e30 (held); 0x1406f0ac8 mov ecx, 0x45a (1114) and 0x1406f0acd call FindGameFormulaRow (not held). `gleam run -m tools/table_rows -- GameFormula 1114` (12); `gleam run -m tools/table_rows -- PathLevel` (levels 1 to 30 for each of the 4 paths)."
 grade = "fairly sure"
-gap = "The two walks over the lists are read from the saved C only."
+gap = "That 0x140491e30 answers the number of the path's levels is read from the saved C of 0x140491d60, which searches the path's level list and takes the same word as the list's length; what fills the list was not read."
 
 ["0x1404e4ea0"]
 name = "LuaGetEntitlementCount"
@@ -28275,6 +28346,16 @@ statement = "The Sanctuary of the Swordmaiden's three 'Teleportation Pad's: Crea
 proof = "Creature2 42801, 42803 and 42804, PublicEventObjective 1468 to 1470 and TargetGroup 5634 to 5636, read from the client's tables; each pad's cast is driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
 grade = "sure"
 
+["Creature2.32444"]
+statement = "The boat to Skullcano: an instance portal unit of InstancePortal 28, type 1 (clicked), levels 32 to 35, with activate spell 70322, a cast time of 4000 ms and no range of its own. Spell4 70322 reaches a target 3.0 away and its one effect is an Activate."
+proof = "`gleam run -m tools/table_rows -- Creature2 32444`, `-- InstancePortal 28`, `-- Spell4 70322`; Spell4Effects 178250 is of type 7. The creature's description is '[SK] Travel to Skullcano - Entrance Unit Boat'. The click and its cast are driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
+grade = "sure"
+
+["Creature2.25368"]
+statement = "Skullcano's 'Hauling Platform Console': a simple object (CreationTypeEnum 10) with activate spell 1817, a cast of 500 ms and a use range of 5. The platform it works is Creature2 25365 (CreationTypeEnum 11), described 'e372' after PublicEventObjective 372, 'Gather your party on the Redmoon Hauling Platform', at WorldLocation2 18879. No row gives where the console stands or where the ride ends."
+proof = "`gleam run -m tools/table_rows -- Creature2 25365 25368`, `-- PublicEventObjective 372`, `-- WorldLocation2 18879`. The console's cast is driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
+grade = "sure"
+
 ["Creature2.29894"]
 statement = "Creature2 29894, '[TS] Trash - e661 - Vine-Covered Door - Sanctum Door', is a Door (CreationTypeEnum 4). PublicEventObjective 661 is '[HIDDEN] Sanctum Door Controller', of PublicEvent 166 in World 1271 (the Sanctuary of the Swordmaiden): type 5, one of TargetGroup 3211, which is Creature2 28735 and 28736, Spiritmother Selene the Corrupted. The map has one prop of the model PRP_Door_TorineBoss_000, 1294653 at (4239.7, -788.0, -3433.1). No client table names that prop."
 proof = "`gleam run -m tools/table_rows -- Creature2 29894 28735 28736`, `-- PublicEventObjective 661`, `-- PublicEvent 166`, `-- TargetGroup 3211`; text 256180. The 'PROp' rows of the 94 Map/TorineDungeon area files (12009 ids), read with a scratch reader. A scan of every 32-bit word of every row of the client's 384 tables (2116954 rows) finds 1294653 in none. The prop is in test/fixture/dungeon_props.tsv, which scripts/data/dungeon_scan.py read from the client's files and test/data/world/dungeon_event_test.gleam checks the stored doors against. The client's own door is CreationTypeEnum 4: 0x140722860 cmp dword ptr [r8+0x4], 0x4 on the Creature2 row and 0x1407228be mov ecx, 0x3 (interaction kind 3, Door), in 0x140722830."
@@ -28672,6 +28753,12 @@ grade = "sure"
 statement = "Message 0x98c's body read by the client: not succeeded, StoreError 4 (GenericFail), is 6 bits: 08 (1 bytes), which the reader takes back whole."
 proof = "The client's own reader 0x14007e8f0 run through scripts/client_oracle.py check 2444 on these bytes: result 'ACCEPTED whole', bits_read 6, total_bits 8. The bytes are made-up values packed in the reader's order and widths; test/data/message/item_store_message_test.gleam asserts them."
 grade = "sure"
+
+["vector.opcode.0x98e.body"]
+statement = "Message 0x98e's body read by the client: two purchases. The first is id 0x0102030405060708, FILETIME 0x01DB000000000000, currency 6, real currency 0, the float 30.0, the name 'Offer', not refunded, refund time 0 and quantity 1; the second is id 9, FILETIME 0x01DA000000000000 and the name 'Made up', the rest the same. It is 770 bits: 02000000 08070605 04030201 00000000 0000db01 060000f0 410a4f00 66006600 65007200 00000000 00000000 02000000 12000000 00000000 00000000 0000b403 0c0000e0 831c9a00 c200c800 ca004000 ea00e000 00000000 00000000 04000000 00 (97 bytes), which the reader takes back whole."
+proof = "The client's own reader 0x1400a15b0 run through scripts/client_oracle.py check 0x98e on these bytes (2026-12-26): result 'ACCEPTED whole', bits_read 770, total_bits 776. The bytes are made-up values packed in the widths of record 0x1400a14c0; test/data/message/item_store_message_test.gleam asserts them."
+grade = "sure"
+
 ["opcode.0x52f"]
 statement = "Client to server: the player used a house door. It holds the residence realm (14 bits) and the residence id (64 bits), 78 bits in all, both copied from the residence the door belongs to. It does not say which of the two doors was used. The use of a door unit is the only thing that sends it."
 proof = "Sender 0x1405b2390: 0x1405b2398 mov r8, qword ptr [rcx+0x50] (the door part's residence identity; 0x1405b23a1 jz sends nothing without one), 0x1405b23bc mov rax, qword ptr [r8] and 0x1405b23c3 mov rax, qword ptr [r8+0x8] (realm, then id), 0x1405b23cb mov edx, 0x52f, 0x1405b23d8 call SendWorldMessageKind0B. The argument that tells the doors apart only picks the sound after the send (0x1405b23fd neg esi to 0x1405b2411 call 0x1400518a0). Registered in 0x14006c290 with writer 0x1400867f0 and no reader; message_layout.py draft 0x52f gives 14 and 64 bits. In the saved C, 0x1405b2390 is the only function that sends 0x52f, and its one caller is the door handler 0x14039d730."
@@ -28883,4 +28970,129 @@ grade = "sure"
 name = "RegisterWorldObject"
 statement = "Registers a model placed in the world under its 64-bit id and WorldSocket id, when its part of the map is loaded. When a unit that names that pair already exists, the unit is given the model now; so the server may create the unit of a decor's prop or of a house door before the client has loaded the model. When the model is there first, the unit gets it on its own arrival. The models of decor and of house doors both come this way. A model with id 0 is not registered."
 proof = "Pair: 0x1403675ff cmp qword ptr [rdi + 0x58], 0x0 (id 0: skipped); 0x14036761f call 0x14036fd60 looks the pair up; found: 0x140367644 mov r15d, dword ptr [rsp + 0x20] (the unit id held there), 0x1403676af mov dword ptr [rdi + 0x68], r15d, 0x140367706 call rax (the callback of record 0x14043e900); not found: 0x140367749 call 0x14036fcb0 files the model with unit 0. The other order is 0x140369aa0: 0x140369cb3 call rax, or the unit is filed with no model at 0x140369d30. The way of a decor's model: 0x1404c46fe call qword ptr [r10 + 0xc8], and of a door's: 0x1405b2792 call qword ptr [r10 + 0xc8], both on the client's world. Slot 0xc8 of the world's class table 0x140b65830 is 0x140368a40 (slot 0x140 is 0x140369aa0): 0x140368ab0 call 0x140376c10 keeps the pair (0x140376c4c mov qword ptr [rbx + 0x58], rax; 0x140376c59 mov qword ptr [rbx + 0x60], rax) and puts the model in the world's list (0x140376cec mov qword ptr [rcx], rbx). It is spread over its map cells by 0x140378110 (0x1403783e2 call 0x14038f600), and registered at 0x14038f686 call 0x1403675c0 when the cell is loaded, or at 0x14038f8f8 call 0x1403675c0 when the cell loads later (0x14037c9a5 call 0x14038f890). Those two calls are the only ones."
+grade = "sure"
+
+["opcode.0xb8"]
+statement = "Message 0xb8 (184), client to world server: the 'Allow friend requests' switch of the friends window (FriendshipLib.SetLock). Body: one bit, 1 to block."
+proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0xb8: one bit. FriendshipLib.SetLock 0x14070e010: 0x14070e04d mov edx, 0xb8, then SendWorldMessage. FriendsList.lua 1488-1490 passes the unchecked state as blocked."
+grade = "sure"
+
+["opcode.0xfe"]
+statement = "Message 0xfe (254), world server to client: the player's character flags, 32 bits, stored whole. The client raises CharacterFlagsUpdated; bit 1 is what FriendshipLib.IsLocked returns (friend requests blocked). Other bits belong to other switches, so the server sends the whole word."
+proof = "HandleWorldMessage case 0x1403ef871 (jump table 0x1403f1344 entry 254): 0x1403ef888 mov dword ptr [rsi+0x6328], eax, then RaiseUiEvent. IsLocked 0x14070dfe0: 0x14070dfeb mov edx, [rax+0x6328]; shr edx; and edx, 1. The client's own reader through scripts/client_oracle.py check 0xfe 02000000 (2026-12-26): ACCEPTED whole, 32 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x39b"]
+statement = "Message 0x39b, client to world server: set the player's account display name, after text rule 18. Body in wire order: the name (wide text)."
+proof = "Writer 0x14007ae80 run by scripts/message_layout.py draft 0x39b. Sender 0x1405df280: 0x1405df326 mov edx, 0x39b."
+grade = "sure"
+
+["opcode.0x39c"]
+statement = "Message 0x39c, world server to client: an account's display name: account id (32 bits), name (wide text). For the player's own account id it sets the personal status's strDisplayName, else the account friend's strCharacterName."
+proof = "Handler 0x1405e13a0. The client's own reader through scripts/client_oracle.py check 0x39c 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read; the same bytes cut by one byte are REFUSED. 0x1405e13b9 mov r8d, the player's own account id; 0x1405e143b mov stores the own display name."
+grade = "sure"
+
+["opcode.0x39e"]
+statement = "Message 0x39e, client to world server: ignore or take account friend requests of strangers. Body in wire order: one bit."
+proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0x39e. Sender 0x14070e5d0: 0x14070e641 mov edx, 0x39e."
+grade = "sure"
+
+["opcode.0x3a5"]
+statement = "Message 0x3a5, world server to client: the account's friendship privacy flags, 32 bits; bit 1 is bIgnoreStrangerInvites."
+proof = "Handler HandleWorldMessage case 0x1403f0ac5: 0x1403f0ad5 and eax, 2; 0x1403f0adf mov [rsi+0x6ae0], eax; raises FriendshipAccountPersonalStatusUpdate. The client's own reader through scripts/client_oracle.py check 0x3a5 02000000 (2026-12-26): ACCEPTED whole, 32 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3a7"]
+statement = "Message 0x3a7, client to world server: set the player's presence (FriendshipLib.AccountPresenceState); sent at most once in 800 ms (0x1405df720.timer). Body in wire order: the presence state (3 bits)."
+proof = "Writer 0x14007edf0 run by scripts/message_layout.py draft 0x3a7. Sender 0x1405df720: 0x1405df757 mov edx, 0x3a7. FriendsList.lua 1505-1508 and 1569."
+grade = "sure"
+
+["opcode.0x3aa"]
+statement = "Message 0x3aa, world server to client: an account's presence: account id (32 bits), state (3 bits, FriendshipLib.AccountPresenceState). For the player's own id it confirms the state 0x3a7 asked; else it sets the account friend's. What the own id's does is in 0x1405e1540."
+proof = "Handler 0x1405e1540. The client's own reader through scripts/client_oracle.py check 0x3aa 0700000003 (2026-12-26): ACCEPTED whole, 35 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1557 mov r8d, the own account id; 0x1405e15b8 mov stores the state the server holds."
+grade = "sure"
+
+["opcode.0x3ac"]
+statement = "Message 0x3ac, client to world server: set the player's public note, after text rule 20. Body in wire order: the note (wide text)."
+proof = "Writer 0x14007ae80 run by scripts/message_layout.py draft 0x3ac. Sender 0x1405df1b0: 0x1405df259 mov edx, 0x3ac."
+grade = "sure"
+
+["opcode.0x3ad"]
+statement = "Message 0x3ad, world server to client: an account's public note: account id (32 bits), note (wide text); the player's own or an account friend's."
+proof = "Handler 0x1405e1200 with 0x1405dcb20. The client's own reader through scripts/client_oracle.py check 0x3ad 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3b7"]
+statement = "Message 0x3b7, client to world server: set the auto responses, each after text rule 7; wrapper value 0x0b. Body in wire order: the away message (wide text), the busy message (wide text)."
+proof = "Writer 0x14007e4b0 run by scripts/message_layout.py draft 0x3b7. Sender 0x1405de2e0: 0x1405de486 mov edx, 0x3b7. FriendshipLib.SetAwayFromKeyboardMessage 0x14070e400 and SetDoNotDisturbMessage 0x14070e450."
+grade = "sure"
+
+["0x1403e0b60.account_rules"]
+statement = "Text bounds the client checks before it sends the account and auto response texts, in UTF-16 units: rule 7 (auto response) 1 to 499; rule 18 (display name) 3 to 32; rule 19 (private note) 0 to 64; rule 20 (public note) 0 to 128; rule 21 (email) 5 to 250; rule 22 (invite note) 0 to 128. Rule 7 has no flag: an empty auto response and a line break are refused. Rule 18 has the flags 0x30: a display name is letters and digits only, with no space. Rules 19 and 20 have the flag 0x80: an empty note is allowed, a line break is not."
+proof = "InitTextRules 0x1403e0b60, rule slot = 0x140c89730 + 0x18 x number, holding flags, least and bound (the bound includes the ending 0): 0x1403e0f09/0x1403e0f14 (1, 0x1f4); 0x1403e0fb9/0x1403e0fc4 (3, 0x21); slot 0x140c898f8 (0, 0x41); 0x1403e0ff5/0x1403e0ffc (0, 0x81); 0x1403e1011/0x1403e101c (5, 0xfb); 0x1403e1031/0x1403e1038 (0, 0x81). Numbers per GameLib.CodeEnumUserText; CheckTextRule requires the unit at bound minus 1 to be the ending 0 (0x1403e0b60.rule_12.units). Read at 0x1403e0f14 mov qword ptr (rule 7's bound), 0x1403e0fc4 mov qword ptr (rule 18's). Flags: 0x1403e0faf mov dword ptr [0x140c898e0], 0x30 (rule 18); 0x1403e0fcf mov dword ptr [0x140c898f8], 0x80 (rule 19); 0x1403e0feb mov dword ptr [0x140c89910], 0x80 (rule 20); rule 7's flag word at 0x140c897d8 is stored 0 (saved C line 158). Flag meanings: CheckTextRule 0x1403e1170."
+grade = "sure"
+
+["0x1405df560"]
+name = "SetOwnPresence"
+statement = "Sets the player's own presence state. An away reply that is empty becomes text 552510 ('Currently away from keyboard.') and an empty busy reply text 552512 ('Do not disturb.'). In the world, when a reply was filled in or is still owed, it sends both replies in 0x3b7 before the state, so in each play the server has both replies before the first change of state. It changes nothing while the own state is 4 (not yet told by the server) or is the state asked. It raises FriendshipAccountPersonalStatusUpdate, prints text 552503 (away) or 552505 (busy), starts the idle timer for state 0 (0x1405df430) and stops it for any other, and sends the state (0x1405df720)."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df58d mov edx, 0x86e3e; 0x1405df5d1 mov edx, 0x86e40; 0x1405df60b cmp dword ptr [r9+0x7b48], 0x7f; 0x1405df632 mov edx, 0x3b7 then 0x1405df65c call SendWorldMessageKind0B; 0x1405df676 cmp eax, 0x4; 0x1405df6aa mov edx, 0x86e37; 0x1405df6b6 mov edx, 0x86e39; 0x1405df6ea call 0x1405df430; 0x1405df700 call 0x1405df720. Texts by scripts/client_files.py."
+grade = "sure"
+
+["0x1405e1540"]
+name = "HandleAccountPresence"
+statement = "Handles 0x3aa. For the player's own account id (the one of opcode.0x58f.account_id) it keeps the state as the one the server holds, prints that the player is no longer away or busy (texts 552501 and 552502) when the state becomes 0, and takes it as the own state when that is still 4. When the own state then differs, it sends 0x3a7 again (0x1405df720). So a server that answers with another state than the last one asked is asked again every 800 ms, and one that never answers leaves the state unconfirmed. For another account it sets the account friend's state."
+proof = "Disassembly by the query process (2026-12-26): 0x1405e1557 mov r8d, dword ptr [rax+0x1668]; 0x1405e1578 mov edx, 0x86e35; 0x1405e1584 mov edx, 0x86e36; 0x1405e15ae cmp dword ptr [rdi+0x2f0], 0x4; 0x1405e15b8 mov dword ptr [rdi+0x290], eax (the server's); 0x1405e15c0 mov dword ptr [rdi+0x2f0], eax (the own, only after the test for 4); 0x1405e15cc cmp dword ptr [rdi+0x290], eax; 0x1405e1605 call 0x1405df720."
+grade = "sure"
+
+["0x1405dd5a0.start_state"]
+statement = "The friendship manager, made new for each play, starts with the own presence state and the state the server holds both 4 (not told yet), the ignore-stranger flag 0, both auto replies empty and a mark that they are still owed to the server. Message 0x3a6 replaces the states."
+proof = "Constructor 0x1405dd5a0 disassembled by the query process (2026-12-26): 0x1405dd693 mov dword ptr [rbx+0x290], 0x4; 0x1405dd731 mov dword ptr [rbx+0x2f0], 0x4; 0x1405dd76b mov dword ptr [rbx+0x340], 0x1; 0x1405dd6ab stores 0 at +0x2a8."
+grade = "sure"
+
+["0x1405df280"]
+name = "SendDisplayName"
+statement = "Sends the display name in 0x39b. It raises FriendshipResult 33 for a name text rule 18 refuses and 39 for one the word filter refuses, 30 within the send limit, and sends nothing before the server has told the own status."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df326 mov edx, 0x39b. 0x1405df29d mov edx, 0x12 then 0x1405df2a5 call CheckTextRule; 0x1405df2b1 mov dword ptr [rsp+0x20], 0x21; 0x1405df304 mov dword ptr [rsp+0x20], 0x27; 0x1405df311 cmp dword ptr [rdi+0x290], 0x4; the limit 0x1405df290 call 0x1405df7c0."
+grade = "sure"
+
+["0x1405df1b0"]
+name = "SendPublicNote"
+statement = "Sends the public note in 0x3ac. It raises FriendshipResult 33 (not 32, InvalidPublicNote) for a note text rule 20 refuses and 31 for one the word filter refuses, 30 within the send limit, and sends nothing before the server has told the own status."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df1cd mov edx, 0x14 then 0x1405df1d5 call CheckTextRule; 0x1405df1e1 mov dword ptr [rsp+0x20], 0x21; 0x1405df237 mov dword ptr [rsp+0x20], 0x1f; 0x1405df244 cmp dword ptr [rdi+0x290], 0x4; 0x1405df259 mov edx, 0x3ac."
+grade = "sure"
+
+["0x14070e5d0"]
+name = "SetIgnoreStrangerInvites"
+statement = "FriendshipLib's switch for stranger requests: it sends 0x39e only when the value differs from the one held, and holds the new value at once without waiting for the server. Message 0x3a5 replaces it, so the server needs to answer only to correct it."
+proof = "Disassembly by the query process (2026-12-26): 0x14070e641 mov edx, 0x39e; 0x14070e651 mov dword ptr [r14+0x6ae0], ebx, right after 0x14070e64a call SendGameMessageKind13."
+grade = "sure"
+
+["vector.opcode.0x3aa.body"]
+statement = "Message 0x3aa's body 07 00 00 00 02 is account 7 with state 2 (busy)."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3aa 0700000002 (2026-12-26): ACCEPTED whole, 35 bits read, 5 padding bits. Bytes: 07 00 00 00 02. Handler: 0x1405e1557 mov r8d, dword ptr [rax+0x1668] is compared with the first field."
+grade = "sure"
+
+["vector.opcode.0xfe.body"]
+statement = "Message 0xfe's body 02 00 00 00 is the flags word with friend requests blocked."
+proof = "The client's own reader through scripts/client_oracle.py check 0xfe 02000000 (2026-12-26): ACCEPTED whole, 32 bits read. Bytes: 02 00 00 00. Handler: 0x1403ef888 mov dword ptr [rsi+0x6328], eax."
+grade = "sure"
+
+["vector.opcode.0x39c.body"]
+statement = "Message 0x39c's body 07 00 00 00 04 4e 00 6d 00 is account 7 with the name 'Nm'."
+proof = "The client's own reader through scripts/client_oracle.py check 0x39c 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read. Bytes: 07 00 00 00 04 4e 00 6d 00. Handler: 0x1405e13b9 mov r8d, the own account id, is compared with the first field."
+grade = "sure"
+
+["vector.opcode.0x3ad.body"]
+statement = "Message 0x3ad's body 07 00 00 00 04 4e 00 6d 00 is account 7 with the note 'Nm'."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3ad 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read. Bytes: 07 00 00 00 04 4e 00 6d 00. Handler 0x1405e1200 with 0x1405dcb20."
+grade = "sure"
+
+["vector.opcode.0x3a5.body"]
+statement = "Message 0x3a5's body 02 00 00 00 is the flags with stranger requests ignored."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3a5 02000000 (2026-12-26): ACCEPTED whole, 32 bits read. Bytes: 02 00 00 00. Handler: 0x1403f0ad5 and eax, 0x2; 0x1403f0adf mov dword ptr [rsi+0x6ae0], eax."
+grade = "sure"
+
+["opcode.0xfe.start"]
+statement = "The character flags word of 0xfe is 0 in the game object, which each play makes new, so a play whose word is 0 needs no 0xfe."
+proof = "Constructor 0x1403e1400 disassembled by the query process (2026-12-26): 0x1403e2c13 mov dword ptr [rbx+0x6328], r15d, cleared by 0x1403e2601 xor r15d, r15d (saved C line 868 stores 0)."
 grade = "sure"

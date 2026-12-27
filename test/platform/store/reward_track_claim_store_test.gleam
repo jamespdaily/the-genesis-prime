@@ -6,8 +6,8 @@
 ////   character's current one, the row's `claimed_mask` is the request's (a missing row reads as
 ////   0) and the credits are as held; a claim whose mask moved first changes nothing and answers
 ////   the stored row.
-//// - The credits of the 2,500,000 final reward stop at the cap of 500,000 (GameFormula 1115):
-////   the rule gives the store the total after, which the store sets.
+//// - The rule gives the store the total after, which the store sets; the totals here are the
+////   test's own.
 //// A claim does not raise the epoch, a load does, so the rows are read straight from the tables.
 
 import genesis_prime/data/table/id.{Item2Id}

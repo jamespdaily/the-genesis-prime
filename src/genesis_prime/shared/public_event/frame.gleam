@@ -49,7 +49,7 @@ const contributions = 6
 /// The frame that tells `news`.
 pub fn of(news: News) -> Frame {
   case news {
-    news.Left(event_id:, reason:) ->
+    news.Left(event_id:, reason:, ..) ->
       Frame(
         message_id: public_event_leave.message_id,
         body: bit_stream.must(

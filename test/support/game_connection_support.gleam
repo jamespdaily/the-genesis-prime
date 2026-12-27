@@ -112,9 +112,9 @@ import genesis_prime/platform/step/step.{
   TimerId, Unwatch, Watch, WatchEnded, WatchId, Woken,
 }
 import genesis_prime/platform/store/store.{
-  AccountId, AchievementsSaved, Character, CharacterLoaded, ForAchievements,
-  ForMove, ForSelect, ForTitles, ForWorld, HeldCurrency, Listed, Move,
-  NameStands, NotTheAccounts, PlaceSaved, SavePlace, TitleSaved, Unavailable,
+  AccountId, Character, CharacterLoaded, ForMove, ForSelect, ForWorld,
+  HeldCurrency, Listed, Move, NameStands, NotTheAccounts, PlaceSaved, SavePlace,
+  Unavailable,
 }
 import genesis_prime/root/server
 import genesis_prime/shared/chat/chat_tell
@@ -1000,6 +1000,7 @@ pub fn joining_holding_rested(
           generic_unlocks: [],
           account_items: [],
           account_entitlements: [],
+          own_status: store.no_own_status,
           friendships:,
           friend_cards: [],
           residence:,
@@ -1686,6 +1687,7 @@ pub fn entered_stocking_with_quests(
             generic_unlocks: [],
             account_items: [],
             account_entitlements: [],
+            own_status: store.no_own_status,
             friendships: [],
             friend_cards: [],
             residence: None,
@@ -3142,6 +3144,7 @@ pub fn entered_with_dev_commands(
             generic_unlocks: [],
             account_items: [],
             account_entitlements: [],
+            own_status: store.no_own_status,
             friendships: [],
             friend_cards: [],
             residence: None,
@@ -5012,26 +5015,12 @@ pub fn spellslinger_holding_a_salve_on_the_ally() -> #(
   List(ConnectionStep(Request)),
 ) {
   let tables = client_tables.shared()
-  let #(state, entered) =
+  let #(state, _) =
     entered_at_level(
       settings: Settings(..settings(), tables:),
       class_id: 7,
       level: 10,
       saved_health: None,
-    )
-  // The play judges its level rows at the end of the map's answer: their save is answered, and
-  // then the save of the title one of them names.
-  let #(state, saved) =
-    answer(
-      state:,
-      taken: entered,
-      outcome: step.Answer(FromStore(ForAchievements(AchievementsSaved))),
-    )
-  let #(state, _) =
-    answer(
-      state:,
-      taken: saved,
-      outcome: step.Answer(FromStore(ForTitles(TitleSaved))),
     )
   let bag_index = bag_index_of(tables:, class_id: 7, level: 10, ability: 23_468)
   let #(state, _) =

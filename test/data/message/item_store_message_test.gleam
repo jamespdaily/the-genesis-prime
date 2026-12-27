@@ -4,6 +4,8 @@
 ////   currency (5), the price (float), the language number (14), the category id (32), the
 ////   realm id (14), the character id (64) and the quantity (32). `opcode.0x828`: the same,
 ////   then 32 bits the client leaves 0, a realm id (14), a character id (64) and a name.
+//// - `opcode.0x82e` and `opcode.0x989`: empty bodies. `opcode.0x98e`: a count (32) and that
+////   many rows of record `0x1400a14c0`.
 //// - The server's messages: the fact file's `vector.opcode.0x...body` records, each the
 ////   bytes the client's own reader took whole, hand-packed here from the widths of
 ////   `opcode.0x988`, `opcode.0x98b`, `opcode.0x98a`, `opcode.0x98c` and the records they
@@ -11,11 +13,13 @@
 
 import genesis_prime/data/message/store_catalog_begin.{StoreCatalogBegin}
 import genesis_prime/data/message/store_catalog_offers.{StoreCatalogOffers}
+import genesis_prime/data/message/store_catalog_outdated
 import genesis_prime/data/message/store_catalog_request.{StoreCatalogRequest}
 import genesis_prime/data/message/store_category.{StoreCategory}
 import genesis_prime/data/message/store_coin_package.{StoreCoinPackage}
 import genesis_prime/data/message/store_error.{StoreError}
 import genesis_prime/data/message/store_error_code
+import genesis_prime/data/message/store_history_request
 import genesis_prime/data/message/store_offer.{StoreOffer}
 import genesis_prime/data/message/store_offer_group.{StoreOfferGroup}
 import genesis_prime/data/message/store_offer_item.{StoreOfferItem}
@@ -24,7 +28,9 @@ import genesis_prime/data/message/store_purchase.{StorePurchase}
 import genesis_prime/data/message/store_purchase_for_character.{
   StorePurchaseForCharacter,
 }
+import genesis_prime/data/message/store_purchase_history.{StorePurchaseHistory}
 import genesis_prime/data/message/store_purchase_result.{StorePurchaseResult}
+import genesis_prime/data/message/store_purchase_row.{StorePurchaseRow}
 import gleam/list
 import qcheck
 import support/message_support
@@ -188,6 +194,50 @@ pub fn the_store_answers_match_the_clients_reader_test() -> Nil {
     value: StorePurchaseResult(0, store_error_code.GenericFail),
     encode: store_purchase_result.encode,
     decode: store_purchase_result.decode,
+  )
+}
+
+pub fn the_history_messages_match_the_clients_bytes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  message_support.assert_codec(
+    name: "0x82E",
+    body: <<>>,
+    value: store_history_request.StoreHistoryRequest,
+    encode: store_history_request.encode,
+    decode: store_history_request.decode,
+  )
+  message_support.assert_codec(
+    name: "0x989",
+    body: <<>>,
+    value: store_catalog_outdated.StoreCatalogOutdated,
+    encode: store_catalog_outdated.encode,
+    decode: store_catalog_outdated.decode,
+  )
+  let row = fn(id, time, name) {
+    list.flatten([
+      [#(64, id), #(64, time), #(5, 6), #(3, 0), #(32, thirty)],
+      text(name),
+      [#(1, 0), #(64, 0), #(32, 1)],
+    ])
+  }
+  let sent = fn(id, time, name) {
+    StorePurchaseRow(id, time, 6, 0, thirty, name, 0, 0, 1)
+  }
+  message_support.assert_vector(
+    name: "vector.opcode.0x98e.body",
+    body: message_support.packed(
+      list.flatten([
+        [#(32, 2)],
+        row(0x0102030405060708, 0x01DB000000000000, "Offer"),
+        row(9, 0x01DA000000000000, "Made up"),
+      ]),
+    ),
+    value: StorePurchaseHistory([
+      sent(0x0102030405060708, 0x01DB000000000000, "Offer"),
+      sent(9, 0x01DA000000000000, "Made up"),
+    ]),
+    encode: store_purchase_history.encode,
+    decode: store_purchase_history.decode,
   )
 }
 

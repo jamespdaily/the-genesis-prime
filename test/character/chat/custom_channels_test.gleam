@@ -11,27 +11,33 @@
 ////   world is loaded and keeps them over a map change.
 //// - Ten requests or lines at once and then one a second are guesses the server makes.
 
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels.{type Effect, type State}
+import genesis_prime/character/message as character_message
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_channel_members
 import genesis_prime/data/message/chat_channel_result.{
   DoesntExist, Muted, Throttled,
 }
 import genesis_prime/data/message/chat_line
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/channels/channel_rule
 import genesis_prime/platform/channels/channels_rule.{
   type Channel, type Delivery, ChangeRefused, Changed, Channel, Done, FullList,
   Joined, Kicked, Left, Members, NotRun, ToEntry,
 }
-import genesis_prime/platform/socket/frame.{Frame}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
-import genesis_prime/platform/channels/channel_rule
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import gleam/list
 import gleam/option.{None}
 import support/channels_rule_support
+import support/character_rule_driver_support as driver
 import support/chat_support
 import support/message_support
 import support/number_support
@@ -563,15 +569,13 @@ pub fn a_refused_moderation_is_written_as_the_client_reads_it_test() -> Nil {
   ]
   |> list.each(fn(row) {
     let #(result, body) = row
-    let #(state, _) =
-      asked(state: held, request: kick(77), now_ms: 0)
+    let #(state, _) = asked(state: held, request: kick(77), now_ms: 0)
     // 6 is a change that was not run.
     let outcome = case result {
       6 -> NotRun
       _ -> ChangeRefused(channel_id: 77, result:)
     }
-    let #(_, effects) =
-      delivered(state:, number: 1, delivery: Done(1, outcome))
+    let #(_, effects) = delivered(state:, number: 1, delivery: Done(1, outcome))
     assert #(result, channels_rule_support.frames(effects))
       == #(result, [Frame(message_id: 0x01D3, body: message_support.hex(body))])
   })
@@ -681,4 +685,98 @@ pub fn a_mute_silences_a_player_until_it_is_lifted_test() -> Nil {
       channels_rule_support.flags_frame(10, 0),
     ]
   assert said(heard, 10) == Ok(Nil)
+}
+
+/// The character's rule for a player who holds `channels`, given `messages`: what the last one
+/// makes it do to the channel's group and write to the client, in order.
+fn done_by_the_character(
+  channels channels: List(Channel),
+  messages messages: List(character_message.Message),
+) -> List(Act) {
+  let #(state, rules, _) = driver.a_chatter()
+  let state = character.State(..state, channels: holding(channels:))
+  let #(before, last) = list.split(messages, list.length(messages) - 1)
+  let #(state, _) = driver.steps(state:, rules:, messages: before)
+  let #(_, outs) = driver.steps(state:, rules:, messages: last)
+  list.flat_map(outs, fn(out) {
+    case out {
+      character_rule.Channelled(effect: custom_channels.JoinGroup(channel_id:)) -> [
+        JoinsGroup(channel_id),
+      ]
+      character_rule.Channelled(effect: custom_channels.LeaveGroup(channel_id:)) -> [
+        LeavesGroup(channel_id),
+      ]
+      character_rule.ToLink(message: link_message.Frames(frames:)) ->
+        list.map(frames, Writes)
+      _ -> []
+    }
+  })
+}
+
+type Act {
+  JoinsGroup(channel_id: Int)
+  LeavesGroup(channel_id: Int)
+  Writes(frame: Frame)
+}
+
+pub fn a_character_is_in_a_channels_group_before_its_client_reads_that_it_joined_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A line goes to the connections in the group at that moment: a client that reads its 0x01BC
+  // while its connection is not in the group misses a line said then, for good.
+  let #(state, rules, _) = driver.a_chatter()
+  let delivered = fn(delivery) {
+    character_message.ChannelDelivered(addressed: ToEntry(
+      entry: channels_rule.Entry(
+        character: state.character_id,
+        connection: rules.connection,
+        number: 1,
+      ),
+      delivery:,
+    ))
+  }
+  let alpha = channel(5, "Alpha", flags: 0)
+  let ten = channel(10, "Ten", flags: 0)
+  let join =
+    character_message.ChannelAsked(request: channels_rule_support.join_request(
+      "Alpha",
+    ))
+  let leave =
+    character_message.ChannelAsked(request: channel_rule.Leave(
+      channel_type: 18,
+      channel_id: 10,
+    ))
+  let line =
+    character_message.Told(tell: chat_tell.RealmLine(
+      speaker: chat_support.other_player(),
+      line: chat_tell.Line(
+        channel_type: chat_channel.Custom,
+        channel_id: 10,
+        text: bit_stream.utf16_units("Hi"),
+        formats: [],
+      ),
+    ))
+  assert done_by_the_character(channels: [], messages: [
+      join,
+      delivered(Done(1, Joined(alpha))),
+    ])
+    == [JoinsGroup(5), Writes(channels_rule_support.joined_frame(alpha))]
+    as "the join's own answer"
+  assert done_by_the_character(channels: [ten], messages: [
+      delivered(FullList([ten, alpha])),
+    ])
+    == [JoinsGroup(5), Writes(channels_rule_support.joined_frame(alpha))]
+    as "a channel the service's list adds"
+  // A leave: a line told before the group was left may still be in the mailbox behind it.
+  let left = [leave, delivered(Done(1, Left(10, 0)))]
+  assert done_by_the_character(channels: [ten], messages: left)
+    == [LeavesGroup(10), Writes(channels_rule_support.left_frame(10))]
+  assert list.length(done_by_the_character(channels: [ten], messages: [line]))
+    == 1
+    as "the control: the line is written while the channel is held"
+  assert done_by_the_character(
+      channels: [ten],
+      messages: list.append(left, [line]),
+    )
+    == []
+    as "no line follows the left message"
 }

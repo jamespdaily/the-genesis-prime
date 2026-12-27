@@ -83,6 +83,7 @@ import support/language_file_support
 import support/late_sends_support
 import support/login_support
 import support/owned_key
+import support/path_unlock_support
 import support/place_support
 import support/planted_table
 import tools/import_world_data
@@ -294,6 +295,27 @@ pub fn destroyed_units(frames frames: List(Frame)) -> List(Int) {
       False -> Error(Nil)
     }
   })
+}
+
+/// The player `new_player` made as `number`, 2 or more, connected to character select again
+/// after its connection closed; its account is the one that holds `character_id`.
+pub fn connected_again(
+  started started: login_support.Started,
+  port port: Int,
+  number number: Int,
+  character_id character_id: Int,
+) -> game_client.Game {
+  connected_as(
+    started:,
+    port:,
+    account: AccountId(path_unlock_support.account_of(
+      pool: pog.named_connection(started.settings.pool.pool_name),
+      character: character_id,
+    )),
+    login_name: "player" <> int.to_string(number),
+    game_account_id: support.guid_of(0x20 + number),
+    key: support.guid_of(number),
+  )
 }
 
 // ---- two players see each other ----

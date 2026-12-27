@@ -41,6 +41,7 @@ import genesis_prime/data/message/spell_target_info.{
 import genesis_prime/data/message/store_catalog_begin
 import genesis_prime/data/message/store_offer
 import genesis_prime/data/message/store_offer_price
+import genesis_prime/data/message/store_purchase_row
 import genesis_prime/data/message/unit_create_cast.{
   type UnitCreateCast, UnitCreateCast,
 }
@@ -772,6 +773,7 @@ fn generated_gaps() -> List(#(String, List(gap.Entry))) {
     #("store_catalog_begin", store_catalog_begin.gaps()),
     #("store_offer", store_offer.gaps()),
     #("store_offer_price", store_offer_price.gaps()),
+    #("store_purchase_row", store_purchase_row.gaps()),
     #("vendor_items", vendor_items.gaps()),
   ]
 }

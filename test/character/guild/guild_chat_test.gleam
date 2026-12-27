@@ -20,6 +20,8 @@ import genesis_prime/data/message/chat_channel_result.{
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
@@ -219,4 +221,60 @@ pub fn guild_chat_line_is_dropped_when_not_held_or_unsettled_test() -> Nil {
       }
     }
   })
+}
+
+/// The character given its standing by the guilds service: in `guild`, or in none.
+fn given(
+  member: #(State, Rules),
+  guild: option.Option(store.GuildStanding),
+) -> #(State, List(Out)) {
+  driver.steps(state: member.0, rules: member.1, messages: [
+    character_message.GuildDelivered(addressed: guilds_rule.Addressed(
+      to: { member.0 }.character_id,
+      delivery: guilds_rule.Standing(
+        guild:,
+        online_count: 1,
+        enter_number: { member.0 }.guild.enter_number,
+      ),
+    )),
+  ])
+}
+
+/// What the outs do to the guild's channel group, write to the client and copy to the unit, in
+/// order.
+fn order_of(outs: List(Out)) -> List(String) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Guilded(effect: guild.JoinChannel(..)) ->
+        Ok("joins the group")
+      character_rule.Guilded(effect: guild.LeaveChannel(..)) ->
+        Ok("leaves the group")
+      character_rule.ToLink(message: link_message.Frames(..)) -> Ok("writes")
+      character_rule.ToUnit(..) -> Ok("copies the nameplate")
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_character_is_in_its_guilds_group_before_its_client_reads_of_the_guild_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A line goes to the connections in the group at that moment: a client that reads of its guild
+  // while its connection is not in the group misses a line said then, for good.
+  let #(member, rules) = a_member(permissions: everything)
+  let standing = member.guild.guild
+  let in_none = State(..member, guild: guild.State(..member.guild, guild: None))
+  let #(joined, outs) = given(#(in_none, rules), standing)
+  assert order_of(outs) == ["joins the group", "writes", "copies the nameplate"]
+  assert list.length(
+      shown(hears(#(joined, rules), chat_channel.Guild, the_guild)),
+    )
+    == 1
+    as "the control: a line is written while the guild is held"
+
+  // A leave: a line told before the group was left may still be in the mailbox behind it.
+  let #(left, outs) = given(#(joined, rules), None)
+  assert order_of(outs)
+    == ["leaves the group", "writes", "copies the nameplate"]
+  assert hears(#(left, rules), chat_channel.Guild, the_guild) == []
+    as "no line follows the removed message"
 }

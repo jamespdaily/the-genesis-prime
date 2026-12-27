@@ -452,6 +452,18 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
     client_message.FriendshipSetNoteByName(message:) ->
       FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:))
+    client_message.FriendshipSetLock(message:) ->
+      FriendWindow(friend_window_asked.FriendshipSetLock(message:))
+    client_message.AccountSetDisplayName(message:) ->
+      FriendWindow(friend_window_asked.AccountSetDisplayName(message:))
+    client_message.AccountSetIgnoreStrangers(message:) ->
+      FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(message:))
+    client_message.AccountSetPresence(message:) ->
+      FriendWindow(friend_window_asked.AccountSetPresence(message:))
+    client_message.AccountSetPublicNote(message:) ->
+      FriendWindow(friend_window_asked.AccountSetPublicNote(message:))
+    client_message.AccountSetAutoReplies(message:) ->
+      FriendWindow(friend_window_asked.AccountSetAutoReplies(message:))
     client_message.HousingVendorListRequest(message:) ->
       HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
     client_message.HousingDoorUse(message:) ->
@@ -500,6 +512,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       ItemStore(item_store_asked.StorePurchase(message:))
     client_message.StorePurchaseForCharacter(message:) ->
       ItemStore(item_store_asked.StorePurchaseForCharacter(message:))
+    client_message.StoreHistoryRequest(message:) ->
+      ItemStore(item_store_asked.StoreHistoryRequest(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

@@ -163,6 +163,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
@@ -314,7 +315,9 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
-import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
+import genesis_prime/platform/store/store.{
+  type AccountId, type HeldItem, AccountId,
+}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
@@ -345,6 +348,7 @@ import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/item_store/purchase_refusal
 import genesis_prime/shared/player/account_currency_frame
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/achievement_book
@@ -1282,6 +1286,18 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
+    // A whisper's target answers it by itself while away or busy, unless it ignores the sender.
+    character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
+      let reply = case
+        list.contains(ignored_characters(state:), speaker.character_id)
+      {
+        True -> None
+        False -> own_status.reply(state: state.status)
+      }
+      let #(chat, effects) =
+        chat.told_answering(chat: state.chat, tell:, reply:)
+      chat_decided(state:, chat:, effects:)
+    }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
     character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
@@ -2213,6 +2229,16 @@ fn read_store(
       )
     character_ask.ReadGivingAccountItem(answer:) ->
       account_item_given(state:, rules:, answer:)
+    character_ask.ReadBuyingOffer(seq:, account_currency_type_id:, answer:) ->
+      offer_bought_answered(
+        state:,
+        rules:,
+        seq:,
+        account_currency_type_id:,
+        answer:,
+      )
+    character_ask.ReadListingPurchases(seq:, answer:) ->
+      purchases_listed(state:, seq:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(
         state:,
@@ -2301,6 +2327,8 @@ fn read_store(
       keys_told(state:, effects: keys.saved(answer:))
     character_ask.ReadKeySetKindSaved(kind:, answer:) ->
       key_set_kind_saved(state:, kind:, answer:)
+    character_ask.ReadOwnStatusSaved(write:, answer:) ->
+      own_status_saved(state:, rules:, write:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadDecor(save:, answer:) ->
@@ -2425,8 +2453,9 @@ fn friends_read(
 }
 
 /// What the client asks of the friends window beyond the entries' adds and removals: the zones
-/// of friends (0x3BF), read from the who table, and a note set by name (0x3C8). The unit
-/// forwards both, and each is settled first, for an ask ends the step.
+/// of friends (0x3BF), read from the who table, a note set by name (0x3C8), and the six requests
+/// of the player's own status (`own_status`). The unit forwards each, and each is settled first,
+/// for an ask ends the step.
 fn friend_window_asked(
   state state: State,
   rules rules: Rules,
@@ -2456,8 +2485,91 @@ fn friend_window_asked(
         asked: friendship.SetsNoteByName(message:),
         own_realm: rules.realm_id,
       )
+    friend_window_asked.AccountSetPresence(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsPresence(message:))
+    friend_window_asked.AccountSetAutoReplies(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsReplies(message:))
+    friend_window_asked.AccountSetDisplayName(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsDisplayName(message:),
+      )
+    friend_window_asked.AccountSetPublicNote(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsPublicNote(message:),
+      )
+    friend_window_asked.AccountSetIgnoreStrangers(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsIgnoreStrangers(message:),
+      )
+    friend_window_asked.FriendshipSetLock(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
   }
   #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
+}
+
+/// One of the client's requests about the player's own status: the rule's answer and what it
+/// saves. The chat takes the state held, for the mark on the player's lines.
+fn own_status_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: own_status.Asked,
+) -> #(State, List(Out)) {
+  let AccountId(account_id) = rules.account_id
+  let #(status, effects) =
+    own_status.asked(state: state.status, asked:, account_id:)
+  let chat = chat.presence_set(chat: state.chat, presence: status.presence)
+  own_status_decided(state: State(..state, status:, chat:), rules:, effects:)
+}
+
+/// The log lines, the frames and the save of the own status rule's effects, in that order.
+fn own_status_decided(
+  state state: State,
+  rules rules: Rules,
+  effects effects: List(own_status.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, writes) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        own_status.Log(level:, text:) -> AsLine(level:, text:)
+        own_status.Send(frame:) -> AsFrame(frame:)
+        own_status.Save(write:) -> AsCarried(write)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  let #(state, asked) = case writes {
+    [] -> #(state, [])
+    [write, ..] ->
+      asks_store(
+        state:,
+        request: own_status.request(
+          write:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.SavingOwnStatus(write:),
+      )
+  }
+  #(state, list.flatten([logs, written, asked]))
+}
+
+/// The store's answer to the save of a value of the player's own status.
+fn own_status_saved(
+  state state: State,
+  rules rules: Rules,
+  write write: own_status.Write,
+  answer answer: store.OwnStatusAnswer,
+) -> #(State, List(Out)) {
+  let AccountId(account_id) = rules.account_id
+  let #(status, effects) =
+    own_status.saved(state: state.status, write:, answer:, account_id:)
+  own_status_decided(state: State(..state, status:), rules:, effects:)
 }
 
 /// The client's request for the rotation of `content_type`: the frame of the rotation it is
@@ -3508,6 +3620,7 @@ fn friend_told(
         friend_invite.invitee_told(
           invites: state.invites,
           friendships: state.friendships,
+          blocked: state.status.stored.friend_requests_blocked,
           tell:,
         )
       invite_decided(state:, invites:, effects:)
@@ -3660,6 +3773,8 @@ fn read_map(
     | character_ask.ClaimingRewardTrack(..)
     | character_ask.TakingAccountItem(..)
     | character_ask.GivingAccountItem
+    | character_ask.BuyingOffer(..)
+    | character_ask.ListingPurchases(..)
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
     | character_ask.Crafting(..)
@@ -3692,6 +3807,7 @@ fn read_map(
     | character_ask.LoadingKeySet(..)
     | character_ask.SavingKeySet
     | character_ask.SavingKeySetKind(..)
+    | character_ask.SavingOwnStatus(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
     | character_ask.Decorating(..)
@@ -4503,16 +4619,16 @@ fn channels_decided(
   decided decided: #(custom_channels.State, List(custom_channels.Effect)),
 ) -> #(State, List(Out)) {
   let #(channels, effects) = decided
-  let #(logs, frames, carried) =
-    sorted(effects:, by: fn(effect) {
+  in_order(
+    state: State(..state, channels:),
+    parts: list.map(effects, fn(effect) {
       case effect {
         custom_channels.Log(level:, text:) -> AsLine(level:, text:)
         custom_channels.Send(frame:) -> AsFrame(frame:)
         custom_channels.Shell(effect:) -> AsCarried(Channelled(effect:))
       }
-    })
-  let #(state, written) = writing(state: State(..state, channels:), frames:)
-  #(state, list.flatten([logs, written, carried]))
+    }),
+  )
 }
 
 /// The unit is copied the guild its nameplate shows.
@@ -4525,38 +4641,33 @@ fn guild_shown(
   #(state, out)
 }
 
-/// The guild feature's new state and what it decided, as outs: its lines, its frames, then what
-/// the host carries out and what the unit is copied, in the order made.
+/// The guild feature's new state and what it decided, as outs in the order made.
 fn guild_decided(
   state state: State,
   decided decided: #(guild.State, List(guild.Effect)),
 ) -> #(State, List(Out)) {
-  let #(state, logs, frames, carried) = guild_parts(state:, decided:)
-  let #(state, written) = writing(state:, frames:)
-  #(state, list.flatten([logs, written, carried]))
+  let #(state, parts) = guild_parts(state:, decided:)
+  in_order(state:, parts:)
 }
 
-/// What `guild_decided` sorts, with the frames unwritten.
+/// The guild feature's new state and what each thing it decided is to the character. A
+/// nameplate's copy is counted in the state, so it is made here.
 fn guild_parts(
   state state: State,
   decided decided: #(guild.State, List(guild.Effect)),
-) -> #(State, List(Out), List(Frame), List(Out)) {
+) -> #(State, List(Sorted(Out))) {
   let #(guild, effects) = decided
-  // A nameplate's copy is counted in the state, so it is made before the effects are sorted.
-  let #(state, parts) =
-    list.map_fold(effects, State(..state, guild:), fn(state, effect) {
-      case effect {
-        guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
-        guild.Send(frame:) -> #(state, AsFrame(frame:))
-        guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
-        guild.Shows(guild: shown) -> {
-          let #(state, out) = guild_shown(state:, nameplate: shown)
-          #(state, AsCarried(out))
-        }
+  list.map_fold(effects, State(..state, guild:), fn(state, effect) {
+    case effect {
+      guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
+      guild.Send(frame:) -> #(state, AsFrame(frame:))
+      guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
+      guild.Shows(guild: shown) -> {
+        let #(state, out) = guild_shown(state:, nameplate: shown)
+        #(state, AsCarried(out))
       }
-    })
-  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
-  #(state, logs, frames, carried)
+    }
+  })
 }
 
 /// The client's 0x0481: a refusal is answered at once, an accepted founding asks the store, and
@@ -4610,11 +4721,12 @@ fn founding_refused(
   seq seq: Int,
   result result: guild_result.GuildResult,
 ) -> #(State, List(Out)) {
-  let #(state, logs, frames, carried) =
+  let #(state, parts) =
     guild_parts(state:, decided: #(
       state.guild,
       guild.refused(state: state.guild, result:),
     ))
+  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   intent_settled(
     state:,
     seq:,
@@ -4671,7 +4783,7 @@ fn guild_founded(
             note: "",
           ),
         )
-      let #(state, logs, frames, carried) =
+      let #(state, parts) =
         guild_parts(
           state:,
           decided: guild.founded(
@@ -4681,6 +4793,8 @@ fn guild_founded(
             now_unix_ms:,
           ),
         )
+      let #(logs, frames, carried) =
+        sorted(effects: parts, by: fn(part) { part })
       intent_settled(
         state:,
         seq:,
@@ -5222,8 +5336,9 @@ fn forwarded(
   }
 }
 
-/// The client's store request: it is answered at once from the catalog the server started
-/// with, within the limit the state keeps (`item_store.asked`).
+/// The client's store request (`item_store.asked`): the catalog and a refusal are answered at
+/// once, within the limit the state keeps; a purchase that passes and the history ask the store,
+/// and the intent stays unsettled until the answer.
 fn item_store_asked(
   state state: State,
   rules rules: Rules,
@@ -5231,28 +5346,178 @@ fn item_store_asked(
   seq seq: Int,
   asked asked: ItemStoreAsked,
 ) -> #(State, List(Out)) {
-  let #(store_requests, effects) =
+  let #(store_requests, next) =
     item_store.asked(
       asked:,
       catalog: rules.store_catalog,
       requests: state.store_requests,
+      buyer: item_store.Buyer(
+        tables: rules.tables,
+        realm_id: rules.realm_id,
+        character_id: store.character_id_number(id: state.character_id),
+        held: state.account_items,
+        generic_unlocks: state.generic_unlocks,
+        counts: entitlement_counts(state:, rules:),
+      ),
       now:,
     )
-  let #(logs, frames, _) =
-    sorted(effects:, by: fn(effect) {
-      case effect {
-        item_store.Log(level:, text:) -> AsLine(level:, text:)
-        item_store.Send(frame:) -> AsFrame(frame:)
-      }
-    })
-  intent_settled(
-    state: State(..state, store_requests:),
-    seq:,
-    before: logs,
-    frames:,
-    told: quiet,
-    copied: [],
-  )
+  let state = State(..state, store_requests:)
+  case next {
+    item_store.Answer(effects:) -> {
+      let #(logs, frames, _) =
+        sorted(effects:, by: fn(effect) {
+          case effect {
+            item_store.Log(level:, text:) -> AsLine(level:, text:)
+            item_store.Send(frame:) -> AsFrame(frame:)
+          }
+        })
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    item_store.Buy(purchase:) ->
+      asks_store(
+        state:,
+        request: store.AccountItems(store.BuyOffer(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          offer_id: purchase.offer_id,
+          offer_name: purchase.offer_name,
+          account_currency_type_id: purchase.account_currency_type_id,
+          price: purchase.price,
+          account_item_ids: purchase.account_item_ids,
+        )),
+        kind: character_ask.BuyingOffer(
+          seq:,
+          account_currency_type_id: purchase.account_currency_type_id,
+        ),
+      )
+    item_store.ReadPurchases ->
+      asks_store(
+        state:,
+        request: store.AccountItems(store.ListPurchases(
+          account_id: rules.account_id,
+        )),
+        kind: character_ask.ListingPurchases(seq:),
+      )
+  }
+}
+
+/// The store answered a purchase. Bought: the new entries join the inventory and are told as
+/// any new entry is, then the paid currency's total by 0x966, which tells it even when the
+/// client already shows that number, then the result. Too dear: the true total and the
+/// refusal. A purchase the store did not save ends the connection, the state kept.
+fn offer_bought_answered(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  account_currency_type_id account_currency_type_id: Int,
+  answer answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  let paid = fn(state: State) {
+    account_currency_frame.list_frame(totals: [
+      store.HeldAccountCurrency(
+        account_currency_type_id:,
+        amount: account_currency.held(
+          account_currencies: state.account_currencies,
+          account_currency_type_id:,
+        ),
+      ),
+    ])
+  }
+  let ends = fn(level, why) {
+    #(state, [Ends(level:, text: "a purchase of a store offer" <> why)])
+  }
+  case answer {
+    store.OfferBought(entries:, account_currencies:) -> {
+      let #(state, added) =
+        account_items_added(state:, rules:, added: entries, account_currencies:)
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: list.append(added, [
+          paid(state),
+          item_store.bought_frame(),
+        ]),
+        told: quiet,
+        copied: [],
+      )
+    }
+    store.OfferTooDear(account_currencies:) -> {
+      let state =
+        State(
+          ..state,
+          account_currencies: account_currency.saved(
+            account_currencies: state.account_currencies,
+            totals: account_currencies,
+          ),
+        )
+      intent_settled(
+        state:,
+        seq:,
+        before: [
+          Log(
+            level: LogWarning,
+            text: "a purchase of a store offer: the account holds less than the price",
+          ),
+        ],
+        frames: [
+          paid(state),
+          purchase_refusal.frame(),
+        ],
+        told: quiet,
+        copied: [],
+      )
+    }
+    store.AccountItemNotSaved ->
+      ends(LogWarning, ": a later login holds the character")
+    store.AccountItemSaveRefused(constraint:) ->
+      ends(
+        LogError,
+        ": the store refused the change by the constraint " <> constraint,
+      )
+    store.AccountItemTaken(..)
+    | store.AccountItemGone(..)
+    | store.AccountItemOverCap(..)
+    | store.AccountItemAdded(..)
+    | store.PurchasesListed(..) ->
+      panic as "a purchase is answered with what it bought or why not"
+  }
+}
+
+/// The store answered the history: it is told as it came, the newest first.
+fn purchases_listed(
+  state state: State,
+  seq seq: Int,
+  answer answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.PurchasesListed(purchases:) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [item_store.history_frame(purchases:)],
+        told: quiet,
+        copied: [],
+      )
+    store.AccountItemTaken(..)
+    | store.AccountItemGone(..)
+    | store.AccountItemOverCap(..)
+    | store.AccountItemNotSaved
+    | store.AccountItemSaveRefused(..)
+    | store.AccountItemAdded(..)
+    | store.OfferBought(..)
+    | store.OfferTooDear(..) ->
+      panic as "the purchase history is answered with the purchases"
+  }
 }
 
 /// What the client asks of the house plot's plug and its house: the plug list, a press of one
@@ -6625,6 +6890,25 @@ fn sorted(
       }
     })
   #(list.reverse(logs), list.reverse(frames), list.reverse(carried))
+}
+
+/// What a rule decided as outs in the order it made them. A line said on a channel goes to the
+/// connections in the channel's group at that moment, so the join of a group must stay before the
+/// frame that tells the client of the channel.
+fn in_order(
+  state state: State,
+  parts parts: List(Sorted(Out)),
+) -> #(State, List(Out)) {
+  let #(state, outs) =
+    list.map_fold(parts, state, fn(state, part) {
+      case part {
+        AsLine(level:, text:) -> #(state, [Log(level:, text:)])
+        AsFrame(frame:) -> writing(state:, frames: [frame])
+        AsCarried(carried:) -> #(state, [carried])
+        AsNothing -> #(state, [])
+      }
+    })
+  #(state, list.flatten(outs))
 }
 
 /// What the character's own frames are held behind while a level is unapplied: the frames
@@ -11070,7 +11354,8 @@ fn account_item_take_requested(
         | account_inventory.PrerequisiteNotMet(..)
         | account_inventory.UnlockAlreadyHeld
         | account_inventory.PastMaxCount(..)
-        | account_inventory.FortuneCoinsBlocked -> []
+        | account_inventory.FortuneCoinsBlocked
+        | account_inventory.EntryWaits -> []
       }
       intent_settled(
         state:,
@@ -11319,7 +11604,10 @@ fn account_item_take_answered(
         ..counts
       ])
     }
-    store.AccountItemAdded(..) ->
+    store.AccountItemAdded(..)
+    | store.OfferBought(..)
+    | store.OfferTooDear(..)
+    | store.PurchasesListed(..) ->
       panic as "a take of an account item is answered with what it took"
   }
 }
@@ -11346,7 +11634,10 @@ fn account_item_given(
     store.AccountItemTaken(..)
     | store.AccountItemGone(..)
     | store.AccountItemOverCap(..)
-    | store.AccountItemNotSaved ->
+    | store.AccountItemNotSaved
+    | store.OfferBought(..)
+    | store.OfferTooDear(..)
+    | store.PurchasesListed(..) ->
       panic as "a new account item is answered with its entry"
   }
 }

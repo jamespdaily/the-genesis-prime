@@ -17,6 +17,7 @@ import genesis_prime/data/message/account_currency_list.{
   type AccountCurrencyList,
 }
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
+import genesis_prime/data/message/account_display_name.{type AccountDisplayName}
 import genesis_prime/data/message/account_entitlement_changed.{
   type AccountEntitlementChanged,
 }
@@ -27,6 +28,11 @@ import genesis_prime/data/message/account_item_removed.{type AccountItemRemoved}
 import genesis_prime/data/message/account_operation_result.{
   type AccountOperationResult,
 }
+import genesis_prime/data/message/account_presence.{type AccountPresence}
+import genesis_prime/data/message/account_privacy_flags.{
+  type AccountPrivacyFlags,
+}
+import genesis_prime/data/message/account_public_note.{type AccountPublicNote}
 import genesis_prime/data/message/achievement_list.{type AchievementList}
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/action_bar_shortcuts.{type ActionBarShortcuts}
@@ -49,6 +55,7 @@ import genesis_prime/data/message/challenge_share_expired.{
   type ChallengeShareExpired,
 }
 import genesis_prime/data/message/challenge_shared.{type ChallengeShared}
+import genesis_prime/data/message/character_flags.{type CharacterFlags}
 import genesis_prime/data/message/character_info_full_answer.{
   type CharacterInfoFullAnswer,
 }
@@ -330,7 +337,13 @@ import genesis_prime/data/message/spell_update.{type SpellUpdate}
 import genesis_prime/data/message/store_catalog_begin.{type StoreCatalogBegin}
 import genesis_prime/data/message/store_catalog_end.{type StoreCatalogEnd}
 import genesis_prime/data/message/store_catalog_offers.{type StoreCatalogOffers}
+import genesis_prime/data/message/store_catalog_outdated.{
+  type StoreCatalogOutdated,
+}
 import genesis_prime/data/message/store_error.{type StoreError}
+import genesis_prime/data/message/store_purchase_history.{
+  type StorePurchaseHistory,
+}
 import genesis_prime/data/message/store_purchase_result.{
   type StorePurchaseResult,
 }
@@ -569,6 +582,11 @@ pub type ServerMessage {
   FriendshipNoteChanged(message: FriendshipNoteChanged)
   FriendshipInvitesReceived(message: FriendshipInvitesReceived)
   FriendshipInviteRemoved(message: FriendshipInviteRemoved)
+  CharacterFlags(message: CharacterFlags)
+  AccountDisplayName(message: AccountDisplayName)
+  AccountPrivacyFlags(message: AccountPrivacyFlags)
+  AccountPresence(message: AccountPresence)
+  AccountPublicNote(message: AccountPublicNote)
   FriendshipLocations(message: FriendshipLocations)
   FriendshipLevelChanged(message: FriendshipLevelChanged)
   FriendshipOnlineChanged(message: FriendshipOnlineChanged)
@@ -673,6 +691,8 @@ pub type ServerMessage {
   StoreCatalogEnd(message: StoreCatalogEnd)
   StoreError(message: StoreError)
   StorePurchaseResult(message: StorePurchaseResult)
+  StoreCatalogOutdated(message: StoreCatalogOutdated)
+  StorePurchaseHistory(message: StorePurchaseHistory)
 }
 
 /// Why a body is not a message the server sends.
@@ -1151,6 +1171,20 @@ pub fn decode(
         friendship_invite_removed.decode,
         FriendshipInviteRemoved,
       )
+    0x00FE -> decoded(body, message_id, character_flags.decode, CharacterFlags)
+    0x039C ->
+      decoded(body, message_id, account_display_name.decode, AccountDisplayName)
+    0x03A5 ->
+      decoded(
+        body,
+        message_id,
+        account_privacy_flags.decode,
+        AccountPrivacyFlags,
+      )
+    0x03AA ->
+      decoded(body, message_id, account_presence.decode, AccountPresence)
+    0x03AD ->
+      decoded(body, message_id, account_public_note.decode, AccountPublicNote)
     0x03C0 ->
       decoded(
         body,
@@ -1466,6 +1500,20 @@ pub fn decode(
         store_purchase_result.decode,
         StorePurchaseResult,
       )
+    0x0989 ->
+      decoded(
+        body,
+        message_id,
+        store_catalog_outdated.decode,
+        StoreCatalogOutdated,
+      )
+    0x098E ->
+      decoded(
+        body,
+        message_id,
+        store_purchase_history.decode,
+        StorePurchaseHistory,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1636,6 +1684,11 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipNoteChanged(..) -> "friendship_note_changed"
     FriendshipInvitesReceived(..) -> "friendship_invites_received"
     FriendshipInviteRemoved(..) -> "friendship_invite_removed"
+    CharacterFlags(..) -> "character_flags"
+    AccountDisplayName(..) -> "account_display_name"
+    AccountPrivacyFlags(..) -> "account_privacy_flags"
+    AccountPresence(..) -> "account_presence"
+    AccountPublicNote(..) -> "account_public_note"
     FriendshipLocations(..) -> "friendship_locations"
     FriendshipLevelChanged(..) -> "friendship_level_changed"
     FriendshipOnlineChanged(..) -> "friendship_online_changed"
@@ -1740,6 +1793,8 @@ pub fn name(message: ServerMessage) -> String {
     StoreCatalogEnd(..) -> "store_catalog_end"
     StoreError(..) -> "store_error"
     StorePurchaseResult(..) -> "store_purchase_result"
+    StoreCatalogOutdated(..) -> "store_catalog_outdated"
+    StorePurchaseHistory(..) -> "store_purchase_history"
   }
 }
 

@@ -31,6 +31,7 @@ import genesis_prime/character/daily_login
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
@@ -89,6 +90,7 @@ import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/store_catalog_begin
 import genesis_prime/data/message/store_offer
 import genesis_prime/data/message/store_offer_price
+import genesis_prime/data/message/store_purchase_row
 import genesis_prime/data/message/vendor_items
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_event
@@ -196,6 +198,7 @@ pub fn registry() -> List(Entry) {
     character_info.gaps(),
     friendship.gaps(),
     friend_status.gaps(),
+    own_status.gaps(),
     group.gaps(),
     finder.gaps(),
     guild.gaps(),
@@ -206,6 +209,7 @@ pub fn registry() -> List(Entry) {
     store_catalog_begin.gaps(),
     store_offer.gaps(),
     store_offer_price.gaps(),
+    store_purchase_row.gaps(),
     report.gaps(),
     keys.gaps(),
     routing.gaps(),

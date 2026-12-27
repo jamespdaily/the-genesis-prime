@@ -1082,6 +1082,86 @@ order by made.item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `buy_store_offer` query
+/// defined in `./src/genesis_prime/platform/store/sql/buy_store_offer.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type BuyStoreOfferRow {
+  BuyStoreOfferRow(account_item_row_id: Int, account_item_id: Int)
+}
+
+/// A purchase of the item store by the account `$1`, all or none, in one statement. `$3` of the
+/// account currency `$2` is taken from the account's total, only while the total holds it; then
+/// one entry of the account's inventory is made for each AccountItem id of `$4`, in that order,
+/// and the purchase of the offer `$5`, named `$6`, is recorded. It returns each new entry's id
+/// with its AccountItem id, in id order, and no row when the total is under the price, so that
+/// nothing is written.
+///
+/// It runs after lock_character_of_login.sql and lock_account_no_key.sql in one transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn buy_store_offer(
+  db: pog.Connection,
+  account_id: Int,
+  arg_2: Int,
+  arg_3: Int,
+  arg_4: List(Int),
+  arg_5: Int,
+  arg_6: String,
+) -> Result(pog.Returned(BuyStoreOfferRow), pog.QueryError) {
+  let decoder = {
+    use account_item_row_id <- decode.field(0, decode.int)
+    use account_item_id <- decode.field(1, decode.int)
+    decode.success(BuyStoreOfferRow(account_item_row_id:, account_item_id:))
+  }
+
+  "-- A purchase of the item store by the account `$1`, all or none, in one statement. `$3` of the
+-- account currency `$2` is taken from the account's total, only while the total holds it; then
+-- one entry of the account's inventory is made for each AccountItem id of `$4`, in that order,
+-- and the purchase of the offer `$5`, named `$6`, is recorded. It returns each new entry's id
+-- with its AccountItem id, in id order, and no row when the total is under the price, so that
+-- nothing is written.
+--
+-- It runs after lock_character_of_login.sql and lock_account_no_key.sql in one transaction.
+with paid as (
+  update account_currency
+  set amount = amount - $3::bigint
+  where account_id = $1
+    and account_currency_type_id = $2::int
+    and amount >= $3::bigint
+  returning account_id
+),
+delivered as (
+  insert into account_item (account_id, account_item_id)
+  select paid.account_id, thing.account_item_id
+  from paid, unnest($4::int[]) with ordinality as thing (account_item_id, position)
+  order by thing.position
+  returning account_item_row_id, account_item_id
+),
+bought as (
+  insert into account_purchase (account_id, offer_id, offer_name, account_currency_type_id, price)
+  select paid.account_id, $5::int, $6::text, $2::int, $3::bigint
+  from paid
+)
+select account_item_row_id, account_item_id
+from delivered
+order by account_item_row_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.text(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `change_chat_channel` query
 /// defined in `./src/genesis_prime/platform/store/sql/change_chat_channel.sql`.
 ///
@@ -4522,6 +4602,66 @@ select (
   |> pog.execute(db)
 }
 
+/// A row you get from running the `list_account_purchases` query
+/// defined in `./src/genesis_prime/platform/store/sql/list_account_purchases.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ListAccountPurchasesRow {
+  ListAccountPurchasesRow(
+    purchase_id: Int,
+    offer_name: String,
+    account_currency_type_id: Int,
+    price: Int,
+    purchased_at_filetime: Int,
+  )
+}
+
+/// The newest 100 purchases of the account `$1` in the item store, the newest first, each with
+/// the FILETIME it was made: 100 ns units from 1601, 116444736000000000 of them before 1970.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn list_account_purchases(
+  db: pog.Connection,
+  account_id: Int,
+) -> Result(pog.Returned(ListAccountPurchasesRow), pog.QueryError) {
+  let decoder = {
+    use purchase_id <- decode.field(0, decode.int)
+    use offer_name <- decode.field(1, decode.string)
+    use account_currency_type_id <- decode.field(2, decode.int)
+    use price <- decode.field(3, decode.int)
+    use purchased_at_filetime <- decode.field(4, decode.int)
+    decode.success(ListAccountPurchasesRow(
+      purchase_id:,
+      offer_name:,
+      account_currency_type_id:,
+      price:,
+      purchased_at_filetime:,
+    ))
+  }
+
+  "-- The newest 100 purchases of the account `$1` in the item store, the newest first, each with
+-- the FILETIME it was made: 100 ns units from 1601, 116444736000000000 of them before 1970.
+select
+  purchase_id,
+  offer_name,
+  account_currency_type_id::int as account_currency_type_id,
+  price,
+  (extract(epoch from purchased_at) * 10000000)::bigint + 116444736000000000 as purchased_at_filetime
+from account_purchase
+where account_id = $1
+order by purchase_id desc
+limit 100;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `list_characters` query
 /// defined in `./src/genesis_prime/platform/store/sql/list_characters.sql`.
 ///
@@ -7505,6 +7645,69 @@ order by d.decor_id;
   |> pog.query
   |> pog.parameter(pog.int(d_residence_id))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_own_status` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_own_status.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadOwnStatusRow {
+  LoadOwnStatusRow(
+    friend_requests_blocked: Bool,
+    display_name: Option(String),
+    public_note: String,
+    presence: Int,
+    ignores_strangers: Bool,
+    busy_reply: Option(String),
+  )
+}
+
+/// The player's own status at a load: the character's block of friend requests and the row of
+/// its account, the defaults where the account has none.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_own_status(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(LoadOwnStatusRow), pog.QueryError) {
+  let decoder = {
+    use friend_requests_blocked <- decode.field(0, decode.bool)
+    use display_name <- decode.field(1, decode.optional(decode.string))
+    use public_note <- decode.field(2, decode.string)
+    use presence <- decode.field(3, decode.int)
+    use ignores_strangers <- decode.field(4, decode.bool)
+    use busy_reply <- decode.field(5, decode.optional(decode.string))
+    decode.success(LoadOwnStatusRow(
+      friend_requests_blocked:,
+      display_name:,
+      public_note:,
+      presence:,
+      ignores_strangers:,
+      busy_reply:,
+    ))
+  }
+
+  "-- The player's own status at a load: the character's block of friend requests and the row of
+-- its account, the defaults where the account has none.
+select
+  character.friend_requests_blocked,
+  account_social.display_name,
+  coalesce(account_social.public_note, '') as public_note,
+  coalesce(account_social.presence, 0) as presence,
+  coalesce(account_social.ignores_strangers, false) as ignores_strangers,
+  account_social.busy_reply
+from character
+left join account_social on account_social.account_id = character.account_id
+where character.character_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -10588,6 +10791,92 @@ from allowed;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_account_social` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_account_social.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveAccountSocialRow {
+  SaveAccountSocialRow(held: Int)
+}
+
+/// The account's row of its own status replaced whole, only while the character `$1` is the
+/// account `$2`'s and at the login `$3` (its `session_epoch`, as load_character.sql told that
+/// login). `$4` is the display name and `$8` the busy reply, each empty for none. A name another
+/// account holds, without regard to case, raises account_social_display_name_unique, and a value
+/// a check refuses raises that check. The row it returns says how many characters the statement
+/// found (`held`, 0 or 1): held 0 changed nothing.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+/// that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_account_social(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: String,
+  arg_5: String,
+  arg_6: Int,
+  arg_7: Bool,
+  arg_8: String,
+) -> Result(pog.Returned(SaveAccountSocialRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveAccountSocialRow(held:))
+  }
+
+  "-- The account's row of its own status replaced whole, only while the character `$1` is the
+-- account `$2`'s and at the login `$3` (its `session_epoch`, as load_character.sql told that
+-- login). `$4` is the display name and `$8` the busy reply, each empty for none. A name another
+-- account holds, without regard to case, raises account_social_display_name_unique, and a value
+-- a check refuses raises that check. The row it returns says how many characters the statement
+-- found (`held`, 0 or 1): held 0 changed nothing.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+-- that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.account_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+stored as (
+  insert into account_social (
+    account_id, display_name, public_note, presence, ignores_strangers, busy_reply
+  )
+  select
+    allowed.account_id, nullif($4::text, ''), $5, $6, $7, nullif($8::text, '')
+  from allowed
+  on conflict (account_id) do update set
+    display_name = excluded.display_name,
+    public_note = excluded.public_note,
+    presence = excluded.presence,
+    ignores_strangers = excluded.ignores_strangers,
+    busy_reply = excluded.busy_reply
+  returning 1
+)
+select count(*)::int as held
+from allowed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.text(arg_4))
+  |> pog.parameter(pog.text(arg_5))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.bool(arg_7))
+  |> pog.parameter(pog.text(arg_8))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_bind_point` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_bind_point.sql`.
 ///
@@ -11308,6 +11597,58 @@ returning login_days;
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.int(arg_5))
   |> pog.parameter(pog.int(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_friend_requests_blocked` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_friend_requests_blocked.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveFriendRequestsBlockedRow {
+  SaveFriendRequestsBlockedRow(held: Int)
+}
+
+/// Whether the character refuses friend requests, set only while the character `$1` is the
+/// account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how many
+/// characters the statement changed (`held`, 0 or 1).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_friend_requests_blocked(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  friend_requests_blocked: Bool,
+) -> Result(pog.Returned(SaveFriendRequestsBlockedRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveFriendRequestsBlockedRow(held:))
+  }
+
+  "-- Whether the character refuses friend requests, set only while the character `$1` is the
+-- account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how many
+-- characters the statement changed (`held`, 0 or 1).
+with stored as (
+  update character
+  set friend_requests_blocked = $4
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+  returning 1
+)
+select count(*)::int as held
+from stored;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.bool(friend_requests_blocked))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

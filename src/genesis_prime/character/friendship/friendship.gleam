@@ -96,7 +96,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ignore and rival by name",
-      missing: "a note that holds half of a surrogate pair: the client's text rule passes it, but the decoded note is a string that cannot hold it, so the connection ends at the decode",
+      missing: "a note, a public note or an automatic reply that holds half of a surrogate pair: the client's text rule passes it, but the decoded note is a string that cannot hold it, so the connection ends at the decode",
     ),
     gap.Entry(
       area: "Ignore and rival removal",

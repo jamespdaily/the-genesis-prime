@@ -200,7 +200,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Mail recipients",
-      missing: "the recipient's ignore list, the squelch, and the level and trial-account results; two rules are marked guesses, since the client's code holds none: items and credits to a character of the other faction are refused (result 158) while a mail of text passes, and a recipient of another realm is result 53",
+      missing: "the recipient's ignore list, the squelch, and the level result; two rules are marked guesses, since the client's code holds none: items and credits to a character of the other faction are refused (result 158) while a mail of text passes, and a recipient of another realm is result 53",
     ),
     gap.Entry(
       area: "Mail items with a time limit",
@@ -890,10 +890,7 @@ fn take_or_refusal(
 
 /// Whether a character cannot hold that many credits.
 fn passes_cap(tables tables: table_store.Tables, credits credits: Int) -> Bool {
-  case currency.cap(tables:, currency_type_id: currency.credits_type) {
-    Some(cap) -> credits > cap
-    None -> False
-  }
+  credits > currency.credits_cap(tables:)
 }
 
 /// A payment of a cash on delivery: the client checks nothing of it (`opcode.0x123`).

@@ -54,6 +54,12 @@ pub const after_unit = [
   Route(0x014C, Repair, [PictureFact, LifeFact, PlaceFact]),
   Route(0x03BF, FriendWindow, []),
   Route(0x03C8, FriendWindow, []),
+  Route(0x00B8, FriendWindow, []),
+  Route(0x039B, FriendWindow, []),
+  Route(0x039E, FriendWindow, []),
+  Route(0x03A7, FriendWindow, []),
+  Route(0x03AC, FriendWindow, []),
+  Route(0x03B7, FriendWindow, []),
   Route(0x0525, HousingPlug, []),
   Route(0x052F, HousingPlug, [LifeFact, PlaceFact]),
   Route(0x0510, HousingPlug, [PlaceFact]),
@@ -78,4 +84,5 @@ pub const after_unit = [
   Route(0x082D, ItemStore, []),
   Route(0x082A, ItemStore, []),
   Route(0x0828, ItemStore, []),
+  Route(0x082E, ItemStore, []),
 ]
