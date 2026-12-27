@@ -349,6 +349,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
 import genesis_prime/platform/trades/trades_rule
+import genesis_prime/platform/who_index
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
@@ -657,8 +658,7 @@ pub fn step(
       state: after,
       decided: who_list.changed(
         state: after.who,
-        row: who_row(state: after, rules:),
-        connection: rules.connection,
+        row: listed_row(state: after, rules:),
       ),
     )
   let #(after, reopened) = entry_rights_changed(before: state, state: after)
@@ -879,6 +879,20 @@ fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
     faction_id: state.loaded.faction_id,
     path: state.loaded.path,
     world_zone_id: chat.world_zone_id(state.chat),
+  )
+}
+
+/// The row the who index is told of the player: what the list shows, and whom it is kept from.
+fn listed_row(
+  state state: State,
+  rules rules: Rules,
+) -> who_index.WhoRow(who.WhoPlayer) {
+  let player = who_row(state:, rules:)
+  who_index.WhoRow(
+    character_id: player.character_id,
+    connection: rules.connection,
+    player:,
+    hides: who_index.hides_nobody(),
   )
 }
 
@@ -1617,8 +1631,7 @@ fn taken(
         state:,
         decided: who_list.entered(
           state: state.who,
-          row: who_row(state:, rules:),
-          connection: rules.connection,
+          row: listed_row(state:, rules:),
         ),
       )
     character_message.WhoAsked(request:) ->
@@ -15286,10 +15299,7 @@ fn timer_fired(
           )
       }
     character_message.WhoResendTimer ->
-      who_decided(
-        state:,
-        decided: who_list.resend(state: state.who, connection: rules.connection),
-      )
+      who_decided(state:, decided: who_list.resend(state: state.who))
     character_message.ChallengeTimer ->
       challenge_stepped(
         state:,

@@ -40,7 +40,12 @@ fn row(
   connection connection: step.ConnectionId,
   name name: String,
 ) -> WhoRow(String) {
-  WhoRow(character_id: character, connection:, player: name)
+  WhoRow(
+    character_id: character,
+    connection:,
+    player: name,
+    hides: who_index.hides_nobody(),
+  )
 }
 
 fn told(

@@ -997,10 +997,21 @@ pub fn looking(
 ) -> exchange.Handled(Session) {
   let request = case what {
     Presence(row:, ..) ->
-      exchange.AskPresence(folded_name: character_name.fold(name: row.name))
+      exchange.AskPresence(
+        folded_name: character_name.fold(name: row.name),
+        read_as: None,
+      )
+    // A neighbour invite: a hidden player still gets invites.
     InvitedPresence(name:, ..) ->
-      exchange.AskPresence(folded_name: character_name.fold(name:))
-    FriendRows(character_ids:, ..) -> exchange.AskFriends(character_ids:)
+      exchange.AskPresence(
+        folded_name: character_name.fold(name:),
+        read_as: None,
+      )
+    FriendRows(character_ids:, ..) ->
+      exchange.AskFriends(
+        asker: store.character_id_number(id: character.character_id),
+        character_ids:,
+      )
   }
   ask_within(
     session: Session(

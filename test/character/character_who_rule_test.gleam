@@ -5,23 +5,32 @@
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
+import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/experience.{
   Credited, GainSent, LevelRose, Progress,
 }
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/guild/guild
 import genesis_prime/character/message as character_message
 import genesis_prime/character/who_list
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/store/store
 import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/who.{type WhoPlayer}
+import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import support/character_rule_driver_support as driver
+import support/character_tables
+import support/friendship_support
+import support/game_connection_support
 import support/guilds_rule_support as guilds
+import support/own_status_support
 import support/path_change_support
 import support/path_unlock_support as unlock_support
+import support/who_support
 import tools/owned_test
 
 fn taken(
@@ -143,4 +152,144 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
       now_unix_ms: 0,
     )
   assert entry(State(..held, guild: member)) == Some("Guild7")
+}
+
+/// The whole rows the outs tell the index of, in order.
+fn told_rows(outs outs: List(Out)) -> List(who_index.WhoRow(WhoPlayer)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.Listed(who_list.TellIndex(who_index.Enter(row:))) ->
+        Ok(row)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// Whom each told row hides from.
+fn told_hides(outs outs: List(Out)) -> List(who_index.Hides) {
+  list.map(told_rows(outs:), fn(row) { row.hides })
+}
+
+fn hides(invisible: Bool, ignored: List(Int)) -> who_index.Hides {
+  who_index.Hides(
+    invisible:,
+    ignored: dict.from_list(list.map(ignored, fn(id) { #(id, Nil) })),
+  )
+}
+
+/// The store's answer to the write of this change of the list.
+fn listed(
+  state state: State,
+  rules rules: Rules,
+  change change: friendship.Change,
+) -> #(State, List(Out)) {
+  friendship_support.answered(
+    state: State(..state, asking: Some(character_ask.Listing(change:))),
+    rules:,
+    answer: store.FriendshipSaved(friendship_id: friendship_support.first_id),
+  )
+}
+
+pub fn the_index_is_told_again_when_whom_the_player_hides_from_changes_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(state, rules) = friendship_support.a_player()
+  let #(state, outs) =
+    taken(state:, rules:, message: character_message.WhoEntered)
+  assert told_hides(outs:) == [hides(False, [])]
+
+  // A rival hides nothing; an ignore and its removal each tell the index once.
+  let request = fn(number) {
+    friendship_support.request(
+      name: "Zed",
+      row: friendship_support.row_of(number),
+      note: "",
+    )
+  }
+  let add = fn(number) {
+    friendship.Add(
+      request: request(number),
+      other: store.character_id(number: 777),
+    )
+  }
+  let #(_, outs) = listed(state:, rules:, change: add(3))
+  assert told_hides(outs:) == [] as "a rival tells nothing"
+  let #(ignoring, outs) = listed(state:, rules:, change: add(1))
+  assert told_hides(outs:) == [hides(False, [777])] as "an ignore"
+  let #(_, outs) = taken(state: ignoring, rules:, message: resend_timer())
+  assert told_hides(outs:) == [hides(False, [777])] as "the resend"
+  let #(_, outs) =
+    listed(
+      state: ignoring,
+      rules:,
+      change: friendship.Remove(
+        request: request(1),
+        friendship_id: friendship_support.first_id,
+      ),
+    )
+  assert told_hides(outs:) == [hides(False, [])] as "an unignore"
+
+  // Invisible (3) hides from everyone; visible (0), away (1) and busy (2) from no one.
+  let presence = fn(state, number) {
+    own_status_support.asked(
+      state:,
+      rules:,
+      asked: own_status_support.presence(number),
+    )
+  }
+  let #(invisible, outs) = presence(state, 3)
+  assert told_hides(outs:) == [hides(True, [])] as "invisible"
+  let #(_, outs) = presence(invisible, 0)
+  assert told_hides(outs:) == [hides(False, [])] as "visible"
+  list.each([1, 2], fn(number) {
+    let #(_, outs) = presence(state, number)
+    assert told_hides(outs:) == [] as "away and busy tell nothing"
+  })
+
+  // The entry of a play stored as invisible carries it from the load.
+  let tables = character_tables.shared()
+  let played =
+    world_entry_support.entry_with_status(
+      tables:,
+      character: world_entry_support.character(class: 5, faction: 166, level: 3),
+      status: store.OwnStatus(
+        social: store.AccountSocial(
+          ..own_status_support.social(),
+          presence: friendship_presence.Invisible,
+        ),
+        friend_requests_blocked: False,
+      ),
+    )
+  let #(_, outs) =
+    taken(
+      state: played.character,
+      rules: world_entry_support.character_rules(
+        character: played.character,
+        tables:,
+      ),
+      message: character_message.WhoEntered,
+    )
+  assert told_hides(outs:) == [hides(True, [])] as "from the load"
+
+  // And the ignores of the load.
+  let #(_, entry) =
+    game_connection_support.entered_holding_friendships([
+      friendship_support.entry(id: 1, other: 777, number: 1, note: ""),
+      friendship_support.entry(id: 2, other: 778, number: 3, note: ""),
+    ])
+  let assert [who_index.Enter(row:)] = who_support.index_tells(entry)
+  assert row.hides == hides(False, [777])
+
+  // A map change keeps it: the resend on the new map carries what the old one told.
+  let medic = driver.a_medic_at(level: 3).0
+  let #(changed, _) =
+    taken(state: medic.character, rules:, message: character_message.WhoEntered)
+  let #(changed, _) = listed(state: changed, rules:, change: add(1))
+  let #(rejoined, _, _) =
+    world_entry_support.rejoined(character: changed, entered: medic.unit)
+  let #(_, outs) = taken(state: rejoined, rules:, message: resend_timer())
+  assert told_hides(outs:) == [hides(False, [777])] as "a map change"
+}
+
+fn resend_timer() -> character_message.Message {
+  character_message.Timer(timer: character_message.WhoResendTimer)
 }

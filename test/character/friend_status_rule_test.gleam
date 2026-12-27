@@ -13,6 +13,7 @@ import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/neighbours
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
@@ -24,6 +25,7 @@ import genesis_prime/data/message/friendship_locations_request.{
 }
 import genesis_prime/data/message/friendship_online_changed
 import genesis_prime/data/message/group_identity.{GroupIdentity}
+import genesis_prime/data/message/neighbour_level
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
@@ -88,7 +90,16 @@ fn table(
   start start: Int,
   age age_ms: Int,
 ) -> Result(LookedUp(WhoPlayer), Nil) {
-  Ok(LookedUp(players:, start:, age_ms:))
+  Ok(LookedUp(players:, hidden: [], start:, age_ms:))
+}
+
+/// A table that holds `players`' rows and, kept from the asker, those of `hidden`.
+fn hiding(
+  players: List(WhoPlayer),
+  hidden hidden: List(Int),
+  age age_ms: Int,
+) -> Result(LookedUp(WhoPlayer), Nil) {
+  Ok(LookedUp(players:, hidden:, start: 1, age_ms:))
 }
 
 /// The 0x0597 the client's friend entry sends: the kind 2 of the types 0 and 4 (`opcode.0x597`).
@@ -275,6 +286,117 @@ pub fn a_missing_row_is_offline_only_from_an_old_enough_table_or_one_that_held_i
   let #(kept, sent) = round(seen, held, Error(Nil))
   assert sent == []
   assert round(kept, held, here).1 == []
+}
+
+pub fn a_hidden_friend_is_offline_at_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let held = [friend(7)]
+  let here = table([player(7, level: 10, zone: 1)], start: 1, age: 1000)
+  // A table too young to say that a missing row is offline: the row is there, so it is.
+  let hidden = hiding([], hidden: [7], age: 1000)
+
+  let #(went, sent) = round(told_online(), held, hidden)
+  assert sent == [Went(7)] as "told online"
+  assert round(went, held, hidden).1 == [] as "once"
+  assert round(told_offline(), held, hidden).1 == [] as "told offline"
+  assert round(friend_status.loaded(cards: [card(7, level: 9)]), held, hidden).1
+    == []
+    as "nothing told"
+  assert round(went, held, here).1 == [Came(7)] as "shown again"
+  // Hidden and shown again between two rounds.
+  let #(seen, _) = round(told_online(), held, here)
+  assert round(seen, held, here).1 == []
+
+  // The row gone after: nothing more is sent, and the friend's info is offline with no lookup.
+  let gone = table([], start: 1, age: 1000)
+  assert round(went, held, gone).1 == []
+  let #(never_shown, _) =
+    round(friend_status.loaded(cards: [card(7, level: 9)]), held, hidden)
+  let assert #(_, friend_status.Answered(online: False, ..)) =
+    friend_status.informed(
+      state: never_shown,
+      asked: entry_asks(7),
+      found: gone,
+      now_ms: now,
+    )
+
+  // The zones of the asked friends leave a hidden one out.
+  let #(_, effects) =
+    friend_status.locations(
+      state: told_online(),
+      asked: [#(107, 7), #(108, 8)],
+      found: hiding([player(8, level: 1, zone: 6)], hidden: [7], age: 1000),
+      now_ms: now,
+    )
+  assert news(effects) == [Zones([108], [6])]
+
+  // A held card answers offline, at the card's time when the client was told offline already
+  // or nothing, and at this time when it was told online.
+  let ask = fn(state) {
+    friend_status.informed(
+      state:,
+      asked: entry_asks(7),
+      found: hidden,
+      now_ms: now,
+    ).1
+  }
+  assert ask(friend_status.loaded(cards: [card(7, level: 9)]))
+    == friend_status.Answered(row: card(7, level: 9), online: False)
+  assert ask(told_online())
+    == friend_status.Answered(
+      row: store.CharacterInfo(..card(7, level: 10), last_saved_ms: now),
+      online: False,
+    )
+  let assert friend_status.Answered(row:, online: False) = ask(went)
+  assert row.last_saved_ms == now as "the card took the time the friend went"
+
+  // A neighbour reads as a friend does: its window is told to ask again.
+  let neighbour =
+    neighbours.Neighbour(
+      character_id: 7,
+      name: "Friend",
+      level: neighbour_level.Roommate,
+    )
+  let told =
+    friend_status.presented(
+      neighbours: [neighbour],
+      state: friend_status.loaded(cards: [card(7, level: 10)]),
+      held: [],
+      asked: character_info_support.request(kind: 4, realm:, character_id: 7),
+      row: card(7, level: 10),
+      online: True,
+    )
+  let #(_, effects) =
+    friend_status.round(
+      neighbours: [neighbour],
+      state: told,
+      held: [],
+      found: hidden,
+      now_ms: now,
+      realm_id: realm,
+    )
+  let assert [friend_status.Send(frame:)] = effects
+  assert frame.message_id == 0x0519
+}
+
+pub fn the_presence_lookup_follows_the_who_row_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let here = player(7, level: 10, zone: 1)
+  [
+    #("hidden in a young table", hiding([], hidden: [7], age: 0), True, False),
+    #("hidden in an old table", hiding([], hidden: [7], age: old), True, False),
+    #("no row, 120 s", hiding([], hidden: [], age: 120_000), True, False),
+    #("no row, 119 s", hiding([], hidden: [], age: 119_000), True, True),
+    #("no row, 119 s, gone", hiding([], hidden: [], age: 119_000), False, False),
+    #("a shown row", hiding([here], hidden: [], age: old), True, True),
+    #("a shown row, gone", hiding([here], hidden: [], age: old), False, False),
+    #("no table", Error(Nil), True, True),
+    #("no table, gone", Error(Nil), False, False),
+  ]
+  |> list.each(fn(row) {
+    let #(what, found, connected, online) = row
+    assert friend_status.presence_online(found:, connected:) == online as what
+  })
 }
 
 pub fn a_friends_info_is_answered_from_the_table_or_the_card_test() -> Nil {
@@ -635,6 +757,8 @@ type Step {
   Loses
   Resends(Int)
   Waits(Int)
+  Hides(Int)
+  Shows(Int)
 }
 
 /// The world the server reads, the list of the player and what its client shows of each friend.
@@ -654,6 +778,8 @@ type Model {
     view: Dict(Int, #(Bool, Int)),
     /// The 0x0597 the client has sent that are not answered yet.
     pending: List(Int),
+    /// The players that hide from this one.
+    hidden: Set(Int),
   )
 }
 
@@ -669,6 +795,8 @@ fn a_step() -> qcheck.Generator(Step) {
     friend_step(Retypes),
     friend_step(Looks),
     friend_step(Resends),
+    friend_step(Hides),
+    friend_step(Shows),
     qcheck.return(Answers),
     qcheck.return(Answers),
     qcheck.return(Rounds),
@@ -692,6 +820,7 @@ fn start_model() -> Model {
     state: friend_status.loaded(cards: list.map(ids, card(_, level: 1))),
     view: dict.new(),
     pending: ids,
+    hidden: set.new(),
   )
 }
 
@@ -717,17 +846,22 @@ fn is_listed(model: Model, id: Int) -> Bool {
 fn rows_of(model: Model, ids: List(Int)) -> Result(LookedUp(WhoPlayer), Nil) {
   use #(start, began) <- result.try(model.table)
   let age_ms = model.now - began
-  let players =
-    list.filter_map(ids, fn(id) {
+  let #(hidden, shown) =
+    list.filter(ids, fn(id) {
       let told =
         age_ms >= friend_status.table_wait_ms()
         || set.contains(model.resent, id)
-      case set.contains(model.online, id) && told {
-        True -> Ok(player(id, level: level_of(model, id), zone: 1))
-        False -> Error(Nil)
-      }
+      set.contains(model.online, id) && told
     })
-  Ok(LookedUp(players:, start:, age_ms:))
+    |> list.partition(set.contains(model.hidden, _))
+  let players =
+    list.map(shown, fn(id) { player(id, level: level_of(model, id), zone: 1) })
+  Ok(LookedUp(players:, hidden:, start:, age_ms:))
+}
+
+/// Whether the player is shown this friend: in the world and not hidden from it.
+fn shown_online(model: Model, id: Int) -> Bool {
+  set.contains(model.online, id) && !set.contains(model.hidden, id)
 }
 
 fn relisted(model: Model, held: List(HeldFriendship)) -> Model {
@@ -763,7 +897,7 @@ fn answered_one(model: Model) -> Model {
           found: rows_of(model, [id]),
           now_ms: model.now,
         )
-      let online = set.contains(model.online, id)
+      let online = shown_online(model, id)
       let presence = fn(row: CharacterInfo) {
         let state =
           friend_status.presented(
@@ -900,6 +1034,8 @@ fn applied(model: Model, step: Step) -> Model {
         True, Error(Nil) | False, _ -> model
       }
     Waits(ms) -> Model(..model, now: model.now + ms)
+    Hides(id) -> Model(..model, hidden: set.insert(model.hidden, id))
+    Shows(id) -> Model(..model, hidden: set.delete(model.hidden, id))
   }
 }
 
@@ -937,8 +1073,8 @@ pub fn what_the_client_was_told_equals_the_table_after_a_quiet_round_test() -> N
           True -> {
             let assert Ok(#(online, level)) = dict.get(model.view, id)
               as "the client asks about every friend and is answered"
-            assert online == set.contains(model.online, id)
-              as "the client shows the friend online when it is"
+            assert online == shown_online(model, id)
+              as "the client shows the friend online when it is and does not hide"
             case online {
               True -> {
                 assert level == level_of(model, id)

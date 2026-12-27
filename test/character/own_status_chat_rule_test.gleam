@@ -5,8 +5,10 @@
 //// - The chat window's marks: `<afk>` for a state of 1, `<dnd>` for 2, none for 3, which the
 ////   server writes as 0 (a marked reading of the client's ChatLog.lua).
 //// - The automatic reply travels back with the answer to the whisper and nothing answers it, so
-////   two busy players cannot answer each other without end (the server's choice). A sender the
-////   target ignores gets none (a marked guess).
+////   two busy players cannot answer each other without end (the server's choice).
+//// - `opcode.0x1d9.text`: the client's line for a failed whisper names ignoring as a reason. A
+////   whisper to a player who ignores the sender, or is invisible, is not heard (marked
+////   guesses).
 
 import genesis_prime/character/character
 import genesis_prime/character/character_rule
@@ -81,7 +83,6 @@ pub fn an_away_or_busy_player_answers_a_whisper_by_itself_test() -> Nil {
     #("away", Away, "Hi", Some("Away")),
     #("busy", Busy, "Hi", Some("Later")),
     #("available", Available, "Hi", None),
-    #("invisible", Invisible, "Hi", None),
     #("an empty whisper", Busy, "", None),
   ]
   |> list.each(fn(row) {
@@ -106,13 +107,6 @@ pub fn an_away_or_busy_player_answers_a_whisper_by_itself_test() -> Nil {
       status: own_status.State(..state.status, busy_reply: None),
     )
   assert replied(silent, rules, whisper("Hi")) == None
-
-  // A sender the target ignores gets none.
-  let ignoring =
-    friendship_support.holding(state:, entries: [
-      friendship_support.entry(id: 1, other: 9, number: 1, note: ""),
-    ])
-  assert replied(ignoring, rules, whisper("Hi")) == None
 
   // The whisperer writes its own 0x1c2 and then the reply as a 0x1c8 on the whisper channel
   // with the auto response bit, and tells nobody, though it is busy itself.
@@ -144,6 +138,56 @@ pub fn an_away_or_busy_player_answers_a_whisper_by_itself_test() -> Nil {
     && line.presence_state == 1
     && line.sender_name == "Cd Ef"
     && line.text == bit_stream.utf16_units("Gone")
+}
+
+pub fn a_whisper_to_a_hidden_player_is_not_heard_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let listing = fn(state, number) {
+    friendship_support.holding(state:, entries: [
+      friendship_support.entry(id: 1, other: 9, number:, note: ""),
+    ])
+  }
+  [
+    #("ignored", Available, 1),
+    #("invisible", Invisible, 3),
+    #("invisible to a friend", Invisible, 0),
+    #("busy and ignoring: no automatic reply", Busy, 1),
+  ]
+  |> list.each(fn(row) {
+    let #(what, presence, number) = row
+    let #(state, rules) = target(presence)
+    let state = listing(state, number)
+    let #(after, outs) =
+      driver.steps(state:, rules:, messages: [
+        character_message.Told(tell: whisper("Hi")),
+      ])
+    assert chat_support.tells_of(driver.seen(outs).chatted)
+      == [#(step.Connection(ConnectionId(8)), chat_tell.NotHeard(whisper: 1))]
+      as what
+    assert driver.link_frames(outs:) == [] as what
+    assert after.chat == state.chat as what
+  })
+
+  // A player that hides from no one hears it, and one's own whisper is not touched.
+  let #(state, rules) = target(Available)
+  assert replied(listing(state, 3), rules, whisper("Hi")) == None
+  let #(state, rules) = target(Invisible)
+  let own =
+    chat_tell.Whisper(
+      whisper: 1,
+      speaker: Speaker(
+        ..sender(),
+        character_id: friendship_support.own_number(state:),
+      ),
+      from: ConnectionId(8),
+      line: Line(
+        channel_type: chat_channel.Whisper,
+        channel_id: 0,
+        text: bit_stream.utf16_units("Hi"),
+        formats: [],
+      ),
+    )
+  assert replied(state, rules, own) == None
 }
 
 /// The speakers of the lines a chat of this speaker sends on say, the zone, the guild and a

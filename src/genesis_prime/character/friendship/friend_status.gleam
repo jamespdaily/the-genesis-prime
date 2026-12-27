@@ -69,6 +69,15 @@ pub fn table_wait_ms() -> Int {
   2 * who_index.resend_ms
 }
 
+/// Whether the player whose row of the who table was read, as the asker is shown it, is online,
+/// when the registry says a connection holds its name (`connected`).
+pub fn presence_online(
+  found _found: Result(LookedUp(WhoPlayer), Nil),
+  connected connected: Bool,
+) -> Bool {
+  connected
+}
+
 /// What the friends' status leaves out, and what it guesses.
 pub fn gaps() -> List(gap.Entry) {
   [

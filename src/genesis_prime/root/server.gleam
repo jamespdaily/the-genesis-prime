@@ -547,7 +547,7 @@ pub fn directory(settings: Settings) -> Directory {
           deadline_ms: deadline.ends_at_ms(due),
           reply: fn(answer) { reply(FromGame(FromMap(answer))) },
         )
-      AskGame(AskPresence(folded_name:)) -> {
+      AskGame(AskPresence(folded_name:, read_as: _)) -> {
         // The registry's own group: a connection is in it from the player's entry to its end.
         // The answer is in the asker's mailbox before the ask's wait starts, and the asker is
         // the target, which cannot end before it reads it.
@@ -556,11 +556,11 @@ pub fn directory(settings: Settings) -> Directory {
         reply(FromGame(FromPresence(online:)))
         Ok(service.ToService(pid: process.self()))
       }
-      AskGame(AskFriends(character_ids:)) -> {
+      AskGame(AskFriends(asker:, character_ids:)) -> {
         // As the presence lookup: read in the asker's own process, so the answer is in its
         // mailbox before the ask's wait starts.
         let found =
-          who_table.look_up(settings.who.table, character_ids)
+          who_table.look_up(settings.who.table, asker, character_ids)
           |> result.replace_error(Nil)
         reply(FromGame(FromFriends(found:)))
         Ok(service.ToService(pid: process.self()))
@@ -999,7 +999,7 @@ pub fn read_who_table(
       Ok(SentByWho(
         asker:,
         request:,
-        found: who_table.select(table, conditions)
+        found: who_table.select(table, asker.character_id, conditions)
           |> result.replace_error(Nil),
       ))
     tell_route.ChatTellKind(..)

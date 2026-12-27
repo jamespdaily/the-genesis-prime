@@ -5,7 +5,7 @@
 %% elements, so the match of `all` and `select`, which is of two, never meets it.
 -module(genesis_prime_who_table_ffi).
 
--export([create/1, put/3, remove/2, all/1, select/2, look_up/2]).
+-export([create/1, put/3, remove/2, all/1, select/3, look_up/3]).
 
 %% Makes the table, named `Name`, owned by the calling process.
 create(Name) ->
@@ -17,7 +17,7 @@ create(Name) ->
 %% `{ok, {looked_up, Players, Start, AgeMs}}`: the players of the rows of `CharacterIds`, one
 %% `ets:lookup` each, or `{error, table_gone}`, also for a table read between the two steps of
 %% `create`, which has no start yet.
-look_up(Name, CharacterIds) ->
+look_up(Name, _Asker, CharacterIds) ->
     try
         case ets:lookup(Name, started) of
             [] ->
@@ -25,7 +25,7 @@ look_up(Name, CharacterIds) ->
             [{started, SinceMs, Start}] ->
                 Players = [element(4, Row) || CharacterId <- CharacterIds,
                                               {_, Row} <- ets:lookup(Name, CharacterId)],
-                {ok, {looked_up, Players, Start,
+                {ok, {looked_up, Players, [], Start,
                       erlang:monotonic_time(millisecond) - SinceMs}}
         end
     catch
@@ -56,7 +56,7 @@ all(Name) ->
 %% row is copied to the caller. A condition names a field of the player's record,
 %% the third field of the row, by its place; a group with no condition keeps every
 %% row, and no group keeps none.
-select(Name, Groups) ->
+select(Name, _Asker, Groups) ->
     Player = {element, 4, '$1'},
     Kept = any_of([all_of([guard(Condition, Player) || Condition <- Group])
                    || Group <- Groups]),

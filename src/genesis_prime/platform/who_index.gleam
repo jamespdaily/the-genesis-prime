@@ -49,11 +49,28 @@ fn wait_ms() -> Int {
   2 * resend_ms
 }
 
-/// One row of the who list: the character, the connection whose player it is, and what the list
-/// shows of the player. The index never reads `player`, which the server fixes to the who rule's
-/// `WhoPlayer` (genesis_prime/shared/chat/who): a platform module may not import a shared one.
+/// Whom a row is kept from: everyone while the player is invisible, else the characters the
+/// player ignores, held as a map so the table's select can test one by its key.
+pub type Hides {
+  Hides(invisible: Bool, ignored: Dict(Int, Nil))
+}
+
+/// A row kept from no one.
+pub fn hides_nobody() -> Hides {
+  Hides(invisible: False, ignored: dict.new())
+}
+
+/// One row of the who list: the character, the connection whose player it is, what the list
+/// shows of the player, and whom it is kept from, which no reader is sent. The index never reads
+/// `player`, which the server fixes to the who rule's `WhoPlayer`
+/// (genesis_prime/shared/chat/who): a platform module may not import a shared one.
 pub type WhoRow(player) {
-  WhoRow(character_id: Int, connection: ConnectionId, player: player)
+  WhoRow(
+    character_id: Int,
+    connection: ConnectionId,
+    player: player,
+    hides: Hides,
+  )
 }
 
 /// What a connection tells the index.
