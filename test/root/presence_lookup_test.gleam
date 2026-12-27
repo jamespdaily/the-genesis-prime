@@ -15,7 +15,7 @@ import genesis_prime/platform/step/deadline
 import genesis_prime/platform/step/step.{type ConnectionStep, ConnectionId}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/who_index.{type Hides, Hides, Put, WhoRow}
-import genesis_prime/platform/who_table.{type Command, LookedUp}
+import genesis_prime/platform/who_table.{type Command, LookedUp, TableGone}
 import genesis_prime/root/server
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/unit/exchange.{
@@ -29,6 +29,7 @@ import gleam/list
 import gleam/option.{Some}
 import pog
 import root/ask_support
+import support/already_there
 import support/character_info_support as info_support
 import support/driven_time
 import support/event_wait
@@ -146,7 +147,10 @@ fn answer_of(
     })
     as "the directory answers a presence lookup at once"
   let assert Ok(FromGame(FromPresence(online:))) =
-    process.receive(answered, within: 0)
+    already_there.look(
+      answered,
+      because: "the directory ran in this process and answers an ask at once",
+    )
   online
 }
 
@@ -195,7 +199,7 @@ pub fn a_hidden_player_reads_offline_by_the_presence_lookup_test() -> Nil {
   event_wait.until("the table to hold the rows", fn() {
     case who_table.read_all(young) {
       Ok(held) -> list.length(held) == 4
-      Error(_) -> False
+      Error(TableGone) -> False
     }
   })
 

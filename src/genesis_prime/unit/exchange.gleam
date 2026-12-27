@@ -67,7 +67,10 @@ pub type GameAsk {
   AskRunning(map: MapId, message: map_message.Message)
   /// Ask the registry whether a connection holds the folded character name
   /// (genesis_prime/platform/socket/registry `find_named`): the character's lookup of another
-  /// character's online state. The directory answers it at once, with no process asked.
+  /// character's online state. With `read_as`, the who table's row is read first as the asker is
+  /// shown it, so that a player who hides from the asker reads offline
+  /// (genesis_prime/character/friendship/friend_status `presence_online`). The directory answers
+  /// it at once, with no process asked.
   AskPresence(folded_name: String, read_as: Option(ReadAs))
   /// Ask for the who table's rows of the friends `character_ids`
   /// (genesis_prime/platform/who_table `look_up`): the character's read of its friends' status.
@@ -174,7 +177,7 @@ pub type ReadAs {
 /// What comes back from an ask of the game's part, by the process asked.
 pub type GameAnswer {
   FromMap(answer: map_message.Outgoing)
-  /// The registry's answer to an `AskPresence`: whether a connection holds the name now.
+  /// The answer to an `AskPresence`: whether the asker is to see the player online now.
   FromPresence(online: Bool)
   /// The who table's answer to an `AskFriends`, or `Error(Nil)` when there was no table.
   FromFriends(found: Result(LookedUp(who.WhoPlayer), Nil))

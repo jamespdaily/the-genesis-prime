@@ -19,7 +19,10 @@
 ////
 //// The who table restarts with no row, so a friend with no row is offline only when the table is
 //// old enough to have been told every player again (`table_wait_ms`), or when this table held the
-//// friend's row and no longer does. A table that is gone changes nothing.
+//// friend's row and no longer does. A row that hides from the player (an ignore or invisible,
+//// genesis_prime/platform/who_index) reads as offline at once, in the rounds, the 0x597, the zones
+//// and the presence lookup of any other character (`presence_online`). A table that is gone
+//// changes nothing.
 ////
 //// Nothing is held outside the character's process: a map change keeps it, and a camp drops it
 //// with the character.
@@ -72,10 +75,15 @@ pub fn table_wait_ms() -> Int {
 /// Whether the player whose row of the who table was read, as the asker is shown it, is online,
 /// when the registry says a connection holds its name (`connected`).
 pub fn presence_online(
-  found _found: Result(LookedUp(WhoPlayer), Nil),
+  found found: Result(LookedUp(WhoPlayer), Nil),
   connected connected: Bool,
 ) -> Bool {
-  connected
+  case found {
+    Ok(who_table.LookedUp(hidden: [_, ..], ..)) -> False
+    Ok(who_table.LookedUp(players: [], age_ms:, ..)) ->
+      connected && age_ms < table_wait_ms()
+    Ok(who_table.LookedUp(..)) | Error(Nil) -> connected
+  }
 }
 
 /// What the friends' status leaves out, and what it guesses.
@@ -299,7 +307,9 @@ fn held_as(
   State(..state, watched: dict.insert(state.watched, character_id, watched))
 }
 
-/// The state with the card and `seen` of each row the read found.
+/// The state with the card and `seen` of each row the read found. A row kept from the player is
+/// there too, so its character is offline at once, as one whose row the table held and lost
+/// (`offline`), however young the table; its card is not read.
 fn rows_read(
   state state: State,
   found found: Result(LookedUp(WhoPlayer), Nil),
@@ -307,7 +317,16 @@ fn rows_read(
 ) -> State {
   case found {
     Error(Nil) -> state
-    Ok(found) ->
+    Ok(found) -> {
+      let state =
+        list.fold(found.hidden, state, fn(state, character_id) {
+          let watched = watched_of(state:, character_id:)
+          held_as(
+            state:,
+            character_id:,
+            watched: Watched(..watched, seen: Some(found.start)),
+          )
+        })
       list.fold(found.players, state, fn(state, player) {
         let watched = watched_of(state:, character_id: player.character_id)
         held_as(
@@ -320,6 +339,7 @@ fn rows_read(
           ),
         )
       })
+    }
   }
 }
 

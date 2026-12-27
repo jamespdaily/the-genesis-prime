@@ -160,6 +160,9 @@ pub type State {
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
+    /// The characters `friendships` ignores, made when the list changes and held, so that the who
+    /// row the player hides them by is not made again at each step.
+    ignored: Dict(Int, Nil),
     /// What is held of the friends and neighbours and of what the client was told of them; a map
     /// change keeps it and a camp drops it with the character
     /// (genesis_prime/character/friendship/friend_status).

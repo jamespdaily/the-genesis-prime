@@ -999,7 +999,10 @@ pub fn looking(
     Presence(row:, ..) ->
       exchange.AskPresence(
         folded_name: character_name.fold(name: row.name),
-        read_as: None,
+        read_as: Some(exchange.ReadAs(
+          asker: store.character_id_number(id: character.character_id),
+          target: store.character_id_number(id: row.character_id),
+        )),
       )
     // A neighbour invite: a hidden player still gets invites.
     InvitedPresence(name:, ..) ->

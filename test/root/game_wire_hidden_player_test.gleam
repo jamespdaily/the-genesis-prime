@@ -229,6 +229,8 @@ pub fn game_wire_hidden_player_test() -> Nil {
 
   // The friend goes invisible, and visible again.
   set_presence(game: friend, presence: Invisible)
+  let #(_, friend_have) =
+    game_wire_support.read_settled(time:, game: friend, have: friend_have)
   await_hides(
     started:,
     what: "the friend's row to hide from everyone",
@@ -239,9 +241,9 @@ pub fn game_wire_hidden_player_test() -> Nil {
   assert news == [False] as "an invisible friend reads offline"
   let #(names, have) = listed(game: asker, have:)
   assert names == []
+  set_presence(game: friend, presence: Available)
   let #(_, _) =
     game_wire_support.read_settled(time:, game: friend, have: friend_have)
-  set_presence(game: friend, presence: Available)
   await_hides(
     started:,
     what: "the friend's row to show again",

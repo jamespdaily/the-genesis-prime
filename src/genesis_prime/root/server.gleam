@@ -135,6 +135,7 @@
 ////   A subtree's shutdown time is infinity, since its children are listeners
 ////   that each give their connections `connection_shutdown_ms`.
 
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/quest/objective
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/connection/connection as game_connection
@@ -497,8 +498,8 @@ fn with_status(
 /// How a rule's ask reaches the process it names: to the store by its name,
 /// to the hand-off and Sessions by theirs, and to a map through Maps, which
 /// finds it or starts it by the ask's deadline (`AskMap`), or only finds the
-/// run the ask names and never starts a map (`AskMapRun`); the registry answers whether a
-/// connection holds a character's name at once (`AskPresence`); each answer is wrapped in the
+/// run the ask names and never starts a map (`AskMapRun`); the who table and the registry answer
+/// at once whether a character is to be seen online (`AskPresence`); each answer is wrapped in the
 /// answer type of every connection rule (`FromStore`, `FromHandOff`,
 /// `FromSessions`, `FromMap`). Made once at start; it holds the names, not
 /// the settings.
@@ -547,12 +548,24 @@ pub fn directory(settings: Settings) -> Directory {
           deadline_ms: deadline.ends_at_ms(due),
           reply: fn(answer) { reply(FromGame(FromMap(answer))) },
         )
-      AskGame(AskPresence(folded_name:, read_as: _)) -> {
-        // The registry's own group: a connection is in it from the player's entry to its end.
-        // The answer is in the asker's mailbox before the ask's wait starts, and the asker is
-        // the target, which cannot end before it reads it.
-        let online =
+      AskGame(AskPresence(folded_name:, read_as:)) -> {
+        // The who row first, as the asker is shown it, and then the registry's own group: a
+        // connection is in it from the player's entry to its end. The answer is in the asker's
+        // mailbox before the ask's wait starts, and the asker is the target, which cannot end
+        // before it reads it.
+        let found =
+          option.map(read_as, fn(read_as) {
+            who_table.look_up(settings.who.table, read_as.asker, [
+              read_as.target,
+            ])
+            |> result.replace_error(Nil)
+          })
+        let connected =
           result.is_ok(registry.find_named(settings.registry, folded_name))
+        let online = case found {
+          Some(found) -> friend_status.presence_online(found:, connected:)
+          None -> connected
+        }
         reply(FromGame(FromPresence(online:)))
         Ok(service.ToService(pid: process.self()))
       }

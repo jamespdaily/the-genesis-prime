@@ -279,6 +279,7 @@ import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -576,11 +577,13 @@ pub type Out {
   /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
   Chatted(effect: chat.Effect)
   /// The host asks the directory whether the character of `row`, which the client's 0x597 `asked`
-  /// is about, is online (`AskPresence`: the registry's group of the row's folded name) and takes
-  /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
+  /// is about, is online (`AskPresence`: the who row as this character is shown it, then the
+  /// registry's group of the row's folded name) and takes the answer as `Presence`: the 0x0599 is
+  /// written then. It ends the step.
   Online(row: store.CharacterInfo, asked: CharacterInfoRequest)
-  /// The host asks the directory whether the player `name` is online, as `Online` does, and
-  /// takes the answer as `InvitedPresence` with `target`. It ends the step.
+  /// The host asks the directory whether the player `name` is online, by the registry's group
+  /// alone, since a hidden player still gets invites, and takes the answer as `InvitedPresence`
+  /// with `target`. It ends the step.
   LooksUpInvited(name: String, target: Int)
   /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
   /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
@@ -651,6 +654,7 @@ pub fn step(
   let after = hobbies_unlocked(before: state.loaded.level, state: after)
   let #(after, copied) =
     tiers_copied(before: state.tradeskills, state: after, rules:)
+  let after = ignored_changed(before: state, state: after)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
   // an ask or a join ends them.
   let #(after, told) =
@@ -807,6 +811,16 @@ fn visitors_group(
   }
 }
 
+/// The ignored characters after a step that changed the held list, ahead of the who row that
+/// hides from them.
+fn ignored_changed(before before: State, state state: State) -> State {
+  use <- bool.guard(
+    when: state.friendships == before.friendships,
+    return: state,
+  )
+  State(..state, ignored: friendship.ignored(held: state.friendships))
+}
+
 /// The friends' state after a step that changed the friend list or the neighbour list.
 fn friends_changed(
   before before: State,
@@ -892,7 +906,10 @@ fn listed_row(
     character_id: player.character_id,
     connection: rules.connection,
     player:,
-    hides: who_index.hides_nobody(),
+    hides: who_index.Hides(
+      invisible: state.status.presence == friendship_presence.Invisible,
+      ignored: state.ignored,
+    ),
   )
 }
 
@@ -1424,16 +1441,25 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
-    // A whisper's target answers it by itself while away or busy, unless it ignores the sender.
+    // A whisper to a player who hides from its sender is not heard, so the sender reads what it
+    // reads of a player who is not there (`opcode.0x1d9.text`, a marked guess); one's own
+    // whisper is heard. A target that hears it answers it by itself while away or busy.
     character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
-      let reply = case
-        list.contains(ignored_characters(state:), speaker.character_id)
-      {
-        True -> None
-        False -> own_status.reply(state: state.status)
-      }
+      use <- bool.guard(
+        when: speaker.character_id
+          != store.character_id_number(id: state.character_id)
+          && {
+          state.status.presence == friendship_presence.Invisible
+          || list.contains(ignored_characters(state:), speaker.character_id)
+        },
+        return: #(state, without_player(tell:)),
+      )
       let #(chat, effects) =
-        chat.told_answering(chat: state.chat, tell:, reply:)
+        chat.told_answering(
+          chat: state.chat,
+          tell:,
+          reply: own_status.reply(state: state.status),
+        )
       chat_decided(state:, chat:, effects:)
     }
     character_message.Told(tell: chat_tell.MailWaiting) ->
@@ -5857,7 +5883,8 @@ fn chat_decided_now(
 }
 
 /// What the connection does with a tell when it holds no player in the world: a whisper is
-/// answered `NotHeard`, any other tell is dropped.
+/// answered `NotHeard`, any other tell is dropped. A player who hides from a whisper's sender
+/// answers it the same way, so that the sender cannot tell the two apart.
 pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
   case tell {
     chat_tell.Whisper(whisper:, from:, ..) -> [

@@ -1,14 +1,14 @@
 //// What a character in the world does with the who list (layer: rule of the character; no
-//// process). It tells the who index the row the list shows of the player, and it answers the
-//// client's /who (0x959) with 0x95A.
+//// process). It tells the who index the row the list shows of the player, with whom the row is
+//// kept from (an ignore or invisible), and it answers the client's /who (0x959) with 0x95A.
 ////
 //// ```
-//// the world is entered   ─▶ Enter(row), the resend timer
-//// the row changes        ─▶ Enter(row)
-//// the resend timer fires ─▶ Enter(row), the resend timer
-//// the camp ends          ─▶ Exit
-//// 0x959                  ─▶ ReadTable, or 0x95A with no row over the cooldown
-//// the table's players    ─▶ 0x95A
+//// the world is entered              ─▶ Enter(row), the resend timer
+//// the row, or whom it hides, changes ─▶ Enter(row)
+//// the resend timer fires            ─▶ Enter(row), the resend timer
+//// the camp ends                     ─▶ Exit
+//// 0x959                             ─▶ ReadTable, or 0x95A with no row over the cooldown
+//// the table's players               ─▶ 0x95A
 //// ```
 ////
 //// The index is only told, so a tell can be lost: the index ended with it unread, no index ran,

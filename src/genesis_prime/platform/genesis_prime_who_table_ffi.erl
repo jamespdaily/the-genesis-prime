@@ -14,23 +14,38 @@ create(Name) ->
                              erlang:unique_integer([positive])}),
     nil.
 
-%% `{ok, {looked_up, Players, Start, AgeMs}}`: the players of the rows of `CharacterIds`, one
-%% `ets:lookup` each, or `{error, table_gone}`, also for a table read between the two steps of
-%% `create`, which has no start yet.
-look_up(Name, _Asker, CharacterIds) ->
+%% `{ok, {looked_up, Players, Hidden, Start, AgeMs}}`: the players of the rows of `CharacterIds`
+%% that are shown to `Asker` and the ids of those kept from it, one `ets:lookup` each, or
+%% `{error, table_gone}`, also for a table read between the two steps of `create`, which has no
+%% start yet.
+look_up(Name, Asker, CharacterIds) ->
     try
         case ets:lookup(Name, started) of
             [] ->
                 {error, table_gone};
             [{started, SinceMs, Start}] ->
-                Players = [element(4, Row) || CharacterId <- CharacterIds,
-                                              {_, Row} <- ets:lookup(Name, CharacterId)],
-                {ok, {looked_up, Players, [], Start,
+                Rows = [Row || CharacterId <- CharacterIds,
+                               {_, Row} <- ets:lookup(Name, CharacterId)],
+                {Hidden, Shown} = lists:partition(
+                                    fun(Row) -> hidden_from(Asker, Row) end, Rows),
+                {ok, {looked_up, [element(4, Row) || Row <- Shown],
+                      [element(2, Row) || Row <- Hidden], Start,
                       erlang:monotonic_time(millisecond) - SinceMs}}
         end
     catch
         error:badarg -> {error, table_gone}
     end.
+
+%% Whether the row is kept from the character `Asker`: never its own, else while its player is
+%% invisible or ignores it. `shown_to` is the same rule as a match guard.
+hidden_from(Asker, {who_row, CharacterId, _, _, {hides, Invisible, Ignored}}) ->
+    CharacterId =/= Asker andalso (Invisible orelse is_map_key(Asker, Ignored)).
+
+shown_to(Asker) ->
+    Hides = {element, 5, '$1'},
+    {'orelse', {'=:=', {element, 2, '$1'}, Asker},
+               {'not', {'orelse', {element, 2, Hides},
+                                  {is_map_key, Asker, {element, 3, Hides}}}}}.
 
 %% Keeps `Row` as the character's row, replacing the one it had.
 put(Name, CharacterId, Row) ->
@@ -51,17 +66,17 @@ all(Name) ->
         error:badarg -> {error, table_gone}
     end.
 
-%% The players of the rows that meet every condition of one of the groups, or
+%% The players of the rows shown to `Asker` that meet every condition of one of the groups, or
 %% `{error, table_gone}`. The table matches by a match specification, so no other
 %% row is copied to the caller. A condition names a field of the player's record,
 %% the third field of the row, by its place; a group with no condition keeps every
 %% row, and no group keeps none.
-select(Name, _Asker, Groups) ->
+select(Name, Asker, Groups) ->
     Player = {element, 4, '$1'},
     Kept = any_of([all_of([guard(Condition, Player) || Condition <- Group])
                    || Group <- Groups]),
     try
-        {ok, ets:select(Name, [{{'_', '$1'}, [Kept], [Player]}])}
+        {ok, ets:select(Name, [{{'_', '$1'}, [shown_to(Asker), Kept], [Player]}])}
     catch
         error:badarg -> {error, table_gone}
     end.

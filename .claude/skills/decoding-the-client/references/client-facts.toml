@@ -5600,6 +5600,12 @@ proof = "Registered in 0x14006c290 (saved C line 296, hash 8eb22adb6de47956): id
 grade = "fairly sure"
 gap = "The handler is read from Ghidra's decompile. Which en-US texts CRB_Whisper_Error and CRB_Whisper_Error_Reason name is not read (text 293 '$1n is not online or may be on a different server.' is a likely one)."
 
+["opcode.0x1d9.text"]
+statement = "The line the client prints for a whisper that failed (0x1d9) is text 216076, 'Your whisper to the following player has not been sent', with the player's name and the reason of text 216084: 'The player might be offline or ignoring whispers, or you may have misspelled their name.' So the client expects one answer for a player who is not there, one who ignores whispers and a name that does not exist, and it does not tell them apart."
+proof = "ChatLog.lua lines 933-937 (OnChatTellFailed formats CRB_Whisper_Error with the name and CRB_Whisper_Error_Reason). LocalizedEnum rows read by gleam run -m tools/table_rows (2026-12-26): CRB_Whisper_Error is localizedTextId 216076, CRB_Whisper_Error_Reason is 216084. Texts by scripts/client_files.py text 216076 216084."
+grade = "fairly sure"
+gap = "Read from the shipped Lua and the texts, not seen live. Whether 'ignoring whispers' means the ignore list or a switch of its own is not said; no such switch was found among the friendship messages. A retail record of a whisper to a player who ignores the sender settles it."
+
 ["opcode.0x1da"]
 statement = "Message 0x1da (474), world server to client: the zone the zone channels are named after. Body: a WorldZone id (15 bits). The client keeps it, renames every channel it holds whose ChatChannel row has flag 0x400 (rows 9 Zone, 10 ZonePvP, 11 Trade, 43 ZoneGerman and 44 ZoneFrench; the Nexus rows 33, 45 and 46 carry 0x800 and no 0x400, so they keep their own name) to that zone's name, and raises ChatZoneChange with the name. It changes no channel's type or id, so a zone channel stays the same channel across zones."
 proof = "Registered in 0x14006c290 (saved C line 301, hash 8eb22adb6de47956): id 0x1da, record 4, reader 0x14007c3a0 (ReadBits32 width 0xf). Handler 0x140403670 (case 0x1403efd4a), saved C: the id stored in the chat object's +0xc8; 0x14024db80 (the WorldZone table) and GetLocalizedText; each channel whose row's +0x34 has 0x400 renamed; 'ChatZoneChange'. ChatChannel flags read with gleam run -m tools/table_rows -- ChatChannel."
@@ -20065,6 +20071,12 @@ gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting w
 statement = "Message 0x3a6's body read by the client: the note 'Hi', the display name 'Jo', presence 2 and the ignore flag 1 are the 84 bits 04 48 00 69 00 04 4a 00 6f 00 0a (11 bytes), which the reader takes back as those two texts (the first at the record's first word), the 3-bit value 2 and the flag 1, with success."
 proof = "Ghidra's p-code emulator (the query process's emulate request, 2026-12-03): the reader 0x14009c7a0 run whole with calls followed, the first argument a planted received stream over the 11 bytes and 16 bytes of slack, the second a planted record space (a limit of 0x1000, taking texts from an empty area), the third a zeroed 24-byte record. The record read back: the first text at the area's start as the 16-bit characters 0048 0069 then 0000, the second at the next 8 bytes as 004a 006f then 0000, the 3-bit value 2 and the flag 1; the stream had moved 84 bits (847 instructions)."
 grade = "sure"
+
+["FriendshipLib.presence_controls"]
+statement = "The client offers three states: the friends window's list holds Available, Away and Busy, and the commands /afk and /dnd switch away and busy (with a text typed, they set that reply). Nothing offers Invisible (3): the window's line for it is commented out and no command sets it, so only an add-on can, by FriendshipLib.SetPersonalPresenceState, which bounds its value to 4. The window draws an offline friend with Invisible's grey."
+proof = "FriendsList.lua lines 350-352 (the three buttons), 119 (the commented text of Invisible), 990 (an offline friend's colour). Commands registered in 0x1405ddf70: text 551490 'afk' to 0x1405e3f40, 551493 'dnd' to 0x1405e3fa0, 374394 to 0x1405e39e0. SetPersonalPresenceState 0x14070e4a0: 0x14070e52c mov eax, 0x4; 0x14070e533 cmova ebx, eax. Searches: 'Invisible' in FriendsList.xml, none; the texts of 0x1405ddf70, none."
+grade = "fairly sure"
+gap = "The command handlers are read in disassembly but not quoted by instruction; another add-on file of the shipped client that calls SetPersonalPresenceState was searched for by name in the UI folder only."
 
 ["lua.FriendshipLib.AccountPresenceState"]
 statement = "The constants FriendshipLib.AccountPresenceState_Available = 0, _Away = 1, _Busy = 2 and _Invisible = 3: the values of the presence state that message 0x3a6 carries in 3 bits and that FriendsList.lua colours (green, yellow, red, gray) and names."

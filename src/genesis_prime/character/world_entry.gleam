@@ -2295,6 +2295,7 @@ pub fn joined(
               ),
               hidden_centres:,
               friendships:,
+              ignored: friendship.ignored(held: friendships),
               friends:,
               neighbouring:,
               status:,
