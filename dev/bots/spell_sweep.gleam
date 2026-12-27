@@ -273,11 +273,7 @@ fn pressed_in_order(
       fn(state, entry) {
         let #(bot, done) = state
         let #(bot, row) =
-          row_of(
-            bot: awaited_the_creature(bot:),
-            row: entry.1.0,
-            tier: entry.1.1,
-          )
+          row_with_its_resource(bot:, row: entry.1.0, tier: entry.1.1)
         // A line written while the bot waits for the creature to return belongs to the row
         // pressed next, which is this one: the wait comes just before its press.
         #(Bot(..bot, crash: []), [
@@ -291,6 +287,27 @@ fn pressed_in_order(
     list.sort(done, by: fn(a, b) { int.compare(a.0, b.0) })
       |> list.map(fn(entry) { entry.1 }),
   )
+}
+
+/// The refusal of a cost in the Medic's Actuators: 50 + slot 5, the last of the class slots
+/// that name them, which no other class's vital reaches. A Medic gets none back in a fight,
+/// and the creature stays in one with a character 2 m from it, so a press after the one that
+/// spent them all would read the scene and not the spell.
+const short_of_actuators = 55
+
+/// The row of `row_of`, made again after the bot played the character again, which enters
+/// with the Actuators full (`class_resource`), when its press was refused for them.
+fn row_with_its_resource(
+  bot bot: Bot,
+  row row: Expected,
+  tier tier: Int,
+) -> #(Bot, Row) {
+  let #(bot, pressed) = row_of(bot: awaited_the_creature(bot:), row:, tier:)
+  case pressed.answer {
+    answer.Refused(result:) if result == short_of_actuators ->
+      row_of(bot: relogged(bot:), row:, tier:)
+    _ -> #(bot, pressed)
+  }
 }
 
 /// The bot after it camped and played the same character again (`game_client.camp_and_play`), as
