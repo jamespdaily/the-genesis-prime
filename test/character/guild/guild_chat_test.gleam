@@ -20,8 +20,10 @@ import genesis_prime/data/message/chat_channel_result.{
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
+import genesis_prime/link/message as link_message
+import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/step/step
-import genesis_prime/platform/store/store
+import genesis_prime/platform/store/store.{GuildId}
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/chat/chat_tell.{Line}
 import gleam/list
@@ -219,4 +221,37 @@ pub fn guild_chat_line_is_dropped_when_not_held_or_unsettled_test() -> Nil {
       }
     }
   })
+}
+
+pub fn the_guilds_channel_is_joined_before_the_client_reads_that_it_is_in_the_guild_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Another member's line goes to whoever is in the channel's group when it is sent, so a client
+  // that reads of its guild while its connection is not in the group misses a line said then.
+  let #(member, rules) = a_member(permissions: 0)
+  let state =
+    State(
+      ..member,
+      guild: guild.State(..member.guild, guild: None, settled: True),
+    )
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [
+      character_message.GuildDelivered(addressed: guilds_rule.Addressed(
+        to: state.character_id,
+        delivery: guilds_rule.Standing(
+          guild: member.guild.guild,
+          online_count: 1,
+          enter_number: 0,
+        ),
+      )),
+    ])
+  assert list.filter_map(outs, fn(out) {
+      case out {
+        character_rule.Guilded(effect: guild.JoinChannel(guild: GuildId(id))) ->
+          Ok(#("joins the group", id))
+        character_rule.ToLink(message: link_message.Frames(frames:)) ->
+          Ok(#("writes", list.length(frames)))
+        _ -> Error(Nil)
+      }
+    })
+    == [#("joins the group", the_guild), #("writes", 1)]
 }

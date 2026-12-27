@@ -44,9 +44,7 @@ const channels_watch = WatchId(70)
 
 const join_id = chat_channel_join_request.message_id
 
-const channel_frames = [
-  0x01B5, 0x01B7, 0x01BB, 0x01BC, 0x01BF, 0x01C0, 0x01D3,
-]
+const channel_frames = [0x01B5, 0x01B7, 0x01BB, 0x01BC, 0x01BF, 0x01C0, 0x01D3]
 
 pub fn a_channel_request_cut_short_ends_the_connection_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -154,6 +152,61 @@ fn channel(id: Int, name: String) -> channels_rule.Channel {
 
 fn joined_frame(id: Int, name: String) -> Frame {
   channels_rule_support.joined_frame(channel(id, name))
+}
+
+/// The group and channel messages of the step in the order the shell carries them out.
+fn carried_order(taken) -> List(String) {
+  list.filter_map(rule_support.effects_of(taken), fn(effect) {
+    case effect {
+      step.OwnEffect(step.JoinGroup(address: step.CustomChannel(_))) ->
+        Ok("joins the group")
+      step.OwnEffect(step.LeaveGroup(address: step.CustomChannel(_))) ->
+        Ok("leaves the group")
+      step.OwnEffect(step.Write(..)) -> Ok("writes")
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn the_group_is_joined_before_the_client_reads_that_it_is_on_the_channel_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Another player's line goes to whoever is in the group when it is sent, so a client that
+  // reads its 0x01BC while its connection is not in the group misses a line said right then.
+  let #(joining, _) = join(holding([]), "Alpha")
+  let #(leaving, _) = leave(holding([channel(10, "Ten")]), 10)
+  [
+    #(
+      "join result",
+      deliver(
+        joining,
+        number: 1,
+        delivery: Done(1, Joined(channel(5, "Alpha"))),
+      ).1,
+      [joined_frame(5, "Alpha")],
+      ["joins the group", "writes"],
+    ),
+    #(
+      "full list",
+      deliver(
+        holding([]),
+        number: 1,
+        delivery: FullList([channel(11, "Eleven")]),
+      ).1,
+      [joined_frame(11, "Eleven")],
+      ["joins the group", "writes"],
+    ),
+    #(
+      "leave result",
+      deliver(leaving, number: 1, delivery: Done(1, Left(10, 0))).1,
+      [channels_rule_support.left_frame(10)],
+      ["leaves the group", "writes"],
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(case_name, taken, frames, order) = row
+    assert #(case_name, written(taken)) == #(case_name, frames)
+    assert #(case_name, carried_order(taken)) == #(case_name, order)
+  })
 }
 
 pub fn a_refused_join_reaches_the_client_test() -> Nil {

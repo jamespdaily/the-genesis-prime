@@ -4052,7 +4052,9 @@ fn channel_player(
   )
 }
 
-/// The custom channels feature's new state and what it decided, as outs in the order made.
+/// The custom channels feature's new state and what it decided, as outs: its lines, then what the
+/// host carries out, then its frames. A line said on a channel goes to the connections in the
+/// channel's group at that moment, so the group is joined before the client can read its 0x01BC.
 fn channels_decided(
   state state: State,
   decided decided: #(custom_channels.State, List(custom_channels.Effect)),
@@ -4067,7 +4069,7 @@ fn channels_decided(
       }
     })
   let #(state, written) = writing(state: State(..state, channels:), frames:)
-  #(state, list.flatten([logs, written, carried]))
+  #(state, list.flatten([logs, carried, written]))
 }
 
 /// The unit is copied the guild its nameplate shows.
@@ -4080,15 +4082,23 @@ fn guild_shown(
   #(state, out)
 }
 
-/// The guild feature's new state and what it decided, as outs: its lines, its frames, then what
-/// the host carries out and what the unit is copied, in the order made.
+/// The guild feature's new state and what it decided, as outs: its lines, the join of the guild's
+/// channel, its frames, then what else the host carries out and what the unit is copied, in the
+/// order made. The join is first for the reason `channels_decided` gives.
 fn guild_decided(
   state state: State,
   decided decided: #(guild.State, List(guild.Effect)),
 ) -> #(State, List(Out)) {
   let #(state, logs, frames, carried) = guild_parts(state:, decided:)
   let #(state, written) = writing(state:, frames:)
-  #(state, list.flatten([logs, written, carried]))
+  // The feature joins the channel of the guild it now holds, and no other.
+  let join =
+    option.map(state.guild.guild, fn(held) {
+      Guilded(effect: guild.JoinChannel(guild: held.guild_id))
+    })
+  let #(joins, carried) =
+    list.partition(carried, with: fn(out) { Some(out) == join })
+  #(state, list.flatten([logs, joins, written, carried]))
 }
 
 /// What `guild_decided` sorts, with the frames unwritten.
