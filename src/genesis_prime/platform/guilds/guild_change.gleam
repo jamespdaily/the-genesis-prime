@@ -58,6 +58,34 @@ const message_of_the_day_bit = 0x8000000
 /// or no row's.
 pub const guild_bits = 0x28003ffc
 
+/// The most a signed 64-bit column holds, which the client reads as no limit
+/// (`0x14057fa20`).
+pub const no_limit = 0x7FFFFFFFFFFFFFFF
+
+/// The least a signed 64-bit number holds.
+const least_amount = -0x8000000000000000
+
+/// The most a rank's tab rights word holds, ten tabs of six bits (`0x140699e60`).
+const all_tab_rights = 0xFFFFFFFFFFFFFFF
+
+/// No rights on the bank and nothing to take from it: a new rank, and the lowest of a new
+/// guild.
+pub const no_bank = store.RankBank(
+  tab_rights: 0,
+  money_limit: 0,
+  repair_limit: 0,
+)
+
+/// Every bank right and no limit, which the leader's rank has and a new guild's second rank
+/// starts with, the second a guess the server makes: five tabs of six bits, each the item
+/// limit's index 7 (no limit), visible and open to deposits, with no authenticator
+/// (`0x140699e60`, `0x1405814b0`). Migration 0153 writes the same values.
+pub const full_bank = store.RankBank(
+  tab_rights: 0x1F7DF7DF,
+  money_limit: no_limit,
+  repair_limit: no_limit,
+)
+
 /// The bit of a request's permission word that is the client's bValid: set for a rank the
 /// client holds as valid, clear for a new one (`0x140696f30`). The store never keeps it.
 const valid_bit = 0x1
@@ -86,6 +114,19 @@ pub type Facts {
     ranks: List(store.GuildRank),
     /// The rank slots some member of the named guild holds.
     held_ranks: List(Int),
+    bank: BankFacts,
+  )
+}
+
+/// What the store read of the named guild's bank for a change.
+pub type BankFacts {
+  BankFacts(
+    /// The credits in the bank.
+    money: Int,
+    /// The day of the asker's count and the credits it took on it, if it has one.
+    used: Option(#(Int, Int)),
+    /// The day (UTC) of the change's transaction.
+    today: Int,
   )
 }
 
@@ -94,7 +135,12 @@ pub type Write {
   Insert(guild: GuildId, rank_index: Int)
   /// The member goes: kicked, or else leaving of its own accord.
   Remove(guild: GuildId, member: CharacterId, kicked: Bool)
-  Delete(guild: GuildId)
+  /// The guild goes, and `money`, what its bank holds, goes to the asker by mail.
+  Delete(guild: GuildId, money: Int)
+  /// The asker's purse goes from `held` to `after` and the bank's money moves by `delta`.
+  MoveMoney(guild: GuildId, held: Int, after: Int, delta: Int)
+  /// The rank of `rank`'s slot takes its bank values.
+  SetRankBank(guild: GuildId, rank: store.GuildRank)
   InsertRank(guild: GuildId, rank: store.GuildRank)
   /// The rank of `rank`'s slot takes its name and its rights.
   SetRank(guild: GuildId, rank: store.GuildRank)
@@ -156,7 +202,7 @@ pub fn decide(
     store.Disband(guild:) -> {
       use actor <- result.try(own(facts, guild))
       use <- leads(actor)
-      Ok(Delete(guild:))
+      Ok(Delete(guild:, money: 0))
     }
     store.AddRank(guild:, rank_index:, name:) -> {
       use actor <- result.try(own(facts, guild))
@@ -171,7 +217,12 @@ pub fn decide(
       use <- rank_name(facts, rank_index, name)
       Ok(InsertRank(
         guild:,
-        rank: store.GuildRank(rank_index:, name:, permissions: 0),
+        rank: store.GuildRank(
+          rank_index:,
+          name:,
+          permissions: 0,
+          bank: no_bank,
+        ),
       ))
     }
     store.RemoveRank(guild:, rank_index:) -> {
@@ -273,6 +324,8 @@ pub fn decide(
       use <- text_of(note, 32, False, guild_result.InvalidMemberNote)
       Ok(SetMemberNote(guild:, member: actor.character, note:))
     }
+    store.MoveMoney(..) -> Error(guild_result.UnableToProcess)
+    store.SetRankBank(..) -> Error(guild_result.UnableToProcess)
   }
 }
 

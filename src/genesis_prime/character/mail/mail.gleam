@@ -1690,7 +1690,7 @@ type Shown {
 fn shown_of(kind kind: store.MailKind) -> Shown {
   let written = Shown(0, 0, 0, 0, 0)
   case kind {
-    store.Written -> written
+    store.Written | store.GuildBankDisbanded -> written
     store.Payment ->
       Shown(
         ..written,

@@ -105,6 +105,21 @@ pub type Command {
   /// the world. `enter_number` counts the Enters the connection has sent, this one included;
   /// the standing that answers it carries it.
   Enter(level: Int, arrived: Bool, enter_number: Int)
+  /// 0x4A8: the character moves credits between its purse and the bank of the guild. It is
+  /// asked, not told, and the service answers each one exactly once with `BankAnswered`.
+  /// `held` is what the connection's purse holds and `cap` the most it takes; `answer_by_ms` is
+  /// the monotonic time at which the connection gives up.
+  BankMoney(
+    guild: GuildId,
+    amount: Int,
+    held: Int,
+    cap: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+    answer_by_ms: Int,
+  )
+  /// 0x4B1, operation 31 with 1000: the money log of the character's guild.
+  BankLog(guild: GuildId, sent_ms: Int)
   /// The character left the world for character select.
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
@@ -121,10 +136,22 @@ pub type Command {
   )
 }
 
-/// Which of the two requests a connection may have out a `Done` ends.
+/// Which of the three requests a connection may have out a `Done` ends.
 pub type Request {
   RosterRequest
   ChangeRequest
+  LogRequest
+}
+
+/// What the service answers a `BankMoney`.
+pub type BankAnswer {
+  /// The credits moved: the purse holds `purse`, and the character has taken `own_use` from the
+  /// bank today.
+  Moved(purse: Int, own_use: store.BankUse)
+  /// Nothing was written, and `result` says why.
+  Refused(result: GuildResult)
+  /// The store may or may not have committed the move.
+  Unknown
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -144,6 +171,12 @@ pub type Delivery {
   Standing(guild: Option(GuildStanding), online_count: Int, enter_number: Int)
   /// The service cannot say what the character's guild is now.
   Unsettled
+  /// The answer to a `BankMoney`, to the asker alone.
+  BankAnswered(answer: BankAnswer)
+  /// 0x48D: the money in the guild's bank is now `money`.
+  FundsChanged(guild: GuildId, money: Int)
+  /// 0x489: the newest lines of the guild's money log, the newest first.
+  BankLogRead(guild: GuildId, entries: List(store.BankLogEntry))
   /// 0x4A3: a member's record.
   MemberChanged(
     guild: GuildId,
@@ -286,13 +319,33 @@ pub fn step(
       answered(state:, ask:, outcome:, now:)
     step.WatchEnded(watch:, end:) ->
       done(watch_ended(state:, watch:, end:, now:))
-    step.OwnEvent(step.Asked(..)) ->
-      panic as "the guilds service takes tells only; nothing asks it"
+    step.OwnEvent(step.Asked(caller:, message:)) ->
+      case message {
+        FromCharacter(character:, ..) ->
+          done(
+            #(state, [
+              answer(
+                caller,
+                character,
+                Refused(guild_result.UnableToProcess),
+              ),
+            ]),
+          )
+        CharacterGone(..) -> panic as "a character's end is told, never asked"
+      }
     step.OwnEvent(step.CreatureNotStarted(..))
     | step.OwnEvent(step.UnitNotStarted(..))
     | step.OwnEvent(step.UnitStarted(..)) ->
       panic as "the guilds service starts no creature and no unit"
   }
+}
+
+/// The reply to a `BankMoney`.
+fn answer(caller: step.CallerId, to: CharacterId, answer: BankAnswer) -> Out {
+  OwnEffect(step.Reply(
+    caller:,
+    answer: Addressed(to:, delivery: BankAnswered(answer:)),
+  ))
 }
 
 fn done(done: Done) -> #(State, ServiceStep(store.Request, Addressed)) {
@@ -366,6 +419,7 @@ fn told(
                 now:,
               )
             Enter(..) -> panic as "an entry is taken from any connection"
+            BankMoney(..) | BankLog(..) -> done(dropped(state))
           }
         _ -> done(dropped(state))
       }
@@ -574,7 +628,9 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.ModifyRank(..)
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
-    | store.SetNote(..) -> guild_name
+    | store.SetNote(..)
+    | store.MoveMoney(..)
+    | store.SetRankBank(..) -> guild_name
   }
 }
 
@@ -641,7 +697,9 @@ fn change_asked(
     | store.MakeLeader(..)
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
-    | store.SetNote(..) -> own_guild(state, actor, presence, change.guild)
+    | store.SetNote(..)
+    | store.MoveMoney(..)
+    | store.SetRankBank(..) -> own_guild(state, actor, presence, change.guild)
   }
   let allowed = case late || state.retrying != None, state.epoch, view {
     True, _, _ | False, None, _ -> Error(guild_result.UnableToProcess)
@@ -711,7 +769,7 @@ fn change_answered(
         store.MemberKicked(member:, member_count:) ->
           kicked(state, change.guild, guild_name, member, member_count)
           |> ending(actor, change, name, None)
-        store.Disbanded ->
+        store.Disbanded(..) ->
           disbanded(state, change.guild, guild_name)
           |> ending(actor, change, name, None)
         store.RanksChanged(ranks:) ->
@@ -722,6 +780,7 @@ fn change_answered(
           members_changed(state, change, named, others, now_ms)
           |> ending(actor, change, name, None)
         }
+        store.MoneyMoved(..) -> #(state, [])
         store.MessageWritten(text:) ->
           text_written(
             state,
@@ -972,7 +1031,9 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.Disband(..)
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
-    | store.SetNote(..) -> None
+    | store.SetNote(..)
+    | store.MoveMoney(..)
+    | store.SetRankBank(..) -> None
   }
 }
 

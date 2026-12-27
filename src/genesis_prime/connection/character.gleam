@@ -899,6 +899,8 @@ fn carried_out(
           ))
         }
       }
+    [character_rule.AsksGuildBank(..), ..] ->
+      connection_chat.Taken(Continue(session, written))
     [character_rule.AskBy(request:, by_ms:, ..), ..rest] ->
       asked_store(
         session:,

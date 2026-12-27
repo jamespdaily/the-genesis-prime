@@ -13,7 +13,8 @@
 
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/text_rule
-import genesis_prime/platform/store/store.{type CharacterId, ForGuilds}
+import genesis_prime/platform/guilds/guild_change
+import genesis_prime/platform/store/store.{type CharacterId, ForGuilds, GuildId}
 import genesis_prime/platform/store/worker
 import gleam/dynamic/decode
 import gleam/erlang/process
@@ -318,7 +319,7 @@ pub fn guild_store_disband_removes_ranks_and_members_test() -> Nil {
   let disband = change_of(founder: first, epoch:, change: store.Disband(guild:))
 
   assert account_store_support.ask(store:, request: disband)
-    == ForGuilds(store.GuildChanged(store.Disbanded))
+    == ForGuilds(store.GuildChanged(store.Disbanded(mailed: False)))
   list.each(["guild", "guild_rank", "guild_member"], fn(table) {
     assert guild_store_support.count(
         store:,
@@ -1079,6 +1080,16 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
     == ForGuilds(store.GuildChanged(store.MessageWritten("Raid\nat 8")))
   assert by(leader, store.SetInfo(guild:, text: "Be kind."))
     == ForGuilds(store.GuildChanged(store.InfoWritten("Be kind.")))
+  list.each(
+    [store.TabRights(8), store.MoneyLimit(1000), store.RepairLimit(50)],
+    fn(value) {
+      let _ranks =
+        ranks_of(by(leader, store.SetRankBank(guild:, rank_index: 2, value:)))
+    },
+  )
+  let _deposited =
+    by(leader, move(store:, founder: leader, guild:, amount: -500))
+  let _withdrawn = by(second, move(store:, founder: second, guild:, amount: 40))
   account_store_support.stop(store)
 
   let store = account_store_support.start_store_in(database:, pool_size: 2)
@@ -1100,5 +1111,385 @@ pub fn guild_store_ranks_and_texts_survive_a_restart_test() -> Nil {
     ]
   assert #(first.member.rank_index, other.member.rank_index, other.member.note)
     == #(0, 2, "Tank")
+  assert list.map(first.ranks, fn(rank) { #(rank.rank_index, rank.bank) })
+    == [
+      #(0, guild_change.full_bank),
+      #(1, guild_change.full_bank),
+      #(2, store.RankBank(tab_rights: 8, money_limit: 1000, repair_limit: 50)),
+      #(9, guild_change.no_bank),
+    ]
+  assert #(first.bank_money, other.bank_money) == #(460, 460)
+  assert first.bank_use == store.BankUse(money_taken: 0, repair_spent: 0)
+  assert other.bank_use == store.BankUse(money_taken: 40, repair_spent: 0)
+  account_store_support.stop(store)
+}
+
+// ---- the bank ----
+
+const most = 0x7FFFFFFFFFFFFFFF
+
+/// The move of `amount` that `founder` asks, as the client writes it: below 0 puts money in,
+/// above 0 takes it out. It says the purse holds what it does.
+fn move(
+  store store: Store,
+  founder founder: Founder,
+  guild guild: store.GuildId,
+  amount amount: Int,
+) -> store.GuildChange {
+  store.MoveMoney(
+    guild:,
+    amount:,
+    held: guild_store_support.held_credits(store:, number: founder.number),
+    cap: most,
+  )
+}
+
+/// A guild of a leader, at rank 0, and a member at rank 9, on a store of `pool_size`
+/// connections, with each one's credits after the founding: 50,000 and 150,000.
+fn a_bank(
+  pool_size pool_size: Int,
+) -> #(Store, Founder, Founder, store.GuildId, Int) {
+  let store = account_store_support.start_store(pool_size:)
+  let #(leader, member) = two_founders(store:)
+  let guild =
+    guild_store_support.founded(store:, founder: leader, name: "Iron Oak")
+  guild_store_support.joins(store:, number: member.number, guild:)
+  let #(epoch, _) = settle(store:, characters: [leader.character])
+  #(store, leader, member, guild, epoch)
+}
+
+/// The lowest rank takes `limit` a day.
+fn limit_members(
+  store store: Store,
+  leader leader: Founder,
+  guild guild: store.GuildId,
+  epoch epoch: Int,
+  limit limit: Int,
+) -> Nil {
+  let assert ForGuilds(store.GuildChanged(store.RanksChanged(..))) =
+    changed(
+      store:,
+      founder: leader,
+      epoch:,
+      change: store.SetRankBank(
+        guild:,
+        rank_index: 9,
+        value: store.MoneyLimit(limit),
+      ),
+    )
+    as "the limit is set"
+  Nil
+}
+
+/// The answer to a move, at the writer's `epoch`.
+fn moves(
+  store store: Store,
+  founder founder: Founder,
+  guild guild: store.GuildId,
+  epoch epoch: Int,
+  amount amount: Int,
+) -> store.Answer {
+  let change = move(store:, founder:, guild:, amount:)
+  changed(store:, founder:, epoch:, change:)
+}
+
+fn moved(purse: Int, bank_money: Int, taken: Int) -> store.Answer {
+  ForGuilds(
+    store.GuildChanged(store.MoneyMoved(
+      purse:,
+      bank_money:,
+      own_use: store.BankUse(money_taken: taken, repair_spent: 0),
+    )),
+  )
+}
+
+/// Each row of the query, as its one text column.
+fn texts(store store: Store, query query: String) -> List(String) {
+  let assert Ok(pog.Returned(rows:, ..)) =
+    pog.query(query)
+    |> pog.returning(decode.at([0], decode.string))
+    |> pog.execute(store.pool)
+    as { "the rows are read by " <> query }
+  rows
+}
+
+/// Every row a move writes: the banks, the purses, the day's use and the logs.
+fn bank_tables(store store: Store) -> List(List(String)) {
+  list.map(
+    [
+      "select concat_ws(' ', guild_id, bank_money) from guild order by 1",
+      "select concat_ws(' ', character_id, amount) from character_currency where currency_type_id = 1 order by character_id",
+      "select concat_ws(' ', character_id, day = (now() at time zone 'utc')::date, money_taken, repair_spent) from guild_bank_use order by character_id",
+      "select concat_ws(' ', log, kind, character_id, item2_id, amount) from guild_bank_log order by entry_id",
+    ],
+    texts(store, _),
+  )
+}
+
+fn purse(founder: Founder, amount: Int) -> String {
+  int.to_string(founder.number) <> " " <> int.to_string(amount)
+}
+
+/// The credits of the purses and of every bank.
+fn all_money(store store: Store) -> Int {
+  guild_store_support.count(
+    store:,
+    query: "select (coalesce((select sum(amount) from character_currency where currency_type_id = 1), 0) + coalesce((select sum(bank_money) from guild), 0))::bigint",
+  )
+}
+
+pub fn guild_store_money_moves_purse_bank_use_and_log_together_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(store, leader, member, guild, epoch) = a_bank(pool_size: 2)
+  limit_members(store:, leader:, guild:, epoch:, limit: 1000)
+  assert moves(store:, founder: member, guild:, epoch:, amount: -700)
+    == moved(149_300, 700, 0)
+  assert moves(store:, founder: member, guild:, epoch:, amount: 200)
+    == moved(149_500, 500, 200)
+  let GuildId(number) = guild
+  let expected = [
+    [int.to_string(number) <> " 500"],
+    [purse(leader, 50_000), purse(member, 149_500)],
+    [int.to_string(member.number) <> " true 200 0"],
+    [
+      "10 0 " <> int.to_string(member.number) <> " 0 700",
+      "10 1 " <> int.to_string(member.number) <> " 0 200",
+    ],
+  ]
+  assert bank_tables(store:) == expected
+  list.each([-100, 100], fn(amount) {
+    let stale = store.MoveMoney(guild:, amount:, held: 1000, cap: most)
+    assert changed(store:, founder: member, epoch:, change: stale)
+      == ForGuilds(store.GuildPurseNotHeld)
+      as "a purse that is not what the connection holds"
+    assert bank_tables(store:) == expected
+  })
+  account_store_support.stop(store)
+}
+
+pub fn guild_store_two_withdrawals_of_the_last_money_pass_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(store, leader, member, guild, epoch) = a_bank(pool_size: 4)
+  limit_members(store:, leader:, guild:, epoch:, limit: most)
+  let assert ForGuilds(store.GuildChanged(..)) =
+    moves(store:, founder: leader, guild:, epoch:, amount: -100)
+  let total = all_money(store:)
+  let take = fn(founder) {
+    change_of(
+      founder:,
+      epoch:,
+      change: move(store:, founder:, guild:, amount: 100),
+    )
+  }
+  let answers = both(store:, first: take(leader), second: take(member))
+  assert list.count(answers, fn(answer) {
+      case answer {
+        ForGuilds(store.GuildChanged(store.MoneyMoved(bank_money: 0, ..))) ->
+          True
+        _ -> False
+      }
+    })
+    == 1
+    as "one takes the money"
+  assert list.contains(
+    answers,
+    ForGuilds(store.GuildChangeRefused(guild_result.InsufficientMoneyInGuild)),
+  )
+    as "the other finds none"
+  assert all_money(store:) == total
+  assert guild_store_support.count(
+      store:,
+      query: "select count(*) from guild_bank_log where kind = 1",
+    )
+    == 1
+  account_store_support.stop(store)
+}
+
+pub fn guild_store_kick_and_withdrawal_hold_in_both_orders_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let setup = fn(pool_size) {
+    let #(store, leader, member, guild, epoch) = a_bank(pool_size:)
+    limit_members(store:, leader:, guild:, epoch:, limit: most)
+    let assert ForGuilds(store.GuildChanged(..)) =
+      moves(store:, founder: leader, guild:, epoch:, amount: -300)
+    let name = name_of(store:, founder: member)
+    #(store, leader, member, guild, epoch, store.Kick(guild:, name:))
+  }
+  let kicked = fn(answer) {
+    case answer {
+      ForGuilds(store.GuildChanged(store.MemberKicked(..))) -> True
+      _ -> False
+    }
+  }
+  let gone = ForGuilds(store.GuildChangeRefused(guild_result.NotInAGuild))
+
+  // The withdrawal first: both stand.
+  let #(store, leader, member, guild, epoch, kick) = setup(2)
+  assert moves(store:, founder: member, guild:, epoch:, amount: 100)
+    == moved(150_100, 200, 100)
+  assert kicked(changed(store:, founder: leader, epoch:, change: kick))
+  assert guild_store_support.held_credits(store:, number: member.number)
+    == 150_100
+  account_store_support.stop(store)
+
+  // The kick first: the withdrawal is refused and changes nothing.
+  let #(store, leader, member, guild, epoch, kick) = setup(2)
+  assert kicked(changed(store:, founder: leader, epoch:, change: kick))
+  let before = bank_tables(store:)
+  assert moves(store:, founder: member, guild:, epoch:, amount: 100) == gone
+  assert bank_tables(store:) == before
+  account_store_support.stop(store)
+
+  // Both at once: the money is where the answer says it is.
+  let #(store, leader, member, guild, epoch, kick) = setup(4)
+  let total = all_money(store:)
+  let take =
+    change_of(
+      founder: member,
+      epoch:,
+      change: move(store:, founder: member, guild:, amount: 100),
+    )
+  let answers =
+    both(
+      store:,
+      first: change_of(founder: leader, epoch:, change: kick),
+      second: take,
+    )
+  assert list.any(answers, kicked)
+  let took = !list.contains(answers, gone)
+  assert guild_store_support.held_credits(store:, number: member.number)
+    == case took {
+      True -> 150_100
+      False -> 150_000
+    }
+  assert all_money(store:) == total
+  account_store_support.stop(store)
+}
+
+pub fn guild_store_disband_mails_the_banks_money_to_the_leader_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(store, leader, member, guild, epoch) = a_bank(pool_size: 2)
+  let assert ForGuilds(store.GuildChanged(..)) =
+    moves(store:, founder: member, guild:, epoch:, amount: -700)
+  let mails =
+    "select concat_ws(' ', recipient_id, kind, gift_credits, cod_credits, subject = '', sender_id is null, returnable, deliver_at <= now()) from character_mail order by mail_id"
+  let money = fn() {
+    all_money(store:)
+    + guild_store_support.count(
+      store:,
+      query: "select coalesce(sum(gift_credits), 0)::bigint from character_mail",
+    )
+  }
+  let total = money()
+  assert changed(store:, founder: leader, epoch:, change: store.Disband(guild:))
+    == ForGuilds(store.GuildChanged(store.Disbanded(mailed: True)))
+  let sent = [int.to_string(leader.number) <> " 13 700 0 t t f t"]
+  assert texts(store:, query: mails) == sent
+  assert money() == total
+  assert guild_store_support.count(store:, query: "select count(*) from guild")
+    == 0
+
+  // A guild whose bank holds nothing sends nothing.
+  let third = another(store:, account: leader.account, name: "Third Member")
+  let empty =
+    guild_store_support.founded(store:, founder: third, name: "Ash Elm")
+  let total = money()
+  assert changed(
+      store:,
+      founder: third,
+      epoch:,
+      change: store.Disband(guild: empty),
+    )
+    == ForGuilds(store.GuildChanged(store.Disbanded(mailed: False)))
+  assert texts(store:, query: mails) == sent
+  assert money() == total
+  account_store_support.stop(store)
+}
+
+fn log_of(
+  store store: Store,
+  guild guild: store.GuildId,
+) -> List(store.BankLogEntry) {
+  let assert ForGuilds(store.GuildBankLogRead(entries:)) =
+    account_store_support.ask(
+      store:,
+      request: store.Guilds(store.ReadGuildBankLog(guild_id: guild, log: 10)),
+    )
+    as "the log is read"
+  entries
+}
+
+pub fn guild_store_log_keeps_the_newest_200_lines_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(store, leader, member, guild, epoch) = a_bank(pool_size: 2)
+  let GuildId(number) = guild
+  let lines = fn(log: Int, count: Int) {
+    let assert Ok(_) =
+      pog.query(
+        "insert into guild_bank_log (guild_id, log, kind, character_id, amount) select "
+        <> int.to_string(number)
+        <> ", "
+        <> int.to_string(log)
+        <> ", 0, "
+        <> int.to_string(leader.number)
+        <> ", line from generate_series(1, "
+        <> int.to_string(count)
+        <> ") line",
+      )
+      |> pog.execute(store.pool)
+      as "the lines are written"
+  }
+  let _tab = lines(0, 1)
+  let _money = lines(10, 200)
+  let assert ForGuilds(store.GuildChanged(..)) =
+    moves(store:, founder: member, guild:, epoch:, amount: -5000)
+  assert texts(
+      store:,
+      query: "select concat_ws(' ', log, count(*), min(amount), max(amount)) from guild_bank_log group by log order by log",
+    )
+    == ["0 1 1 1", "10 200 2 5000"]
+    as "201 lines keep the newest 200, and the tab's log is untouched"
+  let entries = log_of(store:, guild:)
+  assert list.length(entries) == 200
+  let assert [newest, next, ..] = entries
+  assert #(newest.kind, newest.character_id, newest.amount)
+    == #(0, member.character, 5000)
+    as "the newest first"
+  assert #(next.character_id, next.amount) == #(leader.character, 200)
+  assert newest.entry_id > next.entry_id && newest.at_ms > 1_700_000_000_000
+
+  let assert store.ForSelect(store.Deleted(store.CharacterDeletedFromGuild(..))) =
+    delete(store:, founder: member)
+    as "the member is deleted"
+  let entries = log_of(store:, guild:)
+  assert list.length(entries) == 199
+  assert list.all(entries, fn(entry) { entry.character_id == leader.character })
+    as "a deleted character's line is not read"
+  account_store_support.stop(store)
+}
+
+pub fn guild_store_rejoin_keeps_the_days_use_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(store, leader, member, guild, epoch) = a_bank(pool_size: 2)
+  limit_members(store:, leader:, guild:, epoch:, limit: 100)
+  let assert ForGuilds(store.GuildChanged(..)) =
+    moves(store:, founder: leader, guild:, epoch:, amount: -300)
+  assert moves(store:, founder: member, guild:, epoch:, amount: 100)
+    == moved(150_100, 200, 100)
+  let assert ForGuilds(store.GuildChanged(store.MemberKicked(..))) =
+    changed(
+      store:,
+      founder: leader,
+      epoch:,
+      change: store.Kick(guild:, name: name_of(store:, founder: member)),
+    )
+  guild_store_support.joins(store:, number: member.number, guild:)
+  assert moves(store:, founder: member, guild:, epoch:, amount: 1)
+    == ForGuilds(store.GuildChangeRefused(
+      guild_result.ExceededMoneyWithdrawLimitToday,
+    ))
+  let assert [store.CharacterStanding(standing: Some(standing), ..)] =
+    settle(store:, characters: [member.character]).1
+  assert standing.bank_use == store.BankUse(money_taken: 100, repair_spent: 0)
   account_store_support.stop(store)
 }

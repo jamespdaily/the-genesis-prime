@@ -555,6 +555,18 @@ pub type Out {
     attempt: Int,
     trader: trades_rule.Trader,
   )
+  /// The character's money move with its guild's bank: the host asks the guilds service, with
+  /// the moment it stops waiting, and the answer is the next message (`Answered`). It ends the
+  /// step.
+  AsksGuildBank(
+    connection: step.ConnectionId,
+    guild: store.GuildId,
+    amount: Int,
+    held: Int,
+    cap: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+  )
   /// `Ask` with no more time than to the monotonic time `by_ms`. It ends the step.
   AskBy(request: store.Request, kind: character_ask.Kind, by_ms: Int)
   /// The old unit has ended after a map change's leave: the host asks the map of `place`'s
@@ -4608,6 +4620,7 @@ fn read_map(
     | character_ask.Neighbouring(..)
     | character_ask.Readying
     | character_ask.Swapping(..)
+    | character_ask.BankingGuild(..)
     | character_ask.Loading ->
       panic as "the table reads a map's answer only for a kind that asks the map"
   }
@@ -5617,6 +5630,8 @@ fn guild_founded(
           created_ms: now_unix_ms,
           ranks: founding.ranks,
           member_count: 1,
+          bank_money: 0,
+          bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
           member: store.GuildMemberRow(
             character_id: state.character_id,
             rank_index: 0,
@@ -5689,6 +5704,8 @@ fn guild_founded(
     | store.GuildMembersCounted(..)
     | store.GuildChanged(..)
     | store.GuildChangeRefused(..)
+    | store.GuildBankLogRead(..)
+    | store.GuildPurseNotHeld
     | store.StaleWriter -> #(state, [
       Ends(level: LogError, text: named <> " was answered as another ask"),
     ])
@@ -6193,6 +6210,15 @@ fn forwarded(
     intent_character.RuneSlots(asked: rune_slots_asked.RuneInstallRequest(
       message:,
     )) -> rune_fill_requested(state:, rules:, facts:, seq:, message:)
+    intent_character.GuildBank(..) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
   }
 }
 
@@ -9620,6 +9646,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Guilded(..)
     | Channelled(..)
     | Traded(..)
+    | AsksGuildBank(..)
     | Listed(..)
     | RunCommand(..)
     | Goes(..)

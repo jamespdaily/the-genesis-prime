@@ -398,7 +398,11 @@ pub fn operated(
       change(store.SetMessageOfTheDay(guild:, text: request.name))
     guild_operation.SetInfo -> change(store.SetInfo(guild:, text: request.name))
     guild_operation.SetNote -> change(store.SetNote(guild:, note: request.name))
-    guild_operation.NominateOrVote
+    guild_operation.SetBankTabRights
+    | guild_operation.SetBankMoneyLimit
+    | guild_operation.SetBankRepairLimit
+    | guild_operation.RequestBankLog
+    | guild_operation.NominateOrVote
     | guild_operation.SetNameplate
     | guild_operation.SetFlags
     | guild_operation.SetRecruitment
@@ -695,6 +699,9 @@ pub fn delivered(
             ),
           ])
         }
+        guilds_rule.BankAnswered(..)
+        | guilds_rule.FundsChanged(..)
+        | guilds_rule.BankLogRead(..) -> #(state, [])
         Done(ends:, guild:, name:, result:, rank_index:) -> {
           let shown = case result {
             Some(code) -> [
@@ -711,6 +718,7 @@ pub fn delivered(
           let #(state, told) = case ends {
             RosterRequest -> #(State(..state, roster_out: False), [])
             ChangeRequest -> next_change(state, player)
+            guilds_rule.LogRequest -> #(state, [])
           }
           #(state, list.append(shown, told))
         }

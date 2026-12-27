@@ -226,6 +226,7 @@ fn outside_the_world(
         | option.Some(character_ask.Accepting(..))
         | option.Some(character_ask.Settling(..))
         | option.Some(character_ask.Readying)
+        | option.Some(character_ask.BankingGuild(..))
         | option.Some(character_ask.Swapping(..))
         | option.Some(character_ask.Summoning(..))
         | option.Some(character_ask.Visiting(..))

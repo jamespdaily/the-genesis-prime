@@ -69,6 +69,7 @@ pub fn run(
         held:,
         cost:,
       )
+    store.ReadGuildBankLog(..) -> Ok(store.GuildBankLogRead(entries: []))
     store.ChangeGuild(
       epoch:,
       account_id: AccountId(account_id),
@@ -170,6 +171,8 @@ fn standing(
     created_ms: row.created_ms,
     ranks:,
     member_count: row.member_count,
+    bank_money: 0,
+    bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -189,6 +192,7 @@ fn rank_of(row: sql.LoadGuildRanksRow) -> store.GuildRank {
     rank_index: row.rank_index,
     name: row.name,
     permissions: row.permissions,
+    bank: guild_change.no_bank,
   )
 }
 
@@ -260,7 +264,9 @@ fn changed(
     | store.RenameRank(..)
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
-    | store.SetNote(..) -> Ok(option.None)
+    | store.SetNote(..)
+    | store.MoveMoney(..)
+    | store.SetRankBank(..) -> Ok(option.None)
   })
   let facts =
     guild_change.Facts(
@@ -269,6 +275,7 @@ fn changed(
       other:,
       ranks: list.map(ranks.rows, rank_of),
       held_ranks: list.map(held.rows, fn(row) { row.rank_index }),
+      bank: guild_change.BankFacts(money: 0, used: option.None, today: 0),
     )
   case guild_change.decide(facts:, change:) {
     Error(refusal) -> Ok(store.GuildChangeRefused(refusal))
@@ -341,10 +348,12 @@ fn written(
         False -> store.MemberLeft(before.member, member_count:)
       }
     }
-    guild_change.Delete(guild: store.GuildId(guild_id)) -> {
+    guild_change.Delete(guild: store.GuildId(guild_id), ..) -> {
       use _ <- result.map(sql.delete_guild(connection, guild_id))
-      store.Disbanded
+      store.Disbanded(mailed: False)
     }
+    guild_change.MoveMoney(..) | guild_change.SetRankBank(..) ->
+      panic as "the stub decides no bank change"
     guild_change.InsertRank(guild: store.GuildId(guild_id), rank:) -> {
       use _ <- result.try(
         sql.insert_guild_ranks(

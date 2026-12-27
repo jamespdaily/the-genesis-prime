@@ -63,6 +63,7 @@ import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/rune_slots_asked.{type RuneSlotsAsked}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
+import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
@@ -138,6 +139,8 @@ pub type Intent {
   GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
   /// One of the player trade's messages.
   Trade(asked: TradeAsked)
+  /// The client's money move between its character and its guild's bank.
+  GuildBank(asked: GuildBankAsked)
   /// 0x014C, the repair at the open vendor.
   Repair(asked: RepairAsked)
   /// 0x085B, the runes put into an item's slots.

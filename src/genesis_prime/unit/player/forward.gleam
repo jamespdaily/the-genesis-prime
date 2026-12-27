@@ -173,6 +173,7 @@ fn reads_own_facts_alone(intent intent: intent_character.Intent) -> Bool {
     | intent_character.Roll(..)
     | intent_character.FlightPurchase(..)
     | intent_character.ChairSit(..)
-    | intent_character.Emote(..) -> False
+    | intent_character.Emote(..)
+    | intent_character.GuildBank(..) -> False
   }
 }

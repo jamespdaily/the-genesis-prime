@@ -1152,6 +1152,7 @@ fn carried_save(
         | character_rule.AskMap(..)
         | character_rule.AskCopy(..)
         | character_rule.AsksReady(..)
+        | character_rule.AsksGuildBank(..)
         | character_rule.AskBy(..)
         | character_rule.Joins(..)
         | character_rule.CancelsStayTimers

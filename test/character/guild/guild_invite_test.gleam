@@ -760,3 +760,54 @@ pub fn guild_character_member_counts_follow_the_notices_test() -> Nil {
     )
   assert tells(invites(given(room, inviter(), joined).0).1) == []
 }
+
+pub fn guild_character_save_of_five_tabs_and_two_limits_all_pass_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // One Save of the client's rank window (`GuildBank.lua`): the rank's whole rights word once
+  // for each tab changed, then each limit.
+  let words = [8, 0x208, 0x8208, 0x208208, 0x8208208]
+  let saved =
+    list.append(
+      list.map(words, fn(word) { #(guild_operation.SetBankTabRights, word) }),
+      [
+        #(guild_operation.SetBankMoneyLimit, 5000),
+        #(guild_operation.SetBankRepairLimit, 100),
+      ],
+    )
+  let #(state, effects) =
+    list.fold(saved, #(leader(), []), fn(acc, row) {
+      let #(state, effects) = acc
+      let #(state, more) =
+        asks(state, row.0, rank: 9, data: row.1, name: "", now_ms: 0)
+      #(state, list.append(effects, more))
+    })
+  // Each Done sends the next that waits.
+  let #(_, effects) =
+    list.fold(saved, #(state, effects), fn(acc, _) {
+      let #(state, effects) = acc
+      let #(state, more) = finished(state, None)
+      #(state, list.append(effects, more))
+    })
+  assert list.filter_map(effects, fn(effect) {
+      case results([effect]) {
+        [#(result, _)] -> Ok(result)
+        _ -> Error(Nil)
+      }
+    })
+    == []
+    as "none is refused"
+  let set = fn(value) {
+    change_of(
+      store.SetRankBank(guild: GuildId(7), rank_index: 9, value:),
+      sent_ms: 0,
+    )
+  }
+  assert commands(effects)
+    == [
+      set(store.TabRights(8)),
+      set(store.TabRights(0x8208208)),
+      set(store.MoneyLimit(5000)),
+      set(store.RepairLimit(100)),
+    ]
+    as "at most four reach the service, and the last word is the stored one"
+}

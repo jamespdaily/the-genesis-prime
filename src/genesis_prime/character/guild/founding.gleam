@@ -64,16 +64,19 @@ pub fn ranks(
       rank_index: guild_change.leader_rank,
       name: leader,
       permissions: guild_change.guild_bits,
+      bank: guild_change.no_bank,
     ),
     store.GuildRank(
       rank_index: guild_change.second_rank,
       name: council,
       permissions: council_permissions,
+      bank: guild_change.no_bank,
     ),
     store.GuildRank(
       rank_index: guild_change.joining_rank,
       name: member,
       permissions: member_permissions,
+      bank: guild_change.no_bank,
     ),
   ]
 }

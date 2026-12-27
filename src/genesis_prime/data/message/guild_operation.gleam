@@ -34,12 +34,20 @@ pub type GuildOperation {
   SetNameplate
   /// The value 21, the fact file's `opcode.0x4b1`.
   MakeLeader
+  /// The value 23, the fact file's `0x14057f9a0`.
+  SetBankTabRights
+  /// The value 24, the fact file's `0x14057fa20`.
+  SetBankMoneyLimit
   /// The value 27, the fact file's `opcode.0x4b1`.
   SetMessageOfTheDay
   /// The value 28, the fact file's `opcode.0x4b1`.
   SetNote
   /// The value 29, the fact file's `opcode.0x4b1`.
   SetFlags
+  /// The value 30, the fact file's `0x14057faa0`.
+  SetBankRepairLimit
+  /// The value 31, the fact file's `0x14057f020`.
+  RequestBankLog
   /// The value 33, the fact file's `opcode.0x4b1`.
   SetInfo
   /// The value 39, the fact file's `opcode.0x4b1`.
@@ -65,9 +73,13 @@ pub fn to_value(value: GuildOperation) -> Int {
     RenameRank -> 15
     SetNameplate -> 16
     MakeLeader -> 21
+    SetBankTabRights -> 23
+    SetBankMoneyLimit -> 24
     SetMessageOfTheDay -> 27
     SetNote -> 28
     SetFlags -> 29
+    SetBankRepairLimit -> 30
+    RequestBankLog -> 31
     SetInfo -> 33
     SetRecruitment -> 39
     Other(number) -> number
@@ -91,9 +103,13 @@ pub fn from_value(number: Int) -> GuildOperation {
     15 -> RenameRank
     16 -> SetNameplate
     21 -> MakeLeader
+    23 -> SetBankTabRights
+    24 -> SetBankMoneyLimit
     27 -> SetMessageOfTheDay
     28 -> SetNote
     29 -> SetFlags
+    30 -> SetBankRepairLimit
+    31 -> RequestBankLog
     33 -> SetInfo
     39 -> SetRecruitment
     other -> Other(other)

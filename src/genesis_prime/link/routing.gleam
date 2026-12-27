@@ -1588,6 +1588,7 @@ fn rows() -> List(Row) {
 fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade
+    client_route.GuildBank -> Guild
     client_route.Repair -> Repair
     client_route.RuneSlots -> RuneSlots
     client_route.Conversion -> Conversion

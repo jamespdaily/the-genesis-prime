@@ -9,7 +9,7 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered, StoppedWaiting}
 import genesis_prime/character/character_rule.{
-  type Out, type Rules, Ask, Ends, Guilded, ToLink, ToUnit,
+  type Out, type Rules, Ask, AsksGuildBank, Ends, Guilded, ToLink, ToUnit,
 }
 import genesis_prime/character/experience.{Credited, LevelRose, Progress}
 import genesis_prime/character/guild/guild.{
@@ -21,6 +21,10 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/chat_channel_result
+import genesis_prime/data/message/guild_bank_asked
+import genesis_prime/data/message/guild_bank_money_request.{
+  GuildBankMoneyRequest,
+}
 import genesis_prime/data/message/guild_info_message
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_list
@@ -30,6 +34,7 @@ import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest, GuildOperationRequest,
 }
+import genesis_prime/data/message/guild_own_bank_state
 import genesis_prime/data/message/guild_ranks
 import genesis_prime/data/message/guild_register.{
   type GuildRegister, GuildRegister,
@@ -40,6 +45,7 @@ import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/link/message as link_message
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Command, type Delivery, Absent, Addressed, Done, Enter, FromCharacter,
   InfoChanged, Member, MemberChanged, MessageChanged, RanksChanged, Roster,
@@ -820,6 +826,192 @@ pub fn guild_character_create_with_no_certain_answer_ends_the_connection_test() 
   )
   let #(_, outs) = answered(state, rules, StoppedWaiting)
   assert written(outs) == []
+
+  // A bank ask with no certain answer ends the connection the same way.
+  let #(state, rules) = a_member_at_the_banker()
+  let #(state, _) = moved_money(state:, rules:, amount: -100, gap: 1.0)
+  list.each(
+    [
+      character_ask.EndedBeforeAnswer,
+      character_ask.NoAnswerInTime,
+      banked(guilds_rule.Unknown),
+    ],
+    fn(outcome) {
+      let #(_, outs) = answered(state, rules, outcome)
+      let assert [Ends(..)] = outs as "the money may have moved"
+    },
+  )
+  let #(_, outs) = answered(state, rules, StoppedWaiting)
+  assert written(outs) == []
+}
+
+// ---- the bank ----
+
+/// Thayd's Guild Banker (Creature2 activationFlags 0x8000).
+const banker = 52_533
+
+/// The kind the client sends for a guild banker (`0x140479560`).
+const banker_kind = 72
+
+const purse = 100_005
+
+/// A member of the guild 7, holding `purse`.
+fn a_bank_member() -> #(State, Rules) {
+  let #(state, rules) = a_founder(level: founding_level, credits: purse)
+  #(State(..state, guild: a_member()), rules)
+}
+
+/// The member after it clicks the creature `creature_id` `gap` from it, which the server
+/// answers with nothing: the client opens its window itself.
+fn at_a_banker(
+  creature_id creature_id: Int,
+  gap gap: Float,
+  alive alive: Bool,
+) -> #(State, Rules) {
+  let #(state, rules) = a_bank_member()
+  let picture = trainers.picture(creature_id:, gap:, alive:)
+  let #(state, _) =
+    trainers.clicked(
+      state:,
+      rules:,
+      unit_id: trainers.unit,
+      kind: banker_kind,
+      picture:,
+    )
+  #(state, rules)
+}
+
+fn a_member_at_the_banker() -> #(State, Rules) {
+  at_a_banker(creature_id: banker, gap: 1.0, alive: True)
+}
+
+/// The character takes the client's 0x04A8 of `amount` with the banker `gap` from it: a
+/// negative amount goes in two's complement.
+fn moved_money(
+  state state: State,
+  rules rules: Rules,
+  amount amount: Int,
+  gap gap: Float,
+) -> #(State, List(Out)) {
+  let picture = trainers.picture(creature_id: banker, gap:, alive: True)
+  let written = case amount < 0 {
+    True -> 0x1_0000_0000_0000_0000 + amount
+    False -> amount
+  }
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_message.Forwarded(
+      seq: 1,
+      intent: intent_character.GuildBank(
+        asked: guild_bank_asked.GuildBankMoneyRequest(
+          message: GuildBankMoneyRequest(
+            realm_id: realm,
+            guild_id: 7,
+            amount: written,
+          ),
+        ),
+      ),
+      facts: facts_support.at(picture:, now_ms: 0),
+    ),
+  )
+}
+
+fn bank_asks(outs: List(Out)) -> List(#(store.GuildId, Int, Int, Int)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      AsksGuildBank(guild:, amount:, held:, cap:, ..) ->
+        Ok(#(guild, amount, held, cap))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn banked(answer: guilds_rule.BankAnswer) -> character_ask.Outcome {
+  character_ask.Banked(guilds_rule.BankAnswered(answer:))
+}
+
+pub fn guild_character_bank_window_opens_only_at_a_banker_in_reach_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_member_at_the_banker()
+  let #(_, outs) = moved_money(state:, rules:, amount: -100, gap: 1.0)
+  assert bank_asks(outs) == [#(GuildId(7), -100, purse, 0x7FFFFFFFFFFFFFFF)]
+    as "the banker's window takes the move"
+  assert written(outs) == [] as "nothing is told before the service answers"
+
+  let out_of_range = fn(member: #(State, Rules), gap, row) {
+    let #(state, rules) = member
+    let #(_, outs) = moved_money(state:, rules:, amount: -100, gap:)
+    assert bank_asks(outs) == [] as row
+    assert results(written(outs)) == [guild_result.BankerOutOfRange] as row
+  }
+  out_of_range(a_bank_member(), 1.0, "no window")
+  out_of_range(
+    at_a_banker(creature_id: registrar, gap: 1.0, alive: True),
+    1.0,
+    "a creature without the flag",
+  )
+  out_of_range(
+    at_a_banker(creature_id: banker, gap: 50.0, alive: True),
+    1.0,
+    "clicked out of reach",
+  )
+  out_of_range(
+    at_a_banker(creature_id: banker, gap: 1.0, alive: False),
+    1.0,
+    "a dead banker",
+  )
+  out_of_range(a_member_at_the_banker(), 50.0, "walked away")
+}
+
+pub fn guild_character_money_answer_sends_purse_use_and_no_result_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_member_at_the_banker()
+  let answer_to = fn(amount, answer) {
+    let #(asked, _) = moved_money(state:, rules:, amount:, gap: 1.0)
+    let #(after, outs) = answered(asked, rules, banked(answer))
+    #(currency.credits(currencies: after.currencies), written(outs))
+  }
+  let used = fn(frames) {
+    bot_frames.decoded(
+      frames,
+      guild_own_bank_state.message_id,
+      guild_own_bank_state.decode,
+    )
+    |> list.map(fn(message) {
+      #(
+        message.realm_id,
+        message.guild_id,
+        message.bank_state.money_withdrawn_today,
+        message.bank_state.money_repair_today,
+      )
+    })
+  }
+  let sent = fn(frames: List(Frame), id) {
+    list.any(frames, fn(frame) { frame.message_id == id })
+  }
+  list.each(
+    [
+      #("put in", -100, purse - 100, 0),
+      #("taken out", 60, purse + 60, 60),
+    ],
+    fn(row) {
+      let #(name, amount, after, taken) = row
+      let own_use = store.BankUse(money_taken: taken, repair_spent: 0)
+      let #(credits, frames) =
+        answer_to(amount, guilds_rule.Moved(after, own_use))
+      assert credits == after as name
+      assert sent(frames, 0x0919) as name
+      assert used(frames) == [#(realm, 7, taken, 0)] as name
+      assert results(frames) == [] as name
+    },
+  )
+  let #(credits, frames) =
+    answer_to(60, guilds_rule.Refused(guild_result.InsufficientMoneyInGuild))
+  assert credits == purse
+  assert results(frames) == [guild_result.InsufficientMoneyInGuild]
+  assert !sent(frames, 0x0919) && used(frames) == []
 }
 
 pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
@@ -1052,9 +1244,24 @@ pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
 /// `rank`.
 fn ranked_guild(rank rank: Int) -> store.GuildStanding {
   store.GuildStanding(..guilds.standing(1, guild: 7, rank:, members: 2), ranks: [
-    store.GuildRank(rank_index: 0, name: "Leader", permissions: 0x28003ffc),
-    store.GuildRank(rank_index: 1, name: "Council", permissions: 0x1bc0),
-    store.GuildRank(rank_index: 9, name: "Member", permissions: 0x800),
+    store.GuildRank(
+      rank_index: 0,
+      name: "Leader",
+      permissions: 0x28003ffc,
+      bank: guild_change.no_bank,
+    ),
+    store.GuildRank(
+      rank_index: 1,
+      name: "Council",
+      permissions: 0x1bc0,
+      bank: guild_change.no_bank,
+    ),
+    store.GuildRank(
+      rank_index: 9,
+      name: "Member",
+      permissions: 0x800,
+      bank: guild_change.no_bank,
+    ),
   ])
 }
 
@@ -1123,8 +1330,18 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
 
   // 0x4C5 changes a rank's rights: officer chat, and no more guild chat.
   let ranks = [
-    store.GuildRank(rank_index: 0, name: "Leader", permissions: 0x28003ffc),
-    store.GuildRank(rank_index: 9, name: "Member", permissions: 0x1000),
+    store.GuildRank(
+      rank_index: 0,
+      name: "Leader",
+      permissions: 0x28003ffc,
+      bank: guild_change.no_bank,
+    ),
+    store.GuildRank(
+      rank_index: 9,
+      name: "Member",
+      permissions: 0x1000,
+      bank: guild_change.no_bank,
+    ),
   ]
   let #(modified, effects) =
     given(same, RanksChanged(guild: GuildId(7), ranks:))
