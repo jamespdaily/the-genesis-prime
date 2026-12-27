@@ -1728,9 +1728,15 @@ fn phase_of(
     || list.any(nodes, fn(node) { reaches(node.aim) })
     || list.any(changes, reaches)
   }
+  // A field that never runs out acts on each ally also where its rows only keep a state or
+  // hold a Proc, which no other go of an ally area does yet.
   let changes_allies =
     spell.finds_allies
-    && list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
+    && {
+      list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
+      || spell_plan.is_field(spell: spell.spell)
+      && option.is_none(spell.spell.aura_ms)
+    }
   let phase_heals =
     spell_plan.in_phase(
       spell: spell.spell,

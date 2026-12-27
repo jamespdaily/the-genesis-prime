@@ -3183,6 +3183,7 @@ fn changes_the_plan_would_land_on_the_ally(spell spell: Spell) -> List(Int) {
             struck: [],
             press_target: Some(ally),
             aura_ends_ms: spell_plan.aura_ends_ms(spell:, started_ms: 1000),
+            ends_with_holder: False,
             go_ms: 1000,
           )
         {
@@ -3286,6 +3287,7 @@ fn plan_lands_a_change_on_another_player(spell spell: Spell) -> Bool {
             struck: [ally_selected(unit_id: ally)],
             press_target: None,
             aura_ends_ms: spell_plan.aura_ends_ms(spell:, started_ms: 1000),
+            ends_with_holder: False,
             go_ms: 1000,
           )
         _ -> False

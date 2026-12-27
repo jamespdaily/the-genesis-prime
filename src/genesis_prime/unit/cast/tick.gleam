@@ -99,7 +99,7 @@ pub fn target_subject_of(
 
 /// What the caster's casts hold on the unit `unit_id`: a live cast whose primary target it
 /// is, and the nodes the caster's casts hold there, each with the caster as its caster.
-fn held_by_caster_on(
+pub fn held_by_caster_on(
   cast cast: State,
   caster caster: Caster,
   unit_id unit_id: Int,

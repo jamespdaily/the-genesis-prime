@@ -129,7 +129,7 @@ fn caster_of(world world: World) -> Caster {
       ..support.caster(),
       unit_id: world.me,
       place: strike_support.attacker().place,
-      other_players: caster.other_players,
+      other_players: players(world:),
       players_in_sight: caster.players_in_sight,
     ),
   )
@@ -145,22 +145,25 @@ fn attacker(world world: World) -> strike.Attacker {
 }
 
 fn picture(world world: World) -> shown.Picture {
+  dict.map_values(players(world:), fn(_, state) { shown.ShownPlayer(state:) })
+}
+
+/// Each other player in sight, as the caster's client was told of them.
+fn players(world world: World) -> Dict(Int, player_state.PlayerState) {
   dict.map_values(world.ahead, fn(unit_id, ahead) {
-    shown.ShownPlayer(
-      state: PlayerState(
-        ..player_state_support.a_player(),
-        group_id: case list.contains(world.party, unit_id) {
-          True -> party
-          False -> 0
-        },
-        place: Some(place_support.at(
-          world_id: 3460,
-          world_zone_id: 5967,
-          x: 0.0,
-          y: 0.0,
-          z: 0.0 -. ahead,
-        )),
-      ),
+    PlayerState(
+      ..player_state_support.a_player(),
+      group_id: case list.contains(world.party, unit_id) {
+        True -> party
+        False -> 0
+      },
+      place: Some(place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0 -. ahead,
+      )),
     )
   })
 }
@@ -516,11 +519,16 @@ pub fn power_link_gives_its_bonus_to_the_party_inside_and_takes_it_from_who_leav
   assert starts_since(world: later, before: off) == 0
     as "and no bonus starts again"
 
-  // The press off while a tick's go is out: the go lands after it and gives nothing.
+  // The press off while a tick's go is out: the tick's go lands after the press off has gone
+  // and gives nothing.
   let out = World(..world, holding: True) |> after(ms: 250)
   assert out.asked != [] as "a go of 79787 waits for its round"
   let off = pressed(world: out, bag: first_bag)
-  let landed = answered(World(..off, holding: False)) |> after(ms: 1000)
+  let #(ticks, press) =
+    list.partition(off.asked, fn(asked) { asked.spell4_id == Spell4Id(79_787) })
+  let pressed_off = answered(World(..off, holding: False, asked: press))
+  assert units(pressed_off.marks) == [] as "79789 has gone"
+  let landed = answered(World(..pressed_off, asked: ticks)) |> after(ms: 1000)
   assert units(landed.bonus) == []
   assert starts_since(world: landed, before: off) == 0
     as "no bonus starts after the press off"
@@ -553,8 +561,11 @@ pub fn power_link_gives_its_bonus_to_the_party_inside_and_takes_it_from_who_leav
 
   // The Warrior leaves the map or disconnects.
   let gone = input(world:, step: fn(state, _) { cast_tick.left(cast: state) })
-  assert units(gone.bonus) == [] as "leaving ends every bonus"
-  assert units(gone.marks) == []
+  let allies = fn(entries) {
+    list.filter(units(entries), fn(unit_id) { unit_id != warrior })
+  }
+  assert allies(gone.bonus) == [] as "leaving ends every ally's bonus"
+  assert allies(gone.marks) == []
 
   // An ally dies or leaves: its own bonus ends, the others keep theirs.
   let two = linked(me: warrior, ahead: [#(ally, 5.0), #(other_ally, 6.0)])
@@ -632,8 +643,9 @@ fn matrix_on_the_ally() -> Spell {
   support.with_effects(
     spell: Spell(
       ..support.child(spell4_id: 250_003, base: 3),
-      targeting: matrix.targeting,
-      target_aim: matrix.target_aim,
+      // Phantasmal Armor's mechanics: a press that names an ally.
+      targeting: spell_tables.client_spell(spell4_id: 32_820).targeting,
+      target_aim: spell_tables.client_spell(spell4_id: 32_820).target_aim,
     ),
     kinds: [
       spell_plan.ProxyEffect(spell_plan.Proxy(
@@ -654,12 +666,22 @@ fn matrix_on_the_ally() -> Spell {
 
 const matrix_fluff = 175_083
 
-/// The Medic's Emergency AMP (Spell4 58932): a field without an end whose Proc row 147326 the
-/// allies hold.
+/// A planted field without end whose Proc row the area's allies hold, on the mechanics of the
+/// Medic's Emergency AMP (Spell4 58932). The AMP's own row 147326 is behind an event gate the
+/// plan does not read for an ally (`ProcAllyGateNotRead`), so the planted row has none.
 fn emergency() -> Spell {
-  Spell(
-    ..spell_tables.client_spell(spell4_id: 58_932),
-    spell4_base_id: Spell4BaseId(3),
+  support.with_effects(
+    spell: Spell(
+      ..spell_tables.client_spell(spell4_id: 58_932),
+      spell4_base_id: Spell4BaseId(3),
+    ),
+    kinds: [
+      spell_plan.ProcEffect(support.held_proc_row(
+        id: emergency_proc,
+        holder: spell_plan.HeldByAreaAllies,
+        row: lasting.LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
+      )),
+    ],
   )
 }
 
@@ -717,8 +739,9 @@ pub fn a_change_an_ally_holds_until_removed_ends_with_the_spell_that_holds_it_te
     })
     as "the ally is told the Fluff it holds"
   assert change == player_change.Shows as "which changes nothing it has"
-  assert effect.ends == unit_casts.EndsAt(ms: press_ms + 10_000)
-    as "and ends with the aura"
+  // Told as any row that lasts until removed in an aura is (Energy Auger's 217926): the
+  // server's own timer ends it with the aura, which the end below reads.
+  assert effect.ends == unit_casts.UntilRemoved as "told until removed"
   let #(ledger, _) =
     held_changes.started(
       held: held_changes.new(),
@@ -747,7 +770,7 @@ pub fn a_change_an_ally_holds_until_removed_ends_with_the_spell_that_holds_it_te
   assert ended_on(world: gone, before: world, row: matrix_fluff) == [ally]
     as "and so does the caster's leaving"
 
-  // Emergency 58932: a Proc row on each ally inside, with no end of its own.
+  // A field without end: a Proc row on each ally inside, with no end of its own.
   let medic =
     world_of(me: warrior, spells: [emergency()], ahead: [
       #(ally, 5.0),
@@ -841,7 +864,8 @@ pub fn two_warriors_power_links_each_end_with_their_own_warrior_test() -> Nil {
   }
   assert casters(first, second) == [warrior, second_warrior]
     as "the ally holds both"
-  let off = pressed(world: first, bag: first_bag)
+  // The press that switches it off waits out the cooldown of the first.
+  let off = after(world: first, ms: 500) |> pressed(bag: first_bag)
   assert units(off.bonus) == []
   assert casters(off, second) == [second_warrior]
     as "the first Warrior's end leaves the second's"

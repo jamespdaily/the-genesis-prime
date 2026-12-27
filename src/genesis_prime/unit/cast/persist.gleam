@@ -24,6 +24,12 @@
 ////   of the player's picture stands; for a primary target with no place, a node gone from the
 ////   picture among them, it is not read. A condition of a type not read, a roll and a creature
 ////   target's persistence keep the cast, with one debug line for the spell.
+//// - **What an ally holds under another cast** (`Spell.holder_persistence`, the target
+////   persistence of an effect row, as Power Link's bonus under its mark) is checked for each
+////   unit that holds the cast, against what the caster's casts hold on that unit. The caster
+////   failing ends the whole cast as its column's failure does (283); any other unit that fails
+////   loses its node alone (`units_off`). A go gives nothing to a unit that would fail at once
+////   (`holds_under`).
 //// - **A periodic Proxy's row persistence** is checked after the spell's own caster
 ////   persistence, in row order, and ends the whole cast with 282 when it fails. Ending the
 ////   whole cast is the server's guess: the client reads no effect row's persistence
@@ -38,13 +44,16 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{LogDebug}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/unit/cast/cost as cast_cost
+import genesis_prime/unit/cast/field as cast_field
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state.{
   type Caster, type Effect, type Holder, type State, Log, Send, State,
 } as cast_state
 import gleam/bool
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -62,6 +71,7 @@ pub fn persists(cast cast: State) -> Bool {
 fn has_persistence(spell spell: Spell) -> Bool {
   option.is_some(spell.caster_persistence)
   || option.is_some(spell.target_persistence)
+  || option.is_some(spell.holder_persistence)
   || spell_plan.proxy_persistences(spell:) != []
 }
 
@@ -168,9 +178,65 @@ fn persistence_of(
         }
       }
   }
-  #(cast, list.append(caster_logs, target_logs), case target_fails {
+  let caster_logs = list.append(caster_logs, target_logs)
+  use <- bool.guard(when: target_fails, return: #(
+    cast,
+    caster_logs,
+    Some(cast_result.PrereqTargetPersistence),
+  ))
+  let #(cast, holder_logs, holder_fails) = case
+    dict.has_key(holder.nodes, caster.unit_id)
+  {
+    True ->
+      persistence_column(
+        cast:,
+        spell:,
+        result: cast_result.PrereqTargetPersistence,
+        gate: spell.holder_persistence,
+        subject:,
+      )
+    False -> #(cast, [], False)
+  }
+  #(cast, list.append(caster_logs, holder_logs), case holder_fails {
     True -> Some(cast_result.PrereqTargetPersistence)
     False -> None
+  })
+}
+
+/// Whether the unit whose subject this is may hold what the spell gives under its
+/// `holder_persistence`; a spell with none, and a gate the server cannot read, let it.
+pub fn holds_under(
+  spell spell: Spell,
+  subject subject: prerequisite.Subject,
+) -> Bool {
+  cast_cost.column_verdict(gate: spell.holder_persistence, subject:)
+  != prerequisite.Fails
+}
+
+/// The nodes to take off the units other than the caster that no longer pass their cast's
+/// `holder_persistence`, in cast id then unit id order; `under` gives what the caster's casts
+/// hold on a unit.
+pub fn units_off(
+  cast cast: State,
+  caster caster: Caster,
+  subject subject: prerequisite.Subject,
+  under under: fn(Int) -> List(lasting.Held),
+) -> List(lasting.Removal) {
+  cast_state.holders(cast:)
+  |> list.filter(fn(entry) {
+    option.is_some({ entry.1 }.spell.holder_persistence)
+  })
+  |> list.flat_map(fn(entry) {
+    let #(cast_id, holder) = entry
+    cast_field.units_of(cast:, cast_id:, holder:)
+    |> list.filter(fn(unit_id) {
+      unit_id != caster.unit_id
+      && !holds_under(
+        spell: holder.spell,
+        subject: prerequisite.Subject(..subject, under: under(unit_id)),
+      )
+    })
+    |> list.map(fn(unit_id) { lasting.NodeOff(cast_id:, unit_id:) })
   })
 }
 

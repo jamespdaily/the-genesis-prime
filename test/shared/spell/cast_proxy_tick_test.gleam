@@ -475,6 +475,8 @@ pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_state
 
 pub fn a_caster_gate_is_read_again_at_each_tick_and_a_failing_tick_starts_no_child_test() -> Nil {
   use <- owned_test.run(5000)
+  // A periodic Proxy's `condition` is its dataBits06 gate and its target gate, read at each
+  // tick; its apply gate is `at_go`, read once.
   let gate = prerequisites.single(id: 903, condition: #(28, 1, 0, 0))
   let plans =
     support.plans_of([
@@ -558,7 +560,7 @@ pub fn a_periodic_proxy_whose_caster_gate_fails_at_the_go_still_arms_its_ticks_a
   use <- owned_test.run(5000)
   // The gate is that the caster is in combat (Prerequisite type 28, id 903), failing at the go
   // and holding from the second tick, as Plasma Wall's 43748 (not under Overdrive 42908) does
-  // when Overdrive ends while the wall stands.
+  // when Overdrive ends while the wall stands: a dataBits06 gate, the one a tick reads.
   let gate = prerequisites.single(id: 903, condition: #(28, 1, 0, 0))
   let plans =
     support.plans_of([

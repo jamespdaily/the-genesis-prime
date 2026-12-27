@@ -1299,8 +1299,8 @@ pub type Lingering {
   )
 }
 
-/// A field the caster holds (genesis_prime/unit/cast/field), kept by its cast id until the
-/// aura ends or the cast does, whether the cast is live or lingering.
+/// A field the caster holds (genesis_prime/unit/cast/field), kept by its cast id until its
+/// aura, if it has an end, or the cast ends, whether the cast is live or lingering.
 pub type Field {
   Field(
     /// The cast as it went: what a unit that comes in later is given its rows from.
@@ -1310,8 +1310,8 @@ pub type Field {
     /// The pose the primary target stood in at the go, none for the caster or for a unit the
     /// picture did not show: an area fixed at its target stays there.
     primary_pose: Option(area.Pose),
-    /// The monotonic time the aura ends.
-    ends_ms: Int,
+    /// The monotonic time the aura ends; none for a cast that never runs out.
+    ends_ms: Option(Int),
     /// Whether the caster holds the followed rows now.
     holds_caster: Bool,
   )
@@ -2009,7 +2009,8 @@ pub fn sorted_units(nodes: List(#(Int, lasting.Node))) -> List(Int) {
 }
 
 /// What a death leaves of a standing spell: its live or lingering cast, the timers
-/// that belong to its tree, and the stealth sources and the procs it holds.
+/// that belong to its tree, the stealth sources and the procs it holds, and its field, whose
+/// next look is among those timers.
 pub type Aside {
   Aside(
     id: Int,
@@ -2019,6 +2020,7 @@ pub type Aside {
     stealth: List(#(unit_properties.Source, spell_plan.Breaks)),
     procs: List(#(ProcHold, HeldProc)),
     on_units: List(OnUnit),
+    field: Option(Field),
   )
 }
 

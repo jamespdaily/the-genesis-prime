@@ -628,6 +628,7 @@ pub fn modifiers_armed(
   aimed aimed: Aimed,
   struck struck: List(Struck),
   spell spell: Spell,
+  press_target press_target: Option(Int),
   started_ms started_ms: Int,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
@@ -666,6 +667,37 @@ pub fn modifiers_armed(
               started_ms:,
               now_ms:,
             )
+          PlacedState(row:) ->
+            case
+              player,
+              cast_gate.state_shows(
+                row:,
+                unit_id: entry.unit_id,
+                caster:,
+                struck:,
+                press_target:,
+                aura_ends_ms: spell_plan.aura_ends_ms(spell:, started_ms:),
+                ends_with_holder: spell_plan.ends_with_holder(spell:),
+                go_ms: now_ms,
+              )
+            {
+              Ok(address), True ->
+                told_player(
+                  armed: player_change_armed(
+                    cast:,
+                    cast_id:,
+                    effect_id: row.effect_id,
+                    life: row.row,
+                    address:,
+                    change: player_change.Shows,
+                    spell:,
+                    started_ms:,
+                    now_ms:,
+                  ),
+                  address:,
+                )
+              Ok(_), False | Error(Nil), _ -> untold(armed: #(cast, []))
+            }
         }
         let told = case newly_told {
           Some(address) ->
@@ -689,17 +721,24 @@ pub fn modifiers_armed(
   )
 }
 
-/// A row of a go that is put on a player or kept by the caster: a modifier or a Proc row.
+/// A row of a go that is put on a player or kept by the caster: a modifier row, a Proc row,
+/// or a row that only keeps a state, which a player is listed.
 type Placed {
   PlacedModifier(row: spell_plan.PropertyModifier)
   PlacedProc(row: spell_plan.ProcRow)
+  PlacedState(row: spell_plan.Lasting)
 }
 
 fn placed_of(kind kind: spell_plan.Kind) -> Result(Placed, Nil) {
-  case spell_plan.as_modifier(kind:), spell_plan.as_proc(kind:) {
-    Ok(row), _ -> Ok(PlacedModifier(row:))
-    Error(Nil), Ok(row) -> Ok(PlacedProc(row:))
-    Error(Nil), Error(Nil) -> Error(Nil)
+  case
+    spell_plan.as_modifier(kind:),
+    spell_plan.as_proc(kind:),
+    spell_plan.as_lasting(kind:)
+  {
+    Ok(row), _, _ -> Ok(PlacedModifier(row:))
+    _, Ok(row), _ -> Ok(PlacedProc(row:))
+    _, _, Ok(row) -> Ok(PlacedState(row:))
+    Error(Nil), Error(Nil), Error(Nil) -> Error(Nil)
   }
 }
 
@@ -1003,8 +1042,8 @@ fn player_change_armed(
       stack: spell.stack,
       started_ms: now_ms,
     )
-  // The gate landed the row, so it has a life: its own, or the aura's end for a row that lasts
-  // until removed (`cast_gate.player_row`).
+  // The gate landed the row, so it has a life: its own, the aura's end for a row that lasts
+  // until removed, or none in a spell whose end takes it off (`cast_gate.player_hold`).
   let assert Ok(effect) =
     unit_casts.held_effect_of(
       effect_id:,
@@ -1013,20 +1052,24 @@ fn player_change_armed(
       go_ms: now_ms,
     )
     as "a row landed on a player has no delay and a life (cast_gate.player_row)"
-  let assert lasting.EndsAt(ms: ends_ms) =
+  let ends_ms = case
     lasting.row_life(
       row: life,
       longer_of_delay_and_duration: spell.longer_of_delay_and_duration,
       aura_ends_ms: spell_plan.aura_ends_ms(spell:, started_ms:),
       go_ms: now_ms,
     )
-    as "a row landed on a player ends at a time (cast_gate.player_row)"
+  {
+    lasting.EndsAt(ms:) -> Some(ms)
+    lasting.UntilRemoved -> None
+    lasting.NoLife -> panic as "a row landed on a player has a life"
+  }
   // A field's change is told with the field's end: a unit that walks in late holds it for the
   // time the field has left, and one create of that unit lists it so.
-  let effect = case spell_plan.is_field(spell:) {
-    True ->
-      unit_casts.HeldEffect(..effect, ends: unit_casts.EndsAt(ms: ends_ms))
-    False -> effect
+  let effect = case spell_plan.is_field(spell:), ends_ms {
+    True, Some(ms) ->
+      unit_casts.HeldEffect(..effect, ends: unit_casts.EndsAt(ms:))
+    True, None | False, _ -> effect
   }
   let #(cast, pushed) = kept_pushed_off(cast:, cast_id:, on:)
   let #(cast, cancels) =
@@ -1034,12 +1077,18 @@ fn player_change_armed(
       held_timer_of(due:) == Ok(PlayerEnd(unit_id: address.unit_id, source:))
     })
   let cast = held_on(cast:, cast_id:, on:)
-  let #(cast, _, ending) =
-    cast_state.armed(
-      cast:,
-      due: PlayerChangeEnd(unit_id: address.unit_id, source:),
-      after_ms: ends_ms - now_ms,
-    )
+  let #(cast, ending) = case ends_ms {
+    None -> #(cast, [])
+    Some(ms) -> {
+      let #(cast, _, ending) =
+        cast_state.armed(
+          cast:,
+          due: PlayerChangeEnd(unit_id: address.unit_id, source:),
+          after_ms: ms - now_ms,
+        )
+      #(cast, [ending])
+    }
+  }
   #(
     cast,
     list.flatten([
@@ -1055,7 +1104,7 @@ fn player_change_armed(
           effect:,
         ),
       ],
-      [ending],
+      ending,
     ]),
   )
 }

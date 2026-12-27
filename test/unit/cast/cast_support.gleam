@@ -208,6 +208,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     target_cast: None,
     caster_persistence: None,
     target_persistence: None,
+    holder_persistence: None,
     phase_delays_ms: [],
     threshold_ms: 0,
     stages: [],

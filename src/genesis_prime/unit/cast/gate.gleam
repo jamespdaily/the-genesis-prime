@@ -34,6 +34,7 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
@@ -122,6 +123,10 @@ fn effect_rolls_needed(
             },
           )
           + int.sum(list.map(lifted_gains(proxy:), gain_rolls_needed))
+          + case proxy.period {
+            Some(period) -> gates_rolls_needed(period.at_go)
+            None -> 0
+          }
       }
     spell_plan.GainEffect(gain:) -> gain_rolls_needed(gain)
     spell_plan.LastingEffect(lasting: row) ->
@@ -445,7 +450,8 @@ pub fn rows_with_units(
 ///   `StruckChange` row whose aim names the primary target also lands on the player the press
 ///   named when that is another player in the caster's sight, at once and with an end of its
 ///   own (`player_row`): the row's duration, or for a row that lasts until removed the end of
-///   the aura the cast is, when that is after the go (`aura_ends_ms`, `lasting.row_life`).
+///   the aura the cast is, when that is after the go (`aura_ends_ms`, `lasting.row_life`); in
+///   a spell that ends what it gave (`ends_with_holder`) it is held until taken off.
 ///   `press_target` is that player: for a bag press its primary target, for a child a Proxy
 ///   aimed at the primary target started on that player the same player, and none for every
 ///   other child and cast, whose primary target stands for the caster. A
@@ -461,6 +467,7 @@ pub fn modifier_applies(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
+  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> Bool {
   let on_the_player =
@@ -471,6 +478,7 @@ pub fn modifier_applies(
       struck:,
       press_target:,
       aura_ends_ms:,
+      ends_with_holder:,
       go_ms:,
     )
     == Lands
@@ -525,6 +533,7 @@ fn player_row(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
+  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> PlayerRow {
   player_hold(
@@ -548,6 +557,7 @@ fn player_row(
     struck:,
     press_target:,
     aura_ends_ms:,
+    ends_with_holder:,
     go_ms:,
   )
 }
@@ -555,7 +565,8 @@ fn player_row(
 /// The one rule that decides whether a row held on another player lands on `unit_id`, the
 /// player the press named (a row aimed at the primary target) or a player the round hit (a row
 /// aimed at the area): the player is in the caster's sight, the row has no delay and its life
-/// is an end after the go, its own or the aura's.
+/// is an end after the go, its own or the aura's, or it lasts until removed in a spell that
+/// ends what it gave (`spell_plan.ends_with_holder`).
 fn player_hold(
   shape shape: HeldShape,
   unit_id unit_id: Int,
@@ -563,6 +574,7 @@ fn player_hold(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
+  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> PlayerRow {
   let named_by_the_press =
@@ -598,6 +610,7 @@ fn player_hold(
       Refused(
         why: "the row has a delay, which a change on another player does not take",
       )
+    True, False, lasting.UntilRemoved if ends_with_holder -> Lands
     True, False, lasting.UntilRemoved ->
       Refused(
         why: "the row lasts until removed, which a change on another player does not take",
@@ -610,6 +623,37 @@ fn player_hold(
   }
 }
 
+/// Whether a row that keeps a state until removed is listed on another player, as a change
+/// that alters nothing it has (`player_change.Shows`): the gate of every row held on a player.
+pub fn state_shows(
+  row row: spell_plan.Lasting,
+  unit_id unit_id: Int,
+  caster caster: Caster,
+  struck struck: List(Struck),
+  press_target press_target: Option(Int),
+  aura_ends_ms aura_ends_ms: Option(Int),
+  ends_with_holder ends_with_holder: Bool,
+  go_ms go_ms: Int,
+) -> Bool {
+  lasts.is_until_removed(row.row.lasts)
+  && player_hold(
+    shape: HeldShape(
+      aim: row.aim,
+      area_holds: True,
+      changes_a_player: True,
+      life_row: row.row,
+    ),
+    unit_id:,
+    caster:,
+    struck:,
+    press_target:,
+    aura_ends_ms:,
+    ends_with_holder:,
+    go_ms:,
+  )
+  == Lands
+}
+
 /// What a Proc row does on `unit_id`: held, refused or not the row's to hold.
 fn proc_hold(
   row row: spell_plan.ProcRow,
@@ -618,6 +662,7 @@ fn proc_hold(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
+  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> PlayerRow {
   player_hold(
@@ -632,6 +677,7 @@ fn proc_hold(
     struck:,
     press_target:,
     aura_ends_ms:,
+    ends_with_holder:,
     go_ms:,
   )
 }
@@ -648,6 +694,7 @@ pub fn proc_applies(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
+  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> Bool {
   let lands = fn() {
@@ -658,6 +705,7 @@ pub fn proc_applies(
       struck:,
       press_target:,
       aura_ends_ms:,
+      ends_with_holder:,
       go_ms:,
     )
     == Lands
@@ -682,6 +730,7 @@ pub fn proc_refusal(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
+  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> Option(String) {
   case
@@ -693,6 +742,7 @@ pub fn proc_refusal(
       struck:,
       press_target:,
       aura_ends_ms:,
+      ends_with_holder:,
       go_ms:,
     )
   {
@@ -721,6 +771,7 @@ pub fn modifier_refusal(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
+  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> Option(String) {
   case
@@ -731,6 +782,7 @@ pub fn modifier_refusal(
       struck:,
       press_target:,
       aura_ends_ms:,
+      ends_with_holder:,
       go_ms:,
     )
   {
@@ -1040,9 +1092,43 @@ pub fn proxy_gates(
   subject subject: prerequisite.Subject,
   rolls rolls: List(Int),
 ) -> #(List(Proxy), List(Effect), List(Int)) {
+  proxies_gated(
+    proxies:,
+    gates: fn(proxy: Proxy) { caster_gates(condition: proxy.condition) },
+    subject:,
+    rolls:,
+  )
+}
+
+/// What the go asks of each Proxy: a ticking one its apply gate (`Periodic.at_go`), which its
+/// ticks do not read again, any other its caster gates.
+pub fn go_gates(
+  proxies proxies: List(Proxy),
+  subject subject: prerequisite.Subject,
+  rolls rolls: List(Int),
+) -> #(List(Proxy), List(Effect), List(Int)) {
+  proxies_gated(
+    proxies:,
+    gates: fn(proxy: Proxy) {
+      case proxy.period {
+        Some(period) -> period.at_go
+        None -> caster_gates(condition: proxy.condition)
+      }
+    },
+    subject:,
+    rolls:,
+  )
+}
+
+fn proxies_gated(
+  proxies proxies: List(Proxy),
+  gates gates: fn(Proxy) -> List(prerequisite.Prerequisite),
+  subject subject: prerequisite.Subject,
+  rolls rolls: List(Int),
+) -> #(List(Proxy), List(Effect), List(Int)) {
   gated(
     rows: proxies,
-    gates: fn(proxy: Proxy) { caster_gates(condition: proxy.condition) },
+    gates:,
     what: fn(proxy: Proxy) {
       "the Proxy to Spell4 " <> int.to_string(proxy.spell.spell4_id.value)
     },

@@ -1299,6 +1299,7 @@ fn landing_under_aura(
       struck:,
       press_target:,
       aura_ends_ms:,
+      ends_with_holder: False,
       go_ms:,
     )
   })
@@ -1657,6 +1658,7 @@ pub fn a_modifier_row_lands_on_a_player_the_press_named_or_the_area_hit_and_the_
       struck: [],
       press_target: at_ally,
       aura_ends_ms: option.None,
+      ends_with_holder: False,
       go_ms:,
     )
     == option.Some("the player is not in the caster's sight")
@@ -1670,6 +1672,7 @@ pub fn a_modifier_row_lands_on_a_player_the_press_named_or_the_area_hit_and_the_
       struck: [healed_player(unit_id: bystander)],
       press_target: at_ally,
       aura_ends_ms: option.None,
+      ends_with_holder: False,
       go_ms:,
     )
   }
@@ -1777,6 +1780,7 @@ pub fn a_modifier_row_lands_on_a_player_the_press_named_or_the_area_hit_and_the_
         struck: [healed_player(unit_id: bystander)],
         press_target: at_ally,
         aura_ends_ms:,
+        ends_with_holder: False,
         go_ms:,
       )
       == refusal
@@ -1825,6 +1829,7 @@ fn proc_landing_on(
       struck:,
       press_target:,
       aura_ends_ms:,
+      ends_with_holder: False,
       go_ms:,
     )
   })
@@ -2010,6 +2015,7 @@ pub fn a_proc_row_is_held_by_the_player_the_press_named_or_each_the_area_hit_and
       struck:,
       press_target:,
       aura_ends_ms:,
+      ends_with_holder: False,
       go_ms:,
     )
   }
