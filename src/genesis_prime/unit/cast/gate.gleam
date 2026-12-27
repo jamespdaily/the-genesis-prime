@@ -662,7 +662,6 @@ fn proc_hold(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
-  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> PlayerRow {
   player_hold(
@@ -677,7 +676,9 @@ fn proc_hold(
     struck:,
     press_target:,
     aura_ends_ms:,
-    ends_with_holder:,
+    // No Proc row an ally could hold until removed is in a spell a player casts that ends
+    // what it gave, so no Proc takes that end.
+    ends_with_holder: False,
     go_ms:,
   )
 }
@@ -694,7 +695,6 @@ pub fn proc_applies(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
-  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> Bool {
   let lands = fn() {
@@ -705,7 +705,6 @@ pub fn proc_applies(
       struck:,
       press_target:,
       aura_ends_ms:,
-      ends_with_holder:,
       go_ms:,
     )
     == Lands
@@ -730,7 +729,6 @@ pub fn proc_refusal(
   struck struck: List(Struck),
   press_target press_target: Option(Int),
   aura_ends_ms aura_ends_ms: Option(Int),
-  ends_with_holder ends_with_holder: Bool,
   go_ms go_ms: Int,
 ) -> Option(String) {
   case
@@ -742,7 +740,6 @@ pub fn proc_refusal(
       struck:,
       press_target:,
       aura_ends_ms:,
-      ends_with_holder:,
       go_ms:,
     )
   {

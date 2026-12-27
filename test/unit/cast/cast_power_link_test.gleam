@@ -666,26 +666,20 @@ fn matrix_on_the_ally() -> Spell {
 
 const matrix_fluff = 175_083
 
-/// A planted field without end whose Proc row the area's allies hold, on the mechanics of the
-/// Medic's Emergency AMP (Spell4 58932). The AMP's own row 147326 is behind an event gate the
-/// plan does not read for an ally (`ProcAllyGateNotRead`), so the planted row has none.
-fn emergency() -> Spell {
-  support.with_effects(
-    spell: Spell(
-      ..spell_tables.client_spell(spell4_id: 58_932),
-      spell4_base_id: Spell4BaseId(3),
-    ),
-    kinds: [
-      spell_plan.ProcEffect(support.held_proc_row(
-        id: emergency_proc,
-        holder: spell_plan.HeldByAreaAllies,
-        row: lasting.LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
-      )),
-    ],
+/// The Esper's Mind Over Body tier 9 (Spell4 54904), pressed at an ally: its Proxy starts the
+/// field 54912 on that ally, whose Fluff row 175013 lasts until removed for 6000 ms.
+fn mind_over_body() -> Spell {
+  Spell(
+    ..spell_tables.client_spell(spell4_id: 54_904),
+    spell4_base_id: Spell4BaseId(3),
+    costs: [],
+    requirements: [],
+    weapon: spell_plan.NoWeaponNeeded,
+    cooldown_ms: 0,
   )
 }
 
-const emergency_proc = 147_326
+const mind_over_body_fluff = 175_013
 
 /// The units told an end of the row, among the effects written since `before`.
 fn ended_on(
@@ -770,39 +764,60 @@ pub fn a_change_an_ally_holds_until_removed_ends_with_the_spell_that_holds_it_te
   assert ended_on(world: gone, before: world, row: matrix_fluff) == [ally]
     as "and so does the caster's leaving"
 
-  // A field without end: a Proc row on each ally inside, with no end of its own.
-  let medic =
-    world_of(me: warrior, spells: [emergency()], ahead: [
-      #(ally, 5.0),
-      #(other_ally, 6.0),
-    ])
-    |> pressed(bag: first_bag)
-    |> advanced(to: press_ms + 500)
-  let holders = fn(world: World) {
-    units(
-      list.filter(world.marks, fn(mark) {
-        { mark.1 }.effect_id.value == emergency_proc
-      }),
-    )
-  }
-  assert holders(medic) == [ally, other_ally] as "each ally inside holds it"
-  assert holders(advanced(world: medic, to: press_ms + 60_000))
-    == [ally, other_ally]
-    as "for as long as the field is"
-  assert holders(
-      walked(world: medic, unit_id: ally, to: 40.0) |> after(ms: 500),
-    )
-    == [other_ally]
-    as "an ally that walks out loses it"
-  let dead =
-    World(..medic, ahead: dict.delete(medic.ahead, ally))
-    |> input(step: fn(state, _) {
-      cast.fields_let_go(cast: state, unit_id: ally, now_ms: medic.now_ms)
+  // Mind Over Body tier 9, a real press at an ally.
+  let at_start =
+    world_of(me: warrior, spells: [mind_over_body()], ahead: [#(ally, 5.0)])
+  let shown =
+    input(world: at_start, step: fn(state, caster) {
+      ally_press.pressed_at_in(
+        plans: at_start.plans,
+        bag: first_bag,
+        target: ally,
+        state:,
+        caster:,
+        at: press_ms,
+      )
     })
-  assert holders(dead) == [other_ally] as "the ally's death ends its own alone"
+    // Past the press's cast time, 1250 ms.
+    |> advanced(to: press_ms + 1500)
+  let assert [#(change, ends, spell4_id)] =
+    list.filter_map(shown.log, fn(told) {
+      case told {
+        cast_state.OtherPlayerChangeStarts(
+          source:,
+          change:,
+          spell4_id:,
+          effect:,
+          ..,
+        )
+          if source.effect_id.value == mind_over_body_fluff
+        -> Ok(#(change, effect.ends, spell4_id))
+        _ -> Error(Nil)
+      }
+    })
+    as "the ally is told Mind Over Body's buff"
+  assert change == player_change.Shows && ends == unit_casts.UntilRemoved
+    as "a buff that changes nothing it has"
+  assert spell4_id == Spell4Id(54_912)
+  let still = advanced(world: shown, to: press_ms + 6000)
+  assert ended_on(world: still, before: shown, row: mind_over_body_fluff) == []
+    as "shown for its 6000 ms"
+  let over = advanced(world: shown, to: press_ms + 8000)
+  assert ended_on(world: over, before: shown, row: mind_over_body_fluff)
+    == [ally]
+    as "and then ended on the ally"
+  let dead =
+    input(world: shown, step: fn(state, _) {
+      cast.fields_let_go(cast: state, unit_id: ally, now_ms: shown.now_ms)
+    })
+  assert ended_on(world: dead, before: shown, row: mind_over_body_fluff)
+    == [ally]
+    as "the ally's death ends it"
   let gone =
-    input(world: medic, step: fn(state, _) { cast_tick.left(cast: state) })
-  assert holders(gone) == [] as "the caster leaves"
+    input(world: shown, step: fn(state, _) { cast_tick.left(cast: state) })
+  assert ended_on(world: gone, before: shown, row: mind_over_body_fluff)
+    == [ally]
+    as "the caster leaves"
 }
 
 // ---- two Warriors ----

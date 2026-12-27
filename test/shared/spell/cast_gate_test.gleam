@@ -1829,7 +1829,6 @@ fn proc_landing_on(
       struck:,
       press_target:,
       aura_ends_ms:,
-      ends_with_holder: False,
       go_ms:,
     )
   })
@@ -2015,7 +2014,6 @@ pub fn a_proc_row_is_held_by_the_player_the_press_named_or_each_the_area_hit_and
       struck:,
       press_target:,
       aura_ends_ms:,
-      ends_with_holder: False,
       go_ms:,
     )
   }

@@ -7294,7 +7294,6 @@ fn proc_reached(
               struck:,
               press_target:,
               aura_ends_ms:,
-              ends_with_holder: spell_plan.ends_with_holder(spell: live.spell),
               go_ms: now_ms,
             )
           },
@@ -7318,7 +7317,6 @@ fn proc_reached(
               struck:,
               press_target:,
               aura_ends_ms:,
-              ends_with_holder: spell_plan.ends_with_holder(spell: live.spell),
               go_ms: now_ms,
             )
           },

@@ -2297,7 +2297,7 @@ pub fn ends_with_holder(spell spell: Spell) -> Bool {
 }
 
 /// The persistence each unit holding the spell's rows is checked against, from an effect
-/// row that lasts until removed, changes a unit property or holds a Proc, reaches the area
+/// row that lasts until removed, changes a unit property, reaches the area
 /// and names a target persistence of casts a unit is under alone (PrerequisiteType 50):
 /// Power Link's 37409, under the caster's 79790 or 79824. The other spells with such a
 /// column are not read so.
@@ -2307,8 +2307,8 @@ fn holder_persistence_of(
 ) -> Result(Option(Prerequisite), PlanError) {
   let held_under =
     list.find(effects, fn(effect) {
-      let kind = effect_kind.kind_of(effect_type: effect.effect_type)
-      { kind == effect_kind.PropertyModifier || kind == effect_kind.Proc }
+      effect_kind.kind_of(effect_type: effect.effect_type)
+      == effect_kind.PropertyModifier
       && int.bitwise_and(effect.target_flags, 4) != 0
       && lasts.is_until_removed(lasting_row_of(effect:).lasts)
       && {
@@ -9691,7 +9691,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Procs",
-      missing: "a Proc row of kind 16, 146, 51 or 115 with targetFlags 2 or 4 is held by the player the press named (flags 2, or the caster in a press at oneself) or by each ally the area selects (flags 4, Healing Salve's 86457 and Sentinel's 139830), and an ally's connection tells the caster the events of a creature's blow on the ally, which fire the entry the caster holds for that ally (the limit counts for each ally, a guess, so a second press of the spell within the row's life is a new source with a window of its own and a blow just after it heals again); a blow of a player on the ally, a blow that kills the ally, a blow while the caster does not see the ally, the death, heal and other events of the ally raise or fire nothing; a row aimed at the creature that struck the ally fires nothing when that creature is not in the caster's picture, built as doing nothing while whether it should fire is an open question; the caster holds one entry for each ally; a row with a holder gate, an event gate or a delay, a row of another kind (Affinity's 207508 and 207874 are kind 21), flags 3, 5, 6 and 7, a row of a struck unit's child or of a spell that hits foes, and a row that lasts until removed in a spell that is no aura that ends are left out, and no creature holds a proc",
+      missing: "a Proc row of kind 16, 146, 51 or 115 with targetFlags 2 or 4 is held by the player the press named (flags 2, or the caster in a press at oneself) or by each ally the area selects (flags 4, Healing Salve's 86457 and Sentinel's 139830), and an ally's connection tells the caster the events of a creature's blow on the ally, which fire the entry the caster holds for that ally (the limit counts for each ally, a guess, so a second press of the spell within the row's life is a new source with a window of its own and a blow just after it heals again); a blow of a player on the ally, a blow that kills the ally, a blow while the caster does not see the ally, the death, heal and other events of the ally raise or fire nothing; a row aimed at the creature that struck the ally fires nothing when that creature is not in the caster's picture, built as doing nothing while whether it should fire is an open question; the caster holds one entry for each ally; a row with a holder gate, an event gate or a delay, a row of another kind (Affinity's 207508 and 207874 are kind 21), flags 3, 5, 6 and 7, a row of a struck unit's child or of a spell that hits foes, and a row that lasts until removed in a spell that is no aura that ends are left out, and no creature holds a proc; the Medic's Emergency AMP (Spell4 58932) so gives its allies nothing: its Proc row 147326 is behind an event gate on the ally's health (Prerequisite 13985, type 40, at most 30 percent), which the server does not read for an ally",
     ),
     gap.Entry(
       area: "Procs",

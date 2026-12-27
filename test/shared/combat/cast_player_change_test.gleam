@@ -3395,10 +3395,11 @@ pub fn the_rows_a_node_lists_on_a_player_a_press_names_are_the_changes_the_ledge
       }
     })
   // Each spell a press starts at a player, once, pressed at the ally and gone: what its go
-  // told and what the ledger and the caster's node list of it. The Fluff rows (Spell4 bases
-  // 26762, 35526, 63087, 19030's child 54912 and 47675's children) are listed on the player
-  // and told as no change: the stated gap, which the ledger does not list, so a spell that
-  // tells nothing is not compared.
+  // told and what the ledger and the caster's node list of it. A Fluff row kept until removed
+  // is told as a change that alters nothing (`player_change.Shows`). A press here reaches a
+  // player with one only through Mind Over Body's child 54912: those of Spell4 bases 26762,
+  // 35526, 63087 and 47675's children are aimed at the caster. A spell that tells nothing is
+  // not compared.
   let gone_after = fn(aimed) {
     list.flat_map(abilities, started_at_a_player(spell: _, aimed:))
     |> list.fold(dict.new(), fn(spells, spell) {
@@ -3444,10 +3445,12 @@ pub fn the_rows_a_node_lists_on_a_player_a_press_names_are_the_changes_the_ledge
         // Interrupt Armor, started by every tier's Proxy, and Bolster tier 9's absorb.
         199_192,
         229_006,
+        // Mind Over Body tier 9's buff, the Fluff of its field 54912.
+        175_013,
       ],
       int.compare,
     )
-    as "the changes a press at a player tells it are the 16 rows of Phantasmal Armor, its Interrupt Armor child and Bolster's absorb"
+    as "the changes a press at a player tells it are the 16 rows of Phantasmal Armor, its Interrupt Armor child and Bolster's absorb, and Mind Over Body tier 9's buff"
   // A press whose Proxy starts a child on each ally the area selects lands the child's rows
   // on that ally as a press at the ally does.
   let widened = gone_after([spell_plan.OnPrimaryTarget, spell_plan.OnEachAlly])
@@ -3474,11 +3477,14 @@ pub fn the_rows_a_node_lists_on_a_player_a_press_names_are_the_changes_the_ledge
     let #(spell, gone) = entry
     use <- bool.guard(when: gone.told == [], return: Nil)
     let why = "Spell4 " <> int.to_string(spell.spell4_id.value)
-    // The ally starts a cast with a 0x7ff of root = the spell and parent 0, which the
-    // client reads only for a threshold cast (`opcode.0x7ff.root_parent`: cast methods 2, 6
-    // and 7), and holds one go (`opcode.0x7f4`).
-    assert spell.method == spell_plan.Normal
-      as { why <> " tells a change and is a Normal cast" }
+    // The ally starts a cast with a 0x7ff of root = the spell and parent 0; the client reads
+    // the root only for a threshold cast (`opcode.0x7ff.root_parent`: cast methods 2, 6
+    // and 7). The ally holds one go (`opcode.0x7f4`).
+    assert !list.contains(
+      [spell_plan.PressHold, spell_plan.RapidTap, spell_plan.ChargeRelease],
+      spell.method,
+    )
+      as { why <> " tells a change and is no threshold cast" }
     assert spell_plan.go_times_ms(spell:) == [0]
       as { why <> " tells a change and has the one go" }
     // What the caster's node lists on the player beside the changes told are the spell's Fluff
