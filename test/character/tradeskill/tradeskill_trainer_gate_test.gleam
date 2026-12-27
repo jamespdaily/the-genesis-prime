@@ -293,7 +293,7 @@ pub fn a_taken_learn_leaves_the_window_for_the_clients_own_close_test() -> Nil {
     == Some(Tradeskilling(
       changes: [learning.held_active(13, 0)],
       facts: facts_support.none(),
-      seq:,
+      seq: Some(seq),
     ))
     as "the learn is taken: the store is asked"
   assert asks(outs) == 1 as "one ask"
@@ -439,7 +439,7 @@ pub fn a_learn_request_is_taken_only_from_an_open_window_for_a_listed_tradeskill
             == Some(Tradeskilling(
               changes: [learning.held_active(row.learn_id, 0)],
               facts: facts_support.none(),
-              seq:,
+              seq: Some(seq),
             ))
             as { row.why <> ": the learn rule asks the store" }
           assert asks(outs) == 1 as { row.why <> ": one ask" }

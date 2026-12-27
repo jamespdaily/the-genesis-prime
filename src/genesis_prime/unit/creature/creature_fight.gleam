@@ -124,8 +124,11 @@
 ////                                                         ─0x638 (kind 20, turns over its time)───────────▶
 //// ```
 ////
-//// - **A child is the parent's alone.** It starts no cooldown and no attack tick and holds up
-////   nothing: the parent closes without it, and it runs on.
+//// - **A child is the parent's alone.** It starts no cooldown and no attack tick: the parent
+////   closes without it, and it runs on.
+//// - **A child with a cast time and a cast bar holds the boss** (`child_holds`) from its
+////   parent's go until it goes off or is dropped: he walks nowhere, starts no attack and does
+////   not turn after his target. Any other child holds up nothing.
 //// - **A unit under a spell.** A go that selects a unit holds it under the spell for the time of its
 ////   Fluff row (`Attack.holds_ms`), and a cast whose area leaves that spell out passes it over
 ////   (`Attack.leaves_out`).
@@ -423,6 +426,7 @@
 //// | a state or a throw takes hold while the parent charges | the parent and every open child are broken (0x7f9, 0x7fe) and no waiting child is cast | `a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_child_test` |
 //// | a state takes hold after the parent closed | a child with a cast bar is broken, one with none runs on; no waiting child is cast | the same test |
 //// | a child falls due while C holds a state | it is never cast | the same test |
+//// | a state takes hold after the parent closed, the child that holds C waiting or charging | it is dropped or broken, the hold ends and C acts at its next tick | `a_stun_after_pin_closed_drops_or_breaks_big_bang_test` |
 //// | a child's strike is never answered, or answered after its cast ended | the go leaves the player out at the deadline; the late answer and the old timer do nothing | `children_open_at_once_each_keep_their_own_timers_and_answers_test` |
 //// | a viewer arrives during a child cast or a turn | it is sent the parent and each open child, and the turn with its start | `a_viewer_that_arrives_during_a_child_cast_or_a_turn_is_sent_it_test` |
 //// | the tick strikes: the creature has several auto-attacks | it strikes the first, then each next in turn, then the first again, each waiting the attack interval | `a_creature_strikes_its_auto_attacks_in_turn_test`, `each_auto_attack_waits_the_attack_interval_test` |
@@ -623,7 +627,8 @@ pub type Threat {
 /// time, `round_attack`, so a property change between gos works the strike out again), what
 /// the cast fixed when it started, how far it has got, the gos it has reached whose 0x7f4 is
 /// not written yet, and the units the go of each phase selected, on which a later go of that
-/// phase and the children of the go fall.
+/// phase and the children of the go fall. `hold_dropped`: the child that held the creature was
+/// lost while the round was open, so no `Hold` follows its close (`ticking_again`).
 pub type Round {
   Round(
     cast_id: Int,
@@ -633,6 +638,7 @@ pub type Round {
     stage: Stage,
     go_rounds: List(GoRound),
     selected: Dict(Int, List(UnitAddress)),
+    hold_dropped: Bool,
   )
 }
 
@@ -1677,8 +1683,8 @@ fn facing_of(state state: State, here here: Place) -> Facing {
 /// that cannot move, or is thrown, keeps what it has. Resting, it faces its spawn's way (the
 /// one change a fight leaves for it: from facing home). Fighting, it faces the unit of its
 /// target, unless it is held (`Fighter.turn_held`: it stands as it faces) or a charge fixes it
-/// (the open charge, and the strikes of a charged round, along the facing the charge turned it
-/// to); Returning, it faces home, or stands as it faces when held. The hold after a special
+/// to) or a child holds it (`child_holds`, at the facing it has, unless it is turning on
+/// itself); Returning, it faces home, or stands as it faces when held. The hold after a special
 /// turns it again, since it is no round. A creature that is home already takes its spawn's facing
 /// as it leashes: a point under it would leave it as it was.
 fn wanted(
@@ -1718,10 +1724,11 @@ fn wanted(
           creature_turn.Point(place: walk_target(state:, fighter:))
       }
     }
-    Fighting(threat:, target:, ..) ->
+    Fighting(threat:, target:, ..) -> {
+      let spins = spinning(state:, now_ms:)
       case
-        fighter.turn_held,
-        spinning(state:, now_ms:) || round_fixes_the_turn(state:, fighter:)
+        fighter.turn_held || { !spins && child_holds(state:, fighter:) },
+        spins || round_fixes_the_turn(state:, fighter:)
       {
         True, _ -> frozen()
         False, True -> state.turn
@@ -1731,6 +1738,7 @@ fn wanted(
           creature_turn.Unit(unit_id: entry.unit_id)
         }
       }
+    }
   }
 }
 
@@ -2466,10 +2474,11 @@ fn ticked(
       // A creature that cannot run and stands away from home would leash into a walk
       // it cannot start, so it holds as a held one does.
       let held = fighter.still || { cannot_run && here != fighter.home }
+      let waits_on_a_child = child_holds(state:, fighter:)
       case in_reach, round, at_circle {
-        True, None, _ ->
+        True, None, _ if !waits_on_a_child ->
           attacks(state:, fighter:, attack:, target:, sighting:, here:, now_ms:)
-        True, Some(..), _ -> next_tick(state:, fighter:, effects: [])
+        True, _, _ -> next_tick(state:, fighter:, effects: [])
         False, _, True if held && !in_attack_reach ->
           next_tick(state:, fighter:, effects: [])
         False, _, True if !in_attack_reach -> leash(state:, fighter:, now_ms:)
@@ -2705,6 +2714,7 @@ fn strikes(
       stage: Striking,
       go_rounds: [entry],
       selected: dict.new(),
+      hold_dropped: False,
     )
   #(
     State(
@@ -3089,6 +3099,7 @@ fn cast_opened(
       stage: Charging(ends:, go: 0, started_ms: now_ms),
       go_rounds: [],
       selected: dict.new(),
+      hold_dropped: False,
     )
   #(round, [
     ToViewers(
@@ -3379,7 +3390,7 @@ fn started(
 /// A child cast opens: nothing when the creature no longer fights or holds a state, or the unit
 /// it is cast on is off the threat list or out of the world. It casts from the creature's place
 /// now, along the creature's facing, or toward the unit it is cast on. It starts no cooldown and
-/// no attack tick, and holds up nothing.
+/// no attack tick. One with a cast time and a cast bar holds the creature (`child_holds`).
 fn open_child(
   state state: State,
   fighter fighter: Fighter,
@@ -3940,8 +3951,8 @@ fn with_sightings(
 
 /// The one starter of the attack tick after a round of a charged attack: when the round of
 /// `round` closes and the creature still fights, the next tick starts after the attack's hold
-/// when it has one (`Charged.hold_ms`, standing in the `Hold` until the tick), else after the
-/// attack interval (`next_tick`). The attack tick of an attack with no cast time starts at its
+/// when it has one (`Charged.hold_ms`, standing in the `Hold` until the tick), else, and for
+/// a round with `hold_dropped`, after the attack interval (`next_tick`). The attack tick of an attack with no cast time starts at its
 /// strike (`attacks`), and a creature that left the fight has none, so no round has two ticks.
 /// It reads the round's own attack (`attack_named`), not `fighter.attack`: an instant attack
 /// and a charged special can alternate.
@@ -3954,7 +3965,7 @@ fn ticking_again(
   case state.status, attack_named(fighter:, spell4_id: round.spell4_id).cast {
     Fighting(..), Charged(hold_ms:, ..)
     | Fighting(..), TargetAlone(hold_ms:, ..)
-      if hold_ms > 0
+      if hold_ms > 0 && !round.hold_dropped
     ->
       tick_after(
         state:,
@@ -4201,10 +4212,42 @@ fn chase(
   }
 }
 
+/// Whether a child with a cast time and a cast bar waits to be cast or is still charging. From
+/// its parent's go until it goes off or is dropped, the creature walks nowhere, starts no
+/// attack and does not turn after its target (`wanted`).
+fn child_holds(state state: State, fighter fighter: Fighter) -> Bool {
+  let shows_a_cast = fn(attack: Attack) {
+    attack.cast_bar
+    && case attack.cast {
+      Charged(cast_ms:, ..) | TargetAlone(cast_ms:, ..) -> cast_ms > 0
+      Instant | InCone(..) -> False
+    }
+  }
+  case state.status {
+    Fighting(children:, waiting:, ..) ->
+      list.any(children, fn(round) {
+        case round.stage {
+          Charging(..) -> shows_a_cast(round_attack(fighter:, round:))
+          Striking -> False
+        }
+      })
+      || list.any(waiting, fn(child) {
+        shows_a_cast(child_attack(
+          fighter:,
+          parent: child.parent,
+          spell4_id: child.spell4_id,
+        ))
+      })
+    Resting | Returning(..) -> False
+  }
+}
+
 /// Whether the creature casts a charged attack or stands in the hold after it: while a charge is
-/// open, while the strikes of a charged round are out (`Striking` of an attack with a cast time)
-/// and in the hold, it starts no path. An instant attack's round does not stop it.
+/// open, while the strikes of a charged round are out (`Striking` of an attack with a cast time),
+/// in the hold and while a child holds it (`child_holds`), it starts no path. An instant
+/// attack's round does not stop it.
 fn casting_or_holding(state state: State, fighter fighter: Fighter) -> Bool {
+  use <- bool.guard(when: child_holds(state:, fighter:), return: True)
   case state.status {
     Fighting(round: Some(Round(stage: Charging(..), ..)), ..) -> True
     Fighting(round: Some(Round(stage: Striking, spell4_id:, ..)), ..) ->
@@ -4662,7 +4705,10 @@ fn held(
 /// charge: every timer it waits on is cancelled, the entries it reached are written at once in
 /// go order with what was struck so far (the viewers' connections forget a cast at its 0x7f9,
 /// so a go listed after it would be lost), then 0x7f9 of result 11 and 0x7fe of its cast. The
-/// attack's broken charge starts the next attack tick. A turn on itself stops (`turn_stopped`).
+/// attack's broken charge starts the next attack tick, and so does the loss of the child that
+/// held the creature after its attack's round closed, which ends the hold after that round;
+/// one lost while that round still awaits an answer leaves it no hold (`hold_dropped`). A
+/// turn on itself stops (`turn_stopped`).
 /// One `ChargeInterrupted` names the first
 /// broken cast. A round whose gos are all reached is as it was.
 fn charge_broken(
@@ -4672,6 +4718,7 @@ fn charge_broken(
 ) -> #(State, List(Effect)) {
   case state.status {
     Fighting(round: main, children:, waiting:, ..) as fighting -> {
+      let held_by_a_child = child_holds(state:, fighter:)
       let #(state, stopped) = turn_stopped(state:, now_ms:)
       let charging = fn(round: Round) {
         case round.stage {
@@ -4696,7 +4743,10 @@ fn charge_broken(
         })
       let left = case main_broken {
         True -> None
-        False -> main
+        False ->
+          option.map(main, fn(round) {
+            Round(..round, hold_dropped: round.hold_dropped || held_by_a_child)
+          })
       }
       let state =
         State(
@@ -4708,7 +4758,11 @@ fn charge_broken(
           let #(state, ticked) = next_tick(state:, fighter:, effects: [])
           #(state, [round, ..broken], ticked)
         }
-        _, _ -> #(state, broken, [])
+        None, _ if held_by_a_child -> {
+          let #(state, ticked) = next_tick(state:, fighter:, effects: [])
+          #(state, broken, ticked)
+        }
+        None, _ | Some(_), False -> #(state, broken, [])
       }
       let ended =
         list.flat_map(broken, fn(round) {

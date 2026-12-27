@@ -543,6 +543,7 @@ type Entry {
   InWorldEntry(
     completing: List(Int),
     events_won: List(character.Won),
+    hobbies_owed: List(store.HeldTradeskill),
     titles_owed: List(Int),
     recipes_owed: List(Int),
     path_rewards: path_reward.Owing,
@@ -2319,6 +2320,7 @@ pub fn joined(
               buttons:,
               completing:,
               events_won: events_won_at(entry:),
+              hobbies_owed: hobbies_owed_at(entry:),
               gear: worn,
               chat: chat.new(
                 speaker: chat_tell.Speaker(
@@ -2721,6 +2723,14 @@ fn events_won_at(entry entry: Entry) -> List(character.Won) {
   case entry {
     PlayEntry(..) -> []
     InWorldEntry(events_won:, ..) -> events_won
+  }
+}
+
+/// The hobbies a level-up gave and no ask is out for, carried across a change of world.
+fn hobbies_owed_at(entry entry: Entry) -> List(store.HeldTradeskill) {
+  case entry {
+    InWorldEntry(hobbies_owed:, ..) -> hobbies_owed
+    PlayEntry(..) -> []
   }
 }
 
@@ -3152,6 +3162,7 @@ pub fn rejoining(
     entry: InWorldEntry(
       completing: character.completing,
       events_won: character.events_won,
+      hobbies_owed: character.hobbies_owed,
       titles_owed: character.titles_owed,
       recipes_owed: character.recipes_owed,
       path_rewards: character.path_rewards,

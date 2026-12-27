@@ -29509,3 +29509,31 @@ statement = "Achievement type 109 is done once the player holds one neighbour. I
 proof = "gleam run -m tools/table_rows -- Achievement achievementTypeId=109 (one row, 4887, value 1, objectId 0); texts 537610 'Open House' and 537611 'You set a player as your neighbor'. ClassifyAchievementType 0x1406428d0 puts 109 in the class of 108, a friend added, whose number needed is the value column (record Achievement.plain_counts)."
 grade = "fairly sure"
 gap = "The client only shows the server's count. That both the inviter and the accepter earn it is read from the text and the mutual link, not from client code."
+["Creature2.activationFlags.engraving"]
+statement = "A creature whose Creature2 activationFlags hold bit 0x400000 is an engraving station. Three rows hold it: 49962 (name text 450895, Runecrafting Station), 63333 and 71681."
+proof = "`gleam run -m tools/table_rows -- Creature2`, filtered on activationFlags bit 0x400000. The chooser's test is in record 0x140479560.engraving_kind."
+grade = "fairly sure"
+gap = "Read from a table dump; a test holds row 49962, none reads rows 63333 and 71681."
+
+["0x140479560.engraving_kind"]
+statement = "The chooser marks interaction kind 79 (EngravingStation) for a unit whose creature's activationFlags hold bit 0x400000, with no level or tradeskill test there. The kind is not offered on a dead or a Hostile unit, has range 6.0 and uses the shared click handler. The client then opens its own engraving station window inside the click and sends message 0x7ea {unit, 79}; it waits for no answer."
+proof = "Saved C 0x140479560.c: the test of word 0x2c against 0x400000 sets the byte of entry 79. The entry's 24 first bytes, read with query.py ask bytes at entry 79 of the kind table, are kind 0x4f, active, dead and hostile 0, walk-to 1, range 0x40c00000 (6.0). SetInteraction (record 0x1403a71f0), case 0x4f, raises TradeskillEngravingStationOpen, and TradeskillEngravingStationClose when the interaction changes; CraftingResume.lua registers the open event."
+grade = "fairly sure"
+gap = "Not run live."
+
+["LevelUpUnlock.runecrafting"]
+statement = "Runecrafting is learned by itself at level 15: the client's Runecrafting tabs need LevelUpUnlock row 131, level 15, and its hobby text says the hobby is learned automatically at level 15."
+proof = "`gleam run -m tools/table_rows -- LevelUpUnlock 131` (level 15); `client_files.py text 451472`; Runecrafting.lua tests the unlock before it enables the two creation tabs."
+grade = "fairly sure"
+gap = "No client code grants the tradeskill: the server must. Read from the text and the table; not run live."
+["Spell4Effects.93025"]
+statement = "Bosun Octog's Scab Stab (Spell4 41443) knocks down every struck player in a Normal world: its damage, knockdown and move rows ask that the player not be under Harpoon Stun (Spell4 63298), and no Normal cast puts 63298 on anyone."
+proof = "tools/table_rows Spell4Effects 93024 93025 93026: spellId 41443, effectType 8, 4 and 3, prerequisiteIdTargetApply 26536. tools/table_rows Prerequisite 26536: type 15, comparison 2, value 63298. The one Proxy row that names 63298 asks for a Veteran world (Spell4Effects.158852)."
+grade = "fairly sure"
+gap = "That the client applies no row of a struck player behind this column by itself, and that no other source puts Harpoon Stun on a player in a Normal world, is read from the tables alone; a retail recording of a Scab Stab in a Normal Skullcano would show the knockdown."
+
+["Spell4Effects.158852"]
+statement = "Bosun Octog's Harpoon (Spell4 31283) starts Harpoon Stun (Spell4 63298) on each struck player only in a Veteran world: the Proxy's caster column names prerequisite 14893. No other Proxy row of the client names 63298, so in a Normal world Harpoon stuns nobody by a child cast."
+proof = "tools/table_rows Spell4Effects 158852: spellId 31283, effectType 26, targetFlags 4, dataBits00 63298, prerequisiteIdCasterApply 14893, prerequisiteIdTargetApply 1050. tools/table_rows Prerequisite 14893: type 143, comparison 1, value 1 (Veteran; Prerequisite.prerequisiteTypeId.143). Every Spell4Effects row of type 26 was searched for 63298 in dataBits00 and dataBits01: one, 158852."
+grade = "fairly sure"
+gap = "That no other Proxy row names Harpoon Stun (63298) was searched once over the client's table, and nothing re-reads it. A script is a second possible source of the stun, which these rows do not settle: Harpoon's Spell4 names ravelInstanceId 224808. A retail recording of a Harpoon in a Normal Skullcano would show no stun."
