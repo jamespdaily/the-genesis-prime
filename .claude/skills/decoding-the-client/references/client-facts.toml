@@ -28843,6 +28843,8 @@ grade = "sure"
 name = "PathActionKey"
 statement = "What the path key does. Nothing with no path record, with no player unit or for a dead player. Else it acts only when one of these holds: the unit's movement state flags hold 0x100, its movement mode is 1, or the unit whose id the player's unit keeps in its word 0xc0 is a Mount (type 7) or a Vehicle (type 3). Then it acts by the current path: Soldier casts a server-given ability shortcut of kind 0, Settler runs 0x1405700f0, Scientist 0x140571200 and Explorer 0x14056fbe0."
 proof = "0x140398476 cmp (path record); 0x14039848b test (player unit); 0x140398490 cmp (dead); 0x140398499 test dword ptr [rax+0x1070], 0x100 and 0x1403984a3 jnz; 0x1403984a5 cmp dword ptr [rax+0x1088], 0x1 and 0x1403984ac jz; 0x1403984b1 call 0x14039e0a0 (0x14039e0ad mov, 0x14039e0c4 cmp with 7) and 0x1403984bd call 0x14039e060 (0x14039e084 cmp with 3); 0x1403984c4 jz (does nothing); 0x1403984cb jmp 0x14056f9f0. There 0x14056f9fd mov (the current path, record PlayerPathLib.PlayerPathType), 0x14056fa41 mov edx, 0x1 (the mask of shortcut kinds, kind 0 only) with 0x14056fa46 call CastObjectiveAbilityKey, 0x14056fa29 call 0x1405700f0, 0x14056fa22 call 0x140571200, 0x14056fa10 call 0x14056fbe0. The type names: record 0x140649e20."
+grade = "sure"
+
 ["opcode.0xb8"]
 statement = "Message 0xb8 (184), client to world server: the 'Allow friend requests' switch of the friends window (FriendshipLib.SetLock). Body: one bit, 1 to block."
 proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0xb8: one bit. FriendshipLib.SetLock 0x14070e010: 0x14070e04d mov edx, 0xb8, then SendWorldMessage. FriendsList.lua 1488-1490 passes the unchecked state as blocked."
