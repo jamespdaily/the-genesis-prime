@@ -36,7 +36,6 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
-import genesis_prime/data/message/enter_world.{EnterWorld}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
@@ -7205,64 +7204,112 @@ pub fn a_move_to_another_world_drops_its_units_and_turns_in_by_the_communicator_
   // Quest 9159's last slot is a use of the housing hologram (Creature2 26350), after which
   // the server moves the player home: a 0xAD, the player's own 0x262 and a 0x636. The
   // receiver that stood in the world left (Creature2 57062) is gone with it, and the quest,
-  // whose flags 12 hold 8, is turned in by the communicator.
+  // whose flags 12 hold 8, is turned in by the communicator. The move may be read with the
+  // use, or only once the bot talks to the receiver.
+  use #(read, talks) <- list.each([
+    #("with the use", 1),
+    #("at the receiver", 2),
+  ])
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
-  let run =
-    held_quest_run(
-      peer:,
-      quest: 9159,
-      entry: list.append(
-        entry_beside(quest: 9159, state: 1, creature: 26_350, told: [
-          quest_plan_support.credited(quest: 9159, slot: 2, progress: 4),
-        ]),
-        tutorial_bot_support.standing_beside_the_player(
-          unit_id: 0x2002,
-          creature_id: 57_062,
-        ),
+  // Whether the use was answered: a talk after it is the turn-in's.
+  let used = process.new_subject()
+  // The entry holds another quest, so that the run accepts 9159 from 57062 as the walk does.
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(
+        quest_id: 3480,
+        bag: tutorial_bot_support.medic_bag,
       ),
-      watching: Watching(..unwatched(), until: fn(log) {
-        quest_plan.state_of(log:, quest_id: 9159) == Some(quest_plan.Completed)
-      }),
-      answer: fn(sent) {
-        let pressed =
-          list.any(sent, fn(frame) {
-            frame.message_id == 0x0097 || frame.message_id == 0x00B3
-          })
-        let turned_in =
-          list.any(sent, fn(frame) {
-            frame.message_id == quest_turn_in.message_id
-          })
-        case pressed, turned_in {
-          True, _ -> {
-            tutorial_bot_support.write_frames(peer:, frames: [
-              quest_plan_support.credited(quest: 9159, slot: 3, progress: 1),
-              quest_plan_support.told(quest: 9159, state: 2),
-              ..moved_home()
-            ])
-            [confirmed_press(client_cast_id: 1, spell4_id: 116)]
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: 26_350,
+      ),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2002,
+        creature_id: 57_062,
+      ),
+    ])
+  let sources = quest_plan_support.sources()
+  let assert Ok(row) = quest2.get(tables: sources.tables, id: Quest2Id(9159))
+    as "the fixture holds quest 9159"
+  let answer = fn(sent: List(Frame)) {
+    let accepted = list.any(sent, fn(frame) { frame.message_id == 0x035B })
+    let pressed =
+      list.any(sent, fn(frame) {
+        frame.message_id == 0x0097 || frame.message_id == 0x00B3
+      })
+    let turned_in =
+      list.any(sent, fn(frame) { frame.message_id == quest_turn_in.message_id })
+    let talked = list.any(sent, fn(frame) { frame.message_id == 0x07EA })
+    case turned_in, pressed, accepted {
+      True, _, _ -> [quest_plan_support.told(quest: 9159, state: 3)]
+      False, True, _ -> {
+        process.send(used, Nil)
+        [
+          confirmed_press(client_cast_id: 1, spell4_id: 116),
+          quest_plan_support.credited(quest: 9159, slot: 3, progress: 1),
+          quest_plan_support.told(quest: 9159, state: 2),
+          ..case talks {
+            1 -> moved_home()
+            _ -> []
           }
-          False, True -> [quest_plan_support.told(quest: 9159, state: 3)]
-          False, False -> []
+        ]
+      }
+      False, False, True -> [
+        quest_plan_support.told(quest: 9159, state: 1),
+        quest_plan_support.credited(quest: 9159, slot: 2, progress: 15),
+      ]
+      False, False, False ->
+        case talked && talks == 2 && count(of: used) > 0 {
+          True -> moved_home()
+          False -> []
         }
+    }
+  }
+  let run =
+    run_playing_over_peer(
+      spawns: None,
+      peer:,
+      sources:,
+      watching: unwatched(),
+      answer:,
+      playing: fn(env) {
+        tutorial_bot.play_quest(
+          game: peer.game,
+          have: <<>>,
+          entry:,
+          env:,
+          start_zone: tutorial_bot_support.start_zone(),
+          row:,
+          prepare: fn(_) { Nil },
+          until: fn(log) {
+            quest_plan.state_of(log:, quest_id: 9159)
+            == Some(quest_plan.Completed)
+          },
+        )
       },
     )
   let assert Played(_) = run.ended as string.inspect(run.ended)
   assert echoes_of(run:) == [5, 9]
-    as "the new world's 0x636 is answered as the entry's is"
+    as { "the new world's 0x636 is answered as the entry's is, read " <> read }
   assert list.length(sent_of(run:, id: 0x00F2)) == 2
     as "the new world's terrain is reported loaded"
-  assert sent_of(run:, id: 0x07EA) == []
-    as "no talk to a unit of the world left"
+  assert list.length(sent_of(run:, id: 0x07EA)) == talks
+    as {
+      "the talk of the accept, and none to a unit of the world left, read "
+      <> read
+    }
   let calls =
     list.map(sent_of(run:, id: quest_turn_in.message_id), fn(frame) {
       let assert Ok(turned) = quest_turn_in.decode(frame.body)
         as "0x35D decodes"
       #(turned.quest_id, turned.by_communicator)
     })
-  assert calls == [#(9159, 1)] as "one turn-in, by the communicator"
+  assert calls == [#(9159, 1)]
+    as { "one turn-in, by the communicator, read " <> read }
 }
 
-/// The frames of a move to another world (World 1229): the 0xAD, the player's own 0x262 and
+/// The frames of a move to another world: the 0xAD, the player's own 0x262 and
 /// the control grant (0x636, echo 9).
 fn moved_home() -> List(Frame) {
   let assert [player, ..] =
@@ -7272,17 +7319,7 @@ fn moved_home() -> List(Frame) {
     )
     as "the entry starts with the player's 0x262"
   [
-    message_support.encoded_frame(
-      enter_world.message_id,
-      enter_world.encode(EnterWorld(
-        world_id: 1229,
-        position_x: 0,
-        position_y: 0,
-        position_z: 0,
-        unread_5: 0,
-        unread_6: 0,
-      )),
-    ),
+    quest_plan_support.entered_world(),
     player,
     message_support.encoded_frame(
       0x0636,

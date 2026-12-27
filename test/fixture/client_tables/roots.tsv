@@ -3881,3 +3881,7 @@ Quest2	6346	a link behind a vehicle condition	prerequisite_vehicle_test
 Quest2	6440	a type 12 quest whose objectives name no creature	objective_units_test
 Creature2	29398	links objective 9915 of 6440	objective_units_test
 Creature2	29400	links objective 9916 of 6440	objective_units_test
+Creature2	65296	a unit of the checklist of quest 9159, which a run of the quest must be able to plan	tutorial_bot_test
+Creature2	65297	a unit of the checklist of quest 9159, which a run of the quest must be able to plan	tutorial_bot_test
+Creature2	65298	a unit of the checklist of quest 9159, which a run of the quest must be able to plan	tutorial_bot_test
+Creature2	65299	a unit of the checklist of quest 9159, which a run of the quest must be able to plan	tutorial_bot_test

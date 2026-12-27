@@ -78,7 +78,7 @@ const by_row_flag = 0x10000
 
 /// The Quest2 flag of a quest the communicator turns in for a receiver of any faction but
 /// a Hostile one.
-const by_receiver_flag = 8
+pub const by_receiver_flag = 8
 
 /// The CommunicatorMessages flag bit that keeps the client from firing a row itself
 /// (`0x14043d1f0`): such a row is taken only from the server's call (0x757), and the quest
