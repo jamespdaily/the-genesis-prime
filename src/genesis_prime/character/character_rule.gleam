@@ -14650,9 +14650,10 @@ fn places_of(state state: State) -> discovery.Places {
 
 /// The craft the unit's cast raised. One of a recipe of a circuit tradeskill that is no plain
 /// one is the start of a circuit craft, raised at its press; every other is a plain craft at its
-/// last go, which `craft.decide` judges over what the character holds. One that makes nothing is logged and the client is told 0x853 pass 0 (it
-/// keeps a craft pending until that arrives); one it accepts asks the store for the materials,
-/// the item and the experience together, and the frames and the state wait for the answer.
+/// last go, which `craft.decide` judges over what the character holds. One that makes nothing is
+/// logged and the client is told 0x853 pass 0 (it keeps a craft pending until that arrives); one
+/// it accepts asks the store for the materials, the item and the experience together, and the
+/// frames and the state wait for the answer.
 fn craft_taken(
   state state: State,
   rules rules: Rules,
@@ -15409,8 +15410,8 @@ fn grid_finish_told(
       case grid_craft.pinned(state: state.grid_craft, client_cast_id:) {
         Error(Nil) -> #(unpinned, [
           grid_nothing_line(
-            what: "a grid finish cast that landed",
-            why: "no grid craft held is pinned to it",
+            what: "a grid or circuit finish cast that landed",
+            why: "no craft held is pinned to it",
           ),
         ])
         // `pinned` found the pin, so it is this cast's.

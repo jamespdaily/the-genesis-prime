@@ -5,7 +5,7 @@
 ////   one transaction that changes everything it names or nothing.
 //// - Item2 81830 and 81870 are materials 179 and 256, the power core 84107 is material 133;
 ////   TradeskillSchematic2 5617 makes 81404 from the first two.
-//// - `0x14059c630`: a power core may be held in the bank (location 2).
+//// - `0x14059c630`: a power core may be held in the bank (location 2) or the realm's shared bank (location 10).
 
 import genesis_prime/character/item/currency
 import genesis_prime/data/table/id.{Item2Id}
@@ -32,6 +32,8 @@ const core_material = 133
 const tradeskill = 1
 
 const air_fire = 33
+
+const realm_bank = store.realm_bank_location
 
 /// What the store holds of the character, as one login finds it.
 type Held {
@@ -64,7 +66,9 @@ fn held(stored stored: Stored) -> Held {
   Held(
     epoch: session_epoch,
     items: items
-      |> list.filter(fn(item) { item.location == 1 || item.location == 2 })
+      |> list.filter(fn(item) {
+        list.contains([1, 2, realm_bank], item.location)
+      })
       |> list.map(fn(item) {
         #(item.item_guid, item.item2_id.value, item.location, item.stack_count)
       }),
@@ -345,4 +349,64 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
     as "the second finish is saved"
   let last = held(stored:)
   assert last.satchel == [] && last.credits == 2450 && last.craft == None
+}
+
+pub fn a_circuit_finish_takes_a_core_from_the_realm_bank_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(stored, craft_id) = seeded()
+  let before = held(stored:)
+  let assert [#(core, _, 2, 1)] =
+    list.filter(before.items, fn(item) { item.2 == 2 })
+    as "the bank holds a core"
+  assert account_store_support.ask(
+      store: stored.store,
+      request: store.Items(
+        store.MoveItems(
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch: before.epoch,
+          moves: [
+            store.ItemMove(
+              item_guid: core,
+              from: store.ItemPlace(location: 2, bag_index: 0),
+              to: store.ItemPlace(location: realm_bank, bag_index: 0),
+              flags_set: 0,
+              durability_lost: 0,
+            ),
+          ],
+        ),
+      ),
+    )
+    == store.ForItems(store.ItemsSaved)
+    as "the core moves to the realm bank"
+  let moved = held(stored:)
+  assert moved.items == [#(core, core_item, realm_bank, 1)]
+  let assert store.CraftFinished(made: [made]) =
+    craft_store_support.craft(
+      stored:,
+      request: finish(
+        stored:,
+        epoch: moved.epoch,
+        craft_id:,
+        credits_held: 5000,
+        taken: [
+          SoldStack(
+            item_guid: core,
+            location: realm_bank,
+            held_count: 1,
+            sold_count: 1,
+          ),
+        ],
+        satchel: [],
+        place: 3,
+        experience: 0,
+      ),
+    )
+    as "the finish is saved"
+  let after = held(stored:)
+  assert after.items == [#(made.item_guid, output_item, 1, 1)]
+    as "the realm bank's core is gone and the item is made"
+  assert after.satchel == [#(core_material, 1)]
+    && after.credits == 3725
+    && after.craft == None
 }

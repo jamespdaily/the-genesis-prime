@@ -46,7 +46,6 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_property
-import genesis_prime/shared/item/item_stat_kind
 import genesis_prime/shared/item/random_stat_word
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/tradeskill/circuit
@@ -161,17 +160,6 @@ pub type Judged {
   Judged(figures: Figures, success: craft.Crafted, failure: craft.Crafted)
 }
 
-/// Which of the item's five ItemStat entries are crafting sockets; none for an item with no
-/// ItemStat or no row.
-pub fn sockets(
-  tables tables: table_store.Tables,
-  item2_id item2_id: Int,
-) -> List(Bool) {
-  item_property.stat_entries_of(tables:, item2_id:)
-  |> result.map(list.map(_, fn(kind) { kind == item_stat_kind.CraftingSocket }))
-  |> result.unwrap([])
-}
-
 /// A charge of the client's 0x84f, which holds it in 32 bits, signed.
 pub fn signed(word word: Int) -> Int {
   use <- bool.guard(when: word < 0x8000_0000, return: word)
@@ -247,7 +235,13 @@ pub fn start(
     craft.paid(tables:, schematic:, materials:, items:, count:)
     |> result.map_error(Shared),
   )
-  let slots = sockets(tables:, item2_id: schematic.item2_id_output)
+  use slots <- result.try(
+    item_property.crafting_sockets_of(
+      tables:,
+      item2_id: schematic.item2_id_output,
+    )
+    |> result.map_error(Build),
+  )
   use <- craft.require(list.contains(slots, True), NoSocket(schematic_id:))
   Ok(Starting(
     start: grid_craft.Start(
@@ -363,7 +357,10 @@ fn shown(
   entitlements entitlements: Dict(Int, Int),
   crafter_character_id crafter_character_id: Int,
 ) -> Result(#(Figures, store.Crafted), Refusal) {
-  let slots = sockets(tables:, item2_id: output_item2_id)
+  use slots <- result.try(
+    item_property.crafting_sockets_of(tables:, item2_id: output_item2_id)
+    |> result.map_error(Build),
+  )
   use property_ids <- result.try(chosen(
     sockets: slots,
     word: press.property_word,
@@ -676,7 +673,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "the element of each socket, drawn evenly among six, which place gives the core, the fail item and failXp of a failed craft and the item its 0x853 names: guesses, as no client rule says",
+      missing: "the element of each socket, drawn evenly among six, which place gives the core, the credits, the fail item, the failXp and no achievement of a failed craft and the item its 0x853 names: guesses, as no client rule says",
+    ),
+    gap.Entry(
+      area: "Crafting",
+      missing: "a record of who sold the 20 power core parts, the 5 catalysts and the 5 weak power cores: four vendbots and nine crafting suppliers sell them by a guess",
     ),
     gap.Entry(
       area: "Crafting",

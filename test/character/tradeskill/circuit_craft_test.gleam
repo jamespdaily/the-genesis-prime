@@ -27,6 +27,7 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/tradeskill_schematic2
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/craft_spell
 import gleam/dict.{type Dict}
 import gleam/float
@@ -172,7 +173,9 @@ pub fn every_circuit_recipe_has_leading_sockets_of_six_elements_and_a_fail_item_
   list.each(recipes, fn(schematic) {
     let label = craft.named(schematic.id)
     let item2_id = schematic.item2_id_output
-    let sockets = circuit_craft.sockets(tables:, item2_id:)
+    let assert Ok(sockets) =
+      item_property.crafting_sockets_of(tables:, item2_id:)
+      as label
     let #(leading, rest) = list.split_while(sockets, fn(socket) { socket })
     assert leading != [] && !list.contains(rest, True) as label
     let assert Ok(item) = item2.get(tables:, id: Item2Id(item2_id)) as label

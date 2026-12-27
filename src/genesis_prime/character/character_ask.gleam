@@ -427,7 +427,7 @@ pub type Kind {
   /// The craft `crafted`: the store is asked to take its materials, make its item and add its
   /// experience. The frames and the state wait for the store's answer.
   Crafting(crafted: craft.Crafted, facts: unit_facts.Facts)
-  /// One of the four saves of a grid craft: the frames and the state wait for the store's
+  /// One of the saves of a grid or a circuit craft: the frames and the state wait for the store's
   /// answer.
   GridCrafting(save: grid_craft.Save)
   /// What a broken harvest node gives: the store is asked to add its materials, stacks and
@@ -1828,7 +1828,7 @@ fn not_asked(kind kind: Kind) -> Next {
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")
-    GridCrafting(..) -> asked_for(kind:, asked: "a grid craft")
+    GridCrafting(..) -> asked_for(kind:, asked: "a grid or a circuit craft")
     Gathering(..) -> asked_for(kind:, asked: "a gather")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) | JudgingAchievements(..) ->

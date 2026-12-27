@@ -58,6 +58,7 @@ import genesis_prime/platform/store/store.{
   type CurrentCraft, type HeldItem, type HeldMaterial, type HeldTradeskill,
   CurrentCraft,
 }
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/tradeskill/circuit
 import genesis_prime/shared/unit/interaction_player
@@ -179,6 +180,8 @@ pub type Refusal {
   IsVariant(schematic_id: Int)
   IsPlain(schematic_id: Int)
   NotGrid(schematic_id: Int)
+  Socketed(schematic_id: Int)
+  Output(why: item_property.ItemPropertyError)
   NoCraft
   FinishRunning
   NotAnAdditive(item2_id: Int)
@@ -201,6 +204,10 @@ pub fn refusal_text(refusal: Refusal) -> String {
     NotGrid(schematic_id:) ->
       craft.named(schematic_id)
       <> " is of a tradeskill with no grid, a circuit or a rune craft"
+    Socketed(schematic_id:) ->
+      craft.named(schematic_id)
+      <> "'s output has a crafting socket, and no such grid craft is built"
+    Output(why:) -> item_property.describe(error: why)
     NoCraft -> "the character holds no grid craft"
     FinishRunning -> "the craft's finish cast runs"
     NotAnAdditive(item2_id:) -> item(item2_id) <> " is no additive"
@@ -306,6 +313,14 @@ pub fn start(
       )),
     ),
   )
+  use sockets <- result.try(
+    item_property.crafting_sockets_of(
+      tables:,
+      item2_id: schematic.item2_id_output,
+    )
+    |> result.map_error(Output),
+  )
+  use <- craft.require(!list.contains(sockets, True), Socketed(schematic_id:))
   Ok(Start(
     schematic_id:,
     tradeskill_id: schematic.trade_skill_id,

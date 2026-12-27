@@ -845,11 +845,16 @@ pub fn a_refused_grid_craft_start_takes_nothing_test() -> Nil {
       )
     assert_refused(name:, before: bench.state, after:, outs:)
   })
-  // The recipe's output has no row in the client's tables.
+  // An output with no row in the client's tables, and 81404, whose ItemStat has crafting
+  // sockets, as the outputs of 45 Technologist recipes do.
+  use #(name, output) <- list.each([
+    #("an output with no Item2 row", 999_999_999),
+    #("an output with a crafting socket", 81_404),
+  ])
   use tables <- fixture_tables.changed(
     table: "TradeskillSchematic2",
     id: base,
-    with: [#("item2IdOutput", Integer(999_999_999))],
+    with: [#("item2IdOutput", Integer(output))],
   )
   let bench = bench(setup: setup(), tables:)
   let #(after, outs) =
@@ -858,12 +863,7 @@ pub fn a_refused_grid_craft_start_takes_nothing_test() -> Nil {
       bench:,
       message: asked(bench:, asked: grid_craft.Starts(start(schematic: base))),
     )
-  assert_refused(
-    name: "an output with no Item2 row",
-    before: bench.state,
-    after:,
-    outs:,
-  )
+  assert_refused(name:, before: bench.state, after:, outs:)
 }
 
 pub fn an_additive_costs_its_price_when_it_is_added_test() -> Nil {

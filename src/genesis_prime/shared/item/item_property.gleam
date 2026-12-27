@@ -1617,6 +1617,16 @@ pub fn stat_entries_of(
   |> result.map(item_stat_kind.of_stat)
 }
 
+/// Which of an item's five ItemStat entries are crafting sockets, none for an item with no
+/// ItemStat.
+pub fn crafting_sockets_of(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+) -> Result(List(Bool), ItemPropertyError) {
+  stat_entries_of(tables:, item2_id:)
+  |> result.map(list.map(_, fn(kind) { kind == item_stat_kind.CraftingSocket }))
+}
+
 /// Whether the client's builder accepts the property for an entry of the item: `False`
 /// for the refusals `entry_gives` makes with 0x95 in the client (a shield property on a
 /// non-shield, a property that is no item property or is off the item's slot). Any other
