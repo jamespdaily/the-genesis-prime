@@ -1,8 +1,9 @@
-test/fixture/world_data_dungeon/spawn.tsv holds the header and rows 56704 and 26604 of spawn.tsv of the
+test/fixture/world_data_dungeon/spawn.tsv holds the header and rows 56704, 26604, 15477 and 56862 of spawn.tsv of the
 wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
 world-data/spawn.tsv), copied as it is, under that repository's licence, the GNU Affero General
 Public License, version 3 (the same as this project's). The tests import it as the world database's
 own rows: the entrance of the Ruins of Kel Voreth (Creature2 33528, faction 219) in World 22,
-area 1551, and the boat to Skullcano (Creature2 32444, faction 219) in World 51, area 227.
+area 1551, the boat to Skullcano (Creature2 32444, faction 219) in World 51, area 227, and the
+shuttles to Infestation (Creature2 22988 in World 51, area 984, and 36831 in World 22, area 41).
 
 test/fixture/world_data_dungeon/spawn_spline.tsv holds the header of spawn_spline.tsv of the same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: the creature walks no route. The importer reads it beside spawn.tsv, so the folder is a whole importer input.

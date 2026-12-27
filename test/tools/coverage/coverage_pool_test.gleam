@@ -50,7 +50,9 @@ fn sections(spawns spawns: Int) -> List(Section) {
     Section(
       name: "loot",
       needs: "The loot coverage needs the play database: ",
-      reads: "Loot: 2 of 3 fighting creatures have a drop list, 1 have none",
+      // 6 of the 9 are Infestation's kinds (migration 0138), which have no list; the other
+      // dungeons' are no solo creatures, so the measure leaves them out.
+      reads: "Loot: 2 of 9 fighting creatures have a drop list, 7 have none",
       run: fn(pool, tables) { loot.report(tables:, pool:) },
     ),
     Section(

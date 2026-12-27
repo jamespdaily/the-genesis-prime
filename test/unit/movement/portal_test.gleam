@@ -18,6 +18,8 @@
 //// - `Creature2.32444`: the boat to Skullcano, a portal of InstancePortal 28, which holds a
 ////   type of 1 (clicked) and a minimum level of 32, with activate spell 70322 and a cast of
 ////   4,000 ms. `WorldLocation2 17870`: the dungeon's start.
+//// - `Creature2.22988`: the Exile shuttle to Infestation, and 36831 the Dominion's, with
+////   prerequisite 5564, level 17.
 //// - `opcode.0x97.range`: a click is held to the spell's targetMaxRange, 3.0 between the two
 ////   bodies' edges, with nothing added. `0x140c48b70`, `0x1403add00` and
 ////   `0x1403e85d0.interaction_check`: the client holds the open dialog up to 9.0.
@@ -909,6 +911,26 @@ pub fn a_clicked_entrance_asks_after_its_cast_test() -> Nil {
     == [spell_cast_refused.message_id]
     as "level 31 is below the boat's 32: the click is refused"
   assert after.visit == None && portal_support.asked(outs) == Error(Nil)
+  // So does each shuttle's to Infestation, below 17.
+  list.each(
+    [#(22_988, 16, True), #(36_831, 16, True), #(22_988, 17, False)],
+    fn(row) {
+      let #(shuttle, level, refused) = row
+      let player = portal_support.player(level:)
+      let #(_, outs) =
+        portal_support.seeing(
+          unit: player,
+          creature_id: shuttle,
+          place: portal_support.along_x(unit: player, metres: 3.0),
+        )
+        |> right_clicked(at_ms: 0)
+      let refusals =
+        list.filter(out.frames(outs:), fn(frame) {
+          frame.message_id == spell_cast_refused.message_id
+        })
+      assert #(row, refusals != []) == #(row, refused)
+    },
+  )
 
   let unit = with_boat(unit: player, metres: 100.0)
   list.fold([90.0, 99.0, 100.0, 110.0], unit, fn(unit, metres) {
@@ -1022,6 +1044,7 @@ fn objective_news(
     status:,
     count: 0,
     needed: 1,
+    counted: 0,
     dynamic_required: 0,
     elapsed_ms: 0,
     place: None,

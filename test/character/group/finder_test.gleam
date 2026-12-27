@@ -9,6 +9,8 @@
 //// - `MatchingGameMap.dungeons`: the Dungeon rows are 8 (Skullcano, levels 35 to 50), 10
 ////   (Stormtalon's Lair, 20 to 50), 11, 12 (the Sanctuary of the Swordmaiden, 40 to 50) and 70,
 ////   of a world this server has not built.
+//// - The MatchingGameMap rows of World 1232 (Infestation, an expedition) are 74 (match type 8,
+////   levels 19 to 50), 81 (15, level 50) and 117 (11, level 50), so no Dungeon queue holds it.
 //// - `0x1405c3790`: the client offers a random queue of the maps the player's level may play.
 ////   `0x14076c380`: a queue whose 0x5df names no map opens no queue window. `0x14073bc90`:
 ////   queue flag 1 is a random queue.
@@ -163,6 +165,19 @@ pub fn every_built_dungeon_can_be_queued_for_at_its_levels_test() -> Nil {
   )
   let #(_, ask, effects) = asks(40, maps([70]))
   assert #(ask, effects) == #(None, refused(9)) as "a dungeon not built"
+  list.each([#(74, 8), #(81, 15), #(117, 11)], fn(row) {
+    let #(map, kind) = row
+    let #(_, ask, effects) = asks(50, maps([map]))
+    assert #(map, ask, effects) == #(map, None, refused(4))
+      as "the expedition Infestation, asked for as a dungeon"
+    let #(_, ask, effects) = asks(50, maps([12, map]))
+    assert #(map, ask, effects) == #(map, None, refused(4))
+      as "the expedition beside a dungeon"
+    let #(_, ask, effects) =
+      asks(50, FinderQueue(..maps([map]), match_type: match_type.Other(kind)))
+    assert #(map, ask, effects) == #(map, None, refused(9))
+      as "the expedition, asked for by its own match type"
+  })
   let #(_, ask, effects) = asks(40, maps([12, 8, 10, 11]))
   assert #(ask, effects) == #(taken([12, 8, 10, 11]), [])
     as "several maps at once"

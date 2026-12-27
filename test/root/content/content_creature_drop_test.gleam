@@ -140,10 +140,10 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
     #(13_823, 0, 100),
     #(16_645, 0, 100),
   ])
-  // the rows the migrations seeded are not part of the case
+  // the rows the migrations seeded are not part of the case; the planted ones are in World 1
   content_support.change(
     database: measured,
-    sql: "delete from spawn where creature_id in (73465, 17153)",
+    sql: "delete from spawn where world_id <> 1",
   )
   without_the_xenobreeder(database: measured)
   content_support.change(

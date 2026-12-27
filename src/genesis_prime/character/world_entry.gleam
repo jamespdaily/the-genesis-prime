@@ -239,7 +239,9 @@ import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/reward_properties
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
-import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
+import genesis_prime/data/table/id.{
+  type Faction2Id, type PrerequisiteId, type Spell4BaseId, Faction2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -1049,6 +1051,7 @@ fn at_the_saved_home(
               place:,
               copy: None,
               saved_at_unix_ms:,
+              faction: Faction2Id(character.faction_id),
               enter: at_home,
             )
         }
@@ -1071,12 +1074,13 @@ fn at_the_saved_copy(
   place place: Place,
   copy copy: Option(Int),
   saved_at_unix_ms saved_at_unix_ms: Int,
+  faction faction: Faction2Id,
   enter enter: fn(Place, Option(MapId)) -> Loaded,
 ) -> Loaded {
   case dungeon.by_world(start_place.world_id(place)) {
     Error(Nil) -> enter(place, None)
     Ok(built) ->
-      case dungeon.return_place(tables:, dungeon: built), copy {
+      case dungeon.return_place(tables:, dungeon: built, faction:), copy {
         Error(Nil), _ ->
           Fault(
             text: "the tables hold no return place for the dungeon of world "
@@ -1912,6 +1916,7 @@ fn joining_a_play(
                 place:,
                 copy:,
                 saved_at_unix_ms:,
+                faction: Faction2Id(character.faction_id),
                 enter: fn(place, held) { enter(place, held, visit.NotVisiting) },
               )
           }

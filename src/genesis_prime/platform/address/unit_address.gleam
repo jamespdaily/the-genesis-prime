@@ -45,6 +45,16 @@ pub fn issue(
   UnitAddress(map:, incarnation:, number:, rank:)
 }
 
+/// Whether the run `incarnation` of the map `map` issued the address, a unit that has
+/// ended since or not.
+pub fn issued_by(
+  address address: UnitAddress,
+  map map: MapId,
+  incarnation incarnation: Int,
+) -> Bool {
+  address.map == map && address.incarnation == incarnation
+}
+
 /// The order key the address was issued with: the number of the connection the unit was
 /// issued for.
 pub fn rank(address address: UnitAddress) -> Int {

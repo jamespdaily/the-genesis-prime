@@ -72,12 +72,13 @@ fn update(
 
 pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
   use <- owned_test.run(5000)
-  let objective = fn(id, count, needed, place) {
+  let objective = fn(id, count, counted, needed, place) {
     ObjectiveNews(
       id: PublicEventObjectiveId(id),
       status: Active,
       count:,
       needed:,
+      counted:,
       dynamic_required: 0,
       elapsed_ms: 5000,
       place:,
@@ -90,9 +91,10 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
         team_id: 1,
         elapsed_ms: 5000,
         objectives: [
-          objective(1665, 1, 25, Some(WorldLocation2Id(18_766))),
+          // The number left, 24, is sent as the count, and the ratio is of the 1 counted.
+          objective(1665, 24, 1, 25, Some(WorldLocation2Id(18_766))),
           // An objective with no place names none.
-          objective(1666, 0, 1, None),
+          objective(1666, 0, 0, 1, None),
         ],
         places: [WorldLocation2Id(18_766)],
       )),
@@ -104,7 +106,7 @@ pub fn a_join_frame_carries_each_field_in_the_readers_order_test() -> Nil {
     |> bit_stream.write_unsigned("elapsed_ms", 5000, 32)
     |> bit_stream.write_unsigned("busy", 0, 1)
     |> bit_stream.write_unsigned("objectives", 2, 32)
-    |> update(id: 1665, count: 1, ratio: one_of_25, locations: [18_766])
+    |> update(id: 1665, count: 24, ratio: one_of_25, locations: [18_766])
     |> update(id: 1666, count: 0, ratio: 0, locations: [])
     |> bit_stream.write_unsigned("locations", 1, 32)
     |> bit_stream.write_unsigned("location", 18_766, 32)
@@ -169,6 +171,7 @@ pub fn an_objective_update_carries_the_ratio_pool_three_and_no_dynamic_count_tes
         status: Succeeded,
         count: 25,
         needed: 25,
+        counted: 25,
         dynamic_required: 0,
         elapsed_ms: 5000,
         place: Some(WorldLocation2Id(18_766)),

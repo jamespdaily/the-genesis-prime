@@ -23,7 +23,8 @@ import genesis_prime/platform/step/step.{type QuietServiceStep}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
 import genesis_prime/shared/combat/kill_share
 import genesis_prime/shared/public_event/news.{
-  type News, type ObjectiveNews, Joined, Left, ObjectiveNews, Snapshot,
+  type News, type ObjectiveNews, Joined, Left, ObjectiveChanged, ObjectiveNews,
+  Snapshot,
 }
 import gleam/list
 import gleam/option.{None, Some}
@@ -44,6 +45,7 @@ pub fn kill_news(
     status:,
     count:,
     needed:,
+    counted: count,
     dynamic_required: 0,
     elapsed_ms:,
     place: Some(WorldLocation2Id(18_766)),
@@ -61,6 +63,7 @@ pub fn timed_news(
     status:,
     count:,
     needed: 1,
+    counted: count,
     dynamic_required: 0,
     elapsed_ms:,
     place: Some(WorldLocation2Id(18_766)),
@@ -139,6 +142,7 @@ pub fn kel_voreth_news(
       445 -> 3
       _ -> 1
     },
+    counted: count,
     dynamic_required: 0,
     elapsed_ms:,
     place: case id {
@@ -248,6 +252,27 @@ pub fn kel_voreth() -> Event {
     public_event.of_world(tables: fixture_tables.shared(), world_id: 1336)
     as "World 1336 holds event 161 alone"
   event
+}
+
+/// A creature of this id and faction, with no race and no set.
+pub fn creature(creature_id: Int, faction_id: Int) -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(creature_id),
+    faction_id: Faction2Id(faction_id),
+    unit_race_id: UnitRaceId(0),
+    set_id: 0,
+  )
+}
+
+/// The objectives the news tells, by a join or by a change, in its order.
+pub fn objectives_in(told: List(News)) -> List(ObjectiveNews) {
+  list.flat_map(told, fn(one) {
+    case one {
+      Joined(snapshot:) -> snapshot.objectives
+      ObjectiveChanged(objective:) -> [objective]
+      _ -> []
+    }
+  })
 }
 
 /// A creature of Kel Voreth, of faction 691 and this UnitRace.
