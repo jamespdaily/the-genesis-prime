@@ -12,10 +12,19 @@ import gleam/list
 import gleam/order
 import gleam/string
 
-/// One line of the baseline: the class, the row's Spell4 id, the result word and whether the
-/// real client checks the spell by sight.
+/// One line of the baseline: the class, the row's Spell4 id, what the server answered with its
+/// first go (`answer.word`), whom the press reached (`answer.baseline_word`, the result word),
+/// whether the press was made again after a refusal for Actuators and whether the real client
+/// checks the spell by sight.
 pub type Line {
-  Line(class_id: Int, spell4_id: Int, result: String, sample: Bool)
+  Line(
+    class_id: Int,
+    spell4_id: Int,
+    first_go: String,
+    result: String,
+    pressed_again: Bool,
+    sample: Bool,
+  )
 }
 
 /// A run: the classes it seated and the line of each ability it listed.
@@ -26,20 +35,19 @@ pub type Run {
 /// The classes the sweep seats, the client's Class ids.
 pub const classes = [1, 2, 3, 4, 5, 7]
 
-/// The text of a file that holds a line of the table on each of its lines: the class, the row's Spell4 id, the
-/// result word and `sample` when the real client checks the spell, else `-`,
-/// separated by tabs.
+/// The text of a file that holds a line of the table on each of its lines: the class, the row's
+/// Spell4 id, the first go's word, the result word, `again` when the press was made again, else
+/// `-`, and `sample` when the real client checks the spell, else `-`, separated by tabs.
 pub fn render(lines lines: List(Line)) -> String {
   list.map(lines, fn(line) {
     string.join(
       [
         int.to_string(line.class_id),
         int.to_string(line.spell4_id),
+        line.first_go,
         line.result,
-        case line.sample {
-          True -> "sample"
-          False -> "-"
-        },
+        flag_word(set: line.pressed_again, word: again_word),
+        flag_word(set: line.sample, word: sample_word),
       ],
       "\t",
     )
@@ -48,18 +56,51 @@ pub fn render(lines lines: List(Line)) -> String {
   |> string.concat
 }
 
+const again_word = "again"
+
+const sample_word = "sample"
+
+/// The column of a yes-or-no field: its word, else `-`.
+fn flag_word(set set: Bool, word word: String) -> String {
+  case set {
+    True -> word
+    False -> "-"
+  }
+}
+
+/// The yes or no a column holds, or `Error(Nil)` for anything else.
+fn flag_of(column column: String, word word: String) -> Result(Bool, Nil) {
+  case column {
+    "-" -> Ok(False)
+    _ if column == word -> Ok(True)
+    _ -> Error(Nil)
+  }
+}
+
 /// The lines of a baseline file, or the first line that does not parse.
 pub fn parse(text text: String) -> Result(List(Line), BadLine) {
   string.split(text, "\n")
   |> list.filter(fn(line) { line != "" })
   |> list.try_map(fn(line) {
     case string.split(line, "\t") {
-      [class_id, spell4_id, result, sample] ->
-        case int.parse(class_id), int.parse(spell4_id), sample, result {
-          Ok(class_id), Ok(spell4_id), "sample", result if result != "" ->
-            Ok(Line(class_id:, spell4_id:, result:, sample: True))
-          Ok(class_id), Ok(spell4_id), "-", result if result != "" ->
-            Ok(Line(class_id:, spell4_id:, result:, sample: False))
+      [class_id, spell4_id, first_go, result, again, sample]
+        if first_go != "" && result != ""
+      ->
+        case
+          int.parse(class_id),
+          int.parse(spell4_id),
+          flag_of(column: again, word: again_word),
+          flag_of(column: sample, word: sample_word)
+        {
+          Ok(class_id), Ok(spell4_id), Ok(pressed_again), Ok(sample) ->
+            Ok(Line(
+              class_id:,
+              spell4_id:,
+              first_go:,
+              result:,
+              pressed_again:,
+              sample:,
+            ))
           _, _, _, _ -> Error(BadLine(line:))
         }
       _ -> Error(BadLine(line:))

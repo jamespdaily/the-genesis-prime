@@ -1024,22 +1024,28 @@ pub fn lines(
   planned planned: fn(Row) -> Bool,
 ) -> List(gate.Line) {
   list.map(rows, fn(row) {
+    let left_out =
+      !planned(row)
+      && flag.of_answer(
+        row: row.expected,
+        tier: row.tier,
+        planned: False,
+        answer: row.answer,
+      )
+      == None
+    let #(first_go, result) = case left_out {
+      True -> #(gate.unplanned_word, gate.unplanned_word)
+      False -> #(
+        answer.word(answer: row.answer),
+        answer.baseline_word(answer: row.answer, reach: row.reach),
+      )
+    }
     gate.Line(
       class_id: row.expected.class_id,
       spell4_id: row.expected.spell4_id,
-      result: case
-        !planned(row)
-        && flag.of_answer(
-          row: row.expected,
-          tier: row.tier,
-          planned: False,
-          answer: row.answer,
-        )
-        == None
-      {
-        True -> gate.unplanned_word
-        False -> answer.baseline_word(answer: row.answer, reach: row.reach)
-      },
+      first_go:,
+      result:,
+      pressed_again: False,
       sample: is_sample(rows:, row:),
     )
   })

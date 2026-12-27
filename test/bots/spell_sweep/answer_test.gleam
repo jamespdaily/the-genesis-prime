@@ -323,6 +323,13 @@ pub fn a_press_reads_foe_when_any_of_its_casts_strikes_the_creature_test() -> Ni
         "ally",
       ),
       #(
+        "a go on the creature and the caster",
+        [
+          gone(cast_id: server_cast_id, phase: 0, units: [creature, player]),
+        ],
+        "foe+self",
+      ),
+      #(
         "a go on the creature, a tick on the ally",
         [
           gone(cast_id: server_cast_id, phase: 0, units: [creature]),
@@ -339,50 +346,39 @@ pub fn a_press_reads_foe_when_any_of_its_casts_strikes_the_creature_test() -> Ni
 }
 
 /// With no foe or ally reached, a press reads what it did to its caster: a row on the caster
-/// or a property change of the caster reads self, a unit made for the caster reads summon, and
-/// a go with no row and nothing after reads nothing. A refusal reads as before.
+/// reads self, a unit made for the caster reads summon, and a go with no row and nothing after
+/// reads nothing. A change that names no cast is not read. A refusal reads as before.
 pub fn a_press_reads_self_summon_or_nothing_when_no_foe_or_ally_is_reached_test() -> Nil {
   use <- owned_test.run(10_000)
   let opened = [confirmed(at_ms: 10_020), started(at_ms: 10_030)]
   let empty_go = gone(cast_id: server_cast_id, phase: 0, units: [])
-  let property_of = fn(unit_id) {
+  let property =
     Timed(
       at_ms: 10_040,
-      effect: effects.PropertiesChanged(unit_id:, properties: [
+      effect: effects.PropertiesChanged(unit_id: player, properties: [
         effects.Property(property_id: 100, base: Ok(1.0), value: Ok(2.0)),
       ]),
     )
-  }
-  let stat_of = fn(stat) {
+  let interrupt_armor =
     Timed(
       at_ms: 10_040,
-      effect: effects.UnitStat(unit_id: player, stat:, value: 1),
-    )
-  }
-  let late_property =
-    Timed(
-      at_ms: sent_ms + cast_checks.reply_window_ms,
-      effect: effects.PropertiesChanged(unit_id: player, properties: [
-        effects.Property(property_id: 100, base: Ok(1.0), value: Ok(1.0)),
-      ]),
+      effect: effects.UnitStat(
+        unit_id: player,
+        stat: "interrupt armor",
+        value: 1,
+      ),
     )
   list.each(
     [
       #(
-        "an interrupt armor change of the caster",
-        [empty_go, stat_of("interrupt armor")],
-        [],
-        "self",
-      ),
-      #(
-        "a shield change of the caster",
-        [empty_go, stat_of("shield")],
+        "a property change of the caster, which names no cast",
+        [empty_go, property],
         [],
         "nothing",
       ),
       #(
-        "a property change after the reply window",
-        [empty_go, late_property],
+        "an interrupt armor change of the caster, which names no cast",
+        [empty_go, interrupt_armor],
         [],
         "nothing",
       ),
@@ -394,25 +390,14 @@ pub fn a_press_reads_self_summon_or_nothing_when_no_foe_or_ally_is_reached_test(
         [],
         "self",
       ),
+      #("a unit made for the caster", [empty_go], [0x4001], "summon"),
       #(
-        "a property change of the caster",
-        [empty_go, property_of(player)],
-        [],
-        "self",
-      ),
-      #(
-        "a property change of the creature",
-        [empty_go, property_of(creature)],
-        [],
-        "nothing",
-      ),
-      #(
-        "a unit made for the caster",
+        "a unit made for the caster and a row on it",
         [
           gone(cast_id: server_cast_id, phase: 0, units: [player]),
         ],
         [0x4001],
-        "summon",
+        "self+summon",
       ),
       #("a go with no row and nothing after", [empty_go], [], "nothing"),
       #("a press confirmed with no go", [], [], "started"),

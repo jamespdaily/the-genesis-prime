@@ -15,11 +15,28 @@ import unitest
 
 const baseline_file = "test/fixture/spell_sweep/baseline.tsv"
 
+/// A line whose first go went with rows and that was pressed once.
+fn line(
+  class_id class_id: Int,
+  spell4_id spell4_id: Int,
+  result result: String,
+  sample sample: Bool,
+) -> Line {
+  Line(
+    class_id:,
+    spell4_id:,
+    first_go: "cast",
+    result:,
+    pressed_again: False,
+    sample:,
+  )
+}
+
 fn whole_run(result result: String) -> List(Line) {
   list.flat_map(gate.classes, fn(class_id) {
     [
-      Line(class_id:, spell4_id: class_id * 1000, result:, sample: False),
-      Line(
+      line(class_id:, spell4_id: class_id * 1000, result:, sample: False),
+      line(
         class_id:,
         spell4_id: class_id * 1000 + 1,
         result: "foe",
@@ -84,21 +101,100 @@ pub fn gate_refused_to_cast_passes_with_rebaseline_line_test() -> Nil {
 /// The baseline with the spell 3000 of class 3 answering `was`, and the run with it answering
 /// `now`: the verdict of the gate on that one change.
 fn one_spell_changes(was was: String, now now: String) -> sweep_gate.Verdict {
-  let baseline =
-    list.map(whole_run(result: "foe"), fn(line) {
+  one_line_changes(was: fn(line) { Line(..line, result: was) }, now: fn(line) {
+    Line(..line, result: now)
+  })
+}
+
+/// The verdict of the gate where the line of the spell 3000 of class 3 is what `was` makes of
+/// it in the baseline and what `now` makes of that in the run.
+fn one_line_changes(
+  was was: fn(Line) -> Line,
+  now now: fn(Line) -> Line,
+) -> sweep_gate.Verdict {
+  let changed = fn(lines: List(Line), change) {
+    list.map(lines, fn(line: Line) {
       case line.spell4_id == 3000 {
-        True -> Line(..line, result: was)
+        True -> change(line)
         False -> line
       }
     })
-  let run =
-    list.map(baseline, fn(line) {
-      case line.spell4_id == 3000 {
-        True -> Line(..line, result: now)
-        False -> line
-      }
-    })
+  }
+  let baseline = changed(whole_run(result: "foe"), was)
+  let run = changed(baseline, now)
   gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
+}
+
+/// A line holds the first go's word beside whom the press reached, and the gate judges both:
+/// a lost first go fails though a later go, child or tick still reaches the unit, and so does a
+/// lost part of the reach though the first go is as it was.
+pub fn the_gate_judges_the_first_go_and_the_reach_of_a_line_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let held = fn(words: #(String, String)) {
+    fn(line) { Line(..line, first_go: words.0, result: words.1) }
+  }
+  list.each(
+    [
+      #("the first go lost", #("cast", "foe"), #("no target", "foe"), 1, 0),
+      #("the reach lost", #("cast", "foe"), #("cast", "nothing"), 1, 0),
+      #(
+        "one part of the reach lost",
+        #("cast", "foe+self"),
+        #("cast", "foe"),
+        1,
+        0,
+      ),
+      #("both lost", #("cast", "foe"), #("refused 51", "refused 51"), 1, 0),
+      #("both kept", #("cast", "foe"), #("cast", "foe"), 0, 0),
+      #("the first go gained", #("no target", "foe"), #("cast", "foe"), 0, 1),
+      #(
+        "a part of the reach gained",
+        #("cast", "foe"),
+        #("cast", "foe+self"),
+        0,
+        1,
+      ),
+    ],
+    fn(row) {
+      let #(what, was, now, failures, notes) = row
+      let verdict = one_line_changes(was: held(was), now: held(now))
+      assert list.length(verdict.failures) == failures
+        && list.length(verdict.notes) == notes
+        as { what <> ": " <> string.inspect(verdict) }
+      list.each(list.append(verdict.failures, verdict.notes), fn(said) {
+        assert string_has(said, "3000")
+          && string_has(said, now.0)
+          && string_has(said, now.1)
+          as { "the message names the spell and both words: " <> said }
+      })
+    },
+  )
+}
+
+/// A press made again after a refusal for Actuators is a note that names the spell, and fails
+/// until the baseline holds that the spell is pressed again.
+pub fn a_press_made_again_is_a_note_and_fails_until_the_baseline_names_it_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let held = fn(pressed_again) { fn(line) { Line(..line, pressed_again:) } }
+  list.each(
+    [
+      #("not named by the baseline", False, True, 1, 1),
+      #("named by the baseline", True, True, 0, 1),
+      #("named and pressed once now", True, False, 0, 1),
+      #("pressed once", False, False, 0, 0),
+    ],
+    fn(row) {
+      let #(what, was, now, failures, notes) = row
+      let verdict = one_line_changes(was: held(was), now: held(now))
+      assert list.length(verdict.failures) == failures
+        && list.length(verdict.notes) == notes
+        as { what <> ": " <> string.inspect(verdict) }
+      list.each(list.append(verdict.failures, verdict.notes), fn(said) {
+        assert string_has(said, "3000") && string_has(said, "again")
+          as { "the message names the spell: " <> said }
+      })
+    },
+  )
 }
 
 /// A line that loses the foe or the ally it reached fails, as does one that loses what it did
@@ -117,6 +213,9 @@ pub fn losing_a_reached_foe_or_ally_fails_the_gate_and_gaining_one_is_a_note_tes
       #("foe+ally", "ally"),
       #("self", "nothing"),
       #("summon", "self"),
+      #("self", "foe"),
+      #("summon", "ally"),
+      #("foe+self", "foe"),
     ],
     fn(change) {
       let #(was, now) = change
@@ -135,8 +234,8 @@ pub fn losing_a_reached_foe_or_ally_fails_the_gate_and_gaining_one_is_a_note_tes
       #("nothing", "foe"),
       #("nothing", "ally"),
       #("nothing", "self"),
-      #("self", "foe"),
-      #("summon", "ally"),
+      #("self", "foe+self"),
+      #("summon", "self+summon"),
       #("foe", "foe+ally"),
       #("ally", "foe+ally"),
       #("refused 51", "nothing"),
@@ -207,7 +306,7 @@ pub fn gate_missing_or_new_spell_fails_test() -> Nil {
     as "the message names the spell and its class"
   let extra =
     list.append(baseline, [
-      Line(class_id: 1, spell4_id: 1999, result: "foe", sample: False),
+      line(class_id: 1, spell4_id: 1999, result: "foe", sample: False),
     ])
   let verdict =
     gate.compare(baseline:, run: Run(seated: gate.classes, lines: extra))
