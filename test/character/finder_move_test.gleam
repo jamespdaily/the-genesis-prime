@@ -13,7 +13,6 @@
 //// - That a player alone gets a fresh copy at its match's start, and that a dead player is not
 ////   moved, are this project's guesses.
 
-import character/world_entry_support
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, AskCopy, Grouped, ToUnit,
@@ -24,7 +23,6 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
-import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/pending_removal_cancel
@@ -37,14 +35,11 @@ import genesis_prime/platform/groups/groups_rule.{GroupId}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts
-import genesis_prime/unit/input as unit_input
-import genesis_prime/unit/life/life
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/departures
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import map/map_support
-import root/unit_take_support
 import support/character_rule_driver_support as driver
 import support/connection_rule_support
 import support/dungeon_scene_support.{type Scene, Scene}
@@ -705,15 +700,12 @@ fn matched_in(
 fn way_out(scene: Scene, way: WayOut) -> #(Scene, character_message.Move) {
   let moved_out = fn(scene: Scene, outs) {
     assert dungeon_scene_support.orders_move_out(scene, outs)
-    let unit = dungeon_scene_support.unit_inside(dead: False)
-    let #(_, outs) =
-      unit_take_support.take(
-        state: unit,
-        input: unit_input.FromCharacter(unit_message.MovedOut(
-          from: unit.character,
-        )),
+    let unit =
+      dungeon_scene_support.unit_at(
+        place: dungeon_scene_support.deep_inside(),
+        dead: False,
       )
-    #(scene, outs)
+    #(scene, dungeon_scene_support.moved_out(unit).1)
   }
   let #(scene, outs) = case way {
     LeavePanel -> {
@@ -741,25 +733,21 @@ fn way_out(scene: Scene, way: WayOut) -> #(Scene, character_message.Move) {
     ExitPortal -> {
       let #(leaving, _) =
         dungeon_scene_support.used_object(
-          unit: dungeon_scene_support.unit_inside(dead: False),
+          unit: dungeon_scene_support.unit_at(
+            place: dungeon_scene_support.deep_inside(),
+            dead: False,
+          ),
           creature_id: 40_771,
         )
       #(scene, departures.due(entered: leaving).1)
     }
     ExitInstance -> {
-      let unit = dungeon_scene_support.unit_inside(dead: True)
-      let #(_, outs) =
-        life.life_message(
-          entered: unit,
-          unit_settings: world_entry_support.unit_settings(),
-          now: world_entry_support.now(),
-          chosen: ChooseResurrection(
-            unit_id: unit.unit_id,
-            choice: 32,
-            caster_unit_id: 0,
-          ),
+      let unit =
+        dungeon_scene_support.unit_at(
+          place: dungeon_scene_support.deep_inside(),
+          dead: True,
         )
-      #(scene, outs)
+      #(scene, dungeon_scene_support.chose(unit:, choice: 32).1)
     }
   }
   let assert [move] = dungeon_scene_support.moves_asked(outs:)

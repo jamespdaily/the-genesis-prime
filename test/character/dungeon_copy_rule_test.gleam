@@ -41,13 +41,11 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/groups_rule.{type Identity, GroupId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/unit_facts.{type Facts}
-import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import root/unit_take_support
 import support/character_rule_driver_support as driver
 import support/dungeon_scene_support.{type Scene}
 import support/groups_rule_support as groups
@@ -585,14 +583,12 @@ pub fn a_request_for_saved_raids_lists_none_test() -> Nil {
 fn unit_moved_out(
   dead dead: Bool,
 ) -> #(List(#(Place, Option(Int))), player_life.State) {
-  let unit = dungeon_scene_support.unit_inside(dead:)
-  let #(after, outs) =
-    unit_take_support.take(
-      state: unit,
-      input: unit_input.FromCharacter(unit_message.MovedOut(
-        from: unit.character,
-      )),
+  let unit =
+    dungeon_scene_support.unit_at(
+      place: dungeon_scene_support.deep_inside(),
+      dead:,
     )
+  let #(after, outs) = dungeon_scene_support.moved_out(unit)
   let moves =
     list.map(dungeon_scene_support.moves_asked(outs:), fn(move) {
       #(move.place, move.health)
