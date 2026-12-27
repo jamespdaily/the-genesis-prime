@@ -1487,7 +1487,8 @@ fn character_told(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case told {
     Released(unit_id:) -> released(state:, unit_id:, now_ms:)
-    TalkedInCopy(..) -> #(state, Effects([]))
+    TalkedInCopy(unit:, unit_id:) ->
+      talked_in_copy(state:, unit:, unit_id:, now_ms:)
     ClaimChair(unit:, chair_unit_id:) ->
       chair_claimed(state:, unit:, chair_unit_id:)
     StandProp(unit:, prop:) -> prop_stood(state:, unit:, prop:, now_ms:)
@@ -2313,6 +2314,20 @@ fn used_in_copy(
       #(state, Effects(effects))
     }
     True, Error(Nil) | False, _ -> #(state, Effects([]))
+  }
+}
+
+/// A player of this run of the map talked to the unit `unit_id`: a talk goal counts it as a use
+/// of the unit's spawn. A unit id no spawn holds now tells nothing.
+fn talked_in_copy(
+  state state: State,
+  unit unit: UnitAddress,
+  unit_id unit_id: Int,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case spawn_of_unit(state:, unit_id:) {
+    Ok(spawn) -> used_in_copy(state:, from: unit, spawn:, now_ms:)
+    Error(Nil) -> #(state, Effects([]))
   }
 }
 

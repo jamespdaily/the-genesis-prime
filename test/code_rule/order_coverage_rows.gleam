@@ -758,6 +758,14 @@ fn map_message_rows() -> List(Row) {
     Row(
       module: map_message,
       type_name: "CharacterTold",
+      variants: ["TalkedInCopy"],
+      cover: Order(
+        "map/map_dungeon_test.a_talk_told_after_its_player_left_counts_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "CharacterTold",
       variants: ["Say"],
       cover: Owner(
         "shared/unit/player_streams_test.a_players_line_is_relayed_to_its_relaying_viewers_with_their_stay_and_before_the_snapshot_a_viewer_is_told_nothing_test",

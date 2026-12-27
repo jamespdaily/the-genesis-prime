@@ -8191,74 +8191,98 @@ fn talked(
     )
   let window = interaction.after(window: taken.window, held: state.window)
   let state = State(..state, logged: taken.logged, window:)
-  let #(state, logs, frames, told, unlock) =
-    list.fold(taken.effects, #(state, [], [], quiet, None), fn(so_far, effect) {
-      let #(state, logs, frames, told, unlock) = so_far
-      case effect {
-        interaction.Log(level:, text:) -> #(
-          state,
-          list.append(logs, [Log(level:, text:)]),
-          frames,
-          told,
-          unlock,
-        )
-        interaction.OpenDialog(unit_id:) -> #(
-          tools_owed(state:, rules:, facts:, unit_id:),
-          logs,
-          list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
-          told,
-          unlock,
-        )
-        interaction.TalkedTo(target:, checklist_index:) -> {
-          let #(state, counted) =
-            counted_by(
-              state:,
-              rules:,
-              now:,
-              facts:,
-              event: objective_event.TalkedTo(target:, checklist_index:),
+  let #(state, logs, frames, told, unlock, tells) =
+    list.fold(
+      taken.effects,
+      #(state, [], [], quiet, None, []),
+      fn(so_far, effect) {
+        let #(state, logs, frames, told, unlock, tells) = so_far
+        case effect {
+          interaction.Log(level:, text:) -> #(
+            state,
+            list.append(logs, [Log(level:, text:)]),
+            frames,
+            told,
+            unlock,
+            tells,
+          )
+          interaction.OpenDialog(unit_id:) -> #(
+            tools_owed(state:, rules:, facts:, unit_id:),
+            logs,
+            list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
+            told,
+            unlock,
+            tells,
+          )
+          interaction.TalkedTo(target:, checklist_index:) -> {
+            let #(state, counted) =
+              counted_by(
+                state:,
+                rules:,
+                now:,
+                facts:,
+                event: objective_event.TalkedTo(target:, checklist_index:),
+              )
+            #(
+              state,
+              logs,
+              list.append(frames, counted.frames),
+              then_told(first: told, second: Told(..counted, frames: [])),
+              unlock,
+              tells,
             )
-          #(
+          }
+          // The tell goes after the frames, so that the dialog's 0x0357 is before what the goal's
+          // end sends (`opcode.0x357.order`).
+          interaction.TellTalk(unit_id:) -> #(
             state,
             logs,
-            list.append(frames, counted.frames),
-            then_told(first: told, second: Told(..counted, frames: [])),
+            frames,
+            told,
             unlock,
+            [
+              tells_map(
+                state:,
+                told: map_message.TalkedInCopy(unit: state.unit, unit_id:),
+              ),
+            ],
+          )
+          interaction.OpenVendor(unit_id:, vendor:) -> #(
+            state,
+            logs,
+            list.append(frames, [
+              character_frame.vendor_items_frame(unit_id:, vendor:),
+              character_frame.buyback_list_frame(
+                tables: rules.tables,
+                entries: state.buyback.entries,
+              ),
+            ]),
+            told,
+            unlock,
+            tells,
+          )
+          interaction.RefuseVendor(unit_id:, code:) -> #(
+            state,
+            logs,
+            list.append(frames, [
+              character_frame.generic_error_frame(code:),
+              character_frame.vendor_refused_frame(unit_id:),
+            ]),
+            told,
+            unlock,
+            tells,
+          )
+          interaction.UnlockTaxiNode(node_id:) -> #(
+            state,
+            logs,
+            frames,
+            told,
+            Some(node_id),
+            tells,
           )
         }
-        interaction.TellTalk(..) -> #(state, logs, frames, told, unlock)
-        interaction.OpenVendor(unit_id:, vendor:) -> #(
-          state,
-          logs,
-          list.append(frames, [
-            character_frame.vendor_items_frame(unit_id:, vendor:),
-            character_frame.buyback_list_frame(
-              tables: rules.tables,
-              entries: state.buyback.entries,
-            ),
-          ]),
-          told,
-          unlock,
-        )
-        interaction.RefuseVendor(unit_id:, code:) -> #(
-          state,
-          logs,
-          list.append(frames, [
-            character_frame.generic_error_frame(code:),
-            character_frame.vendor_refused_frame(unit_id:),
-          ]),
-          told,
-          unlock,
-        )
-        interaction.UnlockTaxiNode(node_id:) -> #(
-          state,
-          logs,
-          frames,
-          told,
-          Some(node_id),
-        )
-      }
-    })
+      },
+    )
   case unlock {
     Some(node_id) ->
       asks_store(
@@ -8271,8 +8295,11 @@ fn talked(
         )),
         kind: character_ask.SavingTaxiNode(node_id:, seq:),
       )
-    None ->
-      intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+    None -> {
+      let #(state, outs) =
+        intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+      #(state, list.append(outs, tells))
+    }
   }
 }
 
