@@ -72,12 +72,14 @@ import gleam/set.{type Set}
 /// The subject of the unit a press named, for the spell's TargetCast: what the caster's
 /// live casts hold on it (a live cast whose primary target it is, and the nodes it holds
 /// there), and the caster second. The unit is the creature of Creature2 row `creature_id`,
-/// the first unit a type 38 condition of the TargetCast compares.
+/// the first unit a type 38 condition of the TargetCast compares, and `checklist_index` the one
+/// its 0x262 carried, which types 94 and 119 read.
 pub fn target_subject_of(
   cast cast: State,
   caster caster: Caster,
   unit_id unit_id: Int,
   creature_id creature_id: Int,
+  checklist_index checklist_index: Int,
   in_combat in_combat: Bool,
   dead dead: Bool,
   cc_states cc_states: List(Int),
@@ -94,7 +96,9 @@ pub fn target_subject_of(
     dead:,
     cc_states:,
     checker: caster.checker,
+    goals: caster.goals,
   )
+  |> prerequisite.counting(checklist_index:)
 }
 
 /// What the caster's casts hold on the unit `unit_id`: a live cast whose primary target it
@@ -1906,6 +1910,7 @@ pub fn subject_of(
     seen: prerequisite.WholeUnit,
     checker: Some(caster.checker),
     first_unit: prerequisite.TheChecker,
+    goals: caster.goals,
   )
 }
 
@@ -1984,6 +1989,7 @@ pub fn struck_subject(
       caster_unit: caster.unit_id,
       under: held_by_caster_on(cast:, caster:, unit_id: primary_target),
       checker: caster.checker,
+      goals: caster.goals,
     )
   let struck = case dict.get(units, primary_target) {
     Ok(prerequisite.NonPlayer(..)) ->

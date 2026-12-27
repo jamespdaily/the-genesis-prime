@@ -4308,14 +4308,15 @@ pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> N
       }
     })
   // Quest2 9446 (circle 45073, Creature2 47082) is in World 1336, whose spawns migration 0102
-  // stores.
-  assert list.length(scope) == 418
+  // stores; Quest2 7598 (circle 17870, Creature2 24285) is at the start of Skullcano (World 1263),
+  // whose spawns migration 0129 stores.
+  assert list.length(scope) == 419
     as "the quests with a receiver circle in a world with stored spawns and no stored receiver"
   assert list.count(scope, fn(entry) {
       let #(_, circle, _) = entry
       circle.world_id != world
     })
-    == 416
+    == 417
     as "those of them beyond the training world"
   list.each(scope, fn(entry) {
     let #(quest, circle, candidates) = entry
@@ -4370,10 +4371,10 @@ pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> N
   })
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
-  // 254 of them are the receivers' stands (one of them Creature2 47082 in World 1336) and 618
+  // 255 of them are the receivers' stands (one of them Creature2 47082 in World 1336) and 618
   // the talk, use and choice stands, each count measured from the real tables.
-  assert list.length(computed) == 254 + 618
-    as "254 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
+  assert list.length(computed) == 255 + 618
+    as "255 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {

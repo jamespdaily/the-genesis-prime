@@ -33,17 +33,18 @@ pub fn the_coverage_run_lists_the_receiver_gaps_with_their_counts_test() -> Nil 
       stored: collect.stored_by_the_world_database(),
     )
   // A quest with no receiver circle (644) and one whose circle has no row (1) get no stand.
-  // 2020 quests are served by a stored row of a receiver in their circle's world. 742 quests
-  // are in the 28 worlds that hold no stored spawn, listed and not placed. The rest, 418, are
-  // placed or not started: the scope of the placement (416 of them beyond World 3460). Quest2
+  // 2020 quests are served by a stored row of a receiver in their circle's world. 741 quests
+  // are in the 27 worlds that hold no stored spawn, listed and not placed. The rest, 419, are
+  // placed or not started: the scope of the placement (417 of them beyond World 3460). Quest2
   // 9446 (circle 45073 in World 1336, received by Creature2 47082) is in the scope since
-  // migration 0102 stores spawns of that world, and 5497 (circle 12785 in World 382, received by
-  // Creature2 16812) since migration 0126 does.
+  // migration 0102 stores spawns of that world, 5497 (circle 12785 in World 382, received by
+  // Creature2 16812) since migration 0126 does, and 7598 (circle 17870 in World 1263, received
+  // by Creature2 24285) since migration 0129 does.
   let expected = [
     #(objective_spawn.ReceiverWithoutCircle, 644),
     #(objective_spawn.ReceiverCircleWithoutRow, 1),
     #(objective_spawn.ReceiverServed, 2020),
-    #(objective_spawn.ReceiverInEmptyWorld, 742),
+    #(objective_spawn.ReceiverInEmptyWorld, 741),
   ]
   list.each(expected, fn(entry) {
     assert list.length(receiver_class.placement_ids(placement:, group: entry.0))
@@ -58,7 +59,7 @@ pub fn the_coverage_run_lists_the_receiver_gaps_with_their_counts_test() -> Nil 
       placement:,
       group: objective_spawn.ReceiverNotStarted,
     ))
-    == 418
+    == 419
     as "the quests placed or not started are the scope"
   assert list.length(placement.alternates) == 22
     as "22 quests name an alternate receiver circle, which gets no stand"

@@ -768,7 +768,11 @@ const owners = [
   #(InsideWorldMessage, 0x0400, Character, []),
   // The character after the unit, reading the picture and the place: the talk to a
   // unit and the accept and retry of a quest.
-  #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    ControlFact,
+  ]),
   #(InsideWorldMessage, 0x0356, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x035B, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x0365, CharacterAfterUnit, [PictureFact, PlaceFact]),
@@ -782,21 +786,25 @@ const owners = [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x00BB, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x0166, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x0167, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   // The take and the vacuum of held loot, which read the life and the place.
   #(InsideWorldMessage, 0x014F, CharacterAfterUnit, [LifeFact, PlaceFact]),

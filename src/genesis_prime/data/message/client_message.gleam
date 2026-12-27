@@ -12,6 +12,19 @@ import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
+import genesis_prime/data/message/account_set_auto_replies.{
+  type AccountSetAutoReplies,
+}
+import genesis_prime/data/message/account_set_display_name.{
+  type AccountSetDisplayName,
+}
+import genesis_prime/data/message/account_set_ignore_strangers.{
+  type AccountSetIgnoreStrangers,
+}
+import genesis_prime/data/message/account_set_presence.{type AccountSetPresence}
+import genesis_prime/data/message/account_set_public_note.{
+  type AccountSetPublicNote,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -140,6 +153,7 @@ import genesis_prime/data/message/friendship_remove_by_identity.{
 import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
+import genesis_prime/data/message/friendship_set_lock.{type FriendshipSetLock}
 import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
 import genesis_prime/data/message/friendship_set_note_by_name.{
   type FriendshipSetNoteByName,
@@ -310,6 +324,7 @@ import genesis_prime/data/message/tradeskill_grid_finish.{
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
+import genesis_prime/data/message/vendor_repair.{type VendorRepair}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
 import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
 import genesis_prime/data/message/visit_home_request.{type VisitHomeRequest}
@@ -431,6 +446,7 @@ pub type ClientMessage {
   VendorSale(message: VendorSale)
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
+  VendorRepair(message: VendorRepair)
   TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
   TradeskillCraftAbandon(message: TradeskillCraftAbandon)
   TradeskillGridFinish(message: TradeskillGridFinish)
@@ -447,6 +463,12 @@ pub type ClientMessage {
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
   FriendshipLocationsRequest(message: FriendshipLocationsRequest)
   FriendshipSetNoteByName(message: FriendshipSetNoteByName)
+  FriendshipSetLock(message: FriendshipSetLock)
+  AccountSetDisplayName(message: AccountSetDisplayName)
+  AccountSetIgnoreStrangers(message: AccountSetIgnoreStrangers)
+  AccountSetPresence(message: AccountSetPresence)
+  AccountSetPublicNote(message: AccountSetPublicNote)
+  AccountSetAutoReplies(message: AccountSetAutoReplies)
   TitleShowRequest(message: TitleShowRequest)
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
@@ -803,6 +825,7 @@ pub fn decode(
     0x0166 -> decoded(body, message_id, vendor_sale.decode, VendorSale)
     0x00BB -> decoded(body, message_id, vendor_buyback.decode, VendorBuyback)
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
+    0x014C -> decoded(body, message_id, vendor_repair.decode, VendorRepair)
     0x084A ->
       decoded(
         body,
@@ -894,6 +917,38 @@ pub fn decode(
         message_id,
         friendship_set_note_by_name.decode,
         FriendshipSetNoteByName,
+      )
+    0x00B8 ->
+      decoded(body, message_id, friendship_set_lock.decode, FriendshipSetLock)
+    0x039B ->
+      decoded(
+        body,
+        message_id,
+        account_set_display_name.decode,
+        AccountSetDisplayName,
+      )
+    0x039E ->
+      decoded(
+        body,
+        message_id,
+        account_set_ignore_strangers.decode,
+        AccountSetIgnoreStrangers,
+      )
+    0x03A7 ->
+      decoded(body, message_id, account_set_presence.decode, AccountSetPresence)
+    0x03AC ->
+      decoded(
+        body,
+        message_id,
+        account_set_public_note.decode,
+        AccountSetPublicNote,
+      )
+    0x03B7 ->
+      decoded(
+        body,
+        message_id,
+        account_set_auto_replies.decode,
+        AccountSetAutoReplies,
       )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
@@ -1263,6 +1318,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorSale(message:) -> vendor_sale.encode(message)
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
+    VendorRepair(message:) -> vendor_repair.encode(message)
     TradeskillAdditiveAdd(message:) -> tradeskill_additive_add.encode(message)
     TradeskillCraftAbandon(message:) -> tradeskill_craft_abandon.encode(message)
     TradeskillGridFinish(message:) -> tradeskill_grid_finish.encode(message)
@@ -1285,6 +1341,13 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       friendship_locations_request.encode(message)
     FriendshipSetNoteByName(message:) ->
       friendship_set_note_by_name.encode(message)
+    FriendshipSetLock(message:) -> friendship_set_lock.encode(message)
+    AccountSetDisplayName(message:) -> account_set_display_name.encode(message)
+    AccountSetIgnoreStrangers(message:) ->
+      account_set_ignore_strangers.encode(message)
+    AccountSetPresence(message:) -> account_set_presence.encode(message)
+    AccountSetPublicNote(message:) -> account_set_public_note.encode(message)
+    AccountSetAutoReplies(message:) -> account_set_auto_replies.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     RewardTrackClaimRequest(message:) ->
       reward_track_claim_request.encode(message)
@@ -1472,6 +1535,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorSale(..) -> vendor_sale.message_id
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
+    VendorRepair(..) -> vendor_repair.message_id
     TradeskillAdditiveAdd(..) -> tradeskill_additive_add.message_id
     TradeskillCraftAbandon(..) -> tradeskill_craft_abandon.message_id
     TradeskillGridFinish(..) -> tradeskill_grid_finish.message_id
@@ -1488,6 +1552,12 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
     FriendshipLocationsRequest(..) -> friendship_locations_request.message_id
     FriendshipSetNoteByName(..) -> friendship_set_note_by_name.message_id
+    FriendshipSetLock(..) -> friendship_set_lock.message_id
+    AccountSetDisplayName(..) -> account_set_display_name.message_id
+    AccountSetIgnoreStrangers(..) -> account_set_ignore_strangers.message_id
+    AccountSetPresence(..) -> account_set_presence.message_id
+    AccountSetPublicNote(..) -> account_set_public_note.message_id
+    AccountSetAutoReplies(..) -> account_set_auto_replies.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
@@ -1667,6 +1737,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | VendorSale(..)
     | VendorBuyback(..)
     | VendorSellJunk(..)
+    | VendorRepair(..)
     | TradeskillAdditiveAdd(..)
     | TradeskillCraftAbandon(..)
     | TradeskillGridFinish(..)
@@ -1683,6 +1754,12 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FriendshipAddByIdentity(..)
     | FriendshipLocationsRequest(..)
     | FriendshipSetNoteByName(..)
+    | FriendshipSetLock(..)
+    | AccountSetDisplayName(..)
+    | AccountSetIgnoreStrangers(..)
+    | AccountSetPresence(..)
+    | AccountSetPublicNote(..)
+    | AccountSetAutoReplies(..)
     | TitleShowRequest(..)
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
@@ -1862,6 +1939,7 @@ pub fn name(message: ClientMessage) -> String {
     VendorSale(..) -> "vendor_sale"
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
+    VendorRepair(..) -> "vendor_repair"
     TradeskillAdditiveAdd(..) -> "tradeskill_additive_add"
     TradeskillCraftAbandon(..) -> "tradeskill_craft_abandon"
     TradeskillGridFinish(..) -> "tradeskill_grid_finish"
@@ -1878,6 +1956,12 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
     FriendshipLocationsRequest(..) -> "friendship_locations_request"
     FriendshipSetNoteByName(..) -> "friendship_set_note_by_name"
+    FriendshipSetLock(..) -> "friendship_set_lock"
+    AccountSetDisplayName(..) -> "account_set_display_name"
+    AccountSetIgnoreStrangers(..) -> "account_set_ignore_strangers"
+    AccountSetPresence(..) -> "account_set_presence"
+    AccountSetPublicNote(..) -> "account_set_public_note"
+    AccountSetAutoReplies(..) -> "account_set_auto_replies"
     TitleShowRequest(..) -> "title_show_request"
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"

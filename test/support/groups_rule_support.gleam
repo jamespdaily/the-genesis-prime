@@ -364,3 +364,13 @@ pub fn news(done done: Step, number number: Int) -> List(List(#(Int, Int))) {
     }
   })
 }
+
+/// The group 3 of the players 1 and 2, which the player 1 leads.
+pub fn roster_of_group_3() -> groups_rule.Roster {
+  groups_rule.Roster(
+    group: groups_rule.GroupId(3),
+    leader: id(1),
+    max_size: 5,
+    members: [leader(1), member(2)],
+  )
+}

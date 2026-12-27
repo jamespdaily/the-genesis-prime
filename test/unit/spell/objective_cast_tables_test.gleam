@@ -14,6 +14,7 @@ import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_target_mechanics
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/combat/area
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
@@ -190,6 +191,7 @@ fn unjudgeable_rows(tables tables: Tables) -> List(Int) {
       dead: False,
       cc_states: [],
       checker: prerequisite_support.empty_checker(),
+      goals: goals.none(),
     )
   cast_rows(tables:)
   |> list.filter(fn(row) {

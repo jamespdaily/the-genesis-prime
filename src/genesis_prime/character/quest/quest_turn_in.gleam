@@ -1277,6 +1277,7 @@ pub fn request(
   path_experience path_experience: store.PathExperience,
   quests quests: List(store.QuestRow),
   action_sets action_sets: store.ActionSets,
+  wear wear: List(store.DurabilityChange),
 ) -> store.Request {
   store.Items(store.TurnInQuest(
     account_id:,
@@ -1305,6 +1306,7 @@ pub fn request(
     tradeskills: turn_in.tradeskills,
     achievements: turn_in.achievements,
     track_points: turn_in.track_points,
+    wear:,
   ))
 }
 

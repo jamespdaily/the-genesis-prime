@@ -205,6 +205,7 @@ import genesis_prime/data/message/rapid_transport_request.{
 }
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
+import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/reward_rotation_request.{
   type RewardRotationRequest,
@@ -258,6 +259,7 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 pub type ClientRequest {
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
+  Repair(asked: RepairAsked)
   FriendWindow(asked: FriendWindowAsked)
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
@@ -444,10 +446,24 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.VendorRepair(message:) ->
+      Repair(repair_asked.VendorRepair(message:))
     client_message.FriendshipLocationsRequest(message:) ->
       FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
     client_message.FriendshipSetNoteByName(message:) ->
       FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:))
+    client_message.FriendshipSetLock(message:) ->
+      FriendWindow(friend_window_asked.FriendshipSetLock(message:))
+    client_message.AccountSetDisplayName(message:) ->
+      FriendWindow(friend_window_asked.AccountSetDisplayName(message:))
+    client_message.AccountSetIgnoreStrangers(message:) ->
+      FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(message:))
+    client_message.AccountSetPresence(message:) ->
+      FriendWindow(friend_window_asked.AccountSetPresence(message:))
+    client_message.AccountSetPublicNote(message:) ->
+      FriendWindow(friend_window_asked.AccountSetPublicNote(message:))
+    client_message.AccountSetAutoReplies(message:) ->
+      FriendWindow(friend_window_asked.AccountSetAutoReplies(message:))
     client_message.HousingVendorListRequest(message:) ->
       HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
     client_message.HousingDoorUse(message:) ->

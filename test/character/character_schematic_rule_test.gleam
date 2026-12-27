@@ -1,8 +1,8 @@
 //// How the character's learn of a crafting recipe ends, by what the store or the shell answers
 //// (`character_ask` `Learning`, `character_rule`). Expected values come from these places.
-//// - 0x085F is written once for each recipe the character's set lacked, on `Added` and on
-////   `AlreadyStored` (`opcode.0x85f`). The client's learned list holds only what a 0x085F told it
-////   in this login, because the server sends no login list (0x856), so a recipe the set lacks is
+//// - 0x085F is written once for each recipe the character's set lacked, whether the store's
+////   `Learned` names it as added or not, when the player learned it (`opcode.0x85f`). The
+////   client's learned list holds only what a 0x085F told it in this login, because the server sends no login list (0x856), so a recipe the set lacks is
 ////   one the client lacks, whether or not the store holds it; a recipe the set holds is told
 ////   nothing, because the set holds only recipes this login told the client or the entry loaded,
 ////   and a second frame would double the client's entry (it appends with no check, 0x140003460).
@@ -12,8 +12,8 @@
 ////   the connection ends with reason 8 and the next entry reads the rows (the death table of the
 ////   learn's design); a stopping server ends the wait with no frame.
 //// - A recipe the set gains is owed to the type 44 achievements that list it (`achievement_earn`,
-////   `State.achievements_owed`), on both routes that write the set: the learn's `Added` and
-////   `AlreadyStored` and a saved spend's recipes the set lacked. That a learn ticks a slot is the
+////   `State.achievements_owed`), on both routes that write the set: the learn's `Learned`
+////   answer and a saved spend's recipes the set lacked. That a learn ticks a slot is the
 ////   server's marked guess, as is crediting a recipe the store held but the set lacked. A recipe
 ////   the store refused, a character another login holds and a recipe the set already held owe
 ////   nothing. The drain and the 0xAF frame are the kill's (`achievement_kill_test`).
@@ -41,8 +41,8 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{LogDebug, LogError, LogWarning}
 import genesis_prime/platform/store/store.{
-  type HeldAchievement, Added, AlreadyStored, ForItems, ForSchematics,
-  ItemsNotSaved, ItemsSaved, NotHeld, SaveRefused, SchematicRefused,
+  type HeldAchievement, ForItems, ForSchematics, ItemsNotSaved, ItemsSaved,
+  Learned, NotHeld, SaveRefused, SchematicRefused,
 }
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
@@ -99,14 +99,14 @@ pub fn a_learning_ask_resolves_by_outcome_test() -> Nil {
   list.each(
     [
       Row(
-        Answered(ForSchematics(Added)),
+        Answered(ForSchematics(Learned(added: [recipe]))),
         True,
         [frame_0x85f],
         [],
-        "Added: the set and one 0x85F",
+        "added: the set and one 0x85F",
       ),
       Row(
-        Answered(ForSchematics(AlreadyStored)),
+        Answered(ForSchematics(Learned(added: []))),
         True,
         [frame_0x85f],
         [
@@ -115,7 +115,7 @@ pub fn a_learning_ask_resolves_by_outcome_test() -> Nil {
             text: "the recipe 374 was already stored: the character learned it before, and the answer was not seen; the client may not hold it, so it is told",
           ),
         ],
-        "AlreadyStored: the set and one 0x85F, because the client holds only what this login told it",
+        "stored before: the set and one 0x85F, because the client holds only what this login told it",
       ),
       Row(
         Answered(store.Unavailable),
@@ -436,8 +436,8 @@ pub fn spend_with_recipes_asks_one_store_request_test() -> Nil {
 
 /// The Design's reasoning (F4): the client holds only the recipes a 0x085F told it in this
 /// login, so a recipe the set lacks is one the client lacks, and a frame is right even when the
-/// store held the recipe (`AlreadyStored`); a recipe the set holds is not told again, and a
-/// learn of it asks the store nothing.
+/// store held the recipe (`Learned` with nothing added); a recipe the set holds is not told
+/// again, and a learn of it asks the store nothing.
 pub fn an_already_stored_recipe_is_told_and_an_already_known_one_is_not_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules, address) = holding(item2: recipe_item, known: [])
@@ -461,7 +461,7 @@ pub fn an_already_stored_recipe_is_told_and_an_already_known_one_is_not_test() -
     )
   }
   let #(asking, _) = learn(state, 982)
-  let #(after, outs) = answered(asking, AlreadyStored)
+  let #(after, outs) = answered(asking, Learned(added: []))
   assert told(outs) == [982]
     as "the store holds the recipe and the set lacks it: the client lacks it too, so it is told"
   assert after.schematics == set.from_list([982])
@@ -594,13 +594,19 @@ pub fn a_learn_owes_the_schematic_when_the_store_added_it_or_already_held_it_and
   let ticked = [achievement_support.ticked(id: 20_001, word_a: 1)]
   list.each(
     [
-      Owing(Added, False, owed, ticked, "Added: the recipe is owed"),
       Owing(
-        AlreadyStored,
+        Learned(added: [base_recipe]),
         False,
         owed,
         ticked,
-        "AlreadyStored: owed too, the set lacking a recipe the store held",
+        "added: the recipe is owed",
+      ),
+      Owing(
+        Learned(added: []),
+        False,
+        owed,
+        ticked,
+        "stored before: owed too, the set lacking a recipe the store held",
       ),
       Owing(
         NotHeld,
@@ -617,7 +623,7 @@ pub fn a_learn_owes_the_schematic_when_the_store_added_it_or_already_held_it_and
         "SchematicRefused: nothing was learned",
       ),
       Owing(
-        Added,
+        Learned(added: [base_recipe]),
         True,
         [],
         [],
@@ -781,7 +787,7 @@ pub fn a_schematic_no_slot_names_owes_nothing_and_asks_nothing_test() -> Nil {
               ),
             ])
           driver.steps(state: asking, rules:, messages: [
-            learned_answer(answer: Added),
+            learned_answer(answer: Learned(added: [recipe])),
           ]).0
         })
       _ -> {
@@ -840,7 +846,7 @@ fn learned_in_an_input(
   let #(waiting, outs) =
     driver.steps(state:, rules:, messages: [
       character_message.Learn(from: address, tradeskill_schematic2_id: recipe),
-      learned_answer(answer: Added),
+      learned_answer(answer: Learned(added: [recipe])),
       end_of_input(),
     ])
   let assert [
