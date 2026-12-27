@@ -1,4 +1,5 @@
-//// What the server answered to one press, read from the frames inside the reply window.
+//// What the server answered to one press, read from the frames inside the reply window, and
+//// whom the press reached, read from every frame up to the end of its wait.
 
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/effects.{type Effect}
@@ -39,20 +40,132 @@ pub type Reach {
   Reach(foe: Bool, ally: Bool, self: Bool, summon: Bool)
 }
 
-/// The reach of the press. A stub: it reaches nobody.
+/// The stats of a 0x938 a cast alone moves. A shield moves as the creature strikes and comes
+/// back, a weapon is drawn by any cast and a level is no cast's.
+const cast_stats = ["interrupt armor", "absorption"]
+
+/// The reach of the press `client_cast_id` of Spell4 `spell4_id`, sent at `sent_ms`, over
+/// every frame read from the press to the end of its wait (`seen`) and the units made for the
+/// caster in that time (`summoned`).
+///
+/// The press's casts are the cast its 0x7fd gives and each cast a 0x7ff names the spell or its
+/// root for (a child cast has the pressed spell as its root), less any cast another press's
+/// 0x7fd gives. A go (0x7f4) or a tick (0x7f8) of those casts reaches each unit it names, with
+/// or without an effect row. A property (0x93a) or stat (0x938) change names no cast, so one of
+/// the caster's own unit counts only inside the reply window: a later one is as likely the end
+/// of an earlier press's buff.
 pub fn reach(
-  units _units: Units,
-  client_cast_id _client_cast_id: Int,
-  spell4_id _spell4_id: Int,
-  seen _seen: List(Timed),
-  summoned _summoned: List(Int),
+  units units: Units,
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  sent_ms sent_ms: Int,
+  seen seen: List(Timed),
+  summoned summoned: List(Int),
 ) -> Reach {
-  Reach(foe: False, ally: False, self: False, summon: False)
+  let ours = casts_of(client_cast_id:, spell4_id:, seen:)
+  let named =
+    list.flat_map(seen, fn(timed) {
+      case timed.effect {
+        effects.CastWent(cast_id:, rows:, ..) ->
+          case list.contains(ours, cast_id) {
+            True -> list.map(rows, fn(target) { target.0 })
+            False -> []
+          }
+        effects.CastTicked(cast_id:, unit_id:, ..) ->
+          case list.contains(ours, cast_id) {
+            True -> [unit_id]
+            False -> []
+          }
+        _ -> []
+      }
+    })
+  let changed =
+    list.any(seen, fn(timed) {
+      cast_checks.inside_window(sent_ms:, at_ms: timed.at_ms)
+      && case timed.effect {
+        effects.PropertiesChanged(unit_id:, properties: [_, ..]) ->
+          unit_id == units.caster
+        effects.UnitStat(unit_id:, stat:, ..) ->
+          unit_id == units.caster && list.contains(cast_stats, stat)
+        _ -> False
+      }
+    })
+  Reach(
+    foe: list.any(named, list.contains(units.foes, _)),
+    ally: list.any(named, fn(unit_id) { Some(unit_id) == units.ally }),
+    self: changed || list.contains(named, units.caster),
+    summon: summoned != [],
+  )
 }
 
-/// The word the baseline holds for a press. A stub: the answer's own word.
-pub fn baseline_word(answer answer: Answer, reach _reach: Reach) -> String {
-  word(answer:)
+/// The server's ids of the press's casts.
+fn casts_of(
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  seen seen: List(Timed),
+) -> List(Int) {
+  let others =
+    list.filter_map(confirms(seen:), fn(confirm) {
+      case confirm.0 == client_cast_id {
+        True -> Error(Nil)
+        False -> Ok(confirm.1)
+      }
+    })
+  list.key_filter(confirms(seen:), client_cast_id)
+  |> list.append(casts_named(spell4_id:, seen:))
+  |> list.filter(fn(cast_id) { !list.contains(others, cast_id) })
+}
+
+/// Each confirm of a press (0x7fd): its client cast id and the server's cast id.
+fn confirms(seen seen: List(Timed)) -> List(#(Int, Int)) {
+  list.filter_map(seen, fn(timed) {
+    case timed.effect {
+      effects.PressConfirmed(client_cast_id:, server_cast_id:) ->
+        Ok(#(client_cast_id, server_cast_id))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The casts a start (0x7ff) names the spell for, as its own or as its root.
+fn casts_named(spell4_id spell4_id: Int, seen seen: List(Timed)) -> List(Int) {
+  list.filter_map(seen, fn(timed) {
+    case timed.effect {
+      effects.CastStarted(cast_id:, spell4_id: named, root_spell4_id: root, ..)
+        if named == spell4_id || root == spell4_id
+      -> Ok(cast_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The word the baseline holds for a press: a refusal or no answer as the answer's own word,
+/// else whom the press reached. A press confirmed or started with no go that reached nothing
+/// keeps the answer's word, so "nothing" is a press that went and reached nothing.
+pub fn baseline_word(answer answer: Answer, reach reach: Reach) -> String {
+  case answer {
+    Refused(..) | NoAnswer -> word(answer:)
+    Confirmed(went: False) | Cast(went_rows: None, ..) ->
+      case reach == Reach(False, False, False, False) {
+        True -> word(answer:)
+        False -> reach_word(reach:)
+      }
+    Cast(went_rows: Some(_), ..) | Confirmed(went: True) | NoTargetInReach ->
+      reach_word(reach:)
+  }
+}
+
+/// The foe and the ally a press reached, else what was made for the caster, else the caster,
+/// else nothing.
+fn reach_word(reach reach: Reach) -> String {
+  case reach {
+    Reach(foe: True, ally: True, ..) -> "foe+ally"
+    Reach(foe: True, ally: False, ..) -> "foe"
+    Reach(foe: False, ally: True, ..) -> "ally"
+    Reach(foe: False, ally: False, summon: True, ..) -> "summon"
+    Reach(foe: False, ally: False, summon: False, self: True) -> "self"
+    Reach(foe: False, ally: False, summon: False, self: False) -> "nothing"
+  }
 }
 
 /// The answer the frames give to the press `client_cast_id` of the spell `spell4_id` sent at
@@ -66,13 +179,11 @@ pub fn classify(
   sent_ms sent_ms: Int,
   seen seen: List(Timed),
 ) -> Answer {
-  let inside =
-    list.filter_map(seen, fn(timed) {
-      case cast_checks.inside_window(sent_ms:, at_ms: timed.at_ms) {
-        True -> Ok(timed.effect)
-        False -> Error(Nil)
-      }
+  let in_window =
+    list.filter(seen, fn(timed) {
+      cast_checks.inside_window(sent_ms:, at_ms: timed.at_ms)
     })
+  let inside = list.map(in_window, fn(timed) { timed.effect })
   let refused =
     list.find_map(inside, fn(effect) {
       case effect {
@@ -82,29 +193,8 @@ pub fn classify(
         _ -> Error(Nil)
       }
     })
-  let confirmed_ids =
-    list.filter_map(inside, fn(effect) {
-      case effect {
-        effects.PressConfirmed(client_cast_id: confirmed, server_cast_id:)
-          if confirmed == client_cast_id
-        -> Ok(server_cast_id)
-        _ -> Error(Nil)
-      }
-    })
-  let started_ids =
-    list.filter_map(inside, fn(effect) {
-      case effect {
-        effects.CastStarted(
-          cast_id:,
-          spell4_id: started,
-          root_spell4_id: root,
-          ..,
-        )
-          if started == spell4_id || root == spell4_id
-        -> Ok(cast_id)
-        _ -> Error(Nil)
-      }
-    })
+  let confirmed_ids = list.key_filter(confirms(seen: in_window), client_cast_id)
+  let started_ids = casts_named(spell4_id:, seen: in_window)
   let ours = list.append(confirmed_ids, started_ids)
   let went =
     list.find_map(inside, fn(effect) {

@@ -73,13 +73,17 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
 /// a fall (a failure).
 pub const unplanned_word = "unplanned"
 
-/// How far a result word goes: a spell the plans leave out is -1, a refusal or no answer is
-/// 0, a press that found no target 1, a cast or an effect 2.
+/// How far a result word goes: a spell the plans leave out is -1, a refusal, no answer or a
+/// press with no go is 0, a press that reached nothing 1, one that reached the caster or made
+/// a unit 2, one that reached the foe or the ally 3, and one that reached both 4. Two words
+/// of one rank are different reaches, so neither stands for the other.
 pub fn rank(result result: String) -> Int {
   case result {
     word if word == unplanned_word -> -1
-    "cast" | "effect" -> 2
-    "no target" -> 1
+    "foe+ally" -> 4
+    "foe" | "ally" -> 3
+    "self" | "summon" -> 2
+    "nothing" -> 1
     _ -> 0
   }
 }

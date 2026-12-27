@@ -2,8 +2,10 @@
 ////
 //// ```
 //// expectation (raw rows) ─▶ press (0x9a) ─▶ frames, stamped ─▶ answer ─▶ Row ─▶ gate lines
+////                                      frames to the wait's end ─▶ reach ──┘
 //// ```
 
+import bots/bot_frames
 import bots/game_client
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/effects
@@ -13,6 +15,9 @@ import bots/spell_sweep/flag.{type Flag}
 import bots/spell_sweep/gate
 import bots/spell_sweep/tier_pass
 import genesis_prime/data/gap
+import genesis_prime/data/message/group_join
+import genesis_prime/data/message/group_left
+import genesis_prime/data/message/group_remove
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/shared/spell/target_mechanic
@@ -26,7 +31,8 @@ import gleam/string
 /// finish when it started one, the answer to a second press made inside its cooldown, and for
 /// a Targeted ability the answer to a press with no target. `tier` is 1 for the ability's own
 /// row and 2 to 9 for a tier row, whose `expected` is the tier's Spell4 row; `crash` holds the
-/// error-level log lines written from the press before to the end of its wait.
+/// error-level log lines written from the press before to the end of its wait. `answer` is
+/// read from the reply window, `reach` from everything up to the end of the wait.
 pub type Row {
   Row(
     expected: Expected,
@@ -38,6 +44,7 @@ pub type Row {
     without_target: Option(Answer),
     scene: PressScene,
     placed: Option(Placed),
+    reach: answer.Reach,
   )
 }
 
@@ -51,9 +58,10 @@ pub type Placed {
   )
 }
 
-/// What the frames the bot has read hold of the creature and the character at a Caster-kind
-/// press: whether the creature stands alive, whether it is in a fight, and where each unit
-/// stands, as the client's own unit table would place them (`game_client.observe`).
+/// What the frames the bot has read hold of the creature, the character and the ally at a
+/// press: whether the creature stands alive, whether it is in a fight, where it and the
+/// character stand, as the client's own unit table would place them (`game_client.observe`),
+/// and whether the character is grouped with its ally.
 pub type PressScene {
   PressScene(
     creature_alive: Bool,
@@ -61,6 +69,17 @@ pub type PressScene {
     caster: #(Float, Float, Float),
     creature: #(Float, Float, Float),
     ally_grouped: Bool,
+  )
+}
+
+/// The grouped ally the sweep's player stands with: its unit, its character, and how it reads
+/// what the server wrote to it, with the bytes it read beyond the last frame.
+pub type Mate {
+  Mate(
+    unit_id: Int,
+    character_id: Int,
+    read: fn(BitArray) -> #(List(Frame), BitArray),
+    have: BitArray,
   )
 }
 
@@ -72,8 +91,9 @@ pub const step_ms = 50
 pub const wait_margin_ms = 1000
 
 /// The player the sweep presses for: its connection, the frames of its entry, the unit id of
-/// the creature the Targeted abilities are pressed at, the id of the character (to play it again), how it reads what the server wrote, and
-/// how it lets time pass and the error-level log lines written since it was last asked.
+/// the creature the Targeted abilities are pressed at, the id of the character (to play it again), how it reads what the server wrote,
+/// how it lets time pass, the error-level log lines written since it was last asked, and the
+/// grouped ally it stands with, if any.
 pub type Seat {
   Seat(
     game: game_client.Game,
@@ -83,6 +103,7 @@ pub type Seat {
     read: fn(BitArray) -> #(List(Frame), BitArray),
     advance: fn(Int) -> Nil,
     crashes: fn() -> List(String),
+    mate: Option(Mate),
   )
 }
 
@@ -130,6 +151,11 @@ type Bot {
     pressed: List(Int),
     wait_ms: Int,
     crash: List(String),
+    mate_have: BitArray,
+    grouped: Bool,
+    log: List(Timed),
+    summoned: List(Int),
+    foes: List(Int),
   )
 }
 
@@ -150,7 +176,7 @@ type Pressed {
 
 /// Presses each ability of the class once, and the second press of those that hold a cooldown.
 /// A Ground ability is placed where the creature stands. A Targeted ability is pressed last, at the
-/// creature, after a press with no target; an ability that holds a cast open (a threshold) is
+/// creature (at the ally when its rows pass only a friendly unit), after a press with no target; an ability that holds a cast open (a threshold) is
 /// pressed after all the others, so what it leaves open refuses no other; an ability that gives
 /// Spell Surge is pressed last of all, so no other press is swapped to its alternate. Then each
 /// pass of tier rows is bought through the ability builder's save (`bought`) and its rows are
@@ -177,6 +203,18 @@ pub fn sweep(
       pressed: [],
       wait_ms: wait_ms(abilities:),
       crash: [],
+      mate_have: case seat.mate {
+        Some(mate) -> mate.have
+        None -> <<>>
+      },
+      grouped: grouped_after(
+        grouped: False,
+        mate: seat.mate,
+        frames: seat.entry,
+      ),
+      log: [],
+      summoned: [],
+      foes: list.unique([seat.creature, ..creatures_in(seat.entry)]),
     )
   // Lines the node wrote before the first press belong to no row: the read that turns the
   // bot to the creature takes them, and they are dropped.
@@ -268,6 +306,12 @@ fn relogged(bot bot: Bot) -> Bot {
       have: bot.have,
       character_id: bot.seat.character_id,
     )
+  // The group service writes the group again to a member that returns, from a process of its
+  // own, so the entry may end before it.
+  let #(entry, have) = case bot.seat.mate {
+    Some(_) -> with_group(game: bot.seat.game, entry:, have:)
+    None -> #(entry, have)
+  }
   let bot =
     Bot(
       ..bot,
@@ -284,8 +328,76 @@ fn relogged(bot bot: Bot) -> Bot {
         game_client.observe(others:, frame:)
       }),
       book: effects.new_book(),
+      grouped: grouped_after(grouped: False, mate: bot.seat.mate, frames: entry),
     )
   faced_the_creature(bot: awaited_the_creature(bot:))
+}
+
+/// The unit ids of the creatures the frames create.
+fn creatures_in(frames: List(Frame)) -> List(Int) {
+  list.map(game_client.creatures_created_in(frames:), fn(creature) {
+    creature.unit_id
+  })
+}
+
+/// The entry's frames and the bytes beyond, read on until the group is written (0x427).
+fn with_group(
+  game game: game_client.Game,
+  entry entry: List(Frame),
+  have have: BitArray,
+) -> #(List(Frame), BitArray) {
+  let joined = fn(frames: List(Frame)) {
+    list.any(frames, fn(frame) { frame.message_id == group_join.message_id })
+  }
+  case joined(entry) {
+    True -> #(entry, have)
+    False -> {
+      let #(more, have) = game_client.read_until(game:, have:, found: joined)
+      #(list.append(entry, more), have)
+    }
+  }
+}
+
+/// Whether the player is grouped with its ally after the frames. With no ally, never.
+fn grouped_after(
+  grouped grouped: Bool,
+  mate mate: Option(Mate),
+  frames frames: List(Frame),
+) -> Bool {
+  case mate {
+    None -> False
+    Some(Mate(character_id:, ..)) ->
+      list.fold(frames, grouped, fn(grouped, frame) {
+        grouped_by(grouped:, character_id:, frame:)
+      })
+  }
+}
+
+/// Whether the player is grouped with the character `character_id` after the frame: its group
+/// written with that member (0x427) says so, and leaving the group (0x42d) or the member's
+/// removal (0x450) ends it.
+fn grouped_by(
+  grouped grouped: Bool,
+  character_id character_id: Int,
+  frame frame: Frame,
+) -> Bool {
+  case frame.message_id {
+    id if id == group_join.message_id ->
+      bot_frames.decoded([frame], id, group_join.decode)
+      |> list.any(fn(joined) {
+        list.any(joined.group.members, fn(member) {
+          member.character_id == character_id
+        })
+      })
+    id if id == group_left.message_id -> False
+    id if id == group_remove.message_id ->
+      grouped
+      && !{
+        bot_frames.decoded([frame], id, group_remove.decode)
+        |> list.any(fn(removed) { removed.character_id == character_id })
+      }
+    _ -> grouped
+  }
 }
 
 /// The bot after the ability builder's save that holds the items' tiers, and no tier of the
@@ -335,14 +447,31 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
       let Pressed(bot:, answer: bare, ..) =
         press(bot:, row:, bag_index:, target: 0)
       let bot = waited(bot:)
-      game_client.set_target(game: bot.seat.game, unit_id: bot.seat.creature)
+      // A spell whose rows pass a friendly unit and no hostile one is pressed at the ally.
+      let selected = case row.at_ally, bot.seat.mate {
+        True, Some(mate) -> mate.unit_id
+        True, None | False, _ -> bot.seat.creature
+      }
+      game_client.set_target(game: bot.seat.game, unit_id: selected)
+      let bot = unread(bot:)
       let scene = scene_of(bot:)
-      let target = picked(bot:, row:)
+      let target =
+        game_client.picked_target(kind: row.kind, caster: bot.player, selected:)
       let first_press = press(bot:, row:, bag_index:, target:)
-      let Pressed(bot:, answer: first, seen:, client_cast_id: sent_cast_id, ..) =
-        first_press
+      let Pressed(
+        bot:,
+        answer: first,
+        seen:,
+        sent_ms:,
+        client_cast_id: sent_cast_id,
+        ..,
+      ) = first_press
       let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
+      let #(bot, reach) =
+        reached(bot:, row:, client_cast_id: sent_cast_id, sent_ms:)
+      // The presses that follow are made with the creature selected, as before this one.
+      game_client.set_target(game: bot.seat.game, unit_id: bot.seat.creature)
       #(
         bot,
         Row(
@@ -359,12 +488,14 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           without_target: Some(bare),
           scene:,
           placed: None,
+          reach:,
         ),
       )
     }
     target_mechanic.Caster
     | target_mechanic.Ground
     | target_mechanic.Unread(..) -> {
+      let bot = unread(bot:)
       let scene = scene_of(bot:)
       let bag_index = bag_index_of(bot:, row:)
       let target = picked(bot:, row:)
@@ -384,6 +515,8 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
       let bot = waited(bot:)
       let #(bot, placed) =
         placed_of(bot:, row:, after: first_press, caster: scene.caster)
+      let #(bot, reach) =
+        reached(bot:, row:, client_cast_id: sent_cast_id, sent_ms:)
       #(
         bot,
         Row(
@@ -400,10 +533,45 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           without_target: None,
           scene:,
           placed:,
+          reach:,
         ),
       )
     }
   }
+}
+
+/// The bot with nothing read for the press that follows: what the server has written is read
+/// first, so none of it counts for that press.
+fn unread(bot bot: Bot) -> Bot {
+  let #(bot, _) = read_now(bot:)
+  Bot(..bot, log: [], summoned: [])
+}
+
+/// What the press reached, from everything read since the press to the end of its wait.
+fn reached(
+  bot bot: Bot,
+  row row: Expected,
+  client_cast_id client_cast_id: Int,
+  sent_ms sent_ms: Int,
+) -> #(Bot, answer.Reach) {
+  let #(bot, _) = read_now(bot:)
+  let units =
+    answer.Units(
+      caster: bot.player,
+      ally: option.map(bot.seat.mate, fn(mate) { mate.unit_id }),
+      foes: bot.foes,
+    )
+  #(
+    bot,
+    answer.reach(
+      units:,
+      client_cast_id:,
+      spell4_id: row.spell4_id,
+      sent_ms:,
+      seen: bot.log,
+      summoned: bot.summoned,
+    ),
+  )
 }
 
 /// The press, and once more after the wait when a cooldown of an earlier ability refused it
@@ -544,7 +712,7 @@ fn scene_of(bot bot: Bot) -> PressScene {
     creature_fighting: bot.creature_fighting,
     caster: place(bot.player),
     creature: place(bot.seat.creature),
-    ally_grouped: False,
+    ally_grouped: bot.grouped,
   )
 }
 
@@ -761,6 +929,24 @@ fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
 /// The frames the server has written to the bot now, and what the bot made of them.
 fn read_frames(bot bot: Bot) -> #(Bot, List(Frame), List(Timed)) {
   let #(frames, have) = bot.seat.read(bot.have)
+  // The ally's messages are read so its connection never fills; the sweep judges none of them.
+  let mate_have = case bot.seat.mate {
+    Some(mate) -> mate.read(bot.mate_have).1
+    None -> bot.mate_have
+  }
+  let summoned =
+    list.filter_map(frames, fn(frame) {
+      case frame.message_id {
+        0x0262 ->
+          case game_client.created_unit(body: frame.body) {
+            Ok(game_client.PetCreated(unit:))
+              if unit.owner_unit_id == bot.player
+            -> Ok(unit.unit_id)
+            _ -> Error(Nil)
+          }
+        _ -> Error(Nil)
+      }
+    })
   let crash = list.append(bot.crash, bot.seat.crashes())
   let #(book, told) =
     list.fold(frames, #(bot.book, []), fn(state, frame) {
@@ -773,10 +959,16 @@ fn read_frames(bot bot: Bot) -> #(Bot, List(Frame), List(Timed)) {
       unit_id: bot.seat.creature,
       frames:,
     )
+  let timed = list.map(told, fn(effect) { Timed(at_ms: bot.now_ms, effect:) })
   #(
     Bot(
       ..bot,
       have:,
+      mate_have:,
+      grouped: grouped_after(grouped: bot.grouped, mate: bot.seat.mate, frames:),
+      log: list.append(bot.log, timed),
+      foes: list.unique(list.append(bot.foes, creatures_in(frames))),
+      summoned: list.append(bot.summoned, summoned),
       crash:,
       book:,
       creature_alive: alive,
@@ -798,7 +990,7 @@ fn read_frames(bot bot: Bot) -> #(Bot, List(Frame), List(Timed)) {
       }),
     ),
     frames,
-    list.map(told, fn(effect) { Timed(at_ms: bot.now_ms, effect:) }),
+    timed,
   )
 }
 
@@ -826,7 +1018,7 @@ pub fn lines(
         == None
       {
         True -> gate.unplanned_word
-        False -> answer.word(answer: row.answer)
+        False -> answer.baseline_word(answer: row.answer, reach: row.reach)
       },
       sample: is_sample(rows:, row:),
     )
@@ -889,11 +1081,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell sweep",
-      missing: "the sweep presses each Caster-kind ability in turn on one connection, so an earlier press that strikes the creature without killing it leaves it in a fight with the character: it then chases the character to about 3 m, and each later press meets it there, not where the entry placed it, 12 m away. The sweep cannot end that fight (the creature leashes only when the character leaves its sight, or dies). Each press records its scene (creature alive, in a fight, and the places), and a no-target line pressed in a fight is held to no reason from the home scene, so a lost effect on it passes. A line pressed in a fight can answer another word when the chase is at another point: class 2 Energy Auger 34426, pressed in a fight, answers cast in most runs and no target in one run of the gate part. That class 2 Hyper Wave 41275 and class 4 Paralytic Surge 42352 answer by dice is not found: neither holds a Proc row, both were pressed at home, and both answered cast or effect under every seed name tried",
+      missing: "the sweep presses each Caster-kind ability in turn on one connection, so an earlier press that strikes the creature without killing it leaves it in a fight with the character. The sweep cannot end that fight (the creature leashes only when the character leaves its sight, or dies). In the run that stands the character 12 m from the creature, the creature then chases it to about 3 m, and each later press meets it there, not where the entry placed it: each press records its scene (creature alive, in a fight, and the places), and a no-target line pressed in a fight is held to no reason from the home scene, so a lost effect on it passes. A line pressed in a fight can answer another word when the chase is at another point: class 2 Energy Auger 34426, pressed in a fight, answers cast in most runs and no target in one run of the gate part. That class 2 Hyper Wave 41275 and class 4 Paralytic Surge 42352 answer by dice is not found: neither holds a Proc row, both were pressed at home, and both answered cast or effect under every seed name tried",
     ),
     gap.Entry(
       area: "Spell sweep",
-      missing: "the three Targeted Esper buffs, Spell4 32820 Mind Over Body, 32821 Bolster and 32823 Phantasmal Armor (tier 1), answer no target when pressed at the hostile creature, and the baseline holds that answer with no reason: their Spell4TargetMechanics flags are 11, which sets the friendly-passes bit and not the hostile-passes bit, so the client's faction test (CheckCastTargetFaction 0x1403ad540) may refuse the press before it is sent; whether it does, and why the server answers no target and not a refusal, is a question",
+      missing: "the three Targeted Esper buffs, Spell4 32820 Mind Over Body, 32821 Bolster and 32823 Phantasmal Armor (tier 1), have Spell4TargetMechanics flags 11, which sets the friendly-passes bit and not the hostile-passes bit, so the client's faction test (CheckCastTargetFaction 0x1403ad540) may refuse a press at a hostile creature before it is sent; whether it does, and why the server answers no target and not a refusal, is a question. The run with a grouped ally presses them at the ally; the run with none presses them at the creature",
+    ),
+    gap.Entry(
+      area: "Spell sweep",
+      missing: "a press reads as reaching the units its casts' goes (0x7f4) and ticks (0x7f8) name, and a change of the caster's properties, interrupt armor or absorption counts as its own only inside the reply window: these changes name no cast, so an earlier press's buff that ends inside the window reads as this press's, and one this press makes after the window is not read. A change of the shield is not counted, since a creature's strike moves it too",
+    ),
+    gap.Entry(
+      area: "Spell sweep",
+      missing: "a press reads who was reached, and not what reached them: nothing holds a spell to the reach its client rows call for (a damage row aimed past the caster a creature, a heal or shield row an ally or the caster)",
     ),
   ]
 }

@@ -169,6 +169,20 @@ pub fn is_beneficial(flags flags: Int) -> Bool {
   int.bitwise_and(flags, 1) == 1
 }
 
+/// The Spell4TargetMechanics.flags bit the client's faction test of a cast passes a friendly
+/// unit by (`CheckCastTargetFaction` `0x1403ad540`).
+pub const mechanics_friendly_passes = 8
+
+/// The bit it passes a hostile unit by.
+pub const mechanics_hostile_passes = 16
+
+/// Whether a spell whose target mechanic holds these flags passes the faction test at a
+/// friendly unit and at no hostile one.
+pub fn passes_friendly_only(flags flags: Int) -> Bool {
+  int.bitwise_and(flags, mechanics_friendly_passes) != 0
+  && int.bitwise_and(flags, mechanics_hostile_passes) == 0
+}
+
 /// Whether the caster of a spell whose target mechanic holds these flags is one of the units
 /// its area counts: flags bit 0x20. The client reads the bit for its area missiles alone
 /// (`Spell4TargetMechanics.flags.0x20`); that the server counts the caster by it is this

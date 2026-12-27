@@ -269,8 +269,13 @@ pub fn the_factions_test_compares_full_answers_test() -> Nil {
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let table = fn(faction_id) {
-    spell_sweep_support.gate_run(runs: spell_sweep_support.run_of(faction_id:)).lines
-    |> list.map(fn(line) { #(#(line.class_id, line.spell4_id), line.result) })
+    rows_of(runs: spell_sweep_support.run_of(faction_id:))
+    |> list.map(fn(row) {
+      #(
+        #(row.expected.class_id, row.expected.spell4_id),
+        answer.word(answer: row.answer),
+      )
+    })
   }
   let dominion_table = table(166)
   let exile_table = table(167)
@@ -393,11 +398,9 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
   use <- unitest.guard(client_tables.present())
   let rows =
     list.filter(
-      caster_rows_of(
-        runs: spell_sweep_support.tiered_run_of(
-          faction_id: spell_sweep_support.gate_faction,
-        ).0,
-      ),
+      caster_rows_of(runs: spell_sweep_support.far_tiered_run_of(
+        faction_id: spell_sweep_support.gate_faction,
+      )),
       fn(entry) {
         let scene = { entry.1 }.scene
         { entry.1 }.answer == answer.NoTargetInReach

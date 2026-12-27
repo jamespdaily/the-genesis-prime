@@ -54,6 +54,9 @@ pub type Expected {
     /// Spell4Base.castMethod.
     cast_method: Int,
     second_press: Option(CastResult),
+    /// The Spell4TargetMechanics row passes a friendly unit and no hostile one, so a Targeted
+    /// press with a grouped ally is made at the ally.
+    at_ally: Bool,
   )
 }
 
@@ -126,6 +129,7 @@ pub fn of_choices(
         row:,
         cast_method: base.cast_method,
       ),
+      at_ally: target_mechanic.passes_friendly_only(flags: mechanics.flags),
     )
   })
 }

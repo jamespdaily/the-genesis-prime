@@ -245,6 +245,7 @@ fn word_of(
       units: scene,
       client_cast_id:,
       spell4_id: spell,
+      sent_ms:,
       seen:,
       summoned:,
     )
@@ -261,8 +262,22 @@ pub fn a_press_reads_foe_when_any_of_its_casts_strikes_the_creature_test() -> Ni
     word_of(seen: list.append(opened, more), summoned: [])
   }
   let empty_first = gone(cast_id: server_cast_id, phase: 0, units: [])
+  let no_effect_row =
+    Timed(
+      at_ms: 11_000,
+      effect: sitting_effect_support.cast_went(
+        cast_id: server_cast_id,
+        spell4_id: spell,
+        rows: [#(creature, [])],
+      ),
+    )
   list.each(
     [
+      #(
+        "a go that names the creature with no effect row",
+        [no_effect_row],
+        "foe",
+      ),
       #(
         "the first go",
         [
@@ -338,8 +353,39 @@ pub fn a_press_reads_self_summon_or_nothing_when_no_foe_or_ally_is_reached_test(
       ]),
     )
   }
+  let stat_of = fn(stat) {
+    Timed(
+      at_ms: 10_040,
+      effect: effects.UnitStat(unit_id: player, stat:, value: 1),
+    )
+  }
+  let late_property =
+    Timed(
+      at_ms: sent_ms + cast_checks.reply_window_ms,
+      effect: effects.PropertiesChanged(unit_id: player, properties: [
+        effects.Property(property_id: 100, base: Ok(1.0), value: Ok(1.0)),
+      ]),
+    )
   list.each(
     [
+      #(
+        "an interrupt armor change of the caster",
+        [empty_go, stat_of("interrupt armor")],
+        [],
+        "self",
+      ),
+      #(
+        "a shield change of the caster",
+        [empty_go, stat_of("shield")],
+        [],
+        "nothing",
+      ),
+      #(
+        "a property change after the reply window",
+        [empty_go, late_property],
+        [],
+        "nothing",
+      ),
       #(
         "rows on the caster only",
         [

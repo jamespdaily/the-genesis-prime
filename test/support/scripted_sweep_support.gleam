@@ -44,6 +44,7 @@ pub fn ability(slot slot: Int, kind kind: Kind, held held: Bool) -> Expected {
     surges: False,
     cast_method: 0,
     second_press: Some(cast_result.SpellCooldown),
+    at_ally: False,
   )
 }
 

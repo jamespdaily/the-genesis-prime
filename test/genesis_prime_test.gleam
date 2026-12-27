@@ -213,6 +213,10 @@ fn run_ahead_phase(phase: String) -> Nil {
           spell_sweep_support.tiered_run_of(
             faction_id: spell_sweep_support.gate_faction,
           )
+        let _far =
+          spell_sweep_support.far_tiered_run_of(
+            faction_id: spell_sweep_support.gate_faction,
+          )
         Nil
       })
     "quest_walk" ->

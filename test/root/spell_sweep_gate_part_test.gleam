@@ -7,6 +7,7 @@
 import bots/spell_sweep
 import bots/spell_sweep/gate
 import bots/spell_sweep/unplanned
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
@@ -195,9 +196,9 @@ pub fn every_press_was_made_with_the_creature_near_and_the_ally_grouped_test() -
               <> " spell "
               <> int.to_string(row.expected.spell4_id)
               <> ": creature alive "
-              <> string.inspect(row.scene.creature_alive)
+              <> bool.to_string(row.scene.creature_alive)
               <> ", ally grouped "
-              <> string.inspect(row.scene.ally_grouped)
+              <> bool.to_string(row.scene.ally_grouped)
               <> ", squared distance "
               <> float.to_string(dx *. dx +. dz *. dz),
             )

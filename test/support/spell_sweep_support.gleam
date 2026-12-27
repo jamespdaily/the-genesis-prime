@@ -1,9 +1,10 @@
 //// The spell sweep on a whole server: a level 50 character of a class stands at the marker
 //// ring on a server and a driven clock of its own, and the sweep (`bots/spell_sweep`) presses
-//// each ability of its bag. A run of the six classes is made once for each faction and kept
-//// for the run's other tests.
+//// each ability of its bag. A run of the six classes is made once for each faction and stand
+//// and kept for the run's other tests.
 
 import bots/game_client
+import bots/group_bot
 import bots/sitting_bot/ability.{Known}
 import bots/spell_sweep
 import bots/spell_sweep/crash
@@ -13,6 +14,8 @@ import bots/spell_sweep/gate
 import bots/spell_sweep/plan
 import bots/spell_sweep/tier_pass
 import genesis_prime/character/ability/ability_points
+import genesis_prime/data/message/group_invited
+import genesis_prime/data/message/group_join
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{
@@ -41,6 +44,20 @@ import support/fixture_tables
 import support/game_wire_support
 import support/login_support
 import support/planted_table
+
+/// Where a class's character stands and with whom.
+pub type Stand {
+  /// 2 m from the creature, grouped with a second character of its class and faction that
+  /// stands beside it: each ability has a foe and an ally in reach.
+  Near
+  /// 12 m from the creature, alone.
+  Far
+}
+
+/// How far from the creature each stand puts the character, in metres.
+const near_standoff = 2.0
+
+const far_standoff = 12.0
 
 /// The level the sweep's characters are made at: the bag then holds every ability of the class.
 pub const level = 50
@@ -124,6 +141,7 @@ pub fn run_class(
   class_id class_id: Int,
   faction_id faction_id: Int,
   tiers tiers: Bool,
+  stand stand: Stand,
 ) -> ClassRun {
   let tables = client_tables.shared()
   let watch = crash.start()
@@ -137,15 +155,61 @@ pub fn run_class(
       tutorial: False,
       numbers: function.identity,
     )
-  let #(game, frames, have, character) =
-    game_wire_support.a_player_of_a_faction_at_the_marker_ring(
+  let seated = fn(number, character_name) {
+    game_wire_support.a_numbered_player_standing_off(
       started:,
+      number:,
+      character_name:,
       class_id:,
       faction_id:,
       sixth: 0,
       level:,
       saved_experience: None,
+      standoff: case stand {
+        Near -> near_standoff
+        Far -> far_standoff
+      },
     )
+  }
+  let #(game, frames, have, character) = seated(1, "Zed Qu")
+  let #(frames, have, mate) = case stand {
+    Far -> #(frames, have, None)
+    Near -> {
+      let #(ally, ally_entry, ally_have, ally_character) = seated(2, "Ann Qu")
+      group_bot.invite(game:, name: "Ann Qu", realm_name: "")
+      let #(invited, ally_have) =
+        group_bot.await(
+          game: ally,
+          have: ally_have,
+          message_id: group_invited.message_id,
+          decode: group_invited.decode,
+        )
+      group_bot.accept(game: ally, invite_id: invited.invite_id)
+      // The sweeper's frames up to its group are part of its entry, so none that places a
+      // unit is lost.
+      let #(joined, have) =
+        game_client.read_until(game:, have:, found: fn(frames) {
+          list.any(frames, fn(frame) {
+            frame.message_id == group_join.message_id
+          })
+        })
+      #(
+        list.append(frames, joined),
+        have,
+        Some(#(
+          ally,
+          spell_sweep.Mate(
+            unit_id: game_client.unit_create_player_in(frames: ally_entry).unit_id,
+            character_id: ally_character,
+            read: fn(have) {
+              game_wire_support.read_settled(time:, game: ally, have:)
+            },
+            have: ally_have,
+          ),
+        )),
+      )
+    }
+  }
   let expected = expectations(class_id:, faction_id:)
   let creature = game_wire_support.the_target_at_slot_0(frames:).unit_id
   let passes = case tiers {
@@ -162,6 +226,10 @@ pub fn run_class(
         read: fn(have) { game_wire_support.read_settled(time:, game:, have:) },
         advance: fn(ms) { driven_time.advance(time:, ms:) },
         crashes: fn() { crash.lines(watch:) },
+        mate: case mate {
+          Some(#(_, found)) -> Some(found)
+          None -> None
+        },
       ),
       have:,
       abilities: expected,
@@ -169,6 +237,10 @@ pub fn run_class(
     )
   crash.stop(watch:)
   game_client.close(game:)
+  case mate {
+    Some(#(ally, _)) -> game_client.close(game: ally)
+    None -> Nil
+  }
   login_support.stop(started)
   ClassRun(
     class_id:,
@@ -227,24 +299,43 @@ pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
     // must not depend on either. The name is not chosen from any line's answer.
     fixed_seed.under(name: "spell sweep run", run: fn() {
       list.map(gate.classes, fn(class_id) {
-        run_class(class_id:, faction_id:, tiers: False)
+        run_class(class_id:, faction_id:, tiers: False, stand: Far)
       })
     })
   })
 }
 
-/// The six classes' sweeps at the faction with the tiers 2 to 9 bought and pressed after the
-/// tier-1 presses, and how long they took on the real clock, in milliseconds: the run is made
-/// once, so the time is that run's, however many tests read it.
+/// The six classes' sweeps at the faction, stood near, with the tiers 2 to 9 bought and
+/// pressed after the tier-1 presses, and how long they took on the real clock, in
+/// milliseconds: the run is made once, so the time is that run's, however many tests read it.
 pub fn tiered_run_of(faction_id faction_id: Int) -> #(List(ClassRun), Int) {
+  tiered(faction_id:, stand: Near)
+}
+
+/// The same sweeps stood far, where an area that does not reach the creature has a reason
+/// (`why_no_target`).
+pub fn far_tiered_run_of(faction_id faction_id: Int) -> List(ClassRun) {
+  tiered(faction_id:, stand: Far).0
+}
+
+fn tiered(
+  faction_id faction_id: Int,
+  stand stand: Stand,
+) -> #(List(ClassRun), Int) {
   database_support.once(
-    "spell_sweep_tiered_run_" <> int.to_string(faction_id),
+    "spell_sweep_tiered_run_"
+      <> case stand {
+      Near -> "near"
+      Far -> "far"
+    }
+      <> "_"
+      <> int.to_string(faction_id),
     fn() {
       // The seed's name is the plain run's (`run_of`): the tier-1 presses are the same.
       spell_sweep.timed(fn() {
         fixed_seed.under(name: "spell sweep run", run: fn() {
           list.map(gate.classes, fn(class_id) {
-            run_class(class_id:, faction_id:, tiers: True)
+            run_class(class_id:, faction_id:, tiers: True, stand:)
           })
         })
       })
