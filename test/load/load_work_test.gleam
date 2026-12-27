@@ -226,9 +226,10 @@ fn message_variants() -> List(String) {
 pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
   use <- owned_test.run(10_000)
   let variants = message_variants()
-  assert list.length(variants) == 32
+  // `TalkedInCopy`, a player's talk that an event's goal holds, makes them 33.
+  assert list.length(variants) == 33
     as {
-      "the Message, Told and CharacterTold types have 32 variants but Tells and FromCharacter, found "
+      "the Message, Told and CharacterTold types have 33 variants but Tells and FromCharacter, found "
       <> string.join(variants, " ")
     }
   assert list.contains(variants_of(type_name: "Message"), "Tells")

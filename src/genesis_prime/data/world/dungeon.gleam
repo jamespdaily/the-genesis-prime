@@ -13,23 +13,29 @@
 ////   179 worlds have, most of them quest worlds). Each keeps a copy for a group; which copy
 ////   a character enters is genesis_prime/character/residence/residence_map's.
 //// - **Built:** the Ruins of Kel Voreth (World 1336), Stormtalon's Lair (382), the
-////   Sanctuary of the Swordmaiden (1271), Skullcano (1263) and Infestation (1232), and no
-////   other. Each entrance is a portal outside (genesis_prime/unit/movement/portal): walked
-////   into, but for Skullcano's boat (`Creature2.32444`) and Infestation's two shuttles
-////   (`Creature2.22988`), which are clicked. Each dungeon's exit (Creature2 40771, 40770,
-////   41148 and 40772) casts its activate spell 1817 for 2,000 ms and holds no teleport
-////   effect (`Creature2.40771`, `Creature2.40770`); Infestation's (`Creature2.22806`) casts
-////   spell 29644. The server moves the player when the cast finishes.
+////   Sanctuary of the Swordmaiden (1271), Skullcano (1263), Infestation (1232) and Fragment
+////   Zero (3180), and no other. Each entrance is a portal outside
+////   (genesis_prime/unit/movement/portal): walked into, but for Skullcano's boat
+////   (`Creature2.32444`), Infestation's two shuttles (`Creature2.22988`) and Fragment Zero's
+////   four transports (`Creature2.68961`, `Creature2.68961.click`), which are clicked.
+////   Fragment Zero's exit (`Creature2.69013`) stands from the start. Each dungeon's exit
+////   (Creature2 40771, 40770, 41148 and 40772) casts its activate spell 1817 for 2,000 ms and
+////   holds no teleport effect (`Creature2.40771`, `Creature2.40770`); Infestation's
+////   (`Creature2.22806`) casts spell 29644. The server moves the player when the cast
+////   finishes.
 //// - **The group finder** queues for each dungeon by its MatchingGameMap row
 ////   (`MatchingGameMap.dungeons`). It has no queue for Infestation: the rows of World 1232 are
 ////   74, 81 and 117, whose match types are 8, 15 and 11, and it queues for match type 1,
-////   Dungeon, alone (genesis_prime/character/group/finder).
-//// - **Starts:** WorldLocation2 40297, 17697, 17870 and 49654 are another server's values,
-////   marked guesses. 34428 is this project's marked guess.
+////   Dungeon, alone (genesis_prime/character/group/finder). Fragment Zero's rows, 72, 79
+////   and 115, have the same three match types.
+//// - **Starts:** WorldLocation2 40297, 17697, 17870, 49654 and 48725 are another server's
+////   values, marked guesses. 34428 is this project's marked guess.
 //// - **Return places:** WorldLocation2 24997, 12676, 32913, 45623, 16585 and 28998, beside
 ////   each entrance and outside it: this project's marked guesses, because no column names a
 ////   row's purpose. Infestation has one for each faction, beside that faction's shuttle;
-////   wherever the place is asked for, it is that of the player's faction.
+////   wherever the place is asked for, it is that of the player's faction. Fragment Zero has
+////   two transports for each faction, with rows 49362, 49361, 49337 and 49363, and returns
+////   a player to the transport it used (`return_place`).
 //// - **A clicked entrance's dialog** is taken up to 9.0 between the two bodies' edges, for
 ////   Enter and for the end of the visit: the range 6.0 of interaction kind 36 (`0x140c48b70`) and the
 ////   3.0 an interaction adds (`0x1403add00`), beyond which the client ends it
@@ -63,6 +69,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -185,6 +192,20 @@ const dungeons: List(Dungeon) = [
     fall_height: None,
     finder_map_id: None,
   ),
+  Dungeon(
+    world_id: 3180,
+    entrances: [
+      Entrance(68_961, 49_362, faction: Some(Faction2Id(start_place.dominion))),
+      Entrance(69_029, 49_361, faction: Some(Faction2Id(start_place.dominion))),
+      Entrance(69_012, 49_337, faction: Some(Faction2Id(start_place.exile))),
+      Entrance(69_030, 49_363, faction: Some(Faction2Id(start_place.exile))),
+    ],
+    exit_creature_id: 69_013,
+    start_location_id: 48_725,
+    entry: Clicked(reach: 9.0),
+    fall_height: None,
+    finder_map_id: None,
+  ),
 ]
 
 /// Whether the world keeps a copy for a group: a dungeon, or a built expedition.
@@ -250,23 +271,52 @@ pub fn start(
   start_place.place_of_row(tables:, location_id: dungeon.start_location_id)
 }
 
-/// The place a player of the faction is returned to from the dungeon. `Error(Nil)` for
-/// tables without the row, which `requirements` refuses at load.
+/// The place a player of the faction is returned to from the dungeon: the return row of the
+/// transport it used, when `kept`, the place its character keeps, is at one of the faction's
+/// rows, and else the row of the faction's first transport. A kept place is at a row within
+/// `kept_reach` on each of x and z of its world, since the store keeps it in `real` columns
+/// (both this project's marked guesses), and the player goes to the row's own place.
+/// `Error(Nil)` for tables without the row, which `requirements` refuses at load.
 pub fn return_place(
   tables tables: table_store.Tables,
   dungeon dungeon: Dungeon,
   faction faction: Faction2Id,
+  kept kept: Option(Place),
 ) -> Result(Place, Nil) {
-  use entrance <- result.try(
-    list.find(dungeon.entrances, fn(entrance) {
+  let row = fn(entrance: Entrance) {
+    start_place.place_of_row(tables:, location_id: entrance.return_location_id)
+  }
+  let own =
+    list.filter(dungeon.entrances, fn(entrance) {
       case entrance.faction {
         Some(own) -> own == faction
         None -> True
       }
-    }),
-  )
-  start_place.place_of_row(tables:, location_id: entrance.return_location_id)
+    })
+  let used = fn(kept) {
+    list.find_map(own, fn(entrance) {
+      use place <- result.try(row(entrance))
+      let near = fn(axis: fn(Place) -> Float) {
+        float.absolute_value(axis(place) -. axis(kept)) <=. kept_reach
+      }
+      case
+        start_place.world_id(place) == start_place.world_id(kept)
+        && near(start_place.x)
+        && near(start_place.z)
+      {
+        True -> Ok(place)
+        False -> Error(Nil)
+      }
+    })
+  }
+  kept
+  |> option.to_result(Nil)
+  |> result.try(used)
+  |> result.lazy_or(fn() { list.first(own) |> result.try(row) })
 }
+
+/// How far a kept place may lie from a return row, on each of x and z.
+const kept_reach = 1.0
 
 /// Where the pad or lift of this Creature2 row moves its user, when the objective it waits
 /// for is among `done`. `Error(Nil)` for any other creature, and while it waits.

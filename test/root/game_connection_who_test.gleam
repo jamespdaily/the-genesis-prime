@@ -72,6 +72,7 @@ fn enter(row: WhoPlayer) -> who_index.Message(WhoPlayer) {
     character_id: 42,
     connection: ConnectionId(1),
     player: row,
+    hides: who_index.hides_nobody(),
   ))
 }
 

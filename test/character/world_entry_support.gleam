@@ -309,6 +309,7 @@ pub fn loaded_unlocking(
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
+    talent_picks: [],
     hidden_centres: [],
     return_place: None,
     copy: None,
@@ -636,6 +637,7 @@ fn loaded_answer(
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
+    talent_picks: [],
     hidden_centres: [],
     return_place: None,
     copy: None,
@@ -681,6 +683,7 @@ fn loaded_after_rest(
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
   current_craft current_craft: Option(store.CurrentCraft),
+  talent_picks talent_picks: List(store.HeldTalent),
   hidden_centres hidden_centres: List(store.HiddenCentre),
   return_place return_place: Option(Place),
   copy copy: Option(Int),
@@ -706,6 +709,7 @@ fn loaded_after_rest(
         account_currencies:,
         tradeskills:,
         current_craft:,
+        talent_picks:,
         hidden_centres:,
         achievements:,
         path_missions: [],
@@ -795,6 +799,7 @@ pub fn loaded_saved_at(
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
       current_craft: None,
+      talent_picks: [],
       hidden_centres: [],
       return_place:,
       copy:,
@@ -1103,6 +1108,7 @@ fn loaded_with_decor(
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
+    talent_picks: [],
     hidden_centres: [],
     return_place: None,
     copy: None,
@@ -1211,6 +1217,54 @@ pub fn entry_holding_a_craft(
   schematics schematics: List(Int),
   hidden_centres hidden_centres: List(store.HiddenCentre),
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_holding_state(
+    tables:,
+    character:,
+    current_craft:,
+    schematics:,
+    hidden_centres:,
+    // The recipes of the crafts tested are of tradeskill 16, and a character that holds one
+    // holds that tradeskill, so the play sends its profession list.
+    tradeskills: [
+      store.HeldTradeskill(tradeskill_id: 16, experience: 0, active: True),
+    ],
+    achievements: [],
+    talent_picks: [],
+  )
+}
+
+/// A play of a character that holds these tradeskills, achievements and talent picks, and the
+/// character and unit it enters with.
+pub fn entry_holding_talents(
+  tables tables: table_store.Tables,
+  character character: Character,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
+  talent_picks talent_picks: List(store.HeldTalent),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_holding_state(
+    tables:,
+    character:,
+    current_craft: None,
+    schematics: [],
+    hidden_centres: [],
+    tradeskills:,
+    achievements:,
+    talent_picks:,
+  )
+}
+
+/// A play of a character that holds these, and the character and unit it enters with.
+fn entry_holding_state(
+  tables tables: table_store.Tables,
+  character character: Character,
+  current_craft current_craft: Option(store.CurrentCraft),
+  schematics schematics: List(Int),
+  hidden_centres hidden_centres: List(store.HiddenCentre),
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  achievements achievements: List(store.HeldAchievement),
+  talent_picks talent_picks: List(store.HeldTalent),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let #(_, loaded) =
     loaded_after_rest(
       own_status: store.no_own_status,
@@ -1231,12 +1285,8 @@ pub fn entry_holding_a_craft(
       reward_tracks: [],
       bind_point_id: 0,
       account_currencies: [],
-      // The recipes of the crafts tested are of tradeskill 16, and a character that holds one
-      // holds that tradeskill, so the play sends its profession list.
-      tradeskills: [
-        store.HeldTradeskill(tradeskill_id: 16, experience: 0, active: True),
-      ],
-      achievements: [],
+      tradeskills:,
+      achievements:,
       titles: [],
       materials: [],
       friendships: [],
@@ -1253,6 +1303,7 @@ pub fn entry_holding_a_craft(
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
       current_craft:,
+      talent_picks:,
       hidden_centres:,
       return_place: None,
       copy: None,
@@ -1691,6 +1742,7 @@ fn loaded_after_pools(
     saved_at_unix_ms:,
     now:,
     current_craft: None,
+    talent_picks: [],
     hidden_centres: [],
     return_place: None,
     copy: None,

@@ -1,14 +1,14 @@
 //// What a character in the world does with the who list (layer: rule of the character; no
-//// process). It tells the who index the row the list shows of the player, and it answers the
-//// client's /who (0x959) with 0x95A.
+//// process). It tells the who index the row the list shows of the player, with whom the row is
+//// kept from (an ignore or invisible), and it answers the client's /who (0x959) with 0x95A.
 ////
 //// ```
-//// the world is entered   ─▶ Enter(row), the resend timer
-//// the row changes        ─▶ Enter(row)
-//// the resend timer fires ─▶ Enter(row), the resend timer
-//// the camp ends          ─▶ Exit
-//// 0x959                  ─▶ ReadTable, or 0x95A with no row over the cooldown
-//// the table's players    ─▶ 0x95A
+//// the world is entered              ─▶ Enter(row), the resend timer
+//// the row, or whom it hides, changes ─▶ Enter(row)
+//// the resend timer fires            ─▶ Enter(row), the resend timer
+//// the camp ends                     ─▶ Exit
+//// 0x959                             ─▶ ReadTable, or 0x95A with no row over the cooldown
+//// the table's players               ─▶ 0x95A
 //// ```
 ////
 //// The index is only told, so a tell can be lost: the index ended with it unread, no index ran,
@@ -35,7 +35,7 @@ import gleam/option.{type Option, None, Some}
 /// The asker's count of /who requests, and the row the who index was last told, none while the
 /// character is not listed.
 pub type State {
-  State(limiter: who.Limiter, listed: Option(WhoPlayer))
+  State(limiter: who.Limiter, listed: Option(who_index.WhoRow(WhoPlayer)))
 }
 
 /// What the host carries out for the who list.
@@ -64,52 +64,36 @@ pub fn new() -> State {
   State(limiter: who.new_limiter(), listed: None)
 }
 
-fn enter(row: WhoPlayer, connection: ConnectionId) -> Effect {
-  Shell(
-    TellIndex(
-      who_index.Enter(row: who_index.WhoRow(
-        character_id: row.character_id,
-        connection:,
-        player: row,
-      )),
-    ),
-  )
+fn enter(row: who_index.WhoRow(WhoPlayer)) -> Effect {
+  Shell(TellIndex(who_index.Enter(row:)))
 }
 
-/// The player is in the world, on the connection `connection`.
+/// The player is in the world, with the row `row`.
 pub fn entered(
   state state: State,
-  row row: WhoPlayer,
-  connection connection: ConnectionId,
+  row row: who_index.WhoRow(WhoPlayer),
 ) -> #(State, List(Effect)) {
-  #(State(..state, listed: Some(row)), [
-    enter(row, connection),
-    Shell(StartResend),
-  ])
+  #(State(..state, listed: Some(row)), [enter(row), Shell(StartResend)])
 }
 
-/// `row` is what the list shows of the player now: a listed player whose row differs from the one
-/// told tells it.
+/// `row` is what the list holds of the player now: a listed player whose row differs from the
+/// one told, in what it shows or in whom it is kept from, tells it.
 pub fn changed(
   state state: State,
-  row row: WhoPlayer,
-  connection connection: ConnectionId,
+  row row: who_index.WhoRow(WhoPlayer),
 ) -> #(State, List(Effect)) {
   case state.listed {
     Some(told) if told != row -> #(State(..state, listed: Some(row)), [
-      enter(row, connection),
+      enter(row),
     ])
     Some(_) | None -> #(state, [])
   }
 }
 
 /// The resend timer fired: a listed player's row is told again.
-pub fn resend(
-  state state: State,
-  connection connection: ConnectionId,
-) -> #(State, List(Effect)) {
+pub fn resend(state state: State) -> #(State, List(Effect)) {
   case state.listed {
-    Some(row) -> #(state, [enter(row, connection), Shell(StartResend)])
+    Some(row) -> #(state, [enter(row), Shell(StartResend)])
     None -> #(state, [])
   }
 }

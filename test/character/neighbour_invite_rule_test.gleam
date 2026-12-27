@@ -104,7 +104,7 @@ fn unchanged(state: State) -> State {
 
 /// The player ignoring the other player.
 fn ignoring(state: State) -> State {
-  State(..state, friendships: [
+  friendship_support.holding(state:, entries: [
     friendship_support.entry(
       id: 1,
       other: neighbour_support.friend_id,

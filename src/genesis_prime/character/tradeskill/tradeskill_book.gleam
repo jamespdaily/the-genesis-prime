@@ -62,6 +62,13 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 
+/// What a character's profession records say of its talents, by tradeskill id: the talent
+/// points it has and the TradeskillBonus id picked in each tier index. A tradeskill that is not
+/// named has no points and no pick. `talents.of` makes it from the character's state.
+pub type Talents {
+  Talents(points: Dict(Int, Int), picks: Dict(Int, Dict(Int, Int)))
+}
+
 /// What a learn of one tradeskill comes to.
 pub type Learn {
   /// The book takes the tradeskill: `book` is the book after the learn, and `changes` the entries
@@ -191,6 +198,14 @@ fn taught(
         False -> Error(NotTrainable)
       }
   }
+}
+
+/// The Tradeskill row's flags bit of a hobby.
+const hobby_flag = 1
+
+/// Whether the tradeskill is a hobby (Cooking, Fishing, Farmer).
+pub fn hobby(row row: tradeskill.Tradeskill) -> Bool {
+  int.bitwise_and(row.flags, hobby_flag) != 0
 }
 
 /// Whether the row has neither of the flags that mark a tradeskill no trainer teaches: the
@@ -348,25 +363,46 @@ fn active_word(entry entry: store.HeldTradeskill) -> Int {
   }
 }
 
-/// The record 0x0856 and 0x0860 both carry for an entry: its experience and whether it is active,
-/// the open words 0.
-fn profession_record(entry entry: store.HeldTradeskill) -> ProfessionEntry {
+/// The record 0x0856 and 0x0860 both carry for an entry (`opcode.0x860`): its experience and
+/// whether it is active, its talent points and the bonus picked at each of the ten tier indexes,
+/// 0 for none. The client replaces the points and picks at each record. The property proficiency
+/// mask stays 0: the server grants no tradeskill proficiency.
+fn profession_record(
+  entry entry: store.HeldTradeskill,
+  talents talents: Talents,
+) -> ProfessionEntry {
+  let picks =
+    result.unwrap(dict.get(talents.picks, entry.tradeskill_id), dict.new())
   ProfessionEntry(
     tradeskill_id: entry.tradeskill_id,
     experience: entry.experience,
     active: active_word(entry:),
-    field_4: 0,
-    field_5: 0,
-    field_6: <<0:size(320)>>,
+    property_proficiency_mask: 0,
+    talent_points: result.unwrap(
+      dict.get(talents.points, entry.tradeskill_id),
+      0,
+    ),
+    talent_bonus_ids: int.range(
+      from: 9,
+      to: -1,
+      with: <<>>,
+      run: fn(rest, index) {
+        let bonus_id = result.unwrap(dict.get(picks, index), 0)
+        <<bonus_id:little-size(32), rest:bits>>
+      },
+    ),
   )
 }
 
 /// 0x0860 for an entry.
-pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
+pub fn frame(
+  entry entry: store.HeldTradeskill,
+  talents talents: Talents,
+) -> Frame {
   Frame(
     message_id: tradeskill_update.message_id,
     body: bit_stream.must(
-      TradeskillUpdate(entry: profession_record(entry:)),
+      TradeskillUpdate(entry: profession_record(entry:, talents:)),
       tradeskill_update.encode,
     ),
   )
@@ -387,6 +423,7 @@ pub fn login_list(
   learned learned: Set(Int),
   tables tables: table_store.Tables,
   places places: discovery.Places,
+  talents talents: Talents,
 ) -> List(Frame) {
   let learned_by_itself = auto_recipes(book:, tables:)
   let listed =
@@ -406,7 +443,9 @@ pub fn login_list(
       message_id: professions_list.message_id,
       body: bit_stream.must(
         ProfessionsList(
-          professions: list.map(book, fn(entry) { profession_record(entry:) }),
+          professions: list.map(book, fn(entry) {
+            profession_record(entry:, talents:)
+          }),
           learned_schematic2_ids: listed,
           discovered: discovered(listed:, tables:, places:),
           flag_words: list.repeat(0, { list.length(listed) + 31 } / 32),
@@ -489,10 +528,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Tradeskills",
       missing: "the tier of a tradeskill whose TradeskillTier rows have tier numbers that are not 1, 2, 3 and on (Fishing: 1 and 7): the client fills its tier map by the tier column (0x1405bcf90) and the server counts the leading rows, so the two can differ",
-    ),
-    gap.Entry(
-      area: "Tradeskills",
-      missing: "the words 3 to 14 of a tradeskill record: the client stores them and the server holds no talent, so none is stored, and what they mean in the client is an open question",
     ),
     gap.Entry(
       area: "Tradeskills",

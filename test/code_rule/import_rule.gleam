@@ -649,6 +649,7 @@ pub const unit_fact_features = [
   #("character/vendor/vendor_repair", [0x014C]),
   #("character/loot_take", [0x014F, 0x01AD]),
   #("character/tradeskill/tradeskill_trainer", [0x0857]),
+  #("character/tradeskill/talents", [0x084E, 0x0858]),
   #("character/tradeskill/grid_craft", [0x0851, 0x084A, 0x084D]),
   #("character/item/rune_install", [0x085B]),
   #("character/ability/limited_action_set", [0x00B1, 0x0174]),

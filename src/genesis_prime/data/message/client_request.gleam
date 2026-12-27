@@ -248,6 +248,12 @@ import genesis_prime/data/message/tradeskill_grid_finish.{
   type TradeskillGridFinish,
 }
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
+import genesis_prime/data/message/tradeskill_talent_pick.{
+  type TradeskillTalentPick,
+}
+import genesis_prime/data/message/tradeskill_talent_reset.{
+  type TradeskillTalentReset,
+}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
@@ -375,6 +381,8 @@ pub type ClientRequest {
   TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
   TradeskillLearn(message: TradeskillLearn)
+  TradeskillTalentPick(message: TradeskillTalentPick)
+  TradeskillTalentReset(message: TradeskillTalentReset)
   ChallengeChoice(message: ChallengeChoice)
   FriendshipAddRequest(message: FriendshipAddRequest)
   FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
@@ -681,6 +689,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       TradeskillGridCraft(message:)
     client_message.TradeskillCraft(message:) -> TradeskillCraft(message:)
     client_message.TradeskillLearn(message:) -> TradeskillLearn(message:)
+    client_message.TradeskillTalentPick(message:) ->
+      TradeskillTalentPick(message:)
+    client_message.TradeskillTalentReset(message:) ->
+      TradeskillTalentReset(message:)
     client_message.ChallengeChoice(message:) -> ChallengeChoice(message:)
     client_message.FriendshipAddRequest(message:) ->
       FriendshipAddRequest(message:)

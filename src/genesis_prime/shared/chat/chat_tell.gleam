@@ -88,8 +88,9 @@ pub type Tell {
   /// The whisper reached the target's client: `name` is the target's own name,
   /// which the speaker's 0x1c2 shows, and `reply` what the target answered by itself.
   Heard(whisper: Int, name: String, reply: Option(AutoReply))
-  /// The named connection holds no player in the world, so the whisper reached
-  /// no one.
+  /// The named connection holds no player in the world, or its player hides from the
+  /// speaker (an ignore or invisible), so the whisper reached no one. The speaker cannot
+  /// tell the two apart.
   NotHeard(whisper: Int)
   /// A mail was saved for the player named: the recipient's character lists its mail again
   /// (genesis_prime/character/mail/mail). It carries nothing, so the store is the one source of

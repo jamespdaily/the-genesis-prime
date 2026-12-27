@@ -60,6 +60,7 @@ import support/facts_support
 import support/planted_table.{type Cell, Float, Integer}
 import support/quest_request_support
 import support/quest_walker_support
+import support/tradeskill_learn_support
 import support/vendor_support
 import tools/coverage/gaps
 import tools/owned_test
@@ -96,6 +97,8 @@ fn after_saving(
       items: [],
       currencies: support.credits(total: scene.credits),
       account_currencies: support.no_account_currencies(),
+      tradeskills: [],
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: scene.credits,
         made: [],

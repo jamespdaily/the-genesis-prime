@@ -137,7 +137,13 @@ fn decided(
   case input {
     unit_input.FromLink(message: unit_message.Client(seq:, intent:)) ->
       while_alive(state:, then: fn() {
-        forward.forwarded(entered: state, now:, seq:, intent:)
+        forward.forwarded(
+          entered: state,
+          tables: unit_settings.tables,
+          now:,
+          seq:,
+          intent:,
+        )
       })
     unit_input.Intended(intent:) ->
       while_alive(state:, then: fn() {

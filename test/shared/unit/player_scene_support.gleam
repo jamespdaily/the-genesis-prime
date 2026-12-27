@@ -729,6 +729,7 @@ fn told_name(told told: map_message.Told) -> String {
       case told {
         map_message.Say(..) -> "TellSay"
         map_message.Released(..) -> "TellReleased"
+        map_message.TalkedInCopy(..) -> "TellTalkedInCopy"
         map_message.ClaimChair(..) -> "TellClaimChair"
         map_message.ReleaseChair(..) -> "TellReleaseChair"
         map_message.StandProp(..) -> "TellStandProp"
@@ -1040,6 +1041,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Schematics(..)
     | store.TaxiNodes(..)
     | store.Tradeskills(..)
+    | store.Talents(..)
     | store.Achievements(..)
     | store.PathMissions(..)
     | store.Titles(..)

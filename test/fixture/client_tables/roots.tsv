@@ -3505,7 +3505,11 @@ Achievement	1844	use Creature2 30056 (type 15)	achievement_event_test
 Achievement	1132	use the Secret Stash Creature2 23111 (type 82)	achievement_event_test
 Creature2	30056	the creature Achievement 1844 counts a use of	achievement_event_test
 Creature2	23111	the creature Achievement 1132 counts a use of	achievement_event_test
-TradeskillAchievementReward	162	Achievement 1471 rewards recipe 2954	achievement_reward_test, game_wire_craft_test
+TradeskillAchievementReward	162	Achievement 1471 rewards recipe 2954	achievement_reward_test, game_wire_craft_test, character_talent_rule_test
+TradeskillAchievementReward	2533	Achievement 6675 gives 1 Weaponsmith talent point	talents_test, character_talent_rule_test, game_wire_talent_test
+TradeskillAchievementReward	2534	Achievement 6676 gives 2 Weaponsmith talent points	talents_test, character_talent_rule_test, game_wire_talent_test
+TradeskillAchievementReward	2535	Achievement 6677 gives 3 Weaponsmith talent points	talents_test
+TradeskillAchievementReward	526	Achievement 2531 gives 1 Cooking talent point	talents_test, character_talent_rule_test
 TradeskillSchematic2	2954	a tradeskill 16 recipe of tier 1 with flags 8, which the client does not learn itself	achievement_reward_test, game_wire_craft_test
 Creature2	12740	a creature of event 262	content_load_test (the content load checks every event record)
 Creature2	12742	a creature of event 262	content_load_test (the content load checks every event record)
@@ -4091,6 +4095,9 @@ PublicEventObjective	228	Infestation vent checklist objective	game_connection_ac
 PublicEventObjective	230	Infestation supplies objective	prerequisite_event_goal_test
 PublicEventObjective	1007	Infestation hull breach objective	prerequisite_event_goal_test
 PublicEventObjective	4698	Infestation objective that closes the supplies	prerequisite_event_goal_test
+Item2	13099	Nano Tech Parts, the scrap a salvage gives below item level 35	salvage_yield_test, character_loot_bag_rule_test
+Item2	15869	a decor item the salvage tests salvage (type 155, stack 99)	character_loot_bag_rule_test, trade_lock_test
+Item2	30562	a decor item of Item2 flags 0x101, which the client refuses to salvage	character_loot_bag_rule_test
 TradeskillSchematic2	3516	a Runecrafting recipe (tradeskill 22, tier 1, flags 1): 1 of Item2 78240 from 2 of the sign 78089 and 1 of the fragment 78096	craft_spell_test, character_craft_rule_test, game_wire_craft_test
 TradeskillSchematic2	4140	a fusion rune recipe of Runecrafting: 1 of Item2 81177 from 24 of the sign 78095 and 12 of the fragment 78103	character_craft_rule_test
 Creature2	49962	Runecrafting Station, activationFlags 0x400000, faction 219	interaction_station_test, game_wire_craft_test
@@ -4136,6 +4143,110 @@ PublicEventObjective	4703	Infestation objective	expedition_event_test
 TargetGroup	2323	Infestation medical supplies of objective 230	expedition_event_test
 TargetGroup	2324	Infestation vents of objective 228	expedition_event_test
 TargetGroup	4516	Infestation breaches of objective 1007	expedition_event_test
+PublicEvent	680	Fragment Zero event	fragment_zero_event_test
+World	3180	Fragment Zero	dungeon_test
+Creature2	68961	Fragment Zero transport Deradune	dungeon.requirements, fragment_zero_event_test
+Creature2	69012	Fragment Zero transport Algoroc	dungeon.requirements, fragment_zero_event_test
+Creature2	69029	Fragment Zero transport Ellevar	dungeon.requirements, fragment_zero_event_test
+Creature2	69030	Fragment Zero transport Celestion	dungeon.requirements, fragment_zero_event_test
+Creature2	69013	Fragment Zero exit transport	dungeon.requirements, fragment_zero_event_test
+Creature2	65769	Fragment Zero iris door	dungeon.requirements, fragment_zero_event_test
+Creature2	67999	Fragment Zero ambusher	dungeon.requirements, fragment_zero_event_test
+Creature2	68000	Fragment Zero trapper	dungeon.requirements, fragment_zero_event_test
+Creature2	67991	Fragment Zero friendly Skeech	dungeon.requirements, fragment_zero_event_test
+Creature2	67522	Fragment Zero Life-Overseer	dungeon.requirements, fragment_zero_event_test
+Creature2	67526	Fragment Zero Prototype Alpha	dungeon.requirements, fragment_zero_event_test
+Creature2	67527	Fragment Zero Prototype Beta	dungeon.requirements, fragment_zero_event_test
+Creature2	67528	Fragment Zero Prototype Delta	dungeon.requirements, fragment_zero_event_test
+Creature2	69088	Fragment Zero Project Matron	dungeon.requirements, fragment_zero_event_test
+Creature2	67966	Fragment Zero Jo	dungeon.requirements, fragment_zero_event_test
+Creature2	67931	Fragment Zero Syrus	dungeon.requirements, fragment_zero_event_test
+Creature2	67961	Fragment Zero Hugo found	dungeon.requirements, fragment_zero_event_test
+Creature2	68886	Fragment Zero Hugo way out	dungeon.requirements, fragment_zero_event_test
+Creature2	68854	Fragment Zero Hugo event end	dungeon.requirements, fragment_zero_event_test
+Creature2	71762	Fragment Zero Lola	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48725	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	49361	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	49337	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	49363	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48709	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	49225	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48711	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48716	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	49360	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48715	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	49359	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48717	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48712	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48726	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48723	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48657	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48713	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48680	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48663	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48674	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48682	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	49299	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	48683	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+WorldLocation2	50722	Fragment Zero place	dungeon.requirements, fragment_zero_event_test
+PublicEventObjective	4397	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4416	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4417	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4418	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4420	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4421	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4422	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4423	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4424	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4425	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4426	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4427	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4429	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4430	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4431	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4432	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4443	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4444	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4445	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4446	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4447	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4448	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4449	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4450	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4454	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4455	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4584	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4585	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4586	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4632	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4635	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4641	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4642	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4655	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4684	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4686	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4690	Fragment Zero objective	fragment_zero_event_test
+PublicEventObjective	4693	Fragment Zero objective	fragment_zero_event_test
+TargetGroup	12269	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12270	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12271	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12274	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12264	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12255	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12266	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12267	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12471	Fragment Zero target group	fragment_zero_event_test
+TargetGroup	12458	Fragment Zero target group	fragment_zero_event_test
+Creature2	67516	Fragment Zero B-819 Brawler	dungeon_event.requirements, map_dungeon_test
+Creature2	67518	Fragment Zero F-628 Fighter	dungeon_event.requirements, map_dungeon_test
+Creature2	67519	Fragment Zero Z-537 Berserker	dungeon_event.requirements, map_dungeon_test
+Creature2	67520	Fragment Zero S-346 Shaman	dungeon_event.requirements, map_dungeon_test
+Creature2	67551	Fragment Zero W-672 Crawler	dungeon_event.requirements, map_dungeon_test
+Creature2	67553	Fragment Zero C-249 Creeper	dungeon_event.requirements, map_dungeon_test
+Creature2	69134	Fragment Zero W-671 Hatchling	dungeon_event.requirements, map_dungeon_test
+Creature2	68883	Fragment Zero K-486 Striker	dungeon_event.requirements, map_dungeon_test
+Creature2	67894	Fragment Zero Overseer's Probe	dungeon_event.requirements, map_dungeon_test
+Creature2	67895	Fragment Zero Overseer's Detector	dungeon_event.requirements, map_dungeon_test
 Creature2	13546	Protostar vendor whose conversion group 11 takes Item2 6998 for faction 260 reputation	interaction_converter_test, conversion_test
 Creature2	69025	converter of group 29 (item to item), faction 363, Friendly to both player factions	conversion_test, spawn_test
 Creature2	70419	converter of group 30 (Protostar Promissory Note to reputation), faction 219	conversion_test, spawn_test

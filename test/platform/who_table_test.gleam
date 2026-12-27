@@ -21,12 +21,14 @@ import genesis_prime/platform/who_table.{
 }
 import genesis_prime/root/server
 import genesis_prime/shared/chat/who.{type WhoPlayer, WhoPlayer}
+import gleam/dict
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/atom.{type Atom}
 import gleam/erlang/process.{type Name, type Pid, type Subject}
 import gleam/int
 import gleam/list
 import gleam/otp/static_supervisor as supervisor
+import gleam/string
 import root/ask_support
 import support/driven_time
 import support/event_wait
@@ -44,6 +46,7 @@ fn row(character character: Int, name name: String) -> WhoRow(String) {
     character_id: character,
     connection: ConnectionId(character),
     player: name,
+    hides: who_index.hides_nobody(),
   )
 }
 
@@ -261,6 +264,7 @@ pub fn a_numeric_who_term_filters_inside_the_table_test() -> Nil {
         character_id: player.character_id,
         connection: ConnectionId(player.character_id),
         player:,
+        hides: who_index.hides_nobody(),
       )
     let assert Ok(Nil) =
       who_table.apply(name: table, from: process.self(), change: Put(row))
@@ -288,7 +292,7 @@ pub fn a_numeric_who_term_filters_inside_the_table_test() -> Nil {
       let #(term, left_out) = row
       let request = WhoRequest(terms: [term], group_values: [])
       let conditions = who.conditions(tables:, asker: wanted, request:)
-      let assert Ok(selected) = who_table.select(table, conditions)
+      let assert Ok(selected) = who_table.select(table, 0, conditions)
         as "the table is running"
       assert list.sort(
           list.map(selected, fn(player) { player.character_id }),
@@ -443,6 +447,7 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
         character_id: id,
         connection: ConnectionId(id),
         player: player(id, level: 10),
+        hides: who_index.hides_nobody(),
       )
     let assert Ok(Nil) =
       who_table.apply(name: table, from: process.self(), change: Put(row))
@@ -457,12 +462,12 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
   })
 
   // The rows of the asked characters alone, in the order asked; 6000 has no row.
-  let assert Ok(found) = who_table.look_up(table, [7, 6000, 3])
+  let assert Ok(found) = who_table.look_up(table, 0, [7, 6000, 3])
   assert found.players == [player(7, level: 10), player(3, level: 10)]
   let asked = list.take(ids, 100)
-  let assert Ok(hundred) = who_table.look_up(table, asked)
+  let assert Ok(hundred) = who_table.look_up(table, 0, asked)
   assert list.map(hundred.players, fn(player) { player.character_id }) == asked
-  let assert Ok(none) = who_table.look_up(table, [])
+  let assert Ok(none) = who_table.look_up(table, 0, [])
   assert none.players == []
 
   // The table's start and age.
@@ -470,7 +475,7 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
   assert found.age_ms >= 0
   assert none.age_ms >= found.age_ms
   let #(other, _) = started()
-  let assert Ok(second) = who_table.look_up(other, [7])
+  let assert Ok(second) = who_table.look_up(other, 0, [7])
   assert second.players == []
   assert second.start != found.start
 
@@ -483,17 +488,17 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
       asker: wanted,
       request: WhoRequest(terms: [], group_values: []),
     )
-  let assert Ok(selected) = who_table.select(table, conditions)
+  let assert Ok(selected) = who_table.select(table, 0, conditions)
   assert list.length(selected) == 5000
 
   // A table that is gone.
-  assert who_table.look_up(process.new_name("who_table_never_started"), [7])
+  assert who_table.look_up(process.new_name("who_table_never_started"), 0, [7])
     == Error(TableGone)
   process.kill(tree)
   event_wait.until("the table's process to end with its supervisor", fn() {
     process.named(table) == Error(Nil)
   })
-  assert who_table.look_up(table, [7]) == Error(TableGone)
+  assert who_table.look_up(table, 0, [7]) == Error(TableGone)
 }
 
 @external(erlang, "ets", "new")
@@ -508,5 +513,54 @@ pub fn a_look_up_before_the_start_is_written_finds_no_table_test() -> Nil {
   use <- owned_test.run(60_000)
   let table = process.new_name("who_table_test")
   let _made = new_ets(name: table, options: [atom.create("named_table")])
-  assert who_table.look_up(table, [7]) == Error(TableGone)
+  assert who_table.look_up(table, 0, [7]) == Error(TableGone)
+}
+
+pub fn a_hidden_row_is_kept_from_its_asker_only_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(table, tree) = started()
+  let kept_from = fn(id, hides) {
+    WhoRow(..row(character: id, name: "p" <> int.to_string(id)), hides:)
+  }
+  let rows = [
+    kept_from(
+      1,
+      who_index.Hides(invisible: False, ignored: dict.from_list([#(2, Nil)])),
+    ),
+    kept_from(3, who_index.Hides(invisible: True, ignored: dict.new())),
+    row(character: 4, name: "p4"),
+  ]
+  list.each(rows, fn(row) {
+    let assert Ok(Nil) =
+      who_table.apply(name: table, from: process.self(), change: Put(row))
+      as "the table is running"
+    Nil
+  })
+  event_wait.until("the table to hold the rows", fn() {
+    who_support.rows(table) == Ok(rows)
+  })
+
+  // Asker 2 is ignored by 1; 3 is invisible; a player's own row is never kept from it.
+  [
+    #(2, ["p4"], [1, 3]),
+    #(5, ["p1", "p4"], [3]),
+    #(1, ["p1", "p4"], [3]),
+    #(3, ["p1", "p3", "p4"], []),
+  ]
+  |> list.each(fn(expected) {
+    let #(asker, players, hidden) = expected
+    let assert Ok(found) = who_table.look_up(table, asker, [1, 3, 4, 9])
+    assert #(found.players, found.hidden) == #(players, hidden)
+      as { "look_up as " <> int.to_string(asker) }
+    let assert Ok(selected) = who_table.select(table, asker, [[]])
+    assert list.sort(selected, string.compare) == players
+      as { "select as " <> int.to_string(asker) }
+  })
+
+  process.kill(tree)
+  event_wait.until("the table's process to end with its supervisor", fn() {
+    process.named(table) == Error(Nil)
+  })
+  assert who_table.look_up(table, 2, [1]) == Error(TableGone)
+  assert who_table.select(table, 2, [[]]) == Error(TableGone)
 }

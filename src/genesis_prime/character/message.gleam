@@ -379,9 +379,16 @@ pub type Message {
   /// The player entered the world: the group feature watches the groups service and tells it
   /// the character is there. `own_realm` is the realm this server serves.
   GroupEntered(own_realm: Int, map: MapId)
-  /// The unit `from` walked into a dungeon's entrance, the visit numbered `visit`: whether its
-  /// owner's copy of the dungeon `world_id` is in use decides what the dialog shows.
-  EntranceAsked(from: UnitAddress, visit: Int, world_id: Int)
+  /// The unit `from` walked into a dungeon's entrance or clicked its transport, the visit
+  /// numbered `visit`: whether its owner's copy of the dungeon `world_id` is in use decides what
+  /// the dialog shows. `return_location_id` is the clicked transport's return row
+  /// (WorldLocation2), `None` for an entrance walked into.
+  EntranceAsked(
+    from: UnitAddress,
+    visit: Int,
+    world_id: Int,
+    return_location_id: Option(Int),
+  )
   /// The unit `from` pressed Reset in the dialog of the visit `visit` of the dungeon `world_id`.
   ResetAsked(from: UnitAddress, visit: Int, world_id: Int)
   /// What the client asked of its group, read. `own_realm` is the realm this server serves,

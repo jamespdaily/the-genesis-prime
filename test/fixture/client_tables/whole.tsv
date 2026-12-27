@@ -1,5 +1,6 @@
 table
 AccountCurrencyType
+AchievementCategory
 ActionSlotPrereq
 BindPoint
 BugSubcategory
@@ -103,6 +104,7 @@ Tradeskill
 TradeskillAdditive
 TradeskillHarvestingInfo
 TradeskillMaterial
+TradeskillTalentTier
 TradeskillTier
 Tutorial
 UnitProperty2

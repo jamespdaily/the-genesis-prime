@@ -851,6 +851,7 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
           character_id: row.character_id,
           connection: ConnectionId(row.character_id),
           player: row,
+          hides: who_index.hides_nobody(),
         )),
       ),
       "the who table took a row",
@@ -905,6 +906,7 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
   let found =
     who_table.select(
       settings.who.table,
+      asker.character_id,
       who.conditions(tables:, asker:, request:),
     )
   io.println(
@@ -975,7 +977,11 @@ fn read_who(
 ) -> #(Int, Int) {
   let started = load_sample.microseconds()
   let found =
-    who_table.select(table, who.conditions(tables:, asker:, request:))
+    who_table.select(
+      table,
+      asker.character_id,
+      who.conditions(tables:, asker:, request:),
+    )
     |> result.replace_error(Nil)
   let #(_state, effects) =
     who_list.found(state: who_list.new(), tables:, asker:, request:, found:)

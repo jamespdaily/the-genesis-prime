@@ -9,13 +9,20 @@ import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/platform/store/store.{
   type HeldTradeskill, ForTradeskills, HeldTradeskill, TradeskillsSaved,
 }
+import gleam/dict
 import gleam/option.{None, Some}
 import support/facts_support
+
+/// What the profession records say of a character with no talent point and no pick.
+pub fn no_talents() -> tradeskill_book.Talents {
+  tradeskill_book.Talents(points: dict.new(), picks: dict.new())
+}
 
 /// The client's learn of `learn_id` (dropping `replaced_id`, 0 for none), as the link hands it
 /// to the character with its intent number, from a trainer window that lists `learn_id`: the

@@ -327,6 +327,22 @@ fn taken(message message: ClientMessage) -> Taken {
           },
         ),
       )
+    client_request.TradeskillTalentPick(message: request) ->
+      ByCharacter(
+        character.Talent(character.TalentPick(
+          tradeskill_id: TradeskillId(request.tradeskill_id),
+          tier_index: request.tier_index,
+          bonus_id: request.bonus_id,
+        )),
+      )
+    client_request.TradeskillTalentReset(message: request) ->
+      ByCharacter(
+        character.Talent(
+          character.TalentReset(tradeskill_id: TradeskillId(
+            request.tradeskill_id,
+          )),
+        ),
+      )
     client_request.CharacterInfoRequest(message: asked) ->
       ByCharacter(character.Info(asked:))
     client_request.WhoRequest(message: request) ->

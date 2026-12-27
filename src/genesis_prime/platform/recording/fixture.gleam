@@ -13,7 +13,7 @@
 ////   millisecond (the precision its load answers it at), so a replay counts the
 ////   time away from the recorded clock and the saved time, and not from the apply
 ////   of the fixture. The ability tiers, the AMPs and the tradeskill entries a character holds
-////   (`character_ability_tier`, `character_action_amp`, `character_tradeskill`) are not kept (a gap, listed in `gaps`). The ids and an item's guid are identity
+////   (`character_ability_tier`, `character_action_amp`, `character_tradeskill`) and its picked talents (`character_tradeskill_talent`) are not kept (a gap, listed in `gaps`). The ids and an item's guid are identity
 ////   columns, so each insert overrides its own. A statement after the rows of each table sets its
 ////   sequence to where the live database's stood (its last value and whether it
 ////   had given one), so a row a replay makes gets the id or guid it got live,
@@ -54,7 +54,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Recorded sessions",
-      missing: "a replay's starting rows hold no ability tier, no AMP and no tradeskill entry (`character_tradeskill`), so a character that held spent tiers, picked AMPs or learned tradeskills when the session was recorded enters every ability at tier 1 with no AMP and no tradeskill, the replay shows it with its points unspent, and a turn-in of a fixed tradeskill experience reward is refused in it as the client refuses a player with no active tradeskill.",
+      missing: "a replay's starting rows hold no ability tier, no AMP, no tradeskill entry (`character_tradeskill`) and no picked talent (`character_tradeskill_talent`), so a character that held spent tiers, picked AMPs or talents or learned tradeskills when the session was recorded enters every ability at tier 1 with no AMP and no tradeskill, the replay shows it with its points unspent, and a turn-in of a fixed tradeskill experience reward is refused in it as the client refuses a player with no active tradeskill.",
     ),
     gap.Entry(
       area: "Recorded sessions",

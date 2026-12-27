@@ -437,7 +437,7 @@ fn round(
       state:,
       held:,
       neighbours: listed,
-      found: Ok(LookedUp(players:, start: 1, age_ms:)),
+      found: Ok(LookedUp(players:, hidden: [], start: 1, age_ms:)),
       now_ms: now,
       realm_id: realm,
     )

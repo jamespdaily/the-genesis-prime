@@ -548,6 +548,12 @@ pub type HeldTradeskill {
   HeldTradeskill(tradeskill_id: Int, experience: Int, active: Bool)
 }
 
+/// One talent a character picked (`character_tradeskill_talent`): the TradeskillBonus id of one
+/// talent tier of a tradeskill, the tier by its index from 0.
+pub type HeldTalent {
+  HeldTalent(tradeskill_id: Int, tier_index: Int, bonus_id: Int)
+}
+
 /// One achievement entry a character holds (`character_achievement`): the Achievement id as the
 /// client's table numbers it, the two progress words as the client's 32-bit words (word A a
 /// counter's progress or checklist bits 0 to 31, word B checklist bits 32 to 63) and the time
@@ -863,6 +869,7 @@ pub type Request {
   Schematics(request: SchematicsRequest)
   TaxiNodes(request: TaxiNodesRequest)
   Tradeskills(request: TradeskillsRequest)
+  Talents(request: TalentsRequest)
   GridCraft(request: GridCraftRequest)
   Achievements(request: AchievementsRequest)
   PathMissions(request: PathMissionsRequest)
@@ -2185,6 +2192,30 @@ pub type TradeskillsRequest {
   )
 }
 
+/// What a character's talent picks ask the store. Each request is one transaction that holds
+/// the character's row lock and changes something only while the character's `session_epoch` is
+/// still `session_epoch`, the one the login was told. Answered by `ForTalents`.
+pub type TalentsRequest {
+  /// Stores one pick; a tier that holds a pick is left as it is.
+  PickTalent(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    pick: HeldTalent,
+  )
+  /// Removes the picks of the tradeskill and takes the price, both or neither: only while the
+  /// stored picks of the tradeskill are exactly `picks` and the character holds exactly
+  /// `price.held` of its currency.
+  ResetTalents(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    tradeskill_id: Int,
+    picks: List(HeldTalent),
+    price: CurrencyChange,
+  )
+}
+
 /// What a grid or a circuit craft asks the store. Each request is one transaction that takes the character's
 /// row lock first and changes everything it names or nothing: only while the character's
 /// `session_epoch` is still `session_epoch`, the one the login was told, and only while every row
@@ -2947,14 +2978,16 @@ pub type ItemsRequest {
     credits_held: Int,
     credits_after: Int,
   )
-  /// A loot bag opened, all or none, in one statement: only while the login is the character's
+  /// A loot bag opened or gear salvaged, all or none: only while the login is the character's
   /// current one and the row of `bag` is held as `bag` holds it (and each stack of `placed.grow`
   /// as its `held_count` holds it), the bag's row is deleted when `bag_after` is 0 or else set to
   /// the stack count `bag_after`, each stack of `placed.grow` is raised and each of `placed.make`
   /// inserted as `BuyFromVendor` does it. A yield that joins the bag's own stack is folded into
-  /// `bag_after` and is not in `placed.grow`. Answered by `ItemMade` with the guid of the stack made
-  /// when `placed.make` holds one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the
-  /// login is no longer current or a row was not as held.
+  /// `bag_after` and is not in `placed.grow`. With `satchel`, the satchel's count of its material
+  /// is also set to `after`, only while it is held as `held` (no row is 0), in the same
+  /// transaction. Answered by `ItemMade` with the guid of the stack made when `placed.make` holds
+  /// one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the login is no longer current
+  /// or a row was not as held.
   OpenBag(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2962,6 +2995,7 @@ pub type ItemsRequest {
     bag: HeldItem,
     bag_after: Int,
     placed: Placed,
+    satchel: Option(MaterialChange),
   )
   /// A craft, all or none, in one statement: only while the login is the character's current
   /// one and every stack of `taken`, every satchel row of `satchel`, every stack to raise of
@@ -3132,6 +3166,7 @@ pub type Answer {
   ForSchematics(answer: SchematicsAnswer)
   ForTaxiNodes(answer: TaxiNodesAnswer)
   ForTradeskills(answer: TradeskillsAnswer)
+  ForTalents(answer: TalentsAnswer)
   ForGridCraft(answer: GridCraftAnswer)
   ForAchievements(answer: AchievementsAnswer)
   ForPathMissions(answer: PathMissionsAnswer)
@@ -3357,6 +3392,26 @@ pub type TradeskillsAnswer {
   TradeskillsRefused(constraint: String)
 }
 
+/// What the store answers a `TalentsRequest`.
+pub type TalentsAnswer {
+  /// The pick is stored.
+  TalentPicked
+  /// The tier already held this same pick, by an earlier save whose answer was not seen.
+  TalentAlreadyPicked
+  /// The tier holds another pick: nothing was stored.
+  TalentTierTaken
+  /// The picks are gone and the character holds `amount` of the price's currency.
+  TalentsReset(amount: Int)
+  /// The stored picks or the amount held were not the request's: nothing changed.
+  TalentsNotReset
+  /// A later login raised the character's `session_epoch` past the request's, or the account
+  /// has no such character: nothing changed.
+  TalentsNotHeld
+  /// The database refused the change for the constraint of this name, which no request of the
+  /// rule's breaks: a bug of the server's, so nothing changed.
+  TalentsRefused(constraint: String)
+}
+
 /// What the store answers a `GridCraftRequest`. A request whose commit is not known to have run
 /// gets none of these: the ask is lost and the session ends, and the next login loads what the
 /// store holds.
@@ -3553,6 +3608,8 @@ pub type WorldAnswer {
     bind_point_id: Int,
     account_currencies: List(HeldAccountCurrency),
     tradeskills: List(HeldTradeskill),
+    /// The talents the character picked, by tradeskill id and tier index.
+    talent_picks: List(HeldTalent),
     current_craft: Option(CurrentCraft),
     hidden_centres: List(HiddenCentre),
     achievements: List(HeldAchievement),
