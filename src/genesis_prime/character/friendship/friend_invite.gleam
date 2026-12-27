@@ -253,7 +253,7 @@ fn named(tell tell: friend_tell.Tell) -> Result(#(Int, Int, Int), Nil) {
         sender: friend_tell.Sender(character_id: inviter, ..),
         ..,
       ) -> Ok(#(inviter, watch, invitee))
-    friend_tell.Neighbour(..) -> Error(Nil)
+    friend_tell.Neighbour(..) | friend_tell.HomeChanged(..) -> Error(Nil)
   }
 }
 
@@ -267,7 +267,7 @@ fn described(tell tell: friend_tell.Tell) -> String {
       <> int.to_string(inviter)
       <> ", invitee "
       <> int.to_string(invitee)
-    Error(Nil) -> "a tell of a neighbour link"
+    Error(Nil) -> "a tell of a neighbour link or of a home"
   }
 }
 
@@ -342,6 +342,7 @@ pub fn sender_told(
     }
     Ok(_), friend_tell.Invite(..)
     | Ok(_), friend_tell.Neighbour(..)
+    | Ok(_), friend_tell.HomeChanged(..)
     | Error(Nil), _
     ->
       Decided(invites:, friendships:, effects: [
@@ -432,7 +433,8 @@ pub fn invitee_told(
     friend_tell.Held(..)
     | friend_tell.Refused(..)
     | friend_tell.Accepted(..)
-    | friend_tell.Neighbour(..) -> #(invites, [
+    | friend_tell.Neighbour(..)
+    | friend_tell.HomeChanged(..) -> #(invites, [
       Log(
         level: LogWarning,
         text: "a reply to a friend invite reached the invited side: "
@@ -810,7 +812,10 @@ pub fn offline(tell tell: friend_tell.Tell) -> List(ShellEffect) {
         ),
       ),
     ]
-    friend_tell.Held(..) | friend_tell.Refused(..) | friend_tell.Accepted(..) -> []
+    friend_tell.Held(..)
+    | friend_tell.Refused(..)
+    | friend_tell.Accepted(..)
+    | friend_tell.HomeChanged(..) -> []
     friend_tell.Neighbour(tell:) ->
       case neighbour_invite.not_here(tell:) {
         Ok(reply) -> neighbour_told(name: tell.from.name, tell: reply)

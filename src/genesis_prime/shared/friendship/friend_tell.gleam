@@ -55,4 +55,7 @@ pub type Tell {
   /// A tell of the neighbour links (genesis_prime/shared/friendship/neighbour_tell), which the
   /// friend invites pass on.
   Neighbour(tell: neighbour_tell.Tell)
+  /// Who may enter the home `residence_id` may have changed, told by its owner's connection to
+  /// those of the players who visit it (`step.HomeVisitors`).
+  HomeChanged(residence_id: Int)
 }

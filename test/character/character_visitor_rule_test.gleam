@@ -5,13 +5,17 @@
 ////   map zone, one for every home of the Skyplot, so a visitor is sent the visited home alone.
 //// - `opcode.0x4e6.visitor`: the client reports the props and doors of any home it holds, and
 ////   a removal reported by a visitor does not mean the decor is gone.
-//// - `HousingLib.HousingResult.visit`: 23 is the visit that failed; 38 is another's residence
-////   and 14 a change from off the plot (`HousingLib.HousingResult`).
+//// - `HousingLib.HousingResult.visit`: 23 is the visit that failed, 26 "residence is private"
+////   and 27 "is ignoring you", each with the owner's name; 38 is another's residence and 14 a
+////   change from off the plot (`HousingLib.HousingResult`).
+//// - Sending out a visitor who may no longer enter is a marked guess (another server does it);
+////   who may enter is `privacy.may_enter`, on the plot as at the press.
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/friendship/friendship
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
@@ -22,6 +26,7 @@ import genesis_prime/character/residence/visit
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/action_bar_shortcuts
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/friend_window_asked
 import genesis_prime/data/message/housing_basics
 import genesis_prime/data/message/housing_decor
 import genesis_prime/data/message/housing_decor_asked
@@ -34,7 +39,14 @@ import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
 import genesis_prime/data/message/housing_plots
 import genesis_prime/data/message/housing_plug_asked
 import genesis_prime/data/message/housing_residences
-import genesis_prime/data/message/residence_privacy_level
+import genesis_prime/data/message/housing_visit_asked
+import genesis_prime/data/message/neighbour_level.{Normal, Roommate}
+import genesis_prime/data/message/residence_privacy_level.{
+  NeighborsOnly, Private, Public, RoommatesOnly,
+}
+import genesis_prime/data/message/residence_privacy_request.{
+  ResidencePrivacyRequest,
+}
 import genesis_prime/data/table/id.{HousingDecorInfoId, Item2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
@@ -42,19 +54,31 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldDecor, FreeDecor, HeldDecor, HomeRead, NoOwner,
 }
+import genesis_prime/shared/combat/ability_charges
+import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/friendship/friend_tell
+import genesis_prime/shared/friendship/neighbour_tell
+import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/map_answer
+import genesis_prime/shared/spell/sprint as sprint_rule
+import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/message as unit_message
 import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import support/character_rule_driver_support as driver
 import support/decor_entry_support
 import support/decor_rule_support
 import support/facts_support
+import support/friendship_support
 import support/house_door_support
 import support/item_builder
+import support/neighbour_support
+import support/own_status_support
 import support/path_unlock_support
 import support/visit_support
 import tools/owned_test
@@ -733,4 +757,700 @@ pub fn a_visitor_inside_a_house_that_is_replaced_is_put_out_test() -> Nil {
         as { name <> ": the doors held are forgotten" }
     },
   )
+}
+
+/// Another owner's tell that who may enter the home `residence_id` may have changed.
+fn told_changed(
+  state state: State,
+  rules rules: Rules,
+  residence_id residence_id: Int,
+) -> #(State, List(Out)) {
+  driver.steps(state:, rules:, messages: [
+    character_message.FriendTold(tell: friend_tell.HomeChanged(residence_id:)),
+  ])
+}
+
+/// The delays of the visit's timer the outs start.
+fn visit_timers(outs: List(Out)) -> List(Int) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.MovesDeadline(
+        timer: character_rule.OfVisit,
+        move: deadline_timer.StartDeadlineTimer(after_ms:),
+      ) -> Ok(after_ms)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The read of a visited home as the store answers it, with no decor asked.
+fn home_now(
+  residence residence: store.HeldResidence,
+  ignored ignored: Bool,
+  level level: residence_privacy_level.ResidencePrivacyLevel,
+  link link: Option(neighbour_level.NeighbourLevel),
+) -> store.HomeAnswer {
+  HomeRead(
+    home: visit_support.home(residence),
+    ignored:,
+    level:,
+    link:,
+    decor: [],
+  )
+}
+
+/// The visit's timer running out after a tell, up to the ask of the store.
+fn read_asked(state state: State, rules rules: Rules) -> State {
+  let #(told, outs) =
+    told_changed(state:, rules:, residence_id: visit_support.visited_id)
+  assert visit_timers(outs) == [500]
+  let #(asking, outs) = visit_support.fired(told, rules:)
+  assert path_unlock_support.asked(outs)
+    == [
+      store.Homes(store.ReadHome(
+        residence_id: visit_support.visited_id,
+        reader: state.character_id,
+        rows: store.OnlyRows(decor_ids: []),
+      )),
+    ]
+    as "one read of the home, with no decor"
+  asking
+}
+
+/// The player sent home from the visited plot, told `code` about its owner.
+fn sent_home(
+  before before: State,
+  outs outs: List(Out),
+  code code: Int,
+  name name: String,
+) -> Nil {
+  assert visit_support.results(outs) == [#(code, "Bea Owner")] as name
+  assert driver.moves(outs:)
+    == visit_support.gone_to(before, visit_support.arrival())
+    as name
+}
+
+pub fn a_visitor_who_may_no_longer_stay_goes_home_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_visitor(visit_support.yard(), [])
+  let yard = visit_support.yard()
+  list.each(
+    [
+      #("closed", False, Private, None, Some(26)),
+      #("ignored", True, Public, None, Some(27)),
+      #("the level lowered", False, NeighborsOnly, None, Some(26)),
+      #("evicted under Neighbours only", False, NeighborsOnly, None, Some(26)),
+      #(
+        "set back to Normal under Roommates only",
+        False,
+        RoommatesOnly,
+        Some(Normal),
+        Some(26),
+      ),
+      #("evicted under Public", False, Public, None, None),
+      #(
+        "a neighbour under Neighbours only",
+        False,
+        NeighborsOnly,
+        Some(Normal),
+        None,
+      ),
+    ],
+    fn(row) {
+      let #(name, ignored, level, link, code) = row
+      let asking = read_asked(state:, rules:)
+      let #(after, outs) =
+        visit_support.answered(
+          state: asking,
+          rules:,
+          answer: home_now(residence: yard, ignored:, level:, link:),
+        )
+      case code {
+        Some(code) -> sent_home(before: asking, outs:, code:, name:)
+        None -> {
+          assert driver.all_frames(outs) == [] as name
+          assert driver.moves(outs:) == [] as name
+          assert after.visiting == state.visiting as name
+        }
+      }
+    },
+  )
+  // A tell for a home the player is not visiting.
+  let #(after, outs) = told_changed(state:, rules:, residence_id: 99)
+  assert outs == [] as "a tell for another home"
+  assert after == state
+  // Before the arrival read is asked, that read covers the change.
+  let entering = visit_support.entering(state, yard)
+  let #(told, outs) =
+    told_changed(
+      state: entering,
+      rules:,
+      residence_id: visit_support.visited_id,
+    )
+  assert outs == [] as "while entering"
+  let #(asking, _) = visit_support.fired(told, rules:)
+  let #(_, outs) =
+    visit_support.answered(
+      state: asking,
+      rules:,
+      answer: home_now(
+        residence: yard,
+        ignored: False,
+        level: Private,
+        link: None,
+      ),
+    )
+  sent_home(before: asking, outs:, code: 26, name: "while entering")
+  // The home closes while the arrival read is out: the shell holds the tell until the answer,
+  // and a second read refuses.
+  let #(asking, _) = visit_support.fired(entering, rules:)
+  let #(shown, outs) =
+    visit_support.answered(
+      state: asking,
+      rules:,
+      answer: home_now(
+        residence: yard,
+        ignored: False,
+        level: Public,
+        link: None,
+      ),
+    )
+  assert driver.moves(outs:) == []
+  let asking = read_asked(state: shown, rules:)
+  let #(_, outs) =
+    visit_support.answered(
+      state: asking,
+      rules:,
+      answer: home_now(
+        residence: yard,
+        ignored: False,
+        level: Private,
+        link: None,
+      ),
+    )
+  sent_home(before: asking, outs:, code: 26, name: "closed as it arrived")
+  // A read with no answer leaves the visitor, and the next change reads again.
+  let asking = read_asked(state:, rules:)
+  list.each(unanswered(asking, rules), fn(row) {
+    let #(name, #(after, outs)) = row
+    assert driver.all_frames(outs) == [] as name
+    assert driver.moves(outs:) == [] as name
+    let _ = read_asked(state: after, rules:)
+  })
+  // Inside the house: the way home is any way home.
+  let #(inside, rules) = a_visitor(visit_support.housed(), [])
+  let house_295 = house_door_support.house_295()
+  let place =
+    start_place.moved(
+      visit_support.arrival(),
+      x: house_295.inside.x,
+      y: house_295.inside.y,
+      z: house_295.inside.z,
+    )
+  let #(told, _) =
+    told_changed(state: inside, rules:, residence_id: visit_support.visited_id)
+  let #(asking, _) =
+    visit_support.fired_with(
+      told,
+      rules:,
+      facts: unit_facts.Facts(..facts_support.none(), place:),
+    )
+  let #(_, outs) =
+    visit_support.answered(
+      state: asking,
+      rules:,
+      answer: home_now(
+        residence: visit_support.housed(),
+        ignored: False,
+        level: Private,
+        link: None,
+      ),
+    )
+  sent_home(before: asking, outs:, code: 26, name: "inside the house")
+  // Two changes within the delay are one read, and a third after the way home began is
+  // dropped.
+  let #(state, rules) = a_visitor(yard, [])
+  let #(told, first) =
+    told_changed(state:, rules:, residence_id: visit_support.visited_id)
+  let #(told, second) =
+    told_changed(state: told, rules:, residence_id: visit_support.visited_id)
+  assert #(visit_timers(first), visit_timers(second)) == #([500], [])
+  let #(asking, _) = visit_support.fired(told, rules:)
+  let #(gone, outs) =
+    visit_support.answered(
+      state: asking,
+      rules:,
+      answer: home_now(
+        residence: yard,
+        ignored: False,
+        level: Private,
+        link: None,
+      ),
+    )
+  sent_home(before: asking, outs:, code: 26, name: "two tells")
+  let #(_, late) =
+    told_changed(state: gone, rules:, residence_id: visit_support.visited_id)
+  assert late == [] as "the player is on its way home"
+}
+
+/// The character's last report, as its unit answers a pull.
+fn a_report(state: State) -> unit_report.Report {
+  unit_report.Report(
+    revision: 1,
+    place: visit_support.arrival(),
+    health: Some(state.loaded.level),
+  )
+}
+
+fn step_each(
+  state: State,
+  rules: Rules,
+  messages: List(character_message.Message),
+) -> State {
+  driver.steps(state:, rules:, messages:).0
+}
+
+/// Each way a player is out of the world's play or on its way out of it.
+fn ways_out(state: State, rules: Rules) -> List(#(String, fn(State) -> State)) {
+  let saved = fn(then) {
+    fn(state) { step_each(state, rules, [character_message.Save(then:)]) }
+  }
+  [
+    #("paused", fn(state) { step_each(state, rules, [character_message.Pause]) }),
+    #("camping with the report awaited", saved(after_save.Camped)),
+    #("camping with the save held", fn(start) {
+      let pulling = saved(after_save.Camped)(start)
+      let assert Some(character.Pulling(request:, ..)) = pulling.pulling
+      let held =
+        step_each(pulling, rules, [
+          character_message.Reported(
+            from: state.unit,
+            request:,
+            report: a_report(state),
+          ),
+          character_message.Answered(outcome: character_ask.Answered(
+            store.Unavailable,
+          )),
+        ])
+      assert character.camp_held(held.retry) as "the camp's save waits"
+      held
+    }),
+    #("the connection ending", saved(after_save.Leaving(notice: None))),
+    #("leaving its map", fn(state) {
+      State(
+        ..state,
+        leaving: Some(character.Leaving(
+          unit: state.unit,
+          then: character_ask.ToCharacterSelect,
+          left: False,
+          ended: False,
+        )),
+      )
+    }),
+  ]
+}
+
+pub fn a_visitor_on_the_way_out_is_not_judged_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_visitor(visit_support.yard(), [])
+  let state = neighbour_support.listing(state, [neighbour_support.friend()])
+  list.each(ways_out(state, rules), fn(row) {
+    let #(name, way_out) = row
+    let out = way_out(state)
+    let #(told, outs) =
+      told_changed(state: out, rules:, residence_id: visit_support.visited_id)
+    assert visit_timers(outs) == [] as name
+    let assert visit.Shown(unread:, ..) = told.visiting as name
+    assert unread.timing as { name <> ": the change is kept" }
+    // An own change is kept as a tell is.
+    let #(changed, outs) =
+      neighbour_support.told(state: out, rules:, news: neighbour_tell.Removed)
+    assert visit_timers(outs) == [] as name
+    let assert visit.Shown(unread:, ..) = changed.visiting as name
+    assert unread.timing as name
+    let #(_, outs) = visit_support.fired(told, rules:)
+    assert path_unlock_support.asked(outs) == [] as name
+    let #(_, outs) =
+      visit_support.fired(
+        way_out(visit_support.entering(state, visit_support.yard())),
+        rules:,
+      )
+    assert path_unlock_support.asked(outs) == []
+      as { name <> ": nor is the arrival read asked" }
+  })
+  // A pause ends: the claim made again starts one timer for what was kept.
+  list.each(
+    [
+      #(state, [500]),
+      #(visit_support.entering(state, visit_support.yard()), [0]),
+    ],
+    fn(row) {
+      let #(before, delays) = row
+      let paused = step_each(before, rules, [character_message.Pause])
+      let #(told, _) =
+        told_changed(
+          state: paused,
+          rules:,
+          residence_id: visit_support.visited_id,
+        )
+      let #(probed, _) = visit_support.fired(told, rules:)
+      let resumed = step_each(probed, rules, [character_message.Resume])
+      assert visit.timer_started(visit: resumed.visiting) == delays
+    },
+  )
+}
+
+/// The homes whose visitors the outs tell.
+fn tells_visitors(outs: List(Out)) -> List(Int) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      character_rule.TellsVisitors(residence_id:) -> Ok(residence_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The owner's press of the level Private, saved.
+fn closes(state: State, rules: Rules) -> #(State, List(Out)) {
+  let #(asking, _) =
+    visit_support.pressed(
+      state:,
+      rules:,
+      asked: housing_visit_asked.ResidencePrivacyRequest(
+        message: ResidencePrivacyRequest(level: Private),
+      ),
+    )
+  decor_rule_support.answered(
+    state: asking,
+    rules:,
+    outcome: character_ask.Answered(store.ForResidence(store.PrivacySaved)),
+  )
+}
+
+/// The press that changes the neighbour list, and the store's answer to it.
+fn neighbour_changed_by(
+  state: State,
+  rules: Rules,
+  asked: friend_window_asked.FriendWindowAsked,
+  answer: store.NeighbourAnswer,
+) -> #(State, List(Out)) {
+  let #(asking, _) = own_status_support.asked(state, rules, asked)
+  neighbour_support.written(state: asking, rules:, answer:)
+}
+
+fn evicts(state: State, rules: Rules) -> #(State, List(Out)) {
+  neighbour_changed_by(
+    state,
+    rules,
+    neighbour_support.evict(
+      realm_id: rules.realm_id,
+      character_id: neighbour_support.friend_id,
+      name: "",
+    ),
+    store.NeighbourEvicted,
+  )
+}
+
+/// The store's answer to the write of an entry of this mark about the other player.
+fn entry_written(
+  state: State,
+  rules: Rules,
+  mark: friendship.Mark,
+) -> #(State, List(Out)) {
+  let change =
+    friendship.Add(
+      request: friendship.Request(
+        name: "",
+        mark:,
+        note: "",
+        own_realm: rules.realm_id,
+      ),
+      other: visit_support.owner(),
+    )
+  friendship_support.answered(
+    state: State(..state, asking: Some(character_ask.Listing(change:))),
+    rules:,
+    answer: store.FriendshipSaved(friendship_id: 1),
+  )
+}
+
+pub fn a_change_of_who_may_enter_is_told_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _, rules) = visit_support.a_resident()
+  let state = neighbour_support.listing(state, [neighbour_support.friend()])
+  let own = visit_support.own_id
+  list.each(
+    [
+      #("the level", closes(state, rules), [own]),
+      #("an evict", evicts(state, rules), [own]),
+      #(
+        "the level of a link",
+        neighbour_changed_by(
+          state,
+          rules,
+          neighbour_support.level(
+            realm_id: rules.realm_id,
+            character_id: neighbour_support.friend_id,
+            name: "",
+            level: Roommate,
+          ),
+          store.NeighbourLevelSet,
+        ),
+        [own],
+      ),
+      #("an ignore added", entry_written(state, rules, friendship.Ignore), [own]),
+      #(
+        "removed by the other",
+        neighbour_support.told(state:, rules:, news: neighbour_tell.Removed),
+        [own],
+      ),
+      #("a friend added", entry_written(state, rules, friendship.Friend), []),
+      #("decor crated", crates_all(state, rules), []),
+      #(
+        "no home",
+        neighbour_support.told(
+          state: State(..state, residence: None),
+          rules:,
+          news: neighbour_tell.Removed,
+        ),
+        [],
+      ),
+    ],
+    fn(row) {
+      let #(name, #(_, outs), told) = row
+      assert tells_visitors(outs) == told as name
+      assert visit_timers(outs) == [] as name
+    },
+  )
+  // A visitor who evicts the owner it visits tells its own visitors and reads for itself.
+  let visiting =
+    State(
+      ..state,
+      visiting: visit_support.shown(residence: visit_support.yard(), decor: []),
+    )
+  let #(_, outs) = evicts(visiting, rules)
+  assert tells_visitors(outs) == [own]
+  assert visit_timers(outs) == [500] as "the evicting visitor checks its visit"
+  // A level saved while its owner is away: its own group is told, and the owner stays.
+  let #(closed, outs) = closes(visiting, rules)
+  assert tells_visitors(outs) == [own]
+  assert visit_timers(outs) == [500]
+  let #(asking, _) = visit_support.fired(closed, rules:)
+  let #(_, outs) =
+    visit_support.answered(
+      state: asking,
+      rules:,
+      answer: home_now(
+        residence: visit_support.yard(),
+        ignored: False,
+        level: Public,
+        link: None,
+      ),
+    )
+  assert driver.moves(outs:) == [] as "the other home is open still"
+  assert tells_visitors(outs) == []
+  two_owners_who_visit_each_other(visiting, rules)
+}
+
+fn crates_all(state: State, rules: Rules) -> #(State, List(Out)) {
+  let #(asking, _) =
+    decor_rule_support.asks(
+      state: State(..state, decor: [a_prop()]),
+      rules:,
+      asked: housing_decor_asked.HousingDecorCrateAll(HousingDecorCrateAll(
+        residence_realm: 1,
+        residence_id: visit_support.own_id,
+      )),
+      place: world_entry_support.skyplot_place(),
+    )
+  decor_rule_support.answered(
+    state: asking,
+    rules:,
+    outcome: decor_rule_support.saved(),
+  )
+}
+
+/// The first player, which visits the second, evicts it, and the second is told: each reads the
+/// other's home once, goes home at most once, and going home tells nothing.
+fn two_owners_who_visit_each_other(first: State, rules: Rules) -> Nil {
+  let first_home =
+    store.Home(
+      residence: visit_support.own(),
+      owner: first.character_id,
+      owner_name: "Ab Cd",
+    )
+  let second =
+    neighbour_support.listing(
+      State(
+        ..first,
+        character_id: visit_support.owner(),
+        residence: Some(visit_support.yard()),
+        visiting: visit.Shown(
+          home: first_home,
+          decor: [],
+          unread: visit.Unread(
+            decor_ids: set.new(),
+            house: False,
+            timing: False,
+          ),
+        ),
+      ),
+      [
+        neighbour_support.neighbour(
+          character_id: store.character_id_number(first.character_id),
+          name: "Ab Cd",
+        ),
+      ],
+    )
+  let #(first, outs) = evicts(first, rules)
+  assert tells_visitors(outs) == [visit_support.own_id]
+  let #(second, outs) =
+    driver.steps(state: second, rules:, messages: [
+      character_message.FriendTold(
+        tell: friend_tell.Neighbour(tell: neighbour_tell.Tell(
+          to: store.character_id_number(second.character_id),
+          from: neighbour_tell.Sender(
+            character_id: store.character_id_number(first.character_id),
+            name: "Ab Cd",
+          ),
+          news: neighbour_tell.Removed,
+        )),
+      ),
+    ])
+  assert tells_visitors(outs) == [visit_support.visited_id]
+  assert visit_timers(outs) == [500]
+  // Each takes the other's tell and reads the home it is in.
+  list.each(
+    [
+      #(first, visit_support.yard(), visit_support.visited_id),
+      #(second, visit_support.own(), visit_support.own_id),
+    ],
+    fn(row) {
+      let #(state, visited, residence_id) = row
+      let #(told, _) = told_changed(state:, rules:, residence_id:)
+      let #(asking, _) = visit_support.fired(told, rules:)
+      let #(gone, outs) =
+        visit_support.answered(
+          state: asking,
+          rules:,
+          answer: home_now(
+            residence: visited,
+            ignored: False,
+            level: NeighborsOnly,
+            link: None,
+          ),
+        )
+      assert list.length(driver.moves(outs:)) == 1
+      assert tells_visitors(outs) == [] as "going home tells nothing"
+      let #(_, late) = told_changed(state: gone, rules:, residence_id:)
+      assert late == [] as "and nobody goes home twice"
+    },
+  )
+}
+
+/// The joins and leaves of visitors' groups the outs make, in order.
+fn group_outs(outs: List(Out)) -> List(Out) {
+  list.filter(outs, fn(out) {
+    case out {
+      character_rule.JoinsVisitors(..) | character_rule.LeavesVisitors(..) ->
+        True
+      _ -> False
+    }
+  })
+}
+
+pub fn a_visitor_is_in_the_homes_group_while_it_visits_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _, rules) = visit_support.a_resident()
+  let visited = visit_support.visited_id
+  let joins = [character_rule.JoinsVisitors(visited)]
+  let leaves = [character_rule.LeavesVisitors(visited)]
+  let attached = fn(state) {
+    let #(_, outs) = character_rule.attached(state:)
+    assert path_unlock_support.asked(outs) == []
+      as "the join asks nothing, so it goes out before the arrival read"
+    group_outs(outs)
+  }
+  let found = fn(state, home) {
+    let #(asking, _) =
+      visit_support.pressed(
+        state:,
+        rules:,
+        asked: visit_support.by_name("Bea Owner"),
+      )
+    visit_support.answered(
+      state: asking,
+      rules:,
+      answer: store.HomeFound(home:, ignored: False, level: Public, link: None),
+    )
+  }
+  let #(visiting, outs) = found(state, visit_support.home(visit_support.yard()))
+  assert group_outs(outs) == [] as "no join before the unit is attached"
+  assert attached(visiting) == joins as "a visit"
+  assert attached(visit_support.entering(state, visit_support.yard())) == joins
+    as "a login on the home"
+  assert attached(state) == [] as "the own plot"
+  let shown =
+    State(
+      ..state,
+      visiting: visit_support.shown(residence: visit_support.yard(), decor: []),
+    )
+  // A move that keeps the player on the plot leaves and joins again.
+  let #(moved, outs) =
+    driver.steps(state: shown, rules:, messages: [
+      character_message.MapChange(
+        from: shown.unit,
+        move: character_message.Move(
+          place: visit_support.arrival(),
+          health: Some(100),
+          told: None,
+          kind: character_message.Ordered,
+        ),
+      ),
+    ])
+  assert group_outs(outs) == leaves as "a rejoin on the same plot"
+  assert attached(moved) == joins
+  let #(home, outs) =
+    visit_support.pressed(
+      state: shown,
+      rules:,
+      asked: visit_support.take_me_home(),
+    )
+  assert group_outs(outs) == leaves as "the way home"
+  assert attached(home) == []
+  // Another home: the group left is the old one's. A join the map refuses attaches no unit, so
+  // it leaves the player in no group.
+  let other =
+    store.Home(
+      residence: store.HeldResidence(
+        residence_id: 30,
+        housing_property_info_id: 35,
+      ),
+      owner: store.character_id(44),
+      owner_name: "Bea Owner",
+    )
+  let #(another, outs) = found(shown, other)
+  assert group_outs(outs) == leaves as "another home"
+  assert attached(another) == [character_rule.JoinsVisitors(30)]
+  let #(_, outs) =
+    driver.steps(state: shown, rules:, messages: [
+      character_message.Save(then: after_save.Camped),
+    ])
+  assert group_outs(outs) == leaves as "a camp"
+  let #(_, outs) =
+    driver.steps(state: shown, rules:, messages: [
+      character_message.MapLost(
+        from: shown.unit,
+        carried: unit_carried.Carried(
+          move_seq: 0,
+          report_seq: 5,
+          unrelayed_logged: set.new(),
+          sprint_setting: sprint_rule.sprint_setting,
+          charges: ability_charges.new(),
+          moving: False,
+        ),
+        report: a_report(shown),
+      ),
+    ])
+  assert group_outs(outs) == leaves as "a lost map"
 }

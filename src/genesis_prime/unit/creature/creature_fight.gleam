@@ -2162,6 +2162,7 @@ fn threatened_told(fighter fighter: Fighter) -> Told {
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.GuildChannel(..)
+    | step.HomeVisitors(..)
     | step.CustomChannel(..)
     | step.WhoIndex
     | step.WhoTable

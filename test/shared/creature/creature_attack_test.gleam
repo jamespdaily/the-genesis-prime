@@ -575,7 +575,11 @@ pub fn a_boss_reading_leaves_out_exactly_the_listed_rows_of_each_kit_spell_test(
   list.each(left_out_rows, fn(row) {
     let #(spell4_id, left, damage, _, _) = row
     let reason = "Spell4 " <> int.to_string(spell4_id)
-    assert creature_attack.left_out(sources:, spell4_id:, reading: BossKit(casts: []))
+    assert creature_attack.left_out(
+        sources:,
+        spell4_id:,
+        reading: BossKit(casts: []),
+      )
       == left
       as reason
     assert creature_attack.special_checked(
@@ -600,7 +604,8 @@ pub fn an_ordinary_creatures_special_still_refuses_the_rows_a_boss_leaves_out_te
     let checked = fn(reading) {
       creature_attack.special_checked(tables:, sources:, spell4_id:, reading:)
     }
-    assert checked(BossKit(casts: [])) == Ok(Nil) as { reason <> " is a boss's cast" }
+    assert checked(BossKit(casts: [])) == Ok(Nil)
+      as { reason <> " is a boss's cast" }
     assert checked(Ordinary)
       == Error(OtherEffectType(spell4_effects_id: refused, effect_type:))
       as reason

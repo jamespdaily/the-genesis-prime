@@ -948,15 +948,17 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(
       0x084F,
-      client_message.TradeskillCircuitFinish(message: TradeskillCircuitFinish(
-        client_cast_id: 0x8000280B,
-        station_unit_id: 0x12346,
-        schematic_id: 5617,
-        property_word: 0x0100000000002321,
-        core_item2_id: 84_107,
-        split_step: 1,
-        charges: [1, 0xFFFFFFFF, 0, 0, 0],
-      )),
+      client_message.TradeskillCircuitFinish(
+        message: TradeskillCircuitFinish(
+          client_cast_id: 0x8000280B,
+          station_unit_id: 0x12346,
+          schematic_id: 5617,
+          property_word: 0x0100000000002321,
+          core_item2_id: 84_107,
+          split_step: 1,
+          charges: [1, 0xFFFFFFFF, 0, 0, 0],
+        ),
+      ),
     ),
     #(
       0x084D,

@@ -60,10 +60,10 @@ import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
-import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_circuit_finish.{
   TradeskillCircuitFinish,
 }
+import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}

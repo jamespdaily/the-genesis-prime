@@ -101,10 +101,7 @@ pub fn type_123_reads_and_its_gap_is_listed_test() -> Nil {
         "the character's checks",
         "it names the checks that are told of no goal",
       ),
-      #(
-        "a creature's own gates",
-        "it names the other checks that hold no goal",
-      ),
+      #("a creature's own gates", "it names the other checks that hold no goal"),
       #("no bit as counted", "it says what they give type 119"),
     ],
     fn(word) {

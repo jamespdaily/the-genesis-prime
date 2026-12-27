@@ -582,6 +582,14 @@ pub type Out {
   Invited(effect: friend_invite.ShellEffect)
   /// A watch, tell or retry timer of the group feature that the host carries out.
   Grouped(effect: group.ShellEffect)
+  /// The connection joins the group of those who visit the home `residence_id`
+  /// (`step.HomeVisitors`).
+  JoinsVisitors(residence_id: Int)
+  /// The connection leaves that group.
+  LeavesVisitors(residence_id: Int)
+  /// Those who visit the home `residence_id` are told that who may enter it may have changed
+  /// (`friend_tell.HomeChanged`).
+  TellsVisitors(residence_id: Int)
   /// A watch, unwatch, tell, channel change or retry timer of the guild feature that the host
   /// carries out.
   Guilded(effect: guild.ShellEffect)
@@ -3944,6 +3952,7 @@ fn friend_told(
         )
       invite_decided(state: State(..state, friendships:), invites:, effects:)
     }
+    friend_tell.HomeChanged(..) -> #(state, [])
     friend_tell.Neighbour(tell:) -> {
       let neighbour_invite.Told(state: neighbouring, card:, effects:) =
         neighbour_invite.told(
@@ -9332,6 +9341,9 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | StartsFriendRound(..)
     | Invited(..)
     | Grouped(..)
+    | JoinsVisitors(..)
+    | LeavesVisitors(..)
+    | TellsVisitors(..)
     | Guilded(..)
     | Channelled(..)
     | Traded(..)

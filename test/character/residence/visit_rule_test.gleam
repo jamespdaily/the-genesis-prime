@@ -503,8 +503,8 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
       moved_to(b),
     ])
   assert #(frames, plug, replaced) == #([], None, False)
-  // The home is gone, the owner now ignores the player, or the read got no answer: what was
-  // shown stays.
+  // The home is gone or the read got no answer: what was shown stays. An owner who now ignores
+  // the visitor, or a home closed to it, sends it out.
   let assert visit.Kept(..) =
     visit.read(
       tables:,
@@ -513,9 +513,9 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
       rows: EveryRow,
       answer: Some(NoOwner),
     )
-  let assert visit.Kept(..) =
-    read(settled, EveryRow, home_of(visit_support.yard()), True, [])
-    as "an owner who now ignores the visitor changes nothing it is shown"
+  assert read(settled, EveryRow, home_of(visit_support.yard()), True, [])
+    == visit.Unshown(code: 27, name: "Bea Owner")
+    as "an owner who now ignores the visitor"
   Nil
 }
 

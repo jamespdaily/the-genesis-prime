@@ -13,13 +13,13 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_unit_ids.{GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{GuildUnitName}
 import genesis_prime/data/message/half_float
-import genesis_prime/data/message/movement_kind_20.{MovementKind20}
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/movement_face_point.{MovementFacePoint}
 import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
 import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
 import genesis_prime/data/message/movement_kind_10.{MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{MovementKind13}
+import genesis_prime/data/message/movement_kind_20.{MovementKind20}
 import genesis_prime/data/message/movement_kind_21.{MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{MovementKind26}
 import genesis_prime/data/message/movement_kind_5.{MovementKind5}
@@ -865,21 +865,17 @@ pub fn face_frame(
         z: start_place.z(place),
       )
     creature_turn.Spinning(from:, turns:, duration_ms:, started_ms:) ->
-      relayed_movement.Spin(
-        MovementKind20(
-          yaw: float32.to_bits(from.yaw),
-          pitch: float32.to_bits(from.pitch),
-          roll: float32.to_bits(from.roll),
-          duration_ms:,
-          turn_rate: half_float.client_bits(
-            value: turns
-            *. maths.tau()
-            /. { int.to_float(duration_ms) /. 1000.0 },
-          ),
-          time_offset: int.max(0, at_ms - started_ms),
-          blends: 0,
+      relayed_movement.Spin(MovementKind20(
+        yaw: float32.to_bits(from.yaw),
+        pitch: float32.to_bits(from.pitch),
+        roll: float32.to_bits(from.roll),
+        duration_ms:,
+        turn_rate: half_float.client_bits(
+          value: turns *. maths.tau() /. { int.to_float(duration_ms) /. 1000.0 },
         ),
-      )
+        time_offset: int.max(0, at_ms - started_ms),
+        blends: 0,
+      ))
     creature_turn.Fixed(facing:) ->
       relayed_movement.Rotation(MovementRotation(
         yaw: float32.to_bits(facing.yaw),

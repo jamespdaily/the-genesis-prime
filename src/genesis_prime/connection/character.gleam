@@ -770,6 +770,39 @@ fn carried_out(
         outs: rest,
         written: list.append(written, [invite_effect(effect:)]),
       )
+    [character_rule.JoinsVisitors(residence_id:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(step.JoinGroup(address: step.HomeVisitors(residence_id))),
+        ]),
+      )
+    [character_rule.LeavesVisitors(residence_id:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(step.LeaveGroup(address: step.HomeVisitors(residence_id))),
+        ]),
+      )
+    [character_rule.TellsVisitors(residence_id:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(step.Tell(
+            to: step.HomeVisitors(residence_id),
+            request: AskGame(TellFriend(friend_tell.HomeChanged(residence_id:))),
+          )),
+        ]),
+      )
     [character_rule.Grouped(effect:), ..rest] ->
       carried_out(
         session:,
