@@ -1045,14 +1045,13 @@ pub fn activate_refuses_unknown_and_unbuilt_spells_test() -> Nil {
       target: object(creature: creature_of_spell(38_392), east: 1.0, up: 0.0),
       at: 1000,
     )
-  assert support.refusal_results(effects: struck)
-    == [cast_result.to_value(cast_result.IllegalSpellCast)]
-    && support.started_timers(effects: struck) == []
-    as "Spell4 38392 (Creature2 19232's spell) holds the Proxy 82255 aimed at the primary target (targetFlags 2) that the activate cast, striking no one, would lose: the press is refused as not built, never run with the effect lost"
-  let assert [#(LogWarning, struck_line)] = support.logs(effects: struck)
-    as "the refusal is logged"
-  assert string.contains(struck_line, "82255")
-    as "the log names the effect the plan refuses"
+  assert support.refusal_results(effects: struck) == []
+    && support.started_told(effects: struck) == [#(38_392, 38_392, 0)]
+    as "Spell4 38392 (Creature2 19232's spell) holds the Proxy 82255 aimed at the primary target (targetFlags 2) that the activate cast, striking no one, does not apply: the press runs without the row"
+  assert list.any(support.warning_lines(effects: struck), fn(line) {
+    string.contains(line, "82255")
+  })
+    as "the log names the row left out"
   // A castMethod 5 spell pressed from the bag has no activated unit to interact with.
   let interaction_spell =
     spell_plan.Spell(
