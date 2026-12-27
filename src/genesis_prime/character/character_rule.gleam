@@ -576,8 +576,9 @@ pub type Out {
   /// The pull numbered `request` was answered or superseded: its deadline is cancelled.
   CancelsReportDeadline(request: Int)
   /// The unit failed (`UnitFailed`): the connection ends as `end_for` does when `notice` is none
-  /// and, with a notice, tells the client it first. The character keeps the state it had; the
-  /// place and health saved are the unit's last report. It ends the step.
+  /// and, with a notice, tells the client it first. The place and health saved are the unit's
+  /// last report. It ends the step. A failure while an end's pull is out gives no `Fails`: that
+  /// end has begun, so the report answers its pull.
   Fails(text: String, notice: Option(DisconnectReason))
   /// The connection ends with this error line and nothing written to the client: a message its
   /// own code never sends, or the server's own state broken. The player's place is saved as in
@@ -1482,12 +1483,31 @@ fn taken(
     character_message.UnitFailed(from:, text:, notice:, report:) ->
       case unit_end_wanted(state:, from:) {
         False -> dropped(state:, what: "a failure")
-        True ->
+        True -> {
+          let pulling = state.pulling
           last_report_taken(
             state: State(..state, unit_ended: True),
             report: Some(report),
-            then: fn(state) { #(state, [Fails(text:, notice:)]) },
+            then: fn(state) {
+              case pulling {
+                Some(character.Pulling(then: after_save.Leaving(..) as then, ..)) -> {
+                  let #(state, outs) =
+                    final(
+                      state:,
+                      rules:,
+                      now:,
+                      from:,
+                      report: state.report,
+                      then:,
+                      warning: None,
+                    )
+                  #(state, [Log(level: LogError, text:), ..outs])
+                }
+                Some(_) | None -> #(state, [Fails(text:, notice:)])
+              }
+            },
           )
+        }
       }
     character_message.UnitLost(from:) ->
       case unit_end_wanted(state:, from:) {
