@@ -139,6 +139,7 @@ pub fn rows() -> List(Row) {
     message("Look", [handler("looked", 2)]),
     message("InUse", [handler("use_asked", 4)]),
     message("ResetCopy", [handler("reset_asked", 3)]),
+    message("UsedInCopy", [handler("used_in_copy", 4)]),
     message("ClaimChair", [handler("chair_claimed", 3)]),
     message("ReleaseChair", [handler("chair_released", 3)]),
     message("StandProp", [handler("prop_stood", 4)]),

@@ -17,7 +17,6 @@
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus, Active, Succeeded,
 }
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -61,33 +60,24 @@ fn place(at: #(Float, Float)) -> Place {
   )
 }
 
-fn unit(creature_id: Int, faction_id: Int) -> target_group.Unit {
-  target_group.Unit(
-    creature_id: Creature2Id(creature_id),
-    faction_id: Faction2Id(faction_id),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  )
-}
-
 fn vent() -> target_group.Unit {
-  unit(22_493, 219)
+  news_of.creature(22_493, 219)
 }
 
 fn breach() -> target_group.Unit {
-  unit(36_844, 219)
+  news_of.creature(36_844, 219)
 }
 
 fn supplies() -> target_group.Unit {
-  unit(22_489, 219)
+  news_of.creature(22_489, 219)
 }
 
 fn parasite() -> target_group.Unit {
-  unit(22_669, 218)
+  news_of.creature(22_669, 218)
 }
 
 fn boss() -> target_group.Unit {
-  unit(26_833, 845)
+  news_of.creature(26_833, 845)
 }
 
 /// The event of World 1232 with its stored objects and creatures, nobody in it.
@@ -103,7 +93,7 @@ fn infestation() -> State {
       list.flatten([
         list.repeat(vent(), 3),
         list.repeat(breach(), 6),
-        [supplies(), unit(22_662, 219), boss()],
+        [supplies(), news_of.creature(22_662, 219), boss()],
         list.repeat(parasite(), 6),
       ]),
     ),

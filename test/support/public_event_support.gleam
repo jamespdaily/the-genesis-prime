@@ -253,6 +253,16 @@ pub fn kel_voreth() -> Event {
   event
 }
 
+/// A creature of this id and faction, with no race and no set.
+pub fn creature(creature_id: Int, faction_id: Int) -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(creature_id),
+    faction_id: Faction2Id(faction_id),
+    unit_race_id: UnitRaceId(0),
+    set_id: 0,
+  )
+}
+
 /// A creature of Kel Voreth, of faction 691 and this UnitRace.
 pub fn kel_voreth_unit(
   creature_id creature_id: Int,

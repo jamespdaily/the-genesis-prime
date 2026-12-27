@@ -4,8 +4,7 @@
 //// WorldLocation2 18766.
 
 import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId, UnitRaceId,
-  WorldId, WorldLocation2Id,
+  PublicEventId, PublicEventObjectiveId, WorldId, WorldLocation2Id,
 }
 import genesis_prime/data/table/public_event as public_event_table
 import genesis_prime/data/world/public_event.{
@@ -16,18 +15,9 @@ import gleam/int
 import gleam/list
 import gleam/option
 import support/client_tables
+import support/public_event_support
 import tools/owned_test
 import unitest
-
-/// A creature of this id and faction, with no race and no set.
-fn creature(creature_id: Int, faction_id: Int) -> target_group.Unit {
-  target_group.Unit(
-    creature_id: Creature2Id(creature_id),
-    faction_id: Faction2Id(faction_id),
-    unit_race_id: UnitRaceId(0),
-    set_id: 0,
-  )
-}
 
 fn event_401(events: List(Event)) -> Event {
   let assert Ok(event) =
@@ -68,10 +58,10 @@ pub fn the_client_rows_give_event_401_its_two_objectives_and_anchor_test() -> Ni
   // Factions 874 and 875 and Creature2 24066, and no other.
   list.each(
     [
-      #(creature(24_039, 874), True),
-      #(creature(24_040, 875), True),
-      #(creature(24_066, 1), True),
-      #(creature(1, 1), False),
+      #(public_event_support.creature(24_039, 874), True),
+      #(public_event_support.creature(24_040, 875), True),
+      #(public_event_support.creature(24_066, 1), True),
+      #(public_event_support.creature(1, 1), False),
     ],
     fn(row) {
       let #(unit, expected) = row
