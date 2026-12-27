@@ -43,13 +43,7 @@ fn taken(
 
 /// The rows the outs tell the who index of, in order.
 fn entered_rows(outs outs: List(Out)) -> List(WhoPlayer) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      character_rule.Listed(who_list.TellIndex(who_index.Enter(row:))) ->
-        Ok(row.player)
-      _ -> Error(Nil)
-    }
-  })
+  list.map(told_rows(outs:), fn(row) { row.player })
 }
 
 pub fn a_level_zone_or_path_change_tells_one_enter_test() -> Nil {

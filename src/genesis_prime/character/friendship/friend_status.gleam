@@ -80,8 +80,9 @@ pub fn presence_online(
 ) -> Bool {
   case found {
     Ok(who_table.LookedUp(hidden: [_, ..], ..)) -> False
-    Ok(who_table.LookedUp(players: [], age_ms:, ..)) ->
-      connected && age_ms < table_wait_ms()
+    // A missing row is judged as a friend's that this character never read.
+    Ok(who_table.LookedUp(players: [], ..)) ->
+      connected && !offline(watched: unknown, found:)
     Ok(who_table.LookedUp(..)) | Error(Nil) -> connected
   }
 }

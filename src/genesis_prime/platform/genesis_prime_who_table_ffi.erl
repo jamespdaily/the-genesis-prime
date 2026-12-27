@@ -37,15 +37,9 @@ look_up(Name, Asker, CharacterIds) ->
     end.
 
 %% Whether the row is kept from the character `Asker`: never its own, else while its player is
-%% invisible or ignores it. `shown_to` is the same rule as a match guard.
+%% invisible or ignores it. `select` tests the same rule in its match specification.
 hidden_from(Asker, {who_row, CharacterId, _, _, {hides, Invisible, Ignored}}) ->
     CharacterId =/= Asker andalso (Invisible orelse is_map_key(Asker, Ignored)).
-
-shown_to(Asker) ->
-    Hides = {element, 5, '$1'},
-    {'orelse', {'=:=', {element, 2, '$1'}, Asker},
-               {'not', {'orelse', {element, 2, Hides},
-                                  {is_map_key, Asker, {element, 3, Hides}}}}}.
 
 %% Keeps `Row` as the character's row, replacing the one it had.
 put(Name, CharacterId, Row) ->
@@ -70,13 +64,16 @@ all(Name) ->
 %% `{error, table_gone}`. The table matches by a match specification, so no other
 %% row is copied to the caller. A condition names a field of the player's record,
 %% the third field of the row, by its place; a group with no condition keeps every
-%% row, and no group keeps none.
+%% row, and no group keeps none. The row's fields are bound by the pattern, not
+%% taken by `element` in a guard, which copies the ignored map of each row.
 select(Name, Asker, Groups) ->
-    Player = {element, 4, '$1'},
-    Kept = any_of([all_of([guard(Condition, Player) || Condition <- Group])
+    Row = {who_row, '$1', '_', '$2', {hides, '$3', '$4'}},
+    Shown = {'orelse', {'=:=', '$1', Asker},
+                       {'not', {'orelse', '$3', {is_map_key, Asker, '$4'}}}},
+    Kept = any_of([all_of([guard(Condition, '$2') || Condition <- Group])
                    || Group <- Groups]),
     try
-        {ok, ets:select(Name, [{{'_', '$1'}, [shown_to(Asker), Kept], [Player]}])}
+        {ok, ets:select(Name, [{{'_', Row}, [Shown, Kept], ['$2']}])}
     catch
         error:badarg -> {error, table_gone}
     end.

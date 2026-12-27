@@ -99,7 +99,8 @@ fn hiding(
   hidden hidden: List(Int),
   age age_ms: Int,
 ) -> Result(LookedUp(WhoPlayer), Nil) {
-  Ok(LookedUp(players:, hidden:, start: 1, age_ms:))
+  table(players, start: 1, age: age_ms)
+  |> result.map(fn(found) { LookedUp(..found, hidden:) })
 }
 
 /// The 0x0597 the client's friend entry sends: the kind 2 of the types 0 and 4 (`opcode.0x597`).

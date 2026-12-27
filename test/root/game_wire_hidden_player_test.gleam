@@ -7,7 +7,6 @@
 import bots/bot_frames
 import bots/friend_bot
 import bots/game_client
-import bots/group_bot
 import genesis_prime/data/message/account_set_presence.{AccountSetPresence}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request
@@ -15,41 +14,19 @@ import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/friendship_online_changed
 import genesis_prime/data/message/friendship_presence.{Available, Invisible}
 import genesis_prime/data/message/whisper_failed
-import genesis_prime/data/message/who_request.{WhoRequest}
-import genesis_prime/data/message/who_response
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/who_index
-import genesis_prime/platform/who_table
 import gleam/dict
 import gleam/list
+import gleam/result
 import platform/store/account_store_support
 import pog
 import support/character_info_support as info_support
 import support/driven_time
-import support/event_wait
 import support/game_wire_support
 import support/login_support
 import support/who_support
 import tools/owned_test
-
-/// Waits until the who table's row of the character hides what `hides` says: the index writes a
-/// row after the player's step.
-fn await_hides(
-  started started: login_support.Started,
-  what what: String,
-  character_id character_id: Int,
-  hides hides: who_index.Hides,
-) -> Nil {
-  event_wait.until(what, fn() {
-    case who_support.rows(started.settings.who.table) {
-      Error(who_table.TableGone) -> False
-      Ok(rows) ->
-        list.any(rows, fn(row) {
-          row.character_id == character_id && row.hides == hides
-        })
-    }
-  })
-}
 
 /// Whether each 0x03CA the player reads once the clock has moved past one round says online.
 fn online_news_after_a_round(
@@ -57,9 +34,7 @@ fn online_news_after_a_round(
   game game: game_client.Game,
   have have: BitArray,
 ) -> #(List(Bool), BitArray) {
-  driven_time.wait_until_quiet(time)
-  driven_time.advance(time:, ms: 5000)
-  let #(frames, have) = game_wire_support.read_settled(time:, game:, have:)
+  let #(frames, have) = game_wire_support.after_a_round(time:, game:, have:)
   let news =
     bot_frames.decoded(
       frames,
@@ -77,19 +52,8 @@ fn listed(
   game game: game_client.Game,
   have have: BitArray,
 ) -> #(List(String), BitArray) {
-  let assert Ok(body) =
-    who_request.encode(
-      WhoRequest(terms: [who_support.player_named("Zed")], group_values: []),
-    )
-    as "the request encodes"
-  game_client.send_world(game:, message_id: who_request.message_id, body:)
   let #(answer, have) =
-    group_bot.await(
-      game:,
-      have:,
-      message_id: who_response.message_id,
-      decode: who_response.decode,
-    )
+    who_support.who(game:, have:, terms: [who_support.player_named("Zed")])
   #(list.map(answer.entries, fn(entry) { entry.name }), have)
 }
 
@@ -104,6 +68,21 @@ fn set_presence(
     game:,
     message_id: account_set_presence.message_id,
     body:,
+  )
+}
+
+/// Waits until the who table's row of the character hides what `hides` says.
+fn await_hides(
+  started started: login_support.Started,
+  what what: String,
+  character_id character_id: Int,
+  hides hides: who_index.Hides,
+) -> Nil {
+  who_support.await_row(
+    table: started.settings.who.table,
+    what:,
+    character_id:,
+    holds: fn(row) { result.map(row, fn(row) { row.hides }) == Ok(hides) },
   )
 }
 

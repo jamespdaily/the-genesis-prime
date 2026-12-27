@@ -335,7 +335,8 @@ pub fn is_ignored(entry entry: store.HeldFriendship) -> Bool {
 /// (genesis_prime/platform/who_index `Hides`).
 pub fn ignored(held held: List(store.HeldFriendship)) -> Dict(Int, Nil) {
   others(held:, such_as: is_ignored)
-  |> list.fold(dict.new(), fn(ids, id) { dict.insert(ids, id, Nil) })
+  |> list.map(fn(id) { #(id, Nil) })
+  |> dict.from_list
 }
 
 /// The character id of each entry of the held list that `such_as` picks, in the list's order.

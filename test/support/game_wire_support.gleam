@@ -1922,6 +1922,17 @@ pub fn read_settled(
   #(list.append(first, second), have)
 }
 
+/// The player's frames once the driven clock has moved past one friends' round, 5 seconds.
+pub fn after_a_round(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+) -> #(List(Frame), BitArray) {
+  driven_time.wait_until_quiet(time)
+  driven_time.advance(time:, ms: 5000)
+  read_settled(time:, game:, have:)
+}
+
 /// The settled read (`read_settled`), failing when the frame `found` looks for is not among
 /// the frames it read: the participants are quiet and no input waits for them, so nothing
 /// more can happen before the clock moves, and the panic names `what`. It has no deadline of
