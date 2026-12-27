@@ -2704,7 +2704,10 @@ fn login_lists_sent(
         friendship_list.encode,
       ),
     )),
-    ..list.map(own_status.play_frames(state: status), fn(frame) { Send(frame:) })
+    ..list.append(
+      list.map(own_status.play_frames(state: status), fn(frame) { Send(frame:) }),
+      [Send(neighbours.list_frame(neighbours: listed, realm_id:))],
+    )
   ]
 }
 
@@ -2951,7 +2954,7 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     friends: character.friends,
-    neighbouring: neighbour_invite.State([], None),
+    neighbouring: character.neighbouring,
     status: character.status,
     invites: character.invites,
     group: character.group,

@@ -36,7 +36,7 @@ pub fn write(writer writer: Writer, record record: NeighbourEntry) -> Writer {
   |> bit_stream.write_unsigned(
     "level",
     neighbour_level.to_value(record.level),
-    8,
+    32,
   )
 }
 
@@ -46,7 +46,7 @@ pub fn read(reader: Reader) -> Result(#(NeighbourEntry, Reader), DecodeError) {
   use #(unread_2, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
-  use #(level, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
+  use #(level, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   let level = neighbour_level.from_value(level)
   Ok(#(
     NeighbourEntry(key:, unread_2:, realm_id:, character_id:, level:),

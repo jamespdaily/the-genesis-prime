@@ -478,7 +478,23 @@ fn neighbour_round(
   realm_id realm_id: Int,
   now_ms now_ms: Int,
 ) -> #(Friend, List(Effect)) {
-  #(friend, [])
+  case friend.neighbour_told {
+    None -> #(friend, [])
+    Some(before) if before == read -> #(friend, [])
+    Some(before) -> #(
+      Friend(
+        ..gone(friend:, before:, read:, now_ms:),
+        neighbour_told: Some(read),
+      ),
+      [
+        Send(neighbours.changed_frame(
+          neighbour:,
+          change: neighbour_change.AskAgain,
+          realm_id:,
+        )),
+      ],
+    )
+  }
 }
 
 /// The kind of the 0x597 the client's friend entry sends (`opcode.0x597`: the types 0 and 4).

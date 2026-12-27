@@ -1550,7 +1550,78 @@ fn neighbours(
   pool: Pool,
   request: store.NeighbourRequest,
 ) -> Result(store.NeighbourAnswer, Nil) {
-  Ok(store.NeighbourMissing)
+  let AccountId(account_id) = request.account_id
+  let character_id = store.character_id_number(request.character_id)
+  let epoch = store.session_epoch_number(request.session_epoch)
+  case request {
+    store.AcceptNeighbour(inviter:, limit:, ..) -> {
+      let inviter = store.character_id_number(inviter)
+      both_locked(
+        pool:,
+        characters: [character_id, inviter],
+        statement: fn(connection) {
+          sql.accept_neighbour(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            inviter,
+            limit,
+          )
+        },
+      )
+      |> one_row_answer(
+        answer: neighbour_accept_answer(_, inviter),
+        refused: neighbour_refused,
+      )
+    }
+    store.EvictNeighbour(neighbour:, ..) -> {
+      let neighbour = store.character_id_number(neighbour)
+      both_locked(
+        pool:,
+        characters: [character_id, neighbour],
+        statement: fn(connection) {
+          sql.evict_neighbour(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            neighbour,
+          )
+        },
+      )
+      |> one_row_answer(
+        answer: fn(row) {
+          case row.held {
+            0 -> store.NeighbourNotHeld
+            _ -> store.NeighbourEvicted
+          }
+        },
+        refused: neighbour_refused,
+      )
+    }
+    store.SetNeighbourLevel(neighbour:, level:, ..) ->
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.set_neighbour_permission(
+          connection,
+          character_id,
+          account_id,
+          epoch,
+          store.character_id_number(neighbour),
+          neighbour_level.to_value(level),
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) {
+          case row.held, row.changed {
+            0, _ -> store.NeighbourNotHeld
+            _, 0 -> store.NeighbourMissing
+            _, _ -> store.NeighbourLevelSet
+          }
+        },
+        refused: neighbour_refused,
+      )
+  }
 }
 
 /// A constraint of residence_neighbour refuses none of these statements: the locks keep the

@@ -26,7 +26,7 @@ pub fn encode(
   message: NeighbourInviteRequest,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("realm_id", message.realm_id, 13)
+  |> bit_stream.write_unsigned("realm_id", message.realm_id, 14)
   |> bit_stream.write_unsigned("character_id", message.character_id, 64)
   |> bit_stream.write_wide_text("name", message.name)
   |> bit_stream.finish
@@ -35,7 +35,7 @@ pub fn encode(
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(NeighbourInviteRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 13))
+  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(name, reader) <- result.try(bit_stream.read_wide_text(reader))
   use Nil <- result.try(bit_stream.finish_reading(reader))

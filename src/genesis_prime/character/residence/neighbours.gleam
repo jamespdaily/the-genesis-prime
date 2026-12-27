@@ -217,7 +217,18 @@ pub fn evict_asked(
   message message: NeighbourEvictRequest,
   own_realm own_realm: Int,
 ) -> Judged {
-  Refused(frame: result_frame(code: 0, name: ""))
+  case
+    held_target(
+      neighbours,
+      message.realm_id,
+      message.character_id,
+      message.name,
+      own_realm,
+    )
+  {
+    Ok(neighbour) -> Evicts(neighbour:)
+    Error(frame) -> Refused(frame:)
+  }
 }
 
 /// The client's 0x0518.
@@ -226,7 +237,24 @@ pub fn level_asked(
   message message: NeighbourLevelRequest,
   own_realm own_realm: Int,
 ) -> Judged {
-  Refused(frame: result_frame(code: 0, name: ""))
+  case
+    held_target(
+      neighbours,
+      message.realm_id,
+      message.character_id,
+      message.name,
+      own_realm,
+    )
+  {
+    Error(frame) -> Refused(frame:)
+    Ok(neighbour) ->
+      case message.level {
+        neighbour_level.Normal | neighbour_level.Roommate ->
+          Sets(neighbour:, level: message.level)
+        neighbour_level.Account | neighbour_level.Other(..) ->
+          Refused(frame: result_frame(code: bad_level, name: ""))
+      }
+  }
 }
 
 /// The log line of a write the store refused to a login a later one replaced.
@@ -246,7 +274,32 @@ pub fn evicted(
   answer answer: store.NeighbourAnswer,
   realm_id realm_id: Int,
 ) -> Result(#(List(Neighbour), List(Effect)), Nil) {
-  Ok(#(neighbours, []))
+  case answer {
+    store.NeighbourEvicted ->
+      Ok(
+        #(without(neighbours:, character_id: neighbour.character_id), [
+          Send(frame: changed_frame(
+            neighbour:,
+            change: neighbour_change.Removed,
+            realm_id:,
+          )),
+          Tell(
+            name: neighbour.name,
+            tell: neighbour_tell.Tell(
+              to: neighbour.character_id,
+              from: own,
+              news: neighbour_tell.Removed,
+            ),
+          ),
+        ]),
+      )
+    store.NeighbourNotHeld -> Ok(#(neighbours, [old_login("evicted")]))
+    store.NeighbourAccepted(..)
+    | store.NeighbourListFull(..)
+    | store.NeighbourGone
+    | store.NeighbourLevelSet
+    | store.NeighbourMissing -> Error(Nil)
+  }
 }
 
 /// The store's answer to the save of the level of `neighbour`. A neighbour that evicted the
@@ -258,7 +311,36 @@ pub fn level_saved(
   answer answer: store.NeighbourAnswer,
   realm_id realm_id: Int,
 ) -> Result(#(List(Neighbour), List(Effect)), Nil) {
-  Ok(#(neighbours, []))
+  case answer {
+    store.NeighbourLevelSet -> {
+      let neighbour = Neighbour(..neighbour, level:)
+      Ok(
+        #(joined(neighbours:, neighbour:), [
+          Send(frame: changed_frame(
+            neighbour:,
+            change: neighbour_change.LevelSet,
+            realm_id:,
+          )),
+        ]),
+      )
+    }
+    store.NeighbourMissing ->
+      Ok(
+        #(without(neighbours:, character_id: neighbour.character_id), [
+          Send(frame: result_frame(code: invalid_player, name: neighbour.name)),
+          Send(frame: changed_frame(
+            neighbour:,
+            change: neighbour_change.Removed,
+            realm_id:,
+          )),
+        ]),
+      )
+    store.NeighbourNotHeld -> Ok(#(neighbours, [old_login("set")]))
+    store.NeighbourAccepted(..)
+    | store.NeighbourListFull(..)
+    | store.NeighbourGone
+    | store.NeighbourEvicted -> Error(Nil)
+  }
 }
 
 /// The character `from` evicted this one: the entry leaves the list, if it is held.
@@ -267,7 +349,16 @@ pub fn removed(
   from from: Int,
   realm_id realm_id: Int,
 ) -> #(List(Neighbour), List(Effect)) {
-  #(neighbours, [])
+  case find(neighbours:, named: ById(character_id: from)) {
+    Error(Nil) -> #(neighbours, [])
+    Ok(neighbour) -> #(without(neighbours:, character_id: from), [
+      Send(frame: changed_frame(
+        neighbour:,
+        change: neighbour_change.Removed,
+        realm_id:,
+      )),
+    ])
+  }
 }
 
 /// What the neighbour links leave out, and what they guess.

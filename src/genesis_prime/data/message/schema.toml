@@ -6048,7 +6048,7 @@ fields = [
   { name = "unread_2", kind = "unsigned", bits = 64, evidence = "opcode.0x507", named_by = "opcode.0x507.entry" },
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x507", named_by = "opcode.0x507" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x507", named_by = "opcode.0x507" },
-  { name = "level", kind = "unsigned", bits = 8, evidence = "opcode.0x507", named_by = "HousingLib.NeighborPermissionLevel", values_type = "NeighbourLevel", values = [ { value = 0, name = "normal", evidence = "HousingLib.NeighborPermissionLevel" }, { value = 1, name = "roommate", evidence = "HousingLib.NeighborPermissionLevel" }, { value = 2, name = "account", evidence = "HousingLib.NeighborPermissionLevel" } ] },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0x507", named_by = "HousingLib.NeighborPermissionLevel", values_type = "NeighbourLevel", values = [ { value = 0, name = "normal", evidence = "HousingLib.NeighborPermissionLevel" }, { value = 1, name = "roommate", evidence = "HousingLib.NeighborPermissionLevel" }, { value = 2, name = "account", evidence = "HousingLib.NeighborPermissionLevel" } ] },
 ]
 
 [[message]]
@@ -6060,7 +6060,7 @@ process = "character_after_unit"
 evidence = "opcode.0x512"
 summary = "the client invites a character to be the player's neighbour, named by an identity or by a name; a sender fills one of the two"
 fields = [
-  { name = "realm_id", kind = "unsigned", bits = 13, evidence = "opcode.0x512", named_by = "opcode.0x512" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x512", named_by = "opcode.0x512" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x512", named_by = "opcode.0x512" },
   { name = "name", kind = "wide_text", evidence = "opcode.0x512", named_by = "opcode.0x512" },
 ]
