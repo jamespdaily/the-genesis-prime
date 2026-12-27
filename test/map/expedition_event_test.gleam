@@ -308,11 +308,11 @@ pub fn an_arrival_goal_counts_who_stands_in_its_circle_test() -> Nil {
   assert told(news, 1) == [Told(1438, Active, 0, 0, 2, 2)]
   let #(_, news) =
     run(walked_out, [moved(1, medical_bay), moved(2, medical_bay)])
-  assert told(news, 1) == [Told(1438, Succeeded, 2, 2, 2, 2)]
+  assert told_of(news, 1, 1438) == [Told(1438, Succeeded, 2, 2, 2, 2)]
 
   // The one missing leaves the map: it is judged again.
   let #(_, news) = run(state, [left(2)])
-  assert told(news, 1) == [Told(1438, Succeeded, 1, 1, 1, 1)]
+  assert told_of(news, 1, 1438) == [Told(1438, Succeeded, 1, 1, 1, 1)]
 
   // The last player leaves: it stays open.
   let state = at_the_medical_bay([loaded(2, outside)])
