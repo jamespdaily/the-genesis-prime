@@ -267,14 +267,12 @@ pub fn values_of(
   }
   // Each child a go of the attack starts is worked from the effects kept under its Spell4.
   let with_children = fn(attack: Attack, effects: List(AttackEffect)) {
-    use attack, spell4_id, effects_of_child <- dict.fold(
-      child_effects,
-      worked(attack, effects),
-    )
+    let attack = worked(attack, effects)
+    use <- bool.guard(when: dict.is_empty(child_effects), return: attack)
     use child <- creature_combat.map_children(attack)
-    case child.spell4_id.value == spell4_id {
-      True -> worked(child, effects_of_child)
-      False -> child
+    case dict.get(child_effects, child.spell4_id.value) {
+      Ok(effects_of_child) -> worked(child, effects_of_child)
+      Error(Nil) -> child
     }
   }
   let values =
@@ -1759,22 +1757,27 @@ fn special_plans(
     [] -> dict.new()
     _ -> {
       let sources = spell_plan.sources_of(tables:)
+      let planned = fn(keys: List(SpecialKey)) {
+        list.map(keys, fn(key) {
+          let #(spell4_id, reading) = key
+          #(key, special_plan(tables:, sources:, spell4_id:, reading:))
+        })
+        |> dict.from_list
+      }
+      let parents = planned(keys)
       // A boss's spell has a plan for each child it starts, by the same reading.
-      list.flat_map(keys, fn(key) {
-        let #(spell4_id, reading) = key
-        let children =
-          creature_attack.proxies(tables:, sources:, spell4_id:, reading:)
-          |> result.map(fn(found) { found.0 })
+      let children =
+        dict.to_list(parents)
+        |> list.flat_map(fn(entry) {
+          let #(#(_, reading), plan) = entry
+          result.map(plan, fn(plan) {
+            list.map(plan.proxies, fn(proxy) { #(proxy.spell4_id, reading) })
+          })
           |> result.unwrap([])
-          |> list.map(fn(proxy) { #(proxy.spell4_id, reading) })
-        [key, ..children]
-      })
-      |> list.unique
-      |> list.map(fn(key) {
-        let #(spell4_id, reading) = key
-        #(key, special_plan(tables:, sources:, spell4_id:, reading:))
-      })
-      |> dict.from_list
+        })
+        |> list.unique
+        |> list.filter(fn(key) { !dict.has_key(parents, key) })
+      dict.merge(parents, planned(children))
     }
   }
 }
@@ -1785,7 +1788,7 @@ fn special_plan(
   spell4_id spell4_id: Int,
   reading reading: creature_attack.Reading,
 ) -> Result(SpecialPlan, PlanError) {
-  let all = creature_attack.with_children(sources:, reading:)
+  let all = creature_attack.with_children(tables:, sources:, reading:)
   use spell <- result.map(creature_attack.creature_spell(
     tables:,
     sources: creature_attack.planned_sources(
@@ -1823,7 +1826,7 @@ fn special_plan(
   SpecialPlan(
     spell:,
     proxies: result.map(children, fn(found) { found.0 }) |> result.unwrap([]),
-    leaves_out: list.map(result.unwrap(leaves_out, []), id.Spell4Id),
+    leaves_out: result.unwrap(leaves_out, []),
     holds_ms: creature_attack.holds_ms(sources:, spell4_id:, reading: all),
     effects: creature_attack.cast_rows(
       tables:,
@@ -2211,15 +2214,17 @@ fn attack_of(
     AutoAttack -> spell.cast_time <= 0
     Special(..) -> False
   }
-  let plan = case role {
-    AutoAttack -> None
+  let planned = case role {
+    AutoAttack -> Error(Nil)
     Special(reading:) ->
       dict.get(catalog.special_plans, #(spell4_id.value, reading))
-      |> result.try(fn(planned) { result.replace_error(planned, Nil) })
-      |> option.from_result
   }
-  use children <- result.try(case role, plan {
-    Special(..) as role, Some(SpecialPlan(proxies:, ..)) ->
+  let plan = case planned {
+    Ok(Ok(plan)) -> Some(plan)
+    Ok(Error(_)) | Error(Nil) -> None
+  }
+  use children <- result.try(case plan {
+    Some(SpecialPlan(proxies:, ..)) ->
       list.try_map(proxies, fn(proxy) {
         attack_of(
           catalog:,
@@ -2234,57 +2239,51 @@ fn attack_of(
         )
         |> result.map(fn(built) { #(proxy, built) })
       })
-    AutoAttack, _ | Special(..), None -> Ok([])
+    None -> Ok([])
   })
+  let read_area = fn() {
+    spell_area.area_of_spell(tables: catalog.tables, spell4_id: spell4_id)
+    |> result.map_error(fn(error) { AttackAreaNotRead(creature_id:, error:) })
+  }
   use cast <- result.try(case instant {
     True ->
       case boss_ability.strikes_its_cone(spell4_id: spell4_id.value) {
         False -> Ok(creature_combat.Instant)
-        True ->
-          case
-            spell_area.area_of_spell(
-              tables: catalog.tables,
-              spell4_id: spell4_id,
-            )
-          {
-            Ok(Some(spell_area.CreatureArea(row:, inside:, ..))) ->
+        True -> {
+          use found <- result.try(read_area())
+          case found {
+            Some(spell_area.CreatureArea(row:, inside:, ..)) ->
               Ok(creature_combat.InCone(area: row, inside:))
-            Ok(None) ->
+            None ->
               Error(ChargeHasNoArea(creature_id:, spell4_id: spell4_id.value))
-            Error(error) -> Error(AttackAreaNotRead(creature_id:, error:))
           }
+        }
       }
     False -> {
-      use area_read <- result.try(
-        case
-          spell_area.area_of_spell(tables: catalog.tables, spell4_id: spell4_id),
-          role
-        {
-          Error(error), _ -> Error(AttackAreaNotRead(creature_id:, error:))
-          Ok(None), AutoAttack ->
-            Error(ChargeHasNoArea(creature_id:, spell4_id: spell4_id.value))
-          // A special with no area row strikes its cast's own target alone, when the rows say so
-          // (`creature_attack.aimed_alone`, which `creature_attack.special_checked` also runs):
-          // its gos strike that target. A special whose plan the load could not make is refused
-          // by `timeline_of`.
-          Ok(None), Special(reading:) ->
-            case dict.get(catalog.special_plans, #(spell4_id.value, reading)) {
-              Ok(Ok(SpecialPlan(effects:, ..))) ->
-                creature_attack.aimed_alone(
-                  tables: catalog.tables,
-                  spell:,
-                  effects:,
-                )
-                |> result.map_error(fn(unevaluated) {
-                  AttackNotEvaluated(creature_id:, unevaluated:)
-                })
-                |> result.replace(None)
-              Ok(Error(_)) | Error(Nil) -> Ok(None)
-            }
-          Ok(Some(area_read)), Special(..) -> Ok(Some(area_read))
-          Ok(Some(area_read)), AutoAttack -> Ok(Some(area_read))
-        },
-      )
+      use found <- result.try(read_area())
+      use area_read <- result.try(case found, role {
+        None, AutoAttack ->
+          Error(ChargeHasNoArea(creature_id:, spell4_id: spell4_id.value))
+        // A special with no area row strikes its cast's own target alone, when the rows say so
+        // (`creature_attack.aimed_alone`, which `creature_attack.special_checked` also runs):
+        // its gos strike that target. A special whose plan the load could not make is refused
+        // by `timeline_of`.
+        None, Special(..) ->
+          case plan {
+            Some(SpecialPlan(effects:, ..)) ->
+              creature_attack.aimed_alone(
+                tables: catalog.tables,
+                spell:,
+                effects:,
+              )
+              |> result.map_error(fn(unevaluated) {
+                AttackNotEvaluated(creature_id:, unevaluated:)
+              })
+              |> result.replace(None)
+            None -> Ok(None)
+          }
+        Some(_), Special(..) | Some(_), AutoAttack -> Ok(found)
+      })
       let inside = case area_read {
         Some(spell_area.CreatureArea(inside:, ..)) -> inside
         None -> area.InsideRow
@@ -2298,6 +2297,7 @@ fn attack_of(
         applied: list.map(effects, fn(applied) { applied.0 }),
         inside:,
         children:,
+        planned:,
       ))
       case area_read {
         Some(spell_area.CreatureArea(row: area_row, inside:, anchor:)) ->
@@ -2386,9 +2386,9 @@ fn attack_of(
     attack:,
     scaling: creature_scaling,
     effects: attack_effects,
-    children: list.flat_map(children, fn(child) {
-      let built = child.1
-      [#(built.attack.spell4_id.value, built.effects), ..built.children]
+    // A child starts none of its own (`creature_attack.ChildStartsChild`).
+    children: list.map(children, fn(child) {
+      #({ child.1 }.attack.spell4_id.value, { child.1 }.effects)
     }),
   ))
 }
@@ -2425,13 +2425,9 @@ fn timeline_of(
   applied applied: List(spell4_effects.Spell4Effects),
   inside inside: area.Inside,
   children children: List(#(creature_attack.Proxy, Built)),
+  planned planned: Result(Result(SpecialPlan, PlanError), Nil),
 ) -> Result(#(List(creature_combat.Go), Int), SpawnError) {
-  let plan = case role {
-    AutoAttack -> Error(Nil)
-    Special(reading:) ->
-      dict.get(catalog.special_plans, #(spell4_id.value, reading))
-  }
-  case plan {
+  case planned {
     Error(Nil) ->
       Ok(#(
         [
@@ -2624,7 +2620,6 @@ fn strike_of_go(
                   tables:,
                   prerequisite_id: row.prerequisite_id_target_apply,
                 )
-                |> option.to_result(Nil)
               })
               |> option.from_result
           },

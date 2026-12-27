@@ -3449,7 +3449,7 @@ pub fn creature_cast_started(
     target_unit_id:,
     place:,
     opening: telegraph_entries.none,
-  parent_spell4_id: 0,
+    parent: None,
   ))
 }
 

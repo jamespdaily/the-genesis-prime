@@ -8,6 +8,7 @@
 //// - **Directions.** The boss stands at the origin and turns to its target, player 1, 4 m away
 ////   toward -z, so its yaw is 0 as a cast starts. A yaw's direction is (-sin yaw, -cos yaw).
 
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/spell_go.{type SpellGo}
 import genesis_prime/data/message/spell_started.{type SpellStarted}
 import genesis_prime/data/table/id.{Spell4Id}
@@ -21,7 +22,6 @@ import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/boss_ability.{type Row, Auto, Row, Special}
 import genesis_prime/shared/creature/creature_attack.{BossKit, Ordinary}
 import genesis_prime/shared/creature/creature_combat
-import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_turn
@@ -98,33 +98,7 @@ fn kit_auto(creature_id: Int, spell4_id: Int, order_index: Int) -> Row {
 /// The boss of these rows as the load starts it over the client's committed rows, standing at
 /// the origin of World 3460.
 fn boss_of(rows rows: List(Row)) -> creature_spawn.Spawn {
-  boss_over(tables: character_tables.content_tables(), rows:)
-}
-
-/// `boss_of` over `tables`.
-fn boss_over(
-  tables tables: store.Tables,
-  rows rows: List(Row),
-) -> creature_spawn.Spawn {
-  let assert [Row(creature_id:, ..), ..] = rows as "a kit has a row"
-  let assert Ok(kinds) =
-    creature_kind.select(
-      rows: [spawn_support.default_kind_row],
-      special_rows: [],
-      auto_attack_rows: [],
-      boss_rows: rows,
-      no_strike: set.new(),
-      tables:,
-    )
-    as "the kit is taken"
-  let assert [spawn] =
-    spawn_support.started_over_kinds(
-      tables:,
-      rows: [spawn_support.creature_row_of(tables:, number: 1, creature_id:)],
-      kinds:,
-    )
-    as "the boss starts"
-  spawn
+  spawn_support.boss_started(tables: character_tables.content_tables(), rows:)
 }
 
 /// The attack of the boss's one special, the spell `spell4_id`.
@@ -137,20 +111,12 @@ fn special_attack(
   special.attack
 }
 
-fn gos_of(attack attack: creature_combat.Attack) -> List(creature_combat.Go) {
-  case attack.cast {
-    creature_combat.Charged(gos:, ..) | creature_combat.TargetAlone(gos:, ..) ->
-      gos
-    creature_combat.Instant | creature_combat.InCone(..) -> []
-  }
-}
-
 /// Each child the attack starts: the go's time, the time after it, whether it is cast on the
 /// boss, and its Spell4.
 fn starts_of(
   attack attack: creature_combat.Attack,
 ) -> List(#(Int, Int, Bool, Int)) {
-  list.flat_map(gos_of(attack:), fn(go) {
+  list.flat_map(creature_combat.gos_of(cast: attack.cast), fn(go) {
     list.map(go.starts, fn(child) {
       #(
         go.at_ms,
@@ -168,7 +134,9 @@ fn child_of(
   spell4_id spell4_id: Int,
 ) -> creature_combat.Attack {
   let assert Ok(child) =
-    list.flat_map(gos_of(attack:), fn(go) { go.starts })
+    list.flat_map(creature_combat.gos_of(cast: attack.cast), fn(go) {
+      go.starts
+    })
     |> list.find(fn(child) { child.attack.spell4_id == Spell4Id(spell4_id) })
     as "the attack starts the child"
   child.attack
@@ -299,7 +267,7 @@ pub fn a_boss_reading_takes_fluff_the_mask_a_move_on_a_player_and_the_area_gate_
   // Spell4 40109: Fluff 181868 (1000 ms) and a forced move 181755 on each struck unit.
   let spinning = child_of(special_attack(grond, thrash), spin)
   assert spinning.holds_ms == 1000 as "the Fluff row's duration is kept"
-  assert list.all(gos_of(spinning), fn(go) {
+  assert list.all(creature_combat.gos_of(cast: spinning.cast), fn(go) {
     go.move == None
     && case go.strike {
       Some(strike) -> strike.states == []
@@ -401,20 +369,13 @@ fn facing_off(x x: Float, z z: Float, degrees degrees: Float) -> Place {
       target: at(x: 0.0, z: 0.0),
       kept: start_place.unturned,
     )
-  let assert Ok(place) =
-    start_place.place(
-      world_id: 3460,
-      world_zone_id: spawn_support.warfare_woods,
-      x:,
-      y: 0.0,
-      z:,
-      facing: start_place.Facing(
-        ..to_boss,
-        yaw: to_boss.yaw +. degrees *. maths.pi() /. 180.0,
-      ),
-    )
-    as "a place of World 3460"
-  place
+  start_place.turned(
+    place: at(x:, z:),
+    facing: start_place.Facing(
+      ..to_boss,
+      yaw: to_boss.yaw +. degrees *. maths.pi() /. 180.0,
+    ),
+  )
 }
 
 fn unit_of(player: Int) -> Int {
@@ -676,7 +637,7 @@ fn struck(fight: Fight, spell4_id: Int) -> List(#(Int, Int)) {
 }
 
 fn yaw_of(start: SpellStarted) -> Float {
-  let assert <<yaw:float-size(32)>> = <<start.yaw:size(32)>> as "a yaw's bits"
+  let assert Ok(yaw) = float32.of_column(number: start.yaw) as "a yaw's bits"
   yaw
 }
 
@@ -708,7 +669,9 @@ pub fn a_delayed_state_row_lands_in_a_later_go_of_the_same_cast_before_it_finish
   use tables <- mutilate_tables
   let fight =
     fought_by(
-      spawn: boss_over(tables:, rows: [kit_special(grond, mutilate, 0)]),
+      spawn: spawn_support.boss_started(tables:, rows: [
+        kit_special(grond, mutilate, 0),
+      ]),
     )
     |> joined(2, at(2.0, -4.0))
     |> joined(3, at(-2.0, -4.0))

@@ -42,6 +42,7 @@ import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit.{Blow, Defence, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, Attack, Attackable, Combat, Hostile, Instant,
 }
@@ -958,6 +959,35 @@ pub fn started_over_kinds(
   kinds kinds: Kinds,
 ) -> List(Spawn) {
   started_with_sets(tables:, rows:, kinds:, sets: creature_set.none())
+}
+
+/// The boss of these rows of one creature's kit as the load starts it over `tables`, standing
+/// at the origin of World 3460.
+pub fn boss_started(
+  tables tables: table_store.Tables,
+  rows rows: List(boss_ability.Row),
+) -> Spawn {
+  let assert [first, ..] = rows as "a kit has a row"
+  let assert Ok(kinds) =
+    creature_kind.select(
+      rows: [default_kind_row],
+      special_rows: [],
+      auto_attack_rows: [],
+      boss_rows: rows,
+      no_strike: set.new(),
+      tables:,
+    )
+    as "the kit is taken"
+  let assert [spawn] =
+    started_over_kinds(
+      tables:,
+      rows: [
+        creature_row_of(tables:, number: 1, creature_id: first.creature_id),
+      ],
+      kinds:,
+    )
+    as "the boss starts"
+  spawn
 }
 
 /// The same with these creature sets, which the start gives each spawn of a creature that has

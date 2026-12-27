@@ -520,6 +520,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/pair
 import gleam/result
 import gleam/set.{type Set}
 
@@ -1622,10 +1623,15 @@ pub fn threatened(state state: State) -> Set(UnitAddress) {
 /// show it (`facing_of`), for the 0x262 of a viewer that arrives while it runs and for the
 /// yaw its gates and strikes read.
 pub fn place_at(state state: State, now_ms now_ms: Int) -> Place {
-  turned_place(
-    state: shown_facing(state:, now_ms:),
-    place: creature_path.place_at(path: state.path, now_ms:),
-  )
+  // Only a turn on itself moves the facing with time alone; `turned_place` works out the rest.
+  let state = case state.turn {
+    creature_turn.Spinning(..) -> shown_facing(state:, now_ms:)
+    Fixed(..)
+    | creature_turn.Home(..)
+    | creature_turn.Unit(..)
+    | creature_turn.Point(..) -> state
+  }
+  turned_place(state:, place: creature_path.place_at(path: state.path, now_ms:))
 }
 
 /// The place with the facing the creature's turn gives it there.
@@ -1873,7 +1879,7 @@ fn round_news(
           target_unit_id: target_unit_of(fighter:, start:),
           place:,
           opening: start.opening,
-          parent_spell4_id: parent_value(parent:),
+          parent:,
         )),
         ..list.map(list.take(gos, gone), fn(go) {
           unit_news.CastWent(
@@ -1897,13 +1903,6 @@ fn target_unit_of(fighter fighter: Fighter, start start: Start) -> Int {
   case start.target {
     Some(cast_target) -> cast_target.placed.unit_id
     None -> fighter.unit_id
-  }
-}
-
-fn parent_value(parent parent: Option(Spell4Id)) -> Int {
-  case parent {
-    Some(spell4_id) -> spell4_id.value
-    None -> 0
   }
 }
 
@@ -2629,23 +2628,12 @@ fn strikes(
     as "a creature strikes only while Fighting"
   let others = case attack.cast {
     InCone(area: row, inside:) -> {
-      let body =
-        area.pose_of(place: turned_place(
-          state: shown_facing(state:, now_ms:),
-          place: here,
-        ))
+      let body = area.pose_of(place: place_at(state:, now_ms:))
       inside_rectangle(
         state:,
         row:,
         inside:,
-        centre: area.Pose(
-          ..body,
-          yaw: area.bearing(
-            from: body.at,
-            target: area.point_of(place: sighting.place),
-            yaw: 0.0,
-          ),
-        ),
+        centre: facing_toward(body:, place: sighting.place),
         fighters: unit_address.sorted_entries(threat),
         seed: cast_id,
       )
@@ -2719,7 +2707,7 @@ fn strikes(
             target_unit_id: sighting.unit_id,
             place: here,
             opening: start.opening,
-            parent_spell4_id: 0,
+            parent: None,
           )),
         ),
       ],
@@ -3014,12 +3002,6 @@ fn charges(
   here here: Place,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let #(first, draws) = case attack.cast {
-    Charged(gos: [first, ..], draws:, ..) -> #(first, draws)
-    TargetAlone(gos: [first, ..], ..) -> #(first, [])
-    Charged(..) | TargetAlone(..) | Instant | InCone(..) ->
-      panic as "a charge has a go"
-  }
   let #(state, turned) =
     turned_to_face(state:, fighter:, target: sighting, here:, now_ms:)
   let here = creature_path.place_at(path: state.path, now_ms:)
@@ -3029,26 +3011,17 @@ fn charges(
   let assert Fighting(target:, ..) as fighting = state.status
     as "a creature charges only while Fighting"
   let spell4_id = attack.spell4_id
-  let aim = aim_of(state:, fighter:, target:, here:)
-  let cast_target =
-    CastTarget(
-      unit: target,
-      placed: telegraph_entries.Placed(
-        unit_id: sighting.unit_id,
-        place: sighting.place,
-      ),
-    )
-  let opening =
-    opening_of(fighter:, draws:, aim:, here:, target: cast_target.placed)
-  let round =
-    Round(
+  let #(round, opened) =
+    cast_opened(
+      fighter:,
+      attack:,
       cast_id:,
-      spell4_id:,
       parent: None,
-      start: Start(aim:, target: Some(cast_target), opening:),
-      stage: Charging(ends:, go: 0, started_ms: now_ms),
-      go_rounds: [],
-      selected: dict.new(),
+      aim: aim_of(state:, fighter:, target:, here:),
+      target: Some(cast_target_of(unit: target, sighting:)),
+      here:,
+      ends:,
+      now_ms:,
     )
   let ready_at = case special_named(fighter:, spell4_id:) {
     Ok(special) ->
@@ -3062,26 +3035,76 @@ fn charges(
       ready_at:,
       status: Fighting(..fighting, round: Some(round), tick:),
     ),
-    list.flatten([
-      turned,
-      [
-        ToViewers(
-          unit_news.CastStarted(start: cast_frame.creature_started(
-            cast_id:,
-            spell4_id: spell4_id.value,
-            caster_unit_id: fighter.unit_id,
-            target_unit_id: sighting.unit_id,
-            place: here,
-            opening:,
-            parent_spell4_id: 0,
-          )),
-        ),
-        StartTimer(
-          timer: CastEnds(ends),
-          after_ms: due_in(started_ms: now_ms, at_ms: first.at_ms, now_ms:),
-        ),
-      ],
-    ]),
+    list.append(turned, opened),
+  )
+}
+
+/// A cast with a timeline as it opens: its round, waiting for its first go on the `CastEnds`
+/// generation `ends`, with the 0x7ff for the viewers and that go's timer.
+fn cast_opened(
+  fighter fighter: Fighter,
+  attack attack: Attack,
+  cast_id cast_id: Int,
+  parent parent: Option(Spell4Id),
+  aim aim: area.Pose,
+  target target: Option(CastTarget),
+  here here: Place,
+  ends ends: Int,
+  now_ms now_ms: Int,
+) -> #(Round, List(Effect)) {
+  let assert [first, ..] = creature_combat.gos_of(cast: attack.cast)
+    as "a cast with a timeline has a go"
+  let draws = case attack.cast {
+    Charged(draws:, ..) -> draws
+    TargetAlone(..) | Instant | InCone(..) -> []
+  }
+  let opening =
+    opening_of(fighter:, draws:, aim:, here:, target: case target {
+      Some(cast_target) -> cast_target.placed
+      None -> caster_placed(fighter:, aim:, here:)
+    })
+  let start = Start(aim:, target:, opening:)
+  let spell4_id = attack.spell4_id
+  let round =
+    Round(
+      cast_id:,
+      spell4_id:,
+      parent:,
+      start:,
+      stage: Charging(ends:, go: 0, started_ms: now_ms),
+      go_rounds: [],
+      selected: dict.new(),
+    )
+  #(round, [
+    ToViewers(
+      unit_news.CastStarted(start: cast_frame.creature_started(
+        cast_id:,
+        spell4_id: spell4_id.value,
+        caster_unit_id: fighter.unit_id,
+        target_unit_id: target_unit_of(fighter:, start:),
+        place: here,
+        opening:,
+        parent:,
+      )),
+    ),
+    StartTimer(
+      timer: CastEnds(ends),
+      after_ms: due_in(started_ms: now_ms, at_ms: first.at_ms, now_ms:),
+    ),
+  ])
+}
+
+/// The unit a cast is cast on, placed as its newest sighting has it.
+fn cast_target_of(
+  unit unit: UnitAddress,
+  sighting sighting: Sighting,
+) -> CastTarget {
+  CastTarget(
+    unit:,
+    placed: telegraph_entries.Placed(
+      unit_id: sighting.unit_id,
+      place: sighting.place,
+    ),
   )
 }
 
@@ -3192,9 +3215,8 @@ fn go_reached(
     as "a go is reached only by a charging round"
   let assert Ok(this) = list.first(list.drop(gos, index))
     as "the round's go is one of the attack's gos"
-  let later = list.any(list.take(gos, index), fn(go) { go.phase == this.phase })
   let here = creature_path.place_at(path: state.path, now_ms:)
-  let #(state, round, entry, struck, selected) = case this.strike {
+  let #(state, round, entry, struck) = case this.strike {
     Some(strike) ->
       go_strikes(
         state:,
@@ -3204,7 +3226,6 @@ fn go_reached(
         strike:,
         index:,
         phase: this.phase,
-        later:,
         viewers:,
         here:,
         now_ms:,
@@ -3213,7 +3234,6 @@ fn go_reached(
       state,
       round,
       no_strike(index:, phase: this.phase, place: here),
-      [],
       [],
     )
   }
@@ -3251,7 +3271,7 @@ fn go_reached(
       fighter:,
       parent: round.spell4_id,
       children: this.starts,
-      selected:,
+      selected: dict.get(round.selected, this.phase) |> result.unwrap([]),
       viewers:,
       now_ms:,
     )
@@ -3354,101 +3374,64 @@ fn open_child(
   viewers viewers: Set(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let found = fn(unit) {
-    case state.status {
-      Fighting(threat:, ..) ->
-        dict.has_key(threat, unit) && set.contains(viewers, unit)
-      Resting | Returning(..) -> False
-    }
-  }
-  let cast_target = case on {
-    None -> Ok(None)
-    Some(unit) ->
-      case found(unit), dict.get(state.sightings, unit) {
-        True, Ok(sighting) ->
-          Ok(
-            Some(CastTarget(
-              unit:,
-              placed: telegraph_entries.Placed(
-                unit_id: sighting.unit_id,
-                place: sighting.place,
-              ),
-            )),
-          )
-        _, _ -> Error(Nil)
+  case state.status, fighter.holds_a_state {
+    Fighting(threat:, children:, ..) as fighting, False -> {
+      let cast_target = case on {
+        None -> Ok(None)
+        Some(unit) ->
+          case
+            dict.has_key(threat, unit) && set.contains(viewers, unit),
+            dict.get(state.sightings, unit)
+          {
+            True, Ok(sighting) -> Ok(Some(cast_target_of(unit:, sighting:)))
+            _, _ -> Error(Nil)
+          }
       }
-  }
-  case state.status, cast_target, fighter.holds_a_state {
-    Fighting(children:, ..) as fighting, Ok(cast_target), False -> {
-      let body = place_at(state:, now_ms:)
-      let here = case cast_target {
-        Some(cast_target) ->
-          start_place.turned(
-            place: body,
-            facing: creature_turn.toward(
-              from: body,
-              target: cast_target.placed.place,
-              kept: start_place.facing(body),
-            ),
-          )
-        None -> body
-      }
-      let gos = creature_combat.gos_of(cast: attack.cast)
-      let assert [first, ..] = gos as "a child is a charge with a go"
-      let draws = case attack.cast {
-        Charged(draws:, ..) -> draws
-        TargetAlone(..) | Instant | InCone(..) -> []
-      }
-      let cast_id = minted(state:, fighter:)
-      let #(state, ends) = generation(state)
-      let aim = area.pose_of(place: here)
-      let opening =
-        opening_of(fighter:, draws:, aim:, here:, target: case cast_target {
-          Some(cast_target) -> cast_target.placed
-          None -> caster_placed(fighter:, aim:, here:)
-        })
-      let start = Start(aim:, target: cast_target, opening:)
-      let spell4_id = attack.spell4_id
-      let round =
-        Round(
-          cast_id:,
-          spell4_id:,
-          parent: Some(parent),
-          start:,
-          stage: Charging(ends:, go: 0, started_ms: now_ms),
-          go_rounds: [],
-          selected: dict.new(),
-        )
-      #(
-        State(
-          ..state,
-          next_cast: cast_state.number_of(cast_id:) + 1,
-          status: Fighting(..fighting, children: list.append(children, [round])),
-        ),
-        [
-          ToViewers(
-            unit_news.CastStarted(start: cast_frame.creature_started(
+      case cast_target {
+        Error(Nil) -> #(state, [])
+        Ok(cast_target) -> {
+          let body = place_at(state:, now_ms:)
+          let here = case cast_target {
+            Some(cast_target) ->
+              start_place.turned(
+                place: body,
+                facing: creature_turn.toward(
+                  from: body,
+                  target: cast_target.placed.place,
+                  kept: start_place.facing(body),
+                ),
+              )
+            None -> body
+          }
+          let cast_id = minted(state:, fighter:)
+          let #(state, ends) = generation(state)
+          let #(round, opened) =
+            cast_opened(
+              fighter:,
+              attack:,
               cast_id:,
-              spell4_id: spell4_id.value,
-              caster_unit_id: fighter.unit_id,
-              target_unit_id: target_unit_of(fighter:, start:),
-              place: here,
-              opening:,
-              parent_spell4_id: parent.value,
-            )),
-          ),
-          StartTimer(
-            timer: CastEnds(ends),
-            after_ms: due_in(started_ms: now_ms, at_ms: first.at_ms, now_ms:),
-          ),
-        ],
-      )
+              parent: Some(parent),
+              aim: area.pose_of(place: here),
+              target: cast_target,
+              here:,
+              ends:,
+              now_ms:,
+            )
+          #(
+            State(
+              ..state,
+              next_cast: cast_state.number_of(cast_id:) + 1,
+              status: Fighting(
+                ..fighting,
+                children: list.append(children, [round]),
+              ),
+            ),
+            opened,
+          )
+        }
+      }
     }
-    Resting, _, _
-    | Returning(..), _, _
-    | Fighting(..), Error(Nil), _
-    | Fighting(..), Ok(_), True
-    -> #(state, [])
+    Fighting(..), True | Resting, _ | Returning(..), _ -> #(state, [])
   }
 }
 
@@ -3482,8 +3465,9 @@ fn faces(
 /// The go that strikes: the fighters inside the shapes of its strike, less those the cast leaves
 /// out, or for a later go of a phase those its first go selected that are still on the threat
 /// list. Each is told to take the go's blows, only one that passes the strike's facing gate, and
-/// its states. The round with the go's selection, the entry of the go, the strikes sent and the
-/// units selected; an entry with nobody awaited when no one is struck.
+/// its states. A go of a phase the round holds a selection for is a later go of it. The round
+/// with the go's selection, the entry of the go and the strikes sent; an entry with nobody
+/// awaited when no one is struck.
 fn go_strikes(
   state state: State,
   fighter fighter: Fighter,
@@ -3492,23 +3476,20 @@ fn go_strikes(
   strike strike: creature_combat.GoStrike,
   index index: Int,
   phase phase: Int,
-  later later: Bool,
   viewers viewers: Set(UnitAddress),
   here here: Place,
   now_ms now_ms: Int,
-) -> #(State, Round, GoRound, List(Effect), List(UnitAddress)) {
+) -> #(State, Round, GoRound, List(Effect)) {
   let assert Fighting(threat:, target:, under:, ..) as fighting = state.status
     as "a go is reached only while Fighting"
-  let found = case later, attack.cast {
-    True, _ ->
-      dict.get(round.selected, phase)
-      |> result.unwrap([])
-      |> list.filter_map(fn(unit) {
-        use entry <- result.try(dict.get(threat, unit))
-        use sighting <- result.map(dict.get(state.sightings, unit))
-        #(unit, entry, sighting)
+  let earlier = dict.get(round.selected, phase)
+  let found = case earlier, attack.cast {
+    Ok(units), _ ->
+      list.filter_map(units, fn(unit) {
+        dict.get(threat, unit) |> result.map(pair.new(unit, _))
       })
-    False, Charged(area: row, anchor:, aims_at_target:, ..) ->
+      |> with_sightings(state:, fighters: _)
+    Error(Nil), Charged(area: row, anchor:, aims_at_target:, ..) ->
       case
         centre_of(
           state:,
@@ -3532,9 +3513,9 @@ fn go_strikes(
           )
         None -> []
       }
-    False, TargetAlone(..) ->
+    Error(Nil), TargetAlone(..) ->
       cast_target_in_reach(state:, attack:, round:, threat:, viewers:, here:)
-    False, Instant | False, InCone(..) ->
+    Error(Nil), Instant | Error(Nil), InCone(..) ->
       panic as "a go is a go of a charged attack"
   }
   let found =
@@ -3555,9 +3536,9 @@ fn go_strikes(
       })
   }
   let state = State(..state, status: Fighting(..fighting, under:))
-  let round = case later {
-    True -> round
-    False ->
+  let round = case earlier {
+    Ok(_) -> round
+    Error(Nil) ->
       Round(..round, selected: dict.insert(round.selected, phase, selected))
   }
   let #(state, entry, sent) =
@@ -3573,7 +3554,7 @@ fn go_strikes(
       struck: found,
       now_ms:,
     )
-  #(state, round, entry, sent, selected)
+  #(state, round, entry, sent)
 }
 
 /// The one fighter a cast with no area strikes: the unit it is cast on, while it is a viewer
@@ -3810,17 +3791,17 @@ fn aim_of(
 ) -> area.Pose {
   let body = area.pose_of(place: turned_place(state:, place: here))
   case cannot_move(fighter:), dict.get(state.sightings, target) {
-    True, Ok(sighting) ->
-      area.Pose(
-        ..body,
-        yaw: area.bearing(
-          from: body.at,
-          target: area.point_of(place: sighting.place),
-          yaw: 0.0,
-        ),
-      )
+    True, Ok(sighting) -> facing_toward(body:, place: sighting.place)
     True, Error(Nil) | False, _ -> body
   }
+}
+
+/// The pose `body` turned to face the place.
+fn facing_toward(body body: area.Pose, place place: Place) -> area.Pose {
+  area.Pose(
+    ..body,
+    yaw: area.bearing(from: body.at, target: area.point_of(place:), yaw: 0.0),
+  )
 }
 
 /// Where the strike go's area is centred, which is where the client draws it, or none when
@@ -3910,11 +3891,7 @@ fn inside_rectangle(
   fighters fighters: List(#(UnitAddress, Threat)),
   seed seed: Int,
 ) -> List(#(UnitAddress, Threat, Sighting)) {
-  let seen =
-    list.filter_map(fighters, fn(entry) {
-      dict.get(state.sightings, entry.0)
-      |> result.map(fn(sighting) { #(entry.0, entry.1, sighting) })
-    })
+  let seen = with_sightings(state:, fighters:)
   area.select_ordered(
     candidates: list.map(seen, fn(found) {
       area.Candidate(
@@ -3932,6 +3909,17 @@ fn inside_rectangle(
   )
   |> list.filter_map(fn(unit_id) {
     list.find(seen, fn(found) { { found.2 }.unit_id == unit_id })
+  })
+}
+
+/// The fighters with their newest sightings, less any the creature has none of.
+fn with_sightings(
+  state state: State,
+  fighters fighters: List(#(UnitAddress, Threat)),
+) -> List(#(UnitAddress, Threat, Sighting)) {
+  list.filter_map(fighters, fn(entry) {
+    dict.get(state.sightings, entry.0)
+    |> result.map(fn(sighting) { #(entry.0, entry.1, sighting) })
   })
 }
 
@@ -4683,32 +4671,21 @@ fn charge_broken(
             charging(child) && round_attack(fighter:, round: child).cast_bar
           }
         })
+      let left = case main_broken {
+        True -> None
+        False -> main
+      }
+      let state =
+        State(
+          ..state,
+          status: Fighting(..fighting, round: left, children: kept, waiting: []),
+        )
       let #(state, broken, ticked) = case main, main_broken {
         Some(round), True -> {
-          let #(state, ticked) =
-            next_tick(
-              state: State(
-                ..state,
-                status: Fighting(
-                  ..fighting,
-                  round: None,
-                  children: kept,
-                  waiting: [],
-                ),
-              ),
-              fighter:,
-              effects: [],
-            )
+          let #(state, ticked) = next_tick(state:, fighter:, effects: [])
           #(state, [round, ..broken], ticked)
         }
-        _, _ -> #(
-          State(
-            ..state,
-            status: Fighting(..fighting, children: kept, waiting: []),
-          ),
-          broken,
-          [],
-        )
+        _, _ -> #(state, broken, [])
       }
       let ended =
         list.flat_map(broken, fn(round) {

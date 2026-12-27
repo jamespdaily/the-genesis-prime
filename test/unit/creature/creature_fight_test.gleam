@@ -7162,22 +7162,8 @@ fn roar_with_gos_at_0_and_1_ms() -> creature_combat.Special {
           faced: None,
         ))
       creature_combat.Charged(..cast, cast_ms: 0, gos: [
-        creature_combat.Go(
-          at_ms: 0,
-          strike: None,
-          move: None,
-          phase: 0,
-          turn: None,
-          starts: [],
-        ),
-        creature_combat.Go(
-          at_ms: 1,
-          strike: None,
-          move: None,
-          phase: 1,
-          turn: None,
-          starts: [],
-        ),
+        quiet_go(at_ms: 0),
+        creature_combat.Go(..quiet_go(at_ms: 1), phase: 1),
         creature_combat.Go(
           at_ms: 200,
           strike:,
@@ -9988,14 +9974,7 @@ pub fn the_rounds_of_overlapping_hits_are_written_in_go_order_test() -> Nil {
                 ) = charged
                   as "Ice Breath has four gos"
                 creature_combat.Charged(..charged, gos: [
-                  creature_combat.Go(
-                    at_ms: 2000,
-                    strike: None,
-                    move: None,
-                    phase: 0,
-                    turn: None,
-                    starts: [],
-                  ),
+                  quiet_go(at_ms: 2000),
                   creature_combat.Go(..first, phase: 1, at_ms: 3000),
                   creature_combat.Go(..second, phase: 2, at_ms: 4000),
                   creature_combat.Go(..last, phase: 3, at_ms: 4500),
@@ -10151,14 +10130,7 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
   use <- owned_test.run(5000)
   let ice_gos = fn(first, second) {
     ice_with_gos(gos: [
-      creature_combat.Go(
-        at_ms: 2600,
-        strike: None,
-        move: None,
-        phase: 0,
-        turn: None,
-        starts: [],
-      ),
+      quiet_go(at_ms: 2600),
       creature_combat.Go(
         at_ms: 3000,
         strike: Some(creature_combat.GoStrike(
@@ -10185,14 +10157,7 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
         turn: None,
         starts: [],
       ),
-      creature_combat.Go(
-        at_ms: 3800,
-        strike: None,
-        move: None,
-        phase: 3,
-        turn: None,
-        starts: [],
-      ),
+      creature_combat.Go(..quiet_go(at_ms: 3800), phase: 3),
     ])
   }
   // Row (a): who stands inside each go's own shapes.
@@ -10242,14 +10207,7 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
         let assert creature_combat.Charged(..) = charged
           as "Ice Breath is a charge"
         creature_combat.Charged(..charged, cast_ms: 1800, gos: [
-          creature_combat.Go(
-            at_ms: 200,
-            strike: None,
-            move: None,
-            phase: 0,
-            turn: None,
-            starts: [],
-          ),
+          quiet_go(at_ms: 200),
           creature_combat.Go(
             at_ms: 1000,
             strike: Some(creature_combat.GoStrike(
@@ -10263,14 +10221,7 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
             turn: None,
             starts: [],
           ),
-          creature_combat.Go(
-            at_ms: 1200,
-            strike: None,
-            move: None,
-            phase: 2,
-            turn: None,
-            starts: [],
-          ),
+          creature_combat.Go(..quiet_go(at_ms: 1200), phase: 2),
           creature_combat.Go(
             at_ms: 1800,
             strike: Some(creature_combat.GoStrike(
@@ -10636,14 +10587,7 @@ pub fn a_stun_between_hits_of_a_guarded_creatures_cast_opens_it_once_after_the_c
           turn: None,
           starts: [],
         ),
-        creature_combat.Go(
-          at_ms: 8000,
-          strike: None,
-          move: None,
-          phase: 2,
-          turn: None,
-          starts: [],
-        ),
+        creature_combat.Go(..quiet_go(at_ms: 8000), phase: 2),
       ],
       viewers: [2],
     )
@@ -12968,14 +12912,7 @@ fn aimed_special(
       cast: creature_combat.TargetAlone(
         cast_ms: 3000,
         gos: [
-          creature_combat.Go(
-            at_ms: 2500,
-            strike: None,
-            move: None,
-            phase: 0,
-            turn: None,
-            starts: [],
-          ),
+          quiet_go(at_ms: 2500),
           creature_combat.Go(
             at_ms: 3000,
             strike: aimed_strike(states:),

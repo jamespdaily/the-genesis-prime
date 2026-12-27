@@ -12,14 +12,12 @@
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/service/service
 import genesis_prime/shared/creature/boss_ability.{Auto, Row, Special}
-import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/unit/unit_news.{CastStarted, PeerNews}
 import genesis_prime/unit/exchange.{SentByPeer}
 import gleam/erlang/process.{type Subject}
 import gleam/list
-import gleam/set
 import map/map_support
 import shared/creature/spawn_support
 import support/character_tables
@@ -36,31 +34,11 @@ fn grond() -> creature_spawn.Spawn {
 
 /// Grond with his autos and this special.
 fn grond_with(special special: boss_ability.Row) -> creature_spawn.Spawn {
-  let tables = character_tables.content_tables()
-  let assert Ok(kinds) =
-    creature_kind.select(
-      rows: [spawn_support.default_kind_row],
-      special_rows: [],
-      auto_attack_rows: [],
-      boss_rows: [
-        Row(32_534, 37_281, Auto, 0),
-        Row(32_534, 37_282, Auto, 1),
-        special,
-      ],
-      no_strike: set.new(),
-      tables:,
-    )
-    as "Grond's kit is taken"
-  let assert [spawn] =
-    spawn_support.started_over_kinds(
-      tables:,
-      rows: [
-        spawn_support.creature_row_of(tables:, number: 1, creature_id: 32_534),
-      ],
-      kinds:,
-    )
-    as "Grond starts"
-  spawn
+  spawn_support.boss_started(tables: character_tables.content_tables(), rows: [
+    Row(32_534, 37_281, Auto, 0),
+    Row(32_534, 37_282, Auto, 1),
+    special,
+  ])
 }
 
 /// The Spell4s of the casts among this news.

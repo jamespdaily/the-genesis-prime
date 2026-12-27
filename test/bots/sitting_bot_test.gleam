@@ -5119,7 +5119,7 @@ pub fn the_frames_the_bot_reads_reach_the_hunt_and_its_sends_follow_test() -> Ni
           target_unit_id: creature_unit,
           place: frame_place(),
           opening: telegraph_entries.none,
-        parent_spell4_id: 0,
+          parent: option.None,
         ),
         root_spell4_id: 55_533,
         parent_spell4_id: 55_533,

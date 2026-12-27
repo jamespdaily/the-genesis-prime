@@ -358,7 +358,7 @@ fn guard_cast(
       target_unit_id: unit_id,
       place:,
       opening: telegraph_entries.none,
-      parent_spell4_id: 0,
+      parent: None,
     )),
     unit_news.CastWent(
       go: cast_frame.creature_applied(
@@ -395,7 +395,7 @@ fn opening_cast(
       target_unit_id: unit_id,
       place:,
       opening: telegraph_entries.none,
-      parent_spell4_id: 0,
+      parent: None,
     )),
     unit_news.CastWent(go: cast_frame.creature_applied(
       cast_id:,

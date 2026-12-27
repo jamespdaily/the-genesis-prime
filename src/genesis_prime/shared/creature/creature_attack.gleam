@@ -49,7 +49,7 @@
 
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
-import genesis_prime/data/table/id.{PrerequisiteId, Spell4Id}
+import genesis_prime/data/table/id.{type Spell4Id, PrerequisiteId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4.{type Spell4}
@@ -405,7 +405,7 @@ pub fn special_checked(
     tables:,
     sources:,
     spell4_id:,
-    reading: with_children(sources:, reading:),
+    reading: with_children(tables:, sources:, reading:),
     child: False,
   )
 }
@@ -516,6 +516,7 @@ fn masks_nothing(
 
 /// The reading with the children the kit's spells name among the spells the boss casts.
 pub fn with_children(
+  tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
   reading reading: Reading,
 ) -> Reading {
@@ -527,7 +528,7 @@ pub fn with_children(
           [
             spell4_id,
             ..proxy_rows(sources:, spell4_id:)
-            |> list.map(fn(effect) { effect.data_bits00 })
+            |> list.map(spell_plan.proxy_named(tables:, effect: _))
           ]
         })
         |> list.unique,
@@ -540,9 +541,11 @@ fn proxy_rows(
   spell4_id spell4_id: Int,
 ) -> List(Spell4Effects) {
   spell_plan.effects_of(sources:, spell4_id:)
-  |> list.filter(fn(effect) {
-    effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
-  })
+  |> list.filter(is_proxy)
+}
+
+fn is_proxy(effect effect: Spell4Effects) -> Bool {
+  effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
 }
 
 /// The rows a creature's cast is planned from: all of them for an ordinary creature; for a
@@ -565,9 +568,7 @@ pub fn planned_sources(
           effects: spell_plan.effects_of(sources:, spell4_id:),
           reading:,
         )
-          |> list.filter(fn(effect) {
-            effect_kind.kind_of(effect.effect_type) != effect_kind.Proxy
-          }),
+          |> list.filter(fn(effect) { !is_proxy(effect:) }),
       )
   }
 }
@@ -598,16 +599,15 @@ pub fn proxies(
   reading reading: Reading,
 ) -> Result(#(List(Proxy), List(Int)), Unevaluated) {
   use <- bool.guard(when: reading == Ordinary, return: Ok(#([], [])))
-  let reading = with_children(sources:, reading:)
+  let reading = with_children(tables:, sources:, reading:)
   let rows = proxy_rows(sources:, spell4_id:)
-  let cast = cast_rows(tables:, effects: rows, reading:)
   list.try_fold(rows, #([], []), fn(found, row) {
     let #(started, left) = found
     let left_out = #(started, [row.id, ..left])
-    case list.find(cast, fn(effect) { effect.id == row.id }) {
-      Error(Nil) -> Ok(left_out)
-      Ok(effect) -> {
-        let child_id = effect.data_bits00
+    case cast_rows(tables:, effects: [row], reading:) {
+      [] -> Ok(left_out)
+      [effect, ..] -> {
+        let child_id = spell_plan.proxy_named(tables:, effect:)
         let child_rows =
           cast_rows(
             tables:,
@@ -621,6 +621,7 @@ pub fn proxies(
               tables:,
               sources:,
               effect:,
+              child_id:,
               child_rows:,
               reading:,
             ))
@@ -646,10 +647,10 @@ fn proxy_read(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
   effect effect: Spell4Effects,
+  child_id child_id: Int,
   child_rows child_rows: List(Spell4Effects),
   reading reading: Reading,
 ) -> Result(Proxy, Unevaluated) {
-  let child_id = effect.data_bits00
   use <- bool.lazy_guard(when: effect.tick_time != 0, return: fn() {
     not_cast(effect, ProxyRepeats(tick_ms: effect.tick_time))
   })
@@ -668,17 +669,13 @@ fn proxy_read(
       0, 0 -> Ok(None)
       0, prerequisite_id ->
         case facing_gate(tables:, prerequisite_id:), on_struck {
-          Some(gate), True -> Ok(Some(gate))
+          Ok(gate), True -> Ok(Some(gate))
           _, _ -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
         }
       prerequisite_id, _ -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
     },
   )
-  let grandchild =
-    list.find(child_rows, fn(row) {
-      effect_kind.kind_of(row.effect_type) == effect_kind.Proxy
-    })
-  case grandchild {
+  case list.find(child_rows, is_proxy) {
     Ok(grandchild) ->
       not_cast(effect, ChildStartsChild(spell4_effects_id: grandchild.id))
     Error(Nil) ->
@@ -704,22 +701,29 @@ fn proxy_read(
 pub fn facing_gate(
   tables tables: table_store.Tables,
   prerequisite_id prerequisite_id: Int,
-) -> Option(game_prerequisite.Prerequisite) {
-  let id = PrerequisiteId(prerequisite_id)
-  let found = {
-    use row <- result.try(prerequisite.get(tables, id))
+) -> Result(game_prerequisite.Prerequisite, Nil) {
+  gate_where(tables:, prerequisite_id:, asks: fn(row) {
     let types = game_prerequisite.condition_types(row:)
-    use <- bool.guard(
-      when: !list.contains(types, facing_type)
-        || list.any(types, fn(type_id) {
-        type_id != facing_type && type_id != world_difficulty_type
-      }),
-      return: Error(Nil),
-    )
-    game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
-    |> result.replace_error(Nil)
-  }
-  option.from_result(found)
+    list.contains(types, facing_type)
+    && list.all(types, fn(type_id) {
+      type_id == facing_type || type_id == world_difficulty_type
+    })
+  })
+  |> result.map(fn(found) { found.1 })
+}
+
+/// The prerequisite's row and the gate loaded from it, when the row is one `asks` takes.
+fn gate_where(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+  asks asks: fn(prerequisite.Prerequisite) -> Bool,
+) -> Result(#(prerequisite.Prerequisite, game_prerequisite.Prerequisite), Nil) {
+  let id = PrerequisiteId(prerequisite_id)
+  use row <- result.try(prerequisite.get(tables, id))
+  use <- bool.guard(when: !asks(row), return: Error(Nil))
+  game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
+  |> result.map(fn(gate) { #(row, gate) })
+  |> result.replace_error(Nil)
 }
 
 /// The prerequisite types of a facing arc and of the world difficulty.
@@ -735,7 +739,7 @@ pub fn leaves_out(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
   reading reading: Reading,
-) -> Result(List(Int), Unevaluated) {
+) -> Result(List(Spell4Id), Unevaluated) {
   use <- bool.guard(when: reading == Ordinary, return: Ok([]))
   let prerequisite_id = case spell4.get(tables:, id: Spell4Id(spell4_id)) {
     Ok(row) -> row.prerequisite_id_aoe_target
@@ -743,11 +747,8 @@ pub fn leaves_out(
   }
   use <- bool.guard(when: prerequisite_id == 0, return: Ok([]))
   let refused = Error(AreaGateNotRead(spell4_id:, prerequisite_id:))
-  let id = PrerequisiteId(prerequisite_id)
-  let loaded =
-    game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
-  case prerequisite.get(tables, id), loaded {
-    Ok(row), Ok(gate) -> {
+  case gate_where(tables:, prerequisite_id:, asks: fn(_) { True }) {
+    Ok(#(row, gate)) -> {
       let types = game_prerequisite.condition_types(row:)
       let casts = game_prerequisite.live_cast_spells(row:)
       let under_none =
@@ -771,12 +772,12 @@ pub fn leaves_out(
         )
         == game_prerequisite.Passes
       case under_none, a_player {
-        True, _ -> Ok(list.map(casts, fn(cast) { cast.value }))
+        True, _ -> Ok(casts)
         False, True -> Ok([])
         False, False -> refused
       }
     }
-    _, _ -> refused
+    Error(Nil) -> refused
   }
 }
 
@@ -921,7 +922,7 @@ fn strike_gos_named(
   }
   let starts_a_child = fn(effect: Spell4Effects) {
     reading != Ordinary
-    && effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
+    && is_proxy(effect:)
     && gos_named(phase_flags: effect.phase_flags, go_count:) != []
   }
   case
@@ -1078,23 +1079,18 @@ fn under_no_cast_of(
   prerequisite_id prerequisite_id: Int,
   casts casts: List(Int),
 ) -> Option(game_prerequisite.Verdict) {
-  let id = PrerequisiteId(prerequisite_id)
-  let found = {
-    use row <- result.try(prerequisite.get(tables, id))
+  gate_where(tables:, prerequisite_id:, asks: fn(row) {
     let asked = game_prerequisite.live_cast_spells(row:)
-    use <- bool.guard(
-      when: asked == []
-        || list.any(asked, fn(cast) { list.contains(casts, cast.value) }),
-      return: Error(Nil),
-    )
-    game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
-    |> result.replace_error(Nil)
-    |> result.map(game_prerequisite.check(
-      prerequisite: _,
+    asked != []
+    && !list.any(asked, fn(cast) { list.contains(casts, cast.value) })
+  })
+  |> result.map(fn(found) {
+    game_prerequisite.check(
+      prerequisite: found.1,
       subject: game_prerequisite.bare_subject(),
-    ))
-  }
-  option.from_result(found)
+    )
+  })
+  |> option.from_result
 }
 
 /// The row as a creature of a Normal world reads it: `Error(Nil)` when the world difficulty the
@@ -1126,20 +1122,16 @@ fn world_gated(
   tables tables: table_store.Tables,
   prerequisite_id prerequisite_id: Int,
 ) -> Result(Int, Nil) {
-  let id = PrerequisiteId(prerequisite_id)
-  let verdict = {
-    use row <- result.try(prerequisite.get(tables, id))
-    use <- bool.guard(
-      when: game_prerequisite.condition_types(row:) == [],
-      return: Error(Nil),
-    )
-    game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
-    |> result.replace_error(Nil)
-    |> result.map(game_prerequisite.check(
-      prerequisite: _,
-      subject: game_prerequisite.of_world(),
-    ))
-  }
+  let verdict =
+    gate_where(tables:, prerequisite_id:, asks: fn(row) {
+      game_prerequisite.condition_types(row:) != []
+    })
+    |> result.map(fn(found) {
+      game_prerequisite.check(
+        prerequisite: found.1,
+        subject: game_prerequisite.of_world(),
+      )
+    })
   case verdict {
     Ok(game_prerequisite.Passes) -> Ok(0)
     Ok(game_prerequisite.Fails) -> Error(Nil)
@@ -1412,11 +1404,7 @@ fn area_read(
           option.is_some(shape) && list.contains(strike_gos, go)
         })
         |> list.any(fn(strikes) { strikes })
-      let only_starts_children =
-        strike_gos == []
-        && list.any(effects, fn(effect) {
-          effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
-        })
+      let only_starts_children = strike_gos == [] && list.any(effects, is_proxy)
       case can_strike || only_starts_children {
         True -> Ok(Nil)
         False -> Error(NoGoCanStrike(spell4_id:))
@@ -1447,12 +1435,9 @@ fn aimed_alone_why(
   effects effects: List(Spell4Effects),
 ) -> Result(Nil, NotAimed) {
   let spell4_id = spell.id
-  let proxy = fn(effect: Spell4Effects) {
-    effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
-  }
   // A boss's cast whose own rows strike nobody and that starts children aims at no one.
   let starts_children_alone =
-    list.any(effects, proxy) && strike_gos_rows(effects:) == []
+    list.any(effects, is_proxy) && strike_gos_rows(effects:) == []
   use Nil <- result.try(
     list.try_each(effects, fn(effect) {
       let aimed_at_target =
@@ -1463,7 +1448,7 @@ fn aimed_alone_why(
         || moves_itself(effect:)
         || effect_kind.kind_of(effect.effect_type)
         == effect_kind.NpcExecutionDelay
-        || proxy(effect)
+        || is_proxy(effect:)
       {
         True -> Ok(Nil)
         False ->
