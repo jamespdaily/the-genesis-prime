@@ -646,6 +646,7 @@ pub fn select_rows_3_test() -> Nil {
         generic_unlocks: [],
         account_items: [],
         account_entitlements: [],
+        own_status: store.no_own_status,
         friendships: [],
         friend_cards: [],
         residence: None,

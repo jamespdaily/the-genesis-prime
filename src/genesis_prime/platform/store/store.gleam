@@ -2,6 +2,9 @@
 //// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
 //// the ask's contract, so a rule can hold them.
 
+import genesis_prime/data/message/friendship_presence.{
+  type FriendshipPresence, Available,
+}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type HousingDecorInfoId,
@@ -823,6 +826,8 @@ pub type Request {
   Mail(request: MailRequest)
   Support(request: SupportRequest)
   KeySets(request: KeySetsRequest)
+  /// The player's own status, saved.
+  OwnStatusWrite(request: OwnStatusRequest)
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
@@ -1173,6 +1178,58 @@ pub type KeySetsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     kind: Int,
+  )
+}
+
+/// The part of the player's own status the account holds: the row of `account.account_social`,
+/// whose absence is `no_own_status`.
+pub type AccountSocial {
+  AccountSocial(
+    display_name: Option(String),
+    public_note: String,
+    presence: FriendshipPresence,
+    ignores_strangers: Bool,
+    /// Held only while the saved presence is busy.
+    busy_reply: Option(String),
+  )
+}
+
+/// The player's own status as the store holds it: the account's row and the character's block
+/// of friend requests.
+pub type OwnStatus {
+  OwnStatus(social: AccountSocial, friend_requests_blocked: Bool)
+}
+
+/// The status of an account with no row, on a character that blocks nothing.
+pub const no_own_status =
+  OwnStatus(
+    social: AccountSocial(
+      display_name: None,
+      public_note: "",
+      presence: Available,
+      ignores_strangers: False,
+      busy_reply: None,
+    ),
+    friend_requests_blocked: False,
+  )
+
+/// What the player's own status asks the store to save. Each takes the character's row lock and
+/// changes nothing unless the character is at the login `session_epoch` and of the account.
+/// Answered by `ForOwnStatus`.
+pub type OwnStatusRequest {
+  /// The account's whole row replaced.
+  SaveAccountSocial(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    social: AccountSocial,
+  )
+  /// The character's block of friend requests.
+  SaveFriendRequestsBlocked(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    blocked: Bool,
   )
 }
 
@@ -2667,6 +2724,7 @@ pub type Answer {
   ForMail(answer: MailAnswer)
   ForSupport(answer: SupportAnswer)
   ForKeySets(answer: KeySetsAnswer)
+  ForOwnStatus(answer: OwnStatusAnswer)
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
@@ -2727,6 +2785,16 @@ pub type DecorAnswer {
   DecorNotSaved
   /// The database refused the write for the constraint of this name, so nothing was stored.
   DecorRefused(constraint: String)
+}
+
+/// The answer to a save of the player's own status.
+pub type OwnStatusAnswer {
+  OwnStatusSaved
+  /// Another account holds the display name, without regard to case.
+  DisplayNameTaken
+  /// Another login holds the character, or it is not the account's: nothing changed.
+  OwnStatusNotHeld
+  OwnStatusRefused(constraint: String)
 }
 
 /// What the store answers a key bindings request.
@@ -3073,6 +3141,7 @@ pub type WorldAnswer {
     generic_unlocks: List(Int),
     account_items: List(HeldAccountItem),
     account_entitlements: List(HeldAccountEntitlement),
+    own_status: OwnStatus,
     friendships: List(HeldFriendship),
     friend_cards: List(CharacterInfo),
     residence: Option(HeldResidence),

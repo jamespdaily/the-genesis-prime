@@ -312,6 +312,7 @@ pub fn through_the_store(
     | store.GridCraft(..)
     | store.Chat(..)
     | store.KeySets(..)
+    | store.OwnStatusWrite(..)
     | store.Login(..)
     | store.Select(..)
     | store.World(..)

@@ -46,6 +46,10 @@
 //// - A `!` line on Say is a development command when `dev_commands` is on
 ////   (genesis_prime/character/chat/dev_command, a server choice).
 //// - A format of type 12 to 15 is unreadable: the connection ends (`0x140085ca0`).
+//// - A line carries the speaker's state as its mark, 1 away and 2 busy (a marked reading of the
+////   client's chat window); invisible is written 0, and a party line carries none.
+//// - An away or busy player answers a whisper with a text by itself: the text travels back with
+////   `Heard`, never as a whisper, so two busy players cannot answer each other without end.
 //// - No timer: every whisper path ends in `Heard`, `NotHeard` or `WatchEnded`.
 //// - The client sends the 0x597 that asks for a name from its friends list, for each friend
 ////   entry it is sent (`opcode.0x597`), and not from a chat line (`chat.name_lookup`); the
@@ -66,6 +70,7 @@ import genesis_prime/data/message/chat_line.{ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{ChatResult}
 import genesis_prime/data/message/chat_zone_named.{ChatZoneNamed}
+import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/whisper_failed.{WhisperFailed}
@@ -83,7 +88,8 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/chat/chat_frame
 import genesis_prime/shared/chat/chat_tell.{
-  type Line, type Said, type Speaker, type Tell, Line, Speaker,
+  type AutoReply, type Line, type Said, type Speaker, type Tell, AutoReply, Line,
+  Speaker,
 }
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
@@ -92,7 +98,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
@@ -207,6 +213,7 @@ pub fn party_frame(chat chat: Chat, news news: PartyNews) -> Frame {
             unit_id: spoken.unit_id,
             map: spoken.map,
             incarnation: spoken.incarnation,
+            presence: friendship_presence.Available,
           ),
         ),
         line: Line(
@@ -339,6 +346,14 @@ pub fn new(speaker speaker: Speaker, next_whisper next_whisper: Int) -> Chat {
     next_whisper:,
     whispers: dict.new(),
   )
+}
+
+/// The presence state the player's lines are marked with from here on.
+pub fn presence_set(
+  chat chat: Chat,
+  presence presence: FriendshipPresence,
+) -> Chat {
+  Chat(..chat, speaker: Speaker(..chat.speaker, presence:))
 }
 
 /// The WorldZone the player was last said to stand in, 0 for none.
@@ -1277,6 +1292,16 @@ pub fn said(
 /// player's own whisper written as 0x1c2 or 0x1d9, whose number is then
 /// forgotten. A reply for a number not held is dropped.
 pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
+  told_answering(chat:, tell:, reply: None)
+}
+
+/// `told` for a player who answers a whisper by itself: a whisper with a text is answered with
+/// `reply` too, when the player holds one for its state.
+pub fn told_answering(
+  chat chat: Chat,
+  tell tell: Tell,
+  reply reply: Option(String),
+) -> #(Chat, List(Effect)) {
   case tell {
     chat_tell.ZoneLine(speaker:, top_zone_id:, line:) ->
       case
@@ -1338,12 +1363,23 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         [
           Tell(
             to: step.Connection(from),
-            tell: chat_tell.Heard(whisper:, name: chat.speaker.name),
+            tell: chat_tell.Heard(
+              whisper:,
+              name: chat.speaker.name,
+              reply: case line.text, reply {
+                [_, ..], Some(text) ->
+                  Some(AutoReply(
+                    speaker: chat.speaker,
+                    text: bit_stream.utf16_units(text),
+                  ))
+                _, _ -> None
+              },
+            ),
           ),
         ],
       ),
     )
-    chat_tell.Heard(whisper:, name:) ->
+    chat_tell.Heard(whisper:, name:, reply:) ->
       answered(chat:, whisper:, answer: fn(pending) {
         case pending.with_text {
           True -> [
@@ -1353,6 +1389,7 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
               chat_message_id: pending.chat_message_id,
               items: pending.items,
             )),
+            ..replied(chat:, reply:)
           ]
           False -> []
         }
@@ -1377,6 +1414,21 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
     chat_tell.MailWaiting -> #(chat, [])
     // Nor is the market's: the character's rule reads it (`commodity.told`).
     chat_tell.OrderFilled(..) -> #(chat, [])
+  }
+}
+
+/// The line the target of a whisper answered it with by itself, if it did, as the whisperer is
+/// shown it.
+fn replied(chat chat: Chat, reply reply: Option(AutoReply)) -> List(Effect) {
+  case reply {
+    Some(AutoReply(speaker:, text:)) -> [
+      Send(chat_frame.reply_frame(
+        own_faction_id: chat.speaker.faction_id,
+        speaker:,
+        text:,
+      )),
+    ]
+    None -> []
   }
 }
 

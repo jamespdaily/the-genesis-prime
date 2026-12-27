@@ -1046,6 +1046,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Support(..)
     | store.Chat(..)
     | store.KeySets(..)
+    | store.OwnStatusWrite(..)
     | store.Residence(..)
     | store.Homes(..)
     | store.Info(..)

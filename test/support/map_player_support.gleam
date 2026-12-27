@@ -6,6 +6,7 @@
 //// unit when the tests join in the order of their numbers.
 
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
@@ -246,6 +247,7 @@ pub fn said_by(connection connection: Int, text text: String) -> ChatSaid {
       unit_id: unit_of(connection:),
       map: map_id.MapId(world_id: 1, instance: 0),
       incarnation: 1,
+      presence: friendship_presence.Available,
     ),
     line: chat_tell.Line(
       channel_type: chat_channel.Say,

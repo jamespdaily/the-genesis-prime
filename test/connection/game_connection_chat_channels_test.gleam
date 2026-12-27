@@ -13,6 +13,7 @@ import genesis_prime/data/message/chat_format_item_guid.{ChatFormatItemGuid}
 import genesis_prime/data/message/chat_format_item_record.{ChatFormatItemRecord}
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/platform/step/step.{
   type ConnectionEvent, type Event, OwnEffect, OwnEvent, Woken,
 }
@@ -36,6 +37,7 @@ fn another_speaker() -> chat_tell.Speaker {
     unit_id: 9,
     map: game_connection_support.camp_map(),
     incarnation: game_connection_support.incarnation,
+    presence: friendship_presence.Available,
   )
 }
 

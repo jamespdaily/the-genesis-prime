@@ -105,6 +105,7 @@
 ////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/name_fold
 import genesis_prime/data/table/id.{
   type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
@@ -654,6 +655,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Support(request:) ->
       support(pool, request)
       |> result.map(store.ForSupport)
+    store.OwnStatusWrite(request:) ->
+      own_status_saved(pool:, request:)
+      |> result.map(store.ForOwnStatus)
     store.KeySets(request:) ->
       key_sets(pool, request)
       |> result.map(store.ForKeySets)
@@ -2330,6 +2334,85 @@ fn key_sets(
         refused: store.KeySetRefused,
       )
     }
+  }
+}
+
+/// The unique index a taken display name raises.
+const display_name_taken = "account_social_display_name_unique"
+
+fn own_status_of(row row: sql.LoadOwnStatusRow) -> store.OwnStatus {
+  store.OwnStatus(
+    social: store.AccountSocial(
+      display_name: row.display_name,
+      public_note: row.public_note,
+      presence: friendship_presence.from_value(row.presence),
+      ignores_strangers: row.ignores_strangers,
+      busy_reply: row.busy_reply,
+    ),
+    friend_requests_blocked: row.friend_requests_blocked,
+  )
+}
+
+fn own_status_saved(
+  pool pool: Pool,
+  request request: store.OwnStatusRequest,
+) -> Result(store.OwnStatusAnswer, Nil) {
+  case request {
+    store.SaveAccountSocial(account_id:, character_id:, session_epoch:, social:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.save_account_social(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          option.unwrap(social.display_name, ""),
+          social.public_note,
+          friendship_presence.to_value(social.presence),
+          social.ignores_strangers,
+          option.unwrap(social.busy_reply, ""),
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { own_status_held(held: row.held) },
+        refused: fn(constraint) {
+          case constraint == display_name_taken {
+            True -> store.DisplayNameTaken
+            False -> store.OwnStatusRefused(constraint:)
+          }
+        },
+      )
+    }
+    store.SaveFriendRequestsBlocked(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      blocked:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.save_friend_requests_blocked(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          blocked,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { own_status_held(held: row.held) },
+        refused: store.OwnStatusRefused,
+      )
+    }
+  }
+}
+
+fn own_status_held(held held: Int) -> store.OwnStatusAnswer {
+  case held {
+    0 -> store.OwnStatusNotHeld
+    _ -> store.OwnStatusSaved
   }
 }
 
@@ -6290,9 +6373,14 @@ fn load_character(
           sql.load_account_items(connection, account_id)
         }),
       )
-      use account_entitlement_rows <- result.map(
+      use account_entitlement_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_entitlements(connection, account_id)
+        }),
+      )
+      use own_status_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_own_status(connection, character_id)
         }),
       )
       pog.Returned(
@@ -6327,6 +6415,7 @@ fn load_character(
             generic_unlocks: generic_unlock_rows.rows,
             account_items: account_item_rows.rows,
             account_entitlements: account_entitlement_rows.rows,
+            own_statuses: own_status_rows.rows,
           )
         }),
       )
@@ -6364,6 +6453,7 @@ fn load_character(
         daily_logins: daily_login_rows,
         generic_unlocks: generic_unlock_rows,
         account_entitlements: account_entitlement_rows,
+        own_statuses: own_status_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -6419,6 +6509,10 @@ fn load_character(
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),
+        own_status: case own_status_rows {
+          [row] -> own_status_of(row)
+          _ -> panic as "the status read returns one row for a loaded character"
+        },
         account_entitlements: list.map(account_entitlement_rows, fn(row) {
           store.HeldAccountEntitlement(
             entitlement_id: row.entitlement_id,
@@ -6588,6 +6682,7 @@ type LoadRow {
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
     account_items: List(sql.LoadAccountItemsRow),
     account_entitlements: List(sql.LoadAccountEntitlementsRow),
+    own_statuses: List(sql.LoadOwnStatusRow),
   )
 }
 

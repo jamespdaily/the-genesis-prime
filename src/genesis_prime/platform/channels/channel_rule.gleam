@@ -3,7 +3,6 @@
 //// asker's client sent, and `settle` turns what the store answered into the tells. The channels service runs it
 //// (genesis_prime/platform/channels/channels_rule).
 
-import genesis_prime/data/ascii
 import genesis_prime/data/gap
 import genesis_prime/data/message/chat_channel_action.{type ChatChannelAction}
 import genesis_prime/data/message/chat_channel_result.{type ChatChannelResult}
@@ -12,7 +11,6 @@ import genesis_prime/platform/store/store.{type CharacterId, type ChatAnswer}
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/string
 
 /// The client's type of a custom channel: the id of its ChatChannel row.
 pub const custom_channel_type = 18
@@ -316,16 +314,9 @@ fn refuse_join(name name: String, result result: ChatChannelResult) -> Planned {
   Refuse(tells: [Tell(ToAsker, join_failed(name:, result:))])
 }
 
-/// Whether a name follows text rule 10: 1 to 20 characters, each a digit, a letter of A to Z or
-/// a to z or one of the client's listed letters (flags 0x30: no space, only letters and digits).
+/// Whether a name follows text rule 10: 1 to 20 letters and digits.
 fn fits_rule_10(name name: String) -> Bool {
-  let characters = string.to_graphemes(name)
-  let count = list.length(characters)
-  count >= 1
-  && count <= name_most
-  && list.all(characters, fn(character) {
-    ascii.is_digit(character) || ascii.is_text_rule_letter(character)
-  })
+  text_rule.letters_and_digits_fit(name:, least: 1, most: name_most)
 }
 
 /// Whether a password follows text rule 13: 0 to 20 UTF-16 units, none refused, spaces allowed

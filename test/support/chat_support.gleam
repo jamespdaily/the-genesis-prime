@@ -10,6 +10,7 @@ import genesis_prime/data/message/chat_item_record.{
 }
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/chat_result
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/table/loader/store
 import genesis_prime/platform/address/map_id.{MapId}
@@ -41,6 +42,7 @@ pub fn speaker() -> Speaker {
     unit_id: 5,
     map: MapId(world_id:, instance: 0),
     incarnation: run,
+    presence: friendship_presence.Available,
   )
 }
 
