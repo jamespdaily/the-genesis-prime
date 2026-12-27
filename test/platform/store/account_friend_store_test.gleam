@@ -18,6 +18,7 @@ import gleam/string
 import platform/store/account_store_support.{type Store}
 import pog
 import support/character_support
+import support/game_wire_support
 import tools/open_wait
 import tools/owned_test
 
@@ -291,7 +292,7 @@ pub fn account_friends_are_stored_in_pairs_test() -> Nil {
   execute(
     store:,
     sql: "insert into account.account_social (account_id, display_name, public_note) values ($1, 'Robert', 'about me')",
-    ids: [account_number(bob.account)],
+    ids: [game_wire_support.account_number(bob.account)],
   )
   let assert #([friend], _) = list_of(store:, account: ann.account)
   assert #(friend.name, friend.public_note) == #("Robert", "about me")
@@ -311,7 +312,7 @@ pub fn account_friends_are_stored_in_pairs_test() -> Nil {
   execute(
     store:,
     sql: "delete from account.account_social where account_id = $1",
-    ids: [account_number(bob.account)],
+    ids: [game_wire_support.account_number(bob.account)],
   )
   let assert #([friend], _) = list_of(store:, account: ann.account)
   assert friend.name == "Account Friend"
@@ -462,31 +463,32 @@ pub fn account_friends_are_stored_in_pairs_test() -> Nil {
   execute(
     store:,
     sql: "insert into account.account_friendship (account_id, friend_account_id) values ($1, $2), ($2, $1)",
-    ids: [account_number(kim.account), account_number(lee)],
+    ids: [
+      game_wire_support.account_number(kim.account),
+      game_wire_support.account_number(lee),
+    ],
   )
   execute(
     store:,
     sql: "insert into account.account_friend_invite (inviter_account_id, invitee_account_id, expires_at) values ($1, $2, now() + interval '1 day')",
-    ids: [account_number(lee), account_number(ida.account)],
+    ids: [
+      game_wire_support.account_number(lee),
+      game_wire_support.account_number(ida.account),
+    ],
   )
   execute(
     store:,
     sql: "delete from account.account where account_id = $1",
-    ids: [account_number(lee)],
+    ids: [game_wire_support.account_number(lee)],
   )
   assert list_of(store:, account: kim.account).0 == []
   assert number(
       store:,
       sql: "select count(*) from account.account_friend_invite where inviter_account_id = "
-        <> int.to_string(account_number(lee)),
+        <> int.to_string(game_wire_support.account_number(lee)),
     )
     == 0
   account_store_support.stop(store)
-}
-
-fn account_number(account: AccountId) -> Int {
-  let store.AccountId(number) = account
-  number
 }
 
 /// What the invited account holds before an invite, by a name for the failure.
@@ -524,7 +526,7 @@ fn ignore_strangers(store store: Store, account account: AccountId) -> Nil {
   execute(
     store:,
     sql: "insert into account.account_social (account_id, ignores_strangers) values ($1, true)",
-    ids: [account_number(account)],
+    ids: [game_wire_support.account_number(account)],
   )
 }
 

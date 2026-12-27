@@ -8,26 +8,19 @@
 
 import bots/bot_frames
 import bots/game_client.{type Game}
-import genesis_prime/data/message/account_friend.{type AccountFriend}
-import genesis_prime/data/message/account_friend_invite.{
-  type AccountFriendInvite,
-}
 import genesis_prime/data/message/account_friend_invite_answer.{
   AccountFriendInviteAnswer,
 }
 import genesis_prime/data/message/account_friend_invite_by_email.{
   AccountFriendInviteByEmail,
 }
-import genesis_prime/data/message/account_friend_invite_removed
-import genesis_prime/data/message/account_friend_invites_received
 import genesis_prime/data/message/account_friend_remove.{AccountFriendRemove}
-import genesis_prime/data/message/account_friend_removed
-import genesis_prime/data/message/account_friends_received
 import genesis_prime/data/message/friendship_result
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import gleam/list
 import pog
+import support/account_friends_support
 import support/character_support
 import support/driven_time
 import support/game_wire_support.{
@@ -37,40 +30,11 @@ import support/login_support
 import support/path_unlock_support
 import tools/owned_test
 
-fn friends_in(frames: List(Frame)) -> List(AccountFriend) {
-  bot_frames.decoded(
-    frames,
-    account_friends_received.message_id,
-    account_friends_received.decode,
-  )
-  |> list.flat_map(fn(sent) { sent.friends })
-}
-
-fn invites_in(frames: List(Frame)) -> List(AccountFriendInvite) {
-  bot_frames.decoded(
-    frames,
-    account_friend_invites_received.message_id,
-    account_friend_invites_received.decode,
-  )
-  |> list.flat_map(fn(sent) { sent.invites })
-}
-
+/// The invite id of each 0x03A0 among the frames.
 fn invites_gone(frames: List(Frame)) -> List(Int) {
-  bot_frames.decoded(
-    frames,
-    account_friend_invite_removed.message_id,
-    account_friend_invite_removed.decode,
-  )
-  |> list.map(fn(sent) { sent.invite_id })
-}
-
-fn friends_gone(frames: List(Frame)) -> List(Int) {
-  bot_frames.decoded(
-    frames,
-    account_friend_removed.message_id,
-    account_friend_removed.decode,
-  )
-  |> list.map(fn(sent) { sent.friendship_id })
+  list.map(account_friends_support.invites_gone_framed(frames), fn(gone) {
+    gone.1
+  })
 }
 
 /// The character plays: every frame of the entry and of what follows it until the server is
@@ -136,7 +100,7 @@ pub fn game_wire_account_friends_test() -> Nil {
 
   let #(entry, asker_have) =
     plays(time:, game: asker, character_id: asker_first)
-  assert friends_in(entry) == []
+  assert account_friends_support.friends_framed(entry) == []
   let #(_, other_have) = plays(time:, game: other, character_id: other_first)
 
   // The invite by the other account's address.
@@ -163,9 +127,9 @@ pub fn game_wire_account_friends_test() -> Nil {
       game: other,
       have: other_have,
       what: "the 0x039F of the invite",
-      found: fn(frames) { invites_in(frames) != [] },
+      found: fn(frames) { account_friends_support.invites_framed(frames) != [] },
     )
-  let assert [asking] = invites_in(shown)
+  let assert [asking] = account_friends_support.invites_framed(shown)
   assert asking.note == "hi"
 
   // The accept: both lists show the other, and the invite is gone.
@@ -183,7 +147,7 @@ pub fn game_wire_account_friends_test() -> Nil {
       game: other,
       have: other_have,
       what: "the 0x03A3 of the accepted invite",
-      found: fn(frames) { friends_in(frames) != [] },
+      found: fn(frames) { account_friends_support.friends_framed(frames) != [] },
     )
   assert invites_gone(accepted) == [asking.invite_id]
   let #(listed, _) =
@@ -192,9 +156,9 @@ pub fn game_wire_account_friends_test() -> Nil {
       game: asker,
       have: asker_have,
       what: "the inviter's 0x03A3",
-      found: fn(frames) { friends_in(frames) != [] },
+      found: fn(frames) { account_friends_support.friends_framed(frames) != [] },
     )
-  let assert [_] = friends_in(listed)
+  let assert [_] = account_friends_support.friends_framed(listed)
 
   // Both log in again with their other characters: each lists the other.
   game_client.close(game: asker)
@@ -202,10 +166,10 @@ pub fn game_wire_account_friends_test() -> Nil {
   login_support.await_no_game_connection(started)
   let #(asker, entry, asker_have) =
     plays_again(time:, started:, number: 2, character_id: asker_second)
-  let assert [of_asker] = friends_in(entry)
+  let assert [of_asker] = account_friends_support.friends_framed(entry)
   let #(other, entry, other_have) =
     plays_again(time:, started:, number: 3, character_id: other_second)
-  let assert [of_other] = friends_in(entry)
+  let assert [of_other] = account_friends_support.friends_framed(entry)
   assert of_asker.account_id
     == path_unlock_support.account_of(pool:, character: other_first)
   assert of_other.account_id
@@ -220,25 +184,29 @@ pub fn game_wire_account_friends_test() -> Nil {
     #(account_friend_remove.message_id, remove),
   ])
   let #(removed, _) = read_settled(time:, game: asker, have: asker_have)
-  assert friends_gone(removed) == [of_asker.friendship_id]
+  assert account_friends_support.friends_gone_framed(removed)
+    == [of_asker.friendship_id]
   let #(removed, _) =
     await_settled(
       time:,
       game: other,
       have: other_have,
       what: "the 0x03B0 of the removal",
-      found: fn(frames) { friends_gone(frames) != [] },
+      found: fn(frames) {
+        account_friends_support.friends_gone_framed(frames) != []
+      },
     )
-  assert friends_gone(removed) == [of_other.friendship_id]
+  assert account_friends_support.friends_gone_framed(removed)
+    == [of_other.friendship_id]
   game_client.close(game: asker)
   game_client.close(game: other)
   login_support.await_no_game_connection(started)
   let #(asker, entry, _) =
     plays_again(time:, started:, number: 2, character_id: asker_first)
-  assert friends_in(entry) == []
+  assert account_friends_support.friends_framed(entry) == []
   let #(other, entry, _) =
     plays_again(time:, started:, number: 3, character_id: other_first)
-  assert friends_in(entry) == []
+  assert account_friends_support.friends_framed(entry) == []
   game_client.close(game: asker)
   game_client.close(game: other)
   login_support.stop(started)

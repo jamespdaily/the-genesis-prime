@@ -225,7 +225,7 @@ fn inbox_answered(
     when: result.is_ok(recall_dynamic("the inbox is left to the test")),
     return: run,
   )
-  case inbox_answer(taken:) {
+  case entry_read_answer(taken:) {
     Some(event) -> {
       let #(state, answered) =
         game_connection.step(run.state, Input(now:, event:))
@@ -275,7 +275,7 @@ fn save_answer(
 
 /// The event that answers one of the entry's reads with none, when `taken` ends in that ask:
 /// the read of the character's due mail or the read of the account's friends and invites.
-pub fn inbox_answer(
+pub fn entry_read_answer(
   taken taken: ConnectionStep(Request),
 ) -> Option(Event(ConnectionEvent(Message, Answer))) {
   case taken {
@@ -322,7 +322,7 @@ pub fn entry_reads_answered(
   taken taken: ConnectionStep(Request),
   now now: Now,
 ) -> game_connection.State {
-  case inbox_answer(taken:) {
+  case entry_read_answer(taken:) {
     Some(event) -> {
       let #(state, taken) = game_connection.step(state, Input(now:, event:))
       entry_reads_answered(state:, taken:, now:)

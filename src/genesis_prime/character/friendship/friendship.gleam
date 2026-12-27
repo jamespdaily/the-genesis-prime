@@ -371,10 +371,7 @@ pub fn held_friend(
   held held: List(store.HeldFriendship),
   number number: Int,
 ) -> Result(store.CharacterId, Nil) {
-  let listed =
-    list.any(held, fn(entry) {
-      entry.other_character_id == number && is_friend(entry:)
-    })
+  let listed = list.contains(others(held:, such_as: is_friend), number)
   use <- bool.guard(when: !listed, return: Error(Nil))
   Ok(store.character_id(number:))
 }

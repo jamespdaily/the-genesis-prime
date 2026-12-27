@@ -70,7 +70,7 @@ fn the_inbox_answered(
   state state: game_connection.State,
   taken taken: step.ConnectionStep(exchange.Request),
 ) -> game_connection.State {
-  let assert Some(_) = unit_driver.inbox_answer(taken:)
+  let assert Some(_) = unit_driver.entry_read_answer(taken:)
     as "the entry ends in the read of the inbox"
   unit_driver.entry_reads_answered(state:, taken:, now: now())
 }

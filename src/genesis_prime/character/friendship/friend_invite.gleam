@@ -51,7 +51,7 @@ pub const id_bound = 1_000_000_000
 pub const first_watch = 1_000_000_000
 
 /// The watch of one tell that awaits no answer, released as soon as it is sent.
-const neighbour_watch = WatchId(81)
+const one_shot_watch = WatchId(81)
 
 /// An invite the character holds, as its player sees it in the friends window.
 pub type Held {
@@ -790,17 +790,17 @@ pub fn watch_ended(
 /// What tells the character this name a tell that awaits no answer (of the neighbour links or of
 /// the account's friends): a watch of the name, the tell, and the watch released. A name nobody
 /// plays is dropped with the watch.
-pub fn neighbour_told(
+pub fn told_by_name(
   name name: String,
   tell tell: friend_tell.Tell,
 ) -> List(ShellEffect) {
   [
     Watch(
-      watch: neighbour_watch,
+      watch: one_shot_watch,
       target: step.CharacterNamed(folded_name: character_name.fold(name:)),
     ),
-    TellWatched(watch: neighbour_watch, tell:),
-    Unwatch(watch: neighbour_watch),
+    TellWatched(watch: one_shot_watch, tell:),
+    Unwatch(watch: one_shot_watch),
   ]
 }
 
@@ -827,7 +827,7 @@ pub fn offline(tell tell: friend_tell.Tell) -> List(ShellEffect) {
     friend_tell.Neighbour(tell:) ->
       case neighbour_invite.not_here(tell:) {
         Ok(reply) ->
-          neighbour_told(
+          told_by_name(
             name: tell.from.name,
             tell: friend_tell.Neighbour(tell: reply),
           )

@@ -4116,8 +4116,6 @@ fn friendship_accepted(
 
 // ---- account friends ----
 
-/// One of the client's requests about the account's friends, or an invite by name the friendship
-/// rule passed: the rule answers it, or asks the store to write it.
 /// The character as a write that fences it by its login names it.
 fn own_party(state state: State, rules rules: Rules) -> store.AcceptParty {
   store.AcceptParty(
@@ -4127,8 +4125,8 @@ fn own_party(state state: State, rules rules: Rules) -> store.AcceptParty {
   )
 }
 
-/// What one of the client's requests about the account's friends leads to
-/// (`account_friends.asked`).
+/// One of the client's requests about the account's friends, or an invite by name the friendship
+/// rule passed: the rule answers it, or asks the store to write it (`account_friends.asked`).
 fn account_friends_asked(
   state state: State,
   rules rules: Rules,
@@ -4240,13 +4238,10 @@ fn account_friends_written(
           effects:,
         )
       let told =
-        list.flat_map(tell, fn(name) {
-          friend_invite.neighbour_told(
-            name:,
-            tell: friend_tell.AccountFriendsChanged,
-          )
-          |> list.map(fn(effect) { Invited(effect:) })
-        })
+        list.flat_map(tell, name_told(
+          name: _,
+          tell: friend_tell.AccountFriendsChanged,
+        ))
       let #(state, read) = case reads {
         True -> account_friends_read(state:, rules:)
         False -> #(state, [])
@@ -4260,6 +4255,14 @@ fn account_friends_written(
       ),
     ])
   }
+}
+
+/// What tells the character this name a tell that awaits no answer
+/// (`friend_invite.told_by_name`).
+fn name_told(name name: String, tell tell: friend_tell.Tell) -> List(Out) {
+  list.map(friend_invite.told_by_name(name:, tell:), fn(effect) {
+    Invited(effect:)
+  })
 }
 
 /// The invites a step left and what it decided: the lines first, as the other rules' effects
@@ -4377,15 +4380,7 @@ fn neighbour_decided(
         neighbours.Log(level:, text:) -> AsLine(level:, text:)
         neighbours.Send(frame:) -> AsFrame(frame:)
         neighbours.Tell(name:, tell:) ->
-          AsCarried(
-            list.map(
-              friend_invite.neighbour_told(
-                name:,
-                tell: friend_tell.Neighbour(tell:),
-              ),
-              fn(effect) { Invited(effect:) },
-            ),
-          )
+          AsCarried(name_told(name:, tell: friend_tell.Neighbour(tell:)))
         neighbours.StartsTimer ->
           timer(deadline_timer.StartDeadlineTimer(
             after_ms: neighbour_invite.timeout_ms,

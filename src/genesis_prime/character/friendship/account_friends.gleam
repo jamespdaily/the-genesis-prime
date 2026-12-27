@@ -349,15 +349,18 @@ fn held_friends(state: State) -> List(HeldFriend) {
   }
 }
 
+/// The invite the client was told under this id, if it holds one.
+fn held_invite(state: State, invite_id: Int) -> Result(HeldInvite, Nil) {
+  list.find(held_invites(state), fn(held) { held.invite_id == invite_id })
+}
+
 fn answers(
   state state: State,
   actor actor: store.AcceptParty,
   message message: AccountFriendInviteAnswer,
 ) -> Plan {
   let invite_id = message.invite_id
-  case
-    list.find(held_invites(state), fn(held) { held.invite_id == invite_id })
-  {
+  case held_invite(state, invite_id) {
     Error(Nil) ->
       Settled(state:, effects: [
         result(name: no_name, result: friend_invite.request_not_found),
@@ -394,9 +397,7 @@ fn sees(
   actor actor: store.AcceptParty,
   invite_id invite_id: Int,
 ) -> Plan {
-  case
-    list.find(held_invites(state), fn(held) { held.invite_id == invite_id })
-  {
+  case held_invite(state, invite_id) {
     Error(Nil) ->
       Settled(state:, effects: [
         Log(
@@ -465,6 +466,11 @@ pub fn written(
     Ok(Done(state:, effects:, tell:, reads:))
   }
   let refused = fn(number) { [result(name: no_name, result: number)] }
+  // An invite that cannot be accepted any more is taken away, with the result that says why.
+  let refused_and_gone = fn(invite_id, number) {
+    let #(state, gone) = invite_gone(state:, invite_id:, account_id:)
+    done(state, list.append(refused(number), gone), [], False)
+  }
   case sent, answer {
     _, store.AccountFriendsNotHeld ->
       done(
@@ -498,24 +504,10 @@ pub fn written(
       done(state, refused(number(friendship.MaxFriends)), [], False)
     Accepting(..), store.AccountInviteInviterFull ->
       done(state, refused(inviter_full), [], False)
-    Accepting(invite_id:), store.AccountInviteRanOut -> {
-      let #(state, gone) = invite_gone(state:, invite_id:, account_id:)
-      done(
-        state,
-        list.append(refused(friend_invite.timed_out), gone),
-        [],
-        False,
-      )
-    }
-    Accepting(invite_id:), store.AccountInviteMissing -> {
-      let #(state, gone) = invite_gone(state:, invite_id:, account_id:)
-      done(
-        state,
-        list.append(refused(friend_invite.request_not_found), gone),
-        [],
-        False,
-      )
-    }
+    Accepting(invite_id:), store.AccountInviteRanOut ->
+      refused_and_gone(invite_id, friend_invite.timed_out)
+    Accepting(invite_id:), store.AccountInviteMissing ->
+      refused_and_gone(invite_id, friend_invite.request_not_found)
     Declining(invite_id:), store.AccountInviteDeclined -> {
       let #(state, gone) = invite_gone(state:, invite_id:, account_id:)
       done(state, gone, [], True)
@@ -646,14 +638,10 @@ pub fn listed(
             )
           }),
           invites: list.map(invites, fn(invite) {
-            let looked =
-              list.any(asking, fn(each) {
-                each.invite_id == invite.invite_id && each.seen
-              })
             HeldInvite(
               invite_id: invite.invite_id,
               account_id: invite.account_id,
-              seen: invite.seen || looked,
+              seen: invite.seen,
             )
           }),
         )

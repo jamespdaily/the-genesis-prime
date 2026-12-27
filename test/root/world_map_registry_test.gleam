@@ -743,7 +743,7 @@ fn a_host_that_joined() -> #(game_connection.State, UnitLaunch, step.Address) {
     )
   // The entry ends in the read of the character's due mail, and the shell takes no input while it
   // is out.
-  let assert Some(_) = unit_driver.inbox_answer(taken: hosted)
+  let assert Some(_) = unit_driver.entry_read_answer(taken: hosted)
     as "the entry ends in the read of the inbox"
   let waiting =
     unit_driver.entry_reads_answered(state: joined, taken: hosted, now:)

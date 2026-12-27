@@ -2186,8 +2186,9 @@ pub type FriendshipsRequest {
   AcceptFriendship(accepter: AcceptParty, inviter: AcceptParty, limit: Int)
 }
 
-/// One of the two characters an accept writes for: the account that holds it, the character and
-/// the `session_epoch` the character's login was told, which fences the write as an add's does.
+/// One of the two characters an accept writes for, or the character a write of the account's
+/// friends acts for: the account that holds it, the character and the `session_epoch` the
+/// character's login was told, which fences the write as an add's does.
 pub type AcceptParty {
   AcceptParty(
     account_id: AccountId,

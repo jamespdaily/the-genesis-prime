@@ -1340,10 +1340,7 @@ pub fn neighbour_invite_left(
     case effect {
       neighbours.Tell(name:, tell:) ->
         list.map(
-          friend_invite.neighbour_told(
-            name:,
-            tell: friend_tell.Neighbour(tell:),
-          ),
+          friend_invite.told_by_name(name:, tell: friend_tell.Neighbour(tell:)),
           invite_effect,
         )
       neighbours.CancelsTimer -> [

@@ -308,8 +308,13 @@ fn names_of(
 }
 
 pub fn friends_in(outs outs: List(Out)) -> List(AccountFriend) {
+  friends_framed(frames(outs:))
+}
+
+/// The friends of each 0x03A3 among the frames.
+pub fn friends_framed(frames: List(Frame)) -> List(AccountFriend) {
   bot_frames.decoded(
-    frames(outs:),
+    frames,
     account_friends_received.message_id,
     account_friends_received.decode,
   )
@@ -317,8 +322,13 @@ pub fn friends_in(outs outs: List(Out)) -> List(AccountFriend) {
 }
 
 pub fn invites_in(outs outs: List(Out)) -> List(AccountFriendInvite) {
+  invites_framed(frames(outs:))
+}
+
+/// The invites of each 0x039F among the frames.
+pub fn invites_framed(frames: List(Frame)) -> List(AccountFriendInvite) {
   bot_frames.decoded(
-    frames(outs:),
+    frames,
     account_friend_invites_received.message_id,
     account_friend_invites_received.decode,
   )
@@ -327,8 +337,13 @@ pub fn invites_in(outs outs: List(Out)) -> List(AccountFriendInvite) {
 
 /// The friendship id of each 0x03B0 written.
 pub fn friends_gone(outs outs: List(Out)) -> List(Int) {
+  friends_gone_framed(frames(outs:))
+}
+
+/// The friendship id of each 0x03B0 among the frames.
+pub fn friends_gone_framed(frames: List(Frame)) -> List(Int) {
   bot_frames.decoded(
-    frames(outs:),
+    frames,
     account_friend_removed.message_id,
     account_friend_removed.decode,
   )
@@ -337,8 +352,13 @@ pub fn friends_gone(outs outs: List(Out)) -> List(Int) {
 
 /// The account and invite id of each 0x03A0 written.
 pub fn invites_gone(outs outs: List(Out)) -> List(#(Int, Int)) {
+  invites_gone_framed(frames(outs:))
+}
+
+/// The account and invite id of each 0x03A0 among the frames.
+pub fn invites_gone_framed(frames: List(Frame)) -> List(#(Int, Int)) {
   bot_frames.decoded(
-    frames(outs:),
+    frames,
     account_friend_invite_removed.message_id,
     account_friend_invite_removed.decode,
   )

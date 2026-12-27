@@ -243,11 +243,11 @@ pub type State {
     /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
     /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
     bind_point_id: Int,
-    /// The mail the client was listed, with its goods, as the store listed it and the takes and
-    /// deletes since have left it; a map change keeps it (genesis_prime/character/mail/mail).
     /// What the client was told of the account's friends and invites; a map change keeps it
     /// (genesis_prime/character/friendship/account_friends).
     account_friends: account_friends.State,
+    /// The mail the client was listed, with its goods, as the store listed it and the takes and
+    /// deletes since have left it; a map change keeps it (genesis_prime/character/mail/mail).
     mail: mail.State,
     /// The timer of the player's commodity orders (genesis_prime/character/market/commodity).
     market: commodity.State,
