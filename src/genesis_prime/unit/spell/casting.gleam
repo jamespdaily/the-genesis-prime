@@ -2640,7 +2640,8 @@ pub fn bot_strikes(
 
 /// The go of the cast `cast_id` of the bot's shield spell: the row `heal` restores the
 /// owner's shield, worked out from the owner as it is now, as a heal of the owner's own is,
-/// its critical roll among it. The go lists the heal on the owner and the cast ends.
+/// its critical roll among it (a guess, as `cast_heal.heal_rolls_needed` says of a shield
+/// heal). The go lists the heal on the owner and the cast ends.
 pub fn bot_shields(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
