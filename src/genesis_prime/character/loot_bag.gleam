@@ -1,11 +1,13 @@
 //// The rule of the client's salvage request for an item (0x015E): which request the server
-//// answers and what the item gives. A loot bag gives one of its recorded contents, and gear one
-//// of the results `salvage_yield` lists for it, so both go the same way from there.
+//// answers and what the item gives. A loot bag gives one of its recorded contents, gear one
+//// of the results `salvage_yield` lists for it, and a quest item all that `salvage_yield` names
+//// for it, so all go the same way from there.
 ////
 //// ```
 //// 0x015E (place, guid) ─▶ decide ─▶ NotSent    a request the client's sender never makes
 ////                                ├ Refused    the client's CanSalvageItem would refuse: 0x56A with its code
 ////                                ├ NoEffect   worn or banked gear, or an item with nothing to give
+////                                ├ Gives      a quest item: it gives one of each of its yield
 ////                                └ Opens      a bag with a record, or gear: it gives one of a list
 //// ```
 ////
@@ -70,6 +72,8 @@ pub type Decision {
   Refused(item: HeldItem, code: Int)
   /// The item is a bag with a record or gear: it gives one of `drops`.
   Opens(bag: HeldItem, drops: List(Drop))
+  /// The item is a quest item: it gives one of each Item2 of `yields`, with no draw.
+  Gives(bag: HeldItem, yields: List(Int))
 }
 
 /// What the Salvage and SalvageException tables say of an item: the flags of each exception row by
@@ -250,9 +254,23 @@ fn refusal(
   )
 }
 
-/// What an item the client would send does: a bag with a record opens, gear is salvaged, and
-/// any other has nothing to give.
+/// What an item the client would send does: a quest item gives its yield, a bag with a record
+/// opens, gear is salvaged, and any other has nothing to give. A quest item's exception row
+/// lacks the right-click bit, so it is looked up first.
 fn allowed(
+  tables tables: table_store.Tables,
+  index index: Index,
+  contents contents: BagContents,
+  item item: HeldItem,
+) -> Decision {
+  case salvage_yield.quest_yield(item.item2_id.value) {
+    Ok(yields) -> from_bags(item:, decided: fn() { Gives(bag: item, yields:) })
+    Error(Nil) -> other(tables:, index:, contents:, item:)
+  }
+}
+
+/// What an item that is no quest item does.
+fn other(
   tables tables: table_store.Tables,
   index index: Index,
   contents contents: BagContents,
@@ -277,16 +295,25 @@ fn allowed(
   }
 }
 
+/// `decided` for an item in the bags: a worn or banked one is not salvaged.
+fn from_bags(
+  item item: HeldItem,
+  decided decided: fn() -> Decision,
+) -> Decision {
+  use <- bool.guard(
+    when: item.location != bank_place.inventory_location,
+    return: NoEffect(why: "worn and banked gear is not salvaged"),
+  )
+  decided()
+}
+
 /// What gear gives: one of its salvage results, by its power level (a crafted item's is its
 /// power core's), from the bags only.
 fn salvaged(
   tables tables: table_store.Tables,
   item item: HeldItem,
 ) -> Decision {
-  use <- bool.guard(
-    when: item.location != bank_place.inventory_location,
-    return: NoEffect(why: "worn and banked gear is not salvaged"),
-  )
+  use <- from_bags(item:)
   let found = {
     use row <- result.try(item2.get(tables:, id: item.item2_id))
     use leveled <- result.try(

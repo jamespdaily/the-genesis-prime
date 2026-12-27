@@ -1,9 +1,10 @@
-//// The bots of a player unit run: after each input of the owner, each bot's step
-//// (genesis_prime/unit/summon/bot_step) is given what its owner sees, and what it decides is
-//// written to the owner and told to the map.
+//// The bots of a player unit run: after each input of the owner, each bot's turn
+//// (genesis_prime/unit/summon/pet_order) is given what its owner sees, and what its step
+//// (genesis_prime/unit/summon/bot_step) decides is written to the owner and told to the map.
+//// The owner's presses of its pet bar and its stance picks change the bots' orders here.
 ////
 //// ```
-//// an input of the owner ─▶ settled ─▶ each bot: Seen ─▶ bot_step ─▶ its effects
+//// an input of the owner ─▶ settled ─▶ each bot: Sight ─▶ pet_order.turn ─▶ its effects
 ////                                       │
 ////                                       ▼
 ////      path, place and cast: to the owner as frames, to the map as `OwnedNews`
@@ -14,9 +15,12 @@
 ////
 //// The bot's `Wait` sets its own timer anew, whose firing is an input like any other.
 
+import genesis_prime/data/message/pet_button_pressed.{type PetButtonPressed}
+import genesis_prime/data/message/pet_command_pressed.{type PetCommandPressed}
+import genesis_prime/data/message/pet_stance_chosen.{type PetStanceChosen}
 import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/platform/step/step.{type Now, LogWarning}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/telegraph_entries
@@ -32,10 +36,11 @@ import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/summon/bot_step
+import genesis_prime/unit/summon/pet_order
 import genesis_prime/unit/summon/summoned_unit.{type Running}
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
-import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -46,7 +51,7 @@ import gleam/set
 /// client's GameFormula 747 factor and its display's run speed in combat.
 const run_speed = 8.0
 
-/// Each bot's step, after an input of its owner.
+/// Each bot's turn, after an input of its owner.
 pub fn settled(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -57,18 +62,29 @@ pub fn settled(
   case summoned_unit.bots(state: summoned) {
     [] -> #(entered, [])
     [_, ..] as bots -> {
-      let target = target_of(entered:, now_ms: now.monotonic_ms)
+      let sight =
+        pet_order.Sight(
+          owner: movement.place(entered.movement),
+          jumped:,
+          held: entered.held_target,
+          foes: summoned_unit.sighted(
+            state: summoned,
+            view: summoned_unit.View(
+              picture: entered.shown,
+              faction: connection_casting.faction_of(entered:),
+              owner_unit_id: entered.unit_id,
+              fighters: player_life.fighters(life: entered.life),
+              strikers: player_life.strikers(life: entered.life),
+              now_ms: now.monotonic_ms,
+            ),
+            held: entered.held_target,
+            owner: movement.place(entered.movement),
+          ),
+        )
       list.fold(bots, #(entered, []), fn(so_far, running) {
         let #(entered, done) = so_far
         let #(entered, more) =
-          bot_settled(
-            entered:,
-            unit_settings:,
-            now:,
-            running:,
-            target:,
-            jumped:,
-          )
+          bot_settled(entered:, unit_settings:, now:, running:, sight:)
         #(entered, list.append(done, more))
       })
     }
@@ -80,33 +96,32 @@ fn bot_settled(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   running running: Running,
-  target target: Result(bot_step.Target, Nil),
-  jumped jumped: Bool,
+  sight sight: pet_order.Sight,
 ) -> #(unit_state.State, List(Out)) {
-  let owner = movement.place(entered.movement)
-  let #(bot, effects) = case jumped {
-    True -> bot_step.beside(bot: running.bot, owner:)
-    False ->
-      bot_step.step(
-        bot: running.bot,
-        attack: running.summon.bot.attack,
-        seen: bot_step.Seen(
-          owner:,
-          speed: run_speed
-            *. unit_properties.value(
-            properties: entered.properties,
-            property: unit_properties.move_speed_multiplier,
-          ),
-          target:,
-          cast_id: next_cast_id(entered:),
-          now_ms: now.monotonic_ms,
-        ),
-      )
-  }
+  let #(orders, bot, effects) =
+    pet_order.turn(
+      orders: running.orders,
+      bot: running.bot,
+      attack: running.summon.bot.attack,
+      halt: running.halt,
+      sight:,
+      speed: run_speed
+        *. unit_properties.value(
+        properties: entered.properties,
+        property: unit_properties.move_speed_multiplier,
+      ),
+      cast_id: next_cast_id(entered:),
+      now_ms: now.monotonic_ms,
+    )
   let entered =
     unit_state.State(
       ..entered,
-      summoned: summoned_unit.stepped(state: entered.summoned, running:, bot:),
+      summoned: summoned_unit.stepped(
+        state: entered.summoned,
+        running:,
+        bot:,
+        orders:,
+      ),
     )
   list.fold(effects, #(entered, []), fn(so_far, effect) {
     let #(entered, done) = so_far
@@ -116,33 +131,128 @@ fn bot_settled(
   })
 }
 
-/// The owner's held target as a bot reads it.
-fn target_of(
+/// The owner's 0x68E, a stance picked for one pet or for all: each pet it names is
+/// answered with its stance, and a pick that changes nothing is logged.
+pub fn stance_chosen(
   entered entered: unit_state.State,
-  now_ms now_ms: Int,
-) -> Result(bot_step.Target, Nil) {
-  case entered.held_target {
-    None -> Error(Nil)
-    Some(unit_id) ->
-      case dict.get(entered.shown, unit_id) {
-        Ok(shown.ShownCreature(path:, life:, alive:, hit_radius:, ..)) ->
-          Ok(bot_step.Creature(
-            unit_id:,
-            life:,
-            place: creature_path.place_at(path:, now_ms:),
-            hit_radius:,
-            alive:,
-            fighting: list.contains(player_life.fighters(life: entered.life), #(
-              unit_id,
-              life,
-            )),
-          ))
-        Ok(shown.ShownPlayer(..))
-        | Ok(shown.ShownObject(..))
-        | Ok(shown.ShownPet(..)) -> Ok(bot_step.NotACreature(unit_id:))
-        Error(Nil) -> Error(Nil)
-      }
+  now now: Now,
+  choice choice: PetStanceChosen,
+) -> #(unit_state.State, List(Out)) {
+  let #(summoned, frames, refused) =
+    summoned_unit.stance_picked(
+      state: entered.summoned,
+      unit_id: choice.unit_id,
+      bits: choice.stance,
+      now_ms: now.monotonic_ms,
+    )
+  let logged = case refused {
+    Some(why) -> [
+      out.Log(
+        level: LogWarning,
+        text: "0x68E for unit "
+          <> int.to_string(choice.unit_id)
+          <> " and stance "
+          <> int.to_string(choice.stance)
+          <> " changes nothing: "
+          <> why,
+      ),
+    ]
+    None -> []
   }
+  #(
+    unit_state.State(..entered, summoned:),
+    list.append(logged, list.map(frames, out.Write)),
+  )
+}
+
+/// The owner's 0x73, a press of a command button of its pet bar.
+pub fn commanded(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: PetCommandPressed,
+) -> #(unit_state.State, List(Out)) {
+  let ordered = fn(summoned) { #(unit_state.State(..entered, summoned:), []) }
+  case
+    summoned_unit.command(
+      state: entered.summoned,
+      tables: unit_settings.tables,
+      bar: press.bar,
+      slot: press.slot,
+    )
+  {
+    Ok(summoned_unit.AttackButton) ->
+      ordered(summoned_unit.attack_pressed(
+        state: entered.summoned,
+        held: entered.held_target,
+        picture: entered.shown,
+        faction: connection_casting.faction_of(entered:),
+        owner_unit_id: entered.unit_id,
+      ))
+    Ok(summoned_unit.StopButton) ->
+      ordered(summoned_unit.stop_pressed(
+        state: entered.summoned,
+        held: entered.held_target,
+        owner: movement.place(entered.movement),
+      ))
+    Ok(summoned_unit.DismissAllButton) ->
+      connection_casting.dismissed(
+        entered:,
+        unit_settings:,
+        now:,
+        unit_ids: list.map(
+          summoned_unit.bots(state: entered.summoned),
+          fn(running) { running.summon.unit_id },
+        ),
+      )
+    Ok(summoned_unit.DismissButton)
+    | Ok(summoned_unit.GoToButton(..))
+    | Error(Nil) ->
+      not_shown(entered:, message: "0x73", bar: press.bar, slot: press.slot)
+  }
+}
+
+/// The owner's 0x68A, a press of one pet's own dismiss.
+pub fn button_used(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: PetButtonPressed,
+) -> #(unit_state.State, List(Out)) {
+  case
+    summoned_unit.own_dismiss(
+      state: entered.summoned,
+      tables: unit_settings.tables,
+      bar: press.bar,
+      slot: press.slot,
+    )
+  {
+    Ok(unit_id) ->
+      connection_casting.dismissed(entered:, unit_settings:, now:, unit_ids: [
+        unit_id,
+      ])
+    Error(Nil) ->
+      not_shown(entered:, message: "0x68A", bar: press.bar, slot: press.slot)
+  }
+}
+
+fn not_shown(
+  entered entered: unit_state.State,
+  message message: String,
+  bar bar: Int,
+  slot slot: Int,
+) -> #(unit_state.State, List(Out)) {
+  #(entered, [
+    out.Log(
+      level: LogWarning,
+      text: message
+        <> " of bar "
+        <> int.to_string(bar)
+        <> " slot "
+        <> int.to_string(slot)
+        <> ", which the unit's pet bars do not show",
+    ),
+  ])
 }
 
 /// One thing a bot's step decided, carried out.
