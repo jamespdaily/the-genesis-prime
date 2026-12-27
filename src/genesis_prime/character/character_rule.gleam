@@ -10648,13 +10648,7 @@ fn achievements_earned(
     True -> [achievement_earn.LevelReached(level:)]
     False -> []
   }
-  let standings =
-    list.map(turn_in.gains, fn(gain) {
-      achievement_stands.standing_reached(
-        faction2_id: gain.faction2_id,
-        reputation: gain.after,
-      )
-    })
+  let standings = standings_reached(turn_in.gains)
   achievement_earn.earned_by(
     tables: rules.tables,
     held: state.achievements,
@@ -11471,15 +11465,13 @@ fn conversion_taken(
     )
   {
     Error(conversion.NoRoom(item_guid: Some(guid), ..) as refusal) ->
-      intent_settled(
+      answered_intent(
         state:,
         seq:,
-        before: [
+        logged: [
           Log(level: LogWarning, text: conversion.describe(refusal:)),
         ],
         frames: [inventory.failed(guid:, code: inventory.inventory_full)],
-        told: quiet,
-        copied: [],
       )
     Error(refusal) ->
       intent_dropped(state:, seq:, text: conversion.describe(refusal:))
@@ -11511,6 +11503,18 @@ fn conversion_taken(
       )
     }
   }
+}
+
+/// What the reputation gains reach, for the achievements.
+fn standings_reached(
+  gains: List(reputation_standing.Gain),
+) -> List(achievement_earn.Subject) {
+  list.map(gains, fn(gain) {
+    achievement_stands.standing_reached(
+      faction2_id: gain.faction2_id,
+      reputation: gain.after,
+    )
+  })
 }
 
 /// What the character holds that a conversion reads and changes.
@@ -14727,21 +14731,19 @@ fn conversion_answered(
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   let not_saved = fn(why) {
-    intent_settled(
+    answered_intent(
       state:,
       seq:,
-      before: [
+      logged: [
         Log(
           level: LogWarning,
           text: "the conversion was not saved, so nothing changes: " <> why,
         ),
       ],
-      frames: case converting.source_guid {
+      frames: case conversion.source_guid(converting:) {
         Some(guid) -> [inventory.failed(guid:, code: inventory.db_failure)]
         None -> []
       },
-      told: quiet,
-      copied: [],
     )
   }
   case answer {
@@ -14799,12 +14801,7 @@ fn conversion_saved(
         standings: after.standings,
       ),
       rules:,
-      subjects: list.map(converting.gains, fn(gain) {
-        achievement_stands.standing_reached(
-          faction2_id: gain.faction2_id,
-          reputation: gain.after,
-        )
-      }),
+      subjects: standings_reached(converting.gains),
     )
   items_left(
     state:,

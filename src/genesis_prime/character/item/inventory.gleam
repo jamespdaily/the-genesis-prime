@@ -1764,7 +1764,7 @@ pub fn drawn(
   #(list.reverse(taken), short)
 }
 
-/// What `wanted` of an Item2 takes from its stacks of the usable inventory (location 1), lowest
+/// What `wanted` of an Item2 takes from its stacks of the usable inventory (`in_bags`), lowest
 /// bag index first, and the count they are short of it.
 pub fn drawn_from_bags(
   items items: List(HeldItem),
@@ -1772,7 +1772,9 @@ pub fn drawn_from_bags(
   wanted wanted: Int,
 ) -> #(List(store.SoldStack), Int) {
   items
-  |> list.filter(fn(item) { item.location == 1 && item.item2_id == item2_id })
+  |> list.filter(fn(item) {
+    item.location == in_bags && item.item2_id == item2_id
+  })
   |> drawn(wanted:)
 }
 

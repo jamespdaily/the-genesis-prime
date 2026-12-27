@@ -10,7 +10,6 @@
 import character/world_entry_support
 import genesis_prime/character/account_currency
 import genesis_prime/character/character
-import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
@@ -175,11 +174,6 @@ pub fn at_the_window(
   let #(state, _) =
     driver.steps(state:, rules:, messages: [click(kind:, facts:)])
   #(state, rules, facts)
-}
-
-/// The store's answer to the request.
-pub fn answer(answer answer: store.ItemsAnswer) -> character_message.Message {
-  character_message.Answered(outcome: Answered(answer: store.ForItems(answer:)))
 }
 
 /// The conversion the outs ask the store to save, when they ask for one.

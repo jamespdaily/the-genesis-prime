@@ -98,15 +98,13 @@ fn seeded() -> Stored {
 }
 
 fn stack_guid(stored stored: Stored) -> Int {
-  let assert [item] =
+  let items =
     account_store_support.held_by(
       store: stored.store,
       account: stored.account,
       character_id: stored.character_id,
     )
-    |> list.filter(fn(item) { item.location == 1 })
-    as "the bags hold one stack"
-  item.item_guid
+  account_store_support.item_in_bag(items:, index: 0).item_guid
 }
 
 /// The values the request holds of each holding: a wrong one is a holding that is not as held.

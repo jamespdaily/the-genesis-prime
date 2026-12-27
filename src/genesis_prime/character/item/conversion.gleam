@@ -27,6 +27,7 @@ import genesis_prime/character/reputation_standing.{type Gain, type Standings}
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/gap
+import genesis_prime/data/kind/conversion_kind
 import genesis_prime/data/message/resource_convert.{type ResourceConvert}
 import genesis_prime/data/table/id.{type Item2Id, Item2Id, ResourceConversionId}
 import genesis_prime/data/table/loader/store as table_store
@@ -97,8 +98,8 @@ pub type Holdings {
   )
 }
 
-/// A conversion that passes every check: what the store is asked to save, the reputation gains
-/// the client is told of, and the stack an item error names when the source is an item.
+/// A conversion that passes every check: what the store is asked to save and the reputation
+/// gains the client is told of.
 pub type Converting {
   Converting(
     taken: List(store.SoldStack),
@@ -108,7 +109,6 @@ pub type Converting {
     account_currencies: List(store.AccountCurrencySpend),
     reputations: List(store.ReputationChange),
     gains: List(Gain),
-    source_guid: Option(Int),
     logged: Set(String),
   )
 }
@@ -210,14 +210,19 @@ pub fn describe(refusal refusal: Refusal) -> String {
 
 /// What a turn of the row takes and gives.
 pub fn exchange(row row: ResourceConversion) -> Result(Exchange, Unserved) {
-  use #(source, target) <- result.try(case row.resource_conversion_type_enum {
-    0 if row.source_id == row.target_id -> Error(IntoItself)
-    0 -> Ok(#(BagItem(Item2Id(row.source_id)), Item(Item2Id(row.target_id))))
-    1 -> Ok(#(BagItem(Item2Id(row.source_id)), Reputation(row.target_id)))
-    2 -> Error(TurnInVendorOnly)
-    3 -> Ok(#(AccountCurrency(row.source_id), Reputation(row.target_id)))
-    4 -> Ok(#(CharacterCurrency(row.source_id), Currency(row.target_id)))
-    type_enum -> Error(UnknownType(type_enum:))
+  use #(source, target) <- result.try(case conversion_kind.of_row(row) {
+    conversion_kind.ItemForItem if row.source_id == row.target_id ->
+      Error(IntoItself)
+    conversion_kind.ItemForItem ->
+      Ok(#(BagItem(Item2Id(row.source_id)), Item(Item2Id(row.target_id))))
+    conversion_kind.ItemForReputation ->
+      Ok(#(BagItem(Item2Id(row.source_id)), Reputation(row.target_id)))
+    conversion_kind.TurnInSale -> Error(TurnInVendorOnly)
+    conversion_kind.AccountCurrencyForReputation ->
+      Ok(#(AccountCurrency(row.source_id), Reputation(row.target_id)))
+    conversion_kind.CurrencyForCurrency ->
+      Ok(#(CharacterCurrency(row.source_id), Currency(row.target_id)))
+    conversion_kind.Other(number:) -> Error(UnknownType(type_enum: number))
   })
   use <- bool.guard(
     row.source_count < 1 || row.target_count < 1,
@@ -277,29 +282,23 @@ pub fn decide(
     turns:,
     holdings:,
   ))
-  let source_guid =
-    list.first(taken)
-    |> option.from_result
-    |> option.map(fn(stack) { stack.item_guid })
-  let converting =
-    Converting(
-      taken:,
-      satchel: [],
-      placed: [],
-      currencies: [],
-      account_currencies:,
-      reputations: [],
-      gains: [],
-      source_guid:,
-      logged: holdings.logged,
-    )
   use currencies <- result.try(currency_spends(
     conversion_id:,
     exchange:,
     turns:,
     holdings:,
   ))
-  let converting = Converting(..converting, currencies:)
+  let converting =
+    Converting(
+      taken:,
+      satchel: [],
+      placed: [],
+      currencies:,
+      account_currencies:,
+      reputations: [],
+      gains: [],
+      logged: holdings.logged,
+    )
   let amount = exchange.target_count * turns
   case exchange.target {
     Item(item2_id:) ->
@@ -338,6 +337,14 @@ pub fn decide(
       )
     }
   }
+}
+
+/// The guid of the first stack taken, which an item error names; none when the source is no
+/// item.
+pub fn source_guid(converting converting: Converting) -> Option(Int) {
+  list.first(converting.taken)
+  |> option.from_result
+  |> option.map(fn(stack) { stack.item_guid })
 }
 
 /// A row is sent from the window of a group that shows it, or from no window when its flags
@@ -478,7 +485,7 @@ fn made(
   {
     Error(_) -> Error(NothingToGive(conversion_id:))
     Ok(vendor_purchase.Refused(..)) ->
-      Error(NoRoom(conversion_id:, item_guid: converting.source_guid))
+      Error(NoRoom(conversion_id:, item_guid: source_guid(converting:)))
     Ok(vendor_purchase.Asks(purchase:, logged:)) ->
       Ok(
         Converting(
@@ -558,16 +565,14 @@ pub fn applied(
         )
       },
     ),
-    account_currencies: list.fold(
-      converting.account_currencies,
-      holdings.account_currencies,
-      fn(totals, spend) {
-        account_currency.saved_total(
-          account_currencies: totals,
+    account_currencies: account_currency.saved(
+      account_currencies: holdings.account_currencies,
+      totals: list.map(converting.account_currencies, fn(spend) {
+        store.HeldAccountCurrency(
           account_currency_type_id: spend.account_currency_type_id,
           amount: spend.after,
         )
-      },
+      }),
     ),
     standings: reputation_standing.gained(
       standings: holdings.standings,

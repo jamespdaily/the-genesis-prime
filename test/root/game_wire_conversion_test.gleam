@@ -16,7 +16,6 @@ import genesis_prime/data/message/account_currency_set
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/reputation_changed
 import genesis_prime/data/message/resource_convert.{ResourceConvert}
-import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import platform/store/craft_store_support
 import pog
@@ -25,6 +24,7 @@ import support/character_tables
 import support/driven_time
 import support/game_wire_support.{await_settled, read_settled, send_play}
 import support/login_support
+import support/market_support
 import support/path_unlock_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -42,10 +42,6 @@ const convert_rep_kind = 41
 const note = 14
 
 const faction = 1323
-
-fn ids(frames frames: List(Frame)) -> List(Int) {
-  cast_support.ids(frames:)
-}
 
 // Whole server: a new message
 pub fn a_player_turns_a_note_into_reputation_test() -> Nil {
@@ -85,12 +81,11 @@ pub fn a_player_turns_a_note_into_reputation_test() -> Nil {
       game_client.entry_ended(frames)
     })
   let #(settled, have) = read_settled(time:, game:, have:)
-  let assert [unit_id] =
-    game_client.creatures_created_in(frames: list.append(entry, settled))
-    |> list.filter(fn(unit) { unit.creature_id == converter })
-    |> list.map(fn(unit) { unit.unit_id })
-    |> list.unique
-    as "the player is shown the converting creature"
+  let unit_id =
+    market_support.creature_unit(
+      frames: list.append(entry, settled),
+      creature_id: converter,
+    )
   // The click opens the client's own window: the server writes nothing.
   game_client.click(game:, unit_id:, kind: convert_rep_kind)
   let #(opened, have) = read_settled(time:, game:, have:)
@@ -110,7 +105,7 @@ pub fn a_player_turns_a_note_into_reputation_test() -> Nil {
       have:,
       what: "the conversion's 0x01A5",
       found: fn(frames) {
-        list.contains(ids(frames:), reputation_changed.message_id)
+        list.contains(cast_support.ids(frames:), reputation_changed.message_id)
       },
     )
   let assert [total] =

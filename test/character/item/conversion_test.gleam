@@ -54,6 +54,7 @@ import support/mail_support
 import support/path_unlock_support
 import support/place_support
 import support/planted_table.{Integer}
+import support/vendor_support
 import tools/owned_test
 
 /// The reason of the item frames of a conversion.
@@ -603,20 +604,8 @@ pub fn full_bags_take_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   // 16 bag slots are usable: the patterns in the first, armor in each other one.
   let full = fn(count) {
-    let armor =
-      int.range(from: 1, to: 16, with: [], run: fn(items, index) {
-        [
-          converters.stack(
-            guid: 100 + index,
-            item2_id: 13_154,
-            location: 1,
-            bag_index: index,
-            count: 1,
-          ),
-          ..items
-        ]
-      })
-    holding([patterns(location: 1, count:), ..list.reverse(armor)])
+    let armor = list.drop(vendor_support.full_bag(item2_id: 13_154), 1)
+    holding([patterns(location: 1, count:), ..armor])
   }
   let #(state, rules, facts) = at_items(held: full(100))
   let #(after, outs) =

@@ -155,6 +155,7 @@ import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
 import genesis_prime/data/gap
+import genesis_prime/data/kind/conversion_kind
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
@@ -237,8 +238,8 @@ pub type OpenWindow {
   Broker(unit_id: Int)
   /// The auction house window is open on this auctioneer.
   Auctioneer(unit_id: Int)
-  /// The converter's window is open on this creature.
-  Converter(unit_id: Int)
+  /// The converter's window is open on this creature, opened by a click of `kind`.
+  Converter(unit_id: Int, kind: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -690,7 +691,12 @@ fn flagged_window(
         EngravingStation(unit_id:),
       )
     _ if kind == convert_item_kind || kind == convert_rep_kind ->
-      window(ConverterClick, Conversion, "a converter", Converter(unit_id:))
+      window(
+        ConverterClick,
+        Conversion,
+        "a converter",
+        Converter(unit_id:, kind:),
+      )
     _ -> Error(Nil)
   }
 }
@@ -1191,10 +1197,13 @@ fn converter_kind(
   use first <- result.try(
     list.first(conversion_window.offered(tables:, group_id:)),
   )
-  case first.resource_conversion_type_enum {
-    0 -> Ok(convert_item_kind)
-    1 | 2 | 3 -> Ok(convert_rep_kind)
-    _ -> Error(Nil)
+  case conversion_kind.of_row(first) {
+    conversion_kind.ItemForItem -> Ok(convert_item_kind)
+    conversion_kind.ItemForReputation
+    | conversion_kind.TurnInSale
+    | conversion_kind.AccountCurrencyForReputation -> Ok(convert_rep_kind)
+    conversion_kind.CurrencyForCurrency | conversion_kind.Other(..) ->
+      Error(Nil)
   }
 }
 
@@ -1207,15 +1216,14 @@ pub fn converter_held(
   tables tables: table_store.Tables,
 ) -> Option(Int) {
   case window {
-    Some(Converter(unit_id:)) -> {
-      list.find_map([convert_item_kind, convert_rep_kind], fn(kind) {
+    Some(Converter(unit_id:, kind:)) ->
+      {
         use window <- result.try(flagged_window(kind:, unit_id:))
         flagged_checked(window:, player:, facts:, tables:)
         |> result.map(fn(row) { row.resource_conversion_group_id })
         |> result.replace_error(Nil)
-      })
+      }
       |> option.from_result
-    }
     None
     | Some(Vendor(..))
     | Some(Trainer(..))
@@ -1717,7 +1725,6 @@ fn describe(declined declined: Declined) -> String {
         Conversion ->
           " names no ResourceConversionGroup whose window that kind opens"
       }
-      <> ": the client marks no such unit with that kind"
       <> ": the client marks no such unit with that kind"
     NotAFlightPath(unit_id:, creature_id:) ->
       "0x07EA kind 45 to 48 names unit "
