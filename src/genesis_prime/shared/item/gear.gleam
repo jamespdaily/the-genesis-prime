@@ -135,7 +135,17 @@ pub fn of_items(
       |> option.to_result(Nil)
     })
     |> list.unique
-  Gear(properties:, visuals:, weapon:, unread:, undrawn:, equip_spells:)
+  Gear(
+    properties:,
+    visuals:,
+    weapon:,
+    unread:,
+    undrawn:,
+    equip_spells:,
+    rune_spells: [],
+    set_spells: [],
+    set_changes: [],
+  )
 }
 
 /// What each rune that fits `item` gives, in slot order, and each rune that is not read

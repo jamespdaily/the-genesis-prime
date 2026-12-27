@@ -4178,3 +4178,9 @@ Item2	84303	a PvP chest host of item level 70	rune_install_rule_test
 Item2	80966	a rune no PvP item takes	rune_install_rule_test
 Item2	11642	legs of item level 10	rune_install_rule_test, gear_rune_test
 Item2	78240	a plain Fire rune	rune_install_rule_test, gear_rune_test
+Item2	80989	a spell rune of the chest slot, ItemSpecial 9284 (Spell4 81974)	rune_effects_test
+Item2	79379	a rune of set 3, power 2, item level 30	rune_effects_test, rune_standing_test
+Item2	86838	a rune of set 52, power 1, item level 80	rune_effects_test, rune_standing_test
+Item2	86839	a second rune of set 52, power 1	rune_effects_test, rune_standing_test
+Item2	86840	a third rune of set 52, power 1	rune_standing_test
+Item2	86854	a rune of set 52, power 2	rune_effects_test, rune_standing_test

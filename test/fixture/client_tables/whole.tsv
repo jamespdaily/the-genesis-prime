@@ -51,6 +51,8 @@ ItemProficiency
 ItemQuality
 ItemRandomStat
 ItemRuneInstance
+ItemSet
+ItemSetBonus
 ItemSlot
 ItemStat
 LevelDifferentialAttribute
