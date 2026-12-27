@@ -14639,7 +14639,16 @@ fn runes_answered(
         LogError,
         "the store refused the change by the constraint " <> constraint,
       )
-    _ ->
+    store.CurrencySet(..)
+    | store.ItemMade(..)
+    | store.StacksMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) ->
       items_answer_ends(
         state:,
         named:,

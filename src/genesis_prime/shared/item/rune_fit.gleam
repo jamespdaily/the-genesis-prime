@@ -195,11 +195,11 @@ pub fn requirements() -> List(table_store.Requirement) {
       missing: fn(tables) {
         item2.all(tables)
         |> list.filter(fn(rune) {
+          // A rune whose ItemStat is missing fails the load by its own check.
           is_rune(rune)
-          && case properties(tables:, rune:) {
-            Ok([_, _, ..]) -> True
-            // A rune whose ItemStat is missing fails the load by its own check.
-            Ok(_) | Error(_) -> False
+          && case result.unwrap(properties(tables:, rune:), []) {
+            [_, _, ..] -> True
+            _ -> False
           }
         })
         |> list.map(fn(rune) { rune.id })

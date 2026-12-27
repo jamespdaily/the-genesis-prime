@@ -106,11 +106,7 @@ pub fn of_items(
           crafted: item.words.crafted,
           level:,
         )
-        |> result.map(fn(own) {
-          let assert Ok(whole) = item_property.sum(items: [own, ..runes])
-            as "a rune gives no shield, so an item and its runes sum"
-          whole
-        })
+        |> result.try(fn(own) { item_property.sum(items: [own, ..runes]) })
       #(#(item, result), unread)
     })
     |> list.unzip

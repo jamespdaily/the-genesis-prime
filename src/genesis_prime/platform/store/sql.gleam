@@ -1623,8 +1623,8 @@ pub type ChangeItemRunesRow {
 /// It changes only while the character `$1` of the account `$2` is still held by the login that
 /// asks, that is while its `session_epoch` ($3) is still the one that login was told
 /// (load_character.sql), only while the item is the character's at the location `$5`, and only
-/// when every stack taken is the character's, at the location named, with the count it is held
-/// with and at least the count taken; otherwise it changes nothing and returns no row. Runes
+/// when every stack taken is the character's, at the location named and in the inventory (1),
+/// where nothing wears, with the count it is held with and at least the count taken; otherwise it changes nothing and returns no row. Runes
 /// that a check of the table refuses break the statement and it changes nothing. The statement
 /// runs after lock_character_for_save.sql in one transaction, so it waits for a login that is
 /// raising the epoch and then reads the epoch that login stored.
@@ -1661,8 +1661,8 @@ pub fn change_item_runes(
 -- It changes only while the character `$1` of the account `$2` is still held by the login that
 -- asks, that is while its `session_epoch` ($3) is still the one that login was told
 -- (load_character.sql), only while the item is the character's at the location `$5`, and only
--- when every stack taken is the character's, at the location named, with the count it is held
--- with and at least the count taken; otherwise it changes nothing and returns no row. Runes
+-- when every stack taken is the character's, at the location named and in the inventory (1),
+-- where nothing wears, with the count it is held with and at least the count taken; otherwise it changes nothing and returns no row. Runes
 -- that a check of the table refuses break the statement and it changes nothing. The statement
 -- runs after lock_character_for_save.sql in one transaction, so it waits for a login that is
 -- raising the epoch and then reads the epoch that login stored.
@@ -1690,6 +1690,7 @@ allowed as (
       join character_item as held on held.item_guid = taken.item_guid
       where held.character_id = $1
         and held.location = taken.location
+        and held.location = 1
         and held.stack_count = taken.held_count
         and taken.taken_count >= 1
         and taken.taken_count <= taken.held_count
