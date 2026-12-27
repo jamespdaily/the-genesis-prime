@@ -115,11 +115,10 @@ pub fn subjects(
 }
 
 /// What an input added to the state that only the state shows: a first group, guild, friend or
-/// neighbour,
-/// the path totals once a mission more is completed or the path changed, the open taxi nodes once
-/// the level or the nodes unlocked changed, and one subject for each challenge completed. Every
-/// step is judged for it (`character_rule.progress_gained`), so each comparison is skipped where
-/// the state it reads did not change.
+/// neighbour, the path totals once a mission more is completed or the path changed, the open taxi
+/// nodes once the level or the nodes unlocked changed, and one subject for each challenge
+/// completed. Every step is judged for it (`character_rule.progress_gained`), so each comparison
+/// is skipped where the state it reads did not change.
 pub fn gained(
   before before: State,
   after after: State,

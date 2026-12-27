@@ -10,8 +10,7 @@
 
 import bots/bot_frames
 import bots/game_client
-import genesis_prime/data/message/housing_basics
-import genesis_prime/data/message/housing_result
+import character/world_entry_support
 import genesis_prime/data/message/random_home.{type RandomHome}
 import genesis_prime/data/message/random_homes
 import genesis_prime/data/message/random_homes_request.{RandomHomesRequest}
@@ -38,19 +37,9 @@ fn level_body(level: ResidencePrivacyLevel) -> BitArray {
   body
 }
 
-fn bits_in(frames: List(Frame)) -> List(Int) {
-  bot_frames.decoded(frames, housing_basics.message_id, housing_basics.decode)
-  |> list.map(fn(basics) { basics.privacy })
-}
-
 fn lists_in(frames: List(Frame)) -> List(List(RandomHome)) {
   bot_frames.decoded(frames, random_homes.message_id, random_homes.decode)
   |> list.map(fn(sent) { sent.homes })
-}
-
-fn results_in(frames: List(Frame)) -> List(#(Int, String)) {
-  bot_frames.decoded(frames, housing_result.message_id, housing_result.decode)
-  |> list.map(fn(sent) { #(sent.result, sent.name) })
 }
 
 // Whole server: a level set on one connection decides another's list and visit, across store and codec, and the listed identity must be one the visit takes
@@ -99,9 +88,9 @@ pub fn game_wire_privacy_test() -> Nil {
       game: owner,
       have: owner_have,
       what: "the owner's new level",
-      found: fn(frames) { bits_in(frames) != [] },
+      found: fn(frames) { world_entry_support.privacy_bits_of(frames) != [] },
     )
-  assert bits_in(closed) == [1]
+  assert world_entry_support.privacy_bits_of(closed) == [1]
 
   let assert Ok(ask) = random_homes_request.encode(RandomHomesRequest)
   let ask_list = fn(have) {
@@ -132,9 +121,9 @@ pub fn game_wire_privacy_test() -> Nil {
       game: visitor,
       have:,
       what: "the refusal",
-      found: fn(frames) { results_in(frames) != [] },
+      found: fn(frames) { game_wire_support.results_in(frames) != [] },
     )
-  assert results_in(refused) == [#(26, "Bea Owner")]
+  assert game_wire_support.results_in(refused) == [#(26, "Bea Owner")]
 
   game_client.send_world(
     game: owner,
@@ -147,9 +136,9 @@ pub fn game_wire_privacy_test() -> Nil {
       game: owner,
       have: owner_have,
       what: "the owner's home opened",
-      found: fn(frames) { bits_in(frames) != [] },
+      found: fn(frames) { world_entry_support.privacy_bits_of(frames) != [] },
     )
-  assert bits_in(opened) == [0]
+  assert world_entry_support.privacy_bits_of(opened) == [0]
 
   let #(listed, have) = ask_list(have)
   let assert [[home]] = lists_in(listed) as "the one open home but the asker's"

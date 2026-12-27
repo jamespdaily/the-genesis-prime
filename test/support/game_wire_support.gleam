@@ -25,6 +25,7 @@ import genesis_prime/data/message/character_list
 import genesis_prime/data/message/character_list_entry
 import genesis_prime/data/message/create_character_result
 import genesis_prime/data/message/housing_residences
+import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_create_player
@@ -2212,4 +2213,10 @@ pub fn creates(
       _ -> Error(Nil)
     }
   })
+}
+
+/// The code and the name of each 0x0536 among the frames.
+pub fn results_in(frames: List(Frame)) -> List(#(Int, String)) {
+  bot_frames.decoded(frames, housing_result.message_id, housing_result.decode)
+  |> list.map(fn(sent) { #(sent.result, sent.name) })
 }

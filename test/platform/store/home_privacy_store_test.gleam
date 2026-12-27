@@ -21,6 +21,7 @@ import gleam/string
 import platform/store/account_store_support.{type Store}
 import platform/store/craft_store_support
 import support/character_support
+import support/number_support
 import tools/owned_test
 
 /// A character of `account` with a home, named after `number`: its id and residence id.
@@ -36,7 +37,8 @@ fn homed(store: Store, account: store.AccountId, number: Int) -> #(Int, Int) {
       pool: store.pool,
       account:,
       name:,
-      class_id: 1,
+      // No Novice set is this class's, so the character is seeded with no gear.
+      class_id: 6,
       path: 2,
     )
   let residence =
@@ -63,12 +65,6 @@ fn next_residence_id(store: Store, id: Int) -> Nil {
     sql: "select setval(pg_get_serial_sequence('\"character\".residence', 'residence_id'), $1, false)",
     params: [id],
   )
-}
-
-/// The numbers from `from` up to, not with, `to`.
-fn numbers(from from: Int, to to: Int) -> List(Int) {
-  int.range(from:, to:, with: [], run: fn(made, number) { [number, ..made] })
-  |> list.reverse
 }
 
 /// The owners the list holds, in id order.
@@ -103,20 +99,20 @@ pub fn open_homes_are_listed_at_random_test() -> Nil {
   assert only.owner_name == "Home ab" as "with its owner's name"
   // Fifty open homes with their ids far apart, the asker's own open with a lower id.
   let others =
-    numbers(from: 10, to: 59)
+    number_support.counting(from: 10, count: 49)
     |> list.map(fn(number) {
       next_residence_id(store, number * 1_000_000)
       homed(store, account, number).0
     })
   let fifty = list.sort([open, ..others], int.compare)
   assert list.length(fifty) == 50
-  list.each(numbers(from: 1, to: 6), fn(_) {
+  list.each(number_support.counting(from: 1, count: 5), fn(_) {
     assert listed(store, asker) == fifty
       as "every one of 50 open homes is listed"
   })
   let #(_, _) = homed(store, account, 60)
   let #(_, _) = homed(store, account, 61)
-  list.each(numbers(from: 1, to: 6), fn(_) {
+  list.each(number_support.counting(from: 1, count: 5), fn(_) {
     let found = listed(store, asker)
     assert list.length(found) <= 50 as "more than 50 gives at most 50"
     assert found != []

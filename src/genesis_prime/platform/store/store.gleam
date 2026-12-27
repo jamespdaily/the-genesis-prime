@@ -3220,7 +3220,7 @@ pub type ChatAnswer {
   ChatStale
 }
 
-/// What the store answers a `SettleCharacter`.
+/// What the store answers a `ResidenceRequest`.
 pub type ResidenceAnswer {
   /// The residence is stored: the character's `session_epoch` was the request's and it held no
   /// residence. `residence` is the row.
@@ -3232,9 +3232,10 @@ pub type ResidenceAnswer {
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
   ResidenceNotHeld
-  /// The database refused the property id for the check constraint of this name
-  /// (`residence_property_id_is_positive`), which no HousingPropertyInfo row of a table breaks:
-  /// a bug of the server's, so nothing was stored.
+  /// The database refused the property id or the privacy level for the check constraint of this
+  /// name (`residence_property_id_is_positive`, `residence_privacy_is_named_by_the_client`),
+  /// which no HousingPropertyInfo row of a table and no level the rule saves breaks: a bug of
+  /// the server's, so nothing was stored.
   ResidenceRefused(constraint: String)
   /// The privacy level is stored.
   PrivacySaved

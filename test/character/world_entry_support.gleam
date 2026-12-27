@@ -1177,27 +1177,8 @@ pub fn entry_holding_decor(
   )
 }
 
-/// `entry_residing` with who the store says may enter the residence.
-pub fn entry_holding_privacy(
-  tables tables: table_store.Tables,
-  character saved: Character,
-  place place: Place,
-  residence residence: Option(store.HeldResidence),
-  privacy privacy: residence_privacy_level.ResidencePrivacyLevel,
-  realm_id realm_id: Int,
-) -> #(List(world_entry.Effect), character.State, unit_state.State) {
-  entry_of_a_home(
-    tables:,
-    character: saved,
-    place:,
-    residence:,
-    decor: [],
-    privacy:,
-    realm_id:,
-  )
-}
-
-fn entry_of_a_home(
+/// `entry_holding_decor` with who the store says may enter the residence.
+pub fn entry_of_a_home(
   tables tables: table_store.Tables,
   character saved: Character,
   place place: Place,
@@ -2479,6 +2460,11 @@ pub fn housing_basics_of(
     decode: housing_basics.decode,
     what: "housing_basics",
   )
+}
+
+/// The privacy bits of each 0x010E among the frames, in order.
+pub fn privacy_bits_of(frames frames: List(Frame)) -> List(Int) {
+  list.map(housing_basics_of(frames:), fn(basics) { basics.privacy })
 }
 
 /// The `housing_residences` (0x04DF) messages among the frames, decoded, in order.

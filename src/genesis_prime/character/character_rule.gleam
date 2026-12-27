@@ -6288,8 +6288,9 @@ fn privacy_saved(
   seq seq: Int,
   answer answer: store.ResidenceAnswer,
 ) -> #(State, List(Out)) {
-  let unsaved = fn(level, text) {
-    answered_intent(state:, seq:, logged: [Log(level:, text:)], frames: [])
+  let unsaved = fn(log_level, text) {
+    let logged = [Log(level: log_level, text:)]
+    answered_intent(state:, seq:, logged:, frames: [])
   }
   case answer {
     store.PrivacySaved -> {
@@ -6403,7 +6404,7 @@ fn home_judged(
     visit.GoesHome -> goes(character_message.ToHome)
     visit.Joins(home:) -> goes(character_message.ToVisit(home:))
     visit.Searches(..) | visit.Saves(..) | visit.Unsaved(..) | visit.Lists ->
-      panic as "the store is asked before what it answers is judged"
+      panic as "this judgement is acted on where the press is judged"
   }
 }
 

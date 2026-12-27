@@ -6,7 +6,6 @@
 
 import bots/bot_frames
 import bots/game_client.{type Game}
-import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/neighbour_change
 import genesis_prime/data/message/neighbour_changed
 import genesis_prime/data/message/neighbour_entry.{type NeighbourEntry}
@@ -58,11 +57,6 @@ fn lists_in(frames: List(Frame)) -> List(List(NeighbourEntry)) {
 }
 
 /// The 0x0536 codes and names among the frames.
-fn results_in(frames: List(Frame)) -> List(#(Int, String)) {
-  bot_frames.decoded(frames, housing_result.message_id, housing_result.decode)
-  |> list.map(fn(sent) { #(sent.result, sent.name) })
-}
-
 /// The change and the character of each 0x0519 among the frames.
 fn changes_in(
   frames: List(Frame),
@@ -156,7 +150,7 @@ pub fn game_wire_neighbours_test() -> Nil {
       what: "the accepter's new neighbour",
       found: fn(frames) { changes_in(frames) != [] },
     )
-  assert results_in(accepted) == [#(16, "")]
+  assert game_wire_support.results_in(accepted) == [#(16, "")]
   assert changes_in(accepted) == [#(neighbour_change.Added, asker_id)]
   let #(told, _) =
     await_settled(
@@ -166,7 +160,7 @@ pub fn game_wire_neighbours_test() -> Nil {
       what: "the inviter's new neighbour",
       found: fn(frames) { changes_in(frames) != [] },
     )
-  assert results_in(told) == [#(16, "Zed Qu")]
+  assert game_wire_support.results_in(told) == [#(16, "Zed Qu")]
   assert changes_in(told) == [#(neighbour_change.Added, other_id)]
 
   // Both next logins read the list from the store.

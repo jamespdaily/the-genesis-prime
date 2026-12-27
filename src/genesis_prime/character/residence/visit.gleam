@@ -20,7 +20,6 @@ import genesis_prime/data/message/housing_visit_asked.{
   type HousingVisitAsked, RandomHomesRequest, ResidencePrivacyRequest,
   TakeMeHomeRequest, VisitHomeRequest,
 }
-import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel,
 }
@@ -120,6 +119,7 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "a visit of a community's home: it is refused with HousingResult 23, a marked guess",
+      "an arrival read can still move a player who camps or disconnects in the half second after arriving, as an ignoring owner's read does",
       "the HousingResult a refused visit answers where the client's texts name no cause (15 for a visit asked off a plot; 23 for a dead player, a target no record names, one of another realm, none or several targets and a store that gave no answer): marked guesses",
       "a house the owner changes around a visitor who is inside it: the visitor is put at the plot's arrival place, a marked guess",
       "a login on a visited plot saved inside a house: the visitor enters at the inside door of the standing house, since nothing stored says which house the place was saved in, a marked guess",
@@ -283,7 +283,15 @@ pub fn found(
       }
     store.NoHome(owner_name:) -> Refused(code: decor.no_home, name: owner_name)
     store.HomeFound(home:, ignored:, level:, link:) ->
-      case entry_of(visitor, home, ignored, level, link) {
+      case
+        privacy.may_enter_home(
+          home:,
+          reader: visitor.character_id,
+          ignored:,
+          level:,
+          link:,
+        )
+      {
         Error(code) -> Refused(code:, name: home.owner_name)
         Ok(Nil) -> {
           use <- bool.lazy_guard(home.owner == visitor.character_id, fn() {
@@ -302,22 +310,6 @@ pub fn found(
     store.HomeRead(..) | store.OpenHomes(..) ->
       panic as "the store answered whose home with another answer"
   }
-}
-
-/// Whether the visitor enters the home (`privacy.may_enter`).
-fn entry_of(
-  visitor: Visitor,
-  home: store.Home,
-  ignored: Bool,
-  level: ResidencePrivacyLevel,
-  link: Option(NeighbourLevel),
-) -> Result(Nil, Int) {
-  privacy.may_enter(
-    owner: home.owner == visitor.character_id,
-    ignored:,
-    level:,
-    link:,
-  )
 }
 
 /// No answer to whose home was asked for.
@@ -424,7 +416,15 @@ pub fn read(
       }
       case answer {
         Some(store.HomeRead(home: now, ignored:, level:, link:, decor: stored)) ->
-          case result.is_ok(entry_of(visitor, now, ignored, level, link)) {
+          case
+            result.is_ok(privacy.may_enter_home(
+              home: now,
+              reader: visitor.character_id,
+              ignored:,
+              level:,
+              link:,
+            ))
+          {
             False -> kept()
             True ->
               later_read(
@@ -457,7 +457,15 @@ fn first_read(
 ) -> Read {
   case answer {
     Some(store.HomeRead(home:, ignored:, level:, link:, decor: stored)) ->
-      case entry_of(visitor, home, ignored, level, link) {
+      case
+        privacy.may_enter_home(
+          home:,
+          reader: visitor.character_id,
+          ignored:,
+          level:,
+          link:,
+        )
+      {
         Error(code) -> Unshown(code:, name: home.owner_name)
         Ok(Nil) -> {
           let frames =

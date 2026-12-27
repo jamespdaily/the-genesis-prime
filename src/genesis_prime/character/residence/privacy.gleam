@@ -4,7 +4,6 @@
 //// by.
 
 import genesis_prime/data/gap
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/neighbour_level.{
   type NeighbourLevel, Account, Normal, Roommate,
 }
@@ -14,7 +13,7 @@ import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel, NeighborsOnly, Other, Private, Public,
   RoommatesOnly,
 }
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -23,7 +22,7 @@ import gleam/option.{type Option, None, Some}
 /// private." and "... is ignoring you."
 const closed = 26
 
-pub const ignoring = 27
+const ignoring = 27
 
 /// The most homes the list holds (another server's value).
 pub const most_listed = 50
@@ -49,6 +48,17 @@ pub fn may_enter(
         False -> Error(closed)
       }
   }
+}
+
+/// `may_enter` for the character `reader` at `home`, which it owns when the home is its own.
+pub fn may_enter_home(
+  home home: store.Home,
+  reader reader: store.CharacterId,
+  ignored ignored: Bool,
+  level level: ResidencePrivacyLevel,
+  link link: Option(NeighbourLevel),
+) -> Result(Nil, Int) {
+  may_enter(owner: home.owner == reader, ignored:, level:, link:)
 }
 
 fn lets_in(level: ResidencePrivacyLevel, link: Option(NeighbourLevel)) -> Bool {
@@ -82,21 +92,19 @@ pub fn list_frame(
   homes homes: List(store.OpenHome),
   realm_id realm_id: Int,
 ) -> Frame {
-  Frame(
+  frame.of(
     message_id: random_homes.message_id,
-    body: bit_stream.must(
-      RandomHomes(
-        homes: list.map(homes, fn(home) {
-          RandomHome(
-            realm_id:,
-            character_id: store.character_id_number(home.owner),
-            owner_name: home.owner_name,
-            home_name: "",
-          )
-        }),
-      ),
-      random_homes.encode,
+    message: RandomHomes(
+      homes: list.map(homes, fn(home) {
+        RandomHome(
+          realm_id:,
+          character_id: store.character_id_number(home.owner),
+          owner_name: home.owner_name,
+          home_name: "",
+        )
+      }),
     ),
+    encode: random_homes.encode,
   )
 }
 
@@ -104,12 +112,11 @@ pub fn list_frame(
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "a visitor already inside stays until they leave, whether the owner closes the home or evicts them",
-      "an arrival read can still move a player who camps or disconnects in the half second after arriving, as an ignoring owner's read does",
+      "a visitor already inside when the owner closes the home stays until they leave",
       "a community's privacy is not kept, and the list's communities tab stays empty",
-      "a level gives a right to enter and none to decorate",
       "a listed home has no name: renaming is not built",
       "above 50 open homes, a home's chance to be listed depends on the closed homes before it",
+      "a home is open, and listed, to either faction, a marked guess",
       "which level lets whom in (the owner always; a roommate or account link every level but Private; a neighbour Public and Neighbours only), a marked guess from the levels' names",
       "a level above 3 is answered with 0x010E of the stored level alone, a marked guess",
       "the list holds 50 homes from 75 random points, another server's value and this server's choice, marked guesses",

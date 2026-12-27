@@ -1027,8 +1027,9 @@ fn at_the_saved_home(
     let at_home = fn(place, held) { enter(place, held, visit.NotVisiting) }
     let lets_in = case answer {
       Some(store.HomeFound(home:, ignored:, level:, link:)) ->
-        privacy.may_enter(
-          owner: home.owner == character.character_id,
+        privacy.may_enter_home(
+          home:,
+          reader: character.character_id,
           ignored:,
           level:,
           link:,

@@ -14,7 +14,6 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
-import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/visit
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
@@ -70,17 +69,16 @@ fn sent(
   dead dead: Bool,
 ) -> #(State, List(Out)) {
   let facts = facts_support.none()
-  driver.steps(state:, rules:, messages: [
-    character_message.Forwarded(
-      seq: 1,
-      intent: intent_character.HousingVisit(asked:),
-      facts: unit_facts.Facts(
-        ..facts,
-        place:,
-        life: unit_facts.OwnLife(..facts.life, dead:),
-      ),
+  decor_rule_support.intends_with(
+    state:,
+    rules:,
+    intent: intent_character.HousingVisit(asked:),
+    facts: unit_facts.Facts(
+      ..facts,
+      place:,
+      life: unit_facts.OwnLife(..facts.life, dead:),
     ),
-  ])
+  )
 }
 
 fn set_level(level: ResidencePrivacyLevel) -> HousingVisitAsked {
@@ -105,15 +103,8 @@ fn residence_answered(
   )
 }
 
-/// The privacy bits of each 0x010E among the frames.
-fn bits_of(frames frames) -> List(Int) {
-  list.map(world_entry_support.housing_basics_of(frames:), fn(basics) {
-    basics.privacy
-  })
-}
-
 fn bits_told(outs outs: List(Out)) -> List(Int) {
-  bits_of(frames: driver.all_frames(outs))
+  world_entry_support.privacy_bits_of(frames: driver.all_frames(outs))
 }
 
 pub fn the_basics_carry_the_level_as_bits_test() -> Nil {
@@ -122,7 +113,7 @@ pub fn the_basics_carry_the_level_as_bits_test() -> Nil {
   list.each(levels, fn(row) {
     let #(level, bits) = row
     let #(effects, _, _) =
-      world_entry_support.entry_holding_privacy(
+      world_entry_support.entry_of_a_home(
         tables: character_tables.shared(),
         character: world_entry_support.character(
           class: 4,
@@ -131,10 +122,14 @@ pub fn the_basics_carry_the_level_as_bits_test() -> Nil {
         ),
         place: world_entry_support.skyplot_place(),
         residence: Some(visit_support.own()),
+        decor: [],
         privacy: level,
         realm_id: rules.realm_id,
       )
-    assert bits_of(frames: world_entry_support.frames_of(effects:)) == [bits]
+    assert world_entry_support.privacy_bits_of(
+        frames: world_entry_support.frames_of(effects:),
+      )
+      == [bits]
       as "at a play"
     let held = State(..state, privacy: level)
     list.each(
@@ -155,7 +150,9 @@ pub fn the_basics_carry_the_level_as_bits_test() -> Nil {
             entered: unit,
             landing:,
           )
-        assert bits_of(frames: world_entry_support.frames_of(effects:))
+        assert world_entry_support.privacy_bits_of(
+            frames: world_entry_support.frames_of(effects:),
+          )
           == [bits]
           as { "at an entry " <> name }
       },
