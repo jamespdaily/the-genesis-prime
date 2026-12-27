@@ -3926,3 +3926,4 @@ Spell4	38459	Skullcano boss kit	boss_ability_test, and every content load over a
 Spell4	38461	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Spell4	39491	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Spell4	39493	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test

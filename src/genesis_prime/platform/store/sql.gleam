@@ -1075,6 +1075,86 @@ order by made.item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `buy_store_offer` query
+/// defined in `./src/genesis_prime/platform/store/sql/buy_store_offer.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type BuyStoreOfferRow {
+  BuyStoreOfferRow(account_item_row_id: Int, account_item_id: Int)
+}
+
+/// A purchase of the item store by the account `$1`, all or none, in one statement. `$3` of the
+/// account currency `$2` is taken from the account's total, only while the total holds it; then
+/// one entry of the account's inventory is made for each AccountItem id of `$4`, in that order,
+/// and the purchase of the offer `$5`, named `$6`, is recorded. It returns each new entry's id
+/// with its AccountItem id, in id order, and no row when the total is under the price, so that
+/// nothing is written.
+///
+/// It runs after lock_character_of_login.sql and lock_account_no_key.sql in one transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn buy_store_offer(
+  db: pog.Connection,
+  account_id: Int,
+  arg_2: Int,
+  arg_3: Int,
+  arg_4: List(Int),
+  arg_5: Int,
+  arg_6: String,
+) -> Result(pog.Returned(BuyStoreOfferRow), pog.QueryError) {
+  let decoder = {
+    use account_item_row_id <- decode.field(0, decode.int)
+    use account_item_id <- decode.field(1, decode.int)
+    decode.success(BuyStoreOfferRow(account_item_row_id:, account_item_id:))
+  }
+
+  "-- A purchase of the item store by the account `$1`, all or none, in one statement. `$3` of the
+-- account currency `$2` is taken from the account's total, only while the total holds it; then
+-- one entry of the account's inventory is made for each AccountItem id of `$4`, in that order,
+-- and the purchase of the offer `$5`, named `$6`, is recorded. It returns each new entry's id
+-- with its AccountItem id, in id order, and no row when the total is under the price, so that
+-- nothing is written.
+--
+-- It runs after lock_character_of_login.sql and lock_account_no_key.sql in one transaction.
+with paid as (
+  update account_currency
+  set amount = amount - $3::bigint
+  where account_id = $1
+    and account_currency_type_id = $2::int
+    and amount >= $3::bigint
+  returning account_id
+),
+delivered as (
+  insert into account_item (account_id, account_item_id)
+  select paid.account_id, thing.account_item_id
+  from paid, unnest($4::int[]) with ordinality as thing (account_item_id, position)
+  order by thing.position
+  returning account_item_row_id, account_item_id
+),
+bought as (
+  insert into account_purchase (account_id, offer_id, offer_name, account_currency_type_id, price)
+  select paid.account_id, $5::int, $6::text, $2::int, $3::bigint
+  from paid
+)
+select account_item_row_id, account_item_id
+from delivered
+order by account_item_row_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.text(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `change_chat_channel` query
 /// defined in `./src/genesis_prime/platform/store/sql/change_chat_channel.sql`.
 ///
@@ -4511,6 +4591,66 @@ select (
   |> pog.query
   |> pog.parameter(pog.int(channel_id))
   |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `list_account_purchases` query
+/// defined in `./src/genesis_prime/platform/store/sql/list_account_purchases.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ListAccountPurchasesRow {
+  ListAccountPurchasesRow(
+    purchase_id: Int,
+    offer_name: String,
+    account_currency_type_id: Int,
+    price: Int,
+    purchased_at_filetime: Int,
+  )
+}
+
+/// The newest 100 purchases of the account `$1` in the item store, the newest first, each with
+/// the FILETIME it was made: 100 ns units from 1601, 116444736000000000 of them before 1970.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn list_account_purchases(
+  db: pog.Connection,
+  account_id: Int,
+) -> Result(pog.Returned(ListAccountPurchasesRow), pog.QueryError) {
+  let decoder = {
+    use purchase_id <- decode.field(0, decode.int)
+    use offer_name <- decode.field(1, decode.string)
+    use account_currency_type_id <- decode.field(2, decode.int)
+    use price <- decode.field(3, decode.int)
+    use purchased_at_filetime <- decode.field(4, decode.int)
+    decode.success(ListAccountPurchasesRow(
+      purchase_id:,
+      offer_name:,
+      account_currency_type_id:,
+      price:,
+      purchased_at_filetime:,
+    ))
+  }
+
+  "-- The newest 100 purchases of the account `$1` in the item store, the newest first, each with
+-- the FILETIME it was made: 100 ns units from 1601, 116444736000000000 of them before 1970.
+select
+  purchase_id,
+  offer_name,
+  account_currency_type_id::int as account_currency_type_id,
+  price,
+  (extract(epoch from purchased_at) * 10000000)::bigint + 116444736000000000 as purchased_at_filetime
+from account_purchase
+where account_id = $1
+order by purchase_id desc
+limit 100;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(account_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
