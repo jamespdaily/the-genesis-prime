@@ -1,13 +1,16 @@
 //// The pet bar on the whole server: an Engineer presses its bot's button, orders the bot and
 //// dismisses it over a real connection. The bar is put on by 0x016C (`opcode.0x16c`), a stance
 //// is picked by 0x068E and answered by 0x068F (`opcode.0x68e`), and the bot's own button
-//// sends 0x068A (`opcode.0x68a`). Every wait is for bytes the server writes, on the driven
+//// sends 0x068A (`opcode.0x68a`). Go To is pressed by 0x0096 (`opcode.0x96`). Every wait is for bytes the server writes, on the driven
 //// clock.
 
 import bots/game_client
 import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/pet_removed
 import genesis_prime/data/message/pet_stance_changed.{PetStanceChanged}
+import genesis_prime/data/message/start_movement
+import genesis_prime/data/message/unit_movement
 import genesis_prime/platform/socket/frame.{Frame}
 import gleam/list
 import gleam/result
@@ -67,6 +70,48 @@ pub fn a_player_orders_a_bot_and_dismisses_it_test() -> Nil {
       }
     })
     == [PetStanceChanged(unit_id: bot, stance: 4)]
+  // Go To (bar 1, slot 3), 5 m east of where the player stands: cast id 2, no unit.
+  let assert [at, ..] =
+    list.filter_map(
+      game_client.unit_create_player_in(frames: list.append(entry, settled)).tail.movement_commands,
+      fn(command) {
+        case command {
+          start_movement.Position(at) -> Ok(at)
+          _ -> Error(Nil)
+        }
+      },
+    )
+    as "the player's create holds its place"
+  let assert Ok(x) = float32.bits(number: at.x) |> result.try(float32.value)
+    as "a finite x"
+  game_client.send_world(game:, message_id: 0x96, body: <<
+    2:32-little,
+    0x13,
+    0:32,
+    float32.to_bits(x +. 5.0):32-little,
+    at.y:32-little,
+    at.z:32-little,
+  >>)
+  let #(went, have) = read_settled(time:, game:, have:)
+  assert list.filter_map(went, fn(sent) {
+      case sent.message_id {
+        0x7fd | 0x7f4 | 0x7fe -> Ok(sent.message_id)
+        _ -> Error(Nil)
+      }
+    })
+    == [0x7fd, 0x7f4, 0x7fe]
+    as "the press is answered as an instant cast"
+  assert list.any(went, fn(sent) {
+    case sent {
+      Frame(0x638, body) ->
+        case unit_movement.decode(body) {
+          Ok(moved) -> moved.unit_id == bot
+          Error(_) -> False
+        }
+      _ -> False
+    }
+  })
+    as "the bot runs to the point"
   game_client.send_world(game:, message_id: 0x68a, body: <<
     2:32-little,
     0:32-little,
