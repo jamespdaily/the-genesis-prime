@@ -4758,15 +4758,11 @@ fn charge_broken(
           let #(state, ticked) = next_tick(state:, fighter:, effects: [])
           #(state, [round, ..broken], ticked)
         }
-        None, _ ->
-          case held_by_a_child && !child_holds(state:, fighter:) {
-            True -> {
-              let #(state, ticked) = next_tick(state:, fighter:, effects: [])
-              #(state, broken, ticked)
-            }
-            False -> #(state, broken, [])
-          }
-        Some(_), False -> #(state, broken, [])
+        None, _ if held_by_a_child -> {
+          let #(state, ticked) = next_tick(state:, fighter:, effects: [])
+          #(state, broken, ticked)
+        }
+        None, _ | Some(_), False -> #(state, broken, [])
       }
       let ended =
         list.flat_map(broken, fn(round) {
