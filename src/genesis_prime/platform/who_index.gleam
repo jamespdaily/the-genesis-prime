@@ -60,6 +60,17 @@ pub fn hides_nobody() -> Hides {
   Hides(invisible: False, ignored: dict.new())
 }
 
+/// Whether what the character `character_id` hides by keeps it from the character `asker`: never
+/// from itself. The who table's `select` tests the same rule in its match specification.
+pub fn hidden_from(
+  asker asker: Int,
+  character_id character_id: Int,
+  hides hides: Hides,
+) -> Bool {
+  character_id != asker
+  && { hides.invisible || dict.has_key(hides.ignored, asker) }
+}
+
 /// One row of the who list: the character, the connection whose player it is, what the list
 /// shows of the player, and whom it is kept from, which no reader is sent. The index never reads
 /// `player`, which the server fixes to the who rule's `WhoPlayer`

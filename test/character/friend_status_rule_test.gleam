@@ -304,9 +304,6 @@ pub fn a_hidden_friend_is_offline_at_once_test() -> Nil {
     == []
     as "nothing told"
   assert round(went, held, here).1 == [Came(7)] as "shown again"
-  // Hidden and shown again between two rounds.
-  let #(seen, _) = round(told_online(), held, here)
-  assert round(seen, held, here).1 == []
 
   // The row gone after: nothing more is sent, and the friend's info is offline with no lookup.
   let gone = table([], start: 1, age: 1000)

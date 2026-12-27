@@ -36,10 +36,10 @@ look_up(Name, Asker, CharacterIds) ->
         error:badarg -> {error, table_gone}
     end.
 
-%% Whether the row is kept from the character `Asker`: never its own, else while its player is
-%% invisible or ignores it. `select` tests the same rule in its match specification.
-hidden_from(Asker, {who_row, CharacterId, _, _, {hides, Invisible, Ignored}}) ->
-    CharacterId =/= Asker andalso (Invisible orelse is_map_key(Asker, Ignored)).
+%% Whether the row is kept from the character `Asker`. `select` tests the same rule in its match
+%% specification.
+hidden_from(Asker, {who_row, CharacterId, _, _, Hides}) ->
+    'genesis_prime@platform@who_index':hidden_from(Asker, CharacterId, Hides).
 
 %% Keeps `Row` as the character's row, replacing the one it had.
 put(Name, CharacterId, Row) ->

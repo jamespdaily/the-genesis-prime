@@ -763,7 +763,7 @@ fn entry_rights_changed(
       && state.neighbouring.neighbours == before.neighbouring.neighbours
       && {
       state.friendships == before.friendships
-      || ignored_characters(state:) == ignored_characters(state: before)
+      || state.ignored == before.ignored
     },
     return: #(state, []),
   )
@@ -906,10 +906,15 @@ fn listed_row(
     character_id: player.character_id,
     connection: rules.connection,
     player:,
-    hides: who_index.Hides(
-      invisible: state.status.presence == friendship_presence.Invisible,
-      ignored: state.ignored,
-    ),
+    hides: hides(state:),
+  )
+}
+
+/// Whom the player hides from.
+fn hides(state state: State) -> who_index.Hides {
+  who_index.Hides(
+    invisible: state.status.presence == friendship_presence.Invisible,
+    ignored: state.ignored,
   )
 }
 
@@ -1446,12 +1451,11 @@ fn taken(
     // whisper is heard. A target that hears it answers it by itself while away or busy.
     character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
       use <- bool.guard(
-        when: speaker.character_id
-          != store.character_id_number(id: state.character_id)
-          && {
-          state.status.presence == friendship_presence.Invisible
-          || list.contains(ignored_characters(state:), speaker.character_id)
-        },
+        when: who_index.hidden_from(
+          asker: speaker.character_id,
+          character_id: store.character_id_number(id: state.character_id),
+          hides: hides(state:),
+        ),
         return: #(state, without_player(tell:)),
       )
       let #(chat, effects) =

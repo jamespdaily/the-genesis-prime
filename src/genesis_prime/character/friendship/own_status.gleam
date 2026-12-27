@@ -97,7 +97,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Own status",
-      missing: "a hidden friend's card at login holds the last save of its character, so a friend who hid while in the world can read as last online 1m ago",
+      missing: "a character info answered from the store, as a friend's card at login is and any info of a character that is neither friend nor neighbour, holds the last save of that character, so a player who hides while in the world reads as offline but last online a short time ago",
     ),
     gap.Entry(
       area: "Own status",
