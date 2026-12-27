@@ -997,10 +997,7 @@ fn unique_at(
   to to: ItemPlace,
   other other: Result(HeldItem, Nil),
 ) -> Result(Nil, Stop) {
-  use <- bool.guard(
-    when: !equip_like(to) || equip_like(from),
-    return: Ok(Nil),
-  )
+  use <- bool.guard(when: !equip_like(to) || equip_like(from), return: Ok(Nil))
   let broken = fn(_) { Broken(NoItemRow(item2_id: item.item2_id)) }
   let same_as_other = case other {
     Ok(held) -> held.item2_id == item.item2_id

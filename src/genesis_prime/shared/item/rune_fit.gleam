@@ -97,8 +97,7 @@ pub fn fits(
   let pvp_host = item_property.is_pvp(host)
   let pvp_fits = case item_property.is_pvp(rune) {
     True -> pvp_host
-    False ->
-      !pvp_host || int.bitwise_and(rune.flags, no_pvp_item_flag) == 0
+    False -> !pvp_host || int.bitwise_and(rune.flags, no_pvp_item_flag) == 0
   }
   slot_fits
   && rune.required_item_level <= level.power_level
@@ -122,8 +121,7 @@ fn group_mask(
   use properties <- result.try(properties(tables:, rune:))
   case properties {
     [] -> Ok(every_group)
-    [property_id, ..] ->
-      item_property.crafting_groups_of(tables:, property_id:)
+    [property_id, ..] -> item_property.crafting_groups_of(tables:, property_id:)
   }
 }
 
@@ -168,8 +166,7 @@ pub fn fitting(
           crafted: item.words.crafted,
           slot_type:,
         ))
-        let second =
-          of_set(tables:, rune:) && list.contains(held, rune_id)
+        let second = of_set(tables:, rune:) && list.contains(held, rune_id)
         case fits && !second {
           True -> [rune_id, ..held]
           False -> held
