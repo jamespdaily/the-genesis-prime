@@ -926,6 +926,19 @@ pub fn a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_chi
     }
   })
     as "the turn stops where it is"
+  // A state that does not hold his facing breaks the cast too: the turn ends with it.
+  let fighter = creature_fight.Fighter(..fight.fighter, holds_a_state: True)
+  let turned_back =
+    told(fight: Fight(..fight, fighter:), input: creature_fight.Controlled)
+  assert list.filter_map(news(turned_back), fn(said) {
+      case said {
+        #(4800, unit_news.CreatureFaces(face:, ..)) -> Ok(face)
+        _ -> Error(Nil)
+      }
+    })
+    |> list.last
+    == Ok(creature_turn.Unit(unit_id: unit_of(1)))
+    as "he faces his target again at once"
   // The rings have no cast bar, and their parent has closed: they run on.
   let released =
     fought(rows: [kit_special(drokk, wave, 0)])
@@ -1077,6 +1090,10 @@ pub fn gronds_bite_strikes_everyone_in_its_cone_and_still_alternates_test() -> N
     as "the bite strikes its target and everyone in the cone"
   assert struck(fight, 37_282) == [#(3000, unit_of(1)), #(3000, unit_of(2))]
     as "the second auto follows"
+  let refused = fought(rows: [kit_auto(grond, 37_281, 0)])
+  let fighter = creature_fight.Fighter(..refused.fighter, attack_refused: True)
+  let refused = run(Fight(..refused, fighter:), 6000)
+  assert struck(refused, 37_281) == [] as "a refused attack bites no one"
 }
 
 pub fn drokks_wave_strikes_ring_by_ring_around_where_it_began_test() -> Nil {

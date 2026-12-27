@@ -1390,7 +1390,7 @@ fn thrown(
       now_ms:,
     )
   let #(state, broken) = case displaced {
-    True -> charge_broken(state:, fighter:)
+    True -> charge_broken(state:, fighter:, now_ms:)
     False -> #(state, [])
   }
   let #(state, taken) = path_taken(state:, path:, displaced:, now_ms:)
@@ -1744,6 +1744,20 @@ fn spinning(state state: State, now_ms now_ms: Int) -> Bool {
     | creature_turn.Unit(..)
     | creature_turn.Point(..) -> False
   }
+}
+
+/// A turn on itself that has not run out ends at the facing it has reached, and the viewers are
+/// sent that facing: their clients turn the creature for the whole time the turn was sent with. A
+/// creature in no such turn is as it was.
+fn turn_stopped(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  use <- bool.guard(when: !spinning(state:, now_ms:), return: #(state, []))
+  let face = Fixed(facing: start_place.facing(place_at(state:, now_ms:)))
+  #(State(..state, turn: face), [
+    ToViewers(unit_news.CreatureFaces(face:, at_ms: now_ms)),
+  ])
 }
 
 /// Whether a charge holds the creature's facing: while it is open, and while the strikes of a
@@ -2484,7 +2498,8 @@ fn attacks(
   case attack.cast {
     Charged(..) | TargetAlone(..) if fighter.holds_a_state ->
       next_tick(state:, fighter:, effects: [])
-    Instant if fighter.attack_refused -> next_tick(state:, fighter:, effects: [])
+    Instant | InCone(..) if fighter.attack_refused ->
+      next_tick(state:, fighter:, effects: [])
     Charged(..) | TargetAlone(..) ->
       charges(state:, fighter:, attack:, sighting:, here:, now_ms:)
     Instant | InCone(..) -> {
@@ -4636,7 +4651,7 @@ fn held(
     Returning(..), True -> State(..state, aim: None)
     Returning(..), False | Resting, _ | Fighting(..), _ -> state
   }
-  let #(state, broken) = charge_broken(state:, fighter:)
+  let #(state, broken) = charge_broken(state:, fighter:, now_ms:)
   #(state, list.flatten([placed, stopped, broken]))
 }
 
@@ -4646,14 +4661,17 @@ fn held(
 /// charge: every timer it waits on is cancelled, the entries it reached are written at once in
 /// go order with what was struck so far (the viewers' connections forget a cast at its 0x7f9,
 /// so a go listed after it would be lost), then 0x7f9 of result 11 and 0x7fe of its cast. The
-/// attack's broken charge starts the next attack tick. One `ChargeInterrupted` names the first
+/// attack's broken charge starts the next attack tick. A turn on itself stops (`turn_stopped`).
+/// One `ChargeInterrupted` names the first
 /// broken cast. A creature with no charge open, or whose gos are all reached, is as it was.
 fn charge_broken(
   state state: State,
   fighter fighter: Fighter,
+  now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
   case state.status {
     Fighting(round: main, children:, waiting:, ..) as fighting -> {
+      let #(state, stopped) = turn_stopped(state:, now_ms:)
       let charging = fn(round: Round) {
         case round.stage {
           Charging(..) -> True
@@ -4701,6 +4719,7 @@ fn charge_broken(
       #(
         state,
         list.flatten([
+          stopped,
           waiting_cancelled(waiting:),
           ended,
           ticked,
