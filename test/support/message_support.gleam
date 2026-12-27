@@ -13,6 +13,14 @@ import qcheck
 import support/connection_vectors
 import support/fact_file
 
+/// A short text of ASCII letters and digits.
+pub fn short_text() -> qcheck.Generator(String) {
+  qcheck.generic_string(
+    qcheck.alphanumeric_ascii_codepoint(),
+    qcheck.bounded_int(from: 0, to: 150),
+  )
+}
+
 /// The bytes of a vector written as hexadecimal groups, spaces ignored, as the
 /// fact file's `vector.*` records write them.
 pub fn hex(text: String) -> BitArray {
