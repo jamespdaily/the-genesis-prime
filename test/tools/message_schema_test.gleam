@@ -791,7 +791,8 @@ pub fn the_real_unions_state_where_the_client_refuses_their_tags_test() -> Nil {
   // 35 fails the read), 0x140c1f070 and opcode.0x637 (kinds 0 to 29),
   // 0x140c1ed80 (a /who term kind above 8 fails), 0x140085ca0 (chat type above
   // 11 fails), 0x140094890 (tags 2 and 3 fail),
-  // 0x140096230 (form 3 refuses), opcode.0x938 (all 32 stats are read).
+  // 0x140096230 (form 3 refuses), opcode.0x938 (all 32 stats are read), 0x14009a620
+  // (auction filter kinds 0 to 6).
   assert list.map(schema.unions, fn(union) { #(union.name, union.refused_from) })
     == [
       #("unit_stat_value", 3),
@@ -803,6 +804,7 @@ pub fn the_real_unions_state_where_the_client_refuses_their_tags_test() -> Nil {
       #("spell_effect_result", 2),
       #("unit_stat_change", 32),
       #("combat_log_entry", 36),
+      #("auction_filter", 7),
     ]
 }
 
