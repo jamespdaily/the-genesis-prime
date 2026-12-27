@@ -2,9 +2,9 @@
 //// the ones that read state the server holds none of, or that the client never meets.
 //// Expected values come from these places:
 //// - `Prerequisite.prerequisiteTypeId.118`: the status of the public event objective in
-////   the objectId (0 for an objective the client does not know, and the server holds no
-////   public event, so every objective) against the value: comparison 1 equal, 2
-////   different, any other fails. The rows: 51502's CasterCast prerequisite 29089 (objective
+////   the objectId (0 for an objective the client does not hold, as every objective is for a
+////   subject that holds no goals) against the value: comparison 1 equal, 2
+////   different, any other fails. `.119`: with no goal held no bit is counted. The rows: 51502's CasterCast prerequisite 29089 (objective
 ////   2431 == 1) and the visibility prerequisite 35578 (objective 4382 == 1).
 //// - `Prerequisite.prerequisiteTypeId.47`: the client's slot 0x2f8 is 0x140001ba0
 ////   (`xor eax,eax; ret`), so no comparison ever passes. The rows: 5744 (comparison 2) and
@@ -52,6 +52,22 @@ pub fn an_objective_condition_reads_every_objective_as_inactive_test() -> Nil {
           <> ", value "
           <> int.to_string(value)
           <> " against status 0"
+        }
+    })
+    // Type 119 beside it: none of these subjects holds a goal, so no bit is counted.
+    list.each([#(1, Fails), #(2, Passes), #(3, Fails)], fn(row) {
+      let #(comparison, expected) = row
+      assert prerequisite_support.verdict(
+          condition: #(119, comparison, 228, 0),
+          subject:,
+        )
+        == expected
+        as {
+          "type 119 on "
+          <> name
+          <> ", comparison "
+          <> int.to_string(comparison)
+          <> " with no goal held"
         }
     })
   })

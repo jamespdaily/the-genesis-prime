@@ -1,17 +1,22 @@
 //// What the unit does with the map's public event news (`genesis_prime/unit/sight/viewers`,
-//// `map_sent` of `PublicEvent`): it changes nothing about itself and writes the news' frame
-//// (`genesis_prime/shared/public_event/frame`, whose own test fixes the bytes) to its own
-//// connection. A unit's mark (0x8BB) is written only for a unit the client holds.
+//// `map_sent` of `PublicEvent`): it keeps the goals the news tells it of, as its client does
+//// (`genesis_prime/shared/public_event/goals`), changes nothing else about itself and writes
+//// the news' frame (`genesis_prime/shared/public_event/frame`, whose own test fixes the
+//// bytes) to its own connection. A unit's mark (0x8BB) is written only for a unit the client
+//// holds.
 
 import character/world_entry_support
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
-import genesis_prime/data/message/public_event_objective_status.{Succeeded}
+import genesis_prime/data/message/public_event_objective_status.{
+  Active, Inactive, Succeeded,
+}
 import genesis_prime/data/table/id.{
   PublicEventId, PublicEventObjectiveId, WorldLocation2Id,
 }
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step
 import genesis_prime/shared/public_event/frame as public_event_frame
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news.{
   End, Ended, Joined, Left, Marked, ObjectiveChanged, ObjectiveNews, Snapshot,
 }
@@ -41,21 +46,37 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
       elapsed_ms: 5000,
       place: Some(WorldLocation2Id(18_766)),
     )
-  [
-    #("left", Left(event_id:, reason: LeftArea)),
-    #(
-      "joined",
-      Joined(
-        Snapshot(
-          event_id:,
-          team_id: 1,
-          elapsed_ms: 5000,
-          objectives: [objective],
-          places: [WorldLocation2Id(18_766)],
-        ),
+  let joined =
+    Joined(
+      Snapshot(
+        event_id:,
+        team_id: 1,
+        elapsed_ms: 5000,
+        objectives: [ObjectiveNews(..objective, status: Active)],
+        places: [WorldLocation2Id(18_766)],
       ),
+    )
+  let told = fn(unit, news) {
+    viewers.map_sent(
+      entered: unit,
+      unit_settings:,
+      now:,
+      notice: map_message.PublicEvent(news:),
+    )
+  }
+  let holding_the_event = told(entered, joined).0
+  // Each row: the news, the unit it comes to, and the status of goal 1665 after it.
+  [
+    #(
+      "left",
+      Left(event_id:, reason: LeftArea, done: []),
+      holding_the_event,
+      Inactive,
     ),
-    #("changed", ObjectiveChanged(objective)),
+    #("joined", joined, entered, Active),
+    // The event of a changed goal is the one its PublicEventObjective row names (401).
+    #("changed", ObjectiveChanged(objective), holding_the_event, Succeeded),
+    #("changed, event not held", ObjectiveChanged(objective), entered, Inactive),
     #(
       "ended",
       Ended(End(
@@ -67,18 +88,17 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
         ],
         standing: None,
       )),
+      holding_the_event,
+      Inactive,
     ),
   ]
   |> list.each(fn(row) {
-    let #(kind, news) = row
-    let #(after, outs) =
-      viewers.map_sent(
-        entered:,
-        unit_settings:,
-        now:,
-        notice: map_message.PublicEvent(news:),
-      )
-    assert after == entered as { kind <> ": the unit itself is unchanged" }
+    let #(kind, news, before, status) = row
+    let #(after, outs) = told(before, news)
+    assert goals.status(goals: after.goals, objective: 1665) == status
+      as { kind <> ": the goal the unit holds" }
+    assert after == unit_state.State(..before, goals: after.goals)
+      as { kind <> ": nothing else of the unit changes" }
     assert outs == [out.Write(public_event_frame.of(news))]
       as { kind <> ": its one frame" }
   })

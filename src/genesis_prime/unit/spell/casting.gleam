@@ -174,6 +174,7 @@ import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/shown
@@ -1239,6 +1240,7 @@ pub fn caster_of(
     player: prerequisite_player.of(tables:, entered:),
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
+    goals: entered.goals,
     state_flags: movement.state_flags(state: entered.movement),
     charges_of: fn(base) {
       let tier =
@@ -2008,7 +2010,12 @@ fn effect_carried(
             True -> [leave_plot_asked(entered:)]
             False -> []
           }
-          #(entered, list.flatten([counted, stopped, moved, visit, leave]))
+          // A click of a clicked dungeon entrance asks to enter.
+          let #(entered, asked) = portal.clicked(entered:, tables:, unit_id:)
+          #(
+            entered,
+            list.flatten([counted, stopped, moved, visit, leave, asked]),
+          )
         }
         Error(Nil) -> #(entered, [])
       }

@@ -1,16 +1,17 @@
 //// The spawn rows of the built dungeons, as the content load starts them: Kel Voreth's
-//// (World 1336, migrations 0102, 0107 and 0115), Stormtalon's Lair's (382) and the Sanctuary
-//// of the Swordmaiden's (1271, both of migrations 0126 and 0127). Expected values come from
-//// these places.
+//// (World 1336, migrations 0102, 0107 and 0115), Stormtalon's Lair's (382), the Sanctuary
+//// of the Swordmaiden's (1271, both of migrations 0126 and 0127) and Skullcano's (1263,
+//// migration 0129). Expected values come from these places.
 //// - The WorldLocation2 rows of the goals' anchors, where the bosses stand: Kel Voreth's
 ////   25145, 25324 and 25325; the Lair's 12733, 12734, 12736 and 17903 (its optional boss);
 ////   the Sanctuary's 22123 to 22126, 22128 (Selene), 22129, 22130, 22135 and 32024 (its
-////   optional bosses). That each boss stands on its anchor is a guess.
+////   optional bosses); Skullcano's 18091, 18092, 18093, and 18090 and 19718 (its optional
+////   bosses). That each boss stands on its anchor is a guess.
 //// - Each boss's height: the client's own floor at the anchor's x and z (the ground,
 ////   structure and prop files; scripts/data/dungeon_scan.py `floors`). Kel Voreth's three
 ////   keep their anchor's height. Selene stands on the temple's floor, 8.0 above her anchor.
 //// - Creature2 `minLevel` and `maxLevel` of the bosses: 20 in the Lair, 25 in Kel Voreth,
-////   40 in the Sanctuary.
+////   40 in the Sanctuary, 35 in Skullcano.
 //// - The migrations' headers: the source of each row.
 //// - PublicEventObjective 453 of Kel Voreth's event (PublicEvent 161): its WorldLocation2
 ////   25403, and its TargetGroup 3850, which names Darkwitch Gurka (Creature2 33049), whom
@@ -45,6 +46,8 @@ const stormtalons_lair = 382
 
 const swordmaiden = 1271
 
+const skullcano = 1263
+
 /// A migrated database of the test's own, and each world's spawns as the load puts them.
 fn loaded() -> #(String, fn(Int) -> spawn.WorldSpawns) {
   let database = database_support.new_database(on: database_support.shared())
@@ -56,27 +59,30 @@ fn loaded() -> #(String, fn(Int) -> spawn.WorldSpawns) {
 pub fn every_dungeon_spawn_starts_and_none_is_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(database, world_of) = loaded()
-  list.each([kel_voreth, stormtalons_lair, swordmaiden], fn(world_id) {
-    let world = world_of(world_id)
-    let stored =
-      content_support.psql(
-        database:,
-        sql: "select string_agg(id::text, ',' order by id) from spawn where world_id = "
-          <> int.to_string(world_id),
-      )
-    let started =
-      list.append(dict.keys(world.by_id), dict.keys(world.objects))
-      |> list.map(fn(id) {
-        let SpawnId(number) = id
-        number
-      })
-      |> list.sort(int.compare)
-      |> list.map(int.to_string)
-      |> string.join(",")
-    assert stored != "" as int.to_string(world_id)
-    assert started == stored
-      as "each stored row of the world starts, as a creature or as a static object"
-  })
+  list.each(
+    [kel_voreth, stormtalons_lair, swordmaiden, skullcano],
+    fn(world_id) {
+      let world = world_of(world_id)
+      let stored =
+        content_support.psql(
+          database:,
+          sql: "select string_agg(id::text, ',' order by id) from spawn where world_id = "
+            <> int.to_string(world_id),
+        )
+      let started =
+        list.append(dict.keys(world.by_id), dict.keys(world.objects))
+        |> list.map(fn(id) {
+          let SpawnId(number) = id
+          number
+        })
+        |> list.sort(int.compare)
+        |> list.map(int.to_string)
+        |> string.join(",")
+      assert stored != "" as int.to_string(world_id)
+      assert started == stored
+        as "each stored row of the world starts, as a creature or as a static object"
+    },
+  )
 }
 
 fn spawns_of(
@@ -115,6 +121,11 @@ pub fn each_dungeon_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> Nil 
       #(swordmaiden, 28_992, 22_130, -793.42, 40),
       #(swordmaiden, 28_995, 22_135, -807.4, 40),
       #(swordmaiden, 41_219, 32_024, -809.46, 40),
+      #(skullcano, 24_475, 18_091, -922.25, 35),
+      #(skullcano, 24_486, 18_092, -877.17, 35),
+      #(skullcano, 24_489, 18_093, -692.7, 35),
+      #(skullcano, 24_493, 18_090, -978.86, 35),
+      #(skullcano, 24_490, 19_718, -692.03, 35),
     ],
     fn(boss) {
       let #(world_id, creature, location, height, level) = boss
@@ -187,6 +198,12 @@ pub fn the_dungeon_rows_name_their_source_and_hold_a_height_test() -> Nil {
         swordmaiden,
         "28600,28721,28727,28733,28735,28985,28992,28995,29894,39856,41148,41219,44332",
         "42801,42803,42804",
+      ),
+      // Five bosses, three doors and the exit; the lift's console is the server's choice.
+      #(
+        skullcano,
+        "24475,24486,24489,24490,24493,32942,32943,40772,44332",
+        "25368",
       ),
     ],
     fn(row) {

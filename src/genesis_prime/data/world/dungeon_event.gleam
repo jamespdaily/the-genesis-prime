@@ -8,12 +8,14 @@
 ////             └─▶ doors: creature ─▶ the goals of the step that opens it
 //// ```
 ////
-//// - **Records:** Kel Voreth's (PublicEvent 161), Stormtalon's Lair's (145) and the
-////   Sanctuary of the Swordmaiden's (166).
+//// - **Records:** Kel Voreth's (PublicEvent 161), Stormtalon's Lair's (145), the
+////   Sanctuary of the Swordmaiden's (166) and Skullcano's (148).
 //// - **The orders** are retail guides' and another server's (bezgelor). No row gives one:
 ////   no objective has a parent or a display order. The goals' texts agree: 445 says the
 ////   Blood Pit is fought through first, 313 "gain access to the summoning area".
 //// - **The Sanctuary's second step** is its three wings' bosses, in any order (bezgelor).
+//// - **Skullcano's** steps are 322 (Thunderfoot), 323 (Octog) and 324 (Mordechai, Creature2
+////   24489 or 24895 by name), in bezgelor's order.
 //// - **445**'s row names TargetGroup 3972, a group of races (184 and 278) that holds the
 ////   three bosses too. The server counts bezgelor's four pit creatures instead (a guess,
 ////   bezgelor's), since the row's own text says "You must fight your way through the Blood
@@ -21,18 +23,21 @@
 //// - **449** and **314** are script objectives. Creature2 32531 and 32533 are described
 ////   "e449 - Forgemaster Trogun - Normal / Veteran", so the death of either completes 449.
 ////   The death of Stormtalon (17163) completes 314.
-//// - **3202, 3201 and 3204** read "within 40 minutes", "within 40 minutes" and the
-////   Sanctuary's 60. That the limit itself is too late is a guess; bezgelor still gives the
-////   bonus at exactly the limit.
-//// - **A row with a count of -1** (1695, 1692, 1700) never completes, so it is in no list.
+//// - **3202, 3201, 3204 and 3203** read "within 40 minutes", "within 40 minutes", the
+////   Sanctuary's 60 and Skullcano's 45. That the limit itself is too late is a guess;
+////   bezgelor still gives the bonus at exactly the limit.
+//// - **A row with a count of -1** (1695, 1692, 1700, 1989) never completes, so it is in no
+////   list.
 //// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
 ////   finished: a guess of what a player should see.
-//// - **The doors** are stored units (migrations 0107 and 0127), each claiming a prop of the
+//// - **The doors** are stored units (migrations 0107, 0127 and 0129), each claiming a prop of the
 ////   dungeon's area files. Which creature stands at which prop and which step opens it are
 ////   bezgelor's in Kel Voreth. Stormtalon's Lair's four stone walls take the client's names
 ////   of their Creature2 rows ("e312 - Stone wall - Blade-Wind Door"). The Sanctuary's temple
-////   door, and what stands open in the Lair and the Sanctuary, are this project's guesses. A
-////   door that no step opens stands open.
+////   door, and what stands open in the Lair and the Sanctuary, are this project's guesses. So
+////   is which creature each of Skullcano's doors is and when it opens: the branch doors are
+////   Creature2 32942, a cave door by its name, and the iris door 32943, "Mordechai Door".
+////   A door that no step opens stands open.
 //// - **The medals' points** are bezgelor's guess. With none, the client shows each medal
 ////   as reached (DungeonMedals.lua, `nPoints >= nBronze`).
 
@@ -171,10 +176,11 @@ pub type DoorRefusal {
 
 /// Whether each door creature of the records has one rule.
 pub fn door_refusal(records: List(DungeonEvent)) -> Result(Nil, DoorRefusal) {
+  // A creature stands in more than one dungeon under one rule, as the boss walls do.
   let creatures =
-    list.flat_map(records, fn(record) {
-      list.map(record.doors, fn(door) { door.creature })
-    })
+    list.flat_map(records, fn(record) { record.doors })
+    |> list.unique
+    |> list.map(fn(door) { door.creature })
   let twice =
     list.find(creatures, fn(creature) {
       list.count(creatures, fn(other) { other == creature }) > 1
@@ -336,9 +342,76 @@ const swordmaiden =
     ],
   )
 
+const skullcano =
+  DungeonEvent(
+    name: "Skullcano",
+    event_id: PublicEventId(148),
+    steps: [
+      [Counted(PublicEventObjectiveId(322))],
+      [Counted(PublicEventObjectiveId(323))],
+      [
+        Named(
+          PublicEventObjectiveId(324),
+          creatures: [Creature2Id(24_489), Creature2Id(24_895)],
+        ),
+      ],
+    ],
+    timer: TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000),
+    medals: Medals(bronze: 6300, silver: 8800, gold: 10_600),
+    doors: [
+      Door(Creature2Id(32_942), opened_by: [PublicEventObjectiveId(322)]),
+      // The wall by Octog, a guess that it stands open.
+      Door(Creature2Id(44_332), opened_by: []),
+      Door(Creature2Id(32_943), opened_by: [PublicEventObjectiveId(323)]),
+    ],
+    unrun: [
+      PublicEventObjectiveId(321),
+      PublicEventObjectiveId(328),
+      PublicEventObjectiveId(329),
+      PublicEventObjectiveId(333),
+      PublicEventObjectiveId(334),
+      PublicEventObjectiveId(335),
+      PublicEventObjectiveId(336),
+      PublicEventObjectiveId(337),
+      PublicEventObjectiveId(338),
+      PublicEventObjectiveId(339),
+      PublicEventObjectiveId(340),
+      PublicEventObjectiveId(362),
+      PublicEventObjectiveId(364),
+      PublicEventObjectiveId(365),
+      PublicEventObjectiveId(372),
+      PublicEventObjectiveId(376),
+      PublicEventObjectiveId(440),
+      PublicEventObjectiveId(820),
+      PublicEventObjectiveId(838),
+      PublicEventObjectiveId(839),
+      PublicEventObjectiveId(840),
+      PublicEventObjectiveId(841),
+      PublicEventObjectiveId(941),
+      PublicEventObjectiveId(942),
+      PublicEventObjectiveId(943),
+      PublicEventObjectiveId(944),
+      PublicEventObjectiveId(5179),
+      PublicEventObjectiveId(5345),
+    ],
+    gaps: [
+      "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
+      "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",
+      "which creature each door of Skullcano is, and when it opens, are this project's guesses",
+      "1 of the 80 places of Skullcano where retail players saw creatures, a Redmoon Gold Hoarder's, is on no floor that a walk reaches, so no creature stands there",
+      "where Skullcano's lift sets a player down is this project's guess, so the Redmoon Furyspitter retail players saw beside that place is not placed",
+      "four quests of Skullcano cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9344, 9847 and 9848 count Mordechai's, and 9364 counts Octog's",
+      "the client's message 0x07EA of kind 36, sent when the dialog of Skullcano's boat opens, is logged and left unanswered",
+      "that Skullcano's exit stands at WorldLocation2 51101 and returns a player to WorldLocation2 45623 is this project's guess",
+      "Skullcano's optional bosses Tugga and Gruh'ar strike with the creatures' guessed attack and cast nothing",
+      "Skullcano's bosses do not cast the spells with an effect a creature's special does not apply, Thunderfoot's Pulverize and Thunder Pound, Octog's Harpoon and Mordechai's Pin among them",
+      "one placeholder door that Skullcano's area files name has no model in the client, so it bars nothing",
+    ],
+  )
+
 /// The events of the dungeons the server runs.
 pub fn all() -> List(DungeonEvent) {
-  [kel_voreth, stormtalons_lair, swordmaiden]
+  [kel_voreth, stormtalons_lair, swordmaiden, skullcano]
 }
 
 /// The record of the event, `Error(Nil)` for an event that has none.
