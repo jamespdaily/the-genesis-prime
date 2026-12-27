@@ -2978,16 +2978,16 @@ pub type ItemsRequest {
     credits_held: Int,
     credits_after: Int,
   )
-  /// A loot bag opened or gear salvaged, all or none: only while the login is the character's
+  /// A loot bag opened or an item salvaged, all or none: only while the login is the character's
   /// current one and the row of `bag` is held as `bag` holds it (and each stack of `placed.grow`
   /// as its `held_count` holds it), the bag's row is deleted when `bag_after` is 0 or else set to
   /// the stack count `bag_after`, each stack of `placed.grow` is raised and each of `placed.make`
-  /// inserted as `BuyFromVendor` does it. A yield that joins the bag's own stack is folded into
-  /// `bag_after` and is not in `placed.grow`. With `satchel`, the satchel's count of its material
-  /// is also set to `after`, only while it is held as `held` (no row is 0), in the same
-  /// transaction. Answered by `ItemMade` with the guid of the stack made when `placed.make` holds
-  /// one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the login is no longer current
-  /// or a row was not as held.
+  /// inserted as `BuyFromVendor` does it. `placed` holds one entry for each kind of item given.
+  /// A yield that joins the bag's own stack is folded into `bag_after` and is in no `grow`. With
+  /// `satchel`, the satchel's count of its material is also set to `after`, only while it is held
+  /// as `held` (no row is 0), in the same transaction. Answered by `StacksMade` with the stacks
+  /// made (none when `placed` makes none), and `ItemsNotSaved` when the login is no longer
+  /// current or a row was not as held.
   OpenBag(
     account_id: AccountId,
     character_id: CharacterId,
@@ -3687,9 +3687,10 @@ pub type ItemsAnswer {
   /// was the request's and each row was as the request held it.
   ItemsSaved
   /// A split's rows are saved, the new stack's row having this guid, the
-  /// database's identity for it; so is an opened loot bag's, the new stack being the yield's.
+  /// database's identity for it.
   ItemMade(item_guid: Int)
-  /// A craft's rows are saved: `made` the new stacks, each with the guid the database gave it.
+  /// A craft's, a conversion's or an opened bag's rows are saved: `made` the new stacks, each
+  /// with the guid the database gave it.
   StacksMade(made: List(HeldItem))
   /// A purchase's rows are saved: `amount` is what the character holds of the
   /// purchase's currency after the cost was taken, and `made` the new stacks, each with

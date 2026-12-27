@@ -13,8 +13,8 @@
 
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
-  type HeldItem, ForItems, ItemMade, ItemsNotSaved, ItemsSaved, NewStack,
-  OpenBag, Placed, SaveRefused, StackGrowth,
+  type HeldItem, ForItems, ItemsNotSaved, NewStack, OpenBag, Placed, SaveRefused,
+  StackGrowth,
 }
 import gleam/int
 import gleam/list
@@ -142,7 +142,8 @@ pub fn bag_open_store_removes_the_bag_and_gives_the_item_in_one_order_test() -> 
         make: [made(location: 1, bag_index: 0)],
       ),
     )
-  let assert ForItems(ItemMade(item_guid:)) = answer
+  let assert ForItems(store.StacksMade(made: [store.HeldItem(item_guid:, ..)])) =
+    answer
     as "the store answers with the made stack's guid"
   let #(epoch, after) = login(stored:)
   assert summary(items: after)
@@ -170,7 +171,7 @@ pub fn bag_open_store_removes_the_bag_and_gives_the_item_in_one_order_test() -> 
         make: [],
       ),
     )
-    == ForItems(ItemsSaved)
+    == ForItems(store.StacksMade(made: []))
   let #(epoch, after) = login(stored:)
   assert summary(items: after)
     == [
@@ -259,7 +260,7 @@ pub fn a_salvage_takes_the_item_and_fills_the_satchel_or_changes_nothing_test() 
   assert held() == #(before, []) as "nothing changed for gear not as held"
   // Both change together.
   let #(epoch, _) = login(stored:)
-  assert salvage(epoch, gear, 0) == ForItems(ItemsSaved)
+  assert salvage(epoch, gear, 0) == ForItems(store.StacksMade(made: []))
   assert held() == #([], [store.HeldMaterial(material_id: 188, count: 1)])
   account_store_support.stop(stored.store)
 }

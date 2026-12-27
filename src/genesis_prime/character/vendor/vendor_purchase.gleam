@@ -15,6 +15,10 @@
 ////                                   ├─ no room ─▶ Refused([one system line])
 ////                                   └─ Bought(amount, made): 0x17F / 0x111 with the reason 4, then one system line, no 0x919
 ////                                      ItemsNotSaved, SaveRefused: the log and one system line, no 0x106
+//// a quest's accept ─▶ pushed(item2_id, count, items, currencies) ─▶ the same ask at cost 0 (Kind.Pushed)
+////                                   ├─ no room ─▶ Refused([Refuse(27)]): the quest is not accepted
+////                                   └─ Bought(amount, made): 0x17F / 0x111 with the reason 8, nothing else
+////                                      ItemsNotSaved, SaveRefused: one log line
 //// a creature's drop ─▶ looted(item2_id, count, items, currencies) ─▶ the same ask at cost 0 (Kind.Looted)
 ////                                   ├─ no room ─▶ Refused([one log line]): the drop is lost
 ////                                   └─ Bought(amount, made): 0x17F / 0x111 with the reason 15, nothing else
@@ -170,6 +174,10 @@ pub type Kind {
   /// Items a development command gives: a purchase of no cost with no vendor, shown with
   /// the Cheat reason, whose answer writes no credit frame and ends in a system line.
   Given
+  /// Items a quest pushes when it is accepted: a purchase of no cost with no vendor, shown with
+  /// the Quest reason, whose refusal for a bag with no room is the client's Item_InventoryFull
+  /// and whose failure to save is a log line.
+  Pushed
   /// Items a use of a creature gives into the player's bags: a purchase of no cost with no vendor, shown with the Loot reason, whose answer
   /// writes no credit frame and no system line, and whose failures are log lines only.
   Looted
@@ -260,6 +268,10 @@ const vendor_reason = 7
 
 /// The reason a bought-back item is shown for (Item.CodeEnumItemUpdateReason 16, Buyback).
 const buyback_reason = 16
+
+/// The reason a quest's pushed item is added with (Item.CodeEnumItemUpdateReason 8, Quest),
+/// which writes no loot line. A marked guess: no client code names the reason of a pushed item.
+const quest_reason = 8
 
 /// The reason a given item is shown for (Item.CodeEnumItemUpdateReason 4, Cheat): the
 /// client raises one loot-channel notice for it (`opcode.0x111.reason_cheat`).
@@ -542,8 +554,34 @@ pub fn given(
   )
 }
 
+/// The items a quest pushes at its accept: `count` of an Item2 into the inventory, a crafting
+/// material to the supply satchel first, as a purchase of no cost. A bag that cannot hold them is
+/// refused with Item_InventoryFull and nothing is asked.
+pub fn pushed(
+  item2_id item2_id: Item2Id,
+  count count: Int,
+  materials materials: List(store.HeldMaterial),
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  tables tables: table_store.Tables,
+  now_unix_ms now_unix_ms: Int,
+  logged logged: Set(String),
+) -> Result(Taken, Refusal) {
+  free(
+    kind: Pushed,
+    item2_id:,
+    count:,
+    materials:,
+    items:,
+    currencies:,
+    tables:,
+    now_unix_ms:,
+    logged:,
+  )
+}
+
 /// `count` of an Item2 as a purchase of no cost in credits and no vendor, of the kind `kind`
-/// (`Given`, `Looted` or `Taking`): the checks of the inventory, shared by the items a command gives and
+/// (`Given`, `Pushed`, `Looted` or `Taking`): the checks of the inventory, shared by the items a command gives and
 /// the items a death drops.
 fn free(
   kind kind: Kind,
@@ -725,7 +763,8 @@ fn asked(
           // free; a sale from a stack may leave the id in use.
           reuse_item_guid: case kind {
             BoughtBack(item_guid:, ..) if limit == 1 -> Some(item_guid)
-            BoughtBack(..) | Bought | Given | Looted | Taking(..) -> None
+            BoughtBack(..) | Bought | Given | Pushed | Looted | Taking(..) ->
+              None
           },
         ),
         logged:,
@@ -745,7 +784,7 @@ fn routed(
   count count: Int,
 ) -> supply_satchel.Routed {
   case kind {
-    Looted | Taking(..) | Given ->
+    Looted | Taking(..) | Given | Pushed ->
       supply_satchel.route(tables:, held: materials, item2_id:, count:)
     Bought | BoughtBack(..) ->
       supply_satchel.Routed(changes: [], returned: count)
@@ -761,7 +800,7 @@ pub fn entropy_needed(
 ) -> Int {
   case purchase.kind {
     BoughtBack(..) -> 0
-    Bought | Given | Looted | Taking(..) ->
+    Bought | Given | Pushed | Looted | Taking(..) ->
       random_stat.stacks_bytes(
         tables:,
         item2_id: { purchase.item2_id }.value,
@@ -778,7 +817,7 @@ pub fn rolled(
 ) -> Purchase {
   case purchase.kind {
     BoughtBack(..) -> purchase
-    Bought | Given | Looted | Taking(..) -> {
+    Bought | Given | Pushed | Looted | Taking(..) -> {
       let #(make, _) =
         random_stat.roll_stacks(
           tables:,
@@ -809,7 +848,7 @@ fn not_placed(
   lost lost: String,
 ) -> Taken {
   case kind {
-    Bought | BoughtBack(..) -> refused(code:, logged:)
+    Bought | BoughtBack(..) | Pushed -> refused(code:, logged:)
     Given ->
       Refused(
         effects: [
@@ -920,10 +959,11 @@ pub fn answered(
         Bought -> vendor_reason
         BoughtBack(..) -> buyback_reason
         Given -> cheat_reason
+        Pushed -> quest_reason
         Looted | Taking(..) -> loot_reason
       }
       let #(buyback, removal) = case purchase.kind {
-        Bought | Given | Looted | Taking(..) -> #(buyback, [])
+        Bought | Given | Pushed | Looted | Taking(..) -> #(buyback, [])
         BoughtBack(buyback_id:, ..) -> #(
           Buyback(
             ..buyback,
@@ -948,11 +988,11 @@ pub fn answered(
         ),
         took: case purchase.kind {
           Taking(loot_id:) -> Ok(loot_id)
-          Bought | BoughtBack(..) | Given | Looted -> Error(Nil)
+          Bought | BoughtBack(..) | Given | Pushed | Looted -> Error(Nil)
         },
         effects: list.flatten([
           case purchase.kind {
-            Given | Looted | Taking(..) -> []
+            Given | Pushed | Looted | Taking(..) -> []
             Bought | BoughtBack(..) -> [
               Send(currency.changed_frame(
                 currency_type_id: purchase.currency_type_id,
@@ -990,7 +1030,7 @@ pub fn answered(
                 ),
               )),
             ]
-            Bought | BoughtBack(..) | Looted | Taking(..) -> []
+            Bought | BoughtBack(..) | Pushed | Looted | Taking(..) -> []
           },
         ]),
       )
@@ -1054,7 +1094,7 @@ fn unsaved(
     satchel: materials,
     took: Error(Nil),
     effects: case purchase.kind {
-      Looted | Taking(..) -> [log()]
+      Pushed | Looted | Taking(..) -> [log()]
       Given -> [log(), not_given(purchase:)]
       Bought | BoughtBack(..) -> reply()
     },
@@ -1092,6 +1132,7 @@ pub fn not_bought(purchase purchase: Purchase) -> String {
       <> what
       <> priced
     Given -> "the gift of " <> what
+    Pushed -> "the quest's pushed item, " <> what <> ","
     Looted -> "the drop of " <> what
     Taking(..) -> "the take of " <> what
   }

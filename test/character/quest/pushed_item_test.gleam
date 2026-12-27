@@ -26,6 +26,7 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/salvage_yield
 import genesis_prime/shared/quest/quest_row
 import gleam/int
@@ -151,7 +152,9 @@ pub fn accepting_a_quest_gives_its_pushed_item_test() -> Nil {
     )
   assert list.contains(saved.items, made) as "the prototype is in the bags"
   let #(_, applied) = driver.applied_each(state: saved, rules:, outs:)
-  let frames = driver.all_frames(outs: list.append(answered, applied))
+  // The answer's item frames go before the unit's copy.
+  let frames =
+    list.append(loot.written(outs: answered), driver.all_frames(outs: applied))
   let assert [added] =
     world_entry_support.items_added(
       frames: list.filter(frames, fn(frame) {
@@ -265,6 +268,11 @@ pub fn every_pushed_item_is_held_by_the_tables_or_counted_as_a_gap_test() -> Nil
     list.filter(items, fn(item) {
       item2.get(tables:, id: Item2Id(item)) == Error(Nil)
     })
+  let deprecated =
+    list.filter(items, fn(item) {
+      item_property.is_deprecated(tables:, item: Item2Id(item))
+    })
+  assert list.length(deprecated) == 3 as "deprecated pushed items"
   assert #(list.length(pushing), list.length(slots), list.length(items))
     == #(114, 117, 108)
     as "114 quests fill 117 push slots with 108 items"
@@ -276,7 +284,9 @@ pub fn every_pushed_item_is_held_by_the_tables_or_counted_as_a_gap_test() -> Nil
   list.each(pushing, fn(row) {
     let assert [#(first, count), ..] = pushed_slots(row:)
       as "the quest pushes an item"
-    let expected = case list.contains(missing, first) {
+    let expected = case
+      list.contains(missing, first) || list.contains(deprecated, first)
+    {
       True -> pushed_item.NoItem(item2_id: Item2Id(first))
       False ->
         pushed_item.Item(item2_id: Item2Id(first), count: int.max(count, 1))

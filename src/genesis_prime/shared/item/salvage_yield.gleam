@@ -8,7 +8,7 @@
 //// power level, quality ─▶ each kind's items and shares ─┴▶ weight x share per item
 //// ```
 ////
-//// - **One salvage gives one thing**, this project's choice: no record says how many a salvage
+//// - **One salvage of gear gives one thing**, this project's choice: no record says how many a salvage
 ////   of gear gives, as the recorded shares are over all results.
 //// - **Kinds** are weighted in tenths of a percent of the retail pool; old reagents with no item
 ////   of today are left out, so a type's weights do not add to 1000. The shares of one kind add
@@ -25,6 +25,7 @@
 ////   guess: retail's old fragments barely follow level.
 //// - **The power core** splits by the item's quality, a recorded "Rough" core counted as basic;
 ////   a quality above 5 takes 5's split (a marked guess).
+//// - **A quest item** gives what `quest_yield` names, one of each, with no draw.
 //// - Gaps: the five rarer tech scraps are never given (a marked guess), and the extra result of
 ////   a salvage critical (`ItemQuality.salvageCritChance`) is missing: retail gives no amounts.
 
@@ -37,6 +38,13 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/result
+
+/// The quest items a player salvages, each with what it gives, with no draw:
+/// - 32895, the Unusable Crafting Prototype of quests 9035, 9044, 9048 and 9049, gives the two
+///   parts their type 4 objectives collect (client texts 483378, 485131).
+/// - 34057, the Damaged Protostar Dye Collection of quests 9083 and 9102, gives the dye
+///   34058 (client texts 497558, 500255 say so; retail records 2,258 of 2,281 results).
+const quest_yields = [#(32_895, [32_896, 32_897]), #(34_057, [34_058])]
 
 /// The scrap below item level 35 (Nano Tech Parts) and from it (Eldan Tech Remnants).
 const scrap_below = 13_099
@@ -106,7 +114,7 @@ const materials_key: table_store.DerivedKey(Materials) =
   table_store.DerivedKey("SalvageYieldMaterials")
 
 /// The items a salvage gives, read from TradeskillMaterial once with the tables. A row or an
-/// item that is missing fails the load.
+/// item that is missing fails the load, and so does a missing item of a quest item's yield.
 pub fn derivation() -> table_store.Derivation {
   table_store.derivation(key: materials_key, build: fn(tables) {
     let rows =
@@ -172,6 +180,17 @@ pub fn derivation() -> table_store.Derivation {
         )
       }),
     )
+    use _ <- result.try(
+      list.flat_map(quest_yields, fn(quest_yield) { quest_yield.1 })
+      |> list.try_map(fn(id) {
+        item2.get(tables:, id: Item2Id(id))
+        |> result.replace_error(
+          "salvage gives the quest item Item2 "
+          <> int.to_string(id)
+          <> ", which has no row",
+        )
+      }),
+    )
     Ok(Materials(
       metals:,
       leathers:,
@@ -185,9 +204,10 @@ pub fn derivation() -> table_store.Derivation {
   })
 }
 
-/// The items a quest item salvages into, one of each; an error for an item with none.
-pub fn quest_yield(_item2_id: Int) -> Result(List(Int), Nil) {
-  Error(Nil)
+/// The items a quest item salvages into, one of each; an error for an item that is not one of
+/// them.
+pub fn quest_yield(item2_id: Int) -> Result(List(Int), Nil) {
+  list.key_find(quest_yields, item2_id)
 }
 
 /// The results a salvage of an item of `row` and power level `level` draws from, with their
