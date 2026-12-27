@@ -636,7 +636,7 @@ fn reset(state: State, at_ms: Int) -> #(State, map_message.Outgoing) {
   asked(
     state:,
     at_ms:,
-    message: map_message.ResetCopy(unless_made_after_unix_ms: None),
+    message: map_message.ResetCopy(unless_made_since_unix_ms: None),
   )
 }
 

@@ -235,8 +235,8 @@ fn happens(scene: Scene, event: #(Int, Int, Int)) -> Scene {
 }
 
 /// The scenes a run starts from: no one queued, two queued, two in a ready check, a match of
-/// two with a third queued, a match of one, and a party of two in its role check, in the
-/// queue and in a match.
+/// two with a third queued, a match of one, a party of two in its role check, in the queue and
+/// in a match, and a match of one that a random queue put in Stormtalon's Lair.
 fn starts() -> List(Scene) {
   let fresh = scenes.new(5)
   let queued = fresh |> scenes.queue(1) |> scenes.queue(2)
@@ -251,14 +251,19 @@ fn starts() -> List(Scene) {
   let party = asked |> scenes.takes(1, 4) |> scenes.takes(2, 4)
   let kept =
     party |> scenes.after(45_000) |> scenes.accept(1) |> scenes.accept(2)
-  [fresh, queued, check, matched, alone, asked, party, kept]
+  let random =
+    fresh
+    |> scenes.press(1, scenes.random_queue(4))
+    |> scenes.after(45_000)
+    |> scenes.accept(1)
+  [fresh, queued, check, matched, alone, asked, party, kept, random]
 }
 
 /// The starts, checked: the property runs reach a match, so none of them holds for want of
 /// one.
 fn reached_starts() -> List(Scene) {
   let all = starts()
-  let assert [_, _, check, matched, alone, asked, party, kept] = all
+  let assert [_, _, check, matched, alone, asked, party, kept, random] = all
   assert scenes.held(check, 1) == InCheck as "the runs start in a ready check"
   assert scenes.held(asked, 2) == InRoleCheck
     as "the runs start in a role check"
@@ -270,12 +275,15 @@ fn reached_starts() -> List(Scene) {
     && scenes.held(matched, 3) == InQueue
     as "the runs start in a match"
   assert scenes.held(alone, 1) == Matched(Alone)
+  assert scenes.held(random, 1) == Matched(Alone)
+    && matched_map(random, 1) == Some(10)
+    as "the runs start in a match of another dungeon than Kel Voreth"
   all
 }
 
 fn runs() -> qcheck.Generator(#(Int, List(#(Int, Int, Int)))) {
   qcheck.tuple2(
-    qcheck.bounded_int(from: 0, to: 7),
+    qcheck.bounded_int(from: 0, to: 8),
     qcheck.list_from(qcheck.tuple3(
       qcheck.bounded_int(from: 0, to: 28),
       qcheck.bounded_int(from: 1, to: 5),
@@ -337,7 +345,8 @@ pub fn nobody_is_held_in_a_queue_or_a_match_test() -> Nil {
               as "a player in a ready check waits for somebody"
           }
           Matched(..) -> {
-            assert client.joined != 16 && client.map == scenes.kel_voreth_map
+            assert client.joined != 16
+              && Some(client.map) == matched_map(scene, number)
               as "a matched player has a joined type and the match panel"
           }
         }
@@ -462,7 +471,7 @@ pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
       list.each(online(scene), fn(number) {
         assert one_place(scenes.notices(scene, number))
         case scenes.held(scene, number) {
-          Matched(Added) -> {
+          Matched(Added) | Matched(WithParty) -> {
             assert scenes.group_id(scene, number) != 0
               as "a player of a match of two or more is in its party"
           }
@@ -492,6 +501,18 @@ pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
           as "a timer that was cancelled or taken changes nothing"
       })
     })
+  })
+}
+
+/// The map of the match the service last told the player of.
+fn matched_map(scene: Scene, number: Int) -> Option(Int) {
+  list.fold(scenes.notices(scene, number), None, fn(map, notice) {
+    case notice {
+      finder_rule.MatchStarted(matching_game_map_id:, ..)
+      | finder_rule.MatchShown(matching_game_map_id:) ->
+        Some(matching_game_map_id)
+      _ -> map
+    }
   })
 }
 

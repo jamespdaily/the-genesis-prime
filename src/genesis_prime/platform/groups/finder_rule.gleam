@@ -59,8 +59,9 @@ pub type Party(id, card) {
 pub type Dropped {
   /// It, or somebody of its party, refused or did not answer in time.
   Declined
-  /// It, or somebody of its party, left the queue, changed its party or left the world.
-  Withdrew
+  /// It, or somebody of its party, left the queue, changed its party or, when `offline`, left
+  /// the world.
+  Withdrew(offline: Bool)
 }
 
 /// Why a queue is refused.
@@ -105,7 +106,7 @@ pub type Notice(id) {
   DroppedFromCheck(why: Dropped)
   CheckCancelled
   /// The match started. `reset_since` is the start's Unix time when the match's copy may hold
-  /// an old run: the copy is then asked to reset unless it was made new after that time.
+  /// an old run: the copy is then asked to reset unless it was made new since.
   MatchStarted(matching_game_map_id: Int, reset_since: Option(Int))
   /// The match it is in, shown to a player who enters the world.
   MatchShown(matching_game_map_id: Int)
@@ -208,7 +209,7 @@ pub opaque type State(id, card) {
     queue: List(Entry(id, card)),
     checks: List(Check(id, card)),
     matched: Dict(id, Match),
-    /// The waits of the players of the last matches, newest last.
+    /// The waits of the entries of the last matches, newest last.
     waits: List(Int),
   )
 }
@@ -346,7 +347,13 @@ pub fn joined(
         party_unqueued(state, entry, offline: False, silent: [])
       Waiting(entry) -> left_queue(state, entry, player)
       Checked(check:, entry:) ->
-        dropped(state:, check:, entry:, why: Withdrew, silent: [])
+        dropped(
+          state:,
+          check:,
+          entry:,
+          why: Withdrew(offline: False),
+          silent: [],
+        )
       Holding(Match(came: Alone, ..)) -> unmatched(state, player)
       Holding(Match(came: WithParty, ..))
       | Holding(Match(came: Added, ..))
@@ -367,7 +374,7 @@ pub fn parted(
     Waiting(Entry(as_party: True, ..) as entry) ->
       party_unqueued(state, entry, offline: False, silent: [])
     Checked(check:, entry: Entry(as_party: True, ..) as entry) ->
-      dropped(state:, check:, entry:, why: Withdrew, silent: [])
+      dropped(state:, check:, entry:, why: Withdrew(offline: False), silent: [])
     Holding(Match(came: WithParty, ..)) | Holding(Match(came: Added, ..)) ->
       unmatched(state, player)
     Holding(Match(came: Alone, ..)) | Waiting(..) | Checked(..) | Free -> #(
@@ -392,7 +399,13 @@ pub fn gone(
       party_unqueued(state, entry, offline: !replaced, silent: [player])
     Waiting(entry) -> unqueued(state, entry.number)
     Checked(check:, entry:) ->
-      dropped(state:, check:, entry:, why: Withdrew, silent: [player])
+      dropped(
+        state:,
+        check:,
+        entry:,
+        why: Withdrew(offline: !replaced),
+        silent: [player],
+      )
     Holding(Match(came: Alone, ..)) if !replaced -> #(
       State(..state, matched: dict.delete(state.matched, player)),
       [],
@@ -774,10 +787,16 @@ fn queue_left(
     Waiting(entry) -> left_queue(state, entry, player)
     Checked(check:, entry: Entry(as_party: True, ..) as entry) ->
       by_leader(fn() {
-        dropped(state:, check:, entry:, why: Withdrew, silent: [])
+        dropped(
+          state:,
+          check:,
+          entry:,
+          why: Withdrew(offline: False),
+          silent: [],
+        )
       })
     Checked(check:, entry:) ->
-      dropped(state:, check:, entry:, why: Withdrew, silent: [])
+      dropped(state:, check:, entry:, why: Withdrew(offline: False), silent: [])
     Free | Holding(..) -> #(state, [Ignored("a leave of a queue it is not in")])
   }
 }

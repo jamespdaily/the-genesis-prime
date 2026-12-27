@@ -4320,7 +4320,7 @@ fn reset_next(
       #(State(..state, asking: Some(kind)), [
         AskCopy(
           map: own_copy(state:, world_id:),
-          message: map_message.ResetCopy(unless_made_after_unix_ms: reset_since(
+          message: map_message.ResetCopy(unless_made_since_unix_ms: reset_since(
             asker,
           )),
           kind:,
@@ -4345,7 +4345,7 @@ fn reset_next(
   }
 }
 
-/// What a reset asked by `asker` leaves alone: a match's, a copy made new after its start.
+/// What a reset asked by `asker` leaves alone: a match's, a copy made new since its start.
 fn reset_since(asker: character_ask.ResetAsker) -> Option(Int) {
   case asker {
     character_ask.ByMatch(started_unix_ms:, ..) -> Some(started_unix_ms)

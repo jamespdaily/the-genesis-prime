@@ -206,6 +206,10 @@ pub fn every_member_answers_the_role_check_test() -> Nil {
   // Player 2 is of a class that heals or does damage (`opcode.0x5b2`).
   nothing("a role outside the class", scenes.takes(asked, 2, 1))
   nothing(
+    "a decline with a role",
+    scenes.press(asked, 2, scenes.role_answer(0, 4)),
+  )
+  nothing(
     "another match type",
     scenes.press(
       asked,
@@ -633,9 +637,15 @@ pub fn a_refused_ready_check_takes_the_whole_party_out_test() -> Nil {
     && scenes.held(silent, 3) == InQueue
 
   let away = scenes.disconnect(check, 2)
-  assert scenes.finds(away, 1) == scenes.dropped_frames(11)
+  assert scenes.finds(away, 1) == scenes.dropped_frames(5)
+    as "a member goes offline"
   assert scenes.finds(away, 3) == scenes.cancelled_frames()
   assert scenes.held(away, 1) == Nowhere && scenes.held(away, 3) == InQueue
+  let camped = scenes.camp(check, 2)
+  assert scenes.finds(camped, 1) == scenes.dropped_frames(5) as "a member camps"
+  let again = scenes.log_in(check, 2)
+  assert scenes.finds(again, 1) == scenes.dropped_frames(11)
+    as "a second login leaves nobody offline"
 }
 
 /// Whether the service logs what the player's connection tells it, and sends nothing.

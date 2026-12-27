@@ -103,15 +103,15 @@ fn match_started(
   finder_rule.MatchStarted(11, reset_since: since)
 }
 
-/// The resets asked among `outs`: each copy, and the time a copy made new after is left.
+/// The resets asked among `outs`: each copy, and the time a copy made new since is left.
 fn reset_asks(outs: List(Out)) -> List(#(MapId, Option(Int))) {
   list.filter_map(outs, fn(out) {
     case out {
       AskCopy(
         map:,
-        message: map_message.ResetCopy(unless_made_after_unix_ms:),
+        message: map_message.ResetCopy(unless_made_since_unix_ms:),
         ..,
-      ) -> Ok(#(map, unless_made_after_unix_ms))
+      ) -> Ok(#(map, unless_made_since_unix_ms))
       _ -> Error(Nil)
     }
   })
@@ -122,7 +122,7 @@ fn resets(outs: List(Out)) -> List(MapId) {
   list.map(reset_asks(outs), fn(asked) { asked.0 })
 }
 
-/// The times the resets asked among `outs` leave a copy made new after.
+/// The times the resets asked among `outs` leave a copy made new since.
 fn reset_sinces(outs: List(Out)) -> List(Option(Int)) {
   list.map(reset_asks(outs), fn(asked) { asked.1 })
 }
@@ -408,12 +408,13 @@ pub fn only_the_start_of_a_match_resets_the_copy_test() -> Nil {
   list.each(
     [
       #("made new after the match started", 4999, False),
-      #("before", 5000, True),
+      #("made new in the millisecond it started", 5000, False),
+      #("before", 5001, True),
     ],
     fn(row) {
       let #(why, started_unix_ms, done) = row
       let message =
-        map_message.ResetCopy(unless_made_after_unix_ms: Some(started_unix_ms))
+        map_message.ResetCopy(unless_made_since_unix_ms: Some(started_unix_ms))
       let #(_, taken) =
         spawns.feed(
           state:,

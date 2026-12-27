@@ -1405,9 +1405,9 @@ pub fn step(
       )
     OwnEvent(Asked(
       caller:,
-      message: map_message.ResetCopy(unless_made_after_unix_ms:),
+      message: map_message.ResetCopy(unless_made_since_unix_ms:),
     )) ->
-      reset_asked(state:, caller:, unless_made_after_unix_ms:, now: input.now)
+      reset_asked(state:, caller:, unless_made_since_unix_ms:, now: input.now)
     OwnEvent(Told(message: Tells(told:))) ->
       told_by(state:, told:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(message: Tells(..), ..))
@@ -5332,15 +5332,15 @@ fn use_asked(
 }
 
 /// The copy is asked to be reset: it is, unless a player is in the map or on its way in, or
-/// it was made new after the time given.
+/// it was made new at the time given or later.
 fn reset_asked(
   state state: State,
   caller caller: CallerId,
-  unless_made_after_unix_ms unless_made_after_unix_ms: Option(Int),
+  unless_made_since_unix_ms unless_made_since_unix_ms: Option(Int),
   now now: Now,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let made_since = case unless_made_after_unix_ms {
-    Some(unix_ms) -> dungeon_copy.made_new_after(copy: state.copy, unix_ms:)
+  let made_since = case unless_made_since_unix_ms {
+    Some(unix_ms) -> dungeon_copy.made_new_since(copy: state.copy, unix_ms:)
     None -> False
   }
   let refused = occupied(state) || made_since

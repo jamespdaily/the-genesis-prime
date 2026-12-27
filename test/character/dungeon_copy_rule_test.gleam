@@ -396,7 +396,7 @@ pub fn only_an_empty_copy_is_reset_and_only_by_its_owner_or_leader_test() -> Nil
       let #(_, outs) = dungeon_scene_support.steps(scene, [reset_asked(scene)])
       assert #(why, copy_asks(outs))
         == #(why, [
-          #(copy, map_message.ResetCopy(unless_made_after_unix_ms: None)),
+          #(copy, map_message.ResetCopy(unless_made_since_unix_ms: None)),
         ])
     },
   )
@@ -453,7 +453,7 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     == [
       #(
         dungeon_scene_support.own_copy(alone),
-        map_message.ResetCopy(unless_made_after_unix_ms: None),
+        map_message.ResetCopy(unless_made_since_unix_ms: None),
       ),
     ]
     as "the first built dungeon"
@@ -467,7 +467,7 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
             world_id:,
             instance: dungeon_scene_support.own_copy(alone).instance,
           ),
-          map_message.ResetCopy(unless_made_after_unix_ms: None),
+          map_message.ResetCopy(unless_made_since_unix_ms: None),
         ),
       ]
     }

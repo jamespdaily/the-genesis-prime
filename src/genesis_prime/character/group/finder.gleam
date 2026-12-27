@@ -83,7 +83,7 @@ pub type State {
 /// What a move into a match's copy asks first.
 pub type Entering {
   AsItIs
-  /// The copy is to be reset, unless it was made new after the match's start.
+  /// The copy is to be reset, unless it was made new since the match's start.
   ResetFirst(started_unix_ms: Int)
 }
 
@@ -290,7 +290,9 @@ pub fn delivered(
     finder_rule.DroppedFromCheck(why:) -> {
       let why = case why {
         finder_rule.Declined -> match_queue_result.Declined
-        finder_rule.Withdrew -> match_queue_result.Left
+        finder_rule.Withdrew(offline: True) ->
+          match_queue_result.OfflineGroupMember
+        finder_rule.Withdrew(offline: False) -> match_queue_result.Left
       }
       unasked(
         #(Nowhere, [
@@ -444,6 +446,7 @@ pub fn gaps() -> List(gap.Entry) {
     "A match is left by one player at a time: no vote to disband or to kick and no replacement is built, so a matched party's leader can kick without a vote.",
     "A match never finishes: 0x05BE is not sent.",
     "A party whose member, or former member, still stands in its old copy of the dungeon joins that run: the copy refuses the match's reset.",
+    "A party that queued cannot queue again while one of its members is still in the match, a player the finder added to it included: it is refused with result 8 until that player leaves the match or the party.",
     "A random queue gives no reward.",
     "A refusal of a ready check has no penalty: a player may queue and refuse again and again.",
     "The answer to a ready check (0x05C8) and the answer to a role check (0x05B2) name no check: one that crosses a cancelled check counts for the next one.",
@@ -734,7 +737,8 @@ fn role_answer(
         refused_answer("another match type")
       })
       case message.accepted == 1, message.roles {
-        False, _ -> answers(finder_rule.Declines)
+        False, 0 -> answers(finder_rule.Declines)
+        False, _ -> refused_answer("a decline with a role")
         True, 0 -> #(state, None, [role_window()])
         True, roles ->
           case of_class(player, roles) {
@@ -747,7 +751,7 @@ fn role_answer(
 }
 
 /// The match panel's Leave Group. A player inside the match's copy is moved out of it at once;
-/// one still on its way in is not inside, and the party's end is judged at its arrival.
+/// one still on its way in is not inside, and whether it may stay is judged at its arrival.
 fn leave_match(
   state: State,
   player: Player,
