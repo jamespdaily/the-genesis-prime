@@ -57,6 +57,7 @@ fn faced_unit(face face: Option(Face)) -> Option(Int) {
     Some(creature_turn.Point(..))
     | Some(creature_turn.Fixed(..))
     | Some(creature_turn.Home(..))
+    | Some(creature_turn.Spinning(..))
     | None -> None
   }
 }

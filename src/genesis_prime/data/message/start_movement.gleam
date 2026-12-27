@@ -4,10 +4,10 @@
 //// A union inside a message body: one movement command of a new unit that the
 //// server writes: the kind in 5 bits picks the layout of its data, and the
 //// server writes only kind 2, the position, and kind 14, the rotation; kinds
-//// 0, 1, 3, 4, 5, 8, 10, 11, 13, 18, 19, 21, 24, 26 and 27 share the layouts
-//// of the relayed movement commands, and the client's reader takes all 30
-//// kinds (movement_command). Its variants are listed in `schema.toml` with the
-//// client's evidence, and the fact file's `0x140c1f070` names the union.
+//// 0, 1, 3, 4, 5, 8, 10, 11, 13, 18, 19, 20, 21, 24, 26 and 27 share the
+//// layouts of the relayed movement commands, and the client's reader takes all
+//// 30 kinds (movement_command). Its variants are listed in `schema.toml` with
+//// the client's evidence, and the fact file's `0x140c1f070` names the union.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,
@@ -16,6 +16,7 @@ import genesis_prime/data/message/movement_face_point.{type MovementFacePoint}
 import genesis_prime/data/message/movement_face_unit.{type MovementFaceUnit}
 import genesis_prime/data/message/movement_kind_10.{type MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{type MovementKind13}
+import genesis_prime/data/message/movement_kind_20.{type MovementKind20}
 import genesis_prime/data/message/movement_kind_21.{type MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{type MovementKind26}
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
@@ -61,25 +62,22 @@ import gleam/result
 /// the server send kind 17 (rotation along a chain of splines) in a new unit's
 /// command list? Candidate: a unit's rotation follows a chain of Spline2
 /// splines, as a pair of kind 6 (a guess).) (layout so far in the fact file's
-/// `0x140c1f070`); 20 (What makes the server send kind 20 (spin) in a new
-/// unit's command list? Candidate: a unit spins, as a whirlwind attack does.)
-/// (layout so far in the fact file's `movement_command.kind_20`); 22 (What
-/// makes the server send kind 22 (movement scale) in a new unit's command list?
-/// Candidate: a unit grows or shrinks.) (layout so far in the fact file's
-/// `movement_command.kind_22`); 23 (What makes the server send kind 23 (timed
-/// movement scale keys) in a new unit's command list? Candidate: a unit's
-/// growing or shrinking is keyed in time.) (layout so far in the fact file's
-/// `movement_command.kind_22`); 25 (What makes the server send kind 25 (timed
-/// state flags) in a new unit's command list? Candidate: a unit's state flags
-/// are keyed in time, as a kind 3 flight does.) (layout so far in the fact
-/// file's `movement_command.kind_25`); 28 (What makes the server send kind 28
-/// (timed movement modes) in a new unit's command list? Candidate: a unit's
-/// mode changes along a kind 3 flight.) (layout so far in the fact file's
-/// `0x140c1f070`); 29 (What makes the server send kind 29 (mode default) in a
-/// new unit's command list? Candidate: a unit's mode is 0 on every update, the
-/// same as kind 27 of 0. The wire carries one bit after the tag (0x140c1f070
-/// entry 29); the handler 0x1407168f0 takes no data.) (layout so far in the
-/// fact file's `0x140c1f070`).
+/// `0x140c1f070`); 22 (What makes the server send kind 22 (movement scale) in a
+/// new unit's command list? Candidate: a unit grows or shrinks.) (layout so far
+/// in the fact file's `movement_command.kind_22`); 23 (What makes the server
+/// send kind 23 (timed movement scale keys) in a new unit's command list?
+/// Candidate: a unit's growing or shrinking is keyed in time.) (layout so far
+/// in the fact file's `movement_command.kind_22`); 25 (What makes the server
+/// send kind 25 (timed state flags) in a new unit's command list? Candidate: a
+/// unit's state flags are keyed in time, as a kind 3 flight does.) (layout so
+/// far in the fact file's `movement_command.kind_25`); 28 (What makes the
+/// server send kind 28 (timed movement modes) in a new unit's command list?
+/// Candidate: a unit's mode changes along a kind 3 flight.) (layout so far in
+/// the fact file's `0x140c1f070`); 29 (What makes the server send kind 29 (mode
+/// default) in a new unit's command list? Candidate: a unit's mode is 0 on
+/// every update, the same as kind 27 of 0. The wire carries one bit after the
+/// tag (0x140c1f070 entry 29); the handler 0x1407168f0 takes no data.) (layout
+/// so far in the fact file's `0x140c1f070`).
 pub type StartMovement {
   /// Kind 0, read by `movement_time`. The fact file's `movement_command.kind_0`
   /// names the kind.
@@ -120,6 +118,9 @@ pub type StartMovement {
   /// Kind 19, read by `movement_face_point`. The fact file's
   /// `movement_command.kind_19` names the kind.
   FacePoint(MovementFacePoint)
+  /// Kind 20, read by `movement_kind_20`. The fact file's
+  /// `movement_command.kind_20` names the kind.
+  Spin(MovementKind20)
   /// Kind 21, read by `movement_kind_21`. The fact file's
   /// `movement_command.kind_21` names the kind.
   RotationDefault(MovementKind21)
@@ -150,6 +151,7 @@ pub fn write(writer writer: Writer, record record: StartMovement) -> Writer {
     Rotation(variant) -> movement_rotation.write(writer, variant)
     FaceUnit(variant) -> movement_face_unit.write(writer, variant)
     FacePoint(variant) -> movement_face_point.write(writer, variant)
+    Spin(variant) -> movement_kind_20.write(writer, variant)
     RotationDefault(variant) -> movement_kind_21.write(writer, variant)
     StateFlags(variant) -> movement_state_flags.write(writer, variant)
     StateDefault(variant) -> movement_kind_26.write(writer, variant)
@@ -207,6 +209,7 @@ pub fn read(reader: Reader) -> Result(#(StartMovement, Reader), DecodeError) {
       reader
       |> movement_face_point.read
       |> result.map(pair.map_first(_, FacePoint))
+    20 -> reader |> movement_kind_20.read |> result.map(pair.map_first(_, Spin))
     21 ->
       reader
       |> movement_kind_21.read

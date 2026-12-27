@@ -175,6 +175,7 @@ fn replayed(commands: List(RelayedMovement)) -> List(MovementCommand) {
       | relayed_movement.MoveDefault(_)
       | relayed_movement.FaceUnit(_)
       | relayed_movement.FacePoint(_)
+      | relayed_movement.Spin(_)
       | relayed_movement.RotationDefault(_)
       | relayed_movement.StateDefault(_) -> Error(Nil)
     }

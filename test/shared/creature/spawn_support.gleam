@@ -42,6 +42,7 @@ import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit.{Blow, Defence, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, Attack, Attackable, Combat, Hostile, Instant,
 }
@@ -407,6 +408,9 @@ fn loaded_attack() -> Attack {
     ..beast_attack(),
     caster_cc_mask: loaded.caster_cc_mask,
     run_stopped_by: loaded.run_stopped_by,
+    cast_bar: False,
+    leaves_out: [],
+    holds_ms: 0,
   )
 }
 
@@ -850,6 +854,9 @@ pub fn beast_attack() -> Attack {
     cast: Instant,
     caster_cc_mask: 0,
     run_stopped_by: 0,
+    cast_bar: False,
+    leaves_out: [],
+    holds_ms: 0,
   )
 }
 
@@ -952,6 +959,35 @@ pub fn started_over_kinds(
   kinds kinds: Kinds,
 ) -> List(Spawn) {
   started_with_sets(tables:, rows:, kinds:, sets: creature_set.none())
+}
+
+/// The boss of these rows of one creature's kit as the load starts it over `tables`, standing
+/// at the origin of World 3460.
+pub fn boss_started(
+  tables tables: table_store.Tables,
+  rows rows: List(boss_ability.Row),
+) -> Spawn {
+  let assert [first, ..] = rows as "a kit has a row"
+  let assert Ok(kinds) =
+    creature_kind.select(
+      rows: [default_kind_row],
+      special_rows: [],
+      auto_attack_rows: [],
+      boss_rows: rows,
+      no_strike: set.new(),
+      tables:,
+    )
+    as "the kit is taken"
+  let assert [spawn] =
+    started_over_kinds(
+      tables:,
+      rows: [
+        creature_row_of(tables:, number: 1, creature_id: first.creature_id),
+      ],
+      kinds:,
+    )
+    as "the boss starts"
+  spawn
 }
 
 /// The same with these creature sets, which the start gives each spawn of a creature that has
@@ -1302,23 +1338,31 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
             at_ms: 2500,
             strike: option.None,
             move: option.None,
+            phase: 0,
+            turn: option.None,
+            starts: [],
           ),
           creature_combat.Go(
             at_ms: 3000,
-            strike: option.Some(
-              creature_combat.GoStrike(
-                spell4_effects_ids: [131_967],
-                inside: roar_cone,
-                states: [],
-              ),
-            ),
+            strike: option.Some(creature_combat.GoStrike(
+              spell4_effects_ids: [131_967],
+              inside: roar_cone,
+              states: [],
+              faced: option.None,
+            )),
             move: option.None,
+            phase: 1,
+            turn: option.None,
+            starts: [],
           ),
         ],
         hold_ms:,
       ),
       caster_cc_mask: 218_960_739,
       run_stopped_by: 0,
+      cast_bar: False,
+      leaves_out: [],
+      holds_ms: 0,
     ),
     cooldown_ms: 10_000,
     first_ms: 0,
@@ -1401,39 +1445,52 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
             at_ms: 2600,
             strike: option.None,
             move: option.None,
+            phase: 0,
+            turn: option.None,
+            starts: [],
           ),
           creature_combat.Go(
             at_ms: 3000,
-            strike: option.Some(
-              creature_combat.GoStrike(
-                spell4_effects_ids: [132_757],
-                inside: ice_breath_cone(turn_degrees: 10.0),
-                states: [],
-              ),
-            ),
+            strike: option.Some(creature_combat.GoStrike(
+              spell4_effects_ids: [132_757],
+              inside: ice_breath_cone(turn_degrees: 10.0),
+              states: [],
+              faced: option.None,
+            )),
             move: option.None,
+            phase: 1,
+            turn: option.None,
+            starts: [],
           ),
           creature_combat.Go(
             at_ms: 3500,
-            strike: option.Some(
-              creature_combat.GoStrike(
-                spell4_effects_ids: [132_757],
-                inside: ice_breath_cone(turn_degrees: -10.0),
-                states: [],
-              ),
-            ),
+            strike: option.Some(creature_combat.GoStrike(
+              spell4_effects_ids: [132_757],
+              inside: ice_breath_cone(turn_degrees: -10.0),
+              states: [],
+              faced: option.None,
+            )),
             move: option.None,
+            phase: 2,
+            turn: option.None,
+            starts: [],
           ),
           creature_combat.Go(
             at_ms: 3800,
             strike: option.None,
             move: option.None,
+            phase: 3,
+            turn: option.None,
+            starts: [],
           ),
         ],
         hold_ms:,
       ),
       caster_cc_mask: 218_960_739,
       run_stopped_by: 0,
+      cast_bar: False,
+      leaves_out: [],
+      holds_ms: 0,
     ),
     cooldown_ms: 10_000,
     first_ms: 0,

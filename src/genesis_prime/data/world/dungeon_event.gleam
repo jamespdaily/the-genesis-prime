@@ -471,8 +471,6 @@ const skullcano =
       "four quests of Skullcano cannot be finished, since they count a level 50 Veteran boss and only the Normal ones stand: Quest2 9344, 9847 and 9848 count Mordechai's, and 9364 counts Octog's",
       "the client's message 0x07EA of kind 36, sent when the dialog of Skullcano's boat opens, is logged and left unanswered",
       "that Skullcano's exit stands at WorldLocation2 51101 and returns a player to WorldLocation2 45623 is this project's guess",
-      "Skullcano's optional bosses Tugga and Gruh'ar strike with the creatures' guessed attack and cast nothing",
-      "Skullcano's bosses do not cast the spells with an effect a creature's special does not apply, Thunderfoot's Pulverize and Thunder Pound, Octog's Harpoon and Mordechai's Pin among them",
       "one placeholder door that Skullcano's area files name has no model in the client, so it bars nothing",
     ],
   )
