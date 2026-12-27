@@ -712,13 +712,13 @@ pub fn a_proxy_aimed_by_4_to_7_starts_its_child_on_the_caster_alone_where_the_ar
       Ok([spell_plan.OnCaster, spell_plan.OnEachAlly]),
     ),
     #(
-      "64390 with flags 6 (synthetic), the area finds allies: the primary-target bit is not read",
+      "64390 with flags 6 (synthetic), the area finds allies: each ally and the primary target",
       proxy_targets_aimed_by(
         id: 64_390,
         flags: 6,
         place: spell_tables.pressed_finding_allies,
       ),
-      Ok([spell_plan.OnEachAlly]),
+      Ok([spell_plan.OnEachAllyAndPrimaryTarget]),
     ),
     #(
       "64390 with flags 7 (synthetic), the area finds allies",

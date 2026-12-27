@@ -275,6 +275,7 @@ fn host_of(ability ability: Spell, phase phase: Int) -> Result(Proxy, Nil) {
       | spell_plan.OnEachStruck, _
       | spell_plan.OnEachOtherStruck, _
       | spell_plan.OnEachAlly, _
+      | spell_plan.OnEachAllyAndPrimaryTarget, _
       -> False
     }
   })

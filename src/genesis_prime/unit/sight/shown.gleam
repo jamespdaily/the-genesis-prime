@@ -263,16 +263,18 @@ fn fact_of(
       ..,
     ) ->
       Ok(
-        Object(Talkable(
-          creature_id:,
-          faction_id:,
-          checklist_index:,
-          place:,
-          hit_radius:,
-          alive: True,
-          hostile_to:,
-          held: [],
-        )),
+        Object(
+          Talkable(
+            creature_id:,
+            faction_id:,
+            checklist_index:,
+            place:,
+            hit_radius:,
+            alive: True,
+            hostile_to:,
+            held: [],
+          ),
+        ),
       )
     ShownCreature(
       creature_id:,

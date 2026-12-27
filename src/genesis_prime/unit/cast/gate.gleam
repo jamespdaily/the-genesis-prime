@@ -117,6 +117,8 @@ fn effect_rolls_needed(
               spell_plan.OnEachOtherStruck ->
                 list.length(other_hit_units(struck:, primary_target:))
               spell_plan.OnEachAlly -> list.length(hit_players(struck:))
+              spell_plan.OnEachAllyAndPrimaryTarget ->
+                list.length(hit_players(struck:)) + 1
             },
           )
           + int.sum(list.map(lifted_gains(proxy:), gain_rolls_needed))
@@ -366,7 +368,7 @@ pub fn proxies_with_targets(
 /// Whether a Proxy has a unit to start a child on: one aimed at the caster always has, one
 /// aimed at each struck unit when the round has a Hit unit, one aimed at each other struck
 /// unit when `other_hit_units` names one, one aimed at each ally when it has a Hit player or
-/// counts the caster, and
+/// counts the caster, one aimed at each ally and the primary target always, and
 /// a periodic one is armed whether or not the round hit anything, since its
 /// units are found at each tick (a field's own go strikes nobody).
 fn starts_a_child(
@@ -375,7 +377,10 @@ fn starts_a_child(
   struck struck: List(Struck),
 ) -> Bool {
   case proxy.target, proxy.period {
-    spell_plan.OnCaster, _ | spell_plan.OnPrimaryTarget, _ -> True
+    spell_plan.OnCaster, _
+    | spell_plan.OnPrimaryTarget, _
+    | spell_plan.OnEachAllyAndPrimaryTarget, _
+    -> True
     spell_plan.OnEachStruck, Some(_) | spell_plan.OnEachOtherStruck, Some(_) ->
       True
     spell_plan.OnEachStruck, None -> hit_units(struck:) != []

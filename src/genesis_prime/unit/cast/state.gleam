@@ -1254,6 +1254,10 @@ pub type Live {
     /// The QuestAdvanceObjective and ModifyAbilityCharges rows an earlier go of the cast
     /// applied: such a row applies once per cast, at the first go that reaches it.
     rows_applied_once: Set(Spell4EffectsId),
+    /// The units each Proxy that acts once on each ally (`spell_plan.acts_once_on_each_ally`)
+    /// has started its child on, by the Proxy's row: a later go of the cast starts none on
+    /// them again.
+    allies_started: Set(#(Spell4EffectsId, Int)),
     /// Whether a channel's finish timer fired while a go's strike round was still open:
     /// the cast ends when its last go is written, which a round's deadline bounds
     /// (`opcode.0x7f4`: the client counts the gos before its 0x7fe, `cast.channel_sequence`).

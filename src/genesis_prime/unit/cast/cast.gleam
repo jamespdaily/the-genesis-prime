@@ -4964,7 +4964,7 @@ fn proxy_children_found(
     True -> list.filter(units, fn(unit_id) { unit_id != caster.unit_id })
     False -> units
   }
-  let #(cast, started, _) =
+  let #(cast, started, _, _) =
     children(
       cast:,
       caster:,
@@ -5924,6 +5924,7 @@ fn start(
         Base(..) | Stage(..) | Passive(..) -> WithNothing
       },
       rows_applied_once: set.new(),
+      allies_started: set.new(),
       finish_due: False,
       goes_asked: 0,
       lands_spell: cast_proc.role_lands_spell(role:),
@@ -6526,11 +6527,16 @@ fn go(
         )
       let #(starting, gate_logs, rolls) =
         cast_gate.proxy_gates(proxies: once, subject:, rolls:)
+      let starting =
+        list.filter_map(starting, fn(proxy) {
+          aim_at_this_go(proxy:, caster:, live:, struck:)
+          |> result.map(fn(aim) { #(proxy, aim) })
+        })
       let #(gains, rolls) =
         cast_gate.gains_given(
           spell:,
           phase:,
-          starting:,
+          starting: list.map(starting, fn(one) { one.0 }),
           subject:,
           rolls:,
           spent: live.spent,
@@ -6737,10 +6743,10 @@ fn go(
         )
       let before_children = cast_ids(cast:)
       let #(cast, children, _) =
-        list.fold(starting, #(cast, [], rolls_left), fn(so_far, proxy) {
+        list.fold(starting, #(cast, [], rolls_left), fn(so_far, one) {
           let #(cast, effects, rolls) = so_far
-          let aim = proxy_aim(proxy:, caster:, live:, struck:)
-          let #(cast, more, rolls) =
+          let #(proxy, aim) = one
+          let #(cast, more, rolls, started) =
             children(
               cast:,
               caster:,
@@ -6767,6 +6773,7 @@ fn go(
               units:,
               rolls:,
             )
+          let cast = remembered(cast:, cast_id:, proxy:, started:)
           #(cast, list.append(effects, more), rolls)
         })
       // The limiter of a bot is the child this go started.
@@ -8380,7 +8387,7 @@ fn go_told(go go: spell_go.SpellGo) -> List(Effect) {
 /// (`cast_gate.other_hit_units` for `spell_plan.OnEachOtherStruck`), with the units among them that are
 /// players the caster must see (the player the press named, each ally the round hit) and the
 /// creature the press named. A Proxy aimed at each ally also starts on the caster when the
-/// area counted it.
+/// area counted it, and one aimed at each ally and the primary target on both, once each.
 fn proxy_aim(
   proxy proxy: Proxy,
   caster caster: Caster,
@@ -8390,21 +8397,7 @@ fn proxy_aim(
   case proxy.target {
     spell_plan.OnCaster ->
       ProxyAim(units: [caster.unit_id], players: [], creatures: [])
-    spell_plan.OnPrimaryTarget ->
-      ProxyAim(
-        units: [
-          cast_state.named_unit(
-            caster: caster.unit_id,
-            player: live.named_player,
-            creature: live.named_creature,
-          ),
-        ],
-        players: option.values([live.named_player]),
-        creatures: case live.named_player {
-          Some(_) -> []
-          None -> option.values([live.named_creature])
-        },
-      )
+    spell_plan.OnPrimaryTarget -> primary_aim(caster:, live:)
     spell_plan.OnEachStruck ->
       ProxyAim(
         units: cast_gate.hit_units(struck:),
@@ -8424,18 +8417,118 @@ fn proxy_aim(
       )
     }
     spell_plan.OnEachAlly -> {
-      let allies = cast_gate.hit_players(struck:)
-      let own = case
-        cast_gate.caster_counted(struck:)
-        && !started_on_the_caster_too(proxy:, holder: live.spell)
-      {
-        True -> [caster.unit_id]
-        False -> []
-      }
-      // The caster counted as one of the area's units is named as an ally is, so its child's
-      // rows aimed at the primary target land on it.
-      let units = list.append(allies, own)
+      let units = allies_of(proxy:, caster:, live:, struck:)
       ProxyAim(units:, players: units, creatures: [])
+    }
+    spell_plan.OnEachAllyAndPrimaryTarget -> {
+      let primary = primary_aim(caster:, live:)
+      let units =
+        list.unique(list.append(
+          primary.units,
+          allies_of(proxy:, caster:, live:, struck:),
+        ))
+      // The caster as the primary target is named as an ally is, as `allies_of` says.
+      let players =
+        list.filter(units, fn(unit_id) {
+          !list.contains(primary.creatures, unit_id)
+        })
+      ProxyAim(units:, players:, creatures: primary.creatures)
+    }
+  }
+}
+
+/// The primary target as a Proxy's child takes it: the player the press named, else the
+/// creature it named, else the caster.
+fn primary_aim(caster caster: Caster, live live: Live) -> ProxyAim {
+  ProxyAim(
+    units: [
+      cast_state.named_unit(
+        caster: caster.unit_id,
+        player: live.named_player,
+        creature: live.named_creature,
+      ),
+    ],
+    players: option.values([live.named_player]),
+    creatures: case live.named_player {
+      Some(_) -> []
+      None -> option.values([live.named_creature])
+    },
+  )
+}
+
+/// Each ally the go's round hit, and the caster when the area counted it and no Proxy of its
+/// own starts its child. The caster counted as one of the area's units is named as an ally is,
+/// so its child's rows aimed at the primary target land on it.
+fn allies_of(
+  proxy proxy: Proxy,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+) -> List(Int) {
+  let own = case
+    cast_gate.caster_counted(struck:)
+    && !started_on_the_caster_too(proxy:, holder: live.spell)
+  {
+    True -> [caster.unit_id]
+    False -> []
+  }
+  list.append(cast_gate.hit_players(struck:), own)
+}
+
+/// `proxy_aim` as this go of the cast takes it. A Proxy that acts once on each ally
+/// (`spell_plan.acts_once_on_each_ally`) leaves out each unit an earlier go of the cast
+/// started it on, and is `Error(Nil)` when that leaves none, so that it gives the go nothing.
+fn aim_at_this_go(
+  proxy proxy: Proxy,
+  caster caster: Caster,
+  live live: Live,
+  struck struck: List(Struck),
+) -> Result(ProxyAim, Nil) {
+  let aim = proxy_aim(proxy:, caster:, live:, struck:)
+  use <- bool.guard(!once_on_each(proxy:, holder: live.spell), Ok(aim))
+  let fresh =
+    list.filter(aim.units, fn(unit_id) {
+      !set.contains(live.allies_started, #(proxy.effect_id, unit_id))
+    })
+  case fresh, aim.units {
+    [], [_, ..] -> Error(Nil)
+    _, _ -> Ok(ProxyAim(..aim, units: fresh))
+  }
+}
+
+/// Whether `proxy`, of the spell `holder`, starts its child once on each of its units in the
+/// whole cast.
+fn once_on_each(proxy proxy: Proxy, holder holder: Spell) -> Bool {
+  case proxy.target {
+    spell_plan.OnEachAlly | spell_plan.OnEachAllyAndPrimaryTarget ->
+      spell_plan.acts_once_on_each_ally(spell: holder)
+    spell_plan.OnCaster
+    | spell_plan.OnPrimaryTarget
+    | spell_plan.OnEachStruck
+    | spell_plan.OnEachOtherStruck -> False
+  }
+}
+
+/// The cast's memory of the units a go started the child of `proxy` on (`Live.allies_started`),
+/// for a Proxy that acts once on each.
+fn remembered(
+  cast cast: State,
+  cast_id cast_id: Int,
+  proxy proxy: Proxy,
+  started started: List(Int),
+) -> State {
+  case dict.get(cast.casts, cast_id) {
+    Error(Nil) -> cast
+    Ok(live) -> {
+      use <- bool.guard(!once_on_each(proxy:, holder: live.spell), cast)
+      let allies_started =
+        list.fold(started, live.allies_started, fn(known, unit_id) {
+          set.insert(known, #(proxy.effect_id, unit_id))
+        })
+      State(
+        ..cast,
+        casts: dict.insert(cast.casts, cast_id, Live(..live, allies_started:)),
+      )
     }
   }
 }
@@ -8464,7 +8557,7 @@ fn started_on_the_caster_too(proxy proxy: Proxy, holder holder: Spell) -> Bool {
 /// behind a target gate starts a child on a unit only when
 /// the gate passes against that unit, once for each unit, in the order of the units, each
 /// check taking the rolls its gate needs (`cast_tick.target_gate`); the rolls left follow the
-/// effects.
+/// effects, and after them the units a child was started on.
 fn children(
   cast cast: State,
   caster caster: Caster,
@@ -8484,9 +8577,9 @@ fn children(
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
   rolls rolls: List(Int),
-) -> #(State, List(Effect), List(Int)) {
-  list.fold(targets, #(cast, [], rolls), fn(so_far, primary_target) {
-    let #(cast, effects, rolls) = so_far
+) -> #(State, List(Effect), List(Int), List(Int)) {
+  list.fold(targets, #(cast, [], rolls, []), fn(so_far, primary_target) {
+    let #(cast, effects, rolls, started) = so_far
     let #(gate, rolls) =
       cast_tick.target_gate(
         cast:,
@@ -8523,13 +8616,14 @@ fn children(
             fired:,
             placed:,
           )
-        #(cast, list.append(effects, more), rolls)
+        #(cast, list.append(effects, more), rolls, [primary_target, ..started])
       }
-      GateFails -> #(cast, effects, rolls)
+      GateFails -> #(cast, effects, rolls, started)
       CannotTell(why:) -> #(
         cast,
         list.append(effects, [Log(level: LogDebug, text: why)]),
         rolls,
+        started,
       )
     }
   })
