@@ -98,6 +98,10 @@
 ////   channel when a member row goes, on rows nothing else is changing because of those locks.
 ////   Each statement answers the number of the client's result (0 for done); the load of
 ////   memberships and the member list are reads.
+//// - **A write of the account's friends is one transaction** that takes the acting character's
+////   row lock and then the rows of the accounts it names, lower id first (lock_accounts.sql),
+////   before its statement. An invite finds the invited account between the two and deletes the
+////   invites past their end that stand in its way.
 //// - **A delete and a rename are one statement each**, naming the account; a
 ////   rename also clears the character's mark, with the create's index and check.
 //// - **The probe** (genesis_prime/platform/readiness) runs `select 1`, then reads
@@ -1833,8 +1837,281 @@ fn account_friends(
   pool: Pool,
   request: store.AccountFriendsRequest,
 ) -> Result(store.AccountFriendsAnswer, Nil) {
-  let _ = #(pool, request)
-  Error(Nil)
+  case request {
+    store.LoadAccountFriends(account_id:) ->
+      load_account_friends(pool, account_id)
+    store.InviteAccountFriend(
+      actor:,
+      invitee:,
+      note:,
+      friend_limit:,
+      invite_limit:,
+      wait_seconds:,
+    ) -> {
+      let #(account_id, character_id, epoch) = party_numbers(actor)
+      let #(email, folded_name, named_id) = case invitee {
+        store.InviteeByEmail(email:) -> #(email, "", 0)
+        store.InviteeByName(folded_name:) -> #("", folded_name, 0)
+        store.InviteeByCharacter(character_id:) -> #(
+          "",
+          "",
+          store.character_id_number(character_id),
+        )
+      }
+      unit_of_work.attempt(fn() {
+        unit_of_work.in_transaction(pool, fn(connection) {
+          use _ <- result.try(sql.lock_character_for_save(
+            connection,
+            character_id,
+            account_id,
+          ))
+          use found <- result.try(sql.find_invitee_account(
+            connection,
+            email,
+            folded_name,
+            named_id,
+          ))
+          // No account has the id 0: nobody is named, and only the player's own is locked.
+          let #(other, blocks) = case found.rows {
+            [row] -> #(row.account_id, row.blocks)
+            _ -> #(0, False)
+          }
+          use _ <- result.try(
+            sql.lock_accounts(connection, [account_id, other]),
+          )
+          use _ <- result.try(sql.delete_run_out_account_invites(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            other,
+          ))
+          sql.invite_account_friend(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            other,
+            blocks,
+            note,
+            friend_limit,
+            invite_limit,
+            wait_seconds,
+          )
+        })
+      })
+      |> account_friends_answer(fn(row) {
+        store.AccountInviteJudged(
+          judged: invite_case(row.verdict),
+          other_names: row.other_names,
+        )
+      })
+    }
+    store.AcceptAccountInvite(actor:, invite_id:, inviter:, friend_limit:) -> {
+      let AccountId(inviter) = inviter
+      let #(account_id, character_id, epoch) = party_numbers(actor)
+      after_account_locks(
+        pool:,
+        actor:,
+        other: inviter,
+        statement: sql.accept_account_invite(
+          _,
+          character_id,
+          account_id,
+          epoch,
+          invite_id,
+          inviter,
+          friend_limit,
+        ),
+      )
+      |> account_friends_answer(fn(row) {
+        case row.verdict {
+          "accepted" ->
+            store.AccountInviteAccepted(other_names: row.other_names)
+          "own_full" -> store.AccountInviteOwnFull
+          "inviter_full" -> store.AccountInviteInviterFull
+          "ran_out" -> store.AccountInviteRanOut
+          "missing" -> store.AccountInviteMissing
+          verdict -> panic as { "no verdict of an accept is " <> verdict }
+        }
+      })
+    }
+    store.DeclineAccountInvite(actor:, invite_id:, inviter:) -> {
+      let AccountId(inviter) = inviter
+      let #(account_id, character_id, epoch) = party_numbers(actor)
+      after_account_locks(
+        pool:,
+        actor:,
+        other: inviter,
+        statement: sql.decline_account_invite(
+          _,
+          character_id,
+          account_id,
+          epoch,
+          invite_id,
+          inviter,
+        ),
+      )
+      |> account_friends_answer(fn(row) {
+        case row.held {
+          0 -> store.AccountFriendsNotHeld
+          _ -> store.AccountInviteDeclined
+        }
+      })
+    }
+    store.SeeAccountInvite(actor:, invite_id:, inviter:) -> {
+      let AccountId(inviter) = inviter
+      let #(account_id, character_id, epoch) = party_numbers(actor)
+      after_account_locks(
+        pool:,
+        actor:,
+        other: inviter,
+        statement: sql.see_account_invite(
+          _,
+          character_id,
+          account_id,
+          epoch,
+          invite_id,
+          inviter,
+        ),
+      )
+      |> account_friends_answer(fn(row) {
+        case row.held {
+          0 -> store.AccountFriendsNotHeld
+          _ -> store.AccountInviteSeen
+        }
+      })
+    }
+    store.RemoveAccountFriend(actor:, friendship_id:, friend:) -> {
+      let AccountId(friend) = friend
+      let #(account_id, character_id, epoch) = party_numbers(actor)
+      after_account_locks(
+        pool:,
+        actor:,
+        other: friend,
+        statement: sql.remove_account_friend(
+          _,
+          character_id,
+          account_id,
+          epoch,
+          friendship_id,
+          friend,
+        ),
+      )
+      |> account_friends_answer(fn(row) {
+        case row.removed {
+          True -> store.AccountFriendRemoved(other_names: row.other_names)
+          False -> store.AccountFriendMissing
+        }
+      })
+    }
+  }
+}
+
+fn load_account_friends(
+  pool: Pool,
+  account_id: AccountId,
+) -> Result(store.AccountFriendsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  use friends <- result.try(
+    unit_of_work.query(fn() {
+      sql.load_account_friends(pool.connection, account_id)
+    }),
+  )
+  use invites <- result.map(
+    unit_of_work.query(fn() {
+      sql.load_account_friend_invites(pool.connection, account_id)
+    }),
+  )
+  store.AccountFriendsListed(
+    friends: list.map(friends, fn(row) {
+      store.AccountFriend(
+        friendship_id: row.friendship_id,
+        account_id: AccountId(row.friend_account_id),
+        name: row.name,
+        public_note: row.public_note,
+        last_played_unix_ms: row.last_played_unix_ms,
+      )
+    }),
+    invites: list.map(invites, fn(row) {
+      store.AccountInvite(
+        invite_id: row.invite_id,
+        account_id: AccountId(row.inviter_account_id),
+        name: row.name,
+        note: row.note,
+        seen: row.seen,
+        milliseconds_left: row.milliseconds_left,
+      )
+    }),
+  )
+}
+
+/// The account id, character id and session epoch of the character a write of the account's
+/// friends acts for.
+fn party_numbers(party: store.AcceptParty) -> #(Int, Int, Int) {
+  let AccountId(account_id) = party.account_id
+  #(
+    account_id,
+    store.character_id_number(party.character_id),
+    store.session_epoch_number(party.session_epoch),
+  )
+}
+
+/// Runs a write of the account's friends under the acting character's row lock and then the
+/// locks of its account and of the `other` account (lock_accounts.sql).
+fn after_account_locks(
+  pool pool: Pool,
+  actor actor: store.AcceptParty,
+  other other: Int,
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  let #(account_id, character_id, _) = party_numbers(actor)
+  after_lock(
+    pool:,
+    lock: fn(connection) {
+      use _ <- result.try(sql.lock_character_for_save(
+        connection,
+        character_id,
+        account_id,
+      ))
+      sql.lock_accounts(connection, [account_id, other])
+    },
+    statement:,
+  )
+}
+
+/// The answer to a write of the account's friends: its statement gives no row when the
+/// character's login has moved on. The locks and the statement's own cases keep every
+/// constraint, so a broken one is a bug, named alone, as the values may hold a typed address.
+fn account_friends_answer(
+  attempted: Result(List(row), Failure),
+  answer: fn(row) -> store.AccountFriendsAnswer,
+) -> Result(store.AccountFriendsAnswer, Nil) {
+  rows_answer(
+    attempted,
+    saved: fn(row, _) { answer(row) },
+    not_saved: store.AccountFriendsNotHeld,
+    refused: fn(constraint) {
+      panic as { "an account friend write broke the constraint " <> constraint }
+    },
+  )
+}
+
+fn invite_case(verdict: String) -> store.AccountInviteCase {
+  case verdict {
+    "own_friends_full" -> store.JudgedOwnFriendsFull
+    "nobody_found" -> store.JudgedNobodyFound
+    "own_account" -> store.JudgedOwnAccount
+    "already_friends" -> store.JudgedAlreadyFriends
+    "character_blocks" -> store.JudgedCharacterBlocks
+    "refuses_strangers" -> store.JudgedRefusesStrangers
+    "invites_full" -> store.JudgedInvitesFull
+    "invite_waits" -> store.JudgedInviteWaits
+    "ignored" -> store.JudgedIgnored
+    "stored" -> store.JudgedStored
+    verdict -> panic as { "no verdict of an invite is " <> verdict }
+  }
 }
 
 /// Runs one of the player's neighbour links' requests. An accept and an evict take the row

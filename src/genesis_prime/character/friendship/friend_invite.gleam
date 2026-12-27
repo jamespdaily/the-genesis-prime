@@ -161,7 +161,7 @@ const declined = 2
 
 /// The client's result for a player who blocks friend requests
 /// (`lua.FriendshipLib.FriendshipResult`).
-const player_blocks_requests = 26
+pub const player_blocks_requests = 26
 
 /// The result for a sender the invited player lists as a friend when the list changes: a guess.
 const already_friend = 3
@@ -169,7 +169,7 @@ const already_friend = 3
 /// The result for an accept the store refused for the sender's side or the pair, or whose write
 /// the database refused, and for an invite the sender can no longer stand behind: the client has no
 /// result for it, so the server picks 7 (`FriendshipRequestNotFound`), a guess.
-const request_not_found = 7
+pub const request_not_found = 7
 
 /// The result for an invite to a player who left the world or whose connection ended, and for a
 /// sender the invited player ignores, who must not learn that the player is in the world: both
@@ -177,7 +177,7 @@ const request_not_found = 7
 const player_offline = 4
 
 /// The result for an invite whose timer ended: a guess.
-const timed_out = 8
+pub const timed_out = 8
 
 /// The result for a sender with `pending_limit` invites that wait, and for an id at `id_bound`:
 /// both a guess.
@@ -185,10 +185,10 @@ const too_many_invites = 9
 
 /// The result for a second invite to a target whose first is waiting, and for an invited player
 /// who holds `held_limit` invites: both a guess.
-const too_many_requests = 16
+pub const too_many_requests = 16
 
 /// The result sent to the sender once the invited side holds the invite: a guess.
-const friend_invited = 17
+pub const friend_invited = 17
 
 /// The state value of a new invite: the client reads only whether it is 0 (its table's bIsNew).
 const state_new = 0

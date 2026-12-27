@@ -27,7 +27,7 @@ pub fn encode(
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("account_id", message.account_id, 32)
-  |> bit_stream.write_unsigned("invite_id", message.invite_id, 32)
+  |> bit_stream.write_unsigned("invite_id", message.invite_id, 64)
   |> bit_stream.finish
 }
 
@@ -37,7 +37,7 @@ pub fn decode(
 ) -> Result(AccountFriendInviteRemoved, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(account_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(invite_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
+  use #(invite_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(AccountFriendInviteRemoved(account_id:, invite_id:))
 }

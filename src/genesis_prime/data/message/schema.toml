@@ -6537,7 +6537,7 @@ process = "character_after_unit"
 evidence = "opcode.0x3af"
 summary = "the client removes an account friend by its friendship id"
 fields = [
-  { name = "friendship_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3af", named_by = "opcode.0x3af" },
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3af", named_by = "opcode.0x3af" },
 ]
 
 [[message]]
@@ -6572,7 +6572,7 @@ evidence = "opcode.0x3a0"
 summary = "an account friend invite is gone: the client raises FriendshipAccountInviteRemoved and deletes it; an unknown id changes nothing"
 fields = [
   { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3a0", named_by = "opcode.0x3a0" },
-  { name = "invite_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3a0", named_by = "opcode.0x3a0" },
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3a0", named_by = "opcode.0x3a0" },
 ]
 
 [[message]]

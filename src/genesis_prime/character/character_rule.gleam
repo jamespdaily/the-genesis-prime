@@ -2990,6 +2990,12 @@ fn friendship_asked(
         kind: character_ask.Finding(then:),
       )
     friendship.WriteAtOnce(change:) -> friendship_write(state:, rules:, change:)
+    friendship.InvitesAccount(name:, note:) ->
+      account_friends_asked(
+        state:,
+        rules:,
+        asked: account_friends.InvitesByName(name:, note:),
+      )
     friendship.Answers(message:) ->
       case
         friend_invite.answered(
@@ -3006,11 +3012,7 @@ fn friendship_asked(
             asks_store(
               state:,
               request: store.Friendships(request: store.AcceptFriendship(
-                accepter: store.AcceptParty(
-                  account_id: rules.account_id,
-                  character_id: state.character_id,
-                  session_epoch: state.saves.session_epoch,
-                ),
+                accepter: own_party(state:, rules:),
                 inviter: store.AcceptParty(
                   account_id: held.sender.account_id,
                   character_id: store.character_id(
@@ -4116,6 +4118,17 @@ fn friendship_accepted(
 
 /// One of the client's requests about the account's friends, or an invite by name the friendship
 /// rule passed: the rule answers it, or asks the store to write it.
+/// The character as a write that fences it by its login names it.
+fn own_party(state state: State, rules rules: Rules) -> store.AcceptParty {
+  store.AcceptParty(
+    account_id: rules.account_id,
+    character_id: state.character_id,
+    session_epoch: state.saves.session_epoch,
+  )
+}
+
+/// What one of the client's requests about the account's friends leads to
+/// (`account_friends.asked`).
 fn account_friends_asked(
   state state: State,
   rules rules: Rules,
@@ -4125,11 +4138,7 @@ fn account_friends_asked(
     account_friends.asked(
       state: state.account_friends,
       asked:,
-      actor: store.AcceptParty(
-        account_id: rules.account_id,
-        character_id: state.character_id,
-        session_epoch: state.saves.session_epoch,
-      ),
+      actor: own_party(state:, rules:),
       own_realm: rules.realm_id,
       friendships: state.friendships,
       friend_name: friend_status.named(state: state.friends, character_id: _),

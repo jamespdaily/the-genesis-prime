@@ -93,7 +93,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Ignore and rival by name",
-      missing: "an add by name of the type 8 (account friend), and of the types 2, 4 to 7 and 9 to 15, and an add by identity of the types 2, 4 to 8 and 9 to 15 (the type 0 of a character not listed is the line above): the server logs it as unhandled and keeps the connection, so the client gets no entry and no refusal",
+      missing: "an add by name of the types 2, 4 to 7 and 9 to 15, and an add by identity of the types 2, 4 to 8 and 9 to 15 (the type 0 of a character not listed is the line above): the server logs it as unhandled and keeps the connection, so the client gets no entry and no refusal",
     ),
     gap.Entry(
       area: "Ignore and rival by name",
@@ -187,6 +187,9 @@ pub type Plan {
   /// The client's answer to an invite: the invite rule (genesis_prime/character/friendship/friend_invite)
   /// takes it, as only it holds the invites.
   Answers(message: FriendshipInviteResponse)
+  /// An add by name of an account friend whose note, realm and name pass: the account friends
+  /// rule (genesis_prime/character/friendship/account_friends) invites the account.
+  InvitesAccount(name: String, note: String)
 }
 
 /// The most invite ids the client's sender puts in one 0x03BD (opcode.0x3bd: it sends only when
@@ -296,6 +299,10 @@ const largest_character_id = 9_223_372_036_854_775_807
 
 /// The client's number for a friend and rival at once, which the server does not write.
 const friend_and_rival_number = 4
+
+/// The client's number for an account friend (`lua.FriendshipLib.CharacterFriendshipType`),
+/// which the account friends rule keeps and no entry of the character's list holds.
+const account_friend_number = 8
 
 /// The client's number for a kind of entry (`lua.FriendshipLib.CharacterFriendshipType`).
 fn mark_number(mark mark: Mark) -> Int {
@@ -419,6 +426,9 @@ pub fn plan(
       set_note_by_name(message:, own_realm:, realm_name:)
     AnswersInvite(message:) -> Answers(message:)
     SeesInvites(message:) -> invites_seen(message:)
+    AddByName(message:)
+      if message.friendship_type == account_friend_number
+    -> add_account_friend(message:, realm_name:)
     AddByName(message:) ->
       with_mark(asked:, number: message.friendship_type, then: fn(mark) {
         add_by_name(message:, mark:, own_realm:, realm_name:)
@@ -469,10 +479,29 @@ fn add_by_name(
     return: Settled(effects: refuse(request:, refusal: InvalidNote)),
   )
   named(
-    request:,
+    name: request.name,
     sent_realm: message.realm_name,
-    then: AddAs(request:),
     realm_name:,
+    passed: Find(then: AddAs(request:)),
+  )
+}
+
+/// The add by name of an account friend, an invite: the note, the realm and the name, then the
+/// account friends rule, which asks the store.
+fn add_account_friend(
+  message message: FriendshipAddRequest,
+  realm_name realm_name: String,
+) -> Plan {
+  let name = message.target_name
+  use <- bool.guard(
+    when: note_refused(note: message.note),
+    return: Settled(effects: [result_frame(name:, refusal: InvalidNote)]),
+  )
+  named(
+    name:,
+    sent_realm: message.realm_name,
+    realm_name:,
+    passed: InvitesAccount(name:, note: message.note),
   )
 }
 
@@ -535,10 +564,10 @@ fn remove_by_name(
 ) -> Plan {
   let request = Request(name: message.name, mark:, note: "", own_realm:)
   named(
-    request:,
+    name: request.name,
     sent_realm: message.realm_name,
-    then: RemoveAs(request:),
     realm_name:,
+    passed: Find(then: RemoveAs(request:)),
   )
 }
 
@@ -642,31 +671,30 @@ fn set_note_by_name(
     return: Settled(effects: refuse(request:, refusal: InvalidNote)),
   )
   named(
-    request:,
+    name: request.name,
     sent_realm: message.realm_name,
-    then: NoteAs(request:),
     realm_name:,
+    passed: Find(then: NoteAs(request:)),
   )
 }
 
 /// The checks of a request by name that need no store: the realm the client sent, then the length
-/// of the name. A request that passes asks the store to find the name, and `then` says what the
-/// character found leads to.
+/// of the name. A request that passes is `passed`.
 fn named(
-  request request: Request,
+  name name: String,
   sent_realm sent_realm: String,
-  then then: Then,
   realm_name realm_name: String,
+  passed passed: Plan,
 ) -> Plan {
   use <- bool.guard(
     when: !chat.is_this_realm(named: sent_realm, own: realm_name),
-    return: Settled(effects: refuse(request:, refusal: RealmNotFound)),
+    return: Settled(effects: [result_frame(name:, refusal: RealmNotFound)]),
   )
   use <- bool.guard(
-    when: list.length(bit_stream.utf16_units(request.name)) > name_units,
-    return: Settled(effects: refuse(request:, refusal: PlayerNotFound)),
+    when: list.length(bit_stream.utf16_units(name)) > name_units,
+    return: Settled(effects: [result_frame(name:, refusal: PlayerNotFound)]),
   )
-  Find(then:)
+  passed
 }
 
 /// The change that removes the entry the character holds about `other`, when it is of the kind

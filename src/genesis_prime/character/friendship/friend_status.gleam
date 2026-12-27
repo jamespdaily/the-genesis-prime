@@ -92,7 +92,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Friend status",
-      missing: "the zones of account friends: the server holds no account friends, so the account friendship ids of a 0x03BF are passed over and the 0x03C0 has no zone for them. The server's choices, marked guesses: a round of the friends' rows every 5 seconds, so that a coming, a going or a level is told up to 5 seconds late; the first round after 1 ms and the character's id modulo 5,000 ms; a friend with no row is offline only once the who table is 120 seconds old or has held the friend's row; and an offline friend was last online at least 1 second ago. For up to 60 seconds after the who table restarts, until a player who hides has told its row again, and for as long as there is no table, a character info can show that player online",
+      missing: "the zones of account friends: every account friend reads as offline, so the account friendship ids of a 0x03BF are passed over and the 0x03C0 has no zone for them. The server's choices, marked guesses: a round of the friends' rows every 5 seconds, so that a coming, a going or a level is told up to 5 seconds late; the first round after 1 ms and the character's id modulo 5,000 ms; a friend with no row is offline only once the who table is 120 seconds old or has held the friend's row; and an offline friend was last online at least 1 second ago. For up to 60 seconds after the who table restarts, until a player who hides has told its row again, and for as long as there is no table, a character info can show that player online",
     ),
   ]
 }

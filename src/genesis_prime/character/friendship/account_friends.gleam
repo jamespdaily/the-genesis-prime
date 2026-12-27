@@ -1,7 +1,22 @@
-//// Friends kept for the whole account. A pure rule: the character's rule asks the store and
-//// carries the effects out.
+//// Friends kept for the whole account: the client's 0x0397, 0x0398, 0x03A1, 0x03A2 and 0x03AF,
+//// the add by name of the type 8, and the read of the account's list. A pure rule: the
+//// character's rule asks the store, carries the effects out, tells the characters of the other
+//// account and reads the list again.
+////
+//// What the client was told is held by friendship id and invite id, so a read sends only what
+//// differs from it. The client passes over an account friend it holds, so a new nickname or
+//// public note reaches it at the next login.
 
+import genesis_prime/character/character_name
+import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/friendship/friendship
 import genesis_prime/data/gap
+import genesis_prime/data/message/account_friend.{
+  type AccountFriend, AccountFriend,
+}
+import genesis_prime/data/message/account_friend_invite.{
+  type AccountFriendInvite, AccountFriendInvite,
+}
 import genesis_prime/data/message/account_friend_invite_answer.{
   type AccountFriendInviteAnswer,
 }
@@ -11,15 +26,35 @@ import genesis_prime/data/message/account_friend_invite_by_email.{
 import genesis_prime/data/message/account_friend_invite_by_friend.{
   type AccountFriendInviteByFriend,
 }
+import genesis_prime/data/message/account_friend_invite_removed.{
+  AccountFriendInviteRemoved,
+}
 import genesis_prime/data/message/account_friend_invite_seen.{
   type AccountFriendInviteSeen,
+}
+import genesis_prime/data/message/account_friend_invites_received.{
+  AccountFriendInvitesReceived,
 }
 import genesis_prime/data/message/account_friend_remove.{
   type AccountFriendRemove,
 }
-import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{type LogLevel}
+import genesis_prime/data/message/account_friend_removed.{AccountFriendRemoved}
+import genesis_prime/data/message/account_friends_received.{
+  AccountFriendsReceived,
+}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/friendship_presence
+import genesis_prime/data/text_rule
+import genesis_prime/platform/last_online
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
 import genesis_prime/platform/store/store.{type AccountId}
+import gleam/bool
+import gleam/int
+import gleam/list
+import gleam/option
+import gleam/string
 
 /// The most account friends an account holds.
 pub const friend_limit = 100
@@ -100,18 +135,86 @@ pub type Done {
   Done(state: State, effects: List(Effect), tell: List(String), reads: Bool)
 }
 
+/// The client's result for an invite to a player whose inviter's list is full
+/// (`lua.FriendshipLib.FriendshipResult`): a guess.
+const inviter_full = 14
+
+/// The client's result for an address its own rule 21 refuses.
+const invalid_email = 34
+
+/// The client's result for an account that ignores the requests of strangers: a guess.
+const refuses_strangers = 36
+
+/// The units of an email by the client's text rule 21 (`0x1403e0b60.account_rules`).
+const email_least_units = 5
+
+const email_most_units = 250
+
+/// The units of an invite's note by the client's text rule 22.
+const note_units = 128
+
+/// The client's answer bit that accepts an invite (`opcode.0x3a1`).
+const accepts = 1
+
+/// The name a 0x03C4 carries for an invite by email, and for an answer or a removal: none, as
+/// the client prints the result's text alone (`opcode.0x3c4.empty_name`).
+const no_name = ""
+
+const day_ms = 86_400_000
+
 /// What the account friends leave to build.
 pub fn gaps() -> List(gap.Entry) {
-  []
+  list.map(
+    [
+      "every account friend reads as offline: no character of theirs, zone or level is sent",
+      "a friend who hides or plays reads as last online a short time ago, since the last save of a character in the world is less than a minute old",
+      "ten accounts working together can fill a player's waiting invites by email and then read 16 by the player's character name, which ties the email to the name",
+      "a new nickname or public note reaches a friend at the friend's next login only, as the client passes over a friend it holds",
+      "the private note of an account friend (0x039D) and the account whisper",
+      "the client's word filter, which the server does not apply to the note of an invite",
+      "the report of an account friend invite (report source 9), which is logged as unhandled",
+      "the type of an account friend invite, sent as 0",
+      "the results 38 and 40, which are never sent",
+      "gifts to account friends (0x03F1)",
+      "a typed text that holds half of a surrogate pair: the client's text rule passes it, but the decoded value is a string that cannot hold it, so the connection ends at the decode",
+      "the server's own choices, marked guesses: which result answers which case of an invite; 17 for an invite the invited player's character ignores and for one that waits; 26 for an invite by name only; 14 for the inviter's full list; the inviter hears nothing of a decline; the name shown for an account with no character; the limits of 100 friends and 10 waiting invites; an invite waits 7 days",
+    ],
+    fn(missing) { gap.Entry(area: "Account friends", missing:) },
+  )
 }
 
-/// The client's result for the case the store judged of an invite sent this way.
+/// The client's result for the case the store judged of an invite sent this way. By email, every
+/// case that would tell whether an account has the address reads as invited.
 pub fn invite_result(
   judged judged: store.AccountInviteCase,
   way way: Way,
 ) -> Int {
-  let _ = #(judged, way)
-  -1
+  let told_of = fn(result) {
+    case way {
+      ByEmail -> friend_invite.friend_invited
+      ByName | ByFriend -> result
+    }
+  }
+  case judged {
+    store.JudgedOwnFriendsFull -> number(friendship.MaxFriends)
+    store.JudgedNobodyFound -> told_of(number(friendship.PlayerNotFound))
+    store.JudgedOwnAccount -> number(friendship.CannotInviteSelf)
+    store.JudgedAlreadyFriends ->
+      told_of(number(friendship.PlayerAlreadyFriend))
+    store.JudgedCharacterBlocks -> told_of(friend_invite.player_blocks_requests)
+    store.JudgedRefusesStrangers -> told_of(refuses_strangers)
+    store.JudgedInvitesFull -> told_of(friend_invite.too_many_requests)
+    store.JudgedInviteWaits | store.JudgedIgnored | store.JudgedStored ->
+      friend_invite.friend_invited
+  }
+}
+
+fn number(refusal: friendship.Refusal) -> Int {
+  friendship.result_number(refusal:)
+}
+
+fn result(name name: String, result result: Int) -> Effect {
+  Send(frame: friendship.result_frame_of(name:, result:))
 }
 
 /// What the request `asked` leads to, for the character `actor` holding these friend entries,
@@ -124,8 +227,238 @@ pub fn asked(
   friendships friendships: List(store.HeldFriendship),
   friend_name friend_name: fn(Int) -> String,
 ) -> Plan {
-  let _ = #(asked, actor, own_realm, friendships, friend_name)
-  Settled(state:, effects: [])
+  case asked {
+    InvitesByEmail(message:) -> {
+      let email = message.email
+      use <- bool.guard(
+        when: !text_rule.fits(
+          text: email,
+          least: email_least_units,
+          most: email_most_units,
+          line_breaks_allowed: False,
+        )
+          || string.contains(email, " "),
+        return: Settled(state:, effects: [
+          result(name: no_name, result: invalid_email),
+        ]),
+      )
+      invited_with_note(
+        state:,
+        actor:,
+        invitee: store.InviteeByEmail(email:),
+        note: message.note,
+        way: ByEmail,
+        name: no_name,
+      )
+    }
+    InvitesFriend(message:) -> {
+      let character_id = message.character_id
+      use <- bool.guard(
+        when: message.realm_id != own_realm,
+        return: Settled(state:, effects: [
+          result(name: no_name, result: number(friendship.RealmNotFound)),
+        ]),
+      )
+      let held =
+        list.any(friendships, fn(entry) {
+          entry.other_character_id == character_id
+          && friendship.is_friend(entry:)
+        })
+      use <- bool.guard(
+        when: !held,
+        return: Settled(state:, effects: [
+          result(name: no_name, result: number(friendship.FriendshipNotFound)),
+        ]),
+      )
+      invited_with_note(
+        state:,
+        actor:,
+        invitee: store.InviteeByCharacter(character_id: store.character_id(
+          number: character_id,
+        )),
+        note: message.note,
+        way: ByFriend,
+        name: friend_name(character_id),
+      )
+    }
+    InvitesByName(name:, note:) ->
+      writes_invite(
+        state:,
+        actor:,
+        invitee: store.InviteeByName(folded_name: character_name.fold(name:)),
+        note:,
+        way: ByName,
+        name:,
+      )
+    Answers(message:) -> answers(state:, actor:, message:)
+    Sees(message:) -> sees(state:, actor:, invite_id: message.invite_id)
+    Removes(message:) ->
+      removes(state:, actor:, friendship_id: message.friendship_id)
+  }
+}
+
+/// The invite once its note passes the client's rule 22.
+fn invited_with_note(
+  state state: State,
+  actor actor: store.AcceptParty,
+  invitee invitee: store.AccountInvitee,
+  note note: String,
+  way way: Way,
+  name name: String,
+) -> Plan {
+  use <- bool.guard(
+    when: !text_rule.fits(
+      text: note,
+      least: 0,
+      most: note_units,
+      line_breaks_allowed: False,
+    ),
+    return: Settled(state:, effects: [
+      result(name:, result: number(friendship.InvalidNote)),
+    ]),
+  )
+  writes_invite(state:, actor:, invitee:, note:, way:, name:)
+}
+
+fn writes_invite(
+  state state: State,
+  actor actor: store.AcceptParty,
+  invitee invitee: store.AccountInvitee,
+  note note: String,
+  way way: Way,
+  name name: String,
+) -> Plan {
+  Writes(
+    state:,
+    request: store.InviteAccountFriend(
+      actor:,
+      invitee:,
+      note:,
+      friend_limit:,
+      invite_limit:,
+      wait_seconds: invite_wait_seconds,
+    ),
+    sent: Inviting(way:, name:),
+  )
+}
+
+fn held_invites(state: State) -> List(HeldInvite) {
+  case state {
+    NotRead -> []
+    Read(invites:, ..) -> invites
+  }
+}
+
+fn held_friends(state: State) -> List(HeldFriend) {
+  case state {
+    NotRead -> []
+    Read(friends:, ..) -> friends
+  }
+}
+
+fn answers(
+  state state: State,
+  actor actor: store.AcceptParty,
+  message message: AccountFriendInviteAnswer,
+) -> Plan {
+  let invite_id = message.invite_id
+  case
+    list.find(held_invites(state), fn(held) { held.invite_id == invite_id })
+  {
+    Error(Nil) ->
+      Settled(state:, effects: [
+        result(name: no_name, result: friend_invite.request_not_found),
+      ])
+    Ok(held) ->
+      case message.accept == accepts {
+        True ->
+          Writes(
+            state:,
+            request: store.AcceptAccountInvite(
+              actor:,
+              invite_id:,
+              inviter: held.account_id,
+              friend_limit:,
+            ),
+            sent: Accepting(invite_id:),
+          )
+        False ->
+          Writes(
+            state:,
+            request: store.DeclineAccountInvite(
+              actor:,
+              invite_id:,
+              inviter: held.account_id,
+            ),
+            sent: Declining(invite_id:),
+          )
+      }
+  }
+}
+
+fn sees(
+  state state: State,
+  actor actor: store.AcceptParty,
+  invite_id invite_id: Int,
+) -> Plan {
+  case
+    list.find(held_invites(state), fn(held) { held.invite_id == invite_id })
+  {
+    Error(Nil) ->
+      Settled(state:, effects: [
+        Log(
+          LogInfo,
+          "an account friend invite the player does not hold was marked seen: "
+            <> int.to_string(invite_id),
+        ),
+      ])
+    Ok(HeldInvite(seen: True, ..)) -> Settled(state:, effects: [])
+    Ok(held) ->
+      Writes(
+        state: Read(
+          friends: held_friends(state),
+          invites: list.map(held_invites(state), fn(each) {
+            case each.invite_id == invite_id {
+              True -> HeldInvite(..each, seen: True)
+              False -> each
+            }
+          }),
+        ),
+        request: store.SeeAccountInvite(
+          actor:,
+          invite_id:,
+          inviter: held.account_id,
+        ),
+        sent: Seeing(invite_id:),
+      )
+  }
+}
+
+fn removes(
+  state state: State,
+  actor actor: store.AcceptParty,
+  friendship_id friendship_id: Int,
+) -> Plan {
+  case
+    list.find(held_friends(state), fn(held) {
+      held.friendship_id == friendship_id
+    })
+  {
+    Error(Nil) ->
+      Settled(state:, effects: [
+        result(name: no_name, result: number(friendship.FriendshipNotFound)),
+      ])
+    Ok(held) ->
+      Writes(
+        state:,
+        request: store.RemoveAccountFriend(
+          actor:,
+          friendship_id:,
+          friend: held.account_id,
+        ),
+        sent: Removing(friendship_id:),
+      )
+  }
 }
 
 /// What the store's answer to the write `sent` leaves, or `Error` when the answer is none it has.
@@ -135,29 +468,298 @@ pub fn written(
   answer answer: store.AccountFriendsAnswer,
   account_id account_id: AccountId,
 ) -> Result(Done, Nil) {
-  let _ = #(sent, answer, account_id)
-  Ok(Done(state:, effects: [], tell: [], reads: False))
+  let done = fn(state, effects, tell, reads) {
+    Ok(Done(state:, effects:, tell:, reads:))
+  }
+  let refused = fn(number) { [result(name: no_name, result: number)] }
+  case sent, answer {
+    _, store.AccountFriendsNotHeld ->
+      done(
+        state,
+        [
+          Log(
+            LogWarning,
+            "a write of the account's friends changed nothing: the character's login has moved on",
+          ),
+        ],
+        [],
+        False,
+      )
+    Inviting(way:, name:), store.AccountInviteJudged(judged:, other_names:) ->
+      done(
+        state,
+        [result(name:, result: invite_result(judged:, way:))],
+        case judged {
+          store.JudgedStored -> other_names
+          _ -> []
+        },
+        False,
+      )
+    Accepting(invite_id:), store.AccountInviteAccepted(other_names:) -> {
+      let #(state, gone) = invite_gone(state:, invite_id:, account_id:)
+      done(state, gone, other_names, True)
+    }
+    Accepting(..), store.AccountInviteOwnFull ->
+      done(state, refused(number(friendship.MaxFriends)), [], False)
+    Accepting(..), store.AccountInviteInviterFull ->
+      done(state, refused(inviter_full), [], False)
+    Accepting(invite_id:), store.AccountInviteRanOut -> {
+      let #(state, gone) = invite_gone(state:, invite_id:, account_id:)
+      done(
+        state,
+        list.append(refused(friend_invite.timed_out), gone),
+        [],
+        False,
+      )
+    }
+    Accepting(invite_id:), store.AccountInviteMissing -> {
+      let #(state, gone) = invite_gone(state:, invite_id:, account_id:)
+      done(
+        state,
+        list.append(refused(friend_invite.request_not_found), gone),
+        [],
+        False,
+      )
+    }
+    Declining(invite_id:), store.AccountInviteDeclined -> {
+      let #(state, gone) = invite_gone(state:, invite_id:, account_id:)
+      done(state, gone, [], True)
+    }
+    Seeing(..), store.AccountInviteSeen -> done(state, [], [], False)
+    Removing(friendship_id:), store.AccountFriendRemoved(other_names:) -> {
+      let #(state, gone) = friend_gone(state:, friendship_id:)
+      done(state, gone, other_names, True)
+    }
+    Removing(friendship_id:), store.AccountFriendMissing -> {
+      let #(state, gone) = friend_gone(state:, friendship_id:)
+      done(state, gone, [], True)
+    }
+    _, _ -> Error(Nil)
+  }
+}
+
+fn invite_gone(
+  state state: State,
+  invite_id invite_id: Int,
+  account_id account_id: AccountId,
+) -> #(State, List(Effect)) {
+  #(
+    Read(
+      friends: held_friends(state),
+      invites: list.filter(held_invites(state), fn(held) {
+        held.invite_id != invite_id
+      }),
+    ),
+    [invite_removed_frame(account_id:, invite_id:)],
+  )
+}
+
+fn friend_gone(
+  state state: State,
+  friendship_id friendship_id: Int,
+) -> #(State, List(Effect)) {
+  #(
+    Read(
+      friends: list.filter(held_friends(state), fn(held) {
+        held.friendship_id != friendship_id
+      }),
+      invites: held_invites(state),
+    ),
+    [friend_removed_frame(friendship_id)],
+  )
+}
+
+fn invite_removed_frame(
+  account_id account_id: AccountId,
+  invite_id invite_id: Int,
+) -> Effect {
+  let store.AccountId(account_id) = account_id
+  Send(frame: Frame(
+    message_id: account_friend_invite_removed.message_id,
+    body: bit_stream.must(
+      AccountFriendInviteRemoved(account_id:, invite_id:),
+      account_friend_invite_removed.encode,
+    ),
+  ))
+}
+
+fn friend_removed_frame(friendship_id: Int) -> Effect {
+  Send(frame: Frame(
+    message_id: account_friend_removed.message_id,
+    body: bit_stream.must(
+      AccountFriendRemoved(friendship_id:),
+      account_friend_removed.encode,
+    ),
+  ))
 }
 
 /// What the answer to the read of the account's list leaves: only what differs from what the
-/// client holds is sent. `Error` when the answer is none a read has.
+/// client holds is sent, the friends and invites gone first. `Error` when the answer is none a
+/// read has.
 pub fn listed(
   state state: State,
   answer answer: store.AccountFriendsAnswer,
   account_id account_id: AccountId,
   now_ms now_ms: Int,
 ) -> Result(#(State, List(Effect)), Nil) {
-  let _ = #(answer, account_id, now_ms)
-  Ok(#(state, []))
+  case answer {
+    store.AccountFriendsListed(friends:, invites:) -> {
+      let held = held_friends(state)
+      let asking = held_invites(state)
+      let friends_gone =
+        list.filter(held, fn(each) {
+          !list.any(friends, fn(friend) {
+            friend.friendship_id == each.friendship_id
+          })
+        })
+        |> list.map(fn(each) { friend_removed_frame(each.friendship_id) })
+      let invites_gone =
+        list.filter(asking, fn(each) {
+          !list.any(invites, fn(invite) { invite.invite_id == each.invite_id })
+        })
+        |> list.map(fn(each) {
+          invite_removed_frame(account_id:, invite_id: each.invite_id)
+        })
+      let new_friends =
+        list.filter(friends, fn(friend) {
+          !list.any(held, fn(each) {
+            each.friendship_id == friend.friendship_id
+          })
+        })
+      let new_invites =
+        list.filter(invites, fn(invite) {
+          !list.any(asking, fn(each) { each.invite_id == invite.invite_id })
+        })
+      let state =
+        Read(
+          friends: list.map(friends, fn(friend) {
+            HeldFriend(
+              friendship_id: friend.friendship_id,
+              account_id: friend.account_id,
+            )
+          }),
+          invites: list.map(invites, fn(invite) {
+            let looked =
+              list.any(asking, fn(each) {
+                each.invite_id == invite.invite_id && each.seen
+              })
+            HeldInvite(
+              invite_id: invite.invite_id,
+              account_id: invite.account_id,
+              seen: invite.seen || looked,
+            )
+          }),
+        )
+      Ok(#(
+        state,
+        list.flatten([
+          friends_gone,
+          invites_gone,
+          friends_frames(friends: new_friends, now_ms:),
+          invites_frames(invites: new_invites, account_id:),
+        ]),
+      ))
+    }
+    _ -> Error(Nil)
+  }
+}
+
+/// One 0x03A3 of the friends the client does not hold, none when it holds them all.
+fn friends_frames(
+  friends friends: List(store.AccountFriend),
+  now_ms now_ms: Int,
+) -> List(Effect) {
+  case friends {
+    [] -> []
+    _ -> [
+      Send(frame: Frame(
+        message_id: account_friends_received.message_id,
+        body: bit_stream.must(
+          AccountFriendsReceived(
+            friends: list.map(friends, fn(friend) { entry(friend:, now_ms:) }),
+          ),
+          account_friends_received.encode,
+        ),
+      )),
+    ]
+  }
+}
+
+/// A friend as the client lists it while the server tells nothing of its characters: offline,
+/// with the time of its last play.
+fn entry(
+  friend friend: store.AccountFriend,
+  now_ms now_ms: Int,
+) -> AccountFriend {
+  let store.AccountId(account_id) = friend.account_id
+  let days =
+    last_online.offline_days(
+      last_saved_ms: option.unwrap(friend.last_played_unix_ms, now_ms),
+      now_ms:,
+    )
+  AccountFriend(
+    account_id:,
+    friendship_id: friend.friendship_id,
+    public_note: friend.public_note,
+    days_since_online: float32.to_bits(value: days),
+    private_note: "",
+    display_name: friend.name,
+    presence: friendship_presence.Invisible,
+    characters: [],
+  )
+}
+
+/// One 0x039F of the invites the client does not hold, none when it holds them all.
+fn invites_frames(
+  invites invites: List(store.AccountInvite),
+  account_id account_id: AccountId,
+) -> List(Effect) {
+  let store.AccountId(account_id) = account_id
+  case invites {
+    [] -> []
+    _ -> [
+      Send(frame: Frame(
+        message_id: account_friend_invites_received.message_id,
+        body: bit_stream.must(
+          AccountFriendInvitesReceived(
+            account_id:,
+            invites: list.map(invites, shown),
+          ),
+          account_friend_invites_received.encode,
+        ),
+      )),
+    ]
+  }
+}
+
+/// An invite as the client lists it: its days left are above 0.
+fn shown(invite: store.AccountInvite) -> AccountFriendInvite {
+  let left = int.max(invite.milliseconds_left, 1)
+  AccountFriendInvite(
+    invite_id: invite.invite_id,
+    invite_type: 0,
+    inviter_name: invite.name,
+    note: invite.note,
+    days_until_expiry: float32.to_bits(
+      value: int.to_float(left) /. int.to_float(day_ms),
+    ),
+    seen: case invite.seen {
+      True -> 1
+      False -> 0
+    },
+  )
 }
 
 /// Whether a tell starts a read: not before the entry's read, which shows everything.
 pub fn reads_on_tell(state state: State) -> Bool {
-  let _ = state
-  False
+  case state {
+    NotRead -> False
+    Read(..) -> True
+  }
 }
 
-/// What a read that got no answer leaves.
+/// What a read that got no answer leaves: the client holds what it held, and the next tell reads
+/// again.
 pub fn unlisted(state state: State) -> State {
-  state
+  Read(friends: held_friends(state), invites: held_invites(state))
 }
