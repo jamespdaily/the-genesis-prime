@@ -1,5 +1,5 @@
-//// The dungeons: which worlds are one, and each built dungeon's entrance, exit,
-//// start and the place its exit returns a player to.
+//// The dungeons and built expeditions: which worlds keep a copy, and each built one's
+//// entrances, exit, start and the places it returns a player to.
 ////
 //// ```
 //// entrance creature ─▶ by_entrance ─▶ start          (unit/movement/portal)
@@ -8,24 +8,30 @@
 //// place in the pit  ─▶ fall_landing ─▶ start         (unit/movement/movement_step)
 //// ```
 ////
-//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind).
-////   Which copy of it a character enters is genesis_prime/character/residence/residence_map's.
+//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind),
+////   or a world with a record here, as the expedition Infestation is (World type 1, which
+////   179 worlds have, most of them quest worlds). Each keeps a copy for a group; which copy
+////   a character enters is genesis_prime/character/residence/residence_map's.
 //// - **Built:** the Ruins of Kel Voreth (World 1336), Stormtalon's Lair (382), the
-////   Sanctuary of the Swordmaiden (1271) and Skullcano (1263), and no other. Each entrance
-////   is a portal outside (genesis_prime/unit/movement/portal): walked into, but for
-////   Skullcano's boat, which is clicked (`Creature2.32444`). Each exit (Creature2 40771,
-////   40770, 41148 and 40772) casts its activate spell 1817 for 2,000 ms and holds no
-////   teleport effect (`Creature2.40771`, `Creature2.40770`), so the server moves the player
-////   when the cast finishes.
-//// - **The group finder** queues for each by its MatchingGameMap row
-////   (`MatchingGameMap.dungeons`).
-//// - **Starts:** WorldLocation2 40297, 17697 and 17870 are another server's values, marked
-////   guesses. 34428 is this project's marked guess.
-//// - **Return places:** WorldLocation2 24997, 12676, 32913 and 45623, beside each entrance
-////   and outside it: this project's marked guesses, because no column names a row's
-////   purpose.
-//// - **The boat's dialog** is taken up to 9.0 between the two bodies' edges, for Enter and
-////   for the end of the visit: the range 6.0 of interaction kind 36 (`0x140c48b70`) and the
+////   Sanctuary of the Swordmaiden (1271), Skullcano (1263) and Infestation (1232), and no
+////   other. Each entrance is a portal outside (genesis_prime/unit/movement/portal): walked
+////   into, but for Skullcano's boat (`Creature2.32444`) and Infestation's two shuttles
+////   (`Creature2.22988`), which are clicked. Each dungeon's exit (Creature2 40771, 40770,
+////   41148 and 40772) casts its activate spell 1817 for 2,000 ms and holds no teleport
+////   effect (`Creature2.40771`, `Creature2.40770`); Infestation's (`Creature2.22806`) casts
+////   spell 29644. The server moves the player when the cast finishes.
+//// - **The group finder** queues for each dungeon by its MatchingGameMap row
+////   (`MatchingGameMap.dungeons`). It has no queue for Infestation: the rows of World 1232 are
+////   74, 81 and 117, whose match types are 8, 15 and 11, and it queues for match type 1,
+////   Dungeon, alone (genesis_prime/character/group/finder).
+//// - **Starts:** WorldLocation2 40297, 17697, 17870 and 49654 are another server's values,
+////   marked guesses. 34428 is this project's marked guess.
+//// - **Return places:** WorldLocation2 24997, 12676, 32913, 45623, 16585 and 28998, beside
+////   each entrance and outside it: this project's marked guesses, because no column names a
+////   row's purpose. Infestation has one for each faction, beside that faction's shuttle;
+////   wherever the place is asked for, it is that of the player's faction.
+//// - **A clicked entrance's dialog** is taken up to 9.0 between the two bodies' edges, for
+////   Enter and for the end of the visit: the range 6.0 of interaction kind 36 (`0x140c48b70`) and the
 ////   3.0 an interaction adds (`0x1403add00`), beyond which the client ends it
 ////   (`0x1403e85d0.interaction_check`). Its click is held to its spell's range, as any
 ////   activate cast is.
@@ -48,8 +54,8 @@
 import genesis_prime/data/kind/world_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, type PublicEventObjectiveId, Creature2Id, MatchingGameMapId,
-  PublicEventObjectiveId, WorldId,
+  type Creature2Id, type Faction2Id, type PublicEventObjectiveId, Creature2Id,
+  Faction2Id, MatchingGameMapId, PublicEventObjectiveId, WorldId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
@@ -73,25 +79,36 @@ pub type Entry {
   Clicked(reach: Float)
 }
 
+/// One portal outside that leads into a dungeon, with the place outside it.
+pub type Entrance {
+  Entrance(
+    /// The Creature2 row of the portal that leads in.
+    creature_id: Int,
+    /// The WorldLocation2 row beside it, which a player is returned to.
+    return_location_id: Int,
+    /// The faction whose players are returned there, `None` for both factions.
+    faction: Option(Faction2Id),
+  )
+}
+
 /// One built dungeon.
 pub type Dungeon {
   Dungeon(
     /// The World row of the dungeon itself.
     world_id: Int,
-    /// The Creature2 row of the portal that leads in.
-    entrance_creature_id: Int,
+    /// The portals that lead in.
+    entrances: List(Entrance),
     /// The Creature2 row of the portal inside that leads out.
     exit_creature_id: Int,
     /// The WorldLocation2 row a player enters the dungeon at.
     start_location_id: Int,
-    /// The WorldLocation2 row the exit returns a player to.
-    return_location_id: Int,
-    /// How its entrance is entered.
+    /// How its entrances are entered.
     entry: Entry,
     /// The height below which a player is moved to the start, for a dungeon with a pit.
     fall_height: Option(Float),
-    /// The MatchingGameMap row the group finder queues for it by.
-    finder_map_id: Int,
+    /// The MatchingGameMap row the group finder queues for it by, `None` for an expedition,
+    /// which the finder has no queue for.
+    finder_map_id: Option(Int),
   )
 }
 
@@ -113,61 +130,70 @@ const pads = [
   Pad(25_368, 18_120, after: Some(PublicEventObjectiveId(323))),
 ]
 
-/// The built dungeons (the module doc).
+/// The built dungeons and expeditions (the module doc).
 const dungeons: List(Dungeon) = [
   Dungeon(
     world_id: 1336,
-    entrance_creature_id: 33_528,
+    entrances: [Entrance(33_528, 24_997, faction: None)],
     exit_creature_id: 40_771,
     start_location_id: 40_297,
-    return_location_id: 24_997,
     entry: WalkedInto(None),
     fall_height: None,
-    finder_map_id: 11,
+    finder_map_id: Some(11),
   ),
   Dungeon(
     world_id: 382,
-    entrance_creature_id: 23_700,
+    entrances: [Entrance(23_700, 12_676, faction: None)],
     exit_creature_id: 40_770,
     start_location_id: 17_697,
-    return_location_id: 12_676,
     entry: WalkedInto(
       Some(public_event.Circle(x: 5592.87, z: -1783.6, radius: 2.5)),
     ),
     fall_height: None,
-    finder_map_id: 10,
+    finder_map_id: Some(10),
   ),
   Dungeon(
     world_id: 1271,
-    entrance_creature_id: 52_411,
+    entrances: [Entrance(52_411, 32_913, faction: None)],
     exit_creature_id: 41_148,
     // A guess: the row before the three wing entrances 34429 to 34431, on the ground.
     start_location_id: 34_428,
-    return_location_id: 32_913,
     entry: WalkedInto(
       Some(public_event.Circle(x: 549.6, z: -3801.0, radius: 4.0)),
     ),
     fall_height: Some(-900.0),
-    finder_map_id: 12,
+    finder_map_id: Some(12),
   ),
   Dungeon(
     world_id: 1263,
-    entrance_creature_id: 32_444,
+    entrances: [Entrance(32_444, 45_623, faction: None)],
     exit_creature_id: 40_772,
     start_location_id: 17_870,
-    return_location_id: 45_623,
     entry: Clicked(reach: 9.0),
     fall_height: None,
-    finder_map_id: 8,
+    finder_map_id: Some(8),
+  ),
+  Dungeon(
+    world_id: 1232,
+    entrances: [
+      Entrance(22_988, 16_585, faction: Some(Faction2Id(start_place.exile))),
+      Entrance(36_831, 28_998, faction: Some(Faction2Id(start_place.dominion))),
+    ],
+    exit_creature_id: 22_806,
+    start_location_id: 49_654,
+    entry: Clicked(reach: 9.0),
+    fall_height: None,
+    finder_map_id: None,
   ),
 ]
 
-/// Whether the world is a dungeon.
+/// Whether the world keeps a copy for a group: a dungeon, or a built expedition.
 pub fn is_dungeon(
   tables tables: table_store.Tables,
   world_id world_id: Int,
 ) -> Bool {
-  case world.get(tables:, id: WorldId(world_id)) {
+  result.is_ok(by_world(world_id:))
+  || case world.get(tables:, id: WorldId(world_id)) {
     Ok(row) -> world_kind.kind_of(row.type_) == world_kind.Dungeon
     Error(Nil) -> False
   }
@@ -185,13 +211,15 @@ pub fn by_world(world_id world_id: Int) -> Result(Dungeon, Nil) {
 
 /// The dungeon the group finder queues for by this MatchingGameMap row.
 pub fn by_finder_map(map_id map_id: Int) -> Result(Dungeon, Nil) {
-  list.find(dungeons, fn(dungeon) { dungeon.finder_map_id == map_id })
+  list.find(dungeons, fn(dungeon) { dungeon.finder_map_id == Some(map_id) })
 }
 
 /// The MatchingGameMap rows the group finder queues for, lowest first.
 pub fn finder_maps() -> List(Int) {
   dungeons
-  |> list.map(fn(dungeon) { dungeon.finder_map_id })
+  |> list.filter_map(fn(dungeon) {
+    option.to_result(dungeon.finder_map_id, Nil)
+  })
   |> list.sort(int.compare)
 }
 
@@ -200,7 +228,9 @@ pub fn by_entrance(
   creature_id creature_id: Creature2Id,
 ) -> Result(Dungeon, Nil) {
   list.find(dungeons, fn(dungeon) {
-    dungeon.entrance_creature_id == creature_id.value
+    list.any(dungeon.entrances, fn(entrance) {
+      entrance.creature_id == creature_id.value
+    })
   })
 }
 
@@ -220,13 +250,22 @@ pub fn start(
   start_place.place_of_row(tables:, location_id: dungeon.start_location_id)
 }
 
-/// The place the dungeon's exit returns a player to. `Error(Nil)` for tables without the
-/// row, which `requirements` refuses at load.
+/// The place a player of the faction is returned to from the dungeon. `Error(Nil)` for
+/// tables without the row, which `requirements` refuses at load.
 pub fn return_place(
   tables tables: table_store.Tables,
   dungeon dungeon: Dungeon,
+  faction faction: Faction2Id,
 ) -> Result(Place, Nil) {
-  start_place.place_of_row(tables:, location_id: dungeon.return_location_id)
+  use entrance <- result.try(
+    list.find(dungeon.entrances, fn(entrance) {
+      case entrance.faction {
+        Some(own) -> own == faction
+        None -> True
+      }
+    }),
+  )
+  start_place.place_of_row(tables:, location_id: entrance.return_location_id)
 }
 
 /// Where the pad or lift of this Creature2 row moves its user, when the objective it waits
@@ -280,7 +319,10 @@ pub fn requirements() -> List(table_store.Requirement) {
       to_table: "Creature2",
       missing: fn(tables) {
         list.flat_map(dungeons, fn(dungeon) {
-          [dungeon.entrance_creature_id, dungeon.exit_creature_id]
+          [
+            dungeon.exit_creature_id,
+            ..list.map(dungeon.entrances, fn(entrance) { entrance.creature_id })
+          ]
         })
         |> list.append(list.map(pads, fn(pad) { pad.creature_id }))
         |> list.filter(fn(id) {
@@ -294,7 +336,12 @@ pub fn requirements() -> List(table_store.Requirement) {
       to_table: "WorldLocation2",
       missing: fn(tables) {
         list.flat_map(dungeons, fn(dungeon) {
-          [dungeon.start_location_id, dungeon.return_location_id]
+          [
+            dungeon.start_location_id,
+            ..list.map(dungeon.entrances, fn(entrance) {
+              entrance.return_location_id
+            })
+          ]
         })
         |> list.append(list.map(pads, fn(pad) { pad.landing_location_id }))
         |> list.unique
@@ -321,7 +368,7 @@ pub fn requirements() -> List(table_store.Requirement) {
       to_table: "MatchingGameMap",
       missing: fn(tables) {
         list.filter_map(dungeons, fn(dungeon) {
-          let map_id = dungeon.finder_map_id
+          use map_id <- result.try(option.to_result(dungeon.finder_map_id, Nil))
           case matching_game_map.get(tables:, id: MatchingGameMapId(map_id)) {
             Ok(row) if row.world_id == dungeon.world_id -> Error(Nil)
             Ok(_) | Error(Nil) -> Ok(map_id)

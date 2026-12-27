@@ -591,7 +591,8 @@ pub fn quest_checklists(
     case checklist.counter {
       checklist_index.QuestCounter(quest_id:, objective_id:) ->
         Ok(#(quest_id, objective_id, checklist))
-      checklist_index.PathMissionCounter(..) -> Error(Nil)
+      checklist_index.PathMissionCounter(..)
+      | checklist_index.EventCounter(..) -> Error(Nil)
     }
   })
 }

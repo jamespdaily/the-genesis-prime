@@ -815,6 +815,7 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
     friend_status.presented(
       state: holding.friends,
       held: holding.friendships,
+      neighbours: holding.neighbouring.neighbours,
       asked: character_info_support.request(
         kind: 2,
         realm: friendship_support.realm(),

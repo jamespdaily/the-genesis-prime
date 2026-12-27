@@ -11,15 +11,27 @@
 ////   exits, this project's guess. Kel Voreth's exit stands at a retail tester's place.
 //// - WorldLocation2 17870, 51101 and 45623: Skullcano's start and exit (bezgelor's choice of
 ////   rows) and the place beside its boat (this project's guess).
+//// - Infestation (World 1232, World type 1): `Creature2.22988` and `36831`, the shuttles
+////   of InstancePortals 7 and 31, one in World 51 (Exile) and one in World 22 (Dominion);
+////   the exit 22806 (InstancePortal 8). WorldLocation2 49654 (another server's), the start;
+////   33170, the exit's place, and 16585 and 28998, the return places (this project's
+////   guesses).
+//// - `Faction2` 167 is the Exiles', 166 the Dominion's.
 
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}
+import genesis_prime/data/table/id.{
+  Creature2Id, Faction2Id, WorldId, WorldLocation2Id,
+}
+import genesis_prime/data/table/world
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/map/dungeon_copy
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import support/client_tables
 import support/content_support
 import support/database_support
@@ -32,30 +44,68 @@ type Stands {
   At(x: Float, y: Float, z: Float)
 }
 
-/// One dungeon's line: its world, its entrance with its portal and world, its exit with its
-/// portal and place, and the rows of its start and of the return.
+/// One entrance: its creature, portal and world, the row of its return place, and the one
+/// faction it is for, `None` for a dungeon's one entrance of both.
+type Way {
+  Way(
+    creature: Int,
+    portal: Int,
+    world_id: Int,
+    return_location_id: Int,
+    faction: Option(Int),
+  )
+}
+
+/// One dungeon's line: its world, its entrances, its exit with its portal and place, and the
+/// row of its start.
 type Line {
   Line(
     world_id: Int,
-    entrance: #(Int, Int, Int),
+    entrances: List(Way),
     exit: #(Int, Int, Stands),
     start_location_id: Int,
-    return_location_id: Int,
   )
 }
+
+const exile = 167
+
+const dominion = 166
 
 fn lines() -> List(Line) {
   [
     Line(
       1336,
-      #(33_528, 26, 22),
+      [Way(33_528, 26, 22, 24_997, None)],
       #(40_771, 42, At(-15.03, -733.58, 1009.12)),
       40_297,
-      24_997,
     ),
-    Line(382, #(23_700, 13, 51), #(40_770, 41, AtRow(51_099)), 17_697, 12_676),
-    Line(1271, #(52_411, 52, 22), #(41_148, 53, AtRow(51_100)), 34_428, 32_913),
-    Line(1263, #(32_444, 28, 51), #(40_772, 43, AtRow(51_101)), 17_870, 45_623),
+    Line(
+      382,
+      [Way(23_700, 13, 51, 12_676, None)],
+      #(40_770, 41, AtRow(51_099)),
+      17_697,
+    ),
+    Line(
+      1271,
+      [Way(52_411, 52, 22, 32_913, None)],
+      #(41_148, 53, AtRow(51_100)),
+      34_428,
+    ),
+    Line(
+      1263,
+      [Way(32_444, 28, 51, 45_623, None)],
+      #(40_772, 43, AtRow(51_101)),
+      17_870,
+    ),
+    Line(
+      1232,
+      [
+        Way(22_988, 7, 51, 16_585, Some(exile)),
+        Way(36_831, 31, 22, 28_998, Some(dominion)),
+      ],
+      #(22_806, 8, AtRow(33_170)),
+      49_654,
+    ),
   ]
 }
 
@@ -77,25 +127,58 @@ pub fn each_built_dungeon_names_its_entrance_exit_start_and_return_place_test() 
   list.each(lines, fn(line) {
     let why = "World " <> int.to_string(line.world_id)
     let assert Ok(built) = dungeon.by_world(world_id: line.world_id) as why
-    let #(entrance, entrance_portal, entrance_world) = line.entrance
     let #(exit, exit_portal, stands) = line.exit
-    assert #(
-        built.entrance_creature_id,
-        built.exit_creature_id,
-        built.start_location_id,
-        built.return_location_id,
-      )
-      == #(entrance, exit, line.start_location_id, line.return_location_id)
+    assert #(built.exit_creature_id, built.start_location_id)
+      == #(exit, line.start_location_id)
       as why
-    list.each([#(entrance, entrance_portal), #(exit, exit_portal)], fn(portal) {
-      let assert Ok(row) = creature2.get(tables:, id: Creature2Id(portal.0))
-        as why
-      assert creature2.instance_portal_id(row).value == portal.1 as why
-    })
+    assert built.entrances
+      == list.map(line.entrances, fn(way) {
+        dungeon.Entrance(
+          creature_id: way.creature,
+          return_location_id: way.return_location_id,
+          faction: option.map(way.faction, Faction2Id),
+        )
+      })
+      as why
+    list.each(
+      [
+        #(exit, exit_portal),
+        ..list.map(line.entrances, fn(way) { #(way.creature, way.portal) })
+      ],
+      fn(portal) {
+        let assert Ok(row) = creature2.get(tables:, id: Creature2Id(portal.0))
+          as why
+        assert creature2.instance_portal_id(row).value == portal.1 as why
+        assert dungeon.by_entrance(creature_id: Creature2Id(portal.0))
+          == Ok(built)
+          || portal.0 == exit
+          as why
+      },
+    )
     let assert Ok(start) = dungeon.start(tables:, dungeon: built) as why
     assert start_place.world_id(start) == line.world_id as why
-    let assert Ok(back) = dungeon.return_place(tables:, dungeon: built) as why
-    assert start_place.world_id(back) == entrance_world as why
+    // Each faction goes back beside its own entrance.
+    list.each([exile, dominion], fn(faction) {
+      let assert [way] =
+        list.filter(line.entrances, fn(way) {
+          way.faction == None || way.faction == Some(faction)
+        })
+        as why
+      let assert Ok(back) =
+        dungeon.return_place(
+          tables:,
+          dungeon: built,
+          faction: Faction2Id(faction),
+        )
+        as why
+      assert start_place.world_id(back) == way.world_id as why
+      assert Ok(back)
+        == start_place.place_of_row(
+          tables:,
+          location_id: way.return_location_id,
+        )
+        as why
+    })
     let assert [placed] =
       list.filter(stored, fn(row) { row.creature_id == exit })
       as "the dungeon's exit is stored once"
@@ -112,4 +195,27 @@ pub fn each_built_dungeon_names_its_entrance_exit_start_and_return_place_test() 
     }
     assert near(placed.x, x) && near(placed.y, y) && near(placed.z, z) as why
   })
+}
+
+pub fn a_built_expedition_keeps_a_copy_and_no_other_world_of_its_type_does_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  // Infestation's World row has the type of a quest world, which 178 other worlds have too.
+  let assert Ok(infestation) = world.get(tables:, id: WorldId(1232))
+    as "Infestation's World row"
+  assert infestation.type_ == 1
+  let remembers = fn(world_id) {
+    dungeon_copy.new(tables:, world_id:)
+    |> dungeon_copy.killed(SpawnId(1))
+    |> dungeon_copy.stays_dead(SpawnId(1))
+  }
+  let keeping =
+    list.filter(world.all(tables), fn(row) {
+      row.type_ == infestation.type_ && remembers(row.id)
+    })
+    |> list.map(fn(row) { row.id })
+  assert keeping == [1232]
+    as "of its type only the built expedition keeps a copy"
+  assert dungeon.is_dungeon(tables:, world_id: 1232)
 }

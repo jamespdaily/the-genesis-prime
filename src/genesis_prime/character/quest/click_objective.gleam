@@ -17,8 +17,10 @@
 ////   every quest that lists it), it has a marker whose WorldLocation2 row exists, its reward
 ////   pane lists, for each player faction its quest allows, a creature the client offers a click
 ////   on (`activate.offers_click`) that is not Hostile to the faction (the client offers a
-////   hostile unit no use, `activate.Withheld`) and whose activate spells the server builds and
-////   holds no effect no rule reads (`click_built`), and no spell effect or item names it
+////   hostile unit no use, `activate.Withheld`) and whose activate spells the server builds,
+////   holds no effect no rule reads and leaves no row out (`click_built`), and whose row links
+////   no quest (the client offers a closed link no use, `0x140479560`), and no spell effect or
+////   item names it
 ////   (`objective_action.named`): an objective a cast advances stays open until the cast
 ////   counts, not when a creature is clicked.
 ////
@@ -40,6 +42,7 @@ import genesis_prime/data/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/faction_level
@@ -83,7 +86,7 @@ pub fn select(
               player: player.0,
               creature_id: _,
             ),
-            missing: "no creature the client offers a click on that is not Hostile to the "
+            missing: "no creature the client offers a click on that has no quest link, is not Hostile to the "
               <> player.1
               <> " faction and whose activate spell the server builds",
           )
@@ -117,9 +120,11 @@ fn players_of(
 }
 
 /// Whether the client offers a click on the creature to a player of the faction: its row
-/// offers one (`activate.offers_click`), the creature is not Hostile to the faction (the
-/// client offers a hostile unit no use, `activate.Withheld`), and the server builds every
-/// activate spell its columns name.
+/// offers one (`activate.offers_click`) and links no quest (`objective_link.has_link`: the
+/// client offers a closed link no use, and a link is closed to a player without its quest, or
+/// once its objective is done, which would leave the row's objective with nothing to click),
+/// the creature is not Hostile to the faction (the client offers a hostile unit no use,
+/// `activate.Withheld`), and the server builds every activate spell its columns name.
 fn clickable(
   tables tables: table_store.Tables,
   levels levels: faction_level.Levels,
@@ -129,6 +134,7 @@ fn clickable(
   case creature2.get(tables, Creature2Id(creature_id)) {
     Ok(row) ->
       activate.offers_click(row:)
+      && !objective_link.has_link(row:)
       && !faction_level.hostile(levels:, from: player, to: row.faction_id)
       && click_built(tables:, row:)
     Error(Nil) -> False
@@ -136,7 +142,8 @@ fn clickable(
 }
 
 /// Whether the server builds every activate spell the creature's columns name: its plan is
-/// built (`activate.Planned`) and no effect row of the spell is of a type no rule reads
+/// built (`activate.Planned`), leaves no row out (`activate.Dropped`) and no effect row of the
+/// spell is of a type no rule reads
 /// (`effect_kind.is_played_by_press`: a Teleport row is read for the recall spells alone). The activate cast drops a row of a type no rule reads, so a spell
 /// with one does something the server does not, and the click would count while the
 /// spell's real effect is lost. The server cannot tell which column the client picks for a
@@ -150,8 +157,9 @@ fn click_built(
   |> list.filter(fn(column) { column.spell4_id != 0 })
   |> list.all(fn(column) {
     case dict.get(activations.spells, column.spell4_id) {
-      Ok(activate.Planned(..)) ->
-        !list.any(spell4_effects.all(tables), fn(effect) {
+      Ok(activate.Planned(dropped:, ..)) ->
+        dropped.left_out == []
+        && !list.any(spell4_effects.all(tables), fn(effect) {
           effect.spell_id == column.spell4_id
           && !effect_kind.is_played_by_press(effect_type: effect.effect_type)
         })

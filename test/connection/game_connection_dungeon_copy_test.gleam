@@ -2,6 +2,8 @@
 //// the player's unit beside it. Expected values come from these places.
 //// - `World 1336`: the Ruins of Kel Voreth. `WorldLocation2 40297`: its start.
 ////   `WorldLocation2 24997`: its return place, in World 22.
+//// - `World 1232`: Infestation. `WorldLocation2 16585` (World 51) and `28998` (World 22):
+////   the return places of `Faction2` 167 (Exile) and 166 (Dominion), this project's guess.
 //// - `opcode.0x689`: the removal window. `GameFormula 1123`: 30,000 ms.
 //// - `opcode.0x1b3`: the Holocrypt goes to the dungeon's start.
 //// - The issue's decisions: a login enters the copy it was saved in while the copy is in use,
@@ -32,6 +34,7 @@ import genesis_prime/unit/exchange.{
   type Answer, type Request, AskMapRun, AskRunning, FromMap, SentByGroups,
   SentToCharacter,
 }
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import shared/player/departures_support
@@ -115,6 +118,36 @@ pub fn a_login_enters_the_saved_copy_in_use_or_stands_outside_test() -> Nil {
   assert departures_support.join_asked(login(None).1)
     == #(outside, return_place())
     as "a place in the dungeon with no saved copy"
+  // A copy that is gone puts each faction beside its own entrance of Infestation.
+  list.each([#(167, 51, 16_585), #(166, 22, 28_998)], fn(row) {
+    let #(faction_id, world_id, location_id) = row
+    let why = "Faction2 " <> int.to_string(faction_id)
+    let asking =
+      support.joining_in_copy(
+        in_character_select: support.in_select(),
+        character: store.Character(
+          ..support.world_character(),
+          faction_id:,
+          place: Some(place_support.at(
+            world_id: 1232,
+            world_zone_id: 1157,
+            x: 0.0,
+            y: -499.9,
+            z: 11.5,
+          )),
+        ),
+        copy: Some(-3),
+      )
+    let entering = answered(asking, from_map(CopyUse(in_use: False)))
+    assert #(why, departures_support.join_asked(entering.1))
+      == #(
+        why,
+        #(
+          MapId(world_id:, instance: 0),
+          quest_plan_support.place_of(location_id:),
+        ),
+      )
+  })
   let asking = login(Some(-3))
   let assert AskGame(AskRunning(..)) = support.ask_request(asking.1)
   let #(_, stopped) = answered(asking, StoppedWaiting)

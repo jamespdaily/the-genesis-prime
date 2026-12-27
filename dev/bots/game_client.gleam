@@ -91,6 +91,7 @@ import genesis_prime/data/message/unit_create_mailbox
 import genesis_prime/data/message/unit_create_pet.{type UnitCreatePet}
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
@@ -1190,6 +1191,7 @@ pub fn pickups_in(frames frames: List(Frame)) -> List(Pickup) {
           | Ok(GhostCreated(..))
           | Ok(CreatureCreated(..))
           | Ok(HarvestCreated(..))
+          | Ok(PlugCreated(..))
           | Ok(PetCreated(..))
           | Ok(ObjectCreated(..))
           | Error(Nil) -> Error(Nil)
@@ -1717,6 +1719,7 @@ pub fn map_times_in(frames frames: List(Frame)) -> List(Int) {
         CreatureCreated(unit:) -> unit.tail
         PickupCreated(unit:) -> unit.tail
         HarvestCreated(unit:) -> unit.tail
+        PlugCreated(unit:) -> unit.tail
         PetCreated(unit:) -> unit.tail
         ObjectCreated(tail:, ..) -> tail
       }
@@ -1972,6 +1975,8 @@ pub type Created {
   PickupCreated(unit: UnitCreatePinata)
   /// A harvest node (type 5): a creature that only a gathering tool's use names.
   HarvestCreated(unit: UnitCreateHarvest)
+  /// A house plot's plug (type 15), which a housing world holds.
+  PlugCreated(unit: UnitCreatePlug)
   /// A bot a player owns (type 24, `opcode.0x262.pet`).
   PetCreated(unit: UnitCreatePet)
   ObjectCreated(
@@ -2002,13 +2007,14 @@ pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
     ObjectCreated(..)
     | PlayerCreated(..)
     | GhostCreated(..)
-    | PickupCreated(..) -> Error(Nil)
+    | PickupCreated(..)
+    | PlugCreated(..) -> Error(Nil)
   }
 }
 
 /// The unit the body of a 0x262 creates: a player's when the body reads as one,
 /// else a ghost's (type 23), else a creature's, else a pickup's, else a harvest node's
-/// (`opcode.0x262.harvest`), else a player's bot's, else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
+/// (`opcode.0x262.harvest`), else a player's bot's, else a plot's plug's (`opcode.0x262.plug`), else a static object's of type 4, 8, 10, 11, 12, 13, 14 or 32
 /// (the type is in the body, `opcode.0x262`, `opcode.0x262.simple`), or `Error(Nil)` for a body
 /// that is none of them.
 pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
@@ -2028,6 +2034,9 @@ pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
   })
   |> result.lazy_or(fn() {
     unit_create_pet.decode(body) |> result.map(PetCreated)
+  })
+  |> result.lazy_or(fn() {
+    unit_create_plug.decode(body) |> result.map(PlugCreated)
   })
   |> result.replace_error(Nil)
   |> result.lazy_or(fn() { object_created(body:) })
@@ -2096,7 +2105,7 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
 /// client's own reader would refuse, so it crashes the bot.
 fn created(others others: Others, body body: BitArray) -> Others {
   let assert Ok(unit) = created_unit(body:)
-    as "0x0262 decodes as a player's, a ghost's, a creature's, a pickup's, a harvest node's, a player's bot's or a static object's"
+    as "0x0262 decodes as a player's, a ghost's, a creature's, a pickup's, a harvest node's, a player's bot's, a plug's or a static object's"
   case unit {
     PlayerCreated(unit:) -> dict.insert(others, unit.unit_id, placed_at(unit:))
     GhostCreated(unit:) ->
@@ -2108,6 +2117,8 @@ fn created(others others: Others, body body: BitArray) -> Others {
     HarvestCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     PetCreated(unit:) ->
+      dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
+    PlugCreated(unit:) ->
       dict.insert(others, unit.unit_id, placed_by_tail(tail: unit.tail))
     ObjectCreated(unit_id:, tail:, ..) ->
       dict.insert(others, unit_id, placed_by_tail(tail:))
@@ -2137,6 +2148,7 @@ pub fn creatures_created_in(
           | Ok(GhostCreated(..))
           | Ok(PickupCreated(..))
           | Ok(HarvestCreated(..))
+          | Ok(PlugCreated(..))
           | Ok(PetCreated(..))
           | Ok(ObjectCreated(..))
           | Error(Nil) -> Error(Nil)
@@ -2227,7 +2239,8 @@ pub fn standing(
 /// opcode.0x25e.entry_order), the achievements list (0xAE, opcode.0xae: the server's place right
 /// after the character's own state, which seeds the entries it overwrites), the friends list and the
 /// player's own status (0x3BE and 0x3A6,
-/// opcode.0x3be and opcode.0x3a6: the server's place), the tradeskills (0x856: every character holds
+/// opcode.0x3be and opcode.0x3a6: the server's place), the neighbour list (0x507, opcode.0x507: the
+/// server's place), the tradeskills (0x856: every character holds
 /// Cooking), the quest log (0x35F, opcode.0x35f.entry_order),
 /// the reward tracks of the Contracts window and the day's Good contract (0x7D3 and 0x252,
 /// opcode.0x7d3.body and opcode.0x252.body: the server's place right after the quest log, whose
@@ -2253,6 +2266,7 @@ pub const world_entry_ids = [
   0x00AE,
   0x03BE,
   0x03A6,
+  0x0507,
   0x0856,
   0x035F,
   0x07D3,
@@ -2322,7 +2336,7 @@ fn after_entered(items: List(a), id_of: fn(a) -> Int) -> List(a) {
 /// The ids of the messages of the Holocrypt's join: the entry's, but with no
 /// 0x25E, since the join is a 0xAD in the world on the client's same game object
 /// (0x1403b6de0), where a second copy would add its items and pets again
-/// (opcode.0x25e.entry_order), no 0x188, 0xAE, 0x3BE, 0x3A6 or 0x856, whose lists the object keeps, and no 0x35F, since the client's quest log
+/// (opcode.0x25e.entry_order), no 0x188, 0xAE, 0x3BE, 0x3A6, 0x507 or 0x856, whose lists the object keeps, and no 0x35F, since the client's quest log
 /// belongs to that same object and the quests are unchanged by the join, and no 0x7D3 or 0x252
 /// either, which the server sends only at a play (the Holocrypt's own 0x252 is a question for a
 /// live sitting).
@@ -2333,6 +2347,7 @@ pub fn holocrypt_entry_ids() -> List(Int) {
     && id != 0x00AE
     && id != 0x03BE
     && id != 0x03A6
+    && id != 0x0507
     && id != 0x0856
     && id != 0x035F
     && id != 0x07D3

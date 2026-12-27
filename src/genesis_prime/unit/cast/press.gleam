@@ -426,10 +426,10 @@ pub fn activation_spell(
 
 /// The log of the rows an activate cast drops, the first time for the spell, one line for
 /// the RavelSignal rows, one for the DespawnUnit rows, one for the UnitStateSet rows and one
-/// for the rows left out by their ids: the server has no script to start for the first, the
-/// activate cast strikes no unit, so there is no creature for the second to remove or the
-/// third to hold a state on, and each of the last has its own reason
-/// (`activate.activate_rows_of`, `activate.left_out_rows`).
+/// for the rows left out (those of `activate.left_out_rows` and those on the used unit):
+/// the server has no script to start for the first, the activate cast strikes no unit, so
+/// there is no creature for the second to remove or the third to hold a state on, and each
+/// of the last has its own reason (`activate.activate_rows_of`).
 pub fn rows_dropped(
   cast cast: State,
   spell4_id spell4_id: Int,

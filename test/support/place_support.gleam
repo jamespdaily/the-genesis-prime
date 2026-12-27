@@ -24,6 +24,11 @@ pub fn in_kel_voreth() -> Place {
   at(world_id: 1336, world_zone_id: 1662, x: 116.5, y: -873.8, z: 64.9)
 }
 
+/// Aboard Infestation's ship (World 1232), at this place on the ground.
+pub fn in_infestation(x x: Float, z z: Float) -> Place {
+  at(world_id: 1232, world_zone_id: 1157, x:, y: -500.0, z:)
+}
+
 /// The place in the World row `world_id`, with the zone and the position,
 /// facing as a character that has never turned does, for a test whose world is
 /// not 0 (`start_place.place` refuses world 0).

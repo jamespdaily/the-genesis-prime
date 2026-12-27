@@ -67,9 +67,9 @@
 ////   starts.
 //// - The creatures of type 5 and 32 objectives (the click targets) that have no stored
 ////   spawn at their objective's marker are placed there too
-////   (`objective_spawn.place`'s `click_rows`): 348 rows in all, 113 of them entity
+////   (`objective_spawn.place`'s `click_rows`): 349 rows in all, 114 of them entity
 ////   type 0, the units that `WorldSpawns.by_id` holds (the others stand as the
-////   static objects counted below), 112, 117, 5, 2, 106, 3 and 3 of them in worlds 22,
+////   static objects counted below), 113, 117, 5, 2, 106, 3 and 3 of them in worlds 22,
 ////   51, 426, 990, 1061, 1387 and 3460 (the whole-table test of `objective_spawn_test`
 ////   holds the count over the client's tables and `spawn.tsv`). The selection leaves
 ////   out none of the type 0 rows, Creature2 13133 in world 22 (no faction) among
@@ -80,10 +80,11 @@
 ////   rows: it places 40, 27, 3 and 39 units (CreationTypeEnum 0) in worlds 22, 51, 426
 ////   and 1061, of which Creature2 13133 (factionId 0 in the Creature2 table) is the one
 ////   of world 22 that has no faction, and the play database's rows give the same.
-////   The click table's pane creatures (`objective_spawn.place`'s `clicks`) add 1 started
-////   unit in world 22 (Creature2 26436; Creature2 51440 stands once as the kill row of its
-////   quest 6591, which its click objective shares, so its click row is not placed) and 3 in world 51 (Creature2 21688, 27100
-////   and 27101), each placed at its marker; the table's other candidate, objective 13760's
+////   The click table's pane creatures (`objective_spawn.place`'s `clicks`) add 3 started
+////   units in world 51 (Creature2 21688, 27100 and 27101) and 2 in world 22 (Creature2 29398
+////   and 29400, click targets of quests 6346 and 6440), each placed at its marker. In world 22
+////   Creature2 51440 stands once as the kill row of its quest 6591, which
+////   its click objective shares, so its click row is not placed; the table's other candidate, objective 13760's
 ////   Creature2 36601 of faction 219, is Friendly to both player factions with no quest or
 ////   link, so the selection leaves it out and the objective stays on the stand-in.
 //// - The tool table's rows (`tool_objective`): the stored spawn rows are Jim's world database,
@@ -431,15 +432,15 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       clicks: content_support.objective_ids(table: click_objective.table),
       grounds: dict.new(),
     ).click_rows
-  assert list.length(clicked) == 364
-    as "the click targets' rows placed in all: 348 of the click objectives, the 15 of the collect objectives' creatures that no stored row serves (14 in World 22, 1 in World 426) and Silverblade (Creature2 56800) in World 1271, which holds stored spawns"
-  assert list.count(clicked, fn(row) { row.entity_type == 0 }) == 113
+  assert list.length(clicked) == 365
+    as "the click targets' rows placed in all: 349 of the click objectives, the 15 of the collect objectives' creatures that no stored row serves (14 in World 22, 1 in World 426) and Silverblade (Creature2 56800) in World 1271, which holds stored spawns"
+  assert list.count(clicked, fn(row) { row.entity_type == 0 }) == 114
     as "the click rows placed as units"
   assert list.map(
       [22, 51, 426, 870, 990, 1061, 1271, 1387, 3460, 1535, 3022],
       fn(world_id) { list.count(clicked, fn(row) { row.world_id == world_id }) },
     )
-    == [126, 117, 6, 0, 2, 106, 1, 3, 3, 0, 0]
+    == [127, 117, 6, 0, 2, 106, 1, 3, 3, 0, 0]
     as "the click rows placed in each world"
   assert list.map(
       [22, 51, 426, 870, 990, 1061, 1387, 3460, 1535, 3022],
@@ -458,7 +459,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + placed_started_in(22)
         + stands_started_in(22)
         + 40
-        + 1
+        + 2
         + class_started_in(22)
         // the harvest nodes
         + 1001
@@ -644,17 +645,17 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   }
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
-      171 + 11 + 31 + 4,
+      171 + 11 + 31 + 4 + 3,
       4380 + 135 + 9 + 13 + 33 + 1,
-      17_904 + 71 + 1 + 6 + 14 + 312 + 1 + 514 + 3 + 2,
+      17_904 + 71 + 1 + 6 + 14 + 312 + 1 + 514 + 3 + 2 + 10,
       491 + 4,
       101,
       239 + 1,
-      79 + 2 + 1 + 1 + 2 + 1,
+      79 + 2 + 1 + 1 + 2 + 1 + 1,
       44,
       1178 + 23 + 2 + 8 + 37 + 44,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
