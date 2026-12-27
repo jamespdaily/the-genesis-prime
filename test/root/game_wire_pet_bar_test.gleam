@@ -8,7 +8,7 @@ import bots/game_client
 import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
 import genesis_prime/data/message/pet_removed
 import genesis_prime/data/message/pet_stance_changed.{PetStanceChanged}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{Frame}
 import gleam/list
 import gleam/result
 import support/character_tables
@@ -17,24 +17,11 @@ import support/game_wire_support.{
   new_player_at_level, read_settled, send_play, started_on,
 }
 import support/login_support
+import support/pet_support
 import tools/owned_test
 
 /// The Spell4Base of the Artillerybot, the Engineer's bot button.
 const artillerybot = 27_002
-
-/// The bars the frames put on the client's action bars.
-fn bars(frames: List(Frame)) -> List(action_bar_shortcuts.ActionBarShortcuts) {
-  list.filter_map(frames, fn(sent) {
-    case sent {
-      Frame(0x16c, body) -> {
-        let assert Ok(bar) = action_bar_shortcuts.decode(body)
-          as "a 0x16c of the client's layout"
-        Ok(bar)
-      }
-      _ -> Error(Nil)
-    }
-  })
-}
 
 // Whole server: the press, the stance pick and the dismiss cross the connection, the unit's rules and the map, and the answers are written on one socket in the order the client reads
 pub fn a_player_orders_a_bot_and_dismisses_it_test() -> Nil {
@@ -66,7 +53,7 @@ pub fn a_player_orders_a_bot_and_dismisses_it_test() -> Nil {
   driven_time.advance(time:, ms: 3000)
   let #(later, have) = read_settled(time:, game:, have:)
   let assert [ActionBarShortcuts(1, 299, bot), ActionBarShortcuts(2, 499, own)] =
-    bars(list.append(pressed, later))
+    pet_support.bars(list.append(pressed, later))
     as "the command bar and the bot's bar"
   assert own == bot
   // Passive (4) for every pet.
@@ -85,8 +72,8 @@ pub fn a_player_orders_a_bot_and_dismisses_it_test() -> Nil {
     0:32-little,
   >>)
   let #(ended, _) = read_settled(time:, game:, have:)
-  assert list.contains(bars(ended), ActionBarShortcuts(2, 0, 0))
-  assert list.contains(bars(ended), ActionBarShortcuts(1, 0, 0))
+  assert list.contains(pet_support.bars(ended), ActionBarShortcuts(2, 0, 0))
+  assert list.contains(pet_support.bars(ended), ActionBarShortcuts(1, 0, 0))
   assert list.filter_map(ended, fn(sent) {
       case sent {
         Frame(0x77f, body) ->

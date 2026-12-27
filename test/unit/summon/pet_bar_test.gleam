@@ -18,9 +18,7 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/set
 import support/fixture_tables
-import support/pet_support.{
-  first_bot, one_bot, orders_of, pet, second_bot, two_bots,
-}
+import support/pet_support
 import tools/owned_test
 
 pub fn the_pet_bar_sets_hold_the_commands_the_server_reads_test() -> Nil {
@@ -56,29 +54,15 @@ pub fn the_go_to_spell_plans_from_its_rows_test() -> Nil {
     == #(0, 500, 45.0, [])
 }
 
-/// The bars the frames put on the client's action bars.
-fn bars(frames: List(Frame)) -> List(action_bar_shortcuts.ActionBarShortcuts) {
-  list.filter_map(frames, fn(sent) {
-    case sent {
-      Frame(0x16c, body) -> {
-        let assert Ok(bar) = action_bar_shortcuts.decode(body)
-          as "a 0x16c of the client's layout"
-        Ok(bar)
-      }
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// What the client is told as the bot of `unit_id` appears.
 fn made(
   state: summoned_unit.State,
   unit_id: Int,
 ) -> List(action_bar_shortcuts.ActionBarShortcuts) {
-  bars(summoned_unit.made_frames(
+  pet_support.bars(summoned_unit.made_frames(
     state:,
     summon: pet_support.summon(unit_id, 27_002),
-    pet: pet(),
+    pet: pet_support.pet(),
     server_time_ms: 0,
   ))
 }
@@ -90,7 +74,7 @@ fn gone(
 ) -> #(List(action_bar_shortcuts.ActionBarShortcuts), summoned_unit.State) {
   let going = pet_support.summon(unit_id, 27_002)
   #(
-    bars(summoned_unit.gone_frames(state:, summon: going)),
+    pet_support.bars(summoned_unit.gone_frames(state:, summon: going)),
     summoned_unit.removed(state:, key: going.key),
   )
 }
@@ -100,13 +84,14 @@ pub fn the_first_bot_shows_the_command_bar_and_the_last_ones_end_clears_it_test(
   let command_bars = fn(sent: List(action_bar_shortcuts.ActionBarShortcuts)) {
     list.filter(sent, fn(one) { one.bar == 1 })
   }
-  assert command_bars(made(one_bot(), first_bot))
-    == [ActionBarShortcuts(1, 299, first_bot)]
-  assert command_bars(made(two_bots(), second_bot)) == []
+  assert command_bars(made(pet_support.one_bot(), pet_support.first_bot))
+    == [ActionBarShortcuts(1, 299, pet_support.first_bot)]
+  assert command_bars(made(pet_support.two_bots(), pet_support.second_bot))
+    == []
     as "the second bot leaves the command bar as it is"
-  let #(sent, state) = gone(two_bots(), first_bot)
+  let #(sent, state) = gone(pet_support.two_bots(), pet_support.first_bot)
   assert command_bars(sent) == [] as "a bot is left"
-  assert command_bars(gone(state, second_bot).0)
+  assert command_bars(gone(state, pet_support.second_bot).0)
     == [ActionBarShortcuts(1, 0, 0)]
 }
 
@@ -115,13 +100,14 @@ pub fn each_bot_gets_a_dismiss_bar_with_its_own_unit_id_and_keeps_it_when_the_ot
   let own = fn(sent: List(action_bar_shortcuts.ActionBarShortcuts)) {
     list.filter(sent, fn(one) { one.bar != 1 })
   }
-  assert own(made(one_bot(), first_bot))
-    == [ActionBarShortcuts(2, 499, first_bot)]
-  assert own(made(two_bots(), second_bot))
-    == [ActionBarShortcuts(3, 499, second_bot)]
-  let #(sent, state) = gone(two_bots(), first_bot)
+  assert own(made(pet_support.one_bot(), pet_support.first_bot))
+    == [ActionBarShortcuts(2, 499, pet_support.first_bot)]
+  assert own(made(pet_support.two_bots(), pet_support.second_bot))
+    == [ActionBarShortcuts(3, 499, pet_support.second_bot)]
+  let #(sent, state) = gone(pet_support.two_bots(), pet_support.first_bot)
   assert own(sent) == [ActionBarShortcuts(2, 0, 0)]
-  assert own(gone(state, second_bot).0) == [ActionBarShortcuts(3, 0, 0)]
+  assert own(gone(state, pet_support.second_bot).0)
+    == [ActionBarShortcuts(3, 0, 0)]
     as "the bot that is left keeps its bar"
 }
 
@@ -152,21 +138,22 @@ fn choose(
 
 pub fn a_new_bot_starts_in_assist_whatever_the_others_hold_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, _) = choose(one_bot(), first_bot, 0x04)
+  let #(state, _) = choose(pet_support.one_bot(), pet_support.first_bot, 0x04)
   let state =
     summoned_unit.added(
       state:,
-      summon: pet_support.summon(second_bot, 26_998),
-      pet: pet(),
+      summon: pet_support.summon(pet_support.second_bot, 26_998),
+      pet: pet_support.pet(),
     )
   assert stances(state) == [Passive, Assist]
 }
 
 pub fn a_stance_for_all_pets_sets_each_bot_and_answers_each_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, sent) = choose(two_bots(), 0, 0x02)
+  let #(state, sent) = choose(pet_support.two_bots(), 0, 0x02)
   assert stances(state) == [Stay, Stay]
-  assert sent == [#(first_bot, 0x02), #(second_bot, 0x02)]
+  assert sent
+    == [#(pet_support.first_bot, 0x02), #(pet_support.second_bot, 0x02)]
 }
 
 pub fn a_stance_for_another_unit_or_of_no_single_bit_changes_nothing_test() -> Nil {
@@ -174,15 +161,25 @@ pub fn a_stance_for_another_unit_or_of_no_single_bit_changes_nothing_test() -> N
   list.each(
     [
       #("another unit", 999, 0x04, Assist, []),
-      #("no bit", first_bot, 0, Assist, [#(first_bot, 0x01)]),
-      #("two bits", first_bot, 0x06, Assist, [#(first_bot, 0x01)]),
-      #("a bit that is no stance", first_bot, 0x20, Assist, [#(first_bot, 0x01)]),
-      #("one bit", first_bot, 0x04, Passive, [#(first_bot, 0x04)]),
+      #("no bit", pet_support.first_bot, 0, Assist, [
+        #(pet_support.first_bot, 0x01),
+      ]),
+      #("two bits", pet_support.first_bot, 0x06, Assist, [
+        #(pet_support.first_bot, 0x01),
+      ]),
+      #("a bit that is no stance", pet_support.first_bot, 0x20, Assist, [
+        #(pet_support.first_bot, 0x01),
+      ]),
+      #("one bit", pet_support.first_bot, 0x04, Passive, [
+        #(pet_support.first_bot, 0x04),
+      ]),
     ],
     fn(row) {
       let #(name, unit_id, bits, stance, answers) = row
-      let #(state, sent) = choose(one_bot(), unit_id, bits)
-      assert orders_of(state, first_bot).stance == stance as name
+      let #(state, sent) = choose(pet_support.one_bot(), unit_id, bits)
+      assert pet_support.orders_of(state, pet_support.first_bot).stance
+        == stance
+        as name
       assert sent == answers as name
     },
   )
@@ -190,22 +187,37 @@ pub fn a_stance_for_another_unit_or_of_no_single_bit_changes_nothing_test() -> N
 
 pub fn two_bots_keep_their_own_stances_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, first) = choose(two_bots(), first_bot, 0x10)
-  let #(state, second) = choose(state, second_bot, 0x08)
+  let #(state, first) =
+    choose(pet_support.two_bots(), pet_support.first_bot, 0x10)
+  let #(state, second) = choose(state, pet_support.second_bot, 0x08)
   assert stances(state) == [pet_order.Aggressive, pet_order.Defensive]
-  assert list.append(first, second) == [#(first_bot, 0x10), #(second_bot, 0x08)]
+  assert list.append(first, second)
+    == [#(pet_support.first_bot, 0x10), #(pet_support.second_bot, 0x08)]
 }
 
 pub fn dismiss_from_the_command_bar_ends_every_bot_and_from_a_bots_bar_that_one_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  assert summoned_unit.command(state: two_bots(), tables:, bar: 1, slot: 2)
+  assert summoned_unit.command(
+      state: pet_support.two_bots(),
+      tables:,
+      bar: 1,
+      slot: 2,
+    )
     == Ok(DismissAllButton)
-  list.each([#(2, first_bot), #(3, second_bot)], fn(row) {
-    let #(bar, unit_id) = row
-    assert summoned_unit.own_dismiss(state: two_bots(), tables:, bar:, slot: 0)
-      == Ok(unit_id)
-  })
+  list.each(
+    [#(2, pet_support.first_bot), #(3, pet_support.second_bot)],
+    fn(row) {
+      let #(bar, unit_id) = row
+      assert summoned_unit.own_dismiss(
+          state: pet_support.two_bots(),
+          tables:,
+          bar:,
+          slot: 0,
+        )
+        == Ok(unit_id)
+    },
+  )
 }
 
 pub fn a_press_on_a_bar_or_slot_not_shown_changes_nothing_test() -> Nil {
@@ -216,39 +228,47 @@ pub fn a_press_on_a_bar_or_slot_not_shown_changes_nothing_test() -> Nil {
     summoned_unit.command(state:, tables:, bar:, slot:)
   }
   assert command(none, 1, 0) == Error(Nil) as "no bot"
-  assert command(one_bot(), 2, 0) == Error(Nil) as "a bot's bar"
-  assert command(one_bot(), 1, 3) == Error(Nil) as "Go To is a placed press"
-  assert command(one_bot(), 1, 11) == Error(Nil) as "an empty slot"
-  assert command(one_bot(), 1, 0) == Ok(AttackButton)
+  assert command(pet_support.one_bot(), 2, 0) == Error(Nil) as "a bot's bar"
+  assert command(pet_support.one_bot(), 1, 3) == Error(Nil)
+    as "Go To is a placed press"
+  assert command(pet_support.one_bot(), 1, 11) == Error(Nil) as "an empty slot"
+  assert command(pet_support.one_bot(), 1, 0) == Ok(AttackButton)
   let dismiss = fn(state, bar, slot) {
     summoned_unit.own_dismiss(state:, tables:, bar:, slot:)
   }
   assert dismiss(none, 2, 0) == Error(Nil)
-  assert dismiss(one_bot(), 3, 0) == Error(Nil) as "no bot on that bar"
-  assert dismiss(one_bot(), 1, 0) == Error(Nil) as "the command bar"
-  assert dismiss(one_bot(), 2, 1) == Error(Nil) as "an empty slot"
-  assert dismiss(one_bot(), 2, 0) == Ok(first_bot)
+  assert dismiss(pet_support.one_bot(), 3, 0) == Error(Nil)
+    as "no bot on that bar"
+  assert dismiss(pet_support.one_bot(), 1, 0) == Error(Nil) as "the command bar"
+  assert dismiss(pet_support.one_bot(), 2, 1) == Error(Nil) as "an empty slot"
+  assert dismiss(pet_support.one_bot(), 2, 0) == Ok(pet_support.first_bot)
   let placed = fn(state, bar, slot) {
     summoned_unit.go_to_spell(state:, tables:, bar:, slot:)
   }
   assert placed(none, 1, 3) == Error(Nil)
-  assert placed(one_bot(), 1, 0) == Error(Nil) as "Attack is not placed"
-  assert placed(one_bot(), 1, 3) == Ok(Spell4Id(41_693))
+  assert placed(pet_support.one_bot(), 1, 0) == Error(Nil)
+    as "Attack is not placed"
+  assert placed(pet_support.one_bot(), 1, 3) == Ok(Spell4Id(41_693))
 }
 
 /// The summon rule with one bot out, and the pet bar's side of it with an Attack order held.
 fn ordered() -> #(summon.State, summoned_unit.State) {
-  let going = pet_support.summon(first_bot, 27_002)
+  let going = pet_support.summon(pet_support.first_bot, 27_002)
   let #(rule, _) =
     summon.step(state: summon.new(), input: summoned(going, going.key.cast_id))
   let assert [out] = summon.summons(state: rule) as "the bot is out"
   let held =
-    summoned_unit.added(state: summoned_unit.new(), summon: out, pet: pet())
+    summoned_unit.added(
+      state: summoned_unit.new(),
+      summon: out,
+      pet: pet_support.pet(),
+    )
   let state =
     summoned_unit.attack_pressed(state: held, held: Some(50), foes: [
       pet_support.foe(50, 5.0, False, False),
     ])
-  assert orders_of(state, out.unit_id).attack == Some(pet_order.Ordered(50, 1))
+  assert pet_support.orders_of(state, out.unit_id).attack
+    == Some(pet_order.Ordered(50, 1))
     as "the order is held while the bot is out"
   #(rule, state)
 }
@@ -286,7 +306,7 @@ pub fn an_order_ends_with_its_bot_test() -> Nil {
           case effect {
             summon.Gone(one) -> summoned_unit.removed(state:, key: one.key)
             summon.Made(one) ->
-              summoned_unit.added(state:, summon: one, pet: pet())
+              summoned_unit.added(state:, summon: one, pet: pet_support.pet())
             summon.EndCast(..) -> state
           }
         })

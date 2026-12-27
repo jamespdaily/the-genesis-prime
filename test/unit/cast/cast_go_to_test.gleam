@@ -14,7 +14,7 @@ import genesis_prime/unit/summon/summoned_unit
 import gleam/float
 import gleam/list
 import gleam/option.{Some}
-import support/pet_support.{first_bot, here, orders_of, second_bot}
+import support/pet_support
 import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -95,14 +95,15 @@ pub fn go_to_is_answered_as_an_instant_cast_and_moves_each_bot_test() -> Nil {
     tolerating: 0.01,
   )
   // Each bot holds its place of the point.
-  let point = here(9.0, 4.0)
+  let point = pet_support.here(9.0, 4.0)
   let alone =
     summoned_unit.go_to(state: pet_support.one_bot(), point:)
-    |> orders_of(first_bot)
+    |> pet_support.orders_of(pet_support.first_bot)
   assert alone.spot == Some(point)
   let pair = summoned_unit.go_to(state: pet_support.two_bots(), point:)
-  assert orders_of(pair, first_bot).spot == Some(point)
-  let assert Some(beside) = orders_of(pair, second_bot).spot
+  assert pet_support.orders_of(pair, pet_support.first_bot).spot == Some(point)
+  let assert Some(beside) =
+    pet_support.orders_of(pair, pet_support.second_bot).spot
   assert creature_path.distance(from: point, to: beside) == 2.5
   assert start_place.z(beside) == start_place.z(point)
     as "square to the owner's facing"

@@ -1,13 +1,16 @@
 //// The bots and creatures the pet bar's tests are built from.
 
+import genesis_prime/data/message/action_bar_shortcuts
 import genesis_prime/data/table/id.{
   Creature2Id, Spell4BaseId, Spell4EffectsId, Spell4Id,
 }
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/spell_plan.{type BotAttack}
 import genesis_prime/shared/spell/summon.{type Summon, Summon}
 import genesis_prime/shared/unit/unit_news.{type Pet, Pet}
-import genesis_prime/unit/summon/bot_step.{Target}
+import genesis_prime/unit/summon/bot_step.{type Effect, CastStarted, Ran, Target}
 import genesis_prime/unit/summon/pet_order.{type Foe, type Orders, Foe, Orders}
 import genesis_prime/unit/summon/summoned_unit
 import gleam/list
@@ -148,4 +151,40 @@ pub fn orders_of(
   let assert Ok(running) = summoned_unit.bot(state:, unit_id:)
     as "the bot is out"
   running.orders
+}
+
+/// The paths a bot's step ran.
+pub fn runs(effects: List(Effect)) -> List(creature_path.Path) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Ran(path:) -> Ok(path)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The casts a bot's step started, each its id and the unit it is at.
+pub fn started(effects: List(Effect)) -> List(#(Int, Option(Int))) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      CastStarted(cast_id:, target:, ..) -> Ok(#(cast_id, target))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The bars the frames put on the client's action bars.
+pub fn bars(
+  frames: List(Frame),
+) -> List(action_bar_shortcuts.ActionBarShortcuts) {
+  list.filter_map(frames, fn(sent) {
+    case sent {
+      Frame(0x16c, body) -> {
+        let assert Ok(bar) = action_bar_shortcuts.decode(body)
+          as "a 0x16c of the client's layout"
+        Ok(bar)
+      }
+      _ -> Error(Nil)
+    }
+  })
 }
