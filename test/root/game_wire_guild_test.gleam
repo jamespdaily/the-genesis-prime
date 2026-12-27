@@ -382,14 +382,8 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
       )
     assert #(change.member.name, change.member.rank_index) == #("Zed Qu", 1)
   }
-  let #(news, zed_have) =
-    until_result(
-      time:,
-      game: zed,
-      have: zed_have,
-      result: guild_result.PromotedMember,
-    )
-  promoted(news)
+  // The sender's connection is read first: its settled read shows that the server has taken
+  // what the test sent (`game_wire_support.read_settled`, its first limit).
   let #(news, ab_have) =
     until_result(
       time:,
@@ -398,8 +392,23 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
       result: guild_result.PromotedMember,
     )
   promoted(news)
+  let #(news, zed_have) =
+    until_result(
+      time:,
+      game: zed,
+      have: zed_have,
+      result: guild_result.PromotedMember,
+    )
+  promoted(news)
 
   operate(guild_operation.SetMessageOfTheDay, "Raid at 8")
+  let #(_, ab_have) =
+    until(
+      time:,
+      game: ab,
+      have: ab_have,
+      message_id: guild_message_of_the_day.message_id,
+    )
   let #(news, zed_have) =
     until(
       time:,
@@ -413,13 +422,6 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
       decode: guild_message_of_the_day.decode,
     ).text
     == "Raid at 8"
-  let #(_, ab_have) =
-    until(
-      time:,
-      game: ab,
-      have: ab_have,
-      message_id: guild_message_of_the_day.message_id,
-    )
 
   // Guild chat from the new member, officer chat from the leader.
   let heard = fn(frames) {
