@@ -686,9 +686,9 @@ pub fn a_bots_go_marks_the_foes_its_area_chose_and_none_at_its_target_alone_test
   let #(_, pressed) = summoned(level: 50, base: artillery.0, prepare: unchanged)
   let shot =
     landing(
-      run: firing(run: pressed, until_ms: 2500),
+      run: firing(run: pressed, until_ms: 1500),
       effect: artillery.1,
-      ms: 2500,
+      ms: 1500,
     )
   let written = frames(shot.steps)
   let assert [cast] =
@@ -698,7 +698,7 @@ pub fn a_bots_go_marks_the_foes_its_area_chose_and_none_at_its_target_alone_test
         False -> Error(Nil)
       }
     })
-    as "one shot by 2,500 ms"
+    as "one shot by 1,500 ms"
   assert flags_of(frames: written, cast_ids: [cast]) == [[#(40, 0)]]
     as "a shot's row is at its target alone"
 }

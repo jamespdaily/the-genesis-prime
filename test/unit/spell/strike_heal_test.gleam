@@ -1581,7 +1581,7 @@ pub fn a_go_at_a_player_tells_its_connection_each_row_once_with_the_casters_outg
     as "the round waits for the second ally: it holds a place of its own"
   let #(_, after_second) = answer(state, 12)
   assert after_second
-    == closed_with(struck: [
+    == closed_with(in_area: [10, 11, 12], struck: [
       creature_hit(),
       hit_of(unit_id: 11, heals: [first_heal()]),
       hit_of(unit_id: 12, heals: [first_heal()]),
@@ -1625,7 +1625,7 @@ pub fn a_go_at_a_player_tells_its_connection_each_row_once_with_the_casters_outg
     )
   let #(_, closed) = answer(state, 11)
   assert closed
-    == closed_with(struck: [
+    == closed_with(in_area: [10, 11, 12], struck: [
       creature_hit(),
       hit_of(unit_id: 11, heals: [first_heal()]),
     ])
@@ -2233,12 +2233,15 @@ fn creature_hit() -> cast_state.Struck {
 }
 
 /// The go of the round closing with `struck`, after the timer the go started is cancelled.
-fn closed_with(struck struck: List(cast_state.Struck)) -> List(Effect) {
+fn closed_with(
+  in_area in_area: List(Int),
+  struck struck: List(cast_state.Struck),
+) -> List(Effect) {
   [
     strike.CancelTimer(timer: strike.strike_timer),
     strike.Went(
       asked: go(primary_target: 9, spell4_id: mind_over_body),
-      in_area: [],
+      in_area:,
       struck:,
       gates_passed: dict.new(),
       node_left_out: dict.new(),
@@ -2324,14 +2327,16 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
         [],
         [says(outcome: HealsLanded([first_heal(), second_heal()]), at_ms: 1100)],
         [
-          closed_with(struck: [player_hit(heals: [first_heal(), second_heal()])]),
+          closed_with(in_area: [], struck: [
+            player_hit(heals: [first_heal(), second_heal()]),
+          ]),
         ],
       ),
       AnswerRow(
         "a dead player leaves its place: the go is still written and names no one",
         [],
         [says(outcome: PlayerDead, at_ms: 1100)],
-        [closed_with(struck: [])],
+        [closed_with(in_area: [], struck: [])],
       ),
       AnswerRow(
         "the player answers before the creature: the round waits for the creature, then lists the creature first, in selection order",
@@ -2342,7 +2347,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
         ],
         [
           [],
-          closed_with(struck: [
+          closed_with(in_area: [10], struck: [
             creature_hit(),
             player_hit(heals: [first_heal()]),
           ]),
@@ -2359,7 +2364,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
         [
           [],
           [],
-          closed_with(struck: [
+          closed_with(in_area: [10], struck: [
             creature_hit(),
             player_hit(heals: [first_heal()]),
           ]),
@@ -2401,7 +2406,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
           [
             strike.Went(
               asked: go(primary_target: 9, spell4_id: mind_over_body),
-              in_area: [],
+              in_area: [10],
               struck: [creature_hit()],
               gates_passed: dict.new(),
               node_left_out: dict.new(),
@@ -2435,7 +2440,7 @@ pub fn a_players_answer_fills_its_place_and_the_go_lists_the_player_with_what_it
         "an answer processed at 2500, after the deadline of 2000 but before the timer is processed, is taken and listed: the round closes by processing its timer, not by the clock",
         [],
         [says(outcome: HealsLanded([first_heal()]), at_ms: 2500)],
-        [closed_with(struck: [player_hit(heals: [first_heal()])])],
+        [closed_with(in_area: [], struck: [player_hit(heals: [first_heal()])])],
       ),
       AnswerRow(
         "an answer processed after the timer closed the round is dropped and the go lists no player",
@@ -2783,7 +2788,7 @@ pub fn a_player_gone_dead_before_a_critical_heal_lands_leaves_its_place_empty_te
       ),
       now: at(ms: 1100),
     )
-  assert closed == closed_with(struck: [])
+  assert closed == closed_with(in_area: [], struck: [])
     as "a player that died before it applied the heal answers PlayerDead: the go lists no one and so no critical description"
 }
 
