@@ -2646,7 +2646,8 @@ fn bot_gone(
 }
 
 /// A bot's cast goes off: the strike of the one damage row `damage_effect_id` of the spell
-/// `spell4_id`, with the owner as it is now.
+/// `spell4_id`, with the owner as it is now. Its go marks the creature when the row aims at
+/// the area (`spell_plan.area_effects`).
 pub fn bot_strikes(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -2662,9 +2663,12 @@ pub fn bot_strikes(
     |> result.try(fn(effect) {
       spell_area.damage_row_of(tables:, spell4_id: spell4_id.value, effect:)
       |> result.replace_error(Nil)
+      |> result.map(fn(row) {
+        #(row, spell_plan.area_effects(effects: [effect]))
+      })
     })
   case blow {
-    Ok(spell_area.Once(effect: blow)) -> {
+    Ok(#(spell_area.Once(effect: blow), area_effects)) -> {
       let #(entered, entropy) =
         drawn(entered:, count: strike.bot_entropy_needed)
       let #(updated, effects) =
@@ -2672,6 +2676,7 @@ pub fn bot_strikes(
           strike: entered.strike,
           asked:,
           blow:,
+          area_effects:,
           attacker: attacker_of(unit_settings:, entered:),
           formulas: rating.formulas(tables:),
           entropy:,
@@ -2684,7 +2689,7 @@ pub fn bot_strikes(
         effects:,
       )
     }
-    Ok(spell_area.Periodic(..)) | Error(Nil) -> #(entered, [
+    Ok(#(spell_area.Periodic(..), _)) | Error(Nil) -> #(entered, [
       out.Log(
         level: LogError,
         text: "the damage row of the bot's attack, Spell4 "
@@ -2712,6 +2717,7 @@ pub fn bot_shields(
   bot_unit_id bot_unit_id: Int,
   place place: Place,
   heal heal: spell_plan.Heal,
+  area_effects area_effects: set.Set(Int),
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, rolls) = heal_rolls_drawn(entered:, count: 1)
   let #(heal_roll, _) = hit.heal_roll_taken(rolls:)
@@ -2734,9 +2740,15 @@ pub fn bot_shields(
           damage: Some(cast_heal.heal_description(healed:)),
         )
       let go =
-        cast_frame.go_message(cast_id:, phase: 0, place:, struck: [], listed: [
-          #(entered.unit_id, [listed]),
-        ])
+        cast_frame.go_message(
+          cast_id:,
+          phase: 0,
+          place:,
+          area_effects:,
+          in_area: [],
+          struck: [],
+          listed: [#(entered.unit_id, [listed])],
+        )
       let went =
         bot_told(
           entered:,
@@ -2809,6 +2821,7 @@ pub fn bot_told(
 fn bot_went(
   entered entered: unit_state.State,
   asked asked: strike.BotAsked,
+  area_effects area_effects: set.Set(Int),
   struck struck: Option(cast_state.Struck),
 ) -> #(unit_state.State, List(Out)) {
   let cast_id = asked.cast_id
@@ -2825,7 +2838,13 @@ fn bot_went(
   )
   let struck = option.values([struck])
   let went =
-    cast_frame.creature_went(cast_id:, phase: 0, place: asked.place, struck:)
+    cast_frame.creature_went(
+      cast_id:,
+      phase: 0,
+      place: asked.place,
+      area_effects:,
+      struck:,
+    )
   // Each message of the go as the owner is written it and as the map is told it.
   let messages =
     list.flatten([
@@ -3028,7 +3047,14 @@ fn strike_carried_out(
         out.StartTimer(timer:, after_ms:),
       ])
       strike.CancelTimer(timer:) -> #(entered, [out.CancelTimer(timer:)])
-      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:) -> {
+      strike.Went(
+        asked:,
+        in_area:,
+        struck:,
+        gates_passed:,
+        node_left_out:,
+        stack_lodged:,
+      ) -> {
         let needed =
           cast_gate.rolls_needed(
             cast: entered.cast,
@@ -3070,6 +3096,7 @@ fn strike_carried_out(
             gates_passed:,
             node_left_out:,
             stack_lodged:,
+            in_area:,
             poses: shown.poses_of(
               picture: entered.shown,
               unit_ids:,
@@ -3112,7 +3139,8 @@ fn strike_carried_out(
           effects: cast_effects_out,
         )
       }
-      strike.BotWent(asked:, struck:) -> bot_went(entered:, asked:, struck:)
+      strike.BotWent(asked:, area_effects:, struck:) ->
+        bot_went(entered:, asked:, area_effects:, struck:)
       strike.Released(unit_id:, news:) -> #(
         entered,
         creature_news_frames(entered:, unit_id:, news:),

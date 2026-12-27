@@ -13,6 +13,7 @@ import genesis_prime/shared/spell/telegraph_entries.{type Draw}
 import gleam/float
 import gleam/list
 import gleam/option.{type Option}
+import gleam/set.{type Set}
 
 /// Whether a creature may be attacked by a player of each faction, from its
 /// faction's level toward that player faction: Hostile or Neutral, 7 or less
@@ -72,6 +73,8 @@ pub type Attack {
     /// How long a player a go of the cast selects stays under its spell, in milliseconds (its
     /// Fluff row's duration), 0 for none.
     holds_ms: Int,
+    /// The ids of the spell's rows aimed at the area (`spell_plan.area_effects`).
+    area_effects: Set(Int),
   )
 }
 

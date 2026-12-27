@@ -84,6 +84,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 import gleam/string
 
 /// The prerequisite type of the unit's difficulty (`0x14049eeb0`).
@@ -308,6 +309,15 @@ fn strike_effects(
   table_store.derived(tables:, key: strike_effects_key)
   |> dict.get(spell4_id)
   |> result.unwrap([])
+}
+
+/// The area rows of the spell among its strike rows (`spell_plan.area_effects`), the only
+/// rows a creature's go lists on a unit it strikes.
+pub fn area_effects(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Set(Int) {
+  spell_plan.area_effects(effects: strike_effects(tables:, spell4_id:))
 }
 
 /// The damage effects (type 8) of the spell, in the order they take effect, from the value

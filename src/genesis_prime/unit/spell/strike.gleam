@@ -32,8 +32,8 @@
 ////     client reads too; a dead T answers PlayerDead and is listed nowhere; a late answer is dropped)
 ////   player_answered: the player's place in the round is filled, as a creature's is
 ////     the timer's effects (cancel, start) first, since the go may begin a round of its own
-////     Went(asked, struck, gates_passed, node_left_out, stack_lodged) ─▶ the connection calls
-////       cast.went(k, phase, struck, gates_passed, node_left_out, stack_lodged)
+////     Went(asked, in_area, struck, gates_passed, node_left_out, stack_lodged) ─▶ the connection
+////       calls cast.went(k, phase, in_area, struck, gates_passed, node_left_out, stack_lodged)
 ////     Released(unit, news) for the health news held for the round's units
 ////   forget(unit): the client's 0x355 for a unit drops the news held for it
 //// cast rule tick timer ─▶ Effect TickStrike(TickAsked k, row, unit, tick)
@@ -225,6 +225,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// The one strike timer of a connection: the connection's own timers are below the
 /// cast rule's, which start at 1000 (genesis_prime/unit/cast/state `first_timer`).
@@ -316,7 +317,9 @@ pub type Selection {
 pub type Asked {
   ForGo(asked: GoAsked)
   ForTick(asked: TickAsked)
-  ForBot(asked: BotAsked)
+  /// `area_effects` are the area rows of the blow's spell (`spell_plan.area_effects`), for
+  /// its go.
+  ForBot(asked: BotAsked, area_effects: Set(Int))
 }
 
 /// The one blow of a bot's cast: the cast, the bot that made it, where it stood and the
@@ -346,7 +349,8 @@ pub type Effect {
   /// `gates_passed` is, by unit id, the effect ids of the gates a struck unit passed
   /// (`strike_tell.Landed`, `Immune` and `Deflected` carry them), for the units that passed
   /// any: the go applies a gated row on a unit only when its entry lists the row, and a unit
-  /// that refused, never answered or passed none has no entry.
+  /// that refused, never answered or passed none has no entry. `in_area` is the units the
+  /// go's area selected (`Selection.area`), which the go marks.
   ///
   /// `node_left_out` is, by unit id, why a creature's node of the go is not made, for the units
   /// listed in `struck` whose node the creature's ledger declined (`StackRefused`) or a push off
@@ -363,6 +367,7 @@ pub type Effect {
   /// (`cast.went`); this rule decides nothing about the entry.
   Went(
     asked: GoAsked,
+    in_area: List(Int),
     struck: List(Struck),
     gates_passed: Dict(Int, List(Int)),
     node_left_out: Dict(Int, NodeLeftOut),
@@ -373,7 +378,7 @@ pub type Effect {
   Ticked(asked: TickAsked, struck: Option(Struck))
   /// A bot's round closed: the connection writes the go of its cast and the cast's end.
   /// `None` when the creature refused or never answered.
-  BotWent(asked: BotAsked, struck: Option(Struck))
+  BotWent(asked: BotAsked, area_effects: Set(Int), struck: Option(Struck))
   /// A news of a unit of a round that closed, held until now: the connection takes it
   /// as it would have when it came.
   Released(unit_id: Int, news: News)
@@ -393,10 +398,11 @@ pub opaque type State {
   )
 }
 
-/// One open round: the go or the tick it strikes for, a place for each selected unit
-/// in the order of the selection and the time its deadline passes.
+/// One open round: the go or the tick it strikes for, the units a go's area selected (none
+/// for a tick or a bot's blow), a place for each selected unit in the order of the selection
+/// and the time its deadline passes.
 pub type Round {
-  Round(asked: Asked, places: List(Place), deadline_ms: Int)
+  Round(asked: Asked, in_area: List(Int), places: List(Place), deadline_ms: Int)
 }
 
 /// A selected unit's place in a round.
@@ -1303,6 +1309,7 @@ pub fn begin(
   opened(
     strike:,
     asked: ForGo(asked: selection.asked),
+    in_area: selection.area,
     places: list.append(list.reverse(places), player_places),
     tells: list.flatten([reach.logs, list.reverse(tells), player_tells]),
     now:,
@@ -1664,6 +1671,7 @@ const no_seed_bytes =
 fn opened(
   strike strike: State,
   asked asked: Asked,
+  in_area in_area: List(Int),
   places places: List(Place),
   tells tells: List(Effect),
   now now: Now,
@@ -1671,6 +1679,7 @@ fn opened(
   let round =
     Round(
       asked:,
+      in_area:,
       places:,
       deadline_ms: now.monotonic_ms + strike_tell.deadline_ms,
     )
@@ -1916,7 +1925,14 @@ pub fn begin_tick(
         ])
       }
   }
-  opened(strike:, asked: ForTick(asked:), places: [place], tells:, now:)
+  opened(
+    strike:,
+    asked: ForTick(asked:),
+    in_area: [],
+    places: [place],
+    tells:,
+    now:,
+  )
 }
 
 /// A bot's cast begins its round of one creature, keyed by the bot's own cast id
@@ -1927,6 +1943,7 @@ pub fn begin_bot(
   strike strike: State,
   asked asked: BotAsked,
   blow blow: spell_area.DamageEffect,
+  area_effects area_effects: Set(Int),
   attacker attacker: Attacker,
   formulas formulas: Formulas,
   entropy entropy: BitArray,
@@ -1948,7 +1965,14 @@ pub fn begin_bot(
       formulas:,
       entropy:,
     )
-  opened(strike:, asked: ForBot(asked:), places: [place], tells:, now:)
+  opened(
+    strike:,
+    asked: ForBot(asked:, area_effects:),
+    in_area: [],
+    places: [place],
+    tells:,
+    now:,
+  )
 }
 
 /// The entropy `begin_bot` reads: one creature's rolls.
@@ -2249,7 +2273,7 @@ fn cast_id_of(asked: Asked) -> Int {
   case asked {
     ForGo(asked:) -> asked.cast_id
     ForTick(asked:) -> asked.cast_id
-    ForBot(asked:) -> asked.cast_id
+    ForBot(asked:, ..) -> asked.cast_id
   }
 }
 
@@ -2589,6 +2613,7 @@ pub fn round_closed(round round: Round) -> Effect {
     ForGo(asked:) ->
       Went(
         asked:,
+        in_area: round.in_area,
         struck:,
         gates_passed: dict.from_list(gates_passed),
         node_left_out: dict.from_list(node_left_out),
@@ -2596,8 +2621,12 @@ pub fn round_closed(round round: Round) -> Effect {
       )
     ForTick(asked:) ->
       Ticked(asked:, struck: list.first(struck) |> option.from_result)
-    ForBot(asked:) ->
-      BotWent(asked:, struck: list.first(struck) |> option.from_result)
+    ForBot(asked:, area_effects:) ->
+      BotWent(
+        asked:,
+        area_effects:,
+        struck: list.first(struck) |> option.from_result,
+      )
   }
 }
 

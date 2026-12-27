@@ -224,6 +224,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     ),
     cooldown_groups: [],
     dropped_controls: [],
+    area_effects: set.new(),
     stealth_change: spell_plan.EndsStealthAtEachGo,
     alternate: None,
     press_proxies: [],
@@ -1960,6 +1961,7 @@ pub fn went_of_spell(
     gates_passed: dict.new(),
     node_left_out: dict.new(),
     stack_lodged: [],
+    in_area: [],
     fired:,
   )
 }
@@ -2039,6 +2041,7 @@ pub fn went_stacked(
     gates_passed: dict.new(),
     node_left_out:,
     stack_lodged:,
+    in_area: [],
     fired:,
   )
 }
@@ -2217,6 +2220,7 @@ pub fn answered_finding(
             gates_passed: dict.new(),
             node_left_out: dict.new(),
             stack_lodged: [],
+            in_area: [],
             fired: asked.fired,
           )
           |> then_procs_known(caster:, at: ms, poses:, units:, drawn: None)
@@ -3120,6 +3124,11 @@ pub fn goes_in(effects effects: List(Effect)) -> List(spell_go.SpellGo) {
   decoded_in(effects:, message_id: spell_go.message_id, decode: spell_go.decode)
 }
 
+/// The units a go names, each with its target flags.
+pub fn go_flags(go go: spell_go.SpellGo) -> List(#(Int, Int)) {
+  list.map(go.targets, fn(target) { #(target.unit_id, target.flags) })
+}
+
 /// Each 0x7fc the effects write, decoded.
 pub fn refused_in(
   effects effects: List(Effect),
@@ -3394,6 +3403,27 @@ pub fn hit_with(
   )
 }
 
+/// The description of a blow of the row `effect_id`: 10 damage that hits, at once.
+pub fn landed_blow(effect_id effect_id: Int) -> hit.Description {
+  hit.Description(
+    spell4_effects_id: effect_id,
+    delay_ms: 0,
+    damage: SpellDamageDescription(
+      raw_damage: 10,
+      scaled_raw_damage: 10,
+      absorbed: 0,
+      shield_absorbed: 0,
+      health_damage_with_overkill: 10,
+      overkill: 0,
+      glance: 0,
+      killed: 0,
+      combat_result: combat_result.Hit,
+      damage_type: damage_type.Physical,
+      hits: [],
+    ),
+  )
+}
+
 /// A hit on a creature in the life given, with no controls and no ticking damage.
 pub fn creature_hit(unit_id unit_id: Int, life life: Int) -> cast_state.Struck {
   hit_with(
@@ -3470,6 +3500,7 @@ pub fn creature_cast_went(
     cast_id:,
     phase: 0,
     place:,
+    area_effects: set.new(),
     struck:,
   ))
 }
