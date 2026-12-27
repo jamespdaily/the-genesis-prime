@@ -1136,15 +1136,18 @@ pub fn a_periodic_proxy_aimed_at_the_area_is_armed_though_the_round_struck_nobod
   let periodic =
     Proxy(
       ..at_the_area,
-      period: option.Some(spell_plan.Periodic(
-        schedule: ticking.Schedule(
-          delay_ms: 0,
-          tick_ms: 1000,
-          duration_ms: 6000,
-          count: ticking.Ticks(6),
+      period: option.Some(
+        spell_plan.Periodic(
+          schedule: ticking.Schedule(
+            delay_ms: 0,
+            tick_ms: 1000,
+            duration_ms: 6000,
+            count: ticking.Ticks(6),
+          ),
+          persistence: None,
+          at_go: [],
         ),
-        persistence: None,
-      )),
+      ),
     )
   let at_the_caster = Proxy(..periodic, target: spell_plan.OnCaster)
   let hit = support.hits([21])

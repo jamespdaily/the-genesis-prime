@@ -28,6 +28,9 @@ pub type Told {
   /// The player applies nothing and keeps the source for the caster, which waits for the
   /// event `trigger`.
   Awaits(trigger: spell_plan.Trigger)
+  /// The player applies nothing and waits for nothing: it lists the cast's effect on it, a
+  /// Fluff row's mark that lasts until removed (`Spell4Effects.effectType.17`).
+  Shows
 }
 
 /// Whether a held change ends when its caster leaves the sight of the unit that holds it.

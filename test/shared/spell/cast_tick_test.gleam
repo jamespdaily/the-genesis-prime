@@ -2299,7 +2299,7 @@ fn proxy_row_of(
     spell: proxy_child(),
     ability: None,
     gains: [],
-    period: Some(spell_plan.Periodic(schedule:, persistence: None)),
+    period: Some(spell_plan.Periodic(schedule:, persistence: None, at_go: [])),
   )
 }
 

@@ -1,8 +1,10 @@
 //// What an area gives an ally, on the whole server: a Warrior's Defense Grid, a field that
 //// lingers around the Warrior, where the clients of the Warrior, of a Medic of its group and
 //// of a third player read what the field and the Medic's Shield Surge give the other; and an
-//// Esper's dash, Projected Spirit, that heals the Esper and the ally it passes. Every wait is settled on the driven
-//// clock; the tree, the logins and the players come from `game_wire_support`.
+//// Esper's dash, Projected Spirit, that heals the Esper and the ally it passes; and a
+//// Warrior's Power Link, whose bonus and mark the Medic of its group reads while inside.
+//// Every wait is settled on the driven clock; the tree, the logins and the players come from
+//// `game_wire_support`.
 
 import bots/game_client
 import bots/group_bot
@@ -13,14 +15,19 @@ import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/spell_targets_removed
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/creature_spawn
 import gleam/erlang/process
 import gleam/list
+import pog
 import root/ask_support
+import shared/creature/spawn_support
 import support/client_tables
 import support/driven_time
 import support/game_connection_support as connection_support
 import support/game_wire_support.{
-  new_player_at_level, read_settled, send_play, started_on, walk_to,
+  beast_place, dagun_z, new_player_at_level, read_settled, refusals, send_play,
+  started_on, walk_to, world_with_spawns_respawning,
 }
 import support/login_support
 import tools/owned_test
@@ -95,6 +102,15 @@ fn entered(
 fn grouped_pair() -> Pair {
   let time = driven_time.new()
   let started = started_on(tables: client_tables.shared(), time:)
+  grouped_pair_on(time:, started:, warrior_amps: [])
+}
+
+/// `grouped_pair` on the server given, the Warrior holding the AMPs given.
+fn grouped_pair_on(
+  time time: driven_time.Time,
+  started started: login_support.Started,
+  warrior_amps warrior_amps: List(Int),
+) -> Pair {
   let #(first, first_character) =
     new_player_at_level(
       started:,
@@ -115,6 +131,17 @@ fn grouped_pair() -> Pair {
       class_id: 4,
       level:,
     )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  list.each(warrior_amps, fn(amp) {
+    let assert Ok(_) =
+      pog.query(
+        "insert into character_action_amp (character_id, action_set, eldan_augmentation_id) values ($1, 0, $2)",
+      )
+      |> pog.parameter(pog.int(first_character))
+      |> pog.parameter(pog.int(amp))
+      |> pog.execute(pool)
+      as "the Warrior holds the AMP"
+  })
   let warrior = entered(time, first, first_character)
   let medic = entered(time, second, second_character)
   group_bot.invite(game: first, name: "ann qu", realm_name: "")
@@ -444,6 +471,163 @@ pub fn a_warriors_field_and_a_medics_shield_reach_an_ally_on_the_wire_test() -> 
     as "opcode.0x7f4: and the third player reads the same"
 
   game_client.close(game: watcher.game)
+  game_client.close(game: warrior.game)
+  game_client.close(game: medic.game)
+  login_support.stop(pair.started)
+}
+
+/// Power Link, Spell4 53599 of Spell4Base 35146: its child 79790 is a field without an end,
+/// whose Fluff row 210628 marks an ally, and its tick casts 79787, whose row 210445 is the
+/// damage bonus. EldanAugmentation 98 unlocks it (SpellLevel 928, Prerequisite 24580).
+const power_link_base = 35_146
+
+/// AMP 98 is of its category's third tier, which opens after 3 points in the first and 11 in
+/// the first two (EldanAugmentationCategory 1): these spend 13 of a level 18 player's 15.
+const power_link_amps = [84, 85, 86, 83, 91, 98]
+
+const power_link_mark = 210_628
+
+const power_link_bonus = 210_445
+
+/// Relentless Strikes (Spell4Base 18309): a strike on a foe gives 180 Kinetic Energy, and
+/// Power Link needs 250 of it and drains it.
+const strikes_base = 18_309
+
+/// The cast ids of the 0x7f4 among the frames that list `unit` with the row `row`.
+fn casts_giving(frames: List(Frame), unit: Int, row: Int) -> List(Int) {
+  list.filter_map(goes_on(frames, unit), fn(go) {
+    case list.contains(go.1, row) {
+      True -> Ok(go.0)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// Advances the clock in steps of 250 ms, the tick of Power Link, and reads both clients
+/// after each.
+fn over(
+  time: driven_time.Time,
+  pair: #(Player, Player),
+  steps steps: Int,
+) -> #(List(Frame), List(Frame), #(Player, Player)) {
+  list.fold(list.repeat(Nil, steps), #([], [], pair), fn(so_far, _) {
+    let #(warrior_read, medic_read, #(warrior, medic)) = so_far
+    driven_time.advance(time:, ms: 250)
+    let #(warrior_more, warrior) = read(time, warrior)
+    let #(medic_more, medic) = read(time, medic)
+    #(
+      list.append(warrior_read, warrior_more),
+      list.append(medic_read, medic_more),
+      #(warrior, medic),
+    )
+  })
+}
+
+/// A world with one Dagun that does no harm, that the strikes do not kill and that does not
+/// walk up to whoever hurts it, so that each strike's cone of 1 to 7 keeps it in front of the
+/// Warrior (planted test data).
+fn world_with_a_standing_dagun(
+  time: driven_time.Time,
+) -> login_support.Started {
+  let dagun =
+    spawn_support.spawn_dealing(
+      spawn: spawn_support.dagun(number: 1, x: 0.0),
+      damage: 0,
+    )
+  let attack = dagun.combat.attack
+  world_with_spawns_respawning(
+    spawns: [
+      creature_spawn.Spawn(
+        ..dagun,
+        place: beast_place(x: 1.5, z: dagun_z),
+        health: 100_000,
+        max_health: 100_000,
+        combat: creature_combat.Combat(
+          ..dagun.combat,
+          attack: creature_combat.Attack(..attack, run_speed: 0.0),
+        ),
+      ),
+    ],
+    respawn_ms: 60_000,
+    tables: client_tables.shared(),
+    time:,
+  )
+}
+
+// Whole server: the Warrior's Kinetic Energy from a creature, the field's looks, the ticking casts and the group must agree, and the Medic's client reads what it holds
+pub fn power_link_reaches_a_party_member_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let time = driven_time.new()
+  let started = world_with_a_standing_dagun(time)
+  let pair = grouped_pair_on(time:, started:, warrior_amps: power_link_amps)
+  // 4 m short of the Dagun, the Medic 1 m behind the Warrior.
+  let near = dagun_z +. 4.0
+  walk_to(game: pair.warrior.game, z: near, clock: 100)
+  walk_to(game: pair.medic.game, z: near +. 1.0, clock: 100)
+  let #(_, warrior) = read(time, pair.warrior)
+  let #(_, medic) = read(time, pair.medic)
+  // Six strikes fill the Warrior's 1000 Kinetic Energy.
+  let players =
+    list.fold([1, 2, 3, 4, 5, 6], #(warrior, medic), fn(players, number) {
+      game_client.press_ability(
+        game: { players.0 }.game,
+        client_cast_id: number,
+        bag_index: connection_support.bag_index_of(
+          tables: client_tables.shared(),
+          class_id: 1,
+          level:,
+          ability: strikes_base,
+        ),
+        target: 0,
+      )
+      over(time, players, steps: 3).2
+    })
+
+  press(players.0, class_id: 1, base: power_link_base)
+  let #(pressed, warrior) = read(time, players.0)
+  let #(at_the_go, medic) = read(time, players.1)
+  assert refusals(frames: pressed) == []
+    as "opcode.0x7fc: Power Link is accepted"
+  let #(_, inside, players) = over(time, #(warrior, medic), steps: 2)
+  let inside = list.append(at_the_go, inside)
+  let unit = medic.unit
+  let assert [mark, ..] = casts_giving(inside, unit, power_link_mark)
+    as "opcode.0x7f4: 79790's field marks the Medic"
+  assert casts_giving(inside, unit, power_link_bonus) != []
+    as "opcode.0x7f4: the Medic is given the damage bonus"
+
+  // The Medic walks 30 m from the Warrior, outside the 25 m of the area.
+  walk_to(game: { players.1 }.game, z: near +. 30.0, clock: 200)
+  let #(_, walking, players) = over(time, players, steps: 2)
+  assert taken(walking, mark, unit)
+    as "opcode.0x811: the Medic that walks out loses the mark"
+  let held = list.append(inside, walking)
+  let assert Ok(bonus) = list.last(casts_giving(held, unit, power_link_bonus))
+    as "the last cast that gave the Medic the bonus"
+  let #(_, outside, players) = over(time, players, steps: 1)
+  assert casts_giving(outside, unit, power_link_bonus) == []
+    as "opcode.0x7f4: outside, no more bonus"
+  assert taken(list.append(held, outside), bonus, unit)
+    as "opcode.0x811 or 0x7fe: and the one it held is taken off"
+
+  walk_to(game: { players.1 }.game, z: near +. 1.0, clock: 300)
+  let #(_, back, players) = over(time, players, steps: 2)
+  assert casts_giving(back, unit, power_link_mark) != []
+    as "opcode.0x7f4: back inside, the Medic is marked again"
+  let assert Ok(bonus) = list.last(casts_giving(back, unit, power_link_bonus))
+    as "opcode.0x7f4: and given the bonus again"
+
+  press(players.0, class_id: 1, base: power_link_base)
+  let #(_, warrior) = read(time, players.0)
+  let #(off, medic) = read(time, players.1)
+  assert taken(off, mark, unit)
+    as "opcode.0x811 or 0x7fe: switched off, the mark leaves the Medic"
+  assert taken(off, bonus, unit) as "and the bonus"
+  let #(_, later, #(warrior, medic)) = over(time, #(warrior, medic), steps: 2)
+  assert casts_giving(later, unit, power_link_bonus) == []
+    as "and no bonus starts again"
+
   game_client.close(game: warrior.game)
   game_client.close(game: medic.game)
   login_support.stop(pair.started)

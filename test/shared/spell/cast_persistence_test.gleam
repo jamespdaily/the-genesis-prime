@@ -1013,15 +1013,18 @@ fn periodic_holder(
       spell: support.child(spell4_id: 7030, base: 7030),
       ability: None,
       gains: [],
-      period: Some(spell_plan.Periodic(
-        schedule: Schedule(
-          delay_ms: 0,
-          tick_ms: 500,
-          duration_ms: 5000,
-          count: Ticks(10),
+      period: Some(
+        spell_plan.Periodic(
+          schedule: Schedule(
+            delay_ms: 0,
+            tick_ms: 500,
+            duration_ms: 5000,
+            count: Ticks(10),
+          ),
+          persistence:,
+          at_go: [],
         ),
-        persistence:,
-      )),
+      ),
     )),
   ])
 }
@@ -1276,10 +1279,13 @@ pub fn augmented_blades_stack_removal_buff_ends_with_its_last_kinetic_rage_stack
   assert removing.effect_id == Spell4EffectsId(217_944)
     && removing.spell.spell4_id.value == 82_839
     && removing.period
-    == Some(spell_plan.Periodic(
-      schedule: support.open_schedule(delay_ms: 0, tick_ms: 500),
-      persistence: Some(prerequisites.fixture_row(row: 38_758)),
-    ))
+    == Some(
+      spell_plan.Periodic(
+        schedule: support.open_schedule(delay_ms: 0, tick_ms: 500),
+        persistence: Some(prerequisites.fixture_row(row: 38_758)),
+        at_go: [],
+      ),
+    )
     as "Proxy 217944 casts 82839 every 500 ms with persistence 38758"
   let assert [taking] =
     list.filter_map(removal.effects, fn(planned) {
@@ -1320,15 +1326,18 @@ pub fn augmented_blades_stack_removal_buff_ends_with_its_last_kinetic_rage_stack
         spell: rage,
         ability: None,
         gains: [],
-        period: Some(spell_plan.Periodic(
-          schedule: Schedule(
-            delay_ms: 0,
-            tick_ms: 1000,
-            duration_ms: 2000,
-            count: Ticks(2),
+        period: Some(
+          spell_plan.Periodic(
+            schedule: Schedule(
+              delay_ms: 0,
+              tick_ms: 1000,
+              duration_ms: 2000,
+              count: Ticks(2),
+            ),
+            persistence: None,
+            at_go: [],
           ),
-          persistence: None,
-        )),
+        ),
       )),
     ])
   let plans =

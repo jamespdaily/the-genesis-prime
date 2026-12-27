@@ -95,7 +95,7 @@ fn periodic(
     ..once(named:),
     effect_id: Spell4EffectsId(121_345),
     condition:,
-    period: Some(spell_plan.Periodic(schedule:, persistence: None)),
+    period: Some(spell_plan.Periodic(schedule:, persistence: None, at_go: [])),
   )
 }
 
@@ -425,10 +425,13 @@ pub fn a_periodic_proxy_persistence_on_a_state_is_decided_from_the_casters_state
             condition: spell_plan.Always,
             named: child(),
           ),
-          period: Some(spell_plan.Periodic(
-            schedule: plasma_wall(),
-            persistence: Some(prerequisites.single(id: 903, condition:)),
-          )),
+          period: Some(
+            spell_plan.Periodic(
+              schedule: plasma_wall(),
+              persistence: Some(prerequisites.single(id: 903, condition:)),
+              at_go: [],
+            ),
+          ),
         ),
       ])
     let #(state, effects) =

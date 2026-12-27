@@ -218,7 +218,8 @@ pub fn a_timed_periodic_proxy_on_the_caster_reads_as_the_schedule_of_its_row_tes
       as "a timed Proxy aimed at the caster is read"
     assert targets == [spell_plan.OnCaster]
       as "targetFlags 1 casts on the caster"
-    assert period == Some(spell_plan.Periodic(schedule:, persistence: None))
+    assert period
+      == Some(spell_plan.Periodic(schedule:, persistence: None, at_go: []))
       as "the schedule of the row: tick k lands delay plus k times tickTime, for durationTime over tickTime ticks (texts 504979 and 311216)"
     let assert Ok(spell) =
       spell_plan.spell_alone(tables:, sources:, spell4_id: holder, chain: [])
@@ -230,7 +231,8 @@ pub fn a_timed_periodic_proxy_on_the_caster_reads_as_the_schedule_of_its_row_tes
       )
       as "the holder's plan holds the Proxy of the row once"
     assert proxy.delay_ms == 0
-      && proxy.period == Some(spell_plan.Periodic(schedule:, persistence: None))
+      && proxy.period
+      == Some(spell_plan.Periodic(schedule:, persistence: None, at_go: []))
       as "the row's delay is the schedule's, not a wait before the cast"
   })
 }
@@ -331,7 +333,7 @@ pub fn every_until_removed_periodic_proxy_aimed_at_the_caster_reads_as_an_open_s
         Applied(ReadProxy(
           targets: [spell_plan.OnCaster],
           condition:,
-          period: Some(spell_plan.Periodic(schedule:, persistence:)),
+          period: Some(spell_plan.Periodic(schedule:, persistence:, at_go: [])),
         )),
       )
       as reason
@@ -528,7 +530,7 @@ pub fn a_periodic_proxy_aimed_at_the_area_reads_as_a_proxy_on_each_struck_unit_w
       "the row as it stands ticks every second until its node ends",
       [],
       spell_plan.Always,
-      spell_plan.Periodic(schedule: open(0), persistence: None),
+      spell_plan.Periodic(schedule: open(0), persistence: None, at_go: []),
     ),
     #(
       "a durationTime and no flags bit 2 gives the timed schedule of its row",
@@ -545,25 +547,30 @@ pub fn a_periodic_proxy_aimed_at_the_area_reads_as_a_proxy_on_each_struck_unit_w
           count: Ticks(3),
         ),
         persistence: None,
+        at_go: [],
       ),
     ),
     #(
       "a delayTime is the schedule's, and the Proxy's own delay stays 0",
       [#("delayTime", planted_table.Integer(500))],
       spell_plan.Always,
-      spell_plan.Periodic(schedule: open(500), persistence: None),
+      spell_plan.Periodic(schedule: open(500), persistence: None, at_go: []),
     ),
     #(
       "a caster persistence is read as for a Proxy aimed at the caster",
       [#("prerequisiteIdCasterPersistence", planted_table.Integer(903))],
       spell_plan.Always,
-      spell_plan.Periodic(schedule: open(0), persistence: Some(persistence)),
+      spell_plan.Periodic(
+        schedule: open(0),
+        persistence: Some(persistence),
+        at_go: [],
+      ),
     ),
     #(
       "a target apply prerequisite gates each unit found",
       [#("prerequisiteIdTargetApply", planted_table.Integer(903))],
       spell_plan.GatedOnCasterAndTarget(caster: [], target: persistence),
-      spell_plan.Periodic(schedule: open(0), persistence: None),
+      spell_plan.Periodic(schedule: open(0), persistence: None, at_go: []),
     ),
   ]
   list.each(cases, fn(case_) {
@@ -760,15 +767,18 @@ pub fn a_periodic_proxy_is_refused_or_ticks_on_allies_by_bit_0_of_the_named_spel
       Applied(ReadProxy(
         targets: [spell_plan.OnEachStruck],
         condition: spell_plan.Always,
-        period: Some(spell_plan.Periodic(
-          schedule: Schedule(
-            delay_ms: 0,
-            tick_ms: 1000,
-            duration_ms: 0,
-            count: ticking.UntilTheNodeEnds,
+        period: Some(
+          spell_plan.Periodic(
+            schedule: Schedule(
+              delay_ms: 0,
+              tick_ms: 1000,
+              duration_ms: 0,
+              count: ticking.UntilTheNodeEnds,
+            ),
+            persistence: None,
+            at_go: [],
           ),
-          persistence: None,
-        )),
+        ),
       )),
     )
     as "mechanic 3 (flags 16, bit 0 clear) is hostile: the row reads"
@@ -814,15 +824,18 @@ pub fn a_periodic_proxy_is_refused_or_ticks_on_allies_by_bit_0_of_the_named_spel
       Applied(ReadProxy(
         targets: [spell_plan.OnCaster],
         condition: spell_plan.Always,
-        period: Some(spell_plan.Periodic(
-          schedule: Schedule(
-            delay_ms: 0,
-            tick_ms: 1000,
-            duration_ms: 0,
-            count: ticking.UntilTheNodeEnds,
+        period: Some(
+          spell_plan.Periodic(
+            schedule: Schedule(
+              delay_ms: 0,
+              tick_ms: 1000,
+              duration_ms: 0,
+              count: ticking.UntilTheNodeEnds,
+            ),
+            persistence: None,
+            at_go: [],
           ),
-          persistence: None,
-        )),
+        ),
       )),
     )
     as "naming a hostile spell: the aim stays the caster's, as a friendly spell's flags 5 were read"

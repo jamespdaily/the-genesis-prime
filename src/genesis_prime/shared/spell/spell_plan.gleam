@@ -1372,7 +1372,11 @@ pub type Proxy =
 /// none. A Proxy that casts once has no ticks for a persistence to end, so the type holds
 /// it here alone.
 pub type Periodic {
-  Periodic(schedule: ticking.Schedule, persistence: Option(Prerequisite))
+  Periodic(
+    schedule: ticking.Schedule,
+    persistence: Option(Prerequisite),
+    at_go: List(Prerequisite),
+  )
 }
 
 /// The payload of one effect row of a planned spell, by what the row does. `planned` makes
@@ -4290,8 +4294,7 @@ fn proxy_of(
     | OnEachOtherStruck, None
     | OnEachAlly, None
     | OnEachAllyAndPrimaryTarget, None
-    ->
-      list.partition(child.effects, is_lifted_gain)
+    -> list.partition(child.effects, is_lifted_gain)
     OnEachStruck, Some(_)
     | OnEachOtherStruck, Some(_)
     | OnEachAlly, Some(_)
@@ -8545,7 +8548,7 @@ fn proxy_reading(
             id: effect.prerequisite_id_caster_persistence,
             lookups: prerequisite.lookups_of(tables:),
           ))
-          read(Some(Periodic(schedule:, persistence:)))
+          read(Some(Periodic(schedule:, persistence:, at_go: [])))
         }
         Error(ticking.NoTick(tick_ms:, duration_ms:)) ->
           Error(ProxyNoTick(

@@ -561,15 +561,18 @@ fn with_proxy(
 
 /// Two ticks, 500 and 1000 ms after the go.
 fn two_ticks() -> option.Option(spell_plan.Periodic) {
-  Some(spell_plan.Periodic(
-    schedule: ticking.Schedule(
-      delay_ms: 500,
-      tick_ms: 500,
-      duration_ms: 1000,
-      count: ticking.Ticks(2),
+  Some(
+    spell_plan.Periodic(
+      schedule: ticking.Schedule(
+        delay_ms: 500,
+        tick_ms: 500,
+        duration_ms: 1000,
+        count: ticking.Ticks(2),
+      ),
+      persistence: None,
+      at_go: [],
     ),
-    persistence: None,
-  ))
+  )
 }
 
 /// The holder placed at `spot` at 1000 ms, then the caster walked: where each child started,
@@ -656,10 +659,13 @@ pub fn a_proxy_child_of_a_placed_cast_starts_at_its_point_test() -> Nil {
         holder: Spell(..planted(), aura_ms: Some(5000)),
         delay_ms: 0,
         target: spell_plan.OnCaster,
-        period: Some(spell_plan.Periodic(
-          schedule: support.open_schedule(delay_ms: 500, tick_ms: 500),
-          persistence: None,
-        )),
+        period: Some(
+          spell_plan.Periodic(
+            schedule: support.open_schedule(delay_ms: 500, tick_ms: 500),
+            persistence: None,
+            at_go: [],
+          ),
+        ),
       ),
       found: [],
     )

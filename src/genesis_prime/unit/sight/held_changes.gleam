@@ -37,7 +37,7 @@
 import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/combat/player_change.{
-  type Sight, type Told, Applies, Awaits, EndsWhenUnseen, KeptWhenUnseen,
+  type Sight, type Told, Applies, Awaits, EndsWhenUnseen, KeptWhenUnseen, Shows,
 }
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_casts
@@ -52,7 +52,7 @@ import gleam/result
 /// applies.
 pub fn trigger_of(told told: Told) -> Option(spell_plan.Trigger) {
   case told {
-    Applies(..) -> None
+    Applies(..) | Shows -> None
     Awaits(trigger:) -> Some(trigger)
   }
 }
