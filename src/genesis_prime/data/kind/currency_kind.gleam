@@ -28,9 +28,7 @@ pub type Kind {
   NoCurrency
   /// Number 1: the credits (`lua.Money.CodeEnumCurrencyType`).
   Credits
-  /// Number 2: Renown (`lua.Money.CodeEnumCurrencyType`).
-  Renown
-  /// Any other number: a CurrencyType row of the client (3 to 7 and 9 to 14) or a number it
+  /// Any other number: a CurrencyType row of the client (2 to 7 and 9 to 14) or a number it
   /// has no row for; no rule of the server reads it.
   Other(number: Int)
 }
@@ -40,7 +38,6 @@ pub fn kind_of(number number: Int) -> Kind {
   case number {
     0 -> NoCurrency
     1 -> Credits
-    2 -> Renown
     other -> Other(number: other)
   }
 }
@@ -50,7 +47,7 @@ pub fn kind_of(number number: Int) -> Kind {
 pub fn is_credits(kind: Kind) -> Bool {
   case kind {
     Credits -> True
-    NoCurrency | Renown | Other(_) -> False
+    NoCurrency | Other(_) -> False
   }
 }
 
@@ -59,6 +56,6 @@ pub fn is_credits(kind: Kind) -> Bool {
 pub fn names_a_currency(kind: Kind) -> Bool {
   case kind {
     NoCurrency -> False
-    Credits | Renown | Other(_) -> True
+    Credits | Other(_) -> True
   }
 }

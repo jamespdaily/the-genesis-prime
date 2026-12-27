@@ -894,7 +894,7 @@ pub fn a_contract_choice_of_an_account_item_goes_to_the_account_inventory_test()
       request: store.Items(store.ClaimRewardTrack(
         row:,
         reward: store.TrackAccountItem(account_item_id: 2486),
-        credits_after: 500_000,
+        credits_after: 2_500_000,
         ..,
       )),
       ..,
@@ -911,7 +911,7 @@ pub fn a_contract_choice_of_an_account_item_goes_to_the_account_inventory_test()
           answer: store.ForItems(
             answer: store.RewardTrackClaimed(
               made: [],
-              credits: 500_000,
+              credits: 2_500_000,
               row:,
               held_items: [held],
               account_currencies: [

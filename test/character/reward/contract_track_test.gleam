@@ -472,8 +472,8 @@ fn sent_reward(
 
 /// The final milestone of the PvE track (milestone 4, cost 5,000) and of the PvP track
 /// (milestone 2, cost 3,000) each have one row, RewardTrackRewards 69 and 270, with no
-/// prerequisite: three Item2 choices and 2,500,000 credits of currency 1, of which an empty
-/// purse keeps the 500,000 the cap (GameFormula 1115) allows.
+/// prerequisite: three Item2 choices and 2,500,000 credits of currency 1, all of which a
+/// character gets (`GetCurrencyCap.entitlement_14`).
 pub fn a_claim_with_the_cost_reached_gives_the_chosen_item_and_sets_the_bit_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
@@ -512,7 +512,7 @@ pub fn a_claim_with_the_cost_reached_gives_the_chosen_item_and_sets_the_bit_test
           claimed_mask: int.bitwise_shift_left(1, milestone),
         ),
         choice: ChosenItem(item2_id:, amount: 1),
-        credits_after: 500_000,
+        credits_after: 2_500_000,
       ))
       as why
   })
@@ -566,15 +566,18 @@ pub fn a_claim_sets_only_the_bit_of_its_milestone_and_keeps_the_points_test() ->
   })
 }
 
-pub fn credits_of_a_claim_stop_at_the_cap_test() -> Nil {
+pub fn a_claim_adds_all_its_credits_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  // The credits held and the credits after the 2,500,000 of the final row, under the cap of
-  // 500,000 (GameFormula 1115, dataint0).
+  // The credits held and the credits after the 2,500,000 of the final row.
   let rows = [
-    #(0, 500_000, "empty purse: the reward stops at the cap"),
-    #(123, 500_000, "a small purse: the reward stops at the cap"),
-    #(500_000, 500_000, "a purse at the cap stays"),
+    #(0, 2_500_000, "an empty purse takes the whole reward"),
+    #(123, 2_500_123, "a small purse keeps what it held"),
+    #(
+      500_000,
+      3_000_000,
+      "a purse at a trial account's 500,000 gains all of it",
+    ),
   ]
   list.each(rows, fn(row) {
     let #(credits_held, credits_after, why) = row
@@ -595,42 +598,9 @@ pub fn credits_of_a_claim_stop_at_the_cap_test() -> Nil {
       )
       as why
     assert claim.credits_after == credits_after as why
+    assert claim.choice == ChosenItem(item2_id: 90_844, amount: 1)
+      as "the chosen item comes with the credits"
   })
-}
-
-pub fn a_final_milestone_pays_its_credits_with_the_chosen_item_test() -> Nil {
-  use <- owned_test.run(60_000)
-  // The credits come from the row's currency amount: under a cap changed to 3,000,000 (the
-  // GameFormula row 1115's dataint0) the whole 2,500,000 is added.
-  fixture_tables.changed(
-    table: "GameFormula",
-    id: 1115,
-    with: [#("dataint0", Integer(3_000_000))],
-    body: fn(tables) {
-      // The credits held and the credits after, under a cap of 3,000,000.
-      let rows = [#(0, 2_500_000), #(400_000, 2_900_000), #(600_000, 3_000_000)]
-      list.each(rows, fn(row) {
-        let #(credits_held, credits_after) = row
-        let assert Ok(claim) =
-          contract_track.claim(
-            tables:,
-            owner: claim_owner(),
-            held: [
-              HeldRewardTrack(
-                reward_track_id: pve_track,
-                points: 5000,
-                claimed_mask: 0,
-              ),
-            ],
-            reward_id: 69,
-            choice_index: 0,
-            credits_held:,
-          )
-        assert claim.credits_after == credits_after
-          as "the credits stop at the cap the table gives"
-      })
-    },
-  )
 }
 
 pub fn a_claim_the_client_would_not_send_is_refused_and_writes_nothing_test() -> Nil {
