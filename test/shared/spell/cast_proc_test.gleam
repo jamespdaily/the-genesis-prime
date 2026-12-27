@@ -6219,7 +6219,9 @@ pub fn a_proxy_child_a_tick_child_and_a_delayed_child_of_a_fired_spell_are_fired
       named: child,
       target:,
       delay_ms: 0,
-      period: Some(spell_plan.Periodic(schedule: two_ticks, persistence: None)),
+      period: Some(
+        spell_plan.Periodic(schedule: two_ticks, persistence: None, at_go: []),
+      ),
     )
   }
   let delayed_below_child =

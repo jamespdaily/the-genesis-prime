@@ -53,6 +53,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed: the place save
 ////                                                lowers no path total)
+//// ClaimingPathReward an answer of the path missions ─▶ ReadClaimingPathReward   (PathRewardPaid,
+////                                        PathMissionsAlreadyStored, PathMissionsNotHeld, PathMissionsRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed, and the bags held
+////                                                would lack its item; the next login loads both)
 //// SavingTaxiNode an answer of the taxi nodes ─▶ ReadSavingTaxiNode   (TaxiNodeSaved, TaxiNodeAlreadyStored,
 ////                                        TaxiNodeNotHeld, TaxiNodeRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -306,8 +312,8 @@ pub type AfterLeave {
 pub type TitleSource {
   /// The dev command `!title`: its answer writes the system line "title N granted".
   ByDevCommand
-  /// An earned achievement: its answer sends only the 0x18A, and `then` are the titles of the same
-  /// earn that wait for their asks, in order.
+  /// An earned achievement, or a path reward the character is owed: its answer sends only the
+  /// 0x18A, and `then` are the titles owed with it that wait for their asks, in order.
   ByAchievement(then: List(Int))
 }
 
@@ -469,6 +475,9 @@ pub type Kind {
     path_experience: store.PathExperience,
     total: Option(Int),
   )
+  /// The item of the PathReward row `path_reward_id` the store is asked to give, with the stacks
+  /// it raises.
+  ClaimingPathReward(path_reward_id: Int, grow: List(store.StackGrowth))
   /// The flight path node `node_id` (a TaxiNode id) the store is asked to save as unlocked, for
   /// the client's intent `seq` (a click on the node's creature): the character's set and the one
   /// 0x0186 wait for the store's answer, and so does the intent, so a second click is judged
@@ -778,6 +787,12 @@ pub type Reading {
     total: Option(Int),
     answer: store.PathMissionsAnswer,
   )
+  /// The answer of a path reward's claim.
+  ReadClaimingPathReward(
+    path_reward_id: Int,
+    grow: List(store.StackGrowth),
+    answer: store.PathMissionsAnswer,
+  )
   /// The answer of a saved taxi node.
   ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
   /// The answer of a saved title.
@@ -973,6 +988,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingAchievements(..)
     | JudgingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
@@ -1052,6 +1068,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingAchievements(..)
     | JudgingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
@@ -1142,6 +1159,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingAchievements(..)
     | JudgingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
@@ -1502,6 +1520,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsPathMissions(fn(answer) {
         ReadSavingPathMissions(missions:, path_experience:, total:, answer:)
       })
+    ClaimingPathReward(path_reward_id:, grow:) ->
+      ExpectsPathMissions(fn(answer) {
+        ReadClaimingPathReward(path_reward_id:, grow:, answer:)
+      })
     SavingTaxiNode(node_id:, seq:) ->
       ExpectsTaxiNodes(fn(answer) {
         ReadSavingTaxiNode(node_id:, seq:, answer:)
@@ -1630,6 +1652,8 @@ fn what(kind kind: Kind) -> String {
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       achievement_book.save_named(changes:)
     SavingPathMissions(missions:, ..) -> path_mission.save_named(missions:)
+    ClaimingPathReward(path_reward_id:, ..) ->
+      "the claim of path reward " <> int.to_string(path_reward_id)
     SavingTaxiNode(node_id:, ..) ->
       "the save of the taxi node " <> int.to_string(node_id)
     SavingTitle(title_id:, ..) ->
@@ -1709,7 +1733,9 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
 }
 
 /// Whether the ask is a save of the server's own that a play works out again from what is stored:
-/// the judging of the saved state, a reward recipe and the title of an achievement.
+/// the judging of the saved state, a reward recipe and the title of an achievement or of a path
+/// reward. The item of a path reward is not one: a claim that committed unseen fills a bag slot
+/// the character would go on holding as empty.
 fn owed_at_a_play(kind kind: Kind) -> Bool {
   case kind {
     JudgingAchievements(..)
@@ -1744,6 +1770,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Changing(..)
     | SavingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTaxiNode(..)
     | SavingTitle(..)
     | RevokingTitle(..)
@@ -1887,6 +1914,7 @@ fn not_asked(kind kind: Kind) -> Next {
     SavingAchievements(..) | JudgingAchievements(..) ->
       asked_for(kind:, asked: "an achievement save")
     SavingPathMissions(..) -> asked_for(kind:, asked: "a path mission save")
+    ClaimingPathReward(..) -> asked_for(kind:, asked: "a path reward claim")
     SavingTaxiNode(..) -> asked_for(kind:, asked: "a taxi node save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")

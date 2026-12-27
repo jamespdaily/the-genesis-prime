@@ -1,7 +1,8 @@
-//// A field (`spell_plan.is_field`): a cast of method 10 with an end, whose changes of the
-//// allies in its area follow who stands inside it. The caster's unit looks at its area again
-//// every 500 ms until the aura ends (a server guess: no client row names the time), and the
-//// cast lives until then also with nobody inside.
+//// A field (`spell_plan.is_field`): a cast of method 10 whose changes of the allies in its
+//// area follow who stands inside it. The caster's unit looks at its area again every 500 ms
+//// (a server guess: no client row names the time), until the aura ends or, for one without an
+//// end, for as long as the cast is held, and the cast lives until then also with nobody
+//// inside.
 ////
 //// ```
 //// the field's go ─▶ cast.field_opened: the record, and a FieldLook timer
@@ -30,7 +31,7 @@ import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// How long after a look the next one comes: a server guess, marked in the module's doc.
@@ -47,19 +48,20 @@ pub fn opened(
   look_armed(cast:, cast_id:, ends_ms: field.ends_ms, now_ms:)
 }
 
-/// The next look of the field of the cast `cast_id` started, no later than its aura's end.
+/// The next look of the field of the cast `cast_id` started, no later than its aura's end
+/// when it has one.
 pub fn look_armed(
   cast cast: State,
   cast_id cast_id: Int,
-  ends_ms ends_ms: Int,
+  ends_ms ends_ms: Option(Int),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
+  let after_ms = case ends_ms {
+    Some(ends_ms) -> int.max(int.min(look_ms, ends_ms - now_ms), 0)
+    None -> look_ms
+  }
   let #(cast, _, started) =
-    cast_state.armed(
-      cast:,
-      due: FieldLook(cast_id:),
-      after_ms: int.max(int.min(look_ms, ends_ms - now_ms), 0),
-    )
+    cast_state.armed(cast:, due: FieldLook(cast_id:), after_ms:)
   #(cast, [started])
 }
 
@@ -223,7 +225,7 @@ fn followed_ended(
         procs,
         ProcHold(
           source: unit_properties.Source(cast_id:, effect_id:),
-          holder: option.None,
+          holder: None,
         ),
       )
     })

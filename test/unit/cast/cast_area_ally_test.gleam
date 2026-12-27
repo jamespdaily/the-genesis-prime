@@ -1485,15 +1485,18 @@ pub fn a_field_proxy_starts_its_child_on_each_ally_inside_at_each_tick_test() ->
       spell: child,
       ability: None,
       gains: [],
-      period: Some(spell_plan.Periodic(
-        schedule: ticking.Schedule(
-          delay_ms: 0,
-          tick_ms: 500,
-          duration_ms: 4000,
-          count: ticking.Ticks(8),
+      period: Some(
+        spell_plan.Periodic(
+          schedule: ticking.Schedule(
+            delay_ms: 0,
+            tick_ms: 500,
+            duration_ms: 4000,
+            count: ticking.Ticks(8),
+          ),
+          persistence: None,
+          at_go: [],
         ),
-        persistence: None,
-      )),
+      ),
     ))
   let spell =
     field(spell4_id: 41_404, base: 3, group: 0, priority: 100, kinds: [
