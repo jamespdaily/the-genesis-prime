@@ -107,40 +107,35 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
   use <- owned_test.run(10_000)
   let #(state, taken) = game_connection_support.saving_the_camp()
   assert support.effects_of(taken)
-    == [
-      OwnEffect(step.LeaveGroup(step.CharacterNamed("ab cd"))),
-      OwnEffect(step.LeaveGroup(game_connection_support.zone_group(4961))),
-      OwnEffect(step.LeaveGroup(step.RealmChannel(33))),
-      OwnEffect(CancelTimer(TimerId(2))),
-      OwnEffect(CancelTimer(TimerId(10))),
-      OwnEffect(CancelTimer(TimerId(11))),
-      OwnEffect(CancelTimer(TimerId(13))),
-      OwnEffect(CancelTimer(TimerId(17))),
-      OwnEffect(CancelTimer(connection_state.challenge_timer)),
-      OwnEffect(CancelTimer(TimerId(18))),
-      OwnEffect(CancelTimer(TimerId(23))),
-      OwnEffect(CancelTimer(TimerId(25))),
-      OwnEffect(CancelTimer(TimerId(27))),
-      OwnEffect(CancelTimer(TimerId(28))),
-      OwnEffect(CancelTimer(TimerId(30))),
-      game_connection_support.groups_told(
-        groups_rule.Absent(game_connection_support.groups_identity()),
-      ),
-      Unwatch(game_connection_support.groups_watch),
-      game_connection_support.guilds_told(guilds_rule.Absent),
-      Unwatch(guild.service_watch),
-      game_connection_support.channels_told(
-        number: 1,
-        command: channels_rule.Absent,
-      ),
-      Unwatch(custom_channels.service_watch),
-      OwnEffect(StartTimer(
-        connection_state.report_deadline_timer(request: 1),
-        game_connection_support.settings().ask_deadline_ms,
-      )),
-      OwnEffect(CancelTimer(connection_state.report_deadline_timer(request: 1))),
-    ]
-    as "the player leaves its chat groups, and the 60 s save timer, the quest reset timer, the quest deadline timer, the item expiry timer, the loot holder timer, the challenge timer, the who list's resend timer, the mail timer and the commodity exchange's timer are cancelled before the save, so none fires while the player leaves; the groups, guilds and channels services are told in that order that the character is gone and each watch is dropped; the pull of the unit's report starts its deadline, and the unit's report cancels it"
+    == list.flatten([
+      [
+        OwnEffect(step.LeaveGroup(step.CharacterNamed("ab cd"))),
+        OwnEffect(step.LeaveGroup(game_connection_support.zone_group(4961))),
+        OwnEffect(step.LeaveGroup(step.RealmChannel(33))),
+      ],
+      game_connection_support.stay_timers_cancelled(),
+      [
+        game_connection_support.groups_told(
+          groups_rule.Absent(game_connection_support.groups_identity()),
+        ),
+        Unwatch(game_connection_support.groups_watch),
+        game_connection_support.guilds_told(guilds_rule.Absent),
+        Unwatch(guild.service_watch),
+        game_connection_support.channels_told(
+          number: 1,
+          command: channels_rule.Absent,
+        ),
+        Unwatch(custom_channels.service_watch),
+        OwnEffect(StartTimer(
+          connection_state.report_deadline_timer(request: 1),
+          game_connection_support.settings().ask_deadline_ms,
+        )),
+        OwnEffect(
+          CancelTimer(connection_state.report_deadline_timer(request: 1)),
+        ),
+      ],
+    ])
+    as "the player leaves its chat groups, and the 60 s save timer, the quest reset timer, the quest deadline timer, the item expiry timer, the loot holder timer, the challenge timer, the who list's resend timer, the mail timer and the timers of the commodity exchange and the auction house are cancelled before the save, so none fires while the player leaves; the groups, guilds and channels services are told in that order that the character is gone and each watch is dropped; the pull of the unit's report starts its deadline, and the unit's report cancels it"
   assert game_connection_support.ask_request(taken)
     == game_connection_support.save_asked(
       1,
