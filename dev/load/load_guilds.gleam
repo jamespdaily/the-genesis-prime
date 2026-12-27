@@ -8,7 +8,9 @@
 //// gleam run -m load/load_guilds -- held 500       the accounts start at `load-500`
 //// ```
 ////
-//// The environment and the two nodes are `load/load_run`'s.
+//// The environment and the two nodes are `load/load_run`'s. The server runs with the
+//// development commands on: a leader summons a guild banker where every player stands, and
+//// two members of each guild take credits by `!currency` and keep the banker's window open.
 ////
 //// ```
 ////  this node (the client)                          peer node (the server)
@@ -21,13 +23,15 @@
 ////
 //// - `restart`: every player is sent its guild within `restart_limit_ms` of the kill.
 //// - `rate`: `requests_per_second` for `window_ms`, half roster requests and half changes (a
-////   member leaves, its leader invites it again, it accepts). None is refused, the 99th
-////   percentile of the answers is under `latency_limit_ms` and the service's mailbox never
-////   holds over `mailbox_bound`.
+////   member leaves, its leader invites it again, it accepts), a quarter of the changes made
+////   money moves with the guild bank instead. None is refused, the 99th percentile of the
+////   answers, and that of the bank moves on their own, is under `latency_limit_ms` and the
+////   service's mailbox never holds over `mailbox_bound`.
 //// - `held`: the same rate, and halfway through a lock holds the store asks of two changes, one
 ////   after the other, for `hold_ms`: one held ask ends before a request behind it is too old. A
 ////   request that waited past `age_limit_ms` is refused, and the mailbox is under
-////   `mailbox_recovered` within `recovered_within_ms` of the release.
+////   `mailbox_recovered` within `recovered_within_ms` of the release. A bank move with no
+////   certain answer ends its connection, and the run says how many did.
 
 import argv
 import bots/game_client.{type Game}
@@ -35,17 +39,21 @@ import bots/guild_bot
 import bots/login_client.{type Ports}
 import genesis_prime
 import genesis_prime/character/guild/founding
+import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_operation
+import genesis_prime/data/message/guild_own_bank_state
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/guild_roster
+import genesis_prime/platform/game_settings
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/sql
+import genesis_prime/platform/store/store
 import genesis_prime/root/server.{type Settings}
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -67,6 +75,23 @@ import pog
 const guilds = 10
 
 const members_per_guild = 50
+
+/// The places in each guild, from 1, of the members who move money with the bank; they neither
+/// leave nor ask a roster.
+const bank_movers_per_guild = 2
+
+/// The Creature2 id of Thayd's Guild Banker, and the interaction kind that opens its window.
+const banker = 52_533
+
+const banker_kind = 72
+
+/// The credits each mover is given, and what each of its moves puts in or takes out.
+const mover_credits = 100_000
+
+const moved_credits = 100
+
+/// Every this many ticks a change is a money move instead.
+const bank_every = 8
 
 const requests_per_second = 20
 
@@ -91,6 +116,11 @@ const hold_ms = 8000
 const second_lock_ms = 4000
 
 const first_unlock_ms = 4700
+
+/// How long after the first held leave the second is sent. Each is written by its player's own
+/// process within `look_ms`, so sent together the second may reach the service first, before
+/// its lock is taken, and nothing is then held past the first ask.
+const second_leave_ms = 100
 
 /// What the mailbox is back under after a hold, and within how long of the release.
 const mailbox_recovered = 10
@@ -136,6 +166,10 @@ type Heard {
   Told(result: GuildResult)
   Invited
   RosterEnded
+  /// The guild banker is in sight as this unit.
+  Banker(unit_id: Int)
+  /// The player's own money move was made.
+  BankMoved
 }
 
 type Member {
@@ -153,11 +187,12 @@ type Out {
   RosterOut(sent_ms: Int)
   LeaveOut(sent_ms: Int)
   JoinOut(sent_ms: Int)
+  BankOut(sent_ms: Int)
 }
 
-/// What one request took, and whether it was refused.
+/// What one request took, whether it was refused and whether it was a money move.
 type Answer {
-  Answer(ms: Int, refused: Bool)
+  Answer(ms: Int, refused: Bool, bank: Bool)
 }
 
 /// The driver's view of the players while it asks at the rate.
@@ -177,6 +212,9 @@ type Load {
     next_roster: Int,
     next_leaver: Int,
     ticks: Int,
+    /// The members who move money, the next to move first, each with the amount of its next
+    /// move: below 0 puts in.
+    movers: List(#(Int, Int)),
     answers: List(Answer),
   )
 }
@@ -244,7 +282,7 @@ pub fn main() -> Nil {
   load_player.seed(pool: started.data, accounts:)
   let settings =
     load_run.in_peer(peer, fn() {
-      load_run.start_server_with(change: load_run.on_free_ports)
+      load_run.start_server_with(change: with_dev_commands)
     })
   let ports = load_run.in_peer(peer, fn() { load_run.ports_of(settings) })
   let finder =
@@ -252,9 +290,15 @@ pub fn main() -> Nil {
       load_queue.registered(kind: "guilds service", name: settings.guilds)
     })
   let events = process.new_subject()
+  // A mover's connection may end with its money move in the held row, which must not end the
+  // run.
   let players =
     list.index_map(accounts, fn(account, player) {
-      let pid = process.spawn(fn() { play(account:, player:, ports:, events:) })
+      let played = fn() { play(account:, player:, ports:, events:) }
+      let pid = case is_mover(player) {
+        True -> process.spawn_unlinked(played)
+        False -> process.spawn(played)
+      }
       process.sleep(20)
       pid
     })
@@ -275,6 +319,8 @@ pub fn main() -> Nil {
   let judge = case row {
     Restart -> fn() { judged_restart(held_in_time) }
     Rate | Held -> {
+      let movers = list.filter(indices(dict.size(members)), is_mover)
+      at_the_banker(events:, members:, movers:)
       let sampler =
         load_run.in_peer(peer, fn() {
           load_queue.start_mailboxes(finder:, read_cap: 0)
@@ -292,6 +338,7 @@ pub fn main() -> Nil {
             next_roster: 0,
             next_leaver: 0,
             ticks: 0,
+            movers: list.map(movers, fn(player) { #(player, -moved_credits) }),
             answers: [],
           ),
           events:,
@@ -303,10 +350,15 @@ pub fn main() -> Nil {
         load_run.in_peer(peer, fn() {
           load_queue.stop_mailboxes(finder:, sampler:)
         })
+      let ended =
+        list.index_map(players, fn(pid, player) { #(player, pid) })
+        |> list.filter(fn(pair) { !process.is_alive(pair.1) })
+        |> list.map(fn(pair) { pair.0 })
       fn() {
         judged_requests(
           row:,
           load:,
+          ended: set.from_list(ended),
           sampled:,
           released_ms: released_ms - sampled_from_ms,
         )
@@ -318,6 +370,77 @@ pub fn main() -> Nil {
   list.each(players, process.unlink)
   load_run.stop_peer(peer)
   judge()
+}
+
+fn with_dev_commands(settings: Settings) -> Settings {
+  let settings = load_run.on_free_ports(settings)
+  let game = settings.game
+  server.Settings(
+    ..settings,
+    game: server.Served(..game, settings: fn() {
+      connection_state.Settings(
+        ..game.settings(),
+        game: game_settings.GameSettings(
+          ..game.settings().game,
+          dev_commands: True,
+        ),
+      )
+    }),
+  )
+}
+
+fn is_mover(player: Int) -> Bool {
+  let place = player % members_per_guild
+  place >= 1 && place <= bank_movers_per_guild
+}
+
+/// The first leader summons a guild banker, and each mover, once it sees it, takes its credits
+/// and clicks it, which the server answers with nothing: the window is held from then on.
+fn at_the_banker(
+  events events: Subject(Event),
+  members members: Dict(Int, Member),
+  movers movers: List(Int),
+) -> Nil {
+  let leader = load_wait_lock.expect(dict.get(members, 0), "a leader")
+  process.send(leader.commands, fn(game) {
+    game_client.say(
+      game:,
+      text: "!summon " <> int.to_string(banker),
+      chat_message_id: 1,
+    )
+  })
+  let unit_id = banker_seen(events:, unseen: set.from_list(movers), unit: 0)
+  list.each(movers, fn(player) {
+    let mover = load_wait_lock.expect(dict.get(members, player), "a mover")
+    process.send(mover.commands, fn(game) {
+      game_client.say(
+        game:,
+        text: "!currency 1 " <> int.to_string(mover_credits),
+        chat_message_id: 1,
+      )
+      game_client.click(game:, unit_id:, kind: banker_kind)
+    })
+  })
+  // The credits are saved and the click taken before the first move.
+  process.sleep(drain_ms / 2)
+}
+
+fn banker_seen(
+  events events: Subject(Event),
+  unseen unseen: Set(Int),
+  unit unit: Int,
+) -> Int {
+  use <- bool.guard(when: set.is_empty(unseen), return: unit)
+  case
+    load_wait_lock.expect(
+      process.receive(events, within: enter_ms),
+      "every mover saw the banker",
+    )
+  {
+    Read(player:, heard: Banker(unit_id:), ..) ->
+      banker_seen(events:, unseen: set.delete(unseen, player), unit: unit_id)
+    Read(..) | Entered(..) -> banker_seen(events:, unseen:, unit:)
+  }
 }
 
 fn judged_restart(held_in_time: Int) -> Nil {
@@ -418,6 +541,7 @@ fn heard(frame: Frame) -> Result(Heard, Nil) {
       Ok(Told(result: notice.result))
     }
     id if id == guild_invite.message_id -> Ok(Invited)
+    id if id == guild_own_bank_state.message_id -> Ok(BankMoved)
     id if id == guild_roster.message_id -> {
       let roster =
         load_wait_lock.expect(guild_roster.decode(frame.body), "0x4A0 decodes")
@@ -426,7 +550,10 @@ fn heard(frame: Frame) -> Result(Heard, Nil) {
         _ -> Error(Nil)
       }
     }
-    _ -> Error(Nil)
+    _ ->
+      game_client.creatures_created_in(frames: [frame])
+      |> list.find(fn(unit) { unit.creature_id == banker })
+      |> result.map(fn(unit) { Banker(unit_id: unit.unit_id) })
   }
 }
 
@@ -463,8 +590,15 @@ fn write_guilds(
   entered entered: Dict(Int, Entry),
   first first: Int,
 ) -> Nil {
+  // The movers are members, who take from the bank what they put in.
   let ranks =
     founding.ranks(leader: "Leader", council: "Council", member: "Member")
+    |> list.map(fn(rank) {
+      case rank.rank_index == guild_change.joining_rank {
+        True -> store.GuildRank(..rank, bank: guild_change.full_bank)
+        False -> rank
+      }
+    })
   list.each(indices(guilds), fn(guild) {
     // One transaction, since no guild commits without its leader.
     let written =
@@ -622,7 +756,10 @@ fn step(load load: Load, run run: Run) -> #(Load, Int) {
           second: member_of(load, second).character_id,
         )
       // These leaves are the asks the lock holds, so their answers are not judged.
-      list.each(members, operate(_, guild_operation.Leave, ""))
+      list.each(members, fn(member) {
+        operate(member, guild_operation.Leave, "")
+        process.sleep(second_leave_ms)
+      })
       step(
         load: Load(..load, away: list.fold(leavers, load.away, set.insert)),
         run: Run(
@@ -707,6 +844,7 @@ fn free(load: Load, from: Int) -> Int {
     |> list.map(fn(step) { { from + step } % players })
     |> list.find(fn(player) {
       player % members_per_guild != 0
+      && !is_mover(player)
       && !set.contains(load.away, player)
       && !dict.has_key(load.asked, player)
     })
@@ -718,10 +856,13 @@ fn next_leaver(load: Load) -> #(Load, Int) {
   #(Load(..load, next_leaver: leaver + 1), leaver)
 }
 
-/// One request: a roster request on the even ticks, and on the odd ones the oldest held
-/// invite's accept, or a leave when none is held.
+/// One request: a roster request on the even ticks; on the odd ones a money move every
+/// `bank_every` ticks, else the oldest held invite's accept, or a leave when none is held.
 fn tick(load: Load, now: Int) -> Load {
   let load = Load(..load, ticks: load.ticks + 1)
+  use <- bool.lazy_guard(when: load.ticks % bank_every == 1, return: fn() {
+    move(load, now)
+  })
   let member = member_of(load, _)
   case load.ticks % 2 == 0, load.invited {
     True, _ -> {
@@ -753,26 +894,89 @@ fn tick(load: Load, now: Int) -> Load {
   }
 }
 
+/// The next mover with no move out puts in, or takes out what it put in last.
+fn move(load: Load, now: Int) -> Load {
+  case
+    list.split_while(load.movers, fn(mover) {
+      dict.has_key(load.asked, mover.0)
+    })
+  {
+    #(busy, [#(player, amount), ..rest]) -> {
+      let member = member_of(load, player)
+      process.send(member.commands, fn(game) {
+        guild_bot.bank(
+          game:,
+          realm_id: member.realm_id,
+          guild_id: member.guild_id,
+          amount:,
+        )
+      })
+      Load(
+        ..load,
+        movers: list.flatten([rest, busy, [#(player, -amount)]]),
+        asked: dict.insert(load.asked, player, BankOut(now)),
+      )
+    }
+    #(_, []) -> load
+  }
+}
+
 /// Takes what a player read.
 fn took(load: Load, player: Int, at_ms: Int, heard: Heard) -> Load {
   let guild = player / members_per_guild
   case heard, dict.get(load.asked, player) {
     Invited, _ -> Load(..load, invited: list.append(load.invited, [player]))
     RosterEnded, Ok(RosterOut(sent_ms:)) ->
-      answered(load, player, Answer(ms: at_ms - sent_ms, refused: False))
+      answered(
+        load,
+        player,
+        Answer(ms: at_ms - sent_ms, refused: False, bank: False),
+      )
     Told(result: guild_result.YouQuit), Ok(LeaveOut(sent_ms:)) ->
       load
-      |> answered(player, Answer(ms: at_ms - sent_ms, refused: False))
+      |> answered(
+        player,
+        Answer(ms: at_ms - sent_ms, refused: False, bank: False),
+      )
       |> to_invite(guild, player)
     Told(result: guild_result.YouJoined), Ok(JoinOut(sent_ms:)) -> {
       let load =
-        answered(load, player, Answer(ms: at_ms - sent_ms, refused: False))
+        answered(
+          load,
+          player,
+          Answer(ms: at_ms - sent_ms, refused: False, bank: False),
+        )
       Load(..load, away: set.delete(load.away, player))
     }
+    BankMoved, Ok(BankOut(sent_ms:)) ->
+      answered(
+        load,
+        player,
+        Answer(ms: at_ms - sent_ms, refused: False, bank: True),
+      )
+    Told(result: guild_result.UnableToProcess), Ok(BankOut(sent_ms:))
+    | Told(result: guild_result.BankerOutOfRange), Ok(BankOut(sent_ms:))
+    | Told(result: guild_result.NotInThatGuild), Ok(BankOut(sent_ms:))
+    | Told(result: guild_result.InsufficientMoneyOnCharacter),
+      Ok(BankOut(sent_ms:))
+    | Told(result: guild_result.InsufficientMoneyInGuild), Ok(BankOut(sent_ms:))
+    | Told(result: guild_result.ExceededMoneyWithdrawLimitToday),
+      Ok(BankOut(sent_ms:))
+    ->
+      answered(
+        load,
+        player,
+        Answer(ms: at_ms - sent_ms, refused: True, bank: True),
+      )
     Told(result: guild_result.UnableToProcess), Ok(out) -> {
       let load =
-        answered(load, player, Answer(ms: at_ms - out.sent_ms, refused: True))
+        answered(
+          load,
+          player,
+          Answer(ms: at_ms - out.sent_ms, refused: True, bank: False),
+        )
       case out {
+        BankOut(..) -> load
         RosterOut(..) -> load
         LeaveOut(..) -> Load(..load, away: set.delete(load.away, player))
         JoinOut(..) -> to_invite(load, guild, player)
@@ -784,7 +988,12 @@ fn took(load: Load, player: Int, at_ms: Int, heard: Heard) -> Load {
         Load(..load, inviting: set.delete(load.inviting, guild)),
         guild,
       )
-    Told(..), _ | RosterEnded, _ | Joined(..), _ -> load
+    Told(..), _
+    | RosterEnded, _
+    | Joined(..), _
+    | Banker(..), _
+    | BankMoved, _
+    -> load
   }
 }
 
@@ -827,6 +1036,7 @@ fn invite_next(load: Load, guild: Int) -> Load {
 fn judged_requests(
   row row: Row,
   load load: Load,
+  ended ended: Set(Int),
   sampled sampled: load_queue.Mailboxes,
   released_ms released_ms: Int,
 ) -> Nil {
@@ -835,7 +1045,26 @@ fn judged_requests(
   let times = list.map(load.answers, fn(answer) { answer.ms })
   let p99 = load_step.percentile(values: times, percent: 99)
   let refused = list.count(load.answers, fn(answer) { answer.refused })
-  let lost = dict.size(load.asked)
+  // A connection that ended took its ask with it; the held row says how many did.
+  let lost =
+    dict.keys(load.asked)
+    |> list.count(fn(player) { !set.contains(ended, player) })
+  let moves = list.filter(load.answers, fn(answer) { answer.bank })
+  let moves_p99 =
+    load_step.percentile(
+      values: list.map(moves, fn(answer) { answer.ms }),
+      percent: 99,
+    )
+  io.println(
+    int.to_string(list.length(moves))
+    <> " bank moves answered, "
+    <> int.to_string(list.count(moves, fn(answer) { answer.refused }))
+    <> " refused, 99th percentile "
+    <> int.to_string(moves_p99)
+    <> " ms; "
+    <> int.to_string(set.size(ended))
+    <> " connections ended",
+  )
   io.println(
     int.to_string(list.length(load.answers))
     <> " requests answered, "
@@ -873,6 +1102,17 @@ fn judged_requests(
           <> int.to_string(p99)
           <> " ms, to be under "
           <> int.to_string(latency_limit_ms),
+      ),
+      Condition(
+        held: moves != [] && moves_p99 < latency_limit_ms,
+        said: "the 99th percentile of the bank moves is "
+          <> int.to_string(moves_p99)
+          <> " ms, to be under "
+          <> int.to_string(latency_limit_ms),
+      ),
+      Condition(
+        held: set.is_empty(ended),
+        said: int.to_string(set.size(ended)) <> " connections ended",
       ),
       judged_mailbox(series:, bound: mailbox_bound),
     ]
