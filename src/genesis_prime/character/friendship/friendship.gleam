@@ -366,6 +366,19 @@ pub fn is_friend(entry entry: store.HeldFriendship) -> Bool {
   || entry.friendship_type == friend_and_rival_number
 }
 
+/// The character with the id `number` that the held entries list as a friend.
+pub fn held_friend(
+  held held: List(store.HeldFriendship),
+  number number: Int,
+) -> Result(store.CharacterId, Nil) {
+  let listed =
+    list.any(held, fn(entry) {
+      entry.other_character_id == number && is_friend(entry:)
+    })
+  use <- bool.guard(when: !listed, return: Error(Nil))
+  Ok(store.character_id(number:))
+}
+
 /// Whether the held entry lists its character as a rival (the client's type 3).
 fn is_rival(entry entry: store.HeldFriendship) -> Bool {
   mark_of(number: entry.friendship_type) == Ok(Rival)
@@ -426,9 +439,8 @@ pub fn plan(
       set_note_by_name(message:, own_realm:, realm_name:)
     AnswersInvite(message:) -> Answers(message:)
     SeesInvites(message:) -> invites_seen(message:)
-    AddByName(message:)
-      if message.friendship_type == account_friend_number
-    -> add_account_friend(message:, realm_name:)
+    AddByName(message:) if message.friendship_type == account_friend_number ->
+      add_account_friend(message:, realm_name:)
     AddByName(message:) ->
       with_mark(asked:, number: message.friendship_type, then: fn(mark) {
         add_by_name(message:, mark:, own_realm:, realm_name:)

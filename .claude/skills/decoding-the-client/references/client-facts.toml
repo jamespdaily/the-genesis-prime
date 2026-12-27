@@ -29909,20 +29909,20 @@ gap = "The walk does not follow a call through a register or a class table, and 
 
 ["vector.opcode.0x39f.body"]
 statement = "Message 0x39f's body read by the client: account 7 and one invite (invite id 0x0102030405060708, type 1, name \"Nm\", note \"Hi\", 7.0 days left, seen 0) is the bytes 07000000010000000807060504030201113801b401102001a401000080030100000000 (35 bytes), which the reader takes whole."
-proof = "scripts/client_oracle.py check 0x39f 07000000010000000807060504030201113801b401102001a401000080030100000000 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. The handlers are in the record opcode.0x39f."
+proof = "scripts/client_oracle.py check 0x39f 07000000010000000807060504030201113801b401102001a401000080030100000000 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x39f. HandleWorldMessage: 0x1403f09f3 call 0x1405e1c10."
 grade = "sure"
 
 ["vector.opcode.0x3a0.body"]
 statement = "Message 0x3a0's body read by the client: account 7 and invite id 0x0102030405060708 is the bytes 070000000807060504030201 (12 bytes), which the reader takes whole."
-proof = "scripts/client_oracle.py check 0x3a0 070000000807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. The handlers are in the record opcode.0x3a0."
+proof = "scripts/client_oracle.py check 0x3a0 070000000807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3a0. HandleWorldMessage: 0x1403f0a09 call 0x1405e1f20."
 grade = "sure"
 
 ["vector.opcode.0x3a3.body"]
 statement = "Message 0x3a3's body read by the client: one friend (account 7, friendship id 0x0102030405060708, public note \"Pub\", -1.0 days since online, private note \"Priv\", name \"Nm\", presence 0) with one character (name \"A B\", realm 1, character id 0x0102030405060708, class 1, race 2, path 3, level 50, zone 6, faction 167) is the bytes 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (78 bytes), which the reader takes whole."
-proof = "scripts/client_oracle.py check 0x3a3 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. The handlers are in the record opcode.0x3a3."
+proof = "scripts/client_oracle.py check 0x3a3 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3a3. HandleWorldMessage: 0x1403f0a1f call 0x1405e0bd0."
 grade = "sure"
 
 ["vector.opcode.0x3b0.body"]
 statement = "Message 0x3b0's body read by the client: friendship id 0x0102030405060708 is the bytes 0807060504030201 (8 bytes), which the reader takes whole."
-proof = "scripts/client_oracle.py check 0x3b0 0807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. The handlers are in the record opcode.0x3b0."
+proof = "scripts/client_oracle.py check 0x3b0 0807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b0. HandleWorldMessage: 0x1403f0a35 call 0x1405e0f80."
 grade = "sure"

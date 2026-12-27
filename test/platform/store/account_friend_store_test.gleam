@@ -742,7 +742,7 @@ pub fn an_invite_answer_ties_no_email_to_a_name_test() -> Nil {
       let actor = acting(store:, side: own)
       case emails_first {
         True -> {
-          let _ = invite(store:, actor:, invitee: by_email(other))
+          let _judged = invite(store:, actor:, invitee: by_email(other))
           Nil
         }
         False -> Nil
@@ -761,7 +761,7 @@ pub fn an_invite_answer_ties_no_email_to_a_name_test() -> Nil {
   let own = side(store:, tag: "Ann")
   let other = side(store:, tag: "Bob")
   let actor = acting(store:, side: own)
-  let _ = invite(store:, actor:, invitee: by_email(other))
+  let _judged = invite(store:, actor:, invitee: by_email(other))
   list.each(
     [
       store.InviteeByEmail(email: "nobody@example.test"),
@@ -770,7 +770,7 @@ pub fn an_invite_answer_ties_no_email_to_a_name_test() -> Nil {
     ],
     fn(invitee) {
       let before = sequence(store:)
-      let _ = invite(store:, actor:, invitee:)
+      let _judged = invite(store:, actor:, invitee:)
       assert sequence(store:) == before + 1
     },
   )

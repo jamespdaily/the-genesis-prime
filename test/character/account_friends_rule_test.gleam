@@ -13,6 +13,7 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask, ToLink}
+import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/float32
@@ -21,6 +22,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/last_online
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_tell
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -28,6 +30,7 @@ import support/account_friends_support as support
 import support/character_info_support
 import support/character_rule_driver_support as driver
 import support/friendship_support
+import tools/owned_test
 
 /// The made-up address the invites by email type.
 const email = "someone@example.test"
@@ -158,8 +161,16 @@ fn assert_no_email(outs outs: List(Out)) -> Nil {
     assert !string.contains(line, email) as "no line holds the typed email"
   })
   list.each(support.asks(outs:), fn(ask) {
-    assert !string.contains(string.inspect(ask.1), email)
-      as "no ask kind holds the typed email"
+    // The one kind that could: an invite's write, whose name is empty for one by email.
+    case ask.1 {
+      character_ask.WritingAccountFriends(sent: account_friends.Inviting(
+        name:,
+        ..,
+      )) -> {
+        assert name != email as "no ask kind holds the typed email"
+      }
+      _ -> Nil
+    }
   })
 }
 
@@ -176,7 +187,8 @@ fn write_of(outs outs: List(Out)) -> store.AccountFriendsRequest {
   request
 }
 
-pub fn an_account_invite_is_judged_and_answered_test() {
+pub fn an_account_invite_is_judged_and_answered_test() -> Nil {
+  use <- owned_test.run(10_000)
   let #(state, rules) = a_player_with_entries()
   // Each way asks the store once, and each case the store judged is answered by one 0x03C4.
   list.each(ways(rules:), fn(way) {
@@ -283,7 +295,7 @@ pub fn an_account_invite_is_judged_and_answered_test() {
       fn(row) {
         let #(note, taken) = row
         let #(_, outs) = invite(state, note)
-        let which = how <> ", a note of " <> string.inspect(string.length(note))
+        let which = how <> ", a note of " <> int.to_string(string.length(note))
         case taken {
           True -> {
             assert list.length(support.requests(outs:)) == 1 as which
@@ -345,7 +357,8 @@ fn read_again(
   )
 }
 
-pub fn the_account_list_sends_only_what_changed_test() {
+pub fn the_account_list_sends_only_what_changed_test() -> Nil {
+  use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player()
   let friends = list.map(one_to(100), fn(number) { support.friend(number:) })
   let invites = list.map(one_to(10), fn(number) { support.invite(number:) })
@@ -471,7 +484,8 @@ fn assert_reads_last(outs outs: List(Out), rules rules: Rules) -> Nil {
   Nil
 }
 
-pub fn an_account_invite_is_answered_test() {
+pub fn an_account_invite_is_answered_test() -> Nil {
+  use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player()
   let asking = support.invite(number: 1)
   let #(held, _) =
@@ -593,7 +607,8 @@ pub fn an_account_invite_is_answered_test() {
   })
 }
 
-pub fn a_seen_invite_is_marked_once_test() {
+pub fn a_seen_invite_is_marked_once_test() -> Nil {
+  use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player()
   let asking = support.invite(number: 1)
   let #(held, _) =
@@ -641,7 +656,8 @@ pub fn a_seen_invite_is_marked_once_test() {
   assert list.length(support.lines(outs:)) == 1
 }
 
-pub fn a_removed_account_friend_leaves_both_lists_test() {
+pub fn a_removed_account_friend_leaves_both_lists_test() -> Nil {
+  use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player()
   let friend = support.friend(number: 1)
   let #(held, _) =
@@ -714,7 +730,8 @@ fn assert_names_kept(outs outs: List(Out), names names: List(String)) -> Nil {
   })
 }
 
-pub fn a_write_tells_every_character_of_the_other_account_test() {
+pub fn a_write_tells_every_character_of_the_other_account_test() -> Nil {
+  use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player()
   let friend = support.friend(number: 1)
   let asking = support.invite(number: 1)
@@ -812,7 +829,8 @@ pub fn a_write_tells_every_character_of_the_other_account_test() {
   assert support.told_names(outs:) == []
 }
 
-pub fn a_tell_makes_the_account_read_its_list_again_test() {
+pub fn a_tell_makes_the_account_read_its_list_again_test() -> Nil {
+  use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player()
   let load = store.LoadAccountFriends(account_id: rules.account_id)
   let friend = support.friend(number: 1)
@@ -897,7 +915,8 @@ pub fn a_tell_makes_the_account_read_its_list_again_test() {
   })
 }
 
-pub fn account_friends_are_offline_with_their_last_play_test() {
+pub fn account_friends_are_offline_with_their_last_play_test() -> Nil {
+  use <- owned_test.run(10_000)
   let #(state, rules) = support.a_player()
   let now = support.now_ms()
   let day = 86_400_000

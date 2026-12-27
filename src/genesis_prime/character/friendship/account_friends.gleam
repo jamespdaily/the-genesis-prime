@@ -259,27 +259,21 @@ pub fn asked(
           result(name: no_name, result: number(friendship.RealmNotFound)),
         ]),
       )
-      let held =
-        list.any(friendships, fn(entry) {
-          entry.other_character_id == character_id
-          && friendship.is_friend(entry:)
-        })
-      use <- bool.guard(
-        when: !held,
-        return: Settled(state:, effects: [
-          result(name: no_name, result: number(friendship.FriendshipNotFound)),
-        ]),
-      )
-      invited_with_note(
-        state:,
-        actor:,
-        invitee: store.InviteeByCharacter(character_id: store.character_id(
-          number: character_id,
-        )),
-        note: message.note,
-        way: ByFriend,
-        name: friend_name(character_id),
-      )
+      case friendship.held_friend(held: friendships, number: character_id) {
+        Error(Nil) ->
+          Settled(state:, effects: [
+            result(name: no_name, result: number(friendship.FriendshipNotFound)),
+          ])
+        Ok(held) ->
+          invited_with_note(
+            state:,
+            actor:,
+            invitee: store.InviteeByCharacter(character_id: held),
+            note: message.note,
+            way: ByFriend,
+            name: friend_name(character_id),
+          )
+      }
     }
     InvitesByName(name:, note:) ->
       writes_invite(
@@ -489,10 +483,12 @@ pub fn written(
       done(
         state,
         [result(name:, result: invite_result(judged:, way:))],
-        case judged {
-          store.JudgedStored -> other_names
-          _ -> []
-        },
+        // Only a stored invite has anything for the other account to read.
+        bool.guard(
+          when: judged != store.JudgedStored,
+          return: [],
+          otherwise: fn() { other_names },
+        ),
         False,
       )
     Accepting(invite_id:), store.AccountInviteAccepted(other_names:) -> {
@@ -534,7 +530,19 @@ pub fn written(
       let #(state, gone) = friend_gone(state:, friendship_id:)
       done(state, gone, [], True)
     }
-    _, _ -> Error(Nil)
+    // An answer of another write, or of the read.
+    _, store.AccountFriendsListed(..)
+    | _, store.AccountInviteJudged(..)
+    | _, store.AccountInviteAccepted(..)
+    | _, store.AccountInviteOwnFull
+    | _, store.AccountInviteInviterFull
+    | _, store.AccountInviteRanOut
+    | _, store.AccountInviteMissing
+    | _, store.AccountInviteDeclined
+    | _, store.AccountInviteSeen
+    | _, store.AccountFriendRemoved(..)
+    | _, store.AccountFriendMissing
+    -> Error(Nil)
   }
 }
 
@@ -660,7 +668,17 @@ pub fn listed(
         ]),
       ))
     }
-    _ -> Error(Nil)
+    store.AccountInviteJudged(..)
+    | store.AccountInviteAccepted(..)
+    | store.AccountInviteOwnFull
+    | store.AccountInviteInviterFull
+    | store.AccountInviteRanOut
+    | store.AccountInviteMissing
+    | store.AccountInviteDeclined
+    | store.AccountInviteSeen
+    | store.AccountFriendRemoved(..)
+    | store.AccountFriendMissing
+    | store.AccountFriendsNotHeld -> Error(Nil)
   }
 }
 
