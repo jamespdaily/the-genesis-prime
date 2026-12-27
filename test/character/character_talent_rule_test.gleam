@@ -216,8 +216,10 @@ pub fn a_pick_is_saved_then_told_test() -> Nil {
     )
   let #(_, outs) = asked_of_the_window(state: saved, rules:, asked: pick_359())
   assert path_unlock_support.asked(outs:) == [] as "a second pick asks nothing"
-  assert path_unlock_support.settled(outs:) == [#(seq, [])]
-    as "and settles with no frame"
+  let assert [#(_, frames)] = path_unlock_support.settled(outs:)
+    as "and settles"
+  assert updates(frames:) == [record(weaponsmith, 3, [359])]
+    as "and tells the picks held, which a client that shows older ones lacks"
 }
 
 pub fn a_reset_takes_the_price_then_tells_the_picks_gone_test() -> Nil {
@@ -301,6 +303,18 @@ pub fn a_reset_takes_the_price_then_tells_the_picks_gone_test() -> Nil {
       assert kept.talent_picks == [pick]
         && path_unlock_support.settled(outs:) == [#(seq, [])]
         as { why <> ": not reset at the store: nothing changes or is told" }
+      // Sent again after the reset, nothing is picked, so the store is not asked.
+      let #(_, outs) =
+        asked_of_the_window(
+          state: after,
+          rules:,
+          asked: intent_character.TalentReset(TradeskillId(tradeskill)),
+        )
+      let assert [#(_, frames)] = path_unlock_support.settled(outs:)
+        as { why <> ": a second reset settles" }
+      assert #(path_unlock_support.asked(outs:), updates(frames:))
+        == #([], [record(tradeskill, points, [])])
+        as { why <> ": a second reset asks nothing and tells the picks gone" }
     },
   )
 }

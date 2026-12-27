@@ -63,7 +63,7 @@
 ////        its answer: Learned ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
 ////   Forwarded(seq, Talent, facts) ─▶ talents.pick or talents.reset: a refusal ─▶ a log line,
-////        Settled with no frame; allowed ─▶ Ask(ChangingTalents), its answer: stored ─▶ Settled
+////        Settled with the tradeskill's present 0x0860; allowed ─▶ Ask(ChangingTalents), its answer: stored ─▶ Settled
 ////        with the tradeskill's 0x0860 (a reset: then the currency's 0x0919); anything else ─▶ a
 ////        log line, Settled with no frame (genesis_prime/character/tradeskill/talents)
 ////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
@@ -11870,6 +11870,7 @@ fn tradeskill_taken(
         seq:,
         named:,
         words: tradeskill_trainer.refusal_words(reason: not_taken),
+        frames: [],
       )
     Ok(Nil) ->
       case
@@ -11903,6 +11904,7 @@ fn tradeskill_taken(
             seq:,
             named:,
             words: tradeskill_book.refusal_words(reason:),
+            frames: [],
           )
       }
   }
@@ -11930,13 +11932,14 @@ fn tradeskills_asked(
 }
 
 /// A learn or a change of talents that is not taken: one log line (a warning the first time its
-/// key is met on the connection, a debug line after), and the intent settles at once with no
-/// frame.
+/// key is met on the connection, a debug line after), and the intent settles at once with
+/// `frames`.
 fn tradeskill_refused(
   state state: State,
   seq seq: Int,
   named named: String,
   words words: tradeskill_book.RefusalWords,
+  frames frames: List(Frame),
 ) -> #(State, List(Out)) {
   let #(level, logged) =
     interaction.log_level(key: words.key, logged: state.logged)
@@ -11944,15 +11947,17 @@ fn tradeskill_refused(
     state: State(..state, logged:),
     seq:,
     before: [Log(level:, text: named <> " is refused: " <> words.text)],
-    frames: [],
+    frames:,
     told: quiet,
     copied: [],
   )
 }
 
 /// The client's 0x084E or 0x0858, judged by `talents.pick` or `talents.reset`: a change the
-/// client would not send is logged and answered with nothing, and any other is asked of the
-/// store.
+/// client would not send changes nothing, is logged and is answered with the tradeskill's present
+/// 0x0860, and any other is asked of the store. The answer corrects a client that shows older
+/// picks: a craft's 0x0860 goes by the unit and can reach the client after that of a pick or a
+/// reset made since.
 fn talent_asked(
   state state: State,
   rules rules: Rules,
@@ -11975,6 +11980,11 @@ fn talent_asked(
         <> " of the tradeskill "
         <> int.to_string(tradeskill_id.value),
       words:,
+      frames: profession_told(
+        state:,
+        rules:,
+        tradeskill_id: tradeskill_id.value,
+      ),
     )
   }
   case asked {
@@ -12039,18 +12049,13 @@ fn talents_answered(
   let settled = fn(state, logs, frames) {
     intent_settled(state:, seq:, before: logs, frames:, told: quiet, copied: [])
   }
-  let records = fn(state: State, tradeskill_id: Int) {
-    profession_frames(
-      state:,
-      rules:,
-      entries: list.filter(state.tradeskills, fn(entry) {
-        entry.tradeskill_id == tradeskill_id
-      }),
-    )
-  }
   let picked = fn(pick: store.HeldTalent, logs) {
     let state = State(..state, talent_picks: [pick, ..state.talent_picks])
-    settled(state, logs, records(state, pick.tradeskill_id))
+    settled(
+      state,
+      logs,
+      profession_told(state:, rules:, tradeskill_id: pick.tradeskill_id),
+    )
   }
   let named = talents.save_named(request:)
   let unchanged = fn(why) {
@@ -12088,7 +12093,7 @@ fn talents_answered(
       settled(
         state,
         [],
-        list.append(records(state, tradeskill_id), [
+        list.append(profession_told(state:, rules:, tradeskill_id:), [
           currency.changed_frame(
             currency_type_id: price.currency_type_id,
             total: amount,
@@ -17096,6 +17101,21 @@ fn profession_frames(
   use <- bool.guard(when: list.is_empty(entries), return: [])
   let talents = talents_of(state:, rules:)
   list.map(entries, fn(entry) { tradeskill_book.frame(entry:, talents:) })
+}
+
+/// The 0x0860 of the tradeskill as the state holds it, none for one the character does not hold.
+fn profession_told(
+  state state: State,
+  rules rules: Rules,
+  tradeskill_id tradeskill_id: Int,
+) -> List(Frame) {
+  profession_frames(
+    state:,
+    rules:,
+    entries: list.filter(state.tradeskills, fn(entry) {
+      entry.tradeskill_id == tradeskill_id
+    }),
+  )
 }
 
 /// The state that owes the achievements the tiers the tradeskills of `changes` hold.

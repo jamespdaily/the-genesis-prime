@@ -355,8 +355,8 @@ pub fn every_talent_point_row_belongs_to_one_tradeskill_test() -> Nil {
     assert points == row.talent_points
       as { "row " <> int.to_string(row.id) <> " gives its points" }
   })
-  // Weaponsmith 1, Cooking 2, Armorer 12, Tailor 14, Technologist 16, Architect 17 and
-  // Outfitter 21.
+  // Weaponsmith 1, Cooking 2, Armorer 12, Outfitter 14, Technologist 16, Architect 17 and
+  // Tailor 21.
   assert all_points(rows:, tables:)
     == [
       #(1, 30),
