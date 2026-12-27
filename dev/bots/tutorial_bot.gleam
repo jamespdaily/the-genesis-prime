@@ -2378,6 +2378,8 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 /// Presses the activate spell of the nearest unit not yet pressed of any of the ways' creatures,
 /// lets the cast time of that unit's creature pass and reads what its go counts.
 fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
+  let subject =
+    quest_plan.pressing_subject(sources: bot.env.sources, log: bot.log)
   use #(bot, server_cast_id, creature) <- result.try(pressed(
     bot,
     creatures: list.map(ways, fn(way) { way.creature }),
@@ -2391,6 +2393,15 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
         <> ", which no way names",
     )),
   )
+  // The cast time of the column the server casts for this player, which the plan, with no
+  // log to check it for, may not name.
+  let cast_ms =
+    quest_plan.activation_cast_ms(
+      tables: bot.env.sources.tables,
+      creature:,
+      subject:,
+    )
+    |> result.unwrap(or: way.cast_ms)
   case
     quest_plan.cast_interaction_base(
       sources: bot.env.sources,
@@ -2399,13 +2410,8 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
     )
   {
     Ok(spell4_base_id) ->
-      interacted(
-        bot:,
-        cast_id: server_cast_id,
-        spell4_base_id:,
-        cast_ms: way.cast_ms,
-      )
-    Error(Nil) -> gone(bot:, cast_ms: way.cast_ms)
+      interacted(bot:, cast_id: server_cast_id, spell4_base_id:, cast_ms:)
+    Error(Nil) -> gone(bot:, cast_ms:)
   }
 }
 
@@ -2590,13 +2596,13 @@ fn press_answered(
   #(bot, answer_of(bot))
 }
 
-/// The bot turned to the unit from where it stands, as a player faces what it right-clicks:
-/// a spell's persistence condition may end a cast whose caster looks away. A unit the bot
-/// holds no place of leaves it as it is.
+/// The bot turned to the unit, where its path has it now (`place_now`), from where it stands,
+/// as a player faces what it right-clicks: a spell's persistence condition may end a cast
+/// whose caster looks away. A unit the bot holds no place of leaves it as it is.
 fn facing(bot: Bot, unit_id unit_id: Int) -> Bot {
   case dict.get(bot.units.others, unit_id) {
-    Ok(target) -> {
-      face(bot:, from: bot.at, target:)
+    Ok(seen_at) -> {
+      face(bot:, from: bot.at, target: place_now(bot:, unit_id:, seen_at:))
       Bot(..bot, clock: bot.clock + 100)
     }
     Error(Nil) -> bot

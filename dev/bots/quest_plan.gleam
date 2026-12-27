@@ -1820,7 +1820,9 @@ fn use_or_press(
   slot slot: Int,
   creature creature: Int,
 ) -> Action {
-  case activation_cast_ms(tables:, creature:) {
+  case
+    activation_cast_ms(tables:, creature:, subject: prerequisite.bare_subject())
+  {
     Ok(cast_ms) -> Press(quest_id:, slot:, creature:, cast_ms:)
     Error(Nil) -> UseUnit(quest_id:, slot:, creature:)
   }
@@ -1927,17 +1929,18 @@ fn activation_of(
   #(activation, column.spell4_id)
 }
 
-/// The cast time of the creature's activate cast: its own `activateSpellCastTime` when not
-/// 0, else the spell's `castTime` (`0x1407a1680`, `0x14054e340`); none for a creature with no
-/// activate spell.
-fn activation_cast_ms(
+/// The cast time of the creature's activate cast for the player the check runs for: its own
+/// `activateSpellCastTime` when not 0, else the spell's `castTime` (`0x1407a1680`,
+/// `0x14054e340`); none for a creature with no activate spell.
+pub fn activation_cast_ms(
   tables tables: table_store.Tables,
   creature creature: Int,
+  subject subject: prerequisite.Subject,
 ) -> Result(Int, Nil) {
   use #(activation, spell4_id) <- result.try(activation_of(
     tables:,
     creature:,
-    subject: prerequisite.bare_subject(),
+    subject:,
   ))
   cast_ms_of(tables:, activation:, spell4_id:)
 }
@@ -2051,7 +2054,11 @@ fn project(
   projection projection: projector.Projection,
 ) -> Action {
   let cast_ms =
-    activation_cast_ms(tables:, creature: projection.creature_id)
+    activation_cast_ms(
+      tables:,
+      creature: projection.creature_id,
+      subject: prerequisite.bare_subject(),
+    )
     |> result.unwrap(or: 0)
   Project(
     quest_id:,

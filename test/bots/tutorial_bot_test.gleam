@@ -6991,7 +6991,8 @@ pub fn the_walker_waits_the_cooldown_of_the_column_it_casts_test() -> Nil {
   use <- owned_test.run(60_000)
   // Creature2 36014's first activate column (Spell4 48558, no cooldown) asks that an effect be
   // held (type 102), so the server casts the second (39887, spellCoolDown 5000, castMethod 5
-  // Spell4Base 24119): a press sooner than that after the last is refused (result 15).
+  // Spell4Base 24119): a press sooner than that after the last is refused (result 15). The
+  // cast lasts 3000 ms, the second column's castTime, not the first's 10000.
   let run =
     one_press_run(
       quest: 7393,
@@ -7011,6 +7012,11 @@ pub fn the_walker_waits_the_cooldown_of_the_column_it_casts_test() -> Nil {
       "the wait before the press of 7393: "
       <> string.inspect(run.advances)
       <> string.inspect(run.ended)
+    }
+  assert list.contains(run.advances, 3000)
+    && !list.contains(run.advances, 10_000)
+    as {
+      "the cast time of the press of 7393: " <> string.inspect(run.advances)
     }
 }
 
@@ -7036,27 +7042,12 @@ pub fn a_channel_press_waits_for_its_last_go_and_faces_the_unit_test() -> Nil {
     )
   let assert Played(_) = run.ended as string.inspect(run.ended)
   assert list.contains(run.advances, 2000) as "the bot waits for the last go"
-  let #(before_the_press, _) =
-    list.split_while(run.sent, fn(frame) { frame.message_id != 0x0097 })
   // The bot stands east of the unit, at the same z.
   let toward_the_unit =
     float32.to_bits(
       game_client.yaw_toward(from: #(1.0, 0.0), target: #(0.0, 0.0)),
     )
-  let turns =
-    list.flat_map(before_the_press, fn(frame) {
-      case player_movement.decode(frame.body) {
-        Ok(report) if frame.message_id == 0x0637 ->
-          list.filter_map(report.commands, fn(command) {
-            case command {
-              movement_command.Rotation(rotation) -> Ok(rotation.yaw)
-              _ -> Error(Nil)
-            }
-          })
-        _ -> []
-      }
-    })
-  assert list.last(turns) == Ok(toward_the_unit)
+  assert list.last(turns_before_the_press(run:)) == Ok(toward_the_unit)
     as "the bot faces the unit before it presses"
 }
 
@@ -7330,4 +7321,73 @@ fn moved_home() -> List(Frame) {
       )),
     ),
   ]
+}
+
+pub fn the_bot_faces_where_a_unit_that_runs_has_got_to_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The unit of 7425's press runs east, past the player, after it was told 5 metres west of
+  // them. A bot that turned to the place it was told would look away, and Spell4 40541 ends
+  // for a caster that does not face its target.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 7425,
+      entry: list.append(
+        entry_beside(quest: 7425, state: 1, creature: 35_910, told: []),
+        [
+          tutorial_bot_support.ran(
+            unit_id: 0x2001,
+            time: 0,
+            from: 4600.65,
+            to: 4610.0,
+            speed: 1000.0,
+          ),
+          // The map's time a minute later, by when the run has ended.
+          tutorial_bot_support.moving_at(
+            unit_id: 0x2001,
+            server_time: 60_000,
+            commands: [],
+          ),
+        ],
+      ),
+      watching: Watching(..unwatched(), until: fn(log) {
+        quest_plan.progress_of(log:, quest_id: 7425, slot: 0) >= 1
+      }),
+      answer: fn(sent) {
+        case list.any(sent, fn(frame) { frame.message_id == 0x0097 }) {
+          True -> [
+            confirmed_press(client_cast_id: 1, spell4_id: 40_541),
+            quest_plan_support.credited(quest: 7425, slot: 0, progress: 1),
+          ]
+          False -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.last(turns_before_the_press(run:))
+    == Ok(
+      float32.to_bits(
+        game_client.yaw_toward(from: #(0.0, 0.0), target: #(1.0, 0.0)),
+      ),
+    )
+    as "the bot faces the unit where its path has it"
+}
+
+/// The yaws of the turns the bot sent before its first press (0x97), in order.
+fn turns_before_the_press(run run: PeerRun) {
+  let #(before_the_press, _) =
+    list.split_while(run.sent, fn(frame) { frame.message_id != 0x0097 })
+  list.flat_map(before_the_press, fn(frame) {
+    case player_movement.decode(frame.body) {
+      Ok(report) if frame.message_id == 0x0637 ->
+        list.filter_map(report.commands, fn(command) {
+          case command {
+            movement_command.Rotation(rotation) -> Ok(rotation.yaw)
+            _ -> Error(Nil)
+          }
+        })
+      _ -> []
+    }
+  })
 }
