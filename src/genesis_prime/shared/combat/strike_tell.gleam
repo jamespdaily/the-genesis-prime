@@ -136,7 +136,8 @@ pub type Key {
   Key(cast_id: Int, occasion: Occasion, unit_id: Int)
 }
 
-/// What a strike of a cast is for: a go of the phase `phase`, or the tick `tick` of the
+/// What a strike of a cast is for: a go of the phase `phase` (for a creature's cast the go's
+/// index in its gos, since two of its gos may have one phase), or the tick `tick` of the
 /// periodic damage row `effect_id` in the schedule its `go`th go on the unit started
 /// (genesis_prime/shared/spell/ticking): a later go starts the schedule again, and a round of
 /// the earlier schedule may still be open with the same tick number.

@@ -155,10 +155,11 @@ pub fn map_children(
 }
 
 /// One go of a cast (0x7f4), by the Spell4's phases (genesis_prime/shared/spell/spell_plan
-/// `go_times_ms`): when it goes, counted from the cast's start, and what it strikes. The go's
-/// index in `gos` is the phase its 0x7f4 carries. `move` is the forced move of the go on the
+/// `go_times_ms`): when it goes, counted from the cast's start, and what it strikes. Its 0x7f4
+/// carries `phase`: a go made of an earlier go's delayed states has that go's phase, so the
+/// phase is not always the go's index in `gos`. `move` is the forced move of the go on the
 /// creature itself: a type 3 row of the spell aimed at the caster alone (targetFlags 1) that
-/// names the go. A go with neither a `strike` nor a `move` is a go of the cast bar only.
+/// names the go. A go with no `strike`, `move`, `turn` or child is a go of the cast bar only.
 pub type Go {
   Go(
     at_ms: Int,

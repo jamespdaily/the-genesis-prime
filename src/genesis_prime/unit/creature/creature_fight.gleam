@@ -92,7 +92,7 @@
 //// ◀─── Attacks(Strike(key AtGo(go), C, CreatureStriker(unit, spell4_id), the go's blows)) to each fighter ─ StartTimer(the go's strike deadline, 1 s)
 //// each fighter's answer, or the go's deadline ───▶ the entry is complete when no answer is awaited
 ////                                                         each complete entry at the front of the entries is written:
-////                                                         ─0x7f4 (the go's index, each fighter that landed)─▶
+////                                                         ─0x7f4 (the go's phase, each fighter that landed)─▶
 ////                                                         after the last go's entry: ─0x7fe─▶ and the next attack
 ////                                                            tick (the hold, else interval) is started
 //// a viewer that arrives while the charge is open:
@@ -3214,9 +3214,9 @@ fn cast_ends(
 /// the next go is armed, of a new generation, for what is left of its due time; after the last
 /// go the round is `Striking`. Whatever is ready is then written (`settled`), so a go is
 /// written only after every go before it, and the cast finishes after its last entry. A go that
-/// turns the creature starts the turn, and its children are cast or wait for their delay. No
-/// state is held then: one that took hold between the gos broke the cast (`held`), and its
-/// `CastEnds` is stale.
+/// turns the creature starts the turn, and its children are cast or wait for their delay. A
+/// state is held then only for a child with no cast bar: one that took hold between the gos broke
+/// every other cast (`charge_broken`), and its `CastEnds` is stale.
 fn go_reached(
   state state: State,
   fighter fighter: Fighter,
@@ -4656,14 +4656,15 @@ fn held(
 }
 
 /// The open charges are broken, by a state or a throw, and every waiting child is never cast.
-/// With the attack's charge open, it and every child are broken; else each child still charging
-/// that shows a cast bar (`Attack.cast_bar`) is broken, and one with none runs on. A broken
+/// With the attack's charge open, it and every child it started are broken. Of the children
+/// whose parent has closed, each still charging that shows a cast bar (`Attack.cast_bar`) is
+/// broken, and one with none runs on. A broken
 /// charge: every timer it waits on is cancelled, the entries it reached are written at once in
 /// go order with what was struck so far (the viewers' connections forget a cast at its 0x7f9,
 /// so a go listed after it would be lost), then 0x7f9 of result 11 and 0x7fe of its cast. The
 /// attack's broken charge starts the next attack tick. A turn on itself stops (`turn_stopped`).
 /// One `ChargeInterrupted` names the first
-/// broken cast. A creature with no charge open, or whose gos are all reached, is as it was.
+/// broken cast. A round whose gos are all reached is as it was.
 fn charge_broken(
   state state: State,
   fighter fighter: Fighter,
@@ -4682,9 +4683,13 @@ fn charge_broken(
         Some(round) -> charging(round)
         None -> False
       }
+      let parent_broken = fn(child: Round) {
+        main_broken
+        && child.parent == option.map(main, fn(round) { round.spell4_id })
+      }
       let #(broken, kept) =
         list.partition(children, fn(child) {
-          main_broken
+          parent_broken(child)
           || {
             charging(child) && round_attack(fighter:, round: child).cast_bar
           }

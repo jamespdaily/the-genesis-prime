@@ -291,6 +291,16 @@ pub fn a_boss_reading_takes_fluff_the_mask_a_move_on_a_player_and_the_area_gate_
   let assert Error(creature_attack.TargetStatesNotRead(spell4_id: 50_232, ..)) =
     boss(tables, subdue)
     as "a boss's own cast of a kind that needs a unit reads its mask"
+  // Spell4 44315's two damage rows name go 1 (phaseFlags bit 1): 102003 behind a facing gate, and 186645, the
+  // Veteran one, here with no gate, which the go's one gate would hold back too.
+  assert boss(tables, blinding_flash) == Ok(Nil)
+  use mixed <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 186_645,
+    with: [#("prerequisiteIdTargetApply", Integer(0))],
+  )
+  assert boss(mixed, blinding_flash)
+    == Error(creature_attack.GoOfSeveralGates(spell4_id: blinding_flash, go: 1))
   // An area gate of another condition: 14409 asks for a world difficulty.
   use tables <- fixture_tables.changed(table: "Spell4", id: sand_blast, with: [
     #("prerequisiteIdAoeTarget", Integer(14_409)),
@@ -948,6 +958,29 @@ pub fn a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_chi
   let child = one_cast(released, rings)
   assert finished(released, child.cast_id) == [12_300]
   assert interrupted(released, child.cast_id) == []
+  // His next attack is charging as the state takes hold: it breaks, and the rings of the wave
+  // that closed before it run on.
+  let homing_barrage = 39_342
+  let charging =
+    fought(rows: [
+      kit_special(drokk, wave, 0),
+      kit_special(drokk, homing_barrage, 1),
+    ])
+    |> run(12_000)
+  let assert [#(homing_ms, homing)] = casts(charging, homing_barrage)
+    as "one Homing Barrage"
+  let child = one_cast(charging, rings)
+  let broken =
+    fought(rows: [
+      kit_special(drokk, wave, 0),
+      kit_special(drokk, homing_barrage, 1),
+    ])
+    |> run(homing_ms + 100)
+    |> controlled
+    |> run(13_000)
+  assert interrupted(broken, homing.cast_id) == [homing_ms + 100]
+  assert interrupted(broken, child.cast_id) == []
+  assert finished(broken, child.cast_id) == [12_300]
   // The boss holds a state as the rings fall due.
   let held = fought(rows: [kit_special(drokk, wave, 0)]) |> run(4600)
   let fighter = creature_fight.Fighter(..held.fighter, holds_a_state: True)

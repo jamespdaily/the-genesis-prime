@@ -238,7 +238,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Boss fights",
-      missing: "a boss's cast goes without its RavelSignal, FacilityModification and SpellForceRemove rows and its state rows of no duration: Buck (Spell4 40118) removes no cast and knocks nobody back, and Volcanic Strike (Spell4 51970) shakes no camera",
+      missing: "a boss's cast goes without its RavelSignal, FacilityModification and SpellForceRemove rows and its state rows of no duration: Buck (Spell4 40118) removes no cast, Volcanic Strike (Spell4 51970) shakes no camera, and Buck, Headbutt (Spell4 40117), Bellow (by its child, Spell4 50232) and Sand Blast (Spell4 48829) knock nobody back",
     ),
     gap.Entry(
       area: "Boss fights",
@@ -250,7 +250,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "a boss's forced move on a player it strikes is left out: Thrash and Bellow knock no one back",
+      missing: "a boss's forced move on a player it strikes is left out: Thrash's spin (Spell4 40109) moves no one",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "a boss's cast names his current target as its target whatever its targeting kind, where the client picks the caster for kinds 0, 2, 6 and 7 (0x14055bdc0), so the circle of Bellow (Spell4 37585) and of Spell4 38458, 38459, 38461 and 42345 is drawn and strikes around the target and not around the boss",
     ),
     gap.Entry(
       area: "Boss fights",

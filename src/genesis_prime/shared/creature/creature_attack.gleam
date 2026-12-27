@@ -29,10 +29,13 @@
 ////   it is read in both, on damage rows and on state rows, also beside other conditions and in a
 ////   nested row (`Spell4Effects.178565`, `.158937`): one Veteran condition of a gate that needs
 ////   all of its own fails it. What the world does not decide of a target prerequisite on a
-////   damage row is not read: the row strikes every target.
+////   damage row is not read, bar a boss's facing gate (`facing_gate`): the row strikes every
+////   target.
 //// - **A boss's kit** (`BossKit`) casts its spell without the rows the server has no meaning
 ////   for (`left_out`): RavelSignal, FacilityModification (71) and SpellForceRemove rows,
-////   and a state row with a durationTime of 0. An ordinary creature's special is refused for them.
+////   a state row with a durationTime of 0 and a forced move on a struck player. Its Fluff rows
+////   are kept as a time alone (`holds_ms`), and its Proxy rows start its child casts
+////   (`proxies`). An ordinary creature's special is refused for all of these.
 //// - **One condition is read.** Prerequisite rows hold three; a row that keeps
 ////   a second condition (the client keeps those before the first of type 0,
 ////   `0x1404a5190`) is not evaluated, and the load refuses it as an unevaluated type.
@@ -199,6 +202,9 @@ pub type Unevaluated {
   /// The spell's area prerequisite (`Spell4.prerequisiteIdAoeTarget`) is one the server does
   /// not read.
   AreaGateNotRead(spell4_id: Int, prerequisite_id: Int)
+  /// The damage rows that name go `go` of a boss's cast do not share one facing gate, and a go
+  /// holds one for all its blows (`creature_combat.GoStrike.faced`).
+  GoOfSeveralGates(spell4_id: Int, go: Int)
 }
 
 /// Why a boss's Proxy row is refused.
@@ -461,8 +467,41 @@ fn checked(
       move_named(tables:, spell4_id:, go:) |> result.replace(Nil)
     }),
   )
+  use Nil <- result.try(one_gate_a_go(
+    tables:,
+    spell4_id:,
+    effects:,
+    go_count:,
+    reading:,
+  ))
   use Nil <- result.try(area_read(tables:, spell: row, times_ms:, effects:))
   delays_checked(sources:, tables:, spell4_id:, effects:, go_count:)
+}
+
+/// The damage rows that name a go of a boss's cast share one facing gate or have none:
+/// `GoOfSeveralGates` otherwise. An ordinary creature's facing gates are not read.
+fn one_gate_a_go(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effects effects: List(Spell4Effects),
+  go_count go_count: Int,
+  reading reading: Reading,
+) -> Result(Nil, Unevaluated) {
+  use <- bool.guard(when: reading == Ordinary, return: Ok(Nil))
+  use go <- list.try_each(spell_plan.go_numbers(go_count:))
+  let gates =
+    list.filter(effects, fn(effect) {
+      effect_kind.kind_of(effect.effect_type) == effect_kind.Damage
+      && spell_effect.names_phase(phase_flags: effect.phase_flags, phase: go)
+    })
+    |> list.map(fn(effect) {
+      facing_gate(tables:, prerequisite_id: effect.prerequisite_id_target_apply)
+    })
+    |> list.unique
+  case gates {
+    [] | [_] -> Ok(Nil)
+    [_, _, ..] -> Error(GoOfSeveralGates(spell4_id:, go:))
+  }
 }
 
 /// Whether the spell's target conditions row is read: always for an ordinary creature; for a
@@ -1912,6 +1951,12 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> int.to_string(spell4_effects_id)
       <> " is a Proxy row that starts no child of a boss's cast: "
       <> proxy_refusal_sentence(why:)
+    GoOfSeveralGates(spell4_id:, go:) ->
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " has damage rows of different facing gates at go "
+      <> int.to_string(go)
+      <> ", which holds one for all its blows"
     AreaGateNotRead(spell4_id:, prerequisite_id:) ->
       "Spell4 "
       <> int.to_string(spell4_id)
