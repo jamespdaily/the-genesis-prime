@@ -39,12 +39,15 @@ import bots/quest_bot
 import bots/quest_plan
 import bots/silence.{type Silence}
 import bots/socket_failure
+import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/gap
 import genesis_prime/data/kind/spline_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
+import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
@@ -60,7 +63,7 @@ import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{Creature2Id, Spline2Id}
+import genesis_prime/data/table/id.{Creature2Id, Quest2Id, Spline2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spline2
@@ -70,6 +73,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/sight
@@ -628,6 +632,12 @@ pub opaque type Bot {
     /// Whether the departure's landing was entered: a step that cannot go on after it sets its
     /// quest aside, before it the run fails.
     landed: Bool,
+    /// How many 0xAD the bot has entered the world of: one more than this read is a world the
+    /// server moved it to (`followed`).
+    worlds: Int,
+    /// The World of the entry, or of the departure's landing: none for frames that name none.
+    /// A move to another one leaves the receivers behind (`turns_in_by_call`).
+    world: Option(Int),
     /// The resurrection offer (0x1b3) the server made for the bot's current death: the last
     /// 0x1b3 read when its dead bit is set, none once one with the bit clear follows it or
     /// the bot has answered it.
@@ -1139,6 +1149,7 @@ fn carry_out(
   bot bot: Bot,
   action action: quest_plan.Action,
 ) -> Result(Bot, Halt) {
+  use bot <- result.try(followed(bot))
   let bot = Bot(..bot, log: quest_plan.sent(log: bot.log, action:))
   let before = bot.log
   let began = list.length(bot.chunks)
@@ -1444,14 +1455,25 @@ fn at_the_entry(
       log: quest_plan.with_level(
         log: quest_plan.hear(log: quest_plan.new(), frames: entry),
         level: level_in(frames: entry, own: own.unit_id, or: 1),
-      ),
+      )
+        |> quest_plan.with_character(own:),
       landed: False,
+      worlds: bot_frames.enter_worlds_in(entry),
+      world: world_in(frames: entry),
       offer: None,
       deaths: dict.new(),
     ),
     frames: entry,
     have:,
   )
+}
+
+/// The World of the last 0xAD of the frames, none when they hold none that reads.
+fn world_in(frames frames: List(Frame)) -> Option(Int) {
+  bot_frames.decoded(frames, enter_world.message_id, enter_world.decode)
+  |> list.last
+  |> option.from_result
+  |> option.map(fn(entered) { entered.world_id })
 }
 
 /// The maximum health in the player's creation, cut to whole points as
@@ -1570,19 +1592,13 @@ fn answer_the_grant(
   }
 }
 
-/// The bot in the landing, entered as the first world was: what the bot held of the world it
-/// left (its own unit, position, zone and the units it saw) is dropped for what the landing's
-/// frames, those read since its 0xAD, tell, and its 0x636 is answered with 0x635 and the
-/// terrain of the landing zone loaded with 0xF2. From here a step that cannot go on is a stop.
+/// The bot in the landing, entered as the first world was (`entered_world`), in the landing
+/// zone. From here a step that cannot go on is a stop.
 fn entered_the_landing(
   bot: Bot,
   family family: quest_plan.Family,
 ) -> Result(Bot, Halt) {
   let bot = Bot(..bot, landed: True)
-  // The frames since the last 0xAD the bot has read: the landing's.
-  let heard = frames_of(bot)
-  let landing =
-    bot_frames.at_enter_world(heard, nth: bot_frames.enter_worlds_in(heard)).1
   use zone <- result.try(
     list.first(family.zones)
     |> result.replace_error(Blocked(
@@ -1590,16 +1606,32 @@ fn entered_the_landing(
       reason: "the zone family names no landing zone",
     )),
   )
+  use bot <- result.map(entered_world(bot, zone:, what: "the landing"))
+  Bot(..bot, world: world_in(frames: frames_of(bot)))
+}
+
+/// The bot in the world its last 0xAD entered: what it held of the world it left (its own
+/// unit, position, zone and the units it saw) is dropped for what the frames since that 0xAD
+/// tell, and its 0x636 is answered with 0x635 and the terrain of `zone` loaded with 0xF2.
+fn entered_world(
+  bot: Bot,
+  zone zone: Int,
+  what what: String,
+) -> Result(Bot, Halt) {
+  let heard = frames_of(bot)
+  let worlds = bot_frames.enter_worlds_in(heard)
+  let frames = bot_frames.at_enter_world(heard, nth: worlds).1
   use own <- result.try(
-    game_client.player_created_in(frames: landing)
+    game_client.player_created_in(frames:)
     |> result.replace_error(Blocked(
       bot:,
-      reason: "the landing held no 0x262 of the player",
+      reason: what <> " held no 0x262 of the player",
     )),
   )
   let bot =
     Bot(
       ..bot,
+      worlds:,
       own: own.unit_id,
       max_health: max_health_of(unit: own),
       at: game_client.placed_at(unit: own),
@@ -1607,11 +1639,37 @@ fn entered_the_landing(
       map_ahead_ms: ahead(
         of: bot.env.now(),
         held: own.tail.server_time_estimate_start - bot.env.now(),
-        frames: landing,
+        frames:,
       ),
-      units: hear(units: no_units(), frames: landing),
+      units: hear(units: no_units(), frames:),
     )
-  answer_the_grant(bot, frames: landing, what: "the landing")
+  answer_the_grant(bot, frames:, what:)
+}
+
+/// The bot once it has entered every world the server moved it to, which a 0xAD past the last
+/// one it entered says: the move home at a use of the housing hologram, or a Holocrypt's
+/// join. It waits for the new world's 0x636. The frames name no zone, so it reports the one
+/// it was in.
+fn followed(bot: Bot) -> Result(Bot, Halt) {
+  use <- bool.guard(when: !moved_on(bot:), return: Ok(bot))
+  let grants = fn(frames: List(Frame)) {
+    list.any(frames, fn(frame) {
+      frame.message_id == client_control_granted.message_id
+    })
+  }
+  let entered = bot_frames.enter_worlds_in(frames_of(bot))
+  let bot = case
+    grants(bot_frames.at_enter_world(frames_of(bot), nth: entered).1)
+  {
+    True -> bot
+    False -> read_until(bot, what: "0x636 of the new world", found: grants)
+  }
+  entered_world(bot, zone: bot.zone, what: "the new world")
+}
+
+/// Whether the bot read a 0xAD of a world it has not entered.
+fn moved_on(bot bot: Bot) -> Bool {
+  bot_frames.enter_worlds_in(frames_of(bot)) > bot.worlds
 }
 
 // Reading
@@ -1747,6 +1805,7 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.PickupCreated(..))
         | Ok(game_client.HarvestCreated(..))
+        | Ok(game_client.PlugCreated(..))
         | Ok(game_client.PetCreated(..))
         | Error(Nil) -> creatures
       }
@@ -1766,6 +1825,7 @@ fn learn_faction(factions: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.PickupCreated(..))
         | Ok(game_client.HarvestCreated(..))
+        | Ok(game_client.PlugCreated(..))
         | Ok(game_client.PetCreated(..))
         | Error(Nil) -> factions
       }
@@ -1835,16 +1895,20 @@ fn move(bot: Bot, to to: Point) -> Bot {
 }
 
 /// The distance, between the bot's place and the unit's, at which the bot presses a
-/// tool's button: close (`use_distance`) for a spell with no minimum range, else midway
-/// between the spell's minimum and maximum so the margin on each side takes both hit
-/// radii (the server measures the edge-to-edge gap, `activate.range_of`). The unit's
-/// radius is not known to the bot; the test beside `UseTool` holds every shipped row to it.
+/// tool's button: close (`use_distance`) for a spell with no minimum range, else the far end
+/// of its range less `far_end_margin`, away from a unit that would see the player and fight
+/// (a spell may refuse a target in combat). The server measures the edge-to-edge gap
+/// (`activate.range_of`) and the unit's radius is not known to the bot; the test beside
+/// `UseTool` holds every shipped row to it.
 pub fn tool_distance(limits limits: Limits) -> Float {
   case limits.min >. 0.0 {
-    True -> { limits.min +. limits.max } /. 2.0
+    True -> limits.max -. far_end_margin
     False -> use_distance
   }
 }
+
+/// How far inside a tool spell's maximum range the bot stands.
+const far_end_margin = 1.0
 
 /// Moves to where a unit at `at` is within reach of use.
 fn approach(bot bot: Bot, at at: Point) -> Bot {
@@ -2051,6 +2115,30 @@ fn approach_one_of(
 
 // Quests
 
+/// The bot after it mentioned the quest (0x360), which the server answers with nothing.
+fn mentioned(bot: Bot, quest_id quest_id: Int) -> Bot {
+  let #(answer, have) =
+    quest_bot.mention(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      quest_id:,
+    )
+  took(bot:, frames: answer.frames, have:)
+}
+
+/// Whether the turn-in of the quest needs a mention first: a quest the log holds no state of
+/// completes without being taken, and one with Quest2 flags 0x400 is then refused without
+/// its mention.
+fn needs_mention_to_turn_in(bot bot: Bot, quest_id quest_id: Int) -> Bool {
+  quest_plan.state_of(log: bot.log, quest_id:) == None
+  && case quest2.get(tables: bot.env.sources.tables, id: Quest2Id(quest_id)) {
+    Ok(row) ->
+      quest_row.has_flag(flags: row.flags, flag: quest_rule.needs_mention_flag)
+    Error(Nil) -> False
+  }
+}
+
 /// Opens the quest giver's dialog and accepts the quest at it, mentioning it first
 /// when the client does.
 fn accept_from(
@@ -2069,16 +2157,7 @@ fn accept_from(
     )
   let bot = took(bot:, frames: talked.frames, have:)
   let bot = case mention {
-    True -> {
-      let #(mentioned, have) =
-        quest_bot.mention(
-          game: bot.game,
-          have: bot.have,
-          read: bot.env.reading,
-          quest_id:,
-        )
-      took(bot:, frames: mentioned.frames, have:)
-    }
+    True -> mentioned(bot, quest_id:)
     False -> bot
   }
   let #(accepted, have) =
@@ -2193,6 +2272,10 @@ fn turn_in(
   quest_id quest_id: Int,
   receivers receivers: List(Int),
 ) -> Result(Bot, Halt) {
+  use <- bool.lazy_guard(
+    when: turns_in_by_call(bot:, quest_id:, receivers:),
+    return: fn() { Ok(rewarded(bot, quest_id:, by_communicator: True)) },
+  )
   use #(bot, unit_id) <- result.try(approach_one_of(bot, receivers))
   let #(talked, have) =
     quest_bot.talk(
@@ -2202,8 +2285,47 @@ fn turn_in(
       unit_id:,
     )
   let bot = took(bot:, frames: talked.frames, have:)
+  // A move read at the receiver: the talk went to a unit of the world left.
+  use <- bool.lazy_guard(when: moved_on(bot:), return: fn() {
+    use bot <- result.try(followed(bot))
+    turn_in(bot:, quest_id:, receivers:)
+  })
+  let bot = case needs_mention_to_turn_in(bot:, quest_id:) {
+    True -> mentioned(bot, quest_id:)
+    False -> bot
+  }
+  Ok(rewarded(bot, quest_id:, by_communicator: False))
+}
+
+/// Whether the turn-in goes by the communicator: the server moved the bot to another world,
+/// no receiver stands there, and the quest's flags hold the one that lets any receiver call
+/// (`communicator.by_receiver_flag`).
+fn turns_in_by_call(
+  bot bot: Bot,
+  quest_id quest_id: Int,
+  receivers receivers: List(Int),
+) -> Bool {
+  world_in(frames: frames_of(bot)) != bot.world
+  && result.is_error(nearest(
+    units: bot.units,
+    from: bot.at,
+    creatures: receivers,
+  ))
+  && case quest2.get(tables: bot.env.sources.tables, id: Quest2Id(quest_id)) {
+    Ok(row) ->
+      quest_row.has_flag(flags: row.flags, flag: communicator.by_receiver_flag)
+    Error(Nil) -> False
+  }
+}
+
+/// The bot after it turned the quest in (0x35D), at a creature or by the communicator.
+fn rewarded(
+  bot: Bot,
+  quest_id quest_id: Int,
+  by_communicator by_communicator: Bool,
+) -> Bot {
   // The reward the bot chooses is the first choice row the server offers it, none when the
-  // quest has none; before the landing, with no zone family, the first row of the quest.
+  // quest has none.
   let reward_id =
     quest_plan.offered_choices(
       sources: bot.env.sources,
@@ -2225,11 +2347,18 @@ fn turn_in(
         read: bot.env.reading,
         quest_id:,
         reward_id:,
+        by_communicator:,
       )
     False ->
-      quest_bot.turn_in(game: bot.game, have: bot.have, quest_id:, reward_id:)
+      quest_bot.turn_in(
+        game: bot.game,
+        have: bot.have,
+        quest_id:,
+        reward_id:,
+        by_communicator:,
+      )
   }
-  Ok(took(bot:, frames: turned.frames, have:))
+  took(bot:, frames: turned.frames, have:)
 }
 
 /// Uses the nearest unit of the creature, which has no activate spell, as the client's own
@@ -2251,6 +2380,8 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 /// Presses the activate spell of the nearest unit not yet pressed of any of the ways' creatures,
 /// lets the cast time of that unit's creature pass and reads what its go counts.
 fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
+  let subject =
+    quest_plan.pressing_subject(sources: bot.env.sources, log: bot.log)
   use #(bot, server_cast_id, creature) <- result.try(pressed(
     bot,
     creatures: list.map(ways, fn(way) { way.creature }),
@@ -2264,16 +2395,45 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
         <> ", which no way names",
     )),
   )
-  case quest_plan.interaction_base(tables: bot.env.sources.tables, creature:) {
+  // The cast time of the column the server casts for this player, which the plan, with no
+  // log to check it for, may not name.
+  let cast_ms =
+    quest_plan.activation_cast_ms(
+      tables: bot.env.sources.tables,
+      creature:,
+      subject:,
+    )
+    |> result.unwrap(or: way.cast_ms)
+  case
+    quest_plan.cast_interaction_base(
+      sources: bot.env.sources,
+      log: bot.log,
+      creature:,
+    )
+  {
     Ok(spell4_base_id) ->
-      interacted(
-        bot:,
-        cast_id: server_cast_id,
-        spell4_base_id:,
-        cast_ms: way.cast_ms,
-      )
-    Error(Nil) -> {
-      bot.env.advance(way.cast_ms)
+      interacted(bot:, cast_id: server_cast_id, spell4_base_id:, cast_ms:)
+    Error(Nil) -> gone(bot:, cast_ms:)
+  }
+}
+
+/// The bot after the go of a cast of this cast time. A cast with none goes at once, and one
+/// with several goes may write its progress with the first, so either has its progress in
+/// the read that confirmed the press: the cast time passes, and what its later goes wrote is
+/// read with nothing asked of it. Else the cast time passes and the go is read (`went`).
+fn gone(bot bot: Bot, cast_ms cast_ms: Int) -> Result(Bot, Halt) {
+  let progressed =
+    list.any(newest_read(bot:), fn(frame) {
+      frame.message_id == quest_objective_progress.message_id
+    })
+  case progressed, cast_ms {
+    True, 0 -> Ok(bot)
+    True, _ -> {
+      bot.env.advance(cast_ms)
+      Ok(settle(bot))
+    }
+    False, _ -> {
+      bot.env.advance(cast_ms)
       went(bot:)
     }
   }
@@ -2359,7 +2519,23 @@ fn use_tool(
   cast_ms cast_ms: Int,
   limits limits: Limits,
 ) -> Result(Bot, Halt) {
-  use #(bot, unit_id, at) <- result.try(find(bot, creatures, StoredSpawn))
+  let tables = bot.env.sources.tables
+  use cooldown_ms <- result.try(
+    quest_plan.spell_cooldown_ms(tables:, spell4_id:)
+    |> result.map_error(fn(error) {
+      Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
+    }),
+  )
+  // The wait is taken before the bot looks for the unit, and what was written meanwhile is
+  // read: a unit walks on, and one gone to before the wait would be out of range after it,
+  // or would reach the bot and fight.
+  bot.env.advance(quest_plan.spell_wait_ms(tables:, spell4_id:, cooldown_ms:))
+  use #(bot, unit_id, at) <- result.try(find(
+    settle(Bot(..bot, held_ms: cooldown_ms)),
+    creatures,
+    StoredSpawn,
+  ))
+  let at = place_now(bot:, unit_id:, seen_at: at)
   let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
   let client_cast_id = bot.cast_id
   let #(answer, have) =
@@ -2383,10 +2559,7 @@ fn use_tool(
         <> int.to_string(spell4_id),
     )
   case answered {
-    PressConfirmed(..) -> {
-      bot.env.advance(cast_ms)
-      went(bot:)
-    }
+    PressConfirmed(..) -> gone(bot:, cast_ms:)
     PressRefusedWith(results:) ->
       Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
     PressUnanswered ->
@@ -2425,6 +2598,19 @@ fn press_answered(
   #(bot, answer_of(bot))
 }
 
+/// The bot turned to the unit, where its path has it now (`place_now`), from where it stands,
+/// as a player faces what it right-clicks: a spell's persistence condition may end a cast
+/// whose caster looks away. A unit the bot holds no place of leaves it as it is.
+fn facing(bot: Bot, unit_id unit_id: Int) -> Bot {
+  case dict.get(bot.units.others, unit_id) {
+    Ok(seen_at) -> {
+      face(bot:, from: bot.at, target: place_now(bot:, unit_id:, seen_at:))
+      Bot(..bot, clock: bot.clock + 100)
+    }
+    Error(Nil) -> bot
+  }
+}
+
 /// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and
 /// gives what the server confirmed of the cast and the creature of the unit pressed.
 fn pressed(
@@ -2439,8 +2625,14 @@ fn pressed(
       reason: "no creature is known of unit " <> int.to_string(unit_id),
     )),
   )
+  let subject =
+    quest_plan.pressing_subject(sources: bot.env.sources, log: bot.log)
   use cooldown_ms <- result.try(
-    quest_plan.activation_cooldown_ms(tables: bot.env.sources.tables, creature:)
+    quest_plan.activation_cooldown_ms(
+      tables: bot.env.sources.tables,
+      creature:,
+      subject:,
+    )
     |> result.map_error(fn(error) {
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
     }),
@@ -2448,9 +2640,10 @@ fn pressed(
   bot.env.advance(quest_plan.activation_wait_ms(
     tables: bot.env.sources.tables,
     creature:,
+    subject:,
     cooldown_ms:,
   ))
-  let bot = Bot(..bot, held_ms: cooldown_ms)
+  let bot = facing(Bot(..bot, held_ms: cooldown_ms), unit_id:)
   let client_cast_id = bot.cast_id
   let #(answer, have) =
     quest_bot.activate(
@@ -2631,10 +2824,7 @@ fn slay_since(
     loneliest(bot:, creatures:, stand_metres: killer.stand_metres)
     |> result.unwrap(#(found, found_at))
   use <- unless_for_a_group(bot:, unit_id:)
-  let unit = case motion_of(bot:, unit_id:) {
-    Ok(motion) -> game_client.place_of(motion:, now_ms: map_now(bot:))
-    Error(Nil) -> at
-  }
+  let unit = place_now(bot:, unit_id:, seen_at: at)
   let stands = fight_plan.stand_place(unit:, stand_metres: killer.stand_metres)
   let bot = stand(bot:, from: stands, facing: unit)
   // A press within the last press's cooldown is held, and answers nothing until it ends: the
@@ -2838,6 +3028,19 @@ fn ready_to_strike(
 /// The map's time now.
 fn map_now(bot bot: Bot) -> Int {
   bot.env.now() + bot.map_ahead_ms
+}
+
+/// Where the unit is now, along the path it runs; `seen_at` for one whose motion the bot
+/// does not hold.
+fn place_now(
+  bot bot: Bot,
+  unit_id unit_id: Int,
+  seen_at seen_at: Point,
+) -> Point {
+  case motion_of(bot:, unit_id:) {
+    Ok(motion) -> game_client.place_of(motion:, now_ms: map_now(bot:))
+    Error(Nil) -> seen_at
+  }
 }
 
 /// How the unit moves, by every frame the bot read, or none for a unit it does not hold.
