@@ -70,6 +70,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Recorded sessions",
+      missing: "a replay's starting rows hold no own status of the account (`account_social`), so the replay enters available with no display name, public note, busy reply or box for strangers.",
+    ),
+    gap.Entry(
+      area: "Recorded sessions",
       missing: "a replay's starting rows hold no mail (`character_mail`) and no mailed item (`mail_item`), so the replay lists no mail of before the recording and a take of it is refused in it.",
     ),
   ]
@@ -362,7 +366,8 @@ fn character_statement(row: sql.CharactersOfAccountsNamedRow) -> String {
       "shown_title_id", "input_key_set", "active_action_set", "return_world_id",
       "return_world_zone_id", "return_position_x", "return_position_y",
       "return_position_z", "return_rotation_yaw", "return_rotation_pitch",
-      "return_rotation_roll", "copy_instance", "last_saved_at",
+      "return_rotation_roll", "copy_instance", "friend_requests_blocked",
+      "last_saved_at",
     ],
     values: [
       int.to_string(row.character_id),
@@ -410,6 +415,7 @@ fn character_statement(row: sql.CharactersOfAccountsNamedRow) -> String {
       nullable(row.return_rotation_pitch, real),
       nullable(row.return_rotation_roll, real),
       nullable(row.copy_instance, int.to_string),
+      bool(row.friend_requests_blocked),
       instant(row.last_saved_at_unix_ms * 1000),
     ],
   )

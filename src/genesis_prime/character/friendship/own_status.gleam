@@ -59,6 +59,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type AccountSocial, type CharacterId, type OwnStatus,
   type SessionEpoch, AccountSocial, OwnStatus,
 }
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -311,14 +312,15 @@ fn strangers_asked(
   ignores ignores: Bool,
 ) -> #(State, List(Effect)) {
   let social = state.stored.social
-  case social.ignores_strangers == ignores {
-    True -> #(state, [])
-    False -> #(state, [
-      Save(write: WritesStrangers(
-        social: AccountSocial(..social, ignores_strangers: ignores),
-      )),
-    ])
-  }
+  use <- bool.guard(
+    when: social.ignores_strangers == ignores,
+    return: #(state, []),
+  )
+  #(state, [
+    Save(write: WritesStrangers(
+      social: AccountSocial(..social, ignores_strangers: ignores),
+    )),
+  ])
 }
 
 fn lock_asked(
@@ -469,11 +471,10 @@ pub fn reply(state state: State) -> Option(String) {
   }
 }
 
-fn bit(set: Bool) -> Int {
-  case set {
-    True -> 1
-    False -> 0
-  }
+/// A yes or no as the 1-bit value a message holds it in.
+fn bit(yes: Bool) -> Int {
+  use <- bool.guard(when: yes, return: 1)
+  0
 }
 
 fn presence_sent(state state: State, account_id account_id: Int) -> Effect {

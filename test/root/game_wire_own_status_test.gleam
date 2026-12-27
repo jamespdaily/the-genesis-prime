@@ -126,7 +126,7 @@ pub fn whole_server_a_busy_player_answers_a_whisper_and_stays_busy_test() -> Nil
   assert account_presence.decode(frame.body)
     == Ok(account_presence.AccountPresence(account_id: number, presence: Busy))
     as "opcode.0x3aa: the state asked, of the player's own account"
-  let whisperer_have =
+  let _answered =
     whispers_and_is_answered(
       whisperer:,
       have: whisperer_have,
@@ -134,7 +134,6 @@ pub fn whole_server_a_busy_player_answers_a_whisper_and_stays_busy_test() -> Nil
     )
 
   // The next login is told it is busy, and it still answers with the text it had.
-  let _ = whisperer_have
   game_client.close(game: busy)
   game_client.close(game: whisperer)
   login_support.await_no_game_connection(started)
@@ -155,7 +154,7 @@ pub fn whole_server_a_busy_player_answers_a_whisper_and_stays_busy_test() -> Nil
       key: support.guid_of(2),
     )
   let #(_, whisperer_have) = plays(game: whisperer, character_id: whisperer_id)
-  let _ =
+  let _answered_again =
     whispers_and_is_answered(
       whisperer:,
       have: whisperer_have,

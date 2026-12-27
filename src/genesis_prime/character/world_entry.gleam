@@ -3324,7 +3324,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "World entry",
-      missing: "the friend invites and the account friends lists (0x3BA, 0x3A3, 0x39F): a play sends none, since no invite or account friend is stored and the client's lists start empty",
+      missing: "the friend invites and the account friends lists (0x3BA, 0x3A3, 0x39F): a play sends none, since no friend is stored that would fill them and the client's lists start empty",
     ),
     gap.Entry(
       area: "World entry",
