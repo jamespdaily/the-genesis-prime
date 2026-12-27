@@ -993,13 +993,20 @@ fn use_unit(walker: Walker, unit: #(Int, #(Float, Float, Float))) -> Walker {
   settle(walker)
 }
 
-/// The objectives the walker was told succeeded, in the order told.
-fn succeeded(walker: Walker) -> List(Int) {
+/// Each objective message the walker was sent, in the order sent.
+fn objectives_told(
+  walker: Walker,
+) -> List(public_event_objective.PublicEventObjective) {
   bot_frames.decoded(
     walker.frames,
     public_event_objective.message_id,
     public_event_objective.decode,
   )
+}
+
+/// The objectives the walker was told succeeded, in the order told.
+fn succeeded(walker: Walker) -> List(Int) {
+  objectives_told(walker)
   |> list.filter_map(fn(told) {
     case told.objective.status {
       public_event_objective_status.Succeeded -> Ok(told.objective.objective_id)
@@ -1014,11 +1021,7 @@ fn counts_told(
   walker: Walker,
   objective_id: Int,
 ) -> List(#(public_event_objective_status.PublicEventObjectiveStatus, Int)) {
-  bot_frames.decoded(
-    walker.frames,
-    public_event_objective.message_id,
-    public_event_objective.decode,
-  )
+  objectives_told(walker)
   |> list.filter(fn(told) { told.objective.objective_id == objective_id })
   |> list.map(fn(told) { #(told.objective.status, told.objective.count) })
 }

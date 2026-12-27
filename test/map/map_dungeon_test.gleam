@@ -950,21 +950,21 @@ fn objects_seen(
   state: State,
   connection: Int,
 ) -> List(Int) {
+  object_units(taken, state, connection)
+  |> list.map(fn(unit) { unit.0 })
+  |> list.sort(int.compare)
+}
+
+/// What a step sends the player `connection`.
+fn sent_to(
+  taken: QuietServiceStep(map_message.Outgoing),
+  state: State,
+  connection: Int,
+) -> List(map_message.Outgoing) {
   list.key_filter(
     spawns.sends(taken),
     step.Unit(map_support.unit(state:, connection:)),
   )
-  |> list.flat_map(fn(message) {
-    case message {
-      map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
-        list.map(units, fn(unit) {
-          let SpawnId(number) = unit.0
-          number
-        })
-      _ -> []
-    }
-  })
-  |> list.sort(int.compare)
 }
 
 /// The spawn numbers a step starts a creature at.
@@ -1441,10 +1441,7 @@ fn object_units(
   state: State,
   connection: Int,
 ) -> List(#(Int, Int)) {
-  list.key_filter(
-    spawns.sends(taken),
-    step.Unit(map_support.unit(state:, connection:)),
-  )
+  sent_to(taken, state, connection)
   |> list.flat_map(fn(message) {
     case message {
       map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
@@ -1463,10 +1460,7 @@ fn unseen_by(
   state: State,
   connection: Int,
 ) -> List(Int) {
-  list.key_filter(
-    spawns.sends(taken),
-    step.Unit(map_support.unit(state:, connection:)),
-  )
+  sent_to(taken, state, connection)
   |> list.flat_map(fn(message) {
     case message {
       map_message.Noticed(notice: map_message.ObjectsUnseen(unit_ids:)) ->
