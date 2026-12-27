@@ -8,16 +8,21 @@
 //// The tests read the client's real tables and are skipped where its files are absent.
 
 import genesis_prime/character/achievement_earn
+import genesis_prime/character/quest/quest
+import genesis_prime/character/taxi_unlock
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_checklist
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/emotes
 import genesis_prime/data/table/id.{
-  Creature2Id, Item2Id, Quest2Id, TradeskillSchematic2Id, TradeskillTierId,
-  WorldZoneId,
+  Creature2Id, EmotesId, Item2Id, PublicEventId, Quest2Id, TaxiNodeId,
+  TradeskillSchematic2Id, TradeskillTierId, WorldZoneId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/public_event
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/world_zone
@@ -285,8 +290,71 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   assert achievement_earn.counted_types()
-    == [1, 2, 3, 5, 6, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 45, 54, 76, 80, 82]
-    as "the twelve types counted before, and 3, 15, 35, 37, 40, 45, 76 and 82"
+    == [
+      1, 2, 3, 5, 6, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 45, 54, 57, 62, 63, 72,
+      76, 80, 82, 101, 104, 106, 107, 108, 113, 130, 131, 133,
+    ]
+    as "the types the rules count"
+  let earnable = fn(type_id) {
+    listed(tables:, type_id:)
+    |> list.filter(fn(row) {
+      achievement_earn.is_counted(tables:, achievement_id: row.id)
+      || achievement_earn.needed(tables:, achievement_id: row.id) > 0
+    })
+    |> list.length
+  }
+  assert list.map(
+      [57, 62, 63, 72, 101, 104, 106, 107, 108, 113, 130, 131, 133],
+      earnable,
+    )
+    == [59, 12, 47, 4, 2, 12, 1, 1, 1, 4, 2, 2, 7]
+    as "the rows of each of these types that the rules count, met in play or not: 40 of the 99 type 57 rows name a medal over 1, a dungeon or no PublicEvent, and the circle's row is left out"
+  assert list.all(listed(tables:, type_id: 57), fn(row) {
+    !achievement_earn.is_counted(tables:, achievement_id: row.id)
+    || result.is_ok(public_event.get(tables:, id: PublicEventId(row.object_id)))
+  })
+    as "each counted type 57 row names a PublicEvent"
+  let slots_of_type = fn(type_id) {
+    let lists = checklists(tables:)
+    listed(tables:, type_id:)
+    |> list.flat_map(fn(row) { result.unwrap(dict.get(lists, row.id), []) })
+  }
+  assert list.all(slots_of_type(101), fn(slot) {
+    result.is_ok(taxi_node.get(tables:, id: TaxiNodeId(slot.object_id)))
+  })
+    as "each type 101 slot names a TaxiNode"
+  // The level alone opens every node of both rows, the last at 39 (`Achievement.type101.slots`).
+  let by_level = fn(asker: quest.Asker) {
+    achievement_support.earn_by(
+      tables:,
+      held: [],
+      subjects: slots_of_type(101)
+        |> list.filter(fn(slot) {
+          let assert Ok(node) =
+            taxi_node.get(tables:, id: TaxiNodeId(slot.object_id))
+            as "the node is a row"
+          taxi_unlock.is_open(node:, level: asker.player.level, held: [])
+        })
+        |> list.map(fn(slot) { achievement_earn.TaxiNodeOpen(slot.object_id) }),
+      asker:,
+    ).changes
+    |> list.map(fn(change) {
+      #(change.achievement_id, change.completed_filetime != 0)
+    })
+  }
+  assert by_level(achievement_support.exile(level: 38)) == [#(4714, False)]
+    && by_level(achievement_support.dominion(level: 38)) == [#(4715, False)]
+    as "level 38 leaves a node of each row closed"
+  assert by_level(achievement_support.exile(level: 39)) == [#(4714, True)]
+    && by_level(achievement_support.dominion(level: 39)) == [#(4715, True)]
+    as "level 39 completes the row of the player's side with no node unlocked"
+  // No rule of the server reads the Emotes table, so the server's tables do not hold it.
+  let every = client_tables.every_table()
+  assert list.all(slots_of_type(104), fn(slot) {
+    result.is_ok(creature2.get(tables:, id: Creature2Id(slot.object_id)))
+    && result.is_ok(emotes.get(tables: every, id: EmotesId(slot.object_id_alt)))
+  })
+    as "each type 104 slot names a Creature2 and an Emotes row"
   assert list.all(listed(tables:, type_id: 37), fn(row) {
     achievement_earn.is_counted(tables:, achievement_id: row.id)
     && result.is_ok(tradeskill_tier.get(

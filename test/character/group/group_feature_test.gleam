@@ -634,22 +634,12 @@ fn group_copies(outs: List(character_rule.Out)) -> List(#(Int, Int)) {
   })
 }
 
-/// The group 3 of the players 1 and 2, which the player 1 leads.
-fn roster_of_group_3() -> groups_rule.Roster {
-  groups_rule.Roster(
-    group: groups_rule.GroupId(3),
-    leader: groups.id(1),
-    max_size: 5,
-    members: [groups.leader(1), groups.member(2)],
-  )
-}
-
 pub fn each_group_change_copies_the_group_to_the_unit_test() -> Nil {
   use <- owned_test.run(5000)
   let #(joined, effects) =
     feature_support.delivered(
       feature_support.up(1),
-      groups_rule.Joined(roster: roster_of_group_3()),
+      groups_rule.Joined(roster: groups.roster_of_group_3()),
     )
   assert copied(effects) == [3] as "Joined copies the group id"
   list.each(
@@ -686,7 +676,7 @@ pub fn a_group_copy_older_than_the_unit_changes_nothing_test() -> Nil {
         own_realm: me.realm_id,
         map: map_id.MapId(world_id: 870, instance: 0),
       ),
-      delivered(groups_rule.Joined(roster: roster_of_group_3())),
+      delivered(groups_rule.Joined(roster: groups.roster_of_group_3())),
     ])
   assert group_copies(joined) == [#(1, 3)] as "the unit is copied the group"
 
@@ -731,7 +721,7 @@ pub fn a_lost_groups_service_frees_the_clients_queue_test() -> Nil {
   let grouped =
     feature_support.delivered(
       up,
-      groups_rule.Joined(roster: roster_of_group_3()),
+      groups_rule.Joined(roster: groups.roster_of_group_3()),
     ).0
   let matched = notice(grouped, finder_rule.MatchShown(11))
   let idle = finder_scene.idle_state()
