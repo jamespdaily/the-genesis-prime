@@ -1023,7 +1023,6 @@ fn one_set_aside(
         stealth: others,
         procs: other_procs,
         on_units: dict.delete(cast.on_units, id),
-        fields: dict.delete(cast.fields, id),
       ),
       Some(Aside(
         id:,
@@ -1033,7 +1032,6 @@ fn one_set_aside(
         stealth:,
         procs:,
         on_units: dict.get(cast.on_units, id) |> result.unwrap([]),
-        field: dict.get(cast.fields, id) |> option.from_result,
       )),
     )
   }
@@ -1050,7 +1048,6 @@ pub fn standing_restored(cast cast: State, aside aside: List(Aside)) -> State {
       stealth:,
       procs:,
       on_units:,
-      field:,
     ) = set_aside
     State(
       ..cast,
@@ -1071,10 +1068,6 @@ pub fn standing_restored(cast cast: State, aside aside: List(Aside)) -> State {
       stealth: dict.merge(cast.stealth, dict.from_list(stealth)),
       procs: dict.merge(cast.procs, dict.from_list(procs)),
       standing: dict.insert(cast.standing, id, key),
-      fields: case field {
-        Some(field) -> dict.insert(cast.fields, id, field)
-        None -> cast.fields
-      },
     )
   })
 }

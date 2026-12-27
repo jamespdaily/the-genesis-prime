@@ -2009,8 +2009,7 @@ pub fn sorted_units(nodes: List(#(Int, lasting.Node))) -> List(Int) {
 }
 
 /// What a death leaves of a standing spell: its live or lingering cast, the timers
-/// that belong to its tree, the stealth sources and the procs it holds, and its field, whose
-/// next look is among those timers.
+/// that belong to its tree, and the stealth sources and the procs it holds.
 pub type Aside {
   Aside(
     id: Int,
@@ -2020,7 +2019,6 @@ pub type Aside {
     stealth: List(#(unit_properties.Source, spell_plan.Breaks)),
     procs: List(#(ProcHold, HeldProc)),
     on_units: List(OnUnit),
-    field: Option(Field),
   )
 }
 
