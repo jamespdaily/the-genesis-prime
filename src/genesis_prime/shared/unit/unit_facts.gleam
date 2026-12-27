@@ -30,6 +30,8 @@ pub type Talkable {
     alive: Bool,
     /// Which player factions the unit is Hostile to.
     hostile_to: Hostile,
+    /// Each crowd control state the unit is held in; a static object holds none.
+    held: List(CrowdControlState),
   )
 }
 

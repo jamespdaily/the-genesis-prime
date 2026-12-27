@@ -48,10 +48,8 @@
 ////   whole number is held one past its limit before the comparison, so a number of
 ////   any length is a refusal. A named place is checked by its row's own world, zone
 ////   and position, as a coordinate place is.
-//// - **A proxy item is refused**: the client reads its stack limit and its
-////   deletable flag from another item, and the server reads the item's own row
-////   (`item_property.is_proxy`, Item2 flags 0x4000), so a given one could be
-////   made with a stack the client would not hold.
+//// - **A proxy item is refused**: its row is deprecated (`item_property.is_proxy`, Item2
+////   flags 0x4000), which no drop, vendor stock or quest reward hands a player.
 //// - **A word with no command**, and a command whose arguments are not what it
 ////   takes, are each answered with a system line, never as a Say line, so a
 ////   mistyped command is not said aloud to the players who see the speaker.
@@ -898,7 +896,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
     ItemIsAProxy(item2_id:) ->
       "!item does not give a proxy item ("
       <> int.to_string(item2_id.value)
-      <> "): the client reads its stack limit and its deletable flag from another item, and the server reads the item's own row"
+      <> "): its row is deprecated, and the client builds it from another item"
     ItemCountIsZero -> "!item's count is at least 1"
     QuestTakesAQuest2IdAndDone ->
       "!quest takes a Quest2 id and the word done, as !quest 5972 done"
@@ -930,10 +928,6 @@ pub fn describe(refusal refusal: Refusal) -> String {
 /// What the commands leave undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Development commands",
-      missing: "`!item` of a proxy item, whose stack limit and deletable flag the client reads from another item",
-    ),
     gap.Entry(
       area: "Development commands",
       missing: "`!settle`, which saves a residence on the Skyplot property for the sender with no quest step and no broker: it stands in for the route a quest and the broker give a character a residence by, which is missing",

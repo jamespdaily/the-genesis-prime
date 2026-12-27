@@ -156,6 +156,7 @@ pub fn a_quest_turn_in_carries_the_pool_the_character_holds_into_its_save_test()
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       copy: None,
+      wear: [],
     )
     as "the request is a turn-in"
   assert rest_experience == 500

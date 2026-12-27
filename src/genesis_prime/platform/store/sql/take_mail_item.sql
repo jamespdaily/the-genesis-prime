@@ -26,7 +26,7 @@ taken as (
   where item.mail_id = mail.mail_id
     and item.item_guid = $5
   returning mail.mail_id, mail.character_id, item.item_guid, item.item2_id, item.stack_count,
-    item.random_stats, item.charges, item.item_flags
+    item.random_stats, item.charges, item.item_flags, item.durability_lost
 ),
 marked as (
   update character_mail
@@ -36,8 +36,8 @@ marked as (
   where character_mail.mail_id = taken.mail_id
   returning character_mail.mail_id
 )
-insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags)
+insert into character_item (item_guid, character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, durability_lost)
 overriding system value
-select item_guid, character_id, item2_id, 1, $6, stack_count, random_stats, charges, item_flags
+select item_guid, character_id, item2_id, 1, $6, stack_count, random_stats, charges, item_flags, durability_lost
 from taken
 returning item_guid;

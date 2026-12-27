@@ -157,7 +157,9 @@ pub type Character {
 /// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/shared/item/item_expiry):
 /// `None` for an item that does not, the source's for a split and the earlier of the two for
 /// a merge. `refund` is the refund a vendor buy gave the stack (`Refund`), `None` for a stack
-/// no buy made. A stack made, held, sold and bought back carries the same record at each step.
+/// no buy made. `durability_lost` is the points of durability the item has lost, 0 for a whole
+/// item and for one that holds no durability (genesis_prime/shared/item/durability). A stack
+/// made, held, sold and bought back carries the same record at each step.
 /// `crafted` is what a crafted item keeps (`None` for any other); its `random_stats` is 0,
 /// since the word the client is sent is worked out from `crafted`.
 pub type ItemWords {
@@ -167,8 +169,15 @@ pub type ItemWords {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    durability_lost: Int,
     crafted: Option(Crafted),
   )
+}
+
+/// The points of durability one held item has lost after a death's wear or a repair, or as a
+/// place save holds it.
+pub type DurabilityChange {
+  DurabilityChange(item_guid: Int, lost: Int)
 }
 
 /// The refund of a stack bought from a vendor: the moment its window ends, in Unix milliseconds
@@ -204,6 +213,7 @@ pub const plain_words =
     item_flags: 0,
     expires_at_unix_ms: None,
     refund: None,
+    durability_lost: 0,
     crafted: None,
   )
 
@@ -241,6 +251,7 @@ pub type UnsetItem {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    durability_lost: Int,
     crafted: Option(Crafted),
   )
 }
@@ -260,6 +271,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       item_flags: unset.item_flags,
       expires_at_unix_ms: unset.expires_at_unix_ms,
       refund: unset.refund,
+      durability_lost: unset.durability_lost,
       crafted: unset.crafted,
     ),
   )
@@ -2142,7 +2154,10 @@ pub type MoveRequest {
   /// statement under the same fence; a value the table refuses, below 0 or above
   /// 2,147,483,647, is `PlaceRefused` with the check's name, and nothing of the save is
   /// written. A total below the stored one leaves the stored one: `SavePathMissions` writes
-  /// the totals too, and a place save made before it may arrive after it.
+  /// the totals too, and a place save made before it may arrive after it. `wear` is the points
+  /// of durability lost of each item worn or in the bags that holds durability: the same
+  /// statement writes the rows that differ, under the same fence, and touches no item at
+  /// another location.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2162,6 +2177,7 @@ pub type MoveRequest {
     quests: List(QuestRow),
     action_sets: ActionSets,
     daily_login: HeldDailyLogin,
+    wear: List(DurabilityChange),
   )
 }
 
@@ -2177,10 +2193,17 @@ pub type ItemPlace {
 }
 
 /// One item's move: the item `item_guid`, held at `from`, goes to `to`, and the bits
-/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). A swap
-/// is two moves, each item to the other's place.
+/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). The row is
+/// given `durability_lost`, the loss the character holds, which a death since the last place
+/// save has raised above the row's. A swap is two moves, each item to the other's place.
 pub type ItemMove {
-  ItemMove(item_guid: Int, from: ItemPlace, to: ItemPlace, flags_set: Int)
+  ItemMove(
+    item_guid: Int,
+    from: ItemPlace,
+    to: ItemPlace,
+    flags_set: Int,
+    durability_lost: Int,
+  )
 }
 
 /// What the player's items ask the store. Each request changes the character's
@@ -2255,6 +2278,19 @@ pub type ItemsRequest {
     item2_id: Item2Id,
     grow: List(StackGrowth),
     make: List(NewStack),
+  )
+  /// Repairs items for `cost` of the currency `currency_type_id`, all or none: one statement
+  /// that takes the cost while the purse holds `held` and sets each item of `repaired`, worn or
+  /// in the bags, to its `lost`, whatever loss its row holds, since the row may still wait for
+  /// a place save. Answered by `ItemsSaved`.
+  RepairItems(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    currency_type_id: Int,
+    held: Int,
+    cost: Int,
+    repaired: List(DurabilityChange),
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
@@ -2398,8 +2434,8 @@ pub type ItemsRequest {
     after: Int,
   )
   /// A quest turned in, all or none: the place, experience, rested pool, path experience,
-  /// level, quest rows and action
-  /// sets saved as `SavePlace` saves them (the quest log then holds the quest Completed, and
+  /// level, quest rows, action sets and wear saved as `SavePlace` saves them (the quest log
+  /// then holds the quest Completed, and
   /// the action sets are the whole held list, as a place save's), and then
   /// the credits set to `credits_after` only while the character holds exactly
   /// `credits_held` of them (a missing row reads as 0) and each stack of `placed` raised and
@@ -2440,6 +2476,7 @@ pub type ItemsRequest {
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
     track_points: Option(RewardTrackPoints),
+    wear: List(DurabilityChange),
   )
   /// The daily login rewards claimed, all or none, in one transaction that holds the character's
   /// row lock: only while the login is the character's current one and the account's
