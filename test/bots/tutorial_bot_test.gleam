@@ -795,6 +795,8 @@ type Watching {
     step_ms: Int,
     places: dict.Dict(Int, List(#(Float, Float, Float))),
     heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
+    /// Runs at each move of the run's clock, with the milliseconds it moved.
+    passing: fn(Int) -> Nil,
   )
 }
 
@@ -808,6 +810,7 @@ fn unwatched() -> Watching {
     step_ms: 0,
     places: dict.new(),
     heard: fn(_, _) { Nil },
+    passing: fn(_) { Nil },
   )
 }
 
@@ -911,6 +914,7 @@ fn run_playing_over_peer(
         advance: fn(ms) {
           process.send(advances, ms)
           process.send(advanced_since_a_read, Nil)
+          watching.passing(ms)
         },
         reading: fn(game, have) {
           process.send(reads, Nil)
@@ -7092,6 +7096,49 @@ pub fn a_tool_press_waits_for_its_last_go_and_cooldown_test() -> Nil {
       <> ": "
       <> string.inspect(run.advances)
     }
+}
+
+pub fn a_tool_goes_to_where_its_unit_stands_after_the_cooldown_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The tool of 6616 has spellCoolDown 5000. A unit walks on in that time, so a bot that
+  // went to it before the wait presses from out of range (105), or stands on its way and
+  // wakes it (108), as the walk of 5881 did.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 6616,
+      entry: entry_beside(quest: 6616, state: 1, creature: 30_146, told: []),
+      watching: Watching(
+        ..unwatched(),
+        until: fn(log) {
+          quest_plan.progress_of(log:, quest_id: 6616, slot: 0) >= 1
+        },
+        passing: fn(ms) {
+          case ms == 5000 {
+            True ->
+              tutorial_bot_support.write_frames(peer:, frames: [
+                tutorial_bot_support.moved_to(unit_id: 0x2001, x: 4590.0),
+              ])
+            False -> Nil
+          }
+        },
+      ),
+      answer: fn(sent) {
+        case list.any(sent, fn(frame) { frame.message_id == 0x009D }) {
+          True -> {
+            tutorial_bot_support.write_frames(peer:, frames: [
+              quest_plan_support.credited(quest: 6616, slot: 0, progress: 1),
+            ])
+            [confirmed_press(client_cast_id: 1, spell4_id: 34_275)]
+          }
+          False -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert moved_to_x(sent: run.sent, x: 4591.0)
+    as "the bot goes to the unit where it stands after the wait"
 }
 
 pub fn a_tool_with_a_minimum_range_is_used_from_its_far_end_test() -> Nil {
