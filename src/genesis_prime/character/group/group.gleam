@@ -9,7 +9,8 @@
 //// camp ──▶ tell Absent, Unwatched
 //// ```
 ////
-//// A map change and a map crash keep all of it; a camp clears it.
+//// A map change and a map crash keep all of it but the way back out of a match's copy, which
+//// an arrival elsewhere forgets; a camp clears it.
 ////
 //// ```
 //// party line ──▶ the limit ──▶ Said(group, request) ──▶ groups ── SayAnswered ──▶ 0x1c2 or 0x1d3
@@ -106,6 +107,7 @@ import genesis_prime/data/message/group_stat.{GroupStat}
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/pending_removal_cancel.{PendingRemovalCancel}
 import genesis_prime/data/message/pending_removal_start.{PendingRemovalStart}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/groups/finder_rule
@@ -234,7 +236,15 @@ pub type State {
     awaiting_entry: Bool,
     /// The player's place in the group finder.
     finder: finder.State,
+    /// Where the player comes out of its match's copy, `None` for the dungeon's entrance.
+    /// A map change keeps it, and an arrival anywhere but that copy forgets it.
+    way_back: Option(WayBack),
   )
+}
+
+/// The place a player stood at when its match moved it into the copy `copy`.
+pub type WayBack {
+  WayBack(copy: MapId, place: Place)
 }
 
 /// What the client asked of its group.
@@ -318,6 +328,7 @@ pub fn new() -> State {
     removals: 0,
     awaiting_entry: False,
     finder: finder.new(),
+    way_back: None,
   )
 }
 
@@ -337,7 +348,8 @@ pub fn entered(
   card card: Card,
   map map: MapId,
 ) -> #(State, List(Effect)) {
-  let stands = State(..group, stands: Some(map))
+  let way_back = option.from_result(way_back_from(group:, map:))
+  let stands = State(..group, stands: Some(map), way_back:)
   case group.service {
     Unwatched -> {
       let awaiting_entry = case residence_map.stand(map:) {
@@ -364,6 +376,17 @@ pub fn entered(
         list.flatten([countdown, own_place(stands), finder_said(arrived)]),
       )
     }
+  }
+}
+
+/// The way back held for the match's copy `map`, `Error(Nil)` for any other map.
+pub fn way_back_from(
+  group group: State,
+  map map: MapId,
+) -> Result(WayBack, Nil) {
+  case group.way_back {
+    Some(back) if back.copy == map -> Ok(back)
+    Some(_) | None -> Error(Nil)
   }
 }
 

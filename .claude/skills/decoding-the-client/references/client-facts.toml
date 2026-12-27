@@ -29697,6 +29697,36 @@ grade = "fairly sure"
 gap = "Read from the saved C and the listing. The factor for a mentored player is not worked out."
 name = "ApplySocketedRunes"
 
+["0x14041b190"]
+statement = "Item.GetSetBonuses lists the rune sets of the worn items, or of one item when one is given. For the worn items it takes each item's own built set list, at most eight (set, power) pairs, and adds one entry for each item and set. It never adds together the power of one set held by two items: each entry's bonuses are judged active against that item's power alone."
+proof = "Listing read (query disassemble): with no item, 0x14041b3d0 add rcx, 0xa0 and 0x14041b3dc call 0x1403d6710, which walks every filled slot of the held-item store's first location (0x1403d6721 cmp, 0x1403d6740 mov); that location is Equipped (records 0x1403faa60 and 0x1403ac840). Per item: 0x14041b41d call clears the block, 0x14041b44e call 0x14041fba0 builds that item's own, 0x14041b453 mov ebx, 0x8 pairs; each pair is appended at 0x14041b4ea, 0x14041b540 and 0x14041b596 mov with no compare against an earlier set id. Per appended pair: 0x14041b72c mov r9d (its power), 0x14041b751 call 0x140677210. UI/RuneSets/RuneSets.lua draws one block per entry. The name is the registry entry at 0x140c58c00."
+grade = "sure"
+name = "GetSetBonuses"
+
+["0x140677330"]
+statement = "Builds one rune set's details for a given power: the set's name, and each of its bonuses that names a spell or a property, with its required power. A bonus is marked active when its required power is at most the given power, each on its own, so every reached tier is active. A property bonus shows its offset times the item budget factor as an added value, and its scalar as a factor."
+proof = "Listing read (query disassemble): 0x140677571 cmp and 0x140677577 cmp (no spell and no property: skipped); 0x140677600 cmp eax, dword ptr [rsi+0x4] with 0x14067760c setnc bl (active when the power is at least requiredPower), inside the loop over the set's twelve bonuses (0x1406777d7 dec rdi), with no exit at a reached one; 0x140677783 mulss xmm3, dword ptr [rsi+0x10] (offset by the factor), 0x14067777e movss (scalar), 0x1406777a1 call 0x1406769c0. UI/RuneSets/RuneSets.lua lines 76 to 84 show nValue x 100 plus (nScalar - 1) x 100."
+grade = "sure"
+name = "PushItemSet"
+
+["0x14040c0b0"]
+statement = "Adds one rune's built properties to the host item's. The host item's runes are merged one at a time, from the first slot to the last. Besides its stats a rune merges its set: the host keeps at most eight (set, power) pairs, and a rune of a set already there adds its power to that pair. The first rune of a set gives the pair its level. Each later rune sets it to (level held x power held + rune level x rune power) / (power held + rune power), a whole-number division that drops the remainder, and the next rune starts from that cut level. So the level is not one weighted mean cut at the end, and the slot order counts: at power 1 each, levels 10, 15, 20 give 12 and then 14, and levels 10, 20, 15 give 15. An empty slot, a rune that does not fit and a second copy of a set rune are left out. The rune level is the rune's own, except while the player's effective level differs from their real level (mentored or raised): then it is the level-scaled one. It also keeps each rune spell once per equip spell, with the highest level and factor."
+proof = "Listing read (query disassemble): 0x14040c16f cmp ecx, r8d (the same set), 0x14040c17a cmp eax, 0x8 (eight pairs). Same set, all unsigned 32-bit: 0x14040c1ac imul (level held x power held), 0x14040c1fd imul (rune level x rune power), 0x14040c201 add, 0x14040c212 add (the new total power), 0x14040c19a xor edx, edx and 0x14040c22a div (by the new total; the remainder is dropped), 0x14040c240 mov (the quotient is the level held for the next rune). The factor is a float mean, 0x14040c232 divss, with no rounding. First rune of a set: 0x14040c253 mov, 0x14040c25b mov (its level as it is). Spell: 0x14040c286 cmp, 0x14040c2b6 maxss (factor), 0x14040c2c0 cmp with 0x14040c2c3 cmovc (the higher level). Its one caller, 0x14040cba0, calls it once per rune inside the slot loop: 0x14040cc5c mov r15d, ebx (slot 0), 0x14040cdec inc ebx, 0x14040cdee add r15, 0x4, 0x14040cdf2 cmp ebx, r12d. Skipped before the call: an empty slot (0x14040cc74 cmp), a rune that does not fit (0x14040cd08 test), a second copy of a set rune (0x14040cd4c cmp, 0x14040cd55 cmp). The level passed: 0x14040cd79 mov r9d (the rune's own), 0x14040cda2 call LevelScaleItemBudget, 0x14040cdad mov r9d (its answer), 0x14040cdbc call; what the scaling does is record 0x14040f710, and the call passes the rune flag (0x14040cd90 mov), under which only the effective-level step can change the level. The arithmetic is read, not emulated."
+grade = "sure"
+name = "AddRunePropertyBlock"
+
+["ItemRuneInstance.itemSetPower"]
+statement = "A rune whose ItemRuneInstance row has both a set (itemSetId) and a power (itemSetPower) gives that power to the set in the one item it is in. Set bonuses come from the runes of one item; the same set in two items gives each item's bonuses on its own."
+proof = "Saved C 0x14040e460.c copies both columns into the rune's block when both are not 0; 0x14040c0b0 sums them per host; 0x14041b190 does not add hosts together. Texts: `client_files.py text 739519 739520` ('whenever they are matched together in an item', 'You can put duplicate Sets into different items, but they'll stack independently of each other'). Rows: `gleam run -m tools/table_rows -- ItemRuneInstance` and `-- Item2 item2FamilyId=33`: 982 live set runes of 91 sets, power 1, 2 or 3."
+grade = "fairly sure"
+gap = "No retail recording of a set bonus with a set split over two items."
+
+["ItemSetBonus.spell4Id"]
+statement = "The spells of set bonuses all have stack cap 1. Where one set gives a stronger form of a spell at a higher required power, the two or three spells share a stack group, with stack priority 100, 200 and 300, so only the strongest reached one can hold."
+proof = "`gleam run -m tools/table_rows -- ItemSet`, `-- ItemSetBonus`, `-- Spell4 <the 105 bonus spell ids>`, `-- Spell4StackGroup`: 99 spells in 49 groups (48 with priorities 100 and 200, one with 100, 200, 300), 6 alone; every group's stackCap is 1. Which cast holds is the server's rule (record Spell4StackGroup.server_rule)."
+grade = "fairly sure"
+gap = "The client applies no stacking rule; that the higher priority replaces rests on the server's rule."
+
 ["0x14056af20"]
 statement = "The fit test of a held item's runes, used when the item's properties are built: a unique rune (bindFlags bit 1) of a worn item is refused when the worn items hold it in two or more slots, and then the rune must pass the install check 0x14056afb0, which asks the equip requirements of the rune and of the item again."
 proof = "Saved C 0x14056af20.c (hash 8eb22adb6de47956). It is entry 0 of the method table 0x140b6c7a0 (read from the binary), which BuildHeldItemProperties 0x14056a430 gives its builder; the builder's +0x168 is the game and +0x170 is 1 for an item at location 0. ApplySocketedRunes 0x14040cba0 calls entry 0."

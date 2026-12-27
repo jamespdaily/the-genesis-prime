@@ -31,7 +31,8 @@
 ////
 //// It then counts the equip spells of the worn items (genesis_prime/shared/spell/spell_plan
 //// `standing_plans`, `standing_unplanned`; tools/coverage/standing_root): how many
-//// are planned, which of those stand only in part, with the first row no cast plays, and
+//// are planned, which of those stand only in part, with the first row no cast plays or the
+//// ally area that reaches nobody, and
 //// which are left out, with the sentence that says what the server does not build.
 ////
 //// It then lists what the server leaves undone that no other part prints, grouped by area, each
