@@ -549,7 +549,9 @@ pub fn closed_frame(
 /// 0x7ff for a cast the caller names a caster for, from where it stands: a creature's cast
 /// of its attack spell on its target, or a cast a player holds for a viewer
 /// (`held_start`). The target is the cast's primary target, which the client draws a client-placed
-/// target row on (`0x140546e60.placement_branches`), the spell its own root, and the
+/// target row on (`0x140546e60.placement_branches`). A cast another cast starts names that
+/// cast's Spell4 as its parent and its root (`parent_spell4_id`, 0 for none, which leaves the
+/// spell its own root), a server choice. The
 /// safe values are a player's cast's (`started_message`). The positions are the
 /// `opening` of the spell's server-placed telegraph rows, which the client draws only
 /// from them (`0x140546e60`, `spell.telegraph_position`), those of the caster and of the
@@ -566,12 +568,16 @@ pub fn creature_started(
   target_unit_id target_unit_id: Int,
   place place: Place,
   opening opening: Opening,
+  parent_spell4_id parent_spell4_id: Int,
 ) -> SpellStarted {
   SpellStarted(
     cast_id:,
     spell4_id:,
-    root_spell4_id: spell4_id,
-    parent_spell4_id: 0,
+    root_spell4_id: case parent_spell4_id {
+      0 -> spell4_id
+      root -> root
+    },
+    parent_spell4_id:,
     caster_unit_id:,
     caster_item_level: 0,
     primary_target_unit_id: target_unit_id,
@@ -683,6 +689,7 @@ pub fn held_start(
       target_unit_id: view.primary_target,
       place:,
       opening: telegraph_entries.none,
+      parent_spell4_id: 0,
     ),
     single_target_go(cast_id: view.cast_id, place:, ignore_cooldown: 1, target:),
   )

@@ -25774,6 +25774,30 @@ proof = "Enum bytes at 0x140c34140 read with d1034/enum.py: value 20 'UnlockActi
 grade = "fairly sure"
 gap = "Read from the saved C, not run. Whether retail's server also checked anything beyond the spell's caster prerequisite (record Prerequisite.prerequisiteTypeId.239) before applying it is not in the client."
 
+["Spell4Effects.88833"]
+statement = "A forced move's dataBits08 turns the unit that casts it: Grond's Thrash (Spell4 37315) turns him one full turn over 5,500 ms from its go 1, and Mordechai's Vicious Barrage (38465) turns by -0.1 of a turn (36 degrees) over 500 ms at each of its gos 1, 2 and 3. The client's flight mover turns at dataBits08 x 2 pi over the flight time and writes movement command kind 20. That a server moving a creature turns it the same way, and by this amount, is this project's choice."
+proof = "tools/table_rows Spell4Effects 88833 86956 86958 86960: effectType 3, targetFlags 1, dataBits00 9, distances 0; 88833 dataBits03 5500, dataBits08 1065353216 (1.0), phaseFlags 2; the other three dataBits03 500, dataBits08 -1110651699 (-0.1), phaseFlags 2, 4, 8. The mover is 0x14039fff0 (it passes dataBits08 x 2 pi / t, and writes kind 20 when that rate is not 0 and no unit is faced); the client runs it only for a unit it controls (Spell4Effects.effectType.3); the command's sampler is 0x140782f40 (movement_command.kind_20)."
+grade = "fairly sure"
+gap = "The turn is the client's mover's for a unit it controls, not a creature the server moves. A retail recording of Thrash with Grond's 0x638 would show the command, its direction and its turn count."
+
+["Spell4Effects.102002"]
+statement = "Darkwitch Gurka's Blinding Flash (Spell4 44315) starts its blind (Spell4 51974) only on a struck player who faces her: the Proxy's target column names prerequisite 7295, the caster standing within the 90 degrees ahead of the struck player. The client tests no Proxy, so the server must."
+proof = "tools/table_rows Spell4Effects 102002: spellId 44315, effectType 26, targetFlags 4, dataBits00 51974, delayTime 300, prerequisiteIdTargetApply 7295. tools/table_rows Prerequisite 7295: type 108, comparison 1, objectId 1. tools/table_rows PositionalRequirement 1: angleCenter 0, angleRange 90, flags 0. The unit order (the struck unit is the check's first) is Spell4Effects.prerequisiteIdTargetApply; the arc is Prerequisite.prerequisiteTypeId.108."
+grade = "fairly sure"
+gap = "What the retail server judged the arc from is not in the client: which moment's facing, and whether the hit radius widens it. A retail recording of Blinding Flash on a player at the arc's edge would settle it."
+
+["Spell4Effects.102003"]
+statement = "Blinding Flash's Normal damage row (Spell4Effects 102003, Spell4 44315) strikes only a player who faces the caster: its target column names prerequisite 37813, which asks for a Normal world (type 143) and for the caster within the 90 degrees ahead of the struck player (type 108, PositionalRequirement 1). The blind's Proxy row 102002 asks the same arc by prerequisite 7295."
+proof = "tools/table_rows Spell4Effects 102003: spellId 44315, effectType 8, targetFlags 4, delayTime 300, prerequisiteIdTargetApply 37813. tools/table_rows Prerequisite 37813: flags 0 (all conditions), type 143 comparison 1 value 0, type 108 comparison 1 objectId 1. Row 186645 is the Veteran twin (14893). The unit order is Spell4Effects.prerequisiteIdTargetApply and the arc Prerequisite.prerequisiteTypeId.108."
+grade = "fairly sure"
+gap = "What the retail server judged the arc from is not in the client: which moment's facing, and whether the hit radius widens it. A retail recording of Blinding Flash on a player at the arc's edge would settle it."
+
+["Spell4Effects.143775"]
+statement = "Trogun's Volcanic Strike (Spell4 51970) and auto-attacks (38793, 38794) start the Flame Sphere Explosion (Spell4 58767) only while he is under a Flame Sphere Aura Buff (Spell4 60501 or 73000)."
+proof = "tools/table_rows Spell4Effects 143775: spellId 51970, effectType 26, targetFlags 1, dataBits00 58767, prerequisiteIdCasterApply 24106; rows 143768 (38793) and 143769 (38794) name the same child behind the same id. tools/table_rows Prerequisite 24106: flags 1, two type 15 conditions, values 60501 and 73000 (Prerequisite.prerequisiteTypeId.15). Spell4 60501 and 73000 are both '[KV] e449 - Forgemaster Trogun - Flame Sphere Aura Buff'."
+grade = "fairly sure"
+gap = "The gate is read from the tables alone, and the server casts no Flame Sphere Aura Buff, so the child is left out. A retail recording of a Volcanic Strike under the buff would show the explosion."
+
 ["Prerequisite.prerequisiteTypeId.239"]
 statement = "Prerequisite type 239 tests whether an action set is unlocked, the set index in the row's value (0 to 3). Comparison 1 passes when the set is unlocked (bit 0 of its 0x19d set value), comparison 2 when it is not; any other comparison fails. The unit must be a player. An index of 4 or more counts as not unlocked. Rows: 36091 to 36094 (sets 0 to 3, comparison 2) are the caster prerequisites of the four unlock spells; 28560, 28561, 28563, 28564 (sets 0 to 3, comparison 1) and 36727, 36728 (set 1 unlocked and set 2 not; set 2 unlocked and set 3 not) are used by no client table searched."
 proof = "EvaluatePrerequisiteCondition 0x1404a2100 (saved C, hash b94a1e3e5c2b3902) case 0xef calls slot 0xb8 of the prerequisite class 0x140b67740 (bytes at 0x140b677f8: 0x14049ca10). 0x14049ca10 (8eb22adb6de47956): unit kind 0x14 or 0x17 else false; value below 4 reads game 0x1448 + value x 4 bit 0; comparison 1 returns the bit, 2 its inverse, else false. Rows: `gleam run -m tools/table_rows -- Prerequisite 36091 36092 36093 36094 28560 28561 28563 28564 36727 36728`. Failure texts (`client_files.py text`): 635135 'Action Set already unlocked', 635136 to 635138 'Action Set 2/3/4 already unlocked', 555113 'You must unlock Action Set 1 first.', 555315, 555316, 643497, 643496. Users searched: AccountItem.prerequisiteId, Spell4.prerequisiteIdCasterCast, Item2.prerequisiteId, StoreDisplayInfo.prerequisiteId, LevelUpUnlock.prerequisiteId, and a grep of the saved C for each id."
@@ -27344,6 +27368,18 @@ statement = "Each pulse of a gathering tool on its own kind of node deals a shar
 proof = "`gleam run -m tools/table_rows -- Spell4Effects spellId=<id>` for the ten spells: effectType 8, parameterType00 7, parameterValue00 the share, dataBits00 1.0, dataBits01 0; the second row dataBits01 1 with no parameter; 82517 has three effectType 26 (Proxy) rows with dataBits00 the spell. `-- Prerequisite 29471 29472 29473 29474`: type 4, values 876, 996, 995, 994. Parameter type 7 is the target's maximum health (record 0x140565600)."
 grade = "fairly sure"
 gap = "The three spells of the Multi-Tool were not read. Whether armour or a damage multiplier changes the pulse on retail is not in the client."
+
+["Spell4.48829.prerequisiteIdAoeTarget"]
+statement = "Grond's Sand Blast (Spell4 48829) does not strike a unit under Thrash's spin (40109), its Veteran twin (63123) or an earlier Sand Blast (48829). A struck unit is under 40109 or 48829 for the 1,000 ms of that spell's Fluff row. The client's reader of the column was not traced: that the server applies it to the units an area strikes is this project's reading."
+proof = "tools/table_rows Spell4 48829: prerequisiteIdAoeTarget 30153. tools/table_rows Prerequisite 30153: flags 0, three type 15 conditions, comparison 2, values 40109, 63123, 48829. tools/table_rows Spell4Effects 181868 181867: effectType 17, targetFlags 4, durationTime 1000, in 40109 and 48829. A Fluff row keeps its spell on the unit for its lifetime (Spell4Effects.effectType.17); type 15 is Prerequisite.prerequisiteTypeId.15."
+grade = "fairly sure"
+gap = "The client's reader of Spell4.prerequisiteIdAoeTarget was not traced. A retail recording of Thrash with a player under the spin where the first Sand Blast lands would settle it."
+
+["Spell4.spell4CCConditionsIdTarget.creature_cast"]
+statement = "The target state mask of a creature's cast does not stop an area spell or a child from striking a player who holds a masked state. The client tests the mask for the local player's own press alone, and only against the one unit of the cast: a ground-placed cast (targeting kind 4) tests no unit, and for kinds 0 and 2 the unit is the caster. So the server reads it for no boss cast whose kind needs no unit, and for no child."
+proof = "CheckCastUnitTargetRange 0x1403b2240 (saved C, made under 449db29719070ab6) calls CheckSpellCCConditions on its one target unit; its caller 0x1403b0880 takes the point branch for kinds 4, 7 and 8 (the test `iVar5 == 4 || iVar5 - 7U < 2` on the spell record's word 0x7c) and reaches 0x1403b2240 in the other branch. That every chain to the check starts at the local player's press is cast.cc_state_lands; the kinds are Spell4TargetMechanics.targetType. Grond's 37281, 37282, 37315, 37585, 40109, 37223 and 50232 name a mask row (Spell4.spell4CCConditionsIdTarget 1); 50232 alone is kind 1, and it is a child."
+grade = "fairly sure"
+gap = "What the retail server did with the mask is not in the client. A retail recording of one of these casts landing on a player who holds a masked state would settle it."
 
 ["0x1405a20d0"]
 statement = "Builds the add-a-slot part (tAddInfo) of GetEngravingInfo's answer. It stops when the item's rune slot count is at or above its maximum. Otherwise it reads a byte of the item's 16-byte rune slot block without testing that the block is valid. For an item whose block is marked invalid it reads memory address 9 and the client crashes."

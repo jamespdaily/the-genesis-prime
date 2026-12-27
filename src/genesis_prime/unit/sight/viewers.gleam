@@ -1595,6 +1595,7 @@ fn position_commands(
       | relayed_movement.MoveAsked(..)
       | relayed_movement.MoveDefault(..)
       | relayed_movement.Rotation(..)
+      | relayed_movement.Spin(..)
       | relayed_movement.RotationDefault(..)
       | relayed_movement.FaceUnit(..)
       | relayed_movement.FacePoint(..)

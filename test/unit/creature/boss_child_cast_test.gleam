@@ -22,6 +22,7 @@ import genesis_prime/shared/creature/boss_ability.{type Row, Auto, Row, Special}
 import genesis_prime/shared/creature/creature_attack.{BossKit, Ordinary}
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/spell/spell_plan
@@ -768,13 +769,16 @@ pub fn a_go_with_a_child_on_each_struck_unit_opens_one_child_cast_for_each_test(
     assert went_phases(fight, cast_id) == [#(3500, 0)]
     assert finished(fight, cast_id) == [3500]
   })
-  // Both 25 m away at the go, outside the 20 m circle.
+  // Player 2 is 25 m from player 1 at the go: the 20 m circle lies on the cast's target.
   let away =
     run(opened, 3000)
-    |> moved(1, at(0.0, -25.0))
-    |> moved(2, at(3.0, -25.0))
+    |> moved(2, at(0.0, 21.0))
     |> run(5000)
-  assert casts(away, subdue) == [] as "nobody struck: no child"
+  assert list.map(casts(away, subdue), fn(child) {
+      { child.1 }.primary_target_unit_id
+    })
+    == [unit_of(1)]
+    as "a player the go does not strike has no child"
 }
 
 pub fn a_delayed_child_opens_after_its_delay_and_outlives_its_parents_close_test() -> Nil {
@@ -800,9 +804,10 @@ pub fn a_delayed_child_opens_after_its_delay_and_outlives_its_parents_close_test
 
 pub fn children_open_at_once_each_keep_their_own_timers_and_answers_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Player 2 stands 20 m ahead, inside the first sand blast and outside the spin.
+  // Player 2 stands 20 m behind, inside the first sand blast and outside the spin: the
+  // blast's box has a negative z offset.
   let opened = fought(rows: [kit_special(grond, thrash, 0)])
-  let opened = joined(opened, 2, at(0.0, -20.0))
+  let opened = joined(opened, 2, at(0.0, 20.0))
   let opened = Fight(..opened, silent: [#(unit_of(2), sand_blast)])
   let fight = run(opened, 12_000)
   assert cast_times(fight, spin) == [3500]
@@ -934,9 +939,10 @@ pub fn a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_chi
   use <- owned_test.run(60_000)
   let #(fight, open) = mid_thrash()
   let broken = controlled(fight) |> run(20_000)
+  // An interrupt's one news writes 0x7f9 and the cast's 0x7fe (`unit_news.CastInterrupted`).
   list.each(open, fn(cast_id) {
     assert interrupted(broken, cast_id) == [4800]
-    assert finished(broken, cast_id) == [4800]
+    assert finished(broken, cast_id) == []
   })
   assert casts_after(broken, 4800) == [] && strikes_after(broken, 4800) == []
     as "the spin and every sand blast end"
@@ -1018,8 +1024,10 @@ pub fn a_turning_boss_opens_two_sand_blasts_in_two_directions_test() -> Nil {
     float.min(turned, 2.0 *. maths.pi() -. turned) *. 180.0 /. maths.pi()
   assert float.loosely_equals(turned, with: 72.0, tolerating: 0.1)
     as "1100 ms of the turn apart"
+  // A cast's turn to its target is a path of one point; a walk has more.
   assert list.all(news(fight), fn(said) {
     case said.1 {
+      unit_news.CreatureMoved(path: creature_path.Timed(rest: [], ..)) -> True
       unit_news.CreatureMoved(..) -> False
       _ -> True
     }
@@ -1034,16 +1042,16 @@ pub fn a_player_the_spin_struck_is_not_struck_by_a_sand_blast_for_a_second_test(
   let fight =
     fought(rows: [kit_special(grond, thrash, 0)])
     |> joined(2, at(0.0, -4.5))
-    |> joined(3, at(0.0, -25.0))
+    |> joined(3, at(0.0, 25.0))
     |> run(3600)
-    |> moved(2, at(0.0, -20.0))
+    |> moved(2, at(0.0, 20.0))
     |> run(3900)
   assert struck(fight, sand_blast) == [#(3900, unit_of(3))]
     as "the first blast passes over the two the spin holds"
   // Its hold ended at 4500 ms: the second blast, going at 5000 ms, strikes it.
   let fight = run(fight, 4700)
   let assert [_, #(_, second)] = casts(fight, sand_blast) as "a second blast"
-  let fight = moved(fight, 2, along(yaw_of(second), 20.0)) |> run(5000)
+  let fight = moved(fight, 2, along(yaw_of(second), -20.0)) |> run(5000)
   assert list.contains(struck(fight, sand_blast), #(5000, unit_of(2)))
 }
 

@@ -13,6 +13,7 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_unit_ids.{GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{GuildUnitName}
 import genesis_prime/data/message/half_float
+import genesis_prime/data/message/movement_kind_20.{MovementKind20}
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/movement_face_point.{MovementFacePoint}
 import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
@@ -822,7 +823,9 @@ fn stopped(state_flags state_flags: Int) -> List(RelayedMovement) {
 /// with the blend bit set, so the client turns the creature over half a second and keeps it
 /// facing the unit or the point (`movement_command.kind_18`, `movement_command.kind_19`,
 /// `0x140715c00`). A `Fixed` facing is kind 14 with the bit clear, which takes it at once
-/// (`0x140715350`), so a creature killed or held stays as it was. A `Home` facing, the creature
+/// (`0x140715350`), so a creature killed or held stays as it was. A creature turning on itself
+/// is kind 20 with the time already gone as its offset, its blend bit clear as the client's own
+/// writer leaves it (`movement_command.kind_20.blend_and_writer`). A `Home` facing, the creature
 /// arriving at its spawn, is written as kind 19 toward the point 1 m from `standing_at` along
 /// the facing, so the client blends the turn instead of showing a snap (kind 14's own blend
 /// timing is not read, `0x140785050`; the choice to blend it is the server's). That kind 19 holds only
@@ -851,7 +854,23 @@ pub fn face_frame(
         y: start_place.y(place),
         z: start_place.z(place),
       )
-    creature_turn.Fixed(facing:) | creature_turn.Spinning(from: facing, ..) ->
+    creature_turn.Spinning(from:, turns:, duration_ms:, started_ms:) ->
+      relayed_movement.Spin(
+        MovementKind20(
+          yaw: float32.to_bits(from.yaw),
+          pitch: float32.to_bits(from.pitch),
+          roll: float32.to_bits(from.roll),
+          duration_ms:,
+          turn_rate: half_float.client_bits(
+            value: turns
+            *. maths.tau()
+            /. { int.to_float(duration_ms) /. 1000.0 },
+          ),
+          time_offset: int.max(0, at_ms - started_ms),
+          blends: 0,
+        ),
+      )
+    creature_turn.Fixed(facing:) ->
       relayed_movement.Rotation(MovementRotation(
         yaw: float32.to_bits(facing.yaw),
         pitch: float32.to_bits(facing.pitch),

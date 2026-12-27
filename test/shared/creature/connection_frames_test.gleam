@@ -378,6 +378,7 @@ fn movement_states(
       | relayed_movement.SplineWalk(..)
       | relayed_movement.Velocity(..)
       | relayed_movement.Rotation(..)
+      | relayed_movement.Spin(..)
       | relayed_movement.FaceUnit(..)
       | relayed_movement.FacePoint(..)
       | relayed_movement.Mode(..) -> False
@@ -561,6 +562,7 @@ fn written_points(
             | relayed_movement.VelocityDefault(..)
             | relayed_movement.MoveDefault(..)
             | relayed_movement.Rotation(..)
+            | relayed_movement.Spin(..)
             | relayed_movement.RotationDefault(..)
             | relayed_movement.FaceUnit(..)
             | relayed_movement.FacePoint(..)

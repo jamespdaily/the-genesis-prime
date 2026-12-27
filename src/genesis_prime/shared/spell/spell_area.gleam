@@ -1940,7 +1940,9 @@ pub fn area_of_spell(
 /// and, for a cast whose phase the client compares with a row's (`spell_plan.compares_telegraph_phase`),
 /// whose phaseFlags name the go (bit n is go n): the shapes of those rows, or `None` when the
 /// spell has hit rows and the go has none, so it strikes nobody. A hit twin (flag 0x40) is
-/// never drawn, so it is chosen by its phase alone. A spell with no hit row is read by its area
+/// never drawn, so it is chosen by its phase alone; a drawn hit row of such a cast that names
+/// no go any twin names strikes at its own, a guess: Spell4 51563's one twin, a circle, names
+/// its first go, and its drawn rings the five after it. A spell with no hit row is read by its area
 /// row at every go (`InsideRow`). A drawn hit row timed from a go (flag 0x2000) is refused, as
 /// is a row the creature reading does not build.
 pub fn hit_shapes_by_go(
@@ -1963,8 +1965,31 @@ pub fn hit_shapes_by_go(
   let phased = spell_plan.compares_telegraph_phase(row:, base:)
   let links = telegraph_links_of(tables:, spell4_id: id)
   let hit_rows = hit_rows_of(tables:, links:, id:)
+  // A twin takes the place of the drawn rows at its own gos. A drawn hit row of a phased cast
+  // that names none of them is not twinned, and strikes at its own.
+  let untwinned = case phased && list.any(hit_rows, is_twin) {
+    True -> {
+      let twinned =
+        list.index_map(go_times_ms, fn(_, go) { go })
+        |> list.filter(fn(go) {
+          list.any(hit_rows, fn(row) {
+            spell_effect.names_phase(phase_flags: row.phase_flags, phase: go)
+          })
+        })
+      linked_rows_of(tables:, links:, id:)
+      |> list.filter(fn(row) { !is_twin(row:) })
+      |> hit_rows_among
+      |> list.filter(fn(row) {
+        !list.any(twinned, fn(go) {
+          spell_effect.names_phase(phase_flags: row.phase_flags, phase: go)
+        })
+      })
+    }
+    False -> []
+  }
+  let struck_by = list.append(hit_rows, untwinned)
   use Nil <- result.try(
-    list.try_each(hit_rows, fn(row) {
+    list.try_each(struck_by, fn(row) {
       case !is_twin(row:) && telegraph_window.timed_from_a_go(row:) {
         True ->
           Error(TelegraphTimedFromAGo(spell4_id: id, telegraph_id: row.id))
@@ -1972,18 +1997,16 @@ pub fn hit_shapes_by_go(
       }
     }),
   )
-  use placed <- result.try(placed_rows(
+  use placed <- result.map(placed_rows(
     id:,
-    rows: hit_rows,
+    rows: struck_by,
     reading: CreatureReading,
   ))
-  Ok(
-    list.index_map(go_times_ms, fn(_, go) {
-      shapes_at_go(placed:, go:, phased:, drawn: fn(row) {
-        is_twin(row:) || telegraph_window.drawn_at(row:, go_times_ms:, go:)
-      })
-    }),
-  )
+  list.index_map(go_times_ms, fn(_, go) {
+    shapes_at_go(placed:, go:, phased:, drawn: fn(row) {
+      is_twin(row:) || telegraph_window.drawn_at(row:, go_times_ms:, go:)
+    })
+  })
 }
 
 /// How a unit counts as inside at go `go` of a cast with the hit rows `placed` (each with its
@@ -2078,7 +2101,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature hit rows by go",
-      missing: "a creature's cast strikes with the hit rows the client draws at the go, and for a cast whose phase the client compares (a Multiphase cast, or a channel whose spellChannelFlags has bit 1) that its phase names: a row still counts as drawn at a go equal to its end, and a hit twin (flag 0x40, never drawn) is struck by its phase alone (at every go for a cast whose phase the client does not compare), both guesses the client's code does not settle; a hit row behind a caster prerequisite (prerequisiteIdCaster, which the client draws only while the caster passes it) is read as drawn whatever the caster, no row of the retail-listed specials has one; a drawn hit row timed from a go (flag 0x2000) is refused",
+      missing: "a creature's cast strikes with the hit rows the client draws at the go, and for a cast whose phase the client compares (a Multiphase cast, or a channel whose spellChannelFlags has bit 1) that its phase names: a row still counts as drawn at a go equal to its end, and a hit twin (flag 0x40, never drawn) is struck by its phase alone (at every go for a cast whose phase the client does not compare; a drawn hit row of a phased cast that names no go of a twin strikes beside it), all guesses the client's code does not settle; a hit row behind a caster prerequisite (prerequisiteIdCaster, which the client draws only while the caster passes it) is read as drawn whatever the caster, no row of the retail-listed specials has one; a drawn hit row timed from a go (flag 0x2000) is refused",
     ),
     gap.Entry(
       area: "Player area orders",

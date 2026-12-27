@@ -1847,6 +1847,7 @@ fn after_command(
     | relayed_movement.MoveAsked(_)
     | relayed_movement.MoveDefault(_)
     | relayed_movement.Rotation(_)
+    | relayed_movement.Spin(_)
     | relayed_movement.RotationDefault(_)
     | relayed_movement.FaceUnit(_)
     | relayed_movement.FacePoint(_)
@@ -2171,6 +2172,7 @@ pub fn last_position(
     | relayed_movement.MoveAsked(_)
     | relayed_movement.MoveDefault(_)
     | relayed_movement.Rotation(_)
+    | relayed_movement.Spin(_)
     | relayed_movement.RotationDefault(_)
     | relayed_movement.FaceUnit(_)
     | relayed_movement.FacePoint(_)
@@ -3083,6 +3085,7 @@ fn relayed_kind(command: relayed_movement.RelayedMovement) -> Int {
     relayed_movement.Rotation(..) -> 14
     relayed_movement.FaceUnit(..) -> 18
     relayed_movement.FacePoint(..) -> 19
+    relayed_movement.Spin(..) -> 20
     relayed_movement.RotationDefault(..) -> 21
     relayed_movement.StateFlags(..) -> 24
     relayed_movement.StateDefault(..) -> 26

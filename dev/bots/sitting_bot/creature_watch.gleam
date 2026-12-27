@@ -55,7 +55,7 @@ import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/movement_time
 import genesis_prime/data/message/relayed_movement.{
   type RelayedMovement, FacePoint, FaceUnit, Mode, MoveAsked, MoveDefault, Path,
-  Platform, Position, Rotation, RotationDefault, SplineWalk, StateDefault,
+  Platform, Position, Rotation, Spin, RotationDefault, SplineWalk, StateDefault,
   StateFlags, Time, TimedPath, Velocity, VelocityDefault,
 }
 import genesis_prime/data/table/loader/store as table_store
@@ -418,6 +418,7 @@ fn kind_5s(
         | MoveAsked(_)
         | MoveDefault(_)
         | Rotation(_)
+        | Spin(_)
         | FaceUnit(_)
         | FacePoint(_)
         | RotationDefault(_)

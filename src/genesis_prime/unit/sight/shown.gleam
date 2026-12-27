@@ -464,9 +464,17 @@ pub fn pose_of(
       let aim = case face {
         None -> Error(Nil)
         Some(creature_turn.Fixed(facing:))
-        | Some(creature_turn.Home(facing:))
-        | Some(creature_turn.Spinning(from: facing, ..)) ->
-          Ok(Fixed(facing.yaw))
+        | Some(creature_turn.Home(facing:)) -> Ok(Fixed(facing.yaw))
+        Some(creature_turn.Spinning(from:, turns:, duration_ms:, started_ms:)) ->
+          Ok(Fixed(
+            creature_turn.spun(
+              from:,
+              turns:,
+              duration_ms:,
+              started_ms:,
+              now_ms:,
+            ).yaw,
+          ))
         Some(creature_turn.Point(place: point)) ->
           Ok(Toward(area.point_of(place: point)))
         Some(creature_turn.Unit(unit_id: faced)) ->
