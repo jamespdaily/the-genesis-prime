@@ -14,10 +14,9 @@
 
 import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/combat/area
 import genesis_prime/shared/creature/creature_path.{type Path}
-import genesis_prime/shared/spell/spell_plan.{
-  type BotAttack, type BotBlow, type Heal,
-}
+import genesis_prime/shared/spell/spell_plan.{type BotAttack, type BotShield}
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -56,24 +55,23 @@ pub type Seen {
 pub type Phase {
   /// No cast is open: the next may start at `next_at_ms`.
   Idle(next_at_ms: Int)
-  /// The cast `cast_id` at the creature `unit_id` of life `life`, started at `started_ms`,
-  /// whose blows still to come are `left`: it is over at `ends_ms`, and the next may start
-  /// at `next_at_ms`.
+  /// The cast `cast_id` at the creature `unit_id` of life `life`, whose pulses still to come
+  /// are `left`, each its number and time: it is over at `ends_ms`, and the next may start at
+  /// `next_at_ms`.
   Casting(
     cast_id: Int,
     unit_id: Int,
     life: Int,
-    started_ms: Int,
-    left: List(BotBlow),
+    left: List(#(Int, Int)),
     ends_ms: Int,
     next_at_ms: Int,
   )
 }
 
-/// The shield a shot still owes its bot's owner at `at_ms`, by the child spell and its heal
-/// row. It does not depend on the shot's target or on the phase.
+/// The shield a shot of the spell `parent` still owes its bot's owner at `at_ms`. It does not
+/// depend on the shot's target or on the phase.
 pub type Owed {
-  Owed(at_ms: Int, spell4_id: Spell4Id, heal: Heal)
+  Owed(at_ms: Int, parent: Spell4Id, shield: BotShield)
 }
 
 /// One bot: the path it was last sent on, the places its owner has been since, which it runs
@@ -89,25 +87,34 @@ pub type Effect {
   Ran(path: Path)
   /// The bot stands at `place` at once: its viewers are told.
   Placed(place: Place)
-  /// The bot starts the cast `cast_id` at the unit `unit_id`: its viewers and the owner are
-  /// told.
-  CastStarted(cast_id: Int, unit_id: Int)
+  /// The bot starts the cast `cast_id` of the spell `spell4_id` at the unit `unit_id`: its
+  /// viewers and the owner are told.
+  CastStarted(cast_id: Int, spell4_id: Spell4Id, unit_id: Int)
   /// The open cast `cast_id` ends with no go to come: its channel is over, or its target is
   /// gone or another.
   Ended(cast_id: Int)
-  /// The shot of the cast `cast_id` goes at the creature `unit_id` of life `life`: the
-  /// creature is told the strike.
-  Struck(cast_id: Int, unit_id: Int, life: Int)
-  /// The pulse `phase` of the channel `cast_id` is due: the child spell `spell4_id` is cast
-  /// on each creature of the area around the bot, and strikes its damage row.
+  /// The shot of the cast `cast_id` of the spell `spell4_id` goes at the creature `unit_id`
+  /// of life `life`: the creature is told the strike of the damage row.
+  Struck(
+    cast_id: Int,
+    spell4_id: Spell4Id,
+    damage_effect_id: Spell4EffectsId,
+    unit_id: Int,
+    life: Int,
+  )
+  /// The pulse `phase` of the channel `cast_id` of the spell `parent` is due: the child spell
+  /// `spell4_id` is cast on each creature `row` selects around the bot, and strikes its damage
+  /// row.
   Swept(
     cast_id: Int,
     phase: Int,
+    parent: Spell4Id,
+    row: area.Row,
     spell4_id: Spell4Id,
     damage_effect_id: Spell4EffectsId,
   )
-  /// The child spell `spell4_id` restores the owner's shield by its row `heal`.
-  Shielded(spell4_id: Spell4Id, heal: Heal)
+  /// The shield a shot of the spell `parent` owed is given to the owner.
+  Shielded(parent: Spell4Id, shield: BotShield)
   /// The bot's timer is set `after_ms` from now.
   Wait(after_ms: Int)
 }
@@ -174,15 +181,14 @@ pub fn step(
     Some(_), Ok(_) | Some(_), Error(Nil) | None, _ -> following(bot:, seen:)
   }
   let #(due, owed) =
-    list.partition(bot.owed, fn(shield) { shield.at_ms <= seen.now_ms })
+    list.partition(bot.owed, fn(one) { one.at_ms <= seen.now_ms })
   let shields =
-    list.map(due, fn(shield) { Shielded(shield.spell4_id, shield.heal) })
-  let waits =
-    list.map(owed, fn(shield) { shield.at_ms })
-    |> list.append(option.values([wake]))
-  let wait = case list.sort(waits, int.compare) {
-    [earliest, ..] -> [Wait(int.max(0, earliest - seen.now_ms))]
-    [] -> []
+    list.map(due, fn(one) { Shielded(parent: one.parent, shield: one.shield) })
+  let wakes =
+    list.append(option.values([wake]), list.map(owed, fn(one) { one.at_ms }))
+  let wait = case list.reduce(wakes, int.min) {
+    Ok(earliest) -> [Wait(int.max(0, earliest - seen.now_ms))]
+    Error(Nil) -> []
   }
   #(Bot(..bot, owed:), list.flatten([effects, shields, wait]))
 }
@@ -190,16 +196,9 @@ pub fn step(
 /// How near the target's point a bot casts from. An area around the bot selects by the
 /// point alone (`area.InsideRow`), so its reach adds no hit radius.
 fn reach_of(attack attack: BotAttack, hit_radius hit_radius: Float) -> Float {
-  let on_an_area =
-    list.any(attack.blows, fn(blow) {
-      case blow {
-        spell_plan.AreaBlow(..) -> True
-        spell_plan.Shot(..) | spell_plan.Shield(..) -> False
-      }
-    })
-  case on_an_area {
-    True -> attack.range
-    False -> attack.range +. hit_radius
+  case attack.blow {
+    spell_plan.AreaPulses(..) -> attack.range
+    spell_plan.Shot(..) -> attack.range +. hit_radius
   }
 }
 
@@ -288,15 +287,16 @@ fn followed(
         | creature_path.Routed(..) -> []
       }
       let way = list.append(ahead, bot.trail)
-      let #(via, to) = cut_short(first: here, rest: way, by: stop_short)
-      let #(sent, effects, wake) = run(bot:, from: here, via:, to:, seen:)
-      let trail = case sent.path {
-        creature_path.Standing(..) -> latest(way)
-        creature_path.Running(..)
-        | creature_path.Timed(..)
-        | creature_path.Routed(..) -> []
+      case creature_path.runs(speed: seen.speed) {
+        True -> {
+          let #(via, to) = cut_short(first: here, rest: way, by: stop_short)
+          run(bot: Bot(..bot, trail: []), from: here, via:, to:, seen:)
+        }
+        False -> {
+          let #(bot, stopped) = stopped(bot:, here:, now_ms: seen.now_ms)
+          #(Bot(..bot, trail: latest(way)), stopped, None)
+        }
       }
-      #(Bot(..sent, trail:), effects, wake)
     }
   }
 }
@@ -325,7 +325,7 @@ fn attacking(
   case bot.phase {
     Casting(unit_id: at, life: at_life, ..)
       if at == unit_id && at_life == life
-    -> landed(bot:, now_ms:)
+    -> landed(bot:, attack:, now_ms:)
     Casting(..) -> {
       let #(bot, ended) = dropped_cast(bot:)
       let #(bot, effects, wake) =
@@ -343,10 +343,9 @@ fn attacking(
           let to = creature_path.along(from: here, to: place, fraction:)
           let heading =
             creature_path.distance(from: creature_path.end(bot.path), to: place)
-          let arrives_ms = creature_path.arrives_ms(bot.path, now_ms)
-          case heading <=. reach && now_ms < arrives_ms {
-            True -> #(bot, [], Some(arrives_ms))
-            False -> run(bot:, from: here, via: [], to:, seen:)
+          case arrival(bot:, now_ms:) {
+            Some(arrives_ms) if heading <=. reach -> #(bot, [], Some(arrives_ms))
+            Some(_) | None -> run(bot:, from: here, via: [], to:, seen:)
           }
         }
         False -> {
@@ -359,13 +358,24 @@ fn attacking(
                   cast_id: seen.cast_id,
                   unit_id:,
                   life:,
-                  started_ms: now_ms,
-                  left: attack.blows,
+                  left: case attack.blow {
+                    spell_plan.AreaPulses(pulses_ms:, ..) ->
+                      list.index_map(pulses_ms, fn(at_ms, phase) {
+                        #(phase, now_ms + at_ms)
+                      })
+                    spell_plan.Shot(..) -> []
+                  },
                   ends_ms: now_ms + attack.cast_ms,
                   next_at_ms: now_ms + attack.period_ms,
                 )
-              let started = CastStarted(cast_id: seen.cast_id, unit_id:)
-              let #(bot, due, wake) = landed(bot: Bot(..bot, phase:), now_ms:)
+              let started =
+                CastStarted(
+                  cast_id: seen.cast_id,
+                  spell4_id: attack.spell4_id,
+                  unit_id:,
+                )
+              let #(bot, due, wake) =
+                landed(bot: Bot(..bot, phase:), attack:, now_ms:)
               #(bot, list.flatten([stopped, [started], due]), wake)
             }
           }
@@ -375,79 +385,76 @@ fn attacking(
   }
 }
 
-/// The open cast's blows that are due by `now_ms`, in order. A shot's go closes the cast and
-/// puts its shields in `owed`; a channel's cast is over at its end.
+/// The open cast's blows that are due by `now_ms`, in order. A shot goes as its cast ends,
+/// which closes the cast and puts its shields in `owed`; a channel's cast is closed at its
+/// end, after its pulses.
 fn landed(
   bot bot: Bot,
+  attack attack: BotAttack,
   now_ms now_ms: Int,
 ) -> #(Bot, List(Effect), Option(Int)) {
   case bot.phase {
     Idle(..) -> #(bot, [], None)
-    Casting(
-      cast_id:,
-      unit_id:,
-      life:,
-      started_ms:,
-      left:,
-      ends_ms:,
-      next_at_ms:,
-    ) -> {
-      let #(due, left) =
-        list.split_while(left, fn(blow) { started_ms + blow.at_ms <= now_ms })
-      let effects =
-        list.filter_map(due, fn(blow) {
-          case blow {
-            spell_plan.Shot(..) -> Ok(Struck(cast_id:, unit_id:, life:))
-            spell_plan.AreaBlow(phase:, spell4_id:, damage_effect_id:, ..) ->
-              Ok(Swept(cast_id:, phase:, spell4_id:, damage_effect_id:))
-            spell_plan.Shield(..) -> Error(Nil)
-          }
-        })
-      let shot =
-        list.any(due, fn(blow) {
-          case blow {
-            spell_plan.Shot(..) -> True
-            spell_plan.AreaBlow(..) | spell_plan.Shield(..) -> False
-          }
-        })
+    Casting(cast_id:, unit_id:, life:, left:, ends_ms:, next_at_ms:) -> {
       let over = Bot(..bot, phase: Idle(next_at_ms))
-      case shot, left {
-        True, _ -> {
+      let is_over = now_ms >= ends_ms
+      let parent = attack.spell4_id
+      case attack.blow {
+        spell_plan.Shot(damage_effect_id:, shields:) if is_over -> {
           let owed =
-            list.filter_map(list.append(due, left), fn(blow) {
-              case blow {
-                spell_plan.Shield(at_ms:, spell4_id:, heal:) ->
-                  Ok(Owed(at_ms: started_ms + at_ms, spell4_id:, heal:))
-                spell_plan.Shot(..) | spell_plan.AreaBlow(..) -> Error(Nil)
-              }
+            list.map(shields, fn(shield) {
+              Owed(at_ms: ends_ms + shield.after_ms, parent:, shield:)
             })
           #(
             Bot(..over, owed: list.append(bot.owed, owed)),
-            effects,
+            [
+              Struck(
+                cast_id:,
+                spell4_id: parent,
+                damage_effect_id:,
+                unit_id:,
+                life:,
+              ),
+            ],
             Some(next_at_ms),
           )
         }
-        False, [] if now_ms >= ends_ms -> #(
-          over,
-          list.append(effects, [Ended(cast_id:)]),
-          Some(next_at_ms),
-        )
-        False, _ -> {
-          let wake = case left {
-            [blow, ..] -> started_ms + blow.at_ms
-            [] -> ends_ms
-          }
-          let phase =
-            Casting(
-              cast_id:,
-              unit_id:,
-              life:,
-              started_ms:,
-              left:,
-              ends_ms:,
-              next_at_ms:,
+        spell_plan.Shot(..) -> #(bot, [], Some(ends_ms))
+        spell_plan.AreaPulses(row:, spell4_id:, damage_effect_id:, ..) -> {
+          let #(due, left) =
+            list.split_while(left, fn(pulse) { pulse.1 <= now_ms })
+          let pulses =
+            list.map(due, fn(pulse) {
+              Swept(
+                cast_id:,
+                phase: pulse.0,
+                parent:,
+                row:,
+                spell4_id:,
+                damage_effect_id:,
+              )
+            })
+          let open =
+            Bot(
+              ..bot,
+              phase: Casting(
+                cast_id:,
+                unit_id:,
+                life:,
+                left:,
+                ends_ms:,
+                next_at_ms:,
+              ),
             )
-          #(Bot(..bot, phase:), effects, Some(wake))
+          case left {
+            [next, ..] -> #(open, pulses, Some(next.1))
+            [] if is_over -> #(
+              over,
+              list.append(pulses, [Ended(cast_id:)]),
+              Some(next_at_ms),
+            )
+            [] -> #(open, pulses, Some(ends_ms))
+          }
         }
       }
     }
@@ -460,9 +467,11 @@ fn stopped(
   here here: Place,
   now_ms now_ms: Int,
 ) -> #(Bot, List(Effect)) {
-  case now_ms < creature_path.arrives_ms(bot.path, now_ms) {
-    True -> #(Bot(..bot, path: creature_path.Standing(at: here)), [Placed(here)])
-    False -> #(bot, [])
+  case arrival(bot:, now_ms:) {
+    Some(_) -> #(Bot(..bot, path: creature_path.Standing(at: here)), [
+      Placed(here),
+    ])
+    None -> #(bot, [])
   }
 }
 

@@ -2666,11 +2666,9 @@ pub fn bot_shields(
   case product {
     cast_state.Healing(healed:) -> {
       let listed =
-        cast_state.Listed(
+        cast_state.listed_without_row(
           effect_id: healed.effect_id,
           delay_ms: healed.delay_ms,
-          until_removed: False,
-          instance_id: None,
           damage: Some(cast_heal.heal_description(healed:)),
         )
       let go =
@@ -2720,7 +2718,7 @@ pub fn bot_shields(
   }
 }
 
-/// One message of a bot's cast: written to the owner, and told to the map as the bot's news.
+/// One message of a bot: written to the owner, and told to the map as the bot's news.
 pub fn bot_told(
   entered entered: unit_state.State,
   bot_unit_id bot_unit_id: Int,
@@ -2772,12 +2770,14 @@ fn bot_went(
     ])
   #(
     entered,
-    list.append(
-      list.map(messages, fn(message) { out.Write(frame: message.0) }),
-      list.map(messages, fn(message) {
-        unit_tell.owned(entered:, unit_id: asked.bot_unit_id, news: message.1)
-      }),
-    ),
+    list.flat_map(messages, fn(message) {
+      bot_told(
+        entered:,
+        bot_unit_id: asked.bot_unit_id,
+        frame: message.0,
+        news: message.1,
+      )
+    }),
   )
 }
 

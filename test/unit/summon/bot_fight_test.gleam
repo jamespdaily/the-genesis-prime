@@ -7,9 +7,6 @@
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/spell_effect_result
-import genesis_prime/data/message/spell_finished
-import genesis_prime/data/message/spell_go
-import genesis_prime/data/message/spell_started
 import genesis_prime/data/table/id.{
   EldanAugmentationId, Spell4EffectsId, Spell4Id,
 }
@@ -42,7 +39,6 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/result
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
@@ -280,19 +276,22 @@ fn moves(run run: Run, x x: Float, ms ms: Int) -> Run {
 }
 
 /// The strikes of the bot's blows, in order.
-fn blows(fight: Fight) -> List(#(Int, strike_tell.Tell)) {
-  list.flat_map(fight.steps, connection_support.strikes_of)
+fn blows(
+  steps: List(ConnectionStep(Request)),
+) -> List(#(Int, strike_tell.Tell)) {
+  list.flat_map(steps, connection_support.strikes_of)
   |> list.filter(fn(strike) { { strike.1 }.key.occasion == strike_tell.AtBot })
 }
 
 fn first_blow(fight: Fight) -> strike_tell.Tell {
-  let assert [#(unit_id, tell), ..] = blows(fight) as "the bot strikes"
+  let assert [#(unit_id, tell), ..] = blows(fight.steps) as "the bot strikes"
   assert unit_id == foe_unit
   tell
 }
 
-fn frames(fight: Fight) -> List(Frame) {
-  list.flat_map(fight.steps, fn(taken) { connection_support.written(taken:) })
+/// The frames the steps wrote.
+fn frames(steps: List(ConnectionStep(Request))) -> List(Frame) {
+  list.flat_map(steps, fn(taken) { connection_support.written(taken:) })
 }
 
 fn bot_unit(fight: Fight) -> Int {
@@ -358,18 +357,14 @@ fn shown_as_the_bots(
     as "the owner strikes, so the threat and the credit are theirs"
   assert striker == fought.owner
   let started =
-    list.filter(cast_starts(frames(fought)), fn(cast) {
+    list.filter(connection_support.starts_in(frames(fought.steps)), fn(cast) {
       cast.spell4_id == spell4_id
     })
   let assert [cast, ..] = started as "the attack's 0x7ff"
   assert cast.caster_unit_id == bot_unit(fought)
   assert cast.primary_target_unit_id == foe_unit
-  assert list.any(frames(fought), fn(frame) {
-    frame.message_id == spell_go.message_id
-    && {
-      spell_go.decode(frame.body) |> result.map(fn(go) { go.cast_id })
-      == Ok(cast.cast_id)
-    }
+  assert list.any(connection_support.gos_in(frames(fought.steps)), fn(go) {
+    go.cast_id == cast.cast_id
   })
     as "its 0x7f4 is of the bot's cast"
 }
@@ -456,10 +451,14 @@ pub fn a_kill_by_a_bot_counts_for_its_owner_and_their_party_test() -> Nil {
 pub fn a_blow_with_no_answer_closes_and_the_next_attack_starts_test() -> Nil {
   use <- owned_test.run(60_000)
   let fought = fight(level: 50, base: artillery.0, prepare: unchanged)
-  let casts = list.map(blows(fought), fn(strike) { { strike.1 }.key.cast_id })
+  let casts =
+    list.map(blows(fought.steps), fn(strike) { { strike.1 }.key.cast_id })
   assert list.length(list.unique(casts)) >= 2
     as "no answer comes, and the bot's next cast starts at its period"
-  let gone = list.map(cast_gos(frames(fought)), fn(go) { go.cast_id })
+  let gone =
+    list.map(connection_support.gos_in(frames(fought.steps)), fn(go) {
+      go.cast_id
+    })
   let assert [first, ..] = casts
   assert list.contains(gone, first)
     as "the round closes at its deadline and the go is written"
@@ -533,36 +532,9 @@ fn unfought(unit: unit_state.State) -> unit_state.State {
   unit_state.State(..unit, shown: dict.new())
 }
 
-/// The frames the run's steps from the `from`th on wrote.
-fn written_since(run: Run, from from: Int) -> List(Frame) {
-  list.drop(run.steps, from)
-  |> list.flat_map(fn(taken) { connection_support.written(taken:) })
-}
-
-fn cast_starts(frames: List(Frame)) -> List(spell_started.SpellStarted) {
-  connection_support.decoded(
-    frames,
-    spell_started.message_id,
-    spell_started.decode,
-  )
-}
-
-fn cast_gos(frames: List(Frame)) -> List(spell_go.SpellGo) {
-  connection_support.decoded(frames, spell_go.message_id, spell_go.decode)
-}
-
-fn cast_ends(frames: List(Frame)) -> List(Int) {
-  connection_support.decoded(
-    frames,
-    spell_finished.message_id,
-    spell_finished.decode,
-  )
-  |> list.map(fn(ended) { ended.cast_id })
-}
-
 /// The channels of the Bruiserbot's attack (Spell4 35503) that started among the frames.
 fn channels(frames: List(Frame)) -> List(Int) {
-  list.filter_map(cast_starts(frames), fn(start) {
+  list.filter_map(connection_support.starts_in(frames), fn(start) {
     case start.spell4_id == 35_503 {
       True -> Ok(start.cast_id)
       False -> Error(Nil)
@@ -575,7 +547,7 @@ fn gos_of(
   frames: List(Frame),
   cast_id: Int,
 ) -> List(#(Int, List(#(Int, Int)))) {
-  list.filter_map(cast_gos(frames), fn(go) {
+  list.filter_map(connection_support.gos_in(frames), fn(go) {
     case go.cast_id == cast_id {
       True ->
         Ok(#(
@@ -597,15 +569,23 @@ pub fn a_channel_blow_lands_at_each_pulse_and_the_cast_ends_with_its_channel_tes
     ])
   let bot = unit_id_range.bot_unit_id(owner:, count: 0)
   let open = firing(run: pressed, until_ms: 2499)
-  let assert [channel] = channels(written_since(open, from: 0))
-  assert !list.contains(cast_ends(written_since(open, from: 0)), channel)
+  let assert [channel] = channels(frames(open.steps))
+  assert !list.contains(
+    connection_support.finishes_in(frames(open.steps)),
+    channel,
+  )
     as "open until its channel's 1,500 ms are over"
   let over = firing(run: open, until_ms: 2500)
-  let frames = written_since(over, from: 0)
-  assert list.count(cast_ends(frames), fn(id) { id == channel }) == 1
+  let frames = frames(over.steps)
+  assert list.count(connection_support.finishes_in(frames), fn(id) {
+      id == channel
+    })
+    == 1
   // The summon's own 0x7ff is the owner's.
   let assert [parent, ..children] =
-    list.filter(cast_starts(frames), fn(start) { start.caster_unit_id == bot })
+    list.filter(connection_support.starts_in(frames), fn(start) {
+      start.caster_unit_id == bot
+    })
   assert #(parent.cast_id, parent.caster_unit_id, parent.parent_spell4_id)
     == #(channel, bot, 0)
   assert parent.primary_target_unit_id == foe_unit
@@ -630,8 +610,7 @@ pub fn a_channel_blow_lands_at_each_pulse_and_the_cast_ends_with_its_channel_tes
     as "one child cast for each creature at each pulse, naming its parent"
   assert list.length(list.unique(list.map(children, fn(one) { one.cast_id })))
     == 4
-  assert list.map(blows(Fight(owner:, steps: over.steps)), fn(blow) { blow.0 })
-    == [40, 41, 40, 41]
+  assert list.map(blows(over.steps), fn(blow) { blow.0 }) == [40, 41, 40, 41]
 }
 
 pub fn a_blow_strikes_the_five_nearest_foes_within_three_metres_of_the_bot_test() -> Nil {
@@ -659,14 +638,11 @@ pub fn a_blow_strikes_the_five_nearest_foes_within_three_metres_of_the_bot_test(
     ],
     fn(row) {
       let #(name, others, struck) = row
-      let #(owner, _, pressed) =
+      let #(_, _, pressed) =
         summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others:)
       // The first pulse is 250 ms after the channel starts.
       let pulsed = firing(run: pressed, until_ms: 1250)
-      assert list.map(blows(Fight(owner:, steps: pulsed.steps)), fn(blow) {
-          blow.0
-        })
-        == struck
+      assert list.map(blows(pulsed.steps), fn(blow) { blow.0 }) == struck
         as name
     },
   )
@@ -674,31 +650,38 @@ pub fn a_blow_strikes_the_five_nearest_foes_within_three_metres_of_the_bot_test(
 
 pub fn a_bot_replaced_during_its_channel_strikes_no_more_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(owner, bag_index, pressed) =
+  let #(_, bag_index, pressed) =
     summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others: [])
   // The second channel starts at 3,000 ms, so 3,300 ms is between its two pulses.
   let open = firing(run: pressed, until_ms: 3300)
-  let assert [_, channel] = channels(written_since(open, from: 0))
-  let #(state, again) =
+  let assert [_, channel] = channels(frames(open.steps))
+  let replaced = pressed_again(run: open, bag_index:, ms: 3300)
+  let since = list.length(open.steps)
+  assert list.contains(
+    connection_support.finishes_in(frames(list.drop(replaced.steps, since))),
+    channel,
+  )
+    as "the replaced bot's cast is finished"
+  let over = firing(run: replaced, until_ms: 5000)
+  assert gos_of(frames(over.steps), channel) == [#(0, [#(40, 0)])]
+    as "no second pulse"
+  let assert [new_channel, ..] = channels(frames(list.drop(over.steps, since)))
+  assert new_channel != channel
+  assert list.length(blows(list.drop(over.steps, since))) == 2
+    as "the new bot's own two pulses and none of the replaced one's"
+}
+
+/// The run after the second press of the bot's button, at `ms`, which replaces the bot.
+fn pressed_again(run run: Run, bag_index bag_index: Int, ms ms: Int) -> Run {
+  let #(state, taken) =
     connection_support.pressed_at(
-      state: open.state,
+      state: run.state,
       bag_index:,
       client_cast_id: 2,
       target: 0,
-      ms: 3300,
+      ms:,
     )
-  let replaced = stepped(open, state, again, 3300)
-  let since = list.length(open.steps)
-  assert list.contains(cast_ends(written_since(replaced, from: since)), channel)
-    as "the replaced bot's cast is finished"
-  let over = firing(run: replaced, until_ms: 5000)
-  assert gos_of(written_since(over, from: 0), channel) == [#(0, [#(40, 0)])]
-    as "no second pulse"
-  let assert [new_channel, ..] = channels(written_since(over, from: since))
-  assert new_channel != channel
-  assert list.length(blows(Fight(owner:, steps: list.drop(over.steps, since))))
-    == 2
-    as "the new bot's own two pulses and none of the replaced one's"
+  stepped(run, state, taken, ms)
 }
 
 /// The run after a creature's blow of `damage` lands on the owner at `ms`.
@@ -728,8 +711,8 @@ pub fn the_repairbots_shield_reaches_its_owner_test() -> Nil {
   let since = list.length(before.steps)
   let after = firing(run: before, until_ms: 1750)
   assert shield(after) > low
-  let frames = written_since(after, from: since)
-  let assert [child] = cast_starts(frames)
+  let frames = frames(list.drop(after.steps, since))
+  let assert [child] = connection_support.starts_in(frames)
   assert #(
       child.spell4_id,
       child.parent_spell4_id,
@@ -737,7 +720,7 @@ pub fn the_repairbots_shield_reaches_its_owner_test() -> Nil {
       child.primary_target_unit_id,
     )
     == #(70_622, 49_983, bot, owner)
-  let assert [go] = cast_gos(frames)
+  let assert [go] = connection_support.gos_in(frames)
   assert go.cast_id == child.cast_id
   let assert [target] = go.targets
   assert target.unit_id == owner
@@ -749,7 +732,7 @@ pub fn the_repairbots_shield_reaches_its_owner_test() -> Nil {
   assert description.health_damage_with_overkill - description.overkill
     == shield(after) - low
     as "the go shows what the shield took"
-  assert cast_ends(frames) == [child.cast_id]
+  assert connection_support.finishes_in(frames) == [child.cast_id]
 }
 
 pub fn a_shield_due_after_the_bot_is_gone_restores_nothing_test() -> Nil {
@@ -764,15 +747,8 @@ pub fn a_shield_due_after_the_bot_is_gone_restores_nothing_test() -> Nil {
   assert shield(landed) > low as "with the bot out, its shield lands"
   let shot = firing(run: landed, until_ms: 4600)
   let held = shield(shot)
-  let #(state, again) =
-    connection_support.pressed_at(
-      state: shot.state,
-      bag_index:,
-      client_cast_id: 2,
-      target: 0,
-      ms: 4600,
-    )
   // The new bot's own shot goes at 5,100 ms, so its shield is not due before 5,350 ms.
-  let after = firing(run: stepped(shot, state, again, 4600), until_ms: 5349)
+  let after =
+    firing(run: pressed_again(run: shot, bag_index:, ms: 4600), until_ms: 5349)
   assert shield(after) == held as "the replaced bot's shield went with it"
 }

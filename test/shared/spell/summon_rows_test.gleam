@@ -15,8 +15,7 @@ import genesis_prime/shared/spell/spell_plan.{
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
-import gleam/result
+import gleam/option.{Some}
 import support/client_tables
 import support/event_record_support
 import support/spell_tables
@@ -167,29 +166,19 @@ pub fn each_bot_summon_finds_its_attack_at_its_own_tier_test() -> Nil {
     let assert Ok(row) = spell4.get(tables, Spell4Id(id)) as "a Spell4 row"
     row
   }
-  let attacking =
-    bot_rows(tables)
-    |> list.map(fn(row) { row.spell_id })
-    |> list.unique
-    |> list.filter(fn(spell4_id) {
-      let found =
-        list.map(bots(plan(tables, spell4_id)), fn(bot) {
-          let Creature2Id(creature) = bot.creature_id
-          let assert Ok(base) = dict.get(attack_base, creature) as "a bot"
-          case bot.attack {
-            Some(attack) -> {
-              let cast = spell4(attack.spell4_id.value)
-              assert cast.spell4_base_id_base_spell == base
-              assert cast.tier_index == spell4(spell4_id).tier_index
-                as "the attack of the summon's own tier"
-              True
-            }
-            None -> False
-          }
-        })
-      list.first(found) |> result.unwrap(False)
-    })
-  assert list.length(attacking) == 37 as "every bot spell's bot attacks"
+  bot_rows(tables)
+  |> list.map(fn(row) { row.spell_id })
+  |> list.unique
+  |> list.each(fn(spell4_id) {
+    use bot <- list.each(bots(plan(tables, spell4_id)))
+    let Creature2Id(creature) = bot.creature_id
+    let assert Ok(base) = dict.get(attack_base, creature) as "a bot"
+    let assert Some(attack) = bot.attack as "every bot spell's bot attacks"
+    let cast = spell4(attack.spell4_id.value)
+    assert cast.spell4_base_id_base_spell == base
+    assert cast.tier_index == spell4(spell4_id).tier_index
+      as "the attack of the summon's own tier"
+  })
 }
 
 /// The attack of the bot of each tier's summon spell whose creature is one of `creatures`,
@@ -244,25 +233,24 @@ pub fn each_bruiserbot_tier_blows_twice_in_three_metres_test() -> Nil {
     let assert [damage] = rows_of(tables, child, 8)
     assert #(damage.damage_type, damage.target_flags, damage.threat_multiplier)
       == #(1, 2, 3.0)
-    let blow = fn(at_ms, phase) {
-      spell_plan.AreaBlow(
-        at_ms:,
-        phase:,
-        spell4_id: Spell4Id(child),
-        damage_effect_id: Spell4EffectsId(damage.id),
-      )
-    }
-    assert attack.blows == [blow(250, 0), blow(1000, 1)]
-    let assert Ok(Some(around)) =
-      spell_area.area_of_spell(tables:, spell4_id: attack.spell4_id)
-    assert around.row
-      == area.Row(
+    let row =
+      area.Row(
         min_range: 0.0,
         max_range: 3.0,
         degrees: 360.0,
         target_count: 5,
         order: area.Nearest,
       )
+    assert attack.blow
+      == spell_plan.AreaPulses(
+        pulses_ms: [250, 1000],
+        row:,
+        spell4_id: Spell4Id(child),
+        damage_effect_id: Spell4EffectsId(damage.id),
+      )
+    let assert Ok(Some(around)) =
+      spell_area.area_of_spell(tables:, spell4_id: attack.spell4_id)
+    assert around.row == row
     assert around.inside == area.InsideRow as "no telegraph row names it"
   })
 }
@@ -285,10 +273,11 @@ pub fn each_repairbot_tier_restores_shield_after_its_shot_test() -> Nil {
       let assert [damage] = rows_of(tables, spell4_id, 8)
       let assert [proxy] = rows_of(tables, spell4_id, 26)
       assert #(proxy.data_bits00, proxy.delay_time) == #(child, 250)
-      let assert [
-        spell_plan.Shot(at_ms: 500, damage_effect_id:),
-        spell_plan.Shield(at_ms: 750, spell4_id: shield, heal:),
-      ] = attack.blows
+      assert attack.cast_ms == 500
+      let assert spell_plan.Shot(
+        damage_effect_id:,
+        shields: [spell_plan.BotShield(after_ms: 250, spell4_id: shield, heal:)],
+      ) = attack.blow
       assert damage_effect_id == Spell4EffectsId(damage.id)
       assert shield == Spell4Id(child)
       let assert spell_plan.Heal(

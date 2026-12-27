@@ -20,7 +20,6 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/spell_go.{type SpellGo}
 import genesis_prime/data/message/spell_started.{type SpellStarted}
 import genesis_prime/data/message/unit_properties_changed
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionStep, OwnEvent, TimerFired,
 }
@@ -64,11 +63,6 @@ fn cast_timers_started(
   })
 }
 
-/// The gos of a press's frames, in order.
-fn gos_in(frames frames: List(Frame)) -> List(SpellGo) {
-  support.decoded(frames, spell_go.message_id, spell_go.decode)
-}
-
 /// The Spell4Effects ids a go lists on the unit.
 fn listed_on(go go: SpellGo, unit_id unit_id: Int) -> List(Int) {
   list.filter(go.targets, fn(target) { target.unit_id == unit_id })
@@ -91,16 +85,15 @@ pub fn a_warriors_onslaught_press_writes_42908s_go_with_the_scale_row_and_a_view
   let #(_, taken) = support.feed(state:, event: OwnEvent(TimerFired(timer)))
   let frames = support.written(taken:)
   let assert [go] =
-    list.filter(gos_in(frames:), fn(go) {
+    list.filter(support.gos_in(frames:), fn(go) {
       list.contains(listed_on(go:, unit_id: support.own_unit_id), 109_482)
     })
     as "one go lists the Scale row 109482 on the caster's unit: Spell4Effects 109482 is aimed at the caster (42908)"
   // The viewer: it is told the start of the cast, then the go, and writes the same go.
   let assert [start] =
-    list.filter(
-      support.decoded(frames, spell_started.message_id, spell_started.decode),
-      fn(start) { start.cast_id == go.cast_id },
-    )
+    list.filter(support.starts_in(frames), fn(start) {
+      start.cast_id == go.cast_id
+    })
     as "the caster's client reads the start of the cast that went"
   let told = support.news_broadcast(taken)
   assert list.contains(told, CastStarted(start:))
@@ -114,12 +107,7 @@ pub fn a_warriors_onslaught_press_writes_42908s_go_with_the_scale_row_and_a_view
       viewer,
       support.sent_by_a_peer(support.news_of(unit_id: 9, news: CastWent(go:))),
     )
-  let assert [seen_go] =
-    support.decoded(
-      support.heard(seen, support.keyed()),
-      spell_go.message_id,
-      spell_go.decode,
-    )
+  let assert [seen_go] = support.gos_in(support.heard(seen, support.keyed()))
     as "the viewer writes the go of a cast whose start it wrote"
   assert listed_on(go: seen_go, unit_id: support.own_unit_id)
     == listed_on(go:, unit_id: support.own_unit_id)
@@ -145,7 +133,7 @@ pub fn an_engineers_entry_starts_the_passive_with_its_conversion_and_writes_no_0
   let #(_, taken) =
     support.entered_on_the_clients_tables(class_id: 2, saved_health: None)
   let frames = support.written(taken:)
-  assert list.any(gos_in(frames:), fn(go) {
+  assert list.any(support.gos_in(frames:), fn(go) {
     list.contains(listed_on(go:, unit_id: support.own_unit_id), 229_304)
   })
     as "the passive 45000's go lists 229304 on the caster"

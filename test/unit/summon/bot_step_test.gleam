@@ -42,14 +42,7 @@ fn attack_of(spell4_id: Int) -> Option(BotAttack) {
 
 /// A creature that fights the owner, at this place.
 fn foe(at place: Place) -> Target {
-  Creature(
-    unit_id: 50,
-    life: 1,
-    place:,
-    hit_radius: 0.5,
-    alive: True,
-    fighting: True,
-  )
+  sized_foe(at: place, hit_radius: 0.5)
 }
 
 fn step(
@@ -59,10 +52,22 @@ fn step(
   target target: Result(Target, Nil),
   at now_ms: Int,
 ) -> #(bot_step.Bot, List(Effect)) {
+  step_at(bot:, attack:, owner:, target:, speed: 8.0, at: now_ms)
+}
+
+/// `step` of a bot whose owner runs at `speed`.
+fn step_at(
+  bot bot: bot_step.Bot,
+  attack attack: Option(BotAttack),
+  owner owner: Place,
+  target target: Result(Target, Nil),
+  speed speed: Float,
+  at now_ms: Int,
+) -> #(bot_step.Bot, List(Effect)) {
   bot_step.step(
     bot:,
     attack:,
-    seen: Seen(owner:, speed: 8.0, target:, cast_id: 900, now_ms:),
+    seen: Seen(owner:, speed:, target:, cast_id: 900, now_ms:),
   )
 }
 
@@ -78,7 +83,7 @@ fn runs(effects: List(Effect)) -> List(creature_path.Path) {
 fn started(effects: List(Effect)) -> List(#(Int, Int)) {
   list.filter_map(effects, fn(effect) {
     case effect {
-      CastStarted(cast_id:, unit_id:) -> Ok(#(cast_id, unit_id))
+      CastStarted(cast_id:, unit_id:, ..) -> Ok(#(cast_id, unit_id))
       _ -> Error(Nil)
     }
   })
@@ -87,7 +92,7 @@ fn started(effects: List(Effect)) -> List(#(Int, Int)) {
 fn struck(effects: List(Effect)) -> List(#(Int, Int, Int)) {
   list.filter_map(effects, fn(effect) {
     case effect {
-      Struck(cast_id:, unit_id:, life:) -> Ok(#(cast_id, unit_id, life))
+      Struck(cast_id:, unit_id:, life:, ..) -> Ok(#(cast_id, unit_id, life))
       _ -> Error(Nil)
     }
   })
@@ -257,11 +262,7 @@ pub fn a_bot_whose_target_is_gone_goes_back_to_its_owner_test() -> Nil {
 pub fn a_bot_that_does_not_run_is_stopped_and_not_woken_test() -> Nil {
   use <- owned_test.run(10_000)
   let still = fn(bot, attack, owner, target, now_ms) {
-    bot_step.step(
-      bot:,
-      attack:,
-      seen: Seen(owner:, speed: 0.0, target:, cast_id: 900, now_ms:),
-    ).1
+    step_at(bot:, attack:, owner:, target:, speed: 0.0, at: now_ms).1
   }
   let bot = bot_step.new(place: here(0.0, 0.0))
   let #(running, _) =
@@ -555,11 +556,7 @@ fn walked(
   owner owner: Place,
   at now_ms: Int,
 ) -> #(bot_step.Bot, List(Effect)) {
-  bot_step.step(
-    bot:,
-    attack: None,
-    seen: Seen(owner:, speed:, target: Error(Nil), cast_id: 900, now_ms:),
-  )
+  step_at(bot:, attack: None, owner:, target: Error(Nil), speed:, at: now_ms)
 }
 
 /// The milliseconds the one path of the effects takes from `now_ms`.
@@ -592,4 +589,18 @@ pub fn a_bot_that_cannot_run_keeps_its_owners_trail_test() -> Nil {
   let taken = taken_ms(on, 1000)
   assert taken >= 1413 && taken <= 1416
     as "3.5 m to where it was sent, then 7.8 m, not the straight 1,145 ms"
+  // Held after it arrived at 7.5 m: it runs 2.5 m, 10 m and 7.5 m round the corner.
+  let #(bot, _) =
+    walked(
+      bot: bot_step.new(place: here(0.0, 0.0)),
+      speed: 8.0,
+      owner: here(10.0, 0.0),
+      at: 0,
+    )
+  let #(bot, _) = walked(bot:, speed: 8.0, owner: here(10.0, 0.0), at: 2000)
+  let #(bot, _) = walked(bot:, speed: 0.0, owner: here(10.0, 10.0), at: 2100)
+  let #(_, on) = walked(bot:, speed: 8.0, owner: here(10.0, 20.0), at: 2200)
+  let taken = taken_ms(on, 2200)
+  assert taken >= 2499 && taken <= 2502
+    as "20 m by the corner its owner turned, not the straight 2,227 ms"
 }

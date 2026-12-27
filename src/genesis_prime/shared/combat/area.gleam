@@ -226,6 +226,18 @@ pub type Order {
   MissingMostHealth
 }
 
+/// The order this `targetSelection` names, and nothing for a number the client does not name.
+pub fn order_of(target_selection target_selection: Int) -> Result(Order, Nil) {
+  case target_selection {
+    1 -> Ok(Nearest)
+    2 -> Ok(Furthest)
+    3 -> Ok(Random)
+    4 -> Ok(LowestHealth)
+    5 -> Ok(MissingMostHealth)
+    _ -> Error(Nil)
+  }
+}
+
 /// An area row: `Spell4AoeTargetConstraints` minRange, maxRange, angle, targetCount and
 /// targetSelection, in the client's units.
 pub type Row {

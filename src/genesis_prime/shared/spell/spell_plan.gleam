@@ -70,6 +70,7 @@ import genesis_prime/data/table/spell_level
 import genesis_prime/data/table/spell_phase
 import genesis_prime/data/table/unit_property2
 import genesis_prime/shared/column_reading
+import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -1434,32 +1435,38 @@ pub type Kind {
 }
 
 /// The attack of a bot: its spell, the time from one cast's start to the next, the time from
-/// a cast's start to its end, how near it casts from and its blows, in the order they come
-/// due. `range` is the spell's `targetMaxRange`, or for a blow on an area the area's radius.
+/// a cast's start to its end, how near it casts from and what the cast does. `range` is the
+/// spell's `targetMaxRange`, or for a blow on an area the area's radius.
 pub type BotAttack {
   BotAttack(
     spell4_id: Spell4Id,
     period_ms: Int,
     cast_ms: Int,
     range: Float,
-    blows: List(BotBlow),
+    blow: BotBlow,
   )
 }
 
-/// One thing a bot's cast does, `at_ms` after the cast's start.
+/// What a bot's cast does.
 pub type BotBlow {
-  /// The one damage row of the cast's spell lands on its target.
-  Shot(at_ms: Int, damage_effect_id: Spell4EffectsId)
-  /// A pulse of a channel, numbered `phase` as its 0x7f4 is: the child spell `spell4_id` is
-  /// cast on each creature of the area of the attack's spell, and strikes its damage row.
-  AreaBlow(
-    at_ms: Int,
-    phase: Int,
+  /// The one damage row of the cast's spell lands on its target as the cast ends, and each
+  /// shield comes after it.
+  Shot(damage_effect_id: Spell4EffectsId, shields: List(BotShield))
+  /// A channel that pulses at each of `pulses_ms` after the cast's start: the child spell
+  /// `spell4_id` is cast on each creature the area row `row` selects around the bot, and
+  /// strikes its damage row.
+  AreaPulses(
+    pulses_ms: List(Int),
+    row: area.Row,
     spell4_id: Spell4Id,
     damage_effect_id: Spell4EffectsId,
   )
-  /// The child spell `spell4_id` restores the owner's shield by its row `heal`.
-  Shield(at_ms: Int, spell4_id: Spell4Id, heal: Heal)
+}
+
+/// The child spell `spell4_id` restores the owner's shield by its row `heal`, `after_ms`
+/// after the shot.
+pub type BotShield {
+  BotShield(after_ms: Int, spell4_id: Spell4Id, heal: Heal)
 }
 
 /// A SummonPet row (`Spell4Effects.effectType.98`) that makes a bot: the creature it names,
@@ -1651,16 +1658,18 @@ fn shot_attack_of(
     spell4_id: attack.id,
     kind: effect_kind.Damage,
   ))
-  let shot =
-    Shot(at_ms: attack.cast_time, damage_effect_id: Spell4EffectsId(damage.id))
   use shields <- result.map(
     effects_of(sources:, spell4_id: attack.id)
     |> list.filter(fn(row) {
       effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.Proxy
     })
     |> list.try_map(fn(proxy) {
-      let child = proxy.data_bits00
       let vital = effect_kind.Shield
+      use child <- result.try(proxy_child_of(
+        tables:,
+        spell4_id: attack.id,
+        effect: proxy,
+      ))
       use heal <- result.try(bot_row_of(
         sources:,
         spell4_id: child,
@@ -1677,11 +1686,7 @@ fn shot_attack_of(
         vital:,
         condition:,
       ))
-      Shield(
-        at_ms: attack.cast_time + proxy.delay_time,
-        spell4_id: Spell4Id(child),
-        heal:,
-      )
+      BotShield(after_ms: proxy.delay_time, spell4_id: Spell4Id(child), heal:)
     }),
   )
   BotAttack(
@@ -1689,7 +1694,7 @@ fn shot_attack_of(
     period_ms:,
     cast_ms: attack.cast_time,
     range: attack.target_max_range,
-    blows: [shot, ..shields],
+    blow: Shot(damage_effect_id: Spell4EffectsId(damage.id), shields:),
   )
 }
 
@@ -1710,14 +1715,18 @@ fn area_attack_of(
     spell4_id: attack.id,
     kind: effect_kind.Proxy,
   ))
-  let child = proxy.data_bits00
+  use child <- result.try(proxy_child_of(
+    tables:,
+    spell4_id: attack.id,
+    effect: proxy,
+  ))
   use damage <- result.try(bot_row_of(
     sources:,
     spell4_id: child,
     kind: effect_kind.Damage,
   ))
   let constraints_id = attack.spell4_aoe_target_constraints_id
-  use area <- result.map(
+  use constraints <- result.try(
     spell4_aoe_target_constraints.get(
       tables:,
       id: Spell4AoeTargetConstraintsId(constraints_id),
@@ -1727,19 +1736,40 @@ fn area_attack_of(
       id: constraints_id,
     )),
   )
+  use row <- result.map(
+    constraint_row_of(constraints:)
+    |> result.replace_error(AreaNotBuilt(
+      spell4_id: attack.id,
+      reason: "its area's targetSelection names no order",
+    )),
+  )
   BotAttack(
     spell4_id: Spell4Id(attack.id),
     period_ms:,
     cast_ms: channel.max_time_ms,
-    range: area.max_range,
-    blows: list.index_map(channel_go_times_ms(channel:), fn(at_ms, phase) {
-      AreaBlow(
-        at_ms:,
-        phase:,
-        spell4_id: Spell4Id(child),
-        damage_effect_id: Spell4EffectsId(damage.id),
-      )
-    }),
+    range: row.max_range,
+    blow: AreaPulses(
+      pulses_ms: channel_go_times_ms(channel:),
+      row:,
+      spell4_id: Spell4Id(child),
+      damage_effect_id: Spell4EffectsId(damage.id),
+    ),
+  )
+}
+
+/// The area row these constraints are, and nothing for an order the client does not name.
+pub fn constraint_row_of(
+  constraints constraints: spell4_aoe_target_constraints.Spell4AoeTargetConstraints,
+) -> Result(area.Row, Nil) {
+  use order <- result.map(area.order_of(
+    target_selection: constraints.target_selection,
+  ))
+  area.Row(
+    min_range: constraints.min_range,
+    max_range: constraints.max_range,
+    degrees: constraints.angle,
+    target_count: constraints.target_count,
+    order:,
   )
 }
 
