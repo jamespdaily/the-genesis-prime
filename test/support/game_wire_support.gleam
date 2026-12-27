@@ -4,11 +4,13 @@
 //// spawns, and the readers of the frames a client hears. A helper only one test file uses sits
 //// in that file.
 
+import bots/bot_frames
 import bots/fight_bot
 import bots/game_client
 import bots/item_bot
 import bots/silence
 import bots/socket_read
+import character/world_entry_support
 import data/world/terrain_support
 import genesis_prime
 import genesis_prime/character/quest/arrival_objective
@@ -22,6 +24,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/character_list
 import genesis_prime/data/message/character_list_entry
 import genesis_prime/data/message/create_character_result
+import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_create_player
@@ -432,6 +435,50 @@ pub fn new_player_at_level(
     level:,
     guid_of: support.guid_of,
   )
+}
+
+/// A new player of the server saved on its own plot, holding a residence: the connection, the
+/// character and the residence id.
+pub fn on_its_plot(
+  started started: login_support.Started,
+  pool pool: pog.Connection,
+  number number: Int,
+  name name: String,
+) -> #(game_client.Game, Int, Int) {
+  let #(game, character) =
+    new_player_at_level(
+      started:,
+      number:,
+      character_name: name,
+      class_id: 4,
+      level: 14,
+    )
+  let plot = world_entry_support.skyplot_place()
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: start_place.world_id(plot),
+    world_zone_id: start_place.world_zone_id(plot),
+    position: skyplot_entry,
+  )
+  let residence_id =
+    character_support.give_residence(
+      pool:,
+      character_id: character,
+      housing_property_info_id: 35,
+    )
+  #(game, character, residence_id)
+}
+
+/// The residence ids of the 0x04DF records among the frames.
+pub fn residences_of(frames frames: List(Frame)) -> List(Int) {
+  bot_frames.decoded(
+    frames,
+    housing_residences.message_id,
+    housing_residences.decode,
+  )
+  |> list.flat_map(fn(message) { message.residences })
+  |> list.map(fn(record) { record.residence_id })
 }
 
 /// The character ids of the players the frames create.

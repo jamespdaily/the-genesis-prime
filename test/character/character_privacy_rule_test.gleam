@@ -83,21 +83,6 @@ fn sent(
   ])
 }
 
-/// The intent of a living player on its plot.
-fn on_the_plot(
-  state state: State,
-  rules rules: Rules,
-  asked asked: HousingVisitAsked,
-) -> #(State, List(Out)) {
-  sent(
-    state:,
-    rules:,
-    asked:,
-    place: world_entry_support.skyplot_place(),
-    dead: False,
-  )
-}
-
 fn set_level(level: ResidencePrivacyLevel) -> HousingVisitAsked {
   housing_visit_asked.ResidencePrivacyRequest(message: ResidencePrivacyRequest(
     level:,
@@ -175,7 +160,8 @@ pub fn the_basics_carry_the_level_as_bits_test() -> Nil {
           as { "at an entry " <> name }
       },
     )
-    let #(asking, _) = on_the_plot(state:, rules:, asked: set_level(level))
+    let #(asking, _) =
+      visit_support.pressed(state:, rules:, asked: set_level(level))
     let #(_, outs) =
       residence_answered(state: asking, rules:, answer: store.PrivacySaved)
     assert bits_told(outs:) == [bits] as "after a save"
@@ -229,7 +215,7 @@ pub fn a_privacy_level_is_saved_and_shown_test() -> Nil {
   })
   let held = State(..state, privacy: RoommatesOnly)
   let #(after, outs) =
-    on_the_plot(state: held, rules:, asked: set_level(Other(4)))
+    visit_support.pressed(state: held, rules:, asked: set_level(Other(4)))
   assert path_unlock_support.asked(outs) == [] as "a level above 3 is not saved"
   assert bits_told(outs:) == [4] as "the client is told the stored level"
   assert after.privacy == RoommatesOnly
@@ -237,7 +223,7 @@ pub fn a_privacy_level_is_saved_and_shown_test() -> Nil {
   assert driver.logs(outs:) != [] as "and the refusal is logged"
   list.each([Private, Other(4)], fn(level) {
     let #(_, outs) =
-      on_the_plot(
+      visit_support.pressed(
         state: State(..state, residence: None),
         rules:,
         asked: set_level(level),
@@ -247,7 +233,8 @@ pub fn a_privacy_level_is_saved_and_shown_test() -> Nil {
     assert bits_told(outs:) == []
     assert neighbour_support.settled(outs)
   })
-  let #(asking, _) = on_the_plot(state:, rules:, asked: set_level(Private))
+  let #(asking, _) =
+    visit_support.pressed(state:, rules:, asked: set_level(Private))
   let #(after, outs) =
     residence_answered(state: asking, rules:, answer: store.ResidenceNotHeld)
   assert after.privacy == Public as "an old login changes nothing"
@@ -535,7 +522,7 @@ pub fn random_homes_are_sent_as_the_client_lists_them_test() -> Nil {
       assert lists(outs) == [RandomHomes(homes: [])] as "no open home"
     },
   )
-  let #(asking, _) = on_the_plot(state:, rules:, asked: homes_asked())
+  let #(asking, _) = visit_support.pressed(state:, rules:, asked: homes_asked())
   list.each(driver.no_answers(), fn(row) {
     let #(name, outcome) = row
     let #(after, outs) =

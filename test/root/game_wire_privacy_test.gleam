@@ -9,10 +9,8 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/bot_frames
-import bots/game_client.{type Game}
-import character/world_entry_support
+import bots/game_client
 import genesis_prime/data/message/housing_basics
-import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/random_home.{type RandomHome}
 import genesis_prime/data/message/random_homes
@@ -24,50 +22,15 @@ import genesis_prime/data/message/residence_privacy_request.{
   ResidencePrivacyRequest,
 }
 import genesis_prime/data/message/visit_home_request.{VisitHomeRequest}
-import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import pog
-import support/character_support
 import support/character_tables
 import support/driven_time
 import support/game_wire_support.{await_settled, send_play}
 import support/login_support
 import support/visit_support
 import tools/owned_test
-
-/// A new player of the server saved on its own plot, holding a residence: the connection, the
-/// character and the residence id.
-fn on_its_plot(
-  started started: login_support.Started,
-  pool pool: pog.Connection,
-  number number: Int,
-  name name: String,
-) -> #(Game, Int, Int) {
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
-      started:,
-      number:,
-      character_name: name,
-      class_id: 4,
-      level: 14,
-    )
-  let plot = world_entry_support.skyplot_place()
-  character_support.move_to(
-    pool:,
-    character_id: character,
-    world_id: start_place.world_id(plot),
-    world_zone_id: start_place.world_zone_id(plot),
-    position: game_wire_support.skyplot_entry,
-  )
-  let residence_id =
-    character_support.give_residence(
-      pool:,
-      character_id: character,
-      housing_property_info_id: 35,
-    )
-  #(game, character, residence_id)
-}
 
 fn level_body(level: ResidencePrivacyLevel) -> BitArray {
   let assert Ok(body) =
@@ -90,16 +53,6 @@ fn results_in(frames: List(Frame)) -> List(#(Int, String)) {
   |> list.map(fn(sent) { #(sent.result, sent.name) })
 }
 
-fn residences_of(frames: List(Frame)) -> List(Int) {
-  bot_frames.decoded(
-    frames,
-    housing_residences.message_id,
-    housing_residences.decode,
-  )
-  |> list.flat_map(fn(message) { message.residences })
-  |> list.map(fn(record) { record.residence_id })
-}
-
 // Whole server: a level set on one connection decides another's list and visit, across store and codec, and the listed identity must be one the visit takes
 pub fn game_wire_privacy_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -113,9 +66,9 @@ pub fn game_wire_privacy_test() -> Nil {
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(owner, owner_character, owners_home) =
-    on_its_plot(started:, pool:, number: 1, name: "Bea Owner")
+    game_wire_support.on_its_plot(started:, pool:, number: 1, name: "Bea Owner")
   let #(visitor, visiting_character, _) =
-    on_its_plot(started:, pool:, number: 2, name: "Zed Qu")
+    game_wire_support.on_its_plot(started:, pool:, number: 2, name: "Zed Qu")
   send_play(game: owner, character_id: owner_character)
   let #(_, owner_have) =
     await_settled(
@@ -231,7 +184,9 @@ pub fn game_wire_privacy_test() -> Nil {
       game: visitor,
       have:,
       what: "the owner's home",
-      found: fn(frames) { list.contains(residences_of(frames), owners_home) },
+      found: fn(frames) {
+        list.contains(game_wire_support.residences_of(frames), owners_home)
+      },
     )
   game_client.close(game: owner)
   game_client.close(game: visitor)

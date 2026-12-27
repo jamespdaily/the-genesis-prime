@@ -12,10 +12,10 @@ import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/platform/store/store.{
   type HeldDecor, ByCharacter, ByName, ByResidence, Decor, DecorPosition,
-  DecorRotation, DecorSaved, EveryRow, FindHome, ForDecor, ForHomes,
-  ForResidence, FreeDecor, Home, HomeFound, HomeRead, Homes, HousedResidence,
-  NewDecor, NoHome, NoOwner, OnlyRows, Placement, ReadHome, ResidenceSettled,
-  SaveDecor, SaveHousePlug, SettleCharacter,
+  DecorRotation, DecorSaved, EveryRow, FindHome, ForDecor, ForResidence,
+  FreeDecor, Home, HomeFound, HomeRead, HousedResidence, NewDecor, NoHome,
+  NoOwner, OnlyRows, Placement, ReadHome, ResidenceSettled, SaveDecor,
+  SaveHousePlug, SettleCharacter,
 }
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Store}
@@ -25,13 +25,6 @@ import tools/owned_test
 const the_property = 35
 
 const house_plug = 296
-
-fn homes(store: Store, request: store.HomeRequest) -> store.HomeAnswer {
-  let assert ForHomes(answer) =
-    account_store_support.ask(store:, request: Homes(request))
-    as "a read of a home is answered for homes"
-  answer
-}
 
 fn decor(placed: Bool) -> store.NewDecor {
   NewDecor(
@@ -129,7 +122,9 @@ pub fn a_home_is_found_by_name_character_or_id_test() {
       owner:,
       owner_name: "Zed Qu",
     )
-  let find = fn(by) { homes(store, FindHome(by:, reader:)) }
+  let find = fn(by) {
+    account_store_support.homes(store, FindHome(by:, reader:))
+  }
   let by_name = ByName(folded: character_name.fold(name: "ZED qu"))
 
   assert find(by_name)
@@ -179,7 +174,7 @@ pub fn a_home_is_found_by_name_character_or_id_test() {
     )
 
   let read = fn(residence_id, rows) {
-    homes(store, ReadHome(residence_id:, reader:, rows:))
+    account_store_support.homes(store, ReadHome(residence_id:, reader:, rows:))
   }
   let shown = fn(rows: List(HeldDecor)) {
     HomeRead(

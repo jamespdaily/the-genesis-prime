@@ -11,9 +11,8 @@ import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel, NeighborsOnly, Private, Public, RoommatesOnly,
 }
 import genesis_prime/platform/store/store.{
-  ByCharacter, EveryRow, FindHome, ForHomes, ForResidence, HomeFound, HomeRead,
-  Homes, ListOpenHomes, OpenHomes, PrivacySaved, ReadHome, ResidenceNotHeld,
-  SetPrivacy,
+  ByCharacter, EveryRow, FindHome, ForResidence, HomeFound, HomeRead,
+  ListOpenHomes, OpenHomes, PrivacySaved, ReadHome, ResidenceNotHeld, SetPrivacy,
 }
 import gleam/int
 import gleam/list
@@ -23,13 +22,6 @@ import platform/store/account_store_support.{type Store}
 import platform/store/craft_store_support
 import support/character_support
 import tools/owned_test
-
-fn homes(store: Store, request: store.HomeRequest) -> store.HomeAnswer {
-  let assert ForHomes(answer) =
-    account_store_support.ask(store:, request: Homes(request))
-    as "a read of a home is answered for homes"
-  answer
-}
 
 /// A character of `account` with a home, named after `number`: its id and residence id.
 fn homed(store: Store, account: store.AccountId, number: Int) -> #(Int, Int) {
@@ -82,7 +74,7 @@ fn numbers(from from: Int, to to: Int) -> List(Int) {
 /// The owners the list holds, in id order.
 fn listed(store: Store, asker: Int) -> List(Int) {
   let assert OpenHomes(homes: found) =
-    homes(
+    account_store_support.homes(
       store,
       ListOpenHomes(asker: store.character_id(asker), most: 50, points: 75),
     )
@@ -104,7 +96,7 @@ pub fn open_homes_are_listed_at_random_test() -> Nil {
   })
   assert listed(store, asker) == [open] as "only the public home, once"
   let assert OpenHomes(homes: [only]) =
-    homes(
+    account_store_support.homes(
       store,
       ListOpenHomes(asker: store.character_id(asker), most: 50, points: 75),
     )
@@ -155,9 +147,12 @@ pub fn a_home_is_read_with_its_level_and_the_readers_link_test() -> Nil {
   let asked = fn() {
     let by = ByCharacter(store.character_id(owner))
     let assert HomeFound(level:, link:, ..) =
-      homes(store, FindHome(by:, reader: store.character_id(reader)))
+      account_store_support.homes(
+        store,
+        FindHome(by:, reader: store.character_id(reader)),
+      )
     let assert HomeRead(level: read_level, link: read_link, ..) =
-      homes(
+      account_store_support.homes(
         store,
         ReadHome(
           residence_id: residence,
@@ -197,7 +192,10 @@ pub fn a_level_is_saved_only_for_the_current_login_test() -> Nil {
   let level_of = fn() {
     let by = ByCharacter(character)
     let assert HomeFound(level:, ..) =
-      homes(store, FindHome(by:, reader: store.character_id(reader)))
+      account_store_support.homes(
+        store,
+        FindHome(by:, reader: store.character_id(reader)),
+      )
     level
   }
   let save = fn(account_id, session_epoch, level: ResidencePrivacyLevel) {
