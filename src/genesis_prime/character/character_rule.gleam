@@ -543,7 +543,8 @@ pub type Out {
   /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
   /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
   ReadFriends(character_ids: List(Int), reading: friend_status.Reading)
-  /// Start the timer of the next round of the friends' status, to fire in `after_ms`.
+  /// Start the timer of the next round of the friends' and neighbours' status, to fire in
+  /// `after_ms`.
   StartsFriendRound(after_ms: Int)
   /// A watch, unwatch, tell or timer of the friend invites that the host carries out as it does
   /// for the chat's.
@@ -728,7 +729,7 @@ fn friends_decided(
 }
 
 /// The character is in the world, or its stay goes on after a pause: the rounds of its friends'
-/// status start.
+/// and neighbours' status start.
 fn friends_entered(state state: State) -> #(State, List(Out)) {
   friends_decided(
     state:,
@@ -2411,8 +2412,8 @@ fn info_stored(
   )
 }
 
-/// The shell read the who table's rows for `reading`: a round's news, the answer to a friend's
-/// 0x597 or the zones of a 0x3BF.
+/// The shell read the who table's rows for `reading`: a round's news, the answer to the 0x597 of
+/// a friend or a neighbour, or the zones of a 0x3BF.
 fn friends_read(
   state state: State,
   rules rules: Rules,
@@ -3669,16 +3670,15 @@ fn friend_told(
       invite_decided(state: State(..state, friendships:), invites:, effects:)
     }
     friend_tell.Neighbour(tell:) -> {
-      let neighbour_invite.Told(held:, neighbours: listed, card:, effects:) =
+      let neighbour_invite.Told(state: neighbouring, card:, effects:) =
         neighbour_invite.told(
           tell:,
-          held: state.neighbouring.invite,
-          neighbours: state.neighbouring.neighbours,
+          state: state.neighbouring,
           own: neighbour_sender(state:),
           realm_id: rules.realm_id,
         )
       neighbour_decided(
-        state: neighbouring_now(state:, listed:, held:, card:),
+        state: neighbouring_now(state:, neighbouring:, card:),
         effects:,
       )
     }
@@ -3695,22 +3695,17 @@ fn neighbour_sender(state state: State) -> neighbour_tell.Sender {
   )
 }
 
-/// The character holding this neighbour list and this invite; `card` is the row of a
-/// neighbour that has just joined the list, which the status rounds hold.
+/// The character holding these neighbours and this invite; `card` is the row of a neighbour
+/// that has just joined the list, which the status rounds hold.
 fn neighbouring_now(
   state state: State,
-  listed listed: List(neighbours.Neighbour),
-  held held: Option(neighbour_invite.Held),
+  neighbouring neighbouring: neighbour_invite.State,
   card card: Option(store.CharacterInfo),
 ) -> State {
-  State(
-    ..state,
-    neighbouring: neighbour_invite.State(neighbours: listed, invite: held),
-    friends: case card {
-      Some(card) -> friend_status.carded(state: state.friends, card:)
-      None -> state.friends
-    },
-  )
+  State(..state, neighbouring:, friends: case card {
+    Some(card) -> friend_status.carded(state: state.friends, card:)
+    None -> state.friends
+  })
 }
 
 /// What a neighbour rule decided, as outs: the lines first, then the frames, then the tells
@@ -3798,25 +3793,18 @@ fn neighbour_invite_answered(
   rules rules: Rules,
   accept accept: Int,
 ) -> #(State, List(Out)) {
-  let holding = fn(held) {
-    neighbouring_now(
-      state:,
-      listed: state.neighbouring.neighbours,
-      held:,
-      card: None,
-    )
-  }
   case
     neighbour_invite.answered(
       accept:,
-      held: state.neighbouring.invite,
+      state: state.neighbouring,
       own: neighbour_sender(state:),
     )
   {
-    neighbour_invite.Settled(held:, effects:) ->
-      neighbour_decided(state: holding(held), effects:)
-    neighbour_invite.Accepting(inviter:, effects:) -> {
-      let #(state, decided) = neighbour_decided(state: holding(None), effects:)
+    neighbour_invite.Settled(state: neighbouring, effects:) ->
+      neighbour_decided(state: State(..state, neighbouring:), effects:)
+    neighbour_invite.Accepting(state: neighbouring, inviter:, effects:) -> {
+      let #(state, decided) =
+        neighbour_decided(state: State(..state, neighbouring:), effects:)
       let #(state, asked) =
         asks_store(
           state:,
@@ -3931,8 +3919,10 @@ fn neighbouring_answered(
       neighbour_decided(
         state: neighbouring_now(
           state:,
-          listed:,
-          held: state.neighbouring.invite,
+          neighbouring: neighbour_invite.State(
+            ..state.neighbouring,
+            neighbours: listed,
+          ),
           card:,
         ),
         effects:,
@@ -3948,18 +3938,12 @@ fn neighbouring_answered(
 
 /// The invite held ends as the character camps or no map takes it, and the inviter is told.
 fn neighbour_invite_left(state state: State) -> #(State, List(Out)) {
-  neighbour_decided(
-    state: neighbouring_now(
-      state:,
-      listed: state.neighbouring.neighbours,
-      held: None,
-      card: None,
-    ),
-    effects: neighbour_invite.left(
-      held: state.neighbouring.invite,
+  let #(neighbouring, effects) =
+    neighbour_invite.left(
+      state: state.neighbouring,
       own: neighbour_sender(state:),
-    ),
-  )
+    )
+  neighbour_decided(state: State(..state, neighbouring:), effects:)
 }
 
 /// The log lines and the frames of the friendship rule's effects, in order: the lines first, as
@@ -13855,19 +13839,14 @@ fn timer_fired(
         friend_invite.due(invites: state.invites, invite:)
       invite_decided(state:, invites:, effects:)
     }
-    character_message.NeighbourInviteTimer ->
-      neighbour_decided(
-        state: neighbouring_now(
-          state:,
-          listed: state.neighbouring.neighbours,
-          held: None,
-          card: None,
-        ),
-        effects: neighbour_invite.due(
-          held: state.neighbouring.invite,
+    character_message.NeighbourInviteTimer -> {
+      let #(neighbouring, effects) =
+        neighbour_invite.due(
+          state: state.neighbouring,
           own: neighbour_sender(state:),
-        ),
-      )
+        )
+      neighbour_decided(state: State(..state, neighbouring:), effects:)
+    }
     // A round of a connection that is ending reads nothing and starts no other.
     character_message.FriendRoundTimer ->
       case rules.ending_by_ms {

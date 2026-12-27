@@ -10,17 +10,14 @@
 //// - The order of the checks, the limit of 25 and the 60 seconds are the design's: the last two
 ////   are marked guesses.
 
-import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
-import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/neighbours
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/state as connection_state
-import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/neighbour_change
 import genesis_prime/data/message/neighbour_invited.{NeighbourInvited}
 import genesis_prime/data/message/neighbour_level
@@ -35,7 +32,6 @@ import genesis_prime/shared/friendship/neighbour_tell.{
 import genesis_prime/shared/player/after_save
 import gleam/list
 import gleam/option.{None, Some}
-import support/facts_support
 import support/friendship_support
 import support/neighbour_support
 import support/own_status_support
@@ -62,30 +58,16 @@ type Row {
   )
 }
 
-fn forwarded(asked: FriendWindowAsked) -> character_message.Message {
-  character_take_support.forwarded(
-    intent: intent_character.FriendWindow(asked:),
-    facts: facts_support.none(),
-  )
-}
-
 fn homed(answer: store.HomeAnswer) -> Stage {
   AfterStore(character_ask.Answered(store.ForHomes(answer)))
 }
 
 fn found(ignored ignored: Bool) -> store.HomeAnswer {
-  store.HomeFound(
-    home: store.Home(
-      residence: visit_support.yard(),
-      owner: store.character_id(neighbour_support.friend_id),
-      owner_name: neighbour_support.friend_name,
-    ),
-    ignored:,
-  )
+  store.HomeFound(home: visit_support.home(visit_support.yard()), ignored:)
 }
 
 fn named(name: String) -> fn(Rules) -> character_message.Message {
-  fn(_) { forwarded(neighbour_support.invite_named(name)) }
+  fn(_) { own_status_support.forwarded(neighbour_support.invite_named(name)) }
 }
 
 fn identified(
@@ -94,7 +76,7 @@ fn identified(
   name: String,
 ) -> fn(Rules) -> character_message.Message {
   fn(rules) {
-    forwarded(neighbour_support.invite(
+    own_status_support.forwarded(neighbour_support.invite(
       realm_id: realm(rules),
       character_id:,
       name:,
@@ -573,7 +555,7 @@ pub fn after_each_end_the_next_invite_is_held_test() -> Nil {
   // A join that no map takes: the connection ends the invite the character carried.
   let effects =
     connection_character.neighbour_invite_left(
-      held: holding.neighbouring.invite,
+      neighbouring: holding.neighbouring,
       own: Sender(
         character_id: neighbour_support.own_id(holding),
         name: neighbour_support.own_name,

@@ -8,7 +8,6 @@
 import genesis_prime/character/character_name
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/residence/neighbour_invite
-import genesis_prime/character/residence/neighbours
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/friendship_invite.{FriendshipInvite}
@@ -53,7 +52,7 @@ pub const id_bound = 1_000_000_000
 pub const first_watch = 1_000_000_000
 
 /// The watch of one tell of the neighbour links, released as soon as it is sent.
-pub const neighbour_watch = WatchId(81)
+const neighbour_watch = WatchId(81)
 
 /// An invite the character holds, as its player sees it in the friends window.
 pub type Held {
@@ -241,8 +240,9 @@ pub fn start(
   }
 }
 
-/// The character, the watch and the invited character a tell names.
-fn named(tell tell: friend_tell.Tell) -> #(Int, Int, Int) {
+/// The character, the watch and the invited character a tell of a friend invite names; a tell
+/// of the neighbour links names no watch.
+fn named(tell tell: friend_tell.Tell) -> Result(#(Int, Int, Int), Nil) {
   case tell {
     friend_tell.Held(watch:, inviter:, invitee:)
     | friend_tell.Refused(watch:, inviter:, invitee:, ..)
@@ -252,20 +252,23 @@ fn named(tell tell: friend_tell.Tell) -> #(Int, Int, Int) {
         invitee:,
         sender: friend_tell.Sender(character_id: inviter, ..),
         ..,
-      ) -> #(inviter, watch, invitee)
-    friend_tell.Neighbour(tell:) -> #(tell.from.character_id, 0, tell.to)
+      ) -> Ok(#(inviter, watch, invitee))
+    friend_tell.Neighbour(..) -> Error(Nil)
   }
 }
 
 /// The text a log line gives for a tell: the watch and the two characters it names.
 fn described(tell tell: friend_tell.Tell) -> String {
-  let #(inviter, watch, invitee) = named(tell:)
-  "watch "
-  <> int.to_string(watch)
-  <> ", inviter "
-  <> int.to_string(inviter)
-  <> ", invitee "
-  <> int.to_string(invitee)
+  case named(tell:) {
+    Ok(#(inviter, watch, invitee)) ->
+      "watch "
+      <> int.to_string(watch)
+      <> ", inviter "
+      <> int.to_string(inviter)
+      <> ", invitee "
+      <> int.to_string(invitee)
+    Error(Nil) -> "a tell of a neighbour link"
+  }
 }
 
 /// The invite the sent invite `pending` is, when a reply names it: the reply's character, watch
@@ -275,13 +278,12 @@ fn pending_for(
   own own: Int,
   tell tell: friend_tell.Tell,
 ) -> Result(Pending, Nil) {
-  let #(inviter, watch, invitee) = named(tell:)
-  case inviter == own {
-    True ->
+  case named(tell:) {
+    Ok(#(inviter, watch, invitee)) if inviter == own ->
       list.find(invites.pending, fn(sent) {
         sent.watch == watch && sent.target == invitee
       })
-    False -> Error(Nil)
+    Ok(_) | Error(Nil) -> Error(Nil)
   }
 }
 
@@ -810,15 +812,10 @@ pub fn offline(tell tell: friend_tell.Tell) -> List(ShellEffect) {
     ]
     friend_tell.Held(..) | friend_tell.Refused(..) | friend_tell.Accepted(..) -> []
     friend_tell.Neighbour(tell:) ->
-      list.flat_map(neighbour_invite.not_here(tell:), fn(effect) {
-        case effect {
-          neighbours.Tell(name:, tell:) -> neighbour_told(name:, tell:)
-          neighbours.Send(..)
-          | neighbours.Log(..)
-          | neighbours.StartsTimer
-          | neighbours.CancelsTimer -> []
-        }
-      })
+      case neighbour_invite.not_here(tell:) {
+        Ok(reply) -> neighbour_told(name: tell.from.name, tell: reply)
+        Error(Nil) -> []
+      }
   }
 }
 

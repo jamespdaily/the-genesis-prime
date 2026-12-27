@@ -43,13 +43,7 @@ import gleam/option.{type Option, None, Some}
 pub const timeout_ms = 60_000
 
 /// HousingResult codes (`HousingLib.HousingResult`, `opcode.0x536.neighbour`).
-const failed = 1
-
 const offline = 4
-
-const no_such_player = 6
-
-const invalid_player = 7
 
 const already_neighbour = 8
 
@@ -69,19 +63,15 @@ const ignoring = 43
 
 const ignored = 44
 
-/// The invite a character holds: who sent it.
-pub type Held {
-  Held(from: Sender)
-}
-
-/// What a character holds of its neighbours: the list and the one invite waiting for its answer.
+/// What a character holds of its neighbours: the list and the one invite waiting for its answer,
+/// held as who sent it.
 pub type State {
-  State(neighbours: List(Neighbour), invite: Option(Held))
+  State(neighbours: List(Neighbour), invite: Option(Sender))
 }
 
 /// What a character holds once loaded: the list the store read, and no invite.
 pub fn loaded(held held: List(store.HeldNeighbour)) -> State {
-  State(neighbours: neighbours.loaded(held:), invite: None)
+  State(neighbours: list.map(held, neighbours.of), invite: None)
 }
 
 /// What the client's 0x0512 comes to before the store is asked.
@@ -100,24 +90,18 @@ pub type Found {
 
 /// What the client's answer to the held invite comes to.
 pub type Answered {
-  Settled(held: Option(Held), effects: List(Effect))
+  Settled(state: State, effects: List(Effect))
   /// The store is asked to make the link with `inviter`.
-  Accepting(inviter: Sender, effects: List(Effect))
+  Accepting(state: State, inviter: Sender, effects: List(Effect))
 }
 
-/// What a tell leaves: the held invite, the list, the card of a neighbour that joined it and
-/// the effects.
+/// What a tell leaves: the state, the card of a neighbour that joined the list and the effects.
 pub type Told {
-  Told(
-    held: Option(Held),
-    neighbours: List(Neighbour),
-    card: Option(store.CharacterInfo),
-    effects: List(Effect),
-  )
+  Told(state: State, card: Option(store.CharacterInfo), effects: List(Effect))
 }
 
 fn result(code code: Int, name name: String) -> Effect {
-  Send(frame: neighbours.result_frame(code:, name:))
+  Send(frame: decor.named_result_frame(code:, name:))
 }
 
 /// The client's 0x0512 from the character `own`, which holds a home when `has_home`.
@@ -129,7 +113,7 @@ pub fn asked(
 ) -> Asked {
   case
     has_home,
-    neighbours.named(
+    neighbours.target(
       realm_id: message.realm_id,
       character_id: message.character_id,
       name: message.name,
@@ -137,7 +121,7 @@ pub fn asked(
     )
   {
     False, _ -> refused(decor.no_home, "")
-    True, Error(Nil) -> refused(invalid_player, "")
+    True, Error(Nil) -> refused(neighbours.invalid_player, "")
     True, Ok(ByName(name:)) ->
       sought(visit.named(name:, own_name: own.name), name)
     True, Ok(ById(character_id:)) ->
@@ -146,13 +130,13 @@ pub fn asked(
 }
 
 fn refused(code: Int, name: String) -> Asked {
-  Refused(frame: neighbours.result_frame(code:, name:))
+  Refused(frame: decor.named_result_frame(code:, name:))
 }
 
 fn sought(whom: visit.Whom, name: String) -> Asked {
   case whom {
-    visit.Oneself -> refused(invalid_player, "")
-    visit.Unnameable -> refused(no_such_player, name)
+    visit.Oneself -> refused(neighbours.invalid_player, "")
+    visit.Unnameable -> refused(visit.no_such_player, name)
     visit.Another(by:) -> Finds(by:, name:)
   }
 }
@@ -167,15 +151,15 @@ pub fn found(
   ignored_ids ignored_ids: List(Int),
 ) -> Found {
   let stops = fn(code, name) {
-    Stops(frame: neighbours.result_frame(code:, name:))
+    Stops(frame: decor.named_result_frame(code:, name:))
   }
   case answer {
-    None -> stops(failed, "")
+    None -> stops(decor.failed, "")
     Some(store.NoOwner) ->
       case by {
-        store.ByName(..) -> stops(no_such_player, name)
+        store.ByName(..) -> stops(visit.no_such_player, name)
         store.ByCharacter(..) | store.ByResidence(..) ->
-          stops(invalid_player, "")
+          stops(neighbours.invalid_player, "")
       }
     Some(store.NoHome(owner_name:)) -> stops(decor.no_home, owner_name)
     Some(store.HomeFound(home:, ignored: True)) ->
@@ -207,57 +191,48 @@ pub fn looked_up(
 ) -> List(Effect) {
   case online {
     True -> [
-      tell(to: name, id: target, own:, news: neighbour_tell.Invite(name:)),
+      neighbours.tell(
+        to: Sender(character_id: target, name:),
+        from: own,
+        news: neighbour_tell.Invite(name:),
+      ),
     ]
     False -> [result(offline, name)]
   }
 }
 
-fn tell(
-  to name: String,
-  id id: Int,
-  own own: Sender,
-  news news: neighbour_tell.News,
-) -> Effect {
-  Tell(name:, tell: neighbour_tell.Tell(to: id, from: own, news:))
-}
-
-/// The answer to an `Invite` that reaches no character of its name, or nothing for another
-/// tell: the player is not online.
-pub fn not_here(tell tell: Tell) -> List(Effect) {
+/// The reply to an `Invite` that reaches no character of its name, for its sender: the player
+/// is not online. Another tell has none.
+pub fn not_here(tell tell: Tell) -> Result(Tell, Nil) {
   case tell.news {
-    neighbour_tell.Invite(name:) -> [
-      Tell(
-        name: tell.from.name,
-        tell: neighbour_tell.Tell(
-          to: tell.from.character_id,
-          from: Sender(character_id: tell.to, name:),
-          news: neighbour_tell.Refused(code: offline, name:),
-        ),
-      ),
-    ]
+    neighbour_tell.Invite(name:) ->
+      Ok(neighbour_tell.Tell(
+        to: tell.from.character_id,
+        from: Sender(character_id: tell.to, name:),
+        news: neighbour_tell.Refused(code: offline, name:),
+      ))
     neighbour_tell.Refused(..)
     | neighbour_tell.Accepted(..)
     | neighbour_tell.Declined
     | neighbour_tell.Expired
-    | neighbour_tell.Removed -> []
+    | neighbour_tell.Removed -> Error(Nil)
   }
 }
 
-/// A tell of the neighbour links that reaches the character `own`, holding `held` and the list
-/// `listed`.
+/// A tell of the neighbour links that reaches the character `own`.
 pub fn told(
   tell incoming: Tell,
-  held held: Option(Held),
-  neighbours listed: List(Neighbour),
+  state state: State,
   own own: Sender,
   realm_id realm_id: Int,
 ) -> Told {
-  let kept = fn(effects) {
-    Told(held:, neighbours: listed, card: None, effects:)
-  }
+  let kept = fn(effects) { Told(state:, card: None, effects:) }
   case incoming.to == own.character_id, incoming.news {
-    False, neighbour_tell.Invite(..) -> kept(not_here(incoming))
+    False, neighbour_tell.Invite(..) ->
+      case not_here(incoming) {
+        Ok(reply) -> kept([Tell(name: incoming.from.name, tell: reply)])
+        Error(Nil) -> kept([])
+      }
     False, _ ->
       kept([
         Log(
@@ -266,28 +241,21 @@ pub fn told(
         ),
       ])
     True, neighbour_tell.Invite(..) ->
-      invited(from: incoming.from, held:, neighbours: listed, own:, realm_id:)
+      invited(from: incoming.from, state:, own:, realm_id:)
     True, neighbour_tell.Refused(code:, name:) -> kept([result(code, name)])
     True, neighbour_tell.Accepted(card:, level:) ->
-      accepted_by(
-        from: incoming.from,
-        card:,
-        level:,
-        held:,
-        neighbours: listed,
-        realm_id:,
-      )
+      accepted_by(from: incoming.from, card:, level:, state:, realm_id:)
     True, neighbour_tell.Declined ->
       kept([result(declined, incoming.from.name)])
     True, neighbour_tell.Expired -> kept([result(expired, "")])
     True, neighbour_tell.Removed -> {
       let #(listed, effects) =
         neighbours.removed(
-          neighbours: listed,
+          neighbours: state.neighbours,
           from: incoming.from.character_id,
           realm_id:,
         )
-      Told(held:, neighbours: listed, card: None, effects:)
+      Told(state: State(..state, neighbours: listed), card: None, effects:)
     }
   }
 }
@@ -296,26 +264,24 @@ pub fn told(
 /// whose list is full.
 fn invited(
   from from: Sender,
-  held held: Option(Held),
-  neighbours listed: List(Neighbour),
+  state state: State,
   own own: Sender,
   realm_id realm_id: Int,
 ) -> Told {
   let refused = fn(code) {
-    Told(held:, neighbours: listed, card: None, effects: [
-      tell(
-        to: from.name,
-        id: from.character_id,
-        own:,
+    Told(state:, card: None, effects: [
+      neighbours.tell(
+        to: from,
+        from: own,
         news: neighbour_tell.Refused(code:, name: own.name),
       ),
     ])
   }
-  case held, list.length(listed) >= neighbours.limit {
+  case state.invite, list.length(state.neighbours) >= neighbours.limit {
     Some(_), _ -> refused(already_invited)
     None, True -> refused(list_full)
     None, False ->
-      Told(held: Some(Held(from:)), neighbours: listed, card: None, effects: [
+      Told(state: State(..state, invite: Some(from)), card: None, effects: [
         Send(frame: invited_frame(from:, realm_id:)),
         StartsTimer,
       ])
@@ -342,21 +308,22 @@ fn accepted_by(
   from from: Sender,
   card card: store.CharacterInfo,
   level level: NeighbourLevel,
-  held held: Option(Held),
-  neighbours listed: List(Neighbour),
+  state state: State,
   realm_id realm_id: Int,
 ) -> Told {
   let neighbour = neighbours.of(held: store.HeldNeighbour(card:, level:))
-  let #(held, crossed) = case held {
-    Some(Held(from: other)) if other.character_id == from.character_id -> #(
-      None,
-      [CancelsTimer, result(accepted, "")],
-    )
-    Some(_) | None -> #(held, [])
+  let #(invite, crossed) = case state.invite {
+    Some(other) if other.character_id == from.character_id -> #(None, [
+      CancelsTimer,
+      result(accepted, ""),
+    ])
+    Some(_) | None -> #(state.invite, [])
   }
   Told(
-    held:,
-    neighbours: neighbours.joined(neighbours: listed, neighbour:),
+    state: State(
+      neighbours: neighbours.joined(neighbours: state.neighbours, neighbour:),
+      invite:,
+    ),
     card: Some(card),
     effects: [
       result(accepted, from.name),
@@ -370,25 +337,22 @@ fn accepted_by(
   )
 }
 
-/// The client's 0x0513.
+/// The client's 0x0513: whatever it says, no invite is held after it.
 pub fn answered(
   accept accept: Int,
-  held held: Option(Held),
+  state state: State,
   own own: Sender,
 ) -> Answered {
-  case held, accept {
-    None, _ -> Settled(held: None, effects: [result(no_invite, "")])
-    Some(Held(from:)), 1 -> Accepting(inviter: from, effects: [CancelsTimer])
-    Some(Held(from:)), _ ->
-      Settled(held: None, effects: [
+  let ended = State(..state, invite: None)
+  case state.invite, accept {
+    None, _ -> Settled(state: ended, effects: [result(no_invite, "")])
+    Some(from), 1 ->
+      Accepting(state: ended, inviter: from, effects: [CancelsTimer])
+    Some(from), _ ->
+      Settled(state: ended, effects: [
         CancelsTimer,
         result(declined, ""),
-        tell(
-          to: from.name,
-          id: from.character_id,
-          own:,
-          news: neighbour_tell.Declined,
-        ),
+        neighbours.tell(to: from, from: own, news: neighbour_tell.Declined),
       ])
   }
 }
@@ -407,9 +371,7 @@ pub fn accept_answered(
       character_id: store.character_id_number(card.character_id),
       name: card.name,
     )
-  let told = fn(news) {
-    tell(to: inviter.name, id: inviter.character_id, own:, news:)
-  }
+  let told = fn(news) { neighbours.tell(to: inviter, from: own, news:) }
   let kept = fn(effects) { Ok(#(listed, None, effects)) }
   case answer {
     store.NeighbourAccepted(neighbour: held, their_level:) -> {
@@ -433,42 +395,32 @@ pub fn accept_answered(
         result(list_full, inviter.name),
         told(neighbour_tell.Refused(code: list_full, name: "")),
       ])
-    store.NeighbourGone -> kept([result(no_such_player, inviter.name)])
+    store.NeighbourGone -> kept([result(visit.no_such_player, inviter.name)])
     store.NeighbourNotHeld -> kept([neighbours.old_login("accepted")])
     store.NeighbourEvicted | store.NeighbourLevelSet | store.NeighbourMissing ->
       Error(Nil)
   }
 }
 
-/// The invite ran out: both are told.
-pub fn due(held held: Option(Held), own own: Sender) -> List(Effect) {
-  case held {
-    None -> []
-    Some(Held(from:)) -> [
+/// The invite ran out: it ends, and both are told.
+pub fn due(state state: State, own own: Sender) -> #(State, List(Effect)) {
+  case state.invite {
+    None -> #(state, [])
+    Some(from) -> #(State(..state, invite: None), [
       result(expired, ""),
-      tell(
-        to: from.name,
-        id: from.character_id,
-        own:,
-        news: neighbour_tell.Expired,
-      ),
-    ]
+      neighbours.tell(to: from, from: own, news: neighbour_tell.Expired),
+    ])
   }
 }
 
 /// The character camps, or no map takes it: the invite ends, its timer too, and the inviter is
 /// told it expired.
-pub fn left(held held: Option(Held), own own: Sender) -> List(Effect) {
-  case held {
-    None -> []
-    Some(Held(from:)) -> [
+pub fn left(state state: State, own own: Sender) -> #(State, List(Effect)) {
+  case state.invite {
+    None -> #(state, [])
+    Some(from) -> #(State(..state, invite: None), [
       CancelsTimer,
-      tell(
-        to: from.name,
-        id: from.character_id,
-        own:,
-        news: neighbour_tell.Expired,
-      ),
-    ]
+      neighbours.tell(to: from, from: own, news: neighbour_tell.Expired),
+    ])
   }
 }

@@ -87,7 +87,7 @@ import genesis_prime/unit/exchange.{
 import genesis_prime/unit/message as unit_message
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 
 /// A message of the client or the link told to the unit of the player in the world, which takes
 /// it from there: a client intent the unit decides itself, or one it reads the facts for and
@@ -1295,13 +1295,14 @@ pub fn invites_left(
   )
 }
 
-/// As `invites_left`, for the invite to be neighbours `held` of the character `own`: its timer
-/// is cancelled and its sender told it expired.
+/// As `invites_left`, for the invite to be neighbours that `neighbouring` of the character `own`
+/// holds: its timer is cancelled and its sender told it expired.
 pub fn neighbour_invite_left(
-  held held: Option(neighbour_invite.Held),
+  neighbouring neighbouring: neighbour_invite.State,
   own own: neighbour_tell.Sender,
 ) -> List(step.Effect(step.ConnectionEffect(exchange.Request))) {
-  list.flat_map(neighbour_invite.left(held:, own:), fn(effect) {
+  let #(_, effects) = neighbour_invite.left(state: neighbouring, own:)
+  list.flat_map(effects, fn(effect) {
     case effect {
       neighbours.Tell(name:, tell:) ->
         list.map(friend_invite.neighbour_told(name:, tell:), invite_effect)

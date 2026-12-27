@@ -45,7 +45,7 @@ import gleam/result
 pub const limit = 25
 
 /// HousingResult codes (`HousingLib.HousingResult`, `opcode.0x536.neighbour`).
-const invalid_player = 7
+pub const invalid_player = 7
 
 const bad_level = 14
 
@@ -55,7 +55,7 @@ pub type Neighbour {
 }
 
 /// The one target of a message of the neighbour list.
-pub type Named {
+pub type Target {
   ByName(name: String)
   ById(character_id: Int)
 }
@@ -71,6 +71,18 @@ pub type Effect {
   CancelsTimer
 }
 
+/// The effect that tells `to` this news from `from`.
+pub fn tell(
+  to to: neighbour_tell.Sender,
+  from from: neighbour_tell.Sender,
+  news news: neighbour_tell.News,
+) -> Effect {
+  Tell(
+    name: to.name,
+    tell: neighbour_tell.Tell(to: to.character_id, from:, news:),
+  )
+}
+
 /// What a press that changes the list comes to before the store is asked.
 pub type Judged {
   Refused(frame: Frame)
@@ -80,12 +92,12 @@ pub type Judged {
 
 /// The target a message names by its identity (`realm_id`, `character_id`) or by `name`: an
 /// error for both, neither, or an identity of another realm.
-pub fn named(
+pub fn target(
   realm_id realm_id: Int,
   character_id character_id: Int,
   name name: String,
   own_realm own_realm: Int,
-) -> Result(Named, Nil) {
+) -> Result(Target, Nil) {
   case realm_id, character_id, name {
     0, 0, "" -> Error(Nil)
     0, 0, name -> Ok(ByName(name:))
@@ -103,11 +115,6 @@ pub fn of(held held: HeldNeighbour) -> Neighbour {
   )
 }
 
-/// The list the load read.
-pub fn loaded(held held: List(HeldNeighbour)) -> List(Neighbour) {
-  list.map(held, of)
-}
-
 pub fn ids(neighbours neighbours: List(Neighbour)) -> List(Int) {
   list.map(neighbours, fn(neighbour) { neighbour.character_id })
 }
@@ -116,15 +123,16 @@ pub fn listed(
   neighbours neighbours: List(Neighbour),
   character_id character_id: Int,
 ) -> Bool {
-  list.contains(ids(neighbours:), character_id)
+  result.is_ok(find(neighbours:, target: ById(character_id:)))
 }
 
-fn find(
+/// The held entry `target` names.
+pub fn find(
   neighbours neighbours: List(Neighbour),
-  named named: Named,
+  target target: Target,
 ) -> Result(Neighbour, Nil) {
   list.find(neighbours, fn(neighbour) {
-    case named {
+    case target {
       ById(character_id:) -> neighbour.character_id == character_id
       ByName(name:) ->
         character_name.fold(name: neighbour.name) == character_name.fold(name:)
@@ -189,11 +197,6 @@ pub fn changed_frame(
   )
 }
 
-/// The 0x0536 with this code, about the player this name names.
-pub fn result_frame(code code: Int, name name: String) -> Frame {
-  decor.named_result_frame(code:, name:)
-}
-
 /// The held entry a message names, or the 0x0536 that refuses it: 7 with the typed name, and an
 /// empty name for a target given by identity or one the client cannot send.
 fn held_target(
@@ -203,11 +206,15 @@ fn held_target(
   name: String,
   own_realm: Int,
 ) -> Result(Neighbour, Frame) {
-  case named(realm_id:, character_id:, name:, own_realm:) {
-    Error(Nil) -> Error(result_frame(code: invalid_player, name: ""))
-    Ok(named) ->
-      find(neighbours:, named:)
-      |> result.replace_error(result_frame(code: invalid_player, name:))
+  case target(realm_id:, character_id:, name:, own_realm:) {
+    Error(Nil) ->
+      Error(decor.named_result_frame(code: invalid_player, name: ""))
+    Ok(target) ->
+      find(neighbours:, target:)
+      |> result.replace_error(decor.named_result_frame(
+        code: invalid_player,
+        name:,
+      ))
   }
 }
 
@@ -252,7 +259,7 @@ pub fn level_asked(
         neighbour_level.Normal | neighbour_level.Roommate ->
           Sets(neighbour:, level: message.level)
         neighbour_level.Account | neighbour_level.Other(..) ->
-          Refused(frame: result_frame(code: bad_level, name: ""))
+          Refused(frame: decor.named_result_frame(code: bad_level, name: ""))
       }
   }
 }
@@ -275,24 +282,20 @@ pub fn evicted(
   realm_id realm_id: Int,
 ) -> Result(#(List(Neighbour), List(Effect)), Nil) {
   case answer {
-    store.NeighbourEvicted ->
+    store.NeighbourEvicted -> {
+      let #(neighbours, removal) = dropped(neighbours, neighbour, realm_id)
+      let other =
+        neighbour_tell.Sender(
+          character_id: neighbour.character_id,
+          name: neighbour.name,
+        )
       Ok(
-        #(without(neighbours:, character_id: neighbour.character_id), [
-          Send(frame: changed_frame(
-            neighbour:,
-            change: neighbour_change.Removed,
-            realm_id:,
-          )),
-          Tell(
-            name: neighbour.name,
-            tell: neighbour_tell.Tell(
-              to: neighbour.character_id,
-              from: own,
-              news: neighbour_tell.Removed,
-            ),
-          ),
+        #(neighbours, [
+          removal,
+          tell(to: other, from: own, news: neighbour_tell.Removed),
         ]),
       )
+    }
     store.NeighbourNotHeld -> Ok(#(neighbours, [old_login("evicted")]))
     store.NeighbourAccepted(..)
     | store.NeighbourListFull(..)
@@ -324,17 +327,18 @@ pub fn level_saved(
         ]),
       )
     }
-    store.NeighbourMissing ->
+    store.NeighbourMissing -> {
+      let #(neighbours, removal) = dropped(neighbours, neighbour, realm_id)
       Ok(
-        #(without(neighbours:, character_id: neighbour.character_id), [
-          Send(frame: result_frame(code: invalid_player, name: neighbour.name)),
-          Send(frame: changed_frame(
-            neighbour:,
-            change: neighbour_change.Removed,
-            realm_id:,
+        #(neighbours, [
+          Send(frame: decor.named_result_frame(
+            code: invalid_player,
+            name: neighbour.name,
           )),
+          removal,
         ]),
       )
+    }
     store.NeighbourNotHeld -> Ok(#(neighbours, [old_login("set")]))
     store.NeighbourAccepted(..)
     | store.NeighbourListFull(..)
@@ -349,16 +353,29 @@ pub fn removed(
   from from: Int,
   realm_id realm_id: Int,
 ) -> #(List(Neighbour), List(Effect)) {
-  case find(neighbours:, named: ById(character_id: from)) {
+  case find(neighbours:, target: ById(character_id: from)) {
     Error(Nil) -> #(neighbours, [])
-    Ok(neighbour) -> #(without(neighbours:, character_id: from), [
-      Send(frame: changed_frame(
-        neighbour:,
-        change: neighbour_change.Removed,
-        realm_id:,
-      )),
-    ])
+    Ok(neighbour) -> {
+      let #(neighbours, removal) = dropped(neighbours, neighbour, realm_id)
+      #(neighbours, [removal])
+    }
   }
+}
+
+/// The list without `neighbour`, and the 0x0519 that takes it from the client's.
+fn dropped(
+  neighbours: List(Neighbour),
+  neighbour: Neighbour,
+  realm_id: Int,
+) -> #(List(Neighbour), Effect) {
+  #(
+    without(neighbours:, character_id: neighbour.character_id),
+    Send(frame: changed_frame(
+      neighbour:,
+      change: neighbour_change.Removed,
+      realm_id:,
+    )),
+  )
 }
 
 /// What the neighbour links leave out, and what they guess.

@@ -879,11 +879,11 @@ pub fn guild_held(
 /// the tell of its end names it.
 pub fn neighbour_invite_held(
   entry entry: State,
-) -> Result(#(Option(neighbour_invite.Held), neighbour_tell.Sender), Nil) {
+) -> Result(#(neighbour_invite.State, neighbour_tell.Sender), Nil) {
   case entry {
     Joining(neighbouring:, character:, ..) ->
       Ok(#(
-        neighbouring.invite,
+        neighbouring,
         neighbour_tell.Sender(
           character_id: character_number(character),
           name: character.name,

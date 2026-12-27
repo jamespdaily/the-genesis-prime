@@ -1140,7 +1140,7 @@ pub fn entry_answered(
                 world_entry.neighbour_invite_held(entry:)
                 |> result.map(fn(held) {
                   connection_character.neighbour_invite_left(
-                    held: held.0,
+                    neighbouring: held.0,
                     own: held.1,
                   )
                 })

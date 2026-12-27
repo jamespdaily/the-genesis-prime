@@ -34,7 +34,7 @@ import gleam/set.{type Set}
 
 /// HousingResult codes (`HousingLib.HousingResult.visit`, `HousingLib.HousingResult`). Which of
 /// them retail sends for which refusal is a guess, but for the texts that name the cause.
-const no_such_player = 6
+pub const no_such_player = 6
 
 const not_on_a_plot = 15
 

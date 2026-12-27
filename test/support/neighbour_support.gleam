@@ -3,7 +3,7 @@
 //// the registry and the other connection, and what a step wrote, told and timed. The frames are
 //// read with the generated codecs, whose layouts the message tests check against the client's.
 
-import character/world_entry_support
+import bots/bot_frames
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
@@ -29,7 +29,7 @@ import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/friendship/neighbour_tell
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option}
 import support/character_rule_driver_support as driver
 import support/visit_support
 
@@ -87,7 +87,7 @@ pub fn invited(state state: State) -> State {
     ..state,
     neighbouring: neighbour_invite.State(
       ..state.neighbouring,
-      invite: option.Some(neighbour_invite.Held(from: friend_sender())),
+      invite: option.Some(friend_sender()),
     ),
   )
 }
@@ -224,7 +224,7 @@ pub fn step(
   rules rules: Rules,
   message message: character_message.Message,
 ) -> #(State, List(Out)) {
-  character_rule.step(state:, rules:, now: world_entry_support.now(), message:)
+  driver.steps(state:, rules:, messages: [message])
 }
 
 /// The invite's timer fired.
@@ -250,30 +250,23 @@ pub fn results(outs outs: List(Out)) -> List(#(Int, String)) {
 pub fn changes(
   outs outs: List(Out),
 ) -> List(#(NeighbourChange, Int, NeighbourLevel)) {
-  list.filter_map(driver.all_frames(outs), fn(frame) {
-    case frame.message_id == neighbour_changed.message_id {
-      True -> {
-        let assert Ok(changed) = neighbour_changed.decode(frame.body)
-          as "a change the rule wrote decodes"
-        Ok(#(changed.change, changed.entry.character_id, changed.entry.level))
-      }
-      False -> Error(Nil)
-    }
+  bot_frames.decoded(
+    driver.all_frames(outs),
+    neighbour_changed.message_id,
+    neighbour_changed.decode,
+  )
+  |> list.map(fn(changed) {
+    #(changed.change, changed.entry.character_id, changed.entry.level)
   })
 }
 
 /// The 0x0514 invites the outs write.
 pub fn shown(outs outs: List(Out)) -> List(NeighbourInvited) {
-  list.filter_map(driver.all_frames(outs), fn(frame) {
-    case frame.message_id == neighbour_invited.message_id {
-      True -> {
-        let assert Ok(invite) = neighbour_invited.decode(frame.body)
-          as "an invite the rule wrote decodes"
-        Ok(invite)
-      }
-      False -> Error(Nil)
-    }
-  })
+  bot_frames.decoded(
+    driver.all_frames(outs),
+    neighbour_invited.message_id,
+    neighbour_invited.decode,
+  )
 }
 
 /// The tells of the neighbour links the outs send.
@@ -351,8 +344,5 @@ pub fn ends(outs outs: List(Out)) -> Bool {
 
 /// The invite held, as the id of its sender.
 pub fn holds(state state: State) -> Option(Int) {
-  case state.neighbouring.invite {
-    option.Some(neighbour_invite.Held(from:)) -> option.Some(from.character_id)
-    None -> None
-  }
+  option.map(state.neighbouring.invite, fn(from) { from.character_id })
 }

@@ -430,7 +430,7 @@ pub type Message {
   InvitedPresence(name: String, target: Int, online: Bool)
   /// The player is in the world: the who index is told its row.
   WhoEntered
-  /// The player is in the world: the rounds of its friends' status start.
+  /// The player is in the world: the rounds of its friends' and neighbours' status start.
   FriendsEntered
   /// The who table's rows the host read for `reading` (`character_rule.ReadFriends`), or
   /// `Error(Nil)` when there was no table.
@@ -519,7 +519,8 @@ pub type Timer {
   GuildInviteTimer(invite: Int)
   /// The timer that tells the who index the row again fired.
   WhoResendTimer
-  /// The round of the friends' status is due (genesis_prime/character/friendship/friend_status).
+  /// The round of the friends' and neighbours' status is due
+  /// (genesis_prime/character/friendship/friend_status).
   FriendRoundTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer

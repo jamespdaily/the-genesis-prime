@@ -69,7 +69,15 @@ pub fn holding(
   )
 }
 
-/// The step on one of the client's requests, as the unit forwards it.
+/// One of the client's requests, as the unit forwards it.
+pub fn forwarded(asked: FriendWindowAsked) -> character_message.Message {
+  character_take_support.forwarded(
+    intent: intent_character.FriendWindow(asked:),
+    facts: facts_support.none(),
+  )
+}
+
+/// The step on one of the client's requests.
 pub fn asked(
   state state: State,
   rules rules: Rules,
@@ -79,10 +87,7 @@ pub fn asked(
     state:,
     rules:,
     now: world_entry_support.now(),
-    message: character_take_support.forwarded(
-      intent: intent_character.FriendWindow(asked:),
-      facts: facts_support.none(),
-    ),
+    message: forwarded(asked),
   )
 }
 

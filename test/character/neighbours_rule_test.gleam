@@ -12,6 +12,7 @@
 //// - `opcode.0x536.neighbour`: 7 not valid, 14 not a level.
 //// - The limit of 25 and the round of 5 seconds are marked guesses.
 
+import bots/bot_frames
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
@@ -28,9 +29,7 @@ import genesis_prime/data/message/neighbour_change
 import genesis_prime/data/message/neighbour_changed
 import genesis_prime/data/message/neighbour_entry.{NeighbourEntry}
 import genesis_prime/data/message/neighbour_level
-import genesis_prime/data/message/neighbour_list
-import genesis_prime/data/table/id.{ClassId}
-import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/data/message/neighbour_list.{type NeighbourList}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/who_table.{LookedUp}
 import genesis_prime/shared/chat/who.{type WhoPlayer, WhoPlayer}
@@ -305,24 +304,21 @@ pub fn a_level_is_stored_and_shown_test() -> Nil {
 
 fn card(id: Int) -> store.CharacterInfo {
   store.CharacterInfo(
+    ..neighbour_support.friend_card(),
     character_id: store.character_id(id),
     name: "Neighbour",
     faction_id: 166,
-    class_id: ClassId(1),
-    path: 0,
-    level: 9,
     last_saved_ms: 5,
   )
 }
 
-/// The 0x0507 frames among a play's or a join's effects.
-fn lists(effects: List(world_entry.Effect)) -> List(Frame) {
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      world_entry.Send(frame:) if frame.message_id == 0x0507 -> Ok(frame)
-      _ -> Error(Nil)
-    }
-  })
+/// The 0x0507 messages among a play's or a join's effects.
+fn lists(effects: List(world_entry.Effect)) -> List(NeighbourList) {
+  bot_frames.decoded(
+    world_entry_support.frames_of(effects:),
+    neighbour_list.message_id,
+    neighbour_list.decode,
+  )
 }
 
 pub fn the_list_is_sent_once_for_each_play_test() -> Nil {
@@ -346,8 +342,7 @@ pub fn the_list_is_sent_once_for_each_play_test() -> Nil {
         ),
         neighbours: held,
       )
-    let assert [frame] = lists(effects) as "a play sends one 0x0507"
-    let assert Ok(sent) = neighbour_list.decode(frame.body)
+    let assert [sent] = lists(effects) as "a play sends one 0x0507"
     let ids = list.index_map(held, fn(_, index) { 1000 + index })
     assert sent.neighbours
       == list.map(ids, fn(id) {
@@ -454,10 +449,11 @@ fn round(
           let assert Ok(changed) = neighbour_changed.decode(frame.body)
           assert changed.change == neighbour_change.AskAgain
           assert changed.entry.character_id == neighbour_support.friend_id
-          frame.message_id
+          Nil
         }
-        False -> frame.message_id
+        False -> Nil
       }
+      frame.message_id
     })
   #(state, sent)
 }

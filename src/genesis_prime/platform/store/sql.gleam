@@ -244,8 +244,8 @@ pub type AcceptNeighbourRow {
 /// The row it returns holds whether the accepter was found (`held`, 0 or 1), whether the inviter
 /// and both homes exist (`found`), whether each home is full, the level each home gives the
 /// other after the statement, and the inviter's name, faction, class, path, level and last save,
-/// which are 0 or '' when `found` is false. The counts read the tables as they were before the
-/// statement.
+/// which are 0 or '' when the inviter's character is gone. The counts read the tables as they were
+/// before the statement.
 ///
 /// The statement runs after the lock_neighbours.sql of both characters in one transaction.
 ///
@@ -298,8 +298,8 @@ pub fn accept_neighbour(
 -- The row it returns holds whether the accepter was found (`held`, 0 or 1), whether the inviter
 -- and both homes exist (`found`), whether each home is full, the level each home gives the
 -- other after the statement, and the inviter's name, faction, class, path, level and last save,
--- which are 0 or '' when `found` is false. The counts read the tables as they were before the
--- statement.
+-- which are 0 or '' when the inviter's character is gone. The counts read the tables as they were
+-- before the statement.
 --
 -- The statement runs after the lock_neighbours.sql of both characters in one transaction.
 with accepter as (

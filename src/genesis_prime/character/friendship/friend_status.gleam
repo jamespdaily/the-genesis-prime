@@ -87,8 +87,8 @@ pub type Told {
 /// What is held of one friend or neighbour: what the friends window and the neighbours window
 /// were told (`None` until a 0x597 is answered), what the character was when last read, and the
 /// start of the who table its row was last read from.
-type Friend {
-  Friend(
+type Watched {
+  Watched(
     told: Option(Told),
     neighbour_told: Option(Told),
     card: Option(CharacterInfo),
@@ -97,7 +97,7 @@ type Friend {
 }
 
 /// A character nothing is held of.
-const unknown = Friend(told: None, neighbour_told: None, card: None, seen: None)
+const unknown = Watched(told: None, neighbour_told: None, card: None, seen: None)
 
 /// Whether the round's timer runs: `Away` while the character is not in the world or is paused,
 /// when none may start.
@@ -109,7 +109,7 @@ type Timer {
 
 /// The friends and neighbours held by character id, and the round's timer.
 pub opaque type State {
-  State(friends: Dict(Int, Friend), timer: Timer)
+  State(watched: Dict(Int, Watched), timer: Timer)
 }
 
 /// What a read of the who table is for.
@@ -144,7 +144,7 @@ pub type Answer {
 /// The state of a character that has just been loaded, with the rows of its friends and
 /// neighbours the store read.
 pub fn loaded(cards cards: List(CharacterInfo)) -> State {
-  list.fold(cards, State(friends: dict.new(), timer: Away), carded)
+  list.fold(cards, State(watched: dict.new(), timer: Away), carded)
 }
 
 /// The state with the row of a character that has just become a neighbour.
@@ -153,7 +153,7 @@ pub fn carded(state state: State, card card: CharacterInfo) -> State {
   held_as(
     state:,
     character_id:,
-    friend: Friend(..friend_of(state:, character_id:), card: Some(card)),
+    watched: Watched(..watched_of(state:, character_id:), card: Some(card)),
   )
 }
 
@@ -176,7 +176,8 @@ pub fn is_watched(
   neighbours listed: List(Neighbour),
   character_id character_id: Int,
 ) -> Bool {
-  list.contains(watched_ids(held:, neighbours: listed), character_id)
+  list.contains(friend_ids(held:), character_id)
+  || neighbours.listed(neighbours: listed, character_id:)
 }
 
 /// The wait of the first round of the character `own`: its id spreads the characters that entered
@@ -213,23 +214,23 @@ pub fn held_changed(
   let ids = watched_ids(held:, neighbours: listed)
   let friends = friend_ids(held:)
   let kept =
-    dict.take(state.friends, ids)
-    |> dict.map_values(fn(character_id, friend) {
-      Friend(
-        ..friend,
+    dict.take(state.watched, ids)
+    |> dict.map_values(fn(character_id, watched) {
+      Watched(
+        ..watched,
         told: case list.contains(friends, character_id) {
-          True -> friend.told
+          True -> watched.told
           False -> None
         },
         neighbour_told: case
           neighbours.listed(neighbours: listed, character_id:)
         {
-          True -> friend.neighbour_told
+          True -> watched.neighbour_told
           False -> None
         },
       )
     })
-  let state = State(..state, friends: kept)
+  let state = State(..state, watched: kept)
   case state.timer, ids {
     Idle, [_, ..] -> #(State(..state, timer: Running), [
       Start(after_ms: first_delay_ms(own:)),
@@ -275,17 +276,17 @@ fn card_of(player player: WhoPlayer, now_ms now_ms: Int) -> CharacterInfo {
   )
 }
 
-fn friend_of(state state: State, character_id character_id: Int) -> Friend {
-  dict.get(state.friends, character_id)
+fn watched_of(state state: State, character_id character_id: Int) -> Watched {
+  dict.get(state.watched, character_id)
   |> result.unwrap(unknown)
 }
 
 fn held_as(
   state state: State,
   character_id character_id: Int,
-  friend friend: Friend,
+  watched watched: Watched,
 ) -> State {
-  State(..state, friends: dict.insert(state.friends, character_id, friend))
+  State(..state, watched: dict.insert(state.watched, character_id, watched))
 }
 
 /// The state with the card and `seen` of each row the read found.
@@ -298,12 +299,12 @@ fn rows_read(
     Error(Nil) -> state
     Ok(found) ->
       list.fold(found.players, state, fn(state, player) {
-        let friend = friend_of(state:, character_id: player.character_id)
+        let watched = watched_of(state:, character_id: player.character_id)
         held_as(
           state:,
           character_id: player.character_id,
-          friend: Friend(
-            ..friend,
+          watched: Watched(
+            ..watched,
             card: Some(card_of(player:, now_ms:)),
             seen: Some(found.start),
           ),
@@ -325,15 +326,15 @@ fn rows_by_id(
   }
 }
 
-/// Whether a friend with no row in the table read is offline.
+/// Whether a friend or neighbour with no row in the table read is offline.
 fn offline(
-  friend friend: Friend,
+  watched watched: Watched,
   found found: Result(LookedUp(WhoPlayer), Nil),
 ) -> Bool {
   case found {
     Error(Nil) -> False
     Ok(found) ->
-      found.age_ms >= table_wait_ms() || friend.seen == Some(found.start)
+      found.age_ms >= table_wait_ms() || watched.seen == Some(found.start)
   }
 }
 
@@ -377,67 +378,77 @@ pub fn round(
       watched_ids(held:, neighbours: listed),
       state,
       fn(state, character_id) {
-        let friend = friend_of(state:, character_id:)
+        let before = watched_of(state:, character_id:)
         let read = case dict.get(rows, character_id) {
           Ok(player) -> Some(ToldOnline(level: player.level))
           Error(Nil) ->
-            case offline(friend:, found:) {
+            case offline(watched: before, found:) {
               True -> Some(ToldOffline)
               False -> None
             }
         }
-        let #(friend, to_friends) = case
+        let #(watched, to_friends) = case
           list.contains(friends, character_id),
           read
         {
           True, Some(read) ->
-            friend_round(friend:, read:, character_id:, realm_id:, now_ms:)
-          True, None | False, _ -> #(friend, [])
+            friend_round(
+              watched: before,
+              read:,
+              character_id:,
+              realm_id:,
+              now_ms:,
+            )
+          True, None | False, _ -> #(before, [])
         }
-        let #(friend, to_neighbours) = case
-          list.find(listed, fn(neighbour) {
-            neighbour.character_id == character_id
-          }),
+        let #(watched, to_neighbours) = case
+          neighbours.find(
+            neighbours: listed,
+            target: neighbours.ById(character_id:),
+          ),
           read
         {
           Ok(neighbour), Some(read) ->
-            neighbour_round(friend:, read:, neighbour:, realm_id:, now_ms:)
-          Ok(_), None | Error(Nil), _ -> #(friend, [])
+            neighbour_round(watched:, read:, neighbour:, realm_id:, now_ms:)
+          Ok(_), None | Error(Nil), _ -> #(watched, [])
         }
-        #(
-          held_as(state:, character_id:, friend:),
-          list.append(to_friends, to_neighbours),
-        )
+        // Most rounds change nothing: what is held is written back only when it does.
+        let state = case watched == before {
+          True -> state
+          False -> held_as(state:, character_id:, watched:)
+        }
+        #(state, list.append(to_friends, to_neighbours))
       },
     )
   #(state, list.flatten(sent))
 }
 
-/// The friend once a window that was told `before` is told `read`: one that was online and has
-/// gone was last there now.
+/// What is held once a window that was told `before` is told `read`: a character that was
+/// online and has gone was last there now.
 fn gone(
-  friend friend: Friend,
+  watched watched: Watched,
   before before: Told,
   read read: Told,
   now_ms now_ms: Int,
-) -> Friend {
+) -> Watched {
   case before, read {
     ToldOnline(..), ToldOffline ->
-      Friend(..friend, card: option.map(friend.card, last_there(_, now_ms:)))
-    ToldOnline(..), ToldOnline(..) | ToldOffline, _ -> friend
+      Watched(..watched, card: option.map(watched.card, last_there(_, now_ms:)))
+    ToldOnline(..), ToldOnline(..) | ToldOffline, _ -> watched
   }
 }
 
 /// What the friends window is sent of a friend the round read as `read`.
 fn friend_round(
-  friend friend: Friend,
+  watched watched: Watched,
   read read: Told,
   character_id character_id: Int,
   realm_id realm_id: Int,
   now_ms now_ms: Int,
-) -> #(Friend, List(Effect)) {
-  case friend.told {
-    None -> #(friend, [])
+) -> #(Watched, List(Effect)) {
+  case watched.told {
+    None -> #(watched, [])
+    Some(before) if before == read -> #(watched, [])
     Some(before) -> {
       let sent = case before, read {
         ToldOffline, ToldOnline(..) -> [
@@ -462,7 +473,7 @@ fn friend_round(
         ToldOnline(..), ToldOnline(..) | ToldOffline, ToldOffline -> []
       }
       #(
-        Friend(..gone(friend:, before:, read:, now_ms:), told: Some(read)),
+        Watched(..gone(watched:, before:, read:, now_ms:), told: Some(read)),
         sent,
       )
     }
@@ -472,18 +483,18 @@ fn friend_round(
 /// What the neighbours window is sent of a neighbour the round read as `read`: one 0x519 that
 /// has the client ask again, when that differs from what it was told.
 fn neighbour_round(
-  friend friend: Friend,
+  watched watched: Watched,
   read read: Told,
   neighbour neighbour: Neighbour,
   realm_id realm_id: Int,
   now_ms now_ms: Int,
-) -> #(Friend, List(Effect)) {
-  case friend.neighbour_told {
-    None -> #(friend, [])
-    Some(before) if before == read -> #(friend, [])
+) -> #(Watched, List(Effect)) {
+  case watched.neighbour_told {
+    None -> #(watched, [])
+    Some(before) if before == read -> #(watched, [])
     Some(before) -> #(
-      Friend(
-        ..gone(friend:, before:, read:, now_ms:),
+      Watched(
+        ..gone(watched:, before:, read:, now_ms:),
         neighbour_told: Some(read),
       ),
       [
@@ -503,24 +514,24 @@ const entry_kind = 2
 /// The kind of the 0x597 the client's neighbour entry sends (`opcode.0x519.refresh`).
 const neighbour_kind = 4
 
-/// The friend once `asked` is answered with `told`: only the answer to a window's own request
+/// What is held once `asked` is answered with `told`: only the answer to a window's own request
 /// reaches that window (`0x1405e2a30`), so another kind's leaves it as it was.
 fn told_by(
-  friend friend: Friend,
+  watched watched: Watched,
   asked asked: CharacterInfoRequest,
   told told: Told,
-) -> Friend {
+) -> Watched {
   case asked.kind {
-    kind if kind == entry_kind -> Friend(..friend, told: Some(told))
+    kind if kind == entry_kind -> Watched(..watched, told: Some(told))
     kind if kind == neighbour_kind ->
-      Friend(..friend, neighbour_told: Some(told))
-    _ -> friend
+      Watched(..watched, neighbour_told: Some(told))
+    _ -> watched
   }
 }
 
 /// Whether a window was told the character is online.
-fn told_online(friend friend: Friend) -> Bool {
-  case friend.told, friend.neighbour_told {
+fn told_online(watched watched: Watched) -> Bool {
+  case watched.told, watched.neighbour_told {
     Some(ToldOnline(..)), _ | _, Some(ToldOnline(..)) -> True
     Some(ToldOffline), Some(ToldOffline)
     | Some(ToldOffline), None
@@ -540,33 +551,33 @@ pub fn informed(
 ) -> #(State, Answer) {
   let character_id = asked.character_id
   let state = rows_read(state:, found:, now_ms:)
-  let friend = friend_of(state:, character_id:)
-  case dict.get(rows_by_id(found:), character_id), friend.card {
+  let watched = watched_of(state:, character_id:)
+  case dict.get(rows_by_id(found:), character_id), watched.card {
     Ok(player), _ -> {
-      let friend =
-        told_by(friend:, asked:, told: ToldOnline(level: player.level))
+      let watched =
+        told_by(watched:, asked:, told: ToldOnline(level: player.level))
       #(
-        held_as(state:, character_id:, friend:),
+        held_as(state:, character_id:, watched:),
         Answered(row: card_of(player:, now_ms:), online: True),
       )
     }
     Error(Nil), None -> #(state, Unread)
     Error(Nil), Some(card) ->
-      case offline(friend:, found:) {
+      case offline(watched:, found:) {
         False -> #(state, Lookup(row: card))
         True -> {
           // One the client was told is online was last there now.
-          let row = case told_online(friend:) {
+          let row = case told_online(watched:) {
             True -> last_there(card:, now_ms:)
             False -> card
           }
-          let friend =
-            Friend(
-              ..told_by(friend:, asked:, told: ToldOffline),
+          let watched =
+            Watched(
+              ..told_by(watched:, asked:, told: ToldOffline),
               card: Some(row),
             )
           #(
-            held_as(state:, character_id:, friend:),
+            held_as(state:, character_id:, watched:),
             Answered(row:, online: False),
           )
         }
@@ -592,11 +603,11 @@ pub fn presented(
         True -> ToldOnline(level: row.level)
         False -> ToldOffline
       }
-      let friend = friend_of(state:, character_id:)
+      let watched = watched_of(state:, character_id:)
       held_as(
         state:,
         character_id:,
-        friend: Friend(..told_by(friend:, asked:, told:), card: Some(row)),
+        watched: Watched(..told_by(watched:, asked:, told:), card: Some(row)),
       )
     }
   }

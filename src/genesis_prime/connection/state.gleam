@@ -343,7 +343,7 @@ pub type Lookup {
   /// Whether the player `name`, the character `target`, whom the character invites to be
   /// neighbours, is online.
   InvitedPresence(name: String, target: Int)
-  /// The who table's rows of the friends `character_ids`, for `reading`
+  /// The who table's rows of the friends and neighbours `character_ids`, for `reading`
   /// (`character_rule.ReadFriends`).
   FriendRows(character_ids: List(Int), reading: friend_status.Reading)
 }
@@ -426,9 +426,9 @@ pub const channel_retry_timer = TimerId(26)
 /// `channel_retry_timer`.
 pub const market_timer = TimerId(27)
 
-/// The timer of the next round of the friends' status, while the player is in the world and has
-/// a friend (genesis_prime/character/friendship/friend_status). Its number is the next free one
-/// after `market_timer`.
+/// The timer of the next round of the friends' and neighbours' status, while the player is in the
+/// world and has one (genesis_prime/character/friendship/friend_status). Its number is the next
+/// free one after `market_timer`.
 pub const friend_round_timer = TimerId(28)
 
 /// The timer that reads the home the player visits: at the stay's start, and 500 ms after its
