@@ -5317,7 +5317,23 @@ fn persistence_ended(
       logs: [],
     )
   case failing {
-    None -> #(cast, list.append(done, logs))
+    None -> {
+      let removals = cast_persist.units_off(cast:, caster:, subject:)
+      case removals {
+        [] -> #(cast, list.append(done, logs))
+        [_, ..] -> {
+          let #(cast, removed) =
+            cast_proc.apply_removals(cast:, removals:, now_ms:)
+          persistence_ended(
+            cast:,
+            caster:,
+            now_ms:,
+            place_of:,
+            done: list.flatten([done, logs, removed]),
+          )
+        }
+      }
+    }
     Some(#(cast_id, result)) -> {
       let #(cast, ended) =
         persistence_end(cast:, caster:, now_ms:, cast_id:, result:)
@@ -6570,6 +6586,7 @@ fn go(
       let live = Live(..live, gone: live.gone + 1)
       let cast =
         State(..cast, current:, casts: dict.insert(cast.casts, cast_id, live))
+      let struck = held_struck(cast:, caster:, spell:, struck:)
       let struck = case spell_plan.is_field(spell:) {
         False -> struck
         True ->
@@ -6586,22 +6603,23 @@ fn go(
       // The subject is read once here, before the children start and before the
       // finish: every gate of this go decides on the state before the go's own effects.
       let subject = cast_tick.subject_of(cast:, caster:)
-      // A periodic Proxy is armed whether or not its caster gate passes here, and whether or
-      // not the player it ticks on is in the caster's sight: each tick reads the gate and the
-      // sight again (`cast_tick.proxy_tick_child`, `child_started`).
-      let #(periodic, once) =
-        list.partition(
-          cast_gate.proxies_with_targets(
+      // A periodic Proxy is armed when what it asks at the go passes here (`Periodic.at_go`),
+      // whether or not the player it ticks on is in the caster's sight: each tick reads its
+      // condition and the sight again (`cast_tick.proxy_tick_child`, `child_started`).
+      let #(passed, gate_logs, rolls) =
+        cast_gate.go_gates(
+          proxies: cast_gate.proxies_with_targets(
             spell:,
             phase:,
             primary_target: live.primary_target,
             struck:,
             spent: live.spent,
           ),
-          fn(proxy) { option.is_some(proxy.period) },
+          subject:,
+          rolls:,
         )
-      let #(starting, gate_logs, rolls) =
-        cast_gate.proxy_gates(proxies: once, subject:, rolls:)
+      let #(periodic, starting) =
+        list.partition(passed, fn(proxy) { option.is_some(proxy.period) })
       let starting =
         list.filter_map(starting, fn(proxy) {
           aim_at_this_go(proxy:, caster:, live:, struck:)
@@ -6770,6 +6788,7 @@ fn go(
           aimed:,
           struck:,
           spell:,
+          press_target: press_target_of(live:, caster:),
           started_ms: live.started_ms,
           now_ms:,
         )
@@ -6862,10 +6881,9 @@ fn go(
           |> summons_stepped(cast:, inputs: _, now_ms:)
       }
       let #(cast, fielded) = case
-        spell_plan.is_field(spell:) && live.gone == 1,
-        spell_plan.aura_ends_ms(spell:, started_ms: live.started_ms)
+        spell_plan.is_field(spell:) && live.gone == 1
       {
-        True, Some(ends_ms) ->
+        True ->
           cast_field.opened(
             cast:,
             cast_id:,
@@ -6873,12 +6891,15 @@ fn go(
               live:,
               phase:,
               primary_pose:,
-              ends_ms:,
+              ends_ms: spell_plan.aura_ends_ms(
+                spell:,
+                started_ms: live.started_ms,
+              ),
               holds_caster: cast_gate.caster_counted(struck),
             ),
             now_ms:,
           )
-        True, None | False, _ -> #(cast, [])
+        False -> #(cast, [])
       }
       let #(cast, stealth) =
         stealth_changed_by_go(
@@ -7308,6 +7329,9 @@ fn reached_by(
                   struck:,
                   press_target:,
                   aura_ends_ms:,
+                  ends_with_holder: spell_plan.ends_with_holder(
+                    spell: live.spell,
+                  ),
                   go_ms: now_ms,
                 )
               },
@@ -7334,6 +7358,9 @@ fn reached_by(
                     struck:,
                     press_target:,
                     aura_ends_ms:,
+                    ends_with_holder: spell_plan.ends_with_holder(
+                      spell: live.spell,
+                    ),
                     go_ms: now_ms,
                   )
                 },
@@ -8899,6 +8926,34 @@ fn finish_or_linger(
   }
 }
 
+/// The units of the go that are given what it gives under the spell's `holder_persistence`:
+/// none when the caster would fail it, since the whole cast would end at once, else every unit
+/// but those that would, and but the players that hold a change of this spell from the caster.
+/// Those keep the one they hold and are told nothing, so a tick of Power Link's 79787 reaches
+/// only who lacks the bonus. No row of such a spell has a factor, so what is held is what the
+/// go would give.
+fn held_struck(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  struck struck: List(Struck),
+) -> List(Struck) {
+  use <- bool.guard(when: spell.holder_persistence == None, return: struck)
+  let subject = cast_tick.subject_of(cast:, caster:)
+  let holds = fn(unit_id) {
+    cast_persist.holds_under(spell:, cast:, caster:, subject:, unit_id:)
+  }
+  use <- bool.guard(when: !holds(caster.unit_id), return: [])
+  list.filter(struck, fn(one) {
+    holds(one.unit_id)
+    && !cast_state.holds_spell_on_player(
+      cast:,
+      unit_id: one.unit_id,
+      spell4_id: spell.spell4_id,
+    )
+  })
+}
+
 /// A field's look is due: it asks who is inside, or ends the cast when its aura is over.
 fn field_look_due(
   cast cast: State,
@@ -8907,17 +8962,20 @@ fn field_look_due(
 ) -> #(State, List(Effect)) {
   case dict.get(cast.fields, cast_id) {
     Error(Nil) -> #(cast, [])
-    Ok(field) if now_ms >= field.ends_ms -> field_over(cast:, cast_id:, now_ms:)
-    Ok(field) -> #(cast, [
-      FindFieldUnits(asked: FieldAsked(
-        cast_id:,
-        spell4_id: field.live.spell.spell4_id,
-        phase: field.phase,
-        primary_target: field.live.primary_target,
-        started_at: field.live.started_at,
-        primary_pose: field.primary_pose,
-      )),
-    ])
+    Ok(field) ->
+      case option.map(field.ends_ms, fn(ends_ms) { now_ms >= ends_ms }) {
+        Some(True) -> field_over(cast:, cast_id:, now_ms:)
+        Some(False) | None -> #(cast, [
+          FindFieldUnits(asked: FieldAsked(
+            cast_id:,
+            spell4_id: field.live.spell.spell4_id,
+            phase: field.phase,
+            primary_target: field.live.primary_target,
+            started_at: field.live.started_at,
+            primary_pose: field.primary_pose,
+          )),
+        ])
+      }
   }
 }
 
@@ -9109,6 +9167,7 @@ fn field_given(
           aimed:,
           struck:,
           spell:,
+          press_target: press_target_of(live:, caster:),
           started_ms: live.started_ms,
           now_ms:,
         )
@@ -9176,6 +9235,10 @@ pub fn unit_lost(
 /// What a lasting cast does not hold.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Casting",
+      missing: "A switch of action set or of stance does not end a toggle the player pressed: Power Link stays on, with its bonus on the party members inside, until it is pressed again, Kinetic Energy runs low, or the Warrior dies or leaves. Whether the client expects the switch to end it is not known.",
+    ),
     gap.Entry(
       area: "Casting",
       missing: "A cast whose persistence is that the caster holds a mount, the hoverboard's ride, ends in the input of its own go, because the server does not read a mount summon: the client is shown the ride's Ability Restriction and its end at once.",

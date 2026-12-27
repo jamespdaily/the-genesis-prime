@@ -132,6 +132,7 @@ import genesis_prime/data/message/mail_take_item
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
 import genesis_prime/data/message/path_change_request
+import genesis_prime/data/message/path_place_request
 import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
 import genesis_prime/data/message/player_movement
@@ -329,6 +330,9 @@ pub type Feature {
   /// The client's request to change the active path in the path window, 0x06B2
   /// (genesis_prime/character/path_window).
   PathChange
+  /// The client's claim of a place of a path mission, 0x00F3
+  /// (genesis_prime/character/path_mission).
+  PathPlace
   /// The client's take of an entry of the account inventory, 0x0839
   /// (genesis_prime/character/account_inventory).
   AccountItemTake
@@ -852,6 +856,14 @@ const table = [
     path_change_request.message_id,
     InsideWorldMessage,
     PathChange,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
+    path_place_request.message_id,
+    InsideWorldMessage,
+    PathPlace,
     CharacterAfterUnit,
     [LifeFact, PlaceFact],
     [AtWorld],

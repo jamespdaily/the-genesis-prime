@@ -179,6 +179,7 @@ import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
@@ -410,6 +411,7 @@ pub type ClientRequest {
   Suggestion(message: Suggestion)
   PlayerReport(message: PlayerReport)
   RandomRollRequest(message: RandomRollRequest)
+  PathPlaceRequest(message: PathPlaceRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
   RapidTransportRequest(message: RapidTransportRequest)
   ChairSitRequest(message: ChairSitRequest)
@@ -707,6 +709,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.Suggestion(message:) -> Suggestion(message:)
     client_message.PlayerReport(message:) -> PlayerReport(message:)
     client_message.RandomRollRequest(message:) -> RandomRollRequest(message:)
+    client_message.PathPlaceRequest(message:) -> PathPlaceRequest(message:)
     client_message.FlightPurchaseRequest(message:) ->
       FlightPurchaseRequest(message:)
     client_message.RapidTransportRequest(message:) ->

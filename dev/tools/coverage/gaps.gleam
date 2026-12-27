@@ -47,6 +47,7 @@ import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
+import genesis_prime/character/path_reward
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -236,6 +237,7 @@ pub fn registry() -> List(Entry) {
     achievement_book.gaps(),
     title_grant.gaps(),
     path_log.gaps(),
+    path_reward.gaps(),
     spell_plan.gaps(),
     spell_area.gaps(),
     spell_effect.gaps(),
