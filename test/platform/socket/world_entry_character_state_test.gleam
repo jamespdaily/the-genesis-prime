@@ -77,6 +77,7 @@ pub fn the_entry_writes_0x25e_once_right_after_0x19b_before_the_loadout_for_ever
         0x00AE,
         0x03BE,
         0x03A6,
+        0x0507,
         0x035F,
         0x07D3,
         0x0252,

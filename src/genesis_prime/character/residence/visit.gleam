@@ -167,6 +167,36 @@ fn own_home(visitor: Visitor) -> Judged {
   }
 }
 
+/// Whom a message names, by a typed name or by a character's number on the wire.
+pub type Whom {
+  Oneself
+  /// A name no character can have (rule set 0).
+  Unnameable
+  Another(by: store.HomeBy)
+}
+
+/// Whom the character `own_name` names by typing `name`.
+pub fn named(name name: String, own_name own_name: String) -> Whom {
+  let folded = character_name.fold(name:)
+  case
+    folded == character_name.fold(name: own_name),
+    character_name.follows_rule_0(name:)
+  {
+    True, _ -> Oneself
+    False, True -> Another(by: store.ByName(folded:))
+    False, False -> Unnameable
+  }
+}
+
+/// Whom the character numbered `own_id` names by the number `id`.
+pub fn numbered(id id: Int, own_id own_id: Int) -> Whom {
+  case id == own_id {
+    True -> Oneself
+    False ->
+      Another(by: store.ByCharacter(character_id: store.character_id(id)))
+  }
+}
+
 /// The one target of a 0x0531 (`opcode.0x531`). A community has no home here yet.
 fn target(
   message: visit_home_request.VisitHomeRequest,
@@ -180,28 +210,22 @@ fn target(
     message.community_name
   {
     0, "", _, _ -> refused_own(visitor, unvisitable)
-    0, name, 0, "" -> {
-      let folded = character_name.fold(name:)
-      case folded == character_name.fold(name: visitor.name) {
-        True -> own_home(visitor)
-        False ->
-          case character_name.follows_rule_0(name:) {
-            True -> Searches(by: store.ByName(folded:), name:)
-            False -> Refused(code: no_such_player, name:)
-          }
-      }
-    }
+    0, name, 0, "" ->
+      sought(named(name:, own_name: visitor.name), name, visitor)
     id, "", 0, "" ->
       case message.character_realm == visitor.realm_id {
         False -> refused_own(visitor, unvisitable)
-        True if id == own_id -> own_home(visitor)
-        True ->
-          Searches(
-            by: store.ByCharacter(character_id: store.character_id(id)),
-            name: "",
-          )
+        True -> sought(numbered(id:, own_id:), "", visitor)
       }
     _, _, _, _ -> refused_own(visitor, unvisitable)
+  }
+}
+
+fn sought(whom: Whom, name: String, visitor: Visitor) -> Judged {
+  case whom {
+    Oneself -> own_home(visitor)
+    Unnameable -> Refused(code: no_such_player, name:)
+    Another(by:) -> Searches(by:, name:)
   }
 }
 

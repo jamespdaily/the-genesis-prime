@@ -570,7 +570,7 @@ pub const character_id_makers = [
   ),
   #(
     "src/genesis_prime/character/residence/visit.gleam",
-    "the client's visit by identity names the home's owner by its number on the wire",
+    "the client's visit or neighbour invite by identity names the home's owner by its number on the wire",
   ),
   #(
     "src/genesis_prime/character/support/report.gleam",

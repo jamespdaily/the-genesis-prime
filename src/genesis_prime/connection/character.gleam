@@ -48,6 +48,8 @@ import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/neighbour_invite
+import genesis_prime/character/residence/neighbours
 import genesis_prime/character/trade/trade
 import genesis_prime/character/who_list
 import genesis_prime/connection/chat as connection_chat
@@ -71,7 +73,9 @@ import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who.{type WhoPlayer}
+import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/friendship/friend_tell
+import genesis_prime/shared/friendship/neighbour_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/player/after_save
@@ -83,7 +87,7 @@ import genesis_prime/unit/exchange.{
 import genesis_prime/unit/message as unit_message
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 
 /// A message of the client or the link told to the unit of the player in the world, which takes
 /// it from there: a client intent the unit decides itself, or one it reads the facts for and
@@ -957,6 +961,14 @@ fn carried_out(
         rest:,
         written:,
       )
+    [character_rule.LooksUpInvited(name:, target:), ..rest] ->
+      looked_up(
+        session:,
+        now:,
+        what: connection_state.InvitedPresence(name:, target:),
+        rest:,
+        written:,
+      )
     [character_rule.ReadFriends(character_ids:, reading:), ..rest] ->
       looked_up(
         session:,
@@ -1281,6 +1293,30 @@ pub fn invites_left(
     Session(..session, invite_numbers: friend_invite.numbers_of(invites: left)),
     shell,
   )
+}
+
+/// As `invites_left`, for the invite to be neighbours `held` of the character `own`: its timer
+/// is cancelled and its sender told it expired.
+pub fn neighbour_invite_left(
+  held held: Option(neighbour_invite.Held),
+  own own: neighbour_tell.Sender,
+) -> List(step.Effect(step.ConnectionEffect(exchange.Request))) {
+  list.flat_map(neighbour_invite.left(held:, own:), fn(effect) {
+    case effect {
+      neighbours.Tell(name:, tell:) ->
+        list.map(friend_invite.neighbour_told(name:, tell:), invite_effect)
+      neighbours.CancelsTimer -> [
+        connection_state.deadline_timer_move(
+          timer: connection_state.timer_of(
+            deadline: character_rule.OfNeighbourInvite,
+          ),
+          move: deadline_timer.CancelDeadlineTimer,
+        ),
+      ]
+      // The client goes to character select, which clears what it was shown.
+      neighbours.Send(..) | neighbours.Log(..) | neighbours.StartsTimer -> []
+    }
+  })
 }
 
 /// The session with the chat's next whisper number, the friend invites' numbers and the group's

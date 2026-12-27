@@ -227,6 +227,18 @@ import genesis_prime/data/message/mail_take_all.{type MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
+import genesis_prime/data/message/neighbour_evict_request.{
+  type NeighbourEvictRequest,
+}
+import genesis_prime/data/message/neighbour_invite_answer.{
+  type NeighbourInviteAnswer,
+}
+import genesis_prime/data/message/neighbour_invite_request.{
+  type NeighbourInviteRequest,
+}
+import genesis_prime/data/message/neighbour_level_request.{
+  type NeighbourLevelRequest,
+}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
 import genesis_prime/data/message/own_commodity_orders_request.{
@@ -480,6 +492,10 @@ pub type ClientMessage {
   HousingDecorCrateAll(message: HousingDecorCrateAll)
   HousingDecorPropReport(message: HousingDecorPropReport)
   VisitHomeRequest(message: VisitHomeRequest)
+  NeighbourInviteRequest(message: NeighbourInviteRequest)
+  NeighbourInviteAnswer(message: NeighbourInviteAnswer)
+  NeighbourEvictRequest(message: NeighbourEvictRequest)
+  NeighbourLevelRequest(message: NeighbourLevelRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -1007,6 +1023,34 @@ pub fn decode(
       )
     0x0531 ->
       decoded(body, message_id, visit_home_request.decode, VisitHomeRequest)
+    0x0512 ->
+      decoded(
+        body,
+        message_id,
+        neighbour_invite_request.decode,
+        NeighbourInviteRequest,
+      )
+    0x0513 ->
+      decoded(
+        body,
+        message_id,
+        neighbour_invite_answer.decode,
+        NeighbourInviteAnswer,
+      )
+    0x0515 ->
+      decoded(
+        body,
+        message_id,
+        neighbour_evict_request.decode,
+        NeighbourEvictRequest,
+      )
+    0x0518 ->
+      decoded(
+        body,
+        message_id,
+        neighbour_level_request.decode,
+        NeighbourLevelRequest,
+      )
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -1360,6 +1404,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     HousingDecorPropReport(message:) ->
       housing_decor_prop_report.encode(message)
     VisitHomeRequest(message:) -> visit_home_request.encode(message)
+    NeighbourInviteRequest(message:) -> neighbour_invite_request.encode(message)
+    NeighbourInviteAnswer(message:) -> neighbour_invite_answer.encode(message)
+    NeighbourEvictRequest(message:) -> neighbour_evict_request.encode(message)
+    NeighbourLevelRequest(message:) -> neighbour_level_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1566,6 +1614,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
     VisitHomeRequest(..) -> visit_home_request.message_id
+    NeighbourInviteRequest(..) -> neighbour_invite_request.message_id
+    NeighbourInviteAnswer(..) -> neighbour_invite_answer.message_id
+    NeighbourEvictRequest(..) -> neighbour_evict_request.message_id
+    NeighbourLevelRequest(..) -> neighbour_level_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1767,6 +1819,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | HousingDecorCrateAll(..)
     | HousingDecorPropReport(..)
     | VisitHomeRequest(..)
+    | NeighbourInviteRequest(..)
+    | NeighbourInviteAnswer(..)
+    | NeighbourEvictRequest(..)
+    | NeighbourLevelRequest(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1968,6 +2024,10 @@ pub fn name(message: ClientMessage) -> String {
     HousingDecorCrateAll(..) -> "housing_decor_crate_all"
     HousingDecorPropReport(..) -> "housing_decor_prop_report"
     VisitHomeRequest(..) -> "visit_home_request"
+    NeighbourInviteRequest(..) -> "neighbour_invite_request"
+    NeighbourInviteAnswer(..) -> "neighbour_invite_answer"
+    NeighbourEvictRequest(..) -> "neighbour_evict_request"
+    NeighbourLevelRequest(..) -> "neighbour_level_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"

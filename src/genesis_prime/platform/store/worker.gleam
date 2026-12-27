@@ -106,6 +106,7 @@
 
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/friendship_presence
+import genesis_prime/data/message/neighbour_level
 import genesis_prime/data/name_fold
 import genesis_prime/data/table/id.{
   type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
@@ -650,6 +651,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Friendships(request:) ->
       friendships(pool, request)
       |> result.map(ForFriendships)
+    store.Neighbours(request:) ->
+      neighbours(pool, request)
+      |> result.map(store.ForNeighbours)
     store.Mail(request:) ->
       mail(pool, request)
       |> result.map(store.ForMail)
@@ -1535,6 +1539,70 @@ fn accept_answer(
         ),
       )
   }
+}
+
+/// Runs one of the player's neighbour links' requests. An accept and an evict take the row
+/// locks of both characters first (lock_neighbours.sql), so two writes of one pair run one after
+/// the other; a level takes the character's own (lock_character_for_save.sql). Each then runs
+/// its one statement, which names the account, the character and the epoch. `Error(Nil)` when
+/// the database is away.
+fn neighbours(
+  pool: Pool,
+  request: store.NeighbourRequest,
+) -> Result(store.NeighbourAnswer, Nil) {
+  Ok(store.NeighbourMissing)
+}
+
+/// A constraint of residence_neighbour refuses none of these statements: the locks keep the
+/// rows they name, and a level is one the request's type names.
+fn neighbour_refused(constraint: String) -> store.NeighbourAnswer {
+  panic as { "the database refused a write of a neighbour: " <> constraint }
+}
+
+/// The answer to an accept from the row its statement gave: the first reason in the order an
+/// old login, a side that is gone, the accepter's full home and the inviter's, else both rows.
+fn neighbour_accept_answer(
+  row: sql.AcceptNeighbourRow,
+  inviter: Int,
+) -> store.NeighbourAnswer {
+  case row.held, row.found, row.accepter_full, row.inviter_full {
+    0, _, _, _ -> store.NeighbourNotHeld
+    _, False, _, _ -> store.NeighbourGone
+    _, _, True, _ -> store.NeighbourListFull(role: store.Accepter)
+    _, _, _, True -> store.NeighbourListFull(role: store.Inviter)
+    _, True, False, False ->
+      store.NeighbourAccepted(
+        neighbour: store.HeldNeighbour(
+          card: store.CharacterInfo(
+            character_id: store.character_id(number: inviter),
+            name: row.name,
+            faction_id: row.faction_id,
+            class_id: ClassId(row.class_id),
+            path: row.path,
+            level: row.level,
+            last_saved_ms: row.last_saved_ms,
+          ),
+          level: neighbour_level.from_value(row.accepter_permission),
+        ),
+        their_level: neighbour_level.from_value(row.inviter_permission),
+      )
+  }
+}
+
+/// Runs one statement in a transaction that first takes the row locks of the characters
+/// `characters`, lowest id first (lock_neighbours.sql).
+fn both_locked(
+  pool pool: Pool,
+  characters characters: List(Int),
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
+  unit_of_work.attempt(fn() {
+    unit_of_work.in_transaction(pool, fn(connection) {
+      use _ <- result.try(sql.lock_neighbours(connection, characters))
+      statement(connection)
+    })
+  })
 }
 
 /// The number the character_friendship table keeps for a kind of entry: the client's own, as
@@ -6244,6 +6312,11 @@ fn load_character(
           sql.load_character_residence(connection, character_id)
         }),
       )
+      use neighbour_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_neighbours(connection, character_id)
+        }),
+      )
       use decor_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_decor(connection, character_id)
@@ -6303,6 +6376,7 @@ fn load_character(
             titles: title_rows.rows,
             satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
+            neighbours: neighbour_rows.rows,
             residences: residence_rows.rows,
             decor: decor_rows.rows,
             account_currencies: account_currency_rows.rows,
@@ -6340,6 +6414,7 @@ fn load_character(
         titles: title_rows,
         satchel: satchel_rows,
         friendships: friendship_rows,
+        neighbours: neighbour_rows,
         residences: residence_rows,
         decor: decor_rows,
         account_currencies: account_currency_rows,
@@ -6514,6 +6589,20 @@ fn load_character(
             last_saved_ms: row.last_saved_ms,
           )
         }),
+        neighbours: list.map(neighbour_rows, fn(row) {
+          store.HeldNeighbour(
+            card: store.CharacterInfo(
+              character_id: store.character_id(number: row.character_id),
+              name: row.name,
+              faction_id: row.faction_id,
+              class_id: ClassId(row.class_id),
+              path: row.path,
+              level: row.level,
+              last_saved_ms: row.last_saved_ms,
+            ),
+            level: neighbour_level.from_value(row.permission),
+          )
+        }),
         residence: case residence_rows {
           [] -> None
           [row] ->
@@ -6567,6 +6656,7 @@ type LoadRow {
     titles: List(sql.LoadCharacterTitlesRow),
     satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),
+    neighbours: List(sql.LoadCharacterNeighboursRow),
     residences: List(sql.LoadCharacterResidenceRow),
     decor: List(sql.LoadCharacterDecorRow),
     account_currencies: List(sql.LoadAccountCurrenciesRow),

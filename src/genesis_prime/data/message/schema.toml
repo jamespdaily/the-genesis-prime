@@ -6030,6 +6030,106 @@ fields = [
 ]
 
 [[message]]
+id = 0x0507
+name = "neighbour_list"
+direction = "server_to_client"
+evidence = "opcode.0x507"
+summary = "the whole neighbour list, which replaces the one the client holds; a count of 0 leaves an empty list"
+fields = [
+  { name = "neighbours", kind = "array", count_bits = 32, element = "neighbour_entry", evidence = "opcode.0x507", named_by = "opcode.0x507" },
+]
+
+[[record]]
+name = "neighbour_entry"
+evidence = "opcode.0x507.entry"
+summary = "one neighbour as 0x0507 and 0x0519 carry it: the key the client files the entry by, a value it never reads, the neighbour's identity and the level the player's home gives it"
+fields = [
+  { name = "key", kind = "unsigned", bits = 64, evidence = "opcode.0x507", named_by = "opcode.0x507.entry" },
+  { name = "unread_2", kind = "unsigned", bits = 64, evidence = "opcode.0x507", named_by = "opcode.0x507.entry" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x507", named_by = "opcode.0x507" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x507", named_by = "opcode.0x507" },
+  { name = "level", kind = "unsigned", bits = 8, evidence = "opcode.0x507", named_by = "HousingLib.NeighborPermissionLevel", values_type = "NeighbourLevel", values = [ { value = 0, name = "normal", evidence = "HousingLib.NeighborPermissionLevel" }, { value = 1, name = "roommate", evidence = "HousingLib.NeighborPermissionLevel" }, { value = 2, name = "account", evidence = "HousingLib.NeighborPermissionLevel" } ] },
+]
+
+[[message]]
+id = 0x0512
+name = "neighbour_invite_request"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x512"
+summary = "the client invites a character to be the player's neighbour, named by an identity or by a name; a sender fills one of the two"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 13, evidence = "opcode.0x512", named_by = "opcode.0x512" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x512", named_by = "opcode.0x512" },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x512", named_by = "opcode.0x512" },
+]
+
+[[message]]
+id = 0x0513
+name = "neighbour_invite_answer"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x513"
+summary = "the client's answer to the neighbour invite it holds: 1 to accept, 0 to decline; it names no inviter"
+fields = [
+  { name = "accept", kind = "unsigned", bits = 1, evidence = "opcode.0x513", named_by = "opcode.0x513" },
+]
+
+[[message]]
+id = 0x0514
+name = "neighbour_invited"
+direction = "server_to_client"
+evidence = "opcode.0x514"
+summary = "another player invites this one as a neighbour: the inviter's identity and name, which the client holds in place of any earlier invite"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x514", named_by = "opcode.0x514" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x514", named_by = "opcode.0x514" },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x514", named_by = "opcode.0x514" },
+]
+
+[[message]]
+id = 0x0515
+name = "neighbour_evict_request"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x515"
+summary = "the client evicts a neighbour, named by an identity or by a name"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x515", named_by = "opcode.0x515" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x515", named_by = "opcode.0x515" },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x515", named_by = "opcode.0x515" },
+]
+
+[[message]]
+id = 0x0518
+name = "neighbour_level_request"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x518"
+summary = "the client sets the level of a neighbour, named by an identity or by a name; the typed command sends any number"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x518", named_by = "opcode.0x518" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x518", named_by = "opcode.0x518" },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x518", named_by = "opcode.0x518" },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0x518", named_by = "HousingLib.NeighborPermissionLevel", values_type = "NeighbourLevel", values = [ { value = 0, name = "normal", evidence = "HousingLib.NeighborPermissionLevel" }, { value = 1, name = "roommate", evidence = "HousingLib.NeighborPermissionLevel" }, { value = 2, name = "account", evidence = "HousingLib.NeighborPermissionLevel" } ] },
+]
+
+[[message]]
+id = 0x0519
+name = "neighbour_changed"
+direction = "server_to_client"
+evidence = "opcode.0x519"
+summary = "one change of the neighbour list: the entry, then whether it is added, its level set, removed, or to be asked about again"
+fields = [
+  { name = "entry", kind = "record", record = "neighbour_entry", evidence = "opcode.0x519", named_by = "opcode.0x519" },
+  { name = "change", kind = "unsigned", bits = 3, evidence = "opcode.0x519", named_by = "opcode.0x519", values_type = "NeighbourChange", values = [ { value = 0, name = "added", evidence = "opcode.0x519" }, { value = 1, name = "level_set", evidence = "opcode.0x519" }, { value = 2, name = "removed", evidence = "opcode.0x519" }, { value = 3, name = "ask_again", evidence = "opcode.0x519.refresh" } ] },
+]
+
+[[message]]
 id = 0x052E
 name = "take_me_home_request"
 direction = "client_to_server"

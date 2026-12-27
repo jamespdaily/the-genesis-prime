@@ -340,6 +340,9 @@ pub type Lookup {
   /// Whether the character of `row` is online, for the 0x599 that answers the client's 0x597
   /// `asked` (`character_rule.Online`).
   Presence(row: store.CharacterInfo, asked: CharacterInfoRequest)
+  /// Whether the player `name`, the character `target`, whom the character invites to be
+  /// neighbours, is online.
+  InvitedPresence(name: String, target: Int)
   /// The who table's rows of the friends `character_ids`, for `reading`
   /// (`character_rule.ReadFriends`).
   FriendRows(character_ids: List(Int), reading: friend_status.Reading)
@@ -432,6 +435,11 @@ pub const friend_round_timer = TimerId(28)
 /// owner's first change since the last read (genesis_prime/character/residence/visit). 29 is
 /// left free for the auction house.
 pub const visit_timer = TimerId(30)
+
+/// The wait of the invite to be neighbours the character holds
+/// (genesis_prime/character/residence/neighbour_invite). Its number is the next free one after
+/// `visit_timer`. It is none of the stay's timers: an open invite outlasts a map change.
+pub const neighbour_invite_timer = TimerId(31)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
@@ -551,6 +559,7 @@ pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
     character_rule.OfMail -> mail_timer
     character_rule.OfMarket -> market_timer
     character_rule.OfVisit -> visit_timer
+    character_rule.OfNeighbourInvite -> neighbour_invite_timer
   }
 }
 
@@ -566,6 +575,7 @@ pub fn deadline_of(
     _ if timer == mail_timer -> Ok(character_rule.OfMail)
     _ if timer == market_timer -> Ok(character_rule.OfMarket)
     _ if timer == visit_timer -> Ok(character_rule.OfVisit)
+    _ if timer == neighbour_invite_timer -> Ok(character_rule.OfNeighbourInvite)
     _ -> Error(Nil)
   }
 }
@@ -976,6 +986,8 @@ pub fn looking(
   let request = case what {
     Presence(row:, ..) ->
       exchange.AskPresence(folded_name: character_name.fold(name: row.name))
+    InvitedPresence(name:, ..) ->
+      exchange.AskPresence(folded_name: character_name.fold(name:))
     FriendRows(character_ids:, ..) -> exchange.AskFriends(character_ids:)
   }
   ask_within(
@@ -1130,6 +1142,7 @@ fn carried_save(
         | character_rule.MovesDeadline(..)
         | character_rule.Chatted(..)
         | character_rule.Online(..)
+        | character_rule.LooksUpInvited(..)
         | character_rule.ReadFriends(..)
         | character_rule.StartsFriendRound(..)
         | character_rule.RunCommand(..)

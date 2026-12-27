@@ -101,8 +101,8 @@ import genesis_prime/connection/effects.{
 import genesis_prime/connection/entry as connection_entry
 import genesis_prime/connection/state.{
   type EntryFrom, type Lookup, type Session, type Status, Asked, Entering,
-  FriendRows, FromCharacterSelect, FromInWorld, InWorld, Looking, NotPlaying,
-  Presence, Session, Waiting,
+  FriendRows, FromCharacterSelect, FromInWorld, InWorld, InvitedPresence,
+  Looking, NotPlaying, Presence, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -182,6 +182,8 @@ fn outside_the_world(
         | option.Some(character_ask.Decorating(..))
         | option.Some(character_ask.FindingHome(..))
         | option.Some(character_ask.ReadingHome(..))
+        | option.Some(character_ask.FindingNeighbour(..))
+        | option.Some(character_ask.Neighbouring(..))
         | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
@@ -391,7 +393,7 @@ pub fn deadline_due(
   now now: Now,
   deadline deadline: character_rule.Deadline,
 ) -> exchange.Handled(Session) {
-  fired_in_the_world(session:, now:, message: case deadline {
+  let message = case deadline {
     character_rule.OfQuests ->
       character_message.Timer(timer: character_message.QuestDeadlineTimer)
     character_rule.OfItems ->
@@ -406,7 +408,21 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.MarketTimer)
     character_rule.OfVisit ->
       character_message.Fired(trigger: character_message.VisitDue)
-  })
+    character_rule.OfNeighbourInvite ->
+      character_message.Timer(timer: character_message.NeighbourInviteTimer)
+  }
+  case deadline {
+    // The invite outlasts a map change, so its wait may end with the player between two maps.
+    character_rule.OfNeighbourInvite ->
+      connection_character.taken(session:, now:, message:)
+    character_rule.OfQuests
+    | character_rule.OfItems
+    | character_rule.OfLoot
+    | character_rule.OfChallenge
+    | character_rule.OfMail
+    | character_rule.OfMarket
+    | character_rule.OfVisit -> fired_in_the_world(session:, now:, message:)
+  }
 }
 
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
@@ -879,6 +895,17 @@ pub fn looked(
           message: character_message.Presence(row:, asked:, online:),
         ),
       )
+    InvitedPresence(name:, target:),
+      step.Answer(FromGame(FromPresence(online:)))
+    ->
+      in_world_again(
+        holder:,
+        taken: connection_character.in_world_step(
+          session:,
+          now:,
+          message: character_message.InvitedPresence(name:, target:, online:),
+        ),
+      )
     FriendRows(reading:, ..), step.Answer(FromGame(FromFriends(found:))) ->
       in_world_again(
         holder:,
@@ -1109,6 +1136,15 @@ pub fn entry_answered(
                   held: _,
                 ))
                 |> result.unwrap(#(session, []))
+              let neighbour_uninvited =
+                world_entry.neighbour_invite_held(entry:)
+                |> result.map(fn(held) {
+                  connection_character.neighbour_invite_left(
+                    held: held.0,
+                    own: held.1,
+                  )
+                })
+                |> result.unwrap([])
               // No map takes the player, so it is in the world no more.
               let unlisted =
                 connection_character.who_effect(effect: who_list.exit(
@@ -1118,7 +1154,13 @@ pub fn entry_answered(
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
                 unlisted,
-                ..list.flatten([left, unguilded, unchannelled, uninvited])
+                ..list.flatten([
+                  left,
+                  unguilded,
+                  unchannelled,
+                  uninvited,
+                  neighbour_uninvited,
+                ])
               ])
             }
           }
@@ -1139,6 +1181,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForTitles(..)))
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
+    | step.Answer(FromStore(store.ForNeighbours(..)))
     | step.Answer(FromStore(store.ForMail(..)))
     | step.Answer(FromStore(store.ForMarket(..)))
     | step.Answer(FromStore(store.ForSupport(..)))

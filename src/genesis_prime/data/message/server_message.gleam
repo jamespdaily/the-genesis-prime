@@ -242,6 +242,9 @@ import genesis_prime/data/message/max_character_level.{type MaxCharacterLevel}
 import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
+import genesis_prime/data/message/neighbour_changed.{type NeighbourChanged}
+import genesis_prime/data/message/neighbour_invited.{type NeighbourInvited}
+import genesis_prime/data/message/neighbour_list.{type NeighbourList}
 import genesis_prime/data/message/own_commodity_orders.{type OwnCommodityOrders}
 import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{type OwnedTitles}
@@ -600,6 +603,9 @@ pub type ServerMessage {
   HousingDecor(message: HousingDecor)
   HousingDecorUnit(message: HousingDecorUnit)
   HousingResult(message: HousingResult)
+  NeighbourList(message: NeighbourList)
+  NeighbourInvited(message: NeighbourInvited)
+  NeighbourChanged(message: NeighbourChanged)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
   LootTaken(message: LootTaken)
@@ -1241,6 +1247,11 @@ pub fn decode(
     0x053A ->
       decoded(body, message_id, housing_decor_unit.decode, HousingDecorUnit)
     0x0536 -> decoded(body, message_id, housing_result.decode, HousingResult)
+    0x0507 -> decoded(body, message_id, neighbour_list.decode, NeighbourList)
+    0x0514 ->
+      decoded(body, message_id, neighbour_invited.decode, NeighbourInvited)
+    0x0519 ->
+      decoded(body, message_id, neighbour_changed.decode, NeighbourChanged)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
     0x08A5 -> decoded(body, message_id, loot_taken.decode, LootTaken)
@@ -1683,6 +1694,9 @@ pub fn name(message: ServerMessage) -> String {
     HousingDecor(..) -> "housing_decor"
     HousingDecorUnit(..) -> "housing_decor_unit"
     HousingResult(..) -> "housing_result"
+    NeighbourList(..) -> "neighbour_list"
+    NeighbourInvited(..) -> "neighbour_invited"
+    NeighbourChanged(..) -> "neighbour_changed"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"
     LootTaken(..) -> "loot_taken"

@@ -108,6 +108,7 @@ fn told_offline() -> friend_status.State {
 
 fn told(online online: Bool) -> friend_status.State {
   friend_status.presented(
+    neighbours: [],
     state: friend_status.loaded(cards: [card(7, level: 10)]),
     held: [friend(7)],
     asked: entry_asks(7),
@@ -165,7 +166,14 @@ fn round(
   found: Result(LookedUp(WhoPlayer), Nil),
 ) -> #(friend_status.State, List(News)) {
   let #(state, effects) =
-    friend_status.round(state:, held:, found:, now_ms: now, realm_id: realm)
+    friend_status.round(
+      neighbours: [],
+      state:,
+      held:,
+      found:,
+      now_ms: now,
+      realm_id: realm,
+    )
   #(state, news(effects))
 }
 
@@ -214,10 +222,16 @@ pub fn a_round_sends_only_what_differs_from_what_was_told_test() -> Nil {
   // A removed entry is told nothing, and the same friend added again is told nothing until the
   // client has asked about it.
   let #(removed, effects) =
-    friend_status.held_changed(state: told_offline(), own:, held: [])
+    friend_status.held_changed(
+      neighbours: [],
+      state: told_offline(),
+      own:,
+      held: [],
+    )
   assert effects == []
   assert round(removed, [], here).1 == []
-  let #(added, _) = friend_status.held_changed(state: removed, own:, held:)
+  let #(added, _) =
+    friend_status.held_changed(neighbours: [], state: removed, own:, held:)
   assert round(added, held, here).1 == []
 
   // A second login: the new one enters before the old one ends, so the row never leaves.
@@ -326,6 +340,7 @@ pub fn a_friends_info_is_answered_from_the_table_or_the_card_test() -> Nil {
   assert round(looked_up, held, here).1 == [Came(7)]
   let presented =
     friend_status.presented(
+      neighbours: [],
       state: told_offline(),
       held:,
       asked: neighbour_asks,
@@ -416,35 +431,41 @@ pub fn the_friend_round_runs_only_while_there_are_friends_test() -> Nil {
 
   // No friend, no timer.
   let #(idle, effects) =
-    friend_status.entered(state: none, own:, held: [typed(8, 3)])
+    friend_status.entered(neighbours: [], state: none, own:, held: [typed(8, 3)])
   assert effects == []
-  assert friend_status.fired(state: idle, held: [typed(8, 3)]).1 == []
+  assert friend_status.fired(neighbours: [], state: idle, held: [typed(8, 3)]).1
+    == []
 
   // The first friend added starts it, a second does not start another.
-  let #(running, effects) = friend_status.held_changed(state: idle, own:, held:)
+  let #(running, effects) =
+    friend_status.held_changed(neighbours: [], state: idle, own:, held:)
   assert effects == [friend_status.Start(after_ms: 2)]
-  assert friend_status.held_changed(state: running, own:, held: [
+  assert friend_status.held_changed(neighbours: [], state: running, own:, held: [
       friend(7),
       friend(8),
     ]).1
     == []
-  let #(running, effects) = friend_status.fired(state: running, held:)
+  let #(running, effects) =
+    friend_status.fired(neighbours: [], state: running, held:)
   assert effects == [friend_status.Start(after_ms: 5000), read_round]
 
   // The last friend removed: the timer fires once more and no other starts.
   let #(removed, effects) =
-    friend_status.held_changed(state: running, own:, held: [])
+    friend_status.held_changed(neighbours: [], state: running, own:, held: [])
   assert effects == []
-  let #(stopped, effects) = friend_status.fired(state: removed, held: [])
+  let #(stopped, effects) =
+    friend_status.fired(neighbours: [], state: removed, held: [])
   assert effects == []
-  assert friend_status.held_changed(state: stopped, own:, held:).1
+  assert friend_status.held_changed(neighbours: [], state: stopped, own:, held:).1
     == [friend_status.Start(after_ms: 2)]
 
   // A map change leaves the world and enters it: what was told is kept.
   let left = friend_status.left(state: told_online())
-  assert friend_status.fired(state: left, held:).1 == []
-  assert friend_status.held_changed(state: left, own:, held:).1 == []
-  let #(entered, effects) = friend_status.entered(state: left, own:, held:)
+  assert friend_status.fired(neighbours: [], state: left, held:).1 == []
+  assert friend_status.held_changed(neighbours: [], state: left, own:, held:).1
+    == []
+  let #(entered, effects) =
+    friend_status.entered(neighbours: [], state: left, own:, held:)
   assert effects == [friend_status.Start(after_ms: 2)]
   assert round(entered, held, table([], start: 1, age: old)).1 == [Went(7)]
   // A camp ends the character: the next one was told nothing.
@@ -710,7 +731,8 @@ fn rows_of(model: Model, ids: List(Int)) -> Result(LookedUp(WhoPlayer), Nil) {
 }
 
 fn relisted(model: Model, held: List(HeldFriendship)) -> Model {
-  let #(state, _) = friend_status.held_changed(state: model.state, own:, held:)
+  let #(state, _) =
+    friend_status.held_changed(neighbours: [], state: model.state, own:, held:)
   let listed = listed_in(held, _)
   Model(
     ..model,
@@ -745,6 +767,7 @@ fn answered_one(model: Model) -> Model {
       let presence = fn(row: CharacterInfo) {
         let state =
           friend_status.presented(
+            neighbours: [],
             state:,
             held: model.held,
             asked: entry_asks(id),
@@ -795,6 +818,7 @@ fn rounded(model: Model) -> Model {
     |> list.filter(is_listed(model, _))
   let #(state, effects) =
     friend_status.round(
+      neighbours: [],
       state: model.state,
       held: model.held,
       found: rows_of(model, ids),

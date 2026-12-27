@@ -460,6 +460,14 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       FriendWindow(friend_window_asked.AccountSetPublicNote(message:))
     client_message.AccountSetAutoReplies(message:) ->
       FriendWindow(friend_window_asked.AccountSetAutoReplies(message:))
+    client_message.NeighbourInviteRequest(message:) ->
+      FriendWindow(friend_window_asked.NeighbourInviteRequest(message:))
+    client_message.NeighbourInviteAnswer(message:) ->
+      FriendWindow(friend_window_asked.NeighbourInviteAnswer(message:))
+    client_message.NeighbourEvictRequest(message:) ->
+      FriendWindow(friend_window_asked.NeighbourEvictRequest(message:))
+    client_message.NeighbourLevelRequest(message:) ->
+      FriendWindow(friend_window_asked.NeighbourLevelRequest(message:))
     client_message.HousingVendorListRequest(message:) ->
       HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
     client_message.HousingDoorUse(message:) ->

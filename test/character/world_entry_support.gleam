@@ -273,6 +273,7 @@ pub fn loaded_unlocking(
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
     own_status: store.no_own_status,
+    neighbours: [],
     tables:,
     character:,
     items:,
@@ -597,6 +598,7 @@ fn loaded_answer(
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
     own_status: store.no_own_status,
+    neighbours: [],
     tables:,
     character:,
     items:,
@@ -639,6 +641,7 @@ fn loaded_answer(
 /// `saved_at_unix_ms`, and an entry made at `now`.
 fn loaded_after_rest(
   own_status own_status: store.OwnStatus,
+  neighbours neighbours: List(store.HeldNeighbour),
   tables tables: table_store.Tables,
   character character: Character,
   items items: List(HeldItem),
@@ -703,6 +706,7 @@ fn loaded_after_rest(
         materials:,
         friendships:,
         friend_cards: [],
+        neighbours:,
         daily_login: store.no_daily_login,
         taxi_nodes:,
         generic_unlocks:,
@@ -747,6 +751,7 @@ pub fn loaded_saved_at(
   let #(_, loaded) =
     loaded_after_rest(
       own_status: store.no_own_status,
+      neighbours: [],
       tables:,
       character:,
       items: novice_items(character:),
@@ -1044,6 +1049,7 @@ fn loaded_with_decor(
   let character = Character(..saved, place: Some(place))
   loaded_after_rest(
     own_status: store.no_own_status,
+    neighbours: [],
     tables:,
     character:,
     items: novice_items(character:),
@@ -1102,6 +1108,64 @@ pub fn entry_residing(
   )
 }
 
+/// The play of a character the store holds these neighbours for: the entry's effects, in
+/// order, the character the entry builds and the unit it starts.
+pub fn entry_with_neighbours(
+  tables tables: table_store.Tables,
+  character character: Character,
+  neighbours neighbours: List(store.HeldNeighbour),
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  let #(_, loaded) =
+    loaded_after_rest(
+      own_status: store.no_own_status,
+      neighbours:,
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      tradeskills: [],
+      achievements: [],
+      titles: [],
+      materials: [],
+      friendships: [],
+      taxi_nodes: [],
+      generic_unlocks: [],
+      account_items: [],
+      account_entitlements: [],
+      residence: None,
+      decor: [],
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+      current_craft: None,
+      hidden_centres: [],
+      return_place: None,
+      copy: None,
+    )
+  let Played(character: played, unit:, effects:, ..) =
+    played_in(joined_after_the_load_in_realm(
+      tables:,
+      character:,
+      loaded:,
+      place: join_place(),
+      realm_id: 1,
+    ))
+  #(effects, played, unit)
+}
+
 /// `entry_residing` with the crate decor the store holds for the residence.
 pub fn entry_holding_decor(
   tables tables: table_store.Tables,
@@ -1138,6 +1202,7 @@ pub fn entry_holding_a_craft(
   let #(_, loaded) =
     loaded_after_rest(
       own_status: store.no_own_status,
+      neighbours: [],
       tables:,
       character:,
       items: novice_items(character:),
@@ -1546,6 +1611,7 @@ fn loaded_after_pools(
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
     own_status:,
+    neighbours: [],
     tables:,
     character:,
     items: novice_items(character:),

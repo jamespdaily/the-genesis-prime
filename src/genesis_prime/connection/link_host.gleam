@@ -243,6 +243,7 @@ fn to_character(
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..)
+    | character_message.InvitedPresence(..)
     | character_message.FriendsEntered
     | character_message.FriendsRead(..)
     | character_message.WhoEntered

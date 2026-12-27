@@ -270,6 +270,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             own_status: store.no_own_status,
             friendships: [],
             friend_cards: [],
+            neighbours: [],
             residence: None,
             decor: [],
             rest_experience: 0,

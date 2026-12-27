@@ -305,6 +305,7 @@ fn coded(result: Outcome(Answer)) -> #(Int, Int) {
     | step.Answer(FromStore(store.ForTitles(..)))
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
+    | step.Answer(FromStore(store.ForNeighbours(..)))
     | step.Answer(FromStore(store.ForMail(..)))
     | step.Answer(FromStore(store.ForMarket(..)))
     | step.Answer(FromStore(store.ForSupport(..)))

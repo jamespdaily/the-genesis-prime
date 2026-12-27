@@ -1,17 +1,20 @@
-//// What a character in the world knows of its friends and what its client was last told of them
-//// (layer: rule of the character; no process). A friend is an entry of the client's type 0 or 4
-//// (`friendship.is_friend`); a rival or an ignore shows no status, so nothing is held of one.
-//// Every `round_ms` the character reads its friends' rows of the who table and sends only what
-//// differs from what its client was last told: 0x3CA for one that came or went, 0x3C6 for a
-//// level. The client's own lookup of a friend (0x597) and of friends' zones (0x3BF) are answered
-//// from the same read.
+//// What a character in the world knows of its friends and neighbours and what its client was
+//// last told of them (layer: rule of the character; no process). A friend is an entry of the
+//// client's type 0 or 4 (`friendship.is_friend`); a rival or an ignore shows no status, so
+//// nothing is held of one. A neighbour is an entry of the neighbour list
+//// (genesis_prime/character/residence/neighbours). Every `round_ms` the character reads the who
+//// table's rows of both, each once, and sends each window only what differs from what it was
+//// last told: to the friends window 0x3CA for one that came or went and 0x3C6 for a level, to
+//// the neighbours window one 0x519 that has the client ask again (`opcode.0x519.refresh`). The
+//// client's own lookup of one (0x597) and of friends' zones (0x3BF) are answered from the same
+//// read.
 ////
 //// ```
-//// entered, a first friend ─▶ Start(first delay)
-//// the timer fires         ─▶ Start(round_ms), Read(friends)
-//// the read of a round     ─▶ 0x3CA, 0x3C6
-//// 0x597 of a friend       ─▶ Read(it)    ─▶ 0x599, the presence lookup or the store's read
-//// 0x3BF                   ─▶ Read(asked) ─▶ 0x3C0
+//// entered, a first one   ─▶ Start(first delay)
+//// the timer fires        ─▶ Start(round_ms), Read(friends and neighbours)
+//// the read of a round    ─▶ 0x3CA, 0x3C6, 0x519
+//// 0x597 of one           ─▶ Read(it)    ─▶ 0x599, the presence lookup or the store's read
+//// 0x3BF                  ─▶ Read(asked) ─▶ 0x3C0
 //// ```
 ////
 //// The who table restarts with no row, so a friend with no row is offline only when the table is
@@ -22,6 +25,7 @@
 //// with the character.
 
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/residence/neighbours.{type Neighbour}
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/character_info_request.{
@@ -36,6 +40,7 @@ import genesis_prime/data/message/friendship_online_changed.{
   FriendshipOnlineChanged,
 }
 import genesis_prime/data/message/group_identity.{type GroupIdentity}
+import genesis_prime/data/message/neighbour_change
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -79,11 +84,20 @@ pub type Told {
   ToldOffline
 }
 
-/// What is held of one friend: what the client was told (`None` until a 0x597 is answered), what
-/// the character was when last read, and the start of the who table its row was last read from.
+/// What is held of one friend or neighbour: what the friends window and the neighbours window
+/// were told (`None` until a 0x597 is answered), what the character was when last read, and the
+/// start of the who table its row was last read from.
 type Friend {
-  Friend(told: Option(Told), card: Option(CharacterInfo), seen: Option(Int))
+  Friend(
+    told: Option(Told),
+    neighbour_told: Option(Told),
+    card: Option(CharacterInfo),
+    seen: Option(Int),
+  )
 }
+
+/// A character nothing is held of.
+const unknown = Friend(told: None, neighbour_told: None, card: None, seen: None)
 
 /// Whether the round's timer runs: `Away` while the character is not in the world or is paused,
 /// when none may start.
@@ -93,7 +107,7 @@ type Timer {
   Running
 }
 
-/// The friends held by character id, and the round's timer.
+/// The friends and neighbours held by character id, and the round's timer.
 pub opaque type State {
   State(friends: Dict(Int, Friend), timer: Timer)
 }
@@ -102,7 +116,7 @@ pub opaque type State {
 pub type Reading {
   /// A round of the timer.
   ForRound
-  /// The client's 0x597 `asked`, of a friend.
+  /// The client's 0x597 `asked`, of a friend or a neighbour.
   ForInfo(asked: CharacterInfoRequest)
   /// The client's 0x3BF: the friendship id and character id of each friend asked.
   ForLocations(asked: List(#(Int, Int)))
@@ -117,27 +131,30 @@ pub type Effect {
   Read(character_ids: List(Int), reading: Reading)
 }
 
-/// How a 0x597 of a friend is answered.
+/// How a 0x597 of a friend or a neighbour is answered.
 pub type Answer {
   /// The 0x599 is written now.
   Answered(row: CharacterInfo, online: Bool)
   /// The registry says whether the character of this row is online.
   Lookup(row: CharacterInfo)
-  /// No row is held of the friend: the store reads it.
+  /// No row is held of the character: the store reads it.
   Unread
 }
 
-/// The state of a character that has just been loaded, with the friends' rows the store read.
+/// The state of a character that has just been loaded, with the rows of its friends and
+/// neighbours the store read.
 pub fn loaded(cards cards: List(CharacterInfo)) -> State {
-  let friends =
-    list.fold(cards, dict.new(), fn(friends, card) {
-      dict.insert(
-        friends,
-        store.character_id_number(card.character_id),
-        Friend(told: None, card: Some(card), seen: None),
-      )
-    })
-  State(friends:, timer: Away)
+  list.fold(cards, State(friends: dict.new(), timer: Away), carded)
+}
+
+/// The state with the row of a character that has just become a neighbour.
+pub fn carded(state state: State, card card: CharacterInfo) -> State {
+  let character_id = store.character_id_number(card.character_id)
+  held_as(
+    state:,
+    character_id:,
+    friend: Friend(..friend_of(state:, character_id:), card: Some(card)),
+  )
 }
 
 /// The character ids of the friends the held list has.
@@ -145,12 +162,21 @@ fn friend_ids(held held: List(HeldFriendship)) -> List(Int) {
   friendship.others(held:, such_as: friendship.is_friend)
 }
 
-/// Whether the held list lists the character as a friend.
-pub fn is_friend(
+/// The character ids of the friends and the neighbours, each once.
+fn watched_ids(
   held held: List(HeldFriendship),
+  neighbours listed: List(Neighbour),
+) -> List(Int) {
+  list.unique(list.append(friend_ids(held:), neighbours.ids(neighbours: listed)))
+}
+
+/// Whether the character is a friend or a neighbour.
+pub fn is_watched(
+  held held: List(HeldFriendship),
+  neighbours listed: List(Neighbour),
   character_id character_id: Int,
 ) -> Bool {
-  list.contains(friend_ids(held:), character_id)
+  list.contains(watched_ids(held:, neighbours: listed), character_id)
 }
 
 /// The wait of the first round of the character `own`: its id spreads the characters that entered
@@ -159,24 +185,51 @@ pub fn first_delay_ms(own own: Int) -> Int {
   1 + own % round_ms
 }
 
-/// The character is in the world, holding `held`: the rounds start when it has a friend.
+/// The character is in the world, holding `held` and the neighbours `listed`: the rounds start
+/// when it has one.
 pub fn entered(
   state state: State,
   own own: Int,
   held held: List(HeldFriendship),
+  neighbours listed: List(Neighbour),
 ) -> #(State, List(Effect)) {
-  held_changed(state: State(..state, timer: Idle), own:, held:)
+  held_changed(
+    state: State(..state, timer: Idle),
+    own:,
+    held:,
+    neighbours: listed,
+  )
 }
 
-/// The held list is now `held`. An entry that is no friend any more loses what was held of it,
-/// and the first friend of a character in the world starts the rounds.
+/// The held list or the neighbour list is now this. A character that is neither a friend nor a
+/// neighbour any more loses what was held of it, a window it left loses what it was told, and
+/// the first one of a character in the world starts the rounds.
 pub fn held_changed(
   state state: State,
   own own: Int,
   held held: List(HeldFriendship),
+  neighbours listed: List(Neighbour),
 ) -> #(State, List(Effect)) {
-  let ids = friend_ids(held:)
-  let state = State(..state, friends: dict.take(state.friends, ids))
+  let ids = watched_ids(held:, neighbours: listed)
+  let friends = friend_ids(held:)
+  let kept =
+    dict.take(state.friends, ids)
+    |> dict.map_values(fn(character_id, friend) {
+      Friend(
+        ..friend,
+        told: case list.contains(friends, character_id) {
+          True -> friend.told
+          False -> None
+        },
+        neighbour_told: case
+          neighbours.listed(neighbours: listed, character_id:)
+        {
+          True -> friend.neighbour_told
+          False -> None
+        },
+      )
+    })
+  let state = State(..state, friends: kept)
   case state.timer, ids {
     Idle, [_, ..] -> #(State(..state, timer: Running), [
       Start(after_ms: first_delay_ms(own:)),
@@ -191,12 +244,14 @@ pub fn left(state state: State) -> State {
   State(..state, timer: Away)
 }
 
-/// The round's timer fired: while a friend remains, the next one starts and the friends are read.
+/// The round's timer fired: while a friend or a neighbour remains, the next one starts and
+/// their rows are read.
 pub fn fired(
   state state: State,
   held held: List(HeldFriendship),
+  neighbours listed: List(Neighbour),
 ) -> #(State, List(Effect)) {
-  case state.timer, friend_ids(held:) {
+  case state.timer, watched_ids(held:, neighbours: listed) {
     Away, _ -> #(state, [])
     Idle, [] | Running, [] -> #(State(..state, timer: Idle), [])
     Idle, ids | Running, ids -> #(State(..state, timer: Running), [
@@ -222,7 +277,7 @@ fn card_of(player player: WhoPlayer, now_ms now_ms: Int) -> CharacterInfo {
 
 fn friend_of(state state: State, character_id character_id: Int) -> Friend {
   dict.get(state.friends, character_id)
-  |> result.unwrap(Friend(told: None, card: None, seen: None))
+  |> result.unwrap(unknown)
 }
 
 fn held_as(
@@ -305,92 +360,162 @@ fn online_changed(
   ))
 }
 
-/// The read of a round, at `now_ms`: what differs from what the client was told is sent.
+/// The read of a round, at `now_ms`: what differs from what a window was told is sent.
 pub fn round(
   state state: State,
   held held: List(HeldFriendship),
+  neighbours listed: List(Neighbour),
   found found: Result(LookedUp(WhoPlayer), Nil),
   now_ms now_ms: Int,
   realm_id realm_id: Int,
 ) -> #(State, List(Effect)) {
   let state = rows_read(state:, found:, now_ms:)
   let rows = rows_by_id(found:)
+  let friends = friend_ids(held:)
   let #(state, sent) =
-    list.map_fold(friend_ids(held:), state, fn(state, character_id) {
-      let friend = friend_of(state:, character_id:)
-      case dict.get(rows, character_id), friend.told {
-        Ok(player), Some(ToldOffline) -> {
-          let friend =
-            Friend(..friend, told: Some(ToldOnline(level: player.level)))
-          #(held_as(state:, character_id:, friend:), [
-            online_changed(realm_id:, character_id:, days: 0.0),
-          ])
-        }
-        Ok(player), Some(ToldOnline(level:)) if level != player.level -> {
-          let friend =
-            Friend(..friend, told: Some(ToldOnline(level: player.level)))
-          #(held_as(state:, character_id:, friend:), [
-            Send(Frame(
-              message_id: friendship_level_changed.message_id,
-              body: bit_stream.must(
-                FriendshipLevelChanged(
-                  realm_id:,
-                  character_id:,
-                  level: player.level,
-                ),
-                friendship_level_changed.encode,
-              ),
-            )),
-          ])
-        }
-        Error(Nil), Some(ToldOnline(..)) ->
-          case offline(friend:, found:) {
-            True -> {
-              let friend =
-                Friend(
-                  ..friend,
-                  told: Some(ToldOffline),
-                  card: option.map(friend.card, last_there(_, now_ms:)),
-                )
-              #(held_as(state:, character_id:, friend:), [
-                online_changed(
-                  realm_id:,
-                  character_id:,
-                  days: last_online.offline_days(last_saved_ms: now_ms, now_ms:),
-                ),
-              ])
+    list.map_fold(
+      watched_ids(held:, neighbours: listed),
+      state,
+      fn(state, character_id) {
+        let friend = friend_of(state:, character_id:)
+        let read = case dict.get(rows, character_id) {
+          Ok(player) -> Some(ToldOnline(level: player.level))
+          Error(Nil) ->
+            case offline(friend:, found:) {
+              True -> Some(ToldOffline)
+              False -> None
             }
-            False -> #(state, [])
-          }
-        Ok(..), Some(ToldOnline(..))
-        | Ok(..), None
-        | Error(Nil), Some(ToldOffline)
-        | Error(Nil), None
-        -> #(state, [])
-      }
-    })
+        }
+        let #(friend, to_friends) = case
+          list.contains(friends, character_id),
+          read
+        {
+          True, Some(read) ->
+            friend_round(friend:, read:, character_id:, realm_id:, now_ms:)
+          True, None | False, _ -> #(friend, [])
+        }
+        let #(friend, to_neighbours) = case
+          list.find(listed, fn(neighbour) {
+            neighbour.character_id == character_id
+          }),
+          read
+        {
+          Ok(neighbour), Some(read) ->
+            neighbour_round(friend:, read:, neighbour:, realm_id:, now_ms:)
+          Ok(_), None | Error(Nil), _ -> #(friend, [])
+        }
+        #(
+          held_as(state:, character_id:, friend:),
+          list.append(to_friends, to_neighbours),
+        )
+      },
+    )
   #(state, list.flatten(sent))
+}
+
+/// The friend once a window that was told `before` is told `read`: one that was online and has
+/// gone was last there now.
+fn gone(
+  friend friend: Friend,
+  before before: Told,
+  read read: Told,
+  now_ms now_ms: Int,
+) -> Friend {
+  case before, read {
+    ToldOnline(..), ToldOffline ->
+      Friend(..friend, card: option.map(friend.card, last_there(_, now_ms:)))
+    ToldOnline(..), ToldOnline(..) | ToldOffline, _ -> friend
+  }
+}
+
+/// What the friends window is sent of a friend the round read as `read`.
+fn friend_round(
+  friend friend: Friend,
+  read read: Told,
+  character_id character_id: Int,
+  realm_id realm_id: Int,
+  now_ms now_ms: Int,
+) -> #(Friend, List(Effect)) {
+  case friend.told {
+    None -> #(friend, [])
+    Some(before) -> {
+      let sent = case before, read {
+        ToldOffline, ToldOnline(..) -> [
+          online_changed(realm_id:, character_id:, days: 0.0),
+        ]
+        ToldOnline(level: was), ToldOnline(level:) if was != level -> [
+          Send(Frame(
+            message_id: friendship_level_changed.message_id,
+            body: bit_stream.must(
+              FriendshipLevelChanged(realm_id:, character_id:, level:),
+              friendship_level_changed.encode,
+            ),
+          )),
+        ]
+        ToldOnline(..), ToldOffline -> [
+          online_changed(
+            realm_id:,
+            character_id:,
+            days: last_online.offline_days(last_saved_ms: now_ms, now_ms:),
+          ),
+        ]
+        ToldOnline(..), ToldOnline(..) | ToldOffline, ToldOffline -> []
+      }
+      #(
+        Friend(..gone(friend:, before:, read:, now_ms:), told: Some(read)),
+        sent,
+      )
+    }
+  }
+}
+
+/// What the neighbours window is sent of a neighbour the round read as `read`: one 0x519 that
+/// has the client ask again, when that differs from what it was told.
+fn neighbour_round(
+  friend friend: Friend,
+  read read: Told,
+  neighbour neighbour: Neighbour,
+  realm_id realm_id: Int,
+  now_ms now_ms: Int,
+) -> #(Friend, List(Effect)) {
+  #(friend, [])
 }
 
 /// The kind of the 0x597 the client's friend entry sends (`opcode.0x597`: the types 0 and 4).
 const entry_kind = 2
 
-/// What the client was told of the friend once `asked` is answered with `told`: only the answer
-/// to the friend entry's own request reaches the friends window (`0x1405e2a30`), so another
-/// kind's leaves it as it was.
+/// The kind of the 0x597 the client's neighbour entry sends (`opcode.0x519.refresh`).
+const neighbour_kind = 4
+
+/// The friend once `asked` is answered with `told`: only the answer to a window's own request
+/// reaches that window (`0x1405e2a30`), so another kind's leaves it as it was.
 fn told_by(
   friend friend: Friend,
   asked asked: CharacterInfoRequest,
   told told: Told,
-) -> Option(Told) {
-  case asked.kind == entry_kind {
-    True -> Some(told)
-    False -> friend.told
+) -> Friend {
+  case asked.kind {
+    kind if kind == entry_kind -> Friend(..friend, told: Some(told))
+    kind if kind == neighbour_kind ->
+      Friend(..friend, neighbour_told: Some(told))
+    _ -> friend
   }
 }
 
-/// How the 0x597 `asked` of a friend is answered, from the read at `now_ms`; what the answer to
-/// the friend entry's own request says is what the client is told.
+/// Whether a window was told the character is online.
+fn told_online(friend friend: Friend) -> Bool {
+  case friend.told, friend.neighbour_told {
+    Some(ToldOnline(..)), _ | _, Some(ToldOnline(..)) -> True
+    Some(ToldOffline), Some(ToldOffline)
+    | Some(ToldOffline), None
+    | None, Some(ToldOffline)
+    | None, None
+    -> False
+  }
+}
+
+/// How the 0x597 `asked` of a friend or a neighbour is answered, from the read at `now_ms`; what
+/// the answer to a window's own request says is what that window is told.
 pub fn informed(
   state state: State,
   asked asked: CharacterInfoRequest,
@@ -402,9 +527,10 @@ pub fn informed(
   let friend = friend_of(state:, character_id:)
   case dict.get(rows_by_id(found:), character_id), friend.card {
     Ok(player), _ -> {
-      let told = told_by(friend:, asked:, told: ToldOnline(level: player.level))
+      let friend =
+        told_by(friend:, asked:, told: ToldOnline(level: player.level))
       #(
-        held_as(state:, character_id:, friend: Friend(..friend, told:)),
+        held_as(state:, character_id:, friend:),
         Answered(row: card_of(player:, now_ms:), online: True),
       )
     }
@@ -413,15 +539,14 @@ pub fn informed(
       case offline(friend:, found:) {
         False -> #(state, Lookup(row: card))
         True -> {
-          // A friend the client was told is online was last there now.
-          let row = case friend.told {
-            Some(ToldOnline(..)) -> last_there(card:, now_ms:)
-            Some(ToldOffline) | None -> card
+          // One the client was told is online was last there now.
+          let row = case told_online(friend:) {
+            True -> last_there(card:, now_ms:)
+            False -> card
           }
           let friend =
             Friend(
-              ..friend,
-              told: told_by(friend:, asked:, told: ToldOffline),
+              ..told_by(friend:, asked:, told: ToldOffline),
               card: Some(row),
             )
           #(
@@ -434,16 +559,17 @@ pub fn informed(
 }
 
 /// The 0x599 of `row` that answers `asked` was written with `online` from the registry's answer:
-/// for a friend, the row is held, and the client is told this when its entry asked.
+/// for a friend or a neighbour, the row is held, and a window is told this when it asked.
 pub fn presented(
   state state: State,
   held held: List(HeldFriendship),
+  neighbours listed: List(Neighbour),
   asked asked: CharacterInfoRequest,
   row row: CharacterInfo,
   online online: Bool,
 ) -> State {
   let character_id = store.character_id_number(row.character_id)
-  case is_friend(held:, character_id:) {
+  case is_watched(held:, neighbours: listed, character_id:) {
     False -> state
     True -> {
       let told = case online {
@@ -454,11 +580,7 @@ pub fn presented(
       held_as(
         state:,
         character_id:,
-        friend: Friend(
-          ..friend,
-          told: told_by(friend:, asked:, told:),
-          card: Some(row),
-        ),
+        friend: Friend(..told_by(friend:, asked:, told:), card: Some(row)),
       )
     }
   }

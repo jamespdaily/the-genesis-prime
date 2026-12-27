@@ -207,6 +207,8 @@ import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/house_door
+import genesis_prime/character/residence/neighbour_invite
+import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -251,6 +253,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/ability_charges.{type Book}
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/friendship/neighbour_tell
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/item_frame
@@ -371,6 +374,7 @@ pub opaque type State {
     /// the character keeps them whole and a play's 0x3be is built from them.
     friendships: List(store.HeldFriendship),
     friends: friend_status.State,
+    neighbouring: neighbour_invite.State,
     status: own_status.State,
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
@@ -458,6 +462,7 @@ pub opaque type State {
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
     friends: friend_status.State,
+    neighbouring: neighbour_invite.State,
     status: own_status.State,
     /// The friend invites the character holds and has sent; a map change keeps them, a play
     /// starts with none.
@@ -870,6 +875,24 @@ pub fn guild_held(
   }
 }
 
+/// As `group_held`, for the invite to be neighbours the character holds, with the character as
+/// the tell of its end names it.
+pub fn neighbour_invite_held(
+  entry entry: State,
+) -> Result(#(Option(neighbour_invite.Held), neighbour_tell.Sender), Nil) {
+  case entry {
+    Joining(neighbouring:, character:, ..) ->
+      Ok(#(
+        neighbouring.invite,
+        neighbour_tell.Sender(
+          character_id: character_number(character),
+          name: character.name,
+        ),
+      ))
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+  }
+}
+
 /// As `group_held`, for the friend invites the character holds and has sent.
 pub fn invites_held(entry entry: State) -> Result(Invites, Nil) {
   case entry {
@@ -1078,6 +1101,7 @@ pub fn loaded(
         materials:,
         friendships:,
         friend_cards:,
+        neighbours: held_neighbours,
         daily_login:,
         generic_unlocks:,
         account_items:,
@@ -1095,7 +1119,12 @@ pub fn loaded(
         copy:,
       )
     -> {
-      let friends = friend_status.loaded(cards: friend_cards)
+      let friends =
+        friend_status.loaded(cards: list.append(
+          friend_cards,
+          list.map(held_neighbours, fn(neighbour) { neighbour.card }),
+        ))
+      let neighbouring = neighbour_invite.loaded(held: held_neighbours)
       let status = own_status.loaded(stored: stored_status)
       let account_entitlements =
         account_entitlement.stored_counts(held: account_entitlements)
@@ -1164,6 +1193,7 @@ pub fn loaded(
                     materials:,
                     friendships:,
                     friends:,
+                    neighbouring:,
                     status:,
                     daily_login:,
                     generic_unlocks:,
@@ -1218,6 +1248,7 @@ pub fn loaded(
                     materials:,
                     friendships:,
                     friends:,
+                    neighbouring:,
                     status:,
                     daily_login:,
                     generic_unlocks:,
@@ -1263,6 +1294,7 @@ pub fn loaded(
       materials:,
       friendships:,
       friends:,
+      neighbouring:,
       status:,
       daily_login:,
       generic_unlocks:,
@@ -1310,6 +1342,7 @@ pub fn loaded(
             materials:,
             friendships:,
             friends:,
+            neighbouring:,
             status:,
             daily_login:,
             generic_unlocks:,
@@ -1425,6 +1458,7 @@ fn charges_asked(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  neighbouring neighbouring: neighbour_invite.State,
   status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -1482,6 +1516,7 @@ fn charges_asked(
           materials:,
           friendships:,
           friends:,
+          neighbouring:,
           status:,
           daily_login:,
           generic_unlocks:,
@@ -1581,6 +1616,7 @@ fn joining_a_play(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  neighbouring neighbouring: neighbour_invite.State,
   status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -1707,6 +1743,7 @@ fn joining_a_play(
                 materials:,
                 friendships:,
                 friends:,
+                neighbouring:,
                 status:,
                 invites: friend_invite.starting(numbers: invite_numbers),
                 group: group.starting(next_watch: next_group_watch),
@@ -1863,6 +1900,7 @@ pub fn joined(
       materials:,
       friendships:,
       friends:,
+      neighbouring:,
       status:,
       invites:,
       group:,
@@ -2052,7 +2090,13 @@ pub fn joined(
                 given: given_entitlements,
                 stored: account_entitlements,
               ),
-              login_lists_sent(entry:, friendships:, status:, realm_id:),
+              login_lists_sent(
+                entry:,
+                friendships:,
+                status:,
+                neighbours: neighbouring.neighbours,
+                realm_id:,
+              ),
               professions_sent(
                 entry:,
                 character_id: store.character_id_number(character.character_id),
@@ -2139,6 +2183,7 @@ pub fn joined(
               hidden_centres:,
               friendships:,
               friends:,
+              neighbouring:,
               status:,
               invites:,
               group:,
@@ -2636,11 +2681,14 @@ fn contracts_sent(
 /// is all the Social window waits for. The status is the stored one (`own_status.play_frames`),
 /// with the flags word after it when friend requests are blocked. The status goes with the
 /// list because the friends window keeps the player's own status beside it; what raised the Add
-/// Friend error of the 2026-12-02 sitting is open until a live sitting records its text.
+/// Friend error of the 2026-12-02 sitting is open until a live sitting records its text. The
+/// 0x507 of the neighbour list goes last, which the client keeps in the same way
+/// (`opcode.0x507`).
 fn login_lists_sent(
   entry entry: Entry,
   friendships friendships: List(store.HeldFriendship),
   status status: own_status.State,
+  neighbours listed: List(neighbours.Neighbour),
   realm_id realm_id: Int,
 ) -> List(Effect) {
   use <- at_a_play(entry)
@@ -2903,6 +2951,7 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     friends: character.friends,
+    neighbouring: neighbour_invite.State([], None),
     status: character.status,
     invites: character.invites,
     group: character.group,
@@ -2970,6 +3019,7 @@ fn joining(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  neighbouring neighbouring: neighbour_invite.State,
   status status: own_status.State,
   invites invites: Invites,
   group group: group.State,
@@ -3045,6 +3095,7 @@ fn joining(
       materials:,
       friendships:,
       friends:,
+      neighbouring:,
       status:,
       invites:,
       group:,

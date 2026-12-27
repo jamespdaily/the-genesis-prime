@@ -6,6 +6,7 @@ import genesis_prime/data/message/friendship_presence.{
   type FriendshipPresence, Available,
 }
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type HousingDecorInfoId,
   type Item2Id, type RaceId, CharacterCustomizationLabelId,
@@ -806,7 +807,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -823,6 +824,7 @@ pub type Request {
   Titles(request: TitlesRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
+  Neighbours(request: NeighbourRequest)
   Mail(request: MailRequest)
   Support(request: SupportRequest)
   KeySets(request: KeySetsRequest)
@@ -1793,6 +1795,63 @@ pub type AcceptRefusal {
   ListFull
 }
 
+/// What the player's neighbour links ask the store, each one transaction that changes rows only
+/// while the character's `session_epoch` is still `session_epoch`. A link is two rows, one in
+/// each home. All are answered by `ForNeighbours`, an old login by `NeighbourNotHeld`.
+pub type NeighbourRequest {
+  /// Stores the link of the character with the character `inviter`, which invited it: both rows
+  /// or none, each home holding at most `limit` neighbours, after the row locks of both
+  /// characters, the lower id first. Only the accepter's epoch is tested. A row that exists
+  /// already is kept and counts as made. Answered `NeighbourAccepted`, `NeighbourListFull` or
+  /// `NeighbourGone`.
+  AcceptNeighbour(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    inviter: CharacterId,
+    limit: Int,
+  )
+  /// Deletes both rows of the link with `neighbour`, after the same locks. Answered
+  /// `NeighbourEvicted`, also when no row was there.
+  EvictNeighbour(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    neighbour: CharacterId,
+  )
+  /// Sets the level the character's own home gives `neighbour`. Answered `NeighbourLevelSet`,
+  /// or `NeighbourMissing` when the home holds no row of it.
+  SetNeighbourLevel(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    neighbour: CharacterId,
+    level: NeighbourLevel,
+  )
+}
+
+/// One neighbour of a character: what the character table keeps of the neighbour, and the level
+/// the character's own home gives it.
+pub type HeldNeighbour {
+  HeldNeighbour(card: CharacterInfo, level: NeighbourLevel)
+}
+
+/// What the store answers a `NeighbourRequest`.
+pub type NeighbourAnswer {
+  /// Both rows are stored: `neighbour` is the inviter as the accepter's home holds it, and
+  /// `their_level` the level the inviter's home gives the accepter.
+  NeighbourAccepted(neighbour: HeldNeighbour, their_level: NeighbourLevel)
+  /// The home of this side holds `limit` neighbours, so nothing was stored.
+  NeighbourListFull(role: AcceptRole)
+  /// The inviter's character, or a home of one of the two, is gone: nothing was stored.
+  NeighbourGone
+  NeighbourEvicted
+  NeighbourLevelSet
+  NeighbourMissing
+  /// A later login holds the character: nothing was changed.
+  NeighbourNotHeld
+}
+
 /// What a character info lookup asks the store.
 pub type InfoRequest {
   /// The name, faction, class, path, level and last save of the character with this id, whoever
@@ -2713,6 +2772,7 @@ pub type Answer {
   ForTitles(answer: TitlesAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
+  ForNeighbours(answer: NeighbourAnswer)
   ForMail(answer: MailAnswer)
   ForSupport(answer: SupportAnswer)
   ForKeySets(answer: KeySetsAnswer)
@@ -3087,6 +3147,8 @@ pub type WorldAnswer {
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and, for each of those entries, what the character it names is in the character table
   /// (`friend_cards`, in the same order)
+  /// and the neighbours of its home, each with its level and what the character table keeps of
+  /// it (`neighbours`, in character id order)
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
   /// an account that holds none) and the entries of its account's inventory
   /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
@@ -3135,6 +3197,7 @@ pub type WorldAnswer {
     own_status: OwnStatus,
     friendships: List(HeldFriendship),
     friend_cards: List(CharacterInfo),
+    neighbours: List(HeldNeighbour),
     residence: Option(HeldResidence),
     decor: List(HeldDecor),
     rest_experience: Int,

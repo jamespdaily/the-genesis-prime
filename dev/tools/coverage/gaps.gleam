@@ -59,6 +59,7 @@ import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/house
+import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track
@@ -220,6 +221,7 @@ pub fn registry() -> List(Entry) {
     world_entry.gaps(),
     plot_exit.gaps(),
     visit.gaps(),
+    neighbours.gaps(),
     casting.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),

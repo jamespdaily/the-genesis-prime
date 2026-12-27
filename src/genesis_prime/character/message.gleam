@@ -425,6 +425,9 @@ pub type Message {
   /// The shell read whether the character of `row`, which the client's 0x597 `asked` is about, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, asked: CharacterInfoRequest, online: Bool)
+  /// The shell read whether the player `name`, the character `target`, whom the character
+  /// invites to be neighbours, is online (`character_rule.LooksUpInvited`).
+  InvitedPresence(name: String, target: Int, online: Bool)
   /// The player is in the world: the who index is told its row.
   WhoEntered
   /// The player is in the world: the rounds of its friends' status start.
@@ -503,6 +506,9 @@ pub type Timer {
   /// The invite numbered `invite` has waited out its time
   /// (genesis_prime/character/friendship/friend_invite `timeout_ms`).
   InviteTimer(invite: Int)
+  /// The held invite to be neighbours has waited out its time
+  /// (genesis_prime/character/residence/neighbour_invite `timeout_ms`).
+  NeighbourInviteTimer
   /// The wait after the groups service was lost is over.
   GroupRetryTimer
   /// The wait after the guilds service was lost is over.

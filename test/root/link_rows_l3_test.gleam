@@ -648,6 +648,7 @@ pub fn select_rows_3_test() -> Nil {
         own_status: store.no_own_status,
         friendships: [],
         friend_cards: [],
+        neighbours: [],
         residence: None,
         decor: [],
         rest_experience: 0,

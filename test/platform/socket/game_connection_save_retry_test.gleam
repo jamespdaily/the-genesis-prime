@@ -476,6 +476,7 @@ fn is_pull(out: character_rule.Out) -> Bool {
     | character_rule.StartsReportDeadline(..)
     | character_rule.CancelsReportDeadline(..)
     | character_rule.Fails(..)
+    | character_rule.LooksUpInvited(..)
     | character_rule.Breaks(..) -> False
   }
 }

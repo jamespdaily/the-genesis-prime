@@ -773,6 +773,8 @@ fn found(
       panic as "the STS login asks nothing of decor"
     step.Answer(FromStore(store.ForHomes(..))) ->
       panic as "the STS login asks nothing of homes"
+    step.Answer(FromStore(store.ForNeighbours(..))) ->
+      panic as "the STS login asks nothing of neighbours"
     step.Answer(FromStore(ForResidence(..))) ->
       end_for(
         session,

@@ -212,6 +212,188 @@ from sides;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `accept_neighbour` query
+/// defined in `./src/genesis_prime/platform/store/sql/accept_neighbour.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AcceptNeighbourRow {
+  AcceptNeighbourRow(
+    held: Int,
+    found: Bool,
+    accepter_full: Bool,
+    inviter_full: Bool,
+    accepter_permission: Int,
+    inviter_permission: Int,
+    name: String,
+    faction_id: Int,
+    class_id: Int,
+    path: Int,
+    level: Int,
+    last_saved_ms: Int,
+  )
+}
+
+/// The link of two neighbours stored, one row in each home, in one statement: the accepter
+/// (character `$1` of the account `$2`, `session_epoch` `$3`) and the inviter (character `$4`).
+/// Only the accepter's login is tested: a logout does not raise an epoch, so the inviter's would
+/// prove nothing. Both rows are made or neither is. A side stops them when the accepter is not
+/// held, when the inviter or a home of either is gone, or when a home holds `$5` neighbours and
+/// none for the other. A row that exists already is kept as it is and counts as made.
+/// The row it returns holds whether the accepter was found (`held`, 0 or 1), whether the inviter
+/// and both homes exist (`found`), whether each home is full, the level each home gives the
+/// other after the statement, and the inviter's name, faction, class, path, level and last save,
+/// which are 0 or '' when `found` is false. The counts read the tables as they were before the
+/// statement.
+///
+/// The statement runs after the lock_neighbours.sql of both characters in one transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn accept_neighbour(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  character_id_1: Int,
+  arg_5: Int,
+) -> Result(pog.Returned(AcceptNeighbourRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use found <- decode.field(1, decode.bool)
+    use accepter_full <- decode.field(2, decode.bool)
+    use inviter_full <- decode.field(3, decode.bool)
+    use accepter_permission <- decode.field(4, decode.int)
+    use inviter_permission <- decode.field(5, decode.int)
+    use name <- decode.field(6, decode.string)
+    use faction_id <- decode.field(7, decode.int)
+    use class_id <- decode.field(8, decode.int)
+    use path <- decode.field(9, decode.int)
+    use level <- decode.field(10, decode.int)
+    use last_saved_ms <- decode.field(11, decode.int)
+    decode.success(AcceptNeighbourRow(
+      held:,
+      found:,
+      accepter_full:,
+      inviter_full:,
+      accepter_permission:,
+      inviter_permission:,
+      name:,
+      faction_id:,
+      class_id:,
+      path:,
+      level:,
+      last_saved_ms:,
+    ))
+  }
+
+  "-- The link of two neighbours stored, one row in each home, in one statement: the accepter
+-- (character `$1` of the account `$2`, `session_epoch` `$3`) and the inviter (character `$4`).
+-- Only the accepter's login is tested: a logout does not raise an epoch, so the inviter's would
+-- prove nothing. Both rows are made or neither is. A side stops them when the accepter is not
+-- held, when the inviter or a home of either is gone, or when a home holds `$5` neighbours and
+-- none for the other. A row that exists already is kept as it is and counts as made.
+-- The row it returns holds whether the accepter was found (`held`, 0 or 1), whether the inviter
+-- and both homes exist (`found`), whether each home is full, the level each home gives the
+-- other after the statement, and the inviter's name, faction, class, path, level and last save,
+-- which are 0 or '' when `found` is false. The counts read the tables as they were before the
+-- statement.
+--
+-- The statement runs after the lock_neighbours.sql of both characters in one transaction.
+with accepter as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+inviter as (
+  select
+    character.character_id,
+    character.name,
+    character.faction_id,
+    character.class_id::int as class_id,
+    character.path::int as path,
+    character.level,
+    (extract(epoch from character.last_saved_at) * 1000)::bigint as last_saved_ms
+  from character
+  where character.character_id = $4
+),
+accepter_home as (
+  select residence_id from residence where character_id = $1
+),
+inviter_home as (
+  select residence_id from residence where character_id = $4
+),
+accepter_row as (
+  select permission from residence_neighbour
+  where residence_id = (select residence_id from accepter_home) and character_id = $4
+),
+inviter_row as (
+  select permission from residence_neighbour
+  where residence_id = (select residence_id from inviter_home) and character_id = $1
+),
+sides as (
+  select
+    (select count(*) from accepter) as held,
+    (exists (select 1 from inviter)
+      and exists (select 1 from accepter_home)
+      and exists (select 1 from inviter_home)) as found,
+    (not exists (select 1 from accepter_row)
+      and (select count(*) from residence_neighbour
+           where residence_id = (select residence_id from accepter_home)) >= $5) as accepter_full,
+    (not exists (select 1 from inviter_row)
+      and (select count(*) from residence_neighbour
+           where residence_id = (select residence_id from inviter_home)) >= $5) as inviter_full
+),
+both_open as (
+  select 1 as both_open
+  from sides
+  where held = 1 and found and not accepter_full and not inviter_full
+),
+accepter_added as (
+  insert into residence_neighbour (residence_id, character_id)
+  select accepter_home.residence_id, $4
+  from both_open, accepter_home
+  on conflict (residence_id, character_id) do nothing
+  returning permission
+),
+inviter_added as (
+  insert into residence_neighbour (residence_id, character_id)
+  select inviter_home.residence_id, $1
+  from both_open, inviter_home
+  on conflict (residence_id, character_id) do nothing
+  returning permission
+)
+select
+  sides.held::int as held,
+  sides.found as found,
+  sides.accepter_full as accepter_full,
+  sides.inviter_full as inviter_full,
+  coalesce((select permission from accepter_added),
+           (select permission from accepter_row), 0)::int as accepter_permission,
+  coalesce((select permission from inviter_added),
+           (select permission from inviter_row), 0)::int as inviter_permission,
+  coalesce((select name from inviter), '')::text as name,
+  coalesce((select faction_id from inviter), 0)::int as faction_id,
+  coalesce((select class_id from inviter), 0)::int as class_id,
+  coalesce((select path from inviter), 0)::int as path,
+  coalesce((select level from inviter), 0)::int as level,
+  coalesce((select last_saved_ms from inviter), 0)::bigint as last_saved_ms
+from sides;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(character_id_1))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `add_account_currency` query
 /// defined in `./src/genesis_prime/platform/store/sql/add_account_currency.sql`.
 ///
@@ -3461,6 +3643,71 @@ select coalesce((select array_agg(item_guid order by item_guid) from items), '{}
   |> pog.execute(db)
 }
 
+/// A row you get from running the `evict_neighbour` query
+/// defined in `./src/genesis_prime/platform/store/sql/evict_neighbour.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type EvictNeighbourRow {
+  EvictNeighbourRow(held: Int, removed: Int)
+}
+
+/// Both rows of the link of the character `$1` (of the account `$2`, `session_epoch` `$3`) and
+/// the neighbour `$4` deleted, while the character is still held by the login that asks. A link
+/// that is gone deletes nothing. `held` is 0 when the login is an old one.
+///
+/// The statement runs after the lock_neighbours.sql of both characters in one transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn evict_neighbour(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(EvictNeighbourRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use removed <- decode.field(1, decode.int)
+    decode.success(EvictNeighbourRow(held:, removed:))
+  }
+
+  "-- Both rows of the link of the character `$1` (of the account `$2`, `session_epoch` `$3`) and
+-- the neighbour `$4` deleted, while the character is still held by the login that asks. A link
+-- that is gone deletes nothing. `held` is 0 when the login is an old one.
+--
+-- The statement runs after the lock_neighbours.sql of both characters in one transaction.
+with held as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+removed as (
+  delete from residence_neighbour
+  using residence, held
+  where residence_neighbour.residence_id = residence.residence_id
+    and ((residence.character_id = $1 and residence_neighbour.character_id = $4)
+      or (residence.character_id = $4 and residence_neighbour.character_id = $1))
+  returning residence_neighbour.character_id
+)
+select
+  (select count(*) from held)::int as held,
+  (select count(*) from removed)::int as removed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `fill_character_item_charges` query
 /// defined in `./src/genesis_prime/platform/store/sql/fill_character_item_charges.sql`.
 ///
@@ -6519,6 +6766,81 @@ order by character_key_binding.action_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_neighbours` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_neighbours.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterNeighboursRow {
+  LoadCharacterNeighboursRow(
+    permission: Int,
+    character_id: Int,
+    name: String,
+    faction_id: Int,
+    class_id: Int,
+    path: Int,
+    level: Int,
+    last_saved_ms: Int,
+  )
+}
+
+/// The neighbours of the character `$1`, in character id order, as the load hands them to world
+/// entry: each with the level the character's own home gives it, and the name, faction, class,
+/// path, level and last save of the character.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_neighbours(
+  db: pog.Connection,
+  home_character_id: Int,
+) -> Result(pog.Returned(LoadCharacterNeighboursRow), pog.QueryError) {
+  let decoder = {
+    use permission <- decode.field(0, decode.int)
+    use character_id <- decode.field(1, decode.int)
+    use name <- decode.field(2, decode.string)
+    use faction_id <- decode.field(3, decode.int)
+    use class_id <- decode.field(4, decode.int)
+    use path <- decode.field(5, decode.int)
+    use level <- decode.field(6, decode.int)
+    use last_saved_ms <- decode.field(7, decode.int)
+    decode.success(LoadCharacterNeighboursRow(
+      permission:,
+      character_id:,
+      name:,
+      faction_id:,
+      class_id:,
+      path:,
+      level:,
+      last_saved_ms:,
+    ))
+  }
+
+  "-- The neighbours of the character `$1`, in character id order, as the load hands them to world
+-- entry: each with the level the character's own home gives it, and the name, faction, class,
+-- path, level and last save of the character.
+select
+  neighbour.permission::int as permission,
+  other.character_id,
+  other.name,
+  other.faction_id,
+  other.class_id::int as class_id,
+  other.path::int as path,
+  other.level,
+  (extract(epoch from other.last_saved_at) * 1000)::bigint as last_saved_ms
+from residence as home
+join residence_neighbour as neighbour on neighbour.residence_id = home.residence_id
+join character as other on other.character_id = neighbour.character_id
+where home.character_id = $1
+order by other.character_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(home_character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_path_missions` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_path_missions.sql`.
 ///
@@ -8633,6 +8955,51 @@ from character
 where character_id = any($1::bigint[])
 order by character_id
 for key share;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `lock_neighbours` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_neighbours.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockNeighboursRow {
+  LockNeighboursRow(character_id: Int)
+}
+
+/// Takes the row lock of each character of `$1`, in ascending id, until the transaction ends, so
+/// two writes of one pair of neighbours run one after the other whichever way round they name the
+/// pair. The statement after it in the transaction sees what the wait let in. The lock is
+/// `no key update`, as in lock_character_for_save.sql, but names no account: a player does not
+/// hold the other character's. A character that was deleted gives no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_neighbours(
+  db: pog.Connection,
+  arg_1: List(Int),
+) -> Result(pog.Returned(LockNeighboursRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    decode.success(LockNeighboursRow(character_id:))
+  }
+
+  "-- Takes the row lock of each character of `$1`, in ascending id, until the transaction ends, so
+-- two writes of one pair of neighbours run one after the other whichever way round they name the
+-- pair. The statement after it in the transaction sees what the wait let in. The lock is
+-- `no key update`, as in lock_character_for_save.sql, but names no account: a player does not
+-- hold the other character's. A character that was deleted gives no row.
+select character_id
+from character
+where character_id = any($1::bigint[])
+order by character_id
+for no key update;
 "
   |> pog.query
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
@@ -13130,6 +13497,70 @@ where guild_id = $1 and character_id = $2;
   |> pog.parameter(pog.int(guild_id))
   |> pog.parameter(pog.int(arg_2))
   |> pog.parameter(pog.int(rank_index))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `set_neighbour_permission` query
+/// defined in `./src/genesis_prime/platform/store/sql/set_neighbour_permission.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SetNeighbourPermissionRow {
+  SetNeighbourPermissionRow(held: Int, changed: Int)
+}
+
+/// The level `$5` the home of the character `$1` (of the account `$2`, `session_epoch` `$3`) gives
+/// the neighbour `$4`, set while the character is still held by the login that asks. `held` is 0
+/// when the login is an old one, `changed` 0 when the home holds no row of the neighbour.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_neighbour_permission(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  residence_neighbour_character_id: Int,
+  arg_5: Int,
+) -> Result(pog.Returned(SetNeighbourPermissionRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use changed <- decode.field(1, decode.int)
+    decode.success(SetNeighbourPermissionRow(held:, changed:))
+  }
+
+  "-- The level `$5` the home of the character `$1` (of the account `$2`, `session_epoch` `$3`) gives
+-- the neighbour `$4`, set while the character is still held by the login that asks. `held` is 0
+-- when the login is an old one, `changed` 0 when the home holds no row of the neighbour.
+with held as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+changed as (
+  update residence_neighbour
+  set permission = $5::int
+  from residence, held
+  where residence_neighbour.residence_id = residence.residence_id
+    and residence.character_id = held.character_id
+    and residence_neighbour.character_id = $4
+  returning residence_neighbour.character_id
+)
+select
+  (select count(*) from held)::int as held,
+  (select count(*) from changed)::int as changed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(residence_neighbour_character_id))
+  |> pog.parameter(pog.int(arg_5))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
