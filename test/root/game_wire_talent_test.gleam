@@ -19,21 +19,12 @@ import genesis_prime/data/message/tradeskill_update
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dynamic/decode
 import gleam/list
+import platform/store/craft_store_support
 import pog
 import support/driven_time
 import support/game_wire_support.{await_settled, read_settled, send_play}
 import support/login_support
 import tools/owned_test
-
-fn run(pool pool: pog.Connection, sql sql: String, values values: List(Int)) {
-  let assert Ok(_) =
-    list.fold(values, pog.query(sql), fn(query, value) {
-      pog.parameter(query, pog.int(value))
-    })
-    |> pog.execute(pool)
-    as "the statement ran"
-  Nil
-}
 
 /// The bonus ids the table holds for the character, in tier order.
 fn stored(
@@ -147,22 +138,22 @@ pub fn a_player_picks_talents_and_resets_them_test() -> Nil {
       class_id: 4,
       level: 10,
     )
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_tradeskill (character_id, tradeskill_id, experience, active) values ($1, 1, 0, true)",
-    values: [character],
+    params: [character],
   )
   list.each([6675, 6676], fn(achievement) {
-    run(
+    craft_store_support.seed(
       pool:,
       sql: "insert into character_achievement (character_id, achievement_id, word_a, word_b, completed_filetime) values ($1, $2, 1, 0, 133000000000000000)",
-      values: [character, achievement],
+      params: [character, achievement],
     )
   })
-  run(
+  craft_store_support.seed(
     pool:,
     sql: "insert into character_currency (character_id, currency_type_id, amount) values ($1, 4, 500)",
-    values: [character],
+    params: [character],
   )
   let #(listed, have) = enters(time:, game:, character:)
   assert listed == [#(3, 0)] as "the login list: three points, nothing picked"

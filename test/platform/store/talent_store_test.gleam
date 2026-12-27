@@ -16,25 +16,9 @@ import genesis_prime/platform/store/store.{
 import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support.{type Store}
+import platform/store/craft_store_support
 import pog
 import tools/owned_test
-
-/// The epoch a load of the character raised.
-fn epoch_of(
-  store store: Store,
-  account account: AccountId,
-  character_id character_id: Int,
-) -> store.SessionEpoch {
-  let #(number, _) =
-    account_store_support.login(
-      store:,
-      account:,
-      character_id: store.character_id(character_id),
-    )
-  let assert Ok(epoch) = store.session_epoch(number)
-    as "a load's epoch is one the store accepts"
-  epoch
-}
 
 /// The picks a login loads for the character.
 fn loaded_picks(
@@ -84,16 +68,6 @@ fn rows_of(
   found.rows
 }
 
-fn run(store store: Store, sql sql: String, values values: List(Int)) -> Nil {
-  let assert Ok(_) =
-    list.fold(values, pog.query(sql), fn(query, value) {
-      pog.parameter(query, pog.int(value))
-    })
-    |> pog.execute(store.pool)
-    as "the statement ran"
-  Nil
-}
-
 fn vouchers_of(
   store store: Store,
   character_id character_id: Int,
@@ -118,7 +92,12 @@ pub fn a_pick_is_saved_once_and_loaded_at_login_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, theirs) =
     account_store_support.two_characters(store:, class_id: 1)
-  let epoch = epoch_of(store:, account:, character_id: mine)
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   let pick = fn(character_id, session_epoch, pick) {
     answer(
       store:,
@@ -142,7 +121,12 @@ pub fn a_pick_is_saved_once_and_loaded_at_login_test() -> Nil {
     as "another tier"
   assert pick(mine, epoch, HeldTalent(2, 0, 146)) == store.TalentPicked
     as "another tradeskill's tier"
-  let later = epoch_of(store:, account:, character_id: mine)
+  let later =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   assert pick(mine, epoch, HeldTalent(1, 2, 310)) == store.TalentsNotHeld
     as "a pick under the older epoch is not held"
   assert pick(mine, epoch, HeldTalent(1, 1, 306)) == store.TalentsNotHeld
@@ -158,9 +142,13 @@ pub fn a_pick_is_saved_once_and_loaded_at_login_test() -> Nil {
   assert loaded_picks(store:, account:, character_id: theirs) == []
     as "another character holds none"
   assert later != epoch
-  run(store:, sql: "delete from character where character_id = $1", values: [
-    mine,
-  ])
+  craft_store_support.seed(
+    pool: store.pool,
+    sql: "delete from character where character_id = $1",
+    params: [
+      mine,
+    ],
+  )
   assert rows_of(store:, character_id: mine) == []
     as "a deleted character's picks go with it"
   account_store_support.stop(store)
@@ -171,22 +159,32 @@ pub fn a_reset_removes_the_picks_and_takes_the_price_together_test() -> Nil {
   let store = account_store_support.start_store(pool_size: 2)
   let #(account, mine, _) =
     account_store_support.two_characters(store:, class_id: 1)
-  let stale = epoch_of(store:, account:, character_id: mine)
-  let epoch = epoch_of(store:, account:, character_id: mine)
+  let stale =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
+  let epoch =
+    account_store_support.login_epoch(
+      store:,
+      account:,
+      character_id: store.character_id(mine),
+    )
   list.each(
     [HeldTalent(1, 0, 359), HeldTalent(1, 1, 306), HeldTalent(2, 0, 146)],
     fn(pick) {
-      run(
-        store:,
+      craft_store_support.seed(
+        pool: store.pool,
         sql: "insert into character_tradeskill_talent (character_id, tradeskill_id, tier_index, bonus_id) values ($1, $2, $3, $4)",
-        values: [mine, pick.tradeskill_id, pick.tier_index, pick.bonus_id],
+        params: [mine, pick.tradeskill_id, pick.tier_index, pick.bonus_id],
       )
     },
   )
-  run(
-    store:,
+  craft_store_support.seed(
+    pool: store.pool,
     sql: "insert into character_currency (character_id, currency_type_id, amount) values ($1, 4, 500)",
-    values: [mine],
+    params: [mine],
   )
   let priced = [HeldTalent(1, 0, 359), HeldTalent(1, 1, 306)]
   let reset = fn(session_epoch, picks, held) {

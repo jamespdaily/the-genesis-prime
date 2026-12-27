@@ -522,7 +522,9 @@ pub fn every_profession_record_carries_points_and_picks_test() -> Nil {
   let #(_, frames) = frames_after(state: asking, rules:, message: learn_saved())
   assert updates(frames:) == [weapons, record(outfitter, 0, [])] as "swap"
   // A turn-in's experience reward.
-  use tables <- quest_turn_in_support.with_changes(changes: two_rows())
+  use tables <- quest_turn_in_support.with_changes(
+    changes: quest_turn_in_support.two_tradeskill_rows(),
+  )
   let turned =
     turned_in(tables:, quest_id: 7415, achievements:, picks:, book: [
       learning.held_active(weaponsmith, 100),
@@ -545,15 +547,6 @@ fn learn_saved() -> character_message.Message {
   character_message.Answered(
     Answered(store.ForTradeskills(store.TradeskillsSaved)),
   )
-}
-
-/// The changes that give quest 7415 two fixed tradeskill rows (Weaponsmith and tradeskill 17),
-/// with Dorian receiving it.
-fn two_rows() -> List(#(String, Int, List(#(String, planted_table.Cell)))) {
-  [
-    quest_turn_in_support.receiving(7415),
-    #("Quest2Reward", 2471, [#("quest2Id", Integer(7415))]),
-  ]
 }
 
 /// The frames of a saved turn-in of `quest_id` at Dorian by a player who holds this.
@@ -621,7 +614,9 @@ pub fn a_completed_achievement_tells_the_new_points_test() -> Nil {
   }
   // Turn-ins: experience only, points only and both, one 0x0860 for each tradeskill.
   {
-    use tables <- quest_turn_in_support.with_changes(changes: two_rows())
+    use tables <- quest_turn_in_support.with_changes(
+      changes: quest_turn_in_support.two_tradeskill_rows(),
+    )
     let book = [
       learning.held_active(weaponsmith, 100),
       learning.held_active(17, 30),
@@ -660,7 +655,7 @@ pub fn a_completed_achievement_tells_the_new_points_test() -> Nil {
   {
     use tables <- quest_turn_in_support.with_changes(changes: [
       a_quest_gives_the_point(),
-      ..two_rows()
+      ..quest_turn_in_support.two_tradeskill_rows()
     ])
     assert updates(
         frames: turned_in(
