@@ -122,6 +122,9 @@ import genesis_prime/data/message/friendship_invite_response.{
 import genesis_prime/data/message/friendship_invites_seen.{
   type FriendshipInvitesSeen,
 }
+import genesis_prime/data/message/friendship_locations_request.{
+  type FriendshipLocationsRequest,
+}
 import genesis_prime/data/message/friendship_remove_by_identity.{
   type FriendshipRemoveByIdentity,
 }
@@ -129,6 +132,9 @@ import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
 import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
+import genesis_prime/data/message/friendship_set_note_by_name.{
+  type FriendshipSetNoteByName,
+}
 import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
@@ -429,6 +435,8 @@ pub type ClientMessage {
   FriendshipInvitesSeen(message: FriendshipInvitesSeen)
   FriendshipSetNote(message: FriendshipSetNote)
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
+  FriendshipLocationsRequest(message: FriendshipLocationsRequest)
+  FriendshipSetNoteByName(message: FriendshipSetNoteByName)
   TitleShowRequest(message: TitleShowRequest)
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
@@ -855,6 +863,20 @@ pub fn decode(
         friendship_add_by_identity.decode,
         FriendshipAddByIdentity,
       )
+    0x03BF ->
+      decoded(
+        body,
+        message_id,
+        friendship_locations_request.decode,
+        FriendshipLocationsRequest,
+      )
+    0x03C8 ->
+      decoded(
+        body,
+        message_id,
+        friendship_set_note_by_name.decode,
+        FriendshipSetNoteByName,
+      )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
     0x07CE ->
@@ -1217,6 +1239,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     FriendshipSetNote(message:) -> friendship_set_note.encode(message)
     FriendshipAddByIdentity(message:) ->
       friendship_add_by_identity.encode(message)
+    FriendshipLocationsRequest(message:) ->
+      friendship_locations_request.encode(message)
+    FriendshipSetNoteByName(message:) ->
+      friendship_set_note_by_name.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     RewardTrackClaimRequest(message:) ->
       reward_track_claim_request.encode(message)
@@ -1410,6 +1436,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipInvitesSeen(..) -> friendship_invites_seen.message_id
     FriendshipSetNote(..) -> friendship_set_note.message_id
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
+    FriendshipLocationsRequest(..) -> friendship_locations_request.message_id
+    FriendshipSetNoteByName(..) -> friendship_set_note_by_name.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
@@ -1595,6 +1623,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FriendshipInvitesSeen(..)
     | FriendshipSetNote(..)
     | FriendshipAddByIdentity(..)
+    | FriendshipLocationsRequest(..)
+    | FriendshipSetNoteByName(..)
     | TitleShowRequest(..)
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
@@ -1780,6 +1810,8 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipInvitesSeen(..) -> "friendship_invites_seen"
     FriendshipSetNote(..) -> "friendship_set_note"
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
+    FriendshipLocationsRequest(..) -> "friendship_locations_request"
+    FriendshipSetNoteByName(..) -> "friendship_set_note_by_name"
     TitleShowRequest(..) -> "title_show_request"
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"

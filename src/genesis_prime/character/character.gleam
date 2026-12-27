@@ -25,6 +25,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite.{type Invites}
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
@@ -150,6 +151,10 @@ pub type State {
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
+    /// What is held of the friends and of what the client was told of them; a map change keeps
+    /// it and a camp drops it with the character
+    /// (genesis_prime/character/friendship/friend_status).
+    friends: friend_status.State,
     /// The friend invites the character holds and has sent, as a map change keeps them and a
     /// camp closes them (genesis_prime/character/friendship/friend_invite).
     invites: Invites,

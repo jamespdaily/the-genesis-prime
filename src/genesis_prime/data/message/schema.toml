@@ -5214,6 +5214,68 @@ fields = [
 ]
 
 [[message]]
+id = 0x03BF
+name = "friendship_locations_request"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3bf"
+summary = "the client asks for the zones of friends: the identities of the character friends, then the account friendship ids of the account friends; the friends window sends it for the listed friends it shows online"
+fields = [
+  { name = "identities", kind = "array", count_bits = 8, element = "group_identity", evidence = "opcode.0x3bf", named_by = "opcode.0x3bf" },
+  { name = "account_friendship_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x3bf", named_by = "opcode.0x3bf" },
+]
+
+[[message]]
+id = 0x03C8
+name = "friendship_set_note_by_name"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3c8"
+summary = "the client sets the note of a friend it names, which /friendNote sends; the client has checked the note against text rule 12 before it sends, and raises result 10 itself when it fails"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x3c8", named_by = "opcode.0x3c8" },
+  { name = "realm_name", kind = "wide_text", evidence = "opcode.0x3c8", named_by = "opcode.0x3c8" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3c8", named_by = "opcode.0x3c8" },
+]
+
+[[message]]
+id = 0x03C0
+name = "friendship_locations"
+direction = "server_to_client"
+evidence = "opcode.0x3c0"
+summary = "the zones of friends, the answer to 0x3bf: a count, that many friendship ids, then as many zone ids; the client keeps each held entry's zone and raises FriendshipLocation"
+fields = [
+  { name = "friendship_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x3c0", named_by = "opcode.0x3c0" },
+  { name = "world_zone_ids", kind = "array", counted_by = "friendship_ids", element = "unsigned", element_bits = 32, evidence = "opcode.0x3c0", named_by = "opcode.0x3c0" },
+]
+
+[[message]]
+id = 0x03C6
+name = "friendship_level_changed"
+direction = "server_to_client"
+evidence = "opcode.0x3c6"
+summary = "a friend's level changed: the client keeps it on the held entry of that identity and raises FriendshipUpdate; an identity it does not hold changes nothing"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3c6", named_by = "opcode.0x3c6" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3c6", named_by = "opcode.0x3c6" },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0x3c6", named_by = "opcode.0x3c6" },
+]
+
+[[message]]
+id = 0x03CA
+name = "friendship_online_changed"
+direction = "server_to_client"
+evidence = "opcode.0x3ca"
+summary = "a friend came online or went offline: the client marks the held entry of that identity and asks a fresh 0x597, whose answer says which; an identity it does not hold changes nothing"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3ca", named_by = "opcode.0x3ca" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3ca", named_by = "opcode.0x3ca" },
+  { name = "last_online_days", kind = "float32", evidence = "opcode.0x3ca", named_by = "opcode.0x3ca" },
+]
+
+[[message]]
 id = 0x018B
 name = "owned_titles"
 direction = "server_to_client"
@@ -5282,7 +5344,7 @@ fields = [
 [[record]]
 name = "group_identity"
 evidence = "0x1400852f0"
-summary = "one character as a list of a group message names it: a realm id and a character id"
+summary = "one character as a list of a message names it: a realm id and a character id"
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "0x1400852f0" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "0x1400852f0" },

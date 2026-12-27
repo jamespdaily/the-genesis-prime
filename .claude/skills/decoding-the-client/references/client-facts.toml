@@ -21090,22 +21090,19 @@ grade = "fairly sure"
 gap = "Layout read from the registration, reader and handler and accepted by the client's reader through the oracle; not checked against a client capture."
 
 ["opcode.0x3c6"]
-statement = "Message 0x3c6, world server to client: friend level changed. Body: realm (14 bits), character id (64 bits), level (32 bits, kept as nLevel). It raises FriendshipUpdate(nId)."
-proof = "Reader 0x140086e70. Handler 0x1405e02a0 (identity hash at manager +0xa8). Builder reads nLevel from +0xe8."
-grade = "fairly sure"
-gap = "Read from the saved C, not run against a live client."
+statement = "Message 0x3c6 (966), world server to client: a friend's level changed. Body: realm (14 bits), character id (64 bits), level (32 bits). The client stores it on the held entry of that identity and raises FriendshipUpdate; an identity it does not hold changes nothing."
+proof = "Reader 0x140086e70. Handler 0x1405e02a0: identity lookup (table at +0xa8), returns when absent; 0x1405e0317 mov dword ptr [rcx+0xe8], eax; raises 'FriendshipUpdate'. The bytes: vector.opcode.0x3c6.body."
+grade = "sure"
 
 ["opcode.0x3ca"]
-statement = "Message 0x3ca, world server to client: a friend came online or went offline. Body: realm (14 bits), character id (64 bits), float (0.0 clears the last-online time; any other value sets it through FileTimeFromDays). It marks the entry (0xfc) and queues a fresh 0x597. The answer then raises FriendshipUpdate and FriendshipUpdateOnline. For a bFriend entry with a name, FriendsList prints '$1n has come online.' (580277) when fLastOnline is 0, else '$1n has gone offline.' (580278), and plays the friend alert sound."
-proof = "Reader 0x14009bf10. Handler 0x1405e01d0 (saved C hash 8eb22adb6de47956): +0xfc = 1, 0x1405df4e0 (0x1403f8660 with callback 0x1405e2a30). FriendsList.lua lines 575-602."
-grade = "fairly sure"
-gap = "The online state shown comes from the 0x599 answer, not from this float. That 0x597 is queued only when none is pending for the identity is read from 0x1403f8660."
+statement = "Message 0x3ca (970), world server to client: a friend came online or went offline. Body: realm (14 bits), character id (64 bits), a float (0.0 clears the last-online time; any other value sets it from days). It marks the entry and asks a fresh 0x597 of the friend; the 0x599 answer then raises FriendshipUpdateOnline, on which FriendsList prints '$1n has come online.' or '$1n has gone offline.' for a friend and plays the alert. An identity the client does not hold changes nothing."
+proof = "Reader 0x14009bf10. Handler 0x1405e01d0: identity lookup, returns when absent; 0x1405e0240 mov dword ptr [rbx+0xfc], 1; call 0x1405df4e0 (RequestCharacterInfo, kind 2 for types 0 and 4); 0x1405e0257 ucomiss against 0.0, else FileTimeFromDays. FriendsList.lua 575-602. The bytes: vector.opcode.0x3ca.body."
+grade = "sure"
 
 ["opcode.0x3c0"]
-statement = "Message 0x3c0, world server to client: friend zones, the answer to 0x3bf (GetLocations). Body: count (8 bits), that many friendship ids (64 bits each), then that many zone ids (32 bits each). Each zone id is stored and named as strWorldZone through WorldZone (walking to a parent zone when the name is empty)."
-proof = "Reader 0x14009c1d0 (ReadBits8, ReadBytesAsBits count*8 bytes and count*4 bytes). Handler 0x1405e09e0. Name helper 0x1405da960. Zone id stored at entry offset 0xec."
-grade = "fairly sure"
-gap = "The event the handler raises afterwards is not read."
+statement = "Message 0x3c0 (960), world server to client: friend zones, the answer to 0x3bf. Body: an 8-bit count, that many friendship ids (64 bits each), then that many zone ids (32 bits each). The client stores each held entry's zone, also on an account friend's character of the same identity, and raises the UI event FriendshipLocation; FriendsList redraws those rows."
+proof = "Handler 0x1405e09e0: 0x1405e0ab5 mov dword ptr [rbp+0xec], ecx (the entry's zone), 0x1405dce30 for account characters, then 0x140427960, which raises 'FriendshipLocation'. Reader 0x14009c1d0. FriendsList.lua 650-668. The bytes: vector.opcode.0x3c0.body."
+grade = "sure"
 
 ["vector.opcode.0x3ba.body"]
 statement = "Message 0x3ba's body read by the client: one invite (invite id 0x0102030405060708, realm 5, character id 1234, state 0, days until it expires 2.5, note \"Hi\", character name \"Zed Qu\", class 4, path 2, level 50), after the 16-bit count 1, are the 368 bits 01000807 06050403 02010580 34010000 00000000 00004080 089000d2 0018b400 ca00c800 4000a200 ea000800 c900 (46 bytes, the last 6 bits padding), which the reader takes whole."
@@ -21189,6 +21186,31 @@ grade = "sure"
 ["opcode.0x3c2"]
 statement = "Message 0x3c2, client to world server: remove a friendship entry by name. Body: name (wide text), realm (wide text), type (4 bits). Sent by the /unfriend, /unignore and /unrival slash commands when a name is typed, with no check that the entry is listed."
 proof = "Registered in 0x14006c290 (saved C line 833), record 0x18, writer 0x14009b500 (WriteWideText, WriteWideText, 0x1400a73c0 4 bits). Sender 0x1405e3190 at 0x1405e31d2 (mov edx, 0x3c2), name from [rsp+0x68], realm from [rsp+0x88] after SplitWhisperTarget 0x14040b680."
+grade = "sure"
+
+["opcode.0x3bf"]
+statement = "Message 0x3bf (959), client to world server: ask the zones of friends (FriendshipLib.GetLocations). Body in wire order: an 8-bit count, that many character identities (realm 14 bits, character id 64 bits), then an 8-bit count and that many account friendship ids (64 bits). The identities are those of the asked character friends (the entries of 0x3be and 0x3b5). The ids are those of the asked account friends that have a character; an account friend whose first character is already among the identities is left out. It is sent with the wrapper value 0x0b."
+proof = "Writer 0x14009ba00 (saved C: WriteBitsSlow 8, WriteCharacterIdentity per entry, 8 bits, then 64 bits per id); scripts/message_layout.py draft 0x3bf, which runs that writer, gives the same two arrays. Sender 0x1405de9c0, for each Lua nId: 0x1405dea5a mov rcx, qword ptr [r14 + 0x60] reads the table the 0x3be handler 0x1405dfab0 fills by nId; a hit copies the entry's realm and character id (0x1405dfab0.fields) to the first array, 0x1405deb9a mov rcx, qword ptr [rdi + 0xb8] and 0x1405deba9 mov rcx, qword ptr [rdi + 0xc0]. A miss, 0x1405dea9b call 0x1405e2000, reads the table at +0x178, from which 0x1405e0f80 removes as it raises FriendshipAccountFriendRemoved; 0x1405dec4d mov rcx, qword ptr [r13 + 0x18] puts its id in the second array unless 0x1405dec20 to 0x1405dec2d find its first character among the identities. 0x1405decc6 and 0x1405decd5 store the identities first and the ids second; 0x1405decc1 mov edx, 0x3bf, 0x1405decda call 0x1403f4740."
+grade = "sure"
+
+["FriendsList.location_pull"]
+statement = "The friends window asks for friends' zones (0x3bf) itself: when the Friend tab's list is drawn and once 10 seconds after the window opens, for the listed friends whose fLastOnline is 0. A zone the server does not push is shown as of the last answer."
+proof = "UI/FriendsList/FriendsList.lua line 279 (ApolloTimer 10.00, not repeating, OnUpdateLocationsTimer), 485 (Start in OnFriendsListOn), 630-647 (collects the online ids, calls FriendshipLib.GetLocations), 751-753 (DrawList of the Friend tab calls it). No other add-on file calls GetLocations (grep of ~/.genesis-prime/client-files/UI). The Lua call reaches the sender at 0x14070e239 call 0x1405de9c0."
+grade = "sure"
+
+["vector.opcode.0x3c0.body"]
+statement = "Message 0x3c0's body read by the client: one friendship id 0x0102030405060708 and zone 6 are the bytes 01080706050403020106000000 (13 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3c0 01080706050403020106000000 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. Reader: 0x14009c20b call 0x14006be30."
+grade = "sure"
+
+["vector.opcode.0x3c6.body"]
+statement = "Message 0x3c6's body read by the client: realm 1, character id 0x0102030405060708, level 50 are the bytes 0100c2814101c18040800c000000 (14 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3c6 0100c2814101c18040800c000000 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. Reader: 0x140086e9e call 0x14006c090."
+grade = "sure"
+
+["vector.opcode.0x3ca.body"]
+statement = "Message 0x3ca's body read by the client: realm 1, character id 0x0102030405060708, 0.0 days are the bytes 0100c2814101c180400000000000 (14 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3ca 0100c2814101c180400000000000 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. Reader: 0x14009bf3e call 0x14006c090."
 grade = "sure"
 
 ["opcode.0x3c8"]

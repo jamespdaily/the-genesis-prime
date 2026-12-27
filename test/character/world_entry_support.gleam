@@ -693,6 +693,7 @@ fn loaded_after_rest(
         titles:,
         materials:,
         friendships:,
+        friend_cards: [],
         daily_login: store.no_daily_login,
         taxi_nodes:,
         generic_unlocks:,
