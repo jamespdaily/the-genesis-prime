@@ -498,13 +498,9 @@ pub fn every_profession_record_carries_points_and_picks_test() -> Nil {
     )
   let #(asking, _) =
     learning.clicked(state:, rules:, seq:, learn_id: 1, replaced_id: 0)
-  let #(_, outs) =
-    learning.answered(
-      state: asking,
-      rules:,
-      outcome: Answered(store.ForTradeskills(store.TradeskillsSaved)),
-    )
-  assert list.map(settled(outs), updates) == [[weapons]] as "learn"
+  // The relearn joins recipes, so the frames wait for the unit's copy.
+  let #(_, frames) = frames_after(state: asking, rules:, message: learn_saved())
+  assert updates(frames:) == [weapons] as "learn"
   // A swap: the dropped entry keeps its points and picks.
   let #(state, rules) =
     player(
@@ -523,15 +519,8 @@ pub fn every_profession_record_carries_points_and_picks_test() -> Nil {
       learn_id: outfitter,
       replaced_id: weaponsmith,
     )
-  let #(_, outs) =
-    learning.answered(
-      state: asking,
-      rules:,
-      outcome: Answered(store.ForTradeskills(store.TradeskillsSaved)),
-    )
-  assert list.map(settled(outs), updates)
-    == [[weapons, record(outfitter, 0, [])]]
-    as "swap"
+  let #(_, frames) = frames_after(state: asking, rules:, message: learn_saved())
+  assert updates(frames:) == [weapons, record(outfitter, 0, [])] as "swap"
   // A turn-in's experience reward.
   use tables <- quest_turn_in_support.with_changes(changes: two_rows())
   let turned =
@@ -549,6 +538,13 @@ pub fn every_profession_record_carries_points_and_picks_test() -> Nil {
     )
   let #(_, frames) = frames_after(state: asking, rules:, message: saved)
   assert updates(frames:) == [record(technologist, 1, [52])] as "craft"
+}
+
+/// The store's answer to a learn: saved.
+fn learn_saved() -> character_message.Message {
+  character_message.Answered(
+    Answered(store.ForTradeskills(store.TradeskillsSaved)),
+  )
 }
 
 /// The changes that give quest 7415 two fixed tradeskill rows (Weaponsmith and tradeskill 17),

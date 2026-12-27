@@ -62,6 +62,10 @@
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Learned ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
+////   Forwarded(seq, Talent, facts) ─▶ talents.pick or talents.reset: a refusal ─▶ a log line,
+////        Settled with no frame; allowed ─▶ Ask(ChangingTalents), its answer: stored ─▶ Settled
+////        with the tradeskill's 0x0860 (a reset: then the currency's 0x0919); anything else ─▶ a
+////        log line, Settled with no frame (genesis_prime/character/tradeskill/talents)
 ////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
 ////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
 ////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
@@ -2381,6 +2385,8 @@ fn read_store(
       )
     character_ask.ReadTradeskilling(changes:, facts:, seq:, answer:) ->
       tradeskill_answered(state:, rules:, now:, facts:, changes:, seq:, answer:)
+    character_ask.ReadChangingTalents(request:, seq:, answer:) ->
+      talents_answered(state:, rules:, request:, seq:, answer:)
     character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
       taxi_node_answered(state:, node_id:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
@@ -4454,6 +4460,7 @@ fn read_map(
     | character_ask.Learning(..)
     | character_ask.LearningReward(..)
     | character_ask.Tradeskilling(..)
+    | character_ask.ChangingTalents(..)
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
     | character_ask.ClaimingRewardTrack(..)
@@ -5954,8 +5961,8 @@ fn forwarded(
       tradeskill_taken(state:, rules:, seq:, facts:, learn:, replaced:)
     intent_character.GridCraft(asked:) ->
       grid_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.Talent(asked: _) ->
-      intent_dropped(state:, seq:, text: "crafting talents are not taken")
+    intent_character.Talent(asked:) ->
+      talent_asked(state:, rules:, seq:, asked:)
     intent_character.Chat(..) ->
       panic as "the chat is the character's own and is not forwarded by the unit"
     intent_character.Info(..) ->
@@ -9034,20 +9041,29 @@ fn achievements_answered(
   let state = State(..state, stands: character.StandsJudged)
   let named = achievement_book.save_named(changes:)
   let told = fn(logs) {
-    let #(state, written) =
-      writing(
-        state: recipes_queued(
-          state: State(
-            ..state,
-            achievements: achievement_earn.applied(
-              held: state.achievements,
-              changes:,
-            ),
-          ),
-          rules:,
+    let earned =
+      State(
+        ..state,
+        achievements: achievement_earn.applied(
+          held: state.achievements,
           changes:,
         ),
-        frames: achievement_book.update_frames(changes:),
+      )
+    // The points a completed achievement gives are told by its tradeskill's 0x0860.
+    let raised =
+      talents.owed(
+        book: earned.tradeskills,
+        changes: [],
+        achieved: changes,
+        tables: rules.tables,
+      )
+    let #(state, written) =
+      writing(
+        state: recipes_queued(state: earned, rules:, changes:),
+        frames: list.append(
+          achievement_book.update_frames(changes:),
+          profession_frames(state: earned, rules:, entries: raised),
+        ),
       )
     let titled =
       achievement_earn.titles_of(
@@ -11914,7 +11930,7 @@ fn tradeskills_asked(
   )
 }
 
-/// A learn that is not taken: one log line (a warning the first time its key is met on the
+/// A learn or a change of talents that is not taken: one log line (a warning the first time its key is met on the
 /// connection, a debug line after), and the intent settles at once with no frame.
 fn tradeskill_refused(
   state state: State,
@@ -11932,6 +11948,172 @@ fn tradeskill_refused(
     told: quiet,
     copied: [],
   )
+}
+
+/// The client's 0x084E or 0x0858, judged by `talents.pick` or `talents.reset`: a change the
+/// client would not send is logged and answered with nothing, and any other is asked of the
+/// store.
+fn talent_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  asked asked: intent_character.TalentAsked,
+) -> #(State, List(Out)) {
+  let ask = fn(request) {
+    asks_store(
+      state:,
+      request: store.Talents(request),
+      kind: character_ask.ChangingTalents(request:, seq:),
+    )
+  }
+  let refused = fn(change: String, tradeskill_id: TradeskillId, words) {
+    tradeskill_refused(
+      state:,
+      seq:,
+      named: "the talent "
+        <> change
+        <> " of the tradeskill "
+        <> int.to_string(tradeskill_id.value),
+      words:,
+    )
+  }
+  case asked {
+    intent_character.TalentPick(tradeskill_id:, tier_index:, bonus_id:) ->
+      case
+        talents.pick(
+          book: state.tradeskills,
+          talents: talents_of(state:, rules:),
+          tables: rules.tables,
+          tradeskill_id: tradeskill_id.value,
+          tier_index:,
+          bonus_id:,
+        )
+      {
+        Error(reason) ->
+          refused("pick", tradeskill_id, talents.pick_words(reason:))
+        Ok(pick) ->
+          ask(store.PickTalent(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            pick:,
+          ))
+      }
+    intent_character.TalentReset(tradeskill_id:) ->
+      case
+        talents.reset(
+          book: state.tradeskills,
+          picks: state.talent_picks,
+          currencies: state.currencies,
+          tables: rules.tables,
+          tradeskill_id: tradeskill_id.value,
+        )
+      {
+        Error(reason) ->
+          refused("reset", tradeskill_id, talents.reset_words(reason:))
+        Ok(talents.Reset(tradeskill_id:, picks:, price:)) ->
+          ask(store.ResetTalents(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            tradeskill_id:,
+            picks:,
+            price:,
+          ))
+      }
+  }
+}
+
+/// The store answered a change of the picked talents. A pick stored, or already stored, is kept
+/// and told in the tradeskill's 0x0860. A reset drops the tradeskill's picks and tells its
+/// 0x0860 and then the currency's 0x0919, in that order because the talent window redraws at
+/// the currency change (`TradeskillTalents.lua`). Anything else changes nothing and tells
+/// nothing, and play goes on.
+fn talents_answered(
+  state state: State,
+  rules rules: Rules,
+  request request: store.TalentsRequest,
+  seq seq: Int,
+  answer answer: store.TalentsAnswer,
+) -> #(State, List(Out)) {
+  let settled = fn(state, logs, frames) {
+    intent_settled(state:, seq:, before: logs, frames:, told: quiet, copied: [])
+  }
+  let records = fn(state: State, tradeskill_id: Int) {
+    profession_frames(
+      state:,
+      rules:,
+      entries: list.filter(state.tradeskills, fn(entry) {
+        entry.tradeskill_id == tradeskill_id
+      }),
+    )
+  }
+  let picked = fn(pick: store.HeldTalent, logs) {
+    let state = State(..state, talent_picks: [pick, ..state.talent_picks])
+    settled(state, logs, records(state, pick.tradeskill_id))
+  }
+  let named = case request {
+    store.PickTalent(pick:, ..) ->
+      "the talent pick of the tradeskill " <> int.to_string(pick.tradeskill_id)
+    store.ResetTalents(tradeskill_id:, ..) ->
+      "the talent reset of the tradeskill " <> int.to_string(tradeskill_id)
+  }
+  let unchanged = fn(why) {
+    settled(
+      state,
+      [Log(level: LogWarning, text: named <> " changed nothing: " <> why)],
+      [],
+    )
+  }
+  case request, answer {
+    store.PickTalent(pick:, ..), store.TalentPicked -> picked(pick, [])
+    store.PickTalent(pick:, ..), store.TalentAlreadyPicked ->
+      picked(pick, [
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
+        ),
+      ])
+    store.PickTalent(..), store.TalentTierTaken ->
+      unchanged("the store holds another pick in the tier")
+    store.ResetTalents(tradeskill_id:, price:, ..), store.TalentsReset(amount:)
+    -> {
+      let state =
+        State(
+          ..state,
+          talent_picks: list.filter(state.talent_picks, fn(pick) {
+            pick.tradeskill_id != tradeskill_id
+          }),
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: price.currency_type_id,
+            total: amount,
+          ),
+        )
+      settled(
+        state,
+        [],
+        list.append(records(state, tradeskill_id), [
+          currency.changed_frame(
+            currency_type_id: price.currency_type_id,
+            total: amount,
+          ),
+        ]),
+      )
+    }
+    store.ResetTalents(..), store.TalentsNotReset ->
+      unchanged("the store holds other picks or another amount")
+    _, store.TalentsNotHeld ->
+      settled(state, [not_held_log(named:, holder: "a later login")], [])
+    _, store.TalentsRefused(constraint:) ->
+      settled(state, [refused_log(named:, constraint:, undone: "saved")], [])
+    store.PickTalent(..), store.TalentsReset(..)
+    | store.PickTalent(..), store.TalentsNotReset
+    | store.ResetTalents(..), store.TalentPicked
+    | store.ResetTalents(..), store.TalentAlreadyPicked
+    | store.ResetTalents(..), store.TalentTierTaken
+    -> panic as "the store answers a talent request with an answer of its kind"
+  }
 }
 
 /// The store answered a tradeskill save: entries stored, or already stored, are written to the

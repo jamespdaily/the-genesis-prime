@@ -173,6 +173,7 @@ fn outside_the_world(
         | option.Some(character_ask.Learning(..))
         | option.Some(character_ask.LearningReward(..))
         | option.Some(character_ask.Tradeskilling(..))
+        | option.Some(character_ask.ChangingTalents(..))
         | option.Some(character_ask.Unlocking(..))
         | option.Some(character_ask.ClaimingDailyLogin(..))
         | option.Some(character_ask.ClaimingRewardTrack(..))
