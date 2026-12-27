@@ -38,7 +38,7 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, Counted, Named,
-  PropDoor, Used,
+  PropDoor, Used, UsedOf,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
@@ -111,7 +111,8 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     list.each(dungeon_event.goals(record), fn(goal) {
       case goal {
         Counted(..) | Used(..) | Arrived(..) -> Nil
-        Named(creatures:, ..) -> are_creatures(tables, creatures)
+        Named(creatures:, ..) | UsedOf(creatures:, ..) ->
+          are_creatures(tables, creatures)
       }
     })
     case record.medals {
@@ -773,7 +774,9 @@ pub fn fragment_zero_stores_enough_units_for_its_bonus_goals_test() -> Nil {
     ],
     fn(wanted) {
       let #(creatures, count) = wanted
-      let why = string.inspect(creatures)
+      let why =
+        "the units of Creature2 "
+        <> string.join(list.map(creatures, int.to_string), " or ")
       assert list.count(rows, fn(row) {
           list.contains(creatures, row.creature_id)
         })
@@ -787,7 +790,8 @@ pub fn fragment_zero_stores_enough_units_for_its_bonus_goals_test() -> Nil {
     |> list.filter(fn(one) { one.creature_id == Creature2Id(68_856) })
     |> list.map(fn(one) { one.checklist_index })
   assert list.length(indexes) == 3
-  assert list.length(list.unique(indexes)) == 3 as string.inspect(indexes)
+  assert list.length(list.unique(indexes)) == 3
+    as "each panel has a checklist index of its own"
 }
 
 /// A player can hit a Xenobite egg, and it takes no part in combat: it never strikes and
@@ -803,7 +807,7 @@ pub fn an_egg_never_strikes_and_never_follows_test() -> Nil {
     })
   assert list.length(eggs) >= 30
   list.each(eggs, fn(egg) {
-    let why = string.inspect(egg.id)
+    let why = "an egg of Creature2 " <> int.to_string(egg.creature_id.value)
     assert egg.combat.attackable.exile && egg.combat.attackable.dominion as why
     assert !egg.combat.fights as why
   })
@@ -854,7 +858,7 @@ fn infestation_has_what_its_goals_need(
           as "an arrival goal has a place"
         assert anchor.world_id == 1232 as int.to_string(row.id)
       }
-      Counted(..) | Named(..) -> Nil
+      Counted(..) | Named(..) | UsedOf(..) -> Nil
     }
   })
   let assert [panel] =

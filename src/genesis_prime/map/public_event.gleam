@@ -31,20 +31,24 @@
 //// A **dungeon's run**, an expedition's too, is one that genesis_prime/data/world/dungeon_event
 //// has a record of. Everyone in the map takes part, wherever they stand, and the run goes on
 //// with nobody inside (guesses). The goals of one step are all open at once, finish in any
-//// order, and the next step opens when all are done. A goal that is done stays done until
-//// the run is new. The run counts units; only the news turns them into what the client reads:
+//// order, and the next step opens when all are done. A **bonus goal** stands beside the steps:
+//// it opens when what its record names happens, and no step waits for it. A goal that is done
+//// stays done until the run is new. The run counts units; only the news turns them into what
+//// the client reads:
 ////
 //// ```
 //// goal            what counts                                    the client is told
 //// kill, script    the units the copy holds as dead (`Dead`)      the count, or the number left
 //// use, types 3, 4 the stored units used or talked to while it    the count, or a mask of their
-//// and 17          was open (`UsedUnit`), each once               checklist indexes (type 4)
+//// 5, 17 and 22    was open (`UsedUnit`), each once               checklist indexes (type 4)
 //// arrive, types   the players standing in its circle             the count and the number needed
 //// 5, 6, 9 and 25
 //// ```
 ////
-//// A kill made before its step opens counts when the step opens (this project's own guess); a
-//// use made before it does not. An arrival goal needs its row's count of players, and every
+//// A kill made before its goal opens counts when the goal opens (this project's own guess); a
+//// use made before it does not. A unit of a goal that spends its units, a cargo crate, leaves
+//// every player's sight once its use is counted, and stays away until the run is new, after the
+//// event's end too. An arrival goal needs its row's count of players, and every
 //// participant where the row's count is 0 (bezgelor's rules, as is the circle of at least
 //// 5), but one of types 5 and 9 needs one player (`0x1405f7a10`); it is judged again when a
 //// player crosses the circle's edge, joins or leaves. A door stands open once every goal that
@@ -209,10 +213,12 @@ type Tracked {
 /// How an event runs.
 type Rules {
   OpenWorld(record: Record, plans: List(Plan), found: Set(Int))
-  /// Its steps in order, each with its goals, its timer bonus and the time the bonus allows,
-  /// its doors and the goals whose stored units are held back until they open.
+  /// Its steps in order, each with its goals, its bonus goals, its timer bonus and the time
+  /// the bonus allows, its doors and the goals whose stored units are held back until they
+  /// open.
   DungeonRun(
     steps: List(List(Goal)),
+    bonus: List(Bonus),
     timer: Objective,
     within_ms: Int,
     doors: List(dungeon_event.Door),
@@ -256,8 +262,13 @@ type Shows {
   Checklist(counts: fn(target_group.Unit) -> Bool)
 }
 
-/// A goal of a step of a dungeon's event: its objective, with the count it needs, what
-/// counts for it and what it sends.
+/// A goal beside the steps of a dungeon's event, with what opens it.
+type Bonus {
+  Bonus(goal: Goal, opens: dungeon_event.BonusOpening)
+}
+
+/// A goal of a dungeon's event: its objective, with the count it needs, what counts for it
+/// and what it sends.
 type Goal {
   Goal(objective: Objective, by: By, shows: Shows)
 }
@@ -266,8 +277,9 @@ type Goal {
 type By {
   /// The copy's dead units that the function takes.
   Slain(counts: fn(target_group.Unit) -> Bool)
-  /// The uses of the stored units that the function takes.
-  Uses(counts: fn(target_group.Unit) -> Bool)
+  /// The uses of the stored units that the function takes; a `spent` unit leaves sight once
+  /// its use is counted.
+  Uses(counts: fn(target_group.Unit) -> Bool, spent: Bool)
   /// The participants who stand in the circle; with `all`, it needs each of them.
   Stand(circle: public_event.Circle, all: Bool)
 }
@@ -276,8 +288,8 @@ type Run {
   Idle
   Running(Live)
   Resting(until_ms: Int)
-  /// A dungeon's event that succeeded.
-  Done
+  /// A dungeon's event that succeeded, with the spawns its goals had spent.
+  Done(spent: Set(SpawnId))
 }
 
 /// A run under way, the `runs`th of its event.
@@ -446,8 +458,9 @@ fn shown_as(objective: Objective) -> Shows {
   }
 }
 
-/// A dungeon's event runs when, for each of its goals of kills and uses, at least as many
-/// stored spawns count as the goal needs: a dungeon's dead do not come back. A row its
+/// A dungeon's event runs when, for each goal of its steps of kills and uses, at least as many
+/// stored spawns count as the goal needs: a dungeon's dead do not come back. A bonus goal with
+/// too few is left out of the run, which goes on without it. A row its
 /// record names that the event lacks crashes the map's start; `dungeon_event.requirements`
 /// refuses such tables at load.
 fn dungeon_rules(
@@ -462,24 +475,27 @@ fn dungeon_rules(
       Error(Nil) -> panic as "the row a dungeon's event names is one of its rows"
     }
   }
-  let steps =
-    list.map(
-      record.steps,
-      list.map(_, fn(named) {
-        goal(tables:, objective: row(named.objective), named:, stored:)
-      }),
-    )
+  let built = fn(named: dungeon_event.Goal) {
+    goal(tables:, objective: row(named.objective), named:, stored:)
+  }
+  let steps = list.map(record.steps, list.map(_, built))
   let enough = fn(goal: Goal) {
     case goal.by {
-      Slain(counts:) | Uses(counts:) ->
+      Slain(counts:) | Uses(counts:, ..) ->
         spawns_counting(stored, counts) >= goal.objective.needed
       Stand(..) -> True
     }
   }
+  let bonus =
+    list.map(record.bonus, fn(beside) {
+      Bonus(goal: built(beside.goal), opens: beside.opens)
+    })
+    |> list.filter(fn(beside) { enough(beside.goal) })
   case list.all(list.flatten(steps), enough) {
     True ->
       Ok(DungeonRun(
         steps:,
+        bonus:,
         timer: Objective(..row(record.timer.objective), needed: 1),
         within_ms: record.timer.within_ms,
         doors: record.doors,
@@ -498,9 +514,15 @@ fn spawns_counting(
   |> int.sum
 }
 
-/// A step that names its creatures counts their deaths up to its row's count, and needs one
+/// Every goal of a dungeon's run: its steps' in their order, then the bonus goals.
+fn every_goal(steps: List(List(Goal)), bonus: List(Bonus)) -> List(Goal) {
+  list.append(list.flatten(steps), list.map(bonus, fn(beside) { beside.goal }))
+}
+
+/// A goal that names its creatures counts their deaths up to its row's count, and needs one
 /// where the row has none: all of those stored, for a kill the client shows as the number
-/// left. A goal of uses needs its row's count of the units of its row's TargetGroup.
+/// left. A goal of uses needs its row's count of the units of its row's TargetGroup, or of
+/// those it names.
 fn goal(
   tables tables: table_store.Tables,
   objective objective: Objective,
@@ -511,9 +533,7 @@ fn goal(
     Objective(..objective, needed: int.max(objective.needed, 1))
   case named {
     dungeon_event.Named(creatures:, ..) -> {
-      let counts = fn(unit: target_group.Unit) {
-        list.contains(creatures, unit.creature_id)
-      }
+      let counts = one_of(creatures)
       let all_stored =
         objective.objective_type == Exterminate && objective.needed == 0
       let needed = case all_stored {
@@ -543,15 +563,10 @@ fn goal(
           group: table_row(tables, objective.id).object_id,
           rows: target_group.rows_of(tables:),
         )
-      let counts = target_group.holds(targets, _)
-      let masked =
-        objective.objective_type
-        == OtherObjective(type_number: dungeon_event.activate_checklist)
-      Goal(objective: at_least_one, by: Uses(counts:), shows: case masked {
-        True -> Checklist(counts:)
-        False -> CountAlone
-      })
+      uses_goal(at_least_one, target_group.holds(targets, _), spent: False)
     }
+    dungeon_event.UsedOf(creatures:, spent:, ..) ->
+      uses_goal(at_least_one, one_of(creatures), spent:)
     dungeon_event.Arrived(place:, ..) -> {
       // The client reads no needed count for these types (`0x1405f7a10`), and their rows' count
       // is 0: one participant does the goal. A volume of count 0 needs every one.
@@ -584,6 +599,27 @@ fn goal(
       )
     }
   }
+}
+
+/// Whether the unit is one of these creatures.
+fn one_of(creatures: List(Creature2Id)) -> fn(target_group.Unit) -> Bool {
+  fn(unit: target_group.Unit) { list.contains(creatures, unit.creature_id) }
+}
+
+/// A goal of uses of the units the function takes, which tells a mask of their checklist
+/// indexes where its row is of type 4.
+fn uses_goal(
+  objective: Objective,
+  counts: fn(target_group.Unit) -> Bool,
+  spent spent: Bool,
+) -> Goal {
+  let masked =
+    objective.objective_type
+    == OtherObjective(type_number: dungeon_event.activate_checklist)
+  Goal(objective:, by: Uses(counts:, spent:), shows: case masked {
+    True -> Checklist(counts:)
+    False -> CountAlone
+  })
 }
 
 fn table_row(
@@ -643,40 +679,79 @@ pub fn door_stand(
 pub fn holds_any(state: State) -> Bool {
   list.any(state.events, fn(tracked) {
     case tracked.rules {
-      DungeonRun(held:, ..) -> held != []
+      DungeonRun(steps:, bonus:, held:, ..) ->
+        held != [] || list.any(every_goal(steps, bonus), spends_units)
       OpenWorld(..) -> False
     }
   })
 }
 
-/// Whether some goal of a run here holds the unit back until it opens.
+/// Whether some goal of a run here holds the unit back, until it opens or once it is spent.
 pub fn holdable(state state: State, unit unit: target_group.Unit) -> Bool {
-  list.any(state.events, fn(tracked) { held_goals(tracked, unit) != [] })
+  list.any(state.events, fn(tracked) {
+    held_goals(tracked, unit) != [] || spends(tracked, unit)
+  })
 }
 
-/// Whether the unit is held back now: it counts for a goal that holds its units, and that
-/// goal is not open yet.
-pub fn held(state state: State, unit unit: target_group.Unit) -> Bool {
+/// Whether the unit of the stored spawn `spawn` is held back now: it counts for a goal that
+/// holds its units and is not open yet, or its use was counted and spent it.
+pub fn held(
+  state state: State,
+  unit unit: target_group.Unit,
+  spawn spawn: SpawnId,
+) -> Bool {
   list.any(state.events, fn(tracked) {
-    list.any(held_goals(tracked, unit), fn(goal) {
-      case tracked.run {
-        Idle | Resting(..) -> True
-        Running(live) -> is_at(live, goal.objective.id, Inactive)
-        Done -> False
-      }
-    })
+    let unopened =
+      list.any(held_goals(tracked, unit), fn(goal) {
+        case tracked.run {
+          Idle | Resting(..) -> True
+          Running(live) -> is_at(live, goal.objective.id, Inactive)
+          Done(..) -> False
+        }
+      })
+    unopened
+    || case tracked.run {
+      Running(live) ->
+        case dict.get(live.used, spawn) {
+          Ok(#(used, _)) -> spends(tracked, used)
+          Error(Nil) -> False
+        }
+      Done(spent:) -> set.contains(spent, spawn)
+      Idle | Resting(..) -> False
+    }
   })
+}
+
+fn spends_units(goal: Goal) -> Bool {
+  case goal.by {
+    Uses(spent:, ..) -> spent
+    Slain(..) | Stand(..) -> False
+  }
+}
+
+/// Whether a goal of the event spends the unit: its use takes it out of sight.
+fn spends(tracked: Tracked, unit: target_group.Unit) -> Bool {
+  case tracked.rules {
+    OpenWorld(..) -> False
+    DungeonRun(steps:, bonus:, ..) ->
+      list.any(every_goal(steps, bonus), fn(goal) {
+        case goal.by {
+          Uses(counts:, spent: True) -> counts(unit)
+          Uses(spent: False, ..) | Slain(..) | Stand(..) -> False
+        }
+      })
+  }
 }
 
 /// The goals of the event that hold the unit back until they open.
 fn held_goals(tracked: Tracked, unit: target_group.Unit) -> List(Goal) {
   case tracked.rules {
     OpenWorld(..) -> []
-    DungeonRun(steps:, held:, ..) ->
-      list.filter(list.flatten(steps), fn(goal) {
+    DungeonRun(steps:, bonus:, held:, ..) ->
+      list.filter(every_goal(steps, bonus), fn(goal) {
         list.contains(held, goal.objective.id)
         && case goal.by {
-          Slain(counts:) | Uses(counts:) -> counts(unit)
+          Slain(counts:) | Uses(counts:, ..) -> counts(unit)
           Stand(..) -> False
         }
       })
@@ -686,7 +761,7 @@ fn held_goals(tracked: Tracked, unit: target_group.Unit) -> List(Goal) {
 /// How a door stands that the use of a unit of the creature `used` opens.
 fn used_stand(run: Run, used: Creature2Id) -> DoorStand {
   case run {
-    Done -> DoorOpen
+    Done(..) -> DoorOpen
     Running(live) ->
       case
         list.any(dict.values(live.used), fn(one) {
@@ -705,7 +780,7 @@ fn used_stand(run: Run, used: Creature2Id) -> DoorStand {
 /// start for a door with none.
 fn stand(run: Run, opened_by: List(PublicEventObjectiveId)) -> DoorStand {
   case opened_by, run {
-    [], _ | _, Done -> DoorOpen
+    [], _ | _, Done(..) -> DoorOpen
     _, Running(live) ->
       case list.all(opened_by, is_at(live, _, Succeeded)) {
         True -> DoorOpen
@@ -854,7 +929,7 @@ pub fn marks(
 
 fn next_change(tracked: Tracked) -> Option(Int) {
   case tracked.run {
-    Idle | Done -> None
+    Idle | Done(..) -> None
     Resting(until_ms:) -> Some(until_ms)
     Running(live) ->
       case tracked.rules {
@@ -935,7 +1010,7 @@ fn change(
   at_ms: Int,
 ) -> #(Tracked, List(Effect)) {
   case tracked.run {
-    Idle | Done -> #(tracked, [])
+    Idle | Done(..) -> #(tracked, [])
     Resting(..) -> #(Tracked(..tracked, run: Idle), [])
     Running(live) ->
       case tracked.rules {
@@ -1024,14 +1099,19 @@ fn apply(
             now_ms,
             function.identity,
           )
-        Idle | Resting(..) | Done -> #(tracked, [])
+        Idle | Resting(..) | Done(..) -> #(tracked, [])
       }
-    UsedUnit(spawn:, unit:, index:), DungeonRun(steps:, doors:, ..) ->
+    UsedUnit(spawn:, unit:, index:), DungeonRun(steps:, bonus:, doors:, ..) ->
       case tracked.run {
         Running(live) -> {
           use <- bool.guard(
             when: dict.has_key(live.used, spawn)
-              || !use_noted(steps:, doors:, live:, unit:),
+              || !use_noted(
+              goals: every_goal(steps, bonus),
+              doors:,
+              live:,
+              unit:,
+            ),
             return: #(tracked, []),
           )
           let used = dict.insert(live.used, spawn, #(unit, index))
@@ -1043,18 +1123,19 @@ fn apply(
             function.identity,
           )
         }
-        Idle | Resting(..) | Done -> #(tracked, [])
+        Idle | Resting(..) | Done(..) -> #(tracked, [])
       }
-    Moved(player:, place:), DungeonRun(steps:, ..) ->
+    Moved(player:, place:), DungeonRun(steps:, bonus:, ..) ->
       case tracked.run {
         Running(live) -> {
-          let inside = placed(steps, live.inside, player, Some(place))
+          let goals = every_goal(steps, bonus)
+          let inside = placed(goals, live.inside, player, Some(place))
           // Every move of a player comes here, and most cross no circle's edge.
           use <- bool.guard(when: inside == live.inside, return: #(tracked, []))
           let live = Live(..live, inside:)
           advance(state, tracked, live, now_ms, function.identity)
         }
-        Idle | Resting(..) | Done -> #(tracked, [])
+        Idle | Resting(..) | Done(..) -> #(tracked, [])
       }
     Reset, DungeonRun(..) -> #(Tracked(..tracked, run: Idle), [])
     // A dungeon counts its dead, not kills, and nobody leaves it by walking.
@@ -1072,7 +1153,7 @@ fn apply(
 /// Whether a use of the unit is one the run keeps: an open goal counts it, or a door opens
 /// at it.
 fn use_noted(
-  steps steps: List(List(Goal)),
+  goals goals: List(Goal),
   doors doors: List(dungeon_event.Door),
   live live: Live,
   unit unit: target_group.Unit,
@@ -1086,9 +1167,10 @@ fn use_noted(
       }
     })
   opens_a_door
-  || list.any(list.flatten(steps), fn(goal) {
+  || list.any(goals, fn(goal) {
     case goal.by {
-      Uses(counts:) -> is_at(live, goal.objective.id, Active) && counts(unit)
+      Uses(counts:, ..) ->
+        is_at(live, goal.objective.id, Active) && counts(unit)
       Slain(..) | Stand(..) -> False
     }
   })
@@ -1104,17 +1186,20 @@ fn stands(
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
   case tracked.rules, tracked.run {
-    DungeonRun(steps:, ..), Running(live) ->
+    DungeonRun(steps:, bonus:, ..), Running(live) ->
       advance(
         state,
         tracked,
-        Live(..live, inside: placed(steps, live.inside, player, place)),
+        Live(
+          ..live,
+          inside: placed(every_goal(steps, bonus), live.inside, player, place),
+        ),
         now_ms,
         function.identity,
       )
     DungeonRun(..), Idle
     | DungeonRun(..), Resting(..)
-    | DungeonRun(..), Done
+    | DungeonRun(..), Done(..)
     | OpenWorld(..), _
     -> #(tracked, [])
   }
@@ -1122,12 +1207,12 @@ fn stands(
 
 /// Who is inside each arrival goal's circle once `player` stands at `place`.
 fn placed(
-  steps: List(List(Goal)),
+  goals: List(Goal),
   inside: Dict(PublicEventObjectiveId, Set(UnitAddress)),
   player: UnitAddress,
   place: Option(Place),
 ) -> Dict(PublicEventObjectiveId, Set(UnitAddress)) {
-  use inside, goal <- list.fold(list.flatten(steps), inside)
+  use inside, goal <- list.fold(goals, inside)
   case goal.by {
     Slain(..) | Uses(..) -> inside
     Stand(circle:, ..) -> {
@@ -1162,11 +1247,13 @@ fn inside_of(
 }
 
 /// A dungeon's objectives as what the run holds makes them: a step opens when every goal of
-/// every step before it has succeeded, each of its goals counts what the run holds for it,
-/// and a goal that succeeded stays done. The timer bonus, still open, succeeds with the last
-/// step.
+/// every step before it has succeeded, then each bonus goal whose opening holds, in the
+/// record's order and on the objectives the one before left. Each open goal counts what the
+/// run holds for it, and a goal that succeeded stays done. The timer bonus, still open,
+/// succeeds with the last step.
 fn judged(
   steps steps: List(List(Goal)),
+  bonus bonus: List(Bonus),
   timer timer: Objective,
   live live: Live,
   at_ms at_ms: Int,
@@ -1175,23 +1262,53 @@ fn judged(
     list.fold(steps, #(live.objectives, True), fn(taken, step) {
       let #(objectives, reached) = taken
       use <- bool.guard(when: !reached, return: taken)
-      let objectives =
-        list.map(objectives, fn(progress) {
-          case goal_of(step, progress.objective.id) {
-            Ok(goal) if progress.status != Succeeded ->
-              judged_goal(goal, live, progress, at_ms)
-            Ok(_) | Error(Nil) -> progress
-          }
-        })
+      let objectives = counted_anew(objectives, step, live, at_ms)
       let live = Live(..live, objectives:)
       let met =
         list.all(step, fn(goal) { is_at(live, goal.objective.id, Succeeded) })
       #(objectives, met)
     })
+  let objectives =
+    list.fold(bonus, objectives, fn(objectives, beside) {
+      let live = Live(..live, objectives:)
+      case opening_holds(beside.opens, live) {
+        True -> counted_anew(objectives, [beside.goal], live, at_ms)
+        False -> objectives
+      }
+    })
   use progress <- list.map(objectives)
   case met && progress.objective.id == timer.id && progress.status == Active {
     True -> at_count(progress, 1)
     False -> progress
+  }
+}
+
+/// Each objective of these goals that has not succeeded, with what the run holds for it now.
+fn counted_anew(
+  objectives: List(Progress),
+  goals: List(Goal),
+  live: Live,
+  at_ms: Int,
+) -> List(Progress) {
+  list.map(objectives, fn(progress) {
+    case goal_of(goals, progress.objective.id) {
+      Ok(goal) if progress.status != Succeeded ->
+        judged_goal(goal, live, progress, at_ms)
+      Ok(_) | Error(Nil) -> progress
+    }
+  })
+}
+
+/// Whether what opens a bonus goal has happened. A goal that names one the run leaves out
+/// stays closed.
+fn opening_holds(opens: dungeon_event.BonusOpening, live: Live) -> Bool {
+  case opens {
+    dungeon_event.WithEvent -> True
+    dungeon_event.WithGoal(id) ->
+      list.any(live.objectives, fn(progress) {
+        progress.objective.id == id && progress.status != Inactive
+      })
+    dungeon_event.AfterGoal(id) -> is_at(live, id, Succeeded)
   }
 }
 
@@ -1207,7 +1324,7 @@ fn judged_goal(
 ) -> Progress {
   let #(needed, count) = case goal.by {
     Slain(counts:) -> #(goal.objective.needed, list.count(live.dead, counts))
-    Uses(counts:) -> #(
+    Uses(counts:, ..) -> #(
       goal.objective.needed,
       list.length(used_by(live, counts)),
     )
@@ -1385,7 +1502,7 @@ fn kill(
     None -> Error(Nil)
   }
   case tracked.run, held {
-    Idle, _ | Resting(..), _ | Done, _ -> #(tracked, [])
+    Idle, _ | Resting(..), _ | Done(..), _ -> #(tracked, [])
     Running(..), Ok(#(_, UnitState(slain: True, ..))) -> #(tracked, [])
     Running(live), _ -> {
       let taken = list.any(by, list.contains(live.participants, _))
@@ -1513,7 +1630,7 @@ fn drop(
   let told =
     list.map(live.participants, fn(player) { Tell(player, leave(tracked)) })
   #(
-    rested(tracked, now_ms),
+    rested(tracked, live, now_ms),
     list.flatten([
       [RunDropped(tracked.event.id, why)],
       told,
@@ -1522,9 +1639,15 @@ fn drop(
   )
 }
 
-fn rested(tracked: Tracked, at_ms: Int) -> Tracked {
+fn rested(tracked: Tracked, live: Live, at_ms: Int) -> Tracked {
   case tracked.rules {
-    DungeonRun(..) -> Tracked(..tracked, run: Done)
+    DungeonRun(..) -> {
+      let spent =
+        dict.filter(live.used, fn(_, one) { spends(tracked, one.0) })
+        |> dict.keys
+        |> set.from_list
+      Tracked(..tracked, run: Done(spent:))
+    }
     OpenWorld(record:, ..) -> {
       let until_ms = at_ms + record.rest_ms
       Tracked(..tracked, run: Resting(until_ms:), gather_ms: Some(until_ms))
@@ -1603,7 +1726,7 @@ fn run_with(tracked: Tracked, player: UnitAddress) -> Result(Live, Nil) {
         True -> Ok(live)
         False -> Error(Nil)
       }
-    Idle | Resting(..) | Done -> Error(Nil)
+    Idle | Resting(..) | Done(..) -> Error(Nil)
   }
 }
 
@@ -1613,7 +1736,7 @@ fn run_of(tracked: Tracked, key: Key) -> Result(Live, Nil) {
     Running(live)
       if tracked.runs == key.run && tracked.event.id == key.event_id
     -> Ok(live)
-    Running(..) | Idle | Resting(..) | Done -> Error(Nil)
+    Running(..) | Idle | Resting(..) | Done(..) -> Error(Nil)
   }
 }
 
@@ -1622,9 +1745,9 @@ fn run_of(tracked: Tracked, key: Key) -> Result(Live, Nil) {
 /// this alone, for its lift (genesis_prime/data/world/dungeon).
 fn leave(tracked: Tracked) -> News {
   let done = case tracked.run, tracked.rules {
-    Done, DungeonRun(steps:, ..) ->
+    Done(..), DungeonRun(steps:, ..) ->
       list.map(list.flatten(steps), fn(goal) { goal.objective.id })
-    Done, OpenWorld(..) | Idle, _ | Running(..), _ | Resting(..), _ -> []
+    Done(..), OpenWorld(..) | Idle, _ | Running(..), _ | Resting(..), _ -> []
   }
   Left(event_id: tracked.event.id, reason: LeftArea, done:)
 }
@@ -1671,7 +1794,7 @@ fn join(
         )
       Ok(#(tracked, live, []))
     }
-    Resting(..) | Done -> Error(Nil)
+    Resting(..) | Done(..) -> Error(Nil)
   })
   let team = team_of(state, tracked, player)
   let snapshot =
@@ -1730,8 +1853,11 @@ fn begin(
       inside: dict.new(),
     )
   let live = case tracked.rules {
-    DungeonRun(steps:, timer:, ..) ->
-      Live(..live, objectives: judged(steps:, timer:, live:, at_ms: now_ms))
+    DungeonRun(steps:, bonus:, timer:, ..) ->
+      Live(
+        ..live,
+        objectives: judged(steps:, bonus:, timer:, live:, at_ms: now_ms),
+      )
     OpenWorld(..) -> live
   }
   let #(live, asked) = ask(state, tracked, live, live.objectives)
@@ -1739,7 +1865,7 @@ fn begin(
 }
 
 /// A new run's objectives: in the open world the first steps' are open; in a dungeon the
-/// timer bonus is, and `judged` opens the first step.
+/// timer bonus is, and `judged` opens the first step and the bonus goals due with it.
 fn opening(tracked: Tracked, now_ms: Int) -> List(Progress) {
   let as_it_opens = fn(objective, status) {
     Progress(objective:, status:, count: 0, opened_ms: now_ms)
@@ -1748,10 +1874,14 @@ fn opening(tracked: Tracked, now_ms: Int) -> List(Progress) {
     OpenWorld(plans:, ..) ->
       list.map(plans, fn(plan) { as_it_opens(plan.objective, Inactive) })
       |> opened(plans, _, now_ms)
-    DungeonRun(steps:, timer:, ..) ->
-      list.flatten(steps)
-      |> list.map(fn(goal) { as_it_opens(goal.objective, Inactive) })
-      |> list.append([as_it_opens(timer, Active)])
+    DungeonRun(steps:, bonus:, timer:, ..) -> {
+      let closed = fn(goal: Goal) { as_it_opens(goal.objective, Inactive) }
+      list.flatten([
+        list.map(list.flatten(steps), closed),
+        [as_it_opens(timer, Active)],
+        list.map(bonus, fn(beside) { closed(beside.goal) }),
+      ])
+    }
   }
 }
 
@@ -1899,8 +2029,8 @@ fn advance(
 ) -> #(Tracked, List(Effect)) {
   let objectives = list.map(live.objectives, changed)
   let objectives = case tracked.rules {
-    DungeonRun(steps:, timer:, ..) ->
-      judged(steps:, timer:, live: Live(..live, objectives:), at_ms:)
+    DungeonRun(steps:, bonus:, timer:, ..) ->
+      judged(steps:, bonus:, timer:, live: Live(..live, objectives:), at_ms:)
     OpenWorld(plans:, ..) ->
       recounted(plans, live.units, objectives)
       |> opened(plans, _, at_ms)
@@ -1981,7 +2111,10 @@ fn end(
         )),
       )
     })
-  #(rested(tracked, at_ms), list.flatten([told, ended, removed(tracked, live)]))
+  #(
+    rested(tracked, live, at_ms),
+    list.flatten([told, ended, removed(tracked, live)]),
+  )
 }
 
 /// How each participant of a run that ends at `at_ms` stands, `None` in a dungeon's. A
@@ -2072,8 +2205,8 @@ fn objective_news(
   let needed = progress.objective.needed
   let left = needed - progress.count
   let shows = case tracked.rules {
-    DungeonRun(steps:, ..) ->
-      goal_of(list.flatten(steps), progress.objective.id)
+    DungeonRun(steps:, bonus:, ..) ->
+      goal_of(every_goal(steps, bonus), progress.objective.id)
       |> result.map(fn(goal) { goal.shows })
     OpenWorld(plans:, ..) ->
       plan_of(plans, progress)
@@ -2111,10 +2244,12 @@ fn mask(indexes: List(Int)) -> Int {
 /// The arrival goals one participant does: 5, Script, and 9.
 const one_participant_types = [5, 9]
 
-/// The `publicEventObjectiveTypeEnum` values the rule runs: 3, 4, 5, 6, 9, 17 and 25 only as
-/// a step or the timer bonus of a dungeon's record.
+/// The `publicEventObjectiveTypeEnum` values the rule runs: 3, 4, 5, 6, 9, 17, 22 and 25 only
+/// as a goal or the timer bonus of a dungeon's record. For type 22, VirtualCollect, the client
+/// shows the goal's count, in its tracker and in its bag's list of virtual items, and no
+/// message names a virtual item (`0x1405f6560`).
 pub fn handled_types() -> List(Int) {
-  [0, 1, 3, 4, 5, 6, 8, 9, 13, 14, 15, 17, 20, 25]
+  [0, 1, 3, 4, 5, 6, 8, 9, 13, 14, 15, 17, 20, 22, 25]
 }
 
 /// The kinds of objective the rule does not run, each with the name the client registers for
@@ -2133,7 +2268,6 @@ pub fn unrun_types() -> List(#(Int, String, String)) {
     #(18, "TalkToChecklist", talk),
     #(19, "Turnstile", place),
     #(21, "ResourcePool", scripted),
-    #(22, "VirtualCollect", "a virtual item counts for no event"),
     #(23, "ContestedArea", place),
     #(24, "State", scripted),
     #(26, "GatherResource", "gathering counts for no event"),

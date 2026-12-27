@@ -1,10 +1,11 @@
 //// What no client row gives of the public event of a dungeon or a built expedition: the
-//// order of its steps, which creature completes a script step, the time of its timer bonus,
-//// the points of its medals and what opens each door. The map's event rule
+//// order of its steps, when each goal beside them opens, which creature completes a script
+//// goal, the time of its timer bonus, the points of its medals and what opens each door. The map's event rule
 //// (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
 //// ```
 //// DungeonEvent ─▶ steps: [goals open at once] ─▶ next step when all are done
+////             ├─▶ bonus: goals beside the steps, each with what opens it; no step waits
 ////             ├─▶ held: goals whose stored units appear only when the goal opens
 ////             └─▶ doors: creature (and prop) ─▶ the goals, or the use, that open it
 //// ```
@@ -42,6 +43,14 @@
 ////   bonus at exactly the limit.
 //// - **A row with a count of -1** (1695, 1692, 1700, 1989) never completes, so it is in no
 ////   list.
+//// - **Fragment Zero's bonus goals** (`PublicEvent.680.optional_rows`): the Skeech hunt is
+////   open from the start and the eggs and recordings from Jo, the crates from the Biomatics
+////   airlock and the panels from the chamber behind it (bezgelor's). The tiers of 50, 100 and
+////   200 Skeech open one after the other (this project's guess: their TargetGroup holds only
+////   the level 6 Skeech). Goals 4454 and 4455 open with 4448, whose recordings they name (a
+////   guess). A cargo crate (`Creature2.67965`) is spent by its use and a recording
+////   (`Creature2.68856`, clicked as `0x140c48c00` says) stays for the other players. The eggs
+////   (`Creature2.68811`) die to count, and the panels (`Creature2.68856`) are used.
 //// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
 ////   finished: a guess of what a player should see.
 //// - **The doors** are stored units (migrations 0107, 0127, 0129 and 0139), each claiming a
@@ -90,11 +99,33 @@ pub type Goal {
   /// The deaths of these creatures count for it: it needs as many as its row's count, and
   /// one where the row has none.
   Named(objective: PublicEventObjectiveId, creatures: List(Creature2Id))
+  /// Uses of the units of these creatures count for it, each unit once; a `spent` unit
+  /// leaves every player's sight once it is counted, until the copy is new.
+  UsedOf(
+    objective: PublicEventObjectiveId,
+    creatures: List(Creature2Id),
+    spent: Bool,
+  )
   /// Uses of the units its row's TargetGroup lists count for it.
   Used(objective: PublicEventObjectiveId)
   /// The players who stand at its row's WorldLocation2 count for it; `place` is where a row
   /// that names none is held.
   Arrived(objective: PublicEventObjectiveId, place: Option(WorldLocation2Id))
+}
+
+/// A goal beside the steps: no step waits for it, and it ends with the event.
+pub type Bonus {
+  Bonus(goal: Goal, opens: BonusOpening)
+}
+
+/// When a bonus goal opens.
+pub type BonusOpening {
+  /// From the event's start.
+  WithEvent
+  /// When this goal opens.
+  WithGoal(PublicEventObjectiveId)
+  /// When this goal has succeeded.
+  AfterGoal(PublicEventObjectiveId)
 }
 
 /// An objective that succeeds when the event ends in less than `within_ms`.
@@ -138,6 +169,8 @@ pub type DungeonEvent {
     /// In order: each step opens when every one before it has succeeded, and all of its
     /// goals open at once.
     steps: List(List(Goal)),
+    /// In the order they are judged, so one that waits for another comes after it.
+    bonus: List(Bonus),
     timer: TimerBonus,
     /// `None` for an event whose rows give no medal points.
     medals: Option(Medals),
@@ -179,6 +212,7 @@ const kel_voreth =
         ),
       ],
     ],
+    bonus: [],
     timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
     medals: Some(Medals(bronze: 4250, silver: 6750, gold: 8350)),
     held: [],
@@ -289,6 +323,7 @@ const stormtalons_lair =
       [Counted(PublicEventObjectiveId(313))],
       [Named(PublicEventObjectiveId(314), creatures: [Creature2Id(17_163)])],
     ],
+    bonus: [],
     timer: TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000),
     medals: Some(Medals(bronze: 1500, silver: 6000, gold: 7600)),
     held: [],
@@ -344,6 +379,7 @@ const swordmaiden =
       ],
       [Counted(PublicEventObjectiveId(492))],
     ],
+    bonus: [],
     timer: TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000),
     medals: Some(Medals(bronze: 9400, silver: 11_600, gold: 14_300)),
     held: [],
@@ -435,6 +471,7 @@ const skullcano =
         ),
       ],
     ],
+    bonus: [],
     timer: TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000),
     medals: Some(Medals(bronze: 6300, silver: 8800, gold: 10_600)),
     held: [],
@@ -508,6 +545,7 @@ const infestation =
         Named(PublicEventObjectiveId(1500), creatures: [Creature2Id(26_833)]),
       ],
     ],
+    bonus: [],
     timer: TimerBonus(PublicEventObjectiveId(4703), within_ms: 1_080_000),
     medals: None,
     held: [
@@ -605,6 +643,56 @@ const fragment_zero =
       ],
       [Used(PublicEventObjectiveId(4642))],
     ],
+    bonus: [
+      Bonus(Counted(PublicEventObjectiveId(4416)), WithEvent),
+      Bonus(
+        Counted(PublicEventObjectiveId(4584)),
+        AfterGoal(PublicEventObjectiveId(4416)),
+      ),
+      Bonus(
+        Counted(PublicEventObjectiveId(4585)),
+        AfterGoal(PublicEventObjectiveId(4584)),
+      ),
+      Bonus(
+        Counted(PublicEventObjectiveId(4586)),
+        AfterGoal(PublicEventObjectiveId(4585)),
+      ),
+      Bonus(
+        UsedOf(
+          PublicEventObjectiveId(4448),
+          creatures: [Creature2Id(67_967), Creature2Id(67_968)],
+          spent: False,
+        ),
+        AfterGoal(PublicEventObjectiveId(4421)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(4454)),
+        WithGoal(PublicEventObjectiveId(4448)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(4455)),
+        WithGoal(PublicEventObjectiveId(4448)),
+      ),
+      Bonus(
+        Named(
+          PublicEventObjectiveId(4632),
+          creatures: [Creature2Id(68_811), Creature2Id(68_812)],
+        ),
+        AfterGoal(PublicEventObjectiveId(4421)),
+      ),
+      Bonus(
+        UsedOf(
+          PublicEventObjectiveId(4431),
+          creatures: [Creature2Id(67_965)],
+          spent: True,
+        ),
+        WithGoal(PublicEventObjectiveId(4429)),
+      ),
+      Bonus(
+        Used(PublicEventObjectiveId(4635)),
+        WithGoal(PublicEventObjectiveId(4420)),
+      ),
+    ],
     timer: TimerBonus(PublicEventObjectiveId(4690), within_ms: 1_800_000),
     medals: None,
     held: [
@@ -646,16 +734,6 @@ const fragment_zero =
       ),
     ],
     unrun: [
-      PublicEventObjectiveId(4416),
-      PublicEventObjectiveId(4431),
-      PublicEventObjectiveId(4448),
-      PublicEventObjectiveId(4454),
-      PublicEventObjectiveId(4455),
-      PublicEventObjectiveId(4584),
-      PublicEventObjectiveId(4585),
-      PublicEventObjectiveId(4586),
-      PublicEventObjectiveId(4632),
-      PublicEventObjectiveId(4635),
       PublicEventObjectiveId(4655),
       PublicEventObjectiveId(4684),
       PublicEventObjectiveId(4686),
@@ -664,8 +742,14 @@ const fragment_zero =
     bystanders: [Creature2Id(67_991)],
     gaps: [
       "Captain Hugo does not run back to the ship: he is not escorted or ambushed, the wait before it (4655) is not run, and \"Get back to the ship\" (4447) is done when every player stands there, a stand-in",
-      "Fragment Zero's optional goals are not run: 4416, 4431, 4448, 4454, 4455, 4584, 4585, 4586, 4632, 4635, 4684, 4686 and 4693",
-      "Fragment Zero has no low gravity, space helmet, bone trap, security beam, egg, hologram or objective ring",
+      "Fragment Zero's goals of 100 cargo crates (4684) and of 250 Skeech (4686) are not run: 100 crates do not stand, and whether they belong to the Veteran version is not known",
+      "Fragment Zero's goal of the ship's Black Box (4693) is not run: no unit of it was found among the Creature2 rows its \"Black Box\" texts name, ids 69764 to 69860 and 70380 to 70420, and the loot tables of item 1190",
+      "a recording of Fragment Zero does not enter the lore collection",
+      "the Xenobite eggs that hatch (Creature2 69132 and 69133) are not placed",
+      "a knockback can slide a Xenobite egg",
+      "after Fragment Zero's event ends the found Captain Hugo stands in his cell again, since a player's goals are forgotten with the event",
+      "that Fragment Zero's tiers of 50, 100 and 200 Skeech open one after the other, and that all its cargo crates stand at once, are guesses",
+      "Fragment Zero has no low gravity, space helmet, bone trap, security beam, hologram or objective ring",
       "Fragment Zero's friendly Skeech does not walk, and Captain Hugo stays where he was found after the next step",
       "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
       "the ambushers of Fragment Zero are not marked as targets",
@@ -725,7 +809,7 @@ fn arrival_locations(
     Arrived(objective:, place:) ->
       public_event_objective.get(tables:, id: objective)
       |> result.map(arrival_location(row: _, place:))
-    Counted(..) | Named(..) | Used(..) -> Error(Nil)
+    Counted(..) | Named(..) | UsedOf(..) | Used(..) -> Error(Nil)
   }
 }
 
@@ -775,12 +859,15 @@ pub fn requirements() -> List(table_store.Requirement) {
   ]
 }
 
-/// The goals of the record's steps, in the steps' order.
+/// The goals of the record: its steps' in the steps' order, then its bonus goals.
 pub fn goals(record: DungeonEvent) -> List(Goal) {
-  list.flatten(record.steps)
+  list.append(
+    list.flatten(record.steps),
+    list.map(record.bonus, fn(beside) { beside.goal }),
+  )
 }
 
-/// The creatures that count for each goal of the dungeons' steps, with the World of the
+/// The creatures that count for each goal of the dungeons' events, with the World of the
 /// goal's event: a named goal's creatures, or those its row's TargetGroup lists.
 pub fn goal_creatures(
   tables tables: table_store.Tables,
@@ -792,12 +879,12 @@ pub fn goal_creatures(
   #(event.world_id, case goal {
     Named(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
-    Used(..) | Arrived(..) -> []
+    UsedOf(..) | Used(..) | Arrived(..) -> []
   })
 }
 
-/// The Creature2 ids the records need to stand whatever their own rows give: those the
-/// TargetGroups of their goals of uses and talks list, and their bystanders.
+/// The Creature2 ids the records need to stand whatever their own rows give: those their
+/// goals of uses and talks name or whose TargetGroups list them, and their bystanders.
 pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
   list.flat_map(all(), fn(record) {
     let used =
@@ -809,6 +896,7 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
               target_group.listed_creatures(tables:, group: row.object_id)
             })
             |> result.unwrap([])
+          UsedOf(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
           Counted(..) | Named(..) | Arrived(..) -> []
         }
       })
@@ -817,12 +905,12 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
   |> set.from_list
 }
 
-/// The creatures of the record's named goals and doors, and its bystanders.
+/// The creatures the record's goals and doors name, and its bystanders.
 fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
   list.flatten([
     list.flat_map(goals(record), fn(goal) {
       case goal {
-        Named(creatures:, ..) -> creatures
+        Named(creatures:, ..) | UsedOf(creatures:, ..) -> creatures
         Counted(..) | Used(..) | Arrived(..) -> []
       }
     }),
@@ -838,7 +926,7 @@ fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
   ])
 }
 
-/// Every row the record names: its steps', its timer bonus's and those that are not run.
+/// Every row the record names: its goals', its timer bonus's and those that are not run.
 fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
   list.flatten([
     list.map(goals(record), fn(goal) { goal.objective }),
