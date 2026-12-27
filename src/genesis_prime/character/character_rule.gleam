@@ -8726,8 +8726,7 @@ fn quest_asked(
       now_ms: now.monotonic_ms,
       logged: state.logged,
     )
-  let #(gift_logs, gift) =
-    pushed_at_accept(state:, rules:, now:, taken:)
+  let #(gift_logs, gift) = pushed_at_accept(state:, rules:, now:, taken:)
   case gift {
     Some(Ok(vendor_purchase.Refused(effects:, logged:))) -> {
       let #(logs, frames) = trade_effects(effects:)
@@ -8771,19 +8770,19 @@ fn pushed_at_accept(
   now now: Now,
   taken taken: quest.Taken,
 ) -> #(List(Out), Option(Result(vendor_purchase.Taken, vendor_trade.Refusal))) {
+  // The accept read the quest's row, so only a message that accepts nothing finds none.
   let accepted =
     list.find_map(taken.effects, fn(effect) {
       case effect {
-        quest.SendState(quest_id:, state: 1, ..) -> Ok(quest_id)
+        quest.SendState(quest_id:, state: 1, ..) ->
+          quest2.get(tables: rules.tables, id: Quest2Id(quest_id))
+          |> result.map(fn(row) { #(quest_id, row) })
         quest.SendState(..) | quest.Log(..) -> Error(Nil)
       }
     })
   case accepted {
     Error(Nil) -> #([], None)
-    Ok(quest_id) -> {
-      let assert Ok(row) =
-        quest2.get(tables: rules.tables, id: Quest2Id(quest_id))
-        as "the accept read the quest's row"
+    Ok(#(quest_id, row)) ->
       case
         pushed_item.owed(
           quest: row,
@@ -8820,7 +8819,6 @@ fn pushed_at_accept(
           )),
         )
       }
-    }
   }
 }
 
@@ -16827,8 +16825,7 @@ fn loot_bag_answered(
     | store.RewardTrackClaimed(..)
     | store.RewardTrackAlreadyClaimed(..)
     | store.DailyLoginAlreadyClaimed(..)
-    | store.CurrencySet(..)
-    ->
+    | store.CurrencySet(..) ->
       items_answer_ends(
         state:,
         named: "the opening of the item " <> int.to_string(bag.item_guid),
@@ -16883,10 +16880,7 @@ fn bag_saved(
   let before = state.items
   let items =
     list.append(
-      inventory.grown(
-        items: bag_taken(items: before, bag:, bag_after:),
-        grow:,
-      ),
+      inventory.grown(items: bag_taken(items: before, bag:, bag_after:), grow:),
       made,
     )
   let state =

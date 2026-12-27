@@ -69,6 +69,7 @@ import shared/item/item_charge_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/item_builder
 import support/path_unlock_support
 import support/quest_support
 import tools/owned_test
@@ -295,14 +296,7 @@ fn made_by(asked asked: State, guid guid: Int) -> List(HeldItem) {
   })
   |> list.index_map(fn(made, index) {
     let #(item2_id, stack) = made
-    store.HeldItem(
-      item_guid: guid + index,
-      item2_id:,
-      location: stack.location,
-      bag_index: stack.bag_index,
-      stack_count: stack.stack_count,
-      words: stack.words,
-    )
+    item_builder.made(item_guid: guid + index, item2_id:, stack:)
   })
 }
 

@@ -37,6 +37,7 @@ import support/character_tables
 import support/client_tables
 import support/facts_support
 import support/fixture_tables
+import support/item_builder
 import support/path_unlock_support
 import support/planted_table.{Integer}
 import support/quest_walker_support
@@ -135,14 +136,7 @@ pub fn accepting_a_quest_gives_its_pushed_item_test() -> Nil {
     path_unlock_support.asked(outs:)
     as "one stack is made"
   let made =
-    store.HeldItem(
-      item_guid: 9200,
-      item2_id: Item2Id(prototype),
-      location: stack.location,
-      bag_index: stack.bag_index,
-      stack_count: stack.stack_count,
-      words: stack.words,
-    )
+    item_builder.made(item_guid: 9200, item2_id: Item2Id(prototype), stack:)
   let #(saved, answered) =
     character_rule.step(
       state: accepted,
