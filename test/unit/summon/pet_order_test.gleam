@@ -252,6 +252,37 @@ pub fn each_stance_picks_the_bots_target_as_its_text_says_test() -> Nil {
         as name
     },
   )
+  // T and another foe are both in reach of every stance that fights.
+  let both = [
+    pet_support.foe(50, 5.0, True, True),
+    pet_support.foe(51, 8.0, True, True),
+  ]
+  list.each(
+    [
+      #("Assist", Assist),
+      #("Defensive", Defensive),
+      #("Aggressive", Aggressive),
+    ],
+    fn(row) {
+      let #(name, stance) = row
+      let picked = fn(casting_at) {
+        pet_support.picked_from(
+          orders: pet_support.in_stance(stance),
+          sight: Sight(
+            owner: pet_support.here(0.0, 0.0),
+            jumped: False,
+            held: Some(50),
+            foes: both,
+          ),
+          casting_at:,
+        )
+      }
+      assert picked(Some(51)) == Some(51)
+        as { name <> ": T in combat, a cast open at another foe" }
+      assert picked(None) == Some(50)
+        as { name <> ": T in combat, the cast at another foe over" }
+    },
+  )
 }
 
 pub fn defensive_takes_only_what_has_struck_the_owner_test() -> Nil {
@@ -728,6 +759,35 @@ pub fn stop_returns_the_bots_and_leaves_the_held_target_alone_test() -> Nil {
       at: 10_000,
     )
   assert cast_at(effects) == [] as "Aggressive with that target in range"
+  // A cast is open at that target when Stop is pressed.
+  let #(_, casting, started) =
+    turn(
+      orders: pet_support.in_stance(Aggressive),
+      bot: bot_step.new(place: owner),
+      owner:,
+      held: Some(50),
+      foes: near,
+      halt: False,
+      at: 10_000,
+    )
+  assert cast_at(started) == [Some(50)]
+  let #(_, _, stopped) =
+    turn(
+      orders:,
+      bot: casting,
+      owner:,
+      held: Some(50),
+      foes: near,
+      halt:,
+      at: 10_100,
+    )
+  assert list.any(stopped, fn(effect) {
+    case effect {
+      bot_step.Ended(..) -> True
+      _ -> False
+    }
+  })
+    as "Stop ends the open cast"
   // The bot is 20 m out when Stop is pressed, with another creature near its owner.
   let foes = [
     pet_support.foe(50, 5.0, True, True),
