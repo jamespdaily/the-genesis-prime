@@ -327,10 +327,11 @@ fn lock_asked(
   state state: State,
   blocked blocked: Bool,
 ) -> #(State, List(Effect)) {
-  case state.stored.friend_requests_blocked == blocked {
-    True -> #(state, [flags_sent(blocked:)])
-    False -> #(state, [Save(write: WritesBlock(blocked:))])
-  }
+  use <- bool.guard(
+    when: state.stored.friend_requests_blocked == blocked,
+    return: #(state, [flags_sent(blocked:)]),
+  )
+  #(state, [Save(write: WritesBlock(blocked:))])
 }
 
 /// What the store's answer to a save leaves: a saved value is held as stored and told; one that
