@@ -214,8 +214,9 @@ import genesis_prime/unit/cast/state.{
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
   ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
   SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
-  StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
-  TargetModifierStart, Tick, TickStrike, UsedUnitDespawns, WindowEnd,
+  StealthChanged, Strike, SummonGone, SummonMade, TargetChangeEnds,
+  TargetChangeStarts, TargetModifierStart, Tick, TickStrike, UsedUnitDespawns,
+  WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/proc
@@ -319,7 +320,9 @@ pub fn heals_landed(
       | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
-      | StealthChanged(..) -> []
+      | StealthChanged(..)
+      | SummonMade(..)
+      | SummonGone(..) -> []
     }
   })
 }
@@ -369,7 +372,9 @@ pub fn resources_spent(
       | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
-      | StealthChanged(..) -> Error(Nil)
+      | StealthChanged(..)
+      | SummonMade(..)
+      | SummonGone(..) -> Error(Nil)
     }
   })
 }
@@ -1529,7 +1534,9 @@ pub fn apply_removals(
 
 /// A removal of the caster's node ends a whole field: the field is over, and the cast loses
 /// every unit it holds something on, the caster last, so its 0x7fe comes after each 0x811.
-/// Any other removal ends the one node (`unit_node_off`).
+/// A server guess: no row states that an aura taken off its own caster ends for all its units
+/// (Power Link's 79789 takes 79790 off the Warrior alone). Any other removal ends the one node
+/// (`unit_node_off`).
 fn node_off(
   cast cast: State,
   cast_id cast_id: Int,

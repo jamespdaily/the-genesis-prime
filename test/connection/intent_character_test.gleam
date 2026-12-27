@@ -127,6 +127,7 @@ import genesis_prime/data/message/mail_take_all.{MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{MailTakeItem}
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/player_report.{PlayerReport}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
@@ -872,6 +873,16 @@ fn rows() -> List(Row) {
       character.PathUnlock(request: unlock),
       Refused,
       "0x06BD, the unlock of path 2",
+    ),
+    Row(
+      0x00F3,
+      <<0x45, 0x08, 0x82, 0x01, 0x81, 0x00>>,
+      character.PathPlace(request: PathPlaceRequest(
+        path_mission_id: 2117,
+        node: 0x01020304,
+      )),
+      Refused,
+      "0x00F3, the claim of a place, in the client's own writer's bytes (vector.opcode.0xf3.body)",
     ),
     Row(
       0x06B2,

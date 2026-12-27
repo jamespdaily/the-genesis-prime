@@ -6,8 +6,10 @@
 ////   pick (860 with no item, else 861, 862 and 863), plus for each item `dataint01` and its
 ////   credit sell price times `datafloat01` cut down; `0x14040d160.sell_cleared`: an item that
 ////   cannot be sold has no sell price.
-//// - `GameFormula` rows 861 (1000, 0, 0.0625), 862 (100, 200, 0), 863 (50, 50, 0), 237 (20 m) and
-////   1115 (the most credits, 500,000), and the Item2 rows the tests name.
+//// - `GameFormula` rows 861 (1000, 0, 0.0625), 862 (100, 200, 0), 863 (50, 50, 0), 237 (20 m), and
+////   the Item2 rows the tests name.
+//// - `0x1403b59f0`: the most credits a character with entitlement 14 holds is
+////   9,223,372,036,854,775,807.
 //// - `0x14062b670`: a mailbox is in reach when the gap between the edges of the two bodies is at
 ////   most the range; a player's hit radius is 1.2.
 //// - `opcode.0x168.attachment_refusals`, `0x14056a2b0`: what the client does not let be sent.
@@ -23,6 +25,7 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered, NoAnswerInTime}
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
 import genesis_prime/character/chat/chat
+import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_added
@@ -553,7 +556,7 @@ pub fn a_take_that_cannot_be_done_changes_nothing_test() -> Nil {
     #(
       "credits past the most a character holds",
       [],
-      499_995,
+      currency.no_cap - 5,
       money,
       near,
       credits_of(1),
@@ -896,14 +899,14 @@ pub fn a_take_names_only_what_was_committed_test() -> Nil {
   assert list.map(state.items, fn(item) { item.item_guid }) == [601, 602]
   // The most a character holds stops the credits, which stay in the mail; the items are taken.
   let #(state, rules) =
-    support.a_receiver(credits: 499_995, items: [], mails: [held])
+    support.a_receiver(credits: currency.no_cap - 5, items: [], mails: [held])
   let #(asking, _) = take_item(state:, rules:, position: 0)
   let #(state, items, _, _) = commits(asking, rules, store.MailItemTaken)
   assert items == [#(1, 0, 0)]
   let #(state, outs) = take_credits(state:, rules:)
   assert support.results_of(outs:) == [#(taken_action, 1, cannot_transfer)]
   assert support.asks_nothing(outs:)
-  assert support.credits(state:) == 499_995
+  assert support.credits(state:) == currency.no_cap - 5
   let #(asking, outs) = take_item(state:, rules:, position: 0)
   assert asked_item(outs:) == #(602, 1)
   // A take the store did not make is a refusal, and nothing moves.

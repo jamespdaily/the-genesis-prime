@@ -303,6 +303,7 @@ pub fn loaded_unlocking(
     decor: [],
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
+    path_rewards: [],
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
@@ -628,6 +629,7 @@ fn loaded_answer(
     decor: [],
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
+    path_rewards: [],
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
@@ -671,6 +673,7 @@ fn loaded_after_rest(
   decor decor: List(store.HeldDecor),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
+  path_rewards path_rewards: List(Int),
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
   current_craft current_craft: Option(store.CurrentCraft),
@@ -702,6 +705,7 @@ fn loaded_after_rest(
         hidden_centres:,
         achievements:,
         path_missions: [],
+        path_rewards:,
         titles:,
         materials:,
         friendships:,
@@ -781,6 +785,7 @@ pub fn loaded_saved_at(
       decor: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
       current_craft: None,
@@ -1079,6 +1084,7 @@ fn loaded_with_decor(
     decor:,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
+    path_rewards: [],
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
@@ -1122,6 +1128,7 @@ pub fn entry_with_neighbours(
       neighbours:,
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       taxi_nodes: [],
       account_items: [],
       account_currencies: [],
@@ -1205,6 +1212,7 @@ pub fn entry_holding_a_craft(
       decor: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
       current_craft:,
@@ -1229,6 +1237,33 @@ pub fn entry_played(
   character character: Character,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   entry_holding_played(tables:, character:, items: novice_items(character:))
+}
+
+/// The player that a play leaves when the store holds these path experiences and the items of
+/// these PathReward rows already given.
+pub fn entry_rewarded(
+  tables tables: table_store.Tables,
+  character character: Character,
+  path_experience path_experience: store.PathExperience,
+  path_rewards path_rewards: List(Int),
+) -> Played {
+  let #(_, loaded) =
+    loaded_after_pools(
+      tables:,
+      character:,
+      neighbours: [],
+      rest_experience: 0,
+      path_experience:,
+      path_rewards:,
+      taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
+      account_entitlements: [],
+      own_status: store.no_own_status,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+    )
+  played_in(joined_after_the_load(tables:, character:, loaded:))
 }
 
 /// What a character's entry decides on these tables, with the Novice set its
@@ -1552,6 +1587,7 @@ pub fn entry_with_status(
       neighbours: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       taxi_nodes: [],
       account_items: [],
       account_currencies: [],
@@ -1564,14 +1600,15 @@ pub fn entry_with_status(
 }
 
 /// `loaded_after_rest` for a character with its novice items and nothing else stored, holding
-/// these neighbours, this rested pool, these path experiences and taxi nodes, these inventory
-/// entries and currency totals of its account, and this own status.
+/// these neighbours, this rested pool, these path experiences, given PathReward rows and taxi
+/// nodes, these inventory entries and currency totals of its account, and this own status.
 fn loaded_after_pools(
   tables tables: table_store.Tables,
   character character: Character,
   neighbours neighbours: List(store.HeldNeighbour),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
+  path_rewards path_rewards: List(Int),
   taxi_nodes taxi_nodes: List(Int),
   account_items account_items: List(store.HeldAccountItem),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
@@ -1612,6 +1649,7 @@ fn loaded_after_pools(
     decor: [],
     rest_experience:,
     path_experience:,
+    path_rewards:,
     saved_at_unix_ms:,
     now:,
     current_craft: None,
@@ -1635,6 +1673,7 @@ pub fn entry_with_path_experience(
       neighbours: [],
       rest_experience: 0,
       path_experience:,
+      path_rewards: [],
       taxi_nodes: [],
       account_items: [],
       account_currencies: [],
@@ -1662,6 +1701,7 @@ pub fn entry_with_taxi_nodes(
       neighbours: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       taxi_nodes:,
       account_items: [],
       account_currencies: [],
@@ -1724,6 +1764,7 @@ pub fn entry_with_account_items(
       neighbours: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       taxi_nodes: [],
       account_items:,
       account_currencies:,
@@ -2104,6 +2145,7 @@ pub fn pool_on_entry(
       neighbours: [],
       rest_experience: saved_pool,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       taxi_nodes: [],
       account_items: [],
       account_currencies: [],

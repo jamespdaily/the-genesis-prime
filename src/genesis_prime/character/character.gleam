@@ -36,6 +36,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
+import genesis_prime/character/path_reward
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
@@ -46,6 +47,7 @@ import genesis_prime/character/residence/visit
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
@@ -146,7 +148,7 @@ pub type State {
     /// saved take left them, by TradeskillMaterial id; a play's 0x25E is built from them
     /// (genesis_prime/character/item/supply_satchel).
     materials: List(store.HeldMaterial),
-    /// The grid craft the character holds and the finish cast that runs on it.
+    /// The grid or circuit craft the character holds and the finish cast that runs on it.
     grid_craft: grid_craft.State,
     /// The centres stored for hidden variants, by TradeskillSchematic2 id
     /// (genesis_prime/character/tradeskill/discovery); a map change keeps them.
@@ -318,9 +320,12 @@ pub type State {
     achievements_owed: List(achievement_earn.Subject),
     /// The path mission progress of the character.
     path_book: path_mission.Book,
-    /// The titles the character's completed achievements name that it lacks, as a play finds
-    /// them or a turn-in's achievements name them, that no ask is out for yet: the end of an input
-    /// takes them, one ask at a time (`character_rule` `titles_reconciled`).
+    /// The path rewards given and whether something is left to work out (`path_reward`).
+    path_rewards: path_reward.Owing,
+    /// The titles the character's completed achievements or its path's rewards name that it lacks,
+    /// as a play finds them, a turn-in's achievements name them or the path's rewards are worked
+    /// out, that no ask is out for yet: the end of an input takes them, one ask at a time
+    /// (`character_rule` `titles_reconciled`).
     titles_owed: List(Int),
     /// The recipes the character's completed achievements reward that it has not learned yet.
     recipes_owed: List(Int),
@@ -434,6 +439,14 @@ pub type Waiting {
   WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
   /// Where an accepted additive moves the marker of the grid craft held.
   WaitingAdditive(addition: grid_craft.Addition, seq: Int)
+  /// The element of each socket of a circuit craft that starts.
+  WaitingCircuitStart(starting: circuit_craft.Starting, facts: unit_facts.Facts)
+  /// The roll of the circuit craft `held` whose finish cast landed.
+  WaitingCircuitRoll(
+    judged: circuit_craft.Judged,
+    held: store.CurrentCraft,
+    facts: unit_facts.Facts,
+  )
   /// The items a broken harvest node gives.
   WaitingGather(gathered: harvest_node.Gathered, facts: unit_facts.Facts)
   /// The number of a random roll the player asked for, drawn in `range`, to be written with the
@@ -464,8 +477,9 @@ pub type Won {
 /// Whether the end of an input has something to complete for the character: a quest the server
 /// owes, the pay of a won public event, a home a housing quest owes, a title or a reward recipe
 /// the character lacks, the judging of the saved state a play owes, what it owes achievement
-/// credit for, the kills and uses not yet counted for the path missions, or an item a kill owes.
-/// The connection fires the completion only when this holds, so the facts are built only then.
+/// credit for, the kills and uses not yet counted for the path missions, a path's rewards to work
+/// out, or an item a kill owes. The connection fires the completion only when this holds, so the
+/// facts are built only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
@@ -479,7 +493,9 @@ pub fn owes_completion(state state: State) -> Bool {
     [], [], [], [], [], [], [] ->
       case state.stands {
         StandsOwed(..) -> True
-        StandsAsked(..) | StandsJudged -> owes_home(state:)
+        StandsAsked(..) | StandsJudged ->
+          owes_home(state:)
+          || path_reward.looks(owing: state.path_rewards, items: state.items)
       }
     _, _, _, _, _, _, _ -> True
   }

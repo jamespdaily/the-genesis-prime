@@ -12,7 +12,7 @@ import genesis_prime/character/quest/quest_reward_kind.{
   type Kind, AccountCurrency, Item, Money, Reputation, RotationEssence,
   TradeskillExperience, TradeskillGrant, Unread,
 }
-import genesis_prime/data/kind/currency_kind.{Credits, NoCurrency, Other, Renown}
+import genesis_prime/data/kind/currency_kind.{Credits, NoCurrency, Other}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/quest2_reward
 import gleam/dict
@@ -64,7 +64,7 @@ pub fn a_money_row_carries_its_currency_test() -> Nil {
   }
   assert of(1) == Money(currency: Credits)
     as "lua.Money.CodeEnumCurrencyType: currency 1 is the credits"
-  assert of(2) == Money(currency: Renown)
+  assert of(2) == Money(currency: Other(number: 2))
     as "lua.Money.CodeEnumCurrencyType: currency 2 is Renown"
   assert of(4) == Money(currency: Other(number: 4))
     as "currency 4 is no kind the server reads"
@@ -161,7 +161,8 @@ pub fn every_reward_row_of_the_client_decodes_to_a_variant_the_code_reads_test()
     })
   assert list.count(currencies, fn(currency) { currency == Credits }) == 1
     as "Quest2Reward.quest2RewardTypeId: one money row is of currency 1"
-  assert list.count(currencies, fn(currency) { currency == Renown }) == 31
+  assert list.count(currencies, fn(currency) { currency == Other(number: 2) })
+    == 31
     as "Quest2Reward.quest2RewardTypeId: 31 money rows are of currency 2"
   assert list.count(currencies, fn(currency) { currency == Other(number: 4) })
     == 577

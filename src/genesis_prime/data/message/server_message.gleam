@@ -266,6 +266,8 @@ import genesis_prime/data/message/pending_removal_cancel.{
 import genesis_prime/data/message/pending_removal_start.{
   type PendingRemovalStart,
 }
+import genesis_prime/data/message/pet_added.{type PetAdded}
+import genesis_prime/data/message/pet_removed.{type PetRemoved}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -376,6 +378,7 @@ import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox.{type UnitCreateMailbox}
+import genesis_prime/data/message/unit_create_pet.{type UnitCreatePet}
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
@@ -431,6 +434,9 @@ pub type ServerMessage {
   CharacterList(message: CharacterList)
   PremiumTier(message: PremiumTier)
   AccountEntitlements(message: AccountEntitlements)
+  UnitCreatePet(message: UnitCreatePet)
+  PetAdded(message: PetAdded)
+  PetRemoved(message: PetRemoved)
   AccountCurrencyList(message: AccountCurrencyList)
   AccountCurrencySet(message: AccountCurrencySet)
   CreateCharacterResult(message: CreateCharacterResult)
@@ -735,6 +741,53 @@ pub fn decode(
         account_entitlements.decode,
         AccountEntitlements,
       )
+    0x0262 ->
+      decoded(body, message_id, unit_create_pet.decode, UnitCreatePet)
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_player.decode, UnitCreatePlayer)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_creature.decode,
+          UnitCreateCreature,
+        )
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_door.decode, UnitCreateDoor)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_bind_point.decode,
+          UnitCreateBindPoint,
+        )
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_portal.decode, UnitCreatePortal)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_ghost.decode, UnitCreateGhost)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_pinata.decode, UnitCreatePinata)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_static.decode, UnitCreateStatic)
+      })
+    0x0068 -> decoded(body, message_id, pet_added.decode, PetAdded)
+    0x077F -> decoded(body, message_id, pet_removed.decode, PetRemoved)
     0x0966 ->
       decoded(
         body,
@@ -777,48 +830,6 @@ pub fn decode(
     0x0179 -> decoded(body, message_id, server_tutorial.decode, ServerTutorial)
     0x036A ->
       decoded(body, message_id, disconnect_notice.decode, DisconnectNotice)
-    0x0262 ->
-      decoded(body, message_id, unit_create_player.decode, UnitCreatePlayer)
-      |> result.lazy_or(fn() {
-        decoded(
-          body,
-          message_id,
-          unit_create_creature.decode,
-          UnitCreateCreature,
-        )
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_door.decode, UnitCreateDoor)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
-      })
-      |> result.lazy_or(fn() {
-        decoded(
-          body,
-          message_id,
-          unit_create_bind_point.decode,
-          UnitCreateBindPoint,
-        )
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_portal.decode, UnitCreatePortal)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_ghost.decode, UnitCreateGhost)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_pinata.decode, UnitCreatePinata)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_static.decode, UnitCreateStatic)
-      })
     0x019B -> decoded(body, message_id, unit_is_player.decode, UnitIsPlayer)
     0x025E ->
       decoded(
@@ -1533,6 +1544,9 @@ pub fn name(message: ServerMessage) -> String {
     CharacterList(..) -> "character_list"
     PremiumTier(..) -> "premium_tier"
     AccountEntitlements(..) -> "account_entitlements"
+    UnitCreatePet(..) -> "unit_create_pet"
+    PetAdded(..) -> "pet_added"
+    PetRemoved(..) -> "pet_removed"
     AccountCurrencyList(..) -> "account_currency_list"
     AccountCurrencySet(..) -> "account_currency_set"
     CreateCharacterResult(..) -> "create_character_result"

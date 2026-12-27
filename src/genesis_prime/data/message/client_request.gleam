@@ -182,6 +182,7 @@ import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
@@ -233,6 +234,9 @@ import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd,
+}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
 }
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_abandon.{
@@ -366,6 +370,7 @@ pub type ClientRequest {
   VendorSellJunk(message: VendorSellJunk)
   TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
   TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillCircuitFinish(message: TradeskillCircuitFinish)
   TradeskillGridFinish(message: TradeskillGridFinish)
   TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
@@ -410,6 +415,7 @@ pub type ClientRequest {
   Suggestion(message: Suggestion)
   PlayerReport(message: PlayerReport)
   RandomRollRequest(message: RandomRollRequest)
+  PathPlaceRequest(message: PathPlaceRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
   RapidTransportRequest(message: RapidTransportRequest)
   ChairSitRequest(message: ChairSitRequest)
@@ -642,6 +648,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       TradeskillAdditiveAdd(message:)
     client_message.TradeskillCraftAbandon(message:) ->
       TradeskillCraftAbandon(message:)
+    client_message.TradeskillCircuitFinish(message:) ->
+      TradeskillCircuitFinish(message:)
     client_message.TradeskillGridFinish(message:) ->
       TradeskillGridFinish(message:)
     client_message.TradeskillGridCraft(message:) ->
@@ -704,6 +712,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.Suggestion(message:) -> Suggestion(message:)
     client_message.PlayerReport(message:) -> PlayerReport(message:)
     client_message.RandomRollRequest(message:) -> RandomRollRequest(message:)
+    client_message.PathPlaceRequest(message:) -> PathPlaceRequest(message:)
     client_message.FlightPurchaseRequest(message:) ->
       FlightPurchaseRequest(message:)
     client_message.RapidTransportRequest(message:) ->
