@@ -6,18 +6,25 @@ import genesis_prime/data/message/public_event_leave_reason.{
   type PublicEventLeaveReason,
 }
 import genesis_prime/data/message/public_event_objective_status.{
-  type PublicEventObjectiveStatus,
+  type PublicEventObjectiveStatus, Succeeded,
 }
 import genesis_prime/data/table/id.{
   type PublicEventId, type PublicEventObjectiveId, type WorldLocation2Id,
 }
 import genesis_prime/data/world/event_medal.{type Reward}
+import gleam/list
 import gleam/option.{type Option}
+import gleam/pair
 
 /// One piece of news.
 pub type News {
-  /// The player takes no part in the event: its tracker entry goes.
-  Left(event_id: PublicEventId, reason: PublicEventLeaveReason)
+  /// The player takes no part in the event: its tracker entry goes. `done` is the goals of a
+  /// run the player finds finished, which no other news tells it.
+  Left(
+    event_id: PublicEventId,
+    reason: PublicEventLeaveReason,
+    done: List(PublicEventObjectiveId),
+  )
   /// The player takes part in the event, as it stands.
   Joined(snapshot: Snapshot)
   /// An objective of an event the player takes part in changed.
@@ -99,4 +106,18 @@ pub type Participant {
 /// How an open-world event's end stands for the player told.
 pub type Standing {
   Standing(reward: Reward, own_points: Int, participants: List(Participant))
+}
+
+/// The objectives the news tells the player are done.
+pub fn succeeded(news news: News) -> List(PublicEventObjectiveId) {
+  let told = case news {
+    Joined(snapshot:) ->
+      list.map(snapshot.objectives, fn(one) { #(one.id, one.status) })
+    ObjectiveChanged(objective:) -> [#(objective.id, objective.status)]
+    Ended(end:) -> end.objectives
+    Left(done:, ..) -> list.map(done, fn(id) { #(id, Succeeded) })
+    Marked(..) -> []
+  }
+  list.filter(told, fn(one) { one.1 == Succeeded })
+  |> list.map(pair.first)
 }

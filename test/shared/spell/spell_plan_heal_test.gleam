@@ -53,6 +53,7 @@ import genesis_prime/shared/spell/spell_plan.{
   AimsAtCasterAndPrimaryTarget, AimsAtPrimaryTarget, Always, Applied, Heal,
   Lasting, LeftOut, TickingHeal,
 }
+import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/spell/spend
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/spell/ticking
@@ -1541,6 +1542,48 @@ fn read_for_allies(spell spell: spell_plan.Spell, row row: Int) -> Bool {
       _ -> True
     }
   })
+}
+
+pub fn the_four_pulsing_heals_are_planned_at_every_tier_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let tiers = spell_tier.tiers(tables:)
+  let abilities = [
+    #("Projected Spirit", 21_812),
+    #("Warden", 19_379),
+    #("Runic Healing", 23_012),
+    #("Emission", 38_210),
+  ]
+  list.each(abilities, fn(ability) {
+    let #(name, base) = ability
+    assert dict.has_key(spell_plan.plans_with_later(tables:), base)
+      as { name <> " tier 1 is planned" }
+    list.each([2, 3, 4, 5, 6, 7, 8, 9], fn(tier) {
+      assert result.is_ok(spell_plan.tier_plan(
+        tier_plans: spell_plan.tier_plans(tables:),
+        tiers:,
+        base: Spell4BaseId(base),
+        tier:,
+      ))
+        as { name <> " tier " <> int.to_string(tier) <> " is planned" }
+    })
+  })
+  let rows_of_the_four =
+    list.filter(spell4.all(tables), fn(row) {
+      list.any(abilities, fn(ability) {
+        ability.1 == row.spell4_base_id_base_spell
+      })
+    })
+    |> list.map(fn(row) { row.id })
+  let assert Ok(left_out) =
+    spell_plan.unplanned(tables:, area_checked: spell_area.checker)
+  assert list.filter(
+      list.append(left_out, spell_plan.unplanned_tiers(tables)),
+      fn(one) { list.contains(rows_of_the_four, one.spell4_id) },
+    )
+    == []
+    as "none of the four abilities' spells is left out"
 }
 
 /// Every row of a class ability that heals an ally, gives it a shield, or gives it a buff or

@@ -67,7 +67,12 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
   let holding_the_event = told(entered, joined).0
   // Each row: the news, the unit it comes to, and the status of goal 1665 after it.
   [
-    #("left", Left(event_id:, reason: LeftArea), holding_the_event, Inactive),
+    #(
+      "left",
+      Left(event_id:, reason: LeftArea, done: []),
+      holding_the_event,
+      Inactive,
+    ),
     #("joined", joined, entered, Active),
     // The event of a changed goal is the one its PublicEventObjective row names (401).
     #("changed", ObjectiveChanged(objective), holding_the_event, Succeeded),

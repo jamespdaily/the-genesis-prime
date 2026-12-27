@@ -549,8 +549,12 @@ pub fn a_checklist_row_with_its_own_prerequisite_is_held_back_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [
     Listed(..achievement_support.listing(id: 20_001, quests: []), slots: [
-      Slot(object_id: 900_001, prerequisite_id: achievement_support.exile_only),
-      Slot(object_id: 900_002, prerequisite_id: 0),
+      Slot(
+        object_id: 900_001,
+        object_id_alt: 0,
+        prerequisite_id: achievement_support.exile_only,
+      ),
+      Slot(object_id: 900_002, object_id_alt: 0, prerequisite_id: 0),
     ]),
   ])
   let dominion = achievement_support.dominion(level: 10)

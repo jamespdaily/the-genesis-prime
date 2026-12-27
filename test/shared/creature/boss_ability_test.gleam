@@ -6,6 +6,10 @@
 ////   and 38794; Gurka (33049) casts Deadly Defilement 44304 and Arcane Bolt 51965.
 //// - The client's rows: Spell4 40118 has a castTime of 400; 42764 has an effect of type 17,
 ////   which neither reading carries.
+//// - The kits of migration 0130 (its header names each guess): Skullcano's Thunderfoot
+////   (24475) strikes with the guessed 5649 and casts 36309, 36310 and 36437; Octog (24486)
+////   strikes with 36628 and 36650 and casts 41850 and 63298; Mordechai (24489) strikes with
+////   38458 and 38459 and casts 38461, 39491 and 39493.
 //// - A creature_special row's refusals (`creature_special`), which a boss's special takes too.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
@@ -200,6 +204,20 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       #(39_730, 10_000, 32_000, 0, 100),
       #(39_684, 20_000, 40_000, 0, 100),
       #(39_682, 0, 60_000, 0, 75),
+    ]),
+    #(24_475, [5649], [
+      #(36_309, 4000, 12_000, 0, 100),
+      #(36_310, 8000, 12_000, 0, 100),
+      #(36_437, 20_000, 30_000, 0, 100),
+    ]),
+    #(24_486, [36_628, 36_650], [
+      #(41_850, 10_000, 20_000, 0, 100),
+      #(63_298, 25_000, 40_000, 0, 100),
+    ]),
+    #(24_489, [38_458, 38_459], [
+      #(38_461, 8000, 15_000, 0, 100),
+      #(39_491, 20_000, 30_000, 0, 100),
+      #(39_493, 30_000, 45_000, 0, 100),
     ]),
     #(28_600, [42_008], [
       #(42_116, 0, 30_000, 0, 75),
