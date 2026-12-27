@@ -184,11 +184,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item properties",
-      missing: "the spells of the runes in an item and the bonuses of a rune set: a rune gives its own item's properties and nothing else",
-    ),
-    gap.Entry(
-      area: "Item properties",
-      missing: "the properties of the runes in a PvP item, which gives none of its own either, and of every PvP rune, which only a PvP item takes",
+      missing: "the properties, spells and set bonuses of the runes in a PvP item, which gives none of its own either, and of every PvP rune, which only a PvP item takes",
     ),
     gap.Entry(
       area: "Item properties",
@@ -196,7 +192,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item properties",
-      missing: "the refusal of a unique rune worn in two slots when stats are built (0x14056af20): each gives its properties",
+      missing: "the refusal of a unique rune worn in two slots when stats are built (0x14056af20): each gives its properties, its spell and its set power, so a set bonus can be reached that the client does not count",
     ),
     gap.Entry(
       area: "Item properties",
@@ -938,6 +934,23 @@ pub type EquipRequirements {
     /// ItemProficiency.bitMask of the item's category; 0 for none.
     proficiency_mask: Int,
   )
+}
+
+/// The equip spell an item row's special names (`ItemSpecial.spell4IdOnEquip`), or none; a
+/// special row the table lacks behind a non-zero `itemSpecialId00` is an error.
+pub fn spell_on_equip(
+  tables tables: table_store.Tables,
+  row row: item2.Item2,
+) -> Result(Option(Int), ItemPropertyError) {
+  case row.item_special_id00 {
+    0 -> Ok(None)
+    special_id ->
+      case item_special.get(tables:, id: ItemSpecialId(special_id)) {
+        Error(Nil) -> Error(NoRow(table: "ItemSpecial", id: special_id))
+        Ok(special) if special.spell4_id_on_equip == 0 -> Ok(None)
+        Ok(special) -> Ok(Some(special.spell4_id_on_equip))
+      }
+  }
 }
 
 /// The Spell4 ids the client's items cast when used (`ItemSpecial.spell4IdOnActivate`),

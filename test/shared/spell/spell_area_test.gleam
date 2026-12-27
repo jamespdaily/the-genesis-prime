@@ -146,8 +146,9 @@ fn real_shapes(spell4_id spell4_id: Int) -> List(#(area.Shape, Float, Float)) {
 /// The spells with a built area whose Spell4Base names an AoE TargetGroup
 /// (`targetGroupIdAoeGroup` not 0): False Retreat's Return 39252 and its tiers, all of
 /// Spell4Base 23592 and TargetGroup 4324, and the item spells that are played, whose areas
-/// the load builds too. Their area keeps only that group's units; a spell outside this list
-/// gaining a group would change who its area finds.
+/// the load builds too, among them the aura of a rune set (82696, started by the set's bonus
+/// 82688, of the Engineer's bots). Their area keeps only that group's units; a spell outside
+/// this list gaining a group would change who its area finds.
 pub fn the_planned_spells_that_name_an_aoe_group_are_the_returns_and_item_spells_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -185,11 +186,13 @@ pub fn the_planned_spells_that_name_an_aoe_group_are_the_returns_and_item_spells
     // UnitRace 306 (type 12).
     #(82_378, 14_119),
     #(83_903, 14_119),
+    // The Engineer's bots (type 11 over the type 1 groups 9038 and 9039).
+    #(82_696, 8414),
   ]
   assert named
     == list.append(returns, item_spells)
     |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
-    as "Spell4Base.targetGroupIdAoeGroup: the built areas that name one are the Return of False Retreat (39252) and its tiers, and 14 item spells"
+    as "Spell4Base.targetGroupIdAoeGroup: the built areas that name one are the Return of False Retreat (39252) and its tiers, and 15 item spells"
 }
 
 pub fn gamma_rays_centre_spell_strikes_through_its_own_row_and_each_side_spell_through_its_own_test() -> Nil {
@@ -3595,8 +3598,11 @@ fn areas_of_tier_1_trees(
 /// and its twin, "nearby allies", texts 246578 and 490333), and a Proxy starts each of them on
 /// the ally its parent's area selected: none is the spell of a press, so a press at another
 /// player still finds no ally around it. The spells whose area is centred on an ally are those
-/// two. A third spell in either set needs the "Player area around another player" gap of
-/// `spell_area` to change.
+/// two. Four children of rune and rune set spells select too: a proc starts 82433 (a set's heal
+/// over time), 87592 and 87595 (the Restorative Measures pool and the Safeguard heal) on another
+/// unit, and a Proxy starts 87593 on the primary target; each area row is 360 degrees, so no
+/// facing is read. A further spell in either set needs the "Player area around another player"
+/// gap of `spell_area` to change.
 pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_children_with_an_area_of_their_own_start_on_an_ally_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
@@ -3604,7 +3610,10 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
   let tables = client_tables.shared()
   let areas = spell_area.areas(tables:)
   let started =
-    dict.values(spell_plan.plans_with_later(tables:))
+    list.append(
+      dict.values(spell_plan.plans_with_later(tables:)),
+      dict.values(spell_plan.standing_plans(tables:)),
+    )
     |> list.flat_map(fn(ability) {
       spell_plan.tree_started_with_alternate(spell: ability)
     })
@@ -3631,9 +3640,12 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
     list.filter(beneficial_and_targeted, selects_at_any_go)
     |> list.map(fn(found) { found.spell4_id.value })
     |> list.sort(int.compare)
-  // Pyrokinetic Flame's heal proxy and Voidspring's two fields.
-  let on_primary_target = [36_822, 39_261, 39_265]
-  assert selecting == [36_660, 36_822, 39_261, 39_265, 41_369]
+  // Pyrokinetic Flame's heal proxy, Voidspring's two fields and the Restorative Measures heal.
+  let on_primary_target = [36_822, 39_261, 39_265, 87_593]
+  // The children a rune or set proc starts.
+  let from_a_proc = [82_433, 87_592, 87_595]
+  assert selecting
+    == [36_660, 36_822, 39_261, 39_265, 41_369, 82_433, 87_592, 87_593, 87_595]
     as "of the beneficial spells that name their target, only Warden's child, Pyrokinetic Flame's heal proxy 36822 (planned once its damage row 100978 had an end), Voidspring's field 39261 and its Surge alternate's 39265 (area row 653, the allies of the lowest health) and Barrier's select units from their area"
   list.each(on_primary_target, fn(spell4_id) {
     assert started_as(spell4_id)
@@ -3644,9 +3656,19 @@ pub fn the_targeted_spells_of_the_planned_trees_select_no_area_and_the_two_child
         <> " (the torch of Pyrokinetic Flame's heal proxy, the ground field of Voidspring) is started by a Proxy on the primary target, and by no press"
       }
   })
+  list.each(from_a_proc, fn(spell4_id) {
+    assert started_as(spell4_id)
+      == [spell_plan.FromProc(aim: spell_plan.AtOtherUnit)]
+      as {
+        "Spell4 "
+        <> int.to_string(spell4_id)
+        <> " is started by a proc at another unit and by no press"
+      }
+  })
   list.each(
     list.filter(selecting, fn(spell4_id) {
       !list.contains(on_primary_target, spell4_id)
+      && !list.contains(from_a_proc, spell4_id)
     }),
     fn(spell4_id) {
       assert started_as(spell4_id)
@@ -3741,13 +3763,15 @@ pub fn the_clients_rows_hold_collapse_by_furthest_and_the_friendly_heals_and_all
   // its Surge alternate's 85095, aimed at the caster and the area with 4 units chosen by missing
   // health in 35 m, Spell4AoeTargetConstraints 739; Runic Healing 89598 and its Surge
   // alternate's 124748, Spell4AoeTargetConstraints 735, planned since the alternate's gain of
-  // vital 9 is read): the spells that hold them build the order and select units from it.
+  // vital 9 is read); the rune children Restorative Measures pool 87592 (229246, a gain at the
+  // area) and heal 87593 (229249) and Safeguard heal 87595 (229251): the spells that hold them
+  // build the order and select units from it.
   let healing_spells =
     list.map(
       [
         93_037, 78_168, 78_280, 78_282, 85_507, 85_508, 85_509, 85_526, 85_527,
         85_529, 141_503, 84_876, 126_516, 204_551, 204_560, 204_570, 76_991,
-        85_067, 85_095, 89_598, 124_748,
+        85_067, 85_095, 89_598, 124_748, 229_246, 229_249, 229_251,
       ],
       fn(row_id) {
         let assert Ok(row) =
@@ -4388,7 +4412,7 @@ fn run_of_ids(first first: Int, count count: Int) -> List(Int) {
 
 /// Over every area the server loads, the client's flag and the heal rows' rule are
 /// compared: each spell the flag counts differently gains the caster and stands here with
-/// its family, and none loses it.
+/// its family, and only one rune's heal loses it.
 pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -4427,6 +4451,8 @@ pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_te
       // The gadgets Recursive Battery, Domain of Clout, Domain of Steelskin and Focus
       // Battery.
       [79_959, 79_979, 83_592, 87_280],
+      // The Restorative Measures rune's pool: a gain at the area with the flag and no heal row.
+      [87_592],
       // The housing gigazaps proxy: a buff at the area with the flag and no heal row. The
       // Arcterra pet treats 83903 hold the flag too, and their valid targets refuse a
       // player, so their caster is not counted.
@@ -4434,7 +4460,10 @@ pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_te
     ])
     |> list.sort(int.compare)
   assert gains == listed
-  assert list.filter(differing, fn(found) { !spell_area.counts_caster(found) })
-    == []
-    as "no spell loses its caster"
+  // The Safeguard rune's heal (87595), one unit of the area of a child cast on another player:
+  // its flag leaves the caster out, where its heal row alone would count it.
+  let loses =
+    list.filter(differing, fn(found) { !spell_area.counts_caster(found) })
+    |> list.map(fn(found) { found.spell4_id.value })
+  assert loses == [87_595] as "no other spell loses its caster"
 }

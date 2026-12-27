@@ -16,7 +16,6 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
-import gleam/set
 import support/client_tables
 import support/event_record_support
 import support/spell_tables
@@ -248,7 +247,6 @@ pub fn each_bruiserbot_tier_blows_twice_in_three_metres_test() -> Nil {
         row:,
         spell4_id: Spell4Id(child),
         damage_effect_id: Spell4EffectsId(damage.id),
-        area_effects: set.new(),
       )
     let assert Ok(Some(around)) =
       spell_area.area_of_spell(tables:, spell4_id: attack.spell4_id)
@@ -278,7 +276,6 @@ pub fn each_repairbot_tier_restores_shield_after_its_shot_test() -> Nil {
       assert attack.cast_ms == 500
       let assert spell_plan.Shot(
         damage_effect_id:,
-        area_effects: _,
         shields: [
           spell_plan.BotShield(
             after_ms: 250,

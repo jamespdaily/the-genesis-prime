@@ -3014,31 +3014,35 @@ pub fn the_report_counts_click_targets_test() -> Nil {
 /// Python script that reads the Creature2, Prerequisite, Quest2, QuestObjective and
 /// WorldLocation2 rows (`table_rows` dumps) and `spawn.tsv`: it follows each
 /// creature's questAnim and prerequisite links (type 43 conditions of comparison
-/// 1, nested through type 11) to an objective of type 5 or 32 with a marker, serves
+/// 1, nested through type 11) to an objective of type 5 or 32, or of type 12 with data
+/// 0 (a use that names no creature), serves
 /// each stored row of the creature to the marker it stands nearest in its own
 /// world, and places the creature at each marker no row serves, in a world holding
 /// a stored row, as the unit type its CreationTypeEnum pairs with:
-/// - 831 pairs of an objective and a linked creature, over 739 creatures;
-/// - 360 rows placed, by world 22: 125, 51: 114, 426: 6, 990: 2, 1061: 106, 1271: 1
-///   (Silverblade, Creature2 56800), 1387: 3 and 3460: 3, and by unit type 0: 109, 8: 145,
-///   10: 77, 11: 4, 14: 2 and 32: 23: the 345
-///   of the click objectives and the 15 of the collect objectives that a creature row links
+/// - 846 pairs of an objective and a linked creature, over 752 creatures;
+/// - 362 rows placed, by world 22: 127, 51: 114, 426: 6, 990: 2, 1061: 106, 1271: 1
+///   (Silverblade, Creature2 56800), 1387: 3 and 3460: 3, and by unit type 0: 111, 8: 145,
+///   10: 77, 11: 4, 14: 2 and 32: 23: the 347
+///   of the click objectives (among them Creature2 29398 and 29400 in world 22, which link
+///   quest 6440's objectives 9915 and 9916, type 12 with data 0) and the 15 of the collect objectives that a creature row links
 ///   (quest objectives of type 4 whose item has an Item2 row, placed by the same rule: 14 in
 ///   world 22 and 1 in 426; the one linked objective of World 1061 has a stored row);
 /// - 3 unplaced pairs of a unit type the server does not start;
 /// - 5 distinct (objective, marker) pairs whose marker the client has no
 ///   WorldLocation2 row of;
-/// - 174 distinct (objective, marker) pairs whose marker lies in a world holding no
-///   stored row (161 of the click objectives and 13 of the collect objectives; the script
-///   counts 236 of the click ones per linked creature, and the server reports each pair once);
+/// - 176 distinct (objective, marker) pairs whose marker lies in a world holding no
+///   stored row (163 of the click objectives and 13 of the collect objectives; the script
+///   counts 238 of the click ones per linked creature, and the server reports each pair once;
+///   two of them are objectives 21133 and 21137, type 12 with data 0, at marker 51149 of
+///   World 3335, both linked by Creature2 72373);
 /// - of the 3296 links the script follows from every Creature2 (questAnim pair or
 ///   prerequisite), 392 name no objective, the very (creature, quest, index) triples
 ///   the server reports: 80 to a quest the client has no Quest2 row of, 312 to an
 ///   index whose objective slot of the quest is empty, and none to a slot whose
 ///   QuestObjective row is missing;
-/// - of the units (unit type 0) placed, 40 in world 22, 27 in world 51, 3 in world
+/// - of the units (unit type 0) placed, 42 in world 22, 27 in world 51, 3 in world
 ///   426 and 39 in world 1061, of which Creature2 13133 (factionId 0, Neutral to
-///   both player factions) in world 22 starts like the others, so all 109 start. Both
+///   both player factions) in world 22 starts like the others, so all 111 start. Both
 ///   stored-row sources, the world database's and the play database's, give the same
 ///   counts.
 pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
@@ -3061,20 +3065,20 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
   let tables = client_tables.with_content_tables()
   let factions = spawn_support.the_boss_is_given_233(tables:)
   let placed = placed_by_the_load(tables:, stored:, factions:)
-  assert list.length(placed.click_rows) == 360
+  assert list.length(placed.click_rows) == 362
     as "the rows placed, by the count over the tables"
   let placed_in = fn(world_id) {
     list.count(placed.click_rows, fn(row: Row) { row.world_id == world_id })
   }
   assert list.map([22, 51, 426, 990, 1061, 1271, 1387, 3460], placed_in)
-    == [125, 114, 6, 2, 106, 1, 3, 3]
+    == [127, 114, 6, 2, 106, 1, 3, 3]
     as "the rows placed in each world"
   let placed_as = fn(entity_type) {
     list.count(placed.click_rows, fn(row: Row) {
       row.entity_type == entity_type
     })
   }
-  assert list.map([0, 8, 10, 11, 14, 32], placed_as) == [109, 145, 77, 4, 2, 23]
+  assert list.map([0, 8, 10, 11, 14, 32], placed_as) == [111, 145, 77, 4, 2, 23]
     as "the rows placed as each unit type"
   let worlds = spawn_support.creature_worlds(rows: stored)
   assert list.all(placed.click_rows, fn(row: Row) {
@@ -3090,7 +3094,7 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
     as "the pairs whose unit type the server does not start"
   assert skipped_as("NoMarkerRow") == 5
     as "the markers the client has no row of"
-  assert skipped_as("NoSpawnsInWorld") == 174
+  assert skipped_as("NoSpawnsInWorld") == 176
     as "the (objective, marker) pairs in a world with no stored spawn"
   let unread_as = fn(why) {
     list.count(placed.unread_links, fn(link) { link.why == why })
@@ -3134,7 +3138,7 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
       as "the world has a coverage"
     coverage.started
   }
-  assert list.map([22, 51, 426, 1061], started_in) == [40, 27, 3, 39]
+  assert list.map([22, 51, 426, 1061], started_in) == [42, 27, 3, 39]
     as "the creatures that start from the rows placed, by world"
   let assert Ok(world_22) = dict.get(selection.worlds, 22)
     as "world 22 has spawns"
@@ -3153,7 +3157,7 @@ pub fn every_click_objective_with_a_marker_starts_or_has_a_spawn_test() -> Nil {
       + list.fold(coverage.objects_sent, 0, fn(count, pair) { count + pair.1 })
       + list.fold(coverage.other_types, 0, fn(count, pair) { count + pair.1 })
     })
-  assert sent == 360 as "every placed row starts or is sent"
+  assert sent == 362 as "every placed row starts or is sent"
   let ids = numbers_of(list.append(placed.rows, placed.click_rows))
   assert list.length(list.unique(ids)) == list.length(ids)
     && list.all(ids, fn(number) { number >= first_placed_id })

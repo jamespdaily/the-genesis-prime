@@ -7,6 +7,9 @@
 ////   `opcode.0x5bf`: the player is inside its match. `opcode.0x5e1`: result 21, not queued.
 //// - `opcode.0x689`, `0x688`: the removal window of a player in a copy that is not its group's.
 ////   `LocalizedText.672408`: the ways out of a dungeon.
+//// - `Creature2.40771`: Kel Voreth's exit. `opcode.0x15a`: 32 is Exit Instance.
+//// - That a player its match moved in comes out where it stood, when that was in the open
+////   world, is this project's own choice: no client row names the place.
 //// - That a player alone gets a fresh copy at its match's start, and that a dead player is not
 ////   moved, are this project's guesses.
 
@@ -21,7 +24,9 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
+import genesis_prime/data/message/group_instance_goto.{GroupInstanceGoto}
 import genesis_prime/data/message/group_remove_reason
+import genesis_prime/data/message/instance_asked
 import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/world/start_place.{type Place}
@@ -31,7 +36,9 @@ import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{GroupId}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/departures
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import map/map_support
@@ -40,6 +47,7 @@ import support/connection_rule_support
 import support/dungeon_scene_support.{type Scene, Scene}
 import support/finder_scene_support as scenes
 import support/map_spawn_support as spawns
+import support/place_support
 import tools/owned_test
 
 const open_world = MapId(world_id: 22, instance: 0)
@@ -82,14 +90,19 @@ fn answered(
   outs: List(Out),
   dead dead: Bool,
 ) -> #(Scene, List(Out)) {
+  answered_with(scene, outs, dungeon_scene_support.facts(dead:))
+}
+
+/// The unit answers every probe among `outs` with `facts`.
+fn answered_with(
+  scene: Scene,
+  outs: List(Out),
+  facts: unit_facts.Facts,
+) -> #(Scene, List(Out)) {
   dungeon_scene_support.steps(
     scene,
     list.map(probes(outs), fn(probe) {
-      character_message.Faced(
-        from: scene.state.unit,
-        probe:,
-        facts: dungeon_scene_support.facts(dead:),
-      )
+      character_message.Faced(from: scene.state.unit, probe:, facts:)
     }),
   )
 }
@@ -637,4 +650,277 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
   let #(_, outs) = lands(scene, dungeon_scene_support.group_copy(9))
   assert frames(outs, pending_removal_start.message_id) == 1
     as "on the way in: the 30 seconds run from the arrival"
+}
+
+/// How the player is moved into the copy.
+type Entry {
+  MatchStart
+  TeleportToInstance
+  /// Sync to Group of the group 9.
+  SyncToGroup
+}
+
+type WayOut {
+  LeavePanel
+  RemovalCountdown
+  ExitPortal
+  ExitInstance
+}
+
+/// The player, standing at `stood` in `map`, is moved into the copy `copy` and arrives there.
+fn matched_in(
+  scene: Scene,
+  map: MapId,
+  stood: Place,
+  entry: Entry,
+  copy: MapId,
+) -> Scene {
+  let scene = dungeon_scene_support.arrives(scene, map)
+  let facts =
+    unit_facts.Facts(..dungeon_scene_support.facts(dead: False), place: stood)
+  let #(scene, outs) = case entry {
+    MatchStart ->
+      dungeon_scene_support.steps(scene, [
+        finder(scene, match_started(None)),
+      ])
+    TeleportToInstance -> {
+      let #(scene, _) =
+        dungeon_scene_support.steps(scene, [
+          finder(scene, finder_rule.MatchShown(11)),
+        ])
+      dungeon_scene_support.steps(scene, [
+        presses(scenes.teleport(), dead: False),
+      ])
+    }
+    SyncToGroup ->
+      dungeon_scene_support.steps(scene, [
+        character_message.Forwarded(
+          seq: 7,
+          intent: intent_character.Instance(
+            asked: instance_asked.GroupInstanceGoto(message: GroupInstanceGoto(
+              group_id: 9,
+            )),
+          ),
+          facts:,
+        ),
+      ])
+  }
+  let #(scene, answered) = answered_with(scene, outs, facts)
+  assert dungeon_scene_support.leaves(list.append(outs, answered)) == 1
+    as "moved in"
+  assert joins_copy(scene) == copy as "into the match's copy"
+  lands(scene, copy).0
+}
+
+/// The move the unit asks for as the player leaves the copy by `way`.
+fn way_out(scene: Scene, way: WayOut) -> #(Scene, character_message.Move) {
+  let moved_out = fn(scene: Scene, outs) {
+    assert dungeon_scene_support.orders_move_out(scene, outs)
+    let unit =
+      dungeon_scene_support.unit_at(
+        place: dungeon_scene_support.deep_inside(),
+        dead: False,
+      )
+    #(scene, dungeon_scene_support.moved_out(unit).1)
+  }
+  let #(scene, outs) = case way {
+    LeavePanel -> {
+      let #(scene, outs) =
+        dungeon_scene_support.steps(scene, [
+          presses(scenes.leave_match(), dead: False),
+        ])
+      moved_out(scene, outs)
+    }
+    RemovalCountdown -> {
+      let #(scene, _) =
+        dungeon_scene_support.steps(scene, [left_group(scene, 9)])
+      let #(scene, _) =
+        dungeon_scene_support.steps(scene, [
+          finder(scene, finder_rule.MatchLeft),
+        ])
+      let #(scene, outs) =
+        dungeon_scene_support.steps(scene, [
+          character_message.Timer(timer: character_message.RemovalTimer(
+            number: 1,
+          )),
+        ])
+      moved_out(scene, outs)
+    }
+    ExitPortal -> {
+      let #(leaving, _) =
+        dungeon_scene_support.used_object(
+          unit: dungeon_scene_support.unit_at(
+            place: dungeon_scene_support.deep_inside(),
+            dead: False,
+          ),
+          creature_id: 40_771,
+        )
+      #(scene, departures.due(entered: leaving).1)
+    }
+    ExitInstance -> {
+      let unit =
+        dungeon_scene_support.unit_at(
+          place: dungeon_scene_support.deep_inside(),
+          dead: True,
+        )
+      #(scene, dungeon_scene_support.chose(unit:, choice: 32).1)
+    }
+  }
+  let assert [move] = dungeon_scene_support.moves_asked(outs:)
+    as "one change of map"
+  #(scene, move)
+}
+
+/// Where the join after the character's taking of `move` puts the player.
+fn joins_place(scene: Scene, move: character_message.Move) -> List(Place) {
+  let #(scene, outs) =
+    dungeon_scene_support.steps(scene, [
+      character_message.MapChange(from: scene.state.unit, move:),
+    ])
+  moved(scene, outs)
+}
+
+pub fn a_way_out_of_a_matchs_copy_leads_back_to_where_the_player_stood_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fresh = dungeon_scene_support.new_scene()
+  let own = dungeon_scene_support.own_copy(fresh)
+  let entrance = dungeon_scene_support.return_place()
+  let stood =
+    place_support.at(
+      world_id: 51,
+      world_zone_id: 0,
+      x: 4000.0,
+      y: -900.0,
+      z: -4000.0,
+    )
+  let city = MapId(world_id: 51, instance: 0)
+  let in_stormtalon =
+    place_support.at(
+      world_id: 382,
+      world_zone_id: 0,
+      x: 100.0,
+      y: -900.0,
+      z: 100.0,
+    )
+  let stormtalon = MapId(world_id: 382, instance: fresh.me.character_id)
+  let plot = skyplot_property.skyplot(tables: fresh.rules.tables).entry
+  let on_plot = MapId(world_id: residence_map.skyplot_world_id, instance: 5)
+  let grouped =
+    dungeon_scene_support.arrives(fresh, city)
+    |> dungeon_scene_support.in_group(9, fresh.me)
+  let shared = dungeon_scene_support.group_copy(9)
+  let inside = matched_in(fresh, city, stood, MatchStart, own)
+  let inside_grouped = dungeon_scene_support.in_group(inside, 9, fresh.me)
+  let deep = dungeon_scene_support.deep_inside()
+
+  // Each row: the case, how the player went in, its way out and where it comes out.
+  [
+    #("leave panel", fresh, city, stood, MatchStart, own, LeavePanel, stood),
+    #(
+      "30 s removal",
+      grouped,
+      city,
+      stood,
+      MatchStart,
+      shared,
+      RemovalCountdown,
+      stood,
+    ),
+    #("exit portal", fresh, city, stood, MatchStart, own, ExitPortal, stood),
+    #("Exit Instance", fresh, city, stood, MatchStart, own, ExitInstance, stood),
+    #(
+      "Teleport to Instance",
+      fresh,
+      city,
+      stood,
+      TeleportToInstance,
+      own,
+      ExitPortal,
+      stood,
+    ),
+    #(
+      "a second match, from inside the first one's copy",
+      inside_grouped,
+      own,
+      deep,
+      MatchStart,
+      shared,
+      ExitPortal,
+      stood,
+    ),
+    #(
+      "Sync to Group, from inside its match's copy",
+      inside_grouped,
+      own,
+      deep,
+      SyncToGroup,
+      shared,
+      ExitPortal,
+      stood,
+    ),
+    #(
+      "moved from another dungeon",
+      fresh,
+      stormtalon,
+      in_stormtalon,
+      MatchStart,
+      own,
+      ExitPortal,
+      entrance,
+    ),
+    #(
+      "moved from a plot",
+      fresh,
+      on_plot,
+      plot,
+      MatchStart,
+      own,
+      ExitPortal,
+      entrance,
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(why, scene, map, place, entry, copy, way, back) = row
+    let inside = matched_in(scene, map, place, entry, copy)
+    let #(inside, move) = way_out(inside, way)
+    assert #(why, joins_place(inside, move)) == #(why, [back])
+  })
+
+  // An arrival in the same copy again, as after a crash of its map, keeps the place.
+  let again = dungeon_scene_support.arrives(inside, own)
+  let #(again, move) = way_out(again, ExitPortal)
+  assert joins_place(again, move) == [stood] as "the same copy again"
+
+  // In by the entrance on foot, with no match, and in after a new login, whose character
+  // holds no place: the entrance.
+  let on_foot =
+    dungeon_scene_support.arrives(fresh, city)
+    |> dungeon_scene_support.arrives(own)
+  let #(on_foot, move) = way_out(on_foot, ExitPortal)
+  assert joins_place(on_foot, move) == [entrance] as "on foot"
+  let login = dungeon_scene_support.arrives(fresh, own)
+  let #(login, _) =
+    dungeon_scene_support.steps(login, [
+      finder(login, finder_rule.MatchShown(11)),
+    ])
+  let #(login, move) = way_out(login, ExitPortal)
+  assert joins_place(login, move) == [entrance] as "after a new login"
+
+  // An arrival anywhere else forgets the place: back in on foot, the entrance.
+  let elsewhere =
+    matched_in(fresh, city, stood, MatchStart, own)
+    |> dungeon_scene_support.arrives(city)
+    |> dungeon_scene_support.arrives(own)
+  let #(elsewhere, move) = way_out(elsewhere, ExitPortal)
+  assert joins_place(elsewhere, move) == [entrance] as "forgotten"
+
+  // A move from the copy to another place than its entrance goes where it asks.
+  let recalled =
+    character_message.Move(
+      place: plot,
+      health: Some(100),
+      told: None,
+      kind: character_message.Ordered,
+    )
+  assert joins_place(inside, recalled) == [plot] as "a recall"
 }

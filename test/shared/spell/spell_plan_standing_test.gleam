@@ -14,6 +14,10 @@
 ////   roots below hold one (the review of the step's list, from the client's rows): Spell4
 ////   83579 row 220935 (type 14), 82334 row 216644 (type 5), 82321 row 216618 (type 14),
 ////   82318 row 216612 (type 138) and 82336 row 216649 (type 138).
+//// - ItemSetBonus 184's spell 82688 starts 82696 by Proxy row 217638. 82696's rows are for
+////   the allies in its area, and its Spell4Base names TargetGroup 8414 in
+////   targetGroupIdAoeGroup, which holds Creature2 rows only, the Engineer's bots
+////   (`spell_area` `aoe_group`).
 
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/root/table_loader/server_table
@@ -51,8 +55,8 @@ fn rows() -> List(Row) {
     ),
     Row(
       81_886,
-      False,
-      "only the rune Item2 80982 (family 33, no slot) names ItemSpecial 9261",
+      True,
+      "the rune Item2 80982 (family 33) names ItemSpecial 9261: a rune's spell stands while the rune is in a worn item",
     ),
     Row(
       83_572,
@@ -258,4 +262,18 @@ pub fn the_coverage_lists_a_planned_standing_root_that_stands_only_in_part_test(
     as "only a planned AMP spell stands in part"
   assert string.contains(standing_root.render(report: amps), "AMP")
     as "the measure prints a line of its own for the AMPs"
+}
+
+pub fn coverage_lists_a_standing_spell_whose_ally_area_keeps_a_group_no_player_is_in_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let assert Ok(report) = standing_root.measure(tables:)
+  assert dict.has_key(spell_plan.standing_plans(tables:), 82_688)
+    as "Spell4 82688 is planned"
+  let assert Ok(#(_, why)) =
+    list.find(report.in_part, fn(entry) { entry.0 == 82_688 })
+    as "Spell4 82688 is listed as standing only in part"
+  assert string.contains(why, "82696") && string.contains(why, "8414")
+    as { "it is listed by its child's area and the area's group: " <> why }
 }

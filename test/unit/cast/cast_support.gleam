@@ -1961,6 +1961,7 @@ pub fn went_of_spell(
     gates_passed: dict.new(),
     node_left_out: dict.new(),
     stack_lodged: [],
+    in_area: [],
     fired:,
   )
 }
@@ -2040,6 +2041,7 @@ pub fn went_stacked(
     gates_passed: dict.new(),
     node_left_out:,
     stack_lodged:,
+    in_area: [],
     fired:,
   )
 }
@@ -2218,6 +2220,7 @@ pub fn answered_finding(
             gates_passed: dict.new(),
             node_left_out: dict.new(),
             stack_lodged: [],
+            in_area: [],
             fired: asked.fired,
           )
           |> then_procs_known(caster:, at: ms, poses:, units:, drawn: None)
@@ -3121,6 +3124,11 @@ pub fn goes_in(effects effects: List(Effect)) -> List(spell_go.SpellGo) {
   decoded_in(effects:, message_id: spell_go.message_id, decode: spell_go.decode)
 }
 
+/// The units a go names, each with its target flags.
+pub fn go_flags(go go: spell_go.SpellGo) -> List(#(Int, Int)) {
+  list.map(go.targets, fn(target) { #(target.unit_id, target.flags) })
+}
+
 /// Each 0x7fc the effects write, decoded.
 pub fn refused_in(
   effects effects: List(Effect),
@@ -3785,6 +3793,19 @@ pub fn slowing_change() -> unit_properties.Modifier {
     flat: 0.0,
     per_level: 0.0,
   )
+}
+
+/// The cast id of each 0x7ff the effects write for the Spell4, in order.
+pub fn started_cast_ids(
+  effects effects: List(Effect),
+  spell4_id spell4_id: Int,
+) -> List(Int) {
+  list.filter_map(started_in(effects:), fn(start) {
+    case start.spell4_id == spell4_id {
+      True -> Ok(start.cast_id)
+      False -> Error(Nil)
+    }
+  })
 }
 
 /// The number of 0x7ff the effects write for the Spell4.

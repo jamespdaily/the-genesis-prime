@@ -1454,12 +1454,7 @@ pub type BotAttack {
 pub type BotBlow {
   /// The one damage row of the cast's spell lands on its target as the cast ends, and each
   /// shield comes after it.
-  Shot(
-    damage_effect_id: Spell4EffectsId,
-    /// The damage row's id when it aims at the area (`area_effects`).
-    area_effects: Set(Int),
-    shields: List(BotShield),
-  )
+  Shot(damage_effect_id: Spell4EffectsId, shields: List(BotShield))
   /// A channel that pulses at each of `pulses_ms` after the cast's start: the child spell
   /// `spell4_id` is cast on each creature the area row `row` selects around the bot, and
   /// strikes its damage row.
@@ -1468,8 +1463,6 @@ pub type BotBlow {
     row: area.Row,
     spell4_id: Spell4Id,
     damage_effect_id: Spell4EffectsId,
-    /// The child's damage row's id when it aims at the area (`area_effects`).
-    area_effects: Set(Int),
   )
 }
 
@@ -1716,11 +1709,7 @@ fn shot_attack_of(
     period_ms:,
     cast_ms: attack.cast_time,
     range: attack.target_max_range,
-    blow: Shot(
-      damage_effect_id: Spell4EffectsId(damage.id),
-      area_effects: area_effects(effects: [damage]),
-      shields:,
-    ),
+    blow: Shot(damage_effect_id: Spell4EffectsId(damage.id), shields:),
   )
 }
 
@@ -1779,7 +1768,6 @@ fn area_attack_of(
       row:,
       spell4_id: Spell4Id(child),
       damage_effect_id: Spell4EffectsId(damage.id),
-      area_effects: area_effects(effects: [damage]),
     ),
   )
 }
@@ -3825,16 +3813,17 @@ pub fn unplanned(
   left_out
 }
 
-/// The plan of each spell a worn item's equip spell root names, by Spell4 id
-/// (`equip_spell.roots`), which the player's standing casts start from. It is no ability: no
+/// The plan of each equip spell root, by Spell4 id (`equip_spell.roots`: the spells of worn
+/// items, of their runes and of rune set bonuses), which the player's standing casts start
+/// from. It is no ability: no
 /// press, bag or book holds it, so it is not among `plans_with_later`.
 pub fn standing_plans(tables tables: table_store.Tables) -> Dict(Int, Spell) {
   table_store.derived(tables:, key: plans_key).standing
 }
 
 /// The equip spell roots the plans leave out, by the error that says what the server does
-/// not build (`refusal_of` leaves them out); any other error fails the load (`build`). A worn item whose
-/// spell is here puts nothing on its wearer, and it is not one of the later abilities
+/// not build (`refusal_of` leaves them out); any other error fails the load (`build`). A worn item,
+/// rune or set bonus whose spell is here puts nothing on its wearer, and it is not one of the later abilities
 /// `unplanned` lists.
 pub fn standing_unplanned(
   tables tables: table_store.Tables,
