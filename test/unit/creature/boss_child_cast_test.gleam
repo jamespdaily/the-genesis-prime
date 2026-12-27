@@ -143,8 +143,19 @@ fn special_attack(
   creature_id creature_id: Int,
   spell4_id spell4_id: Int,
 ) -> creature_combat.Attack {
-  let spawn = boss_of(rows: [kit_special(creature_id, spell4_id, 0)])
-  let assert [special] = spawn.combat.specials as "one special"
+  special_of(rows: [kit_special(creature_id, spell4_id, 0)], spell4_id:)
+}
+
+/// The attack of the special `spell4_id` of the boss of these rows.
+fn special_of(
+  rows rows: List(Row),
+  spell4_id spell4_id: Int,
+) -> creature_combat.Attack {
+  let assert Ok(special) =
+    list.find(boss_of(rows:).combat.specials, fn(special) {
+      special.attack.spell4_id == Spell4Id(spell4_id)
+    })
+    as "the kit holds the special"
   special.attack
 }
 
@@ -1196,19 +1207,6 @@ pub fn drokks_wave_strikes_ring_by_ring_around_where_it_began_test() -> Nil {
 }
 
 // ---------------------------------------------------------------- Skullcano
-
-/// The attack of the special `spell4_id` of the boss of these rows.
-fn special_of(
-  rows rows: List(Row),
-  spell4_id spell4_id: Int,
-) -> creature_combat.Attack {
-  let assert Ok(special) =
-    list.find(boss_of(rows:).combat.specials, fn(special) {
-      special.attack.spell4_id == Spell4Id(spell4_id)
-    })
-    as "the kit holds the special"
-  special.attack
-}
 
 /// The damage rows and the state rows the attack's gos strike with.
 fn struck_rows(
