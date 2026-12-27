@@ -886,7 +886,7 @@ fn rise(level level: Int) -> character_message.Message {
 }
 
 /// The state after the gain that raises it to `level`, the unit's copies applied, and what the
-/// end of that input does.
+/// end of that input does: the connection fires it only while the state owes something.
 fn risen(
   state state: State,
   rules rules: Rules,
@@ -894,7 +894,10 @@ fn risen(
 ) -> #(State, List(Out)) {
   let #(state, outs) = driver.steps(state:, rules:, messages: [rise(level:)])
   let #(state, _) = driver.applied_each(state:, rules:, outs:)
-  driver.steps(state:, rules:, messages: [loot.end_of_input()])
+  case character.owes_completion(state:) {
+    True -> driver.steps(state:, rules:, messages: [loot.end_of_input()])
+    False -> #(state, [])
+  }
 }
 
 /// The client says Runecrafting is learned by itself at level 15 (LevelUpUnlock 131, text

@@ -203,7 +203,7 @@ pub fn refusal_text(refusal: Refusal) -> String {
     IsPlain(schematic_id:) -> craft.named(schematic_id) <> " is a plain recipe"
     NotGrid(schematic_id:) ->
       craft.named(schematic_id)
-      <> " is of a tradeskill with no grid, a circuit or a rune craft"
+      <> " is of a tradeskill with no grid, a circuit craft"
     Socketed(schematic_id:) ->
       craft.named(schematic_id)
       <> "'s output has a crafting socket, and no such grid craft is built"
