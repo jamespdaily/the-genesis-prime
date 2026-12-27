@@ -250,7 +250,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "a boss's forced move on a player it strikes is left out: Thrash's spin (Spell4 40109) moves no one",
+      missing: "a boss's forced move on a player it strikes is left out: Thrash's spin (Spell4 40109) moves no one, Pulverize (Spell4 36283), Scab Stab (Spell4 41443) and Blast Force (Spell4 36172) knock or throw nobody, and Harpoon (Spell4 31283) pulls no one",
     ),
     gap.Entry(
       area: "Boss fights",
@@ -259,6 +259,38 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Boss fights",
       missing: "Gurka casts no second Arcane Bolt (Spell4 63505)",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Molten Rain (Spell4 41016) sets no one burning: its child (Spell4 63270) is periodic damage, which no creature's strike carries",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Debilitating Barrage (Spell4 70217) puts no debuff on anyone: its child (Spell4 41853) changes properties, which no creature's strike carries",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Thunderfoot casts no second Thunder Pound (Spell4 40909), grows no mushrooms or spores and does not jump over his tremor, and Seismic Tremor (Spell4 36437) strikes a jumping player too",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Octog casts no Ink (Spell4 36613 and 36614) and no Monkey Drop Pod (Spell4 41455), Mordechai casts no Molten Gold (Spell4 38567), fires no terraformer laser and places no turret with his Turret Grenade (Spell4 39493)",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Tugga casts no Magma Totems, Into the Stew, Meat Wave or Devour Flesh, and Gruh'ar casts no Roundhouse (Spell4 63673) or Fatal Shot (Spell4 63677)",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Mordechai's auto-attacks (Spell4 38458 and 38459) strike their target alone and not their cone",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "an NpcExecutionDelay row of a boss's cast that does not name its last go holds him for nothing, as in Pulverize (Spell4 36283), Vicious Barrage (Spell4 38465) and Molten Rain (Spell4 41016)",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Vicious Barrage (Spell4 38465) has telegraphs and no area row, so its own 0x7ff places nothing for them: whether the client draws them is open",
     ),
     gap.Entry(
       area: "Boss fights",
@@ -278,7 +310,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "a boss has no action at a change of health but the specials it may cast there: no phase, no invulnerable or stationary time, no random target, no adds, no barks, no door shut in the fight and no leash of its own",
+      missing: "a boss has no action at a change of health but the specials it may cast there: no phase, no invulnerable or stationary time, no random target (Pulverize, Harpoon, Scab Stab, Big Bang and Dead Eye take the current target), no adds, no barks, no door shut in the fight and no leash of its own",
     ),
     gap.Entry(
       area: "Boss fights",

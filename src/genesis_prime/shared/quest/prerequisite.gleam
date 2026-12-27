@@ -1462,6 +1462,18 @@ pub fn live_cast_spells(
   })
 }
 
+/// The Spell4Effects ids of the row's type 102 conditions, whether the unit holds an effect:
+/// each condition's objectId.
+pub fn held_effect_ids(row row: prerequisite_table.Prerequisite) -> List(Int) {
+  list.filter_map(kept_conditions(row:), fn(condition) {
+    let #(type_id, _, object_id, _) = condition
+    case type_id == 102 {
+      True -> Ok(object_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
 /// The comparison and the Spell4 of a condition that reads a live cast: type 15, whether a live
 /// cast of the Spell4 has the unit as a target, and type 50, whether a cast of it by the check's
 /// second unit holds a node on the unit (`Prerequisite.prerequisiteTypeId.15` and `.50`). The
