@@ -55,7 +55,7 @@ pub type Summon {
   )
 }
 
-/// The summons of one owner, and how many it has made, which the next unit id is made from.
+/// The summons of one owner, and how many unit ids it has taken, which the next is made from.
 pub opaque type State {
   State(summons: List(Summon), made: Int)
 }
@@ -131,17 +131,11 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
       // The same bot again ends the one that is out: a guess, after bezgelor.
       let #(state, replaced) =
         ending(state:, which: fn(one) { one.spell4_base == spell4_base })
+      let #(unit_id, made_count) = free_unit_id(state:, owner:)
       let made =
-        Summon(
-          key:,
-          unit_id: unit_id_range.bot_unit_id(owner:, count: state.made),
-          spell4_id:,
-          spell4_base:,
-          bot:,
-          limiter: None,
-        )
+        Summon(key:, unit_id:, spell4_id:, spell4_base:, bot:, limiter: None)
       #(
-        State(summons: list.append(state.summons, [made]), made: state.made + 1),
+        State(summons: list.append(state.summons, [made]), made: made_count),
         list.append(replaced, [Made(made)]),
       )
     }
@@ -174,6 +168,16 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
     OwnerDied | OwnerLeft -> ending(state:, which: fn(_) { True })
     ActionSetChanged(bases:) ->
       ending(state:, which: fn(one) { !set.contains(bases, one.spell4_base) })
+  }
+}
+
+/// The unit id of the next summon of `owner`, and how many ids are then taken. An owner's ids
+/// come round (`unit_id_range.bot_unit_id`), so one a summon still out holds is passed over.
+fn free_unit_id(state state: State, owner owner: Int) -> #(Int, Int) {
+  let unit_id = unit_id_range.bot_unit_id(owner:, count: state.made)
+  case list.any(state.summons, fn(one) { one.unit_id == unit_id }) {
+    True -> free_unit_id(state: State(..state, made: state.made + 1), owner:)
+    False -> #(unit_id, state.made + 1)
   }
 }
 

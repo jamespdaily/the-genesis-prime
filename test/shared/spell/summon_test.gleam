@@ -306,3 +306,21 @@ pub fn a_bots_unit_id_names_its_owner_and_meets_no_other_range_test() -> Nil {
     == Error(Nil)
   assert unit_id_range.bot_owner(unit_id: 0xC0000000) == Error(Nil)
 }
+
+pub fn a_new_bot_never_takes_the_unit_id_of_one_that_is_out_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The Repairbot stays out while the Artillerybot is made and ended 1,100 times, more than
+  // the 1,024 ids an owner has.
+  let #(first, _) = run([summoned(0, repair)])
+  let assert [kept] = summon.summons(first)
+  list.repeat(Nil, 1100)
+  |> list.index_fold(first, fn(state, _, index) {
+    let #(state, _) = summon.step(state, summoned(index + 1, artillery))
+    let assert [still, made] = summon.summons(state) as "both are out"
+    assert still.unit_id == kept.unit_id
+    assert made.unit_id != kept.unit_id
+      as "the id of the bot that is out is not given again"
+    summon.step(state, Ended(key: made.key)).0
+  })
+  Nil
+}
