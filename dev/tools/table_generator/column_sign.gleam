@@ -101,6 +101,12 @@ pub fn all() -> List(ColumnSign) {
       evidence: "each GameFormula row has its own reader; no rule reads row 1026, which holds -2",
     ),
     ColumnSign(
+      table: "ResourceConversion",
+      column: "targetCount",
+      sign: Unread,
+      evidence: "the one row with bit 31 set, 60 (0xffffffff), makes its own source and is refused whatever its count reads as (genesis_prime/character/item/conversion); the window's rows are those whose count is not 0, which either reading gives (0x1404ab3b0)",
+    ),
+    ColumnSign(
       table: "Creature2",
       column: "tradeSkillIdTrainer",
       sign: Signed,

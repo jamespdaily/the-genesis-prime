@@ -210,11 +210,7 @@ pub fn describe(refusal refusal: Refusal) -> String {
 
 /// What a turn of the row takes and gives.
 pub fn exchange(row row: ResourceConversion) -> Result(Exchange, Unserved) {
-  use <- bool.guard(
-    row.source_count < 1 || row.target_count < 1,
-    Error(CountUnread),
-  )
-  use #(source, target) <- result.map(case row.resource_conversion_type_enum {
+  use #(source, target) <- result.try(case row.resource_conversion_type_enum {
     0 if row.source_id == row.target_id -> Error(IntoItself)
     0 -> Ok(#(BagItem(Item2Id(row.source_id)), Item(Item2Id(row.target_id))))
     1 -> Ok(#(BagItem(Item2Id(row.source_id)), Reputation(row.target_id)))
@@ -223,7 +219,11 @@ pub fn exchange(row row: ResourceConversion) -> Result(Exchange, Unserved) {
     4 -> Ok(#(CharacterCurrency(row.source_id), Currency(row.target_id)))
     type_enum -> Error(UnknownType(type_enum:))
   })
-  Exchange(
+  use <- bool.guard(
+    row.source_count < 1 || row.target_count < 1,
+    Error(CountUnread),
+  )
+  Ok(Exchange(
     source:,
     source_count: row.source_count,
     target:,
@@ -237,7 +237,7 @@ pub fn exchange(row row: ResourceConversion) -> Result(Exchange, Unserved) {
       False -> None
     },
     needs_no_window: int.bitwise_and(row.flags, 1) != 0,
-  )
+  ))
 }
 
 /// What the request converts, `window` being the group of the converter's window the character

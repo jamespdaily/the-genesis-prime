@@ -1,7 +1,7 @@
 -- A resource conversion, all or none, in one statement: what the character `$1` of the account
 -- `$2` gives up and what the conversion makes. Each stack of the lists `$4` to `$7` at the same
--- position (an item's guid, the location it is held at, the count it is held with, the count
--- taken) that is taken whole is deleted, and each taken in part is lowered by the count taken.
+-- position (an item's guid, the location it is held at, which is the bags, the count it is held
+-- with, the count taken) that is taken whole is deleted, and each taken in part is lowered by the count taken.
 -- Each material of the lists `$8` to `$10` (a material id, the count the supply satchel holds of
 -- it, the count it holds after) is written as a row of character_supply_satchel. Each stack of
 -- the lists `$11` to `$14` (an item's guid, its Item2, the count it is held with, the count it
@@ -68,6 +68,7 @@ allowed as (
       from taken
       join character_item as held on held.item_guid = taken.item_guid
       where held.character_id = $1
+        and held.location = 1
         and held.location = taken.location
         and held.stack_count = taken.held_count
         and taken.taken_count >= 1
