@@ -290,7 +290,10 @@ fn key_breaches(files: List(SourceFile)) -> List(Breach) {
         named: loading_functions,
       )
     let content =
-      syntax.references_to(module, from: [store_module], named: ["put_content"])
+      syntax.references_to(module, from: [store_module], named: [
+        "put_content",
+        "put_shared_content",
+      ])
     let references = case list.append(loads, content) {
       [] -> []
       [_, ..] ->

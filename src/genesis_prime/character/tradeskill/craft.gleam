@@ -7,9 +7,10 @@
 ////   ─▶ Ok(Crafted)  the store is asked once for the materials, the output and the experience
 //// ```
 ////
-//// - **The checks, in order**: the window held is the station's and the station still stands
-////   (shown, alive, not Hostile, in reach: `interaction.station_held`); the recipe is a row of
-////   TradeskillSchematic2, plain (`craft_spell.is_plain`), known (the set and the recipes the
+//// - **The checks, in order**: the recipe is a row of TradeskillSchematic2; the window held is
+////   the one its tradeskill asks for, the engraving station's for a Runecrafting recipe and the
+////   crafting station's for any other (`0x1405a1970`), and the station still stands (shown,
+////   alive, not Hostile, in reach: `interaction.station_held`); the recipe is plain (`craft_spell.is_plain`), known (the set and the recipes the
 ////   client learns for itself at the book's tiers) and of a tier the book measures
 ////   (`tradeskill_book.tiers`: a tradeskill the character does not hold or holds inactive is
 ////   tier 0); the count is 1 to the recipe's most (`most_at_once`); every material is held;
@@ -44,6 +45,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_schematic2.{type TradeskillSchematic2}
 import genesis_prime/data/table/tradeskill_tier
+import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/store.{
   type HeldItem, type HeldMaterial, type HeldTradeskill,
 }
@@ -167,8 +169,19 @@ pub fn decide(
   schematic_id schematic_id: Int,
   count count: Int,
 ) -> Result(Crafted, Refusal) {
-  use _ <- result.try(station_held(window:, station:, player:, facts:, tables:))
   use schematic <- result.try(schematic_row(tables:, schematic_id:))
+  let opens = case schematic.trade_skill_id == hobby.runecrafting {
+    True -> interaction.EngravingStation
+    False -> interaction.Station
+  }
+  use _ <- result.try(station_held(
+    window:,
+    station:,
+    of: opens,
+    player:,
+    facts:,
+    tables:,
+  ))
   use <- require(craft_spell.is_plain(schematic:), NotPlain(schematic_id:))
   use <- require(
     knows(known:, book:, tables:, schematic_id:),
@@ -261,16 +274,24 @@ pub fn variants(
   })
 }
 
-/// Whether the window held is the station's and the station still stands
+/// Whether the window held is the one `of` opens on the station and the station still stands
 /// (`interaction.station_held`).
 pub fn station_held(
   window window: Option(interaction.OpenWindow),
   station station: Int,
+  of opens: fn(Int) -> interaction.OpenWindow,
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(Nil, Refusal) {
-  interaction.station_held(window:, unit_id: station, player:, facts:, tables:)
+  interaction.station_held(
+    window:,
+    unit_id: station,
+    of: opens,
+    player:,
+    facts:,
+    tables:,
+  )
   |> result.map_error(StationGone)
 }
 
@@ -575,7 +596,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Crafting",
-      missing: "the rune crafts: a rune craft's press is answered with the cast's refusal and 0x853 pass 0",
+      missing: "a source in play for 26 rune materials (the set focuses 78104 to 78121, the items 91115 to 91118 and the boss items 81196 to 81199): Jabbithole shows no drop, vendor or container for them, so 812 of the 1115 rune recipes cannot be made without a development command",
+    ),
+    gap.Entry(
+      area: "Crafting",
+      missing: "the summoned and the store Runecrafting Stations, and the quests that introduce Runecrafting (500162 and its pair)",
     ),
     gap.Entry(
       area: "Crafting",
@@ -615,7 +640,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "the interaction kinds 79 and 87 of the client's craft check, which no plain recipe's station row names",
+      missing: "the interaction kind 87 of the client's craft check, the MasterCraftsman's, which no recipe the server builds asks for",
     ),
   ]
 }

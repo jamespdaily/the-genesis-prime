@@ -4821,15 +4821,18 @@ pub type FindHomeRow {
     residence_id: Int,
     housing_property_info_id: Int,
     house_plug_item_id: Int,
+    privacy: Int,
+    link: Int,
     ignored: Bool,
   )
 }
 
 /// Whose home is named: by the owner's folded name ($1, '' for none), by the owner's character
 /// id ($2, 0 for none) or by the residence id ($3, 0 for none). One row for the character, with
-/// its residence and the house plot's plug (0 for no residence and for no plug) and whether it
-/// holds an ignore entry (friendship_type 1) for the character $4 who reads. No row means nobody is
-/// named. The name is compared by the expression of the unique index (migration 0005), and each
+/// its residence and the house plot's plug (0 for no residence and for no plug), who may enter the
+/// home (0 for no residence), whether the character holds an ignore entry (friendship_type 1) for
+/// the character $4 who reads and the level $4 has as a neighbour of the home (-1 for no
+/// neighbour). No row means nobody is named. The name is compared by the expression of the unique index (migration 0005), and each
 /// other key has its own index. It changes nothing and takes no lock.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -4840,7 +4843,7 @@ pub fn find_home(
   arg_1: String,
   character_id: Int,
   arg_3: Int,
-  character_friendship_other_character_id: Int,
+  residence_neighbour_character_id: Int,
 ) -> Result(pog.Returned(FindHomeRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -4848,22 +4851,27 @@ pub fn find_home(
     use residence_id <- decode.field(2, decode.int)
     use housing_property_info_id <- decode.field(3, decode.int)
     use house_plug_item_id <- decode.field(4, decode.int)
-    use ignored <- decode.field(5, decode.bool)
+    use privacy <- decode.field(5, decode.int)
+    use link <- decode.field(6, decode.int)
+    use ignored <- decode.field(7, decode.bool)
     decode.success(FindHomeRow(
       character_id:,
       name:,
       residence_id:,
       housing_property_info_id:,
       house_plug_item_id:,
+      privacy:,
+      link:,
       ignored:,
     ))
   }
 
   "-- Whose home is named: by the owner's folded name ($1, '' for none), by the owner's character
 -- id ($2, 0 for none) or by the residence id ($3, 0 for none). One row for the character, with
--- its residence and the house plot's plug (0 for no residence and for no plug) and whether it
--- holds an ignore entry (friendship_type 1) for the character $4 who reads. No row means nobody is
--- named. The name is compared by the expression of the unique index (migration 0005), and each
+-- its residence and the house plot's plug (0 for no residence and for no plug), who may enter the
+-- home (0 for no residence), whether the character holds an ignore entry (friendship_type 1) for
+-- the character $4 who reads and the level $4 has as a neighbour of the home (-1 for no
+-- neighbour). No row means nobody is named. The name is compared by the expression of the unique index (migration 0005), and each
 -- other key has its own index. It changes nothing and takes no lock.
 select
   character.character_id,
@@ -4871,6 +4879,16 @@ select
   coalesce(residence.residence_id, 0) as residence_id,
   coalesce(residence.housing_property_info_id, 0) as housing_property_info_id,
   coalesce(residence_plug.housing_plug_item_id, 0)::int as house_plug_item_id,
+  coalesce(residence.privacy, 0)::int as privacy,
+  coalesce(
+    (
+      select residence_neighbour.permission
+      from residence_neighbour
+      where residence_neighbour.residence_id = residence.residence_id
+        and residence_neighbour.character_id = $4
+    ),
+    -1
+  )::int as link,
   exists (
     select 1
     from character_friendship
@@ -4892,7 +4910,7 @@ where lower(character.name collate \"und-x-icu\") = $1
   |> pog.parameter(pog.text(arg_1))
   |> pog.parameter(pog.int(character_id))
   |> pog.parameter(pog.int(arg_3))
-  |> pog.parameter(pog.int(character_friendship_other_character_id))
+  |> pog.parameter(pog.int(residence_neighbour_character_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -6253,6 +6271,93 @@ from schema_migration
 order by name;
 "
   |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `list_open_homes` query
+/// defined in `./src/genesis_prime/platform/store/sql/list_open_homes.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ListOpenHomesRow {
+  ListOpenHomesRow(character_id: Int, name: String)
+}
+
+/// Up to `$2` public homes that are not the character `$1`'s own, in a random order, each by its
+/// owner's id and name. With `$2` such homes or fewer, all of them. With more, the next public
+/// home at or after each of `$3` random residence ids, each home once, so the time does not grow
+/// with the number of homes. Every read of `residence` is of the public homes alone (the index
+/// residence_open), and each name is read by the character's key: a plain join reads every
+/// character when the plan is reused.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn list_open_homes(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: Int,
+  arg_3: Int,
+) -> Result(pog.Returned(ListOpenHomesRow), pog.QueryError) {
+  let decoder = {
+    use character_id <- decode.field(0, decode.int)
+    use name <- decode.field(1, decode.string)
+    decode.success(ListOpenHomesRow(character_id:, name:))
+  }
+
+  "-- Up to `$2` public homes that are not the character `$1`'s own, in a random order, each by its
+-- owner's id and name. With `$2` such homes or fewer, all of them. With more, the next public
+-- home at or after each of `$3` random residence ids, each home once, so the time does not grow
+-- with the number of homes. Every read of `residence` is of the public homes alone (the index
+-- residence_open), and each name is read by the character's key: a plain join reads every
+-- character when the plan is reused.
+with few as (
+  select character_id from residence
+  where privacy = 0 and character_id <> $1
+  order by residence_id
+  limit $2::int + 1
+),
+sampled as (select count(*) > $2::int as needed from few),
+bounds as (
+  select
+    (select residence_id from residence where privacy = 0 order by residence_id limit 1) as low,
+    (select residence_id from residence where privacy = 0 order by residence_id desc limit 1) as high
+),
+points as materialized (
+  select low + floor(random() * (high - low + 1))::bigint as at
+  from bounds, generate_series(1, case when (select needed from sampled) then $3::int else 0 end)
+),
+picked as (
+  select distinct home.character_id
+  from points
+  cross join lateral (
+    select residence.character_id from residence
+    where residence.privacy = 0
+      and residence.residence_id >= points.at
+      and residence.character_id <> $1
+    order by residence.residence_id
+    limit 1
+  ) as home
+),
+listed as (
+  select character_id from picked
+  union
+  select character_id from few where not (select needed from sampled)
+)
+select chosen.character_id, named.name
+from (select character_id from listed order by random() limit $2::int) as chosen
+cross join lateral (
+  select character.name from character
+  where character.character_id = chosen.character_id
+  limit 1
+) as named;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -7717,12 +7822,14 @@ pub type LoadCharacterResidenceRow {
     residence_id: Int,
     housing_property_info_id: Int,
     house_plug_item_id: Int,
+    privacy: Int,
   )
 }
 
 /// The residence of one character as the load hands it to world entry: no row when the character
 /// holds none, the one row otherwise (a character holds at most one residence). The house plot's
-/// stored plug comes with it (index 0 of residence_plug, by its primary key), 0 for no row.
+/// stored plug comes with it (index 0 of residence_plug, by its primary key), 0 for no row, and
+/// who may enter the home.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -7735,20 +7842,24 @@ pub fn load_character_residence(
     use residence_id <- decode.field(0, decode.int)
     use housing_property_info_id <- decode.field(1, decode.int)
     use house_plug_item_id <- decode.field(2, decode.int)
+    use privacy <- decode.field(3, decode.int)
     decode.success(LoadCharacterResidenceRow(
       residence_id:,
       housing_property_info_id:,
       house_plug_item_id:,
+      privacy:,
     ))
   }
 
   "-- The residence of one character as the load hands it to world entry: no row when the character
 -- holds none, the one row otherwise (a character holds at most one residence). The house plot's
--- stored plug comes with it (index 0 of residence_plug, by its primary key), 0 for no row.
+-- stored plug comes with it (index 0 of residence_plug, by its primary key), 0 for no row, and
+-- who may enter the home.
 select
   residence.residence_id,
   residence.housing_property_info_id,
-  coalesce(residence_plug.housing_plug_item_id, 0)::int as house_plug_item_id
+  coalesce(residence_plug.housing_plug_item_id, 0)::int as house_plug_item_id,
+  residence.privacy::int as privacy
 from residence
 left join residence_plug
   on residence_plug.residence_id = residence.residence_id
@@ -15083,6 +15194,61 @@ select
   |> pog.parameter(pog.int(character_session_epoch))
   |> pog.parameter(pog.int(residence_neighbour_character_id))
   |> pog.parameter(pog.int(arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `set_residence_privacy` query
+/// defined in `./src/genesis_prime/platform/store/sql/set_residence_privacy.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SetResidencePrivacyRow {
+  SetResidencePrivacyRow(changed: Int)
+}
+
+/// Who may enter the home of the character `$1` (of the account `$2`), set to `$4` while the
+/// character is still held by the login that asks, that is while its `session_epoch` is still
+/// `$3`, the one that login was told (load_character.sql). `changed` is 0 when a later login
+/// holds the character, and then nothing changed.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_residence_privacy(
+  db: pog.Connection,
+  residence_character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+) -> Result(pog.Returned(SetResidencePrivacyRow), pog.QueryError) {
+  let decoder = {
+    use changed <- decode.field(0, decode.int)
+    decode.success(SetResidencePrivacyRow(changed:))
+  }
+
+  "-- Who may enter the home of the character `$1` (of the account `$2`), set to `$4` while the
+-- character is still held by the login that asks, that is while its `session_epoch` is still
+-- `$3`, the one that login was told (load_character.sql). `changed` is 0 when a later login
+-- holds the character, and then nothing changed.
+with changed as (
+  update residence
+  set privacy = $4::int
+  from character
+  where residence.character_id = $1
+    and character.character_id = residence.character_id
+    and character.account_id = $2
+    and character.session_epoch = $3
+  returning residence.residence_id
+)
+select count(*)::int as changed from changed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(residence_character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

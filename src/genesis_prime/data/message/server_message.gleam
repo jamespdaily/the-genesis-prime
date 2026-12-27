@@ -315,6 +315,7 @@ import genesis_prime/data/message/quest_objective_progress.{
 import genesis_prime/data/message/quest_periodic_reset.{type QuestPeriodicReset}
 import genesis_prime/data/message/quest_spell_shortcut.{type QuestSpellShortcut}
 import genesis_prime/data/message/quest_state.{type QuestState}
+import genesis_prime/data/message/random_homes.{type RandomHomes}
 import genesis_prime/data/message/random_roll_result.{type RandomRollResult}
 import genesis_prime/data/message/realm_handoff.{type RealmHandoff}
 import genesis_prime/data/message/realm_list.{type RealmList}
@@ -650,6 +651,7 @@ pub type ServerMessage {
   NeighbourList(message: NeighbourList)
   NeighbourInvited(message: NeighbourInvited)
   NeighbourChanged(message: NeighbourChanged)
+  RandomHomes(message: RandomHomes)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
   LootTaken(message: LootTaken)
@@ -1356,6 +1358,7 @@ pub fn decode(
       decoded(body, message_id, neighbour_invited.decode, NeighbourInvited)
     0x0519 ->
       decoded(body, message_id, neighbour_changed.decode, NeighbourChanged)
+    0x0527 -> decoded(body, message_id, random_homes.decode, RandomHomes)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
     0x08A5 -> decoded(body, message_id, loot_taken.decode, LootTaken)
@@ -1820,6 +1823,7 @@ pub fn name(message: ServerMessage) -> String {
     NeighbourList(..) -> "neighbour_list"
     NeighbourInvited(..) -> "neighbour_invited"
     NeighbourChanged(..) -> "neighbour_changed"
+    RandomHomes(..) -> "random_homes"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"
     LootTaken(..) -> "loot_taken"

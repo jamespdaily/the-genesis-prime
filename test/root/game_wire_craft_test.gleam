@@ -20,13 +20,15 @@
 import bots/bot_frames
 import bots/game_client
 import genesis_prime/data/message/achievement_update
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_result
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/store/store.{HeldTradeskill}
+import genesis_prime/platform/store/store.{AccountId, HeldTradeskill}
 import gleam/list
 import platform/store/account_store_support
 import platform/store/craft_store_support
@@ -38,6 +40,7 @@ import support/game_wire_support.{
   await_settled, only_object_unit, read_settled, send_play,
 }
 import support/login_support
+import support/path_unlock_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -69,9 +72,13 @@ fn ids(frames frames: List(Frame)) -> List(Int) {
   cast_support.ids(frames:)
 }
 
-/// A new level 10 player beside the crafting station on the whole server, on the world the
-/// station spawns in, not yet played.
-fn at_the_station() -> #(
+/// A new player of the level beside a station on the whole server, on the world the station
+/// spawns in, not yet played.
+fn at_a_station(
+  folder folder: String,
+  place place: #(Float, Float, Float),
+  level level: Int,
+) -> #(
   driven_time.Time,
   login_support.Started,
   pog.Connection,
@@ -93,14 +100,14 @@ fn at_the_station() -> #(
       number: 1,
       character_name: "Zed Qu",
       class_id: 4,
-      level: 10,
+      level:,
     )
   character_support.move_to(
     pool:,
     character_id: character,
     world_id: 51,
     world_zone_id: 21,
-    position: #(station_place.0 +. 3.0, station_place.1, station_place.2),
+    position: #(place.0 +. 3.0, place.1, place.2),
   )
   #(time, started, pool, game, character)
 }
@@ -145,7 +152,8 @@ fn press_craft(
 // Whole server: a click on a Crafting Station and the client's 0x0852 are answered with a 0x07FD and then, after the 2500 ms cast, a 0x0853 last, with the bags and the satchel as the store saved them, over one real connection, which no layer below holds
 pub fn a_player_clicks_a_station_and_crafts_a_plain_recipe_on_the_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(time, started, pool, game, character) = at_the_station()
+  let #(time, started, pool, game, character) =
+    at_a_station(folder:, place: station_place, level: 10)
   // 6 metal and 2 cloth in the satchel, 4 metal and 2 cloth in the bags (the recipe needs 10 and
   // 4), the recipe known, and Weaponsmithing (16) active with no experience.
   craft_store_support.seed(
@@ -250,7 +258,8 @@ const third_recipe = 270
 // Whole server: the third craft of an item is told by three saves in order, the craft's 0x0853, then the 0x00AF of achievement 1471, then the 0x085F of its reward recipe, over one real connection and database, which no layer below holds
 pub fn a_third_craft_completes_and_teaches_over_the_wire_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(time, started, pool, game, character) = at_the_station()
+  let #(time, started, pool, game, character) =
+    at_a_station(folder:, place: station_place, level: 10)
   craft_store_support.seed(
     pool:,
     sql: "insert into character_supply_satchel (character_id, material_id, count) values ($1, 11, $2)",
@@ -317,5 +326,104 @@ pub fn a_third_craft_completes_and_teaches_over_the_wire_test() -> Nil {
   )
     as "and the recipe"
   game_client.close(game:)
+  login_support.stop(started)
+}
+
+const engraving_folder = "test/fixture/world_data_engraving"
+
+/// The Runecrafting Station's place, the world database's spawn 3740: World 51, area 21.
+const engraving_place = #(4183.755, -1046.012, -4024.429)
+
+/// The kind of the click on an engraving station (`0x140479560.engraving_kind`).
+const engraving_kind = 79
+
+/// Recipe 3516 of Runecrafting: 1 of Item2 78240 from 2 of the sign 78089 and 1 of the
+/// fragment 78096.
+const rune_recipe = 3516
+
+const rune_item = 78_240
+
+/// Whether the frames of an entry list the rune (0x111) and Runecrafting (0x856).
+fn holds_the_rune_and_runecrafting(frames frames: List(Frame)) -> Bool {
+  let runecrafting =
+    bot_frames.decoded(
+      frames,
+      professions_list.message_id,
+      professions_list.decode,
+    )
+    |> list.any(fn(listed) {
+      list.any(listed.professions, fn(entry) {
+        entry.tradeskill_id == 22 && entry.active == 1
+      })
+    })
+  let rune =
+    bot_frames.decoded(frames, item_added.message_id, item_added.decode)
+    |> list.any(fn(added) { added.held_item.item.item_id == rune_item })
+  runecrafting && rune
+}
+
+// Whole server: a level 15 player's click on a Runecrafting Station, the craft cast, the 0x0852 and the store give a rune that is there after a new login, over real sockets and a real database, which no layer below joins
+pub fn a_player_makes_a_rune_at_an_engraving_station_and_keeps_it_over_a_new_login_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(time, started, pool, game, character) =
+    at_a_station(folder: engraving_folder, place: engraving_place, level: 15)
+  craft_store_support.seed(
+    pool:,
+    sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 0, 2, 0)",
+    params: [character, 78_089],
+  )
+  craft_store_support.seed(
+    pool:,
+    sql: "insert into character_item (character_id, item2_id, location, bag_index, stack_count, charges) values ($1, $2, 1, 1, 1, 0)",
+    params: [character, 78_096],
+  )
+  let #(station, have) = played(time:, game:, character:)
+  game_client.click(game:, unit_id: station, kind: engraving_kind)
+  let #(opened, have) = read_settled(time:, game:, have:)
+  assert opened == [] as "the client opens its own engraving window"
+  press_craft(game:, station:, schematic_id: rune_recipe)
+  let #(_, have) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the craft cast's 0x07FD",
+      found: fn(frames) { list.contains(ids(frames:), 0x07FD) },
+    )
+  driven_time.advance(time:, ms: cast_ms)
+  let #(crafted, _) =
+    await_settled(
+      time:,
+      game:,
+      have:,
+      what: "the craft's 0x0853",
+      found: fn(frames) { list.contains(ids(frames:), 0x0853) },
+    )
+  let assert [result] =
+    bot_frames.decoded(crafted, 0x0853, tradeskill_craft_result.decode)
+    as "opcode.0x853: one result for the craft"
+  assert #(result.pass, result.schematic_id, result.item2_id, result.experience)
+    == #(1, rune_recipe, rune_item, 0)
+    as "pass 1, the rune, and no experience"
+  assert craft_store_support.bags(pool:, character:) == [#(rune_item, 1)]
+    as "the sign and the fragment are gone and the rune is in the bags"
+  game_client.close(game:)
+  login_support.await_no_game_connection(started)
+  let again =
+    game_wire_support.in_select(
+      started:,
+      port: login_support.ports(started).game_port,
+      account: AccountId(path_unlock_support.account_of(pool:, character:)),
+    )
+  send_play(game: again, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game: again, have: <<>>, found: fn(frames) {
+      game_client.entry_ended(frames)
+    })
+  let #(settled, _) = read_settled(time:, game: again, have:)
+  assert holds_the_rune_and_runecrafting(list.append(entry, settled))
+    as "after a new login the rune and Runecrafting are there"
+  assert craft_store_support.bags(pool:, character:) == [#(rune_item, 1)]
+  game_client.close(game: again)
   login_support.stop(started)
 }

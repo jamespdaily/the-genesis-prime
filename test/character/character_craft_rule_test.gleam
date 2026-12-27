@@ -52,6 +52,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
+import gleam/string
 import shared/item/item_charge_support
 import support/achievement_support
 import support/character_rule_driver_support as driver
@@ -111,6 +112,31 @@ const learned_at_tier_two = 2966
 
 /// Recipe 277 has no flag 8, so it is no plain recipe.
 const not_plain = 277
+
+/// Creature2 49962: a Runecrafting Station.
+const engraving_station = 49_962
+
+/// Recipe 3516 of Runecrafting (tradeskill 22, tier 1, flags 1): 1 of Item2 78240 from 2 of the
+/// sign 78089 and 1 of the fragment 78096, neither a satchel material. Recipe 4140 is a fusion
+/// rune: 1 of Item2 81177 from 24 of the sign 78095 and 12 of the fragment 78103. TradeskillTier
+/// 76 (tradeskill 22, tier 1) has craftXp 0 and requiredXp 0.
+const rune = 3516
+
+const rune_output = 78_240
+
+const rune_sign = 78_089
+
+const rune_fragment = 78_096
+
+const fusion_rune = 4140
+
+const fusion_output = 81_177
+
+const fusion_sign = 78_095
+
+const fusion_fragment = 78_103
+
+const runecrafting = 22
 
 /// The reason of the item frames of a craft: Item.CodeEnumItemUpdateReason Crafting.
 const reason_crafting = 17
@@ -1146,7 +1172,7 @@ pub fn a_tier_of_an_active_tradeskill_completes_its_rows_test() -> Nil {
         asking: Some(character_ask.Tradeskilling(
           changes:,
           facts: facts_support.none(),
-          seq: 1,
+          seq: Some(1),
         )),
       )
     let #(after, _) =
@@ -1242,4 +1268,174 @@ pub fn a_craft_saves_the_craft_then_the_achievement_then_the_recipe_test() -> Ni
     ])
   assert driver.written_ids(recipe_told) == [opcode_schematic_learned]
     as "and its answer tells it in one 0x85F"
+}
+
+/// A character who holds Runecrafting at an engraving station in reach, whose window it holds,
+/// with the stacks `bags`.
+fn rune_setup(bags bags: List(#(Int, Int))) -> Setup {
+  Setup(
+    ..setup(),
+    station: engraving_station,
+    tradeskills: [
+      store.HeldTradeskill(
+        tradeskill_id: runecrafting,
+        experience: 0,
+        active: True,
+      ),
+    ],
+    schematics: [],
+    bags:,
+    window: Some(interaction.EngravingStation(unit_id: trainers.unit)),
+  )
+}
+
+/// The warnings' text the refused craft logged, as one.
+fn refusal_logged(outs outs: List(Out)) -> String {
+  string.join(driver.warnings(outs), "; ")
+}
+
+pub fn a_rune_craft_takes_the_materials_and_gives_one_rune_with_no_experience_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(
+    [
+      #(rune, rune_output, rune_sign, 2, rune_fragment, 1, "a stat rune"),
+      #(
+        fusion_rune,
+        fusion_output,
+        fusion_sign,
+        24,
+        fusion_fragment,
+        12,
+        "a fusion rune",
+      ),
+    ],
+    fn(row) {
+      let #(schematic, output, sign, signs, fragment, fragments, why) = row
+      // Three signs more than the recipe takes stay in the bags.
+      let bench =
+        on_the_fixture(
+          rune_setup(bags: [#(sign, signs + 3), #(fragment, fragments)]),
+        )
+      let #(asking, outs) = crafted(bench:, schematic:, count: 1)
+      let request = the_ask(outs:)
+      assert the_stacks_taken(request:)
+        == [
+          store.SoldStack(
+            item_guid: first_guid,
+            location: 1,
+            held_count: signs + 3,
+            sold_count: signs,
+          ),
+          store.SoldStack(
+            item_guid: first_guid + 1,
+            location: 1,
+            held_count: fragments,
+            sold_count: fragments,
+          ),
+        ]
+        as { why <> ": the sign and the fragment leave the bags" }
+      let assert store.CraftItem(
+        tradeskill_id:,
+        experience:,
+        experience_after:,
+        ..,
+      ) = request
+        as { why <> ": the ask is a craft's" }
+      assert #(tradeskill_id, experience, experience_after)
+        == #(runecrafting, 0, 0)
+        as { why <> ": TradeskillTier 76 gives no experience" }
+      let assert store.Placed(
+        item2_id: Item2Id(made),
+        grow: [],
+        make: [store.NewStack(location: 1, stack_count: 1, ..)],
+      ) = the_placing(request:)
+        as { why <> ": one rune in a new stack of the bags" }
+      assert made == output as { why <> ": the recipe's output" }
+      let #(after, saved) =
+        answered(
+          state: asking,
+          rules: bench.rules,
+          answer: stacks_made(request:),
+        )
+      assert told(outs: saved)
+        == [
+          Counted(guid: first_guid, count: 3, reason: reason_crafting),
+          Removed(guid: first_guid + 1, reason: reason_crafting),
+          Added(
+            guid: made_guid,
+            item2: output,
+            count: 1,
+            reason: reason_crafting,
+          ),
+          Result(pass: 1, schematic:, item2: output, experience: 0),
+        ]
+        as { why <> ": the items, then 0x853, and no 0x860" }
+      assert in_bags(state: after, item2: output) == 1
+        as { why <> ": the rune is in the bags" }
+    },
+  )
+}
+
+pub fn a_craft_at_the_other_kind_of_station_window_takes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rune_bags = [#(rune_sign, 2), #(rune_fragment, 1)]
+  list.each(
+    [
+      #(
+        "a rune recipe at a crafting station's window",
+        Setup(
+          ..rune_setup(bags: rune_bags),
+          window: Some(interaction.Station(unit_id: trainers.unit)),
+        ),
+        rune,
+        "no engraving station window",
+      ),
+      #(
+        "a Cooking recipe at an engraving window",
+        Setup(
+          ..weapon_materials(),
+          station: engraving_station,
+          tradeskills: [
+            store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+          ],
+          satchel: [
+            store.HeldMaterial(material_id: cooking_satchel_id, count: 2),
+          ],
+          bags: [#(cooking_bag_item, 1)],
+          window: Some(interaction.EngravingStation(unit_id: trainers.unit)),
+        ),
+        cooking,
+        "no station window",
+      ),
+    ],
+    fn(row) {
+      let #(name, setup, schematic, word) = row
+      let bench = on_the_fixture(setup)
+      let #(after, outs) = crafted(bench:, schematic:, count: 1)
+      assert_refused(name:, before: bench.state, after:, outs:, schematic:)
+      assert string.contains(refusal_logged(outs:), word)
+        as { name <> ": refused for the window" }
+    },
+  )
+}
+
+pub fn a_rune_recipe_without_runecrafting_takes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bench =
+    on_the_fixture(
+      Setup(
+        ..rune_setup(bags: [#(rune_sign, 2), #(rune_fragment, 1)]),
+        tradeskills: [],
+      ),
+    )
+  let #(after, outs) = crafted(bench:, schematic: rune, count: 1)
+  assert_refused(
+    name: "no Runecrafting",
+    before: bench.state,
+    after:,
+    outs:,
+    schematic: rune,
+  )
+  assert string.contains(refusal_logged(outs:), "is not known")
+    as "the client learns no rune recipe without the tradeskill"
 }

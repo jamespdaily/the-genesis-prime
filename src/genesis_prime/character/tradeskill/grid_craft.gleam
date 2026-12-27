@@ -203,7 +203,7 @@ pub fn refusal_text(refusal: Refusal) -> String {
     IsPlain(schematic_id:) -> craft.named(schematic_id) <> " is a plain recipe"
     NotGrid(schematic_id:) ->
       craft.named(schematic_id)
-      <> " is of a tradeskill with no grid, a circuit or a rune craft"
+      <> " is of a tradeskill with no grid, a circuit craft"
     Socketed(schematic_id:) ->
       craft.named(schematic_id)
       <> "'s output has a crafting socket, and no such grid craft is built"
@@ -243,6 +243,7 @@ pub fn station_held(at at: At) -> Result(Nil, craft.Refusal) {
   craft.station_held(
     window: at.window,
     station: at.station,
+    of: interaction.Station,
     player: at.player,
     facts: at.facts,
     tables: at.tables,

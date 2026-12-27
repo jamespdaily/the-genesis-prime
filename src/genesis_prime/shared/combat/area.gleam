@@ -288,7 +288,7 @@ pub fn faces(
   }
 }
 
-fn wrapped(angle: Float) -> Float {
+pub fn wrapped(angle: Float) -> Float {
   let two_pi = 2.0 *. maths.pi()
   case angle >. maths.pi() {
     True -> wrapped(angle -. two_pi)

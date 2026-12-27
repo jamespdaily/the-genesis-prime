@@ -34,6 +34,7 @@ import genesis_prime/data/message/owned_title_update
 import genesis_prime/data/message/owned_titles
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/professions_list.{type ProfessionsList}
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/taxi_nodes_unlocked
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{ClassId, Item2Id, RaceId}
@@ -299,6 +300,7 @@ pub fn loaded_unlocking(
     generic_unlocks:,
     account_items: [],
     account_entitlements: [],
+    privacy: residence_privacy_level.Public,
     residence: None,
     decor: [],
     rest_experience: 0,
@@ -625,6 +627,7 @@ fn loaded_answer(
     generic_unlocks: [],
     account_items: [],
     account_entitlements: [],
+    privacy: residence_privacy_level.Public,
     residence: None,
     decor: [],
     rest_experience: 0,
@@ -669,6 +672,7 @@ fn loaded_after_rest(
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
   account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
+  privacy privacy: residence_privacy_level.ResidencePrivacyLevel,
   residence residence: Option(store.HeldResidence),
   decor decor: List(store.HeldDecor),
   rest_experience rest_experience: Int,
@@ -717,6 +721,7 @@ fn loaded_after_rest(
         account_items:,
         account_entitlements:,
         own_status:,
+        privacy:,
         residence:,
         decor:,
         rest_experience:,
@@ -781,6 +786,7 @@ pub fn loaded_saved_at(
       generic_unlocks: [],
       account_items: [],
       account_entitlements: [],
+      privacy: residence_privacy_level.Public,
       residence:,
       decor: [],
       rest_experience: 0,
@@ -1040,7 +1046,14 @@ pub fn loaded_residing(
   place place: Place,
   residence residence: Option(store.HeldResidence),
 ) -> #(world_entry.State, world_entry.Loaded) {
-  loaded_with_decor(tables:, character: saved, place:, residence:, decor: [])
+  loaded_with_decor(
+    tables:,
+    character: saved,
+    place:,
+    residence:,
+    decor: [],
+    privacy: residence_privacy_level.Public,
+  )
 }
 
 /// `loaded_residing` with the crate decor the store holds for the residence.
@@ -1050,6 +1063,7 @@ fn loaded_with_decor(
   place place: Place,
   residence residence: Option(store.HeldResidence),
   decor decor: List(store.HeldDecor),
+  privacy privacy: residence_privacy_level.ResidencePrivacyLevel,
 ) -> #(world_entry.State, world_entry.Loaded) {
   let character = Character(..saved, place: Some(place))
   loaded_after_rest(
@@ -1080,6 +1094,7 @@ fn loaded_with_decor(
     generic_unlocks: [],
     account_items: [],
     account_entitlements: [],
+    privacy:,
     residence:,
     decor:,
     rest_experience: 0,
@@ -1151,9 +1166,30 @@ pub fn entry_holding_decor(
   decor decor: List(store.HeldDecor),
   realm_id realm_id: Int,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
+  entry_of_a_home(
+    tables:,
+    character: saved,
+    place:,
+    residence:,
+    decor:,
+    privacy: residence_privacy_level.Public,
+    realm_id:,
+  )
+}
+
+/// `entry_holding_decor` with who the store says may enter the residence.
+pub fn entry_of_a_home(
+  tables tables: table_store.Tables,
+  character saved: Character,
+  place place: Place,
+  residence residence: Option(store.HeldResidence),
+  decor decor: List(store.HeldDecor),
+  privacy privacy: residence_privacy_level.ResidencePrivacyLevel,
+  realm_id realm_id: Int,
+) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let character = Character(..saved, place: Some(place))
   let #(_, loaded) =
-    loaded_with_decor(tables:, character:, place:, residence:, decor:)
+    loaded_with_decor(tables:, character:, place:, residence:, decor:, privacy:)
   let Played(character: played, unit:, effects:, ..) =
     played_in(joined_after_the_load_in_realm(
       tables:,
@@ -1208,6 +1244,7 @@ pub fn entry_holding_a_craft(
       generic_unlocks: [],
       account_items: [],
       account_entitlements: [],
+      privacy: residence_privacy_level.Public,
       residence: None,
       decor: [],
       rest_experience: 0,
@@ -1645,6 +1682,7 @@ fn loaded_after_pools(
     generic_unlocks: [],
     account_items:,
     account_entitlements:,
+    privacy: residence_privacy_level.Public,
     residence: None,
     decor: [],
     rest_experience:,
@@ -2422,6 +2460,11 @@ pub fn housing_basics_of(
     decode: housing_basics.decode,
     what: "housing_basics",
   )
+}
+
+/// The privacy bits of each 0x010E among the frames, in order.
+pub fn privacy_bits_of(frames frames: List(Frame)) -> List(Int) {
+  list.map(housing_basics_of(frames:), fn(basics) { basics.privacy })
 }
 
 /// The `housing_residences` (0x04DF) messages among the frames, decoded, in order.

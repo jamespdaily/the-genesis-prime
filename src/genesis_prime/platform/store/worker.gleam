@@ -107,6 +107,9 @@
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/neighbour_level
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/name_fold
 import genesis_prime/data/table/id.{
   type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
@@ -3497,13 +3500,34 @@ fn homes(
         reader:,
       ))
       case found {
-        store.HomeFound(home:, ignored:) ->
+        store.HomeFound(home:, ignored:, level:, link:) ->
           home_decor(pool, residence_id:, rows:)
-          |> result.map(store.HomeRead(home:, ignored:, decor: _))
-        store.HomeRead(..) | store.NoHome(..) | store.NoOwner ->
-          Ok(store.NoOwner)
+          |> result.map(store.HomeRead(home:, ignored:, level:, link:, decor: _))
+        store.HomeRead(..)
+        | store.NoHome(..)
+        | store.NoOwner
+        | store.OpenHomes(..) -> Ok(store.NoOwner)
       }
     }
+    store.ListOpenHomes(asker:, most:, points:) ->
+      unit_of_work.query(fn() {
+        sql.list_open_homes(
+          pool.connection,
+          store.character_id_number(asker),
+          most,
+          points,
+        )
+      })
+      |> result.map(fn(rows) {
+        store.OpenHomes(
+          homes: list.map(rows, fn(row) {
+            store.OpenHome(
+              owner: store.character_id(number: row.character_id),
+              owner_name: row.name,
+            )
+          }),
+        )
+      })
   }
 }
 
@@ -3555,6 +3579,11 @@ fn found_home(
             owner_name: row.name,
           ),
           ignored: row.ignored,
+          level: residence_privacy_level.from_value(row.privacy),
+          link: case row.link {
+            -1 -> None
+            permission -> Some(neighbour_level.from_value(permission))
+          },
         )
     }
   })
@@ -3673,12 +3702,62 @@ fn residence(
   pool: Pool,
   request: store.ResidenceRequest,
 ) -> Result(store.ResidenceAnswer, Nil) {
-  let store.SettleCharacter(
-    account_id:,
-    character_id:,
-    session_epoch:,
-    housing_property_info_id:,
-  ) = request
+  case request {
+    store.SettleCharacter(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      housing_property_info_id:,
+    ) ->
+      settled_character(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        housing_property_info_id:,
+      )
+    store.SetPrivacy(account_id:, character_id:, session_epoch:, level:) ->
+      set_privacy(pool:, account_id:, character_id:, session_epoch:, level:)
+  }
+}
+
+/// One transaction: the character's row lock and then set_residence_privacy.sql.
+fn set_privacy(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  level level: ResidencePrivacyLevel,
+) -> Result(store.ResidenceAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.set_residence_privacy(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      residence_privacy_level.to_value(level),
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      case row.changed {
+        0 -> store.ResidenceNotHeld
+        _ -> store.PrivacySaved
+      }
+    },
+    refused: store.ResidenceRefused,
+  )
+}
+
+fn settled_character(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  housing_property_info_id housing_property_info_id: Int,
+) -> Result(store.ResidenceAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let attempted =
@@ -6563,9 +6642,9 @@ fn list_account_currencies(
   |> result.map(list.map(_, item_rows.held_account_currency))
 }
 
-/// The tradeskills a load hands on, in id order: the stored ones and the hobby the character
-/// lacks (`hobby.lacked`), which is stored here, in the load's transaction, under the epoch the
-/// load raised.
+/// The tradeskills a load hands on, in id order: the stored ones and the hobbies the character
+/// lacks for its level (`hobby.lacked`), which are stored here, in the load's transaction, under
+/// the epoch the load raised.
 fn with_hobby(
   connection connection: pog.Connection,
   account_id account_id: Int,
@@ -6581,8 +6660,10 @@ fn with_hobby(
         active: row.active,
       )
     })
-  case loaded, hobby.lacked(held:) {
-    [character], [_, ..] as lacked -> {
+  case loaded {
+    [character] -> {
+      let lacked = hobby.lacked(held:, level: character.level)
+      use <- bool.guard(when: lacked == [], return: Ok(held))
       use _ <- result.try(sql.save_character_tradeskills(
         connection,
         character_id,
@@ -6597,7 +6678,7 @@ fn with_hobby(
         |> list.sort(fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) }),
       )
     }
-    _, _ -> Ok(held)
+    _ -> Ok(held)
   }
 }
 
@@ -7053,6 +7134,10 @@ fn load_character(
             level: neighbour_level.from_value(row.permission),
           )
         }),
+        privacy: case residence_rows {
+          [row] -> residence_privacy_level.from_value(row.privacy)
+          _ -> residence_privacy_level.Public
+        },
         residence: case residence_rows {
           [] -> None
           [row] ->

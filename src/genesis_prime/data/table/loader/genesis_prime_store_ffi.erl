@@ -1,6 +1,6 @@
 -module(genesis_prime_store_ffi).
 -export([empty/0, put_table/3, put_derived/3, find_table/3, find_derived/3,
-         forget_derived/1, merge_tables/2, drop_tables/2, keep/2]).
+         forget_derived/1, merge_tables/2, drop_tables/2, keep/2, find/1]).
 
 %% The tables of one load as one value: {Tables, Derived}, a map of each table
 %% by its name and a map of each derived value by its name. A table is the
@@ -69,4 +69,14 @@ keep(Key, Value) ->
             nil;
         _ ->
             error({load_key_held, Key})
+    end.
+
+%% The value stored under the key, when one is: a value may be any term (`None` is an
+%% atom), so what stands for "nothing" is made for the call.
+-spec find(term()) -> {ok, term()} | {error, nil}.
+find(Key) ->
+    Missing = make_ref(),
+    case persistent_term:get(Key, Missing) of
+        Missing -> {error, nil};
+        Value -> {ok, Value}
     end.

@@ -275,3 +275,54 @@ pub fn an_old_character_loads_with_cooking_stored_once_test() -> Nil {
   assert rows_of(store:, character_id: mine) == 3 as "once"
   account_store_support.stop(store)
 }
+
+fn set_level(
+  store store: Store,
+  character_id character_id: Int,
+  level level: Int,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query("update character set level = $2 where character_id = $1")
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(level))
+    |> pog.execute(store.pool)
+    as "the level is set"
+  Nil
+}
+
+/// The client says Runecrafting is learned by itself at level 15 (LevelUpUnlock 131, text
+/// 451472) and grants it nowhere, so the load stores it.
+pub fn a_load_at_level_15_stores_runecrafting_and_below_it_does_not_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, high, low) =
+    account_store_support.two_characters(store:, class_id: 1)
+  set_level(store:, character_id: high, level: 15)
+  set_level(store:, character_id: low, level: 14)
+  let cooking = HeldTradeskill(tradeskill_id: 2, experience: 0, active: True)
+  let runecrafting =
+    HeldTradeskill(tradeskill_id: 22, experience: 0, active: True)
+  assert loaded(store:, account:, character_id: high) == [cooking, runecrafting]
+    as "a load at level 15 lists Runecrafting"
+  assert rows_of(store:, character_id: high) == 2 as "and stores it"
+  assert loaded(store:, account:, character_id: high) == [cooking, runecrafting]
+  assert rows_of(store:, character_id: high) == 2 as "once"
+  assert loaded(store:, account:, character_id: low) == [cooking]
+    as "a load at level 14 does not give it"
+  assert rows_of(store:, character_id: low) == 1
+  // A character who holds it keeps what it holds.
+  assert plant(
+      store:,
+      character_id: low,
+      tradeskill_id: 22,
+      experience: 5,
+      active: True,
+    )
+    == Ok(Nil)
+  set_level(store:, character_id: low, level: 15)
+  assert loaded(store:, account:, character_id: low)
+    == [cooking, HeldTradeskill(tradeskill_id: 22, experience: 5, active: True)]
+    as "a holder is unchanged"
+  assert rows_of(store:, character_id: low) == 2
+  account_store_support.stop(store)
+}

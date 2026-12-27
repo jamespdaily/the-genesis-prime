@@ -20,6 +20,11 @@
 ////                                   within reach and not Hostile: the station's window is held on the unit and
 ////                                   nothing is written (the client opens its own)
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 79}               ─▶ a shown, alive creature or static object whose row holds the
+////                                   engraving station flag, within reach and not Hostile: the
+////                                   engraving station's window is held on the unit and nothing is
+////                                   written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 66 or 67}         ─▶ a shown, alive creature or static object whose row holds the
 ////                                   bank or realm bank flag, within reach and not Hostile: the
 ////                                   bank's window is held on the unit and nothing is written
@@ -104,6 +109,11 @@
 ////   bit 4 or 8 and the station is -1 or the tradeskill's own id. The kind is not offered on a
 ////   dead unit or a Hostile one and has the trainer's reach (`0x140c48150`), so the server
 ////   refuses each as a value the client would not send.
+//// - **An engraving station's click** (kind 79), where runes are made, is as the broker's: the
+////   client opens its own window and marks a unit so when its Creature2 activationFlags hold bit
+////   0x400000, with no level or tradeskill test (`Creature2.activationFlags.engraving`,
+////   `0x140479560.engraving_kind`). A rune is crafted only while the window is held and its unit
+////   passes the check again (`station_held`).
 //// - **A banker's click** (kind 66, or 67 for the account's realm bank) is answered with
 ////   nothing: the client opens its own window, so the server holds the window on the unit.
 ////   The client marks a unit so when its Creature2 activationFlags hold bit 0x1 or
@@ -215,6 +225,8 @@ pub type OpenWindow {
   Trainer(opened: tradeskill_trainer.Opened)
   /// The crafting station's window is open on this unit.
   Station(unit_id: Int)
+  /// The engraving station window is open on this unit, which runes are made at.
+  EngravingStation(unit_id: Int)
   /// The bank window is open on this unit.
   Banker(unit_id: Int)
   /// The realm bank window is open on this unit.
@@ -245,6 +257,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     Some(Vendor(opened:)) -> Some(opened)
     Some(Trainer(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
@@ -263,6 +276,7 @@ pub fn trainer_of(
     Some(Trainer(opened:)) -> Some(opened)
     Some(Vendor(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
@@ -321,11 +335,8 @@ type Declined {
   NotATrainer(unit_id: Int, creature_id: Creature2Id)
   BelowTrainerLevel(unit_id: Int, level: Int)
   NotAStation(unit_id: Int, creature_id: Creature2Id)
-  NotABanker(unit_id: Int, creature_id: Creature2Id, kind: bank.Kind)
-  NotARegistrar(unit_id: Int, creature_id: Creature2Id)
-  NotABroker(unit_id: Int, creature_id: Creature2Id)
-  NotAnAuctioneer(unit_id: Int, creature_id: Creature2Id)
-  NotAConverter(unit_id: Int, creature_id: Creature2Id)
+  /// The unit's Creature2 row lacks the activationFlags bit of the kind's window.
+  Unflagged(window: FlaggedWindow, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
@@ -396,6 +407,10 @@ pub const trainer_kind = 43
 /// The kind of a request to open a crafting station's window (`0x140479560.station_kind`).
 pub const station_kind = 44
 
+/// The kind of a request to open an engraving station's window
+/// (`0x140479560.engraving_kind`).
+pub const engraving_kind = 79
+
 /// The kind of a request to open the character's bank (`Creature2.activationFlags.bank`).
 pub const bank_kind = 66
 
@@ -424,6 +439,10 @@ pub const auction_kind = 76
 
 /// The Creature2 activationFlags bit of an auctioneer (`Creature2.activationFlags.market`).
 const auction_flag = 0x40000
+
+/// The Creature2 activationFlags bit of an engraving station
+/// (`Creature2.activationFlags.engraving`).
+const engraving_flag = 0x400000
 
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).
 pub const bank_flag = 0x1
@@ -559,25 +578,6 @@ pub fn take(
               )
             Error(declined) -> declined_with(declined:, logged:)
           }
-        kind, _ if kind == bank_kind ->
-          flagged_taken(
-            window: bank_window(
-              unit_id: request.unit_id,
-              kind: bank.CharacterBank,
-            ),
-            player:,
-            facts:,
-            tables:,
-            logged:,
-          )
-        kind, _ if kind == realm_bank_kind ->
-          flagged_taken(
-            window: bank_window(unit_id: request.unit_id, kind: bank.RealmBank),
-            player:,
-            facts:,
-            tables:,
-            logged:,
-          )
         kind, _
           if kind >= taxi_unlock.shuttle_kind
           && kind <= taxi_unlock.known_node_kind
@@ -597,139 +597,101 @@ pub fn take(
           }
         kind, _ if kind == mailbox_kind ->
           Taken(effects: [], window: Closes, logged:)
-        kind, _ if kind == registrar_kind ->
-          flagged_taken(
-            window: registrar_window(unit_id: request.unit_id),
-            player:,
-            facts:,
-            tables:,
-            logged:,
-          )
-        kind, _ if kind == commodity_kind ->
-          flagged_taken(
-            window: broker_window(unit_id: request.unit_id),
-            player:,
-            facts:,
-            tables:,
-            logged:,
-          )
-        kind, _ if kind == auction_kind ->
-          flagged_taken(
-            window: auctioneer_window(unit_id: request.unit_id),
-            player:,
-            facts:,
-            tables:,
-            logged:,
-          )
-        kind, _ if kind == convert_item_kind || kind == convert_rep_kind ->
-          flagged_taken(
-            window: converter_window(
-              unit_id: request.unit_id,
-              opens: fn(group_id) {
-                converter_kind(tables:, group_id:) == Ok(kind)
-              },
-            ),
-            player:,
-            facts:,
-            tables:,
-            logged:,
-          )
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
-        kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
+        kind, _ ->
+          case flagged_window(kind:, unit_id: request.unit_id) {
+            Ok(window) ->
+              case flagged_checked(window:, player:, facts:, tables:) {
+                Ok(_) ->
+                  Taken(
+                    effects: [],
+                    window: Opens(opened: window.opened),
+                    logged:,
+                  )
+                Error(declined) -> declined_with(declined:, logged:)
+              }
+            Error(Nil) -> declined_with(declined: KindNotTaken(kind:), logged:)
+          }
       }
   }
 }
 
 /// A window a unit opens for what its Creature2 row holds: one bit of its activationFlags (a
-/// bank, the guild registrar's, the commodity broker's and the auctioneer's), or a
-/// ResourceConversionGroup (a converter's).
+/// bank, the guild registrar's, the commodity broker's, the auctioneer's and the engraving
+/// station's), or a ResourceConversionGroup (a converter's).
 type FlaggedWindow {
   FlaggedWindow(
     unit_id: Int,
+    /// The kind of the click that opens it.
+    kind: Int,
     /// The click its check is named by.
     click: Click,
-    /// Whether the unit's row holds what opens the window.
-    holds: fn(Creature2) -> Bool,
-    /// What a row without it is declined as.
-    refusal: fn(Creature2Id) -> Declined,
+    /// What the unit's row has, and what a row with it is.
+    mark: Mark,
+    named: String,
     /// The window held on the unit.
     opened: OpenWindow,
   )
 }
 
-fn bank_window(unit_id unit_id: Int, kind kind: bank.Kind) -> FlaggedWindow {
-  let #(flag, opened) = case kind {
-    bank.CharacterBank -> #(bank_flag, Banker(unit_id:))
-    bank.RealmBank -> #(realm_bank_flag, RealmBanker(unit_id:))
-  }
-  FlaggedWindow(
-    unit_id:,
-    click: BankClick,
-    holds: has_flag(flag),
-    refusal: NotABanker(unit_id:, creature_id: _, kind:),
-    opened:,
-  )
+/// What a Creature2 row holds for a window to open.
+type Mark {
+  /// This bit of its activationFlags.
+  Flag(Int)
+  /// A ResourceConversionGroup whose window the click's kind opens (`converter_kind`).
+  Conversion
 }
 
-fn registrar_window(unit_id unit_id: Int) -> FlaggedWindow {
-  FlaggedWindow(
-    unit_id:,
-    click: RegistrarClick,
-    holds: has_flag(registrar_flag),
-    refusal: NotARegistrar(unit_id:, creature_id: _),
-    opened: Registrar(unit_id:),
-  )
-}
-
-fn broker_window(unit_id unit_id: Int) -> FlaggedWindow {
-  FlaggedWindow(
-    unit_id:,
-    click: MarketClick,
-    holds: has_flag(commodity_flag),
-    refusal: NotABroker(unit_id:, creature_id: _),
-    opened: Broker(unit_id:),
-  )
-}
-
-fn auctioneer_window(unit_id unit_id: Int) -> FlaggedWindow {
-  FlaggedWindow(
-    unit_id:,
-    click: MarketClick,
-    holds: has_flag(auction_flag),
-    refusal: NotAnAuctioneer(unit_id:, creature_id: _),
-    opened: Auctioneer(unit_id:),
-  )
-}
-
-fn has_flag(flag: Int) -> fn(Creature2) -> Bool {
-  fn(row: Creature2) { int.bitwise_and(row.activation_flags, flag) != 0 }
-}
-
-/// The converter's window, which the click opens when the row's group is one `opens` says.
-fn converter_window(
+/// The window a click of `kind` on the unit opens for what its row holds; an error for a kind
+/// that opens none so.
+fn flagged_window(
+  kind kind: Int,
   unit_id unit_id: Int,
-  opens opens: fn(Int) -> Bool,
-) -> FlaggedWindow {
-  FlaggedWindow(
-    unit_id:,
-    click: ConverterClick,
-    holds: fn(row) { opens(row.resource_conversion_group_id) },
-    refusal: NotAConverter(unit_id:, creature_id: _),
-    opened: Converter(unit_id:),
-  )
-}
-
-/// What a click on the window's unit does: the window is held on it, or the click is declined.
-fn flagged_taken(
-  window window: FlaggedWindow,
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-  logged logged: Set(String),
-) -> Taken {
-  case flagged_checked(window:, player:, facts:, tables:) {
-    Ok(_) -> Taken(effects: [], window: Opens(opened: window.opened), logged:)
-    Error(declined) -> declined_with(declined:, logged:)
+) -> Result(FlaggedWindow, Nil) {
+  let window = fn(click, mark, named, opened) {
+    Ok(FlaggedWindow(unit_id:, kind:, click:, mark:, named:, opened:))
+  }
+  case kind {
+    _ if kind == bank_kind ->
+      window(BankClick, Flag(bank_flag), "a banker", Banker(unit_id:))
+    _ if kind == realm_bank_kind ->
+      window(
+        BankClick,
+        Flag(realm_bank_flag),
+        "a banker",
+        RealmBanker(unit_id:),
+      )
+    _ if kind == registrar_kind ->
+      window(
+        RegistrarClick,
+        Flag(registrar_flag),
+        "a guild registrar",
+        Registrar(unit_id:),
+      )
+    _ if kind == commodity_kind ->
+      window(
+        MarketClick,
+        Flag(commodity_flag),
+        "a commodity broker",
+        Broker(unit_id:),
+      )
+    _ if kind == auction_kind ->
+      window(
+        MarketClick,
+        Flag(auction_flag),
+        "an auctioneer",
+        Auctioneer(unit_id:),
+      )
+    _ if kind == engraving_kind ->
+      window(
+        StationClick,
+        Flag(engraving_flag),
+        "an engraving station",
+        EngravingStation(unit_id:),
+      )
+    _ if kind == convert_item_kind || kind == convert_rep_kind ->
+      window(ConverterClick, Conversion, "a converter", Converter(unit_id:))
+    _ -> Error(Nil)
   }
 }
 
@@ -742,7 +704,7 @@ fn flagged_checked(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(Creature2, Declined) {
-  let FlaggedWindow(unit_id:, click:, holds:, refusal:, ..) = window
+  let FlaggedWindow(unit_id:, click:, mark:, kind:, ..) = window
   click_check(
     click:,
     unit_id:,
@@ -753,7 +715,16 @@ fn flagged_checked(
     own: fn(talkable) {
       let creature_id = talkable.creature_id
       let row = spawn.row_of_spawned(tables:, creature_id:)
-      use <- bool.guard(when: !holds(row), return: Error(refusal(creature_id)))
+      let marked = case mark {
+        Flag(flag) -> int.bitwise_and(row.activation_flags, flag) != 0
+        Conversion ->
+          converter_kind(tables:, group_id: row.resource_conversion_group_id)
+          == Ok(kind)
+      }
+      use <- bool.guard(
+        when: !marked,
+        return: Error(Unflagged(window:, creature_id:)),
+      )
       Ok(row)
     },
   )
@@ -770,13 +741,32 @@ pub fn registrar_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  window == Some(Registrar(unit_id:))
-  && result.is_ok(flagged_checked(
-    window: registrar_window(unit_id:),
+  flagged_held(
+    window:,
+    kind: registrar_kind,
+    unit_id:,
     player:,
     facts:,
     tables:,
-  ))
+  )
+}
+
+/// Whether the window held is the one a click of `kind` opens on the unit, and the unit still
+/// passes that click's check.
+fn flagged_held(
+  window window: Option(OpenWindow),
+  kind kind: Int,
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  case flagged_window(kind:, unit_id:) {
+    Ok(wanted) ->
+      window == Some(wanted.opened)
+      && result.is_ok(flagged_checked(window: wanted, player:, facts:, tables:))
+    Error(Nil) -> False
+  }
 }
 
 /// Whether the broker's window is held and its unit still passes the click's check.
@@ -786,7 +776,7 @@ pub fn broker_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  market_held(window:, of: broker_window, player:, facts:, tables:)
+  market_held(window:, kind: commodity_kind, player:, facts:, tables:)
 }
 
 /// Whether the auctioneer's window is held and its unit still passes the click's check.
@@ -796,28 +786,25 @@ pub fn auctioneer_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  market_held(window:, of: auctioneer_window, player:, facts:, tables:)
+  market_held(window:, kind: auction_kind, player:, facts:, tables:)
 }
 
-/// Whether the window held is the one `of` opens on its unit, and the unit still passes the
-/// click's check.
+/// Whether the window held is a market's of `kind`, and its unit still passes the click's check.
 fn market_held(
   window window: Option(OpenWindow),
-  of of: fn(Int) -> FlaggedWindow,
+  kind kind: Int,
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
   case window {
-    Some(Broker(unit_id:)) | Some(Auctioneer(unit_id:)) -> {
-      let wanted = of(unit_id)
-      window == Some(wanted.opened)
-      && result.is_ok(flagged_checked(window: wanted, player:, facts:, tables:))
-    }
+    Some(Broker(unit_id:)) | Some(Auctioneer(unit_id:)) ->
+      flagged_held(window:, kind:, unit_id:, player:, facts:, tables:)
     None
     | Some(Vendor(..))
     | Some(Trainer(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
@@ -1221,22 +1208,19 @@ pub fn converter_held(
 ) -> Option(Int) {
   case window {
     Some(Converter(unit_id:)) -> {
-      let opens = fn(group_id) {
-        result.is_ok(converter_kind(tables:, group_id:))
-      }
-      flagged_checked(
-        window: converter_window(unit_id:, opens:),
-        player:,
-        facts:,
-        tables:,
-      )
-      |> result.map(fn(row) { row.resource_conversion_group_id })
+      list.find_map([convert_item_kind, convert_rep_kind], fn(kind) {
+        use window <- result.try(flagged_window(kind:, unit_id:))
+        flagged_checked(window:, player:, facts:, tables:)
+        |> result.map(fn(row) { row.resource_conversion_group_id })
+        |> result.replace_error(Nil)
+      })
       |> option.from_result
     }
     None
     | Some(Vendor(..))
     | Some(Trainer(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
@@ -1245,42 +1229,36 @@ pub fn converter_held(
   }
 }
 
-/// Whether the station window the player holds on `unit_id` still stands at a craft's last go:
-/// the unit is still shown, alive, not Hostile to the player and within reach. The window passed
-/// the row, level and tradeskill checks of `station_opened` when it opened and a craft never
-/// compares the station's tradeskill with the recipe's (`interaction.gaps`), so only the
-/// checks of the unit's own state are repeated.
+/// Whether the window `of` opens on `unit_id` (a crafting station's or an engraving station's) is
+/// the one the player holds and still stands at a craft's last go: the unit is still shown,
+/// alive, not Hostile to the player and within reach. The window passed the row's check, and a
+/// crafting station's the level and tradeskill checks, when it opened, and a craft never
+/// compares the station's tradeskill with the recipe's (`interaction.gaps`), so only the checks
+/// of the unit's own state are repeated.
 pub fn station_held(
   window window: Option(OpenWindow),
   unit_id unit_id: Int,
+  of opens: fn(Int) -> OpenWindow,
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(Nil, StationLost) {
-  case window {
-    Some(Station(unit_id: held)) if held == unit_id ->
-      click_check(
-        click: StationClick,
-        unit_id:,
-        player:,
-        facts:,
-        tables:,
-        reach: CheckReach,
-        own: fn(_) { Ok(Nil) },
-      )
-      |> result.map(fn(_) { Nil })
-      |> result.map_error(StationChanged(unit_id:, refused: _))
-    Some(Station(..))
-    | Some(Vendor(..))
-    | Some(Trainer(..))
-    | Some(Banker(..))
-    | Some(RealmBanker(..))
-    | Some(Registrar(..))
-    | Some(Broker(..))
-    | Some(Auctioneer(..))
-    | Some(Converter(..))
-    | None -> Error(NoStationWindow(unit_id:))
-  }
+  let wanted = opens(unit_id)
+  use <- bool.guard(
+    when: window != Some(wanted),
+    return: Error(NoStationWindow(wanted:, unit_id:)),
+  )
+  click_check(
+    click: StationClick,
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+    reach: CheckReach,
+    own: fn(_) { Ok(Nil) },
+  )
+  |> result.map(fn(_) { Nil })
+  |> result.map_error(StationChanged(unit_id:, refused: _))
 }
 
 /// The bank the player may move items into and out of now: the bank of the window held,
@@ -1292,39 +1270,42 @@ pub fn bank_held(
   tables tables: table_store.Tables,
 ) -> Option(bank.Kind) {
   let held = case window {
-    Some(Banker(unit_id:)) -> Some(#(unit_id, bank.CharacterBank))
-    Some(RealmBanker(unit_id:)) -> Some(#(unit_id, bank.RealmBank))
+    Some(Banker(unit_id:)) -> Some(#(unit_id, bank_kind, bank.CharacterBank))
+    Some(RealmBanker(unit_id:)) ->
+      Some(#(unit_id, realm_bank_kind, bank.RealmBank))
     Some(Vendor(..))
     | Some(Trainer(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
     | Some(Converter(..))
     | None -> None
   }
-  use #(unit_id, kind) <- option.then(held)
-  flagged_checked(
-    window: bank_window(unit_id:, kind:),
-    player:,
-    facts:,
-    tables:,
-  )
-  |> result.replace(kind)
-  |> option.from_result
+  use #(unit_id, kind, bank) <- option.then(held)
+  case flagged_held(window:, kind:, unit_id:, player:, facts:, tables:) {
+    True -> Some(bank)
+    False -> None
+  }
 }
 
 /// Why a station window no longer stands at a craft's last go.
 pub type StationLost {
-  NoStationWindow(unit_id: Int)
+  NoStationWindow(wanted: OpenWindow, unit_id: Int)
   StationChanged(unit_id: Int, refused: ClickRefused(Nil))
 }
 
 /// The log's words for a lost station window.
 pub fn station_lost_text(lost: StationLost) -> String {
   case lost {
-    NoStationWindow(unit_id:) ->
-      "the player holds no station window on the unit "
+    NoStationWindow(wanted:, unit_id:) ->
+      "the player holds no "
+      <> case wanted == EngravingStation(unit_id:) {
+        True -> "engraving station"
+        False -> "station"
+      }
+      <> " window on the unit "
       <> int.to_string(unit_id)
     StationChanged(unit_id:, refused:) ->
       "the station "
@@ -1623,11 +1604,7 @@ fn reason_of(declined declined: Declined) -> String {
     OfferUndecided(..) -> "offer undecided"
     TooFar(..) -> "too far"
     NotATrainer(..) -> "not a trainer"
-    NotABanker(..) -> "not a banker"
-    NotARegistrar(..) -> "not a guild registrar"
-    NotABroker(..) -> "not a commodity broker"
-    NotAnAuctioneer(..) -> "not an auctioneer"
-    NotAConverter(..) -> "not a converter"
+    Unflagged(window:, ..) -> "not " <> window.named
     BelowTrainerLevel(..) -> "below trainer level"
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
@@ -1728,26 +1705,20 @@ fn describe(declined declined: Declined) -> String {
       <> " has station "
       <> int.to_string(station)
       <> ", but the player holds no active crafting tradeskill that fits it: the client marks no such unit with kind 44"
-    NotARegistrar(unit_id:, creature_id:) ->
-      unflagged(kind: registrar_kind, unit_id:, creature_id:, bit: "0x100")
-    NotABroker(unit_id:, creature_id:) ->
-      unflagged(kind: commodity_kind, unit_id:, creature_id:, bit: "0x20000")
-    NotAnAuctioneer(unit_id:, creature_id:) ->
-      unflagged(kind: auction_kind, unit_id:, creature_id:, bit: "0x40000")
-    NotAConverter(unit_id:, creature_id:) ->
-      "0x07EA kind 40 or 41 names unit "
+    Unflagged(window: FlaggedWindow(unit_id:, kind:, mark:, ..), creature_id:) ->
+      "0x07EA kind "
+      <> int.to_string(kind)
+      <> " names unit "
       <> int.to_string(unit_id)
       <> ", whose Creature2 row "
       <> int.to_string(creature_id.value)
-      <> " names no ResourceConversionGroup whose window that kind opens: the client marks no such unit with it"
-    NotABanker(unit_id:, creature_id:, kind:) -> {
-      let #(sent, flag) = case kind {
-        bank.CharacterBank -> #(bank_kind, "0x1")
-        bank.RealmBank -> #(realm_bank_kind, "0x10000000")
+      <> case mark {
+        Flag(flag) -> " has no activationFlags bit 0x" <> int.to_base16(flag)
+        Conversion ->
+          " names no ResourceConversionGroup whose window that kind opens"
       }
-      unflagged(kind: sent, unit_id:, creature_id:, bit: flag)
       <> ": the client marks no such unit with that kind"
-    }
+      <> ": the client marks no such unit with that kind"
     NotAFlightPath(unit_id:, creature_id:) ->
       "0x07EA kind 45 to 48 names unit "
       <> int.to_string(unit_id)
@@ -1832,21 +1803,4 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the item location 5 (96 slots, 0x1403faa60) has no name and no step builds it",
     ),
   ]
-}
-
-/// What is logged of a click whose creature's row lacks the activationFlags bit its kind asks.
-fn unflagged(
-  kind kind: Int,
-  unit_id unit_id: Int,
-  creature_id creature_id: Creature2Id,
-  bit bit: String,
-) -> String {
-  "0x07EA kind "
-  <> int.to_string(kind)
-  <> " names unit "
-  <> int.to_string(unit_id)
-  <> ", whose Creature2 row "
-  <> int.to_string(creature_id.value)
-  <> " has no activationFlags bit "
-  <> bit
 }

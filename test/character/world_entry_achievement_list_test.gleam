@@ -266,6 +266,7 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
     #("achievement progress of every type but", "106 (a guild joined)"),
     #("achievement progress of every type but", "107 (a group joined)"),
     #("achievement progress of every type but", "108 (a friend added)"),
+    #("achievement progress of every type but", "109 (a neighbour gained)"),
     #(
       "achievement progress of every type but",
       "113 (a counter of decor bought)",

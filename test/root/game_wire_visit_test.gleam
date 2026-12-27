@@ -16,7 +16,6 @@ import bots/game_client.{type Game}
 import character/world_entry_support
 import genesis_prime/data/message/chair_sit_request.{ChairSitRequest}
 import genesis_prime/data/message/housing_decor_prop_report
-import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_static
@@ -38,50 +37,6 @@ import support/login_support
 import support/visit_support
 import tools/owned_test
 import unit/cast/cast_support
-
-/// A new player of the server saved on its own plot, holding a residence: the connection, the
-/// character and the residence id.
-fn on_its_plot(
-  started started: login_support.Started,
-  pool pool: pog.Connection,
-  number number: Int,
-  name name: String,
-) -> #(Game, Int, Int) {
-  let #(game, character) =
-    game_wire_support.new_player_at_level(
-      started:,
-      number:,
-      character_name: name,
-      class_id: 4,
-      level: 14,
-    )
-  let plot = world_entry_support.skyplot_place()
-  character_support.move_to(
-    pool:,
-    character_id: character,
-    world_id: start_place.world_id(plot),
-    world_zone_id: start_place.world_zone_id(plot),
-    position: game_wire_support.skyplot_entry,
-  )
-  let residence_id =
-    character_support.give_residence(
-      pool:,
-      character_id: character,
-      housing_property_info_id: 35,
-    )
-  #(game, character, residence_id)
-}
-
-/// The residence ids of the 0x04DF records among the frames.
-fn residences_of(frames frames: List(Frame)) -> List(Int) {
-  bot_frames.decoded(
-    frames,
-    housing_residences.message_id,
-    housing_residences.decode,
-  )
-  |> list.flat_map(fn(message) { message.residences })
-  |> list.map(fn(record) { record.residence_id })
-}
 
 /// The unit ids of the chairs the frames create.
 fn chairs_of(frames frames: List(Frame)) -> List(Int) {
@@ -123,9 +78,9 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(owner, owner_character, owners_home) =
-    on_its_plot(started:, pool:, number: 1, name: "Bea Owner")
+    game_wire_support.on_its_plot(started:, pool:, number: 1, name: "Bea Owner")
   let #(visitor, visiting_character, own_home) =
-    on_its_plot(started:, pool:, number: 2, name: "Zed Qu")
+    game_wire_support.on_its_plot(started:, pool:, number: 2, name: "Zed Qu")
   character_support.place_decor(
     pool:,
     character_id: owner_character,
@@ -167,7 +122,7 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
       what: "the visitor's entry",
       found: game_client.entry_ended,
     )
-  assert residences_of(frames: entry) == [own_home]
+  assert game_wire_support.residences_of(frames: entry) == [own_home]
     as "the visitor starts on its own plot"
 
   let assert Ok(visit) =
@@ -185,7 +140,7 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
       what: "the entry onto the owner's plot",
       found: game_client.entry_ended,
     )
-  assert residences_of(frames: arrived) == []
+  assert game_wire_support.residences_of(frames: arrived) == []
     as "the entry's burst names no residence: the home is read once the player is in it"
   // The read's timer is due at once.
   driven_time.advance(time:, ms: 1)
@@ -195,9 +150,11 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
       game: visitor,
       have:,
       what: "the owner's home and its chair",
-      found: fn(frames) { list.contains(residences_of(frames:), owners_home) },
+      found: fn(frames) {
+        list.contains(game_wire_support.residences_of(frames:), owners_home)
+      },
     )
-  assert residences_of(frames: visited) == [owners_home]
+  assert game_wire_support.residences_of(frames: visited) == [owners_home]
     as "the visitor is sent the owner's home alone"
   let assert [chair] = chairs_of(frames: list.append(arrived, visited))
     as "one chair stands"
@@ -271,7 +228,9 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
       game: visitor,
       have:,
       what: "the visitor's own home",
-      found: fn(frames) { list.contains(residences_of(frames:), own_home) },
+      found: fn(frames) {
+        list.contains(game_wire_support.residences_of(frames:), own_home)
+      },
     )
   assert chairs_of(frames: back) == [] as "the own plot has no chair"
   game_client.close(game: visitor)
