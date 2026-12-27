@@ -1470,7 +1470,7 @@ pub type BotShield {
 }
 
 /// A SummonPet row (`Spell4Effects.effectType.98`) that makes a bot: the creature it names,
-/// and the bot's attack, `None` for a bot whose attack is not built.
+/// and the bot's attack, `None` for a creature that is no bot.
 pub type BotSummon {
   BotSummon(
     effect_id: Spell4EffectsId,

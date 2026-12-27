@@ -2634,6 +2634,11 @@ pub fn bot_strikes(
           <> int.to_string(spell4_id.value)
           <> ", is not one blow, so the bot strikes nothing",
       ),
+      ..bot_finished(
+        entered:,
+        bot_unit_id: asked.bot_unit_id,
+        cast_id: asked.cast_id,
+      )
     ])
   }
 }
@@ -2695,12 +2700,7 @@ pub fn bot_shields(
         list.flatten([
           went,
           raised,
-          bot_told(
-            entered:,
-            bot_unit_id:,
-            frame: cast_frame.finished_frame(cast_id:),
-            news: unit_news.CastFinished(cast_id:),
-          ),
+          bot_finished(entered:, bot_unit_id:, cast_id:),
         ]),
       )
     }
@@ -2713,9 +2713,24 @@ pub fn bot_shields(
             <> int.to_string(heal.effect_id.value)
             <> ", is not one heal, so the owner is given nothing",
         ),
+        ..bot_finished(entered:, bot_unit_id:, cast_id:)
       ],
     )
   }
+}
+
+/// The end of a bot's cast, without which the client keeps it.
+pub fn bot_finished(
+  entered entered: unit_state.State,
+  bot_unit_id bot_unit_id: Int,
+  cast_id cast_id: Int,
+) -> List(Out) {
+  bot_told(
+    entered:,
+    bot_unit_id:,
+    frame: cast_frame.finished_frame(cast_id:),
+    news: unit_news.CastFinished(cast_id:),
+  )
 }
 
 /// One message of a bot: written to the owner, and told to the map as the bot's news.

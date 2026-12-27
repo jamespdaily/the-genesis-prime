@@ -87,9 +87,9 @@ pub type Effect {
   Ran(path: Path)
   /// The bot stands at `place` at once: its viewers are told.
   Placed(place: Place)
-  /// The bot starts the cast `cast_id` of the spell `spell4_id` at the unit `unit_id`: its
-  /// viewers and the owner are told.
-  CastStarted(cast_id: Int, spell4_id: Spell4Id, unit_id: Int)
+  /// The bot starts the cast `cast_id` of the spell `spell4_id` at the unit `target`, or at
+  /// itself for `None`: its viewers and the owner are told.
+  CastStarted(cast_id: Int, spell4_id: Spell4Id, target: Option(Int))
   /// The open cast `cast_id` ends with no go to come: its channel is over, or its target is
   /// gone or another.
   Ended(cast_id: Int)
@@ -353,18 +353,23 @@ fn attacking(
           case now_ms >= next_at_ms {
             False -> #(bot, stopped, Some(next_at_ms))
             True -> {
+              // The client casts a channel on an area at its caster
+              // (`Spell4TargetMechanics.targetType` 2, record `Spell4.35503`).
+              let #(target, left) = case attack.blow {
+                spell_plan.AreaPulses(pulses_ms:, ..) -> #(
+                  None,
+                  list.index_map(pulses_ms, fn(at_ms, phase) {
+                    #(phase, now_ms + at_ms)
+                  }),
+                )
+                spell_plan.Shot(..) -> #(Some(unit_id), [])
+              }
               let phase =
                 Casting(
                   cast_id: seen.cast_id,
                   unit_id:,
                   life:,
-                  left: case attack.blow {
-                    spell_plan.AreaPulses(pulses_ms:, ..) ->
-                      list.index_map(pulses_ms, fn(at_ms, phase) {
-                        #(phase, now_ms + at_ms)
-                      })
-                    spell_plan.Shot(..) -> []
-                  },
+                  left:,
                   ends_ms: now_ms + attack.cast_ms,
                   next_at_ms: now_ms + attack.period_ms,
                 )
@@ -372,7 +377,7 @@ fn attacking(
                 CastStarted(
                   cast_id: seen.cast_id,
                   spell4_id: attack.spell4_id,
-                  unit_id:,
+                  target:,
                 )
               let #(bot, due, wake) =
                 landed(bot: Bot(..bot, phase:), attack:, now_ms:)

@@ -197,24 +197,19 @@ fn carried(
         news: unit_news.CreaturePlaced(place:, at_ms: now_ms),
       ),
     )
-    bot_step.CastStarted(cast_id:, spell4_id:, unit_id: target_unit_id) ->
+    bot_step.CastStarted(cast_id:, spell4_id:, target:) ->
       started(
         entered:,
         bot_unit_id: unit_id,
         cast_id:,
         spell4_id:,
         parent: None,
-        target_unit_id:,
+        target_unit_id: option.unwrap(target, unit_id),
         place:,
       )
     bot_step.Ended(cast_id:) -> #(
       entered,
-      connection_casting.bot_told(
-        entered:,
-        bot_unit_id: unit_id,
-        frame: cast_frame.finished_frame(cast_id:),
-        news: unit_news.CastFinished(cast_id:),
-      ),
+      connection_casting.bot_finished(entered:, bot_unit_id: unit_id, cast_id:),
     )
     bot_step.Struck(
       cast_id:,
@@ -258,6 +253,8 @@ fn carried(
         spell4_id:,
         damage_effect_id:,
       )
+    // The shield's spell is cast at its caster (`Spell4TargetMechanics.targetType` 2), and
+    // its go lists the owner.
     bot_step.Shielded(parent:, shield:) -> {
       let #(child, entered, announced) =
         child_started(
@@ -265,7 +262,7 @@ fn carried(
           bot_unit_id: unit_id,
           spell4_id: shield.spell4_id,
           parent:,
-          target_unit_id: entered.unit_id,
+          target_unit_id: unit_id,
           place:,
         )
       let #(entered, gone) =

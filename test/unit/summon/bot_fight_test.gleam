@@ -41,6 +41,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
 import shared/creature/spawn_support
+import support/character_tables
 import support/connection_rule_support as support
 import support/game_connection_support as connection_support
 import support/map_spawn_support
@@ -588,7 +589,8 @@ pub fn a_channel_blow_lands_at_each_pulse_and_the_cast_ends_with_its_channel_tes
     })
   assert #(parent.cast_id, parent.caster_unit_id, parent.parent_spell4_id)
     == #(channel, bot, 0)
-  assert parent.primary_target_unit_id == foe_unit
+  assert parent.primary_target_unit_id == bot
+    as "Spell4TargetMechanics 6 casts it at its caster"
   assert gos_of(frames, channel)
     == [#(0, [#(40, 0), #(41, 0)]), #(1, [#(40, 0), #(41, 0)])]
     as "a go at each pulse names the creatures picked, with no effect info"
@@ -671,7 +673,44 @@ pub fn a_bot_replaced_during_its_channel_strikes_no_more_test() -> Nil {
     as "the new bot's own two pulses and none of the replaced one's"
 }
 
-/// The run after the second press of the bot's button, at `ms`, which replaces the bot.
+pub fn two_bots_that_fight_at_once_keep_their_own_timers_and_cast_ids_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(owner, _, pressed) =
+    summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others: [
+      Other(unit_id: 41, ahead: 1.0, fights: True),
+    ])
+  let repairbot =
+    connection_support.bag_index_of(
+      tables: character_tables.shared(),
+      class_id: 2,
+      level: 50,
+      ability: repair.0,
+    )
+  let alone = firing(run: pressed, until_ms: 2600)
+  let both =
+    firing(
+      run: pressed_again(run: alone, bag_index: repairbot, ms: 2600),
+      until_ms: 9000,
+    )
+  assert dict.has_key(both.due, TimerId(50))
+    && dict.has_key(both.due, TimerId(51))
+    as "each bot waits on its own timer"
+  let casts =
+    connection_support.starts_in(frames(both.steps))
+    |> list.filter(fn(start) { start.caster_unit_id != owner })
+  let of = fn(count) {
+    let bot = unit_id_range.bot_unit_id(owner:, count:)
+    list.filter(casts, fn(start) { start.caster_unit_id == bot })
+    |> list.map(fn(start) { start.spell4_id })
+    |> list.unique
+  }
+  assert of(0) == [35_503, 49_907]
+  assert of(1) == [49_983, 70_622]
+  let ids = list.map(casts, fn(start) { start.cast_id })
+  assert list.unique(ids) == ids
+}
+
+/// The run after the second press of a bot's button, at `ms`: the same bot's replaces it.
 fn pressed_again(run run: Run, bag_index bag_index: Int, ms ms: Int) -> Run {
   let #(state, taken) =
     connection_support.pressed_at(
@@ -719,7 +758,8 @@ pub fn the_repairbots_shield_reaches_its_owner_test() -> Nil {
       child.caster_unit_id,
       child.primary_target_unit_id,
     )
-    == #(70_622, 49_983, bot, owner)
+    == #(70_622, 49_983, bot, bot)
+    as "Spell4TargetMechanics 7 casts it at its caster"
   let assert [go] = connection_support.gos_in(frames)
   assert go.cast_id == child.cast_id
   let assert [target] = go.targets

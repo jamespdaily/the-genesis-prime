@@ -13,7 +13,7 @@ import genesis_prime/unit/summon/bot_step.{
 }
 import gleam/float
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import support/place_support
 import support/spell_tables
 import tools/owned_test
@@ -80,10 +80,10 @@ fn runs(effects: List(Effect)) -> List(creature_path.Path) {
   })
 }
 
-fn started(effects: List(Effect)) -> List(#(Int, Int)) {
+fn started(effects: List(Effect)) -> List(#(Int, Option(Int))) {
   list.filter_map(effects, fn(effect) {
     case effect {
-      CastStarted(cast_id:, unit_id:, ..) -> Ok(#(cast_id, unit_id))
+      CastStarted(cast_id:, target:, ..) -> Ok(#(cast_id, target))
       _ -> Error(Nil)
     }
   })
@@ -172,7 +172,7 @@ pub fn a_bot_attacks_only_the_held_target_that_already_fights_its_owner_test() -
       #("a dead creature", Ok(creature(False, True)), []),
       #("a creature not in fighters", Ok(creature(True, False)), []),
       #("a creature that fights the owner", Ok(creature(True, True)), [
-        #(900, 50),
+        #(900, Some(50)),
       ]),
     ],
     fn(row) {
@@ -213,7 +213,7 @@ pub fn a_bot_out_of_range_closes_in_first_test() -> Nil {
       target: Ok(foe(at:)),
       at: 10_000,
     )
-  assert started(long) == [#(900, 50)]
+  assert started(long) == [#(900, Some(50))]
     as "Spell4 34521 reaches 30 m and fires where it stands"
   assert runs(long) == []
 }
@@ -227,7 +227,7 @@ pub fn a_bot_attacks_at_the_period_its_tooltip_names_test() -> Nil {
     let target = Ok(foe(at: here(2.0, 0.0)))
     let bot = bot_step.new(place: here(0.0, 0.0))
     let #(bot, first) = step(bot:, attack:, owner:, target:, at: 10_000)
-    assert started(first) == [#(900, 50)]
+    assert started(first) == [#(900, Some(50))]
     let #(bot, early) = step(bot:, attack:, owner:, target:, at: 10_499)
     assert struck(early) == []
     let #(bot, go) = step(bot:, attack:, owner:, target:, at: 10_500)
@@ -236,7 +236,7 @@ pub fn a_bot_attacks_at_the_period_its_tooltip_names_test() -> Nil {
       step(bot:, attack:, owner:, target:, at: 10_000 + period - 1)
     assert started(waiting) == []
     let #(_, next) = step(bot:, attack:, owner:, target:, at: 10_000 + period)
-    assert started(next) == [#(900, 50)]
+    assert started(next) == [#(900, Some(50))]
       as "from one cast's start to the next is the tooltip's time"
   })
 }
@@ -248,7 +248,7 @@ pub fn a_bot_whose_target_is_gone_goes_back_to_its_owner_test() -> Nil {
   let bot = bot_step.new(place: here(0.0, 0.0))
   let #(bot, first) =
     step(bot:, attack:, owner:, target: Ok(foe(at: here(3.0, 0.0))), at: 0)
-  assert started(first) == [#(900, 50)]
+  assert started(first) == [#(900, Some(50))]
   assert runs(first) == [] as "it stands to fire, though its owner is far"
   let #(_, after) = step(bot:, attack:, owner:, target: Error(Nil), at: 500)
   assert struck(after) == [] as "a cast at a target that is gone does not go"
@@ -407,7 +407,7 @@ fn casting_at_10_000(spell4_id: Int) -> #(bot_step.Bot, Option(BotAttack)) {
       target: Ok(foe(at: here(2.0, 0.0))),
       at: 10_000,
     )
-  assert started(effects) == [#(900, 50)]
+  assert list.length(started(effects)) == 1
   #(bot, attack)
 }
 
@@ -436,7 +436,8 @@ pub fn a_bruiserbot_closes_to_its_areas_radius_test() -> Nil {
         target:,
         at: creature_path.arrives_ms(path:, now_ms: 10_000),
       )
-    assert started(there) == [#(900, 50)] as "it casts once within 3 m"
+    assert started(there) == [#(900, None)]
+      as "it casts once within 3 m, at itself (Spell4TargetMechanics 6)"
   })
 }
 
