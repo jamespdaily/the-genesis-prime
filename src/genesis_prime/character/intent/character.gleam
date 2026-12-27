@@ -33,6 +33,7 @@ import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/conversion_asked.{type ConversionAsked}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
@@ -129,6 +130,8 @@ pub type Intent {
   Trade(asked: TradeAsked)
   /// 0x014C, the repair at the open vendor.
   Repair(asked: RepairAsked)
+  /// 0x00D7, a resource conversion (genesis_prime/character/item/conversion).
+  Conversion(asked: ConversionAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
   /// One of the auction house's messages.

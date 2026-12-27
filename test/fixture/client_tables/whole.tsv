@@ -76,6 +76,8 @@ Quest2Difficulty
 QuestDirection
 QuestDirectionEntry
 Race
+ResourceConversion
+ResourceConversionGroup
 RewardProperty
 RewardPropertyPremiumModifier
 RewardRotationContent

@@ -559,7 +559,8 @@ pub fn applied(
     | store.CraftItem(..)
     | store.ResetAmps(..)
     | store.RepairItems(..)
-    | store.SwapTrade(..) -> panic as "only a spend or a delete is applied"
+    | store.SwapTrade(..)
+    | store.ConvertResource(..) -> panic as "only a spend or a delete is applied"
   }
 }
 

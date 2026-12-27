@@ -3884,6 +3884,29 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         cost:,
         repaired:,
       )
+    store.ConvertResource(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      taken:,
+      satchel:,
+      placed:,
+      currencies:,
+      account_currencies:,
+      reputations:,
+    ) ->
+      convert_resource(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        taken:,
+        satchel:,
+        placed:,
+        currencies:,
+        account_currencies:,
+        reputations:,
+      )
     store.ResetAmps(place_save:, credits_held:, credits_after:) ->
       reset_amps(pool:, save: place_save, credits_held:, credits_after:)
     store.ClaimDailyLogin(
@@ -5496,6 +5519,89 @@ fn craft_item(
     )
   })
   |> items_answer(saved: fn(rows) { store.StacksMade(made: made_items(rows)) })
+}
+
+/// A resource conversion: in one transaction the character's row lock, the account's
+/// (lock_account_no_key.sql), since an account currency is the account's, and
+/// convert_resource.sql, which rolls all of it back when it returns no row.
+fn convert_resource(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  taken taken: List(store.SoldStack),
+  satchel satchel: List(store.MaterialChange),
+  placed placed: List(store.Placed),
+  currencies currencies: List(store.CurrencyChange),
+  account_currencies account_currencies: List(store.AccountCurrencySpend),
+  reputations reputations: List(store.ReputationChange),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let columns = stack_columns(placed:)
+  locked_pair(
+    pool:,
+    account_id:,
+    character_id:,
+    first: sql.lock_account_no_key(_, account_id),
+    then: fn(connection) {
+      sql.convert_resource(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(taken, fn(stack) { stack.item_guid }),
+        list.map(taken, fn(stack) { stack.location }),
+        list.map(taken, fn(stack) { stack.held_count }),
+        list.map(taken, fn(stack) { stack.sold_count }),
+        list.map(satchel, fn(change) { change.material_id }),
+        list.map(satchel, fn(change) { change.held }),
+        list.map(satchel, fn(change) { change.after }),
+        columns.grown_guids,
+        columns.grown_item2_ids,
+        columns.grown_held_counts,
+        columns.grown_new_counts,
+        columns.made_item2_ids,
+        columns.made_locations,
+        columns.made_bag_indexes,
+        columns.made_stack_counts,
+        columns.made_words.random_stats,
+        columns.made_words.charges,
+        columns.made_words.item_flags,
+        columns.made_words.expires_at_unix_ms,
+        list.map(currencies, fn(change) { change.currency_type_id }),
+        list.map(currencies, fn(change) { change.held }),
+        list.map(currencies, fn(change) { change.after }),
+        list.map(account_currencies, fn(spend) {
+          spend.account_currency_type_id
+        }),
+        list.map(account_currencies, fn(spend) { spend.held }),
+        list.map(account_currencies, fn(spend) { spend.after }),
+        list.map(reputations, fn(change) { change.faction2_id }),
+        list.map(reputations, fn(change) { option.is_some(change.held) }),
+        list.map(reputations, fn(change) { option.unwrap(change.held, 0.0) }),
+        list.map(reputations, fn(change) { change.after }),
+      )
+    },
+  )
+  |> items_answer(saved: fn(rows) {
+    store.StacksMade(
+      made: list.filter_map(rows, fn(row) {
+        item_rows.made_item(
+          item_guid: row.item_guid,
+          item2_id: row.item2_id,
+          location: row.location,
+          bag_index: row.bag_index,
+          stack_count: row.stack_count,
+          random_stats: row.random_stats,
+          charges: row.charges,
+          item_flags: row.item_flags,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+          crafted: None,
+        )
+      }),
+    )
+  })
 }
 
 /// craft_item.sql on a transaction's connection: the materials of `taken` and `satchel` and the

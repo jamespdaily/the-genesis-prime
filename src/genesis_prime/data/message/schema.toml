@@ -5014,6 +5014,21 @@ fields = [
 ]
 
 [[message]]
+id = 0x00D7
+name = "resource_convert"
+direction = "client_to_server"
+feature = "conversion"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0xd7"
+summary = "the client converts a resource: the ResourceConversion id, the amount of the source to spend, sent as typed, and the guid of the item sold to a turn-in vendor, 0 in every other case"
+fields = [
+  { name = "conversion_id", kind = "unsigned", bits = 14, evidence = "opcode.0xd7", named_by = "opcode.0xd7" },
+  { name = "amount", kind = "unsigned", bits = 32, evidence = "opcode.0xd7", named_by = "opcode.0xd7" },
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0xd7", named_by = "opcode.0xd7" },
+]
+
+[[message]]
 id = 0x014D
 name = "vendor_repair_done"
 direction = "server_to_client"

@@ -79,6 +79,7 @@ import genesis_prime/data/message/client_wrapper.{type ClientWrapper}
 import genesis_prime/data/message/close_notice.{type CloseNotice}
 import genesis_prime/data/message/combat_log_flag.{type CombatLogFlag}
 import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
+import genesis_prime/data/message/conversion_asked.{type ConversionAsked}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
@@ -262,6 +263,7 @@ pub type ClientRequest {
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
   Repair(asked: RepairAsked)
+  Conversion(asked: ConversionAsked)
   FriendWindow(asked: FriendWindowAsked)
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
@@ -462,6 +464,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeInvite(message:))
     client_message.VendorRepair(message:) ->
       Repair(repair_asked.VendorRepair(message:))
+    client_message.ResourceConvert(message:) ->
+      Conversion(conversion_asked.ResourceConvert(message:))
     client_message.FriendshipLocationsRequest(message:) ->
       FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
     client_message.FriendshipSetNoteByName(message:) ->

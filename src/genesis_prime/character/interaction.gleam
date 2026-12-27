@@ -29,6 +29,10 @@
 ////                                   bank or realm bank flag, within reach and not Hostile: the
 ////                                   bank's window is held on the unit and nothing is written
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 40 or 41}         ─▶ a shown, alive creature whose row names a ResourceConversionGroup of
+////                                   that kind, within reach and not Hostile: the converter's window
+////                                   is held on the unit and nothing is written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 75}               ─▶ a shown, alive creature or static object whose row holds the
 ////                                   commodity exchange flag, within reach and not Hostile: the
 ////                                   broker's window is held on the unit and nothing is written
@@ -116,6 +120,11 @@
 ////   0x10000000 (`Creature2.activationFlags.bank`). The window opens a bank only while its
 ////   unit passes the same check at the move (`bank_held`), with the reach of 9.0. A banker
 ////   is spawned as a creature or as a static object.
+//// - **A converter's click** (kind 40 for items into items, 41 for the kinds that give
+////   reputation) is answered with nothing: the client opens its own window
+////   (`Creature2.resourceConversionGroupId`). A conversion (0x00D7) carries no unit, so it is
+////   taken only while the window is held and its unit passes the same check
+////   (`converter_held`). The reach is the quest kinds' 6.0 plus the 3.0 a request may add.
 //// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
 ////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
 ////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.market`). A post is taken
@@ -135,16 +144,18 @@
 ////   kind's own row check. The vendor's order is the client's CheckInteractionTarget. The
 ////   client sends no click of the quest, trainer and station kinds that fails a check, so the
 ////   order of theirs is the server's own choice; each kind keeps its own refusals.
-//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 43 to 48 waits
-////   for a step of its own.
+//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 40, 41, 43 to 48, 66 to
+////   68, 70, 75 and 76 waits for a step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
 import genesis_prime/character/item/bank
+import genesis_prime/character/item/conversion_window
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
 import genesis_prime/data/gap
+import genesis_prime/data/kind/conversion_kind
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
@@ -227,6 +238,8 @@ pub type OpenWindow {
   Broker(unit_id: Int)
   /// The auction house window is open on this auctioneer.
   Auctioneer(unit_id: Int)
+  /// The converter's window is open on this creature, opened by a click of `kind`.
+  Converter(unit_id: Int, kind: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -251,6 +264,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
+    | Some(Converter(..))
     | None -> None
   }
 }
@@ -269,6 +283,7 @@ pub fn trainer_of(
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
+    | Some(Converter(..))
     | None -> None
   }
 }
@@ -377,6 +392,12 @@ pub fn reason_key(reason reason: VendorReason) -> String {
 
 /// The kind of a request to talk to a quest giver (`opcode.0x7ea`).
 const talk_to = 37
+
+/// The kinds of the click on a creature that converts resources: items into items, and every
+/// kind that gives reputation (`Creature2.resourceConversionGroupId`).
+const convert_item_kind = 40
+
+const convert_rep_kind = 41
 
 /// The kind of a request to open a vendor's window (`opcode.0x7ea`).
 const vendor_kind = 0x31
@@ -582,7 +603,7 @@ pub fn take(
           case flagged_window(kind:, unit_id: request.unit_id) {
             Ok(window) ->
               case flagged_checked(window:, player:, facts:, tables:) {
-                Ok(Nil) ->
+                Ok(_) ->
                   Taken(
                     effects: [],
                     window: Opens(opened: window.opened),
@@ -596,8 +617,9 @@ pub fn take(
   }
 }
 
-/// A window a unit opens for one bit of its Creature2 row's activationFlags: a bank, the guild
-/// registrar's, the commodity broker's, the auctioneer's and the engraving station's.
+/// A window a unit opens for what its Creature2 row holds: one bit of its activationFlags (a
+/// bank, the guild registrar's, the commodity broker's, the auctioneer's and the engraving
+/// station's), or a ResourceConversionGroup (a converter's).
 type FlaggedWindow {
   FlaggedWindow(
     unit_id: Int,
@@ -605,64 +627,90 @@ type FlaggedWindow {
     kind: Int,
     /// The click its check is named by.
     click: Click,
-    /// The activationFlags bit the unit's row has, and what a row with it is.
-    flag: Int,
+    /// What the unit's row has, and what a row with it is.
+    mark: Mark,
     named: String,
     /// The window held on the unit.
     opened: OpenWindow,
   )
 }
 
-/// The window a click of `kind` on the unit opens for a flag of its row; an error for a kind
+/// What a Creature2 row holds for a window to open.
+type Mark {
+  /// This bit of its activationFlags.
+  Flag(Int)
+  /// A ResourceConversionGroup whose window the click's kind opens (`converter_kind`).
+  Conversion
+}
+
+/// The window a click of `kind` on the unit opens for what its row holds; an error for a kind
 /// that opens none so.
 fn flagged_window(
   kind kind: Int,
   unit_id unit_id: Int,
 ) -> Result(FlaggedWindow, Nil) {
-  let window = fn(click, flag, named, opened) {
-    Ok(FlaggedWindow(unit_id:, kind:, click:, flag:, named:, opened:))
+  let window = fn(click, mark, named, opened) {
+    Ok(FlaggedWindow(unit_id:, kind:, click:, mark:, named:, opened:))
   }
   case kind {
     _ if kind == bank_kind ->
-      window(BankClick, bank_flag, "a banker", Banker(unit_id:))
+      window(BankClick, Flag(bank_flag), "a banker", Banker(unit_id:))
     _ if kind == realm_bank_kind ->
-      window(BankClick, realm_bank_flag, "a banker", RealmBanker(unit_id:))
+      window(
+        BankClick,
+        Flag(realm_bank_flag),
+        "a banker",
+        RealmBanker(unit_id:),
+      )
     _ if kind == registrar_kind ->
       window(
         RegistrarClick,
-        registrar_flag,
+        Flag(registrar_flag),
         "a guild registrar",
         Registrar(unit_id:),
       )
     _ if kind == commodity_kind ->
       window(
         MarketClick,
-        commodity_flag,
+        Flag(commodity_flag),
         "a commodity broker",
         Broker(unit_id:),
       )
     _ if kind == auction_kind ->
-      window(MarketClick, auction_flag, "an auctioneer", Auctioneer(unit_id:))
+      window(
+        MarketClick,
+        Flag(auction_flag),
+        "an auctioneer",
+        Auctioneer(unit_id:),
+      )
     _ if kind == engraving_kind ->
       window(
         StationClick,
-        engraving_flag,
+        Flag(engraving_flag),
         "an engraving station",
         EngravingStation(unit_id:),
+      )
+    _ if kind == convert_item_kind || kind == convert_rep_kind ->
+      window(
+        ConverterClick,
+        Conversion,
+        "a converter",
+        Converter(unit_id:, kind:),
       )
     _ -> Error(Nil)
   }
 }
 
 /// Whether the player may use the window's unit now: the click's check with reach (shown,
-/// alive, not Hostile to the player), then that the unit's Creature2 row has the window's flag.
+/// alive, not Hostile to the player), then that the unit's Creature2 row holds what opens the
+/// window. Gives that row.
 fn flagged_checked(
   window window: FlaggedWindow,
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
-) -> Result(Nil, Declined) {
-  let FlaggedWindow(unit_id:, click:, flag:, ..) = window
+) -> Result(Creature2, Declined) {
+  let FlaggedWindow(unit_id:, click:, mark:, kind:, ..) = window
   click_check(
     click:,
     unit_id:,
@@ -672,15 +720,21 @@ fn flagged_checked(
     reach: CheckReach,
     own: fn(talkable) {
       let creature_id = talkable.creature_id
-      let flags = spawn.row_of_spawned(tables:, creature_id:).activation_flags
+      let row = spawn.row_of_spawned(tables:, creature_id:)
+      let marked = case mark {
+        Flag(flag) -> int.bitwise_and(row.activation_flags, flag) != 0
+        Conversion ->
+          converter_kind(tables:, group_id: row.resource_conversion_group_id)
+          == Ok(kind)
+      }
       use <- bool.guard(
-        when: int.bitwise_and(flags, flag) == 0,
+        when: !marked,
         return: Error(Unflagged(window:, creature_id:)),
       )
-      Ok(Nil)
+      Ok(row)
     },
   )
-  |> result.map(fn(_) { Nil })
+  |> result.map(fn(found) { found.1 })
   |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
@@ -759,7 +813,8 @@ fn market_held(
     | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
-    | Some(Registrar(..)) -> False
+    | Some(Registrar(..))
+    | Some(Converter(..)) -> False
   }
 }
 
@@ -929,6 +984,8 @@ pub type Click {
   BankClick
   RegistrarClick
   MarketClick
+  /// A creature whose window converts resources.
+  ConverterClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -973,6 +1030,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
     | unit_facts.Object(talkable:), MarketClick
+    | unit_facts.Object(talkable:), ConverterClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
       Error(ClickNotACreature)
@@ -1020,7 +1078,8 @@ pub fn click_check(
     | ChairClick
     | BankClick
     | RegistrarClick
-    | MarketClick -> {
+    | MarketClick
+    | ConverterClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -1128,6 +1187,57 @@ fn station_opened(
   |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
+/// The click kind that opens the window of a group (`Creature2.resourceConversionGroupId`): 40
+/// for one that gives items for items, 41 for one that gives reputation. The client marks a
+/// creature of any other group with neither kind (`0x140479560`): a turn-in is a vendor's sale,
+/// and the Primal Matrix window shows the currency exchanges.
+fn converter_kind(
+  tables tables: table_store.Tables,
+  group_id group_id: Int,
+) -> Result(Int, Nil) {
+  use first <- result.try(
+    list.first(conversion_window.offered(tables:, group_id:)),
+  )
+  case conversion_kind.of_row(first) {
+    conversion_kind.ItemForItem -> Ok(convert_item_kind)
+    conversion_kind.ItemForReputation
+    | conversion_kind.AccountCurrencyForReputation -> Ok(convert_rep_kind)
+    conversion_kind.TurnInSale
+    | conversion_kind.CurrencyForCurrency
+    | conversion_kind.Other(..) -> Error(Nil)
+  }
+}
+
+/// The group of the converter's window the player holds, while its unit still passes the
+/// click's check.
+pub fn converter_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Option(Int) {
+  case window {
+    Some(Converter(unit_id:, kind:)) ->
+      {
+        use window <- result.try(flagged_window(kind:, unit_id:))
+        flagged_checked(window:, player:, facts:, tables:)
+        |> result.map(fn(row) { row.resource_conversion_group_id })
+        |> result.replace_error(Nil)
+      }
+      |> option.from_result
+    None
+    | Some(Vendor(..))
+    | Some(Trainer(..))
+    | Some(Station(..))
+    | Some(EngravingStation(..))
+    | Some(Banker(..))
+    | Some(RealmBanker(..))
+    | Some(Registrar(..))
+    | Some(Broker(..))
+    | Some(Auctioneer(..)) -> None
+  }
+}
+
 /// Whether the window `of` opens on `unit_id` (a crafting station's or an engraving station's) is
 /// the one the player holds and still stands at a craft's last go: the unit is still shown,
 /// alive, not Hostile to the player and within reach. The window passed the row's check, and a
@@ -1179,6 +1289,7 @@ pub fn bank_held(
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
+    | Some(Converter(..))
     | None -> None
   }
   use #(unit_id, kind, bank) <- option.then(held)
@@ -1603,15 +1714,18 @@ fn describe(declined declined: Declined) -> String {
       <> " has station "
       <> int.to_string(station)
       <> ", but the player holds no active crafting tradeskill that fits it: the client marks no such unit with kind 44"
-    Unflagged(window: FlaggedWindow(unit_id:, kind:, flag:, ..), creature_id:) ->
+    Unflagged(window: FlaggedWindow(unit_id:, kind:, mark:, ..), creature_id:) ->
       "0x07EA kind "
       <> int.to_string(kind)
       <> " names unit "
       <> int.to_string(unit_id)
       <> ", whose Creature2 row "
       <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit 0x"
-      <> int.to_base16(flag)
+      <> case mark {
+        Flag(flag) -> " has no activationFlags bit 0x" <> int.to_base16(flag)
+        Conversion ->
+          " names no ResourceConversionGroup whose window that kind opens"
+      }
       <> ": the client marks no such unit with that kind"
     NotAFlightPath(unit_id:, creature_id:) ->
       "0x07EA kind 45 to 48 names unit "

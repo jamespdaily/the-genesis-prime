@@ -158,6 +158,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.Scanbot(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
     client_request.Repair(asked:) -> ByCharacter(character.Repair(asked:))
+    client_request.Conversion(asked:) ->
+      ByCharacter(character.Conversion(asked:))
     client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
     client_request.Auction(asked:) -> ByCharacter(character.Auction(asked:))
     client_request.FriendWindow(asked:) ->

@@ -20,8 +20,8 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, TakingCash, PayingFare, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Converting, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadConverting, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -265,6 +265,7 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/friendship/own_status
 import genesis_prime/character/guild/founding
+import genesis_prime/character/item/conversion
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
@@ -384,6 +385,12 @@ pub type Kind {
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
   /// A repair the store is asked to save, for the client's intent `seq`.
   Repairing(repair: vendor_repair.Repair, facts: unit_facts.Facts, seq: Int)
+  /// A resource conversion the store is asked to save, for the client's intent `seq`.
+  Converting(
+    converting: conversion.Converting,
+    facts: unit_facts.Facts,
+    seq: Int,
+  )
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
   /// The take of the held cash of loot id `loot_id`: the store is asked to set the currency
@@ -724,6 +731,13 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to a resource conversion.
+  ReadConverting(
+    converting: conversion.Converting,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a currency set.
   ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
   /// The answer of the items to the take of cash.
@@ -1044,6 +1058,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | Converting(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1129,6 +1144,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | Converting(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1225,6 +1241,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | Converting(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1500,6 +1517,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
     Repairing(repair:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
+    Converting(converting:, facts:, seq:) ->
+      ExpectsItems(fn(answer) {
+        ReadConverting(converting:, facts:, seq:, answer:)
+      })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
     TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
@@ -1754,6 +1775,7 @@ fn what(kind kind: Kind) -> String {
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
+    Converting(..) -> "the conversion"
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
@@ -1875,6 +1897,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | MovingSatchel(..)
     | Buying(..)
     | Repairing(..)
+    | Converting(..)
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
@@ -2028,6 +2051,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Repairing(..) -> asked_for(kind:, asked: "a repair")
+    Converting(..) -> asked_for(kind:, asked: "a conversion")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
     PayingFare(for: Flight(..), ..) ->
