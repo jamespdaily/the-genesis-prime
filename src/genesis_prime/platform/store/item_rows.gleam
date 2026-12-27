@@ -1,8 +1,10 @@
 //// The store's rows of items as the items they hold, for the statements of
 //// `genesis_prime/platform/store/worker`: a stack a statement made, its refund, and what a
-//// crafted item keeps (the crafted_item table).
+//// crafted item keeps (the crafted_item table). Also a row of the account's currencies as the
+//// total it holds, which `genesis_prime/platform/store/item_store_requests` reads too.
 
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
+import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -208,4 +210,14 @@ pub fn refund_of(
       Some(store.Refund(until_unix_ms:, unit_price:, currency_type_id:))
     _, _, _ -> None
   }
+}
+
+/// The total one row of the account's currencies holds.
+pub fn held_account_currency(
+  row: sql.LoadAccountCurrenciesRow,
+) -> store.HeldAccountCurrency {
+  store.HeldAccountCurrency(
+    account_currency_type_id: row.account_currency_type_id,
+    amount: row.amount,
+  )
 }

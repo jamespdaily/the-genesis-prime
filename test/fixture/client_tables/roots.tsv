@@ -3868,3 +3868,4 @@ PathReward	322	episode 9 item	path_reward_test
 PathReward	12	mission reward	path_reward_test
 PathMission	158	episode 9 third mission	path_reward_test
 WorldLocation2	42396	vista node	path_place_test
+Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test

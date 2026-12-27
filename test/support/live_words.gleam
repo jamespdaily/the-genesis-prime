@@ -11,3 +11,9 @@
 /// caller with its reason.
 @external(erlang, "live_words_ffi", "most")
 pub fn most(body body: fn() -> a) -> #(a, Int)
+
+/// Collects the calling process now and gives `value` back, so the words live while a body
+/// holds `value` are measured. Without it `most` sees them only when a collection of the
+/// process's own happens to fall there, and a body's last data can go unseen.
+@external(erlang, "live_words_ffi", "held")
+pub fn held(value value: a) -> a

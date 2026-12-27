@@ -733,3 +733,16 @@ pub fn settle_request(
     housing_property_info_id: property,
   ))
 }
+
+/// The request of the account's items among the outs, which hold one ask and it of that group.
+pub fn account_items_asked(outs outs: List(Out)) -> store.AccountItemsRequest {
+  let assert [Ask(request: store.AccountItems(request:), ..)] =
+    list.filter(outs, fn(out) {
+      case out {
+        Ask(..) -> True
+        _ -> False
+      }
+    })
+    as "the account's items are asked of the store once"
+  request
+}

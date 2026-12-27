@@ -354,13 +354,19 @@ def reach_squares(circle: Circle) -> set[tuple[int, int, int]]:
     return squares_in(circle.world_id, cell(circle.x - reach, circle.z - reach), cell(circle.x + reach, circle.z + reach))
 
 
-def spawn_squares(database: str) -> set[tuple[int, int, int]]:
-    """The distinct (world id, area row, area column) of the spawn table's rows (area_file.cell), by psql."""
-    query = "select distinct world_id, 64 + floor(z / 512)::int, 64 + floor(x / 512)::int from spawn"
-    done = subprocess.run(["psql", "-X", "-At", "-F", ",", "-d", database, "-c", query], capture_output=True, text=True)
+def query_rows(database: str, query: str, what: str) -> list[list[str]]:
+    """Each row of the query's answer as its columns' texts, read by psql; raises Refused naming what it could not
+    read."""
+    done = subprocess.run(["psql", "-X", "-At", "-F", "\t", "-d", database, "-c", query], capture_output=True, text=True)
     if done.returncode != 0:
-        raise Refused("psql could not read the spawn table of %s (PGHOST, PGPORT and PGUSER are set by env.sh): %s" % (database, done.stderr.strip()))
-    return {tuple(int(part) for part in line.split(",")) for line in done.stdout.split()}  # type: ignore[misc]
+        raise Refused("psql could not read %s of %s (PGHOST, PGPORT and PGUSER are set by env.sh): %s" % (what, database, done.stderr.strip()))
+    return [line.split("\t") for line in done.stdout.splitlines()]
+
+
+def spawn_squares(database: str) -> set[tuple[int, int, int]]:
+    """The distinct (world id, area row, area column) of the spawn table's rows (area_file.cell)."""
+    query = "select distinct world_id, 64 + floor(z / 512)::int, 64 + floor(x / 512)::int from spawn"
+    return {tuple(int(part) for part in row) for row in query_rows(database, query, "the spawn table")}  # type: ignore[misc]
 
 
 def listed_places(path: Path) -> list[tuple[int, float, float]]:

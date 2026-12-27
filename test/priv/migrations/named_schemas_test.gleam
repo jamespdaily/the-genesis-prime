@@ -30,6 +30,7 @@ const table_schemas = [
   #("account_generic_unlock", "account"),
   #("account_item", "account"),
   #("account_key_binding", "account"),
+  #("account_purchase", "account"),
   #("realm_bank_item", "account"),
   #("character", "character"),
   #("character_ability_tier", "character"),

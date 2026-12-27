@@ -120,6 +120,7 @@ import genesis_prime/platform/step/deadline.{type Deadline}
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/item_rows
+import genesis_prime/platform/store/item_store_requests
 import genesis_prime/platform/store/market_requests
 import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
@@ -4348,7 +4349,10 @@ fn claim_daily_login(
             first.entry_account_item_ids,
             store.HeldAccountItem,
           ),
-          account_currencies: list.map(currencies, held_account_currency),
+          account_currencies: list.map(
+            currencies,
+            item_rows.held_account_currency,
+          ),
         )
       [ClaimRefused(stored: Some(row))]
         if row.claimed_through != expected_claimed_through
@@ -4496,7 +4500,10 @@ fn claim_reward_track(
             _,
             account_item_id,
           )),
-          account_currencies: list.map(currencies, held_account_currency),
+          account_currencies: list.map(
+            currencies,
+            item_rows.held_account_currency,
+          ),
         )
       [TrackClaimRefused(login_is_current: True, stored: Some(stored))] ->
         case int.bitwise_and(stored.claimed_mask, added_bits) {
@@ -4538,6 +4545,29 @@ fn account_items(
         keeps_entry:,
         grant:,
       )
+    store.BuyOffer(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      offer_id:,
+      offer_name:,
+      account_currency_type_id:,
+      price:,
+      account_item_ids:,
+    ) ->
+      item_store_requests.buy(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        offer_id:,
+        offer_name:,
+        account_currency_type_id:,
+        price:,
+        account_item_ids:,
+      )
+    store.ListPurchases(account_id:) ->
+      item_store_requests.purchases(pool:, account_id:)
   }
 }
 
@@ -4568,7 +4598,10 @@ fn add_account_item(
               entry_id: row.account_item_row_id,
               account_item_id:,
             ),
-            account_currencies: list.map(currencies.rows, held_account_currency),
+            account_currencies: list.map(
+              currencies.rows,
+              item_rows.held_account_currency,
+            ),
           )
         }),
       )
@@ -6034,17 +6067,7 @@ fn list_account_currencies(
   unit_of_work.query(fn() {
     sql.load_account_currencies(pool.connection, account_id)
   })
-  |> result.map(list.map(_, held_account_currency))
-}
-
-/// The total one row of the account's currencies holds.
-fn held_account_currency(
-  row: sql.LoadAccountCurrenciesRow,
-) -> store.HeldAccountCurrency {
-  store.HeldAccountCurrency(
-    account_currency_type_id: row.account_currency_type_id,
-    amount: row.amount,
-  )
+  |> result.map(list.map(_, item_rows.held_account_currency))
 }
 
 /// The tradeskills a load hands on, in id order: the stored ones and the hobby the character
@@ -6437,7 +6460,7 @@ fn load_character(
         bind_point_id: row.bind_point_id,
         account_currencies: list.map(
           account_currency_rows,
-          held_account_currency,
+          item_rows.held_account_currency,
         ),
         hidden_centres: list.map(hidden_centre_rows, fn(row) {
           store.HiddenCentre(
