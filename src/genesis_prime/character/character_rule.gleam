@@ -770,7 +770,8 @@ fn entry_rights_changed(
     when: state.privacy == before.privacy
       && state.neighbouring.neighbours == before.neighbouring.neighbours
       && {
-      state.friendships == before.friendships || state.ignored == before.ignored
+      state.friendships == before.friendships
+      || state.ignored == before.ignored
     },
     return: #(state, []),
   )
@@ -10491,7 +10492,10 @@ fn drawn(
         seq:,
         entropy:,
       )
-    Some(character.Rolling(waiting: character.WaitingBagOpen(bag:, drops:), ..)) ->
+    Some(character.Rolling(
+      waiting: character.WaitingBagOpen(bag:, drops:),
+      ..,
+    )) ->
       bag_drawn(
         state: State(..state, rolling: None),
         rules:,
@@ -16591,25 +16595,16 @@ fn loot_bag_answered(
 ) -> #(State, List(Out)) {
   case answer, placed.make {
     store.ItemMade(item_guid:), [stack] ->
-      bag_saved(
-        state:,
-        rules:,
-        now:,
-        bag:,
-        bag_after:,
-        placed:,
-        satchel:,
-        made: [
-          store.HeldItem(
-            item_guid:,
-            item2_id: placed.item2_id,
-            location: stack.location,
-            bag_index: stack.bag_index,
-            stack_count: stack.stack_count,
-            words: stack.words,
-          ),
-        ],
-      )
+      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, satchel:, made: [
+        store.HeldItem(
+          item_guid:,
+          item2_id: placed.item2_id,
+          location: stack.location,
+          bag_index: stack.bag_index,
+          stack_count: stack.stack_count,
+          words: stack.words,
+        ),
+      ])
     store.ItemsSaved, [] ->
       bag_saved(
         state:,
@@ -16750,7 +16745,8 @@ fn bag_saved(
       ),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
-  let #(state, counted) = fired(state:, trigger: character_message.HeldChange)
+  let #(state, counted) =
+    fired(state:, trigger: character_message.HeldChange)
   #(
     state,
     list.flatten([
