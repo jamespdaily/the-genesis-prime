@@ -23097,6 +23097,11 @@ proof = "0x14048ded0.c (2580df99bb1ce2aa): words 0xf, 0x11 and 0x13 plus the clo
 grade = "fairly sure"
 gap = "The values of the type constants (Combat 0, Ability 1, General 2, Item 4, ChecklistActivate 7) are read from the 0xc7 type's use and the table's type counts, and the table's type 5 mapping to 4 from GetType 0x140685170; the words 0x08, 0x0c, 0x10, 0x48 and 0x50 have no reader. What the three names at the manager's word 0xe8 hold is not read, so the 0-based index reading of word 0x24 is the use of it as an index into three entries; GetLastRewardTier 0x1406857d0 returns the word as it is, and what the Lua does with it is not read."
 
+["challenge.ended_after_tier"]
+statement = "What the client says of a challenge that ends by time or by leaving the area. With a tier achieved (record word 0x20 not 0) it plays the completed sound for both, and its line is 'Time Expired: <tier> Achieved' for the time and '<challenge> Complete!' for the leave. With no tier achieved it plays the fail sound for both and its line is 'Failed: <challenge>'."
+proof = "HandleChallengeEvent 0x14048e2b0, by kind. Kind 4: 0x14048ea4e cmp dword ptr [r15 + 0x20], 0x0 (the tiers achieved), 0x14048ea53 jz to 0x14048ebcb mov edx, 0x238de; else 0x14048eaaf mov edx, 0x2fd92. Kind 5: 0x14048ed95 cmp dword ptr [r15 + 0x20], edx, 0x14048ed99 jz to 0x14048ee9a mov edx, 0x238de; else 0x14048edca mov edx, 0x238e0. Each number goes to GetLocalizedText. The saved C 0x14048e2b0.c, cases 4 and 5, has ChallengeFailSound on the first branch and ChallengeCompletedSound and tutorial 0x46 on the other, and ends in ChallengeFailTime and ChallengeFailArea. Texts by `client_files.py text 145630 195986 145632`: 145630 (0x238de) 'Failed: $n', 195986 (0x2fd92) 'Time Expired: $^$1n Achieved', 145632 (0x238e0) '$n Complete!'."
+grade = "sure"
+
 ["challenge.table_entry"]
 statement = "The client's table entry of a Challenge row, built at start-up by 0x14048cb50 from the Challenge and ChallengeTier tables: the row's id, type, target, flags, reward track, completionCount, the zone restriction, trigger volume, start location, world zone, indicator, texts and target group of the reward pane; the number of ChallengeTier rows found (up to the three the row names, in order) and their count values. A row whose tier id has no ChallengeTier row has fewer tiers."
 proof = "Saved C 0x14048cb50.c (8eb22adb6de47956): entry word 10 (offset 0x28) counts the tier rows found and words 0xb..0xd hold their count columns. The 643 Challenge rows name tier ids only in positions 00, then 01, then 02 (211 rows one tier, 40 two, 392 three), every named id has a row (ChallengeTier has 1684 rows) and across the named tiers of a row no count falls: 117 named tier rows count 0 and 19 rows hold two equal counts in a row (challenge 356: 4, 5, 5): python over `gleam run -m tools/table_rows -- Challenge` and `-- ChallengeTier` of 2026-12-16."
@@ -27867,6 +27872,79 @@ name = "FindTradeskillTierAchievement"
 ["Achievement.type37.objectId"]
 statement = "A type 37 achievement's objectId is a TradeskillTier id: the achievement is the one of that tradeskill's tier. All 45 type 37 rows that are not a guild's name an existing TradeskillTier row."
 proof = "The client reads the column so at 0x140644e10 (0x140644e56 mov, 0x140644e6e call of the TradeskillTier lookup). Table rows: gleam run -m tools/table_rows -- Achievement achievementTypeId=37, then TradeskillTier with the objectIds; 1151 names tier row 1 (tradeskill 1, tier 1), 1172 tier row 9 (tradeskill 12, tier 1), 1270 tier row 15 (tradeskill 14, tier 1)."
+grade = "sure"
+
+["Achievement.type63.objectId"]
+statement = "The objectId of a type 63 achievement is a path mission type (PathMission.pathMissionTypeEnum), and its value is how many completed missions of that type its text asks for. The 47 rows hold 15 types: 0 Holdout, 2 Scientist Scan, 3 Explorer Area (Staking Claim), 4 Assassinate, 5 Demolition, 7 SWAT, 13 Scavenger Hunt, 15 Vista (Surveillance or Vista), 18 Power Map (Tracking), 19 Settler Hub (Expansion), 20 Field Study, 21 Infrastructure (Project), 22 Experimentation, 24 Datacube Discovery (Datacube Decryption) and 25 Mayor. Two of the rows, 2904 and 2905, name one mission in their text and are tied to it by their prerequisites."
+proof = "Rows: `gleam run -m tools/table_rows -- Achievement achievementTypeId=63`: 47 rows. Texts: 42 of them ask for as many missions as the row's value. 39 of the 42 use the name that PathMission rows of that type carry before the colon (type 0 'HOLDOUT', 3 'STAKING CLAIM', 4 'ASSASSINATION', 18 'TRACKING', 19 'EXPANSION', 21 'PROJECT', 24 'DATACUBE DECRYPTION' and so on; 4602: 'You completed 5 Expansion missions'), and the three of type 25 say 'mayor missions', the type's own name (its missions are 'CIVIL SERVICE: ...'); the three rows of type 2 name five such kinds and one more (Achievement.type63.objectId.specimen_survey). The other two: 2904 and 2905 ('You helped Daniel Flint exterminate squirg zombies'), objectId 18, prerequisites 18624 and 18641 (type 67, a completed path mission) on missions 1097 and 1124, both type 18 and named 'TRACKING: ...'. The type names are the client's own, registered by 0x140679e50, each number before its name: 0x14067aa86 movabs rcx, 0x402a000000000000 (13), then 0x140b31098 'PathMissionType_Explorer_ScavengerHunt'; 0x14067a90e movabs rcx, 0x4038000000000000 (24), then 0x140b30c40 'PathMissionType_Scientist_DatacubeDiscovery'; 0x14067a5c0 movabs rcx, 0x4039000000000000 (25), then 0x140b30df0 'PathMissionType_Settler_Mayor'. No client code reads the column for this type; the texts and the names settle it."
+grade = "sure"
+
+["Achievement.type130.objectId"]
+statement = "The objectId of a type 130 achievement is a contract quality (PeriodicQuestGroup.contractQualityEnum), which the client shows as the contract's level: 1 Good is Level 1, 2 Excellent is Level 2, 3 Superb is Level 3. Its value is how many completed contracts of that level its text asks for. There are two rows: 25 contracts of level 3 and 150 of level 1."
+proof = "Rows: `gleam run -m tools/table_rows -- Achievement 6072 6073`: 6072 has objectId 3, value 25 and the text 'You completed 25 Level 3 Contracts'; 6073 has objectId 1, value 150 and 'You completed 150 Level 1 Contracts'. Names: the client's list at 0x140c2ef30 holds None 0, Good 1, Excellent 2, Superb 3, Legendary 4. Levels: UI/Contracts/Contracts.lua lines 20 to 24 give Good the text Contract_Level1Repeatable (LocalizedEnum 8970, text 680764), Excellent the text CRB_2 and Superb CRB_3. `gleam run -m tools/table_rows -- PeriodicQuestGroup 49 50 51 52 53 54`: qualities 1, 2 and 3 for each contract type. No client code reads the column for this type."
+grade = "sure"
+
+["Achievement.type131.objectId"]
+statement = "The objectId of a type 131 achievement is a contract type (PeriodicQuestGroup.contractTypeEnum): 1 PvP, 2 PvE. Its value is how many completed contracts of that type its text asks for, 75 in both rows."
+proof = "Rows: `gleam run -m tools/table_rows -- Achievement 6074 6075`: 6074 has objectId 2 and the text 'You completed 75 PvE Contracts'; 6075 has objectId 1 and 'You completed 75 PvP Contracts'. Names: the client's list at 0x140c36fe0 holds None 0, Pvp 1, Pve 2. `gleam run -m tools/table_rows -- PeriodicQuestGroup 49 50 51 52 53 54`: 49 to 51 are type 1 and 52 to 54 type 2. No client code reads the column for this type."
+grade = "sure"
+
+["Achievement.type106.objectId"]
+statement = "The objectId of a type 106 achievement is the type of guild to join: 1 a guild, 2 a circle. Those two are its only rows."
+proof = "Rows: `gleam run -m tools/table_rows -- Achievement 4883 4884`: 4883 has objectId 1 and the text 'You joined a guild'; 4884 has objectId 2 and 'You joined a circle'. Names: the client's own list, registered by 0x14075b350, gives GuildType_Guild 1 (0x14075b39c movabs rcx, 0x3ff0000000000000) and GuildType_Circle 2 (0x14075b404 movabs rcx, 0x4000000000000000). No client code reads the column for this type."
+grade = "sure"
+
+["Achievement.type57.objectId"]
+statement = "The objectId of a type 57 achievement is the PublicEvent it is earned with. Its objectIdAlt is a medal of the event: 1 Bronze, 2 Silver, 3 Gold, or 0 for none named. On every row whose text names a medal the number is that medal's; where a text says only 'a medal' it is 1."
+proof = "Rows: `gleam run -m tools/table_rows -- Achievement achievementTypeId=57`: 124 rows, objectIdAlt 0 on 35, 1 on 59, 2 on 11, 3 on 19. 122 name a PublicEvent row; 3583 and 5758 ('You defeated Doomthorn the Ancient') name 591, which has none. Read against the events' names, the texts of three rows name another expedition than their event (4175, 4184 and 4333: Achievement.type57.objectIdAlt.rule); no other text names another event. Medals in the texts: Bronze on 11 rows, all 1; Silver on 11, all 2; Gold on 19, all 3; 'a medal' on 4 (4140 to 4143), all 1. The client's own numbers for the medals, 0x140687d40: None 0, Bronze 1 (0x14068807a mov qword ptr [rax], r13), Silver 2 (0x1406880cc mov qword ptr [rax], r12), Gold 3 (0x14068811e mov qword ptr [rax], r15). No client code reads the two columns for this type."
+grade = "sure"
+
+["AchievementChecklist.type104.objectIdAlt"]
+statement = "A checklist row of a type 104 achievement names a creature in objectId (Creature2) and the emote to use at it in objectIdAlt (Emotes). All 14 rows, in 12 achievements, read so, and the achievement's text asks for that emote at that creature."
+proof = "Rows: `gleam run -m tools/table_rows -- AchievementChecklist`, the 14 rows of the 12 achievements of type 104, as creature, emote and its command: Lopp Dancer 59304, 34 dance (5320); Adventurer Kiyai 37927, Chief Migisi 24172 and Chief Gorral 34672, 29 laugh (5321, 'the leaders of the Lopp villages'); Barry 54717 and 59438, 23 wave (5384, 5385); Chazz Quivermoon 53830 and 47724, 334 hug (5386, 5387); Matuk the Scorned 70444, 401 taunt (6094); Fringebooter Chef 71536, 24 applaud (6229), Captain 71535, 30 salute (6230) and Razortail 71493, 344 pat (6231); Kezrek Warbringer 66100, 17 flex (4788); Victor Lazarin 47890, 31 cry (4782). Names from Creature2.localizedTextIdName, commands from `gleam run -m tools/table_rows -- Emotes`. The client reads objectId as a creature for this type: NameAchievementChecklistSlot 0x14048c100 sends type 0x68 to 0x14048c15e, where 0x14048c167 calls 0x1404835c0. No client code reads objectIdAlt; the texts and the emotes' commands settle it."
+grade = "sure"
+
+["Achievement.type63.objectId.specimen_survey"]
+statement = "Achievements 4552, 4553 and 4554 (objectId 2) count completed Scientist Scan missions, type 2, alone."
+proof = "The three rows hold objectId 2 and no second type. Their text: 'Analysis, Archaeology, Biology, Botany, Chemistry, or Specimen Survey missions'. PathMission rows named 'SPECIMEN SURVEY: ...' are type 23, 14 of that type's 16."
+grade = "fairly sure"
+gap = "The row and its text disagree on type 23, and the client counts nothing itself. A record of a player's progress on one of the three after a Specimen Survey settles it."
+
+["Achievement.type57.objectIdAlt.rule"]
+statement = "An event achievement (type 57) is earned when the event ends with the medal in objectIdAlt or a better one; 0 asks for no medal. For the 44 rows that hold 1 and name no medal, any win counts."
+proof = "The numbers rise with the medal (Achievement.type57.objectId). The texts 'You earned a medal in Stormtalon's Lair' (4140) and its three like hold 1, which fits 'at least Bronze'."
+grade = "fairly sure"
+gap = "No client code compares the medal. Three rows name another event than their text: 4184 says Outpost M-13 and holds 447 (Deep Space Exploration; 108 is Outpost M-13), 4175 and 4333 say Void Hunter and hold 206 (Silent Drifting). A retail record of a player who earned the Gold achievement but not the Silver of one run, or both, settles the first part."
+
+["Achievement.type62.path"]
+statement = "A type 62 achievement counts completed path missions of one path, whatever their mission type. The row names no path in objectId: the path is named only by the row's prerequisite (type 52), and value is the number of missions the text asks for."
+proof = "Table rows: all 12 rows of type 62 hold objectId 0 and objectIdAlt 0. Their prerequisites are 2965 (type 52, value 0, Soldier), 2968 (1, Settler), 2966 (2, Scientist) and 2967 (3, Explorer), three rows each, with values 25, 50 and 125 (75 for the Settler). The number needed is value: GetNumNeeded, 0x14048c389 mov eax, dword ptr [rax + 0x2c] (offset 44 is value), for every type but the checklists and 42. Texts: 4618 'You completed 25 Soldier missions', 4624 'You completed 25 Scientist missions'."
+grade = "sure"
+
+["Achievement.type133.objectId"]
+statement = "A type 133 achievement counts completed contracts, and its row and text name no level and no side. Its objectId is 13 on all 7 rows, the number every contract quest has as its Quest2.type."
+proof = "Table rows: 6063, 6064 and 6067 to 6071 hold objectId 13 and objectIdAlt 0; 6063 'You completed your first Contract'. The 51 Quest2 rows whose periodicQuestGroupId names a contract group (PeriodicQuestGroup 49 to 54) all have type 13. The number needed is value: GetNumNeeded, 0x14048c389 mov eax, dword ptr [rax + 0x2c] (offset 44 is value), for every type but the checklists and 42."
+grade = "sure"
+
+["Achievement.type101.slots"]
+statement = "A type 101 achievement is a checklist of taxi nodes: 4714 lists 16 for the Exiles and 4715 lists 15 for the Dominion. Every listed node opens by level alone, the last at level 39."
+proof = "Table rows: the 31 AchievementChecklist rows of 4714 and 4715 name TaxiNode rows in objectId (0x14048c100 reads it so), and each node has type 0, flags 56 (bit 1, open from the start, is not set) and an autoUnlockLevel of 3, 11, 20, 32 or 39. IsTaxiNodeOpen 0x1404ad9b0 opens such a node when the player's level is at least that. Text of both: 'You unlocked all major Taxi Kiosks'."
+grade = "sure"
+
+["Achievement.plain_counts"]
+statement = "Types 72 (challenges completed), 107 (group joined), 108 (friend added) and 113 (decor bought) name nothing: the non-guild rows hold objectId 0, and value is the number the text asks for."
+proof = "Table rows: type 72, 4390 to 4393, values 100, 250, 500 and 1000, 4390 'You completed 100 challenges'; type 107, 4885, value 1, 'You joined a group'; type 108, 4886, value 1, 'You added a player to your friends list'; type 113, 4999 to 5002, values 1, 25, 100 and 250, 5000 'You purchased 25 decor items for your house'. The number needed is value: GetNumNeeded, 0x14048c389 mov eax, dword ptr [rax + 0x2c] (offset 44 is value), for every type but the checklists and 42."
+grade = "sure"
+
+["Achievement.type72.repeats"]
+statement = "A challenge completed again counts again toward the type 72 achievements."
+proof = "4393 asks for 1,000 completed challenges, and Challenge has 643 rows, 638 of them with completionCount -1 (no limit), so the number cannot be reached by counting each challenge once."
+grade = "fairly sure"
+gap = "The client only shows the server's count, so it does not state the rule. A retail record of a player past 643 would settle it."
+
+["opcode.0x37e.target"]
+statement = "Which target an emote typed as a command carries. has-target is 1 only when the player targets another player or creature, or types a name, and the Emotes row's three targeted texts (localizedTextIdArgToAll, ArgToArg, ArgToSelf) are all set. The unit id is then the target's, or the unit found by the typed name. The client tests no range."
+proof = "SendPlayerEmote 0x140405e90: 0x140405f26 cmp dword ptr [rdi + 0x10], esi; 0x140405f2b cmp dword ptr [rdi + 0x18], esi; 0x140405f30 cmp dword ptr [rdi + 0x14], esi, each with je 0x140405f8c, which leaves has-target 0. Row offsets 16, 20 and 24 are the three texts. By target: 0x140405f50 mov dword ptr [rbp - 0x3d], 0x1; 0x140405f63 mov esi, dword ptr [rax + 0x108]. By name: 0x140405f75 sets has-target, 0x140405f7c call 0x1403d9160 finds the unit, 0x140405f86 takes its id. Sent at 0x140405fbc call 0x1403f4900 with 0x37e. No distance is computed between the entry and the send. All 10 emotes that type 104 slots name (17, 23, 24, 29, 30, 31, 34, 334, 344, 401) have the three texts."
 grade = "sure"
 
 ["opcode.0x823"]

@@ -31,7 +31,7 @@
 ////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
 ////                                                that ran out: a warning, the item stays and its
 ////                                                timer asks again, as the player asked for nothing
-//// Learning    an answer of the schematics ─▶ ReadLearning   (Added, AlreadyStored, NotHeld, SchematicRefused)
+//// Learning    an answer of the schematics ─▶ ReadLearning   (Learned, NotHeld, SchematicRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the set stays)
@@ -247,6 +247,7 @@ import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -370,12 +371,13 @@ pub type Kind {
     teaches: List(Int),
     open_sets: List(Int),
   )
-  /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
-  /// `message`): the frame and the set change wait for the store's answer.
-  Learning(message: SchematicLearned)
-  /// The learn of a recipe a completed achievement rewards (`character_rule.recipes_reconciled`):
-  /// as `Learning`, but nobody asked for it and the next play owes it again.
-  LearningReward(message: SchematicLearned)
+  /// The learn of the crafting recipes the store is asked to save (`schematic_book.learn` made
+  /// each of `messages`): the frames and the set change wait for the store's answer.
+  Learning(messages: List(SchematicLearned))
+  /// The learn of the recipes completed achievements reward
+  /// (`character_rule.recipes_reconciled`): as `Learning`, but nobody asked for it and the next
+  /// play owes it again.
+  LearningReward(messages: List(SchematicLearned))
   /// The entries `changes` of the character's tradeskill book the store is asked to save (a learn
   /// or a swap: `tradeskill_book.learn` made them), made against `facts` (what the answer's quest
   /// count reads), for the client's intent `seq`: the book change and the frames of 0x0860 wait
@@ -669,10 +671,13 @@ pub type Reading {
   )
   /// The answer of a save of the player's place, with what follows the save.
   ReadSave(then: AfterSave, answer: store.MoveAnswer)
-  /// The answer of a learned recipe.
-  ReadLearning(message: SchematicLearned, answer: store.SchematicsAnswer)
-  /// The answer of the learn of a reward recipe (`LearningReward`).
-  ReadLearningReward(message: SchematicLearned, answer: store.SchematicsAnswer)
+  /// The answer of learned recipes.
+  ReadLearning(messages: List(SchematicLearned), answer: store.SchematicsAnswer)
+  /// The answer of the learn of reward recipes (`LearningReward`).
+  ReadLearningReward(
+    messages: List(SchematicLearned),
+    answer: store.SchematicsAnswer,
+  )
   /// The answer of saved tradeskill entries.
   ReadTradeskilling(
     changes: List(store.HeldTradeskill),
@@ -1358,10 +1363,10 @@ fn expects(kind kind: Kind) -> Expects {
         ReadSpending(ref:, item:, spend:, facts:, teaches:, open_sets:, answer:)
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
-    Learning(message:) ->
-      ExpectsSchematics(fn(answer) { ReadLearning(message:, answer:) })
-    LearningReward(message:) ->
-      ExpectsSchematics(fn(answer) { ReadLearningReward(message:, answer:) })
+    Learning(messages:) ->
+      ExpectsSchematics(fn(answer) { ReadLearning(messages:, answer:) })
+    LearningReward(messages:) ->
+      ExpectsSchematics(fn(answer) { ReadLearningReward(messages:, answer:) })
     Tradeskilling(changes:, facts:, seq:) ->
       ExpectsTradeskills(fn(answer) {
         ReadTradeskilling(changes:, facts:, seq:, answer:)
@@ -1583,9 +1588,9 @@ fn what(kind kind: Kind) -> String {
       "the payment of the rapid transport fare of " <> int.to_string(fare)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
-    Learning(message:) | LearningReward(message:) ->
-      "the learn of the recipe "
-      <> int.to_string(message.tradeskill_schematic2_id)
+    Learning(messages:) | LearningReward(messages:) ->
+      "the learn of "
+      <> schematic_book.named(recipes: schematic_book.ids(messages:))
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       achievement_book.save_named(changes:)
