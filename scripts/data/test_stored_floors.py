@@ -38,17 +38,18 @@ class StoredFloors(unittest.TestCase):
             ("past an iris door", cave(floor, props=iris), (6.0, 0.0), ["none", "0.00", "cave.sector.i3", "yes"]),
             ("past another door", cave(floor, props=other), (6.0, 0.0), ["none", "0.00", "cave.sector.i3", "no"]),
             (
-                "on a rock far over the room",
-                cave(floor, level(5.0, 16.0, 2.4), props=[("rock", square(2.0, 4.8), 10.0)]),
-                (10.0, 4.8),
-                ["none", "4.80", "rock.m3", "yes"],
+                "on a rock with no room under it",
+                cave(floor, props=[("rock", square(2.0, 2.4), 18.0)]),
+                (18.0, 2.4),
+                ["none", "2.40", "rock.m3", "yes"],
             ),
         ]:
             with self.subTest(name):
                 self.assertEqual(rows(files, *at), [expected])
 
         with self.subTest("the ground is a floor"):
-            with mock.patch.object(dungeon_scan.Scene, "ground_at", lambda self, x, z: -0.5):
+            # The ground here has no end, so the walk goes only a little way.
+            with mock.patch.object(dungeon_scan.Scene, "ground_at", lambda self, x, z: -0.5), mock.patch.object(stored_floors, "FAR", 20.0):
                 self.assertEqual(rows(cave(level(-4.0, -3.0, -40.0)), 6.0, -0.5), [["-0.50", "-0.50", "ground", "yes"]])
 
 

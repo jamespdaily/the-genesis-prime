@@ -12,7 +12,7 @@ sys.path.insert(0, str(REPOSITORY / "scripts" / "data"))
 
 import cave_floors  # noqa: E402
 import extract_tables  # noqa: E402
-from dungeon_scan import Mesh  # noqa: E402
+from dungeon_scan import SOLID, Mesh  # noqa: E402
 from test_dungeon_scan import area_file, client_of, model_file, square  # noqa: E402
 
 
@@ -52,7 +52,7 @@ def box(half: float, low: float, high: float) -> Mesh:
 
 
 def structure_file(*meshes: Mesh) -> bytes:
-    """A structure file holding the meshes' triangles, all colliding."""
+    """A structure file holding the meshes' triangles, each one a player is stopped by (flags 0x2)."""
     vertices: list[tuple[float, float, float]] = []
     indices: list[int] = []
     for more, order in meshes:
@@ -60,7 +60,7 @@ def structure_file(*meshes: Mesh) -> bytes:
         vertices += more
     points = b"".join(struct.pack("<3f", *vertex) for vertex in vertices)
     order = struct.pack("<%dI" % len(indices), *indices)
-    flags = bytes(2 * (len(indices) // 3))
+    flags = struct.pack("<%dH" % (len(indices) // 3), *[SOLID] * (len(indices) // 3))
     header = bytearray(0x1B0)
     header[:4] = b"FEDS"
     struct.pack_into(
