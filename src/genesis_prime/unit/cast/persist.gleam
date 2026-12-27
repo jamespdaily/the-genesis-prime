@@ -240,7 +240,13 @@ pub fn units_off(
     cast_field.units_of(cast:, cast_id:, holder:)
     |> list.filter(fn(unit_id) {
       unit_id != caster.unit_id
-      && !holds_under(spell: holder.spell, cast:, caster:, subject:, unit_id:)
+      && !holds_under(
+        spell: holder.spell,
+        cast:,
+        caster:,
+        subject:,
+        unit_id:,
+      )
     })
     |> list.map(fn(unit_id) { lasting.NodeOff(cast_id:, unit_id:) })
   })

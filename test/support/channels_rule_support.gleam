@@ -4,10 +4,10 @@
 //// Character numbers, channel ids and names are the tests' own choices.
 
 import genesis_prime/character/chat/custom_channels.{type Effect}
+import genesis_prime/data/message/chat_channel_join_failed
 import genesis_prime/data/message/chat_channel_action
 import genesis_prime/data/message/chat_channel_action_taken
 import genesis_prime/data/message/chat_channel_flags
-import genesis_prime/data/message/chat_channel_join_failed
 import genesis_prime/data/message/chat_channel_joined
 import genesis_prime/data/message/chat_channel_left
 import genesis_prime/data/message/chat_channel_result

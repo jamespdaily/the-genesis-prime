@@ -454,7 +454,10 @@ pub fn a_ticking_proxys_apply_gate_is_read_at_the_go_and_its_own_gate_at_each_ti
       }
     }
   })
-  assert list.count(gated, fn(row) { list.is_empty({ row.4 }.at_go) }) == 2
+  assert list.count(gated, fn(row) {
+      list.is_empty({ row.4 }.at_go)
+    })
+    == 2
     as "Disruptive Module's 2 rows"
   // Rows 210449 and 210627. The press starts 79790 in its own go, so the caster is under it at
   // every tick and row 37397 (not under 79790) would fail from the first. 210627 also names

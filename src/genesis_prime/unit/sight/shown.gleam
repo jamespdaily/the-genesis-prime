@@ -741,7 +741,8 @@ pub fn with_face(
       let faced_yaw = case face {
         creature_turn.Fixed(facing:)
         | creature_turn.Home(facing:)
-        | creature_turn.Spinning(from: facing, ..) -> Some(facing.yaw)
+        | creature_turn.Spinning(from: facing, ..) ->
+          Some(facing.yaw)
         creature_turn.Unit(..) | creature_turn.Point(..) -> creature.faced_yaw
       }
       dict.insert(
