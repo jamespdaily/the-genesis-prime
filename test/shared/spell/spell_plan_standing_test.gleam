@@ -51,8 +51,8 @@ fn rows() -> List(Row) {
     ),
     Row(
       81_886,
-      False,
-      "only the rune Item2 80982 (family 33, no slot) names ItemSpecial 9261",
+      True,
+      "the rune Item2 80982 (family 33) names ItemSpecial 9261: a rune's spell stands while the rune is in a worn item",
     ),
     Row(
       83_572,
