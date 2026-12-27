@@ -29344,3 +29344,35 @@ grade = "sure"
 statement = "Flag 0x80 of a MatchingGameType lets a group of both factions queue for it; without the flag the client refuses such a group with result 50 (CannotQueueCrossFaction), and it always refuses one for match type 2 (Adventure). No row of an adventure type (2, 12 and 13: 8 rows) or of World Story (9: 2 rows) has the flag. Every row of a dungeon type (1, 10 and 14: 9 rows) has it, and of the expedition types (8, 11 and 15: 13 rows) all but row 78."
 proof = "0x1405c3042 test byte ptr [r8 + 0x10],0x80 in CheckGroupMayQueue 0x1405c2fd0, whose result there is 0x1405c3060 mov eax,0x32 (the group's mixed-faction flag is read by 0x1405c3055 mov eax,dword ptr [rax + 0x8] and 0x1405c3058 shr eax,0x8); offset 16 is matchingGameTypeEnumFlags and offset 12 matchTypeEnum (`gleam run -m tools/table_rows -- MatchingGameType --columns`). Rows: `gleam run -m tools/table_rows -- MatchingGameType`, 69 rows. Of the types 1, 2 and 8 to 15, the rows without the flag: 8, 18, 44, 45, 47, 48 (type 2), 83 (type 12), 89 (type 13), 74, 75 (type 9), 78 (type 8)."
 grade = "sure"
+
+["Salvage.item2TypeId"]
+statement = "The Salvage table names which item types can be salvaged and from which level; it names no result. 2,335 rows of an Item2 type and a level, over 30 types: armor 1 to 6, 8 to 13 and 15 to 20, weapons 45, 46, 48, 51, 79 and 204, energy shield 53, decor 155, weapon attachment 298, support system 299, implant 301, and type 0, which no item has."
+proof = "`gleam run -m tools/table_rows -- Salvage --columns` (three columns: ID, item2TypeId, level) and `-- Salvage`. `-- Item2`: 54,905 rows have one of the types, 2,449 of them with flags bit 8."
+grade = "fairly sure"
+gap = "Read from a table dump; salvage_yield_test holds the count of item types."
+
+["TradeskillMaterial.categories"]
+statement = "The material categories run tier by tier in displayIndex order. Category 1 (metals), 6 (leathers) and 7 (cloths) hold 15 rows each: three materials for each of the five tiers. Category 18 holds the seven signs (78089 to 78095) at displayIndex 0 to 6 and then the eight rune fragments (78096 to 78103). Category 24 holds the power cores, six for each of the first five tiers: the weak, the basic, the advanced and three training cores, then five more."
+proof = "`gleam run -m tools/table_rows -- TradeskillMaterial`, grouped by tradeskillMaterialCategoryId and sorted by displayIndex, with item2IdStatRevolution as the item. The satchel links by that column (record 0x1404422f0.tradeskill_material)."
+grade = "fairly sure"
+gap = "Read from a table dump; salvage_yield_test holds the items of categories 1, 5 to 8, 18 and 24 that a salvage gives."
+
+["TradeskillSchematic2.rune.fragment_power"]
+statement = "Each of the eight rune fragments goes into runes of one power band: 78096 makes runes of power 10, 78097 of 20, 78098 of 30, 78099 of 40, 78100 of 50, 78101 of 80, 78102 of 100, 78103 of 120 and 140."
+proof = "`gleam run -m tools/table_rows -- TradeskillSchematic2` for tradeskill 22 rows that name the fragment, with `-- Item2` for each output's powerLevel."
+grade = "fairly sure"
+gap = "Read from a table dump; salvage_yield_test holds the fragment each level gives, not the recipes."
+
+["0x1403c1460"]
+statement = "SalvageItem refuses, with no message, a place at location 300 or above, with no bag index, or a worn index of 31 or above; so it would send for a worn item. A held item with flag 0x10, and any reason from CanSalvageItem 0x1403d67d0, is shown to the player and nothing is sent. After sending message 0x15e it sets a mark that redraws the windows."
+proof = "Saved C 0x1403c1460.c (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "SalvageItem"
+
+["0x1403d67d0"]
+statement = "CanSalvageItem returns 0x48 for Item2 flag 0x100 or when the salvage rows do not allow the item (0x1404aa7d0), 0x2a when the player's level is below GameFormula 1034, else 0. It reads no bind state."
+proof = "Saved C 0x1403d67d0.c (73a2c399c3faf4ef)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The body of 0x1404aa7d0 is not re-read here."
+name = "CanSalvageItem"

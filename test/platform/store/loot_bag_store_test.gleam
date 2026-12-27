@@ -245,7 +245,7 @@ pub fn a_salvage_takes_the_item_and_fills_the_satchel_or_changes_nothing_test() 
   let #(epoch, before) = login(stored:)
   let assert [gear] = before as "the armor is held"
   // A login that is no longer current.
-  let _ = login(stored:)
+  let #(_, _) = login(stored:)
   assert salvage(epoch, gear, 0) == ForItems(ItemsNotSaved)
   assert held() == #(before, []) as "nothing changed for a stale login"
   // The satchel count moved.

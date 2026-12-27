@@ -316,7 +316,7 @@ pub fn the_rune_fragment_follows_the_items_power_level_test() -> Nil {
 }
 
 pub fn every_salvageable_type_has_a_family_and_every_result_is_held_by_the_tables_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()

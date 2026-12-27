@@ -1,11 +1,12 @@
-//// The rule of the client's salvage request for an item (0x015E), for the items it opens as a
-//// loot bag: which request the server answers and which item it gives.
+//// The rule of the client's salvage request for an item (0x015E): which request the server
+//// answers and what the item gives. A loot bag gives one of its recorded contents, and gear one
+//// of the results `salvage_yield` lists for it, so both go the same way from there.
 ////
 //// ```
 //// 0x015E (place, guid) ─▶ decide ─▶ NotSent    a request the client's sender never makes
 ////                                ├ Refused    the client's CanSalvageItem would refuse: 0x56A with its code
-////                                ├ NoEffect   an item the tables allow that no record gives contents to
-////                                └ Opens      a bag with a record: it gives one of its recorded items
+////                                ├ NoEffect   worn or banked gear, or an item with nothing to give
+////                                └ Opens      a bag with a record, or gear: it gives one of a list
 //// ```
 ////
 //// - The client's sender `0x1403c1460` refuses without sending a location of 300 or more, a bag
@@ -32,8 +33,10 @@
 ////   Salvage row allows is sent by the confirm button, from level 8 up.
 //// - Marked guesses: the client's tables hold no contents of a bag, so a bag with a retail record
 ////   (genesis_prime/shared/item/loot_bag_content) gives one of its items and a bag with none is
-////   refused with 0x48 and kept; the keys are not modelled, so a key item is refused with 0x20;
-////   an item that only a Salvage row allows has no effect.
+////   refused with 0x48 and kept; the keys are not modelled, so a key item is refused with 0x20.
+//// - **Gear** is an item that only a Salvage row allows, sent by the confirm button. Gear that is
+////   worn or in the bank is not salvaged: the client's sender would send a worn item, but the
+////   stock Salvage windows list the bags only (a marked guess). A loot bag opens from the bank.
 
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/table/game_formula
@@ -44,10 +47,13 @@ import genesis_prime/data/table/salvage
 import genesis_prime/data/table/salvage_exception
 import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/creature/creature_drop.{type Drop}
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import genesis_prime/shared/item/salvage_yield
 import genesis_prime/shared/spell/spell_effect
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -62,8 +68,8 @@ pub type Decision {
   NoEffect(why: String)
   /// The request is refused with the item error `code`, the item kept.
   Refused(item: HeldItem, code: Int)
-  /// The item is a bag with a record: it gives one of `drops`.
-  Opens(bag: HeldItem, drops: List(Drop))
+  /// The item is a bag with a record or gear: it gives `amount` of one of `drops`.
+  Opens(bag: HeldItem, drops: List(Drop), amount: Int)
 }
 
 /// What the Salvage and SalvageException tables say of an item: the flags of each exception row by
@@ -163,7 +169,7 @@ pub fn decide(
       let index = table_store.derived(tables:, key: index_key)
       case refusal(tables:, index:, level:, item:) {
         Ok(code) -> Refused(item:, code:)
-        Error(Nil) -> allowed(index:, contents:, item:)
+        Error(Nil) -> allowed(tables:, index:, contents:, item:)
       }
     }
   }
@@ -244,18 +250,16 @@ fn refusal(
   )
 }
 
-/// What an item the client would send does: a bag with a record opens, and any other has no
-/// contents to give.
+/// What an item the client would send does: a bag with a record opens, gear is salvaged, and
+/// any other has nothing to give.
 fn allowed(
+  tables tables: table_store.Tables,
   index index: Index,
   contents contents: BagContents,
   item item: HeldItem,
 ) -> Decision {
   case dict.get(index.exceptions, item.item2_id.value) {
-    Error(Nil) ->
-      NoEffect(
-        why: "the item has a Salvage row and no SalvageException row, and no contents are recorded for it",
-      )
+    Error(Nil) -> salvaged(tables:, item:)
     Ok(flags) ->
       case spell_effect.has_flag(flags, flag_auto_salvage) {
         False ->
@@ -266,9 +270,27 @@ fn allowed(
           case
             loot_bag_content.get(contents:, bag_item2_id: item.item2_id.value)
           {
-            Ok(drops) -> Opens(bag: item, drops:)
+            Ok(drops) -> Opens(bag: item, drops:, amount: 1)
             Error(Nil) -> Refused(item:, code: error_unusable)
           }
       }
+  }
+}
+
+/// What gear gives: one of its salvage results, from the bags only.
+fn salvaged(
+  tables tables: table_store.Tables,
+  item item: HeldItem,
+) -> Decision {
+  use <- bool.guard(
+    when: item.location != bank_place.inventory_location,
+    return: NoEffect(why: "worn and banked gear is not salvaged"),
+  )
+  case
+    item2.get(tables:, id: item.item2_id)
+    |> result.try(salvage_yield.drops(tables:, row: _))
+  {
+    Ok(drops) -> Opens(bag: item, drops:, amount: salvage_yield.given)
+    Error(Nil) -> NoEffect(why: "the item's type has no salvage results")
   }
 }

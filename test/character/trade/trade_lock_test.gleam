@@ -380,15 +380,18 @@ pub fn a_repeated_or_offered_salvage_changes_nothing_test() -> Nil {
   assert outs |> list.contains(character_rule.Draw(count: 4)) == False
   assert after.items == state.items
   // The other one salvages once; the same request again finds no item with that guid.
-  let #(done, outs) =
+  let #(asked, outs) =
     driver.steps(state:, rules:, messages: [
       salvage(2, 62),
       character_message.Drawn(entropy: <<0:size(32)>>),
+    ])
+  assert list.length(friendship_support.asks_of(outs:)) == 1
+  let #(done, _) =
+    driver.steps(state: asked, rules:, messages: [
       character_message.Answered(
         outcome: character_ask.Answered(answer: store.ForItems(store.ItemsSaved)),
       ),
     ])
-  assert list.length(friendship_support.asks_of(outs:)) == 1
   assert list.find(done.items, fn(item) { item.item_guid == 62 }) == Error(Nil)
   let #(again, outs) =
     driver.steps(state: done, rules:, messages: [salvage(2, 62)])

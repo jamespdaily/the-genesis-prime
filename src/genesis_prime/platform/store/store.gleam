@@ -2815,14 +2815,16 @@ pub type ItemsRequest {
     credits_held: Int,
     credits_after: Int,
   )
-  /// A loot bag opened, all or none, in one statement: only while the login is the character's
+  /// A loot bag opened or gear salvaged, all or none: only while the login is the character's
   /// current one and the row of `bag` is held as `bag` holds it (and each stack of `placed.grow`
   /// as its `held_count` holds it), the bag's row is deleted when `bag_after` is 0 or else set to
   /// the stack count `bag_after`, each stack of `placed.grow` is raised and each of `placed.make`
   /// inserted as `BuyFromVendor` does it. A yield that joins the bag's own stack is folded into
-  /// `bag_after` and is not in `placed.grow`. Answered by `ItemMade` with the guid of the stack made
-  /// when `placed.make` holds one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the
-  /// login is no longer current or a row was not as held.
+  /// `bag_after` and is not in `placed.grow`. With `satchel`, the satchel's count of its material
+  /// is also set to `after`, only while it is held as `held` (no row is 0), in the same
+  /// transaction. Answered by `ItemMade` with the guid of the stack made when `placed.make` holds
+  /// one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the login is no longer current
+  /// or a row was not as held.
   OpenBag(
     account_id: AccountId,
     character_id: CharacterId,

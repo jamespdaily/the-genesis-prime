@@ -1,6 +1,7 @@
 //// What the client's salvage request (0x015E) gives, by item: how many of the items its
 //// SalvageException table lets the client salvage on a right-click have a recorded content, how
-//// many are refused for the key they need, and how many items only a Salvage row allows.
+//// many are refused for the key they need, and how many items only a Salvage row allows (gear),
+//// with how many of those the server salvages and what of salvage it lacks.
 ////
 //// - **A flag-bit-0 item** is an Item2 row that a SalvageException row of flags bit 0 names
 ////   (`CanAutoSalvageItem`, 0x1403ad020). An item whose Item2 flags hold 0x100 is refused by the
@@ -11,8 +12,9 @@
 ////   recorded contents: the server refuses it and keeps it (a marked guess).
 //// - **A Salvage-row item** is an Item2 row of a type a Salvage row names at or below the item's
 ////   power level (the client's FindSalvageRows), with no exception row and no 0x100: the client
-////   sends it from the salvage confirm button, and the server gives it no effect. An item of such
-////   a type with every Salvage row above its power level is refused by the client itself (0x48).
+////   sends it from the salvage confirm button, and the server gives one result of the list
+////   `salvage_yield` makes for it. An item of such a type with every Salvage row above its power
+////   level is refused by the client itself (0x48).
 //// - **An exception-only item** is an Item2 row that a SalvageException row without bit 0 names (45
 ////   rows, flags 0) and no 0x100: FindSalvageRows finds its exception row, so the client sends it
 ////   from the confirm button at level 8 or more, and the server gives it no effect.
@@ -25,6 +27,7 @@ import genesis_prime/data/table/salvage
 import genesis_prime/data/table/salvage_exception
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
+import genesis_prime/shared/item/salvage_yield
 import genesis_prime/shared/spell/spell_effect
 import gleam/int
 import gleam/list
@@ -51,6 +54,8 @@ pub type Report {
     /// Item2 rows with no exception row and no 0x100, of a type a Salvage row names at or below
     /// the row's power level.
     salvage_row_items: Int,
+    /// Of them, the rows the server has salvage results for.
+    salvaged_items: Int,
     /// Item2 rows with no exception row and no 0x100, of a type whose Salvage rows are all above
     /// the row's power level: the client refuses them.
     below_salvage_rows: Int,
@@ -114,6 +119,11 @@ pub fn measure(
       !set.contains(named_bit_0, row.id)
       && !spell_effect.has_flag(row.flags, 0x100)
     })
+  let allowed =
+    list.filter(others, fn(row) {
+      !set.contains(named, row.id)
+      && rule.salvage_row_reaches(levels: lowest, row:) == Ok(True)
+    })
   Report(
     flag_bit_0_items: list.length(bit_0),
     refused_by_the_client: list.length(refused),
@@ -123,9 +133,9 @@ pub fn measure(
     exception_only_items: list.count(others, fn(row) {
       set.contains(named, row.id)
     }),
-    salvage_row_items: list.count(others, fn(row) {
-      !set.contains(named, row.id)
-      && rule.salvage_row_reaches(levels: lowest, row:) == Ok(True)
+    salvage_row_items: list.length(allowed),
+    salvaged_items: list.count(allowed, fn(row) {
+      result.is_ok(salvage_yield.drops(tables:, row:))
     }),
     below_salvage_rows: list.count(others, fn(row) {
       !set.contains(named, row.id)
@@ -156,8 +166,11 @@ pub fn render(report report: Report) -> String {
   <> " Item2 rows need a key (flags bit 2): the server does not model the keys and refuses them with 0x20\n"
   <> int.to_string(report.refused_by_the_client)
   <> " Item2 rows are refused by the client itself (Item2 flags 0x100)\n"
+  <> int.to_string(report.salvaged_items)
+  <> " of "
   <> int.to_string(report.salvage_row_items)
-  <> " Item2 rows are of a type a Salvage row names at or below their power level: the client sends them from the salvage confirm, and the server gives them no effect\n"
+  <> " Item2 rows of a type a Salvage row names at or below their power level give one salvage result (the client sends them from the salvage confirm; worn and banked ones are refused)\n"
+  <> "Salvage lacks: contents of kits, rune sacks, coffers and other non-gear items with no recorded contents; lockbox keys; quest items a player salvages (32895, 34057, 47806), refused; cloth salvageables (Item2 type 453, deprecated and never held); five rarer tech scraps, never given; the extra result of a salvage critical; an item whose item level was raised past its Item2 row; salvage achievements\n"
   <> int.to_string(report.exception_only_items)
   <> " Item2 rows are named by a SalvageException row of flags 0: the client sends them from the salvage confirm, and the server gives them no effect\n"
   <> int.to_string(report.below_salvage_rows)
