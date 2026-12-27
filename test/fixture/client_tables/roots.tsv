@@ -4310,3 +4310,13 @@ TargetGroup	12279	a group of a bonus goal of Fragment Zero	fragment_zero_event_t
 TargetGroup	12461	a group of a bonus goal of Fragment Zero	fragment_zero_event_test
 Prerequisite	36456	the Xenobite eggs' visibility	visibility_test
 Prerequisite	36463	the found Captain Hugo's visibility	visibility_test
+ActionBarShortcutSet	299	the Engineer pet bar: attack, stop, dismiss all and Go To Location	pet_bar_test, game_wire_pet_bar_test
+ActionBarShortcutSet	499	the bar of one pet: its dismiss	pet_bar_test
+Spell4	41693	Go To Location, the pet bar slot 3 spell	cast_go_to_test
+Quest2	9035	salvage tutorial quest, pushes item 32895	pushed_item_test, character_loot_bag_rule_test, game_wire_pushed_item_test
+QuestObjective	16242	collect 32896, objective of quest 9035	pushed_item_test, game_wire_pushed_item_test
+QuestObjective	16243	collect 32897, objective of quest 9035	pushed_item_test, game_wire_pushed_item_test
+Item2	32896	first part the prototype salvages into	character_loot_bag_rule_test, game_wire_pushed_item_test
+Item2	32897	second part the prototype salvages into	character_loot_bag_rule_test, game_wire_pushed_item_test
+Creature2	22691	giver of quest 9035	pushed_item_test, game_wire_pushed_item_test
+Creature2	52678	receiver of quest 9035	game_wire_pushed_item_test

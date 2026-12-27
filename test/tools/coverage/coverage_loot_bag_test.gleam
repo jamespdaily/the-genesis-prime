@@ -9,8 +9,8 @@
 ////   Salvage row at or below their power level and 648 have none (the type's lowest row is above it).
 //// - `table_rows -- SalvageException`: 45 rows hold flags 0; each has an Item2 row of a type no
 ////   Salvage row names (174, 199, 212, 349, 400 to 403, 449, 453), and none of those holds 0x100.
-//// - The server salvages the gear a Salvage row allows (`salvage_yield`) and gives the 45 no
-////   effect; the other gaps of salvage are lines of the measure.
+//// - The server salvages the gear a Salvage row allows (`salvage_yield`), gives the two quest
+////   items among the 45 their fixed yield and the other 43 no effect; the other gaps of salvage are lines of the measure.
 //// - The test plants a record for Item2 49996 and 49448, bags of flags 1, and counts the rest
 ////   from the tables on its own.
 
@@ -135,14 +135,14 @@ pub fn bags_without_a_record_are_counted_in_coverage_test() -> Nil {
       "1 Item2 rows are refused by the client",
       "51808 of 51808 Item2 rows of a type a Salvage row names at or below their power level give one salvage result",
       "non-gear items with no recorded contents",
-      "quest items a player salvages",
+      "the quest item 47806, refused",
       "cloth salvageables",
       "five rarer tech scraps",
       "salvage critical",
       "item level was raised past its Item2 row",
       "salvage achievements",
       "648 Item2 rows are of a type whose Salvage rows are all above",
-      "45 Item2 rows are named by a SalvageException row of flags 0: the client sends them from the salvage confirm, and the server gives them no effect",
+      "45 Item2 rows are named by a SalvageException row of flags 0: the client sends them from the salvage confirm; the server gives 2 of them, quest items, their fixed yield and the others no effect",
     ],
     fn(part) {
       assert string.contains(text, part) as { "the lines say: " <> part }
