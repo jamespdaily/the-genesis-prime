@@ -212,6 +212,9 @@ pub type Feature {
   /// A change of a plot's plug, or the ask for its list
   /// (genesis_prime/character/residence/house).
   HousingPlug
+  /// A visit of another player's home, or the way back to one's own
+  /// (genesis_prime/character/residence/visit).
+  HousingVisit
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/unit/cast/cast `activate`).
   Activation
@@ -363,9 +366,16 @@ pub type Feature {
   /// The messages of a dungeon's copy, which the message schema names
   /// (genesis_prime/character/instance).
   Instance
+  /// The group finder's messages, which the message schema names
+  /// (genesis_prime/character/group/finder).
+  Finder
   /// The commodity exchange's messages, which the message schema names
   /// (genesis_prime/character/market/commodity).
   Market
+  /// The messages of the friends window that read the unit's facts first, which the message
+  /// schema names: the zones of friends and a note set by name
+  /// (genesis_prime/character/friendship).
+  FriendWindow
   /// The item store's messages, which the message schema names
   /// (genesis_prime/character/item_store/item_store).
   ItemStore
@@ -1545,8 +1555,11 @@ fn after_unit_row(route: client_route.Route) -> Row {
     client_route.Trade -> Trade
     client_route.HousingDecor -> HousingDecor
     client_route.HousingPlug -> HousingPlug
+    client_route.HousingVisit -> HousingVisit
     client_route.Instance -> Instance
+    client_route.Finder -> Finder
     client_route.Market -> Market
+    client_route.FriendWindow -> FriendWindow
     client_route.ItemStore -> ItemStore
   }
   Row(

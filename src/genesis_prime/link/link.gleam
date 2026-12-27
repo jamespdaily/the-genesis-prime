@@ -64,7 +64,8 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/platform/store/store.{type AccountId}
 import genesis_prime/shared/item_store/purchase_refusal
 import genesis_prime/unit/exchange.{
-  type Answer, type LinkMail, type Request, FromMap, FromPresence, FromTrades,
+  type Answer, type LinkMail, type Request, FromFriends, FromMap, FromPresence,
+  FromTrades,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/int
@@ -684,6 +685,7 @@ fn key_taken(
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromMap(..)))
     | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromFriends(..)))
     | step.Answer(FromGame(FromTrades(..))) ->
       told(
         state:,
@@ -741,6 +743,7 @@ fn claim_answered(
     | step.Answer(FromHandOff(..))
     | step.Answer(FromGame(FromMap(..)))
     | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromFriends(..)))
     | step.Answer(FromGame(FromTrades(..))) ->
       told(
         state:,
@@ -869,6 +872,7 @@ fn select_answered(
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForHomes(..)))
     | step.Answer(FromStore(store.ForDecor(..)))
     | step.Answer(FromStore(store.ForGuilds(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))
@@ -879,6 +883,7 @@ fn select_answered(
     step.Answer(FromGame(FromMap(..))) ->
       failed(step.LogError, "a map's answer is none a store ask gets")
     step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromFriends(..)))
     | step.Answer(FromGame(FromTrades(..))) ->
       failed(step.LogError, "the registry's answer is none a store ask gets")
     step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->

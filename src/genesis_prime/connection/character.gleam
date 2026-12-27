@@ -13,7 +13,7 @@
 ////   MovesDeadline       ─▶ the quest deadline, item expiry or loot holder timer started or cancelled
 ////   Breaks              ─▶ the connection ends with the error line and nothing written to the client
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
-////   Online(row, realm)  ─▶ the connection waits (`Looking`) while the directory reads whether the row's
+////   Online(row, asked)  ─▶ the connection waits (`Looking`) while the directory reads whether the row's
 ////                          name is in the registry's group (`AskPresence`) ─▶ `Presence`, which ends the step
 ////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, MovingSatchel, Buying, Selling, Granting, Spending)
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
@@ -547,6 +547,7 @@ pub fn ask_outcome(
     step.Answer(connection_exchange.FromGame(exchange.FromTrades(delivery:))) ->
       character_ask.Readied(delivery:)
     step.Answer(connection_exchange.FromGame(exchange.FromPresence(..)))
+    | step.Answer(connection_exchange.FromGame(exchange.FromFriends(..)))
     | step.Answer(connection_exchange.FromHandOff(..))
     | step.Answer(connection_exchange.FromSessions(..)) ->
       character_ask.Misdirected
@@ -564,29 +565,21 @@ pub fn answered_step(
   now now: Now,
   outcome outcome: step.Outcome(exchange.Answer),
 ) -> connection_chat.Taken {
-  stepped(
-    session: in_world(session:),
-    original: session,
+  in_world_step(
+    session:,
     now:,
     message: character_message.Answered(outcome: ask_outcome(outcome:)),
   )
 }
 
-/// The registry's answer of whether the character of `row` is online, taken by the character
-/// that asked for the lookup (`Presence`): it writes the answer for `realm`.
-pub fn presence_step(
+/// A message that answers what the character asked (an ask's outcome, or a read the directory
+/// answers at once: `Presence`, `FriendsRead`), stepped with the player in the world.
+pub fn in_world_step(
   session session: Session,
   now now: Now,
-  row row: store.CharacterInfo,
-  realm realm: Int,
-  online online: Bool,
+  message message: character_message.Message,
 ) -> connection_chat.Taken {
-  stepped(
-    session: in_world(session:),
-    original: session,
-    now:,
-    message: character_message.Presence(row:, realm:, online:),
-  )
+  stepped(session: in_world(session:), original: session, now:, message:)
 }
 
 /// The session with the player in the world while the character takes an answer, so what the
@@ -675,6 +668,36 @@ fn asked_store(
         request:,
         before: written,
         within_ms:,
+      ))
+    }
+  }
+}
+
+/// The read the directory answers at once, asked for the character: the last of its outs.
+fn looked_up(
+  session session: Session,
+  now now: Now,
+  what what: connection_state.Lookup,
+  rest rest: List(character_rule.Out),
+  written written: List(step.Effect(step.ConnectionEffect(exchange.Request))),
+) -> connection_chat.Taken {
+  case rest {
+    [_, ..] -> panic as "the character decided outputs after its lookup"
+    [] -> {
+      let #(holder, character, entered) =
+        held_player(
+          session:,
+          else_panic: "the character looks other characters up while the player is in the world",
+        )
+      connection_chat.Taken(connection_state.looking(
+        session:,
+        now:,
+        holder:,
+        character:,
+        entered:,
+        what:,
+        before: written,
+        within_ms: connection_state.ask_deadline_ms(session:, now:),
       ))
     }
   }
@@ -926,28 +949,35 @@ fn carried_out(
           )
         }
       }
-    [character_rule.Online(row:, realm:), ..rest] ->
-      case rest {
-        [_, ..] -> panic as "the character decided outputs after its lookup"
-        [] -> {
-          let #(holder, character, entered) =
-            held_player(
-              session:,
-              else_panic: "the character looks a character up while the player is in the world",
-            )
-          connection_chat.Taken(connection_state.looking(
-            session:,
-            now:,
-            holder:,
-            character:,
-            entered:,
-            row:,
-            realm:,
-            before: written,
-            within_ms: connection_state.ask_deadline_ms(session:, now:),
-          ))
-        }
-      }
+    [character_rule.Online(row:, asked:), ..rest] ->
+      looked_up(
+        session:,
+        now:,
+        what: connection_state.Presence(row:, asked:),
+        rest:,
+        written:,
+      )
+    [character_rule.ReadFriends(character_ids:, reading:), ..rest] ->
+      looked_up(
+        session:,
+        now:,
+        what: connection_state.FriendRows(character_ids:, reading:),
+        rest:,
+        written:,
+      )
+    [character_rule.StartsFriendRound(after_ms:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [
+          OwnEffect(StartTimer(
+            timer: connection_state.friend_round_timer,
+            after_ms:,
+          )),
+        ]),
+      )
     [Ask(request:, kind:), ..rest] -> {
       let #(session, written) =
         begun_by_its_save(session:, now:, kind:, written:)
@@ -1099,7 +1129,7 @@ fn carried_out(
               None -> connection_state.end_for(session:, now:, text:)
               Some(reason) ->
                 connection_state.told(
-                  session: Session(..session, status: original.status),
+                  session:,
                   now:,
                   reason:,
                   level: step.LogError,
@@ -1225,10 +1255,32 @@ pub fn groups_left(
         | group.Log(..)
         | group.Chats(..)
         | group.CopiesToUnit(..)
-        | group.MovesOut -> Error(Nil)
+        | group.MovesOut
+        | group.Enters(..) -> Error(Nil)
       }
     })
   #(Session(..session, next_group_watch: left.next_watch), shell)
+}
+
+/// As `groups_left`, for the friend invites: each sender is told and each watch released, as at a
+/// camp, and the session keeps the invites' numbers.
+pub fn invites_left(
+  session session: Session,
+  held held: friend_invite.Invites,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(left, effects) = friend_invite.left(invites: held)
+  let shell =
+    list.filter_map(effects, fn(effect) {
+      case effect {
+        friend_invite.Shell(effect:) -> Ok(invite_effect(effect:))
+        // The client goes to character select, which clears its invites.
+        friend_invite.Send(..) | friend_invite.Log(..) -> Error(Nil)
+      }
+    })
+  #(
+    Session(..session, invite_numbers: friend_invite.numbers_of(invites: left)),
+    shell,
+  )
 }
 
 /// The session with the chat's next whisper number, the friend invites' numbers and the group's

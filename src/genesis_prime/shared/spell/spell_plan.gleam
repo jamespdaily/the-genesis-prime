@@ -407,6 +407,11 @@ pub type ProxyTarget {
   /// each tick (`starts_on_allies`). An ally is a player, so the child is planned for a player
   /// and its primary target is that ally.
   OnEachAlly
+  /// Each ally the area selects and the cast's primary target, once each: a Proxy with no
+  /// tickTime aimed at both (`Spell4Effects.targetFlags` 6) where the area finds allies, as
+  /// Projected Spirit's 77150, whose dash heals "yourself and N allies" (client text 292646)
+  /// with the caster as its primary target.
+  OnEachAllyAndPrimaryTarget
 }
 
 /// The times of a Channeled or ChanneledField spell, in milliseconds
@@ -506,6 +511,9 @@ pub type Spell {
     /// aura that never runs out (spellDuration -1). A node of the cast that holds an
     /// effect until removed ends at this time (`Spell4.spellDuration`, `0x1407180c0`).
     aura_ms: Option(Int),
+    /// Spell4.channelMaxTime of the row, whatever its cast method. A Multiphase spell keeps
+    /// no channel record (`channel`), and Warden's 55817 is one that holds 10000 here.
+    channel_max_time_ms: Int,
     weapon: WeaponSlot,
     /// Whether the caster must be alive or dead to cast it.
     caster_death: CasterDeath,
@@ -2593,10 +2601,6 @@ pub type PlanError {
     effect_id: Int,
     named_spell4_id: Int,
   )
-  /// A Proxy with no tickTime that starts its child on each ally of the area (`OnEachAlly`)
-  /// fires at more than one go of its spell (`gos` of them): the child would act on an ally
-  /// at each go, while the texts say it acts once.
-  ProxyOnEachAllyAtSeveralGos(spell4_id: Int, effect_id: Int, gos: Int)
   /// A UnitPropertyModifier effect aimed at the area of a spell whose area finds the caster's
   /// allies is behind a target apply prerequisite: the strike tells an ally no gate of a
   /// modifier, so the row would land on an ally unchecked.
@@ -2932,11 +2936,6 @@ pub fn describe(error error: PlanError) -> String {
       <> " that casts the Spell4 row "
       <> int.to_string(named_spell4_id)
       <> " every tickTime on the units in its area, and that area finds no allies"
-    ProxyOnEachAllyAtSeveralGos(spell4_id:, effect_id:, gos:) ->
-      effect_said(spell4_id:, kind: "Proxy", effect_id:)
-      <> " that starts a child on each ally in its area at "
-      <> int.to_string(gos)
-      <> " gos, and the texts say the child acts once"
     AlliesModifierGateNotRead(spell4_id:, effect_id:) ->
       effect_said(spell4_id:, kind: "UnitPropertyModifier", effect_id:)
       <> " aimed at the area of a spell that finds the caster's allies and behind a target apply prerequisite, which the strike does not check for an ally"
@@ -3580,7 +3579,6 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | ControlStateNotRead(..)
     | FriendlyAreaNotRead(..)
     | PeriodicProxyAtAlliesNotRead(..)
-    | ProxyOnEachAllyAtSeveralGos(..)
     | AlliesModifierGateNotRead(..)
     | ControlPersistenceNotRead(..)
     | StealthTimedNotRead(..)
@@ -4273,7 +4271,11 @@ fn proxy_of(
     threshold_costs: [],
     struck_by: case target {
       OnEachStruck -> Some(StruckBy(spell4_id:, proxy_effect_id: effect.id))
-      OnEachOtherStruck | OnEachAlly | OnCaster | OnPrimaryTarget -> None
+      OnEachOtherStruck
+      | OnEachAlly
+      | OnEachAllyAndPrimaryTarget
+      | OnCaster
+      | OnPrimaryTarget -> None
     },
     returns_to:,
     pressed: False,
@@ -4284,11 +4286,15 @@ fn proxy_of(
   // pulse (`pulse_phased`) and be lifted to the first; no planned tree holds one. A periodic
   // Proxy lifts none: each tick's child gives its own at its own go.
   let #(lifted, kept) = case target, period {
-    OnEachStruck, None | OnEachOtherStruck, None | OnEachAlly, None ->
-      list.partition(child.effects, is_lifted_gain)
+    OnEachStruck, None
+    | OnEachOtherStruck, None
+    | OnEachAlly, None
+    | OnEachAllyAndPrimaryTarget, None
+    -> list.partition(child.effects, is_lifted_gain)
     OnEachStruck, Some(_)
     | OnEachOtherStruck, Some(_)
     | OnEachAlly, Some(_)
+    | OnEachAllyAndPrimaryTarget, Some(_)
     | OnCaster, _
     | OnPrimaryTarget, _
     -> #([], child.effects)
@@ -4766,6 +4772,7 @@ fn spell_of(
         bit: 0x100,
       ),
       aura_ms: aura_of(method:, spell_duration: row.spell_duration),
+      channel_max_time_ms: row.channel_max_time,
       weapon: weapon_of(base.weapon_slot),
       caster_death:,
       target_death:,
@@ -4799,34 +4806,7 @@ fn spell_of(
       alternate: None,
       press_proxies:,
     )
-  use Nil <- result.map(each_ally_proxies_fire_once(spell:))
-  spell
-}
-
-/// A Proxy that starts its child on each ally of the area (`OnEachAlly`) fires at one go of
-/// its spell only: the texts say the child acts once on "yourself and N allies", and a Proxy
-/// whose phaseFlags name several gos would act on an ally at each go it stands in the area at.
-/// A Proxy that names several gos is refused (`ProxyOnEachAllyAtSeveralGos`), except in a
-/// ChanneledField, whose text says it acts on the allies at every pulse (Voidspring's field
-/// 39261 heals every 1 s for 12 s, text 317805).
-fn each_ally_proxies_fire_once(spell spell: Spell) -> Result(Nil, PlanError) {
-  use <- bool.guard(when: spell.method == ChanneledField, return: Ok(Nil))
-  let gos = go_numbers(go_count: go_count(spell:))
-  list.try_each(payloads(spell:, as_kind: as_proxy), fn(proxy) {
-    let named =
-      list.count(gos, fn(go) {
-        spell_effect.names_phase(phase_flags: proxy.phase_flags, phase: go)
-      })
-    case proxy.target == OnEachAlly && named > 1 {
-      True ->
-        Error(ProxyOnEachAllyAtSeveralGos(
-          spell4_id: spell.spell4_id.value,
-          effect_id: proxy.effect_id.value,
-          gos: named,
-        ))
-      False -> Ok(Nil)
-    }
-  })
+  Ok(spell)
 }
 
 /// The Proxy rows of a RapidTap or ChargeRelease spell with no threshold time that the
@@ -8256,9 +8236,11 @@ fn weapon_of(weapon_slot: Int) -> WeaponSlot {
 /// In a spell that hits no foes and whose area finds no allies the area's bit is left out
 /// (`aim_in_place`), so 5 and 7 start the child on the caster alone; where the area finds the
 /// caster's allies a Proxy with no tickTime keeps it and starts the child on each ally
-/// (`proxy_aim_in_place`). The primary-target bit of 3, 6 and 7 is not read for a Proxy: the
-/// client starts no Proxy (`Spell4Effects.effectType.26`), and no Proxy row of a Targeted
-/// beneficial root has them. Another value is refused.
+/// (`proxy_aim_in_place`), and such a Proxy of flags 6 starts it on the primary target too
+/// (`OnEachAllyAndPrimaryTarget`). The primary-target bit of 3 and 7, and of a 6 that reaches
+/// no ally or ticks, is not read for a Proxy: the client starts no Proxy
+/// (`Spell4Effects.effectType.26`), so whom it starts on is the server's choice. Another value
+/// is refused.
 fn target_of(
   tables tables: table_store.Tables,
   place place: RowPlace,
@@ -8276,10 +8258,13 @@ fn target_of(
   let aim = proxy_aim_in_place(tables:, place:, aim:, effect:)
   let at_allies =
     starts_on_allies(tables:, finds_allies: place.finds_allies, effect:)
+  let at_primary_too =
+    at_allies && effect.tick_time == 0 && aim == AimsAtPrimaryTargetAndArea
   [
     #(OnCaster, reaches_caster(aim:)),
     #(OnPrimaryTarget, aim == AimsAtPrimaryTarget),
-    #(OnEachAlly, at_allies),
+    #(OnEachAlly, at_allies && !at_primary_too),
+    #(OnEachAllyAndPrimaryTarget, at_primary_too),
     #(OnEachStruck, reaches_area(aim:) && !at_allies),
   ]
   |> list.filter(fn(target) { target.1 })
@@ -9325,6 +9310,17 @@ pub fn finish_after_ms(spell spell: Spell) -> Option(Int) {
   }
 }
 
+/// Whether a Proxy with no tickTime at the allies of the spell's area starts its child once
+/// on each of them in the whole cast, and not at each go: a spell with no channelMaxTime, as
+/// Projected Spirit's dash 36696 of 5 gos ("restoring health to yourself and N allies",
+/// client text 292646), against Warden, Runic Healing and Emission, which have one ("every N
+/// s", texts 246578, 316193, 508644). The reading of channelMaxTime is the server's guess:
+/// of the 111 Multiphase spells whose area finds allies with such a Proxy at it, 17 have a
+/// channelMaxTime above 0 and 94 have none (counted 2026-12-26).
+pub fn acts_once_on_each_ally(spell spell: Spell) -> Bool {
+  spell.channel_max_time_ms <= 0
+}
+
 /// How long a cast of the spell lasts, in milliseconds, which is what the client
 /// counts the current cast's time left from (`cast.press_queue`): a channel's
 /// channelMaxTime, else the cast time, else the sum of a Multiphase spell's phase
@@ -9590,6 +9586,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
+      missing: "whether a Proxy at the allies of an area starts its child on them at each go of its spell or once in the whole cast is decided by the spell's channelMaxTime (`acts_once_on_each_ally`), a guess from the client's texts of four abilities: above 0 it is each go (Warden, Runic Healing and Emission heal every N s), else once (Projected Spirit's dash heals yourself and N allies)",
+    ),
+    gap.Entry(
+      area: "Spell areas",
       missing: "a Proxy behind a target gate on a creature's health (type 40) never starts its child: the caster checks a Proxy's target gate (`proxy_condition_of`), and its picture of a creature holds no health, so the gate is not read. Three creature spells load with such a row and so never cast its child: Spell4Effects 107062 of Spell4 45837, 159962 of 63566 and 160060 of 63633, each behind Prerequisite 19254",
     ),
     gap.Entry(
@@ -9598,7 +9598,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Periodic Proxies",
-      missing: "a Proxy with a tickTime aimed at the area casts its spell on the foes the connection finds inside the area at each tick, and one that names a beneficial spell (Spell4TargetMechanics flags bit 0 set) is refused with its ability until the allies in the area can be found; the primary-target bit of targetFlags 3, 6 and 7 is not read for a Proxy, a server choice, since the client runs no Proxy and no Proxy row of a Targeted beneficial root has them; a periodic Proxy behind a caster gate or a target gate that needs a roll (type 37) starts no child at a tick, since a tick draws no roll, and the dataBits03 to dataBits05 of a Proxy are read by no rule, since the client reads none; a periodic Proxy's row persistence (prerequisiteIdCasterPersistence) ends its whole cast when it fails, with the spell column's 0x7f9 (282) and 0x7fe, a guess since the client reads no effect row's persistence and no retail recording shows which message ends it; the check runs from the cast's start, so a cast still in its cast time ends on it before the row applies; a persistence of a type the server does not read (95) keeps the cast with one debug line for the spell: the plan reads 47 periodic Proxy rows that hold a caster persistence, 10 timed and 37 that last until removed, and 2 of them hold such a type (Spell4Effects ids 167327 and 231058) while the other 45 are decided, a type 40 one among them (192138, from the caster's health); the prerequisiteIdTargetPersistence of a periodic Proxy is read by no rule, and the plan reads the 14 rows that hold one and are not for allies, the 3 timed rows 119557, 167327 and 231058 and 11 that last until removed",
+      missing: "a Proxy with a tickTime aimed at the area casts its spell on the foes the connection finds inside the area at each tick, and one that names a beneficial spell (Spell4TargetMechanics flags bit 0 set) is refused with its ability until the allies in the area can be found; the primary-target bit of targetFlags 3 and 7, and of a 6 that ticks or reaches no ally, is not read for a Proxy, a server choice, since the client runs no Proxy; a periodic Proxy behind a caster gate or a target gate that needs a roll (type 37) starts no child at a tick, since a tick draws no roll, and the dataBits03 to dataBits05 of a Proxy are read by no rule, since the client reads none; a periodic Proxy's row persistence (prerequisiteIdCasterPersistence) ends its whole cast when it fails, with the spell column's 0x7f9 (282) and 0x7fe, a guess since the client reads no effect row's persistence and no retail recording shows which message ends it; the check runs from the cast's start, so a cast still in its cast time ends on it before the row applies; a persistence of a type the server does not read (95) keeps the cast with one debug line for the spell: the plan reads 47 periodic Proxy rows that hold a caster persistence, 10 timed and 37 that last until removed, and 2 of them hold such a type (Spell4Effects ids 167327 and 231058) while the other 45 are decided, a type 40 one among them (192138, from the caster's health); the prerequisiteIdTargetPersistence of a periodic Proxy is read by no rule, and the plan reads the 14 rows that hold one and are not for allies, the 3 timed rows 119557, 167327 and 231058 and 11 that last until removed",
     ),
     gap.Entry(
       area: "Crowd-control states",

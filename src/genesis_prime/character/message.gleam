@@ -28,6 +28,7 @@ import genesis_prime/character/character_ask.{type Outcome}
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/experience.{type Credited}
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
@@ -65,6 +66,7 @@ import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/step/step.{type LogLevel}
 import genesis_prime/platform/store/store
 import genesis_prime/platform/trades/trades_rule
+import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_tell.{type Tell}
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/shared/combat/kill_credit.{type Credit}
@@ -244,6 +246,12 @@ pub type Message {
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
   HeldChanged(facts: unit_facts.Facts)
+  /// The player is moved into the copy `copy` of its group finder's match, with the unit's
+  /// `facts`: a dead player is not moved, and one between two maps stays owed the move.
+  MatchMoved(copy: MapId, facts: unit_facts.Facts)
+  /// The visit's timer fired (`VisitDue` of `Trigger`): the changes gathered are read from the
+  /// store (`visit`), the unit's place and health kept for the answer.
+  VisitReading(facts: unit_facts.Facts)
   /// A development command's `!quest N done`: unless the log holds quest `quest_id` finished
   /// (a Completed entry of the current period) the entry is made Completed at now, the client is
   /// told state 3, the quest deadline timer moves with the log, what that opens is counted
@@ -414,11 +422,19 @@ pub type Message {
   /// The client's request for a key set (0x0570), its save of one (0x056F) or its choice of the
   /// one it uses (0x0571), read: the character checks it and asks the store.
   KeysAsked(asked: keys.Asked)
-  /// The shell read whether the character of `row`, of the realm `realm` the client asked in, is
+  /// The shell read whether the character of `row`, which the client's 0x597 `asked` is about, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
-  Presence(row: store.CharacterInfo, realm: Int, online: Bool)
+  Presence(row: store.CharacterInfo, asked: CharacterInfoRequest, online: Bool)
   /// The player is in the world: the who index is told its row.
   WhoEntered
+  /// The player is in the world: the rounds of its friends' status start.
+  FriendsEntered
+  /// The who table's rows the host read for `reading` (`character_rule.ReadFriends`), or
+  /// `Error(Nil)` when there was no table.
+  FriendsRead(
+    reading: friend_status.Reading,
+    found: Result(LookedUp(WhoPlayer), Nil),
+  )
   /// The client's /who (0x959).
   /// Not a re-wrap: the character takes an intent only as `Forwarded`, with the facts the unit
   /// read, and this is the request the connection gives it without the unit.
@@ -497,6 +513,8 @@ pub type Timer {
   GuildInviteTimer(invite: Int)
   /// The timer that tells the who index the row again fired.
   WhoResendTimer
+  /// The round of the friends' status is due (genesis_prime/character/friendship/friend_status).
+  FriendRoundTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer
   /// The countdown numbered `number` to the player's removal from a dungeon copy ran out.
@@ -522,6 +540,10 @@ pub type MoveKind {
   /// The Holocrypt's move or a development command's: sent again as it was, the player dead or
   /// alive.
   Ordered
+  /// The way to the player's own plot, which ends a visit; sent again as `Ordered` is.
+  ToHome
+  /// The way to another player's plot; sent again as `Ordered` is, to the same home.
+  ToVisit(home: store.Home)
 }
 
 /// What the character itself starts that reads the unit's facts, each taken as the input of that
@@ -537,6 +559,11 @@ pub type Trigger {
   QuestFinished(quest_id: Int)
   /// What the player holds changed in a way a development command decides (`HeldChanged`).
   HeldChange
+  /// The move into the copy `copy` of the player's match (`MatchMoved`).
+  MatchMove(copy: MapId)
+  /// The home the player visits is due to be read, for which the unit's place and health are
+  /// read: a read that finds nothing to show sends the player home.
+  VisitDue
   /// A development command's `!go` to `destination`: the character gives the host the facts the
   /// unit read (`Goes`), which the command's checks read (genesis_prime/character/chat/dev_command).
   Went(destination: dev_command.Destination)

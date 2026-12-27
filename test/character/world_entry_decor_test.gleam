@@ -338,13 +338,8 @@ pub fn a_join_of_the_plot_creates_its_buildings_unit_before_the_loading_ends_tes
       && at(frame_0x4e1) < at(frame_0x61)
       as { reason <> ": the building, the residence, the plots, the end" }
   })
-  // Away from the plot, and on it with no home, there is no building.
-  [
-    #(play_at(place: support.join_place(), residence: home()), "away"),
-    #(play_at(place: plot, residence: None), "no home"),
-  ]
-  |> list.each(fn(row) {
-    let #(#(_, asked), reason) = row
-    assert support.joined_plugs(asked) == [] as reason
-  })
+  // Away from the plot there is no building. A login with no home never joins a plot of its
+  // own: it goes back to the home it visited, or leaves the plots.
+  let #(_, away) = play_at(place: support.join_place(), residence: home())
+  assert support.joined_plugs(away) == [] as "away"
 }

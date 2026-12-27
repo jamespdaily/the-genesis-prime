@@ -184,6 +184,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     longer_of_delay_and_duration: False,
     outlives_caster: False,
     aura_ms: None,
+    channel_max_time_ms: 0,
     weapon: NoWeaponNeeded,
     caster_death: spell_plan.CannotBeDead,
     target_death: spell_plan.AliveOrDead,

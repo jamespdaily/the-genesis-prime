@@ -25,6 +25,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite.{type Invites}
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
@@ -39,6 +40,7 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/decor_prop
+import genesis_prime/character/residence/visit
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
 import genesis_prime/character/trade/trade
@@ -46,10 +48,10 @@ import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
 import genesis_prime/data/table/id.{type Item2Id, type PublicEventId}
-import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection.{type Allowance}
 import genesis_prime/platform/store/store.{
@@ -150,6 +152,10 @@ pub type State {
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
+    /// What is held of the friends and of what the client was told of them; a map change keeps
+    /// it and a camp drops it with the character
+    /// (genesis_prime/character/friendship/friend_status).
+    friends: friend_status.State,
     /// The friend invites the character holds and has sent, as a map change keeps them and a
     /// camp closes them (genesis_prime/character/friendship/friend_invite).
     invites: Invites,
@@ -208,6 +214,8 @@ pub type State {
     /// The decor whose props stand in this stay, and the house doors
     /// (genesis_prime/character/residence/decor_prop).
     props: decor_prop.Held,
+    /// The home of another player the player is visiting on the Skyplot, if any.
+    visiting: visit.Visit,
     /// Whether the home a housing quest owes (`owes_home`) has been asked of the store in this
     /// stay, which a map change keeps: it is asked once, so a refused settle is asked again only
     /// at the next login.
@@ -509,21 +517,23 @@ pub type Saves {
   Saves(
     session_epoch: SessionEpoch,
     return_place: Option(Place),
-    /// The instance of the dungeon copy the stay's map is, `None` for any other map: a place save
-    /// writes it beside the place.
-    copy: Option(Int),
+    /// The stay's map when its instance says where a login goes back to, a dungeon copy or a
+    /// visited home, `None` for any other map: a place save writes the instance beside the
+    /// place.
+    copy: Option(MapId),
     save_sequence: Int,
     asked: Option(MoveRequest),
     acknowledged: Option(MoveRequest),
   )
 }
 
-/// The dungeon copy a save of `place` writes: the stay's, for a place in a dungeon. The
-/// stay's map is named at its join, so the save of a move out of the dungeon writes none.
+/// The instance a save of `place` writes: the stay's, for a place in the world of the stay's
+/// map. The map is named at its join, so the save of a move to another world writes none.
 pub fn copy_beside(saves saves: Saves, place place: Place) -> Option(Int) {
-  case dungeon.by_world(start_place.world_id(place)) {
-    Ok(_) -> saves.copy
-    Error(Nil) -> None
+  let world_id = start_place.world_id(place)
+  case saves.copy {
+    Some(map) if map.world_id == world_id -> Some(map.instance)
+    Some(_) | None -> None
   }
 }
 

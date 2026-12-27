@@ -1,10 +1,10 @@
 //// Generated from `schema.toml` by `tools/generate_messages`;
 //// never edited by hand.
 ////
-//// A record inside a message body: one character as a list of a group message
-//// names it: a realm id and a character id. Its fields are listed in
-//// `schema.toml` with the client's evidence, and the fact file's `0x1400852f0`
-//// names the record.
+//// A record inside a message body: one character as a list of a message names
+//// it: a realm id and a character id. Its fields are listed in `schema.toml`
+//// with the client's evidence, and the fact file's `0x1400852f0` names the
+//// record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,

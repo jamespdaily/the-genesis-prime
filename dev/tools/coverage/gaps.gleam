@@ -29,7 +29,9 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/cinematic
 import genesis_prime/character/daily_login
 import genesis_prime/character/flight_purchase
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/info/info as character_info
@@ -57,6 +59,7 @@ import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/plot_exit
+import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/seat
@@ -86,6 +89,7 @@ import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/store_catalog_begin
 import genesis_prime/data/message/store_offer
 import genesis_prime/data/message/store_offer_price
+import genesis_prime/data/message/store_purchase_row
 import genesis_prime/data/message/vendor_items
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_event
@@ -193,7 +197,9 @@ pub fn registry() -> List(Entry) {
     who.gaps(),
     character_info.gaps(),
     friendship.gaps(),
+    friend_status.gaps(),
     group.gaps(),
+    finder.gaps(),
     guild.gaps(),
     mail.gaps(),
     commodity.gaps(),
@@ -202,6 +208,7 @@ pub fn registry() -> List(Entry) {
     store_catalog_begin.gaps(),
     store_offer.gaps(),
     store_offer_price.gaps(),
+    store_purchase_row.gaps(),
     report.gaps(),
     keys.gaps(),
     routing.gaps(),
@@ -210,6 +217,7 @@ pub fn registry() -> List(Entry) {
     vendor_sale.gaps(),
     world_entry.gaps(),
     plot_exit.gaps(),
+    visit.gaps(),
     casting.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),

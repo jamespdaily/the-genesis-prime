@@ -154,8 +154,10 @@ import genesis_prime/character/experience.{
 }
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/generic_unlock
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
@@ -201,6 +203,7 @@ import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
+import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track.{
   type TrackOwner, TrackOwner,
 }
@@ -234,15 +237,19 @@ import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
-import genesis_prime/data/message/character_info_request
+import genesis_prime/data/message/character_info_request.{
+  type CharacterInfoRequest,
+}
 import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
+import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
@@ -256,6 +263,7 @@ import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
+import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/instance_asked.{type InstanceAsked}
 import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
@@ -295,6 +303,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
 import genesis_prime/platform/trades/trades_rule
+import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who
@@ -323,6 +332,7 @@ import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/loot_bag_content.{type BagContents}
 import genesis_prime/shared/item/reward_property
+import genesis_prime/shared/item_store/purchase_refusal
 import genesis_prime/shared/player/account_currency_frame
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/achievement_book
@@ -437,6 +447,8 @@ pub type Deadline {
   OfMail
   /// The next moment one of the player's commodity orders runs out.
   OfMarket
+  /// The read of the visited home, gathering its owner's changes (`visit`).
+  OfVisit
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -510,10 +522,15 @@ pub type Out {
   /// entry's and the camp's. Never a `Send` (a frame goes to the link), a `TellSay` (it goes to
   /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
   Chatted(effect: chat.Effect)
-  /// The host asks the directory whether the character of `row`, of the realm `realm` the client
-  /// asked in, is online (`AskPresence`: the registry's group of the row's folded name) and takes
+  /// The host asks the directory whether the character of `row`, which the client's 0x597 `asked`
+  /// is about, is online (`AskPresence`: the registry's group of the row's folded name) and takes
   /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
-  Online(row: store.CharacterInfo, realm: Int)
+  Online(row: store.CharacterInfo, asked: CharacterInfoRequest)
+  /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
+  /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
+  ReadFriends(character_ids: List(Int), reading: friend_status.Reading)
+  /// Start the timer of the next round of the friends' status, to fire in `after_ms`.
+  StartsFriendRound(after_ms: Int)
   /// A watch, unwatch, tell or timer of the friend invites that the host carries out as it does
   /// for the chat's.
   Invited(effect: friend_invite.ShellEffect)
@@ -546,8 +563,9 @@ pub type Out {
   /// The pull numbered `request` was answered or superseded: its deadline is cancelled.
   CancelsReportDeadline(request: Int)
   /// The unit failed (`UnitFailed`): the connection ends as `end_for` does when `notice` is none
-  /// and, with a notice, tells the client it first. The character keeps the state it had; the
-  /// place and health saved are the unit's last report. It ends the step.
+  /// and, with a notice, tells the client it first. The place and health saved are the unit's
+  /// last report. It ends the step. A failure while an end's pull is out gives no `Fails`: that
+  /// end has begun, so the report answers its pull.
   Fails(text: String, notice: Option(DisconnectReason))
   /// The connection ends with this error line and nothing written to the client: a message its
   /// own code never sends, or the server's own state broken. The player's place is saved as in
@@ -583,6 +601,10 @@ pub fn step(
         connection: rules.connection,
       ),
     )
+  // A changed held list drops what was held of an entry that is no friend any more and starts
+  // the rounds of a first friend.
+  let #(after, befriended) =
+    friends_changed(before: state.friendships, state: after)
   // The guilds service is told a changed level or path, ahead of the step's outs for the same
   // reason.
   let #(after, levelled) =
@@ -622,6 +644,7 @@ pub fn step(
     list.flatten([
       copied,
       told,
+      befriended,
       levelled,
       lapsed,
       locked,
@@ -647,6 +670,56 @@ fn tiers_copied(
   let #(state, out, _) =
     copy_sent(state:, change: TradeskillsChanged(tiers:), before: [])
   #(state, [out])
+}
+
+/// The friends' state after a step that changed the held list.
+fn friends_changed(
+  before before: List(store.HeldFriendship),
+  state state: State,
+) -> #(State, List(Out)) {
+  use <- bool.guard(when: state.friendships == before, return: #(state, []))
+  friends_decided(
+    state:,
+    decided: friend_status.held_changed(
+      state: state.friends,
+      own: store.character_id_number(id: state.character_id),
+      held: state.friendships,
+    ),
+  )
+}
+
+/// The friends' state after a step of it, and what the step decided, as the host carries it
+/// out.
+fn friends_decided(
+  state state: State,
+  decided decided: #(friend_status.State, List(friend_status.Effect)),
+) -> #(State, List(Out)) {
+  let #(friends, effects) = decided
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        friend_status.Send(frame:) -> AsFrame(frame:)
+        friend_status.Start(after_ms:) ->
+          AsCarried(StartsFriendRound(after_ms:))
+        friend_status.Read(character_ids:, reading:) ->
+          AsCarried(ReadFriends(character_ids:, reading:))
+      }
+    })
+  let #(state, written) = writing(state: State(..state, friends:), frames:)
+  #(state, list.flatten([logs, written, carried]))
+}
+
+/// The character is in the world, or its stay goes on after a pause: the rounds of its friends'
+/// status start.
+fn friends_entered(state state: State) -> #(State, List(Out)) {
+  friends_decided(
+    state:,
+    decided: friend_status.entered(
+      state: state.friends,
+      own: store.character_id_number(id: state.character_id),
+      held: state.friendships,
+    ),
+  )
 }
 
 /// What the who list shows of the player now.
@@ -759,6 +832,7 @@ fn sent_by(
     | character_message.Resume
     | character_message.Forwarded(..)
     | character_message.Expiring(..)
+    | character_message.VisitReading(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)
@@ -776,6 +850,7 @@ fn sent_by(
     | character_message.TitleShowRequested(..)
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
+    | character_message.MatchMoved(..)
     | character_message.QuestDone(..)
     | character_message.Timer(..)
     | character_message.Completing(..)
@@ -810,6 +885,8 @@ fn sent_by(
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..)
+    | character_message.FriendsEntered
+    | character_message.FriendsRead(..)
     | character_message.WhoEntered
     | character_message.WhoAsked(..)
     | character_message.WhoFound(..) -> None
@@ -832,6 +909,7 @@ fn taken(
         True -> event_taken(state:, rules:, now:, facts:, event:)
       }
     character_message.Expiring(facts:) -> expiring(state:, rules:, now:, facts:)
+    character_message.VisitReading(facts:) -> visit_due(state:, facts:)
     character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:) ->
       given(state:, rules:, now:, facts:, item2_id:, count:, logged_as:)
     character_message.CurrencySet(currency_type_id:, amount:) ->
@@ -963,6 +1041,8 @@ fn taken(
       }
     character_message.Credited(credited:) ->
       gained(state:, rules:, now:, credited:, told: None)
+    character_message.MatchMoved(copy:, facts:) ->
+      match_moved(state:, rules:, facts:, copy:)
     character_message.HeldChanged(facts:) ->
       held_changed(state:, rules:, now:, facts:)
     character_message.QuestDone(facts:, quest_id:) ->
@@ -1324,8 +1404,11 @@ fn taken(
     character_message.KeysAsked(asked:) -> keys_asked(state:, rules:, asked:)
     character_message.MailEntered(own_realm:) ->
       mail_listing_asked(state:, rules:, listing: mail.PlayBegins(own_realm:))
-    character_message.Presence(row:, realm:, online:) ->
-      presence_read(state:, row:, realm:, online:)
+    character_message.Presence(row:, asked:, online:) ->
+      presence_read(state:, now:, row:, asked:, online:)
+    character_message.FriendsEntered -> friends_entered(state)
+    character_message.FriendsRead(reading:, found:) ->
+      friends_read(state:, rules:, now:, reading:, found:)
     character_message.WhoEntered ->
       who_decided(
         state:,
@@ -1368,12 +1451,31 @@ fn taken(
     character_message.UnitFailed(from:, text:, notice:, report:) ->
       case unit_end_wanted(state:, from:) {
         False -> dropped(state:, what: "a failure")
-        True ->
+        True -> {
+          let pulling = state.pulling
           last_report_taken(
             state: State(..state, unit_ended: True),
             report: Some(report),
-            then: fn(state) { #(state, [Fails(text:, notice:)]) },
+            then: fn(state) {
+              case pulling {
+                Some(character.Pulling(then: after_save.Leaving(..) as then, ..)) -> {
+                  let #(state, outs) =
+                    final(
+                      state:,
+                      rules:,
+                      now:,
+                      from:,
+                      report: state.report,
+                      then:,
+                      warning: None,
+                    )
+                  #(state, [Log(level: LogError, text:), ..outs])
+                }
+                Some(_) | None -> #(state, [Fails(text:, notice:)])
+              }
+            },
           )
+        }
       }
     character_message.UnitLost(from:) ->
       case unit_end_wanted(state:, from:) {
@@ -1389,7 +1491,9 @@ fn taken(
             warning: Some("the unit stopped with no last message"),
           )
       }
-    character_message.Pause ->
+    character_message.Pause -> {
+      // The pause cancelled the round's timer.
+      let state = State(..state, friends: friend_status.left(state.friends))
       case state.retry, state.asking {
         // A periodic save waiting to be asked again is dropped with the stay: its claim begins
         // a new one. An end's is kept, for its notice waits for it, and a camp's, for the player
@@ -1403,11 +1507,18 @@ fn taken(
           }
         Some(_), Some(_) | None, _ -> #(State(..state, paused: True), [])
       }
-    character_message.Resume ->
-      who_decided(
-        state: State(..state, paused: False),
-        decided: who_list.resumed(state: state.who),
-      )
+    }
+    character_message.Resume -> {
+      let #(state, listed) =
+        who_decided(
+          state: State(..state, paused: False),
+          decided: who_list.resumed(state: state.who),
+        )
+      let #(state, moved) =
+        group_decided(state:, decided: group.resumed(group: state.group))
+      let #(state, friends) = friends_entered(state)
+      #(state, list.flatten([listed, moved, friends]))
+    }
     character_message.Start(..) | character_message.Stop(..) ->
       panic as "link_host.to_character takes Start and Stop; the character takes neither"
   }
@@ -1465,6 +1576,7 @@ fn move_taken(
         place: move.place,
         health: move.health,
         told: move.told,
+        kind: move.kind,
       )
   }
 }
@@ -1474,6 +1586,7 @@ fn ordered_to(
   state state: State,
   place place: Place,
   health health: Int,
+  kind kind: character_message.MoveKind,
 ) -> #(State, List(Out)) {
   move_taken(
     state:,
@@ -1481,7 +1594,7 @@ fn ordered_to(
       place:,
       health: Some(health),
       told: None,
-      kind: character_message.Ordered,
+      kind:,
     ),
   )
 }
@@ -1529,7 +1642,8 @@ fn recall_taken(
             <> int.to_string(id)
             <> " has no bind place",
           )
-        _, Ok(place) -> ordered_to(state:, place:, health:)
+        _, Ok(place) ->
+          ordered_to(state:, place:, health:, kind: character_message.Ordered)
       }
     recall_action.RecallHouse -> {
       let entry = skyplot_property.skyplot(tables: rules.tables).entry
@@ -1568,7 +1682,12 @@ fn recall_taken(
                 from:,
               ),
             )
-          ordered_to(state: State(..state, saves:), place: entry, health:)
+          to_plots(
+            state: State(..state, saves:),
+            rules:,
+            health:,
+            kind: character_message.ToHome,
+          )
         }
       }
     }
@@ -1610,7 +1729,8 @@ fn leave_plot_taken(
         text: "a leave of a plot was refused: " <> plot_exit.why(refusal:),
       ),
     ])
-    Ok(place) -> ordered_to(state:, place:, health:)
+    Ok(place) ->
+      ordered_to(state:, place:, health:, kind: character_message.Ordered)
   }
 }
 
@@ -1637,7 +1757,44 @@ fn map_change_taken(
   place place: Place,
   health health: Option(Int),
   told told: Option(String),
+  kind kind: character_message.MoveKind,
 ) -> #(State, List(Out)) {
+  // The move says which home's plot the next stay is on: a move the server itself orders keeps
+  // the visit only while it stays on the plots (the Holocrypt's).
+  let visiting = case kind {
+    character_message.ToVisit(home:) -> visit.Entering(home:)
+    character_message.ToHome -> visit.NotVisiting
+    character_message.Ordered | character_message.Landing ->
+      case residence_map.on_a_plot(place:) {
+        True -> visit.stayed(visit: state.visiting)
+        False -> visit.NotVisiting
+      }
+  }
+  // An end before the next join saves with this map: a visit names the home it goes to, and the
+  // way home forgets a visited one. A dungeon's copy stays, since such a save still holds the
+  // place in the dungeon.
+  let copy = case visiting {
+    visit.Entering(home:) | visit.Shown(home:, ..) ->
+      Some(MapId(
+        world_id: residence_map.skyplot_world_id,
+        instance: home.residence.residence_id,
+      ))
+    visit.NotVisiting ->
+      case kind {
+        character_message.ToHome ->
+          option.then(state.saves.copy, fn(map) {
+            case map.world_id == residence_map.skyplot_world_id {
+              True -> None
+              False -> Some(map)
+            }
+          })
+        character_message.ToVisit(..)
+        | character_message.Ordered
+        | character_message.Landing -> state.saves.copy
+      }
+  }
+  let state =
+    State(..state, visiting:, saves: character.Saves(..state.saves, copy:))
   // A move to another world leaves the dungeon copy the player stands in, which closes the
   // countdown's window before the client changes world.
   let world_id = start_place.world_id(place)
@@ -1676,6 +1833,7 @@ fn left_behind(
       retry:,
       loot_holder: loot_holder.cleared(holder: state.loot_holder),
       props: decor_prop.Away,
+      friends: friend_status.left(state.friends),
     ),
     list.flatten([
       chat_outs,
@@ -1918,6 +2076,10 @@ fn read_store(
   reading reading: character_ask.Reading,
 ) -> #(State, List(Out)) {
   case reading {
+    character_ask.ReadHomeFound(by:, name:, seq:, facts:, answer:) ->
+      home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
+    character_ask.ReadHomeRead(rows:, facts:, answer:) ->
+      home_read(state:, rules:, rows:, facts:, answer:)
     character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
       turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
     character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
@@ -2027,6 +2189,16 @@ fn read_store(
       )
     character_ask.ReadGivingAccountItem(answer:) ->
       account_item_given(state:, rules:, answer:)
+    character_ask.ReadBuyingOffer(seq:, account_currency_type_id:, answer:) ->
+      offer_bought_answered(
+        state:,
+        rules:,
+        seq:,
+        account_currency_type_id:,
+        answer:,
+      )
+    character_ask.ReadListingPurchases(seq:, answer:) ->
+      purchases_listed(state:, seq:, answer:)
     character_ask.ReadUnlockingGeneric(item:, spend:, entries:, answer:) ->
       generic_unlock_answered(
         state:,
@@ -2147,27 +2319,131 @@ fn read_store(
 }
 
 /// The client asked who the character `asked.character_id` of `asked.realm` is. A realm that is
-/// not this server's holds no such character here: it is answered not found with no ask. Any
-/// other request asks the store for the row, and `info_read` writes the answer. Every kind is
-/// answered alike (`opcode.0x599`).
+/// not this server's holds no such character here: it is answered not found with no ask. A
+/// friend's is answered from the who table's row or what is held of the friend
+/// (`friends_read`); any other request asks the store for the row, and `info_read` writes the
+/// answer. Every kind is answered alike (`opcode.0x599`).
 fn info_asked(
   state state: State,
-  asked asked: character_info_request.CharacterInfoRequest,
+  asked asked: CharacterInfoRequest,
   own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
-  case asked.realm == own_realm {
-    False -> writing(state:, frames: [info.not_found(asked:)])
-    True ->
-      asks_store(
+  case
+    asked.realm == own_realm,
+    friend_status.is_friend(
+      held: state.friendships,
+      character_id: asked.character_id,
+    )
+  {
+    False, _ -> writing(state:, frames: [info.not_found(asked:)])
+    True, True -> #(state, [
+      ReadFriends(
+        character_ids: [asked.character_id],
+        reading: friend_status.ForInfo(asked:),
+      ),
+    ])
+    True, False -> info_stored(state:, asked:)
+  }
+}
+
+/// The store is asked for the row of the character the client's 0x597 `asked` names.
+fn info_stored(
+  state state: State,
+  asked asked: CharacterInfoRequest,
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.Info(
+      request: store.ReadInfo(character_id: store.character_id(
+        number: asked.character_id,
+      )),
+    ),
+    kind: character_ask.Informing(asked:),
+  )
+}
+
+/// The shell read the who table's rows for `reading`: a round's news, the answer to a friend's
+/// 0x597 or the zones of a 0x3BF.
+fn friends_read(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: friend_status.Reading,
+  found found: Result(LookedUp(who.WhoPlayer), Nil),
+) -> #(State, List(Out)) {
+  let now_ms = step.unix_milliseconds(now:)
+  case reading {
+    friend_status.ForRound ->
+      friends_decided(
         state:,
-        request: store.Info(
-          request: store.ReadInfo(character_id: store.character_id(
-            number: asked.character_id,
-          )),
+        decided: friend_status.round(
+          state: state.friends,
+          held: state.friendships,
+          found:,
+          now_ms:,
+          realm_id: rules.realm_id,
         ),
-        kind: character_ask.Informing(asked:),
+      )
+    friend_status.ForInfo(asked:) -> {
+      let #(friends, answer) =
+        friend_status.informed(state: state.friends, asked:, found:, now_ms:)
+      let state = State(..state, friends:)
+      case answer {
+        friend_status.Answered(row:, online:) ->
+          writing(state:, frames: [
+            info.answer(row:, realm: asked.realm, online:, now_ms:),
+          ])
+        friend_status.Lookup(row:) -> #(state, [Online(row:, asked:)])
+        friend_status.Unread -> info_stored(state:, asked:)
+      }
+    }
+    friend_status.ForLocations(asked:) ->
+      friends_decided(
+        state:,
+        decided: friend_status.locations(
+          state: state.friends,
+          asked:,
+          found:,
+          now_ms:,
+        ),
       )
   }
+}
+
+/// What the client asks of the friends window beyond the entries' adds and removals: the zones
+/// of friends (0x3BF), read from the who table, and a note set by name (0x3C8). The unit
+/// forwards both, and each is settled first, for an ask ends the step.
+fn friend_window_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  asked asked: FriendWindowAsked,
+) -> #(State, List(Out)) {
+  let #(state, outs) = case asked {
+    friend_window_asked.FriendshipLocationsRequest(message:) -> {
+      // The other ids are account friendships', which the server does not hold.
+      let asked =
+        friend_status.asked_friends(
+          held: state.friendships,
+          own_realm: rules.realm_id,
+          identities: message.identities,
+        )
+      #(state, [
+        ReadFriends(
+          character_ids: list.map(asked, fn(friend) { friend.1 }),
+          reading: friend_status.ForLocations(asked:),
+        ),
+      ])
+    }
+    friend_window_asked.FriendshipSetNoteByName(message:) ->
+      friendship_asked(
+        state:,
+        rules:,
+        asked: friendship.SetsNoteByName(message:),
+        own_realm: rules.realm_id,
+      )
+  }
+  #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
 }
 
 /// The client's request for the rotation of `content_type`: the frame of the rotation it is
@@ -2197,7 +2473,7 @@ fn rotation_asked(
 /// hold is not cut: it is answered not found too, and the row is logged.
 fn info_read(
   state state: State,
-  asked asked: character_info_request.CharacterInfoRequest,
+  asked asked: CharacterInfoRequest,
   answer answer: store.InfoAnswer,
 ) -> #(State, List(Out)) {
   case answer {
@@ -2218,7 +2494,7 @@ fn info_read(
             ..outs
           ])
         }
-        False -> #(state, [Online(row:, realm: asked.realm)])
+        False -> #(state, [Online(row:, asked:)])
       }
   }
 }
@@ -3252,14 +3528,31 @@ fn friendship_told(
   #(state, list.append(logs, written))
 }
 
-/// The shell read whether the character of `row` is online: the 0x0599 is written.
+/// The shell read whether the character of `row` is online: the 0x0599 is written, and for a
+/// friend the client is held to have been told it.
 fn presence_read(
   state state: State,
+  now now: Now,
   row row: store.CharacterInfo,
-  realm realm: Int,
+  asked asked: CharacterInfoRequest,
   online online: Bool,
 ) -> #(State, List(Out)) {
-  writing(state:, frames: [info.answer(row:, realm:, online:)])
+  let friends =
+    friend_status.presented(
+      state: state.friends,
+      held: state.friendships,
+      asked:,
+      row:,
+      online:,
+    )
+  writing(state: State(..state, friends:), frames: [
+    info.answer(
+      row:,
+      realm: asked.realm,
+      online:,
+      now_ms: step.unix_milliseconds(now:),
+    ),
+  ])
 }
 
 /// A `!summon` that started no creature: one system line "not summoned: " and the reason, the
@@ -3352,6 +3645,8 @@ fn read_map(
     | character_ask.ClaimingRewardTrack(..)
     | character_ask.TakingAccountItem(..)
     | character_ask.GivingAccountItem
+    | character_ask.BuyingOffer(..)
+    | character_ask.ListingPurchases(..)
     | character_ask.UnlockingGeneric(..)
     | character_ask.OpeningBag(..)
     | character_ask.Crafting(..)
@@ -3387,6 +3682,8 @@ fn read_map(
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
     | character_ask.Decorating(..)
+    | character_ask.FindingHome(..)
+    | character_ask.ReadingHome(..)
     | character_ask.Readying
     | character_ask.Swapping(..)
     | character_ask.Loading ->
@@ -3830,6 +4127,47 @@ fn instance_taken(
   }
 }
 
+/// A message of the feature `finder` (`finder.asked`), forwarded by the unit.
+fn finder_taken(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: FinderAsked,
+) -> #(State, List(Out)) {
+  let player =
+    finder.Player(
+      tables: rules.tables,
+      level: state.loaded.level,
+      class_id: state.loaded.class_id.value,
+      dead: facts.life.dead,
+      stands: state.group.stands,
+    )
+  let #(decided, effects) =
+    group.finder_asked(
+      group: state.group,
+      connection: rules.connection,
+      card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+      player:,
+      asked:,
+    )
+  // A frame written here answers the client's message, so it settles it.
+  let #(_, answers, rest) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        group.Send(frame:) -> AsFrame(frame:)
+        group.Log(..)
+        | group.Shell(..)
+        | group.Chats(..)
+        | group.CopiesToUnit(..)
+        | group.MovesOut
+        | group.Enters(..) -> AsCarried(effect)
+      }
+    })
+  let #(state, outs) = group_decided(state:, decided: #(decided, rest))
+  #(state, [ToLink(link_message.Settled(seq:, frames: answers)), ..outs])
+}
+
 /// 0x443 about the player itself, none before it entered the world.
 fn operation_result(
   state state: State,
@@ -3864,6 +4202,7 @@ fn synced_to(
           place:,
           health: Some(facts.life.saved_health),
           told: None,
+          kind: character_message.Ordered,
         )
       #(state, list.append(departed, moved))
     }
@@ -3965,7 +4304,10 @@ fn reset_next(
         ),
       ])
     }
-    [], character_ask.ByDialog(..) -> #(state, [])
+    [], character_ask.ByDialog(..) | [], character_ask.ByMatch(..) -> #(
+      state,
+      [],
+    )
   }
 }
 
@@ -3982,6 +4324,9 @@ fn reset_answered(
   case asker {
     character_ask.ByCommand(..) ->
       reset_next(state:, asker:, worlds: rest, kept: kept || !done)
+    // A copy that would not reset is entered as it is.
+    character_ask.ByMatch(copy:) ->
+      fired(state:, trigger: character_message.MatchMove(copy:))
     character_ask.ByDialog(visit:) -> #(state, [
       ToUnit(unit_message.ResetAnswered(
         from: state.address,
@@ -4014,6 +4359,7 @@ fn group_decided(
           state,
           AsCarried(ToUnit(unit_message.MovedOut(from: state.address))),
         )
+        group.Enters(..) -> #(state, AsNothing)
         group.CopiesToUnit(group_id:) -> {
           let #(state, out, _) =
             copy_sent(state:, change: GroupChanged(group_id:), before: [])
@@ -4023,7 +4369,84 @@ fn group_decided(
     })
   let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   let #(state, written) = writing(state:, frames:)
-  #(state, list.flatten([logs, written, carried]))
+  // A move into a match's copy asks the unit, so it is decided after the rest.
+  list.fold(
+    effects,
+    #(state, list.flatten([logs, written, carried])),
+    fn(done, effect) {
+      case effect {
+        group.Enters(copy:, reset:) -> {
+          let #(state, outs) = entering_match(state: done.0, copy:, reset:)
+          #(state, list.append(done.1, outs))
+        }
+        group.Log(..)
+        | group.Send(..)
+        | group.Shell(..)
+        | group.Chats(..)
+        | group.CopiesToUnit(..)
+        | group.MovesOut -> done
+      }
+    },
+  )
+}
+
+/// Whether the player is between two maps, so no move can be made now.
+fn between_maps(state: State) -> Bool {
+  state.paused || option.is_some(state.leaving) || state.unit_ended
+}
+
+/// The move into the copy `copy` of the player's match is to be made, after a reset of the copy
+/// when `reset`. The player is owed it until the unit's facts decide it (`match_moved`): the
+/// answer of a unit that is leaving its map is dropped, and the next arrival or the end of a
+/// pause makes the move then. The reset is not asked here, since an ask ends the step and an
+/// arrival and a resume have more to do.
+fn entering_match(
+  state state: State,
+  copy copy: MapId,
+  reset reset: Bool,
+) -> #(State, List(Out)) {
+  let state = match_move_owed(state:, copy:, owed: Some(reset))
+  case between_maps(state) {
+    True -> #(state, [])
+    False -> fired(state:, trigger: character_message.MatchMove(copy:))
+  }
+}
+
+fn match_move_owed(
+  state state: State,
+  copy copy: MapId,
+  owed owed: Option(Bool),
+) -> State {
+  State(..state, group: group.owes_move(state.group, copy:, owed:))
+}
+
+/// The unit's facts for a move into a match's copy came. When the move is still owed, the copy
+/// is asked to reset first if it is to be, and the move is decided once it answered; then a
+/// living player goes there as Sync to Group takes one to its group's copy, and the move is
+/// owed no longer.
+fn match_moved(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  copy copy: MapId,
+) -> #(State, List(Out)) {
+  case between_maps(state), group.owed_move(state.group, copy:) {
+    True, _ | False, None -> #(state, [])
+    False, Some(True) ->
+      reset_next(
+        state: match_move_owed(state:, copy:, owed: Some(False)),
+        asker: character_ask.ByMatch(copy:),
+        worlds: [copy.world_id],
+        kept: False,
+      )
+    False, Some(False) -> {
+      let state = match_move_owed(state:, copy:, owed: None)
+      case facts.life.dead || state.group.stands == Some(copy) {
+        True -> #(state, [])
+        False -> synced_to(state:, rules:, facts:, copy:)
+      }
+    }
+  }
 }
 
 /// What the guild feature reads of this character.
@@ -4058,16 +4481,16 @@ fn channels_decided(
   decided decided: #(custom_channels.State, List(custom_channels.Effect)),
 ) -> #(State, List(Out)) {
   let #(channels, effects) = decided
-  let #(logs, frames, carried) =
-    sorted(effects:, by: fn(effect) {
+  in_order(
+    state: State(..state, channels:),
+    parts: list.map(effects, fn(effect) {
       case effect {
         custom_channels.Log(level:, text:) -> AsLine(level:, text:)
         custom_channels.Send(frame:) -> AsFrame(frame:)
         custom_channels.Shell(effect:) -> AsCarried(Channelled(effect:))
       }
-    })
-  let #(state, written) = writing(state: State(..state, channels:), frames:)
-  #(state, list.flatten([logs, written, carried]))
+    }),
+  )
 }
 
 /// The unit is copied the guild its nameplate shows.
@@ -4080,38 +4503,33 @@ fn guild_shown(
   #(state, out)
 }
 
-/// The guild feature's new state and what it decided, as outs: its lines, its frames, then what
-/// the host carries out and what the unit is copied, in the order made.
+/// The guild feature's new state and what it decided, as outs in the order made.
 fn guild_decided(
   state state: State,
   decided decided: #(guild.State, List(guild.Effect)),
 ) -> #(State, List(Out)) {
-  let #(state, logs, frames, carried) = guild_parts(state:, decided:)
-  let #(state, written) = writing(state:, frames:)
-  #(state, list.flatten([logs, written, carried]))
+  let #(state, parts) = guild_parts(state:, decided:)
+  in_order(state:, parts:)
 }
 
-/// What `guild_decided` sorts, with the frames unwritten.
+/// The guild feature's new state and what each thing it decided is to the character. A
+/// nameplate's copy is counted in the state, so it is made here.
 fn guild_parts(
   state state: State,
   decided decided: #(guild.State, List(guild.Effect)),
-) -> #(State, List(Out), List(Frame), List(Out)) {
+) -> #(State, List(Sorted(Out))) {
   let #(guild, effects) = decided
-  // A nameplate's copy is counted in the state, so it is made before the effects are sorted.
-  let #(state, parts) =
-    list.map_fold(effects, State(..state, guild:), fn(state, effect) {
-      case effect {
-        guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
-        guild.Send(frame:) -> #(state, AsFrame(frame:))
-        guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
-        guild.Shows(guild: shown) -> {
-          let #(state, out) = guild_shown(state:, nameplate: shown)
-          #(state, AsCarried(out))
-        }
+  list.map_fold(effects, State(..state, guild:), fn(state, effect) {
+    case effect {
+      guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
+      guild.Send(frame:) -> #(state, AsFrame(frame:))
+      guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
+      guild.Shows(guild: shown) -> {
+        let #(state, out) = guild_shown(state:, nameplate: shown)
+        #(state, AsCarried(out))
       }
-    })
-  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
-  #(state, logs, frames, carried)
+    }
+  })
 }
 
 /// The client's 0x0481: a refusal is answered at once, an accepted founding asks the store, and
@@ -4165,11 +4583,12 @@ fn founding_refused(
   seq seq: Int,
   result result: guild_result.GuildResult,
 ) -> #(State, List(Out)) {
-  let #(state, logs, frames, carried) =
+  let #(state, parts) =
     guild_parts(state:, decided: #(
       state.guild,
       guild.refused(state: state.guild, result:),
     ))
+  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   intent_settled(
     state:,
     seq:,
@@ -4226,7 +4645,7 @@ fn guild_founded(
             note: "",
           ),
         )
-      let #(state, logs, frames, carried) =
+      let #(state, parts) =
         guild_parts(
           state:,
           decided: guild.founded(
@@ -4236,6 +4655,8 @@ fn guild_founded(
             now_unix_ms:,
           ),
         )
+      let #(logs, frames, carried) =
+        sorted(effects: parts, by: fn(part) { part })
       intent_settled(
         state:,
         seq:,
@@ -4487,12 +4908,7 @@ fn busy_frame(guid: Int) -> Frame {
 
 /// The characters this one ignores.
 fn ignored_characters(state state: State) -> List(Int) {
-  list.filter_map(state.friendships, fn(entry) {
-    case friendship.is_ignored(entry:) {
-      True -> Ok(entry.other_character_id)
-      False -> Error(Nil)
-    }
-  })
+  friendship.others(held: state.friendships, such_as: friendship.is_ignored)
 }
 
 /// The chat's new state and what it decided, as outs in the order made: a write is the
@@ -4702,6 +5118,8 @@ fn forwarded(
       panic as "the info request is the character's own and is not forwarded by the unit"
     intent_character.Friendship(..) ->
       panic as "the friendship request is the character's own and is not forwarded by the unit"
+    intent_character.FriendWindow(asked:) ->
+      friend_window_asked(state:, rules:, seq:, asked:)
     intent_character.Group(..) ->
       panic as "the group request is the character's own and is not forwarded by the unit"
     intent_character.GuildOperation(..) ->
@@ -4712,6 +5130,8 @@ fn forwarded(
       guild_registered(state:, rules:, seq:, facts:, register:)
     intent_character.Instance(asked:) ->
       instance_taken(state:, rules:, seq:, facts:, asked:)
+    intent_character.Finder(asked:) ->
+      finder_taken(state:, rules:, seq:, facts:, asked:)
     intent_character.GuildInviteResponse(..) ->
       panic as "the guild invite answer is the character's own and is not forwarded by the unit"
     intent_character.Mail(asked:) ->
@@ -4771,11 +5191,14 @@ fn forwarded(
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.HousingVisit(asked:) ->
+      visit_asked(state:, rules:, seq:, facts:, asked:)
   }
 }
 
-/// The client's store request: it is answered at once from the catalog the server started
-/// with, within the limit the state keeps (`item_store.asked`).
+/// The client's store request (`item_store.asked`): the catalog and a refusal are answered at
+/// once, within the limit the state keeps; a purchase that passes and the history ask the store,
+/// and the intent stays unsettled until the answer.
 fn item_store_asked(
   state state: State,
   rules rules: Rules,
@@ -4783,28 +5206,178 @@ fn item_store_asked(
   seq seq: Int,
   asked asked: ItemStoreAsked,
 ) -> #(State, List(Out)) {
-  let #(store_requests, effects) =
+  let #(store_requests, next) =
     item_store.asked(
       asked:,
       catalog: rules.store_catalog,
       requests: state.store_requests,
+      buyer: item_store.Buyer(
+        tables: rules.tables,
+        realm_id: rules.realm_id,
+        character_id: store.character_id_number(id: state.character_id),
+        held: state.account_items,
+        generic_unlocks: state.generic_unlocks,
+        counts: entitlement_counts(state:, rules:),
+      ),
       now:,
     )
-  let #(logs, frames, _) =
-    sorted(effects:, by: fn(effect) {
-      case effect {
-        item_store.Log(level:, text:) -> AsLine(level:, text:)
-        item_store.Send(frame:) -> AsFrame(frame:)
-      }
-    })
-  intent_settled(
-    state: State(..state, store_requests:),
-    seq:,
-    before: logs,
-    frames:,
-    told: quiet,
-    copied: [],
-  )
+  let state = State(..state, store_requests:)
+  case next {
+    item_store.Answer(effects:) -> {
+      let #(logs, frames, _) =
+        sorted(effects:, by: fn(effect) {
+          case effect {
+            item_store.Log(level:, text:) -> AsLine(level:, text:)
+            item_store.Send(frame:) -> AsFrame(frame:)
+          }
+        })
+      intent_settled(
+        state:,
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    item_store.Buy(purchase:) ->
+      asks_store(
+        state:,
+        request: store.AccountItems(store.BuyOffer(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          offer_id: purchase.offer_id,
+          offer_name: purchase.offer_name,
+          account_currency_type_id: purchase.account_currency_type_id,
+          price: purchase.price,
+          account_item_ids: purchase.account_item_ids,
+        )),
+        kind: character_ask.BuyingOffer(
+          seq:,
+          account_currency_type_id: purchase.account_currency_type_id,
+        ),
+      )
+    item_store.ReadPurchases ->
+      asks_store(
+        state:,
+        request: store.AccountItems(store.ListPurchases(
+          account_id: rules.account_id,
+        )),
+        kind: character_ask.ListingPurchases(seq:),
+      )
+  }
+}
+
+/// The store answered a purchase. Bought: the new entries join the inventory and are told as
+/// any new entry is, then the paid currency's total by 0x966, which tells it even when the
+/// client already shows that number, then the result. Too dear: the true total and the
+/// refusal. A purchase the store did not save ends the connection, the state kept.
+fn offer_bought_answered(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  account_currency_type_id account_currency_type_id: Int,
+  answer answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  let paid = fn(state: State) {
+    account_currency_frame.list_frame(totals: [
+      store.HeldAccountCurrency(
+        account_currency_type_id:,
+        amount: account_currency.held(
+          account_currencies: state.account_currencies,
+          account_currency_type_id:,
+        ),
+      ),
+    ])
+  }
+  let ends = fn(level, why) {
+    #(state, [Ends(level:, text: "a purchase of a store offer" <> why)])
+  }
+  case answer {
+    store.OfferBought(entries:, account_currencies:) -> {
+      let #(state, added) =
+        account_items_added(state:, rules:, added: entries, account_currencies:)
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: list.append(added, [
+          paid(state),
+          item_store.bought_frame(),
+        ]),
+        told: quiet,
+        copied: [],
+      )
+    }
+    store.OfferTooDear(account_currencies:) -> {
+      let state =
+        State(
+          ..state,
+          account_currencies: account_currency.saved(
+            account_currencies: state.account_currencies,
+            totals: account_currencies,
+          ),
+        )
+      intent_settled(
+        state:,
+        seq:,
+        before: [
+          Log(
+            level: LogWarning,
+            text: "a purchase of a store offer: the account holds less than the price",
+          ),
+        ],
+        frames: [
+          paid(state),
+          purchase_refusal.frame(),
+        ],
+        told: quiet,
+        copied: [],
+      )
+    }
+    store.AccountItemNotSaved ->
+      ends(LogWarning, ": a later login holds the character")
+    store.AccountItemSaveRefused(constraint:) ->
+      ends(
+        LogError,
+        ": the store refused the change by the constraint " <> constraint,
+      )
+    store.AccountItemTaken(..)
+    | store.AccountItemGone(..)
+    | store.AccountItemOverCap(..)
+    | store.AccountItemAdded(..)
+    | store.PurchasesListed(..) ->
+      panic as "a purchase is answered with what it bought or why not"
+  }
+}
+
+/// The store answered the history: it is told as it came, the newest first.
+fn purchases_listed(
+  state state: State,
+  seq seq: Int,
+  answer answer: store.AccountItemsAnswer,
+) -> #(State, List(Out)) {
+  case answer {
+    store.PurchasesListed(purchases:) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [item_store.history_frame(purchases:)],
+        told: quiet,
+        copied: [],
+      )
+    store.AccountItemTaken(..)
+    | store.AccountItemGone(..)
+    | store.AccountItemOverCap(..)
+    | store.AccountItemNotSaved
+    | store.AccountItemSaveRefused(..)
+    | store.AccountItemAdded(..)
+    | store.OfferBought(..)
+    | store.OfferTooDear(..) ->
+      panic as "the purchase history is answered with the purchases"
+  }
 }
 
 /// What the client asks of the house plot's plug and its house: the plug list, a press of one
@@ -4827,7 +5400,7 @@ fn plug_asked(
       let pressed =
         house_door.press(
           tables: rules.tables,
-          held: state.residence,
+          held: visit.stood_on(visit: state.visiting, own: state.residence),
           realm_id: rules.realm_id,
           asked: message,
           standing: decor_prop.doors(held: state.props),
@@ -4886,6 +5459,262 @@ fn plug_asked(
           )
       }
     }
+  }
+}
+
+/// A press of a visit or of the way home (`visit.judge`): the store is asked whose home a name
+/// or an identity is, or the player goes home, or is told why not.
+fn visit_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: HousingVisitAsked,
+) -> #(State, List(Out)) {
+  case visit.judge(asked:, visitor: visitor_of(state:, rules:, facts:)) {
+    visit.Searches(by:, name:) ->
+      asks_store(
+        state:,
+        request: store.Homes(store.FindHome(by:, reader: state.character_id)),
+        kind: character_ask.FindingHome(by:, name:, seq:, facts:),
+      )
+    visit.Refused(..) as judged
+    | visit.GoesHome as judged
+    | visit.Stays(..) as judged
+    | visit.Joins(..) as judged ->
+      home_judged(state:, rules:, seq:, facts:, judged:)
+  }
+}
+
+/// The player as a visit is judged for it, its unit's facts beside.
+fn visitor_of(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+) -> visit.Visitor {
+  visit.Visitor(
+    visit: state.visiting,
+    residence: state.residence,
+    character_id: state.character_id,
+    name: state.loaded.name,
+    realm_id: rules.realm_id,
+    on_a_plot: residence_map.on_a_plot(place: facts.place),
+    dead: facts.life.dead,
+  )
+}
+
+/// The store's answer to whose home was pressed for.
+fn home_found(
+  state state: State,
+  rules rules: Rules,
+  by by: store.HomeBy,
+  name name: String,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  answer answer: Option(store.HomeAnswer),
+) -> #(State, List(Out)) {
+  let visitor = visitor_of(state:, rules:, facts:)
+  let judged = case answer {
+    Some(answer) -> visit.found(answer:, by:, name:, visitor:)
+    None -> visit.unanswered(visitor:)
+  }
+  let #(state, outs) = home_judged(state:, rules:, seq:, facts:, judged:)
+  #(state, list.append(unanswered_logged(answer:), outs))
+}
+
+/// The line of a read of a home the store gave no answer to.
+fn unanswered_logged(answer answer: Option(store.HomeAnswer)) -> List(Out) {
+  case answer {
+    Some(_) -> []
+    None -> [
+      Log(level: LogWarning, text: "the store gave no answer about a home"),
+    ]
+  }
+}
+
+/// What a press for a home comes to, the intent settled and the player moved.
+fn home_judged(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  judged judged: visit.Judged,
+) -> #(State, List(Out)) {
+  let settled = fn(before, frames) {
+    intent_settled(state:, seq:, before:, frames:, told: quiet, copied: [])
+  }
+  let goes = fn(kind) {
+    let #(state, told) = settled([], [])
+    let #(state, moved) =
+      to_plots(state:, rules:, health: facts.life.saved_health, kind:)
+    #(state, list.append(told, moved))
+  }
+  case judged {
+    visit.Refused(code:, name:) ->
+      settled([], [decor.named_result_frame(code:, name:)])
+    visit.Stays(why:) ->
+      settled([Log(level: LogInfo, text: "a visit moved nobody: " <> why)], [])
+    visit.GoesHome -> goes(character_message.ToHome)
+    visit.Joins(home:) -> goes(character_message.ToVisit(home:))
+    visit.Searches(..) ->
+      panic as "the store is asked before what it answers is judged"
+  }
+}
+
+/// The move to where one arrives on a plot.
+fn to_plots(
+  state state: State,
+  rules rules: Rules,
+  health health: Int,
+  kind kind: character_message.MoveKind,
+) -> #(State, List(Out)) {
+  let place = skyplot_property.skyplot(tables: rules.tables).entry
+  ordered_to(state:, place:, health:, kind:)
+}
+
+/// The visit's timer fired: the store is asked for what the visit needs of the home.
+fn visit_due(
+  state state: State,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let #(visiting, due) = visit.due(visit: state.visiting)
+  let state = State(..state, visiting:)
+  case due {
+    Some(#(residence_id, rows)) ->
+      asks_store(
+        state:,
+        request: store.Homes(store.ReadHome(
+          residence_id:,
+          reader: state.character_id,
+          rows:,
+        )),
+        kind: character_ask.ReadingHome(rows:, facts:),
+      )
+    None -> #(state, [])
+  }
+}
+
+/// The store's answer to a read of the visited home (`visit.read`).
+fn home_read(
+  state state: State,
+  rules rules: Rules,
+  rows rows: store.HomeRows,
+  facts facts: unit_facts.Facts,
+  answer answer: Option(store.HomeAnswer),
+) -> #(State, List(Out)) {
+  let read =
+    visit.read(
+      tables: rules.tables,
+      visit: state.visiting,
+      visitor: visitor_of(state:, rules:, facts:),
+      rows:,
+      answer:,
+    )
+  let logged = unanswered_logged(answer:)
+  case read {
+    visit.Kept(visit: visiting) -> #(State(..state, visiting:), logged)
+    // The player goes to its own home: a visitor always holds one, since a visit starts on a
+    // plot and only a home's holder comes onto one.
+    visit.Unshown(code:, name:) -> {
+      let refused =
+        ToLink(
+          link_message.Frames(frames: [decor.named_result_frame(code:, name:)]),
+        )
+      let #(state, moved) =
+        to_plots(
+          state:,
+          rules:,
+          health: facts.life.saved_health,
+          kind: character_message.ToHome,
+        )
+      #(state, list.flatten([logged, [refused], moved]))
+    }
+    visit.Showing(visit: visiting, frames:, plug:, replaced:) -> {
+      // A decor the read took away leaves the props held as standing, so a report of it placed
+      // again stands it. A visitor takes no unit down, so the map is told of none.
+      let held =
+        decor_prop.saved(
+          held: state.props,
+          unit: state.unit,
+          decor_after: visit.shown_decor(visit: visiting, own: state.decor),
+        ).0
+      // A house that is gone takes its doors with it, and a player inside is put out onto the
+      // plot, a marked guess.
+      let #(props, put_out) = case replaced {
+        False -> #(held, [])
+        True -> #(
+          decor_prop.house_changed(held:, unit: state.unit).0,
+          case decor.inside_at(tables: rules.tables, place: facts.place) {
+            True -> [
+              ToUnit(unit_message.Place(
+                from: state.address,
+                place: skyplot_property.skyplot(tables: rules.tables).entry,
+              )),
+            ]
+            False -> []
+          },
+        )
+      }
+      let state = State(..state, visiting:, props:)
+      let sent = case frames {
+        [] -> []
+        _ -> [ToLink(link_message.Frames(frames:))]
+      }
+      let stood = case plug {
+        Some(plug) -> [
+          tells_map(
+            state:,
+            told: map_message.StandPlugs(unit: state.unit, plugs: [plug]),
+          ),
+        ]
+        None -> []
+      }
+      #(state, list.flatten([sent, stood, put_out]))
+    }
+  }
+}
+
+/// Whether a player at `place` is on its own plot, where its changes show and are told.
+fn at_home(state state: State, place place: start_place.Place) -> Bool {
+  residence_map.on_a_plot(place:) && state.visiting == visit.NotVisiting
+}
+
+/// The residence whose decor may be sent again to the client: none on another's plot, where
+/// the client holds that home alone.
+fn own_on_screen(state state: State) -> Option(store.HeldResidence) {
+  case state.visiting {
+    visit.NotVisiting -> state.residence
+    visit.Entering(..) | visit.Shown(..) -> None
+  }
+}
+
+/// What a saved change of the own plot tells who visits it: the decor that now stands other
+/// than before, the decor that stands no more, and, for a saved plug, the house left standing.
+fn plot_changed(
+  unit unit: unit_address.UnitAddress,
+  save save: decor.Save,
+  change change: decor.Change,
+  added added: List(store.HeldDecor),
+) -> List(map_message.CharacterTold) {
+  let stands = fn(held: store.HeldDecor) { option.is_some(held.placed) }
+  let ids = fn(held: List(store.HeldDecor)) {
+    list.map(held, fn(held) { held.decor_id })
+  }
+  let #(placed, crated) = list.partition(change.changed, stands)
+  let placed = ids(list.append(list.filter(added, stands), placed))
+  let gone = ids(list.append(crated, change.removed))
+  let house = case save {
+    decor.SavingPlug(plug:, ..) -> map_answer.HouseNow(plug_item_id: plug)
+    decor.SavingChange(..) | decor.SavingItem(..) -> map_answer.SameHouse
+  }
+  case placed, gone, house {
+    [], [], map_answer.SameHouse -> []
+    _, _, map_answer.SameHouse | _, _, map_answer.HouseNow(..) -> [
+      map_message.PlotChanged(
+        unit:,
+        change: map_answer.PlotChange(placed:, gone:, house:),
+      ),
+    ]
   }
 }
 
@@ -4948,7 +5777,7 @@ fn decor_asked(
         _, _ ->
           told(decor.refusal_frames(
             realm_id: rules.realm_id,
-            residence: state.residence,
+            residence: own_on_screen(state:),
             decor: state.decor,
             refusals: judged.refusals,
           ))
@@ -5004,8 +5833,9 @@ fn decor_asked(
           report: message,
           unit: state.unit,
           realm_id: rules.realm_id,
-          residence: state.residence,
-          decor: state.decor,
+          residence: visit.stood_on(visit: state.visiting, own: state.residence),
+          decor: visit.shown_decor(visit: state.visiting, own: state.decor),
+          visiting: state.visiting != visit.NotVisiting,
         )
       intent_settled(
         state: State(..state, props:),
@@ -5072,7 +5902,7 @@ fn decor_at(
   decor.At(
     residence: state.residence,
     realm_id: rules.realm_id,
-    on_plot: residence_map.on_a_plot(place:),
+    on_plot: at_home(state:, place:),
     decor: state.decor,
     currencies: state.currencies,
     account_currencies: state.account_currencies,
@@ -5183,7 +6013,7 @@ fn decor_answered(
           }),
           item_frames,
         ])
-      let on_a_plot = residence_map.on_a_plot(place: facts.place)
+      let at_home = at_home(state:, place: facts.place)
       // The residence as the save left it.
       let residence = case save {
         decor.SavingPlug(plug:, ..) ->
@@ -5192,10 +6022,7 @@ fn decor_answered(
       }
       // On a plot the client hears of the decor. A new plug's house and plots follow for it,
       // and its building goes to the map.
-      let #(decor_frames, house_frames, house_told) = case
-        on_a_plot,
-        residence
-      {
+      let #(decor_frames, house_frames, house_told) = case at_home, residence {
         True, Some(residence) -> {
           let decor_frames =
             decor.changed_frames(
@@ -5232,17 +6059,31 @@ fn decor_answered(
       let refused =
         decor.refusal_frames(
           realm_id: rules.realm_id,
-          residence: state.residence,
+          residence: own_on_screen(state:),
           decor: decor_after,
           refusals:,
         )
-      let #(props, taken) =
-        decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
-      // A new plug, or none, has other doors than the house before it.
-      let #(props, doors_gone) = case save {
-        decor.SavingPlug(..) ->
-          decor_prop.house_changed(held: props, unit: state.unit)
-        decor.SavingChange(..) | decor.SavingItem(..) -> #(props, [])
+      // The props and doors held are those of the plot stood on: on another's, a change of the
+      // own decor takes none down, and the map there is told of none.
+      let #(props, taken, doors_gone) = case state.visiting {
+        visit.NotVisiting -> {
+          let #(props, taken) =
+            decor_prop.saved(held: state.props, unit: state.unit, decor_after:)
+          // A new plug, or none, has other doors than the house before it.
+          let #(props, doors_gone) = case save {
+            decor.SavingPlug(..) ->
+              decor_prop.house_changed(held: props, unit: state.unit)
+            decor.SavingChange(..) | decor.SavingItem(..) -> #(props, [])
+          }
+          #(props, taken, doors_gone)
+        }
+        visit.Entering(..) | visit.Shown(..) -> #(state.props, [], [])
+      }
+      // The map is told of the change first, so that no visitor reads it too early for the
+      // units it moves.
+      let changed = case at_home {
+        True -> plot_changed(unit: state.unit, save:, change:, added:)
+        False -> []
       }
       let state =
         State(
@@ -5286,10 +6127,10 @@ fn decor_answered(
       #(
         state,
         list.flatten([
-          list.map(list.flatten([taken, doors_gone, house_told]), tells_map(
-            state:,
-            told: _,
-          )),
+          list.map(
+            list.flatten([changed, taken, doors_gone, house_told]),
+            tells_map(state:, told: _),
+          ),
           outs,
           place_saved,
         ]),
@@ -5858,6 +6699,25 @@ fn sorted(
   #(list.reverse(logs), list.reverse(frames), list.reverse(carried))
 }
 
+/// What a rule decided as outs in the order it made them. A line said on a channel goes to the
+/// connections in the channel's group at that moment, so the join of a group must stay before the
+/// frame that tells the client of the channel.
+fn in_order(
+  state state: State,
+  parts parts: List(Sorted(Out)),
+) -> #(State, List(Out)) {
+  let #(state, outs) =
+    list.map_fold(parts, state, fn(state, part) {
+      case part {
+        AsLine(level:, text:) -> #(state, [Log(level:, text:)])
+        AsFrame(frame:) -> writing(state:, frames: [frame])
+        AsCarried(carried:) -> #(state, [carried])
+        AsNothing -> #(state, [])
+      }
+    })
+  #(state, list.flatten(outs))
+}
+
 /// What the character's own frames are held behind while a level is unapplied: the frames
 /// that can go to the link now.
 fn writing(
@@ -6091,13 +6951,29 @@ fn event_taken(
           State(..state, claiming: None),
           [],
         )
+        map_answer.PlotChanged(change:) -> {
+          let #(visiting, start) = visit.changed(visit: state.visiting, change:)
+          let moves = case start {
+            Some(after_ms) -> [
+              MovesDeadline(
+                timer: OfVisit,
+                move: deadline_timer.StartDeadlineTimer(after_ms:),
+              ),
+            ]
+            None -> []
+          }
+          #(State(..state, visiting:), moves)
+        }
         map_answer.PropStood(decor_id:, unit_id:) ->
           writing(
             state,
             decor_prop.attached(
               held: state.props,
               realm_id: rules.realm_id,
-              residence: state.residence,
+              residence: visit.stood_on(
+                visit: state.visiting,
+                own: state.residence,
+              ),
               decor_id:,
               unit_id:,
             ),
@@ -7449,6 +8325,8 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | MovesDeadline(..)
     | Chatted(..)
     | Online(..)
+    | ReadFriends(..)
+    | StartsFriendRound(..)
     | Invited(..)
     | Grouped(..)
     | Guilded(..)
@@ -8394,7 +9272,8 @@ fn fare_paid_answered(
           ]),
         )
         character_ask.RapidTransport(place:, health:) -> {
-          let #(state, moved) = ordered_to(state:, place:, health:)
+          let #(state, moved) =
+            ordered_to(state:, place:, health:, kind: character_message.Ordered)
           #(state, list.append(written, moved))
         }
       }
@@ -10120,7 +10999,8 @@ fn account_item_take_requested(
         | account_inventory.PrerequisiteNotMet(..)
         | account_inventory.UnlockAlreadyHeld
         | account_inventory.PastMaxCount(..)
-        | account_inventory.FortuneCoinsBlocked -> []
+        | account_inventory.FortuneCoinsBlocked
+        | account_inventory.EntryWaits -> []
       }
       intent_settled(
         state:,
@@ -10369,7 +11249,10 @@ fn account_item_take_answered(
         ..counts
       ])
     }
-    store.AccountItemAdded(..) ->
+    store.AccountItemAdded(..)
+    | store.OfferBought(..)
+    | store.OfferTooDear(..)
+    | store.PurchasesListed(..) ->
       panic as "a take of an account item is answered with what it took"
   }
 }
@@ -10396,7 +11279,10 @@ fn account_item_given(
     store.AccountItemTaken(..)
     | store.AccountItemGone(..)
     | store.AccountItemOverCap(..)
-    | store.AccountItemNotSaved ->
+    | store.AccountItemNotSaved
+    | store.OfferBought(..)
+    | store.OfferTooDear(..)
+    | store.PurchasesListed(..) ->
       panic as "a new account item is answered with its entry"
   }
 }
@@ -12513,6 +13399,19 @@ fn timer_fired(
         friend_invite.due(invites: state.invites, invite:)
       invite_decided(state:, invites:, effects:)
     }
+    // A round of a connection that is ending reads nothing and starts no other.
+    character_message.FriendRoundTimer ->
+      case rules.ending_by_ms {
+        Some(_) -> #(state, [])
+        None ->
+          friends_decided(
+            state:,
+            decided: friend_status.fired(
+              state: state.friends,
+              held: state.friendships,
+            ),
+          )
+      }
     character_message.WhoResendTimer ->
       who_decided(
         state:,
@@ -12877,7 +13776,9 @@ fn answered_by_a_probe_out(
   case trigger {
     character_message.ItemExpiry
     | character_message.OwedCompletion
-    | character_message.HeldChange ->
+    | character_message.VisitDue
+    | character_message.HeldChange
+    | character_message.MatchMove(..) ->
       list.any(probing, fn(out) { out.trigger == trigger })
     character_message.ItemGiven(..)
     | character_message.QuestFinished(..)
@@ -12950,12 +13851,15 @@ fn input_of(
 ) -> character_message.Message {
   case trigger {
     character_message.ItemExpiry -> character_message.Expiring(facts:)
+    character_message.VisitDue -> character_message.VisitReading(facts:)
     character_message.OwedCompletion -> character_message.Completing(facts:)
     character_message.ItemGiven(item2_id:, count:, logged_as:) ->
       character_message.ItemsGiven(facts:, item2_id:, count:, logged_as:)
     character_message.QuestFinished(quest_id:) ->
       character_message.QuestDone(facts:, quest_id:)
     character_message.HeldChange -> character_message.HeldChanged(facts:)
+    character_message.MatchMove(copy:) ->
+      character_message.MatchMoved(copy:, facts:)
     character_message.Went(..) ->
       panic as "a `!go` is not an input of the character: `faced` gives the host its facts"
     character_message.Placed(..) ->

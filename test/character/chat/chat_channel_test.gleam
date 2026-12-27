@@ -362,12 +362,13 @@ pub fn chat_channel_world_entry_zone_frames_are_unchanged_test() -> Nil {
   let effects = entry_effects()
   let assert [
     chat.JoinGroup(step.CharacterNamed("ab cd")),
+    chat.JoinGroup(zone),
+    chat.JoinGroup(step.RealmChannel(33)),
     chat.Send(Frame(message_id: named_id, body: named_body)),
     chat.Send(zone_join),
-    chat.JoinGroup(zone),
     ..rest
   ] = effects
-    as "the first four effects are the Zone channel's, as before"
+    as "the groups are joined first, then the Zone channel is named and given"
   assert named_id == chat_zone_named.message_id
   let assert Ok(named) = chat_zone_named.decode(named_body)
   assert named.world_zone_id == support.top_zone_of_6009
@@ -375,10 +376,10 @@ pub fn chat_channel_world_entry_zone_frames_are_unchanged_test() -> Nil {
   assert decoded_join(zone_join).channel_type == 9
   assert decoded_join(zone_join).channel_id == 1
   assert zone == support.zone_channel(support.top_zone_of_6009)
-  assert list.length(rest) == 4
+  assert list.length(rest) == 3
     && list.map(support.joins_written(rest), fn(join) { join.0 })
     == [10, 11, 33]
-    as "the other channels' joins follow the four and do not displace them"
+    as "the other channels' joins follow the Zone channel's and do not displace it"
 }
 
 // ---- lines ----
