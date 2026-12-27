@@ -30,20 +30,17 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/resurrection_window
-import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/quest/objective_event
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/life/life
 import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
-import genesis_prime/unit/player/objective
 import genesis_prime/unit/start as unit_start
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
@@ -53,9 +50,9 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import root/unit_take_support
 import support/character_tables
+import support/dungeon_scene_support
 import support/house_door_support
 import support/place_support
-import support/public_event_support
 import support/quest_plan_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -225,7 +222,8 @@ pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
     assert moved_to(outs) == back as why
     // By the exit creature, the living player leaves for the same place.
     let alive = of_faction(standing_in(world_id: 1232), faction_id:)
-    let #(leaving, _) = used_exit(alive, creature_id: 22_806)
+    let #(leaving, _) =
+      dungeon_scene_support.used_object(alive, creature_id: 22_806)
     assert leaving.departing == Some(back) as why
   })
 }
@@ -246,26 +244,6 @@ fn standing_in(world_id world_id: Int) -> unit_state.State {
   unit_state.State(
     ..dead,
     life: unit_take_support.entered_as(class_id: 4, level: 22).life,
-  )
-}
-
-/// The unit after its cast used the object of `creature_id`.
-fn used_exit(
-  unit unit: unit_state.State,
-  creature_id creature_id: Int,
-) -> #(unit_state.State, List(Out)) {
-  let target = public_event_support.creature(creature_id, 219)
-  objective.used(
-    entered: unit,
-    unit_settings: world_entry_support.unit_settings(),
-    now: world_entry_support.now(),
-    target:,
-    event: objective_event.Used(
-      target:,
-      checklist_index: 0,
-      unit: objective_event.SpawnedUnit(unit_id: 5, spawn_id: SpawnId(5)),
-      by_item: False,
-    ),
   )
 }
 
@@ -405,7 +383,8 @@ pub fn a_player_returns_to_the_transport_it_used_test() -> Nil {
     let dead = unit_state.State(..unit, life: player_life_support.dead())
     let #(_, outs) = chose(unit: dead, choice: exit_instance)
     assert #(why, moved_to(outs)) == #(why, back)
-    let #(leaving, _) = used_exit(unit, creature_id: 69_013)
+    let #(leaving, _) =
+      dungeon_scene_support.used_object(unit, creature_id: 69_013)
     assert #(why, leaving.departing) == #(why, Some(back))
     // A login whose copy is gone goes to the same place.
     let assert world_entry.Join(state: placing, ..) =
