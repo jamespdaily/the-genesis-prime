@@ -2410,8 +2410,6 @@ fn use_tool(
   cast_ms cast_ms: Int,
   limits limits: Limits,
 ) -> Result(Bot, Halt) {
-  use #(bot, unit_id, at) <- result.try(find(bot, creatures, StoredSpawn))
-  let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
   let tables = bot.env.sources.tables
   use cooldown_ms <- result.try(
     quest_plan.spell_cooldown_ms(tables:, spell4_id:)
@@ -2419,8 +2417,17 @@ fn use_tool(
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
     }),
   )
+  // The wait is taken before the bot looks for the unit, and what was written meanwhile is
+  // read: a unit walks on, and one gone to before the wait would be out of range after it,
+  // or would reach the bot and fight.
   bot.env.advance(quest_plan.spell_wait_ms(tables:, spell4_id:, cooldown_ms:))
-  let bot = Bot(..bot, held_ms: cooldown_ms)
+  use #(bot, unit_id, at) <- result.try(find(
+    settle(Bot(..bot, held_ms: cooldown_ms)),
+    creatures,
+    StoredSpawn,
+  ))
+  let at = place_now(bot:, unit_id:, seen_at: at)
+  let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
   let client_cast_id = bot.cast_id
   let #(answer, have) =
     quest_bot.press_tool(
@@ -2708,10 +2715,7 @@ fn slay_since(
     loneliest(bot:, creatures:, stand_metres: killer.stand_metres)
     |> result.unwrap(#(found, found_at))
   use <- unless_for_a_group(bot:, unit_id:)
-  let unit = case motion_of(bot:, unit_id:) {
-    Ok(motion) -> game_client.place_of(motion:, now_ms: map_now(bot:))
-    Error(Nil) -> at
-  }
+  let unit = place_now(bot:, unit_id:, seen_at: at)
   let stands = fight_plan.stand_place(unit:, stand_metres: killer.stand_metres)
   let bot = stand(bot:, from: stands, facing: unit)
   // A press within the last press's cooldown is held, and answers nothing until it ends: the
@@ -2915,6 +2919,19 @@ fn ready_to_strike(
 /// The map's time now.
 fn map_now(bot bot: Bot) -> Int {
   bot.env.now() + bot.map_ahead_ms
+}
+
+/// Where the unit is now, along the path it runs; `seen_at` for one whose motion the bot
+/// does not hold.
+fn place_now(
+  bot bot: Bot,
+  unit_id unit_id: Int,
+  seen_at seen_at: Point,
+) -> Point {
+  case motion_of(bot:, unit_id:) {
+    Ok(motion) -> game_client.place_of(motion:, now_ms: map_now(bot:))
+    Error(Nil) -> seen_at
+  }
 }
 
 /// How the unit moves, by every frame the bot read, or none for a unit it does not hold.
