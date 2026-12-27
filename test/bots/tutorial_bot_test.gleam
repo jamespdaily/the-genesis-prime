@@ -7105,9 +7105,8 @@ pub fn a_tool_goes_to_where_its_unit_stands_after_the_cooldown_test() -> Nil {
   // wakes it (108), as the walk of 5881 did. It may be put at its new place (kind 2), or
   // run there along a path (kind 4), as a patrolling creature does.
   let moves = [
-    #("put there", tutorial_bot_support.moved_to(unit_id: 0x2001, x: 4590.0)),
-    #(
-      "run there",
+    #("put there", [tutorial_bot_support.moved_to(unit_id: 0x2001, x: 4590.0)]),
+    #("run there", [
       tutorial_bot_support.ran(
         unit_id: 0x2001,
         time: 0,
@@ -7115,7 +7114,13 @@ pub fn a_tool_goes_to_where_its_unit_stands_after_the_cooldown_test() -> Nil {
         to: 4590.0,
         speed: 1000.0,
       ),
-    ),
+      // The map's time a minute later, by when the run has ended.
+      tutorial_bot_support.moving_at(
+        unit_id: 0x2001,
+        server_time: 60_000,
+        commands: [],
+      ),
+    ]),
   ]
   use #(how, move) <- list.each(moves)
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
@@ -7131,8 +7136,7 @@ pub fn a_tool_goes_to_where_its_unit_stands_after_the_cooldown_test() -> Nil {
         },
         passing: fn(ms) {
           case ms == 5000 {
-            True ->
-              tutorial_bot_support.write_frames(peer:, frames: [move])
+            True -> tutorial_bot_support.write_frames(peer:, frames: move)
             False -> Nil
           }
         },
