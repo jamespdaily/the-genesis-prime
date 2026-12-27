@@ -191,8 +191,9 @@ fn event_type(number: Int) -> EventType {
   }
 }
 
+/// Where the WorldLocation2 row `place` lies on the ground; a missing row crashes.
 /// position0 and position2 are the ground's two axes; position1 is the height.
-fn anchor(
+pub fn anchor(
   tables tables: table_store.Tables,
   place place: WorldLocation2Id,
 ) -> Anchor {

@@ -13,10 +13,10 @@ file it stands on, and whether the walk reaches it ('yes' or 'no'). A creature w
 height and the file.
 
 The floors are those `dungeon_scan.py` gives, among the props near the arrival place (`dungeon_scan.props_near`),
-less those with an underside within dungeon_scan.HEADROOM above. The ground is not read: a cave lies under it. A model's top
-(.m3) is a creature's floor only up to PROP_TOP above a surface of a room (.i3) at that place. A creature's floor is,
-of those at its x and z that the walk reaches, the one nearest its stored height, and with none reached the nearest
-of all.
+less those with an underside within dungeon_scan.HEADROOM above. The ground is not read: a cave lies under it. A
+model's top (.m3) is a creature's floor only up to PROP_TOP above a surface of a room (.i3) at that place. A creature's
+floor is, of those at its x and z that the walk reaches, the one nearest its stored height, and with none reached the
+nearest of all.
 
 The walk goes from the highest floor under the arrival place, no farther than FAR, by moves of one STEP east,
 south or both. It takes a neighbour's floor when that is no more than JUMP higher or lower and no triangle crosses

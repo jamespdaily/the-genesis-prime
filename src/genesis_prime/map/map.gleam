@@ -2181,7 +2181,8 @@ fn holdable_spawns(
   settings settings: Settings,
   events events: public_event.State,
 ) -> Dict(SpawnId, target_group.Unit) {
-  use <- bool.guard(when: public_event.is_empty(events), return: dict.new())
+  // Most worlds' events hold nothing back, so their stored spawns are not read.
+  use <- bool.guard(when: !public_event.holds_any(events), return: dict.new())
   list.fold(stored_kinds(settings), dict.new(), fn(held, stored) {
     let #(spawn, #(creature_id, faction_id)) = stored
     let unit = target_unit(settings:, creature_id:, faction_id:)

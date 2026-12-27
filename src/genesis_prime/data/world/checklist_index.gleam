@@ -72,23 +72,17 @@ pub type Checklist {
 }
 
 /// The checklists, the quests' first and the events' last, each with the candidates that are
-/// its targets. The
-/// quests' are their objectives of types 14, 18, 27 and 28, and type 10 with data: for types
-/// 10, 14 and 18 the members of the objective's TargetGroup, for types 27 and 28 the unit of
-/// its PathSoldierActivate row. The path missions' are those that count by checklist
-/// (`path_mission_target`), each with the units its target names. The events' are the used
-/// goals of type 4 of the dungeons' records, each with the units its row's TargetGroup
-/// holds in its event's world.
+/// its targets. The quests' are their objectives of types 14, 18, 27 and 28, and type 10
+/// with data: for types 10, 14 and 18 the members of the objective's TargetGroup, for types
+/// 27 and 28 the unit of its PathSoldierActivate row. The path missions' are those that
+/// count by checklist (`path_mission_target`), each with the units its target names. The
+/// events' are the used goals of type 4 of the dungeons' records, each with the units its
+/// row's TargetGroup holds in its event's world.
 pub fn checklists(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
 ) -> List(Checklist) {
-  let units =
-    list.group(candidates, fn(candidate) { candidate.unit })
-    |> dict.map_values(fn(_, found) {
-      list.map(found, fn(candidate) { candidate.spawn })
-    })
-    |> dict.to_list
+  let units = units_of(candidates)
   list.flatten([
     quest_checklists(tables:, units:),
     path_checklists(tables:, units:),
@@ -96,8 +90,14 @@ pub fn checklists(
   ])
 }
 
-/// `publicEventObjectiveTypeEnum` 4, ActivateTargetGroupChecklist.
-const activate_checklist = 4
+/// Each unit of the candidates with its spawns.
+fn units_of(candidates: List(Candidate)) -> List(#(Unit, List(SpawnId))) {
+  list.group(candidates, fn(candidate) { candidate.unit })
+  |> dict.map_values(fn(_, found) {
+    list.map(found, fn(candidate) { candidate.spawn })
+  })
+  |> dict.to_list
+}
 
 fn event_checklists(
   tables tables: table_store.Tables,
@@ -110,20 +110,21 @@ fn event_checklists(
       use event <- result.try(public_event.get(tables:, id: record.event_id))
       use row <- result.try(public_event_objective.get(tables:, id: objective))
       use <- bool.guard(
-        when: row.public_event_objective_type_enum != activate_checklist,
+        when: row.public_event_objective_type_enum
+          != dungeon_event.activate_checklist,
         return: Error(Nil),
       )
-      let targets =
+      let tree =
+        target_group.load(
+          group: row.object_id,
+          rows: target_group.rows_of(tables:),
+        )
+      let here =
         list.filter(candidates, fn(candidate) {
           candidate.world_id == event.world_id
-          && target_group.contains(
-            tables:,
-            group: row.object_id,
-            unit: candidate.unit,
-          )
         })
-        |> list.map(fn(candidate) { candidate.spawn })
-        |> list.sort(by: by_spawn)
+      let targets =
+        targets_of(units: units_of(here), is_target: target_group.holds(tree, _))
       Ok(Checklist(
         counter: EventCounter(objective_id: objective.value),
         count: row.count,
@@ -236,23 +237,22 @@ fn by_spawn(a: SpawnId, b: SpawnId) -> order.Order {
 /// The index of each target spawn of the checklists, by the rule above. A spawn that is
 /// no target is not in the result.
 pub fn indexes(checklists checklists: List(Checklist)) -> Dict(SpawnId, Int) {
-  let #(quests, others) =
-    list.partition(checklists, fn(checklist) {
-      case checklist.counter {
-        QuestCounter(..) -> True
-        PathMissionCounter(..) | EventCounter(..) -> False
-      }
-    })
-  let #(paths, events) =
-    list.partition(others, fn(checklist) {
-      case checklist.counter {
-        PathMissionCounter(..) -> True
-        QuestCounter(..) | EventCounter(..) -> False
-      }
-    })
-  list.fold([quests, paths, events], dict.new(), fn(given, run) {
-    spread(checklists: run, given:)
-  })
+  use given, run <- list.fold([0, 1, 2], dict.new())
+  spread(
+    checklists: list.filter(checklists, fn(checklist) {
+      run_of(checklist.counter) == run
+    }),
+    given:,
+  )
+}
+
+/// The run, of the three in their order, that gives a checklist of this counter its indexes.
+fn run_of(counter: Counter) -> Int {
+  case counter {
+    QuestCounter(..) -> 0
+    PathMissionCounter(..) -> 1
+    EventCounter(..) -> 2
+  }
 }
 
 /// `given` with an index for every target of the checklists that has none in it.

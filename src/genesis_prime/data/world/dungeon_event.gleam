@@ -39,14 +39,15 @@
 //// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
 ////   finished: a guess of what a player should see.
 //// - **The doors** are stored units (migrations 0107, 0127, 0129 and 0139), each claiming a
-////   prop of the dungeon's area files. Which creature stands at which prop and which step opens it are
-////   bezgelor's in Kel Voreth. Stormtalon's Lair's four stone walls take the client's names
-////   of their Creature2 rows ("e312 - Stone wall - Blade-Wind Door"). The Sanctuary's temple
-////   door, and what stands open in the Lair and the Sanctuary, are this project's guesses. So
-////   is which creature each of Skullcano's doors is and when it opens: the branch doors are
-////   Creature2 32942, a cave door by its name, and the iris door 32943, "Mordechai Door".
-////   A door that no step opens stands open. Infestation's three doors are all Creature2
-////   22494, so each rule names its prop, a guess by the creature's name: the airlock opens
+////   prop of the dungeon's area files. Which creature stands at which prop and which step
+////   opens it are bezgelor's in Kel Voreth. Stormtalon's Lair's four stone walls take the
+////   client's names of their Creature2 rows ("e312 - Stone wall - Blade-Wind Door"). The
+////   Sanctuary's temple door, and what stands open in the Lair and the Sanctuary, are this
+////   project's guesses. So is which creature each of Skullcano's doors is and when it opens:
+////   the branch doors are Creature2 32942, a cave door by its name, and the iris door 32943,
+////   "Mordechai Door". A door that no step opens stands open. Infestation's three doors are
+////   all Creature2 22494, so each rule names its prop, a guess by the creature's name: the
+////   airlock opens
 ////   after 228 (bezgelor, from a retail tester), the hallway's after 1007 (bezgelor's
 ////   guess), and the Medical Bay's at the use of the panel 22662, which the client offers
 ////   every player (prerequisite 1050).
@@ -70,6 +71,10 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+
+/// `publicEventObjectiveTypeEnum` 4, ActivateTargetGroupChecklist: a goal of uses whose
+/// tracker reads a mask of the used units' checklist indexes (`0x14007b2d0`).
+pub const activate_checklist = 4
 
 /// One goal of a step of the event.
 pub type Goal {
@@ -238,7 +243,7 @@ pub fn door_refusal(records: List(DungeonEvent)) -> Result(Nil, DoorRefusal) {
 }
 
 /// The prop the rule claims, `None` for a rule of every unit of its creature.
-fn prop_of(door: Door) -> Option(Int) {
+pub fn prop_of(door: Door) -> Option(Int) {
   case door {
     Door(..) -> None
     PropDoor(prop:, ..) -> Some(prop)
@@ -559,9 +564,9 @@ pub fn arrival_location(
   row row: public_event_objective.PublicEventObjective,
   place place: Option(WorldLocation2Id),
 ) -> WorldLocation2Id {
-  case row.world_location2_id {
-    0 -> option.unwrap(place, WorldLocation2Id(0))
-    id -> WorldLocation2Id(id)
+  case row.world_location2_id, place {
+    0, Some(place) -> place
+    id, _ -> WorldLocation2Id(id)
   }
 }
 

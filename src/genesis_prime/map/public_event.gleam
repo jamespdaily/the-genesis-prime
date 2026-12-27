@@ -59,7 +59,6 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon_event.{type DungeonEvent}
 import genesis_prime/data/world/event_medal.{NoMedal, Reward, Showing}
 import genesis_prime/data/world/public_event.{
@@ -83,6 +82,7 @@ import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -250,8 +250,9 @@ type Shows {
   Remaining
   /// The number left and the total, which the client draws as a bar.
   Bar
-  /// A mask of the checklist indexes of the units used (`0x14007b2d0`).
-  Checklist
+  /// A mask of the checklist indexes of the used units the function takes
+  /// (`0x14007b2d0`).
+  Checklist(counts: fn(target_group.Unit) -> Bool)
 }
 
 /// A goal of a step of a dungeon's event: its objective, with the count it needs, what
@@ -541,14 +542,14 @@ fn goal(
           group: table_row(tables, objective.id).object_id,
           rows: target_group.rows_of(tables:),
         )
-      Goal(
-        objective: at_least_one,
-        by: Uses(counts: target_group.holds(targets, _)),
-        shows: case objective.objective_type == OtherObjective(type_number: 4) {
-          True -> Checklist
-          False -> CountAlone
-        },
-      )
+      let counts = target_group.holds(targets, _)
+      let masked =
+        objective.objective_type
+        == OtherObjective(type_number: dungeon_event.activate_checklist)
+      Goal(objective: at_least_one, by: Uses(counts:), shows: case masked {
+        True -> Checklist(counts:)
+        False -> CountAlone
+      })
     }
     dungeon_event.Arrived(place:, ..) -> {
       let location =
@@ -556,17 +557,13 @@ fn goal(
           row: table_row(tables, objective.id),
           place:,
         )
-      let spot = case world_location2.get(tables:, id: location) {
-        Ok(spot) -> spot
-        Error(Nil) ->
-          panic as "the circle of an arrival goal is a WorldLocation2 row"
-      }
+      let spot = public_event.anchor(tables:, place: location)
       Goal(
         objective:,
         by: Stand(
           circle: public_event.Circle(
-            x: spot.position0,
-            z: spot.position2,
+            x: spot.x,
+            z: spot.z,
             radius: float.max(spot.radius, least_arrival_radius),
           ),
           all: objective.needed == 0,
@@ -603,22 +600,16 @@ pub fn doors(
       OpenWorld(..) -> []
       DungeonRun(doors:, ..) ->
         list.map(doors, fn(door) {
-          case door {
-            dungeon_event.Door(creature:, opened_by:) -> #(
-              #(creature, None),
-              stand(tracked.run, opened_by),
-            )
-            dungeon_event.PropDoor(
-              creature:,
-              prop:,
-              opens: dungeon_event.AfterGoals(opened_by),
-            ) -> #(#(creature, Some(prop)), stand(tracked.run, opened_by))
-            dungeon_event.PropDoor(
-              creature:,
-              prop:,
-              opens: dungeon_event.AfterUse(used:),
-            ) -> #(#(creature, Some(prop)), used_stand(tracked.run, used))
+          let standing = case door {
+            dungeon_event.Door(opened_by:, ..)
+            | dungeon_event.PropDoor(
+                opens: dungeon_event.AfterGoals(opened_by),
+                ..,
+              ) -> stand(tracked.run, opened_by)
+            dungeon_event.PropDoor(opens: dungeon_event.AfterUse(used:), ..) ->
+              used_stand(tracked.run, used)
           }
+          #(#(door.creature, dungeon_event.prop_of(door)), standing)
         })
     }
   })
@@ -634,6 +625,16 @@ pub fn door_stand(
 ) -> Result(DoorStand, Nil) {
   dict.get(doors, #(creature, Some(prop)))
   |> result.lazy_or(fn() { dict.get(doors, #(creature, None)) })
+}
+
+/// Whether some run here holds any unit back.
+pub fn holds_any(state: State) -> Bool {
+  list.any(state.events, fn(tracked) {
+    case tracked.rules {
+      DungeonRun(held:, ..) -> held != []
+      OpenWorld(..) -> False
+    }
+  })
 }
 
 /// Whether some goal of a run here holds the unit back until it opens.
@@ -1004,7 +1005,13 @@ fn apply(
     Dead(units:), DungeonRun(..) ->
       case tracked.run {
         Running(live) ->
-          advance(state, tracked, Live(..live, dead: units), now_ms, unchanged)
+          advance(
+            state,
+            tracked,
+            Live(..live, dead: units),
+            now_ms,
+            function.identity,
+          )
         Idle | Resting(..) | Done -> #(tracked, [])
       }
     UsedUnit(spawn:, unit:, index:), DungeonRun(steps:, doors:, ..) ->
@@ -1016,12 +1023,27 @@ fn apply(
             return: #(tracked, []),
           )
           let used = dict.insert(live.used, spawn, #(unit, index))
-          advance(state, tracked, Live(..live, used:), now_ms, unchanged)
+          advance(
+            state,
+            tracked,
+            Live(..live, used:),
+            now_ms,
+            function.identity,
+          )
         }
         Idle | Resting(..) | Done -> #(tracked, [])
       }
-    Moved(player:, place:), DungeonRun(..) ->
-      stands(state, tracked, player, Some(place), now_ms)
+    Moved(player:, place:), DungeonRun(steps:, ..) ->
+      case tracked.run {
+        Running(live) -> {
+          let inside = placed(steps, live.inside, player, Some(place))
+          // Every move of a player comes here, and most cross no circle's edge.
+          use <- bool.guard(when: inside == live.inside, return: #(tracked, []))
+          let live = Live(..live, inside:)
+          advance(state, tracked, live, now_ms, function.identity)
+        }
+        Idle | Resting(..) | Done -> #(tracked, [])
+      }
     Reset, DungeonRun(..) -> #(Tracked(..tracked, run: Idle), [])
     // A dungeon counts its dead, not kills, and nobody leaves it by walking.
     Killed(..), DungeonRun(..)
@@ -1033,10 +1055,6 @@ fn apply(
     | Reset, OpenWorld(..)
     -> #(tracked, [])
   }
-}
-
-fn unchanged(progress: Progress) -> Progress {
-  progress
 }
 
 /// Whether a use of the unit is one the run keeps: an open goal counts it, or a door opens
@@ -1064,8 +1082,8 @@ fn use_noted(
   })
 }
 
-/// A dungeon's run judged again for where `player` now stands, `None` for one that left
-/// the map. A move that crosses no circle's edge leaves the run as it was.
+/// A dungeon's run judged again once `player` has joined at `place`, or has left the map
+/// (`None`): either changes who takes part, and so what an arrival goal needs.
 fn stands(
   state: State,
   tracked: Tracked,
@@ -1080,7 +1098,7 @@ fn stands(
         tracked,
         Live(..live, inside: placed(steps, live.inside, player, place)),
         now_ms,
-        unchanged,
+        function.identity,
       )
     DungeonRun(..), Idle
     | DungeonRun(..), Resting(..)
@@ -2054,7 +2072,7 @@ fn objective_news(
     CountOfTotal -> #(progress.count, needed)
     Remaining -> #(left, 0)
     Bar -> #(left, needed)
-    Checklist -> #(checklist_mask(tracked, live, progress.objective.id), 0)
+    Checklist(counts:) -> #(mask(used_by(live, counts)), 0)
   }
   ObjectiveNews(
     id: progress.objective.id,
@@ -2072,23 +2090,9 @@ fn objective_news(
   )
 }
 
-/// Bit n for each used unit of the goal whose checklist index is n.
-fn checklist_mask(
-  tracked: Tracked,
-  live: Live,
-  id: PublicEventObjectiveId,
-) -> Int {
-  let used = case tracked.rules {
-    DungeonRun(steps:, ..) ->
-      case goal_of(list.flatten(steps), id) {
-        Ok(Goal(by: Uses(counts:), ..)) -> used_by(live, counts)
-        Ok(Goal(by: Slain(..), ..))
-        | Ok(Goal(by: Stand(..), ..))
-        | Error(Nil) -> []
-      }
-    OpenWorld(..) -> []
-  }
-  use mask, index <- list.fold(used, 0)
+/// Bit n for each index n.
+fn mask(indexes: List(Int)) -> Int {
+  use mask, index <- list.fold(indexes, 0)
   int.bitwise_or(mask, int.bitwise_shift_left(1, index))
 }
 

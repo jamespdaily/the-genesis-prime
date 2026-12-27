@@ -176,8 +176,8 @@ const dungeons: List(Dungeon) = [
   Dungeon(
     world_id: 1232,
     entrances: [
-      Entrance(22_988, 16_585, faction: Some(Faction2Id(167))),
-      Entrance(36_831, 28_998, faction: Some(Faction2Id(166))),
+      Entrance(22_988, 16_585, faction: Some(Faction2Id(start_place.exile))),
+      Entrance(36_831, 28_998, faction: Some(Faction2Id(start_place.dominion))),
     ],
     exit_creature_id: 22_806,
     start_location_id: 49_654,
