@@ -7603,6 +7603,64 @@ fields = [
 ]
 
 [[message]]
+id = 0x05F8
+name = "finder_queue_random"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5f8"
+summary = "a queue of a player alone for a match type that names no map"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5f8", named_by = "opcode.0x5f8", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5f8", named_by = "opcode.0x5f8" },
+  { name = "roles", kind = "unsigned", bits = 16, evidence = "opcode.0x5f8", named_by = "opcode.0x5f8" },
+]
+
+[[message]]
+id = 0x05F9
+name = "finder_queue_random_as_group"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5f9"
+summary = "a group's queue for a match type that names no map, which its leader sends"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5f9", named_by = "opcode.0x5f9", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5f9", named_by = "opcode.0x5f9" },
+  { name = "roles", kind = "unsigned", bits = 32, evidence = "opcode.0x5f9", named_by = "opcode.0x5f9" },
+]
+
+[[message]]
+id = 0x05B6
+name = "finder_leave_queue_as_group"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5b6"
+summary = "the group leaves the queue of one match type, which its leader sends"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5b6", named_by = "opcode.0x5b6", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+]
+
+[[message]]
+id = 0x05B2
+name = "finder_role_answer"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5b2"
+summary = "the answer to a role check"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5b2", named_by = "opcode.0x5b2", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "roles", kind = "unsigned", bits = 32, evidence = "opcode.0x5b2", named_by = "opcode.0x5b2" },
+  { name = "accepted", kind = "unsigned", bits = 1, evidence = "opcode.0x5b2", named_by = "opcode.0x5b2" },
+]
+
+[[message]]
 id = 0x05B4
 name = "finder_leave_all_queues"
 direction = "client_to_server"
@@ -7662,6 +7720,28 @@ summary = "the match panel's Teleport to Instance: take me into my match; an emp
 fields = []
 
 [[message]]
+id = 0x05F1
+name = "finder_role_check"
+direction = "server_to_client"
+evidence = "opcode.0x5f1"
+summary = "a role check starts: the client shows its role window"
+fields = [
+  { name = "must_choose_role", kind = "unsigned", bits = 1, evidence = "opcode.0x5f1", named_by = "opcode.0x5f1" },
+]
+
+[[message]]
+id = 0x0600
+name = "finder_member_roles"
+direction = "server_to_client"
+evidence = "opcode.0x600"
+summary = "the roles a member of the group chose"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x600", named_by = "opcode.0x600" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x600", named_by = "opcode.0x600" },
+  { name = "roles", kind = "unsigned", bits = 32, evidence = "opcode.0x600", named_by = "opcode.0x600" },
+]
+
+[[message]]
 id = 0x05DF
 name = "finder_queue_joined"
 direction = "server_to_client"
@@ -7686,7 +7766,7 @@ direction = "server_to_client"
 evidence = "opcode.0x5e1"
 summary = "a result of the group finder, whose text the client prints, with the player's status"
 fields = [
-  { name = "result", kind = "unsigned", bits = 6, evidence = "opcode.0x5e1", named_by = "opcode.0x5e1", values_type = "MatchQueueResult", values = [ { value = 1, name = "in_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 2, name = "level", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 4, name = "type_mismatch", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 6, name = "role", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 9, name = "invalid_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 11, name = "left", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 12, name = "declined", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 14, name = "unable_to_queue", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 15, name = "removed_by_server", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 21, name = "not_queued", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 23, name = "not_waiting_to_accept", evidence = "MatchMakingLib.MatchQueueResult" } ] },
+  { name = "result", kind = "unsigned", bits = 6, evidence = "opcode.0x5e1", named_by = "opcode.0x5e1", values_type = "MatchQueueResult", values = [ { value = 1, name = "in_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 2, name = "level", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 4, name = "type_mismatch", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 5, name = "offline_group_member", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 6, name = "role", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 7, name = "not_in_group", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 8, name = "group_member_matching", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 9, name = "invalid_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 11, name = "left", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 12, name = "declined", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 14, name = "unable_to_queue", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 15, name = "removed_by_server", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 21, name = "not_queued", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 23, name = "not_waiting_to_accept", evidence = "MatchMakingLib.MatchQueueResult" } ] },
   { name = "status", kind = "unsigned", bits = 4, evidence = "opcode.0x5e1", named_by = "opcode.0x5e1" },
 ]
 

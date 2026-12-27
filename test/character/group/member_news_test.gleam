@@ -622,7 +622,9 @@ fn deliver(server: Server, number: Int) -> Server {
           carried(
             server,
             number,
-            group.delivered(group: held.feature, addressed:),
+            group.delivered(group: held.feature, addressed:, may_play: fn(_) {
+              False
+            }),
           )
         ServiceGone(watch:) ->
           case

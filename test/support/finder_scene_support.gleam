@@ -1,14 +1,16 @@
 //// The group finder's two pure halves joined for a test: each player's group feature
 //// (`character/group/group`) and the groups service's rule, with the service's timers driven by
 //// the test. A player's presses and the deliveries go the way the connection and the service
-//// carry them; no process runs. The players are numbered from 1, at level 30: 1 a Warrior, 2 a
+//// carry them; no process runs. The players are numbered from 1, at level 30 unless a test
+//// gives one another: 1 a Warrior, 2 a
 //// Medic, 3 a Stalker, 4 an Esper, 5 an Engineer, 6 and 7 Warriors (`opcode.0x5b2`: classes 1,
 //// 2 and 5 tank or damage, 3, 4 and 7 heal or damage).
 ////
 //// The frames a test expects are built here with the generated codec, whose bytes
 //// `data/message/finder_message_vector_test` checks by hand. Their numbers are the client's:
 //// `MatchMakingLib.MatchType` (Dungeon 1), `MatchMakingLib.Roles`, `MatchMakingLib.MatchQueueResult`
-//// and `opcode.0x5e3.status`; MatchingGameMap 11 is the Ruins of Kel Voreth.
+//// and `opcode.0x5e3.status`; the MatchingGameMap rows are those of
+//// `MatchingGameMap.dungeons`: 11 is the Ruins of Kel Voreth.
 
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
@@ -16,18 +18,28 @@ import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
 import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
 import genesis_prime/data/message/finder_leave_queue.{FinderLeaveQueue}
+import genesis_prime/data/message/finder_leave_queue_as_group.{
+  FinderLeaveQueueAsGroup,
+}
 import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
 import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
+import genesis_prime/data/message/finder_member_roles.{FinderMemberRoles}
 import genesis_prime/data/message/finder_queue.{type FinderQueue, FinderQueue}
 import genesis_prime/data/message/finder_queue_as_group.{FinderQueueAsGroup}
 import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
+import genesis_prime/data/message/finder_queue_random.{FinderQueueRandom}
+import genesis_prime/data/message/finder_queue_random_as_group.{
+  FinderQueueRandomAsGroup,
+}
 import genesis_prime/data/message/finder_ready_answer.{FinderReadyAnswer}
 import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
 import genesis_prime/data/message/finder_result.{FinderResult}
+import genesis_prime/data/message/finder_role_answer.{FinderRoleAnswer}
+import genesis_prime/data/message/finder_role_check.{FinderRoleCheck}
 import genesis_prime/data/message/finder_state.{FinderState}
 import genesis_prime/data/message/finder_teleport.{FinderTeleport}
 import genesis_prime/data/message/match_queue_result
@@ -67,22 +79,27 @@ pub type Seat {
     connection: Option(Int),
     watch: Option(WatchId),
     stands: MapId,
+    level: Int,
     dead: Bool,
     frames: List(Frame),
-    notices: List(finder_rule.Notice),
+    notices: List(finder_rule.Notice(groups_rule.Identity)),
     moves: List(group.Effect),
   )
 }
 
 /// The service, the seats, the service's timers that run as `#(due, number)`, the timers it
-/// cancelled or took, the time and the next connection number.
+/// cancelled or took, what the connections said to the service while it was still sending, the
+/// time, the time of the service's last step and the next connection number.
 pub type Scene {
   Scene(
     service: groups_rule.State,
     seats: Dict(Int, Seat),
     timers: List(#(Int, Int)),
     over: List(Int),
+    said: List(groups_rule.Message),
+    sending: Bool,
     now_ms: Int,
+    stepped_ms: Int,
     next_connection: Int,
   )
 }
@@ -96,7 +113,10 @@ pub fn new(count: Int) -> Scene {
       seats: dict.new(),
       timers: [],
       over: [],
+      said: [],
+      sending: False,
       now_ms: 0,
+      stepped_ms: 0,
       next_connection: 1,
     ),
     log_in,
@@ -142,9 +162,9 @@ pub fn forget_notices(scene: Scene, number: Int) -> Scene {
 /// The player enters the world on a connection of its own, with a new client.
 pub fn log_in(scene: Scene, number: Int) -> Scene {
   let connection = scene.next_connection
-  let stands = case dict.get(scene.seats, number) {
-    Ok(seat) -> seat.stands
-    Error(Nil) -> open_world
+  let #(stands, level) = case dict.get(scene.seats, number) {
+    Ok(seat) -> #(seat.stands, seat.level)
+    Error(Nil) -> #(open_world, 30)
   }
   let #(state, effects) =
     group.entered(
@@ -161,6 +181,7 @@ pub fn log_in(scene: Scene, number: Int) -> Scene {
       connection: Some(connection),
       watch: option.None,
       stands:,
+      level:,
       dead: False,
       frames: [],
       notices: [],
@@ -226,7 +247,7 @@ pub fn press(scene: Scene, number: Int, asked: FinderAsked) -> Scene {
           card: fn(_) { groups.card(number) },
           player: finder.Player(
             tables: fixture_tables.shared(),
-            level: 30,
+            level: seat.level,
             class_id: class_of(number),
             dead: seat.dead,
             stands: Some(seat.stands),
@@ -236,6 +257,65 @@ pub fn press(scene: Scene, number: Int, asked: FinderAsked) -> Scene {
       carried(put(scene, number, Seat(..seat, group: state)), number, effects)
     }
   }
+}
+
+/// The player's level from now on.
+pub fn levelled(scene: Scene, number: Int, level: Int) -> Scene {
+  put(scene, number, Seat(..seat(scene, number), level:))
+}
+
+/// The queue for the maps with the roles `roles`, as the client sends it.
+pub fn maps_queue(maps: List(Int), roles: Int) -> FinderAsked {
+  finder_asked.FinderQueue(
+    message: FinderQueue(..kel_voreth_queue(roles), matching_game_map_ids: maps),
+  )
+}
+
+/// Join as Group for the maps, with the roles `roles` of the leader.
+pub fn party_queue(maps: List(Int), roles: Int) -> FinderAsked {
+  finder_asked.FinderQueueAsGroup(message: FinderQueueAsGroup(
+    match_type: match_type.Dungeon,
+    matching_game_map_ids: maps,
+    matching_game_type_id: 0,
+    queue_flags: 0,
+    roles:,
+    prime_level: 0,
+  ))
+}
+
+pub fn random_queue(roles: Int) -> FinderAsked {
+  finder_asked.FinderQueueRandom(message: FinderQueueRandom(
+    match_type: match_type.Dungeon,
+    queue_flags: 0,
+    roles:,
+  ))
+}
+
+pub fn random_party_queue(roles: Int) -> FinderAsked {
+  finder_asked.FinderQueueRandomAsGroup(message: FinderQueueRandomAsGroup(
+    match_type: match_type.Dungeon,
+    queue_flags: 0,
+    roles:,
+  ))
+}
+
+pub fn role_answer(accepted: Int, roles: Int) -> FinderAsked {
+  finder_asked.FinderRoleAnswer(message: FinderRoleAnswer(
+    match_type: match_type.Dungeon,
+    roles:,
+    accepted:,
+  ))
+}
+
+/// The player accepts the role check with the roles `roles`.
+pub fn takes(scene: Scene, number: Int, roles: Int) -> Scene {
+  press(scene, number, role_answer(1, roles))
+}
+
+pub fn leave_party_queue() -> FinderAsked {
+  finder_asked.FinderLeaveQueueAsGroup(message: FinderLeaveQueueAsGroup(
+    match_type: match_type.Dungeon,
+  ))
 }
 
 /// The Queue button for Kel Voreth, with the class's damage role.
@@ -265,14 +345,7 @@ pub fn queue_asked(roles: Int) -> FinderAsked {
 }
 
 pub fn queue_as_group_asked() -> FinderAsked {
-  finder_asked.FinderQueueAsGroup(message: FinderQueueAsGroup(
-    match_type: match_type.Dungeon,
-    matching_game_map_ids: [kel_voreth_map],
-    matching_game_type_id: 0,
-    queue_flags: 0,
-    roles: 4,
-    prime_level: 0,
-  ))
+  party_queue([kel_voreth_map], 4)
 }
 
 pub fn leave_queues() -> FinderAsked {
@@ -309,7 +382,15 @@ pub fn tell(scene: Scene, number: Int, command: groups_rule.Command) -> Scene {
   case seat(scene, number).connection {
     option.None -> scene
     Some(connection) ->
-      served(scene, groups.told(state: scene.service, connection:, command:))
+      served(
+        scene,
+        groups.told_at(
+          state: scene.service,
+          connection:,
+          command:,
+          at_ms: scene.now_ms,
+        ),
+      )
   }
 }
 
@@ -318,13 +399,14 @@ pub fn invite(scene: Scene, inviter: Int, target: Int) -> Scene {
   case seat(scene, inviter).connection, seat(scene, target).connection {
     Some(_), Some(connection) -> {
       let #(service, offered) =
-        groups.told(
+        groups.told_at(
           state: scene.service,
           connection:,
           command: groups_rule.Offer(
             from: groups.card(inviter),
             to: groups.card(target),
           ),
+          at_ms: scene.now_ms,
         )
       let shown =
         list.filter_map(support.sends(offered), fn(send) {
@@ -389,7 +471,8 @@ fn fire_until(scene: Scene, until: Int) -> Scene {
 
 /// The service crashes and a new one starts: every connection's watch ends.
 pub fn lose_service(scene: Scene) -> Scene {
-  let scene = Scene(..scene, service: groups.empty(), timers: [], over: [])
+  let scene =
+    Scene(..scene, service: groups.empty(), timers: [], over: [], said: [])
   dict.keys(scene.seats)
   |> list.sort(int.compare)
   |> list.fold(scene, fn(scene, number) {
@@ -429,15 +512,12 @@ fn carried(scene: Scene, number: Int, effects: List(group.Effect)) -> Scene {
     case effect {
       group.Send(frame:) ->
         put(scene, number, Seat(..seat, frames: [frame, ..seat.frames]))
-      group.Shell(effect: group.TellGroups(message:, ..)) -> {
-        served(
-          scene,
-          groups_rule.step(
-            scene.service,
-            support.input(step.OwnEvent(step.Told(message:))),
-          ),
-        )
-      }
+      group.Shell(effect: group.TellGroups(message:, ..)) ->
+        // While the service is still sending, its mailbox takes the message.
+        case scene.sending {
+          True -> Scene(..scene, said: list.append(scene.said, [message]))
+          False -> heard(scene, message)
+        }
       group.Shell(..) | group.Log(..) | group.Chats(..) -> scene
       group.CopiesToUnit(..) -> scene
       group.MovesOut | group.Enters(..) ->
@@ -446,32 +526,58 @@ fn carried(scene: Scene, number: Int, effects: List(group.Effect)) -> Scene {
   })
 }
 
+fn heard(scene: Scene, message: groups_rule.Message) -> Scene {
+  let groups_rule.Message(connection: ConnectionId(connection), command:) =
+    message
+  served(
+    scene,
+    groups.told_at(
+      state: scene.service,
+      connection:,
+      command:,
+      at_ms: scene.now_ms,
+    ),
+  )
+}
+
 /// The service's step carried out: its timers, its watches and its deliveries, each to the
-/// connection it names.
+/// connection it names; then what the connections said to it meanwhile, in turn.
 fn served(scene: Scene, done: #(groups_rule.State, groups.Step)) -> Scene {
   let #(service, out) = done
-  let scene = Scene(..scene, service:)
+  let outer = scene.sending
+  let scene = Scene(..scene, service:, sending: True, stepped_ms: scene.now_ms)
   let assert step.Effects(effects) = out
-  list.fold(effects, scene, fn(scene, effect) {
-    case effect {
-      OwnEffect(StartServiceTimer(timer: TimerId(number), after_ms:)) ->
-        Scene(
-          ..scene,
-          timers: list.append(scene.timers, [#(scene.now_ms + after_ms, number)]),
-        )
-      OwnEffect(CancelServiceTimer(TimerId(number))) ->
-        Scene(
-          ..scene,
-          timers: list.filter(scene.timers, fn(timer) { timer.1 != number }),
-          over: [number, ..scene.over],
-        )
-      OwnEffect(step.Send(to: step.Connection(ConnectionId(to)), message:)) ->
-        delivered(scene, to, message)
-      step.Watch(watch:, target: step.Connection(ConnectionId(to))) ->
-        watching(scene, to, watch)
-      _ -> scene
-    }
-  })
+  let scene = list.fold(effects, scene, carried_out)
+  case outer, scene.said {
+    True, _ -> scene
+    False, [] -> Scene(..scene, sending: False)
+    False, said ->
+      list.fold(said, Scene(..scene, sending: False, said: []), heard)
+  }
+}
+
+fn carried_out(
+  scene: Scene,
+  effect: step.Effect(step.ServiceEffect(Addressed)),
+) -> Scene {
+  case effect {
+    OwnEffect(StartServiceTimer(timer: TimerId(number), after_ms:)) ->
+      Scene(
+        ..scene,
+        timers: list.append(scene.timers, [#(scene.now_ms + after_ms, number)]),
+      )
+    OwnEffect(CancelServiceTimer(TimerId(number))) ->
+      Scene(
+        ..scene,
+        timers: list.filter(scene.timers, fn(timer) { timer.1 != number }),
+        over: [number, ..scene.over],
+      )
+    OwnEffect(step.Send(to: step.Connection(ConnectionId(to)), message:)) ->
+      delivered(scene, to, message)
+    step.Watch(watch:, target: step.Connection(ConnectionId(to))) ->
+      watching(scene, to, watch)
+    _ -> scene
+  }
 }
 
 fn number_on(scene: Scene, connection: Int) -> Result(Int, Nil) {
@@ -501,7 +607,12 @@ fn delivered(scene: Scene, connection: Int, addressed: Addressed) -> Scene {
         groups_rule.Finder(notice:) -> [notice, ..seat.notices]
         _ -> seat.notices
       }
-      let #(state, effects) = group.delivered(group: seat.group, addressed:)
+      let #(state, effects) =
+        group.delivered(
+          group: seat.group,
+          addressed:,
+          may_play: finder.may_play(fixture_tables.shared(), seat.level, _),
+        )
       carried(
         put(scene, number, Seat(..seat, group: state, notices:)),
         number,
@@ -515,7 +626,8 @@ fn delivered(scene: Scene, connection: Int, addressed: Addressed) -> Scene {
 
 /// The ids of the finder's frames.
 pub const finder_ids = [
-  0x5df, 0x5e1, 0x5e3, 0x5ca, 0x5cc, 0x5bc, 0x5c0, 0x5c6, 0x5bf, 0x5dc,
+  0x5df, 0x5e1, 0x5e3, 0x5ca, 0x5cc, 0x5bc, 0x5c0, 0x5c6, 0x5bf, 0x5dc, 0x5f1,
+  0x600,
 ]
 
 /// Every frame the player was sent since the last `cleared`, in order.
@@ -530,7 +642,10 @@ pub fn finds(scene: Scene, number: Int) -> List(Frame) {
 }
 
 /// The notices the service sent the player, in order.
-pub fn notices(scene: Scene, number: Int) -> List(finder_rule.Notice) {
+pub fn notices(
+  scene: Scene,
+  number: Int,
+) -> List(finder_rule.Notice(groups_rule.Identity)) {
   list.reverse(seat(scene, number).notices)
 }
 
@@ -582,6 +697,61 @@ pub fn state_frame(
       queued_scaled_prime_level_adventure: 0,
       queued_scaled_prime_level_dungeon: 0,
       queued_scaled_prime_level_expedition: 0,
+    )),
+  )
+}
+
+/// 0x5df of a queue for the maps: `random` sets queue flag 1, `as_group` is a party's, and
+/// the average wait is what is given.
+pub fn joined_queue_frame(
+  maps maps: List(Int),
+  roles roles: Int,
+  random random: Int,
+  as_group as_group: Int,
+  average average_wait_ms: Int,
+) -> Frame {
+  message_support.encoded_frame(
+    finder_queue_joined.message_id,
+    finder_queue_joined.encode(FinderQueueJoined(
+      match_type: match_type.Dungeon,
+      matching_game_map_ids: maps,
+      matching_game_type_id: 0,
+      queue_flags: random,
+      queued_match_type: match_type.Dungeon,
+      as_group:,
+      time_in_queue_ms: 0,
+      average_wait_ms:,
+      roles:,
+    )),
+  )
+}
+
+/// What a member of a party is sent as its role check starts.
+pub fn role_check_frames(leads leads: Bool) -> List(Frame) {
+  let status = case leads {
+    True -> 3
+    False -> 4
+  }
+  [
+    state_frame(status:, joined: 16, ready: 1, queued: False),
+    role_window_frame(),
+  ]
+}
+
+pub fn role_window_frame() -> Frame {
+  message_support.encoded_frame(
+    finder_role_check.message_id,
+    finder_role_check.encode(FinderRoleCheck(must_choose_role: 1)),
+  )
+}
+
+pub fn member_roles_frame(member: Int, roles: Int) -> Frame {
+  message_support.encoded_frame(
+    finder_member_roles.message_id,
+    finder_member_roles.encode(FinderMemberRoles(
+      realm_id: groups.realm,
+      character_id: member,
+      roles:,
     )),
   )
 }

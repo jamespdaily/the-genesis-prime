@@ -546,7 +546,14 @@ pub fn a_tell_sent_as_an_ask_and_an_ask_sent_as_a_tell_panic_test() -> Nil {
       "Told(InUse)",
       OwnEvent(step.Told(message: map_message.InUse(saved_at_unix_ms: None))),
     ),
-    #("Told(ResetCopy)", OwnEvent(step.Told(message: map_message.ResetCopy))),
+    #(
+      "Told(ResetCopy)",
+      OwnEvent(
+        step.Told(message: map_message.ResetCopy(
+          unless_made_after_unix_ms: None,
+        )),
+      ),
+    ),
   ]
   list.each(rows, fn(row) {
     assert crash_of(event: row.1)

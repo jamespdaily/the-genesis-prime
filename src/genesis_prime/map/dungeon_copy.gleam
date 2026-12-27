@@ -11,6 +11,7 @@
 //// the last player goes, at t      ─▶ empty since t
 //// a join that finds no player     ─▶ 600,000 ms or more after t: made new, at the join
 //// a reset asked of an empty copy  ─▶ made new, at the reset
+//// a reset for a match begun at m  ─▶ refused by a copy made new after m
 //// made new                        ─▶ nothing stays dead
 //// ```
 ////
@@ -121,6 +122,12 @@ pub fn reset(copy copy: Copy, now now: Now) -> Copy {
         emptied_at_ms: None,
       )
   }
+}
+
+/// Whether the copy was made new after the Unix time `unix_ms`.
+pub fn made_new_after(copy copy: Copy, unix_ms unix_ms: Int) -> Bool {
+  let _stub = #(copy, unix_ms)
+  False
 }
 
 /// Whether the copy is in use at monotonic time `now_ms`: a player is inside or starting

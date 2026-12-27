@@ -1,7 +1,8 @@
 //// The group finder on the whole server: two players in no party queue for the Ruins of Kel
 //// Voreth over real sockets, accept the match, are put in one party and one copy, and one
-//// leaves it. Expected values come from these places.
+//// leaves it. A party of two queues too and plays with a stranger. Expected values come from these places.
 //// - `opcode.0x5ef`, `0x5df`, `0x5ca`, `0x5c8`, `0x5c6`, `0x5bf`, `0x5da`, `0x5dc`.
+//// - `opcode.0x5f3`, `0x5f1`, `0x5b2`, `0x600`: a party's queue and its role check.
 //// - `opcode.0xad`: the map change. `World 1336` is the Ruins of Kel Voreth.
 //// - `opcode.0x262`: the unit of another player, created for a client that sees it.
 //// - `opcode.0x689`: the removal window of a player in a copy that is not its group's.
@@ -10,15 +11,23 @@
 
 import bots/bot_frames
 import bots/game_client.{type Game}
+import bots/group_bot
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/finder_leave_match
 import genesis_prime/data/message/finder_match_entered
 import genesis_prime/data/message/finder_match_left
 import genesis_prime/data/message/finder_match_ready
+import genesis_prime/data/message/finder_member_roles
 import genesis_prime/data/message/finder_queue
+import genesis_prime/data/message/finder_queue_as_group
 import genesis_prime/data/message/finder_queue_joined
 import genesis_prime/data/message/finder_ready_answer
+import genesis_prime/data/message/finder_role_answer
+import genesis_prime/data/message/finder_role_check
+import genesis_prime/data/message/group_invited
 import genesis_prime/data/message/group_join
+import genesis_prime/data/message/group_left
+import genesis_prime/data/message/match_type
 import genesis_prime/data/message/pending_removal_start
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
@@ -56,8 +65,25 @@ fn worlds(frames: List(Frame)) -> List(Int) {
   |> list.map(fn(change) { change.world_id })
 }
 
-/// What both clients are written until the server is quiet, twice, with the clock moved on
+/// What each client is written until the server is quiet, twice, with the clock moved on
 /// between: a map change's leave and join.
+fn read_all(
+  time: driven_time.Time,
+  clients: List(#(Game, BitArray)),
+) -> List(#(List(Frame), BitArray)) {
+  let first =
+    list.map(clients, fn(client) {
+      read_settled(time:, game: client.0, have: client.1)
+    })
+  driven_time.advance(time:, ms: 1)
+  list.map(list.zip(clients, first), fn(pair) {
+    let #(#(game, _), #(frames, have)) = pair
+    let #(more, have) = read_settled(time:, game:, have:)
+    #(list.append(frames, more), have)
+  })
+}
+
+/// `read_all` of two clients.
 fn read_both(
   time: driven_time.Time,
   first first: Game,
@@ -65,12 +91,9 @@ fn read_both(
   second second: Game,
   second_have second_have: BitArray,
 ) -> #(#(List(Frame), BitArray), #(List(Frame), BitArray)) {
-  let #(a, first_have) = read_settled(time:, game: first, have: first_have)
-  let #(b, second_have) = read_settled(time:, game: second, have: second_have)
-  driven_time.advance(time:, ms: 1)
-  let #(c, first_have) = read_settled(time:, game: first, have: first_have)
-  let #(d, second_have) = read_settled(time:, game: second, have: second_have)
-  #(#(list.append(a, c), first_have), #(list.append(b, d), second_have))
+  let assert [a, b] =
+    read_all(time, [#(first, first_have), #(second, second_have)])
+  #(a, b)
 }
 
 // Whole server: the queue, the match, the party and the move cross the connection, the groups service, the character, the unit and the maps, which no rule test joins
@@ -151,4 +174,111 @@ pub fn two_strangers_queue_and_play_one_copy_on_the_wire_test() -> Nil {
   assert list.contains(ids(b), pending_removal_start.message_id)
     && worlds(b) == []
     as "the other gets the 30 seconds"
+}
+
+// Whole server: the role check crosses three connections and the groups service, and the party's two and a stranger are moved into one copy, which no rule test joins
+pub fn a_party_queues_and_plays_one_dungeon_with_a_stranger_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started = login_support.start(time:)
+  let entered =
+    game_wire_support.two_players_enter(started:, first_class: 4, level: 40)
+  let #(third, third_character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 3,
+      character_name: "Cy Qu",
+      class_id: 4,
+      level: 40,
+    )
+  game_wire_support.send_play(game: third, character_id: third_character)
+  let #(_, third_have) = game_client.read_entry_kept(game: third, have: <<>>)
+
+  group_bot.invite(game: entered.first, name: "ann qu", realm_name: "")
+  let #(invite, second_have) =
+    group_bot.await(
+      game: entered.second,
+      have: entered.second_have,
+      message_id: group_invited.message_id,
+      decode: group_invited.decode,
+    )
+  group_bot.accept(game: entered.second, invite_id: invite.invite_id)
+  let step = fn(first_have, second_have, third_have) {
+    let assert [a, b, c] =
+      read_all(time, [
+        #(entered.first, first_have),
+        #(entered.second, second_have),
+        #(third, third_have),
+      ])
+    #(a, b, c)
+  }
+  let #(a, b, c) = step(entered.first_have, second_have, third_have)
+
+  game_client.send_encoded(
+    game: entered.first,
+    message_id: finder_queue_as_group.message_id,
+    encoded: finder_queue_as_group.encode(
+      finder_queue_as_group.FinderQueueAsGroup(
+        match_type: match_type.Dungeon,
+        matching_game_map_ids: [scenes.kel_voreth_map],
+        matching_game_type_id: 0,
+        queue_flags: 0,
+        roles: 4,
+        prime_level: 0,
+      ),
+    ),
+  )
+  let #(a, b, c) = step(a.1, b.1, c.1)
+  assert list.contains(ids(a.0), finder_role_check.message_id)
+    && list.contains(ids(b.0), finder_role_check.message_id)
+    as "both members are asked for their roles"
+
+  takes_damage(entered.first)
+  takes_damage(entered.second)
+  queues(third)
+  let #(a, b, c) = step(a.1, b.1, c.1)
+  list.each([a.0, b.0], fn(frames) {
+    assert list.contains(ids(frames), finder_member_roles.message_id)
+      && list.contains(ids(frames), finder_queue_joined.message_id)
+      as "told the other's roles, and queued"
+  })
+
+  driven_time.advance(time:, ms: 45_000)
+  let #(a, b, c) = step(a.1, b.1, c.1)
+  list.each([a.0, b.0, c.0], fn(frames) {
+    assert list.contains(ids(frames), finder_match_ready.message_id)
+      as "the three are a match after the wait"
+  })
+
+  accepts(entered.first)
+  accepts(entered.second)
+  accepts(third)
+  let #(a, b, c) = step(a.1, b.1, c.1)
+  list.each([a.0, b.0, c.0], fn(frames) {
+    assert worlds(frames) == [1336] as "taken into the Ruins of Kel Voreth"
+    assert list.contains(ids(frames), finder_match_entered.message_id)
+      as "told it is inside"
+  })
+  assert list.contains(ids(c.0), group_join.message_id)
+    && !list.contains(ids(a.0), group_left.message_id)
+    && !list.contains(ids(b.0), group_left.message_id)
+    as "the stranger joins the party, which stays"
+  let seen =
+    list.flat_map([a.0, b.0, c.0], game_wire_support.players_in) |> list.unique
+  assert list.contains(seen, third_character)
+    && list.contains(seen, entered.first_character)
+    && list.contains(seen, entered.second_character)
+    as "the three see each other: one copy"
+}
+
+fn takes_damage(game: Game) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: finder_role_answer.message_id,
+    encoded: finder_role_answer.encode(finder_role_answer.FinderRoleAnswer(
+      match_type: match_type.Dungeon,
+      roles: 4,
+      accepted: 1,
+    )),
+  )
 }

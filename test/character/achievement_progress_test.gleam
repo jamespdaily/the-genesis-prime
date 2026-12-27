@@ -551,7 +551,7 @@ fn matched_by_the_finder(
     |> told(fn(card) {
       groups_rule.Finds(
         card:,
-        ask: finder_rule.Queue(matching_game_map_id: 11, roles: 4),
+        ask: finder_rule.Queue(maps: [11], roles: 4, random: False),
       )
     })
   let assert [#(timer, _), ..] =

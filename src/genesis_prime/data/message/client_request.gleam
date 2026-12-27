@@ -480,6 +480,14 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Finder(finder_asked.FinderQueue(message:))
     client_message.FinderQueueAsGroup(message:) ->
       Finder(finder_asked.FinderQueueAsGroup(message:))
+    client_message.FinderQueueRandom(message:) ->
+      Finder(finder_asked.FinderQueueRandom(message:))
+    client_message.FinderQueueRandomAsGroup(message:) ->
+      Finder(finder_asked.FinderQueueRandomAsGroup(message:))
+    client_message.FinderLeaveQueueAsGroup(message:) ->
+      Finder(finder_asked.FinderLeaveQueueAsGroup(message:))
+    client_message.FinderRoleAnswer(message:) ->
+      Finder(finder_asked.FinderRoleAnswer(message:))
     client_message.FinderLeaveAllQueues(message:) ->
       Finder(finder_asked.FinderLeaveAllQueues(message:))
     client_message.FinderLeaveQueue(message:) ->

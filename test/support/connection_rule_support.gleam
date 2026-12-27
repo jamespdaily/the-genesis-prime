@@ -124,6 +124,13 @@ pub fn input_at_ms(ms ms: Int, event event: Event(own)) -> Input(own) {
   Input(now: Now(monotonic_ms: ms, filetime: 0), event:)
 }
 
+/// An input whose monotonic time and Unix time are both `ms`.
+pub fn input_at_time(ms ms: Int, event event: Event(own)) -> Input(own) {
+  // A FILETIME counts 100 ns from 1601, 11,644,473,600 s before the Unix epoch.
+  let filetime = { ms + 11_644_473_600_000 } * 10_000
+  Input(now: Now(monotonic_ms: ms, filetime:), event:)
+}
+
 /// An input at `now_ms` with this system time, as a Windows FILETIME.
 pub fn input_at(filetime filetime: Int, event event: Event(own)) -> Input(own) {
   Input(now: Now(monotonic_ms: now_ms, filetime:), event:)

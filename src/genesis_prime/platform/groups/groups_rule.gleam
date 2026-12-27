@@ -58,7 +58,7 @@ import genesis_prime/data/message/group_result.{type GroupResult}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/step/step.{
-  type ConnectionId, type LogLevel, type QuietServiceInput,
+  type ConnectionId, type LogLevel, type Now, type QuietServiceInput,
   type QuietServiceStep, type TimerId, type WatchId, CancelServiceTimer,
   Connection, Effects, Log, LogInfo, LogLine, LogWarning, OwnEffect, Rule,
   StartServiceTimer, Stop, Stopping, TimerId, Unwatch, Watch, WatchId,
@@ -134,7 +134,8 @@ pub type Roster {
 /// countdown is for display only), the most members a group holds (`GroupDisplay.sizes`), how
 /// long changed values wait to be sent together, a guess the server makes (the client gives no
 /// rate), the number of this start of the service, higher than every earlier start's in the
-/// node, and the finder's ready window and wait for a full team (`finder_rule.Settings`).
+/// node, and the finder's ready window, wait for a full team and role check
+/// (`finder_rule.Settings`).
 pub type Settings {
   Settings(
     invite_ms: Int,
@@ -143,6 +144,7 @@ pub type Settings {
     start: Int,
     ready_ms: Int,
     short_ms: Int,
+    role_ms: Int,
   )
 }
 
@@ -291,7 +293,7 @@ pub type Delivery {
   /// The values of other members of the group that changed, in the roster's order.
   MemberNews(group: GroupId, members: List(Changed))
   /// What the receiver is told of its place in the group finder.
-  Finder(notice: finder_rule.Notice)
+  Finder(notice: finder_rule.Notice(Identity))
 }
 
 /// Where a character in the world is reached, and the watch on that connection.
@@ -348,6 +350,7 @@ pub fn rule(
       // `GameFormula.618`.
       ready_ms: 60_000,
       short_ms: finder_rule.short_wait_ms,
+      role_ms: finder_rule.role_check_ms,
     ),
     new:,
     step:,
@@ -373,6 +376,7 @@ pub fn new(settings: Settings) -> State {
       team_size: settings.max_size,
       ready_ms: settings.ready_ms,
       short_ms: settings.short_ms,
+      role_ms: settings.role_ms,
     )),
   )
 }
@@ -409,7 +413,8 @@ pub fn step(
   case input.event {
     Stopping(..) -> #(state, Effects([Stop]))
     step.OwnEvent(step.Started) -> #(state, Effects([]))
-    step.OwnEvent(step.Told(message:)) -> stepped(told(state:, message:))
+    step.OwnEvent(step.Told(message:)) ->
+      stepped(told(state:, message:, now: input.now))
     step.OwnEvent(step.ServiceTimerFired(timer:)) ->
       stepped(timer_fired(state:, timer:))
     step.WatchEnded(watch:, end:) -> stepped(watch_ended(state:, watch:, end:))
@@ -434,7 +439,7 @@ fn then(done: Done, next: fn(State) -> Done) -> Done {
   #(state, list.append(done.1, after))
 }
 
-fn told(state state: State, message message: Message) -> Done {
+fn told(state state: State, message message: Message, now now: Now) -> Done {
   let Message(connection:, command:) = message
   let from_present = fn(identity, next: fn() -> Done) {
     case dict.get(state.online, identity) {
@@ -479,7 +484,7 @@ fn told(state state: State, message message: Message) -> Done {
     Report(from:, request:, values:) ->
       from_present(from, fn() { reported(state:, from:, request:, values:) })
     Finds(card:, ask:) ->
-      from_present(card.identity, fn() { found(state:, card:, ask:) })
+      from_present(card.identity, fn() { found(state:, card:, ask:, now:) })
   }
 }
 
@@ -1099,7 +1104,7 @@ fn join(state state: State, inviter inviter: Card, card card: Card) -> Done {
 }
 
 /// A new group of `leader` and the `others`, each of whom leaves what it holds of the group
-/// finder.
+/// finder for a player alone.
 fn create_group(
   state state: State,
   leader leader: Card,
@@ -1146,7 +1151,12 @@ fn add_member(
     ),
   )
   |> then(mark_group(_, roster.group))
-  |> then(finding(_, finder_rule.joined(_, [card.identity])))
+  |> then(
+    finding(_, finder_rule.joined(
+      _,
+      list.map(roster.members, fn(member) { member.card.identity }),
+    )),
+  )
 }
 
 /// Takes `identity` out of the group: the lead passes to the first to have joined, a group
@@ -1221,8 +1231,22 @@ fn pass_lead(
   )
 }
 
-/// Forgets the group, its members and the join requests for it.
+/// Forgets the group, its members and the join requests for it, and tells the finder of
+/// each member.
 fn drop_group(state: State, group: GroupId) -> Done {
+  let members = case dict.get(state.groups, group) {
+    Ok(roster) -> roster.members
+    Error(Nil) -> []
+  }
+  use state <- then(forget_group(state, group))
+  list.fold(members, #(state, []), fn(done, member) {
+    use state <- then(done)
+    finding(state, finder_rule.parted(_, member.card.identity))
+  })
+}
+
+/// Forgets the group, its members and the join requests for it.
+fn forget_group(state: State, group: GroupId) -> Done {
   cancel_group_requests(state, group)
   |> then(fn(state) {
     let members = case dict.get(state.groups, group) {
@@ -1241,14 +1265,7 @@ fn drop_group(state: State, group: GroupId) -> Done {
         }
       })
     let groups = dict.delete(state.groups, group)
-    list.fold(
-      members,
-      #(State(..state, member_of:, groups:), []),
-      fn(done, member) {
-        use state <- then(done)
-        finding(state, finder_rule.parted(_, member.card.identity))
-      },
-    )
+    #(State(..state, member_of:, groups:), [])
   })
 }
 
@@ -1320,14 +1337,51 @@ fn disband(
   let otherwise = group_action_result.DisbandFailed
   case led(state:, from:, group:, otherwise:) {
     Error(result) -> refuse(state:, from:, group:, member: from, result:)
-    Ok(roster) -> {
-      let disbanded = Left(group:, reason: group_remove_reason.Disband)
-      #(state, to_members(state:, members: roster.members, delivery: disbanded))
-      |> then(
-        cancel_invites(_, fn(invite) { is_member(roster, invite.from.identity) }),
-      )
-      |> then(drop_group(_, group))
-    }
+    Ok(roster) -> ended_group(state, roster, drop_group)
+  }
+}
+
+/// Every member is told its group is disbanded, the invites its members sent end and `drop`
+/// forgets it.
+fn ended_group(
+  state: State,
+  roster: Roster,
+  drop: fn(State, GroupId) -> Done,
+) -> Done {
+  let disbanded = Left(group: roster.group, reason: group_remove_reason.Disband)
+  #(state, to_members(state:, members: roster.members, delivery: disbanded))
+  |> then(
+    cancel_invites(_, fn(invite) { is_member(roster, invite.from.identity) }),
+  )
+  |> then(drop(_, roster.group))
+}
+
+/// The players of a match in one party: the `others` leave the parties they are in, which the
+/// finder is not told of, as it holds them matched, and join the group of the `party`, or make
+/// a new one when that is empty.
+fn formed(state: State, party: List(Card), others: List(Card)) -> Done {
+  let left =
+    list.fold(others, #(state, []), fn(done, card) {
+      use state <- then(done)
+      case group_of(state:, identity: card.identity) {
+        Ok(roster) -> ended_group(state, roster, forget_group)
+        Error(Nil) -> #(state, [])
+      }
+    })
+  use state <- then(left)
+  case party, others {
+    [], [leader, ..rest] -> create_group(state:, leader:, others: rest)
+    [], [] -> #(state, [])
+    [kept, ..], _ ->
+      list.fold(others, #(state, []), fn(done, card) {
+        use state <- then(done)
+        case group_of(state:, identity: kept.identity) {
+          Ok(roster) -> add_member(state:, roster:, card:)
+          Error(Nil) -> #(state, [
+            log(LogWarning, "a match's kept party was gone"),
+          ])
+        }
+      })
   }
 }
 
@@ -1530,18 +1584,19 @@ fn marked_values(state: State, roster: Roster) -> List(Changed) {
 
 // ---- the group finder ----
 
-/// What a character asks of the finder. A match of two or more is a party, so to leave it is
-/// to leave the party.
+/// What a character asks of the finder. A player the finder put in a match's party leaves the
+/// party to leave the match; one that came with its party stays in it.
 fn found(
   state state: State,
   card card: Card,
   ask ask: finder_rule.Ask,
+  now now: Now,
 ) -> Done {
   let identity = card.identity
   let leaves_the_party =
     ask == finder_rule.LeaveMatch
     && finder_rule.held(state: state.finder, player: identity)
-    == finder_rule.Matched(alone: False)
+    == finder_rule.Matched(alone: False, stays: False)
   case leaves_the_party, group_of(state:, identity:) {
     True, Ok(roster) -> leave(state:, from: identity, group: roster.group)
     _, _ ->
@@ -1550,7 +1605,29 @@ fn found(
         player: identity,
         card:,
         ask:,
-        grouped: dict.has_key(state.member_of, identity),
+        party: party_of(state:, identity:),
+        now:,
+      ))
+  }
+}
+
+/// The character's group as the finder judges it, with who of it is in the world.
+fn party_of(
+  state state: State,
+  identity identity: Identity,
+) -> Option(finder_rule.Party(Identity, Card)) {
+  case group_of(state:, identity:) {
+    Error(Nil) -> None
+    Ok(roster) ->
+      Some(finder_rule.Party(
+        leader: roster.leader,
+        members: list.map(roster.members, fn(member) {
+          finder_rule.Member(
+            id: member.card.identity,
+            card: member.card,
+            online: dict.has_key(state.online, member.card.identity),
+          )
+        }),
       ))
   }
 }
@@ -1592,8 +1669,7 @@ fn finder_decided(
         start_timer(number:, after_ms:),
       ])
       finder_rule.CancelTimer(number:) -> #(state, [cancel_timer(number)])
-      finder_rule.Form(leader:, others:) ->
-        create_group(state:, leader:, others:)
+      finder_rule.Form(party:, others:) -> formed(state, party, others)
       finder_rule.Ignored(why:) -> #(state, [
         log(LogInfo, "the groups service ignored " <> why),
       ])

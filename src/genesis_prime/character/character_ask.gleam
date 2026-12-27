@@ -275,11 +275,12 @@ import gleam/int
 import gleam/option.{type Option, None, Some}
 
 /// Who asked for a reset: the dialog of the visit `visit`, the command `/resetinstances`,
-/// forwarded as `seq`, or the start of a group finder's match of one, whose copy is `copy`.
+/// forwarded as `seq`, or the start of a group finder's match, whose copy is `copy` and
+/// which started at the Unix time `started_unix_ms`.
 pub type ResetAsker {
   ByDialog(visit: Int)
   ByCommand(seq: Int)
-  ByMatch(copy: MapId)
+  ByMatch(copy: MapId, started_unix_ms: Int)
 }
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that

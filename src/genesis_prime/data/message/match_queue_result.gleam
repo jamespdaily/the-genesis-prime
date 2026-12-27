@@ -12,8 +12,14 @@ pub type MatchQueueResult {
   Level
   /// The value 4, the fact file's `MatchMakingLib.MatchQueueResult`.
   TypeMismatch
+  /// The value 5, the fact file's `MatchMakingLib.MatchQueueResult`.
+  OfflineGroupMember
   /// The value 6, the fact file's `MatchMakingLib.MatchQueueResult`.
   Role
+  /// The value 7, the fact file's `MatchMakingLib.MatchQueueResult`.
+  NotInGroup
+  /// The value 8, the fact file's `MatchMakingLib.MatchQueueResult`.
+  GroupMemberMatching
   /// The value 9, the fact file's `MatchMakingLib.MatchQueueResult`.
   InvalidGame
   /// The value 11, the fact file's `MatchMakingLib.MatchQueueResult`.
@@ -38,7 +44,10 @@ pub fn to_value(value: MatchQueueResult) -> Int {
     InGame -> 1
     Level -> 2
     TypeMismatch -> 4
+    OfflineGroupMember -> 5
     Role -> 6
+    NotInGroup -> 7
+    GroupMemberMatching -> 8
     InvalidGame -> 9
     Left -> 11
     Declined -> 12
@@ -56,7 +65,10 @@ pub fn from_value(number: Int) -> MatchQueueResult {
     1 -> InGame
     2 -> Level
     4 -> TypeMismatch
+    5 -> OfflineGroupMember
     6 -> Role
+    7 -> NotInGroup
+    8 -> GroupMemberMatching
     9 -> InvalidGame
     11 -> Left
     12 -> Declined

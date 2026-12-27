@@ -633,7 +633,11 @@ fn login_finds(
 }
 
 fn reset(state: State, at_ms: Int) -> #(State, map_message.Outgoing) {
-  asked(state:, at_ms:, message: map_message.ResetCopy)
+  asked(
+    state:,
+    at_ms:,
+    message: map_message.ResetCopy(unless_made_after_unix_ms: None),
+  )
 }
 
 /// A join of player `connection` whose unit has not started yet, and the watch on its start.

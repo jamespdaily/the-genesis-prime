@@ -4,16 +4,20 @@
 //// ```
 //// the client's button ─▶ asked ─▶ refused here, or an ask ─▶ finder_rule
 //// finder_rule's notice ─▶ delivered ─▶ frames, and the move into the match's copy
+////                                   └─▶ a role check of maps it may not play: an ask
 //// a map entered ─▶ arrived ─▶ inside or outside, and a move still owed
 //// the link's claim is back ─▶ resumed ─▶ a move still owed
 //// ```
 ////
 //// - **Who checks what.** Here: what the client's tables say of the maps, the level, the
-////   flags and the roles. The service: whether the player is in a party or has a place.
-//// - **One map.** The finder queues for the dungeons with a finder map
-////   (genesis_prime/data/world/dungeon).
+////   flags and the roles, for each member of a party when its role check comes, as each
+////   connection holds its player's level. The service: parties and places.
+//// - **The maps** are those of the built dungeons (genesis_prime/data/world/dungeon); a
+////   random queue holds the ones the player may play, and carries queue flag 1, which the
+////   client never sends and reads as random (`0x14073bc90`).
 //// - **Statuses** (`opcode.0x5e3.status`): the client ends the match it holds at 0 and at 10
-////   and above, so a player in a match is sent 6. The names of 2 to 5 are this project's
+////   and above, and a role check also at 1 and 6, so a player in a match is sent 6 and one in
+////   a role check 3 as the leader and 4 as a member. The names of 2 to 5 are this project's
 ////   guess, from bezgelor.
 //// - **The count of 0x05CA** holds the player itself: this project's guess, from bezgelor. The
 ////   client works with either count (`opcode.0x5ca`).
@@ -31,13 +35,15 @@ import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
-import genesis_prime/data/message/finder_queue.{type FinderQueue}
+import genesis_prime/data/message/finder_member_roles.{FinderMemberRoles}
 import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
 import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
 import genesis_prime/data/message/finder_result.{FinderResult}
+import genesis_prime/data/message/finder_role_answer.{type FinderRoleAnswer}
+import genesis_prime/data/message/finder_role_check.{FinderRoleCheck}
 import genesis_prime/data/message/finder_state.{FinderState}
 import genesis_prime/data/message/match_queue_result.{type MatchQueueResult}
-import genesis_prime/data/message/match_type
+import genesis_prime/data/message/match_type.{type MatchType}
 import genesis_prime/data/table/id.{MatchingGameMapId, MatchingGameTypeId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
@@ -45,6 +51,7 @@ import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/world/dungeon
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
+import genesis_prime/platform/groups/groups_rule.{type Identity}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
 import gleam/bool
@@ -53,23 +60,36 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
+/// The queue flag 0x5df gives a random queue, which no client's queue carries
+/// (`0x14073bc90`).
+const random_flag = 1
+
 /// The queue flag of a veteran queue (`0x140b51560`), the only one a dungeon's queue can carry.
 const veteran = 0x100
 
 /// The game type a queue names when it has none (`opcode.0x5ef`).
 const no_matching_game_type = MatchingGameTypeId(0)
 
-/// What the client holds of the finder.
+/// What the client holds of the finder. In a role check, `maps` are those of the check numbered
+/// `number` that the player may play.
 pub type State {
   Nowhere
+  RoleChecking(number: Int, maps: List(Int), leads: Bool)
   Queued
   Checking
   Matched(match: Match)
 }
 
+/// What a move into a match's copy asks first.
+pub type Entering {
+  AsItIs
+  /// The copy is to be reset, unless it was made new after the match's start.
+  ResetFirst(started_unix_ms: Int)
+}
+
 /// The match the player is in: its MatchingGameMap row and dungeon copy, whether the player
 /// arrived in it, whether it is leaving it by the match panel and, while a move into it is
-/// owed, whether the copy is to be reset first. A move is owed from its start until it is made
+/// owed, how. A move is owed from its start until it is made
 /// or refused, so a map change or a leave of the match in between cannot lose or repeat it.
 pub type Match {
   Match(
@@ -77,7 +97,7 @@ pub type Match {
     copy: MapId,
     inside: Bool,
     leaving: Bool,
-    owed: Option(Bool),
+    owed: Option(Entering),
   )
 }
 
@@ -95,9 +115,10 @@ pub type Player {
 pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
-  /// The player is moved into the match's copy `copy`, after the copy is asked to reset when
-  /// `reset`.
-  Enters(copy: MapId, reset: Bool)
+  /// The groups service is asked, as of a button.
+  Asks(ask: finder_rule.Ask)
+  /// The player is moved into the match's copy `copy`, as `entering` says.
+  Enters(copy: MapId, entering: Entering)
   MovesOut
 }
 
@@ -114,18 +135,69 @@ pub fn asked(
   asked asked: FinderAsked,
 ) -> #(State, Option(finder_rule.Ask), List(Effect)) {
   case asked {
-    finder_asked.FinderQueue(message:) -> queue(state, player, up, message)
-    // A group's queue is not built.
-    finder_asked.FinderQueueAsGroup(..) ->
-      unasked(refused(state, result_by_place(state)))
+    finder_asked.FinderQueue(message:) ->
+      queue(
+        state,
+        player,
+        up,
+        Wanted(
+          match_type: message.match_type,
+          maps: message.matching_game_map_ids,
+          matching_game_type_id: message.matching_game_type_id,
+          queue_flags: message.queue_flags,
+          roles: message.roles,
+          prime_level: message.prime_level,
+          random: False,
+          as_party: False,
+        ),
+      )
+    finder_asked.FinderQueueAsGroup(message:) ->
+      queue(
+        state,
+        player,
+        up,
+        Wanted(
+          match_type: message.match_type,
+          maps: message.matching_game_map_ids,
+          matching_game_type_id: message.matching_game_type_id,
+          queue_flags: message.queue_flags,
+          roles: message.roles,
+          prime_level: message.prime_level,
+          random: False,
+          as_party: True,
+        ),
+      )
+    finder_asked.FinderQueueRandom(message:) ->
+      queue(
+        state,
+        player,
+        up,
+        random_wanted(
+          message.match_type,
+          message.queue_flags,
+          message.roles,
+          as_party: False,
+        ),
+      )
+    finder_asked.FinderQueueRandomAsGroup(message:) ->
+      queue(
+        state,
+        player,
+        up,
+        random_wanted(
+          message.match_type,
+          message.queue_flags,
+          message.roles,
+          as_party: True,
+        ),
+      )
+    finder_asked.FinderRoleAnswer(message:) ->
+      role_answer(state, player, message)
     finder_asked.FinderLeaveAllQueues(..) -> asks(state, finder_rule.LeaveQueue)
     finder_asked.FinderLeaveQueue(message:) ->
-      case message.match_type == match_type.Dungeon {
-        True -> asks(state, finder_rule.LeaveQueue)
-        False -> #(state, None, [
-          Log(LogWarning, "a leave of a queue of a match type never queued for"),
-        ])
-      }
+      leave_queue_of(state, message.match_type)
+    finder_asked.FinderLeaveQueueAsGroup(message:) ->
+      leave_queue_of(state, message.match_type)
     finder_asked.FinderReadyAnswer(message:) ->
       asks(state, finder_rule.Answer(accept: message.accepted == 1))
     finder_asked.FinderLeaveMatch(..) -> leave_match(state, player)
@@ -137,17 +209,58 @@ pub fn asked(
 /// none) and `stands` the map it is in, `None` between two.
 pub fn delivered(
   state state: State,
-  notice notice: finder_rule.Notice,
+  notice notice: finder_rule.Notice(Identity),
   group_id group_id: Int,
   character_id character_id: Int,
   stands stands: Option(MapId),
+  may_play may_play: fn(Int) -> Bool,
 ) -> #(State, List(Effect)) {
   case notice {
-    finder_rule.Queued(matching_game_map_id:, roles:) -> #(Queued, [
-      queue_joined(matching_game_map_id, roles),
-      state_frame(Queued),
+    finder_rule.Queued(maps:, roles:, random:, as_party:, average_wait_ms:) -> #(
+      Queued,
+      [
+        queue_joined(maps, roles, random:, as_party:, average_wait_ms:),
+        state_frame(Queued),
+      ],
+    )
+    finder_rule.Refused(why:) -> {
+      let result = case why {
+        finder_rule.HasPlace -> result_by_place(state)
+        finder_rule.NotLeader -> match_queue_result.NotInGroup
+        finder_rule.MemberOffline -> match_queue_result.OfflineGroupMember
+        finder_rule.MemberBusy -> match_queue_result.GroupMemberMatching
+      }
+      refused(state, result)
+    }
+    finder_rule.AsksRoles(..) -> {
+      let _stub = may_play
+      #(state, [])
+    }
+    finder_rule.MemberRoles(member:, roles:) -> #(state, [
+      sent(
+        finder_member_roles.message_id,
+        FinderMemberRoles(
+          realm_id: member.realm_id,
+          character_id: member.character_id,
+          roles:,
+        ),
+        finder_member_roles.encode,
+      ),
     ])
-    finder_rule.Refused -> refused(state, result_by_place(state))
+    finder_rule.RoleCheckFailed(why:) -> {
+      let result = case why {
+        finder_rule.Unanswered -> match_queue_result.Role
+        finder_rule.NoneFit -> match_queue_result.Level
+      }
+      #(Nowhere, [result_frame(result, Nowhere), state_frame(Nowhere)])
+    }
+    finder_rule.PartyLeftQueue(offline:) -> {
+      let result = case offline {
+        True -> match_queue_result.OfflineGroupMember
+        False -> match_queue_result.Left
+      }
+      #(Nowhere, [result_frame(result, Nowhere), state_frame(Nowhere)])
+    }
     finder_rule.LeftQueue -> #(Nowhere, [
       result_frame(match_queue_result.Left, Nowhere),
       state_frame(Nowhere),
@@ -190,21 +303,26 @@ pub fn delivered(
       ),
       state_frame(Queued),
     ])
-    finder_rule.MatchStarted(matching_game_map_id:) ->
+    finder_rule.MatchStarted(matching_game_map_id:, reset_since:) -> {
+      let entering = case reset_since {
+        Some(started_unix_ms) -> ResetFirst(started_unix_ms:)
+        None -> AsItIs
+      }
       match_shown(
         matching_game_map_id:,
         group_id:,
         character_id:,
         stands:,
-        start: True,
+        start: Some(entering),
       )
+    }
     finder_rule.MatchShown(matching_game_map_id:) ->
       match_shown(
         matching_game_map_id:,
         group_id:,
         character_id:,
         stands:,
-        start: False,
+        start: None,
       )
     finder_rule.MatchLeft -> #(Nowhere, [match_left(), state_frame(Nowhere)])
   }
@@ -231,15 +349,21 @@ pub fn arrived(state state: State, map map: MapId) -> #(State, List(Effect)) {
       let state = Matched(Match(..match, inside: False, leaving: False))
       #(state, list.append(exited, resumed(state)))
     }
-    Nowhere | Queued | Checking -> #(state, [])
+    Nowhere | RoleChecking(..) | Queued | Checking -> #(state, [])
   }
 }
 
 /// The player can be moved again: the move into the match's copy that is still owed.
 pub fn resumed(state state: State) -> List(Effect) {
   case state {
-    Matched(Match(copy:, owed: Some(reset), ..)) -> [Enters(copy:, reset:)]
-    Matched(Match(owed: None, ..)) | Nowhere | Queued | Checking -> []
+    Matched(Match(copy:, owed: Some(entering), ..)) -> [
+      Enters(copy:, entering:),
+    ]
+    Matched(Match(owed: None, ..))
+    | Nowhere
+    | RoleChecking(..)
+    | Queued
+    | Checking -> []
   }
 }
 
@@ -250,7 +374,7 @@ pub fn lost(state state: State) -> #(State, List(Effect)) {
   let idle = state_frame(Nowhere)
   let effects = case state {
     Nowhere -> []
-    Queued -> [removed, idle]
+    RoleChecking(..) | Queued -> [removed, idle]
     Checking -> [
       result_frame(match_queue_result.NotWaitingToAccept, Nowhere),
       removed,
@@ -261,46 +385,56 @@ pub fn lost(state state: State) -> #(State, List(Effect)) {
   #(Nowhere, effects)
 }
 
-/// The player is owed the move into the match's copy `copy`, after a reset of it when `owed`
-/// holds `True`, or is owed none.
+/// The player is owed the move into the match's copy `copy` as `owed` says, or is owed none.
 pub fn owes(
   state state: State,
   copy copy: MapId,
-  owed owed: Option(Bool),
+  owed owed: Option(Entering),
 ) -> State {
   case state {
     Matched(match) if match.copy == copy -> Matched(Match(..match, owed:))
-    Matched(..) | Nowhere | Queued | Checking -> state
+    Matched(..) | Nowhere | RoleChecking(..) | Queued | Checking -> state
   }
 }
 
-/// The move owed into `copy`: whether the copy is to be reset first, `None` for no move.
-pub fn owed(state state: State, copy copy: MapId) -> Option(Bool) {
+/// The move owed into `copy`, `None` for no move.
+pub fn owed(state state: State, copy copy: MapId) -> Option(Entering) {
   case state {
     Matched(match) if match.copy == copy -> match.owed
-    Matched(..) | Nowhere | Queued | Checking -> None
+    Matched(..) | Nowhere | RoleChecking(..) | Queued | Checking -> None
   }
+}
+
+/// Whether a player of `level` may play the dungeon of the MatchingGameMap row.
+pub fn may_play(
+  tables tables: table_store.Tables,
+  level level: Int,
+  map map: Int,
+) -> Bool {
+  result.is_ok(map_allowed(tables, level, match_type.Dungeon, map))
 }
 
 /// Whether the player is leaving, by the match panel, the match whose copy is `map`.
 pub fn leaves_by_panel(state state: State, map map: MapId) -> Bool {
   case state {
     Matched(match) -> match.leaving && match.copy == map
-    Nowhere | Queued | Checking -> False
+    Nowhere | RoleChecking(..) | Queued | Checking -> False
   }
 }
 
 /// The server's gaps in the group finder, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
-    "The group finder queues only a player in no party: a group's queue (0x05F3) is refused with result 14, and no role check is run.",
-    "The group finder queues for the Ruins of Kel Voreth alone: Stormtalon's Lair, the Sanctuary of the Swordmaiden and Skullcano are built and cannot be queued for, as a queue of several maps and the choice of one are not built; no other match type is built.",
-    "The group finder's random queue (0x05F8, 0x05F9) is not answered.",
+    "The group finder queues for the four built dungeons alone; no other match type is built, and no veteran queue or prime level.",
+    "A player in a party cannot queue alone (0x05EF, 0x05F8): it is refused with result 14.",
     "A match is left by one player at a time: no vote to disband or to kick and no replacement is built, so a matched party's leader can kick without a vote.",
     "A match never finishes: 0x05BE is not sent.",
-    "A refusal of a ready check has no penalty: a player who queues and refuses again and again restarts the 45 s wait of all the others each time.",
-    "The answer to a ready check (0x05C8) names no check: an accept that crosses a cancelled check counts for the next one.",
-    "The average wait of 0x05DF is the 45 s after which a team that is not full starts, not a measured wait, and leaving a match applies no deserter effect (Spell4.pve_deserter).",
+    "A party whose member, or former member, still stands in its old copy of the dungeon joins that run: the copy refuses the match's reset.",
+    "A random queue gives no reward.",
+    "A refusal of a ready check has no penalty: a player may queue and refuse again and again.",
+    "The answer to a ready check (0x05C8) and the answer to a role check (0x05B2) name no check: one that crosses a cancelled check counts for the next one.",
+    "The new average wait (0x0628) is not sent: the average wait of a queue is the one 0x05DF gave when it was joined.",
+    "Leaving a match applies no deserter effect (Spell4.pve_deserter).",
   ]
   |> list.map(gap.Entry(area: "Group finder", missing: _))
 }
@@ -322,30 +456,66 @@ fn unasked(
   #(decided.0, None, decided.1)
 }
 
+/// A queue's body, whichever of the four messages brought it: a random one names no map.
+type Wanted {
+  Wanted(
+    match_type: MatchType,
+    maps: List(Int),
+    matching_game_type_id: Int,
+    queue_flags: Int,
+    roles: Int,
+    prime_level: Int,
+    random: Bool,
+    as_party: Bool,
+  )
+}
+
+fn random_wanted(
+  kind: MatchType,
+  queue_flags: Int,
+  roles: Int,
+  as_party as_party: Bool,
+) -> Wanted {
+  Wanted(
+    match_type: kind,
+    maps: [],
+    matching_game_type_id: 0,
+    queue_flags:,
+    roles:,
+    prime_level: 0,
+    random: True,
+    as_party:,
+  )
+}
+
 fn queue(
   state: State,
   player: Player,
   up: Bool,
-  message: FinderQueue,
+  wanted: Wanted,
 ) -> #(State, Option(finder_rule.Ask), List(Effect)) {
-  case never_sent(player, message) {
+  case never_sent(player, wanted) {
     Some(why) -> #(state, None, [
       Log(LogWarning, "a queue the client never sends was refused: " <> why),
     ])
     None ->
-      case allowed(state, player, message) {
+      case allowed(state, player, wanted) {
         Error(result) -> unasked(refused(state, result))
-        Ok(map) ->
-          case up {
-            True ->
+        Ok(maps) ->
+          case up, wanted.as_party {
+            True, True ->
+              asks(state, finder_rule.QueueParty(maps:, random: wanted.random))
+            True, False ->
               asks(
                 state,
                 finder_rule.Queue(
-                  matching_game_map_id: map,
-                  roles: message.roles,
+                  maps:,
+                  roles: wanted.roles,
+                  random: wanted.random,
                 ),
               )
-            False -> unasked(refused(state, match_queue_result.UnableToQueue))
+            False, _ ->
+              unasked(refused(state, match_queue_result.UnableToQueue))
           }
       }
   }
@@ -360,33 +530,36 @@ fn class_roles(class_id: Int) -> Int {
   }
 }
 
+/// Whether `roles` holds only roles of the player's class.
+fn of_class(player: Player, roles: Int) -> Bool {
+  int.bitwise_and(roles, int.bitwise_not(class_roles(player.class_id))) == 0
+}
+
 /// What this queue holds that no client's queue does, which ends at the log.
-fn never_sent(player: Player, message: FinderQueue) -> Option(String) {
+fn never_sent(player: Player, wanted: Wanted) -> Option(String) {
   let rows = list.length(matching_game_map.all(player.tables))
-  let held =
-    int.bitwise_and(
-      message.roles,
-      int.bitwise_not(class_roles(player.class_id)),
-    )
   // The match types whose queue names a MatchingGameType (`opcode.0x5ef`).
-  let typed = case message.match_type {
+  let typed = case wanted.match_type {
     match_type.Arena | match_type.Warplot | match_type.OpenArena -> True
     match_type.Dungeon | match_type.NoMatchType | match_type.Other(_) -> False
   }
-  let game_type = MatchingGameTypeId(message.matching_game_type_id)
+  let game_type = MatchingGameTypeId(wanted.matching_game_type_id)
   // 16 is no match type, and the field's 5 bits hold up to 31.
   use <- bool.guard(
-    match_type.to_value(message.match_type)
+    match_type.to_value(wanted.match_type)
       >= match_type.to_value(match_type.NoMatchType),
     Some("its match type"),
   )
-  use <- bool.guard(held != 0, Some("a role the class cannot play"))
   use <- bool.guard(
-    message.queue_flags != 0 && message.queue_flags != veteran,
+    !of_class(player, wanted.roles),
+    Some("a role the class cannot play"),
+  )
+  use <- bool.guard(
+    wanted.queue_flags != 0 && wanted.queue_flags != veteran,
     Some("a queue flag no dungeon may have"),
   )
   use <- bool.guard(
-    list.length(message.matching_game_map_ids) > rows,
+    list.length(wanted.maps) > rows,
     Some("more maps than there are"),
   )
   use <- bool.guard(
@@ -396,46 +569,67 @@ fn never_sent(player: Player, message: FinderQueue) -> Option(String) {
   None
 }
 
-/// The map queued for, or the result the queue is refused with: the client's own checks
-/// (`0x1405c4690`, `0x1405c48e0`), then what the server has not built.
+/// The maps queued for, or the result the queue is refused with: the client's own checks
+/// (`0x1405c4690`, `0x1405c48e0`), then what the server has not built. A random queue's maps
+/// are the built ones the player may play. A party's queue is judged by the service for the
+/// places of its members, the leader's with them.
 fn allowed(
   state: State,
   player: Player,
-  message: FinderQueue,
-) -> Result(Int, MatchQueueResult) {
-  use <- bool.guard(message.roles == 0, Error(match_queue_result.Role))
+  wanted: Wanted,
+) -> Result(List(Int), MatchQueueResult) {
+  use <- bool.guard(wanted.roles == 0, Error(match_queue_result.Role))
   use _ <- result.try(
-    list.try_map(message.matching_game_map_ids, map_allowed(player, message, _)),
+    list.try_map(wanted.maps, map_allowed(
+      player.tables,
+      player.level,
+      wanted.match_type,
+      _,
+    )),
   )
-  use <- bool.guard(state != Nowhere, Error(result_by_place(state)))
+  use <- bool.guard(
+    !wanted.as_party && state != Nowhere,
+    Error(result_by_place(state)),
+  )
   let built =
-    list.all(message.matching_game_map_ids, fn(map) {
-      result.is_ok(dungeon.by_finder_map(map))
-    })
+    list.all(wanted.maps, fn(map) { result.is_ok(dungeon.by_finder_map(map)) })
   use <- bool.guard(
     !built
-      || message.queue_flags != 0
-      || message.prime_level != 0
-      || message.match_type != match_type.Dungeon,
+      || wanted.queue_flags != 0
+      || wanted.prime_level != 0
+      || wanted.match_type != match_type.Dungeon,
     Error(match_queue_result.InvalidGame),
   )
-  list.first(message.matching_game_map_ids)
-  |> result.replace_error(match_queue_result.InvalidGame)
+  let maps = case wanted.random {
+    True ->
+      list.filter(dungeon.finder_maps(), may_play(
+        player.tables,
+        player.level,
+        _,
+      ))
+    False -> list.unique(wanted.maps)
+  }
+  case maps, wanted.random {
+    [], True -> Error(match_queue_result.UnableToQueue)
+    [], False -> Error(match_queue_result.InvalidGame)
+    _, _ -> Ok(maps)
+  }
 }
 
 /// The client's check of one MatchingGameMap before a queue.
 fn map_allowed(
-  player: Player,
-  message: FinderQueue,
+  tables: table_store.Tables,
+  level: Int,
+  kind_queued: MatchType,
   map_id: Int,
 ) -> Result(Nil, MatchQueueResult) {
   let rows = {
     use map <- result.try(matching_game_map.get(
-      tables: player.tables,
+      tables:,
       id: MatchingGameMapId(map_id),
     ))
     matching_game_type.get(
-      tables: player.tables,
+      tables:,
       id: MatchingGameTypeId(map.matching_game_type_id),
     )
   }
@@ -444,11 +638,11 @@ fn map_allowed(
     match_queue_result.InvalidGame,
   ))
   use <- bool.guard(
-    player.level < kind.min_level || player.level > kind.max_level,
+    level < kind.min_level || level > kind.max_level,
     Error(match_queue_result.Level),
   )
   use <- bool.guard(
-    match_type.from_value(kind.match_type_enum) != message.match_type,
+    match_type.from_value(kind.match_type_enum) != kind_queued,
     Error(match_queue_result.TypeMismatch),
   )
   Ok(Nil)
@@ -459,12 +653,81 @@ fn map_allowed(
 fn result_by_place(state: State) -> MatchQueueResult {
   case state {
     Checking | Matched(..) -> match_queue_result.InGame
-    Nowhere | Queued -> match_queue_result.UnableToQueue
+    Nowhere | RoleChecking(..) | Queued -> match_queue_result.UnableToQueue
   }
 }
 
 fn refused(state: State, result: MatchQueueResult) -> #(State, List(Effect)) {
   #(state, [result_frame(result, state)])
+}
+
+/// The leave of the queue of one match type.
+fn leave_queue_of(
+  state: State,
+  kind: MatchType,
+) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+  case kind == match_type.Dungeon {
+    True -> asks(state, finder_rule.LeaveQueue)
+    False -> #(state, None, [
+      Log(LogWarning, "a leave of a queue of a match type never queued for"),
+    ])
+  }
+}
+
+/// A role check of the party's queue reaches the player: it is shown the role window, or says
+/// at once that it cannot play the maps.
+fn asks_roles(
+  number number: Int,
+  maps maps: List(Int),
+  random random: Bool,
+  leads leads: Bool,
+  may_play may_play: fn(Int) -> Bool,
+) -> #(State, List(Effect)) {
+  let playable = list.filter(maps, may_play)
+  let fits = case random {
+    True -> playable != []
+    False -> playable == maps
+  }
+  let state = RoleChecking(number:, maps: playable, leads:)
+  case fits {
+    True -> #(state, [state_frame(state), role_window()])
+    False -> #(state, [
+      Asks(finder_rule.RoleAnswer(check: number, reply: finder_rule.Unfit)),
+    ])
+  }
+}
+
+/// 0x05B2. An accept with no role is sent behind a loading screen, where the client knows no
+/// class (`0x1405c36e0`): the window is built again.
+fn role_answer(
+  state: State,
+  player: Player,
+  message: FinderRoleAnswer,
+) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+  let refused_answer = fn(why) {
+    #(state, None, [Log(LogWarning, "a role answer was refused: " <> why)])
+  }
+  case state {
+    Nowhere | Queued | Checking | Matched(..) ->
+      refused_answer("no role check is open")
+    RoleChecking(number:, maps:, ..) -> {
+      let answers = fn(reply) {
+        asks(state, finder_rule.RoleAnswer(check: number, reply:))
+      }
+      use <- bool.lazy_guard(message.match_type != match_type.Dungeon, fn() {
+        refused_answer("another match type")
+      })
+      case message.accepted == 1, message.roles {
+        False, _ -> answers(finder_rule.Declines)
+        True, 0 -> #(state, None, [role_window()])
+        True, roles ->
+          case of_class(player, roles) {
+            True -> answers(finder_rule.Takes(roles:, maps:))
+            False -> refused_answer("a role the class cannot play")
+          }
+      }
+    }
+  }
 }
 
 /// The match panel's Leave Group. A player inside the match's copy is moved out of it at once;
@@ -486,7 +749,7 @@ fn leave_match(
         out,
       )
     }
-    Nowhere | Queued | Checking -> #(state, None, [
+    Nowhere | RoleChecking(..) | Queued | Checking -> #(state, None, [
       Log(LogWarning, "a leave of a match by a player in none"),
     ])
   }
@@ -505,10 +768,11 @@ fn teleport(state: State, player: Player) -> #(State, List(Effect)) {
         ])
         // Pressed while the start's own move is owed, it keeps that move's reset.
         False, False -> #(state, [
-          Enters(copy: match.copy, reset: match.owed == Some(True)),
+          Enters(copy: match.copy, entering: option.unwrap(match.owed, AsItIs)),
         ])
       }
-    Nowhere | Queued | Checking -> refused(state, match_queue_result.NotQueued)
+    Nowhere | RoleChecking(..) | Queued | Checking ->
+      refused(state, match_queue_result.NotQueued)
   }
 }
 
@@ -518,20 +782,22 @@ fn teleport(state: State, player: Player) -> #(State, List(Effect)) {
 fn status(state: State) -> Int {
   case state {
     Nowhere -> 0
+    RoleChecking(leads: True, ..) -> 3
+    RoleChecking(leads: False, ..) -> 4
     Queued -> 1
     Checking -> 5
     Matched(..) -> 6
   }
 }
 
-/// The match the player is in, as it starts (`start`) or as a player who enters the world is
-/// shown it. A start moves the player into the copy; a player alone gets a fresh one.
+/// The match the player is in, as it starts (`start`, how its move into the copy is made) or
+/// as a player who enters the world is shown it.
 fn match_shown(
   matching_game_map_id map: Int,
   group_id group_id: Int,
   character_id character_id: Int,
   stands stands: Option(MapId),
-  start start: Bool,
+  start start: Option(Entering),
 ) -> #(State, List(Effect)) {
   case dungeon.by_finder_map(map) {
     Error(Nil) -> #(Nowhere, [
@@ -552,8 +818,8 @@ fn match_shown(
       let state = Matched(match)
       let moves = case inside, start {
         True, _ -> [match_entered(map)]
-        False, True -> [Enters(copy:, reset: group_id == 0)]
-        False, False -> []
+        False, Some(entering) -> [Enters(copy:, entering:)]
+        False, None -> []
       }
       #(state, [
         sent(
@@ -568,18 +834,40 @@ fn match_shown(
   }
 }
 
-fn queue_joined(map: Int, roles: Int) -> Effect {
+fn role_window() -> Effect {
+  sent(
+    finder_role_check.message_id,
+    FinderRoleCheck(must_choose_role: 1),
+    finder_role_check.encode,
+  )
+}
+
+fn queue_joined(
+  maps: List(Int),
+  roles: Int,
+  random random: Bool,
+  as_party as_party: Bool,
+  average_wait_ms average_wait_ms: Int,
+) -> Effect {
+  let queue_flags = case random {
+    True -> random_flag
+    False -> 0
+  }
+  let as_group = case as_party {
+    True -> 1
+    False -> 0
+  }
   sent(
     finder_queue_joined.message_id,
     FinderQueueJoined(
       match_type: match_type.Dungeon,
-      matching_game_map_ids: [map],
+      matching_game_map_ids: maps,
       matching_game_type_id: 0,
-      queue_flags: 0,
+      queue_flags:,
       queued_match_type: match_type.Dungeon,
-      as_group: 0,
+      as_group:,
       time_in_queue_ms: 0,
-      average_wait_ms: finder_rule.short_wait_ms,
+      average_wait_ms:,
       roles:,
     ),
     finder_queue_joined.encode,
@@ -615,6 +903,7 @@ fn result_frame(result: MatchQueueResult, state: State) -> Effect {
 fn state_frame(state: State) -> Effect {
   let #(joined, ready, queued_dungeon) = case state {
     Nowhere -> #(match_type.NoMatchType, match_type.NoMatchType, 0)
+    RoleChecking(..) -> #(match_type.NoMatchType, match_type.Dungeon, 0)
     Queued -> #(match_type.NoMatchType, match_type.NoMatchType, 1)
     Checking -> #(match_type.NoMatchType, match_type.Dungeon, 1)
     Matched(..) -> #(match_type.Dungeon, match_type.NoMatchType, 0)

@@ -111,9 +111,17 @@ import genesis_prime/data/message/finder_leave_all_queues.{
 }
 import genesis_prime/data/message/finder_leave_match.{type FinderLeaveMatch}
 import genesis_prime/data/message/finder_leave_queue.{type FinderLeaveQueue}
+import genesis_prime/data/message/finder_leave_queue_as_group.{
+  type FinderLeaveQueueAsGroup,
+}
 import genesis_prime/data/message/finder_queue.{type FinderQueue}
 import genesis_prime/data/message/finder_queue_as_group.{type FinderQueueAsGroup}
+import genesis_prime/data/message/finder_queue_random.{type FinderQueueRandom}
+import genesis_prime/data/message/finder_queue_random_as_group.{
+  type FinderQueueRandomAsGroup,
+}
 import genesis_prime/data/message/finder_ready_answer.{type FinderReadyAnswer}
+import genesis_prime/data/message/finder_role_answer.{type FinderRoleAnswer}
 import genesis_prime/data/message/finder_teleport.{type FinderTeleport}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
@@ -502,6 +510,10 @@ pub type ClientMessage {
   SavedInstancesResetRequest(message: SavedInstancesResetRequest)
   FinderQueue(message: FinderQueue)
   FinderQueueAsGroup(message: FinderQueueAsGroup)
+  FinderQueueRandom(message: FinderQueueRandom)
+  FinderQueueRandomAsGroup(message: FinderQueueRandomAsGroup)
+  FinderLeaveQueueAsGroup(message: FinderLeaveQueueAsGroup)
+  FinderRoleAnswer(message: FinderRoleAnswer)
   FinderLeaveAllQueues(message: FinderLeaveAllQueues)
   FinderLeaveQueue(message: FinderLeaveQueue)
   FinderReadyAnswer(message: FinderReadyAnswer)
@@ -1100,6 +1112,24 @@ pub fn decode(
         finder_queue_as_group.decode,
         FinderQueueAsGroup,
       )
+    0x05F8 ->
+      decoded(body, message_id, finder_queue_random.decode, FinderQueueRandom)
+    0x05F9 ->
+      decoded(
+        body,
+        message_id,
+        finder_queue_random_as_group.decode,
+        FinderQueueRandomAsGroup,
+      )
+    0x05B6 ->
+      decoded(
+        body,
+        message_id,
+        finder_leave_queue_as_group.decode,
+        FinderLeaveQueueAsGroup,
+      )
+    0x05B2 ->
+      decoded(body, message_id, finder_role_answer.decode, FinderRoleAnswer)
     0x05B4 ->
       decoded(
         body,
@@ -1347,6 +1377,12 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       saved_instances_reset_request.encode(message)
     FinderQueue(message:) -> finder_queue.encode(message)
     FinderQueueAsGroup(message:) -> finder_queue_as_group.encode(message)
+    FinderQueueRandom(message:) -> finder_queue_random.encode(message)
+    FinderQueueRandomAsGroup(message:) ->
+      finder_queue_random_as_group.encode(message)
+    FinderLeaveQueueAsGroup(message:) ->
+      finder_leave_queue_as_group.encode(message)
+    FinderRoleAnswer(message:) -> finder_role_answer.encode(message)
     FinderLeaveAllQueues(message:) -> finder_leave_all_queues.encode(message)
     FinderLeaveQueue(message:) -> finder_leave_queue.encode(message)
     FinderReadyAnswer(message:) -> finder_ready_answer.encode(message)
@@ -1543,6 +1579,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     SavedInstancesResetRequest(..) -> saved_instances_reset_request.message_id
     FinderQueue(..) -> finder_queue.message_id
     FinderQueueAsGroup(..) -> finder_queue_as_group.message_id
+    FinderQueueRandom(..) -> finder_queue_random.message_id
+    FinderQueueRandomAsGroup(..) -> finder_queue_random_as_group.message_id
+    FinderLeaveQueueAsGroup(..) -> finder_leave_queue_as_group.message_id
+    FinderRoleAnswer(..) -> finder_role_answer.message_id
     FinderLeaveAllQueues(..) -> finder_leave_all_queues.message_id
     FinderLeaveQueue(..) -> finder_leave_queue.message_id
     FinderReadyAnswer(..) -> finder_ready_answer.message_id
@@ -1738,6 +1778,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | SavedInstancesResetRequest(..)
     | FinderQueue(..)
     | FinderQueueAsGroup(..)
+    | FinderQueueRandom(..)
+    | FinderQueueRandomAsGroup(..)
+    | FinderLeaveQueueAsGroup(..)
+    | FinderRoleAnswer(..)
     | FinderLeaveAllQueues(..)
     | FinderLeaveQueue(..)
     | FinderReadyAnswer(..)
@@ -1933,6 +1977,10 @@ pub fn name(message: ClientMessage) -> String {
     SavedInstancesResetRequest(..) -> "saved_instances_reset_request"
     FinderQueue(..) -> "finder_queue"
     FinderQueueAsGroup(..) -> "finder_queue_as_group"
+    FinderQueueRandom(..) -> "finder_queue_random"
+    FinderQueueRandomAsGroup(..) -> "finder_queue_random_as_group"
+    FinderLeaveQueueAsGroup(..) -> "finder_leave_queue_as_group"
+    FinderRoleAnswer(..) -> "finder_role_answer"
     FinderLeaveAllQueues(..) -> "finder_leave_all_queues"
     FinderLeaveQueue(..) -> "finder_leave_queue"
     FinderReadyAnswer(..) -> "finder_ready_answer"

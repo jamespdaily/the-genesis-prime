@@ -1323,7 +1323,11 @@ fn taken(
     character_message.GroupDelivered(addressed:) ->
       group_decided(
         state:,
-        decided: group.delivered(group: state.group, addressed:),
+        decided: group.delivered(
+          group: state.group,
+          addressed:,
+          may_play: finder.may_play(rules.tables, state.loaded.level, _),
+        ),
       )
     character_message.ChannelsEntered ->
       channels_decided(
@@ -4314,7 +4318,9 @@ fn reset_next(
       #(State(..state, asking: Some(kind)), [
         AskCopy(
           map: own_copy(state:, world_id:),
-          message: map_message.ResetCopy,
+          message: map_message.ResetCopy(unless_made_after_unix_ms: reset_since(
+            asker,
+          )),
           kind:,
         ),
       ])
@@ -4337,6 +4343,14 @@ fn reset_next(
   }
 }
 
+/// What a reset asked by `asker` leaves alone: a match's, a copy made new after its start.
+fn reset_since(asker: character_ask.ResetAsker) -> Option(Int) {
+  case asker {
+    character_ask.ByMatch(started_unix_ms:, ..) -> Some(started_unix_ms)
+    character_ask.ByDialog(..) | character_ask.ByCommand(..) -> None
+  }
+}
+
 /// The copy's answer to a reset: the dialog that asked is told of it, and the command goes on to
 /// the next dungeon.
 fn reset_answered(
@@ -4351,7 +4365,7 @@ fn reset_answered(
     character_ask.ByCommand(..) ->
       reset_next(state:, asker:, worlds: rest, kept: kept || !done)
     // A copy that would not reset is entered as it is.
-    character_ask.ByMatch(copy:) ->
+    character_ask.ByMatch(copy:, ..) ->
       fired(state:, trigger: character_message.MatchMove(copy:))
     character_ask.ByDialog(visit:) -> #(state, [
       ToUnit(unit_message.ResetAnswered(
@@ -4401,8 +4415,8 @@ fn group_decided(
     #(state, list.flatten([logs, written, carried])),
     fn(done, effect) {
       case effect {
-        group.Enters(copy:, reset:) -> {
-          let #(state, outs) = entering_match(state: done.0, copy:, reset:)
+        group.Enters(copy:, entering:) -> {
+          let #(state, outs) = entering_match(state: done.0, copy:, entering:)
           #(state, list.append(done.1, outs))
         }
         group.Log(..)
@@ -4421,17 +4435,17 @@ fn between_maps(state: State) -> Bool {
   state.paused || option.is_some(state.leaving) || state.unit_ended
 }
 
-/// The move into the copy `copy` of the player's match is to be made, after a reset of the copy
-/// when `reset`. The player is owed it until the unit's facts decide it (`match_moved`): the
+/// The move into the copy `copy` of the player's match is to be made, as `entering` says. The
+/// player is owed it until the unit's facts decide it (`match_moved`): the
 /// answer of a unit that is leaving its map is dropped, and the next arrival or the end of a
 /// pause makes the move then. The reset is not asked here, since an ask ends the step and an
 /// arrival and a resume have more to do.
 fn entering_match(
   state state: State,
   copy copy: MapId,
-  reset reset: Bool,
+  entering entering: finder.Entering,
 ) -> #(State, List(Out)) {
-  let state = match_move_owed(state:, copy:, owed: Some(reset))
+  let state = match_move_owed(state:, copy:, owed: Some(entering))
   case between_maps(state) {
     True -> #(state, [])
     False -> fired(state:, trigger: character_message.MatchMove(copy:))
@@ -4441,7 +4455,7 @@ fn entering_match(
 fn match_move_owed(
   state state: State,
   copy copy: MapId,
-  owed owed: Option(Bool),
+  owed owed: Option(finder.Entering),
 ) -> State {
   State(..state, group: group.owes_move(state.group, copy:, owed:))
 }
@@ -4458,14 +4472,14 @@ fn match_moved(
 ) -> #(State, List(Out)) {
   case between_maps(state), group.owed_move(state.group, copy:) {
     True, _ | False, None -> #(state, [])
-    False, Some(True) ->
+    False, Some(finder.ResetFirst(started_unix_ms:)) ->
       reset_next(
-        state: match_move_owed(state:, copy:, owed: Some(False)),
-        asker: character_ask.ByMatch(copy:),
+        state: match_move_owed(state:, copy:, owed: Some(finder.AsItIs)),
+        asker: character_ask.ByMatch(copy:, started_unix_ms:),
         worlds: [copy.world_id],
         kept: False,
       )
-    False, Some(False) -> {
+    False, Some(finder.AsItIs) -> {
       let state = match_move_owed(state:, copy:, owed: None)
       case facts.life.dead || state.group.stands == Some(copy) {
         True -> #(state, [])

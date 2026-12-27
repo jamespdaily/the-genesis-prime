@@ -9,6 +9,7 @@
 //// - `groups_rule` `remove_member`, `drop_group`: the ways out of a party.
 //// - That a player who joins a party leaves the finder is this project's guess.
 
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/data/message/group_join
 import genesis_prime/data/message/match_type
@@ -118,12 +119,12 @@ pub fn every_accept_is_told_to_all_and_the_last_starts_the_match_test() -> Nil {
     assert list.count(ids, fn(id) { id == group_join.message_id }) == 1
       && list.contains(before_the_match, group_join.message_id)
       as "one roster, before the match"
-    assert scenes.held(both, number) == Matched(alone: False)
+    assert scenes.held(both, number) == Matched(alone: False, stays: False)
     assert scenes.moves(both, number)
       == [
         group.Enters(
           copy: dungeon_scene_support.group_copy(group),
-          reset: False,
+          entering: finder.AsItIs,
         ),
       ]
   })
@@ -140,9 +141,14 @@ pub fn every_accept_is_told_to_all_and_the_last_starts_the_match_test() -> Nil {
   assert !list.any(scenes.frames(alone, 1), fn(frame) {
     frame.message_id == group_join.message_id
   })
-  assert scenes.held(alone, 1) == Matched(alone: True)
+  assert scenes.held(alone, 1) == Matched(alone: True, stays: False)
   assert scenes.moves(alone, 1)
-    == [group.Enters(copy: scenes.own_copy(1), reset: True)]
+    == [
+      group.Enters(
+        copy: scenes.own_copy(1),
+        entering: finder.ResetFirst(started_unix_ms: 45_000),
+      ),
+    ]
 }
 
 pub fn whoever_leaves_a_ready_check_is_freed_and_the_rest_wait_again_test() -> Nil {
@@ -218,7 +224,7 @@ pub fn whoever_leaves_a_ready_check_is_freed_and_the_rest_wait_again_test() -> N
     |> scenes.after(1)
   assert scenes.finds(in_time, 1) == [] && scenes.finds(in_time, 2) == []
     as "the window's timer of a started match does nothing"
-  assert scenes.held(in_time, 1) == Matched(alone: False)
+  assert scenes.held(in_time, 1) == Matched(alone: False, stays: False)
   let silent = scenes.after(check, ready_ms)
   assert scenes.held(silent, 1) == Nowhere && scenes.held(silent, 2) == Nowhere
     as "neither answered"
@@ -265,7 +271,7 @@ pub fn a_queued_player_who_joins_a_party_leaves_the_queue_test() -> Nil {
     |> accepted([1])
     |> scenes.arrive(1, scenes.own_copy(1))
     |> scenes.cleared
-  assert scenes.held(alone, 1) == Matched(alone: True)
+  assert scenes.held(alone, 1) == Matched(alone: True, stays: False)
   list.each(
     [
       #("alone, invited", scenes.invite(alone, 2, 1)),
@@ -289,7 +295,7 @@ pub fn a_queued_player_who_joins_a_party_leaves_the_queue_test() -> Nil {
     as "the third player is in the party"
   assert scenes.finds(joined, 3) == [] && scenes.held(joined, 3) == Nowhere
     as "and not in the match"
-  assert scenes.held(joined, 1) == Matched(alone: False)
+  assert scenes.held(joined, 1) == Matched(alone: False, stays: False)
 }
 
 pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
@@ -303,7 +309,7 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
     |> scenes.cleared
   let group = groups_rule.GroupId(scenes.group_id(three, 1))
   list.each([1, 2, 3], fn(number) {
-    assert scenes.held(three, number) == Matched(alone: False)
+    assert scenes.held(three, number) == Matched(alone: False, stays: False)
   })
   let out = fn(why, scene: Scene, gone, kept) {
     list.each(gone, fn(number) {
@@ -322,7 +328,7 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
           scenes.finds(scene, number),
           scenes.held(scene, number),
         )
-        == #(why, number, [], Matched(alone: False))
+        == #(why, number, [], Matched(alone: False, stays: False))
     })
   }
   out(

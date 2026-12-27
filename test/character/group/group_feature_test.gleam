@@ -220,7 +220,12 @@ pub fn group_feature_groups_down_answers_busy_test() -> Nil {
 fn watched(number: Int) -> State {
   group.State(
     ..group.new(),
-    service: group.Up(watch: WatchId(number), me: groups.id(1)),
+    service: group.Up(
+      watch: WatchId(number),
+      me: groups.id(1),
+      connection: ConnectionId(number),
+      card: groups.card(1),
+    ),
   )
 }
 
@@ -479,7 +484,11 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
   ]
   list.each(deliveries, fn(delivery) {
     let taken = fn(to) {
-      group.delivered(group: state, addressed: Addressed(to:, delivery:)).1
+      group.delivered(
+        group: state,
+        addressed: Addressed(to:, delivery:),
+        may_play: fn(_) { False },
+      ).1
     }
     assert taken(groups.id(1)) == [] as "for the character it played before"
     assert list.length(feature_support.frames(taken(groups.id(2)))) == 1
@@ -716,19 +725,47 @@ pub fn a_lost_groups_service_frees_the_clients_queue_test() -> Nil {
     feature_support.delivered(state, groups_rule.Finder(notice:)).0
   }
   let up = feature_support.up(1)
-  let queued = notice(up, finder_rule.Queued(11, 4))
+  let queued =
+    notice(
+      up,
+      finder_rule.Queued(
+        maps: [11],
+        roles: 4,
+        random: False,
+        as_party: False,
+        average_wait_ms: 45_000,
+      ),
+    )
   let checked = notice(queued, finder_rule.MatchFound(players: 1))
   let grouped =
     feature_support.delivered(
       up,
       groups_rule.Joined(roster: groups.roster_of_group_3()),
     ).0
+  let role_checked =
+    notice(
+      grouped,
+      finder_rule.AsksRoles(number: 1, maps: [11], random: False, leads: True),
+    )
+  let party_queued =
+    notice(
+      grouped,
+      finder_rule.Queued(
+        maps: [11],
+        roles: 4,
+        random: False,
+        as_party: True,
+        average_wait_ms: 45_000,
+      ),
+    )
   let matched = notice(grouped, finder_rule.MatchShown(11))
   let idle = finder_scene.idle_state()
   let removed = finder_scene.result_frame(result: 15, status: 0)
   list.each(
     [
       #("queued", queued, [removed, idle]),
+      #("in a role check", role_checked, [removed, idle]),
+      #("with its party queued", party_queued, [removed, idle]),
       #("in a ready check", checked, [
         finder_scene.result_frame(result: 23, status: 0),
         removed,

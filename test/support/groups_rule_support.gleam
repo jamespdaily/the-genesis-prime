@@ -107,6 +107,20 @@ pub fn told(
   )
 }
 
+/// The step on what the connection `connection` tells at the time `at_ms`.
+pub fn told_at(
+  state state: State,
+  connection connection: Int,
+  command command: Command,
+  at_ms at_ms: Int,
+) -> #(State, Step) {
+  let message = Message(connection: ConnectionId(connection), command:)
+  groups_rule.step(
+    state,
+    support.input_at_time(ms: at_ms, event: step.OwnEvent(step.Told(message:))),
+  )
+}
+
 /// The step on the timer `timer` firing.
 pub fn fired(state state: State, timer timer: TimerId) -> #(State, Step) {
   groups_rule.step(

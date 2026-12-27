@@ -8,9 +8,14 @@
 ////   still to accept, and the match. `ui.matchmaker_panel`: the match panel shows while the
 ////   client holds the match's map.
 //// - `0x1405c48e0`: the client queues again only with no entry, no match and none ready.
+//// - `opcode.0x5f1`, `0x5e3.status`: a role check runs from 0x5f1 to 0x5df or a status 0, 1,
+////   6 or 10 and above.
+//// - `opcode.0x5b6`: only a group's leader leaves the group's queue; a member leaves it by
+////   leaving the group.
 //// - `opcode.0x5b4`, `0x5da`: the client leaves a queue only with an entry, and a match only
 ////   while it holds a joined match type.
 
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/finder_match_entered
 import genesis_prime/data/message/finder_match_joined
 import genesis_prime/data/message/finder_match_ready
@@ -19,13 +24,13 @@ import genesis_prime/data/message/finder_state
 import genesis_prime/data/message/match_queue_result
 import genesis_prime/data/message/match_type
 import genesis_prime/platform/groups/finder_rule.{
-  InCheck, InQueue, Matched, Nowhere,
+  InCheck, InQueue, InRoleCheck, Matched, Nowhere,
 }
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{TimerId}
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import qcheck
 import support/connection_rule_support as support
 import support/dungeon_scene_support
@@ -36,15 +41,30 @@ import tools/owned_test
 const players = [1, 2, 3, 4, 5]
 
 /// The client's flags: a Dungeon queue entry, the joined match type (16 is none), whether a
-/// match is ready with the players still to accept it, and the match's map (0 is none).
+/// match is ready with the players still to accept it, the match's map (0 is none) and whether
+/// a role check runs.
 type Model {
-  Model(entry: Bool, joined: Int, window: Bool, waiting: Int, map: Int)
+  Model(
+    entry: Bool,
+    joined: Int,
+    window: Bool,
+    waiting: Int,
+    map: Int,
+    role_check: Bool,
+  )
 }
 
 fn model(scene: Scene, number: Int) -> Model {
   list.fold(
     scenes.frames(scene, number),
-    Model(entry: False, joined: 16, window: False, waiting: 0, map: 0),
+    Model(
+      entry: False,
+      joined: 16,
+      window: False,
+      waiting: 0,
+      map: 0,
+      role_check: False,
+    ),
     read,
   )
 }
@@ -59,12 +79,23 @@ fn ended(model: Model) -> Model {
   Model(..model, joined: 16, map: 0)
 }
 
+/// Whether the status of 0x5e1 or 0x5e3 ends a role check.
+fn ends_role_check(status: Int) -> Bool {
+  ends(status) || status == 1 || status == 6
+}
+
 fn read(model: Model, frame: Frame) -> Model {
   case frame.message_id {
-    0x5df -> Model(..model, entry: True)
+    0x5f1 -> Model(..model, role_check: True)
+    0x5df -> Model(..model, entry: True, role_check: False)
     0x5e3 -> {
       let assert Ok(state) = finder_state.decode(frame.body)
-      let model = Model(..model, entry: state.queued_dungeon == 1)
+      let model =
+        Model(
+          ..model,
+          entry: state.queued_dungeon == 1,
+          role_check: model.role_check && !ends_role_check(state.status),
+        )
       let joined = match_type.to_value(state.joined_match_type)
       case ends(state.status) {
         True if model.joined != 16 -> ended(model)
@@ -74,6 +105,11 @@ fn read(model: Model, frame: Frame) -> Model {
     }
     0x5e1 -> {
       let assert Ok(result) = finder_result.decode(frame.body)
+      let model =
+        Model(
+          ..model,
+          role_check: model.role_check && !ends_role_check(result.status),
+        )
       let model = case result.result == match_queue_result.NotWaitingToAccept {
         True -> Model(..model, window: False, waiting: 0)
         False -> model
@@ -118,6 +154,17 @@ fn role(number: Int, pick: Int) -> Int {
     1, _ -> 4
     _, 3 | _, 4 | _, 7 -> 2
     _, _ -> 1
+  }
+}
+
+/// The maps a queue of the random orders names: 8 and 12 are above the players' level 30.
+fn maps(pick: Int) -> List(Int) {
+  case pick {
+    1 -> [11]
+    2 -> [10, 11]
+    3 -> [10]
+    4 -> [8, 11]
+    _ -> [11, 10]
   }
 }
 
@@ -175,12 +222,21 @@ fn happens(scene: Scene, event: #(Int, Int, Int)) -> Scene {
     }
     18 -> scenes.press(scene, a, scenes.teleport())
     19 -> scenes.press(scene, a, scenes.queue_as_group_asked())
+    20 -> scenes.press(scene, a, scenes.party_queue(maps(b), role(a, b)))
+    21 -> scenes.press(scene, a, scenes.random_queue(role(a, b)))
+    22 -> scenes.press(scene, a, scenes.random_party_queue(role(a, b)))
+    23 | 24 | 25 -> scenes.takes(scene, a, role(a, b))
+    26 if b > 2 -> scenes.press(scene, a, scenes.role_answer(0, 0))
+    26 -> scenes.press(scene, a, scenes.role_answer(1, 0))
+    27 -> scenes.press(scene, a, scenes.leave_party_queue())
+    28 -> scenes.press(scene, a, scenes.maps_queue(maps(b), role(a, b)))
     _ -> scene
   }
 }
 
 /// The scenes a run starts from: no one queued, two queued, two in a ready check, a match of
-/// two with a third queued, and a match of one.
+/// two with a third queued, a match of one, and a party of two in its role check, in the
+/// queue and in a match.
 fn starts() -> List(Scene) {
   let fresh = scenes.new(5)
   let queued = fresh |> scenes.queue(1) |> scenes.queue(2)
@@ -188,27 +244,40 @@ fn starts() -> List(Scene) {
   let matched = check |> scenes.accept(1) |> scenes.accept(2) |> scenes.queue(3)
   let alone =
     fresh |> scenes.queue(1) |> scenes.after(45_000) |> scenes.accept(1)
-  [fresh, queued, check, matched, alone]
+  let asked =
+    fresh
+    |> scenes.invite(1, 2)
+    |> scenes.press(1, scenes.party_queue([11], 4))
+  let party = asked |> scenes.takes(1, 4) |> scenes.takes(2, 4)
+  let kept =
+    party |> scenes.after(45_000) |> scenes.accept(1) |> scenes.accept(2)
+  [fresh, queued, check, matched, alone, asked, party, kept]
 }
 
 /// The starts, checked: the property runs reach a match, so none of them holds for want of
 /// one.
 fn reached_starts() -> List(Scene) {
   let all = starts()
-  let assert [_, _, check, matched, alone] = all
+  let assert [_, _, check, matched, alone, asked, party, kept] = all
   assert scenes.held(check, 1) == InCheck as "the runs start in a ready check"
-  assert scenes.held(matched, 1) == Matched(alone: False)
+  assert scenes.held(asked, 2) == InRoleCheck
+    as "the runs start in a role check"
+  assert scenes.held(party, 2) == InQueue
+    as "the runs start with a party queued"
+  assert scenes.held(kept, 2) == Matched(alone: False, stays: True)
+    as "the runs start with a party matched"
+  assert scenes.held(matched, 1) == Matched(alone: False, stays: False)
     && scenes.held(matched, 3) == InQueue
     as "the runs start in a match"
-  assert scenes.held(alone, 1) == Matched(alone: True)
+  assert scenes.held(alone, 1) == Matched(alone: True, stays: False)
   all
 }
 
 fn runs() -> qcheck.Generator(#(Int, List(#(Int, Int, Int)))) {
   qcheck.tuple2(
-    qcheck.bounded_int(from: 0, to: 4),
+    qcheck.bounded_int(from: 0, to: 7),
     qcheck.list_from(qcheck.tuple3(
-      qcheck.bounded_int(from: 0, to: 19),
+      qcheck.bounded_int(from: 0, to: 28),
       qcheck.bounded_int(from: 1, to: 5),
       qcheck.bounded_int(from: 1, to: 5),
     )),
@@ -250,8 +319,13 @@ pub fn nobody_is_held_in_a_queue_or_a_match_test() -> Nil {
       list.each(online(scene), fn(number) {
         let held = scenes.held(scene, number)
         let client = model(scene, number)
-        assert #(number, may_queue(client)) == #(number, held == Nowhere)
+        assert #(number, may_queue(client) && !client.role_check)
+          == #(number, held == Nowhere)
         case held {
+          InRoleCheck -> {
+            assert client.role_check && !client.entry
+              as "a player in a role check runs one, with no entry"
+          }
           Nowhere -> {
             assert client.map == 0 as "a player in no match has no match panel"
           }
@@ -267,52 +341,109 @@ pub fn nobody_is_held_in_a_queue_or_a_match_test() -> Nil {
               as "a matched player has a joined type and the match panel"
           }
         }
-        case held {
-          Nowhere -> Nil
-          _ -> {
-            let button = case client.entry {
-              True -> scenes.leave_queues()
-              False -> scenes.leave_match()
-            }
-            let out = scenes.press(scene, number, button)
-            assert #(
-                number,
-                scenes.held(out, number),
-                may_queue(model(out, number)),
-              )
-              == #(number, Nowhere, True)
-          }
+        case held, scenes.group_id(scene, number) {
+          Nowhere, _ -> Nil
+          Matched(..), _ -> freed(scene, number, scenes.leave_match())
+          InQueue, 0 | InCheck, 0 | InRoleCheck, 0 ->
+            freed(scene, number, scenes.leave_queues())
+          InQueue, _ | InCheck, _ | InRoleCheck, _ -> party_freed(scene, number)
         }
       })
     })
   })
 }
 
-/// Whether the notices follow one ready check and one match at a time.
-fn one_place(notices: List(finder_rule.Notice)) -> Bool {
-  list.fold(notices, Some(#(False, False)), fn(at, notice) {
-    case at, notice {
-      None, _ -> None
-      Some(#(False, False)), finder_rule.MatchFound(..) -> Some(#(True, False))
-      _, finder_rule.MatchFound(..) -> None
-      Some(#(True, _)), finder_rule.MemberAccepted -> at
-      _, finder_rule.MemberAccepted -> None
-      Some(#(True, match)), finder_rule.DroppedFromCheck(..)
-      | Some(#(True, match)), finder_rule.CheckCancelled
-      -> Some(#(False, match))
-      _, finder_rule.DroppedFromCheck(..) | _, finder_rule.CheckCancelled ->
-        None
-      Some(#(True, False)), finder_rule.MatchStarted(..) -> Some(#(False, True))
-      _, finder_rule.MatchStarted(..) -> None
-      Some(#(check, _)), finder_rule.MatchShown(..) -> Some(#(check, True))
-      Some(#(check, _)), finder_rule.MatchLeft -> Some(#(check, False))
-      Some(_), finder_rule.Queued(..)
-      | Some(_), finder_rule.Refused(..)
-      | Some(_), finder_rule.LeftQueue
-      -> at
+fn free(scene: Scene, number: Int) -> Nil {
+  assert #(
+      number,
+      scenes.held(scene, number),
+      may_queue(model(scene, number)),
+      model(scene, number).role_check,
+    )
+    == #(number, Nowhere, True, False)
+}
+
+fn freed(scene: Scene, number: Int, button: FinderAsked) -> Nil {
+  free(scenes.press(scene, number, button), number)
+}
+
+/// A party's place: the leader's 0x5b4 frees every member, and a member is freed by leaving
+/// the party.
+fn party_freed(scene: Scene, number: Int) -> Nil {
+  let assert Some(leader) = scenes.seat(scene, number).group.leader
+    as "a player of a party's place is in a party"
+  let group = scenes.group_id(scene, number)
+  let out = scenes.press(scene, leader.character_id, scenes.leave_queues())
+  list.each(online(scene), fn(member) {
+    case scenes.group_id(scene, member) == group {
+      True -> free(out, member)
+      False -> Nil
+    }
+  })
+  case leader.character_id == number {
+    True -> Nil
+    False ->
+      free(
+        scenes.tell(
+          scene,
+          number,
+          groups_rule.Leave(
+            from: groups.id(number),
+            group: groups_rule.GroupId(group),
+          ),
+        ),
+        number,
+      )
+  }
+}
+
+/// Whether the notices follow one role check, one ready check and one match at a time.
+fn one_place(notices: List(finder_rule.Notice(groups_rule.Identity))) -> Bool {
+  list.fold(notices, Some(At(False, False, False)), fn(at, notice) {
+    case at {
+      None -> None
+      Some(at) -> next(at, notice)
     }
   })
   != None
+}
+
+type At {
+  At(role_check: Bool, check: Bool, matched: Bool)
+}
+
+fn next(
+  at: At,
+  notice: finder_rule.Notice(groups_rule.Identity),
+) -> Option(At) {
+  case notice, at {
+    finder_rule.AsksRoles(..), At(False, False, False) ->
+      Some(At(..at, role_check: True))
+    finder_rule.AsksRoles(..), _ -> None
+    finder_rule.MemberRoles(..), At(role_check: True, ..) -> Some(at)
+    finder_rule.RoleCheckFailed(..), At(role_check: True, ..) ->
+      Some(At(..at, role_check: False))
+    finder_rule.MemberRoles(..), _ | finder_rule.RoleCheckFailed(..), _ -> None
+    finder_rule.Queued(..), _ -> Some(At(..at, role_check: False))
+    finder_rule.MatchFound(..), At(False, False, False) ->
+      Some(At(..at, check: True))
+    finder_rule.MatchFound(..), _ -> None
+    finder_rule.MemberAccepted, At(check: True, ..) -> Some(at)
+    finder_rule.MemberAccepted, _ -> None
+    finder_rule.DroppedFromCheck(..), At(check: True, ..)
+    | finder_rule.CheckCancelled, At(check: True, ..)
+    -> Some(At(..at, check: False))
+    finder_rule.DroppedFromCheck(..), _ | finder_rule.CheckCancelled, _ -> None
+    finder_rule.MatchStarted(..), At(check: True, matched: False, ..) ->
+      Some(At(..at, check: False, matched: True))
+    finder_rule.MatchStarted(..), _ -> None
+    finder_rule.MatchShown(..), _ -> Some(At(..at, matched: True))
+    finder_rule.MatchLeft, _ -> Some(At(..at, matched: False))
+    finder_rule.Refused(..), _
+    | finder_rule.LeftQueue, _
+    | finder_rule.PartyLeftQueue(..), _
+    -> Some(at)
+  }
 }
 
 /// Whether the input changes neither the service nor what anyone is sent.
@@ -331,14 +462,14 @@ pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
       list.each(online(scene), fn(number) {
         assert one_place(scenes.notices(scene, number))
         case scenes.held(scene, number) {
-          Matched(alone: False) -> {
+          Matched(alone: False, stays: False) -> {
             assert scenes.group_id(scene, number) != 0
               as "a player of a match of two or more is in its party"
           }
           _ -> Nil
         }
         case scenes.held(scene, number), scenes.seat(scene, number).connection {
-          InCheck, _ | _, None -> Nil
+          InCheck, _ | InRoleCheck, _ | _, None -> Nil
           _, Some(connection) -> {
             let accept =
               groups_rule.Finds(

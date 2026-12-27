@@ -17,10 +17,8 @@
 ////   40770, 41148 and 40772) casts its activate spell 1817 for 2,000 ms and holds no
 ////   teleport effect (`Creature2.40771`, `Creature2.40770`), so the server moves the player
 ////   when the cast finishes.
-//// - **The group finder** queues for a dungeon by its MatchingGameMap row
-////   (`MatchingGameMap.kel_voreth`): Kel Voreth's alone is named, not Stormtalon's Lair's,
-////   the Sanctuary's or Skullcano's, as a queue of several maps and the choice of one are
-////   not built (genesis_prime/character/group/finder).
+//// - **The group finder** queues for each by its MatchingGameMap row
+////   (`MatchingGameMap.dungeons`).
 //// - **Starts:** WorldLocation2 40297, 17697 and 17870 are another server's values, marked
 ////   guesses. 34428 is this project's marked guess.
 //// - **Return places:** WorldLocation2 24997, 12676, 32913 and 45623, beside each entrance
@@ -59,6 +57,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -91,8 +90,8 @@ pub type Dungeon {
     entry: Entry,
     /// The height below which a player is moved to the start, for a dungeon with a pit.
     fall_height: Option(Float),
-    /// The MatchingGameMap row the group finder queues for it by, of a dungeon it queues for.
-    finder_map_id: Option(Int),
+    /// The MatchingGameMap row the group finder queues for it by.
+    finder_map_id: Int,
   )
 }
 
@@ -124,7 +123,7 @@ const dungeons: List(Dungeon) = [
     return_location_id: 24_997,
     entry: WalkedInto(None),
     fall_height: None,
-    finder_map_id: Some(11),
+    finder_map_id: 11,
   ),
   Dungeon(
     world_id: 382,
@@ -136,7 +135,7 @@ const dungeons: List(Dungeon) = [
       Some(public_event.Circle(x: 5592.87, z: -1783.6, radius: 2.5)),
     ),
     fall_height: None,
-    finder_map_id: None,
+    finder_map_id: 10,
   ),
   Dungeon(
     world_id: 1271,
@@ -149,7 +148,7 @@ const dungeons: List(Dungeon) = [
       Some(public_event.Circle(x: 549.6, z: -3801.0, radius: 4.0)),
     ),
     fall_height: Some(-900.0),
-    finder_map_id: None,
+    finder_map_id: 12,
   ),
   Dungeon(
     world_id: 1263,
@@ -159,7 +158,7 @@ const dungeons: List(Dungeon) = [
     return_location_id: 45_623,
     entry: Clicked(reach: 9.0),
     fall_height: None,
-    finder_map_id: None,
+    finder_map_id: 8,
   ),
 ]
 
@@ -186,7 +185,14 @@ pub fn by_world(world_id world_id: Int) -> Result(Dungeon, Nil) {
 
 /// The dungeon the group finder queues for by this MatchingGameMap row.
 pub fn by_finder_map(map_id map_id: Int) -> Result(Dungeon, Nil) {
-  list.find(dungeons, fn(dungeon) { dungeon.finder_map_id == Some(map_id) })
+  list.find(dungeons, fn(dungeon) {
+    dungeon.finder_map_id == map_id && map_id == 11
+  })
+}
+
+/// The MatchingGameMap rows the group finder queues for, lowest first.
+pub fn finder_maps() -> List(Int) {
+  list.sort([11], int.compare)
 }
 
 /// The dungeon the portal of this Creature2 row leads into.
@@ -315,15 +321,10 @@ pub fn requirements() -> List(table_store.Requirement) {
       to_table: "MatchingGameMap",
       missing: fn(tables) {
         list.filter_map(dungeons, fn(dungeon) {
-          case dungeon.finder_map_id {
-            Some(map_id) ->
-              case
-                matching_game_map.get(tables:, id: MatchingGameMapId(map_id))
-              {
-                Ok(row) if row.world_id == dungeon.world_id -> Error(Nil)
-                Ok(_) | Error(Nil) -> Ok(map_id)
-              }
-            None -> Error(Nil)
+          let map_id = dungeon.finder_map_id
+          case matching_game_map.get(tables:, id: MatchingGameMapId(map_id)) {
+            Ok(row) if row.world_id == dungeon.world_id -> Error(Nil)
+            Ok(_) | Error(Nil) -> Ok(map_id)
           }
         })
       },

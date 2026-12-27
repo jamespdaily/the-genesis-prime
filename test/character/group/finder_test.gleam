@@ -5,8 +5,13 @@
 ////   refusal (`MatchMakingLib.MatchQueueResult`: 2 level, 4 match type, 6 role, 9 game).
 //// - `opcode.0x5b2`: the roles of each class. `0x140b51560`: the queue flags of a match type.
 //// - MatchingGameMap 11 is the Ruins of Kel Voreth (MatchingGameType 68, Dungeon, levels 25 to
-////   50); 9 is an Adventure's map (levels 45 to 50) and 8 a dungeon's the finder does not queue
-////   for.
+////   50); 9 is an Adventure's map (levels 45 to 50).
+//// - `MatchingGameMap.dungeons`: the Dungeon rows are 8 (Skullcano, levels 35 to 50), 10
+////   (Stormtalon's Lair, 20 to 50), 11, 12 (the Sanctuary of the Swordmaiden, 40 to 50) and 70,
+////   of a world this server has not built.
+//// - `0x1405c3790`: the client offers a random queue of the maps the player's level may play.
+////   `0x14076c380`: a queue whose 0x5df names no map opens no queue window. `0x14073bc90`:
+////   queue flag 1 is a random queue.
 //// - That a veteran queue, a prime level and an adventure are refused as an invalid game is
 ////   this project's guess.
 
@@ -53,7 +58,7 @@ fn asks(
 pub fn a_queue_the_client_would_refuse_is_refused_with_its_result_test() -> Nil {
   use <- owned_test.run(60_000)
   assert asks(30, queue()).1
-    == Some(finder_rule.Queue(matching_game_map_id: 11, roles: 4))
+    == Some(finder_rule.Queue(maps: [11], roles: 4, random: False))
     as "a queue with nothing to refuse reaches the service"
   let maps = fn(ids) { FinderQueue(..queue(), matching_game_map_ids: ids) }
   list.each(
@@ -70,8 +75,8 @@ pub fn a_queue_the_client_would_refuse_is_refused_with_its_result_test() -> Nil 
       #("a dungeon's type, an adventure's map", 50, maps([9]), 4),
       #("an unknown map", 30, maps([999]), 9),
       #("an unknown map beside Kel Voreth", 30, maps([11, 999]), 9),
-      #("a map the finder does not queue for", 40, maps([8]), 9),
-      #("that map beside Kel Voreth", 40, maps([11, 8]), 9),
+      #("a map the finder does not queue for", 40, maps([70]), 9),
+      #("that map beside Kel Voreth", 40, maps([11, 70]), 9),
       #("no map", 30, maps([]), 9),
       #("veteran", 30, FinderQueue(..queue(), queue_flags: 0x100), 9),
       #("a prime level", 30, FinderQueue(..queue(), prime_level: 1), 9),
@@ -130,4 +135,74 @@ pub fn a_queue_the_client_never_sends_is_refused_and_logged_test() -> Nil {
         == #(why, finder.new(), None, [step.LogWarning], 1)
     },
   )
+}
+
+pub fn every_built_dungeon_can_be_queued_for_at_its_levels_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let maps = fn(ids) { FinderQueue(..queue(), matching_game_map_ids: ids) }
+  let taken = fn(ids) {
+    Some(finder_rule.Queue(maps: ids, roles: 4, random: False))
+  }
+  let refused = fn(result) {
+    [finder.Send(scenes.result_frame(result:, status: 0))]
+  }
+  list.each(
+    [
+      #("Stormtalon's Lair", 10, 20),
+      #("Kel Voreth", 11, 25),
+      #("Skullcano", 8, 35),
+      #("the Sanctuary of the Swordmaiden", 12, 40),
+    ],
+    fn(row) {
+      let #(why, map, level) = row
+      let #(_, ask, effects) = asks(level, maps([map]))
+      assert #(why, ask, effects) == #(why, taken([map]), [])
+      let #(_, ask, effects) = asks(level - 1, maps([map]))
+      assert #(why, ask, effects) == #(why, None, refused(2))
+    },
+  )
+  let #(_, ask, effects) = asks(40, maps([70]))
+  assert #(ask, effects) == #(None, refused(9)) as "a dungeon not built"
+  let #(_, ask, effects) = asks(40, maps([12, 8, 10, 11]))
+  assert #(ask, effects) == #(taken([12, 8, 10, 11]), [])
+    as "several maps at once"
+  let #(_, ask, effects) = asks(30, maps([10, 8]))
+  assert #(ask, effects) == #(None, refused(2)) as "one of them out of reach"
+}
+
+pub fn a_random_queue_holds_the_built_dungeons_of_the_players_level_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each(
+    [
+      #(20, [10]),
+      #(25, [10, 11]),
+      #(35, [8, 10, 11]),
+      #(40, [8, 10, 11, 12]),
+      #(50, [8, 10, 11, 12]),
+    ],
+    fn(row) {
+      let #(level, maps) = row
+      let queued =
+        scenes.new(1)
+        |> scenes.levelled(1, level)
+        |> scenes.press(1, scenes.random_queue(4))
+      assert #(level, scenes.finds(queued, 1))
+        == #(level, [
+          scenes.joined_queue_frame(
+            maps:,
+            roles: 4,
+            random: 1,
+            as_group: 0,
+            average: 45_000,
+          ),
+          scenes.waiting_state(),
+        ])
+    },
+  )
+  let none =
+    scenes.new(1)
+    |> scenes.levelled(1, 19)
+    |> scenes.press(1, scenes.random_queue(4))
+  assert scenes.finds(none, 1) == [scenes.result_frame(result: 14, status: 0)]
+    as "no built dungeon fits level 19"
 }

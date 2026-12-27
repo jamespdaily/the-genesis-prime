@@ -394,7 +394,10 @@ pub fn only_an_empty_copy_is_reset_and_only_by_its_owner_or_leader_test() -> Nil
     fn(row) {
       let #(why, scene, copy) = row
       let #(_, outs) = dungeon_scene_support.steps(scene, [reset_asked(scene)])
-      assert #(why, copy_asks(outs)) == #(why, [#(copy, map_message.ResetCopy)])
+      assert #(why, copy_asks(outs))
+        == #(why, [
+          #(copy, map_message.ResetCopy(unless_made_after_unix_ms: None)),
+        ])
     },
   )
   list.each(
@@ -447,7 +450,12 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     )
   let #(asking, outs) = dungeon_scene_support.steps(alone, [command])
   assert copy_asks(outs)
-    == [#(dungeon_scene_support.own_copy(alone), map_message.ResetCopy)]
+    == [
+      #(
+        dungeon_scene_support.own_copy(alone),
+        map_message.ResetCopy(unless_made_after_unix_ms: None),
+      ),
+    ]
     as "the first built dungeon"
   list.each([True, False], fn(reset) {
     // Each built dungeon is asked when the one before has answered; the line follows the last.
@@ -459,7 +467,7 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
             world_id:,
             instance: dungeon_scene_support.own_copy(alone).instance,
           ),
-          map_message.ResetCopy,
+          map_message.ResetCopy(unless_made_after_unix_ms: None),
         ),
       ]
     }

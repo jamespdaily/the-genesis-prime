@@ -1,44 +1,112 @@
-//// The group finder's queue, ready checks and matches: a pure part of the groups service's
-//// rule (genesis_prime/platform/groups/groups_rule), which holds its state and tells it of
-//// every party that begins or ends and every player who leaves the world. A player is in at
-//// most one of the queue, a ready check and a match. No input makes it panic: a crash here
-//// would end every party.
+//// The group finder's queue, role checks, ready checks and matches: a pure part of the groups
+//// service's rule (genesis_prime/platform/groups/groups_rule), which holds its state and tells
+//// it of every party that begins, changes or ends and every player who leaves the world. A
+//// player is in at most one of a role check, the queue, a ready check and a match. No input
+//// makes it panic: a crash here would end every party.
+////
+//// ```
+//// a player alone ─────────────────────▶ entry of one ─┐
+//// a leader ─▶ role check, every yes ──▶ entry of all ─┴▶ queue ─▶ ready check ─▶ match
+//// ```
+////
+//// - **An entry** is taken into a team whole or not at all, and waits `short_ms` of its own:
+////   then it starts a team from itself, full or not.
 
+import genesis_prime/platform/step/step.{type Now}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/result
 
 /// What a player asks of the finder.
 pub type Ask {
-  /// Queue for the map of the MatchingGameMap row, with the roles the message gave.
-  Queue(matching_game_map_id: Int, roles: Int)
+  /// Queue alone for the maps of the MatchingGameMap rows; `random` when it named none and
+  /// these are the ones it may play.
+  Queue(maps: List(Int), roles: Int, random: Bool)
+  /// The leader queues its party; its own roles come with its answer to the role check.
+  QueueParty(maps: List(Int), random: Bool)
+  /// A member's answer to the role check numbered `check`.
+  RoleAnswer(check: Int, reply: Reply)
   LeaveQueue
   /// The answer to the ready window.
   Answer(accept: Bool)
   LeaveMatch
 }
 
+/// What a member answers to a role check.
+pub type Reply {
+  Declines
+  /// It may play none of a random queue's maps, or not every map that was named.
+  Unfit
+  /// It takes these roles and may play these of the check's maps.
+  Takes(roles: Int, maps: List(Int))
+}
+
+/// A party member as the groups service holds it.
+pub type Member(id, card) {
+  Member(id: id, card: card, online: Bool)
+}
+
+/// The asker's party.
+pub type Party(id, card) {
+  Party(leader: id, members: List(Member(id, card)))
+}
+
 /// Why a player is out of a ready check.
 pub type Dropped {
-  /// It refused, or did not answer in time.
+  /// It, or somebody of its party, refused or did not answer in time.
   Declined
-  /// It left the queue, joined a party or left the world.
+  /// It, or somebody of its party, left the queue, changed its party or left the world.
   Withdrew
 }
 
+/// Why a queue is refused.
+pub type Refusal {
+  /// A player alone is in a party or has a place already.
+  HasPlace
+  /// The asker of a party's queue is in no party or does not lead it.
+  NotLeader
+  MemberOffline
+  /// A member is in a role check, the queue, a ready check or a match.
+  MemberBusy
+}
+
+/// Why a role check is off.
+pub type CheckFailure {
+  /// A member declined or did not answer, or the party changed.
+  Unanswered
+  /// A member may not play the maps, or no map is one every member may play.
+  NoneFit
+}
+
 /// What one player is told of its place in the finder.
-pub type Notice {
-  Queued(matching_game_map_id: Int, roles: Int)
-  /// The queue was refused: the player is in a party or has a place already.
-  Refused
+pub type Notice(id) {
+  Queued(
+    maps: List(Int),
+    roles: Int,
+    random: Bool,
+    as_party: Bool,
+    average_wait_ms: Int,
+  )
+  Refused(why: Refusal)
+  /// The role check numbered `number` of the party's queue for `maps` started.
+  AsksRoles(number: Int, maps: List(Int), random: Bool, leads: Bool)
+  /// Another member answered a role check with these roles.
+  MemberRoles(member: id, roles: Int)
+  RoleCheckFailed(why: CheckFailure)
   LeftQueue
+  /// The party's queue is over; `offline` when a member went offline.
+  PartyLeftQueue(offline: Bool)
   MatchFound(players: Int)
   MemberAccepted
   DroppedFromCheck(why: Dropped)
   CheckCancelled
-  MatchStarted(matching_game_map_id: Int)
+  /// The match started. `reset_since` is the start's Unix time when the match's copy may hold
+  /// an old run: the copy is then asked to reset unless it was made new after that time.
+  MatchStarted(matching_game_map_id: Int, reset_since: Option(Int))
   /// The match it is in, shown to a player who enters the world.
   MatchShown(matching_game_map_id: Int)
   MatchLeft
@@ -47,62 +115,99 @@ pub type Notice {
 /// Where the finder holds a player.
 pub type Held {
   Nowhere
+  InRoleCheck
   InQueue
   InCheck
-  Matched(alone: Bool)
+  /// `stays` when it came with the party that queued, which it stays in when it leaves the
+  /// match.
+  Matched(alone: Bool, stays: Bool)
 }
 
-/// The most players of a match, how long the ready window stays open and how long the queue
-/// waits for a full team.
+/// The most players of a match, how long the ready window stays open, how long an entry waits
+/// for a full team and how long a role check lasts.
 pub type Settings {
-  Settings(team_size: Int, ready_ms: Int, short_ms: Int)
+  Settings(team_size: Int, ready_ms: Int, short_ms: Int, role_ms: Int)
 }
 
 pub type Effect(id, card) {
-  Tell(to: id, notice: Notice)
+  Tell(to: id, notice: Notice(id))
   StartTimer(number: Int, after_ms: Int)
   CancelTimer(number: Int)
   /// The players of a match of two or more that starts, whom the groups service puts in one
-  /// party.
-  Form(leader: card, others: List(card))
+  /// party: the `others` join the party of `party`, or make a new one when it is empty.
+  Form(party: List(card), others: List(card))
   Ignored(why: String)
 }
 
-/// A player in the queue or in a ready check. `number` gives its place in the queue and
-/// numbers its wait's timer; `waited` is whether it has waited long enough to start in a team
-/// that is not full.
-type Entry(id, card) {
-  Entry(player: id, card: card, map: Int, roles: Int, number: Int, waited: Bool)
+type Player(id, card) {
+  Player(id: id, card: card, roles: Int)
 }
 
+/// A player alone, or a party, in the queue or in a ready check. `number` gives its place in
+/// the queue and `wait` numbers the timer of its wait.
+type Entry(id, card) {
+  Entry(
+    players: List(Player(id, card)),
+    maps: List(Int),
+    as_party: Bool,
+    number: Int,
+    queued_at_ms: Int,
+    wait: Int,
+  )
+}
+
+/// A party asked for its roles; `answers` are the members who said yes, with their roles and
+/// maps.
+type RoleCheck(id, card) {
+  RoleCheck(
+    number: Int,
+    members: List(Member(id, card)),
+    maps: List(Int),
+    random: Bool,
+    answers: List(#(id, Int, List(Int))),
+  )
+}
+
+/// A ready check. `maps` are the ones every entry of it may play.
 type Check(id, card) {
-  Check(number: Int, members: List(Entry(id, card)), accepted: List(id))
+  Check(
+    number: Int,
+    maps: List(Int),
+    entries: List(Entry(id, card)),
+    accepted: List(id),
+  )
 }
 
 type Match {
-  Match(map: Int, alone: Bool)
+  Match(map: Int, alone: Bool, stays: Bool)
 }
 
 pub opaque type State(id, card) {
   State(
     settings: Settings,
     next_number: Int,
-    /// In the order the players queued.
+    role_checks: List(RoleCheck(id, card)),
+    /// In the order the entries queued.
     queue: List(Entry(id, card)),
     checks: List(Check(id, card)),
     matched: Dict(id, Match),
-    /// The timer that runs after a cancelled check, while only a full team starts.
-    holding: Option(Int),
+    /// The waits of the players of the last matches, newest last.
+    waits: List(Int),
   )
 }
 
 type Done(id, card) =
   #(State(id, card), List(Effect(id, card)))
 
-/// How long the queue waits for a full team before it starts with the players it has, even
-/// one, from the later of the oldest entry and the last cancelled check: bezgelor's value for a
-/// dungeon, a guess.
+/// How long an entry waits for a full team before it starts a team from itself: bezgelor's
+/// value for a dungeon, a guess.
 pub const short_wait_ms = 45_000
+
+/// How long a role check lasts: bezgelor's value, a guess.
+pub const role_check_ms = 30_000
+
+/// How many waits the average is of: bezgelor's value.
+const wait_samples = 10
 
 /// The role bits of the client's `MatchMakingLib.Roles`.
 pub const tank = 1
@@ -115,10 +220,11 @@ pub fn new(settings: Settings) -> State(id, card) {
   State(
     settings:,
     next_number: 1,
+    role_checks: [],
     queue: [],
     checks: [],
     matched: dict.new(),
-    holding: None,
+    waits: [],
   )
 }
 
@@ -133,89 +239,89 @@ pub fn next_number(state: State(id, card)) -> Int {
 }
 
 pub fn held(state state: State(id, card), player player: id) -> Held {
-  let queued = list.any(state.queue, fn(entry) { entry.player == player })
-  use <- bool.guard(queued, InQueue)
+  use <- bool.guard(result.is_ok(entry_of(state.queue, player)), InQueue)
+  use <- bool.guard(result.is_ok(role_check_of(state, player)), InRoleCheck)
   case check_of(state, player), dict.get(state.matched, player) {
     Ok(_), _ -> InCheck
-    Error(Nil), Ok(match) -> Matched(alone: match.alone)
+    Error(Nil), Ok(match) -> Matched(alone: match.alone, stays: match.stays)
     Error(Nil), Error(Nil) -> Nowhere
   }
 }
 
-/// What the player asks. `grouped` is whether it is in a party.
+/// What the player asks at `now`. `party` is the party it is in, if any.
 pub fn ask(
   state state: State(id, card),
   player player: id,
   card card: card,
   ask ask: Ask,
-  grouped grouped: Bool,
+  party party: Option(Party(id, card)),
+  now now: Now,
 ) -> Done(id, card) {
-  case ask, held(state:, player:) {
-    Queue(matching_game_map_id:, roles:), Nowhere if !grouped ->
-      queued(state:, player:, card:, map: matching_game_map_id, roles:)
-    Queue(..), Nowhere
-    | Queue(..), InQueue
-    | Queue(..), InCheck
-    | Queue(..), Matched(..)
-    -> #(state, [Tell(player, Refused)])
-    LeaveQueue, InQueue -> left_queue(state, player)
-    LeaveQueue, InCheck -> dropped(state:, player:, why: Withdrew, told: True)
-    Answer(accept: True), InCheck -> accepted(state, player)
-    Answer(accept: False), InCheck ->
-      dropped(state:, player:, why: Declined, told: True)
-    LeaveMatch, Matched(..) -> unmatched(state, player)
-    LeaveQueue, Nowhere | LeaveQueue, Matched(..) -> #(state, [
-      Ignored("a leave of a queue it is not in"),
-    ])
-    Answer(..), Nowhere | Answer(..), InQueue | Answer(..), Matched(..) -> #(
-      state,
-      [Ignored("an answer with no ready check")],
-    )
-    LeaveMatch, Nowhere | LeaveMatch, InQueue | LeaveMatch, InCheck -> #(state, [
-      Ignored("a leave of a match it is not in"),
-    ])
+  let held = held(state:, player:)
+  case ask {
+    Queue(maps:, roles:, random:) ->
+      case held, party {
+        Nowhere, None ->
+          queued(state:, player:, card:, maps:, roles:, random:, now:)
+        Nowhere, Some(_)
+        | InRoleCheck, _
+        | InQueue, _
+        | InCheck, _
+        | Matched(..), _
+        -> #(state, [Tell(player, Refused(HasPlace))])
+      }
+    QueueParty(maps:, random:) ->
+      party_asked(state:, player:, party:, maps:, random:)
+    RoleAnswer(check:, reply:) ->
+      role_answered(state:, player:, number: check, reply:, now:)
+    LeaveQueue ->
+      case held {
+        InQueue -> queue_left(state, player, party)
+        InCheck -> check_left(state, player, party)
+        InRoleCheck -> role_check_left(state, player, party)
+        Nowhere | Matched(..) -> #(state, [
+          Ignored("a leave of a queue it is not in"),
+        ])
+      }
+    Answer(accept:) ->
+      case held, accept {
+        InCheck, True -> accepted(state, player, now)
+        InCheck, False -> dropped(state:, player:, why: Declined, silent: [])
+        Nowhere, _ | InRoleCheck, _ | InQueue, _ | Matched(..), _ -> #(state, [
+          Ignored("an answer with no ready check"),
+        ])
+      }
+    LeaveMatch ->
+      case held {
+        Matched(..) -> unmatched(state, player)
+        Nowhere | InRoleCheck | InQueue | InCheck -> #(state, [
+          Ignored("a leave of a match it is not in"),
+        ])
+      }
   }
 }
 
-/// The timer numbered `number` ran out: an entry's wait, the wait after a cancelled check or a
-/// ready window. An error when the finder holds none of that number.
+/// The timer numbered `number` ran out: an entry's wait, a role check or a ready
+/// window. An error when the finder holds none of that number.
 pub fn timer(
   state state: State(id, card),
   number number: Int,
 ) -> Result(Done(id, card), Nil) {
-  let waits =
-    list.any(state.queue, fn(entry) { entry.number == number && !entry.waited })
+  let waiting = list.find(state.queue, fn(entry) { entry.wait == number })
+  let role_check =
+    list.find(state.role_checks, fn(check) { check.number == number })
   let check = list.find(state.checks, fn(check) { check.number == number })
-  case waits, state.holding == Some(number), check {
-    True, _, _ -> {
-      let queue =
-        list.map(state.queue, fn(entry) {
-          case entry.number == number {
-            True -> Entry(..entry, waited: True)
-            False -> entry
-          }
-        })
-      Ok(matching(State(..state, queue:), []))
-    }
-    False, True, _ -> Ok(matching(State(..state, holding: None), []))
-    False, False, Ok(check) -> {
-      let silent =
-        list.filter(check.members, fn(entry) {
-          !list.contains(check.accepted, entry.player)
-        })
-      let told =
-        list.map(silent, fn(entry) {
-          Tell(entry.player, DroppedFromCheck(Declined))
-        })
-      let out = list.map(silent, fn(entry) { entry.player })
-      Ok(cancelled(state:, check:, out:, told:))
-    }
-    False, False, Error(Nil) -> Error(Nil)
+  case waiting, role_check, check {
+    Ok(entry), _, _ -> Ok(short_team(state, entry))
+    Error(Nil), Ok(check), _ ->
+      Ok(role_check_failed(state:, check:, why: Unanswered, silent: []))
+    Error(Nil), Error(Nil), Ok(check) -> Ok(unanswered(state, check))
+    Error(Nil), Error(Nil), Error(Nil) -> Error(Nil)
   }
 }
 
-/// The players are in a party now that they were not in before, or a new one was made of them:
-/// each leaves the queue, its ready check or its match of one.
+/// The party of the players began or changed: each leaves what it holds of the finder for a
+/// player alone, and a role check or the queue of a party among them ends.
 pub fn joined(
   state state: State(id, card),
   players players: List(id),
@@ -223,36 +329,65 @@ pub fn joined(
   list.fold(players, #(state, []), fn(done, player) {
     use state <- then(done)
     case held(state:, player:) {
-      InQueue -> left_queue(state, player)
-      InCheck -> dropped(state:, player:, why: Withdrew, told: True)
-      Matched(alone: True) -> unmatched(state, player)
-      Matched(alone: False) | Nowhere -> #(state, [])
+      InRoleCheck -> role_check_ended(state, player, silent: [])
+      InQueue ->
+        case entry_of(state.queue, player) {
+          Ok(Entry(as_party: True, ..) as entry) ->
+            party_unqueued(state, entry, offline: False, silent: [])
+          Ok(Entry(as_party: False, ..)) -> left_queue(state, player)
+          Error(Nil) -> #(state, [])
+        }
+      InCheck -> dropped(state:, player:, why: Withdrew, silent: [])
+      Matched(alone: True, ..) -> unmatched(state, player)
+      Matched(alone: False, ..) | Nowhere -> #(state, [])
     }
   })
 }
 
-/// The player is out of its party: its match ends with it.
+/// The player is out of its party: what it holds with the party ends, and its match ends
+/// with it.
 pub fn parted(
   state state: State(id, card),
   player player: id,
 ) -> Done(id, card) {
   case held(state:, player:) {
-    Matched(alone: False) -> unmatched(state, player)
-    Matched(alone: True) | Nowhere | InQueue | InCheck -> #(state, [])
+    InRoleCheck -> role_check_ended(state, player, silent: [])
+    InQueue ->
+      case entry_of(state.queue, player) {
+        Ok(Entry(as_party: True, ..) as entry) ->
+          party_unqueued(state, entry, offline: False, silent: [])
+        Ok(Entry(as_party: False, ..)) | Error(Nil) -> #(state, [])
+      }
+    InCheck ->
+      case checked_entry(state, player) {
+        Ok(Entry(as_party: True, ..)) ->
+          dropped(state:, player:, why: Withdrew, silent: [])
+        Ok(Entry(as_party: False, ..)) | Error(Nil) -> #(state, [])
+      }
+    Matched(alone: False, ..) -> unmatched(state, player)
+    Matched(alone: True, ..) | Nowhere -> #(state, [])
   }
 }
 
-/// The player's connection is over: it leaves the queue and its ready check, and a match of
-/// one ends with it unless another connection has taken its place.
+/// The player's connection is over: it leaves the role check, the queue and its ready check,
+/// its party with it, and a match of one ends with it unless another connection has taken its
+/// place.
 pub fn gone(
   state state: State(id, card),
   player player: id,
   replaced replaced: Bool,
 ) -> Done(id, card) {
   case held(state:, player:) {
-    InQueue -> unqueued(state, player)
-    InCheck -> dropped(state:, player:, why: Withdrew, told: False)
-    Matched(alone: True) if !replaced -> #(
+    InRoleCheck -> role_check_ended(state, player, silent: [player])
+    InQueue ->
+      case entry_of(state.queue, player) {
+        Ok(Entry(as_party: True, ..) as entry) ->
+          party_unqueued(state, entry, offline: !replaced, silent: [player])
+        Ok(Entry(as_party: False, ..) as entry) -> unqueued(state, entry.number)
+        Error(Nil) -> #(state, [])
+      }
+    InCheck -> dropped(state:, player:, why: Withdrew, silent: [player])
+    Matched(alone: True, ..) if !replaced -> #(
       State(..state, matched: dict.delete(state.matched, player)),
       [],
     )
@@ -283,51 +418,311 @@ fn numbered(state: State(id, card)) -> #(State(id, card), Int) {
   #(State(..state, next_number: state.next_number + 1), state.next_number)
 }
 
+// ---- where a player is ----
+
+fn has_player(entry: Entry(id, card), player: id) -> Bool {
+  list.any(entry.players, fn(held) { held.id == player })
+}
+
+fn entry_of(
+  entries: List(Entry(id, card)),
+  player: id,
+) -> Result(Entry(id, card), Nil) {
+  list.find(entries, has_player(_, player))
+}
+
+fn role_check_of(
+  state: State(id, card),
+  player: id,
+) -> Result(RoleCheck(id, card), Nil) {
+  list.find(state.role_checks, fn(check) {
+    list.any(check.members, fn(member) { member.id == player })
+  })
+}
+
 fn check_of(
   state: State(id, card),
   player: id,
 ) -> Result(Check(id, card), Nil) {
   list.find(state.checks, fn(check) {
-    list.any(check.members, fn(entry) { entry.player == player })
+    list.any(check.entries, has_player(_, player))
   })
 }
+
+fn checked_entry(
+  state: State(id, card),
+  player: id,
+) -> Result(Entry(id, card), Nil) {
+  use check <- result.try(check_of(state, player))
+  entry_of(check.entries, player)
+}
+
+fn everybody(entries: List(Entry(id, card))) -> List(Player(id, card)) {
+  list.flat_map(entries, fn(entry) { entry.players })
+}
+
+fn size(entries: List(Entry(id, card))) -> Int {
+  list.length(everybody(entries))
+}
+
+/// The notice to each of the players but the `silent`.
+fn told(
+  players: List(id),
+  silent: List(id),
+  notice: fn(id) -> Notice(id),
+) -> List(Effect(id, card)) {
+  players
+  |> list.filter(fn(player) { !list.contains(silent, player) })
+  |> list.map(fn(player) { Tell(player, notice(player)) })
+}
+
+fn ids(players: List(Player(id, card))) -> List(id) {
+  list.map(players, fn(player) { player.id })
+}
+
+fn average_wait(state: State(id, card)) -> Int {
+  state.settings.short_ms
+}
+
+// ---- the role check ----
+
+fn party_asked(
+  state state: State(id, card),
+  player player: id,
+  party party: Option(Party(id, card)),
+  maps maps: List(Int),
+  random random: Bool,
+) -> Done(id, card) {
+  let _stub = #(party, maps, random)
+  #(state, [Tell(player, Refused(NotLeader))])
+}
+
+fn role_answered(
+  state state: State(id, card),
+  player player: id,
+  number number: Int,
+  reply reply: Reply,
+  now now: Now,
+) -> Done(id, card) {
+  let _stub = #(player, number, reply, now)
+  #(state, [Ignored("a role answer with no role check open for it")])
+}
+
+/// The role check is off, and every member but the `silent` told why.
+fn role_check_failed(
+  state state: State(id, card),
+  check check: RoleCheck(id, card),
+  why why: CheckFailure,
+  silent silent: List(id),
+) -> Done(id, card) {
+  #(without_role_check(state, check), [
+    CancelTimer(check.number),
+    ..told(list.map(check.members, fn(member) { member.id }), silent, fn(_) {
+      RoleCheckFailed(why)
+    })
+  ])
+}
+
+/// The role check of `player` is off because of it.
+fn role_check_ended(
+  state: State(id, card),
+  player: id,
+  silent silent: List(id),
+) -> Done(id, card) {
+  case role_check_of(state, player) {
+    Ok(check) -> role_check_failed(state:, check:, why: Unanswered, silent:)
+    Error(Nil) -> #(state, [])
+  }
+}
+
+fn without_role_check(
+  state: State(id, card),
+  check: RoleCheck(id, card),
+) -> State(id, card) {
+  let role_checks =
+    list.filter(state.role_checks, fn(other) { other.number != check.number })
+  State(..state, role_checks:)
+}
+
+/// Every member said yes: the party is one entry of the queue, for the maps every one of
+/// them may play.
+fn party_queued(
+  state: State(id, card),
+  check: RoleCheck(id, card),
+  now: Now,
+) -> Done(id, card) {
+  let maps =
+    list.filter(check.maps, fn(map) {
+      list.all(check.answers, fn(answer) { list.contains(answer.2, map) })
+    })
+  use <- bool.lazy_guard(maps == [], fn() {
+    role_check_failed(state:, check:, why: NoneFit, silent: [])
+  })
+  let players =
+    list.filter_map(check.members, fn(member) {
+      list.find(check.answers, fn(answer) { answer.0 == member.id })
+      |> result.map(fn(answer) {
+        Player(id: member.id, card: member.card, roles: answer.1)
+      })
+    })
+  let state = without_role_check(state, check)
+  let #(state, number) = numbered(state)
+  let entry =
+    Entry(
+      players:,
+      maps:,
+      as_party: True,
+      number:,
+      queued_at_ms: now.monotonic_ms,
+      wait: number,
+    )
+  let #(state, effects) = added(state, entry, random: check.random)
+  #(state, [CancelTimer(check.number), ..effects])
+}
+
+// ---- the queue ----
 
 fn queued(
   state state: State(id, card),
   player player: id,
   card card: card,
-  map map: Int,
+  maps maps: List(Int),
   roles roles: Int,
+  random random: Bool,
+  now now: Now,
 ) -> Done(id, card) {
   let #(state, number) = numbered(state)
-  let entry = Entry(player:, card:, map:, roles:, number:, waited: False)
+  let entry =
+    Entry(
+      players: [Player(id: player, card:, roles:)],
+      maps:,
+      as_party: False,
+      number:,
+      queued_at_ms: now.monotonic_ms,
+      wait: number,
+    )
+  added(state, entry, random:)
+}
+
+/// The new entry in the queue, told of it, and the teams it completes.
+fn added(
+  state: State(id, card),
+  entry: Entry(id, card),
+  random random: Bool,
+) -> Done(id, card) {
+  let average_wait_ms = average_wait(state)
   let state = State(..state, queue: list.append(state.queue, [entry]))
-  matching(state, [
-    Tell(player, Queued(matching_game_map_id: map, roles:)),
-    StartTimer(number:, after_ms: state.settings.short_ms),
-  ])
+  let told =
+    list.map(entry.players, fn(player) {
+      Tell(
+        player.id,
+        Queued(
+          maps: entry.maps,
+          roles: player.roles,
+          random:,
+          as_party: entry.as_party,
+          average_wait_ms:,
+        ),
+      )
+    })
+  matching(
+    state,
+    list.append(told, [
+      StartTimer(number: entry.wait, after_ms: state.settings.short_ms),
+    ]),
+    entry.maps,
+  )
 }
 
-/// The player out of the queue, with its wait's timer.
-fn unqueued(state: State(id, card), player: id) -> Done(id, card) {
+/// The entry numbered `number` out of the queue, with its wait's timer.
+fn unqueued(state: State(id, card), number: Int) -> Done(id, card) {
   let #(out, queue) =
-    list.partition(state.queue, fn(entry) { entry.player == player })
-  #(State(..state, queue:), stopped_waits(out))
+    list.partition(state.queue, fn(entry) { entry.number == number })
+  #(
+    State(..state, queue:),
+    list.map(out, fn(entry) { CancelTimer(entry.wait) }),
+  )
 }
 
-/// The player out of the queue, told that it left.
+/// The player alone out of the queue, told that it left.
 fn left_queue(state: State(id, card), player: id) -> Done(id, card) {
-  let #(state, effects) = unqueued(state, player)
-  #(state, list.append(effects, [Tell(player, LeftQueue)]))
+  case entry_of(state.queue, player) {
+    Error(Nil) -> #(state, [])
+    Ok(entry) -> {
+      let #(state, effects) = unqueued(state, entry.number)
+      #(state, list.append(effects, [Tell(player, LeftQueue)]))
+    }
+  }
 }
 
-fn stopped_waits(entries: List(Entry(id, card))) -> List(Effect(id, card)) {
-  list.filter_map(entries, fn(entry) {
-    case entry.waited {
-      False -> Ok(CancelTimer(entry.number))
-      True -> Error(Nil)
-    }
-  })
+/// The party's entry out of the queue, each of its players but the `silent` told.
+fn party_unqueued(
+  state: State(id, card),
+  entry: Entry(id, card),
+  offline offline: Bool,
+  silent silent: List(id),
+) -> Done(id, card) {
+  let #(state, effects) = unqueued(state, entry.number)
+  let told =
+    told(ids(entry.players), silent, fn(_) { PartyLeftQueue(offline:) })
+  #(state, list.append(effects, told))
+}
+
+/// Whether the player leads the party it is in.
+fn leads(party: Option(Party(id, card)), player: id) -> Bool {
+  case party {
+    Some(party) -> party.leader == player
+    None -> False
+  }
+}
+
+/// A leave of the queue: a party's is its leader's alone.
+fn queue_left(
+  state: State(id, card),
+  player: id,
+  party: Option(Party(id, card)),
+) -> Done(id, card) {
+  case entry_of(state.queue, player) {
+    Ok(Entry(as_party: True, ..) as entry) ->
+      case leads(party, player) {
+        True -> party_unqueued(state, entry, offline: False, silent: [])
+        False -> #(state, [members_leave()])
+      }
+    Ok(Entry(as_party: False, ..)) -> left_queue(state, player)
+    Error(Nil) -> #(state, [])
+  }
+}
+
+fn check_left(
+  state: State(id, card),
+  player: id,
+  party: Option(Party(id, card)),
+) -> Done(id, card) {
+  case checked_entry(state, player) {
+    Ok(Entry(as_party: True, ..)) ->
+      case leads(party, player) {
+        True -> dropped(state:, player:, why: Withdrew, silent: [])
+        False -> #(state, [members_leave()])
+      }
+    Ok(Entry(as_party: False, ..)) ->
+      dropped(state:, player:, why: Withdrew, silent: [])
+    Error(Nil) -> #(state, [])
+  }
+}
+
+fn role_check_left(
+  state: State(id, card),
+  player: id,
+  party: Option(Party(id, card)),
+) -> Done(id, card) {
+  case leads(party, player) {
+    True -> role_check_ended(state, player, silent: [])
+    False -> #(state, [members_leave()])
+  }
+}
+
+fn members_leave() -> Effect(id, card) {
+  Ignored("a member's leave of its party's queue")
 }
 
 fn unmatched(state: State(id, card), player: id) -> Done(id, card) {
@@ -336,61 +731,79 @@ fn unmatched(state: State(id, card), player: id) -> Done(id, card) {
   ])
 }
 
-/// The ready check of `player` is cancelled by it.
+// ---- the ready check ----
+
+/// The entry of `player` in its ready check is out because of it.
 fn dropped(
   state state: State(id, card),
   player player: id,
   why why: Dropped,
-  told told: Bool,
+  silent silent: List(id),
 ) -> Done(id, card) {
-  case check_of(state, player) {
-    Error(Nil) -> #(state, [])
-    Ok(check) -> {
-      let told = case told {
-        True -> [Tell(player, DroppedFromCheck(why))]
-        False -> []
-      }
-      cancelled(state:, check:, out: [player], told:)
-    }
+  case check_of(state, player), checked_entry(state, player) {
+    Ok(check), Ok(entry) ->
+      cancelled(
+        state:,
+        check:,
+        out: [entry],
+        told: told(ids(entry.players), silent, fn(_) { DroppedFromCheck(why) }),
+      )
+    _, _ -> #(state, [])
   }
 }
 
-/// The check is off: the players of `out` leave the finder and the rest are back in their
-/// places in the queue, where only a full team starts until the wait after it is over.
+/// The ready window ran out: every entry with a player who did not accept is out.
+fn unanswered(
+  state: State(id, card),
+  check: Check(id, card),
+) -> Done(id, card) {
+  let out =
+    list.filter(check.entries, fn(entry) {
+      list.any(entry.players, fn(player) {
+        !list.contains(check.accepted, player.id)
+      })
+    })
+  let told = told(ids(everybody(out)), [], fn(_) { DroppedFromCheck(Declined) })
+  cancelled(state:, check:, out:, told:)
+}
+
+/// The check is off: the entries of `out` leave the finder and the rest are back in their
+/// places in the queue, each with a new wait.
 fn cancelled(
   state state: State(id, card),
   check check: Check(id, card),
-  out out: List(id),
-  told told: List(Effect(id, card)),
+  out out: List(Entry(id, card)),
+  told told_out: List(Effect(id, card)),
 ) -> Done(id, card) {
-  let rest =
-    check.members
-    |> list.filter(fn(entry) { !list.contains(out, entry.player) })
-    |> list.map(fn(entry) { Entry(..entry, waited: True) })
+  let #(state, rest) =
+    check.entries
+    |> list.filter(fn(entry) {
+      !list.any(out, fn(gone) { gone.number == entry.number })
+    })
+    |> list.map_fold(state, fn(state, entry) {
+      let #(state, wait) = numbered(state)
+      #(state, Entry(..entry, wait:))
+    })
   let queue =
     list.append(state.queue, rest)
     |> list.sort(fn(a, b) { int.compare(a.number, b.number) })
   let checks =
     list.filter(state.checks, fn(other) { other.number != check.number })
-  let held_before = case state.holding {
-    Some(number) -> [CancelTimer(number)]
-    None -> []
-  }
-  let #(state, holding) = numbered(State(..state, queue:, checks:))
-  let state = State(..state, holding: Some(holding))
   matching(
-    state,
+    State(..state, queue:, checks:),
     list.flatten([
-      told,
-      list.map(rest, fn(entry) { Tell(entry.player, CheckCancelled) }),
+      told_out,
+      told(ids(everybody(rest)), [], fn(_) { CheckCancelled }),
       [CancelTimer(check.number)],
-      held_before,
-      [StartTimer(number: holding, after_ms: state.settings.short_ms)],
+      list.map(rest, fn(entry) {
+        StartTimer(number: entry.wait, after_ms: state.settings.short_ms)
+      }),
     ]),
+    list.flat_map(rest, fn(entry) { entry.maps }),
   )
 }
 
-fn accepted(state: State(id, card), player: id) -> Done(id, card) {
+fn accepted(state: State(id, card), player: id, now: Now) -> Done(id, card) {
   case check_of(state, player) {
     Error(Nil) -> #(state, [])
     Ok(check) -> {
@@ -402,7 +815,7 @@ fn accepted(state: State(id, card), player: id) -> Done(id, card) {
       )
       let check = Check(..check, accepted: [player, ..check.accepted])
       let told =
-        list.map(check.members, fn(entry) { Tell(entry.player, MemberAccepted) })
+        told(ids(everybody(check.entries)), [], fn(_) { MemberAccepted })
       let checks =
         list.map(state.checks, fn(other) {
           case other.number == check.number {
@@ -411,113 +824,230 @@ fn accepted(state: State(id, card), player: id) -> Done(id, card) {
           }
         })
       let state = State(..state, checks:)
-      case list.length(check.accepted) == list.length(check.members) {
+      case list.length(check.accepted) == size(check.entries) {
         False -> #(state, told)
-        True -> started(state, check, told)
+        True -> started(state, check, told, now)
       }
     }
   }
 }
 
-/// Every player of the check accepted: it is a match, of one party when there are two or more.
+/// Every player of the check accepted: it is a match, of one party when there are two or
+/// more. The largest party that queued is kept, on a tie the earlier queued.
 fn started(
   state: State(id, card),
   check: Check(id, card),
   told: List(Effect(id, card)),
+  now: Now,
 ) -> Done(id, card) {
-  let alone = list.length(check.members) == 1
+  let players = everybody(check.entries)
+  let alone = list.length(players) == 1
+  let kept =
+    check.entries
+    |> list.filter(fn(entry) { entry.as_party })
+    |> list.sort(fn(a, b) {
+      int.compare(size([b]), size([a]))
+      |> order.break_tie(int.compare(a.number, b.number))
+    })
+    |> list.first
+    |> result.map(fn(entry) { entry.players })
+    |> result.unwrap([])
+  let others =
+    list.filter(players, fn(player) { !list.contains(ids(kept), player.id) })
+  let map = picked(check.maps, now)
+  let reset_since = case alone || kept != [] {
+    True -> Some(step.unix_milliseconds(now:))
+    False -> None
+  }
   let matched =
-    list.fold(check.members, state.matched, fn(matched, entry) {
-      dict.insert(matched, entry.player, Match(map: entry.map, alone:))
+    list.fold(players, state.matched, fn(matched, player) {
+      let stays = list.contains(ids(kept), player.id)
+      dict.insert(matched, player.id, Match(map:, alone:, stays:))
     })
   let checks =
     list.filter(state.checks, fn(other) { other.number != check.number })
-  let party = case list.map(check.members, fn(entry) { entry.card }) {
-    [leader, second, ..rest] -> [Form(leader:, others: [second, ..rest])]
-    [_] | [] -> []
+  let cards = fn(players: List(Player(id, card))) {
+    list.map(players, fn(player) { player.card })
   }
-  let starts =
-    list.map(check.members, fn(entry) {
-      Tell(entry.player, MatchStarted(entry.map))
-    })
+  let party = case alone, others {
+    True, _ | False, [] -> []
+    False, _ -> [Form(party: cards(kept), others: cards(others))]
+  }
+  // A match of one entry says nothing about how long a team takes.
+  let waits = case check.entries {
+    [_] | [] -> state.waits
+    _ -> {
+      let waits =
+        list.append(
+          state.waits,
+          list.map(check.entries, fn(entry) {
+            now.monotonic_ms - entry.queued_at_ms
+          }),
+        )
+      list.drop(waits, int.max(list.length(waits) - wait_samples, 0))
+    }
+  }
   #(
-    State(..state, matched:, checks:),
-    list.flatten([told, [CancelTimer(check.number)], party, starts]),
+    State(..state, matched:, checks:, waits:),
+    list.flatten([
+      told,
+      [CancelTimer(check.number)],
+      party,
+      list.map(players, fn(player) {
+        Tell(player.id, MatchStarted(map, reset_since:))
+      }),
+    ]),
   )
 }
 
-/// Every team the queue can make now is taken into a ready check.
+// ---- the teams ----
+
+/// The one of `maps` the time picks: a rule has no random source, and this is a guess.
+fn picked(maps: List(Int), now: Now) -> Int {
+  let at =
+    int.modulo(now.monotonic_ms, list.length(maps))
+    |> result.unwrap(0)
+  // A check has a map: its entries were gathered for one.
+  list.drop(maps, at) |> list.first |> result.unwrap(0)
+}
+
+/// The maps every one of the entries names.
+fn shared(entries: List(Entry(id, card))) -> List(Int) {
+  case entries {
+    [] -> []
+    [first, ..rest] ->
+      list.filter(first.maps, fn(map) {
+        list.all(rest, fn(entry) { list.contains(entry.maps, map) })
+      })
+  }
+}
+
+/// `start` and each of `entries`, in order, that fits the team whole with `fits`.
+fn gathered(
+  state: State(id, card),
+  start: List(Entry(id, card)),
+  entries: List(Entry(id, card)),
+  fits: fn(List(Entry(id, card))) -> Bool,
+) -> List(Entry(id, card)) {
+  list.fold(entries, start, fn(kept, entry) {
+    let more = list.append(kept, [entry])
+    case size(more) <= state.settings.team_size && fits(more) {
+      True -> more
+      False -> kept
+    }
+  })
+}
+
+/// Every full team one of `maps` can make now is taken into a ready check.
 fn matching(
   state: State(id, card),
   effects: List(Effect(id, card)),
+  maps: List(Int),
 ) -> Done(id, card) {
   let team =
     state.queue
-    |> list.map(fn(entry) { entry.map })
+    |> list.flat_map(fn(entry) { entry.maps })
     |> list.unique
-    |> list.find_map(fn(map) {
-      team(state, list.filter(state.queue, fn(entry) { entry.map == map }))
-    })
+    |> list.filter(list.contains(maps, _))
+    |> list.find_map(full_team(state, _))
   case team {
     Error(Nil) -> #(state, effects)
-    Ok(members) -> {
-      let queue =
-        list.filter(state.queue, fn(entry) {
-          !list.any(members, fn(member) { member.number == entry.number })
-        })
-      let #(state, number) = numbered(State(..state, queue:))
-      let check = Check(number:, members:, accepted: [])
-      let state = State(..state, checks: list.append(state.checks, [check]))
-      let found = MatchFound(players: list.length(members))
-      matching(
-        state,
-        list.flatten([
-          effects,
-          stopped_waits(members),
-          list.map(members, fn(entry) { Tell(entry.player, found) }),
-          [StartTimer(number:, after_ms: state.settings.ready_ms)],
-        ]),
-      )
+    Ok(entries) -> {
+      let #(state, taken) = found(state, entries, fired: None)
+      matching(state, list.append(effects, taken), maps)
     }
   }
 }
 
-/// The team those queued for one map make now: a full one, or, once one of them has waited and
-/// no cancelled check holds the queue, the first of them.
-fn team(
+/// A full team of those queued for the map: a party that fills it, or else the entries, in the
+/// order queued, that fit while each player can still take a role of its own. That finds a
+/// full team of players alone whenever the queue holds one. A party can be passed over, and its
+/// wait ends that.
+fn full_team(
   state: State(id, card),
-  entries: List(Entry(id, card)),
+  map: Int,
 ) -> Result(List(Entry(id, card)), Nil) {
-  let size = state.settings.team_size
-  let slots = [tank, healer, ..list.repeat(damage, int.max(size - 2, 0))]
-  // Each player is kept, in the order queued, if the ones kept can still each take a place:
-  // this finds a full team whenever the queue holds one, of the players who queued first.
-  let full =
-    list.fold(entries, [], fn(kept, entry) {
-      use <- bool.guard(list.length(kept) == size, kept)
-      let more = list.append(kept, [entry])
-      case seated(more, slots) {
-        True -> more
-        False -> kept
+  let team_size = state.settings.team_size
+  let entries =
+    list.filter(state.queue, fn(entry) { list.contains(entry.maps, map) })
+  case list.find(entries, fn(entry) { size([entry]) >= team_size }) {
+    Ok(entry) -> Ok([entry])
+    Error(Nil) -> {
+      let slots = [
+        tank,
+        healer,
+        ..list.repeat(damage, int.max(team_size - 2, 0))
+      ]
+      let kept =
+        gathered(state, [], entries, fn(more) {
+          seated(list.map(everybody(more), fn(player) { player.roles }), slots)
+        })
+      case size(kept) == team_size {
+        True -> Ok(kept)
+        False -> Error(Nil)
       }
-    })
-  let short =
-    state.holding == None && list.any(entries, fn(entry) { entry.waited })
-  case list.length(full) == size, short {
-    True, _ -> Ok(full)
-    False, True -> Ok(list.take(entries, size))
-    False, False -> Error(Nil)
+    }
   }
 }
 
-/// Whether each of the entries can take a role of its own among `slots`.
-fn seated(entries: List(Entry(id, card)), slots: List(Int)) -> Bool {
-  case entries {
+/// The wait of `entry` is over: it starts a team with those who fit, for the map that gives
+/// the most players.
+fn short_team(
+  state: State(id, card),
+  entry: Entry(id, card),
+) -> Done(id, card) {
+  let others =
+    list.filter(state.queue, fn(other) { other.number != entry.number })
+  let team =
+    list.fold(entry.maps, [entry], fn(best, map) {
+      let queued =
+        list.filter(others, fn(other) { list.contains(other.maps, map) })
+      let team = gathered(state, [entry], queued, fn(_) { True })
+      case size(team) > size(best) {
+        True -> team
+        False -> best
+      }
+    })
+  found(state, team, fired: Some(entry.wait))
+}
+
+/// The entries out of the queue and into a ready check; `fired` is the wait that just ran
+/// out.
+fn found(
+  state: State(id, card),
+  entries: List(Entry(id, card)),
+  fired fired: Option(Int),
+) -> Done(id, card) {
+  let queue =
+    list.filter(state.queue, fn(entry) {
+      !list.any(entries, fn(taken) { taken.number == entry.number })
+    })
+  let #(state, number) = numbered(State(..state, queue:))
+  let check = Check(number:, maps: shared(entries), entries:, accepted: [])
+  let state = State(..state, checks: list.append(state.checks, [check]))
+  let players = everybody(entries)
+  let found = MatchFound(players: list.length(players))
+  let waits =
+    entries
+    |> list.filter(fn(entry) { fired != Some(entry.wait) })
+    |> list.map(fn(entry) { CancelTimer(entry.wait) })
+  #(
+    state,
+    list.flatten([
+      waits,
+      list.map(players, fn(player) { Tell(player.id, found) }),
+      [StartTimer(number:, after_ms: state.settings.ready_ms)],
+    ]),
+  )
+}
+
+/// Whether each player of `roles` can take a role of its own among `slots`.
+fn seated(roles: List(Int), slots: List(Int)) -> Bool {
+  case roles {
     [] -> True
-    [entry, ..rest] ->
+    [first, ..rest] ->
       list.any(list.unique(slots), fn(slot) {
-        int.bitwise_and(entry.roles, slot) != 0
-        && seated(rest, without(slots, slot))
+        int.bitwise_and(first, slot) != 0 && seated(rest, without(slots, slot))
       })
   }
 }

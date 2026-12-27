@@ -14,6 +14,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, AskCopy, Grouped, ToUnit,
 }
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -28,20 +29,24 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{GroupId}
+import genesis_prime/platform/step/step
 import genesis_prime/shared/player/after_save
 import genesis_prime/unit/message as unit_message
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
+import map/map_support
 import support/character_rule_driver_support as driver
+import support/connection_rule_support
 import support/dungeon_scene_support.{type Scene, Scene}
 import support/finder_scene_support as scenes
+import support/map_spawn_support as spawns
 import tools/owned_test
 
 const open_world = MapId(world_id: 22, instance: 0)
 
 fn finder(
   scene: Scene,
-  notice: finder_rule.Notice,
+  notice: finder_rule.Notice(groups_rule.Identity),
 ) -> character_message.Message {
   dungeon_scene_support.delivery(scene, groups_rule.Finder(notice:))
 }
@@ -89,11 +94,31 @@ fn answered(
   )
 }
 
+/// The match of Kel Voreth started for a player alone or of the party that queued.
+const fresh_copy_asked = Some(1000)
+
+fn match_started(
+  since: Option(Int),
+) -> finder_rule.Notice(groups_rule.Identity) {
+  finder_rule.MatchStarted(11, reset_since: since)
+}
+
 /// A copy of the player's is asked to reset, and answers that it did.
 fn resets(outs: List(Out)) -> List(MapId) {
   list.filter_map(outs, fn(out) {
     case out {
-      AskCopy(map:, message: map_message.ResetCopy, ..) -> Ok(map)
+      AskCopy(map:, message: map_message.ResetCopy(..), ..) -> Ok(map)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The times the resets asked among `outs` leave a copy made new after.
+fn reset_sinces(outs: List(Out)) -> List(Option(Int)) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      AskCopy(message: map_message.ResetCopy(unless_made_after_unix_ms:), ..) ->
+        Ok(unless_made_after_unix_ms)
       _ -> Error(Nil)
     }
   })
@@ -129,11 +154,13 @@ fn frames(outs: List(Out), id: Int) -> Int {
 
 /// The match starts, the unit answers each probe and the copy a reset asked of it: all that
 /// was decided.
-fn started(scene: Scene, dead dead: Bool) -> #(Scene, List(Out)) {
+fn started(
+  scene: Scene,
+  dead dead: Bool,
+  since since: Option(Int),
+) -> #(Scene, List(Out)) {
   let #(scene, start) =
-    dungeon_scene_support.steps(scene, [
-      finder(scene, finder_rule.MatchStarted(11)),
-    ])
+    dungeon_scene_support.steps(scene, [finder(scene, match_started(since))])
   let #(scene, faced) = answered(scene, start, dead:)
   let #(scene, reset) = reset_done(scene, faced)
   let #(scene, last) = answered(scene, reset, dead:)
@@ -153,23 +180,25 @@ pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
   use <- owned_test.run(60_000)
   let fresh = dungeon_scene_support.new_scene()
   let outside = dungeon_scene_support.arrives(fresh, open_world)
-  let to = fn(why, scene, copy) {
-    let #(scene, outs) = started(scene, dead: False)
+  let to = fn(why, scene, since, copy) {
+    let #(scene, outs) = started(scene, dead: False, since:)
     assert #(why, dungeon_scene_support.leaves(outs)) == #(why, 1)
     assert #(why, dungeon_scene_support.ended(scene).1)
       == #(why, [dungeon_scene_support.start_place()])
     assert #(why, joins_copy(scene)) == #(why, copy)
   }
-  to("alone", outside, dungeon_scene_support.own_copy(fresh))
+  to("alone", outside, fresh_copy_asked, dungeon_scene_support.own_copy(fresh))
   to(
     "with others",
     dungeon_scene_support.in_group(outside, 9, fresh.me),
+    None,
     dungeon_scene_support.group_copy(9),
   )
   to(
     "from its own copy, with others",
     dungeon_scene_support.arrives(fresh, dungeon_scene_support.own_copy(fresh))
       |> dungeon_scene_support.in_group(9, fresh.me),
+    None,
     dungeon_scene_support.group_copy(9),
   )
 
@@ -180,6 +209,7 @@ pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
         dungeon_scene_support.own_copy(fresh),
       ),
       dead: False,
+      since: fresh_copy_asked,
     )
   assert dungeon_scene_support.leaves(outs) == 0
     && resets(outs) == []
@@ -193,14 +223,22 @@ pub fn a_match_start_takes_the_player_to_the_matchs_copy_test() -> Nil {
   let #(old, outs) = dungeon_scene_support.steps(old, [left_group(old, 5)])
   assert frames(outs, pending_removal_start.message_id) == 1
   let #(old, outs) =
-    started(dungeon_scene_support.in_group(old, 9, fresh.me), dead: False)
+    started(
+      dungeon_scene_support.in_group(old, 9, fresh.me),
+      dead: False,
+      since: None,
+    )
   assert dungeon_scene_support.leaves(outs) == 1
     && frames(outs, pending_removal_cancel.message_id) == 1
     as "the countdown ends and the player is moved"
   assert joins_copy(old) == dungeon_scene_support.group_copy(9)
 
   let #(_, outs) =
-    started(dungeon_scene_support.in_group(outside, 9, fresh.me), dead: True)
+    started(
+      dungeon_scene_support.in_group(outside, 9, fresh.me),
+      dead: True,
+      since: None,
+    )
   assert probes(outs) != [] && dungeon_scene_support.leaves(outs) == 0
     as "a dead player is not moved"
 }
@@ -228,7 +266,7 @@ pub fn a_move_lost_between_two_maps_is_made_at_the_next_arrival_test() -> Nil {
       ])
     let #(leaving, outs) =
       dungeon_scene_support.steps(leaving, [
-        finder(leaving, finder_rule.MatchStarted(11)),
+        finder(leaving, match_started(None)),
       ])
     assert probes(outs) == [] && dungeon_scene_support.leaves(outs) == 0
     let #(joining, _) =
@@ -271,16 +309,21 @@ pub fn a_move_lost_between_two_maps_is_made_at_the_next_arrival_test() -> Nil {
   })
 }
 
-pub fn only_the_start_of_a_match_alone_resets_the_copy_test() -> Nil {
+pub fn only_the_start_of_a_match_resets_the_copy_test() -> Nil {
   use <- owned_test.run(60_000)
   let fresh = dungeon_scene_support.new_scene()
   let outside = dungeon_scene_support.arrives(fresh, open_world)
+  let pair = dungeon_scene_support.in_group(outside, 9, fresh.me)
   list.each([False, True], fn(dead) {
-    let #(_, outs) = started(outside, dead:)
-    assert #(dead, resets(outs))
-      == #(dead, [dungeon_scene_support.own_copy(fresh)])
+    let #(_, outs) = started(outside, dead:, since: fresh_copy_asked)
+    assert #(dead, resets(outs), reset_sinces(outs))
+      == #(dead, [dungeon_scene_support.own_copy(fresh)], [fresh_copy_asked])
       as "a match alone starts"
   })
+  let #(_, outs) = started(pair, dead: False, since: fresh_copy_asked)
+  assert #(resets(outs), reset_sinces(outs))
+    == #([dungeon_scene_support.group_copy(9)], [fresh_copy_asked])
+    as "a party that queued keeps its number, so its copy may hold an old run"
 
   let #(shown, outs) =
     dungeon_scene_support.steps(outside, [
@@ -293,15 +336,14 @@ pub fn only_the_start_of_a_match_alone_resets_the_copy_test() -> Nil {
   assert resets(outs) == [] && dungeon_scene_support.leaves(outs) == 1
     as "Teleport to Instance"
 
-  let pair = dungeon_scene_support.in_group(outside, 9, fresh.me)
-  let #(_, outs) = started(pair, dead: False)
+  let #(_, outs) = started(pair, dead: False, since: None)
   assert resets(outs) == [] && dungeon_scene_support.leaves(outs) == 1
-    as "a match of two"
+    as "a new party"
 
   // Teleport to Instance pressed before the unit answered the start.
   let #(starting, start) =
     dungeon_scene_support.steps(outside, [
-      finder(outside, finder_rule.MatchStarted(11)),
+      finder(outside, match_started(fresh_copy_asked)),
     ])
   let #(starting, outs) =
     dungeon_scene_support.steps(starting, [
@@ -311,6 +353,74 @@ pub fn only_the_start_of_a_match_alone_resets_the_copy_test() -> Nil {
   let #(_, outs) = answered(starting, start, dead: False)
   assert resets(outs) == [dungeon_scene_support.own_copy(fresh)]
     as "the start still resets"
+
+  // Which matches ask it, as the groups service decides: the matches start at 45,000 ms.
+  let entering = fn(scene, number) {
+    list.filter_map(scenes.moves(scene, number), fn(move) {
+      case move {
+        group.Enters(entering:, ..) -> Ok(entering)
+        _ -> Error(Nil)
+      }
+    })
+  }
+  let reset = [finder.ResetFirst(started_unix_ms: 45_000)]
+  let alone =
+    scenes.new(1)
+    |> scenes.queue(1)
+    |> scenes.after(45_000)
+    |> scenes.accept(1)
+  assert entering(alone, 1) == reset as "a player alone"
+  let strangers =
+    scenes.new(2)
+    |> scenes.queue(1)
+    |> scenes.queue(2)
+    |> scenes.after(45_000)
+    |> scenes.accept(1)
+    |> scenes.accept(2)
+  assert entering(strangers, 1) == [finder.AsItIs]
+    && entering(strangers, 2) == [finder.AsItIs]
+    as "a new party's copy is always new"
+  let kept =
+    scenes.new(3)
+    |> scenes.invite(1, 2)
+    |> scenes.press(1, scenes.party_queue([11], 4))
+    |> scenes.takes(1, 4)
+    |> scenes.takes(2, 4)
+    |> scenes.queue(3)
+    |> scenes.after(45_000)
+    |> scenes.accept(1)
+    |> scenes.accept(2)
+    |> scenes.accept(3)
+  list.each([1, 2, 3], fn(number) {
+    assert #(number, entering(kept, number)) == #(number, reset)
+      as "a party that queued, and whoever joins it"
+  })
+
+  // A member who arrives after the others went in and came out: the copy was made new at
+  // 5,000 ms, after a match that started before then.
+  let copy = dungeon_scene_support.own_copy(fresh)
+  let state = map_support.in_map(map: copy, spawns: [])
+  let #(state, _) =
+    spawns.feed(state:, at_ms: 5000, event: step.OwnEvent(step.Started))
+  list.each(
+    [
+      #("made new after the match started", 4999, False),
+      #("before", 5000, True),
+    ],
+    fn(row) {
+      let #(why, started_unix_ms, done) = row
+      let message =
+        map_message.ResetCopy(unless_made_after_unix_ms: Some(started_unix_ms))
+      let #(_, taken) =
+        spawns.feed(
+          state:,
+          at_ms: 6000,
+          event: step.OwnEvent(step.Asked(caller: step.CallerId(99), message:)),
+        )
+      let assert [#(_, answer)] = connection_rule_support.replies(taken)
+      assert #(why, answer) == #(why, map_message.CopyReset(reset: done))
+    },
+  )
 }
 
 pub fn a_move_the_unit_is_asked_about_is_kept_until_it_is_made_test() -> Nil {
@@ -319,7 +429,7 @@ pub fn a_move_the_unit_is_asked_about_is_kept_until_it_is_made_test() -> Nil {
   let field = MapId(world_id: 870, instance: 0)
   let alone = dungeon_scene_support.arrives(fresh, field)
   let pair = dungeon_scene_support.in_group(alone, 9, fresh.me)
-  let start = fn(scene) { finder(scene, finder_rule.MatchStarted(11)) }
+  let start = fn(scene) { finder(scene, match_started(None)) }
 
   list.each([#("alone", alone), #("with others", pair)], fn(row) {
     let #(why, scene) = row

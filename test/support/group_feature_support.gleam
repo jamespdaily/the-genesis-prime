@@ -42,7 +42,11 @@ pub fn delivered(
   delivery: groups_rule.Delivery,
 ) -> #(State, List(Effect)) {
   let to = groups.id(1)
-  group.delivered(group: state, addressed: Addressed(to:, delivery:))
+  group.delivered(
+    group: state,
+    addressed: Addressed(to:, delivery:),
+    may_play: fn(_) { False },
+  )
 }
 
 /// The feature after the crash of the service it watches, and what the crash writes.

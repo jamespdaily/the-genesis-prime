@@ -1403,8 +1403,11 @@ pub fn step(
         saved_at_unix_ms:,
         now_ms: input.now.monotonic_ms,
       )
-    OwnEvent(Asked(caller:, message: map_message.ResetCopy)) ->
-      reset_asked(state:, caller:, now: input.now)
+    OwnEvent(Asked(
+      caller:,
+      message: map_message.ResetCopy(unless_made_after_unix_ms:),
+    )) ->
+      reset_asked(state:, caller:, unless_made_after_unix_ms:, now: input.now)
     OwnEvent(Told(message: Tells(told:))) ->
       told_by(state:, told:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(message: Tells(..), ..))
@@ -1413,7 +1416,7 @@ pub fn step(
     | OwnEvent(Told(message: Summon(..)))
     | OwnEvent(Told(message: Look))
     | OwnEvent(Told(message: map_message.InUse(..)))
-    | OwnEvent(Told(message: map_message.ResetCopy)) ->
+    | OwnEvent(Told(message: map_message.ResetCopy(..))) ->
       panic as "a map is asked Join, Leave, Summon, Look, InUse and ResetCopy and told Tells only"
     WatchEnded(watch:, ..) ->
       case dict.get(state.creature_watches, watch) {
@@ -5328,13 +5331,19 @@ fn use_asked(
   #(state, Effects([OwnEffect(Reply(caller, map_message.CopyUse(in_use:)))]))
 }
 
-/// The copy is asked to be reset: it is, unless a player is in the map or on its way in.
+/// The copy is asked to be reset: it is, unless a player is in the map or on its way in, or
+/// it was made new after the time given.
 fn reset_asked(
   state state: State,
   caller caller: CallerId,
+  unless_made_after_unix_ms unless_made_after_unix_ms: Option(Int),
   now now: Now,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  let refused = occupied(state)
+  let made_since = case unless_made_after_unix_ms {
+    Some(unix_ms) -> dungeon_copy.made_new_after(copy: state.copy, unix_ms:)
+    None -> False
+  }
+  let refused = occupied(state) || made_since
   let #(state, effects) = case refused {
     True -> #(state, [])
     False -> {

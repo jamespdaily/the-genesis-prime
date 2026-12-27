@@ -6,18 +6,28 @@
 import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
 import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
 import genesis_prime/data/message/finder_leave_queue.{FinderLeaveQueue}
+import genesis_prime/data/message/finder_leave_queue_as_group.{
+  FinderLeaveQueueAsGroup,
+}
 import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
 import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{FinderMemberAccepted}
+import genesis_prime/data/message/finder_member_roles.{FinderMemberRoles}
 import genesis_prime/data/message/finder_queue.{FinderQueue}
 import genesis_prime/data/message/finder_queue_as_group.{FinderQueueAsGroup}
 import genesis_prime/data/message/finder_queue_joined.{FinderQueueJoined}
+import genesis_prime/data/message/finder_queue_random.{FinderQueueRandom}
+import genesis_prime/data/message/finder_queue_random_as_group.{
+  FinderQueueRandomAsGroup,
+}
 import genesis_prime/data/message/finder_ready_answer.{FinderReadyAnswer}
 import genesis_prime/data/message/finder_ready_check_off.{FinderReadyCheckOff}
 import genesis_prime/data/message/finder_result.{FinderResult}
+import genesis_prime/data/message/finder_role_answer.{FinderRoleAnswer}
+import genesis_prime/data/message/finder_role_check.{FinderRoleCheck}
 import genesis_prime/data/message/finder_state.{FinderState}
 import genesis_prime/data/message/finder_teleport.{FinderTeleport}
 import genesis_prime/data/message/match_queue_result
@@ -233,5 +243,68 @@ pub fn the_finders_messages_are_read_and_written_as_the_client_lays_them_out_tes
     value: FinderMatchLeft(match_type: match_type.Dungeon),
     encode: finder_match_left.encode,
     decode: finder_match_left.decode,
+  )
+}
+
+/// The type 5, the flags and the roles 32 each (`opcode.0x5f8`, `0x5f9`).
+fn random_bits() -> BitArray {
+  message_support.packed([#(5, 1), #(32, 256), #(32, 5)])
+}
+
+pub fn the_party_finders_messages_are_read_and_written_as_the_client_lays_them_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  message_support.assert_codec(
+    name: "0x5f8",
+    body: random_bits(),
+    value: FinderQueueRandom(
+      match_type: match_type.Dungeon,
+      queue_flags: 256,
+      roles: 5,
+    ),
+    encode: finder_queue_random.encode,
+    decode: finder_queue_random.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5f9",
+    body: random_bits(),
+    value: FinderQueueRandomAsGroup(
+      match_type: match_type.Dungeon,
+      queue_flags: 256,
+      roles: 5,
+    ),
+    encode: finder_queue_random_as_group.encode,
+    decode: finder_queue_random_as_group.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5b6",
+    body: message_support.packed([#(5, 1)]),
+    value: FinderLeaveQueueAsGroup(match_type: match_type.Dungeon),
+    encode: finder_leave_queue_as_group.encode,
+    decode: finder_leave_queue_as_group.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5b2",
+    body: message_support.packed([#(5, 1), #(32, 6), #(1, 1)]),
+    value: FinderRoleAnswer(
+      match_type: match_type.Dungeon,
+      roles: 6,
+      accepted: 1,
+    ),
+    encode: finder_role_answer.encode,
+    decode: finder_role_answer.decode,
+  )
+  message_support.assert_codec(
+    name: "0x5f1",
+    body: message_support.packed([#(1, 1)]),
+    value: FinderRoleCheck(must_choose_role: 1),
+    encode: finder_role_check.encode,
+    decode: finder_role_check.decode,
+  )
+  message_support.assert_codec(
+    name: "0x600",
+    body: message_support.packed([#(14, 3), #(64, 70_001), #(32, 2)]),
+    value: FinderMemberRoles(realm_id: 3, character_id: 70_001, roles: 2),
+    encode: finder_member_roles.encode,
+    decode: finder_member_roles.decode,
   )
 }
