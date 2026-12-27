@@ -378,8 +378,8 @@ pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
     })
   assert !list.contains(left_out_ids, 39_246)
     as "Spell4 39246 False Retreat is planned: Spell4Thresholds 300 opens nothing under 39254, and its two hit rows, TelegraphDamage 10975 on the caster and 9465 on the target, centre alike on a press at the caster"
-  assert int.sum(counted) == 7
-    as "7 of the 168 abilities are left out of the plans"
+  assert int.sum(counted) == 6
+    as "6 of the 168 abilities are left out of the plans"
   Nil
 }
 

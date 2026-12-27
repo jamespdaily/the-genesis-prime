@@ -683,13 +683,13 @@ fn used_unit(
 /// The shown unit `unit_id` as the quest log remembers a use of it: by the spawn the
 /// picture holds for it (`shown.spawn_of`), with the unit id the release names.
 /// `Error(Nil)` for another player's, and for an object the map made for this run only, which
-/// is a decor's prop. The check refuses a use of any prop, since the picture does not hold a
-/// prop's owner; only a residence's owner is on its map. A use of one's own prop counts for
-/// no objective (marked guess): quests 9732 and 9772 (objectives 18639 and 18729,
-/// TargetGroup 11100, creature 66088 the Candy Bowl; texts 623391 and 631199) say "Collect
-/// candy from ... on different housing sky plots", and quests 10459 and 10460 (texts 735351
-/// and 735385) "Sing jingles at ... on different housing sky plots". 72513, the creature of
-/// the last two, is locked to a path, so it has no unit.
+/// is a decor's prop. The check refuses a use of any prop, since the picture does not hold whose
+/// plot a prop stands on, so a use on another player's plot counts for nothing either
+/// (`decor.gaps`). A use of one's own prop counts for no objective (marked guess): quests 9732
+/// and 9772 (objectives 18639 and 18729, TargetGroup 11100, creature 66088 the Candy Bowl;
+/// texts 623391 and 631199) say "Collect candy from ... on different housing sky plots", and
+/// quests 10459 and 10460 (texts 735351 and 735385) "Sing jingles at ... on different housing
+/// sky plots". 72513, the creature of the last two, is locked to a path, so it has no unit.
 pub fn spawned_unit(
   shown one: shown.Shown,
   unit_id unit_id: Int,
@@ -1919,6 +1919,8 @@ fn effect_carried(
       strike_begins(entered:, unit_settings:, now:, asked:)
     cast_state.TickStrike(asked:) ->
       tick_strike_begins(entered:, unit_settings:, now:, asked:)
+    cast_state.FindFieldUnits(asked:) ->
+      field_units_found(entered:, unit_settings:, now:, asked:)
     cast_state.FindProxyTickUnits(asked:) ->
       proxy_tick_units_found(entered:, unit_settings:, now:, asked:)
     cast_state.Bound(bind_point_id:) -> #(entered, [
@@ -2453,6 +2455,41 @@ fn proxy_tick_units_found(
         unit_ids:,
         caster_unit: entered.unit_id,
       ),
+    )
+  carried_out(
+    entered: with_cast(entered:, cast: updated),
+    unit_settings:,
+    now:,
+    effects:,
+  )
+}
+
+/// The units inside a field's area are read from the picture as a tick's are, and the cast
+/// rule answers in the same input (`cast.field_looked`), its effects carried out in place of
+/// the ask.
+fn field_units_found(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  asked asked: cast_state.FieldAsked,
+) -> #(unit_state.State, List(Out)) {
+  let tables = unit_settings.tables
+  let #(inside, places) =
+    strike.select_field(
+      asked:,
+      attacker: attacker_of(unit_settings:, entered:),
+      picture: entered.shown,
+      areas: spell_area.areas(tables:),
+      now_ms: now.monotonic_ms,
+    )
+  let #(updated, effects) =
+    cast.field_looked(
+      cast: entered.cast,
+      caster: fn() { caster_of(tables:, entered:) },
+      asked:,
+      inside:,
+      places:,
+      now:,
     )
   carried_out(
     entered: with_cast(entered:, cast: updated),

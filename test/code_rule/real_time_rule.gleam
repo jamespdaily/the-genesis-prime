@@ -1020,6 +1020,13 @@ pub fn long_tests() -> List(LongTest) {
       "the walk of five quests against the server's creatures, their routes and the real ground, on a whole server: 195 s on CI (run 51174049966)",
     ),
     LongTest(
+      "test/root/quest_walk_retail_test.gleam",
+      "the_walker_completes_a_quest_given_by_a_retail_stand_test",
+      "quest-walk",
+      90_000,
+      "the walk of one quest on a whole server after the retail giver import, which only a machine with the retail record runs: over 60 s alone on a loaded development Mac",
+    ),
+    LongTest(
       "test/tools/fixture_tables_test.gleam",
       "the_committed_files_are_what_the_generator_makes_from_the_client_test",
       "client-suite",

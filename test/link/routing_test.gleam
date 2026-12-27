@@ -118,8 +118,8 @@ pub fn the_messages_in_the_clients_wrapper_are_rows_with_the_stages_that_take_th
 
 pub fn a_message_with_no_row_is_taken_at_no_stage_either_way_test() -> Nil {
   use <- owned_test.run(5000)
-  // 0x082D is a message the game connection's tests log as unhandled.
-  list.each([0x082D], fn(id) {
+  // 0x0825 is a message the game connection's tests log as unhandled.
+  list.each([0x0825], fn(id) {
     list.each(stages, fn(stage) {
       assert routing.route(stage, OnItsOwn, id) == Error(Nil)
       assert routing.route(stage, InsideWorldMessage, id) == Error(Nil)

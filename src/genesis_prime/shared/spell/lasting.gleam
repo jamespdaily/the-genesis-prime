@@ -91,6 +91,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/pair
+import gleam/result
 
 /// How long a node stays on its unit.
 pub type Life {
@@ -349,6 +350,34 @@ fn life_under_aura(
   }
 }
 
+/// The node with the rows `effect_ids` taken out: it lives as long as what is left of it, from
+/// the go that armed it, and has no life when nothing left has one.
+pub fn without(
+  node node: Node,
+  effect_ids effect_ids: List(Spell4EffectsId),
+  longer_of_delay_and_duration longer_of_delay_and_duration: Bool,
+  aura_ends_ms aura_ends_ms: Option(Int),
+) -> Node {
+  let effects =
+    list.filter(node.effects, fn(effect) {
+      case effect {
+        Listed(effect_id:, ..) -> !list.contains(effect_ids, effect_id)
+        LifeOnly(..) -> True
+      }
+    })
+  given(
+    held: Some(Node(..node, effects:)),
+    unit_id: node.unit_id,
+    count: node.count,
+    effects: [],
+    held_until_ms: [],
+    longer_of_delay_and_duration:,
+    aura_ends_ms:,
+    go_ms: node.armed_ms,
+  )
+  |> result.unwrap(Node(..node, effects:, life: NoLife))
+}
+
 /// What a cast holds on a unit as a prerequisite reads it: the Spell4 it casts,
 /// its caster's unit id, the spell groups of the spell (a type 129 prerequisite
 /// tests them) and the stacks the cast gave there. A live cast whose primary target
@@ -501,6 +530,16 @@ pub type StackedCast {
   StackedCast(cast_id: Int, spell4_id: Spell4Id, stack: Stack, started_ms: Int)
 }
 
+/// The hold as the stack rule counts it.
+pub fn stacked(hold hold: Hold) -> StackedCast {
+  StackedCast(
+    cast_id: hold.cast_id,
+    spell4_id: hold.spell4_id,
+    stack: hold.stack,
+    started_ms: hold.started_ms,
+  )
+}
+
 /// What a new cast of `spell4_id` with `stack` pushes off the unit `unit_id` from the caster's
 /// own casts there, the rule of a player target and of the unit an activate cast uses: the node of each cast of `holds` (the caster's
 /// live and lingering holds on that unit) it names is taken off (`NodeOff`), and each cast of
@@ -519,18 +558,7 @@ pub fn own_pushed_off(
 ) -> #(List(Removal), List(Int)) {
   let on_the_unit =
     list.filter(holds, fn(hold) { hold.node.unit_id == unit_id })
-  let own =
-    list.append(
-      list.map(on_the_unit, fn(hold) {
-        StackedCast(
-          cast_id: hold.cast_id,
-          spell4_id: hold.spell4_id,
-          stack: hold.stack,
-          started_ms: hold.started_ms,
-        )
-      }),
-      kept,
-    )
+  let own = list.append(list.map(on_the_unit, stacked), kept)
   let named = case
     stack_verdict(
       casts: list.map(own, CasterCast(caster: 0, cast: _)),
@@ -552,6 +580,30 @@ pub fn own_pushed_off(
       list.any(kept, fn(held) { held.cast_id == cast_id })
     }),
   )
+}
+
+/// Whether the casts of `casts` leave `mine` no place on their unit: as many of its stack as
+/// the group's cap rank above it, with a higher `stackPriority`, or an equal one and a later
+/// start. The order is a server guess, as `own_pushed_off`'s refusal is.
+pub fn outranked(
+  casts casts: List(StackedCast),
+  mine mine: StackedCast,
+) -> Bool {
+  list.count(casts, fn(other) {
+    counts_with(other, spell4_id: mine.spell4_id, stack: mine.stack)
+    && {
+      other.stack.priority > mine.stack.priority
+      || {
+        other.stack.priority == mine.stack.priority
+        && older(first: #(mine.started_ms, mine.cast_id), second: #(
+          other.started_ms,
+          other.cast_id,
+        ))
+        == order.Lt
+      }
+    }
+  })
+  > room_of(mine.stack)
 }
 
 /// Whether the stack is a group's cap: a group and a cap of 1 or more. Any other stack keeps

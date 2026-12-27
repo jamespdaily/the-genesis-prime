@@ -37,7 +37,7 @@ import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loadout.{type Loadout}
-import genesis_prime/shared/player/map_answer.{type Answer}
+import genesis_prime/shared/player/map_answer.{type Answer, type PlotChange}
 import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
@@ -306,6 +306,11 @@ pub type CharacterTold {
   /// (`PlugsStood`), since the client loads nothing for a socket that still holds a plug
   /// (`0x1403dc9f0.socket`).
   StandPlugs(unit: UnitAddress, plugs: List(static_object.Plug))
+  /// The player of the unit `unit` saved a change of its home while on it: the map takes the
+  /// units of the decor that is gone and of the doors of another house than the standing one,
+  /// holds those ids until one is placed again, and passes the change to every other player as
+  /// `map_answer.PlotChanged`.
+  PlotChanged(unit: UnitAddress, change: PlotChange)
 }
 
 /// One decor's active prop as the character asks the map to stand it.
@@ -319,7 +324,17 @@ pub type Prop {
     /// The decor's model, which the unit claims (`opcode.0x262.simple`), `None` for a decor
     /// whose model is an invisible box.
     link: Option(WorldLink),
+    stands_for: StandsFor,
   )
+}
+
+/// What a prop stands for, by which the map tells a second report of the same thing from a
+/// report of a moved decor or of another house's door.
+pub type StandsFor {
+  /// A decor where the store holds it.
+  StoredAt(placement: store.Placement)
+  /// A door of the house of this plug, a HousingPlugItem id.
+  DoorOf(plug_item_id: Int)
 }
 
 /// A world object a unit claims: its 64-bit id and its WorldSocket id.

@@ -29,7 +29,9 @@ import genesis_prime/character/chat/dev_command
 import genesis_prime/character/cinematic
 import genesis_prime/character/daily_login
 import genesis_prime/character/flight_purchase
+import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/info/info as character_info
@@ -37,6 +39,8 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/item_store/item_store
+import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
@@ -55,6 +59,7 @@ import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/plot_exit
+import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/seat
@@ -81,6 +86,9 @@ import genesis_prime/data/message/shared_item
 import genesis_prime/data/message/spell_damage_description
 import genesis_prime/data/message/spell_missed
 import genesis_prime/data/message/spell_started
+import genesis_prime/data/message/store_catalog_begin
+import genesis_prime/data/message/store_offer
+import genesis_prime/data/message/store_offer_price
 import genesis_prime/data/message/vendor_items
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_event
@@ -188,10 +196,17 @@ pub fn registry() -> List(Entry) {
     who.gaps(),
     character_info.gaps(),
     friendship.gaps(),
+    friend_status.gaps(),
     group.gaps(),
+    finder.gaps(),
     guild.gaps(),
     mail.gaps(),
     commodity.gaps(),
+    item_store.gaps(),
+    store_catalog.gaps(),
+    store_catalog_begin.gaps(),
+    store_offer.gaps(),
+    store_offer_price.gaps(),
     report.gaps(),
     keys.gaps(),
     routing.gaps(),
@@ -200,6 +215,7 @@ pub fn registry() -> List(Entry) {
     vendor_sale.gaps(),
     world_entry.gaps(),
     plot_exit.gaps(),
+    visit.gaps(),
     casting.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),

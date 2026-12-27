@@ -565,6 +565,14 @@ pub const character_id_makers = [
     "the client's add by identity names the character by its number on the wire",
   ),
   #(
+    "src/genesis_prime/character/friendship/friend_status.gleam",
+    "the card of a friend in the world takes its number from the who table's row, which the server wrote",
+  ),
+  #(
+    "src/genesis_prime/character/residence/visit.gleam",
+    "the client's visit by identity names the home's owner by its number on the wire",
+  ),
+  #(
     "src/genesis_prime/character/support/report.gleam",
     "a report about a player names the reported character by its number on the wire",
   ),
@@ -678,9 +686,16 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
   list.append(unit_fact_features, [
     #("character/trade/trade", messages_of(client_route.Trade)),
     #("character/instance", messages_of(client_route.Instance)),
+    #("character/item_store/item_store", messages_of(client_route.ItemStore)),
     #("character/residence/decor", messages_of(client_route.HousingDecor)),
     #("character/residence/house", messages_of(client_route.HousingPlug)),
+    #("character/residence/visit", messages_of(client_route.HousingVisit)),
     #("character/market/commodity", messages_of(client_route.Market)),
+    #(
+      "character/friendship/friend_status",
+      messages_of(client_route.FriendWindow),
+    ),
+    #("character/group/finder", messages_of(client_route.Finder)),
   ])
 }
 

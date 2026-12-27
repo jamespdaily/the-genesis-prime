@@ -137,32 +137,31 @@ import genesis_prime/platform/store/store.{
   type UnsetItem, type WorldAnswer, type WorldRequest, AbilityTierRow, Account,
   AccountFound, AccountId, Achievements, AchievementsAlreadyStored,
   AchievementsNotHeld, AchievementsRefused, AchievementsSaved, ActionSetRefused,
-  ActionSlotRow, ActiveQuest, AddFriendship, Added, AlreadyStored, AmpRow, Bind,
-  BindNotHeld, BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath,
-  Character, CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild,
-  CharacterFound, CharacterLoaded, CharacterNotFound, CharacterRenamed,
-  ChargesFilled, CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet,
-  DeleteCharacter, DeleteItem, Deleted, ExperienceRefused, FillCharges,
-  FindAccount, FindCharacterByName, ForAchievements, ForBind, ForFriendships,
-  ForInfo, ForItems, ForLogin, ForMove, ForPathMissions, ForSchematics,
-  ForSelect, ForTradeskills, ForWorld, Friend, FriendAndRival,
-  FriendshipAlreadyStored, FriendshipMissing, FriendshipNotHeld,
-  FriendshipRefused, FriendshipSaved, Friendships, GuildLeaderRefused,
-  HealthRefused, HeldCurrency, HeldItem, Ignore, Info, InfoNotFound, ItemMade,
-  ItemWords, Items, ItemsNotSaved, ItemsSaved, LearnSchematic, ListCharacters,
-  Listed, ListedCharacter, LoadCharacter, Login, MergeItems, Move,
-  MoveFromSatchel, MoveItems, MoveToSatchel, NameBreaksRule, NameStands,
-  NameTaken, NeedsRename, NewNameBreaksRule, NewNameTaken, NoFreeSlot,
-  NoSuchAccount, NoSuchCharacter, NotHeld, NotTheAccounts, NothingSaved,
-  PathMissions, PathMissionsAlreadyStored, PathMissionsNotHeld,
-  PathMissionsRefused, PathMissionsSaved, PlaceRefused, PlaceSaved,
-  QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter, Renamed,
-  RetypeFriendship, Rival, SaveAchievements, SaveBindPoint, SavePathMissions,
-  SavePlace, SaveRefused, SaveTradeskills, SchematicRefused, Schematics, Select,
-  SellToVendor, SetAccountCurrency, SetCurrency, SetFriendshipNote, SpendItem,
-  SplitItem, Tradeskills, TradeskillsAlreadyStored, TradeskillsNotHeld,
-  TradeskillsRefused, TradeskillsSaved, TurnInQuest, TurnedIn, Unavailable,
-  UnlockPath, UnsetItem, UsedSpawn, World,
+  ActionSlotRow, ActiveQuest, AddFriendship, AmpRow, Bind, BindNotHeld,
+  BindRefused, BindSaved, Bought, BuyFromVendor, ChangePath, Character,
+  CharacterCreated, CharacterDeleted, CharacterDeletedFromGuild, CharacterFound,
+  CharacterLoaded, CharacterNotFound, CharacterRenamed, ChargesFilled,
+  CreateCharacter, CreateForNoSuchAccount, Created, CurrencySet, DeleteCharacter,
+  DeleteItem, Deleted, ExperienceRefused, FillCharges, FindAccount,
+  FindCharacterByName, ForAchievements, ForBind, ForFriendships, ForInfo,
+  ForItems, ForLogin, ForMove, ForPathMissions, ForSchematics, ForSelect,
+  ForTradeskills, ForWorld, Friend, FriendAndRival, FriendshipAlreadyStored,
+  FriendshipMissing, FriendshipNotHeld, FriendshipRefused, FriendshipSaved,
+  Friendships, GuildLeaderRefused, HealthRefused, HeldCurrency, HeldItem, Ignore,
+  Info, InfoNotFound, ItemMade, ItemWords, Items, ItemsNotSaved, ItemsSaved,
+  LearnSchematic, Learned, ListCharacters, Listed, ListedCharacter,
+  LoadCharacter, Login, MergeItems, Move, MoveFromSatchel, MoveItems,
+  MoveToSatchel, NameBreaksRule, NameStands, NameTaken, NeedsRename,
+  NewNameBreaksRule, NewNameTaken, NoFreeSlot, NoSuchAccount, NoSuchCharacter,
+  NotHeld, NotTheAccounts, NothingSaved, PathMissions, PathMissionsAlreadyStored,
+  PathMissionsNotHeld, PathMissionsRefused, PathMissionsSaved, PlaceRefused,
+  PlaceSaved, QuestLogRefused, ReadInfo, RemoveFriendship, RenameCharacter,
+  Renamed, RetypeFriendship, Rival, SaveAchievements, SaveBindPoint,
+  SavePathMissions, SavePlace, SaveRefused, SaveTradeskills, SchematicRefused,
+  Schematics, Select, SellToVendor, SetAccountCurrency, SetCurrency,
+  SetFriendshipNote, SpendItem, SplitItem, Tradeskills, TradeskillsAlreadyStored,
+  TradeskillsNotHeld, TradeskillsRefused, TradeskillsSaved, TurnInQuest,
+  TurnedIn, Unavailable, UnlockPath, UnsetItem, UsedSpawn, World,
 }
 import genesis_prime/platform/store/unit_of_work.{
   type Failure, type Pool, type RolledBack, Failed, Pool, Refused, Unchanged,
@@ -666,6 +665,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Homes(request:) ->
+      homes(pool, request)
+      |> result.map(store.ForHomes)
     store.Decor(request:) ->
       decor(pool, request)
       |> result.map(store.ForDecor)
@@ -679,8 +681,8 @@ fn run_request(request: Request, pool: Pool) -> Answer {
 
 /// Runs one of the player's learned recipes' requests: one transaction, the character's row
 /// lock (lock_character_for_save.sql) and then learn_character_schematic.sql, which names the
-/// account, the character and the epoch. A recipe stored is `Added`, one already stored
-/// `AlreadyStored`, a character another login holds `NotHeld`, and a refusal of the id check
+/// account, the character and the epoch. The list stored is `Learned` with the ids the statement
+/// added, a character another login holds `NotHeld`, and a refusal of the id check
 /// `SchematicRefused`; `Error(Nil)` when the database is away.
 fn schematics(
   pool: Pool,
@@ -690,7 +692,7 @@ fn schematics(
     account_id:,
     character_id:,
     session_epoch:,
-    tradeskill_schematic2_id:,
+    tradeskill_schematic2_ids:,
   ) = request
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -701,7 +703,7 @@ fn schematics(
         character_id,
         account_id,
         store.session_epoch_number(session_epoch),
-        tradeskill_schematic2_id,
+        tradeskill_schematic2_ids,
       )
     })
   one_row_answer(
@@ -709,8 +711,7 @@ fn schematics(
     answer: fn(row) {
       case row {
         sql.LearnCharacterSchematicRow(held: 0, ..) -> NotHeld
-        sql.LearnCharacterSchematicRow(held: _, added: 0) -> AlreadyStored
-        sql.LearnCharacterSchematicRow(held: _, added: _) -> Added
+        sql.LearnCharacterSchematicRow(held: _, added:) -> Learned(added:)
       }
     },
     refused: SchematicRefused,
@@ -2661,8 +2662,7 @@ fn change_answer(
     )
   case action {
     Kicked -> store.ChatKicked(target:, new_owner:)
-    PassOwner ->
-      store.ChatPassed(target:, asker_muted: row.asker_is_muted)
+    PassOwner -> store.ChatPassed(target:, asker_muted: row.asker_is_muted)
     AddModerator | RemoveModerator | Muted | Unmuted ->
       store.ChatMemberChanged(target:)
     AddPassword | RemovePassword -> store.ChatDone
@@ -3078,6 +3078,145 @@ fn updated_decor(
   Ok(Nil)
 }
 
+/// Runs a read of a home: no lock and no transaction, so its owner is not touched
+/// (find_home.sql, and load_home_decor.sql or load_home_decor_rows.sql for the decor).
+/// `Error(Nil)` when the database is away.
+fn homes(
+  pool: Pool,
+  request: store.HomeRequest,
+) -> Result(store.HomeAnswer, Nil) {
+  case request {
+    store.FindHome(by:, reader:) -> found_home(pool, by:, reader:)
+    store.ReadHome(residence_id:, reader:, rows:) -> {
+      use found <- result.try(found_home(
+        pool,
+        by: store.ByResidence(residence_id:),
+        reader:,
+      ))
+      case found {
+        store.HomeFound(home:, ignored:) ->
+          home_decor(pool, residence_id:, rows:)
+          |> result.map(store.HomeRead(home:, ignored:, decor: _))
+        store.HomeRead(..) | store.NoHome(..) | store.NoOwner ->
+          Ok(store.NoOwner)
+      }
+    }
+  }
+}
+
+/// The home `by` names. An id the tables' `bigint` keys cannot hold, which the client's 64 bits
+/// can name, is nobody's.
+fn found_home(
+  pool: Pool,
+  by by: store.HomeBy,
+  reader reader: store.CharacterId,
+) -> Result(store.HomeAnswer, Nil) {
+  let key = fn(number) {
+    case number < 0 || number > largest_key {
+      True -> 0
+      False -> number
+    }
+  }
+  let #(name, character_id, residence_id) = case by {
+    store.ByName(folded:) -> #(folded, 0, 0)
+    store.ByCharacter(character_id:) -> #(
+      "",
+      key(store.character_id_number(character_id)),
+      0,
+    )
+    store.ByResidence(residence_id:) -> #("", 0, key(residence_id))
+  }
+  unit_of_work.query(fn() {
+    sql.find_home(
+      pool.connection,
+      name,
+      character_id,
+      residence_id,
+      store.character_id_number(reader),
+    )
+  })
+  |> result.map(fn(rows) {
+    case rows {
+      [] -> store.NoOwner
+      [sql.FindHomeRow(residence_id: 0, name:, ..), ..] ->
+        store.NoHome(owner_name: name)
+      [row, ..] ->
+        store.HomeFound(
+          home: store.Home(
+            residence: held_residence(
+              residence_id: row.residence_id,
+              housing_property_info_id: row.housing_property_info_id,
+              house_plug_item_id: row.house_plug_item_id,
+            ),
+            owner: store.character_id(number: row.character_id),
+            owner_name: row.name,
+          ),
+          ignored: row.ignored,
+        )
+    }
+  })
+}
+
+/// The placed decor of the residence that `rows` names.
+fn home_decor(
+  pool: Pool,
+  residence_id residence_id: Int,
+  rows rows: store.HomeRows,
+) -> Result(List(store.HeldDecor), Nil) {
+  case rows {
+    store.EveryRow ->
+      unit_of_work.query(fn() {
+        sql.load_home_decor(pool.connection, residence_id)
+      })
+      |> result.map(
+        list.map(_, fn(row) {
+          held_decor(sql.LoadCharacterDecorRow(
+            decor_id: row.decor_id,
+            housing_decor_info_id: row.housing_decor_info_id,
+            color_shift_id: row.color_shift_id,
+            decor_type: row.decor_type,
+            mannequin_word: row.mannequin_word,
+            plot_index: row.plot_index,
+            scale: row.scale,
+            position_x: row.position_x,
+            position_y: row.position_y,
+            position_z: row.position_z,
+            rotation_x: row.rotation_x,
+            rotation_y: row.rotation_y,
+            rotation_z: row.rotation_z,
+            rotation_w: row.rotation_w,
+            parent_decor_id: row.parent_decor_id,
+          ))
+        }),
+      )
+    store.OnlyRows(decor_ids:) ->
+      unit_of_work.query(fn() {
+        sql.load_home_decor_rows(pool.connection, residence_id, decor_ids)
+      })
+      |> result.map(
+        list.map(_, fn(row) {
+          held_decor(sql.LoadCharacterDecorRow(
+            decor_id: row.decor_id,
+            housing_decor_info_id: row.housing_decor_info_id,
+            color_shift_id: row.color_shift_id,
+            decor_type: row.decor_type,
+            mannequin_word: row.mannequin_word,
+            plot_index: row.plot_index,
+            scale: row.scale,
+            position_x: row.position_x,
+            position_y: row.position_y,
+            position_z: row.position_z,
+            rotation_x: row.rotation_x,
+            rotation_y: row.rotation_y,
+            rotation_z: row.rotation_z,
+            rotation_w: row.rotation_w,
+            parent_decor_id: row.parent_decor_id,
+          ))
+        }),
+      )
+  }
+}
+
 /// A decor as its row holds it.
 fn held_decor(row: sql.LoadCharacterDecorRow) -> store.HeldDecor {
   store.HeldDecor(
@@ -3212,6 +3351,7 @@ fn info(
               class_id: ClassId(row.class_id),
               path: row.path,
               level: row.level,
+              last_saved_ms: row.last_saved_ms,
             ))
           _ -> panic as "a primary key names at most one row"
         }
@@ -6242,6 +6382,17 @@ fn load_character(
             other_character_id: row.other_character_id,
             friendship_type: row.friendship_type,
             note: row.note,
+          )
+        }),
+        friend_cards: list.map(friendship_rows, fn(row) {
+          store.CharacterInfo(
+            character_id: store.character_id(number: row.other_character_id),
+            name: row.name,
+            faction_id: row.faction_id,
+            class_id: ClassId(row.class_id),
+            path: row.path,
+            level: row.level,
+            last_saved_ms: row.last_saved_ms,
           )
         }),
         residence: case residence_rows {

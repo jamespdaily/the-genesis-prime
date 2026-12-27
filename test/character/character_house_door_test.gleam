@@ -19,6 +19,7 @@ import genesis_prime/character/character_rule.{type Out, type Rules, ToUnit}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/character/residence/visit
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/housing_decor_prop_report.{
   type HousingDecorPropReport, HousingDecorPropReport,
@@ -31,16 +32,18 @@ import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{type HeldResidence}
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/decor_rule_support
 import support/facts_support
 import support/house_door_support.{type Door, type House}
+import support/visit_support
 import tools/owned_test
 
 const residence_id = 9
@@ -104,6 +107,7 @@ fn loaded(
 /// The ask to stand the unit of the door `decor_id` at `door`, claiming the door's model.
 fn stand(
   state state: State,
+  house house: House,
   decor_id decor_id: Int,
   door door: Door,
 ) -> map_message.CharacterTold {
@@ -117,6 +121,7 @@ fn stand(
         world_object_id: decor_id,
         world_socket_id: house_socket,
       )),
+      stands_for: map_message.DoorOf(plug_item_id: house.plug),
     ),
   )
 }
@@ -139,10 +144,10 @@ fn with_both_doors(house house: House) -> #(State, Rules) {
       report: loaded(house, top, house.inside),
     )
   assert decor_rule_support.told(first)
-    == [stand(state:, decor_id: plain, door: house.outside)]
+    == [stand(state:, house:, decor_id: plain, door: house.outside)]
     as "the door of the Outside column stands"
   assert decor_rule_support.told(second)
-    == [stand(state:, decor_id: top, door: house.inside)]
+    == [stand(state:, house:, decor_id: top, door: house.inside)]
     as "the door of the Inside column stands"
   #(state, rules)
 }
@@ -182,7 +187,8 @@ pub fn each_house_door_report_stands_a_door_linked_to_that_door_test() {
           rules:,
           report: loaded(house, decor_id, door),
         )
-      assert decor_rule_support.told(outs) == [stand(state:, decor_id:, door:)]
+      assert decor_rule_support.told(outs)
+        == [stand(state:, house:, decor_id:, door:)]
         as reason
       assert driver.all_frames(outs) == [] as reason
       // The map's answer is told the client by nothing: it needs no 0x053A for a door.
@@ -220,7 +226,12 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
   let home = decor_rule_support.housed(house.plug)
   // Each row: the residence, the report and the start of the line it logs.
   [
-    #(home, other_home, "a residence that is not the player's", "another home"),
+    #(
+      home,
+      other_home,
+      "a residence that is not the home stood on",
+      "another home",
+    ),
     #(yard, good, "a door of a house, where none stands", "no house"),
     #(
       home,
@@ -277,7 +288,7 @@ pub fn a_door_report_the_house_does_not_back_stands_nothing_test() {
   let #(state, rules) = living_in(house:)
   let #(state, first) = decor_rule_support.reports(state:, rules:, report: good)
   assert decor_rule_support.told(first)
-    == [stand(state:, decor_id: plain, door: house.outside)]
+    == [stand(state:, house:, decor_id: plain, door: house.outside)]
   let removal = fn(decor_id, info) {
     house_door_support.removal(realm:, residence_id:, decor_id:, info:)
   }
@@ -309,12 +320,12 @@ pub fn a_later_door_report_at_another_place_replaces_the_door_test() {
     house_door_support.Door(..house.outside, x: house.outside.x +. 1.0)
   let #(state, first) = decor_rule_support.reports(state:, rules:, report: good)
   assert decor_rule_support.told(first)
-    == [stand(state:, decor_id: plain, door: house.outside)]
+    == [stand(state:, house:, decor_id: plain, door: house.outside)]
   [
     #(good, [], "the same place"),
     #(
       loaded(house, plain, nearby),
-      [stand(state:, decor_id: plain, door: nearby)],
+      [stand(state:, house:, decor_id: plain, door: nearby)],
       "another place",
     ),
     #(HousingDecorPropReport(..good, state: 1), [], "unloaded"),
@@ -330,7 +341,7 @@ pub fn a_later_door_report_at_another_place_replaces_the_door_test() {
     ),
     #(
       good,
-      [stand(state:, decor_id: plain, door: house.outside)],
+      [stand(state:, house:, decor_id: plain, door: house.outside)],
       "loaded again",
     ),
   ]
@@ -373,9 +384,22 @@ pub fn changing_the_house_takes_both_doors_down_test() {
         rules:,
         outcome: decor_rule_support.saved(),
       )
-    let assert [first, second, map_message.StandPlugs(..)] =
+    let assert [changed, first, second, map_message.StandPlugs(..)] =
       decor_rule_support.told(outs)
       as { reason <> ": both doors go before the new building" }
+    assert changed
+      == map_message.PlotChanged(
+        unit: state.unit,
+        change: map_answer.PlotChange(
+          placed: [],
+          gone: [],
+          house: map_answer.HouseNow(plug_item_id: case reason {
+            "replaced" -> Some(367)
+            _ -> None
+          }),
+        ),
+      )
+      as { reason <> ": and the map is told of the house first" }
     assert [first, second]
       == [
         map_message.RemoveProp(
@@ -480,6 +504,30 @@ pub fn using_the_door_moves_the_player_to_the_other_side_test() {
       as reason
     assert driver.all_frames(outs) == [] as "the move's frames are the unit's"
   })
+  // A visitor, who holds no home, presses a door of the house it visits.
+  let #(state, rules) = with_both_doors(house: low)
+  let assert Some(visited) = state.residence
+  let visitor =
+    State(
+      ..state,
+      residence: None,
+      visiting: visit.Entering(home: visit_support.home(visited)),
+    )
+  let #(_, outs) =
+    presses(
+      state: visitor,
+      rules:,
+      residence_id:,
+      place: beside(low.outside),
+      dead: False,
+    )
+  let assert [place] = placed_at(outs) as "a visited house's door"
+  assert house_door_support.at_door(
+    place:,
+    plot: support.skyplot_place(),
+    door: low.inside,
+  )
+    as "a visited house's door"
 }
 
 pub fn a_door_press_the_client_could_not_send_moves_nobody_test() {

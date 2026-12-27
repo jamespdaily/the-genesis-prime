@@ -100,6 +100,20 @@ import genesis_prime/data/message/delete_character_result.{
 import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/finder_match_entered.{type FinderMatchEntered}
+import genesis_prime/data/message/finder_match_exited.{type FinderMatchExited}
+import genesis_prime/data/message/finder_match_joined.{type FinderMatchJoined}
+import genesis_prime/data/message/finder_match_left.{type FinderMatchLeft}
+import genesis_prime/data/message/finder_match_ready.{type FinderMatchReady}
+import genesis_prime/data/message/finder_member_accepted.{
+  type FinderMemberAccepted,
+}
+import genesis_prime/data/message/finder_queue_joined.{type FinderQueueJoined}
+import genesis_prime/data/message/finder_ready_check_off.{
+  type FinderReadyCheckOff,
+}
+import genesis_prime/data/message/finder_result.{type FinderResult}
+import genesis_prime/data/message/finder_state.{type FinderState}
 import genesis_prime/data/message/friendship_added.{type FriendshipAdded}
 import genesis_prime/data/message/friendship_invite_removed.{
   type FriendshipInviteRemoved,
@@ -107,9 +121,16 @@ import genesis_prime/data/message/friendship_invite_removed.{
 import genesis_prime/data/message/friendship_invites_received.{
   type FriendshipInvitesReceived,
 }
+import genesis_prime/data/message/friendship_level_changed.{
+  type FriendshipLevelChanged,
+}
 import genesis_prime/data/message/friendship_list.{type FriendshipList}
+import genesis_prime/data/message/friendship_locations.{type FriendshipLocations}
 import genesis_prime/data/message/friendship_note_changed.{
   type FriendshipNoteChanged,
+}
+import genesis_prime/data/message/friendship_online_changed.{
+  type FriendshipOnlineChanged,
 }
 import genesis_prime/data/message/friendship_removed.{type FriendshipRemoved}
 import genesis_prime/data/message/friendship_result.{type FriendshipResult}
@@ -301,6 +322,13 @@ import genesis_prime/data/message/spell_threshold_opened.{
   type SpellThresholdOpened,
 }
 import genesis_prime/data/message/spell_update.{type SpellUpdate}
+import genesis_prime/data/message/store_catalog_begin.{type StoreCatalogBegin}
+import genesis_prime/data/message/store_catalog_end.{type StoreCatalogEnd}
+import genesis_prime/data/message/store_catalog_offers.{type StoreCatalogOffers}
+import genesis_prime/data/message/store_error.{type StoreError}
+import genesis_prime/data/message/store_purchase_result.{
+  type StorePurchaseResult,
+}
 import genesis_prime/data/message/supply_satchel_update.{
   type SupplySatchelUpdate,
 }
@@ -529,6 +557,9 @@ pub type ServerMessage {
   FriendshipNoteChanged(message: FriendshipNoteChanged)
   FriendshipInvitesReceived(message: FriendshipInvitesReceived)
   FriendshipInviteRemoved(message: FriendshipInviteRemoved)
+  FriendshipLocations(message: FriendshipLocations)
+  FriendshipLevelChanged(message: FriendshipLevelChanged)
+  FriendshipOnlineChanged(message: FriendshipOnlineChanged)
   OwnedTitles(message: OwnedTitles)
   OwnedTitleUpdate(message: OwnedTitleUpdate)
   SupplySatchelUpdate(message: SupplySatchelUpdate)
@@ -615,6 +646,21 @@ pub type ServerMessage {
   PublicEventObjective(message: PublicEventObjective)
   PublicEventEnd(message: PublicEventEnd)
   UnitPublicEvents(message: UnitPublicEvents)
+  FinderQueueJoined(message: FinderQueueJoined)
+  FinderResult(message: FinderResult)
+  FinderState(message: FinderState)
+  FinderMatchReady(message: FinderMatchReady)
+  FinderMemberAccepted(message: FinderMemberAccepted)
+  FinderReadyCheckOff(message: FinderReadyCheckOff)
+  FinderMatchJoined(message: FinderMatchJoined)
+  FinderMatchEntered(message: FinderMatchEntered)
+  FinderMatchExited(message: FinderMatchExited)
+  FinderMatchLeft(message: FinderMatchLeft)
+  StoreCatalogBegin(message: StoreCatalogBegin)
+  StoreCatalogOffers(message: StoreCatalogOffers)
+  StoreCatalogEnd(message: StoreCatalogEnd)
+  StoreError(message: StoreError)
+  StorePurchaseResult(message: StorePurchaseResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -1079,6 +1125,27 @@ pub fn decode(
         friendship_invite_removed.decode,
         FriendshipInviteRemoved,
       )
+    0x03C0 ->
+      decoded(
+        body,
+        message_id,
+        friendship_locations.decode,
+        FriendshipLocations,
+      )
+    0x03C6 ->
+      decoded(
+        body,
+        message_id,
+        friendship_level_changed.decode,
+        FriendshipLevelChanged,
+      )
+    0x03CA ->
+      decoded(
+        body,
+        message_id,
+        friendship_online_changed.decode,
+        FriendshipOnlineChanged,
+      )
     0x018B -> decoded(body, message_id, owned_titles.decode, OwnedTitles)
     0x018A ->
       decoded(body, message_id, owned_title_update.decode, OwnedTitleUpdate)
@@ -1331,6 +1398,48 @@ pub fn decode(
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     0x08BB ->
       decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
+    0x05DF ->
+      decoded(body, message_id, finder_queue_joined.decode, FinderQueueJoined)
+    0x05E1 -> decoded(body, message_id, finder_result.decode, FinderResult)
+    0x05E3 -> decoded(body, message_id, finder_state.decode, FinderState)
+    0x05CA ->
+      decoded(body, message_id, finder_match_ready.decode, FinderMatchReady)
+    0x05CC ->
+      decoded(
+        body,
+        message_id,
+        finder_member_accepted.decode,
+        FinderMemberAccepted,
+      )
+    0x05BC ->
+      decoded(
+        body,
+        message_id,
+        finder_ready_check_off.decode,
+        FinderReadyCheckOff,
+      )
+    0x05C6 ->
+      decoded(body, message_id, finder_match_joined.decode, FinderMatchJoined)
+    0x05BF ->
+      decoded(body, message_id, finder_match_entered.decode, FinderMatchEntered)
+    0x05C0 ->
+      decoded(body, message_id, finder_match_exited.decode, FinderMatchExited)
+    0x05DC ->
+      decoded(body, message_id, finder_match_left.decode, FinderMatchLeft)
+    0x0988 ->
+      decoded(body, message_id, store_catalog_begin.decode, StoreCatalogBegin)
+    0x098B ->
+      decoded(body, message_id, store_catalog_offers.decode, StoreCatalogOffers)
+    0x0987 ->
+      decoded(body, message_id, store_catalog_end.decode, StoreCatalogEnd)
+    0x098A -> decoded(body, message_id, store_error.decode, StoreError)
+    0x098C ->
+      decoded(
+        body,
+        message_id,
+        store_purchase_result.decode,
+        StorePurchaseResult,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1496,6 +1605,9 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipNoteChanged(..) -> "friendship_note_changed"
     FriendshipInvitesReceived(..) -> "friendship_invites_received"
     FriendshipInviteRemoved(..) -> "friendship_invite_removed"
+    FriendshipLocations(..) -> "friendship_locations"
+    FriendshipLevelChanged(..) -> "friendship_level_changed"
+    FriendshipOnlineChanged(..) -> "friendship_online_changed"
     OwnedTitles(..) -> "owned_titles"
     OwnedTitleUpdate(..) -> "owned_title_update"
     SupplySatchelUpdate(..) -> "supply_satchel_update"
@@ -1582,6 +1694,21 @@ pub fn name(message: ServerMessage) -> String {
     PublicEventObjective(..) -> "public_event_objective"
     PublicEventEnd(..) -> "public_event_end"
     UnitPublicEvents(..) -> "unit_public_events"
+    FinderQueueJoined(..) -> "finder_queue_joined"
+    FinderResult(..) -> "finder_result"
+    FinderState(..) -> "finder_state"
+    FinderMatchReady(..) -> "finder_match_ready"
+    FinderMemberAccepted(..) -> "finder_member_accepted"
+    FinderReadyCheckOff(..) -> "finder_ready_check_off"
+    FinderMatchJoined(..) -> "finder_match_joined"
+    FinderMatchEntered(..) -> "finder_match_entered"
+    FinderMatchExited(..) -> "finder_match_exited"
+    FinderMatchLeft(..) -> "finder_match_left"
+    StoreCatalogBegin(..) -> "store_catalog_begin"
+    StoreCatalogOffers(..) -> "store_catalog_offers"
+    StoreCatalogEnd(..) -> "store_catalog_end"
+    StoreError(..) -> "store_error"
+    StorePurchaseResult(..) -> "store_purchase_result"
   }
 }
 
