@@ -1879,6 +1879,14 @@ pub type PathMissionsRequest {
     missions: List(HeldPathMission),
     path_experience: PathExperience,
   )
+  /// Gives the character the item of the PathReward row `path_reward_id`.
+  ClaimPathReward(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    path_reward_id: Int,
+    placed: Placed,
+  )
 }
 
 /// What the player's owned titles ask the store.
@@ -2865,6 +2873,8 @@ pub type PathMissionsAnswer {
   /// The rows and the totals are stored: the character's `session_epoch` was the request's and at
   /// least one row or total differed from what was held.
   PathMissionsSaved
+  /// The reward row and its item are stored: the stacks made.
+  PathRewardPaid(made: List(HeldItem))
   /// The character's `session_epoch` was the request's and everything already held its values, by
   /// an earlier save whose answer was not seen.
   PathMissionsAlreadyStored
@@ -3017,6 +3027,8 @@ pub type WorldAnswer {
     hidden_centres: List(HiddenCentre),
     achievements: List(HeldAchievement),
     path_missions: List(HeldPathMission),
+    /// The PathReward rows whose items the character has been given.
+    path_rewards: List(Int),
     titles: List(HeldTitle),
     materials: List(HeldMaterial),
     daily_login: HeldDailyLogin,

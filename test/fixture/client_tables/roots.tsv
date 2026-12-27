@@ -3848,3 +3848,23 @@ AccountItem	22	a thing of a made-up store offer	item_store
 AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
+PathMission	35	scout of Northern Wilds	path_place_test
+PathMission	36	scout of Northern Wilds	path_place_test
+PathMission	2203	vista of three places	path_place_test
+PathMission	1824	cache of three places	path_place_test
+PathMission	2117	cache of Algoroc	character_path_place_rule_test
+PathMission	2120	bounty of one quest	character_path_place_rule_test
+PathMission	2165	bounty of two quests	character_path_place_rule_test
+PathMission	1076	scout with a prerequisite	character_path_place_rule_test
+PathSettlerSheriff	9	sheriff row of mission 2120	path_mission_test
+PathSettlerSheriff	15	sheriff row of mission 2165	path_mission_test
+PathReward	32	soldier level 3 item	path_reward_test
+PathReward	122	explorer level 3 item	path_reward_test
+PathReward	374	soldier level 2 Exile title	path_reward_test
+PathReward	375	soldier level 2 Dominion title	path_reward_test
+PathReward	398	explorer level 2 Exile title	path_reward_test
+PathReward	399	explorer level 2 Dominion title	path_reward_test
+PathReward	322	episode 9 item	path_reward_test
+PathReward	12	mission reward	path_reward_test
+PathMission	158	episode 9 third mission	path_reward_test
+WorldLocation2	42396	vista node	path_place_test

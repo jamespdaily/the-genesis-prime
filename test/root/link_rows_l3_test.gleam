@@ -639,6 +639,7 @@ pub fn select_rows_3_test() -> Nil {
         hidden_centres: [],
         achievements: [],
         path_missions: [],
+        path_rewards: [],
         titles: [],
         daily_login: store.no_daily_login,
         taxi_nodes: [],

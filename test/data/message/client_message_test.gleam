@@ -39,6 +39,12 @@ import genesis_prime/data/message/chat_channel_join_request.{
 import genesis_prime/data/message/chat_channel_kick_request.{
   ChatChannelKickRequest,
 }
+import genesis_prime/data/message/chat_channel_leave_request.{
+  ChatChannelLeaveRequest,
+}
+import genesis_prime/data/message/chat_channel_list_request.{
+  ChatChannelListRequest,
+}
 import genesis_prime/data/message/chat_channel_moderator_request.{
   ChatChannelModeratorRequest,
 }
@@ -50,12 +56,6 @@ import genesis_prime/data/message/chat_channel_owner_request.{
 }
 import genesis_prime/data/message/chat_channel_password_request.{
   ChatChannelPasswordRequest,
-}
-import genesis_prime/data/message/chat_channel_leave_request.{
-  ChatChannelLeaveRequest,
-}
-import genesis_prime/data/message/chat_channel_list_request.{
-  ChatChannelListRequest,
 }
 import genesis_prime/data/message/choose_realm.{ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
@@ -161,6 +161,7 @@ import genesis_prime/data/message/own_commodity_orders_request.{
   OwnCommodityOrdersRequest,
 }
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
 import genesis_prime/data/message/ping.{Ping}
 import genesis_prime/data/message/play_character.{PlayCharacter}
@@ -688,6 +689,13 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(
+      0x00F3,
+      client_message.PathPlaceRequest(message: PathPlaceRequest(
+        path_mission_id: 35,
+        node: 0,
+      )),
+    ),
+    #(
       0x06B2,
       client_message.PathChangeRequest(message: PathChangeRequest(
         path: 2,
@@ -1067,12 +1075,14 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(
       0x01CD,
-      client_message.ChatChannelModeratorRequest(message: ChatChannelModeratorRequest(
-        channel_type: 18,
-        channel_id: 77,
-        character_name: "Bex Vane",
-        moderator: 1,
-      )),
+      client_message.ChatChannelModeratorRequest(
+        message: ChatChannelModeratorRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+          moderator: 1,
+        ),
+      ),
     ),
     #(
       0x01CE,
@@ -1093,11 +1103,13 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(
       0x01D0,
-      client_message.ChatChannelPasswordRequest(message: ChatChannelPasswordRequest(
-        channel_type: 18,
-        channel_id: 77,
-        password: "seven",
-      )),
+      client_message.ChatChannelPasswordRequest(
+        message: ChatChannelPasswordRequest(
+          channel_type: 18,
+          channel_id: 77,
+          password: "seven",
+        ),
+      ),
     ),
     #(
       0x04DB,

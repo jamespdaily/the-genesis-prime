@@ -13,14 +13,24 @@
 //// - `Creature2.pathMissionIdSoldier`: a creature that names a mission of types 4 to 7 is
 ////   the mission's beacon.
 ////
+//// - `0x14056fbe0`, `0x140398470`, `0x1403d7c30`: the client claims a place only for a live
+////   player, for a mission of its path and side whose prerequisite holds, of an episode it
+////   holds, that is not completed, at a node whose bit is clear.
+//// - A bounty (type 26) sets bit n of its first word when the quest of column n of its
+////   PathSettlerSheriff row is completed, and is done when every column it names is
+////   (`0x140680180`, `0x14056d330`).
+////
 //// Marked guesses: a mission whose beacon no creature of this server's world is, or that
 //// names no beacon, counts without being started; a completed mission is never set back.
 
 import genesis_prime/character/path_mission.{
   type Book, type Subject, Advanced, Book, Killed, Used,
 }
+import genesis_prime/data/table/id.{WorldLocation2Id}
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/platform/store/store.{type HeldPathMission, HeldPathMission}
 import genesis_prime/shared/player/path_target
 import gleam/dict
@@ -452,4 +462,173 @@ pub fn what_an_event_owes_adds_to_what_is_owed_already_test() -> Nil {
   assert after.rows == saved as "nothing is held until the store answers"
   assert owing(book(rows: saved, held: [458]), 19_234).owed == []
     as "a kill that moves no mission owes nothing"
+}
+
+/// The place at the WorldLocation2 row `location`, `off` units along x from it.
+fn standing(location location: Int, off off: Float) -> start_place.Place {
+  let assert Ok(row) =
+    world_location2.get(
+      tables: fixture_tables.shared(),
+      id: WorldLocation2Id(location),
+    )
+    as "the fixture holds the location"
+  let assert Ok(stand) =
+    start_place.place(
+      world_id: row.world_id,
+      world_zone_id: row.world_zone_id,
+      x: row.position0 +. off,
+      y: row.position1,
+      z: row.position2,
+      facing: start_place.unturned,
+    )
+    as "a location is in a world"
+  stand
+}
+
+/// A claim of a place: who claims what, standing where.
+type Claimed {
+  Claimed(
+    path: Int,
+    faction: Int,
+    held: List(Int),
+    rows: List(HeldPathMission),
+    mission: Int,
+    node: Int,
+    stand: start_place.Place,
+    dead: Bool,
+    prerequisite: Bool,
+  )
+}
+
+fn claim(of claimed: Claimed) -> Result(Book, path_mission.Refusal) {
+  path_mission.placed(
+    tables: fixture_tables.shared(),
+    path: claimed.path,
+    faction: claimed.faction,
+    book: book(rows: claimed.rows, held: claimed.held),
+    claim: path_mission.Claim(mission_id: claimed.mission, node: claimed.node),
+    stand: claimed.stand,
+    dead: claimed.dead,
+    prerequisite_holds: fn(_) { claimed.prerequisite },
+  )
+}
+
+pub fn a_place_is_refused_when_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Mission 35 (Exile Explorer, episode 9) has one place, at WorldLocation2 8912.
+  let scout =
+    Claimed(
+      path: explorer,
+      faction: exile,
+      held: [9],
+      rows: [],
+      mission: 35,
+      node: 0,
+      stand: standing(location: 8912, off: 0.0),
+      dead: False,
+      prerequisite: True,
+    )
+  let assert Ok(taken) = claim(of: scout) as "the claim is accepted"
+  assert taken.owed == [row(mission: 35, completed: True, word: 1, state: 0)]
+    as "its one place completes it"
+  list.each(
+    [
+      #(
+        Claimed(..scout, stand: standing(location: 8912, off: 100.0)),
+        path_mission.TooFar,
+        "too far",
+      ),
+      #(Claimed(..scout, dead: True), path_mission.Dead, "dead"),
+      #(Claimed(..scout, path: soldier), path_mission.NotListed, "other path"),
+      #(
+        Claimed(..scout, faction: dominion),
+        path_mission.NotListed,
+        "other side",
+      ),
+      #(
+        Claimed(
+          ..scout,
+          faction: dominion,
+          held: [17],
+          mission: 1076,
+          prerequisite: False,
+        ),
+        path_mission.PrerequisiteUnmet,
+        "prerequisite unmet",
+      ),
+      #(Claimed(..scout, held: []), path_mission.NotListed, "episode not held"),
+      #(
+        Claimed(..scout, rows: [
+          row(mission: 35, completed: True, word: 1, state: 0),
+        ]),
+        path_mission.Completed,
+        "completed",
+      ),
+      // Vista 2203 (Dominion, episode 283) has three places, the first at 32622.
+      #(
+        Claimed(
+          ..scout,
+          faction: dominion,
+          held: [283],
+          rows: [row(mission: 2203, completed: False, word: 1, state: 0)],
+          mission: 2203,
+          stand: standing(location: 32_622, off: 0.0),
+        ),
+        path_mission.AlreadyClaimed,
+        "bit set",
+      ),
+      #(Claimed(..scout, node: 1), path_mission.NoSuchPlace, "node too high"),
+      #(
+        Claimed(..scout, path: 1, held: [36], mission: 2120),
+        path_mission.NotAPlaceMission,
+        "a bounty has no places",
+      ),
+    ],
+    fn(refused) {
+      let #(claimed, refusal, because) = refused
+      assert claim(of: claimed) == Error(refusal) as because
+    },
+  )
+}
+
+pub fn a_bounty_quest_sets_its_columns_bit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bounties = fn(held, quests: List(Int)) {
+    path_mission.bounties(
+      tables: fixture_tables.shared(),
+      path: 1,
+      faction: exile,
+      book: book(rows: [], held: [held]),
+      quest_done: fn(quest) { list.contains(quests, quest) },
+    ).owed
+  }
+  // PathSettlerSheriff 9 (mission 2120, episode 36) names Quest2 3889 alone; 15 (mission
+  // 2165, episode 57) names 5002 and 5327.
+  list.each(
+    [
+      #(36, [], [], "no quest done owes nothing"),
+      #(
+        36,
+        [3889],
+        [row(mission: 2120, completed: True, word: 1, state: 0)],
+        "one quest",
+      ),
+      #(
+        57,
+        [5002, 5327],
+        [row(mission: 2165, completed: True, word: 3, state: 0)],
+        "two of two",
+      ),
+      #(
+        57,
+        [5327],
+        [row(mission: 2165, completed: False, word: 2, state: 0)],
+        "one of two",
+      ),
+    ],
+    fn(case_) {
+      let #(episode, quests, owed, because) = case_
+      assert bounties(episode, quests) == owed as because
+    },
+  )
 }

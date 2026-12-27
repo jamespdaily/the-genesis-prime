@@ -96,6 +96,7 @@ fn reads_own_facts_alone(intent intent: intent_character.Intent) -> Bool {
     | intent_character.ItemSalvage(..)
     | intent_character.PathUnlock(..)
     | intent_character.PathChange(..)
+    | intent_character.PathPlace(..)
     | intent_character.AccountItemTake(..)
     | intent_character.RewardRotationAsked(..)
     | intent_character.Roll(..)

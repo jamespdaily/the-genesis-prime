@@ -35,6 +35,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
+import genesis_prime/character/path_reward
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
@@ -314,6 +315,8 @@ pub type State {
     /// The titles the character's completed achievements name that it lacks, as a play finds
     /// them or a turn-in's achievements name them, that no ask is out for yet: the end of an input
     /// takes them, one ask at a time (`character_rule` `titles_reconciled`).
+    /// The path rewards given and whether something is left to work out (`path_reward`).
+    path_rewards: path_reward.Owing,
     titles_owed: List(Int),
     /// The recipes the character's completed achievements reward that it has not learned yet.
     recipes_owed: List(Int),

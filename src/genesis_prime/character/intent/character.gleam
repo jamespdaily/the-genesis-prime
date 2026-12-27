@@ -54,6 +54,7 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
@@ -163,6 +164,8 @@ pub type Intent {
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,
   /// and the flag is 1 when the player pays to skip the cooldown).
   PathChange(request: PathChangeRequest)
+  /// 0x00F3, the claim of a place of a path mission.
+  PathPlace(request: PathPlaceRequest)
   /// 0x0839, the take of one entry of the account inventory (the entry's id is the message's).
   AccountItemTake(request: AccountItemTakeRequest)
   /// 0x07CC, the request for the reward rotation of one content type (0 to 6).

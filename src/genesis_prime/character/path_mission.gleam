@@ -26,6 +26,7 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission.{type PathMission}
 import genesis_prime/data/world/path_mission_target
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldPathMission, HeldPathMission}
 import genesis_prime/shared/player/path_log
@@ -223,6 +224,47 @@ fn added(
     -> Error(Nil)
   })
   HeldPathMission(..row, objective_word: word, completed: done >= target.count)
+}
+
+/// A place the client says the player claims: a mission and the node's number in its area.
+pub type Claim {
+  Claim(mission_id: Int, node: Int)
+}
+
+/// Why a claimed place is refused.
+pub type Refusal {
+  /// The mission is of no held episode, another path or another side.
+  NotListed
+  NotAPlaceMission
+  PrerequisiteUnmet
+  Completed
+  NoSuchPlace
+  AlreadyClaimed
+  Dead
+  TooFar
+}
+
+pub fn placed(
+  tables _tables: table_store.Tables,
+  path _path: Int,
+  faction _faction: Int,
+  book _book: Book,
+  claim _claim: Claim,
+  stand _stand: Place,
+  dead _dead: Bool,
+  prerequisite_holds _prerequisite_holds: fn(Int) -> Bool,
+) -> Result(Book, Refusal) {
+  Error(NotListed)
+}
+
+pub fn bounties(
+  tables _tables: table_store.Tables,
+  path _path: Int,
+  faction _faction: Int,
+  book book: Book,
+  quest_done _quest_done: fn(Int) -> Bool,
+) -> Book {
+  book
 }
 
 /// The path experience of one completed mission. The load's requirement holds the row.

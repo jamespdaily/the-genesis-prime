@@ -85,8 +85,12 @@ import genesis_prime/data/table/matching_game_map
 import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_explorer_activate
+import genesis_prime/data/table/path_explorer_area
+import genesis_prime/data/table/path_explorer_node
 import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
+import genesis_prime/data/table/path_reward
+import genesis_prime/data/table/path_settler_sheriff
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/path_soldier_assassinate
 import genesis_prime/data/table/path_soldier_swat
@@ -265,6 +269,10 @@ import genesis_prime/root/table_loader/requirement
 ///   what a path mission's kills and uses count
 ///   (genesis_prime/data/world/path_mission_target).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
+/// - PathExplorerArea and PathExplorerNode, with WorldLocation2: the places of the Explorer's and
+///   Settler's missions and their numbers (genesis_prime/character/path_place).
+/// - PathReward and PathSettlerSheriff: what a path level, mission or episode gives, and the quests
+///   and title of a bounty (genesis_prime/character/path_reward).
 /// - PublicEvent and PublicEventObjective, with TargetGroup and WorldLocation2: the public
 ///   events of a map's world (genesis_prime/data/world/public_event).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
@@ -396,8 +404,12 @@ pub fn entries() -> List(store.Entry) {
     matching_game_type.entry(),
     path_episode.entry(),
     path_explorer_activate.entry(),
+    path_explorer_area.entry(),
+    path_explorer_node.entry(),
     path_level.entry(),
     path_mission.entry(),
+    path_reward.entry(),
+    path_settler_sheriff.entry(),
     path_soldier_activate.entry(),
     path_soldier_assassinate.entry(),
     path_soldier_swat.entry(),

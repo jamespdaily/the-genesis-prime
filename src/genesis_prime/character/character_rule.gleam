@@ -5167,6 +5167,15 @@ fn forwarded(
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
+    intent_character.PathPlace(..) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
     intent_character.AccountItemTake(request:) ->
       account_item_take_requested(
         state:,
@@ -8364,6 +8373,8 @@ fn path_missions_answered(
     #(state, list.append(logs, written))
   }
   case answer {
+    store.PathRewardPaid(..) ->
+      panic as "a save of path missions is not answered as a paid reward"
     store.PathMissionsSaved -> told([])
     store.PathMissionsAlreadyStored ->
       told([

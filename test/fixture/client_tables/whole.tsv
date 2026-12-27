@@ -59,7 +59,11 @@ MatchingGameMap
 MatchingGameType
 PathEpisode
 PathExplorerActivate
+PathExplorerArea
+PathExplorerNode
 PathLevel
+PathReward
+PathSettlerSheriff
 PathSoldierActivate
 PathSoldierAssassinate
 PathSoldierSWAT

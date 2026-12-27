@@ -492,6 +492,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             hidden_centres: [],
             achievements: [],
             path_missions: [],
+            path_rewards: [],
             titles: [],
             materials: [],
             daily_login: store.no_daily_login,

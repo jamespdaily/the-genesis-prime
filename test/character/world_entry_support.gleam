@@ -301,6 +301,7 @@ pub fn loaded_unlocking(
     decor: [],
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
+    path_rewards: [],
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
@@ -624,6 +625,7 @@ fn loaded_answer(
     decor: [],
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
+    path_rewards: [],
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
@@ -665,6 +667,7 @@ fn loaded_after_rest(
   decor decor: List(store.HeldDecor),
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
+  path_rewards path_rewards: List(Int),
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
   current_craft current_craft: Option(store.CurrentCraft),
@@ -696,6 +699,7 @@ fn loaded_after_rest(
         hidden_centres:,
         achievements:,
         path_missions: [],
+        path_rewards:,
         titles:,
         materials:,
         friendships:,
@@ -771,6 +775,7 @@ pub fn loaded_saved_at(
       decor: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
       current_craft: None,
@@ -1067,6 +1072,7 @@ fn loaded_with_decor(
     decor:,
     rest_experience: 0,
     path_experience: character_support.no_path_experience,
+    path_rewards: [],
     saved_at_unix_ms: saved_at_entry(),
     now: now(),
     current_craft: None,
@@ -1164,6 +1170,7 @@ pub fn entry_holding_a_craft(
       decor: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
       current_craft:,
@@ -1188,6 +1195,64 @@ pub fn entry_played(
   character character: Character,
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   entry_holding_played(tables:, character:, items: novice_items(character:))
+}
+
+/// The player that a play leaves when the store holds these path experiences and the items of
+/// these PathReward rows already given.
+pub fn entry_rewarded(
+  tables tables: table_store.Tables,
+  character character: Character,
+  path_experience path_experience: store.PathExperience,
+  path_rewards path_rewards: List(Int),
+) -> Played {
+  let #(_, loaded) =
+    loaded_after_rest(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      tradeskills: [],
+      achievements: [],
+      titles: [],
+      materials: [],
+      friendships: [],
+      taxi_nodes: [],
+      generic_unlocks: [],
+      account_items: [],
+      account_entitlements: [],
+      residence: None,
+      decor: [],
+      rest_experience: 0,
+      path_experience:,
+      path_rewards:,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+      current_craft: None,
+      hidden_centres: [],
+      return_place: None,
+      copy: None,
+    )
+  let assert world_entry.Join(state: joining, ..) = loaded
+    as "the store holds the character, its place and its level's row"
+  played_in(joined_state(
+    state: joining,
+    tables:,
+    character:,
+    place: join_place(),
+    now: now(),
+  ))
 }
 
 /// What a character's entry decides on these tables, with the Novice set its
@@ -1542,6 +1607,7 @@ fn loaded_after_pools(
     decor: [],
     rest_experience:,
     path_experience:,
+    path_rewards: [],
     saved_at_unix_ms:,
     now:,
     current_craft: None,

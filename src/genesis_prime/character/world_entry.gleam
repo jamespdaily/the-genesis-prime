@@ -197,6 +197,7 @@ import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
+import genesis_prime/character/path_reward
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -1073,6 +1074,7 @@ pub fn loaded(
         hidden_centres:,
         achievements:,
         path_missions:,
+        path_rewards: _,
         titles:,
         materials:,
         friendships:,
@@ -2198,6 +2200,11 @@ pub fn joined(
                 held: paths.held,
                 current: path_log.current_episode(paths:),
                 owed: [],
+              ),
+              path_rewards: path_reward.Owing(
+                paid: set.new(),
+                waiting: path_reward.Looked,
+                told_full: False,
               ),
               titles_owed: titles_owed_at(
                 entry:,

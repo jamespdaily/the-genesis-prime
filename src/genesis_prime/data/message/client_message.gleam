@@ -219,6 +219,7 @@ import genesis_prime/data/message/own_commodity_orders_request.{
   type OwnCommodityOrdersRequest,
 }
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/pending_removal_leave.{
   type PendingRemovalLeave,
@@ -486,6 +487,7 @@ pub type ClientMessage {
   Suggestion(message: Suggestion)
   PlayerReport(message: PlayerReport)
   RandomRollRequest(message: RandomRollRequest)
+  PathPlaceRequest(message: PathPlaceRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
   RapidTransportRequest(message: RapidTransportRequest)
   ChairSitRequest(message: ChairSitRequest)
@@ -1027,6 +1029,8 @@ pub fn decode(
     0x06C5 -> decoded(body, message_id, player_report.decode, PlayerReport)
     0x071B ->
       decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
+    0x00F3 ->
+      decoded(body, message_id, path_place_request.decode, PathPlaceRequest)
     0x00FF ->
       decoded(
         body,
@@ -1322,6 +1326,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     Suggestion(message:) -> suggestion.encode(message)
     PlayerReport(message:) -> player_report.encode(message)
     RandomRollRequest(message:) -> random_roll_request.encode(message)
+    PathPlaceRequest(message:) -> path_place_request.encode(message)
     FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
     RapidTransportRequest(message:) -> rapid_transport_request.encode(message)
     ChairSitRequest(message:) -> chair_sit_request.encode(message)
@@ -1518,6 +1523,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     Suggestion(..) -> suggestion.message_id
     PlayerReport(..) -> player_report.message_id
     RandomRollRequest(..) -> random_roll_request.message_id
+    PathPlaceRequest(..) -> path_place_request.message_id
     FlightPurchaseRequest(..) -> flight_purchase_request.message_id
     RapidTransportRequest(..) -> rapid_transport_request.message_id
     ChairSitRequest(..) -> chair_sit_request.message_id
@@ -1712,6 +1718,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | Suggestion(..)
     | PlayerReport(..)
     | RandomRollRequest(..)
+    | PathPlaceRequest(..)
     | FlightPurchaseRequest(..)
     | RapidTransportRequest(..)
     | ChairSitRequest(..)
@@ -1906,6 +1913,7 @@ pub fn name(message: ClientMessage) -> String {
     Suggestion(..) -> "suggestion"
     PlayerReport(..) -> "player_report"
     RandomRollRequest(..) -> "random_roll_request"
+    PathPlaceRequest(..) -> "path_place_request"
     FlightPurchaseRequest(..) -> "flight_purchase_request"
     RapidTransportRequest(..) -> "rapid_transport_request"
     ChairSitRequest(..) -> "chair_sit_request"

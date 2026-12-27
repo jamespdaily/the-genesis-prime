@@ -416,6 +416,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.PathUnlock(request: message))
     client_request.PathChangeRequest(message:) ->
       ByCharacter(character.PathChange(request: message))
+    client_request.PathPlaceRequest(message:) ->
+      ByCharacter(character.PathPlace(request: message))
     client_request.Ping(..)
     | client_request.Pong(..)
     | client_request.CloseNotice(..)

@@ -1096,7 +1096,17 @@ fn path_missions(
   pool: Pool,
   request: PathMissionsRequest,
 ) -> Result(PathMissionsAnswer, Nil) {
-  let SavePathMissions(
+  case request {
+    store.ClaimPathReward(..) -> Ok(PathMissionsSaved)
+    SavePathMissions(..) -> saved_path_missions(pool, request)
+  }
+}
+
+fn saved_path_missions(
+  pool: Pool,
+  request: PathMissionsRequest,
+) -> Result(PathMissionsAnswer, Nil) {
+  let assert SavePathMissions(
     account_id:,
     character_id:,
     session_epoch:,
@@ -6358,6 +6368,7 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
+        path_rewards: [],
         path_missions: list.map(path_mission_rows, fn(row) {
           store.HeldPathMission(
             path_mission_id: row.path_mission_id,
