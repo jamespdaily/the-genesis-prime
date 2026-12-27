@@ -15,7 +15,7 @@ import support/vendor_sweep_support
 import tools/owned_test
 import unitest
 
-/// The Item2 of a deprecated item three of the seven vendors list first.
+/// The Item2 of a deprecated item three of the vendors list first.
 const deprecated_item = 12_078
 
 /// The one expectation of an item at a vendor, from the client's rows.
@@ -43,12 +43,19 @@ fn price_of(item item: Int) -> expect.Price {
   price
 }
 
-/// The prices the fact `vendor.start_zone_prices` states, read from its statement: after the
-/// colon, groups split by `;` and `,`, each group some Item2 ids then `buy/sell`.
+/// The prices the facts `vendor.start_zone_prices` and `vendor.circuit_goods_prices` state.
 fn fact_prices() -> List(expect.Price) {
-  let assert Ok(statement) =
-    fact_file.statement(record: "vendor.start_zone_prices")
-    as "the fact file holds the start-zone prices"
+  list.append(
+    prices_of(record: "vendor.start_zone_prices"),
+    prices_of(record: "vendor.circuit_goods_prices"),
+  )
+}
+
+/// The prices a fact's statement lists: after the colon, groups split by `;` and `,`, each group
+/// some Item2 ids then `buy/sell`.
+fn prices_of(record record: String) -> List(expect.Price) {
+  let assert Ok(statement) = fact_file.statement(record:)
+    as { "the fact file holds " <> record }
   let assert Ok(#(_, listed)) = string.split_once(statement, "): ")
     as "the statement lists the prices after its colon"
   string.split(string.drop_end(listed, 1), on: "; ")
@@ -68,14 +75,34 @@ fn fact_prices() -> List(expect.Price) {
   })
 }
 
-/// The table the expectation holds is the fact's: the same 22 ids with the same buy and sell
-/// prices at multiplier 1.0, so a change to the fact or to the table alone fails.
-pub fn the_client_price_table_equals_the_start_zone_prices_fact_test() -> Nil {
+/// The table the expectation holds is the facts': the same 52 ids with the same buy and sell
+/// prices at multiplier 1.0, so a change to a fact or to the table alone fails.
+pub fn the_client_price_table_equals_the_price_facts_test() -> Nil {
   use <- owned_test.run(10_000)
   let fact = fact_prices()
-  assert list.length(fact) == 22 as "the fact gives 22 items"
+  assert list.length(fact) == 52 as "the facts give 22 items and 30"
   assert expect.client_prices == fact
-    as "the table holds each id, buy price and sell price of the fact, in its order"
+    as "the table holds each id, buy price and sell price of the facts, in their order"
+}
+
+/// The client's rows of the 30 circuit craft's goods name credits and an amount, which is the buy
+/// price the table holds, and a buy of one is a credit buy.
+pub fn expect_a_row_that_names_credits_costs_its_amount_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let goods = prices_of(record: "vendor.circuit_goods_prices")
+  assert list.length(goods) == 30
+  list.each(goods, fn(price) {
+    let label = "item " <> int.to_string(price.item2_id)
+    let assert Ok(row) =
+      item2.get(tables: client_tables.shared(), id: Item2Id(price.item2_id))
+      as label
+    assert #(row.currency_type_id0, row.currency_type_id1, row.currency_amount0)
+      == #(1, 0, price.buy)
+      as label
+    let expected = the_item(item: price.item2_id)
+    assert expected.credit_buy && expected.buy_due == price.buy as label
+  })
 }
 
 /// Item2 12078 holds flags 0x4000, which the client calls deprecated, so the load leaves it out
@@ -157,7 +184,7 @@ pub fn expect_a_priced_item_of_another_currency_is_not_a_credit_buy_test() -> Ni
     as "such an item is never silently priced"
 }
 
-/// Each of the 21 items the window lists holds joined flags with 0x20 and a family that is
+/// Each of the 51 items the windows list holds joined flags with 0x20 and a family that is
 /// not Quest Item, so the sale is expected `sold`. A row of the Quest Item family (24) or one
 /// whose joined flags lack 0x20 is expected `refused 23`.
 pub fn expect_the_sale_word_of_each_offered_item_test() -> Nil {
@@ -168,8 +195,8 @@ pub fn expect_the_sale_word_of_each_offered_item_test() -> Nil {
       expected.offered
     })
   let items = list.unique(list.map(offered, fn(expected) { expected.item2_id }))
-  assert list.length(items) == 21
-    as "the seven vendors list the same 21 offered items"
+  assert list.length(items) == 51
+    as "the start-zone vendors list 21 offered items and the circuit craft's vendors 30"
   list.each(offered, fn(expected) {
     assert expected.sellable
       as { "item " <> int.to_string(expected.item2_id) <> " is sellable" }
@@ -201,17 +228,17 @@ pub fn expect_the_sale_word_of_each_offered_item_test() -> Nil {
     as "joined flags without 0x20 are not bought by a vendor"
 }
 
-/// The 150 `vendor_item` rows of migration 0023 each have one expectation: 147 are offered and
-/// the three that are not are the deprecated 12078 at position 1 of the three vendors whose
+/// The 315 `vendor_item` rows the migrations insert (150 of 0023, 165 of 0123) each have one
+/// expectation: 312 are offered and the three that are not are the deprecated 12078 at position 1 of the three vendors whose
 /// page lists 22 items (27039, 28739 and 33905).
-pub fn expect_one_line_for_each_of_the_150_rows_test() -> Nil {
+pub fn expect_one_line_for_each_vendor_item_row_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let rows = vendor_sweep_support.item_rows()
-  assert list.length(rows) == 150
-    as "migration 0023 inserts 150 vendor_item rows"
+  assert list.length(rows) == 315
+    as "migrations 0023 and 0123 insert 315 vendor_item rows"
   let expectations = vendor_sweep_support.expectations()
-  assert list.length(expectations) == 150 as "one expectation for each row"
+  assert list.length(expectations) == 315 as "one expectation for each row"
   assert list.map(expectations, fn(expected) {
       #(expected.creature_id, expected.position, expected.item2_id)
     })
@@ -219,7 +246,7 @@ pub fn expect_one_line_for_each_of_the_150_rows_test() -> Nil {
     as "in the rows' order"
   let #(offered, not_offered) =
     list.partition(expectations, fn(expected) { expected.offered })
-  assert list.length(offered) == 147 as "147 offered"
+  assert list.length(offered) == 312 as "312 offered"
   assert list.map(not_offered, fn(expected) {
       #(expected.creature_id, expected.position, expected.item2_id)
     })
@@ -231,7 +258,7 @@ pub fn expect_one_line_for_each_of_the_150_rows_test() -> Nil {
     as "three are not offered: the deprecated item first on three pages"
 }
 
-/// Each of the 150 rows holds the credits one lot costs and the credits the lot sells for: the
+/// Each of the 315 rows holds the credits one lot costs and the credits the lot sells for: the
 /// fact's price of one item times the row's lot (`UI/Vendor/Vendor.lua` lines 420-452: the sum
 /// shown for a sale is the sell price times the stack size). Item 20791 comes in lots of 5, so
 /// it costs 65 and sells for 5; 12078 is not offered and the client shows it no sell price.
@@ -240,7 +267,7 @@ pub fn expect_each_row_holds_the_due_credits_of_one_lot_test() -> Nil {
   use <- unitest.guard(client_tables.present())
   let fact = fact_prices()
   let expectations = vendor_sweep_support.expectations()
-  assert list.length(expectations) == 150 as "150 rows"
+  assert list.length(expectations) == 315 as "315 rows"
   list.each(expectations, fn(expected) {
     let assert Ok(price) =
       list.find(fact, fn(price) { price.item2_id == expected.item2_id })
@@ -262,7 +289,7 @@ pub fn expect_each_row_holds_the_due_credits_of_one_lot_test() -> Nil {
     as "12078 is not offered and has no sell price"
 }
 
-/// An item outside the 22 the client's prices are known for is no silent 0: the load names it.
+/// An item outside those the client's prices are known for is no silent 0: the load names it.
 pub fn expect_an_item_without_a_client_price_fails_the_load_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -271,7 +298,7 @@ pub fn expect_an_item_without_a_client_price_fails_the_load_test() -> Nil {
     list.find(item2.all(client_tables.shared()), fn(row) {
       !list.contains(priced, item2.id(row).value)
     })
-    as "the client holds an item outside the 22"
+    as "the client holds an item outside the table"
   let item = item2.id(other).value
   assert expect.of_rows(
       tables: client_tables.shared(),

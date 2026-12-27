@@ -3851,6 +3851,72 @@ AccountItem	22	a thing of a made-up store offer	item_store
 AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
+TradeskillSchematic2	5617	Weaponsmith circuit recipe of tier 2: two sockets, output Item2 81404, fail item 81889	circuit_craft_test, character_circuit_craft_rule_test, cast_craft_test
+Item2	81281	a crafted weapon of one socket, the output of a planted tier 1 circuit recipe	game_wire_circuit_craft_test
+TradeskillSchematic2	6391	a universal circuit recipe of the Weaponsmith (flags 4)	character_circuit_craft_rule_test
+Item2	81866	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81867	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81868	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81869	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81870	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81871	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81872	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81873	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81874	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81875	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81876	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81877	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81878	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81879	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81880	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81881	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81882	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81883	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81884	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81885	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84010	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84011	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84012	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84013	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84014	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84106	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84108	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84109	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84110	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	35997	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36130	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36131	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36133	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36411	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36428	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36430	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36432	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36452	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36454	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36466	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36467	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36469	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Spell4	42814	Artillerybot summon tier 1	summon_test
+Spell4	71000	the second Artillerybot summon tier 1	summon_rows_test
+Spell4	56251	Artillerybot summon tier 4	summon_test
+Spell4	42894	Bruiserbot summon tier 1	bot_step_test
+Spell4	42810	Repairbot summon tier 1	summon_test
+Spell4	42833	Diminisherbot summon tier 1	summon_test
+Spell4	56487	the bots' limiter	summon_test
+Spell4	34521	Artillerybot attack tier 1	bot_fight_test
+Spell4	49983	Repairbot attack tier 1	bot_fight_test
+Spell4	34429	Diminisherbot attack tier 1	bot_fight_test
+Creature2	42682	Repairbot	summon_test
+Creature2	42683	Artillerybot	summon_test
+Creature2	42684	Diminisherbot	summon_test
+Creature2	42685	Bruiserbot	summon_test
+Creature2	59845	Repairbot of the Dominion	summon_test
+Creature2	59846	Artillerybot of the Dominion	summon_test
+Creature2	59847	Diminisherbot of the Dominion	summon_test
+Creature2	59848	Bruiserbot of the Dominion	summon_test
+SpellLevel	1229	Engineer Diminisherbot, level 22 (class 2)	bot_fight_test, owned_unit_test
+SpellLevel	1230	Engineer Artillerybot, level 4 (class 2)	bot_fight_test, owned_unit_test
+Spell4	56259	Artillerybot attack tier 4	summon_test
 Creature2	32444	Skullcano entrance boat	dungeon_test, portal_test
 Creature2	40772	Skullcano exit portal	dungeon_test
 Creature2	25368	Skullcano lift console	portal_test
