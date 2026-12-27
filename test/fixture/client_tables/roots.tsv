@@ -3851,6 +3851,27 @@ AccountItem	22	a thing of a made-up store offer	item_store
 AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
+Spell4	42814	Artillerybot summon tier 1	summon_test
+Spell4	71000	the second Artillerybot summon tier 1	summon_rows_test
+Spell4	56251	Artillerybot summon tier 4	summon_test
+Spell4	42894	Bruiserbot summon tier 1	bot_step_test
+Spell4	42810	Repairbot summon tier 1	summon_test
+Spell4	42833	Diminisherbot summon tier 1	summon_test
+Spell4	56487	the bots' limiter	summon_test
+Spell4	34521	Artillerybot attack tier 1	bot_fight_test
+Spell4	49983	Repairbot attack tier 1	bot_fight_test
+Spell4	34429	Diminisherbot attack tier 1	bot_fight_test
+Creature2	42682	Repairbot	summon_test
+Creature2	42683	Artillerybot	summon_test
+Creature2	42684	Diminisherbot	summon_test
+Creature2	42685	Bruiserbot	summon_test
+Creature2	59845	Repairbot of the Dominion	summon_test
+Creature2	59846	Artillerybot of the Dominion	summon_test
+Creature2	59847	Diminisherbot of the Dominion	summon_test
+Creature2	59848	Bruiserbot of the Dominion	summon_test
+SpellLevel	1229	Engineer Diminisherbot, level 22 (class 2)	bot_fight_test, owned_unit_test
+SpellLevel	1230	Engineer Artillerybot, level 4 (class 2)	bot_fight_test, owned_unit_test
+Spell4	56259	Artillerybot attack tier 4	summon_test
 Creature2	32444	Skullcano entrance boat	dungeon_test, portal_test
 Creature2	40772	Skullcano exit portal	dungeon_test
 Creature2	25368	Skullcano lift console	portal_test

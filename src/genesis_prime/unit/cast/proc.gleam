@@ -214,8 +214,9 @@ import genesis_prime/unit/cast/state.{
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
   ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
   SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
-  StealthChanged, Strike, TargetChangeEnds, TargetChangeStarts,
-  TargetModifierStart, Tick, TickStrike, UsedUnitDespawns, WindowEnd,
+  StealthChanged, Strike, SummonGone, SummonMade, TargetChangeEnds,
+  TargetChangeStarts, TargetModifierStart, Tick, TickStrike, UsedUnitDespawns,
+  WindowEnd,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/spell/proc
@@ -319,7 +320,9 @@ pub fn heals_landed(
       | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
-      | StealthChanged(..) -> []
+      | StealthChanged(..)
+      | SummonMade(..)
+      | SummonGone(..) -> []
     }
   })
 }
@@ -369,7 +372,9 @@ pub fn resources_spent(
       | FinishTold(..)
       | ShortcutCast(..)
       | QuestAdvanced(..)
-      | StealthChanged(..) -> Error(Nil)
+      | StealthChanged(..)
+      | SummonMade(..)
+      | SummonGone(..) -> Error(Nil)
     }
   })
 }

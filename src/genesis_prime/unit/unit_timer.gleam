@@ -2,7 +2,7 @@
 //// of its core fire.
 ////
 //// ```
-//// TimerId ─ of ─▶ CastTimer | StrikeTimer | ResourceTimer | RegenerationTimer | DeparturesTimer | ControlTimer | GroupReportTimer
+//// TimerId ─ of ─▶ CastTimer | StrikeTimer | ResourceTimer | RegenerationTimer | DeparturesTimer | ControlTimer | GroupReportTimer | SummonTimer
 ////                  │             │              │                  │                  │              │                 │
 ////                  ▼             ▼              ▼                  ▼                  ▼              ▼                 ▼
 ////               cast_due     strike_due     resource.timer_fired   regeneration_due   departures.due   control_due   group_report.timer_fired
@@ -12,7 +12,7 @@
 ////   (`strike.owns`), the class resource (`class_resource.owns`), the player's life
 ////   (`player_life.owns`), the departures terminal's move (`departures.owns`), a state a
 ////   creature's strike holds on the player (`player_control.owns`), the values that wait for
-////   the group (`group_report.owns`).
+////   the group (`group_report.owns`), a bot of the player (`summoned_unit.owns`).
 //// - **A timer no family owns is not the unit's**: it is the connection's (the link's claim).
 //// - **Each family's timer is taken where it is decided**: the cast rule's, the strike's and the
 ////   resource's in the core, the life's (genesis_prime/unit/life/life `regeneration_due`)
@@ -35,6 +35,7 @@ import genesis_prime/unit/player/group_report
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/summon/summoned_unit
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 
@@ -47,16 +48,21 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
     player_life.owns(timer:),
     departures.owns(timer:),
     player_control.owns(timer:),
-    group_report.owns(timer:)
+    group_report.owns(timer:),
+    summoned_unit.owns(timer:)
   {
-    True, _, _, _, _, _, _ -> Ok(input.CastTimer(timer:))
-    False, True, _, _, _, _, _ -> Ok(input.StrikeTimer)
-    False, False, True, _, _, _, _ -> Ok(input.ResourceTimer(timer:))
-    False, False, False, True, _, _, _ -> Ok(input.RegenerationTimer(timer:))
-    False, False, False, False, True, _, _ -> Ok(input.DeparturesTimer)
-    False, False, False, False, False, True, _ -> Ok(input.ControlTimer(timer:))
-    False, False, False, False, False, False, True -> Ok(input.GroupReportTimer)
-    False, False, False, False, False, False, False -> Error(Nil)
+    True, _, _, _, _, _, _, _ -> Ok(input.CastTimer(timer:))
+    False, True, _, _, _, _, _, _ -> Ok(input.StrikeTimer)
+    False, False, True, _, _, _, _, _ -> Ok(input.ResourceTimer(timer:))
+    False, False, False, True, _, _, _, _ -> Ok(input.RegenerationTimer(timer:))
+    False, False, False, False, True, _, _, _ -> Ok(input.DeparturesTimer)
+    False, False, False, False, False, True, _, _ ->
+      Ok(input.ControlTimer(timer:))
+    False, False, False, False, False, False, True, _ ->
+      Ok(input.GroupReportTimer)
+    False, False, False, False, False, False, False, True ->
+      Ok(input.SummonTimer)
+    False, False, False, False, False, False, False, False -> Error(Nil)
   }
 }
 
@@ -95,5 +101,7 @@ pub fn fired(
       ),
       [],
     )
+    // The bot steps in the step that follows every input.
+    input.SummonTimer -> #(entered, [])
   }
 }
