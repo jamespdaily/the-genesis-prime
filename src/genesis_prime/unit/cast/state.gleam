@@ -1728,8 +1728,8 @@ pub type Unbuilt {
   DroppedDespawns(spell4_id: Int)
   /// The UnitStateSet effects an activate cast drops, by the Spell4 id.
   DroppedUnitStates(spell4_id: Int)
-  /// The rows an activate cast leaves out by their Spell4Effects ids
-  /// (`activate.left_out_rows`), by the Spell4 id.
+  /// The rows an activate cast leaves out, those of `activate.left_out_rows` and those on the
+  /// used unit it cannot apply, by the Spell4 id.
   DroppedLeftOut(spell4_id: Int)
   /// The crowd-control effects the plan drops from a spell, by the Spell4 id.
   DroppedControls(spell4_id: Int)

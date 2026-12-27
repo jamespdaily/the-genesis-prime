@@ -657,7 +657,7 @@ fn planned(
 pub fn gaps() -> List(gap.Entry) {
   [
     "An activate cast does not test the target's crowd-control state, fight state or creature word 0x1e4 against the Spell4Conditions mask of its spell, and passes bit 5 of the mask without testing it, because the meaning of the unit word 0xc4 that bit reads is not decoded.",
-    "An activate cast strikes no unit: of the effects the strike would apply to the target or an area it puts only a Fluff or Scale row aimed at the primary target, behind no target apply prerequisite, on the unit it uses. It leaves out, with one log line for the spell, every other such row aimed at the used unit alone behind no target apply prerequisite (a Proxy, Damage, ForcedMove, CrowdControlState, SpellForceRemove or property row), so the unit is used and that effect does not happen; a spell with such a row that also reaches the area or the caster, or holds a target apply prerequisite, is refused, except the kinds the entries on dropped, despawn and quest-advance effects name.",
+    "An activate cast strikes no unit: of the effects the strike would apply to the target or an area it puts only a Fluff or Scale row aimed at the primary target, behind no target apply prerequisite, on the unit it uses. It leaves out, with one log line for the spell, every other such row aimed at the used unit alone behind no target apply prerequisite (a Proxy, Damage, ForcedMove, CrowdControlState, SpellForceRemove or property row), so the unit is used and that effect does not happen; a spell with such a row that also reaches the area or the caster, or holds a target apply prerequisite, is refused, except the kinds the entries on dropped, despawn and quest-advance effects name. A left-out Proxy row is judged by its own aim, so what its spell does to the area or the caster is lost with it: the explosion of the spells 33213, 34728 and 35706, and the teleport of 71989, whose panel (Creature2 62252) counts a use and moves nobody.",
     "A use of a quest object that counts for the player's objective releases the object at the go, so the Fluff or Scale row its spell puts on it shows for no time: spell 31873 on creature 26259 of quest 5891 has a Fluff row of 5,000 ms, and its 0x7f4, 0x7fe and 0x355 go out together.",
     "The node an activate cast puts on the unit it uses carries no life of the creature, so the creature is not told of it: a player who comes into sight of the unit while the caster is out of that player's sight is not shown its Fluff or Scale row (spell 56996 puts one of 300,000 ms on creature 37515), and a stack group that holds one set for all casters counts only the presser's own casts there.",
     "An activate cast drops a Heal, RavelSignal or UnitStateSet effect aimed at the target or an area, the last two with one log line for the spell, so a spell with such an effect stays usable without it.",
@@ -838,6 +838,13 @@ fn reaches_past_caster(effect effect: Spell4Effects) -> Bool {
 /// the row would do to it, so refusing the spell would make the object unusable. Any other
 /// such row refuses the spell, since it would lose an effect on units the player sees struck.
 ///
+/// A row is judged by its own aim, not by what a Proxy's spell does. A left-out Proxy on
+/// the used unit can start a spell whose rows reach the area or the caster, and they are
+/// lost with it: the explosion that 33213, 34728 and 35706 start (through 33240, 34729 and
+/// 35705, Damage, ForcedMove and control rows of targetFlags 4), and the teleport of 71989
+/// (its Proxy 184889 starts Spell4 71988), whose panel, Creature2 62252, then counts a use
+/// and moves nobody.
+///
 /// A QuestAdvanceObjective row aimed at the target does not refuse the spell either: the
 /// plan keeps it, and the go applies it by `spell_plan.quest_advance_lands_on_the_caster`
 /// (genesis_prime/unit/cast/cast `quest_advances_armed`), so a row aimed at the primary target alone,
@@ -956,7 +963,14 @@ fn unapplied_row(effect effect: Spell4Effects) -> LeftOut {
       <> int.to_string(effect.id)
       <> " (effectType "
       <> int.to_string(effect.effect_type)
-      <> ") aims at the used unit, which the activate cast does not strike, so it is not applied",
+      <> ") aims at the used unit, which the activate cast does not strike, so it is not applied"
+      <> case
+      effect_kind.kind_of(effect_type: effect.effect_type) == effect_kind.Proxy
+    {
+      True ->
+        ", nor is anything the spell it starts does, to the area or the caster either"
+      False -> ""
+    },
   )
 }
 

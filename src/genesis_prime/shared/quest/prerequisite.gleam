@@ -4098,6 +4098,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
+      missing: "the vehicle a player rides (type 83): the server seats no unit, so every unit reads as on foot; what the two unit words the client tests hold (0xc0 and 0xc8) is not read",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
       missing: "a player's owned titles (type 288): the checker reads an empty set while the character holds saved titles",
     ),
     gap.Entry(
