@@ -28728,7 +28728,7 @@ proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0xb8: one bit
 grade = "sure"
 
 ["opcode.0xfe"]
-statement = "Message 0xfe (254), world server to client: the player's character flags, 32 bits, stored whole. The client raises CharacterFlagsUpdated; bit 1 is what FriendshipLib.IsLocked returns (friend requests blocked). Other bits belong to other switches (message 0x170 toggles bit 3 and 0x10c bits 5, 6, 7 and 9), so the server sends the whole word."
+statement = "Message 0xfe (254), world server to client: the player's character flags, 32 bits, stored whole. The client raises CharacterFlagsUpdated; bit 1 is what FriendshipLib.IsLocked returns (friend requests blocked). Other bits belong to other switches, so the server sends the whole word."
 proof = "HandleWorldMessage case 0x1403ef871 (jump table 0x1403f1344 entry 254): 0x1403ef888 mov dword ptr [rsi+0x6328], eax, then RaiseUiEvent. IsLocked 0x14070dfe0: 0x14070dfeb mov edx, [rax+0x6328]; shr edx; and edx, 1. The client's own reader through scripts/client_oracle.py check 0xfe 02000000 (2026-12-26): ACCEPTED whole, 32 bits read; the same bytes cut by one byte are REFUSED."
 grade = "sure"
 
