@@ -411,10 +411,8 @@ pub fn captives(
   let is_named = fn(creature_id: Creature2Id) {
     set.contains(named, creature_id.value)
   }
-  let is_quest_person = fn(creature_id: Creature2Id) {
-    let assert Ok(row) = creature2.get(tables, creature_id)
-      as "the load takes no spawn whose creature has no Creature2 row"
-    creature_quest.gives_or_receives_quest(row)
+  let is_quest_person = fn(creature_id) {
+    creature_quest.gives_or_receives_quest(row_of_spawned(tables:, creature_id:))
   }
   let keys = list.append(dict.keys(world.by_id), dict.keys(world.objects))
   list.fold(keys, dict.new(), fn(found, id) {

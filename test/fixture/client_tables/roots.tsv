@@ -3848,3 +3848,4 @@ AccountItem	22	a thing of a made-up store offer	item_store
 AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
+Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test
