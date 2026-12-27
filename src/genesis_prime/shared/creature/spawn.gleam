@@ -2690,7 +2690,7 @@ pub fn reach_of(
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
 /// `combatant.fights_on_sight`) and no quest, no objective link, no taxi node and no stored vendor row
-/// (a player only opens the window of one that sells, as of a flight master), a portal link and no quest,
+/// (a server choice, as for a flight master: a player clicks one that sells and never fights it), a portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly

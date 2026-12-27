@@ -44,8 +44,7 @@ import support/loadout_support
 import support/login_support
 
 /// The credits a character holds when it starts: more than one lot of everything a vendor lists
-/// costs (398,310 at a vendbot), since the sweep sells the second lot for less than it paid, and
-/// less than the most a character may hold (GameFormula 1115), over which a sale pays nothing.
+/// costs (398,310 at a vendbot), since the sweep sells the second lot for less than it paid.
 pub const ample_credits = 450_000
 
 /// What one vendor's sweep gave.

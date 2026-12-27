@@ -29044,6 +29044,8 @@ grade = "sure"
 name = "MayTakeProperty"
 statement = "Tells whether a unit property can go into a socket of a crafting group mask: its UnitProperty2.flags hold 0x4 and 0x200, and its itemCraftingGroupFlagBitMask shares a bit with the mask. A mask that holds 0x40 (Fusion) counts as every group."
 proof = "0x14040f168 test cl, 0x40 with 0x14040f16b mov eax, 0x7f and 0x14040f172 cmovne ebx, eax; 0x14040f182 test dl, 0x4; 0x14040f187 bt edx, 0x9; 0x14040f18d test dword ptr [rax + 0x30], ebx. Rows `table_rows -- UnitProperty2`: exactly ten hold both flags (5, 29, 32, 33, 34, 37, 47, 56, 57, 58)."
+grade = "sure"
+
 ["opcode.0xb8"]
 statement = "Message 0xb8 (184), client to world server: the 'Allow friend requests' switch of the friends window (FriendshipLib.SetLock). Body: one bit, 1 to block."
 proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0xb8: one bit. FriendshipLib.SetLock 0x14070e010: 0x14070e04d mov edx, 0xb8, then SendWorldMessage. FriendsList.lua 1488-1490 passes the unchecked state as blocked."
