@@ -593,6 +593,10 @@ pub fn an_essence_exchange_takes_the_surcharge_and_needs_no_window_test() -> Nil
   let #(state, rules) =
     converters.entered(held: holding_essence(essence: 500, units: 9))
   refused(state:, rules:, message: exchange, case_: "too few units")
+  // Two turns take 400 of the essence.
+  let #(state, rules) =
+    converters.entered(held: holding_essence(essence: 399, units: 10))
+  refused(state:, rules:, message: exchange, case_: "too little of the essence")
 }
 
 pub fn full_bags_take_nothing_test() -> Nil {
