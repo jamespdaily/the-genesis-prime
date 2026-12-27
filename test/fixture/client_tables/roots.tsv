@@ -3851,4 +3851,82 @@ AccountItem	22	a thing of a made-up store offer	item_store
 AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
+Creature2	32444	Skullcano entrance boat	dungeon_test, portal_test
+Creature2	40772	Skullcano exit portal	dungeon_test
+Creature2	25368	Skullcano lift console	portal_test
+Creature2	32942	Skullcano branch door creature	dungeon_event.requirements
+Creature2	32943	Skullcano Mordechai door creature	dungeon_event.requirements
+Creature2	24489	Mordechai Redmoon	dungeon_event.requirements, dungeon_event_test
+Creature2	24895	Mordechai Redmoon Veteran	dungeon_event.requirements
+WorldLocation2	17870	Skullcano start	dungeon.requirements, portal_test
+WorldLocation2	45623	Skullcano return place	dungeon.requirements
+WorldLocation2	18120	Skullcano lift landing	dungeon.requirements, portal_test
+PublicEvent	148	Skullcano event	dungeon_event_test
+PublicEventObjective	321	Skullcano objective 321	dungeon_event_test
+PublicEventObjective	322	Skullcano objective 322	dungeon_event_test
+PublicEventObjective	323	Skullcano objective 323	dungeon_event_test
+PublicEventObjective	324	Skullcano objective 324	dungeon_event_test
+PublicEventObjective	328	Skullcano objective 328	dungeon_event_test
+PublicEventObjective	329	Skullcano objective 329	dungeon_event_test
+PublicEventObjective	333	Skullcano objective 333	dungeon_event_test
+PublicEventObjective	334	Skullcano objective 334	dungeon_event_test
+PublicEventObjective	335	Skullcano objective 335	dungeon_event_test
+PublicEventObjective	336	Skullcano objective 336	dungeon_event_test
+PublicEventObjective	337	Skullcano objective 337	dungeon_event_test
+PublicEventObjective	338	Skullcano objective 338	dungeon_event_test
+PublicEventObjective	339	Skullcano objective 339	dungeon_event_test
+PublicEventObjective	340	Skullcano objective 340	dungeon_event_test
+PublicEventObjective	362	Skullcano objective 362	dungeon_event_test
+PublicEventObjective	364	Skullcano objective 364	dungeon_event_test
+PublicEventObjective	365	Skullcano objective 365	dungeon_event_test
+PublicEventObjective	372	Skullcano objective 372	dungeon_event_test
+PublicEventObjective	376	Skullcano objective 376	dungeon_event_test
+PublicEventObjective	440	Skullcano objective 440	dungeon_event_test
+PublicEventObjective	820	Skullcano objective 820	dungeon_event_test
+PublicEventObjective	838	Skullcano objective 838	dungeon_event_test
+PublicEventObjective	839	Skullcano objective 839	dungeon_event_test
+PublicEventObjective	840	Skullcano objective 840	dungeon_event_test
+PublicEventObjective	841	Skullcano objective 841	dungeon_event_test
+PublicEventObjective	941	Skullcano objective 941	dungeon_event_test
+PublicEventObjective	942	Skullcano objective 942	dungeon_event_test
+PublicEventObjective	943	Skullcano objective 943	dungeon_event_test
+PublicEventObjective	944	Skullcano objective 944	dungeon_event_test
+PublicEventObjective	1989	Skullcano objective 1989	dungeon_event_test
+PublicEventObjective	3203	Skullcano objective 3203	dungeon_event_test
+PublicEventObjective	5179	Skullcano objective 5179	dungeon_event_test
+PublicEventObjective	5345	Skullcano objective 5345	dungeon_event_test
+TargetGroup	2600	Thunderfoot	dungeon_event_test
+TargetGroup	2601	Octog	dungeon_event_test
+Creature2	24475	a Skullcano boss	content_load_test, kel_voreth_spawn_test
+Creature2	24486	a Skullcano boss	content_load_test, kel_voreth_spawn_test
+Creature2	24490	a Skullcano boss	content_load_test, kel_voreth_spawn_test
+Creature2	24493	a Skullcano boss	content_load_test, kel_voreth_spawn_test
+Creature2	24494	a creature of Skullcano	content_load_test
+Creature2	24495	a creature of Skullcano	content_load_test
+Creature2	24498	a creature of Skullcano	content_load_test
+Creature2	24499	a creature of Skullcano	content_load_test
+Creature2	24510	a creature of Skullcano	content_load_test
+Creature2	24512	a creature of Skullcano	content_load_test
+Creature2	24514	a creature of Skullcano	content_load_test
+Creature2	24578	a creature of Skullcano	content_load_test
+Creature2	24579	a creature of Skullcano	content_load_test
+Creature2	24580	a creature of Skullcano	content_load_test
+Creature2	24581	a creature of Skullcano	content_load_test
+Creature2	24618	a creature of Skullcano	content_load_test
+Creature2	25561	a creature of Skullcano	content_load_test
+Creature2	25564	a creature of Skullcano	content_load_test
+Creature2	37751	a creature of Skullcano	content_load_test
+Creature2	39336	a creature of Skullcano	content_load_test
+Spell4	36309	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36310	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36437	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36628	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36650	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41850	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	63298	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	38458	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	38459	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	38461	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	39491	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	39493	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test

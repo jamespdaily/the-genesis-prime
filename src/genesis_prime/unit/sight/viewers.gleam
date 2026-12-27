@@ -211,6 +211,7 @@ import genesis_prime/data/table/id.{
   Creature2DisplayInfoId, Creature2Id, RaceId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -312,6 +313,21 @@ fn event_ended(
       )),
     ]
   }
+}
+
+/// The player with the goals the news tells are done that a lift of its world waits for.
+fn lift_goals_heard(
+  entered entered: unit_state.State,
+  news news: public_event_news.News,
+) -> unit_state.State {
+  let opened =
+    public_event_news.succeeded(news:)
+    |> list.filter(dungeon.awaited)
+    |> set.from_list
+  unit_state.State(
+    ..entered,
+    lift_goals_done: set.union(entered.lift_goals_done, opened),
+  )
 }
 
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
@@ -480,13 +496,13 @@ pub fn map_sent(
         frame: fn() { public_event_frame.of(news) },
       )
     map_message.PublicEvent(news: public_event_news.Ended(end:) as news) -> #(
-      entered,
+      lift_goals_heard(entered:, news:),
       [
         out.Write(public_event_frame.of(news)),
         ..event_ended(entered:, unit_settings:, now:, end:)
       ],
     )
-    map_message.PublicEvent(news:) -> #(entered, [
+    map_message.PublicEvent(news:) -> #(lift_goals_heard(entered:, news:), [
       out.Write(public_event_frame.of(news)),
     ])
     map_message.ForCharacter(answer:) -> #(entered, [

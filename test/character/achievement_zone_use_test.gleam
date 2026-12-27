@@ -169,11 +169,10 @@ pub fn a_reported_zone_no_slot_names_is_not_owed_test() -> Nil {
 
 pub fn a_reported_zone_inside_a_slot_zone_owes_the_slot_zone_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Zone 4814 is added under 1220, 1267 under 4814, and 5001 under a parent with no row.
+  // The client's zone 1267 is inside 4814, which is inside 1220. Zone 5001 is added under a parent
+  // with no row.
   use tables <- achievement_support.with_listed_and_added(
     added: [
-      AddedZone(world_zone_id: 4814, parent_zone_id: 1220),
-      AddedZone(world_zone_id: 1267, parent_zone_id: 4814),
       AddedZone(world_zone_id: 5001, parent_zone_id: 999_999),
     ],
     listed: [
