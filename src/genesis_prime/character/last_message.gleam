@@ -1,5 +1,5 @@
-//// Which messages to the character are a unit's last: the one
-//// answer the host's port, the link's telling and the tests share. A unit ends with exactly one
+//// What the link is told of a unit's messages to the character, and which are a unit's last: the
+//// one answer the host's port, the link's telling and the tests share. A unit ends with exactly one
 //// of them: `UnitEnded`, `MapEnded`, `MapLost` or `UnitFailed`, or `UnitLost` when the host saw it stop with
 //// none.
 
@@ -16,23 +16,18 @@ pub type ForLink {
 }
 
 /// What the link is told of `message`, or `Error(Nil)` when it is told nothing.
-pub fn for_link(message _message: Message) -> Result(ForLink, Nil) {
-  panic as "not built"
-}
-
-/// The unit that sent `message` as its last, or `Error(Nil)` for any other message.
-pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
+pub fn for_link(message message: Message) -> Result(ForLink, Nil) {
   case message {
+    message.Forwarded(seq:, ..) -> Ok(Took(seq:))
     message.UnitEnded(from:, ..)
     | message.MapEnded(from:, ..)
     | message.MapLost(from:, ..)
     | message.UnitFailed(from:, ..)
-    | message.UnitLost(from:) -> Ok(from)
+    | message.UnitLost(from:) -> Ok(Last(from:))
     message.Start(..)
     | message.Stop(..)
     | message.Pause
     | message.Resume
-    | message.Forwarded(..)
     | message.Event(..)
     | message.Expiring(..)
     | message.VisitReading(..)
@@ -110,6 +105,14 @@ pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
     | message.ResetAsked(..)
     | message.FriendsEntered
     | message.FriendsRead(..) -> Error(Nil)
+  }
+}
+
+/// The unit that sent `message` as its last, or `Error(Nil)` for any other message.
+pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
+  case for_link(message:) {
+    Ok(Last(from:)) -> Ok(from)
+    Ok(Took(..)) | Error(Nil) -> Error(Nil)
   }
 }
 
