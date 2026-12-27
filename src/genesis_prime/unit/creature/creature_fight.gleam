@@ -3281,7 +3281,11 @@ fn turning(
         ToViewers(unit_news.CreatureFaces(face:, at_ms: now_ms)),
       ])
     }
-    _, _, _ -> #(state, [])
+    None, _, _
+    | Some(_), True, _
+    | Some(_), False, Resting
+    | Some(_), False, Returning(..)
+    -> #(state, [])
   }
 }
 
@@ -3440,7 +3444,11 @@ fn open_child(
         ],
       )
     }
-    _, _, _ -> #(state, [])
+    Resting, _, _
+    | Returning(..), _, _
+    | Fighting(..), Error(Nil), _
+    | Fighting(..), Ok(_), True
+    -> #(state, [])
   }
 }
 
@@ -3844,10 +3852,13 @@ fn centre_of(
 ) -> Option(area.Pose) {
   // A cast on no one unit is a child on the creature itself, which its 0x7ff names as its
   // primary target: a row on the target is on the creature.
-  let anchor = case anchor, round.start.target {
-    area.FixedAtTarget, None -> area.FixedAtCaster
-    area.FollowsTarget, None -> area.FollowsCaster
-    anchor, _ -> anchor
+  let anchor = case round.start.target {
+    Some(_) -> anchor
+    None ->
+      case anchor {
+        area.FixedAtTarget | area.FixedAtCaster -> area.FixedAtCaster
+        area.FollowsTarget | area.FollowsCaster -> area.FollowsCaster
+      }
   }
   case anchor, cannot_move(fighter:) && !aims_at_target {
     area.FixedAtCaster, _ | area.FollowsCaster, True -> Some(round.start.aim)
@@ -4097,12 +4108,10 @@ fn rounds_ended(state state: State) -> #(State, List(Effect)) {
     Fighting(waiting:, ..) as fighting -> {
       let ended =
         list.flat_map(open_rounds(state:), fn(round) {
-          list.flatten([
-            cancels_of(round:),
-            unlisted_of(entries: round.go_rounds, closing: GoWritten),
-            written_all(round:),
-            [ToViewers(unit_news.CastFinished(cast_id: round.cast_id))],
-          ])
+          closed_round(
+            round:,
+            ending: unit_news.CastFinished(cast_id: round.cast_id),
+          )
         })
       #(
         State(
@@ -4118,6 +4127,20 @@ fn rounds_ended(state state: State) -> #(State, List(Effect)) {
 
 fn waiting_cancelled(waiting waiting: List(Waiting)) -> List(Effect) {
   list.map(waiting, fn(child) { CancelTimer(timer: CastEnds(child.ends)) })
+}
+
+/// A round closed before its time: its timers are cancelled, every entry it reached is written,
+/// and its viewers are told `ending`.
+fn closed_round(
+  round round: Round,
+  ending ending: unit_news.News,
+) -> List(Effect) {
+  list.flatten([
+    cancels_of(round:),
+    unlisted_of(entries: round.go_rounds, closing: GoWritten),
+    written_all(round:),
+    [ToViewers(ending)],
+  ])
 }
 
 /// Every entry the round reached and has not written, written in go order with what was
@@ -4689,12 +4712,8 @@ fn charge_broken(
       }
       let ended =
         list.flat_map(broken, fn(round) {
-          list.flatten([
-            cancels_of(round:),
-            unlisted_of(entries: round.go_rounds, closing: GoWritten),
-            written_all(round:),
-            [ToViewers(unit_news.CastInterrupted(cast_id: round.cast_id))],
-          ])
+          let ending = unit_news.CastInterrupted(cast_id: round.cast_id)
+          closed_round(round:, ending:)
         })
       let interrupted = case broken {
         [first, ..] -> [

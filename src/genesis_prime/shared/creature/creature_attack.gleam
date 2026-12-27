@@ -448,7 +448,12 @@ fn checked(
     )
   let go_count = list.length(times_ms)
   use _ <- result.try(proxies(tables:, sources:, spell4_id:, reading:))
-  use Nil <- result.try(strike_gos_named(spell4_id:, effects:, go_count:))
+  use Nil <- result.try(strike_gos_named(
+    spell4_id:,
+    effects:,
+    go_count:,
+    reading:,
+  ))
   use Nil <- result.try(only_strike_and_delay(effects:, reading:))
   use Nil <- result.try(
     list.try_each(spell_plan.go_numbers(go_count:), fn(go) {
@@ -669,29 +674,28 @@ fn proxy_read(
       prerequisite_id, _ -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
     },
   )
-  use <- bool.lazy_guard(
-    when: list.any(child_rows, fn(row) {
+  let grandchild =
+    list.find(child_rows, fn(row) {
       effect_kind.kind_of(row.effect_type) == effect_kind.Proxy
-    }),
-    return: fn() {
-      let assert Ok(grandchild) =
-        list.find(child_rows, fn(row) {
-          effect_kind.kind_of(row.effect_type) == effect_kind.Proxy
-        })
-        as "the guard found one"
+    })
+  case grandchild {
+    Ok(grandchild) ->
       not_cast(effect, ChildStartsChild(spell4_effects_id: grandchild.id))
-    },
-  )
-  case checked(tables:, sources:, spell4_id: child_id, reading:, child: True) {
-    Error(error) -> not_cast(effect, ChildNotTaken(spell4_id: child_id, error:))
-    Ok(Nil) ->
-      Ok(Proxy(
-        spell4_id: child_id,
-        after_ms: effect.delay_time,
-        on_struck:,
-        faced:,
-        phase_flags: effect.phase_flags,
-      ))
+    Error(Nil) ->
+      case
+        checked(tables:, sources:, spell4_id: child_id, reading:, child: True)
+      {
+        Error(error) ->
+          not_cast(effect, ChildNotTaken(spell4_id: child_id, error:))
+        Ok(Nil) ->
+          Ok(Proxy(
+            spell4_id: child_id,
+            after_ms: effect.delay_time,
+            on_struck:,
+            faced:,
+            phase_flags: effect.phase_flags,
+          ))
+      }
   }
 }
 
@@ -903,19 +907,21 @@ fn strike_gos_of(
   |> list.sort(int.compare)
 }
 
-/// The damage rows, state rows or moves of the creature name at least one go of the cast:
-/// `NoStrikePhase` otherwise.
+/// The damage rows, state rows or moves of the creature name at least one go of the cast, or,
+/// for a boss's cast, a child's Proxy row does: `NoStrikePhase` otherwise.
 fn strike_gos_named(
   spell4_id spell4_id: Int,
   effects effects: List(Spell4Effects),
   go_count go_count: Int,
+  reading reading: Reading,
 ) -> Result(Nil, Unevaluated) {
   let moves = fn(effect: Spell4Effects) {
     moves_itself(effect:)
     && gos_named(phase_flags: effect.phase_flags, go_count:) != []
   }
   let starts_a_child = fn(effect: Spell4Effects) {
-    effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
+    reading != Ordinary
+    && effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
     && gos_named(phase_flags: effect.phase_flags, go_count:) != []
   }
   case

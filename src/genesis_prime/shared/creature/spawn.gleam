@@ -265,12 +265,17 @@ pub fn values_of(
       run_speed: run_speed_of(run_land:, value:),
     )
   }
+  // Each child a go of the attack starts is worked from the effects kept under its Spell4.
   let with_children = fn(attack: Attack, effects: List(AttackEffect)) {
-    creature_combat.map_children(worked(attack, effects), fn(child) {
-      let assert Ok(effects) = dict.get(child_effects, child.spell4_id.value)
-        as "the load keeps each child's effects"
-      worked(child, effects)
-    })
+    use attack, spell4_id, effects_of_child <- dict.fold(
+      child_effects,
+      worked(attack, effects),
+    )
+    use child <- creature_combat.map_children(attack)
+    case child.spell4_id.value == spell4_id {
+      True -> worked(child, effects_of_child)
+      False -> child
+    }
   }
   let values =
     CreatureValues(
@@ -1757,13 +1762,11 @@ fn special_plans(
       // A boss's spell has a plan for each child it starts, by the same reading.
       list.flat_map(keys, fn(key) {
         let #(spell4_id, reading) = key
-        let children = case
+        let children =
           creature_attack.proxies(tables:, sources:, spell4_id:, reading:)
-        {
-          Ok(#(started, _)) ->
-            list.map(started, fn(proxy) { #(proxy.spell4_id, reading) })
-          Error(_) -> []
-        }
+          |> result.map(fn(found) { found.0 })
+          |> result.unwrap([])
+          |> list.map(fn(proxy) { #(proxy.spell4_id, reading) })
         [key, ..children]
       })
       |> list.unique
@@ -1819,10 +1822,7 @@ fn special_plan(
   // (`creature_attack.special_checked`); here the first such refusal fails the spawn load.
   SpecialPlan(
     spell:,
-    proxies: case children {
-      Ok(#(started, _)) -> started
-      Error(_) -> []
-    },
+    proxies: result.map(children, fn(found) { found.0 }) |> result.unwrap([]),
     leaves_out: list.map(result.unwrap(leaves_out, []), id.Spell4Id),
     holds_ms: creature_attack.holds_ms(sources:, spell4_id:, reading: all),
     effects: creature_attack.cast_rows(
@@ -2234,7 +2234,7 @@ fn attack_of(
         )
         |> result.map(fn(built) { #(proxy, built) })
       })
-    _, _ -> Ok([])
+    AutoAttack, _ | Special(..), None -> Ok([])
   })
   use cast <- result.try(case instant {
     True ->

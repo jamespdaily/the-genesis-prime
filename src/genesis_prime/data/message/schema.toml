@@ -1771,7 +1771,7 @@ variants = [
 [[union]]
 name = "start_movement"
 evidence = "0x140c1f070"
-summary = "one movement command of a new unit that the server writes: the kind in 5 bits picks the layout of its data, and the server writes only kind 2, the position, and kind 14, the rotation; kinds 0, 1, 3, 4, 5, 8, 10, 11, 13, 18, 19, 21, 24, 26 and 27 share the layouts of the relayed movement commands, and the client's reader takes all 30 kinds (movement_command)"
+summary = "one movement command of a new unit that the server writes: the kind in 5 bits picks the layout of its data, and the server writes only kind 2, the position, and kind 14, the rotation; kinds 0, 1, 3, 4, 5, 8, 10, 11, 13, 18, 19, 20, 21, 24, 26 and 27 share the layouts of the relayed movement commands, and the client's reader takes all 30 kinds (movement_command)"
 tag_bits = 5
 refused_from = 30
 open_tags = [
@@ -1782,7 +1782,6 @@ open_tags = [
   { tag = 15, question = "What makes the server send kind 15 (timed rotation keys) in a new unit's command list? Candidate: a unit's rotation is keyed in time, which kinds 14, 18 and 21 cover.", named_by = "0x140c1f070" },
   { tag = 16, question = "What makes the server send kind 16 (rotation along one spline) in a new unit's command list? Candidate: a unit's rotation follows one Spline2 spline, as a pair of kind 5 (a guess).", named_by = "0x140c1f070" },
   { tag = 17, question = "What makes the server send kind 17 (rotation along a chain of splines) in a new unit's command list? Candidate: a unit's rotation follows a chain of Spline2 splines, as a pair of kind 6 (a guess).", named_by = "0x140c1f070" },
-  { tag = 20, question = "What makes the server send kind 20 (spin) in a new unit's command list? Candidate: a unit spins, as a whirlwind attack does.", named_by = "movement_command.kind_20" },
   { tag = 22, question = "What makes the server send kind 22 (movement scale) in a new unit's command list? Candidate: a unit grows or shrinks.", named_by = "movement_command.kind_22" },
   { tag = 23, question = "What makes the server send kind 23 (timed movement scale keys) in a new unit's command list? Candidate: a unit's growing or shrinking is keyed in time.", named_by = "movement_command.kind_22" },
   { tag = 25, question = "What makes the server send kind 25 (timed state flags) in a new unit's command list? Candidate: a unit's state flags are keyed in time, as a kind 3 flight does.", named_by = "movement_command.kind_25" },
@@ -1803,6 +1802,7 @@ variants = [
   { tag = 14, name = "rotation", record = "movement_rotation", named_by = "0x140715350" },
   { tag = 18, name = "face_unit", record = "movement_face_unit", named_by = "movement_command.kind_18" },
   { tag = 19, name = "face_point", record = "movement_face_point", named_by = "movement_command.kind_19" },
+  { tag = 20, name = "spin", record = "movement_kind_20", named_by = "movement_command.kind_20" },
   { tag = 21, name = "rotation_default", record = "movement_kind_21", named_by = "movement_command.kind_21" },
   { tag = 24, name = "state_flags", record = "movement_state_flags", named_by = "movement_command.kind_24" },
   { tag = 26, name = "state_default", record = "movement_kind_26", named_by = "movement_command.defaults_with_kind_4_path" },
