@@ -8,7 +8,7 @@
 ////   which neither reading carries.
 //// - The kits of migration 0130 (its header names each guess): Skullcano's Thunderfoot
 ////   (24475) strikes with the guessed 5649 and casts 36309, 36310 and 36437; Octog (24486)
-////   strikes with 36628 and 36650 and casts 41850 and 63298; Mordechai (24489) strikes with
+////   strikes with 36628 and 36650 and casts 41850; Mordechai (24489) strikes with
 ////   38458 and 38459 and casts 38461, 39491 and 39493.
 //// - A creature_special row's refusals (`creature_special`), which a boss's special takes too.
 
@@ -210,10 +210,7 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       #(36_310, 8000, 12_000, 0, 100),
       #(36_437, 20_000, 30_000, 0, 100),
     ]),
-    #(24_486, [36_628, 36_650], [
-      #(41_850, 10_000, 20_000, 0, 100),
-      #(63_298, 25_000, 40_000, 0, 100),
-    ]),
+    #(24_486, [36_628, 36_650], [#(41_850, 10_000, 20_000, 0, 100)]),
     #(24_489, [38_458, 38_459], [
       #(38_461, 8000, 15_000, 0, 100),
       #(39_491, 20_000, 30_000, 0, 100),
