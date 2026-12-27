@@ -631,6 +631,7 @@ fn start_or_fault(
       character:,
       place:,
       moving:,
+      saves:,
       previous:,
       saved_health:,
       items:,
@@ -675,6 +676,7 @@ fn start_or_fault(
         revisions: carried.sent,
         entry:,
         place:,
+        return_place: saves.return_place,
         saved_health:,
         moving:,
         hidden:,
@@ -733,6 +735,7 @@ fn unit_start_of(
   revisions revisions: copy.Revisions,
   entry entry: Entry,
   place place: Place,
+  return_place return_place: Option(Place),
   saved_health saved_health: Option(Int),
   moving moving: Bool,
   hidden hidden: Set(PrerequisiteId),
@@ -757,6 +760,7 @@ fn unit_start_of(
     ),
     arrival: arrival_of(entry:),
     place:,
+    return_place:,
     saved_health:,
     moving:,
     hidden:,
@@ -1085,6 +1089,7 @@ fn at_the_saved_home(
               copy: None,
               saved_at_unix_ms:,
               faction: Faction2Id(character.faction_id),
+              return_place:,
               enter: at_home,
             )
         }
@@ -1108,12 +1113,21 @@ fn at_the_saved_copy(
   copy copy: Option(Int),
   saved_at_unix_ms saved_at_unix_ms: Int,
   faction faction: Faction2Id,
+  return_place return_place: Option(Place),
   enter enter: fn(Place, Option(MapId)) -> Loaded,
 ) -> Loaded {
   case dungeon.by_world(start_place.world_id(place)) {
     Error(Nil) -> enter(place, None)
     Ok(built) ->
-      case dungeon.return_place(tables:, dungeon: built, faction:), copy {
+      case
+        dungeon.return_place(
+          tables:,
+          dungeon: built,
+          faction:,
+          kept: return_place,
+        ),
+        copy
+      {
         Error(Nil), _ ->
           Fault(
             text: "the tables hold no return place for the dungeon of world "
@@ -1968,6 +1982,7 @@ fn joining_a_play(
                 copy:,
                 saved_at_unix_ms:,
                 faction: Faction2Id(character.faction_id),
+                return_place:,
                 enter: fn(place, held) { enter(place, held, visit.NotVisiting) },
               )
           }
@@ -2132,6 +2147,7 @@ pub fn joined(
               revisions: carried.sent,
               entry:,
               place:,
+              return_place: saves.return_place,
               saved_health:,
               moving:,
               hidden:,
@@ -2312,6 +2328,7 @@ pub fn joined(
               ),
               hidden_centres:,
               friendships:,
+              ignored: friendship.ignored(held: friendships),
               friends:,
               neighbouring:,
               status:,

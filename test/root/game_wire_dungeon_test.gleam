@@ -46,6 +46,7 @@ import genesis_prime/data/message/instance_settings_closed.{
   InstanceSettingsClosed,
 }
 import genesis_prime/data/message/instance_settings_show
+import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
@@ -57,6 +58,7 @@ import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/unit_dialog_open
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
@@ -881,7 +883,7 @@ pub fn a_boat_is_clicked_and_leads_into_the_dungeon_on_the_wire_test() -> Nil {
 }
 
 /// What a walker of Infestation has read: its bytes beyond the last read, the clock of its
-/// next move, the units shown to it by their unit id and every frame since it boarded.
+/// next move, the units in its picture by their unit id and every frame since it boarded.
 type Walker {
   Walker(
     time: driven_time.Time,
@@ -923,17 +925,23 @@ fn creature_shown(
 
 /// The walker with these frames read.
 fn saw(walker: Walker, frames: List(Frame), have: BitArray) -> Walker {
+  // In the frames' order: a unit that left sight and was shown again is in the picture.
   let units =
-    list.fold(
-      game_wire_support.of_id(frames, 0x0262),
-      walker.units,
-      fn(units, frame) {
-        case creature_shown(frame.body) {
-          Ok(#(unit_id, unit)) -> dict.insert(units, unit_id, unit)
-          Error(Nil) -> units
-        }
-      },
-    )
+    list.fold(frames, walker.units, fn(units, frame) {
+      case frame.message_id == 0x0262 {
+        True ->
+          case creature_shown(frame.body) {
+            Ok(#(unit_id, unit)) -> dict.insert(units, unit_id, unit)
+            Error(Nil) -> units
+          }
+        False ->
+          list.fold(
+            game_wire_support.destroyed_units([frame]),
+            units,
+            dict.delete,
+          )
+      }
+    })
   Walker(..walker, have:, units:, frames: list.append(walker.frames, frames))
 }
 
@@ -1016,10 +1024,10 @@ fn opened(walker: Walker) -> List(Int) {
   })
 }
 
-/// The door shown nearest the place.
-fn door_at(walker: Walker, x: Float, z: Float) -> Int {
+/// The door of the creature shown nearest the place.
+fn door_at(walker: Walker, creature_id: Int, x: Float, z: Float) -> Int {
   let assert [#(unit_id, _), ..] =
-    shown_of(walker, 22_494)
+    shown_of(walker, creature_id)
     |> list.sort(fn(first, second) {
       let away = fn(unit: #(Int, #(Float, Float, Float))) {
         float.absolute_value(unit.1.0 -. x)
@@ -1037,7 +1045,7 @@ fn kill_all(walker: Walker, creature_id: Int) -> Walker {
   list.fold(shown_of(walker, creature_id), walker, fn(walker, unit) {
     let #(unit_id, #(x, y, z)) = unit
     case
-      list.contains(game_wire_support.destroyed_units(walker.frames), unit_id)
+      !dict.has_key(walker.units, unit_id)
       || list.any(game_client.health_in(frames: walker.frames), fn(health) {
         health.0 == unit_id && health.1 == 0
       })
@@ -1065,46 +1073,64 @@ fn kill_all(walker: Walker, creature_id: Int) -> Walker {
   })
 }
 
-// Whole server: the use's cast, the map's tell and the tracker's message are one client flow that no rule test joins, from the shuttle's click to the exit
-pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
-  let time = driven_time.new()
-  let started =
-    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
-  // Level 50, so the walk's fights are short.
+/// How a walk into an expedition begins: the Exile is placed by the portal that stands in
+/// the world outside, the portal's creature is clicked and answered yes, the dialog's
+/// Normal is chosen and the terrain of the copy is loaded.
+type Boarding {
+  Boarding(
+    /// The world outside, its zone and the place the player stands in, by the portal.
+    outside_world_id: Int,
+    outside_world_zone_id: Int,
+    position: #(Float, Float, Float),
+    portal_creature_id: Int,
+    /// The Spell4Base of the portal's activate spell.
+    spell4_base: Int,
+    world_id: Int,
+    world_zone_id: Int,
+  )
+}
+
+/// The walker of a level 50 Exile aboard the expedition, so the walk's fights are short.
+fn boarded(
+  started started: login_support.Started,
+  time time: driven_time.Time,
+  name name: String,
+  boarding boarding: Boarding,
+) -> Walker {
   let #(game, character) =
     placed_at(
       started:,
       number: 1,
-      name: "Zed Qu",
+      name:,
       level: 50,
-      world_id: 51,
-      world_zone_id: 984,
-      position: #(5826.0, -861.45, -2291.7),
+      world_id: boarding.outside_world_id,
+      world_zone_id: boarding.outside_world_zone_id,
+      position: boarding.position,
     )
-  // An Exile (Faction2 167), whose shuttle this is: the return place goes by faction.
+  // An Exile (Faction2 167), whose portal this is: the return place goes by faction.
   let assert Ok(_) =
     pog.query("update character set faction_id = 167 where character_id = $1")
     |> pog.parameter(pog.int(character))
     |> pog.execute(pog.named_connection(started.settings.pool.pool_name))
   let #(entry, have) = entered(time:, game:, character:)
-  let assert [shuttle] =
+  let assert [portal] =
     list.filter_map(
       game_wire_support.of_id(entry, unit_create_portal.message_id),
       fn(frame) { unit_create_portal.decode(frame.body) },
     )
-    |> list.filter(fn(portal) { portal.creature_id == 22_988 })
-    as "the shuttle is in sight"
+    |> list.filter(fn(portal) {
+      portal.creature_id == boarding.portal_creature_id
+    })
+    as "the portal is in sight"
   let #(cast, have) =
     quest_bot.activate(
       game:,
       have:,
       read: fn(game, have) { read_settled(time:, game:, have:) },
       client_cast_id: 1,
-      unit_id: shuttle.unit_id,
+      unit_id: portal.unit_id,
     )
-  say_yes(game:, confirmed: cast.confirmed, spell4_base: 16_198)
+  say_yes(game:, confirmed: cast.confirmed, spell4_base: boarding.spell4_base)
   let #(finished, have) = read_settled(time:, game:, have:)
   let shown =
     dialog_in(
@@ -1112,9 +1138,10 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
       why: "one at the cast's end",
     )
   choose_normal(game:, unit_id: shown.unit_id)
-  let #(aboard, have) = changed_to(world_id: 1232, time:, game:, have:)
+  let #(aboard, have) =
+    changed_to(world_id: boarding.world_id, time:, game:, have:)
   let assert Ok(loaded) =
-    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1157))
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: boarding.world_zone_id))
   game_client.send_world(
     game:,
     message_id: terrain_loaded.message_id,
@@ -1131,7 +1158,100 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
       units: dict.new(),
       frames: [],
     )
-  let walker = saw(walker, list.append(aboard, landed), have)
+  saw(walker, list.append(aboard, landed), have)
+}
+
+/// The walker clicks the exit of the creature, answers yes and stands, in the world
+/// `world_id`, at the WorldLocation2 `return_location_id`.
+fn leaves_by_the_exit(
+  walker: Walker,
+  creature_id creature_id: Int,
+  spell4_base spell4_base: Int,
+  world_id world_id: Int,
+  return_location_id return_location_id: Int,
+) -> Nil {
+  let Walker(time:, game:, ..) = walker
+  let assert [exit] = shown_of(walker, creature_id)
+  let walker = walk_to(walker, exit.1.0 +. 1.0, exit.1.1, exit.1.2)
+  let #(cast, have) =
+    quest_bot.activate(
+      game:,
+      have: walker.have,
+      read: fn(game, have) { read_settled(time:, game:, have:) },
+      client_cast_id: walker.casts + 1,
+      unit_id: exit.0,
+    )
+  say_yes(game:, confirmed: cast.confirmed, spell4_base:)
+  let #(outside, _) = changed_to(world_id:, time:, game:, have:)
+  let own = game_client.unit_create_player_in(frames: outside)
+  let back = quest_plan_support.place_of(location_id: return_location_id)
+  assert game_wire_support.is_near(
+    left: game_client.placed_by_tail(tail: own.tail),
+    right: #(start_place.x(back), start_place.y(back), start_place.z(back)),
+  )
+}
+
+/// Walks beside the unit and asks to talk to it, the client's request of kind 37: the
+/// server answers with the dialog's opening.
+fn talk_to(walker: Walker, unit: #(Int, #(Float, Float, Float))) -> Walker {
+  let #(unit_id, #(x, y, z)) = unit
+  let walker = walk_to(walker, x +. 1.0, y, z)
+  let assert Ok(body) =
+    interaction_request.encode(InteractionRequest(unit_id:, kind: 37))
+    as "the 0x07EA encodes"
+  game_client.send_world(
+    game: walker.game,
+    message_id: interaction_request.message_id,
+    body:,
+  )
+  let walker = settle(walker)
+  assert list.contains(
+    bot_frames.decoded(
+      walker.frames,
+      unit_dialog_open.message_id,
+      unit_dialog_open.decode,
+    )
+      |> list.map(fn(opened) { opened.unit_id }),
+    unit_id,
+  )
+    as "the talk opens the dialog"
+  walker
+}
+
+/// How the event ends, once.
+fn event_ended(walker: Walker, event_id event_id: Int) -> Nil {
+  let assert [end] =
+    bot_frames.decoded(
+      walker.frames,
+      public_event_end.message_id,
+      public_event_end.decode,
+    )
+    as "the event ends once"
+  assert end.event_id == event_id
+}
+
+// Whole server: the use's cast, the map's tell and the tracker's message are one client flow that no rule test joins, from the shuttle's click to the exit
+pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
+  let walker =
+    boarded(
+      started:,
+      time:,
+      name: "Zed Qu",
+      boarding: Boarding(
+        outside_world_id: 51,
+        outside_world_zone_id: 984,
+        position: #(5826.0, -861.45, -2291.7),
+        portal_creature_id: 22_988,
+        spell4_base: 16_198,
+        world_id: 1232,
+        world_zone_id: 1157,
+      ),
+    )
 
   // Step 1 and the three vents, after which the airlock opens.
   let walker = walk_to(walker, -0.2, -500.0, 87.6)
@@ -1143,7 +1263,7 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
   let walker = list.fold(vents, walker, use_unit)
   assert list.contains(succeeded(walker), 228)
   let walker = walk_to(walker, 0.0, -500.0, 95.0)
-  let airlock = door_at(walker, 0.0, 100.8)
+  let airlock = door_at(walker, 22_494, 0.0, 100.8)
   assert list.contains(opened(walker), airlock)
 
   // The six breaches, after which the hallway's door opens.
@@ -1171,13 +1291,13 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
     )
   assert list.contains(succeeded(walker), 1007)
   let walker = walk_to(walker, -72.4, -512.7, 134.0)
-  assert list.contains(opened(walker), door_at(walker, -72.4, 139.2))
+  assert list.contains(opened(walker), door_at(walker, 22_494, -72.4, 139.2))
 
   // The panel opens the Medical Bay, which the walker then finds.
   let walker = walk_to(walker, -27.0, -521.0, 89.0)
   let assert [panel] = shown_of(walker, 22_662)
   let walker = use_unit(walker, panel)
-  assert list.contains(opened(walker), door_at(walker, -34.1, 86.6))
+  assert list.contains(opened(walker), door_at(walker, 22_494, -34.1, 86.6))
   let walker = walk_to(walker, -34.5, -522.7, 69.1)
   assert list.contains(succeeded(walker), 1438)
 
@@ -1207,35 +1327,122 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
   assert list.contains(succeeded(walker), 229)
     && list.contains(succeeded(walker), 1500)
     as "the parasites and their boss are dead"
-  let assert [end] =
-    bot_frames.decoded(
-      walker.frames,
-      public_event_end.message_id,
-      public_event_end.decode,
-    )
-    as "the event ends once"
-  assert end.event_id == 95
+  event_ended(walker, event_id: 95)
 
   // The exit returns the walker beside the Exiles' shuttle.
   let walker = walk_to(walker, 4.0, -500.0, -12.1)
-  let assert [exit] = shown_of(walker, 22_806)
-  let walker = walk_to(walker, exit.1.0 +. 1.0, exit.1.1, exit.1.2)
-  let #(cast, have) =
-    quest_bot.activate(
-      game:,
-      have: walker.have,
-      read: fn(game, have) { read_settled(time:, game:, have:) },
-      client_cast_id: walker.casts + 1,
-      unit_id: exit.0,
-    )
-  say_yes(game:, confirmed: cast.confirmed, spell4_base: 16_098)
-  let #(outside, _) = changed_to(world_id: 51, time:, game:, have:)
-  let own = game_client.unit_create_player_in(frames: outside)
-  let back = quest_plan_support.place_of(location_id: 16_585)
-  assert game_wire_support.is_near(
-    left: game_client.placed_by_tail(tail: own.tail),
-    right: #(start_place.x(back), start_place.y(back), start_place.z(back)),
+  leaves_by_the_exit(
+    walker,
+    creature_id: 22_806,
+    spell4_base: 16_098,
+    world_id: 51,
+    return_location_id: 16_585,
   )
-  game_client.close(game:)
+  game_client.close(game: walker.game)
+  login_support.stop(started)
+}
+
+// Whole server: a talk joins the unit's mark, the character's answer and the map's count, which no lower test joins, from the transport's click to the exit
+pub fn fragment_zero_is_walked_from_a_transport_to_its_exit_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
+  // Celestion's transport, the second of the Exiles' two: a walker whose click is lost is
+  // returned to Algoroc's.
+  let walker =
+    boarded(
+      started:,
+      time:,
+      name: "Zed Qu",
+      boarding: Boarding(
+        outside_world_id: 51,
+        outside_world_zone_id: 1570,
+        position: #(1036.2, -948.032, -2476.8),
+        portal_creature_id: 69_030,
+        spell4_base: 54_008,
+        world_id: 3180,
+        world_zone_id: 4619,
+      ),
+    )
+
+  // The walk to the ambush, which its eight end; the Incubation's outer door opens.
+  let walker = walk_to(walker, 9870.3, -766.1, -5920.8)
+  assert succeeded(walker) == [4397]
+  let walker = walk_to(walker, 9894.7, -783.4, -6032.5)
+  assert list.contains(succeeded(walker), 4422)
+  let walker =
+    walker
+    |> kill_all(67_999)
+    |> kill_all(68_000)
+  assert list.contains(succeeded(walker), 4425)
+  assert list.contains(opened(walker), door_at(walker, 65_769, 9696.0, -6097.0))
+
+  // The Incubation: its airlock, the find, the three creatures and Jo.
+  let walker = walk_to(walker, 9685.7, -767.6, -6098.1)
+  let walker = walk_to(walker, 9400.1, -789.6, -6081.3)
+  assert list.contains(succeeded(walker), 4421)
+  let walker =
+    list.fold(
+      [
+        #(67_526, #(9455.1, -790.9, -6143.0)),
+        #(67_527, #(9401.4, -787.8, -6085.2)),
+        #(67_528, #(9468.9, -776.3, -6051.7)),
+      ],
+      walker,
+      fn(walker, row) {
+        let #(creature_id, #(x, y, z)) = row
+        walk_to(walker, x, y, z +. 6.0) |> kill_all(creature_id)
+      },
+    )
+  let walker = walk_to(walker, 9400.1, -789.6, -6081.3)
+  let assert [jo] = shown_of(walker, 67_966)
+  let walker = use_unit(walker, jo)
+  list.each([4423, 4449, 4450, 4424], fn(goal) {
+    assert list.contains(succeeded(walker), goal) as int.to_string(goal)
+  })
+
+  // The Biomatics chamber: its airlock, the find, the creature and Syrus's gear.
+  let walker = walk_to(walker, 9685.9, -767.6, -6098.4)
+  let walker = walk_to(walker, 10_121.3, -776.5, -6117.8)
+  let walker = walk_to(walker, 10_474.8, -841.8, -6171.1)
+  assert list.contains(succeeded(walker), 4420)
+  let walker = walk_to(walker, 10_467.0, -842.0, -6148.1)
+  let walker = kill_all(walker, 69_088)
+  let assert [gear] = shown_of(walker, 67_931)
+  let walker = use_unit(walker, gear)
+  assert list.contains(succeeded(walker), 4417)
+    && list.contains(succeeded(walker), 4432)
+
+  // The Creche: its airlock, the overseer and Hugo's three goals, two of them talks.
+  let walker = walk_to(walker, 10_117.3, -774.7, -6117.8)
+  let walker = walk_to(walker, 9831.4, -780.8, -6313.7)
+  let walker = walk_to(walker, 9627.4, -816.4, -6447.3)
+  let walker = walk_to(walker, 9618.2, -815.5, -6481.9) |> kill_all(67_522)
+  let walker = walk_to(walker, 9597.2, -817.0, -6525.6)
+  let assert [hugo] = shown_of(walker, 67_961)
+  let walker = use_unit(walker, hugo)
+  assert list.contains(succeeded(walker), 4445)
+  let walker = walk_to(walker, 9830.7, -780.8, -6316.0)
+  let walker = walk_to(walker, 9853.2, -779.3, -6263.2)
+  let assert [hugo] = shown_of(walker, 68_886)
+  let walker = talk_to(walker, hugo)
+  assert list.contains(succeeded(walker), 4641)
+  let walker = walk_to(walker, 9863.7, -766.0, -5835.8)
+  let assert [hugo] = shown_of(walker, 68_854)
+  let walker = talk_to(walker, hugo)
+  assert list.contains(succeeded(walker), 4642)
+  event_ended(walker, event_id: 680)
+
+  // The transport back returns the walker beside Celestion's.
+  leaves_by_the_exit(
+    walker,
+    creature_id: 69_013,
+    spell4_base: 54_011,
+    world_id: 51,
+    return_location_id: 49_363,
+  )
+  game_client.close(game: walker.game)
   login_support.stop(started)
 }

@@ -492,10 +492,17 @@ pub type Kind {
   /// `spend` together with the account's `entries`. The frames, the items and the account's
   /// entries wait for the store's answer.
   UnlockingGeneric(item: HeldItem, spend: item_charge.Spend, entries: List(Int))
-  /// The opening of the loot bag `bag`: the store is asked to remove it (or lower its stack to
-  /// `bag_after`) and give the item `yield` as `placed`. The frames and the items wait for the
+  /// The opening of the loot bag `bag`, or the salvage of the gear `bag`: the store is asked to
+  /// remove it (or lower its stack to `bag_after`) and give the item `yield`, to the satchel as
+  /// `satchel` and to the bags as `placed`. The frames, the items and the satchel wait for the
   /// store's answer.
-  OpeningBag(bag: HeldItem, bag_after: Int, yield: Int, placed: store.Placed)
+  OpeningBag(
+    bag: HeldItem,
+    bag_after: Int,
+    yield: Int,
+    placed: store.Placed,
+    satchel: List(store.MaterialChange),
+  )
   /// The craft `crafted`: the store is asked to take its materials, make its item and add its
   /// experience. The frames and the state wait for the store's answer.
   Crafting(crafted: craft.Crafted, facts: unit_facts.Facts)
@@ -848,6 +855,7 @@ pub type Reading {
     bag_after: Int,
     yield: Int,
     placed: store.Placed,
+    satchel: List(store.MaterialChange),
     answer: store.ItemsAnswer,
   )
   /// The answer of the items to a craft.
@@ -1621,9 +1629,9 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadUnlockingGeneric(item:, spend:, entries:, answer:)
       })
-    OpeningBag(bag:, bag_after:, yield:, placed:) ->
+    OpeningBag(bag:, bag_after:, yield:, placed:, satchel:) ->
       ExpectsItems(fn(answer) {
-        ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:)
+        ReadOpeningBag(bag:, bag_after:, yield:, placed:, satchel:, answer:)
       })
     Crafting(crafted:, facts:) ->
       ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })

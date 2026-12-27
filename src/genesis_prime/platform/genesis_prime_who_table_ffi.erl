@@ -5,7 +5,7 @@
 %% elements, so the match of `all` and `select`, which is of two, never meets it.
 -module(genesis_prime_who_table_ffi).
 
--export([create/1, put/3, remove/2, all/1, select/2, look_up/2]).
+-export([create/1, put/3, remove/2, all/1, select/3, look_up/3]).
 
 %% Makes the table, named `Name`, owned by the calling process.
 create(Name) ->
@@ -14,23 +14,32 @@ create(Name) ->
                              erlang:unique_integer([positive])}),
     nil.
 
-%% `{ok, {looked_up, Players, Start, AgeMs}}`: the players of the rows of `CharacterIds`, one
-%% `ets:lookup` each, or `{error, table_gone}`, also for a table read between the two steps of
-%% `create`, which has no start yet.
-look_up(Name, CharacterIds) ->
+%% `{ok, {looked_up, Players, Hidden, Start, AgeMs}}`: the players of the rows of `CharacterIds`
+%% that are shown to `Asker` and the ids of those kept from it, one `ets:lookup` each, or
+%% `{error, table_gone}`, also for a table read between the two steps of `create`, which has no
+%% start yet.
+look_up(Name, Asker, CharacterIds) ->
     try
         case ets:lookup(Name, started) of
             [] ->
                 {error, table_gone};
             [{started, SinceMs, Start}] ->
-                Players = [element(4, Row) || CharacterId <- CharacterIds,
-                                              {_, Row} <- ets:lookup(Name, CharacterId)],
-                {ok, {looked_up, Players, Start,
+                Rows = [Row || CharacterId <- CharacterIds,
+                               {_, Row} <- ets:lookup(Name, CharacterId)],
+                {Hidden, Shown} = lists:partition(
+                                    fun(Row) -> hidden_from(Asker, Row) end, Rows),
+                {ok, {looked_up, [element(4, Row) || Row <- Shown],
+                      [element(2, Row) || Row <- Hidden], Start,
                       erlang:monotonic_time(millisecond) - SinceMs}}
         end
     catch
         error:badarg -> {error, table_gone}
     end.
+
+%% Whether the row is kept from the character `Asker`. `select` tests the same rule in its match
+%% specification.
+hidden_from(Asker, {who_row, CharacterId, _, _, Hides}) ->
+    'genesis_prime@platform@who_index':hidden_from(Asker, CharacterId, Hides).
 
 %% Keeps `Row` as the character's row, replacing the one it had.
 put(Name, CharacterId, Row) ->
@@ -51,17 +60,20 @@ all(Name) ->
         error:badarg -> {error, table_gone}
     end.
 
-%% The players of the rows that meet every condition of one of the groups, or
+%% The players of the rows shown to `Asker` that meet every condition of one of the groups, or
 %% `{error, table_gone}`. The table matches by a match specification, so no other
 %% row is copied to the caller. A condition names a field of the player's record,
 %% the third field of the row, by its place; a group with no condition keeps every
-%% row, and no group keeps none.
-select(Name, Groups) ->
-    Player = {element, 4, '$1'},
-    Kept = any_of([all_of([guard(Condition, Player) || Condition <- Group])
+%% row, and no group keeps none. The row's fields are bound by the pattern, not
+%% taken by `element` in a guard, which copies the ignored map of each row.
+select(Name, Asker, Groups) ->
+    Row = {who_row, '$1', '_', '$2', {hides, '$3', '$4'}},
+    Shown = {'orelse', {'=:=', '$1', Asker},
+                       {'not', {'orelse', '$3', {is_map_key, Asker, '$4'}}}},
+    Kept = any_of([all_of([guard(Condition, '$2') || Condition <- Group])
                    || Group <- Groups]),
     try
-        {ok, ets:select(Name, [{{'_', '$1'}, [Kept], [Player]}])}
+        {ok, ets:select(Name, [{{'_', Row}, [Shown, Kept], ['$2']}])}
     catch
         error:badarg -> {error, table_gone}
     end.

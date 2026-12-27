@@ -93,7 +93,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Own status",
-      missing: "an invisible player still reads as online to others: the friends window, the zones, the character info, /who and whispers",
+      missing: "group, guild and channel lists still show a player who ignores the reader or is invisible, and an invisible player still gets invites to groups, guilds, trades, homes, neighbours and friendships",
+    ),
+    gap.Entry(
+      area: "Own status",
+      missing: "a character info answered from the store, as a friend's card at login is and any info of a character that is neither friend nor neighbour, holds the last save of that character, so a player who hides while in the world reads as offline but last online a short time ago",
     ),
     gap.Entry(
       area: "Own status",
@@ -113,7 +117,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Own status",
-      missing: "the server's choices, marked guesses: a display name is unique without regard to case, the state busy or invisible is kept over a login, a sender the target ignores gets no automatic reply, and a block of friend requests ends no invite already held",
+      missing: "the server's choices, marked guesses: a display name is unique without regard to case, the state busy or invisible is kept over a login, a whisper to a player who ignores the sender fails as one to a player who is not there, with no automatic reply, a friend's whisper does not reach an invisible player either, a friend request from a sender the target ignores is answered as one to an offline player, and a block of friend requests ends no invite already held",
     ),
   ]
 }

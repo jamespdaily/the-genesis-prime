@@ -148,6 +148,7 @@ pub fn every_statement_that_saves_a_stack_keeps_its_words_test() -> Nil {
       bag:,
       bag_after: 0,
       placed: placed(bag_index: 4, words: made_words()),
+      satchel: None,
     ),
   )
   assert mine_at(cast:, bag_index: 4).words == made_words() as "bag open"

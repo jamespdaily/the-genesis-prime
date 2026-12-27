@@ -121,6 +121,7 @@ pub fn a_prop_report_goes_to_the_character_without_the_picture_test() {
     ) =
       forward.forwarded(
         entered:,
+        tables: world_entry_support.unit_settings().tables,
         now: world_entry_support.now(),
         seq: 1,
         intent:,

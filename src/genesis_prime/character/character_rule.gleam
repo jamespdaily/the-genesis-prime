@@ -284,6 +284,7 @@ import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -354,6 +355,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
 import genesis_prime/platform/trades/trades_rule
+import genesis_prime/platform/who_index
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
@@ -580,11 +582,13 @@ pub type Out {
   /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
   Chatted(effect: chat.Effect)
   /// The host asks the directory whether the character of `row`, which the client's 0x597 `asked`
-  /// is about, is online (`AskPresence`: the registry's group of the row's folded name) and takes
-  /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
+  /// is about, is online (`AskPresence`: the who row as this character is shown it, then the
+  /// registry's group of the row's folded name) and takes the answer as `Presence`: the 0x0599 is
+  /// written then. It ends the step.
   Online(row: store.CharacterInfo, asked: CharacterInfoRequest)
-  /// The host asks the directory whether the player `name` is online, as `Online` does, and
-  /// takes the answer as `InvitedPresence` with `target`. It ends the step.
+  /// The host asks the directory whether the player `name` is online, by the registry's group
+  /// alone, since a hidden player still gets invites, and takes the answer as `InvitedPresence`
+  /// with `target`. It ends the step.
   LooksUpInvited(name: String, target: Int)
   /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
   /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
@@ -655,6 +659,7 @@ pub fn step(
   let after = hobbies_unlocked(before: state.loaded.level, state: after)
   let #(after, copied) =
     tiers_copied(before: state.tradeskills, state: after, rules:)
+  let after = ignored_changed(before: state, state: after)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
   // an ask or a join ends them.
   let #(after, told) =
@@ -662,8 +667,7 @@ pub fn step(
       state: after,
       decided: who_list.changed(
         state: after.who,
-        row: who_row(state: after, rules:),
-        connection: rules.connection,
+        row: listed_row(state: after, rules:),
       ),
     )
   let #(after, reopened) = entry_rights_changed(before: state, state: after)
@@ -764,7 +768,7 @@ fn entry_rights_changed(
       && state.neighbouring.neighbours == before.neighbouring.neighbours
       && {
       state.friendships == before.friendships
-      || ignored_characters(state:) == ignored_characters(state: before)
+      || state.ignored == before.ignored
     },
     return: #(state, []),
   )
@@ -810,6 +814,16 @@ fn visitors_group(
     Some(held) -> [Visitors(effect: effect(held.residence_id))]
     None -> []
   }
+}
+
+/// The ignored characters after a step that changed the held list, ahead of the who row that
+/// hides from them.
+fn ignored_changed(before before: State, state state: State) -> State {
+  use <- bool.guard(
+    when: state.friendships == before.friendships,
+    return: state,
+  )
+  State(..state, ignored: friendship.ignored(held: state.friendships))
 }
 
 /// The friends' state after a step that changed the friend list or the neighbour list.
@@ -884,6 +898,28 @@ fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
     faction_id: state.loaded.faction_id,
     path: state.loaded.path,
     world_zone_id: chat.world_zone_id(state.chat),
+  )
+}
+
+/// The row the who index is told of the player: what the list shows, and whom it is kept from.
+fn listed_row(
+  state state: State,
+  rules rules: Rules,
+) -> who_index.WhoRow(who.WhoPlayer) {
+  let player = who_row(state:, rules:)
+  who_index.WhoRow(
+    character_id: player.character_id,
+    connection: rules.connection,
+    player:,
+    hides: hides(state:),
+  )
+}
+
+/// Whom the player hides from.
+fn hides(state state: State) -> who_index.Hides {
+  who_index.Hides(
+    invisible: state.status.presence == friendship_presence.Invisible,
+    ignored: state.ignored,
   )
 }
 
@@ -1415,16 +1451,24 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
-    // A whisper's target answers it by itself while away or busy, unless it ignores the sender.
+    // A whisper to a player who hides from its sender is not heard, so the sender reads what it
+    // reads of a player who is not there (`opcode.0x1d9.text`, a marked guess); one's own
+    // whisper is heard. A target that hears it answers it by itself while away or busy.
     character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
-      let reply = case
-        list.contains(ignored_characters(state:), speaker.character_id)
-      {
-        True -> None
-        False -> own_status.reply(state: state.status)
-      }
+      use <- bool.guard(
+        when: who_index.hidden_from(
+          asker: speaker.character_id,
+          character_id: store.character_id_number(id: state.character_id),
+          hides: hides(state:),
+        ),
+        return: #(state, without_player(tell:)),
+      )
       let #(chat, effects) =
-        chat.told_answering(chat: state.chat, tell:, reply:)
+        chat.told_answering(
+          chat: state.chat,
+          tell:,
+          reply: own_status.reply(state: state.status),
+        )
       chat_decided(state:, chat:, effects:)
     }
     character_message.Told(tell: chat_tell.MailWaiting) ->
@@ -1464,8 +1508,20 @@ fn taken(
           map:,
         ),
       )
-    character_message.EntranceAsked(from:, visit:, world_id:) ->
-      entrance_asked(state:, from:, visit:, world_id:)
+    character_message.EntranceAsked(
+      from:,
+      visit:,
+      world_id:,
+      return_location_id:,
+    ) ->
+      entrance_asked(
+        state:,
+        rules:,
+        from:,
+        visit:,
+        world_id:,
+        return_location_id:,
+      )
     character_message.ResetAsked(from:, visit:, world_id:) ->
       reset_asked(state:, from:, visit:, world_id:)
     character_message.GroupAsked(asked:, own_realm:) ->
@@ -1622,8 +1678,7 @@ fn taken(
         state:,
         decided: who_list.entered(
           state: state.who,
-          row: who_row(state:, rules:),
-          connection: rules.connection,
+          row: listed_row(state:, rules:),
         ),
       )
     character_message.WhoAsked(request:) ->
@@ -2447,7 +2502,14 @@ fn read_store(
       grid_answered(state:, rules:, now:, save:, answer:)
     character_ask.ReadGathering(gain:, facts:, answer:) ->
       gather_answered(state:, rules:, now:, gain:, facts:, answer:)
-    character_ask.ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:) ->
+    character_ask.ReadOpeningBag(
+      bag:,
+      bag_after:,
+      yield:,
+      placed:,
+      satchel:,
+      answer:,
+    ) ->
       loot_bag_answered(
         state:,
         rules:,
@@ -2456,6 +2518,7 @@ fn read_store(
         bag_after:,
         yield:,
         placed:,
+        satchel:,
         answer:,
       )
     character_ask.ReadChanging(change:, seq:, place:, answer:) ->
@@ -5054,19 +5117,36 @@ fn synced_to(
   }
 }
 
-/// The player walked into the entrance of the dungeon `world_id`: whether its owner's copy is
+/// The player walked into the entrance of the dungeon `world_id`, or clicked its transport: whether its owner's copy is
 /// in use is asked, for the dialog of the visit. The answer goes to the unit, which alone
 /// knows whether the visit goes on: the character takes no message while its ask is out, so its
 /// unit, its group and a leave are then as they are now.
 fn entrance_asked(
   state state: State,
+  rules rules: Rules,
   from from: UnitAddress,
   visit visit: Int,
   world_id world_id: Int,
+  return_location_id return_location_id: Option(Int),
 ) -> #(State, List(Out)) {
   use <- bool.lazy_guard(from != state.unit, fn() {
     dropped(state:, what: "an entrance's question")
   })
+  // A clicked transport's place is kept, to return the player to it. A dialog closed without
+  // entering leaves it, and the next click or recall replaces it. An entrance walked into names
+  // no row, and the load refuses a dungeon whose return row is missing (dungeon.requirements).
+  let kept =
+    return_location_id
+    |> option.to_result(Nil)
+    |> result.try(start_place.place_of_row(tables: rules.tables, location_id: _))
+  let state = case kept {
+    Ok(place) ->
+      State(
+        ..state,
+        saves: character.Saves(..state.saves, return_place: Some(place)),
+      )
+    Error(Nil) -> state
+  }
   let kind = character_ask.Visiting(visit:)
   #(State(..state, asking: Some(kind)), [
     AskCopy(
@@ -5852,7 +5932,8 @@ fn chat_decided_now(
 }
 
 /// What the connection does with a tell when it holds no player in the world: a whisper is
-/// answered `NotHeard`, any other tell is dropped.
+/// answered `NotHeard`, any other tell is dropped. A player who hides from a whisper's sender
+/// answers it the same way, so that the sender cannot tell the two apart.
 pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
   case tell {
     chat_tell.Whisper(whisper:, from:, ..) -> [
@@ -8429,73 +8510,98 @@ fn talked(
     )
   let window = interaction.after(window: taken.window, held: state.window)
   let state = State(..state, logged: taken.logged, window:)
-  let #(state, logs, frames, told, unlock) =
-    list.fold(taken.effects, #(state, [], [], quiet, None), fn(so_far, effect) {
-      let #(state, logs, frames, told, unlock) = so_far
-      case effect {
-        interaction.Log(level:, text:) -> #(
-          state,
-          list.append(logs, [Log(level:, text:)]),
-          frames,
-          told,
-          unlock,
-        )
-        interaction.OpenDialog(unit_id:) -> #(
-          tools_owed(state:, rules:, facts:, unit_id:),
-          logs,
-          list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
-          told,
-          unlock,
-        )
-        interaction.TalkedTo(target:, checklist_index:) -> {
-          let #(state, counted) =
-            counted_by(
-              state:,
-              rules:,
-              now:,
-              facts:,
-              event: objective_event.TalkedTo(target:, checklist_index:),
+  let #(state, logs, frames, told, unlock, tells) =
+    list.fold(
+      taken.effects,
+      #(state, [], [], quiet, None, []),
+      fn(so_far, effect) {
+        let #(state, logs, frames, told, unlock, tells) = so_far
+        case effect {
+          interaction.Log(level:, text:) -> #(
+            state,
+            list.append(logs, [Log(level:, text:)]),
+            frames,
+            told,
+            unlock,
+            tells,
+          )
+          interaction.OpenDialog(unit_id:) -> #(
+            tools_owed(state:, rules:, facts:, unit_id:),
+            logs,
+            list.append(frames, [character_frame.dialog_open_frame(unit_id:)]),
+            told,
+            unlock,
+            tells,
+          )
+          interaction.TalkedTo(target:, checklist_index:) -> {
+            let #(state, counted) =
+              counted_by(
+                state:,
+                rules:,
+                now:,
+                facts:,
+                event: objective_event.TalkedTo(target:, checklist_index:),
+              )
+            #(
+              state,
+              logs,
+              list.append(frames, counted.frames),
+              then_told(first: told, second: Told(..counted, frames: [])),
+              unlock,
+              tells,
             )
-          #(
+          }
+          // The tell goes after the frames, so that the dialog's 0x0357 is before what the goal's
+          // end sends (`opcode.0x357.order`).
+          interaction.TellTalk(unit_id:) -> #(
             state,
             logs,
-            list.append(frames, counted.frames),
-            then_told(first: told, second: Told(..counted, frames: [])),
+            frames,
+            told,
             unlock,
+            [
+              tells_map(
+                state:,
+                told: map_message.TalkedInCopy(unit: state.unit, unit_id:),
+              ),
+            ],
+          )
+          interaction.OpenVendor(unit_id:, vendor:) -> #(
+            state,
+            logs,
+            list.append(frames, [
+              character_frame.vendor_items_frame(unit_id:, vendor:),
+              character_frame.buyback_list_frame(
+                tables: rules.tables,
+                entries: state.buyback.entries,
+              ),
+            ]),
+            told,
+            unlock,
+            tells,
+          )
+          interaction.RefuseVendor(unit_id:, code:) -> #(
+            state,
+            logs,
+            list.append(frames, [
+              character_frame.generic_error_frame(code:),
+              character_frame.vendor_refused_frame(unit_id:),
+            ]),
+            told,
+            unlock,
+            tells,
+          )
+          interaction.UnlockTaxiNode(node_id:) -> #(
+            state,
+            logs,
+            frames,
+            told,
+            Some(node_id),
+            tells,
           )
         }
-        interaction.OpenVendor(unit_id:, vendor:) -> #(
-          state,
-          logs,
-          list.append(frames, [
-            character_frame.vendor_items_frame(unit_id:, vendor:),
-            character_frame.buyback_list_frame(
-              tables: rules.tables,
-              entries: state.buyback.entries,
-            ),
-          ]),
-          told,
-          unlock,
-        )
-        interaction.RefuseVendor(unit_id:, code:) -> #(
-          state,
-          logs,
-          list.append(frames, [
-            character_frame.generic_error_frame(code:),
-            character_frame.vendor_refused_frame(unit_id:),
-          ]),
-          told,
-          unlock,
-        )
-        interaction.UnlockTaxiNode(node_id:) -> #(
-          state,
-          logs,
-          frames,
-          told,
-          Some(node_id),
-        )
-      }
-    })
+      },
+    )
   case unlock {
     Some(node_id) ->
       asks_store(
@@ -8508,8 +8614,11 @@ fn talked(
         )),
         kind: character_ask.SavingTaxiNode(node_id:, seq:),
       )
-    None ->
-      intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+    None -> {
+      let #(state, outs) =
+        intent_settled(state:, seq:, before: logs, frames:, told:, copied: [])
+      #(state, list.append(outs, tells))
+    }
   }
 }
 
@@ -10380,7 +10489,10 @@ fn drawn(
         seq:,
         entropy:,
       )
-    Some(character.Rolling(waiting: character.WaitingBagOpen(bag:, drops:), ..)) ->
+    Some(character.Rolling(
+      waiting: character.WaitingBagOpen(bag:, drops:),
+      ..,
+    )) ->
       bag_drawn(
         state: State(..state, rolling: None),
         rules:,
@@ -15483,10 +15595,7 @@ fn timer_fired(
           )
       }
     character_message.WhoResendTimer ->
-      who_decided(
-        state:,
-        decided: who_list.resend(state: state.who, connection: rules.connection),
-      )
+      who_decided(state:, decided: who_list.resend(state: state.who))
     character_message.ChallengeTimer ->
       challenge_stepped(
         state:,
@@ -16267,9 +16376,9 @@ fn report_save(
 }
 
 /// The client's salvage request for an item (0x015E), decided by `loot_bag.decide`. A request
-/// the client's sender never makes, and an item the tables allow that no record gives contents
-/// to, are logged and answered with nothing; one the client's own check refuses is answered with
-/// the item error; a bag with a record asks the host for the roll that picks what it gives.
+/// the client's sender never makes, and an item with nothing to give, are logged and answered
+/// with nothing; one the client's own check refuses is answered with the item error; a bag with a
+/// record, and gear, asks the host for the roll that picks what it gives.
 fn loot_bag_requested(
   state state: State,
   rules rules: Rules,
@@ -16329,11 +16438,13 @@ fn loot_bag_requested(
   }
 }
 
-/// The host drew the roll of an opening: the item the bag gives is picked among its recorded
-/// items, and the store is asked to remove the bag (or lower its stack) and give the item
-/// together. The bag is taken out of the bags first, so a bag that was the last of its stack
-/// frees its slot for the yield; a yield no place holds is refused with Item_InventoryFull, the
-/// bag kept. The growth of the bag's own stack (a bag that yields itself) is in `bag_after`.
+/// The host drew the roll of an opening or a salvage: the item it gives is picked among
+/// `drops`, and the store is asked to remove the bag or the gear (or lower its stack) and give
+/// one of the item together. A crafting material goes to the supply satchel first, and
+/// what the satchel does not take goes to the bags. The bag is taken out of the bags first, so
+/// one that was the last of its stack frees its slot for the yield; a yield no place holds is
+/// refused with Item_InventoryFull, the bag kept. The growth of the bag's own stack (a bag that
+/// yields itself) is in `bag_after`.
 fn bag_drawn(
   state state: State,
   rules rules: Rules,
@@ -16343,6 +16454,13 @@ fn bag_drawn(
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
   let yield = creature_drop.pick_among(drops:, entropy:)
+  let routed =
+    supply_satchel.route(
+      tables: rules.tables,
+      held: state.materials,
+      item2_id: Item2Id(yield),
+      count: 1,
+    )
   let lowered =
     bag_taken(items: state.items, bag:, bag_after: bag.stack_count - 1)
   case inventory.size(items: lowered, tables: rules.tables) {
@@ -16362,7 +16480,7 @@ fn bag_drawn(
           items: lowered,
           size:,
           item2_id: Item2Id(yield),
-          amount: 1,
+          amount: routed.returned,
           item_flags: 0,
           unix_ms: step.unix_milliseconds(now:),
         )
@@ -16407,8 +16525,15 @@ fn bag_drawn(
               bag:,
               bag_after:,
               placed:,
+              satchel: option.from_result(list.first(routed.changes)),
             )),
-            kind: character_ask.OpeningBag(bag:, bag_after:, yield:, placed:),
+            kind: character_ask.OpeningBag(
+              bag:,
+              bag_after:,
+              yield:,
+              placed:,
+              satchel: routed.changes,
+            ),
           )
         }
       }
@@ -16433,10 +16558,11 @@ fn bag_taken(
   }
 }
 
-/// The store answered the opening of the loot bag `bag`. Saved: the bag is gone or lowered, the
-/// stacks that grew hold their new counts and the made stack (with the guid the store gave it)
-/// joins the bags; the client is told the removal or the lowered count, then the growth, then
-/// the added item, each with the Salvage reason. A save the store did not make keeps the bag and
+/// The store answered the opening or salvage of `bag`. Saved: the bag is gone or lowered, the
+/// satchel holds its new count, the stacks that grew hold their new counts and the made stack
+/// (with the guid the store gave it) joins the bags; the client is told the removal or the
+/// lowered count, then the satchel's count, then the growth, then the added item, each item
+/// change with the Salvage reason. A save the store did not make keeps the bag and
 /// tells DbFailure. Any other answer ends the connection, the state kept.
 fn loot_bag_answered(
   state state: State,
@@ -16446,11 +16572,12 @@ fn loot_bag_answered(
   bag_after bag_after: Int,
   yield yield: Int,
   placed placed: store.Placed,
+  satchel satchel: List(store.MaterialChange),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
   case answer, placed.make {
     store.ItemMade(item_guid:), [stack] ->
-      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, made: [
+      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, satchel:, made: [
         store.HeldItem(
           item_guid:,
           item2_id: placed.item2_id,
@@ -16461,13 +16588,22 @@ fn loot_bag_answered(
         ),
       ])
     store.ItemsSaved, [] ->
-      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, made: [])
+      bag_saved(
+        state:,
+        rules:,
+        now:,
+        bag:,
+        bag_after:,
+        placed:,
+        satchel:,
+        made: [],
+      )
     store.ItemsNotSaved, _ ->
       bag_not_saved(
         state:,
         bag:,
         yield:,
-        why: "a later login holds the character, or the bags are not as held",
+        why: "a later login holds the character, or the bags or the satchel are not as held",
       )
     store.SaveRefused(constraint:), _ ->
       bag_not_saved(
@@ -16527,7 +16663,8 @@ fn bag_not_saved(
   ])
 }
 
-/// The saved opening of `bag`: the items change, and the client is told in order.
+/// The saved opening or salvage of `bag`: the items and the satchel change, the client is told
+/// in order and the objectives are read over what is held now.
 fn bag_saved(
   state state: State,
   rules rules: Rules,
@@ -16535,6 +16672,7 @@ fn bag_saved(
   bag bag: HeldItem,
   bag_after bag_after: Int,
   placed placed: store.Placed,
+  satchel satchel: List(store.MaterialChange),
   made made: List(HeldItem),
 ) -> #(State, List(Out)) {
   let before = state.items
@@ -16546,7 +16684,12 @@ fn bag_saved(
       ),
       made,
     )
-  let state = State(..state, items:)
+  let state =
+    State(
+      ..state,
+      items:,
+      materials: supply_satchel.after(held: state.materials, changes: satchel),
+    )
   let #(state, copied, _) = items_copied(state:, items:, before: [])
   let unix_ms = step.unix_milliseconds(now:)
   let reason = item_frame.salvage
@@ -16574,6 +16717,7 @@ fn bag_saved(
         ]
         False -> []
       },
+      character_frame.supply_satchel_frames(changes: satchel),
       item_frame.grown_then_made_frames(
         tables: rules.tables,
         grow: placed.grow,
@@ -16583,9 +16727,16 @@ fn bag_saved(
       ),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
+  let #(state, counted) =
+    fired(state:, trigger: character_message.HeldChange)
   #(
     state,
-    list.flatten([copied, told, items_timer(before:, after: items, now:)]),
+    list.flatten([
+      copied,
+      told,
+      items_timer(before:, after: items, now:),
+      counted,
+    ]),
   )
 }
 

@@ -77,7 +77,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The dialog's allowed difficulties: bit 0, Normal.
@@ -307,10 +307,25 @@ fn visit_asked(
           from: entered.address,
           visit: number,
           world_id: entrance.dungeon.world_id,
+          return_location_id: clicked_return(entrance:),
         )),
       ])
     }
     False -> #(entered, [restricted()])
+  }
+}
+
+/// The return row of the clicked transport, which the character keeps: `None` for an
+/// entrance walked into.
+fn clicked_return(entrance entrance: Entrance) -> Option(Int) {
+  case entrance.dungeon.entry {
+    dungeon.WalkedInto(..) -> None
+    dungeon.Clicked(..) ->
+      list.find(entrance.dungeon.entrances, fn(way) {
+        way.creature_id == entrance.creature_id.value
+      })
+      |> result.map(fn(way) { way.return_location_id })
+      |> option.from_result
   }
 }
 

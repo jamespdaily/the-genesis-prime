@@ -729,6 +729,7 @@ fn told_name(told told: map_message.Told) -> String {
       case told {
         map_message.Say(..) -> "TellSay"
         map_message.Released(..) -> "TellReleased"
+        map_message.TalkedInCopy(..) -> "TellTalkedInCopy"
         map_message.ClaimChair(..) -> "TellClaimChair"
         map_message.ReleaseChair(..) -> "TellReleaseChair"
         map_message.StandProp(..) -> "TellStandProp"

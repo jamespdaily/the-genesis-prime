@@ -836,6 +836,7 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
       reading: friend_status.ForRound,
       found: Ok(LookedUp(
         players: [who_support.player(character: 42, name: "Yan")],
+        hidden: [],
         start: 1,
         age_ms: 200_000,
       )),

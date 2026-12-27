@@ -32,6 +32,9 @@ pub type Talkable {
     hostile_to: Hostile,
     /// Each crowd control state the unit is held in; a static object holds none.
     held: List(CrowdControlState),
+    /// Whether an open talk goal of a public event the player is in offers a talk with the
+    /// unit.
+    event_talk: Bool,
   )
 }
 

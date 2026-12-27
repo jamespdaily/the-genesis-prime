@@ -456,6 +456,19 @@ pub fn a_giver_with_a_stored_row_of_any_type_is_not_written_test() -> Nil {
   })
 }
 
+pub fn a_giver_stored_only_inside_a_built_expedition_still_stands_outside_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let scene = support.inputs()
+  // Fragment Zero (World 3180) stores Freight Supervisor Lola, who also stands at its transports.
+  let inside =
+    Inputs(..scene, stored: [
+      Stored(SpawnId(2), support.giver, 0, 3180, 5.0, 0.0, 5.0),
+      ..scene.stored
+    ])
+  assert plan_of(inputs: inside).outcomes == stands_for_the_scene()
+    as "a row inside an expedition serves no quest outside it"
+}
+
 pub fn a_giver_whose_position_has_no_ground_read_is_left_out_never_given_height_zero_test() -> Nil {
   use <- owned_test.run(60_000)
   let scene = support.inputs()

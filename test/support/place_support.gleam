@@ -29,6 +29,11 @@ pub fn in_infestation(x x: Float, z z: Float) -> Place {
   at(world_id: 1232, world_zone_id: 1157, x:, y: -500.0, z:)
 }
 
+/// A place in Fragment Zero (World 3180, WorldZone 4618).
+pub fn in_fragment_zero(x x: Float, z z: Float) -> Place {
+  at(world_id: 3180, world_zone_id: 4618, x:, y: -760.0, z:)
+}
+
 /// The place in the World row `world_id`, with the zone and the position,
 /// facing as a character that has never turned does, for a test whose world is
 /// not 0 (`start_place.place` refuses world 0).
