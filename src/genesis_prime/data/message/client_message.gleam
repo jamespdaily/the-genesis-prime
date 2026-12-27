@@ -266,6 +266,9 @@ import genesis_prime/data/message/statistic_event.{type StatisticEvent}
 import genesis_prime/data/message/store_catalog_request.{
   type StoreCatalogRequest,
 }
+import genesis_prime/data/message/store_history_request.{
+  type StoreHistoryRequest,
+}
 import genesis_prime/data/message/store_purchase.{type StorePurchase}
 import genesis_prime/data/message/store_purchase_for_character.{
   type StorePurchaseForCharacter,
@@ -507,6 +510,7 @@ pub type ClientMessage {
   StoreCatalogRequest(message: StoreCatalogRequest)
   StorePurchase(message: StorePurchase)
   StorePurchaseForCharacter(message: StorePurchaseForCharacter)
+  StoreHistoryRequest(message: StoreHistoryRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -1125,6 +1129,13 @@ pub fn decode(
         store_purchase_for_character.decode,
         StorePurchaseForCharacter,
       )
+    0x082E ->
+      decoded(
+        body,
+        message_id,
+        store_history_request.decode,
+        StoreHistoryRequest,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1345,6 +1356,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     StorePurchase(message:) -> store_purchase.encode(message)
     StorePurchaseForCharacter(message:) ->
       store_purchase_for_character.encode(message)
+    StoreHistoryRequest(message:) -> store_history_request.encode(message)
   }
 }
 
@@ -1539,6 +1551,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     StoreCatalogRequest(..) -> store_catalog_request.message_id
     StorePurchase(..) -> store_purchase.message_id
     StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
+    StoreHistoryRequest(..) -> store_history_request.message_id
   }
 }
 
@@ -1732,7 +1745,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FinderTeleport(..)
     | StoreCatalogRequest(..)
     | StorePurchase(..)
-    | StorePurchaseForCharacter(..) -> None
+    | StorePurchaseForCharacter(..)
+    | StoreHistoryRequest(..) -> None
   }
 }
 
@@ -1927,6 +1941,7 @@ pub fn name(message: ClientMessage) -> String {
     StoreCatalogRequest(..) -> "store_catalog_request"
     StorePurchase(..) -> "store_purchase"
     StorePurchaseForCharacter(..) -> "store_purchase_for_character"
+    StoreHistoryRequest(..) -> "store_history_request"
   }
 }
 

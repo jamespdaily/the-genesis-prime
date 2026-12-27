@@ -2486,3 +2486,14 @@ pub fn joined_plugs(
 ) -> List(static_object.Plug) {
   joined(effects).1
 }
+
+/// Each 0x966 among the frames as its pairs of currency and total.
+pub fn account_currency_totals(
+  frames frames: List(Frame),
+) -> List(List(#(Int, Int))) {
+  list.map(account_currency_lists(frames:), fn(message) {
+    list.map(message.entries, fn(total) {
+      #(total.account_currency_type_id, total.total)
+    })
+  })
+}
