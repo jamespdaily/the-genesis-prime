@@ -4163,3 +4163,18 @@ Spell4	41901	Skullcano boss kit	boss_ability_test, and every content load over a
 Spell4	63270	a child Tugga's Molten Rain names and no boss casts	boss_child_cast_test, coverage_test
 Spell4	41853	a child Gruh'ar's Debilitating Barrage names and no boss casts	boss_child_cast_test, coverage_test
 Spell4	63304	the spell of the effect Molten Rain's area gate asks for	boss_child_cast_test
+Item2	78247	an Air rune	rune_install_rule_test
+Item2	78242	a Water rune	rune_install_rule_test
+Item2	78244	an Earth rune	rune_install_rule_test
+Item2	78253	a Logic rune	rune_install_rule_test
+Item2	78250	a Life rune	rune_install_rule_test
+Item2	78597	an Air rune of a set	rune_install_rule_test
+Item2	78632	a Fire rune of a set	rune_install_rule_test
+Item2	81037	a second rune with a spell	rune_install_rule_test
+Item2	90720	a rune worn once	rune_install_rule_test
+Item2	90178	a chest host of item level 135	rune_install_rule_test
+Item2	90179	a leg host of item level 135	rune_install_rule_test
+Item2	84303	a PvP chest host of item level 70	rune_install_rule_test
+Item2	80966	a rune no PvP item takes	rune_install_rule_test
+Item2	11642	legs of item level 10	rune_install_rule_test, gear_rune_test
+Item2	78240	a plain Fire rune	rune_install_rule_test, gear_rune_test

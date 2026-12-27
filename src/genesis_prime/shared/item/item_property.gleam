@@ -180,11 +180,31 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item properties",
-      missing: "the removal of what a destroyed crafted item kept: the row of its core and properties stays, and no item takes its guid again",
+      missing: "the removal of what a destroyed item kept: the row of its crafted core and properties and the row of its runes stay, and no item takes its guid again",
     ),
     gap.Entry(
       area: "Item properties",
-      missing: "the runes set in an item's sockets: the server stores none",
+      missing: "the spells of the runes in an item and the bonuses of a rune set: a rune gives its own item's properties and nothing else",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "the properties of the runes in a PvP item, which gives none of its own either, and of every PvP rune, which only a PvP item takes",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "the property of the runes 90633 and 90636, a class resource maximum, which the server does not give",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "the refusal of a unique rune worn in two slots when stats are built (0x14056af20): each gives its properties",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "a rune slot added to an item, cleared or rolled again",
+    ),
+    gap.Entry(
+      area: "Item properties",
+      missing: "the type of a rune slot the item's table leaves open, which the client rolls at random: the server derives one from the item and the slot, a guess",
     ),
   ])
 }
@@ -447,6 +467,11 @@ pub fn is_level_scaled(flags flags: Int) -> Bool {
 /// Item2.flags 0x8000: a PvP item.
 const pvp_flag = 0x8000
 
+/// Whether Item2.flags make the item a PvP one (0x8000).
+pub fn is_pvp(item: item2.Item2) -> Bool {
+  int.bitwise_and(item.flags, pvp_flag) != 0
+}
+
 /// Item2.flags 0x4000: an item whose fields the client takes from the proxy item
 /// of GameFormula 1214 (FillItemInfo 0x1404445d0).
 const proxy_flag = 0x4000
@@ -457,7 +482,7 @@ const proxy_formula = 1214
 
 /// The Item2Family of runes: the client never looks their slot up (0x14040c610)
 /// and reads their budget on another curve (0x14041f1b0).
-const rune_family = 33
+pub const rune_family = 33
 
 const family_without_slot = rune_family
 
@@ -511,7 +536,7 @@ type Rows {
 }
 
 /// The item's own Item2 row; a missing one is `NoRow`.
-fn item_row(
+pub fn item_row(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Result(item2.Item2, ItemPropertyError) {
@@ -642,10 +667,7 @@ fn builder(
       })
   })
   let item = builder.item
-  use <- bool.guard(
-    int.bitwise_and(item.flags, pvp_flag) != 0,
-    Error(Unread(item2_id:, gap: PvpItem)),
-  )
+  use <- bool.guard(is_pvp(item), Error(Unread(item2_id:, gap: PvpItem)))
   use <- bool.guard(is_proxy(item), Error(Unread(item2_id:, gap: ProxyItem)))
   Ok(case is_level_scaled(flags: item.flags) {
     True -> Builder(..builder, curve_level: level)
@@ -1411,7 +1433,7 @@ const item_property_flag = 4
 const socket_property_flag = 0x200
 
 /// The seven crafting groups of UnitProperty2.itemCraftingGroupFlagBitMask (0x14040f120).
-const crafting_groups = 0x7f
+pub const crafting_groups = 0x7f
 
 const resource_slots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 

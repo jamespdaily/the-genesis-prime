@@ -84,6 +84,7 @@ fn reads_own_facts_alone(intent intent: intent_character.Intent) -> Bool {
     | intent_character.ItemStore(..)
     | intent_character.HousingPlug(..)
     | intent_character.Repair(..)
+    | intent_character.RuneSlots(..)
     | intent_character.Conversion(..)
     | intent_character.HousingVisit(..)
     | intent_character.Instance(..)

@@ -17339,10 +17339,10 @@ grade = "fairly sure"
 gap = "A grep for other writers of +0x80 in the saved C is by text; a writer that reaches an item another way would be missed."
 
 ["opcode.0x56d"]
-statement = "Message 0x56d (1389), game server to client: sets a held item's runes and rebuilds its properties. Body record: the item's guid (64 bits), a count of 32-bit rune values (up to 8), the list, and one 32-bit value. The client makes the item's property object if it has none, stores the count, the list and the value, and rebuilds the item's properties (BuildHeldItemProperties); on success it raises ItemModified, on failure it sets the count to 0. An unknown guid does nothing."
-proof = "HandleWorldMessage's jump table entry for 1389 is 0x1403eef96. 0x1403eefa0 call 0x1403acbb0 (FindHeldItemByGuid); 0x1403eefae movzx edx, byte ptr [rdi+0xc] (count); 0x1403eefb2 mov r9d, dword ptr [rdi+0x8]; 0x1403eefb6 mov r8, qword ptr [rdi+0x10] (list); 0x1403eefbd call 0x14056aba0. Saved C 0x14056aba0.c (cc54e920d5411539): allocates 0x138 bytes at 0x48 when empty; count at 0xb8, eight words at 0xbc cleared, memcpy count << 2, value at 0xdc, 1 at 0x124; BuildHeldItemProperties 0x14056a430 (its record names 0xb8, 0xbc, 0xdc as rune data); success RaiseUiEvent 'ItemModified', failure 0 at 0xb8."
+statement = "Message 0x56d (1389), game server to client: sets a held item's runes and rebuilds its properties. Body record: the item's guid (64 bits), the rune slot word (32 bits), a count (4 bits) and that many rune Item2 ids (32 bits each). The word is the same one an item message and message 0x56b carry. The client raises ItemModified, so an open rune window redraws. An unknown guid does nothing."
+proof = "HandleWorldMessage's jump table entry for 1389 is 0x1403eef96; 0x1403eefa0 call 0x1403acbb0; 0x1403eefbd call 0x14056aba0. Saved C 0x14056aba0.c: stores the count, clears eight words and copies the ids, stores the 32-bit value in the field the item's rune slot word lives in, rebuilds the properties with BuildHeldItemProperties 0x14056a430, and on success raises ItemModified. The reader 0x1400a3e40 gives the order and the 4-bit count."
 grade = "fairly sure"
-gap = "Which rune value is the count's limit in the reader, and what the value at 0xdc means (rune slot count or set), are not read; the reader for 0x56d in 0x14006c290 and the Runes UI's use of the item would settle them."
+gap = "No client vector. Whether the open window shows the new item at once is a live check."
 
 ["opcode.0x16b"]
 statement = "Message 0x16b (363), game server to client: sets or clears one action bar's shortcuts. Body record: the bar index, a count and a list of shortcuts. For bars 0, 7 and 8 the client first releases every held ability. A count of 0 clears the bar's 12 shortcuts (dropping the one the player's current cast uses). Otherwise a zero entry in the list fails the message; the client fills the bar and raises ShowActionBarShortcut."
@@ -29537,3 +29537,93 @@ statement = "Bosun Octog's Harpoon (Spell4 31283) starts Harpoon Stun (Spell4 63
 proof = "tools/table_rows Spell4Effects 158852: spellId 31283, effectType 26, targetFlags 4, dataBits00 63298, prerequisiteIdCasterApply 14893, prerequisiteIdTargetApply 1050. tools/table_rows Prerequisite 14893: type 143, comparison 1, value 1 (Veteran; Prerequisite.prerequisiteTypeId.143). Every Spell4Effects row of type 26 was searched for 63298 in dataBits00 and dataBits01: one, 158852."
 grade = "fairly sure"
 gap = "That no other Proxy row names Harpoon Stun (63298) was searched once over the client's table, and nothing re-reads it. A script is a second possible source of the stun, which these rows do not settle: Harpoon's Spell4 names ravelInstanceId 224808. A retail recording of a Harpoon in a Normal Skullcano would show no stun."
+
+# Rune slots
+
+["opcode.0x85b"]
+statement = "Message 0x85b (2139), client to game server: put runes into an item. Body: the item's guid (64 bits), a count (32 bits) and that many rune Item2 ids (32 bits each): the item's slots in order from the first, 0 for an empty slot; the sender lets the list be shorter than the slots, not longer (0x14059d250). It names no rune item's guid."
+proof = "Sender 0x14059d250 (saved C, hash 8eb22adb6de47956), CraftingLib.InstallRuneIntoSlot; Runecrafting.lua builds the list from GetRuneSlots and sets the one new entry. message_layout.py draft 2139 gives 64 bits, 32 bits and an array of 32-bit values."
+grade = "fairly sure"
+gap = "Read from the saved C and the layout oracle; no client vector."
+
+["opcode.0x85d"]
+statement = "Message 0x85d (2141), game server to client: the result of a rune slot request. Body: one result code of 4 bits (CodeEnumTradeskillResult). The client raises TradeSkillSigilResult (capital S in Skill), which only its chat log handles, by printing the result; no window waits for it."
+proof = "Registration in 0x14006c290.c: 0x85d, a 4-byte record, reader 0x140099110. Listing 0x14009911e: mov r8d, 4, then a jump to the bit reader 0x14006c090. HandleWorldMessage's case 0x1403ef326 loads the event name at 0x140afb958, read from the binary, and raises it with the code at 0x1403f1200. A grep of the client's UI Lua files for SigilResult finds only ChatLog.lua's registration and its handler."
+grade = "fairly sure"
+gap = "No client vector."
+
+["CodeEnumTradeskillResult"]
+statement = "The result codes of a rune request: Success 0, InsufficentFund 1, InvalidItem 2, InvalidSlot 3, MissingEngravingStation 4, Unlocked 5, UnknownError 6, RuneExists 7, MissingRune 8, DuplicateRune 9, AttemptFailed 10, RuneSlotLimit 11."
+proof = "The enum is registered for Lua in 0x1405a3000 (saved C, hash 73a2c399c3faf4ef)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+
+["0x14040f1b0"]
+statement = "Says whether a rune fits a slot of an item. It needs: a rune (Item2Family 33); neither rune nor item a proxy (Item2.flags 0x4000); the slot below the item's slot count; the rune's equippedSlotFlags 0 or sharing a bit with the item's; the rune's requiredItemLevel at most the item's power level; a PvP rune only in a PvP item; a rune with Item2.flags bit 11 (0x800) only in an item that is not PvP; and a crafting group mask that is not 0 and holds the slot type's bit. A Fusion slot takes any rune whose mask is not 0. PvP is the PvP bit of the item's built property block."
+proof = "Saved C 0x14040f1b0.c (hash 8eb22adb6de47956): the byte at rune record +0x28 (property block +0x20) & 1 needs the item block's +0x20 & 1; rune flags (+0x14c) bit 11 needs it clear. The bit's two writers: PrepareItemPropertyBuilder 0x14040c610 (45db9ea8bc8ed260) sets word 8 to 1 when Item2.flags & 0x8000, and AddItemProperty 0x14040e610 (737aa5af0120fae9) ORs 1 for property 0x30 or 0x31, UnitProperty2 48 PvP Power and 49 PvP Defense (texts 529409, 529411). BuildItemProperties 0x14040c310 fails a rune that holds both flags. Item2 rows of family 33 without 0x4000 (1,331): 96 hold 0x8000, 482 hold 0x800, none both, and none names property 48 or 49. The slot type's bit is 0x14040f2b0, the mask record 0x14040e460."
+grade = "fairly sure"
+gap = "Read from the saved C and the tables, not emulated."
+name = "RuneFitsSlot"
+
+["0x14040f2b0"]
+statement = "The crafting group bit of a rune slot type: Air 1 gives 1, Water 2 gives 2, Earth 3 gives 4, Fire 4 gives 8, Logic 5 gives 16, Life 6 gives 32, Fusion 7 gives 64, else 0."
+proof = "Saved C 0x14040f2b0.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "RuneSlotTypeGroupBit"
+
+["0x14040cba0"]
+statement = "Adds a held item's installed runes to its properties. It reads the counted slots only, skips a rune the builder's first method refuses, skips a second copy of a rune that has an item set, and adds each other rune's own property list times a factor that is 1.0 unless the player is mentored: the host's power level plays no part. Two copies of a rune with no set both count. It marks which slots applied and which of those hold a unique rune (bindFlags bit 1)."
+proof = "Saved C 0x14040cba0.c (hash cc54e920d5411539): an id joins the list of seen ids only when the rune record's +0x124 (property block +0x11c, the item set id SetRuneCraftingGroups 0x14040e460 stores) is not 0. Listing 0x14040cd79 to 0x14040cda2: LevelScaleItemBudget 0x14040f710 is called with the rune's curve level, the host builder's scaling words (builder +0x18) and family flag 1. In 0x14040f710 (73a2c399c3faf4ef) the factor starts at 1.0, the first block needs word 1 not 0 and not equal to word 0, and the second needs family flag 0. ItemLevelScalingWords 0x140445320 (73a2c399c3faf4ef) gives word 0 the player's level and word 1 the level override, or the player's level when that is 0."
+grade = "fairly sure"
+gap = "Read from the saved C and the listing. The factor for a mentored player is not worked out."
+name = "ApplySocketedRunes"
+
+["0x14056af20"]
+statement = "The fit test of a held item's runes, used when the item's properties are built: a unique rune (bindFlags bit 1) of a worn item is refused when the worn items hold it in two or more slots, and then the rune must pass the install check 0x14056afb0, which asks the equip requirements of the rune and of the item again."
+proof = "Saved C 0x14056af20.c (hash 8eb22adb6de47956). It is entry 0 of the method table 0x140b6c7a0 (read from the binary), which BuildHeldItemProperties 0x14056a430 gives its builder; the builder's +0x168 is the game and +0x170 is 1 for an item at location 0. ApplySocketedRunes 0x14040cba0 calls entry 0."
+grade = "fairly sure"
+gap = "Read from the saved C and the binary."
+name = "HeldRuneFitsSlot"
+
+["0x14059ccb0"]
+statement = "CraftingLib.GetValidRuneItems: the runes the rune window offers for one slot of an item. It walks one held item list, the bags, and offers a rune that passes the install check 0x14056afb0, except: a rune with an item set that the item already holds; a rune with an on-equip or on-activate spell when an installed rune has one, so an item takes one such rune; and, for a worn item, a unique rune a worn item already holds. A second copy of a rune with no set is offered. The tests compare Item2 ids, never names, so text 649016 ('You cannot have two runes of the same name in one piece of gear') is not what the client does."
+proof = "Saved C 0x14059ccb0.c (hash 8eb22adb6de47956) and the listing: 0x14059ceac tests the installed rune's +0x124 (item set) before its id joins the list; 0x14059cec6 and 0x14059cece test +0x11c and +0x120, the two spell fields BuildItemProperties 0x14040c310 fills from ItemSpecial; 0x14059cfa5 to 0x14059cfc0 skip a bag rune with either when one is installed. The list is game +0xb8; FileHeldItem 0x1403d2e10 files location 1 at +0x18 of the lists at game +0xa0. Runecrafting.lua BuildRuneSelection calls it and lists all it returns; OnAddConfirmYes sends the choice with no test of a copy. Text 649016 is LocalizedEnum 8732, Runecrafting_ShowTutorialPopupText, and 622573 (Can't equip duplicate runes) is 8231, Runecrafting_NoDuplicateRunes: a byte search of the UI files and of the exe finds neither name. Item2 rows of family 33 without 0x4000: 220 have an ItemSpecial, each with a spell on equip and none on activate."
+grade = "fairly sure"
+gap = "Read from the saved C and the listing. The sender 0x14059d250 repeats neither the set test nor the spell test."
+name = "GetValidRuneItems"
+
+["0x14059d250"]
+statement = "CraftingLib.InstallRuneIntoSlot: checks the runes and sends message 0x85b. The list may be shorter than the item's slot count but not longer. It judges each entry alone, up to eight new ones: an entry of 0, or one equal to the held rune, passes; a different rune on a filled slot is generic error 0x20, an unknown rune item 6, a rune that fails 0x14056afb0 0x70, and, for a worn item, a unique rune a worn item holds 0x1e. It does not test the item's location, whether the bags hold the rune, a second copy, combat, death or a station."
+proof = "Saved C 0x14059d250.c (hash 8eb22adb6de47956), read whole: the count is compared with the property block's +0x130, and the loop over eight entries skips an entry that is 0 or equal to the held one. Runecrafting.lua OnAddConfirmYes builds the list from every slot GetRuneSlots gives and changes one entry."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "InstallRuneIntoSlot"
+
+["0x14056aba0"]
+statement = "Stores the runes message 0x56d carries on a held item and rebuilds its properties. It copies count x 4 bytes into the item's eight rune words with no bound, so a count above 8 writes past them, into the fields after: a server must send at most 8."
+proof = "Saved C 0x14056aba0.c (hash cc54e920d5411539): the ids go to item +0xbc by memcpy of count << 2, and the slot word is at +0xdc, 32 bytes later. The slot word is stored after the copy, so it survives and the words past it do not. The reader 0x1400a3e40 takes a 4-bit count, up to 15."
+grade = "fairly sure"
+gap = "Read from the saved C; the overrun was not run."
+name = "SetHeldItemRunes"
+
+["0x14056afb0"]
+statement = "The install check of the client: the player must pass CheckEquipRequirements for the rune and for the item, and then the rune must fit the slot."
+proof = "Saved C 0x14056afb0.c (hash e9b6b6af37d00314) lines 11 to 13: CheckEquipRequirements twice, then 0x14040f1b0."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "CanInstallRune"
+
+["0x1403af9e0"]
+statement = "Counts how many rune slots of the items of a list hold one rune id, over each item's counted slots. The move check and the install sender use it to refuse a second copy of a unique rune among the worn items."
+proof = "Saved C 0x1403af9e0.c (hash 8eb22adb6de47956); called by the equip move check 0x1403ad100 and the install sender 0x14059d250."
+grade = "fairly sure"
+gap = "Read from the saved C. That the property byte the move check reads marks exactly the unique runes (bindFlags bit 1) rests on 0x14040cba0."
+name = "CountRuneInItems"
+
+["0x14040f320"]
+statement = "Turns a client rune type (7 Air to 13 Fusion) into the type a rune slot word stores (1 to 7); any other value gives 0."
+proof = "Saved C 0x14040f320.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "RuneTypeToSlotType"

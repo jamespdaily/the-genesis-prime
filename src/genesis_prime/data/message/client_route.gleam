@@ -18,6 +18,7 @@ pub type Feature {
   Instance
   Finder
   ItemStore
+  RuneSlots
 }
 
 /// A fact about the unit that a rule of the character reads.
@@ -104,4 +105,5 @@ pub const after_unit = [
   Route(0x082A, ItemStore, []),
   Route(0x0828, ItemStore, []),
   Route(0x082E, ItemStore, []),
+  Route(0x085B, RuneSlots, [PictureFact, LifeFact, PlaceFact]),
 ]

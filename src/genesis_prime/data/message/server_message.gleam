@@ -251,6 +251,7 @@ import genesis_prime/data/message/item_durability_changed.{
 import genesis_prime/data/message/item_flags_changed.{type ItemFlagsChanged}
 import genesis_prime/data/message/item_moved.{type ItemMoved}
 import genesis_prime/data/message/item_removed.{type ItemRemoved}
+import genesis_prime/data/message/item_runes_changed.{type ItemRunesChanged}
 import genesis_prime/data/message/items_swapped.{type ItemsSwapped}
 import genesis_prime/data/message/leave_world.{type LeaveWorld}
 import genesis_prime/data/message/login_accepted.{type LoginAccepted}
@@ -331,6 +332,7 @@ import genesis_prime/data/message/reward_track_progress.{
 }
 import genesis_prime/data/message/reward_track_update.{type RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
+import genesis_prime/data/message/rune_result.{type RuneResult}
 import genesis_prime/data/message/saved_instances.{type SavedInstances}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
@@ -735,6 +737,8 @@ pub type ServerMessage {
   StorePurchaseResult(message: StorePurchaseResult)
   StoreCatalogOutdated(message: StoreCatalogOutdated)
   StorePurchaseHistory(message: StorePurchaseHistory)
+  ItemRunesChanged(message: ItemRunesChanged)
+  RuneResult(message: RuneResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -1610,6 +1614,9 @@ pub fn decode(
         store_purchase_history.decode,
         StorePurchaseHistory,
       )
+    0x056D ->
+      decoded(body, message_id, item_runes_changed.decode, ItemRunesChanged)
+    0x085D -> decoded(body, message_id, rune_result.decode, RuneResult)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1907,6 +1914,8 @@ pub fn name(message: ServerMessage) -> String {
     StorePurchaseResult(..) -> "store_purchase_result"
     StoreCatalogOutdated(..) -> "store_catalog_outdated"
     StorePurchaseHistory(..) -> "store_purchase_history"
+    ItemRunesChanged(..) -> "item_runes_changed"
+    RuneResult(..) -> "rune_result"
   }
 }
 

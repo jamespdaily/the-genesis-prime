@@ -131,6 +131,7 @@ pub fn unset(
     refund: None,
     durability_lost: 0,
     crafted: None,
+    runes: None,
   )
 }
 
@@ -559,6 +560,7 @@ pub fn applied(
     | store.CraftItem(..)
     | store.ResetAmps(..)
     | store.RepairItems(..)
+    | store.ChangeItemRunes(..)
     | store.SwapTrade(..)
     | store.ConvertResource(..) -> panic as "only a spend or a delete is applied"
   }

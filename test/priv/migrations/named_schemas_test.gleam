@@ -59,6 +59,7 @@ const table_schemas = [
   #("character_title", "character"),
   #("character_tradeskill", "character"),
   #("crafted_item", "character"),
+  #("item_runes", "character"),
   #("guild", "character"),
   #("guild_member", "character"),
   #("guild_rank", "character"),

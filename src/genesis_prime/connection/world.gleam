@@ -164,6 +164,7 @@ fn outside_the_world(
         | option.Some(character_ask.Buying(..))
         | option.Some(character_ask.Selling(..))
         | option.Some(character_ask.Repairing(..))
+        | option.Some(character_ask.ChangingRunes(..))
         | option.Some(character_ask.Converting(..))
         | option.Some(character_ask.Granting(..))
         | option.Some(character_ask.TakingCash(..))

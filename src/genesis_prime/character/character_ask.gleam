@@ -20,8 +20,8 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Converting, Granting, TakingCash, PayingFare, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadConverting, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Repairing, ChangingRunes, Converting, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadChangingRunes, ReadConverting, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -267,6 +267,7 @@ import genesis_prime/character/friendship/own_status
 import genesis_prime/character/guild/founding
 import genesis_prime/character/item/conversion
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/rune_install
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
@@ -385,6 +386,13 @@ pub type Kind {
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
   /// A repair the store is asked to save, for the client's intent `seq`.
   Repairing(repair: vendor_repair.Repair, facts: unit_facts.Facts, seq: Int)
+  /// The runes put into an item, which the store is asked to save, for the client's intent
+  /// `seq`.
+  ChangingRunes(
+    install: rune_install.Install,
+    facts: unit_facts.Facts,
+    seq: Int,
+  )
   /// A resource conversion the store is asked to save, for the client's intent `seq`.
   Converting(
     converting: conversion.Converting,
@@ -731,6 +739,13 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to the runes put into an item.
+  ReadChangingRunes(
+    install: rune_install.Install,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a resource conversion.
   ReadConverting(
     converting: conversion.Converting,
@@ -1058,6 +1073,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | ChangingRunes(..)
     | Converting(..)
     | Granting(..)
     | TakingCash(..)
@@ -1144,6 +1160,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | ChangingRunes(..)
     | Converting(..)
     | Granting(..)
     | TakingCash(..)
@@ -1241,6 +1258,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | ChangingRunes(..)
     | Converting(..)
     | Granting(..)
     | TakingCash(..)
@@ -1517,6 +1535,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
     Repairing(repair:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
+    ChangingRunes(install:, facts:, seq:) ->
+      ExpectsItems(fn(answer) {
+        ReadChangingRunes(install:, facts:, seq:, answer:)
+      })
     Converting(converting:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
         ReadConverting(converting:, facts:, seq:, answer:)
@@ -1775,6 +1797,8 @@ fn what(kind kind: Kind) -> String {
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
+    ChangingRunes(install:, ..) ->
+      "the runes put into item " <> int.to_string(install.item.item_guid)
     Converting(..) -> "the conversion"
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
@@ -1897,6 +1921,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | MovingSatchel(..)
     | Buying(..)
     | Repairing(..)
+    | ChangingRunes(..)
     | Converting(..)
     | Selling(..)
     | Granting(..)
@@ -2051,6 +2076,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Repairing(..) -> asked_for(kind:, asked: "a repair")
+    ChangingRunes(..) -> asked_for(kind:, asked: "a rune fill")
     Converting(..) -> asked_for(kind:, asked: "a conversion")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
