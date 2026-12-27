@@ -23,6 +23,7 @@ import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
 import genesis_prime/data/message/cast_ability_at_point.{CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_bar_shortcut.{CastBarShortcut}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
@@ -52,6 +53,9 @@ import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
+import genesis_prime/data/message/pet_button_pressed.{PetButtonPressed}
+import genesis_prime/data/message/pet_command_pressed.{PetCommandPressed}
+import genesis_prime/data/message/pet_stance_chosen.{PetStanceChosen}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/recall_action.{RecallBind}
@@ -295,6 +299,41 @@ fn rows() -> List(Row) {
       encoded: cast_ability_at_point.encode(placed),
       expected: unit.Casting(unit.PressedAtPoint(placed)),
       why: "0x009B is the press of an ability at a point on the ground",
+    ),
+    // The pet bar's messages: the client writes them and the server only reads them, so
+    // their bodies are written here by the widths of `opcode.0x96`, `opcode.0x73`,
+    // `opcode.0x68a` and `opcode.0x68e`.
+    row(
+      message_id: 0x0096,
+      encoded: Ok(<<3, 0, 0, 0, 0x13, 0:size(128)>>),
+      expected: unit.BarShortcutPressed(CastBarShortcut(
+        client_cast_id: 3,
+        slot: 3,
+        bar: 1,
+        target_unit_id: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+      )),
+      why: "0x0096 is the press of a pet bar button that places its spell",
+    ),
+    row(
+      message_id: 0x0073,
+      encoded: Ok(<<1:32-little, 2:32-little>>),
+      expected: unit.PetCommanded(PetCommandPressed(bar: 1, slot: 2)),
+      why: "0x0073 is the press of a pet command button",
+    ),
+    row(
+      message_id: 0x068A,
+      encoded: Ok(<<2:32-little, 0:32-little>>),
+      expected: unit.PetButtonUsed(PetButtonPressed(bar: 2, slot: 0)),
+      why: "0x068A is the press of one pet's own button",
+    ),
+    row(
+      message_id: 0x068E,
+      encoded: Ok(<<9:32-little, 0x10>>),
+      expected: unit.PetStancePicked(PetStanceChosen(unit_id: 9, stance: 0x10)),
+      why: "0x068E is a stance picked for a pet",
     ),
     row(
       message_id: 0x04DB,

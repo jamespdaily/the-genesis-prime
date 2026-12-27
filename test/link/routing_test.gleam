@@ -653,6 +653,11 @@ const owners = [
   #(InsideWorldMessage, 0x009B, Unit, []),
   #(InsideWorldMessage, 0x04DB, Unit, []),
   #(InsideWorldMessage, 0x00E3, Unit, []),
+  // The pet bar: the placed press, a command, a pet's own button and a stance.
+  #(InsideWorldMessage, 0x0096, Unit, []),
+  #(InsideWorldMessage, 0x0073, Unit, []),
+  #(InsideWorldMessage, 0x068A, Unit, []),
+  #(InsideWorldMessage, 0x068E, Unit, []),
   #(InsideWorldMessage, 0x0801, Unit, []),
   #(InsideWorldMessage, 0x0802, Unit, []),
   #(InsideWorldMessage, 0x0805, Unit, []),
