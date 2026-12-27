@@ -770,6 +770,7 @@ pub fn a_broken_circuit_cast_keeps_the_craft_the_core_and_the_credits_test() -> 
     )
   let assert store.FinishCircuit(..) = the_ask(outs:)
     as "a second cast finishes the craft kept"
+  Nil
 }
 
 pub fn a_circuit_lands_only_on_what_its_cast_began_with_test() -> Nil {
