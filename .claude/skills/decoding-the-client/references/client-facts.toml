@@ -7094,10 +7094,10 @@ gap = "Read from Ghidra's decompile."
 name = "LuaUnitGetDispositionTo"
 
 ["0x14045a950"]
-statement = "A unit's disposition toward another unit (Hostile 0, Neutral 1, Friendly 2). Pets and other owned units answer as their owning player. In order: a missing other unit is Neutral; the player and its duel opponent are Hostile to each other while a duel is on; when the other unit holds this unit on its threat list with a non-zero threat, Hostile; a unit with no faction is Neutral; the player toward a unit the cast registry names Friendly; otherwise the faction's level toward the other's faction (FactionDispositionFromLevel). So a creature that the server has given the player as a threat entry (message 0x908 or 0x90a) shows hostile to the player whatever their factions."
-proof = "Decompiled: FindUnit of the other id; owner lookups for units not of type 20 or 23 (the unit's owner id, kept from creation); the duel test on game 0x6ee4 == 3 and 0x6ee0; the other unit's map at 0x148 (header at 0x150) searched for this unit's id, its value at node 0x24 non-zero returns 0; the PvP-flag branch; no faction returns 1; the cast registry 0x140c65b70 slot 0x48 returns 2; else the faction object's slot 0x30 with the other's faction id. The map is the threat map SetUnitThreat 0x14045bdc0 writes."
+statement = "A unit's disposition toward another unit (Hostile 0, Neutral 1, Friendly 2). Pets and other owned units answer as their owning player. In order: a missing other unit is Neutral; the player and its duel opponent are Hostile to each other while a duel is on; when the other unit holds this unit on its threat list with a non-zero threat, Hostile; a player that is PvP flagged, asking for itself or a unit it owns, reads the faction alone; a unit with no faction is Neutral; the player toward a member of its own group is Friendly; otherwise the faction's level toward the other's faction (FactionDispositionFromLevel). So a creature that the server has given the player as a threat entry (message 0x908 or 0x90a) shows hostile to the player whatever their factions."
+proof = "Decompiled: FindUnit of the other id; owner lookups for units not of type 20 or 23 (the unit's owner id, kept from creation); the duel test on game 0x6ee4 == 3 and 0x6ee0; the other unit's map at 0x148 (header at 0x150) searched for this unit's id, its value at node 0x24 non-zero returns 0; the PvP-flag branch; no faction returns 1; the cast registry 0x140c65b70 slot 0x48 (UnitsShareGroup 0x140561e60, as 0x1403ad540 names it), asked only when the unit is the player itself, returns 2; else the faction object's slot 0x30 with the other's faction id. The map is the threat map SetUnitThreat 0x14045bdc0 writes."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile; what the cast registry's friendly test is, and the PvP branch, are not read."
+gap = "Read from Ghidra's decompile, with no instruction addresses."
 name = "GetUnitDispositionTo"
 
 ["0x140787760"]
@@ -27059,6 +27059,12 @@ statement = "Text rule 17 is GameLib.CodeEnumUserText.GuildInfoMessage: flags 0x
 proof = "InitTextRules 0x1403e0b60: 0x1403e0e53 mov dword ptr [0x140c898c8], 0xc0; 0x1403e0e64 mov qword ptr [0x140c898d8], 0x191 (rule 17 = 0x140c89730 + 17 x 0x18). GuildInfo.lua line 324 (the confirm button), line 291 (OnEditInfoEditBoxReturn sends without it)."
 grade = "sure"
 
+["0x14057e7b0"]
+statement = "Sends a guild invite: message 0x4b1 with operation 8, the guild's identity and the typed name. It tests nothing, and no caller tests the invited player's faction. Its callers are the Lua method Guild:Invite, which the guild, circle, community, war party and arena team windows share, and four typed commands: one for the guild (type 1), one for the war party (type 3), one for the community (type 7) and one for a circle found by its chat channel's name. The two of the guild and the war party test only that the player is in one and that a name was typed."
+proof = "The whole listing has no compare and no jump: 0x14057e7fd mov dword ptr [rsp + local_10],0x8 (the operation), 0x14057e807 mov qword ptr [r11 + local_18],rdx (the name), 0x14057e80f mov edx,0x4b1, 0x14057e818 call SendWorldMessageKind0B. Callers, every saved C file that names it: Lua 0x140696c00 (0x140696c30 call 0x1405845f0 finds the guild, 0x140696c3b jz leaves when it is gone, 0x140696c64 call 0x14057e7b0); 0x1405851e0 (0x140585204 cmp dword ptr [rax + 0x10],0x1, 0x140585254 test rax,-0x2 the empty name, 0x140585268 jmp 0x14057e7b0); 0x14058bf00 (0x14058bf24 cmp dword ptr [rax + 0x10],0x3, 0x14058bf88 jmp 0x14057e7b0); 0x14058f0c0 (0x14058f0f7 cmp dword ptr [rax + 0x10],0x7, 0x14058f14a jmp 0x14057e7b0); 0x140589380 (0x1405893a9 call SplitWhisperTarget, 0x140589454 call 0x140580040, 0x140589479 call 0x14057e7b0; its other calls are the channel table's two, GetLocalizedText, the print and four frees). Windows: GuildRoster.lua 713, CirclesMain.lua 650, CommunitiesMain.lua 623, ArenaTeam.lua 237 and 248."
+grade = "sure"
+name = "SendGuildInvite"
+
 ["0x140583a20"]
 name = "HandleGuildInvite"
 statement = "Handles message 0x491, a guild invite: keeps the guild's name, the inviter's name and the 64-bit value as the one waiting invite, and raises GuildInvite. It starts no timer. A second invite replaces the first. The invite window closes only when the player accepts, declines or reports, or when a guild result 15 (PendingInviteExpired) arrives. So the server ends an unanswered invite, by that result; reporting an invite sends no decline."
@@ -29256,4 +29262,9 @@ grade = "sure"
 ["opcode.0xfe.start"]
 statement = "The character flags word of 0xfe is 0 in the game object, which each play makes new, so a play whose word is 0 needs no 0xfe."
 proof = "Constructor 0x1403e1400 disassembled by the query process (2026-12-26): 0x1403e2c13 mov dword ptr [rbx+0x6328], r15d, cleared by 0x1403e2601 xor r15d, r15d (saved C line 868 stores 0)."
+grade = "sure"
+
+["MatchingGameType.matchingGameTypeEnumFlags.both_factions"]
+statement = "Flag 0x80 of a MatchingGameType lets a group of both factions queue for it; without the flag the client refuses such a group with result 50 (CannotQueueCrossFaction), and it always refuses one for match type 2 (Adventure). No row of an adventure type (2, 12 and 13: 8 rows) or of World Story (9: 2 rows) has the flag. Every row of a dungeon type (1, 10 and 14: 9 rows) has it, and of the expedition types (8, 11 and 15: 13 rows) all but row 78."
+proof = "0x1405c3042 test byte ptr [r8 + 0x10],0x80 in CheckGroupMayQueue 0x1405c2fd0, whose result there is 0x1405c3060 mov eax,0x32 (the group's mixed-faction flag is read by 0x1405c3055 mov eax,dword ptr [rax + 0x8] and 0x1405c3058 shr eax,0x8); offset 16 is matchingGameTypeEnumFlags and offset 12 matchTypeEnum (`gleam run -m tools/table_rows -- MatchingGameType --columns`). Rows: `gleam run -m tools/table_rows -- MatchingGameType`, 69 rows. Of the types 1, 2 and 8 to 15, the rows without the flag: 8, 18, 44, 45, 47, 48 (type 2), 83 (type 12), 89 (type 13), 74, 75 (type 9), 78 (type 8)."
 grade = "sure"
