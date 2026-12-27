@@ -460,14 +460,21 @@ fn checked(
   let times_ms = spell_plan.go_times_ms(spell:)
   use Nil <- result.try(gos_rise(spell4_id:, times_ms:))
   use Nil <- result.try(channel_carried(spell4_id:, spell:, times_ms:))
+  let go_count = list.length(times_ms)
+  use #(_, left_out) <- result.try(proxies(
+    tables:,
+    sources:,
+    spell4_id:,
+    reading:,
+  ))
+  // A Proxy row that starts no child (`proxies`) is nothing the cast does.
   let effects =
     cast_rows(
       tables:,
       effects: spell_plan.effects_of(sources:, spell4_id:),
       reading:,
     )
-  let go_count = list.length(times_ms)
-  use _ <- result.try(proxies(tables:, sources:, spell4_id:, reading:))
+    |> list.filter(fn(effect) { !list.contains(left_out, effect.id) })
   use Nil <- result.try(strike_gos_named(
     spell4_id:,
     effects:,
