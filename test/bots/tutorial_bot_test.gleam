@@ -36,6 +36,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/choose_resurrection
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/enter_world.{EnterWorld}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
@@ -7197,4 +7198,99 @@ pub fn the_bot_reads_a_plug_test() -> Nil {
     ])
   assert dict.get(units.others, 0x0F000000) == Ok(#(0.0, 0.0, 0.0))
     as "the plug is a unit at its place"
+}
+
+pub fn a_move_to_another_world_drops_its_units_and_turns_in_by_the_communicator_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 9159's last slot is a use of the housing hologram (Creature2 26350), after which
+  // the server moves the player home: a 0xAD, the player's own 0x262 and a 0x636. The
+  // receiver that stood in the world left (Creature2 57062) is gone with it, and the quest,
+  // whose flags 12 hold 8, is turned in by the communicator.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 9159,
+      entry: list.append(
+        entry_beside(quest: 9159, state: 1, creature: 26_350, told: [
+          quest_plan_support.credited(quest: 9159, slot: 2, progress: 4),
+        ]),
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2002,
+          creature_id: 57_062,
+        ),
+      ),
+      watching: Watching(..unwatched(), until: fn(log) {
+        quest_plan.state_of(log:, quest_id: 9159) == Some(quest_plan.Completed)
+      }),
+      answer: fn(sent) {
+        let pressed =
+          list.any(sent, fn(frame) {
+            frame.message_id == 0x0097 || frame.message_id == 0x00B3
+          })
+        let turned_in =
+          list.any(sent, fn(frame) {
+            frame.message_id == quest_turn_in.message_id
+          })
+        case pressed, turned_in {
+          True, _ -> {
+            tutorial_bot_support.write_frames(peer:, frames: [
+              quest_plan_support.credited(quest: 9159, slot: 3, progress: 1),
+              quest_plan_support.told(quest: 9159, state: 2),
+              ..moved_home()
+            ])
+            [confirmed_press(client_cast_id: 1, spell4_id: 116)]
+          }
+          False, True -> [quest_plan_support.told(quest: 9159, state: 3)]
+          False, False -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert echoes_of(run:) == [5, 9]
+    as "the new world's 0x636 is answered as the entry's is"
+  assert list.length(sent_of(run:, id: 0x00F2)) == 2
+    as "the new world's terrain is reported loaded"
+  assert sent_of(run:, id: 0x07EA) == []
+    as "no talk to a unit of the world left"
+  let calls =
+    list.map(sent_of(run:, id: quest_turn_in.message_id), fn(frame) {
+      let assert Ok(turned) = quest_turn_in.decode(frame.body)
+        as "0x35D decodes"
+      #(turned.quest_id, turned.by_communicator)
+    })
+  assert calls == [#(9159, 1)] as "one turn-in, by the communicator"
+}
+
+/// The frames of a move to another world (World 1229): the 0xAD, the player's own 0x262 and
+/// the control grant (0x636, echo 9).
+fn moved_home() -> List(Frame) {
+  let assert [player, ..] =
+    tutorial_bot_support.entry_with(
+      quest_id: 9159,
+      bag: tutorial_bot_support.medic_bag,
+    )
+    as "the entry starts with the player's 0x262"
+  [
+    message_support.encoded_frame(
+      enter_world.message_id,
+      enter_world.encode(EnterWorld(
+        world_id: 1229,
+        position_x: 0,
+        position_y: 0,
+        position_z: 0,
+        unread_5: 0,
+        unread_6: 0,
+      )),
+    ),
+    player,
+    message_support.encoded_frame(
+      0x0636,
+      client_control_granted.encode(ClientControlGranted(
+        echo_value: 9,
+        reset_movement: 0,
+        unit_id: 1,
+      )),
+    ),
+  ]
 }
