@@ -1556,9 +1556,9 @@ fn neighbours(
   case request {
     store.AcceptNeighbour(inviter:, limit:, ..) -> {
       let inviter = store.character_id_number(inviter)
-      both_locked(
+      after_lock(
         pool:,
-        characters: [character_id, inviter],
+        lock: sql.lock_neighbours(_, [character_id, inviter]),
         statement: fn(connection) {
           sql.accept_neighbour(
             connection,
@@ -1577,9 +1577,9 @@ fn neighbours(
     }
     store.EvictNeighbour(neighbour:, ..) -> {
       let neighbour = store.character_id_number(neighbour)
-      both_locked(
+      after_lock(
         pool:,
-        characters: [character_id, neighbour],
+        lock: sql.lock_neighbours(_, [character_id, neighbour]),
         statement: fn(connection) {
           sql.evict_neighbour(
             connection,
@@ -1658,22 +1658,6 @@ fn neighbour_accept_answer(
         their_level: neighbour_level.from_value(row.inviter_permission),
       )
   }
-}
-
-/// Runs one statement in a transaction that first takes the row locks of the characters
-/// `characters`, lowest id first (lock_neighbours.sql).
-fn both_locked(
-  pool pool: Pool,
-  characters characters: List(Int),
-  statement statement: fn(pog.Connection) ->
-    Result(pog.Returned(row), pog.QueryError),
-) -> Result(List(row), Failure) {
-  unit_of_work.attempt(fn() {
-    unit_of_work.in_transaction(pool, fn(connection) {
-      use _ <- result.try(sql.lock_neighbours(connection, characters))
-      statement(connection)
-    })
-  })
 }
 
 /// The number the character_friendship table keeps for a kind of entry: the client's own, as
@@ -5882,9 +5866,19 @@ fn locked_all(
   statement statement: fn(pog.Connection) ->
     Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
+  after_lock(pool:, lock: lock_owners(_, owners), statement:)
+}
+
+/// Runs one statement in a transaction after `lock` has taken its row locks.
+fn after_lock(
+  pool pool: Pool,
+  lock lock: fn(pog.Connection) -> Result(locked, pog.QueryError),
+  statement statement: fn(pog.Connection) ->
+    Result(pog.Returned(row), pog.QueryError),
+) -> Result(List(row), Failure) {
   unit_of_work.attempt(fn() {
     unit_of_work.in_transaction(pool, fn(connection) {
-      use _ <- result.try(lock_owners(connection, owners))
+      use _ <- result.try(lock(connection))
       statement(connection)
     })
   })

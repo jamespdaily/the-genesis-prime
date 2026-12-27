@@ -38,6 +38,7 @@ import gleam/option.{None, Some}
 import support/facts_support
 import support/friendship_support
 import support/neighbour_support
+import support/own_status_support
 import support/visit_support
 import tools/owned_test
 
@@ -385,10 +386,10 @@ pub fn the_invited_player_holds_one_invite_test() -> Nil {
 }
 
 fn answers(state: State, rules: Rules, accept: Int) -> #(State, List(Out)) {
-  neighbour_support.step(
+  own_status_support.asked(
     state:,
     rules:,
-    message: forwarded(neighbour_support.answer(accept:)),
+    asked: neighbour_support.answer(accept:),
   )
 }
 

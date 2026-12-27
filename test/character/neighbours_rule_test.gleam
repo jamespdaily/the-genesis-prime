@@ -12,20 +12,17 @@
 //// - `opcode.0x536.neighbour`: 7 not valid, 14 not a level.
 //// - The limit of 25 and the round of 5 seconds are marked guesses.
 
-import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{type Out, type Rules}
+import genesis_prime/character/character_rule.{type Rules}
 import genesis_prime/character/friendship/friend_status
-import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/neighbours.{type Neighbour, Neighbour}
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
-import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_level_changed
 import genesis_prime/data/message/neighbour_change
 import genesis_prime/data/message/neighbour_changed
@@ -41,26 +38,11 @@ import genesis_prime/shared/friendship/neighbour_tell.{Removed}
 import gleam/list
 import support/character_info_support
 import support/character_tables
-import support/facts_support
 import support/friendship_support
 import support/neighbour_support
+import support/own_status_support
 import support/who_support
 import tools/owned_test
-
-fn pressed(
-  state: State,
-  rules: Rules,
-  asked: FriendWindowAsked,
-) -> #(State, List(Out)) {
-  neighbour_support.step(
-    state:,
-    rules:,
-    message: character_take_support.forwarded(
-      intent: intent_character.FriendWindow(asked:),
-      facts: facts_support.none(),
-    ),
-  )
-}
 
 fn other() -> Neighbour {
   Neighbour(character_id: 44, name: "Cy Dee", level: neighbour_level.Roommate)
@@ -86,7 +68,7 @@ pub fn an_evict_empties_both_lists_test() -> Nil {
   list.each(evicts, fn(row) {
     let #(why, realm_id, character_id, name) = row
     let #(asking, outs) =
-      pressed(
+      own_status_support.asked(
         state,
         rules,
         neighbour_support.evict(realm_id:, character_id:, name:),
@@ -146,7 +128,7 @@ pub fn an_evict_empties_both_lists_test() -> Nil {
   list.each(refused, fn(row) {
     let #(why, realm_id, character_id, name, told) = row
     let #(after, outs) =
-      pressed(
+      own_status_support.asked(
         state,
         rules,
         neighbour_support.evict(realm_id:, character_id:, name:),
@@ -156,7 +138,7 @@ pub fn an_evict_empties_both_lists_test() -> Nil {
     assert after.neighbouring == state.neighbouring as why
   })
   let #(asking, _) =
-    pressed(
+    own_status_support.asked(
       state,
       rules,
       neighbour_support.evict(
@@ -205,7 +187,7 @@ pub fn a_level_is_stored_and_shown_test() -> Nil {
   let #(state, rules) = two_neighbours()
   let realm = rules.realm_id
   let asks = fn(character_id, name, level) {
-    pressed(
+    own_status_support.asked(
       state,
       rules,
       neighbour_support.level(
