@@ -490,6 +490,7 @@ pub fn the_wanted_list_carries_each_worn_items_level_and_a_level_scaled_item_car
       | Some(cast_state.Craft(..))
       | Some(cast_state.GridFinish(..))
       | Some(cast_state.RapidTransport(..))
+      | Some(cast_state.GoTo(..))
       | None -> None
     }
     assert level == option.map(expected, fn(item) { item.0 })

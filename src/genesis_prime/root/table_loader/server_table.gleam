@@ -10,6 +10,7 @@ import genesis_prime/data/table/account_item
 import genesis_prime/data/table/achievement
 import genesis_prime/data/table/achievement_category
 import genesis_prime/data/table/achievement_checklist
+import genesis_prime/data/table/action_bar_shortcut_set
 import genesis_prime/data/table/action_slot_prereq
 import genesis_prime/data/table/bind_point
 import genesis_prime/data/table/bug_subcategory
@@ -339,6 +340,7 @@ import genesis_prime/root/table_loader/requirement
 /// - GuildStandardPart: the parts a new guild's standard may name (genesis_prime/character/guild/founding).
 /// - MatchingGameMap and MatchingGameType: the dungeon, match type and level range of each map
 ///   the group finder's queue names (genesis_prime/character/group/finder).
+/// - ActionBarShortcutSet: the slots of the pet bars (genesis_prime/unit/summon/summoned_unit).
 pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
@@ -346,6 +348,7 @@ pub fn entries() -> List(store.Entry) {
     achievement.entry(),
     achievement_category.entry(),
     achievement_checklist.entry(),
+    action_bar_shortcut_set.entry(),
     action_slot_prereq.entry(),
     bind_point.entry(),
     bug_subcategory.entry(),

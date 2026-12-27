@@ -1,6 +1,8 @@
 //// The frames of a unit that more than one writer builds the same way: 0x262 for a unit, 0x636
-//// for the control of one, 0x355 for its removal and 0x755 for its in-use bit.
+//// for the control of one, 0x355 for its removal, 0x755 for its in-use bit and 0x16c for a
+//// player's action bar.
 
+import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
@@ -14,6 +16,21 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 pub fn unit_created_frame(unit unit: UnitCreatePlayer) -> Frame {
   let body = bit_stream.must(unit, unit_create_player.encode)
   Frame(message_id: unit_create_player.message_id, body:)
+}
+
+/// 0x16C: the action bar `bar` is filled from the ActionBarShortcutSet row
+/// `shortcut_set_id`, emptied for 0, with the value its buttons hold (`opcode.0x16c`).
+pub fn action_bar_frame(
+  bar bar: Int,
+  shortcut_set_id shortcut_set_id: Int,
+  value value: Int,
+) -> Frame {
+  let body =
+    bit_stream.must(
+      ActionBarShortcuts(bar:, shortcut_set_id:, value:),
+      action_bar_shortcuts.encode,
+    )
+  Frame(message_id: action_bar_shortcuts.message_id, body:)
 }
 
 /// 0x636 for the unit `unit_id`, with the value 0 and the reset bit 1
