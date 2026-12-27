@@ -5165,6 +5165,7 @@ fn the_input_fields(
     daily_login:,
     return_place: _,
     copy: _,
+    wear:,
   ) = one
   [
     #("place", place != other.place),
@@ -5176,6 +5177,7 @@ fn the_input_fields(
     #("quests", quests != other.quests),
     #("action_sets", action_sets != other.action_sets),
     #("daily_login", daily_login != other.daily_login),
+    #("wear", wear != other.wear),
   ]
 }
 
@@ -5320,6 +5322,20 @@ pub fn a_place_save_differing_in_any_one_field_is_asked_test() -> Nil {
             last_login_day: 1,
             claimed_through: 1,
           ),
+        )
+      },
+    ),
+    Change(
+      ..a_change(field: "wear", why: "a death wore the gear"),
+      after: fn(state) {
+        State(
+          ..state,
+          items: list.map(state.items, fn(item) {
+            store.HeldItem(
+              ..item,
+              words: store.ItemWords(..item.words, durability_lost: 1),
+            )
+          }),
         )
       },
     ),

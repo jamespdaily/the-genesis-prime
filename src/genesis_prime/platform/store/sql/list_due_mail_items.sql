@@ -10,6 +10,7 @@ select
   item.random_stats,
   item.charges,
   item.item_flags,
+  item.durability_lost::int as durability_lost,
   crafted.core_item2_id,
   crafted.property_ids,
   crafted.charges as socket_charges,

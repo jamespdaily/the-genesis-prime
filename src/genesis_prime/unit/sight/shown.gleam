@@ -258,15 +258,18 @@ fn fact_of(
       hostile_to:,
       ..,
     ) ->
-      Object(Talkable(
-        creature_id:,
-        faction_id:,
-        checklist_index:,
-        place:,
-        hit_radius:,
-        alive: True,
-        hostile_to:,
-      ))
+      Object(
+        Talkable(
+          creature_id:,
+          faction_id:,
+          checklist_index:,
+          place:,
+          hit_radius:,
+          alive: True,
+          hostile_to:,
+          held: [],
+        ),
+      )
     ShownCreature(
       creature_id:,
       faction_id:,
@@ -275,6 +278,7 @@ fn fact_of(
       alive:,
       hit_radius:,
       hostile_to:,
+      held:,
       ..,
     ) ->
       Creature(Talkable(
@@ -285,6 +289,7 @@ fn fact_of(
         hit_radius:,
         alive:,
         hostile_to:,
+        held: held_state.states(held:),
       ))
   }
 }
