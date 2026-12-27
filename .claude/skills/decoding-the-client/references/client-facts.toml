@@ -3433,6 +3433,21 @@ statement = "Message 0x162's body read by the client: the 3-bit value 5 is the b
 proof = "Ghidra's p-code emulator (scratch script outside the repository): ReadBits3Body 0x14007fdc0 with a zeroed 4-byte record. Rerun on the fixed emulator (the query process's emulate request, 2026-10-27), each function run whole on planted streams, records and record space outside the stack with calls followed: the same bytes, values, bit counts and failures."
 grade = "sure"
 
+["vector.opcode.0x14d.body"]
+statement = "Message 0x14d's body read by the client: no bytes; the reader succeeds and reads nothing."
+proof = "client_oracle.py check 0x14d with no bytes: ACCEPTED whole, 0 bits read. test/data/message/durability_message_vector_test.gleam reads the same bytes. The reader is ReadEmptyBody: 0x14007d8e0 xor eax, eax and 0x14007d8ed ret, with no read call."
+grade = "sure"
+
+["vector.opcode.0x1a7.body"]
+statement = "Message 0x1a7's body read by the client: the item guid 0x1122334455667788 and the float 0.96 (0x3F75C28F) are the 96 bits 88776655443322118fc2753f (12 bytes)."
+proof = "client_oracle.py check 0x1a7 88776655443322118fc2753f: ACCEPTED whole, 96 bits read. test/data/message/durability_message_vector_test.gleam reads the same bytes. The reader reads a 64-bit value and then a float: 0x14008efa8 call ReadUint64."
+grade = "sure"
+
+["vector.opcode.0x247.durability_loss"]
+statement = "Message 0x247's body for a durability loss read by the client: the log type 29, the unit 77 and the float 0.05 are the 70 bits 5d130000403333530f (9 bytes)."
+proof = "client_oracle.py check 0x247 5d130000403333530f: ACCEPTED whole, 70 bits read, 2 padding bits. test/data/message/durability_message_vector_test.gleam reads the same bytes. The type 29 reader reads the unit in 32 bits: 0x14009c9b5 mov r8d, 0x20."
+grade = "sure"
+
 ["vector.opcode.0x19b.body"]
 statement = "Message 0x19b's body read by the client: unit id 0x1001 and 0x2002 are the 64 bits 0110000002200000."
 proof = "Ghidra's p-code emulator (scratch script outside the repository): ReadTwoUint32Body 0x14007a040 with a zeroed 8-byte record. Rerun on the fixed emulator (the query process's emulate request, 2026-10-27), each function run whole on planted streams, records and record space outside the stack with calls followed: the same bytes, values, bit counts and failures."
@@ -11475,7 +11490,7 @@ gap = "The body is read from the decompile; whether a subclass overrides slot 0x
 statement = "Prerequisite type 123 ('Public event objective requirement not met', text 175872): the count of public event objective objectId (a PublicEventObjective id) compared with value: 1 equal, 2 not equal, 3 greater than, 4 at least, 5 less than, 6 at most, unsigned. The count is the objective's raw count while its event is active; an objective the client does not hold, or whose event is not active, counts 0. With no public event manager the check fails. The units are not read. Rows: 184 conditions in 130 Prerequisite rows; slot 0 on 127, slot 1 on 32, slot 2 on 25; comparison 1 on 86, 4 on 86, 5 on 7, 3 on 3, 6 on 2; 55 distinct objectIds, all PublicEventObjective ids (2620, 2621 and 2622 on 25 each; 1851 and 5125 on 8 each); 37 distinct values (1 on 42, 2 on 33, 0 on 30). 13 conditions sit in OR rows. Row texts include 'No Bug Bombs available' (508312) and 'No Medical Grenades available' (508310). Through type 11 links they reach 35 Spell4 rows: prerequisiteIdCasterCast on 29, prerequisiteIdRunner00 on 6."
 proof = "Case 0x7b of the prerequisite switch 0x1404a2100 (jump table 0x1404a4848 entry 123 - 1) calls slot 0x568 of the prerequisite class 0x140b67740 with the comparison, value and objectId; bytes at 0x140b67ca8 give 0x1404a09d0 (saved C 6ba38d868f75acff): no manager at 0x140c65980 returns 0; 0x1404a0a15 call qword ptr [rax+0x40] (0x140498bd0: the objective, then its event); the event's slot 0x68 must be nonzero; 0x1404a0a47 call qword ptr [rax+0x98] gives the objective's count, else 0; 0x1404a0a6b jmp to ComparePrerequisiteValue 0x1404a2090. The objective lookup is 0x140498af0, as in type 118's 0x1404a0590. Lua PublicEventObjective:GetCount 0x14068e110 (name from table 0x140c5cc80) returns the same count slot for plain objectives. Counts: `gleam run -m tools/table_rows -- Prerequisite`, `-- PublicEventObjective` and the Spell4 dump, joined by a scratch script."
 grade = "fairly sure"
-gap = "As for type 118: the public event messages that fill the manager and the meaning of the event's slot 0x68 are not read. Lua scales the count of objectives with flag 0x4000 and of some objective types; this check reads the raw count, and whether that matters for any row is not read."
+gap = "Lua scales the count of objectives with flag 0x4000 and of some objective types; this check reads the raw count, and whether that matters for any row is not read."
 
 ["Prerequisite.prerequisiteTypeId.235"]
 statement = "Prerequisite type 235: the player's bonus ability tier points (message 0x25e's 32-bit value after the bonus AMP power) compared with the condition's value. The check's first unit must be a player (unit type 20) or a ghost (23), else it fails. Its 2 rows use comparison 5 (less than) with value 7: 'Maximum Ability Tier points reached'."
@@ -12170,10 +12185,9 @@ grade = "fairly sure"
 gap = "Read from the saved C and the Vendor addon; not seen live."
 
 ["opcode.0x14d"]
-statement = "Message 0x14d (333), game server to client: repair done. Empty body; it raises an event. Repair (client message 0x14c, three 64-bit values) is outside this system's scope."
-proof = "Registration in 0x14006c290 (saved C): 0x14d with record size 0; 0x14c 24 bytes."
-grade = "guess"
-gap = "The raised event's name and 0x14c's three values are not read."
+statement = "Message 0x14d (333), game server to client: no body. The client raises the UI event RepairItemCompleted with no arguments, and no file of the stock UI registers for that event."
+proof = "0x140072520 mov edx, 0x14d with the reader 0x14007d8e0, which reads nothing; client_oracle.py check 0x14d with an empty body: accepted whole. 0x1403ed29a lea rdx, [0x140afec98]; Bytes at 0x140afec98 are the text 'RepairItemCompleted'; 0x1403ed293 loads the argument text, Bytes at 0x1409d0d86: 0000 (empty); 0x1403ed2a1 call RaiseUiEvent. A search of every .lua and .xml file under client-files/UI finds the name only in LuaDocData/data.xml line 99, marked Deprecated."
+grade = "sure"
 
 ["opcode.0x919"]
 statement = "Message 0x919 (2329), game server to client: a currency or player value change. Body: a 5-bit kind, a 64-bit value, two 32-bit values. Kinds 0 to 21 set currency type kind+1 to the value (credits are kind 0) and raise PlayerCurrencyChanged; the client keeps only types 1 to 14, so kinds 14 to 21 are logged and dropped. Kind 22 sets the player's item proficiencies (the same word the player state message sets). Kinds 23 to 28 are combat momentum (Impulse 23, KillingPerformance 24, KillChain 25, Evade 26, Interrupt 27, CCBreak 28): the first 32-bit value is looked up and CombatMomentum and a combat log line are raised. Kind 29 sets a timer: the value and an end time of now plus value milliseconds. Kind 30 sets the money trade limit and raises MoneyTradeLimitChanged. Kind 31 is an error. The value is a new total, not a change."
@@ -14330,8 +14344,8 @@ grade = "sure"
 gap = ""
 
 ["0x1404445d0.proxy"]
-statement = "An item whose own Item2.flags hold 0x4000 is a proxy. FillItemInfo takes most of its fields (quality, levels, budget, stats, flags, bindFlags, charges, support power) from the Item2 row named by GameFormula 1214's dataint0 (74201), keeps the proxy's own Item2Type, Item2Category and Item2Family ids and its own maxStackCount, and takes itemSpecialId00 (so the item has no spell: Item2 74201's is 0), prerequisiteId, quest2IdActivation and genericUnlockSetId from that row too, and sets its flags to that row's flags with 0x4000 added. It sets the joined type, category and family flags to the constant 0x10004 in place of their OR, and leaves the equipped slot flags at 0. So a proxy is never a bag (0x100 is clear, so its bag size is 0), stacks (0x4 is set), and fits no equipped slot: moving it to any equipped index, a bag slot among them, is refused with Item_NotValidforSlot (31). An item whose own Item2 row cannot be read, or whose proxy row FUN_140444550 refuses, is not built (0x80004005)."
-proof = "Instructions of 0x1404445d0: 0x140444672 call 0x1402096e0 (own row, r13); 0x14044467d add rax, 0x7c; 0x140444681 test dword [rax], 0x4000 (own Item2.flags, offset 124); 0x14044469b mov ecx, 0x4be and the call of 0x140200220 (GameFormula by id, as the record of 0x140029834 reads it) give the id cached at 0x140c7cdf0 from the row's word at +4 (dataint0); 0x14044475a mov ecx, [0x140c7cdf0] then 0x140444760 call 0x1402096e0 (rbx = the proxy row). 0x1404448bb mov eax, [rbx+0x7c]; 0x1404448c4 test [own+0x7c], 0x4000; 0x1404448cc bts eax, 0xe; 0x1404448d0 mov [rdi+0x14c], eax. 0x1404448e2 test [own+0x7c], 0x4000; 0x1404448ea mov eax, 0x10004; 0x1404448fe mov [rdi+0x154], eax. 0x1404449ba mov qword [rdi+0x17c], r14 (0, both the item slot and the equipped slot flags); 0x1404449c1 test [own+0x7c], 0x4000; je 0x140444c4a (the only path that writes [rdi+0x180], at 0x140444c75 and 0x140444c7e); the proxy path writes only [rdi+0x17c] (0x140444a0f). 0x140444884 maxStackCount from r13, the own row. CheckItemEquipSlot 0x1403b11b0: 0x1403b1200 test dword [rbx+0x154], 0x100 (bag); 0x1403b127f shl edx, cl (1 << bag index, modulo 17 for locations 8 and 9); 0x1403b1281 test [rbx+0x180], edx; je 0x1403b12e8 mov eax, 0x1f. Rows: `gleam run -m tools/table_rows -- GameFormula 1214` (dataint0 74201); `-- Item2 74201` (family 25, category 94, type 499, flags 257, maxStackCount 1)."
+statement = "An item whose own Item2.flags hold 0x4000 is a proxy. FillItemInfo takes most of its fields (quality, requiredLevel, requiredItemLevel, budget, stats, flags, bindFlags, charges, support power) from the Item2 row named by GameFormula 1214's dataint0 (74201), keeps the proxy's own powerLevel, Item2Type, Item2Category and Item2Family ids and its own maxStackCount, and takes itemSpecialId00 (so the item has no spell: Item2 74201's is 0), prerequisiteId, quest2IdActivation and genericUnlockSetId from that row too, and sets its flags to that row's flags with 0x4000 added. It sets the joined type, category and family flags to the constant 0x10004 in place of their OR, and leaves the equipped slot flags at 0. So a proxy is never a bag (0x100 is clear, so its bag size is 0), stacks (0x4 is set), and fits no equipped slot: moving it to any equipped index, a bag slot among them, is refused with Item_NotValidforSlot (31). An item whose own Item2 row cannot be read, or whose proxy row FUN_140444550 refuses, is not built (0x80004005)."
+proof = "Instructions of 0x1404445d0: 0x140444672 call 0x1402096e0 (own row, r13); 0x14044467d add rax, 0x7c; 0x140444681 test dword [rax], 0x4000 (own Item2.flags, offset 124); 0x14044469b mov ecx, 0x4be and the call of 0x140200220 (GameFormula by id, as the record of 0x140029834 reads it) give the id cached at 0x140c7cdf0 from the row's word at +4 (dataint0); 0x14044475a mov ecx, [0x140c7cdf0] then 0x140444760 call 0x1402096e0 (rbx = the proxy row). 0x1404448bb mov eax, [rbx+0x7c]; 0x1404448c4 test [own+0x7c], 0x4000; 0x1404448cc bts eax, 0xe; 0x1404448d0 mov [rdi+0x14c], eax. 0x1404448e2 test [own+0x7c], 0x4000; 0x1404448ea mov eax, 0x10004; 0x1404448fe mov [rdi+0x154], eax. 0x1404449ba mov qword [rdi+0x17c], r14 (0, both the item slot and the equipped slot flags); 0x1404449c1 test [own+0x7c], 0x4000; je 0x140444c4a (the only path that writes [rdi+0x180], at 0x140444c75 and 0x140444c7e); the proxy path writes only [rdi+0x17c] (0x140444a0f). 0x140444884 maxStackCount from r13, the own row. 0x1404447f6 mov eax, [r13+0x3c] and 0x1404447fa mov [rdi+0x160], eax (powerLevel, offset 60, from the own row), with 0x1404447ce [rbx+0x10] (quality), 0x1404447dd [rbx+0x40] (requiredLevel) and 0x140444800 [rbx+0x44] (requiredItemLevel) from the proxy row. CheckItemEquipSlot 0x1403b11b0: 0x1403b1200 test dword [rbx+0x154], 0x100 (bag); 0x1403b127f shl edx, cl (1 << bag index, modulo 17 for locations 8 and 9); 0x1403b1281 test [rbx+0x180], edx; je 0x1403b12e8 mov eax, 0x1f. Rows: `gleam run -m tools/table_rows -- GameFormula 1214` (dataint0 74201); `-- Item2 74201` (family 25, category 94, type 499, flags 257, maxStackCount 1)."
 grade = "fairly sure"
 gap = "What FUN_140444550 checks of the proxy row before the item is built is not read; it decides only whether a proxy item is built at all, not its bag size or slot flags."
 
@@ -14474,6 +14488,12 @@ gap = "The range block in 0x1403b2240 runs only when the caster unit's word 0x84
 statement = "Interaction kind 50 (Spell) in the interaction kind table: range 3.0, the walk-to flag set (the player walks to the unit when out of range), the dead-unit flag set, the hostile-unit flag clear, and the handler ActivateUnit. This 3.0 applies only when the unit has no activate spell (the 0xb3 path). With an activate spell, ClickInteraction's range test uses the activate range instead (record 0x1403ebe80)."
 proof = "Bytes at 0x140c48f60 (0x140c48150 + 50 x 0x48), 72 bytes, query bytes request: 32000000 00010000 00010100 00000000 00004040 ... 685db040 01000000 b85cb040 01000000 85840200 00000000 585db040 01000000 a0d43940 01000000. Offset 0 kind 0x32; 4 active 0; 5 dead 1; 6 hostile 0; 9 walk-to 1; 0xd flag 0; 0x10 range 0x40400000 = 3.0; 0x40 handler 0x14039d4a0 (ActivateUnit). Offsets follow record 0x140c48150."
 grade = "sure"
+
+["0x140c48b70"]
+statement = "Interaction kind 36 (InstancePortal) in the interaction kind table: range 6.0, the walk-to flag set, the dead-unit and hostile-unit flags clear, and the handler ActivateUnit. It is the interaction the client starts when it shows the dialog of a portal of type 1. An interaction adds 3.0 to its kind's range, so the client keeps that dialog open up to 9.0 between the player's and the portal's edges, and ends the interaction beyond it."
+proof = "Bytes at 0x140c48b70 (0x140c48150 + 36 x 0x48), 72 bytes, read from the PE with client_pe.py: 24000000 00000001 00010100 00000000 0000c040 00000000 00000000 00000000 a851b040 01000000 1851b040 01000000 b78b0200 00000000 f850b040 01000000 a0d43940 01000000. Offset 0 kind 0x24; 4 active 0; 5 dead 0; 6 hostile 0; 9 walk-to 1; 0x10 range 0x40c00000 = 6.0; 0x38 name, the UTF-16 'InstancePortal'; 0x40 handler 0x14039d4a0 (ActivateUnit). Offsets follow record 0x140c48150. 0x1403b9720 starts interaction 0x24 on message 0x164; 0x1403e85d0.interaction_check runs CheckInteractionTarget 0x1403add00 every frame, which adds the 3.0 at 0x140b79fa0 to the range."
+grade = "fairly sure"
+gap = "Not run live. The range that the per-frame check passes for the current kind is assumed from SetInteraction's call (record 0x1403e85d0.interaction_check)."
 
 ["0x140c48c48"]
 statement = "Interaction kind 39 (Interact) in the interaction kind table: range 0.0, so ClickInteraction's test takes its default 5.0 (edge to edge, no margin, since a unit offering Interact has no activate spell and so no range of its own); the walk-to flag set, the dead-unit flag clear, the hostile-unit flag clear, and the handler ActivateUnit, which sends 0xb3 when the unit's activate pick is no spell."
@@ -14729,10 +14749,9 @@ grade = "fairly sure"
 gap = "Read from the saved C. The count assumes the proxy rule of item_property for Item2 flags 0x4000."
 
 ["0x14041bcc0.formula"]
-statement = "The sell price Item GetSellPrice shows, per price slot of the item (two slots): an amount of 0 shows nothing; for a credits slot (currency type 1) on an item whose first flag word is 0, max(0, trunc(f32(amount) * vendor sell multiplier) - repair cost), where the repair cost is 0 at full durability; any other slot shows its amount unchanged. The amount is the Item2 record's sell price (two slots, each an amount and a currency type)."
-proof = "Saved C 0x14041bcc0.c (e9b6b6af37d00314): fVar11 = vendor unit +0x36e0 (the sell multiplier of 0x90b) when game+0x6644 == 0x31, else 1.0; plVar9 = record+0x58; slot 1: lVar8 = plVar9[0] > 0, plVar9[1] == 1 and item+0x10 == 0 -> FUN_1403b54a0(1, ..., durability item+0x84) subtracted from (i64)(f32 amount * mult), floored at 0; slot 2 the same on plVar9[3], plVar9[4]. FUN_1403b54a0 (8eb22adb6de47956) returns 0 unless the item's current durability differs from its maximum (FUN_1403b5400 vs FUN_1403b5360)."
-grade = "fairly sure"
-gap = "What the item's first flag word is, and FUN_1403b5400 and FUN_1403b5360 (max and current durability) are not read; the server sends durability 1.0 and no item has lost any."
+statement = "The sell price Item GetSellPrice shows, for each of the item's two price slots: an amount of 0 shows nothing; a credits slot (currency type 1) shows max(0, trunc(f32(amount) x the open vendor's sell multiplier) - repair cost), where the multiplier is 1.0 with no vendor open and the repair cost is 0 at full durability; any other slot shows its amount unchanged. The amounts are the item's built sell price, or a held item's own price record when its flags bit 3 is clear and that record holds an amount. An item object from GetBuybackItems shows its amounts unchanged, credits too. A held item that fails the client's sale check shows no price."
+proof = "0x14041bd14 call CheckItemSellable; 0x14041bd97 cmp (kind 0x31); 0x14041bdc8 movss (the multiplier); 0x14041bdd0 lea (the built sell price); 0x14041bdd9 to 0x14041bdf9 (the item's own record); 0x14041be0e jle; 0x14041be27 cmp ecx, 0x1; 0x14041be34 cmp dword ptr [rax+0x10] (the object's mark); 0x14041be43 call 0x1403b54a0; 0x14041be55 mulss; 0x14041be74 cvttss2si; 0x14041be7c sub; 0x14041be7f cmovs; the second slot at 0x14041be9a to 0x14041bf14. The mark: 0x14040fb00 mov sets it to 0 in the object's constructor, and 0x14065bbdd mov dword ptr [rbp+0x870], 0x1 in GetBuybackItems 0x14065b2b0 is the only other value found in the 1,500 listing lines after each of the constructor's 45 call sites; 0x140410333 and 0x140410340 copy it."
+grade = "sure"
 
 ["lua.Item.CodeEnumItem2Category.Junk"]
 statement = "Item.CodeEnumItem2Category.Junk is 94: the Item2Category the Vendor addon counts for its Sell Junk button. 1,616 Item2 rows are in category 94, and 1,613 of them pass the sellable rule (0x14040d160.sell_cleared)."
@@ -16895,10 +16914,25 @@ gap = "Read from the decompile. The game-mode branches of 0x140479560 (lines 98 
 
 
 ["Prerequisite.prerequisiteTypeId.118"]
-statement = "Prerequisite type 118 ('Public event objective requirement not met', text 175855): the status of public event objective objectId (a PublicEventObjective id) compared with value: comparison 1 equal, 2 different, any other fails. Status values: 0 Inactive, 1 Active, 2 Succeeded, 3 Failed. An objective the client does not hold has status 0, and a missing manager gives false. The units are not read. Rows: 2,422 conditions in 2,065 rows; comparison 1 on 2,139, 2 on 283; value 1 on 1,689, 2 on 658, 0 on 43, 3 on 32. Users: Creature2 AnimState 619, GossipEntry 319, Creature2 Visibility 253, Creature2 Priority00 250, Spell4 CasterPersistence 104, Spell4 CasterCast 93, Creature2 ActivateSpell00 81, Quest2 51, Spell4Effects target apply 49, caster apply 34."
-proof = "Saved C 0x1404a0590.c (hash 8eb22adb6de47956): the manager DAT_140c65980 (vtable 0x140b67420, made by 0x140496660), slot 0x40 = 0x140498bd0 -> slot 0x30 = 0x140498af0 (map at +0x10 keyed 0, event map at +0x70 keyed by objective id, node +0x28); the status is objective slot +0x38 when slot +0x68 is nonzero, else 0. The Lua registration 0x14068c2c0 pushes Inactive 0, Active 1, Succeeded 2, Failed 3; Lua GetStatus 0x14068dd50 (name from table 0x140c5cc80) returns slot +0x38. Counts: Prerequisite and user table dumps (scratch pq.py, users.py); 2,392 of 2,418 nonzero objectIds are PublicEventObjective ids. The server holds no public event, so every objective is Inactive: the tests an_objective_condition_reads_every_objective_as_inactive_test and casts_behind_type_47_or_an_inactive_objective_are_refused_test."
-grade = "fairly sure"
-gap = "The public event messages that fill the manager are not decoded and the meaning of slot +0x68 is not read. The server's public event state waits for the issue 'Public events and challenges work on the real client'."
+statement = "Prerequisite type 118 ('Public event objective requirement not met', text 175855): the status of public event objective objectId compared with value: comparison 1 equal, 2 different, any other fails. Status values: 0 Inactive, 1 Active, 2 Succeeded, 3 Failed. An objective the client does not hold, or whose event is not joined, has status 0, also when it was Succeeded before the event ended. With no public event manager the check fails. The units are not read. Rows: 2,422 conditions in 2,065 rows; comparison 1 on 2,139, 2 on 283; value 1 on 1,689, 2 on 658, 0 on 43, 3 on 32. Users: Creature2 AnimState 619, GossipEntry 319, Creature2 Visibility 253, Creature2 Priority00 250, Spell4 CasterPersistence 104, Spell4 CasterCast 93, Creature2 ActivateSpell00 81, Quest2 51, Spell4Effects target apply 49, caster apply 34."
+proof = "Saved C 0x1404a0590.c: the manager DAT_140c65980 (vtable 0x140b67420, made by 0x140496660), slot 0x40 = 0x140498bd0 gives the objective's event, whose slot 0x68 (0x14038c790) returns its word 0x18: the join 0x1405f2ae0 sets it to 1 and the reset sets it to 0 (0x1405f4df0). When it is not 0, slot 0x30 gives the objective, whose slot 0x38 is the status. The Lua registration 0x14068c2c0 pushes Inactive 0, Active 1, Succeeded 2, Failed 3; Lua GetStatus 0x14068dd50 returns slot 0x38. Counts: Prerequisite and user table dumps."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.119"]
+statement = "Prerequisite type 119: whether a creature's bit is counted by public event objective objectId. The creature is the first unit when it is not a player (unit type 0x14 or 0x17), else the second unit when that is not one. With no such creature, comparison 2 passes and any other fails. Otherwise the bit is counted when the objective's event is joined, the client holds the objective, the creature's checklist index (word 0x35f8) is 0 or more, and the objective's count word has bit (index and 31) set. The word is read as bits for an objective of any type. Comparison 1 passes when the bit is counted, 2 when it is not, any other fails. The value is not read. With no public event manager the check fails. Rows: 122 conditions in 122 Prerequisite rows, comparison 2 on 102 and 1 on 20; 100 name an objective of type 4, 7 of type 3, 7 of type 5, 1 of type 20, and 7 name no row."
+proof = "Saved C 0x1404a2100.c case 0x77 calls slot 0x548 of the prerequisite class 0x140b67740 with both units, the comparison and the objectId: 0x1404a0650 (saved C 8eb22adb6de47956). Its bytes at the index test: mov edx, [rsi+0x35f8]; test edx, edx; js; mov rax, [rax]; call [rax+0x90]. The four objective tables 0x140b6e670, 0x140b6eb10, 0x140b6ed20 and 0x140b6ef30 all hold 0x1405f6b70 at slot 0x90: 1 << (index & 0x1f) & the word at 0x18, the word slot 0x98 (0x1405f76f0) counts the bits of for types 4 and 18. The table start is fixed by slot 0x1c8, 0x1405f1820, which the join 0x1405f2ae0 calls with the notification mode. Counts: table_rows Prerequisite and PublicEventObjective, joined by a scratch script."
+grade = "sure"
+
+["0x1405f4df0"]
+statement = "When the client forgets a public event. An event's reset (slot 0xb8, 0x1405f27c0) marks it not joined and sets the client's refresh word (0x6f98 of the object at 0x140c65898) to 1. It runs for the event a 0x113 names, for the event a 0x112 joins, before its goals are taken (one already joined is refused before the reset, 0x1405f2ae0), and for every event at each 0xad in the world. The join, the leave and the objective update 0x132 set the refresh word too. The event manager itself is made at the client's start."
+proof = "Saved C. 0x1405f27c0 calls 0x1405f8340, whose param_1[3] = 0 clears word 0x18, and sets 0x6f98 = 1. Calls of slot 0xb8: 0x1405f2e90 line 70 (0x113), 0x1405f2ae0 line 23 (0x112), 0x1405f4df0 line 46, in a loop over the manager's events; 0x1403b6de0 (0xad in the world) calls 0x1405f4df0. Refresh word = 1: 0x1405f2ae0 line 119, 0x1405f2e90 line 72, 0x1405f3520 line 48 (0x132). 0x140496660, which makes the manager, is called by the start 0x14000b690."
+grade = "sure"
+name = "ResetPublicEvents"
+
+["Prerequisite.7393"]
+statement = "What the use objects of World 1232 ask before the client offers them (Creature2.prerequisiteIdAnimState; every condition must pass). 22493 'Vent', row 7393: type 119 comparison 2 on objective 228, and type 118, 228 equal to 1. 36844 'Hull Breach', row 14337: the same two on objective 1007. 22489 'Medical Supplies', row 7404: type 118, 230 equal to 1, and type 118, 4698 different from 1. The spells 42366, 42384 and 1817 have one effect each, of type 7."
+proof = "table_rows Prerequisite 7393 14337 7404 (flags 0); Creature2 22493 36844 22489; Spell4Effects spellId=42366, 42384, 1817 (rows 96191, 96275, 2821). A creature whose offer prerequisite fails offers nothing: 0x140479706 cmpl $0x1, 0x1900(%rbx), in 0x140479560 (0x140479560.anim_state_exit). The offer over these rows: test/shared/quest/prerequisite_event_goal_test.gleam."
+grade = "sure"
 
 ["Prerequisite.prerequisiteTypeId.47"]
 statement = "Prerequisite type 47 ('You cannot do that right now', text 97969) always fails on the client whatever the comparison. Rows: 1,788 conditions; comparison 2 on 941, 1 on 847; objectId 0 on 1,650; value 1,315 distinct numbers 2-29,808 that match no client table by meaning. Users: Spell4Effects target apply 202, Spell4 CasterCast 122, Spell4Effects caster apply 118, GossipEntry 43, Spell4 TargetCast 41, AoeTarget 23. The server fails it in a cast, an effect or a gossip entry, and leaves a creature it gates by visibility shown."
@@ -17967,7 +18001,7 @@ grade = "fairly sure"
 gap = "Not run."
 
 ["opcode.0x247.durability_loss"]
-statement = "Combat log type 29 (CombatLogDurabilityLoss) of message 0x247. Body after the 6-bit type: unitCaster (32), nAmount (a float). The client shows: CombatLog_DurabilityLoss. Server: LATER: durability loss is not built."
+statement = "Combat log type 29 (CombatLogDurabilityLoss) of message 0x247. Body after the 6-bit type: unitCaster (32), nAmount (a float). The client shows: CombatLog_DurabilityLoss. Server: sends one for each death that took durability, with the share of its most durability that a death takes from an item (0.05) as the float."
 proof = "Reader table 0x140c1e870 entry 29 = 0x14009c990 (saved C 8eb22adb6de47956). HandleCombatLog 0x1403c3190.c (df371531eea3daad) case 29: filter 0x1403c2ee0, then raiser 0x140610850 ('CombatLogDurabilityLoss' with the named fields). Line keys from UI/CombatLog/CombatLog.lua's handler."
 grade = "fairly sure"
 gap = "Not run."
@@ -28159,6 +28193,79 @@ grade = "fairly sure"
 gap = "The callers were searched in the saved C only. A live map change with a custom channel held, then a line typed with /1, settles it."
 name = "FreeChatObject"
 
+["opcode.0x14c"]
+statement = "Message 0x14c (332), client to game server: repair at the open vendor. Body: an item guid (64 bits; 0 from the repair-all actions), a guild id (64 bits; 0 when the player pays) and a limit (64 bits). The limit is 0 for one item. For a repair of all from the player's money it is the money held, and the client sends it only when the summed cost is strictly below that. For a repair of all paid by a guild it is the bank repair limit of the player's own rank less the guild money spent on repairs today, and 0 when nothing is left; no cost is compared. The client sends the message only while its vendor interaction (kind 0x31) is open on a unit that is a repair vendor."
+proof = "Registration 0x14007053f mov edx, 0x14c; writer 0x140088e60: message_layout.py draft 0x14c gives 64, 64 and 64 bits. The only senders in a listing of the whole client: 0x1403c29c3, 0x1403c2b3a and 0x14050d02c mov edx, 0x14c. Interaction kind: 0x1403c2a34 cmp, 0x14050cf61 cmp and 0x14069c739 cmp (in the only caller of 0x1403c28f0), each with 0x31. Repair-vendor word: 0x1403c2a5a cmp, 0x1403c291c cmp, 0x14050cf93 cmp. All: 0x1403c2b19 mov (guid 0), 0x1403c2b2d mov rax, [r14] (the guild id), 0x1403c2bd0 mov rcx, [r15+0x15f8] (money held), 0x1403c2bdc cmp, 0x1403c2be7 jc. Guild limit: 0x1403c2adb movsxd (the rank), 0x1403c2b03 mov rdx, [rdx+0x20] (the word GetRanks gives as monBankRepairLimit, 0x140697672 and 0x1406978de), 0x1403c2afc mov rax, [r14+0x268] (the word GetBankMoneyRepairToday gives, 0x140698dc9), 0x1403c2b07 cmp, 0x1403c2b0f sub. One item: limit 0 at 0x1403c29d0 and 0x14050d03d, guid at 0x1403c29aa and 0x14050d024."
+grade = "sure"
+
+["opcode.0x1a7"]
+statement = "Message 0x1a7 (423), game server to client: a held item's durability. Body: the item's guid (64 bits), then a 32-bit float, the fraction of the item's most durability."
+proof = "Registration 0x140072cc8 mov edx, 0x1a7 with 0x140072caa lea rcx, [0x14008ef80] (reader); 0x14008efa8 call ReadUint64; 0x14008efb8 call ReadFloat. Handler 0x1403ef780 call 0x1403b9690. client_oracle.py check 0x1a7: 88776655443322110000003f (12 bytes) accepted whole, the same less its last byte refused. The float is the fraction: 0x1403b5400 gives the most durability and record 0x140569f10 multiplies the two."
+grade = "sure"
+
+["0x1403b9690"]
+name = "HandleItemDurability"
+statement = "Applies message 0x1a7: finds the held item by guid and does nothing when the player holds none with it. Else it stores the new durability fraction and raises ItemDurabilityUpdate with the item and its current durability before the change."
+proof = "0x1403b96a7 call FindHeldItemByGuid; 0x1403b96b2 jz (not held); 0x1403b96b7 movss (the old fraction); 0x1403b96c3 mov [rax+0x84], ecx (the new one); 0x1403b96e8 call 0x1403b5360 (current durability from the old fraction); 0x1403b96f4 lea (the text 'ItemDurabilityUpdate'); 0x1403b9705 call RaiseUiEvent."
+grade = "sure"
+
+["0x1403b5400"]
+name = "ItemMaxDurability"
+statement = "An item's most durability: for Item2Family 1 (armor) or 2 (weapon) the item's power level plus GameFormula 559 dataint01 (20); 0 for any other item. The power level is Item2.powerLevel, or the level sent with the item when Item2.flags bit 20 is set and that level is not 0."
+proof = "0x1403b5416 movl 0x140(%rdx) (the family); 0x1403b541c decl; 0x1403b541e cmpl $0x1; 0x1403b544a movl $0x22f (row 559); 0x1403b5463 movl 0x8(%rax) (dataint01); 0x1403b546c movl 0x4(%rbx) (the power level); 0x1403b546f addl. The power level word is stored at 0x14040d091 mov [rdx+0x4] and 0x14040d096 (record 0x14040d060). Row: table_rows GameFormula 559, dataint01 = 20."
+grade = "sure"
+
+["0x1403b54a0"]
+name = "ItemRepairCost"
+statement = "An item's repair cost: 0 when it has no most durability or its current durability equals its most; else trunc(f x ((most - current) / most) x value + 0.5) in single precision, where f is GameFormula 559 datafloat03 (0.25) and value is the vendor buy price the client computes for the item. No vendor multiplier is applied, and the value is the computed price whatever currency the item's row names."
+proof = "0x1403b54c4 test (no most durability); 0x1403b551a cvtsi2ss (most - current); 0x1403b551f cvtsi2ss (most); 0x1403b5524 divss; 0x1403b552a movl $0x22f; 0x1403b5543 movss 0x24(%rax) (datafloat03); 0x1403b556a mulss; 0x1403b5570 cvtsi2ssq 0x88 (the value); 0x1403b5579 mulss; 0x1403b5585 addss 0x140b79e48 (Bytes at 0x140b79e48: 0000003f, 0.5); 0x1403b55a8 cvttss2si. The value: 0x14040d275 call ItemVendorBuyPrice, 0x14040d27c mov [rbx+0x88], rax, reached from both currency branches of BuildItemPrices. Run in the emulator, not on a running client: the client's own code gave the expected cost in all 18 cases tried, from row 559 and the computed buy prices 525, 281, 105000 and 168750. No repair cost has been compared on screen."
+grade = "sure"
+
+["0x140569f10"]
+name = "IsItemDamaged"
+statement = "Answers whether a held item has lost durability: its durability fraction is not 1.0 (within 84 units of the last place) and the current durability it gives, maximum times fraction rounded and at least 1, or 0 for a fraction of 0, is below the maximum. An item with no maximum durability is not damaged. The repair senders and the auction post action both use it."
+proof = "0x140569f1a movss xmm0, [rcx+0x84]; Bytes at 0x140b79ed0: 0000803f (1.0); 0x140569f5b cmp eax, 0x54; 0x140569f7a call 0x1403b5400 (maximum durability); 0x140569ffe addss xmm0 with Bytes at 0x140b79e48: 0000003f (0.5); 0x14056a015 cmp eax, esi then setc. Called at 0x140519f94 (auction post), 0x14041cc98 (IsAuctionable), 0x1403c2b96 and 0x1406f8f05 (repair)."
+grade = "sure"
+
+["0x1406f8e80"]
+name = "LuaGetRepairAllCost"
+statement = "Lua GetRepairAllCost: the sum of the repair cost of every damaged item in four of the player's item places: 0 (equipped), 1 (inventory), 8 and 9. Places 2, 5 and 10 are not counted. The sum is given as a 32-bit number."
+proof = "The containers: 0x1406f8ea5 lea rcx, [rbx+0xa0], 0x1406f8ebd lea rcx, [rbx+0xb8], 0x1406f8ece lea rcx, [rbx+0x118], 0x1406f8edf lea rcx, [rbx+0x130], which FindHeldItemAt 0x1403ac780 gives for places 0, 1, 8 and 9 (0x1403ac78c, 0x1403ac7a6, 0x1403ac802, 0x1403ac81b). 0x1406f8f05 call 0x140569f10 (damaged); 0x1406f8f2f call 0x1403b54a0 (cost); 0x1406f8f34 add; 0x1406f8f46 mov eax, esi (32 bits). Bytes at 0x140b72c00: a pointer to the name, then 0x1406f8e80."
+grade = "sure"
+
+["0x1403c2a20"]
+name = "SendRepairAll"
+statement = "Sends a repair of all (message 0x14c, guid 0), with a guild or without. Without one it sums the repair cost of the damaged items in the four places GetRepairAllCost counts, sends only when the sum is strictly below the money held, and sends that money as the limit. It sends even when nothing is damaged, as long as the player holds any money. With a guild it compares no cost."
+proof = "0x1403c2a34 cmp (interaction kind 0x31); 0x1403c2a5a cmp (repair-vendor word); 0x1403c2a7a lea, 0x1403c2a98 lea, 0x1403c2aa9 lea and 0x1403c2aba lea (the four places); 0x1403c2ad2 test and 0x1403c2ad5 jz (no guild); 0x1403c2b96 call 0x140569f10; 0x1403c2bd0 mov rcx, [r15+0x15f8] (money held); 0x1403c2bdc cmp; 0x1403c2be7 jc (sends); 0x1403c2b19 mov (guid 0); 0x1403c2b3a mov edx, 0x14c."
+grade = "sure"
+
+["0x1403c28f0"]
+name = "SendGuildRepairItem"
+statement = "Sends a repair of one held item (message 0x14c with the item's guid, limit 0) when the vendor unit is a repair vendor and the item is damaged. Its only caller is the guild's Lua RepairItemVendor, which first checks that a vendor interaction is open and always passes a guild; with none it would also need the cost to be strictly below the money held."
+proof = "0x1403c291c cmp (repair-vendor word); 0x1403c2953 call 0x140569f10; 0x1403c298e cmp and 0x1403c2991 jnc (cost against money, no guild only); 0x1403c29aa (the guid); 0x1403c29c3 mov edx, 0x14c; 0x1403c29d0 (limit 0). The caller 0x14069c6d0: 0x14069c739 cmp (kind 0x31), 0x14069c74a call 0x1403c28f0; its Lua name RepairItemVendor is set at 0x1406963cb and 0x1406963d9."
+grade = "sure"
+
+["0x14050cf00"]
+name = "LuaRepairItemVendor"
+statement = "Lua RepairItemVendor(place): with a vendor interaction open on a repair vendor, sends message 0x14c with the item's guid, guild 0 and limit 0 when the held item at the place is damaged and its repair cost is strictly below the money held. The argument's low byte is the index and the next byte the location."
+proof = "0x14050cf61 cmp (kind 0x31); 0x14050cf93 cmp (repair-vendor word); 0x14050cfcc call 0x140569f10; 0x14050cffe call 0x1403b54a0; 0x14050d003 cmp and 0x14050d00b jnc; 0x14050d024 (the guid); 0x14050d02c mov edx, 0x14c; 0x14050d034 and 0x14050d03d (guild 0, limit 0). Bytes at 0x140c59b90: a pointer to the name, then 0x14050cf00."
+grade = "sure"
+
+["0x14050ce90"]
+name = "LuaIsRepairVendor"
+statement = "Lua IsRepairVendor(unit): true for every unit the client built from message 0x262, and false when there is no such unit. Nothing in the message decides it."
+proof = "0x14050cec8 cmp (the unit's repair-vendor word). A listing of the whole client has two stores to that word: 0x140454e7b mov (the constructor, 0) and 0x140457871 mov dword ptr [rdi+0x36d8], 0x1 in InitUnitFromCreate 0x140456960, where the only jumps past it go to the function's failure exits (0x140457fa7 to 0x140458057). Bytes at 0x140c59b80: a pointer to the name, then 0x14050ce90."
+grade = "sure"
+
+["0x140672150.unique"]
+statement = "The tooltip's unique count (nCount) for an item whose bindFlags hold bit 0: 1 when the joined type, category and family flags hold 0x100 (Item2Family 5, Bag, has it), else the item record's stack word, and no count when that word is 0. The stack word is Item2.maxStackCount, cut to 1 when both it and maxCharges are above 1, or when the joined flags hold neither 0x4 nor 0x100 (a proxy item, Item2.flags 0x4000, is not cut that way)."
+proof = "0x1406722ad test byte ptr [rax+0x150], 0x1; 0x1406722ba test dword ptr [rax+0x154], 0x100; 0x1406722f1 mov ebp, 0x1; 0x1406722f8 mov ebp, [rax+0x1a0]; 0x1406722c6 and 0x1406722cc (no count for 0). FillItemInfo: 0x140444884 mov eax, [r13+0x50] (maxStackCount) and 0x140444888 (the store); cut to 1 at 0x140444a27, 0x140444a3c and 0x140444a45 (charges) and at 0x140444a5f and 0x140444a74 (flags). Row: table_rows Item2Family 5, flags hold 0x100."
+grade = "sure"
+
+["0x14040d160.buy_slots"]
+statement = "An item's buy price: with both Item2 currency type columns 0, one slot of the computed price in credits and a second slot of 0; else the row's two slots, each its amount and currency type. A row whose flags hold 0x200 has its first slot's type replaced by 15, with the row's currency kept beside it."
+proof = "0x14040d1b3 cmp and 0x14040d1bb cmp (the two type columns); 0x14040d1ca call ItemVendorBuyPrice, 0x14040d1ea, 0x14040d1ee and 0x14040d1f6 (one slot, the second 0); 0x14040d211 to 0x14040d249 (the row's slots); 0x14040d253 test (0x200), 0x14040d25c (the kept currency), 0x14040d25f mov (15)."
+grade = "sure"
 ["lua.PublicEventTracker.OnPublicEventEnd"]
 statement = "The tracker keeps a finished row for a public event when the reason is CompleteSuccess (1) or CompleteFailure (2) and the event is no sub-event (type 11). The reason is the end reason of message 0xd6 or the leave reason of message 0x113: one handler serves both. Reason 1 draws the won text in green, reason 2 the failed text in red; any other reason only removes the event's row. At most 7 finished rows stay. A click on a finished row removes it, and for a world event (type 0), won or failed, first raises GenericEvent_OpenEventStatsZombie with the stats of message 0xd6. A row made by message 0x113 has no stats."
 proof = "UI/PubliceventTracker/PublicEventTracker.lua 213-214 (PublicEventEnd and PublicEventLeave both call OnPublicEventEnd), 860-877 (the two reasons), 824-836 (the two texts), 13 and 347-353 (7 rows), 967-985 (the click). The reason given to Lua is message 0xd6's second value: 0x14042d8f7 mov eax, dword ptr [r15 + 4]; 0x14042d91d mov dword ptr [rsp + 0x20], eax; 0x14042d921 call RaiseUiEvent, with the format 'NiT' at 0x1409ed244 (event, number, table). Message 0x113: saved C 0x1405f2e90.c, RaiseUiEvent of PublicEventLeave with the message's second value and no table. Numbers: saved C 0x140687d40.c, the double 1.0 (0x3ff0000000000000) before PublicEventParticipantRemoveReason_CompleteSuccess and 2.0 (0x4000000000000000) before _CompleteFailure."
@@ -28226,6 +28333,16 @@ grade = "sure"
 ["Creature2.42801"]
 statement = "The Sanctuary of the Swordmaiden's three 'Teleportation Pad's: Creature2 42801 (Strain Wing), 42803 (Pell Wing) and 42804 (Temple Wing), simple objects (CreationTypeEnum 10) with activate spell 1817, a cast of 2500 ms and a use range of 5. The hidden objectives 1468, 1469 and 1470 ('Hidden Strain / Pell / Temple Teleport', type 3) name them by TargetGroups 5634, 5636 and 5635. No row gives where a pad stands or leads."
 proof = "Creature2 42801, 42803 and 42804, PublicEventObjective 1468 to 1470 and TargetGroup 5634 to 5636, read from the client's tables; each pad's cast is driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
+grade = "sure"
+
+["Creature2.32444"]
+statement = "The boat to Skullcano: an instance portal unit of InstancePortal 28, type 1 (clicked), levels 32 to 35, with activate spell 70322, a cast time of 4000 ms and no range of its own. Spell4 70322 reaches a target 3.0 away and its one effect is an Activate."
+proof = "`gleam run -m tools/table_rows -- Creature2 32444`, `-- InstancePortal 28`, `-- Spell4 70322`; Spell4Effects 178250 is of type 7. The creature's description is '[SK] Travel to Skullcano - Entrance Unit Boat'. The click and its cast are driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
+grade = "sure"
+
+["Creature2.25368"]
+statement = "Skullcano's 'Hauling Platform Console': a simple object (CreationTypeEnum 10) with activate spell 1817, a cast of 500 ms and a use range of 5. The platform it works is Creature2 25365 (CreationTypeEnum 11), described 'e372' after PublicEventObjective 372, 'Gather your party on the Redmoon Hauling Platform', at WorldLocation2 18879. No row gives where the console stands or where the ride ends."
+proof = "`gleam run -m tools/table_rows -- Creature2 25365 25368`, `-- PublicEventObjective 372`, `-- WorldLocation2 18879`. The console's cast is driven in test/unit/movement/portal_test.gleam. A click casts the activate spell: 0x14039d50e test eax on it, in ActivateUnit 0x14039d4a0."
 grade = "sure"
 
 ["Creature2.29894"]

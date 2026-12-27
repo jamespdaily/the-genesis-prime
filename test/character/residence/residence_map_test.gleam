@@ -11,7 +11,7 @@
 //// - `World 1336`: the Ruins of Kel Voreth, type 11, a dungeon, the one that is built. A
 ////   player alone has its own copy, the instance its character's id; a group shares one copy,
 ////   the instance the group's id below zero, so it is none of a character's (the issue's
-////   decision). `World 1263` is a dungeon that is not built: each character keeps its own.
+////   decision). `World 3009` is a dungeon that is not built: each character keeps its own.
 
 import character/world_entry_support as support
 import genesis_prime/character/character
@@ -181,9 +181,9 @@ pub fn a_dungeon_gives_each_character_its_own_copy_and_other_worlds_give_the_sha
     as "a place outside the dungeon leaves it"
 }
 
-/// A place inside World 1263, a dungeon that is not built.
+/// A place inside World 3009, a dungeon that is not built.
 fn unbuilt_dungeon_place() -> Place {
-  place_support.at(world_id: 1263, world_zone_id: 0, x: 0.0, y: 0.0, z: 0.0)
+  place_support.at(world_id: 3009, world_zone_id: 0, x: 0.0, y: 0.0, z: 0.0)
 }
 
 type Owned {
@@ -232,7 +232,7 @@ pub fn a_dungeon_copy_belongs_to_the_group_or_to_the_player_alone_test() -> Nil 
       Owned(
         place: unbuilt_dungeon_place(),
         group_id: 5,
-        map: MapId(world_id: 1263, instance: 7),
+        map: MapId(world_id: 3009, instance: 7),
         stand: NoDungeonCopy,
         why: "a dungeon that is not built gives each character its own copy",
       ),

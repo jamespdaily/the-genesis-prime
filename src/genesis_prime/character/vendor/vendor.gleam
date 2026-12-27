@@ -13,8 +13,9 @@
 //// - **An item's place in the window** is its `position` in the table: the unique id the
 ////   client names the item by when it buys.
 //// - **An item's price** is its buy price (genesis_prime/character/vendor/item_price) times the vendor's
-////   buy multiplier, cut to a whole credit, the price the client's window shows; the load
-////   computes it once and the stock holds it.
+////   buy multiplier, cut to a whole credit, the price the client's window shows; a price in
+////   another currency and an additive's are not multiplied. The load computes it once and the
+////   stock holds it.
 //// - **What happens at each failure point:**
 ////
 //// | Point | What happens |
@@ -24,7 +25,7 @@
 //// | an item row names a creature with no vendor row | the load stops, naming `vendor_item` and the row |
 //// | an item row's Item2 is deprecated (flags 0x4000, `item_property.is_proxy`) | the row is left out of the stock, and the coverage line counts it |
 //// | an item row's Item2 holds a buy lot (buyFromVendorStackCount) of 0 | the load stops, naming `vendor_item` and the row |
-//// | an item row's Item2 has no credit price (another currency, a tradeskill additive, a missing row of its price) | the load stops, naming `vendor_item` and the row (genesis_prime/character/vendor/item_price) |
+//// | an item row's Item2 has no price (two currencies, currency type 15, a missing row of its price) | the load stops, naming `vendor_item` and the row (genesis_prime/character/vendor/item_price) |
 //// | a creature stocks more items than one 0x90B carries inside a wrapper (`stock_cap`) | the load stops, naming `vendor_item` and the creature |
 
 import genesis_prime/character/vendor/item_price
@@ -60,10 +61,10 @@ pub type ItemRow {
   ItemRow(creature_id: Int, position: Int, item_id: Int)
 }
 
-/// One item a vendor sells: its place in the window, its Item2 row and its price in credits,
-/// the price the client's window shows (genesis_prime/character/vendor/item_price).
+/// One item a vendor sells: its place in the window, its Item2 row and its price with its
+/// currency, as the client's window shows it (genesis_prime/character/vendor/item_price).
 pub type Stocked {
-  Stocked(position: Int, item_id: Item2Id, price: Int)
+  Stocked(position: Int, item_id: Item2Id, price: item_price.Price)
 }
 
 /// What a vendor sells, in position order, and the multipliers it sends.
@@ -134,7 +135,7 @@ pub fn select(
             ))
           True ->
             check_item(tables:, item_id: row.item_id)
-            |> result.map(option.map(_, fn(base) { #(row, base) }))
+            |> result.map(option.map(_, fn(price) { #(row, price) }))
             |> result.map_error(fn(refusal) {
               refused(describe_refusal(refusal:))
             })
@@ -190,23 +191,29 @@ pub fn select(
   )
 }
 
+/// What a vendor charges for one item before its buy multiplier, and whether the item is an
+/// additive, whose price the multiplier does not change (`0x14041bf80`).
+pub type BuyPrice {
+  BuyPrice(base: item_price.Price, additive: Bool)
+}
+
 /// Why a vendor's stock cannot take an item.
 pub type ItemRefusal {
   /// The client's Item2 table holds no row of the id.
   NoItemRow(item_id: Int)
   /// The row sells a lot of 0, which would sell no items.
   NoBuyLot(item_id: Int)
-  /// The item has no price in credits.
+  /// The item has no price.
   NoPrice(error: item_price.PriceError)
 }
 
-/// What the load does with one item a vendor lists: `Some` of its buy price in credits stocks
-/// it, `None` leaves it out as a deprecated item. The load and the vendor import both ask here,
+/// What the load does with one item a vendor lists: `Some` of its price stocks it, `None`
+/// leaves it out as a deprecated item. The load and the vendor import both ask here,
 /// so both decide one item the same way.
 pub fn check_item(
   tables tables: table_store.Tables,
   item_id item_id: Int,
-) -> Result(Option(Int), ItemRefusal) {
+) -> Result(Option(BuyPrice), ItemRefusal) {
   use item <- result.try(
     item2.get(tables:, id: Item2Id(item_id))
     |> result.replace_error(NoItemRow(item_id:)),
@@ -216,7 +223,9 @@ pub fn check_item(
     False, 0 -> Error(NoBuyLot(item_id:))
     False, _ ->
       item_price.base(tables:, item2_id: Item2Id(item_id))
-      |> result.map(Some)
+      |> result.map(fn(base) {
+        Some(BuyPrice(base:, additive: item.tradeskill_additive_id != 0))
+      })
       |> result.map_error(NoPrice)
   }
 }
@@ -259,7 +268,12 @@ pub fn listed_item(stocked stocked: Stocked) -> VendorItem {
 /// (`encrypted_frame.largest_inner_body`), whose bits come from the schema's `vendor_item`
 /// (`opcode.0x90b`). The server sends a stock as one message with no tabs.
 fn stock_cap() -> Int {
-  let sample = listed_item(Stocked(position: 0, item_id: Item2Id(0), price: 0))
+  let sample =
+    listed_item(Stocked(
+      position: 0,
+      item_id: Item2Id(0),
+      price: item_price.Price(currency_type_id: 0, amount: 0),
+    ))
   let listing = fn(count) {
     bit_array.byte_size(bit_stream.must(
       VendorItems(
@@ -282,18 +296,24 @@ fn stock_cap() -> Int {
 }
 
 /// The creature's items in position order, each at the price its vendor's buy multiplier gives
-/// its buy price.
-fn stock_of(priced: List(#(ItemRow, Int)), vendor: VendorRow) -> List(Stocked) {
+/// its buy price; an additive's price is its buy price (`0x14041bf80`).
+fn stock_of(
+  priced: List(#(ItemRow, BuyPrice)),
+  vendor: VendorRow,
+) -> List(Stocked) {
   priced
   |> list.sort(fn(left, right) {
     int.compare({ left.0 }.position, { right.0 }.position)
   })
   |> list.map(fn(entry) {
-    let #(row, base) = entry
+    let #(row, BuyPrice(base:, additive:)) = entry
     Stocked(
       position: row.position,
       item_id: Item2Id(row.item_id),
-      price: item_price.shown(base:, multiplier: vendor.buy_multiplier),
+      price: case additive {
+        True -> base
+        False -> item_price.paid(price: base, multiplier: vendor.buy_multiplier)
+      },
     )
   })
 }

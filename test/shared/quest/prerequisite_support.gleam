@@ -2,10 +2,13 @@
 //// (`genesis_prime/shared/quest/prerequisite`), built as the client's table holds them.
 
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
+import genesis_prime/data/message/public_event_objective_status.{
+  type PublicEventObjectiveStatus,
+}
 import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/id.{
   type PrerequisiteId, type Spell4BaseId, EldanAugmentationId, Item2Id,
-  PrerequisiteId, Spell4BaseId, Spell4Id,
+  PrerequisiteId, PublicEventId, PublicEventObjectiveId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -15,6 +18,10 @@ import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/world_location2
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/combat/area.{type Pose, Point, Pose}
+import genesis_prime/shared/public_event/goals
+import genesis_prime/shared/public_event/news.{
+  type News, type ObjectiveNews, Joined, ObjectiveNews, Snapshot,
+}
 import genesis_prime/shared/quest/prerequisite.{
   type Checker, type CreatureFacts, type FirstUnit, type Player,
   type Prerequisite, type Subject, Checker, CreatureFacts, Factions, Player,
@@ -591,6 +598,7 @@ pub fn holding(
     seen: prerequisite.WholeUnit,
     checker: None,
     first_unit: prerequisite.TheChecker,
+    goals: goals.none(),
   )
 }
 
@@ -774,6 +782,7 @@ pub fn struck(
     caster_unit: 1,
     under: [],
     checker: empty_checker(),
+    goals: goals.none(),
   )
 }
 
@@ -930,6 +939,7 @@ pub fn pressed_creature(
     dead: False,
     cc_states: [],
     checker: checker(items: [], book:, world_difficulty: 0),
+    goals: goals.none(),
   )
 }
 
@@ -1022,4 +1032,61 @@ pub fn gate_of(tables tables: table_store.Tables, id id: Int) -> Prerequisite {
 pub fn empty_handed_caster() -> Subject {
   holding(held: [], second_unit: option.None)
   |> checked_by(items: [], book: [], world_difficulty: 0)
+}
+
+/// The PublicEvent of Infestation, whose goals the tests of types 118 and 119 read.
+pub const infestation = 95
+
+/// The goal `id` as the map tells it, with its status and its count word.
+pub fn goal(
+  id id: Int,
+  status status: PublicEventObjectiveStatus,
+  count count: Int,
+) -> ObjectiveNews {
+  ObjectiveNews(
+    id: PublicEventObjectiveId(id),
+    status:,
+    count:,
+    needed: 1,
+    dynamic_required: 0,
+    elapsed_ms: 0,
+    place: option.None,
+  )
+}
+
+/// The news that the player takes part in the event, with these goals.
+pub fn joined(
+  event_id event_id: Int,
+  objectives objectives: List(ObjectiveNews),
+) -> News {
+  Joined(
+    Snapshot(
+      event_id: PublicEventId(event_id),
+      team_id: 1,
+      elapsed_ms: 0,
+      objectives:,
+      places: [],
+    ),
+  )
+}
+
+/// The goals held after the join of the event: a join names its event, so no goal's row is
+/// looked up.
+pub fn goals_held(
+  event_id event_id: Int,
+  objectives objectives: List(ObjectiveNews),
+) -> goals.Goals {
+  goals.told(
+    goals: goals.none(),
+    news: joined(event_id:, objectives:),
+    event_of: fn(_) { Error(Nil) },
+  )
+}
+
+/// The subject of a player told it takes part in Infestation with these goals.
+pub fn told_of(
+  subject subject: Subject,
+  objectives objectives: List(ObjectiveNews),
+) -> Subject {
+  Subject(..subject, goals: goals_held(event_id: infestation, objectives:))
 }

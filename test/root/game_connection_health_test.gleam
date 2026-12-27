@@ -145,10 +145,9 @@ pub fn the_drop_save_carries_the_health_the_player_has_now_test() -> Nil {
 pub fn a_save_while_dead_keeps_0_and_the_place_of_the_body_test() -> Nil {
   use <- owned_test.run(10_000)
   let zero =
-    game_connection_support.save_asked_keeping(
+    game_connection_support.save_asked_after_a_death(
       sequence: 1,
       place: game_connection_support.entry_place(),
-      health: Some(0),
     )
   assert game_connection_support.ask_request(timer_fired(dead())) == zero
     as "the 60 s save of a dead player keeps 0 and the place where the body lies, so it comes back dead (death.enter_dead)"
