@@ -24,6 +24,18 @@ import genesis_prime/data/message/friendship_set_lock.{type FriendshipSetLock}
 import genesis_prime/data/message/friendship_set_note_by_name.{
   type FriendshipSetNoteByName,
 }
+import genesis_prime/data/message/neighbour_evict_request.{
+  type NeighbourEvictRequest,
+}
+import genesis_prime/data/message/neighbour_invite_answer.{
+  type NeighbourInviteAnswer,
+}
+import genesis_prime/data/message/neighbour_invite_request.{
+  type NeighbourInviteRequest,
+}
+import genesis_prime/data/message/neighbour_level_request.{
+  type NeighbourLevelRequest,
+}
 
 /// A message the feature takes, with what it says.
 pub type FriendWindowAsked {
@@ -51,4 +63,15 @@ pub type FriendWindowAsked {
   /// 0x03B7: the client sets the two automatic replies, each after text rule 7:
   /// the away text and the busy text.
   AccountSetAutoReplies(message: AccountSetAutoReplies)
+  /// 0x0512: the client invites a character to be the player's neighbour, named
+  /// by an identity or by a name; a sender fills one of the two.
+  NeighbourInviteRequest(message: NeighbourInviteRequest)
+  /// 0x0513: the client's answer to the neighbour invite it holds: 1 to accept,
+  /// 0 to decline; it names no inviter.
+  NeighbourInviteAnswer(message: NeighbourInviteAnswer)
+  /// 0x0515: the client evicts a neighbour, named by an identity or by a name.
+  NeighbourEvictRequest(message: NeighbourEvictRequest)
+  /// 0x0518: the client sets the level of a neighbour, named by an identity or
+  /// by a name; the typed command sends any number.
+  NeighbourLevelRequest(message: NeighbourLevelRequest)
 }
