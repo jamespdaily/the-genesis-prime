@@ -10,9 +10,9 @@
 ////
 //// Evidence:
 //// - `0x1404ab150`, the client's own checks before it sends: the amount is rounded down to
-////   whole turns of the row's sourceCount and must make at least one; types 0 and 1 count the
-////   item in the bags alone, type 3 the account currency, type 4 the character currency; every
-////   type needs the surcharge times the turns.
+////   whole turns of the row's sourceCount and, read as a signed 32-bit number, must be at
+////   least 1; types 0 and 1 count the item in the bags alone, type 3 the account currency,
+////   type 4 the character currency; every type needs the surcharge times the turns.
 //// - `opcode.0xd7`: the item guid is that of the item sold to a turn-in vendor, else 0.
 //// - `ResourceConversion.flags` bit 0: the row needs no creature (the Primal Matrix window).
 
@@ -121,6 +121,8 @@ pub type Refusal {
   NoWindow(conversion_id: Int)
   NotOffered(conversion_id: Int, group_id: Int)
   UnderOneTurn(conversion_id: Int, amount: Int)
+  /// The whole turns take more than the client's signed number holds.
+  OverTheMost(conversion_id: Int, amount: Int)
   ShortOfItems(conversion_id: Int, item2_id: Int, wanted: Int)
   ShortOfAccountCurrency(
     conversion_id: Int,
@@ -179,6 +181,10 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> " does not offer it"
     UnderOneTurn(conversion_id:, amount:) ->
       conversion(conversion_id) <> int.to_string(amount) <> " is under one turn"
+    OverTheMost(conversion_id:, amount:) ->
+      conversion(conversion_id)
+      <> int.to_string(amount)
+      <> " is more than the client sends"
     ShortOfItems(conversion_id:, item2_id:, wanted:) ->
       conversion(conversion_id)
       <> "the bags hold fewer than "
@@ -245,6 +251,10 @@ pub fn exchange(row row: ResourceConversion) -> Result(Exchange, Unserved) {
   ))
 }
 
+/// The most the whole turns of one request take: the client refuses an amount its signed 32-bit
+/// number reads as under 1 (`0x1404ab150`).
+const most_sent = 0x7FFFFFFF
+
 /// What the request converts, `window` being the group of the converter's window the character
 /// holds, within its reach, when it holds one.
 pub fn decide(
@@ -269,6 +279,10 @@ pub fn decide(
   use <- craft.require(
     turns > 0,
     UnderOneTurn(conversion_id:, amount: request.amount),
+  )
+  use <- craft.require(
+    turns * exchange.source_count <= most_sent,
+    OverTheMost(conversion_id:, amount: request.amount),
   )
   use taken <- result.try(items_taken(
     conversion_id:,
@@ -627,7 +641,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Resource conversion",
-      missing: "the Settler's gating of a conversion group: groups 1 and 4 are named by no Creature2 row and are not served",
+      missing: "the Settler's gating of a conversion group: bit 0 of its flags, which groups 1 and 4 hold, is not read; no Creature2 row names either, so no click opens their windows",
+    ),
+    gap.Entry(
+      area: "Resource conversion",
+      missing: "the conversions of a group that no spawned creature names: 49 of the 90 rows, those of the turn-in vendor and the Settler among them, are out of every player's reach until a creature of their group stands, and rows 23 to 26 and 45 are in no group at all",
     ),
     gap.Entry(
       area: "Resource conversion",

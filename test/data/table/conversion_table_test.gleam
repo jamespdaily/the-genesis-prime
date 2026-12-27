@@ -129,6 +129,14 @@ pub fn every_offered_conversion_has_its_rows_test() -> Nil {
     |> list.filter(fn(row) { int.bitwise_and(row.flags, 1) != 0 })
   assert list.map(free, fn(row) { row.id })
     == int.range(from: 85, to: 97, with: [], run: list.prepend) |> list.reverse
+  // What `conversion.gaps` calls the rows no player reaches: neither offered nor free.
+  assert resource_conversion.all(tables)
+    |> list.filter(fn(row) {
+      !list.contains(offered, row) && !list.contains(free, row)
+    })
+    |> list.length
+    == 49
+    as "the rows of no spawned creature's group that need a creature"
   let without_a_creature = served(rows: free)
   assert list.length(without_a_creature) == 12
   assert list.all(without_a_creature, fn(one) { { one.1 }.needs_no_window })

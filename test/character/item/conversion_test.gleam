@@ -598,6 +598,29 @@ pub fn an_essence_exchange_takes_the_surcharge_and_needs_no_window_test() -> Nil
   let #(state, rules) =
     converters.entered(held: holding_essence(essence: 399, units: 10))
   refused(state:, rules:, message: exchange, case_: "too little of the essence")
+  // The client reads the amount in whole turns as a signed number and sends none under 1, so
+  // the most it sends of row 85 is the last multiple of 200 under 2^31.
+  let #(state, rules) =
+    converters.entered(held: holding_essence(
+      essence: 3_000_000_000,
+      units: 100_000_000,
+    ))
+  refused(
+    state:,
+    rules:,
+    message: converters.convert(
+      conversion_id: 85,
+      amount: 2_147_483_800,
+      facts:,
+    ),
+    case_: "more than the client sends",
+  )
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [
+      converters.convert(conversion_id: 85, amount: 2_147_483_799, facts:),
+    ])
+  let assert [_] = converters.saves(outs:) as "the most the client sends"
+  Nil
 }
 
 pub fn full_bags_take_nothing_test() -> Nil {
@@ -636,16 +659,20 @@ pub fn a_refused_save_changes_nothing_and_says_so_test() -> Nil {
     driver.steps(state:, rules:, messages: [
       converters.convert(conversion_id: 44, amount: 30, facts:),
     ])
-  let #(after, outs) =
-    path_unlock_support.answered_and_applied(
-      state: asked,
-      rules:,
-      answer: store.ItemsNotSaved,
-    )
-  assert after.items == state.items
-  assert mail_support.written(outs:)
-    == [inventory.failed(guid: 1, code: inventory.db_failure)]
-  assert driver.warnings(outs:) != []
+  list.each(
+    [
+      store.ItemsNotSaved,
+      store.SaveRefused(constraint: "character_item_stack_count_check"),
+    ],
+    fn(answer) {
+      let #(after, outs) =
+        path_unlock_support.answered_and_applied(state: asked, rules:, answer:)
+      assert after.items == state.items
+      assert mail_support.written(outs:)
+        == [inventory.failed(guid: 1, code: inventory.db_failure)]
+      assert driver.warnings(outs:) != []
+    },
+  )
   // A currency is no item to name: the refusal is logged alone.
   let #(state, rules, facts) = at_tokens(held: holding_tokens(amount: 3))
   let #(asked, _) =

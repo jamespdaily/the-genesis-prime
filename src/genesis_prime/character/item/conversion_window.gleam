@@ -9,8 +9,8 @@ import genesis_prime/data/table/resource_conversion.{type ResourceConversion}
 import genesis_prime/data/table/resource_conversion_group
 import gleam/list
 
-/// The rows the window of the group shows (`0x1404ab3b0`): those of its first conversion's type
-/// whose sourceCount and targetCount are not 0.
+/// The rows the window of the group shows (`Creature2.resourceConversionGroupId`): of those whose
+/// sourceCount and targetCount are not 0, the ones of the first's type.
 pub fn offered(
   tables tables: table_store.Tables,
   group_id group_id: Int,
@@ -36,14 +36,13 @@ pub fn offered(
           resource_conversion.get(tables:, id: ResourceConversionId(id))
         },
       )
+      |> list.filter(fn(row) { row.source_count != 0 && row.target_count != 0 })
   }
   case rows {
     [] -> []
     [first, ..] ->
       list.filter(rows, fn(row) {
         row.resource_conversion_type_enum == first.resource_conversion_type_enum
-        && row.source_count != 0
-        && row.target_count != 0
       })
   }
 }

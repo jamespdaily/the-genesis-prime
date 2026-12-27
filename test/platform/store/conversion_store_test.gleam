@@ -14,8 +14,9 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
   type AccountCurrencySpend, type CurrencyChange, type ReputationChange,
   type SoldStack, AccountCurrencySpend, CharacterLoaded, CurrencyChange,
-  ForItems, HeldAccountCurrency, HeldCurrency, HeldReputation, ItemsNotSaved,
-  Placed, ReputationChange, SoldStack, StacksMade,
+  ForItems, HeldAccountCurrency, HeldCurrency, HeldMaterial, HeldReputation,
+  ItemsNotSaved, MaterialChange, Placed, ReputationChange, SoldStack,
+  StackGrowth, StacksMade,
 }
 import gleam/list
 import gleam/option.{None, Some}
@@ -26,7 +27,8 @@ import support/character_support
 import tools/owned_test
 
 /// What the store holds of the character, as one login finds it: its epoch, the bags' stacks
-/// (Item2 and count), its currencies, its account's currencies and its reputations.
+/// (Item2 and count), its currencies, its account's currencies, its reputations and its
+/// satchel's materials.
 type Held {
   Held(
     epoch: store.SessionEpoch,
@@ -34,6 +36,7 @@ type Held {
     currencies: List(store.HeldCurrency),
     account_currencies: List(store.HeldAccountCurrency),
     reputations: List(store.HeldReputation),
+    materials: List(store.HeldMaterial),
   )
 }
 
@@ -43,6 +46,7 @@ fn held(stored stored: Stored) -> Held {
     currencies:,
     account_currencies:,
     reputations:,
+    materials:,
     ..,
   ) =
     account_store_support.load_character(
@@ -60,6 +64,7 @@ fn held(stored stored: Stored) -> Held {
     currencies:,
     account_currencies:,
     reputations:,
+    materials:,
   )
 }
 
@@ -221,6 +226,49 @@ pub fn a_conversion_changes_every_holding_or_none_test() -> Nil {
   assert after.account_currencies
     == [HeldAccountCurrency(account_currency_type_id: 9, amount: 10)]
   assert after.reputations == [HeldReputation(faction2_id: 1323, value: 50.0)]
+
+  // A stack taken whole frees its place for what is made, a held stack grows, and the satchel
+  // takes a material.
+  let assert ForItems(StacksMade(made: [_])) =
+    account_store_support.ask(
+      store: stored.store,
+      request: store.Items(
+        store.ConvertResource(
+          account_id: stored.account,
+          character_id: stored.character_id,
+          session_epoch: held(stored:).epoch,
+          taken: [
+            SoldStack(
+              item_guid: sent.stack.item_guid,
+              location: 1,
+              held_count: 70,
+              sold_count: 70,
+            ),
+          ],
+          satchel: [MaterialChange(material_id: 11, held: 0, after: 40)],
+          placed: [
+            Placed(
+              item2_id: Item2Id(50_719),
+              grow: [
+                StackGrowth(
+                  item_guid: made.item_guid,
+                  held_count: 1,
+                  new_count: 30,
+                ),
+              ],
+              make: [character_support.plain_stack(index: 0, count: 2)],
+            ),
+          ],
+          currencies: [],
+          account_currencies: [],
+          reputations: [],
+        ),
+      ),
+    )
+    as "the place freed is taken in the same save"
+  let after = held(stored:)
+  assert after.stacks == [#(50_719, 2), #(50_719, 30)]
+  assert after.materials == [HeldMaterial(material_id: 11, count: 40)]
 
   // A held standing is raised, and a conversion that makes no item answers with none.
   let assert ForItems(StacksMade(made: [])) =

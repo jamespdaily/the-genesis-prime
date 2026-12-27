@@ -121,10 +121,10 @@
 ////   unit passes the same check at the move (`bank_held`), with the reach of 9.0. A banker
 ////   is spawned as a creature or as a static object.
 //// - **A converter's click** (kind 40 for items into items, 41 for the kinds that give
-////   reputation) is answered with nothing: the client opens its own window (`0x1404ab3b0`).
-////   A conversion (0x00D7) carries no unit, so it is taken only while the window is held and its
-////   unit passes the same check (`converter_held`). The reach is the quest kinds' 6.0 plus the
-////   3.0 a request may add.
+////   reputation) is answered with nothing: the client opens its own window
+////   (`Creature2.resourceConversionGroupId`). A conversion (0x00D7) carries no unit, so it is
+////   taken only while the window is held and its unit passes the same check
+////   (`converter_held`). The reach is the quest kinds' 6.0 plus the 3.0 a request may add.
 //// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
 ////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
 ////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.market`). A post is taken
@@ -1187,9 +1187,10 @@ fn station_opened(
   |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
-/// The click kind that opens the window of a group (`0x1404ab3b0`): 40 for one that gives items
-/// for items, 41 for one whose rows give reputation or take from a turn-in. A group of currency
-/// exchanges is opened by no creature's click: the Primal Matrix window shows it.
+/// The click kind that opens the window of a group (`Creature2.resourceConversionGroupId`): 40
+/// for one that gives items for items, 41 for one that gives reputation. The client marks a
+/// creature of any other group with neither kind (`0x140479560`): a turn-in is a vendor's sale,
+/// and the Primal Matrix window shows the currency exchanges.
 fn converter_kind(
   tables tables: table_store.Tables,
   group_id group_id: Int,
@@ -1200,10 +1201,10 @@ fn converter_kind(
   case conversion_kind.of_row(first) {
     conversion_kind.ItemForItem -> Ok(convert_item_kind)
     conversion_kind.ItemForReputation
-    | conversion_kind.TurnInSale
     | conversion_kind.AccountCurrencyForReputation -> Ok(convert_rep_kind)
-    conversion_kind.CurrencyForCurrency | conversion_kind.Other(..) ->
-      Error(Nil)
+    conversion_kind.TurnInSale
+    | conversion_kind.CurrencyForCurrency
+    | conversion_kind.Other(..) -> Error(Nil)
   }
 }
 

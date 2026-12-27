@@ -822,8 +822,8 @@ pub fn a_converter_friendly_to_both_factions_still_starts_test() -> Nil {
   // Creature2 69025 (world database spawn 70326, faction 363) and 70419 (spawn 32196, faction
   // 219) name a ResourceConversionGroup and no quest, vendor or taxi link, and both player
   // factions are Friendly to them. The window such a creature opens is the only place its
-  // conversions are made (`0x1404ab3b0`); starting it is the server's choice, as for the other
-  // creatures that serve a player.
+  // conversions are made (`Creature2.resourceConversionGroupId`); starting it is the server's
+  // choice, as for the other creatures that serve a player.
   let converter = fn(number, creature_id, faction, display_info_id) {
     spawn.Row(
       ..spawn_support.beast_row(number:),

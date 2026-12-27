@@ -20,10 +20,10 @@
 ////   whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
 ////   portal link, or whose row names a taxi node or a ResourceConversionGroup (a converter, a
-////   server choice: its window is where its conversions are made, `0x1404ab3b0`) or that sells
-////   (a stored vendor row) and has no portal link; a row with no stats is kept. The
-////   client marks a creature's quest kinds from its own Creature2 row
-////   (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
+////   server choice: its window is where its conversions are made,
+////   `Creature2.resourceConversionGroupId`) or that sells (a stored vendor row) and has no
+////   portal link; a row with no stats is kept. The client marks a creature's quest kinds from
+////   its own Creature2 row (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
 ////   whatever else it links to. The client lets a player attack a Hostile or a
 ////   Neutral unit and not a Friendly one (`0x1403ad540`), and a faction's level to
 ////   a player faction walks the faction's parents (`0x140787760`, `0x140717560`,

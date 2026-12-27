@@ -104,7 +104,7 @@ pub fn all() -> List(ColumnSign) {
       table: "ResourceConversion",
       column: "targetCount",
       sign: Unread,
-      evidence: "the one row with bit 31 set, 60 (0xffffffff), makes its own source and is refused whatever its count reads as (genesis_prime/character/item/conversion); the window's rows are those whose count is not 0, which either reading gives (0x1404ab3b0)",
+      evidence: "the one row with bit 31 set, 60 (0xffffffff), makes its own source and is refused whatever its count reads as (genesis_prime/character/item/conversion); the window's rows are those whose count is not 0, which either reading gives (Creature2.resourceConversionGroupId)",
     ),
     ColumnSign(
       table: "Creature2",
