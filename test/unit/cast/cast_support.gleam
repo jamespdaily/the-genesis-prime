@@ -610,6 +610,11 @@ pub fn attack_of(
   class_attack.chosen(attacks: attacks_of(class_id:), weapon:)
 }
 
+/// The caster of the activate casts, at a place of exactly representable numbers.
+pub fn activating_caster() -> Caster {
+  standing_at(caster: caster(), x: 4096.0, y: 0.0, z: 512.0)
+}
+
 /// The player 7 of `caster` with the stats of a level-1 Novice: Assault Rating 203.0625 and
 /// Support Rating 55.6875.
 pub fn novice_caster() -> Caster {

@@ -35,7 +35,7 @@ fn right_clicked(
     cast.activate(
       cast: cast_state.new(),
       press: intent_support.activation(body:),
-      caster: standing(),
+      caster: support.activating_caster(),
       activations: activate.activations(tables: fixture_tables.shared()),
       target_of: fn(_) {
         Usable(
@@ -68,10 +68,6 @@ fn right_clicked(
   taken
 }
 
-fn standing() -> cast_state.Caster {
-  support.standing_at(caster: support.caster(), x: 4096.0, y: 0.0, z: 512.0)
-}
-
 pub fn a_press_of_such_an_object_counts_its_objective_test() -> Nil {
   use <- owned_test.run(10_000)
   // Creature2 21237, linked to quest 4515's objective, casts Spell4 63250, of Spell4Base
@@ -95,7 +91,7 @@ pub fn a_press_of_such_an_object_counts_its_objective_test() -> Nil {
       cast_id: support.pressed_id(effects: pressed),
       result: interaction_result.Succeeded,
       word: 41_398,
-      caster: standing(),
+      caster: support.activating_caster(),
       at: 2000,
     )
     as "the answer is taken"

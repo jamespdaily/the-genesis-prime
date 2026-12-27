@@ -65,11 +65,6 @@ const caster_radius = 0.5
 
 const unit_radius = 0.25
 
-/// The caster stands at a place of exactly representable numbers.
-fn standing() -> cast_state.Caster {
-  support.standing_at(caster: support.caster(), x: 4096.0, y: 0.0, z: 512.0)
-}
-
 /// The unit of the creature, `east` units east of the standing caster.
 fn unit(
   creature creature: Int,
@@ -125,7 +120,7 @@ fn used(
   seen seen: List(#(Int, cast_state.UsedUnit)),
   unit_id unit_id: Int,
 ) -> List(Effect) {
-  used_by(caster: standing(), seen:, unit_id:)
+  used_by(caster: support.activating_caster(), seen:, unit_id:)
 }
 
 /// The one warning a refused 0xb3 gives: nothing else is done.
@@ -284,7 +279,7 @@ pub fn a_client_activate_unit_on_a_dead_creature_is_refused_test() -> Nil {
 fn market_terminal_used(progress progress: Int) -> List(Effect) {
   used_by(
     caster: cast_state.Caster(
-      ..standing(),
+      ..support.activating_caster(),
       quests: quest_support.view_of(rows: [
         quest_support.accepted(quest_id: market_quest, progress: [progress]),
       ]),
@@ -330,7 +325,7 @@ pub fn a_client_activate_unit_picks_with_the_checklist_bit_of_the_unit_test() ->
 /// it (genesis_prime/shared/quest/objective_link `of`).
 fn linked_creature_used(quests quests: QuestView) -> List(Effect) {
   let tables = fixture_tables.shared()
-  let caster = cast_state.Caster(..standing(), quests:)
+  let caster = cast_state.Caster(..support.activating_caster(), quests:)
   let assert Ok(row) =
     creature2.get(tables:, id: Creature2Id(a_linked_creature))
     as "the fixture holds the creature's row"
@@ -424,7 +419,7 @@ fn cannon_pressed(
   at ms: Int,
 ) -> Result(#(cast_state.State, List(Effect)), cast_state.Refusal) {
   support.right_click_by(
-    caster: standing(),
+    caster: support.activating_caster(),
     state:,
     activations: activate.activations(tables: fixture_tables.shared()),
     unit_id: its_unit,
