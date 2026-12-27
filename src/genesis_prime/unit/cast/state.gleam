@@ -1083,10 +1083,11 @@ pub type PressedFrom {
   Escape
   /// A press of Craft at a station (`opcode.0x852`): its last go raises `Completed` with the
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
-  /// before its last go tells the client the result 0x853 with pass 0.
+  /// before its last go tells the client the result 0x853 with pass 0. A circuit craft's start
+  /// has no cast and raises the same `Completed` at once.
   Craft(station_unit_id: Int, schematic_id: Int, count: Int)
-  /// A finish of a grid craft (`opcode.0x850`): the cast's events are told to the character,
-  /// which holds the craft.
+  /// A finish of a grid craft (`opcode.0x850`) or of a circuit craft (`opcode.0x84f`): the
+  /// cast's events are told to the character, which holds the craft.
   GridFinish(client_cast_id: Int, station_unit_id: Int)
   /// A press of a rapid transport to a taxi node (`opcode.0x141`): its last go raises
   /// `Completed` with the ride, and the cast counts no objective. `client_cast_id` and

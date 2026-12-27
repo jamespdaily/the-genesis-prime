@@ -44,8 +44,10 @@ import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{
   type CurrentCraft, type HeldItem, type HeldMaterial, type HeldTradeskill,
 }
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_stat_kind
+import genesis_prime/shared/item/random_stat_word
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/tradeskill/circuit
 import gleam/bool
@@ -62,7 +64,11 @@ pub const core_category = 143
 
 /// The places besides the satchel the window offers a core from, in the order they give one:
 /// the bags, the bank and the realm's shared bank (`0x14059c630`).
-const core_places = [1, 2, 10]
+const core_places = [
+  bank_place.inventory_location,
+  bank_place.bank_location,
+  bank_place.realm_bank_location,
+]
 
 /// Entitlement 39, a count of 1 percent of risk reduction each, and 22, which gives more
 /// (`0x1405e6480`).
@@ -81,7 +87,6 @@ pub type Refusal {
   CraftHeld
   NotCircuit(schematic_id: Int)
   NoSocket(schematic_id: Int)
-  OtherRecipe(schematic_id: Int, held: Int)
   PropertyWord(word: Int)
   ChargeCount(count: Int)
   Charge(charge: Int)
@@ -105,11 +110,6 @@ pub fn refusal_text(refusal: Refusal) -> String {
       craft.named(schematic_id) <> " is no circuit recipe the server makes"
     NoSocket(schematic_id:) ->
       craft.named(schematic_id) <> "'s output has no crafting socket"
-    OtherRecipe(schematic_id:, held:) ->
-      "the finish is of "
-      <> craft.named(schematic_id)
-      <> " and the craft held is of "
-      <> craft.named(held)
     PropertyWord(word:) ->
       "the property word "
       <> int.to_base16(word)
@@ -119,16 +119,16 @@ pub fn refusal_text(refusal: Refusal) -> String {
     Charge(charge:) ->
       "a charge of " <> int.to_string(charge) <> " is past what its entry takes"
     Split(step:) -> "a split step of " <> int.to_string(step) <> " is past 1"
-    NotACore(item2_id:) -> item(item2_id) <> " is no power core"
+    NotACore(item2_id:) -> grid_craft.item(item2_id) <> " is no power core"
     CoreTooHigh(item2_id:, level:, highest:) ->
-      item(item2_id)
+      grid_craft.item(item2_id)
       <> " is a core of level "
       <> int.to_string(level)
       <> ", above the highest the item takes, "
       <> int.to_string(highest)
     CoreOffTheSlot(item2_id:) ->
-      item(item2_id) <> " is a core of another equipped slot"
-    CoreNotHeld(item2_id:) -> item(item2_id) <> " is not held"
+      grid_craft.item(item2_id) <> " is a core of another equipped slot"
+    CoreNotHeld(item2_id:) -> grid_craft.item(item2_id) <> " is not held"
     Build(why:) -> item_property.describe(error: why)
     NoPrice(why:) -> item_price.describe(error: why)
     AboveHighestChance(chance:, highest:) ->
@@ -142,10 +142,6 @@ pub fn refusal_text(refusal: Refusal) -> String {
       <> " credits and the character holds "
       <> int.to_string(held)
   }
-}
-
-fn item(item2_id: Int) -> String {
-  "the item " <> int.to_string(item2_id)
 }
 
 /// What the finish window shows of a craft: the failure chance, the highest it may be made at
@@ -268,45 +264,34 @@ pub fn start(
 }
 
 /// The property of each of the five entries that the press's word names, 0 for an entry that is
-/// no socket, or `PropertyWord`: the version 1 in the top byte, bytes 5 and 6 zero, a property in
-/// each socket's byte and none twice (Crafting.lua offers no property a second time), and
-/// nothing past the sockets. Whether each property is one a socket takes is the item's build's to
-/// say.
+/// no socket, or `PropertyWord`: the word is `circuit.property_word`'s of those properties with
+/// no split, so nothing lies past the entries, each socket names a property and none is named
+/// twice (Crafting.lua offers no property a second time). Whether each property is one a socket
+/// takes is the item's build's to say.
 fn chosen(
   sockets sockets: List(Bool),
   word word: Int,
 ) -> Result(List(Int), Refusal) {
-  let refused = Error(PropertyWord(word:))
-  let byte = fn(index) {
-    word |> int.bitwise_shift_right(8 * index) |> int.bitwise_and(0xFF)
-  }
-  let bytes =
-    list.index_map(sockets, fn(socket, index) { #(socket, byte(index)) })
-  let fits =
-    list.all(bytes, fn(entry) {
-      case entry {
-        #(True, byte) -> byte >= 2
-        #(False, byte) -> byte == 0
-      }
+  let refused = PropertyWord(word:)
+  use properties <- result.try(
+    list.index_map(sockets, fn(socket, index) {
+      #(socket, random_stat_word.choice(word:, entry: index))
     })
-  let properties =
-    list.map(bytes, fn(entry) {
+    |> list.try_map(fn(entry) {
       case entry {
-        #(True, byte) -> byte - 1
-        #(False, _) -> 0
+        #(True, byte) if byte >= 2 -> Ok(byte - 1)
+        #(False, 0) -> Ok(0)
+        _ -> Error(refused)
       }
-    })
+    }),
+  )
   let named = list.filter(properties, fn(property) { property != 0 })
-  case
-    fits
-    && byte(7) == 1
-    && byte(6) == 0
-    && byte(5) == 0
-    && list.unique(named) == named
-  {
-    True -> Ok(properties)
-    False -> refused
-  }
+  use <- craft.require(
+    word == circuit.property_word(property_ids: properties, split: 0)
+      && list.unique(named) == named,
+    refused,
+  )
+  Ok(properties)
 }
 
 /// The five charges, signed: a socket's within the limit its clicks may reach, any other 0.
@@ -430,7 +415,7 @@ fn shown(
   )
   use used <- result.try(used_points(
     tables:,
-    entries: points.entries,
+    points: points.points,
     property_ids:,
     socket_groups:,
   ))
@@ -444,11 +429,7 @@ fn shown(
       bonus: count_of(risk_entitlement) > 0,
     )
   use price <- result.try(
-    item_price.computed_at(
-      tables:,
-      item2_id: output_item2_id,
-      level: core.power_level,
-    )
+    item_price.computed_at(tables:, item: output, level: core.power_level)
     |> result.map_error(NoPrice),
   )
   Ok(#(
@@ -471,16 +452,17 @@ fn shown(
 /// of its element a share of its points again (`0x140592020`).
 fn used_points(
   tables tables: table_store.Tables,
-  entries entries: List(#(Bool, Float)),
+  points points: List(Float),
   property_ids property_ids: List(Int),
   socket_groups socket_groups: Int,
 ) -> Result(Float, Refusal) {
-  list.zip(entries, property_ids)
+  list.zip(points, property_ids)
   |> list.index_fold(Ok(0.0), fn(used, entry, index) {
     use used <- result.try(used)
-    let #(#(socket, points), property_id) = entry
+    let #(points, property_id) = entry
     let used = float32.sum(used, points)
-    use <- bool.guard(!socket, Ok(used))
+    // A socket holds a property and no other entry does (`chosen`).
+    use <- bool.guard(property_id == 0, Ok(used))
     use mask <- result.map(
       item_property.crafting_groups_of(tables:, property_id:)
       |> result.map_error(Build),
@@ -528,15 +510,10 @@ fn core_taken(
     supply_satchel.material_of(tables:, item2_id: core)
     |> result.try(fn(material_id) {
       let held = supply_satchel.held_of(held: materials, material_id:)
-      case held > 0 {
-        True ->
-          Ok(
-            craft.Paid(taken: [], satchel: [
-              store.MaterialChange(material_id:, held:, after: held - 1),
-            ]),
-          )
-        False -> Error(Nil)
-      }
+      use after <- result.map(supply_satchel.take(held:, count: 1))
+      craft.Paid(taken: [], satchel: [
+        store.MaterialChange(material_id:, held:, after:),
+      ])
     })
   from_satchel
   |> result.lazy_or(fn() {
@@ -555,7 +532,8 @@ fn core_taken(
 }
 
 /// Whether the finish `press` of the craft `held` may be made at the station, and what it then
-/// gives.
+/// gives. `held` is a circuit craft of the press's recipe, as the pin of its cast holds only such
+/// a one (`grid_craft.began`).
 pub fn judge(
   at at: grid_craft.At,
   craft held: CurrentCraft,
@@ -571,11 +549,6 @@ pub fn judge(
 ) -> Result(Judged, Refusal) {
   let tables = at.tables
   let schematic_id = held.tradeskill_schematic2_id
-  use <- craft.require(
-    press.schematic_id == schematic_id,
-    OtherRecipe(schematic_id: press.schematic_id, held: schematic_id),
-  )
-  use <- craft.require(held.socket_groups != 0, NotCircuit(schematic_id:))
   use _ <- result.try(grid_craft.station_held(at:) |> result.map_error(Shared))
   use schematic <- result.try(
     craft.schematic_row(tables:, schematic_id:) |> result.map_error(Shared),
@@ -675,14 +648,14 @@ fn made_with(crafted: craft.Crafted, made: store.Crafted) -> craft.Crafted {
 pub fn rolled(
   judged judged: Judged,
   entropy entropy: BitArray,
-) -> #(Bool, craft.Crafted) {
+) -> #(craft_spell.Outcome, craft.Crafted) {
   let word = case random.words(entropy) {
     [word, ..] -> word
     [] -> panic as "a roll takes a word"
   }
   case random.fraction(word) <. judged.figures.chance {
-    True -> #(False, judged.failure)
-    False -> #(True, judged.success)
+    True -> #(craft_spell.Failed, judged.failure)
+    False -> #(craft_spell.Passed(craft_spell.NoHint), judged.success)
   }
 }
 

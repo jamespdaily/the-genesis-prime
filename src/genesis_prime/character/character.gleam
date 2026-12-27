@@ -145,7 +145,7 @@ pub type State {
     /// saved take left them, by TradeskillMaterial id; a play's 0x25E is built from them
     /// (genesis_prime/character/item/supply_satchel).
     materials: List(store.HeldMaterial),
-    /// The grid craft the character holds and the finish cast that runs on it.
+    /// The grid or circuit craft the character holds and the finish cast that runs on it.
     grid_craft: grid_craft.State,
     /// The centres stored for hidden variants, by TradeskillSchematic2 id
     /// (genesis_prime/character/tradeskill/discovery); a map change keeps them.

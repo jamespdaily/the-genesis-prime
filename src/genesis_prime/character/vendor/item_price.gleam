@@ -194,13 +194,9 @@ pub fn additive(
 /// takes the cost of a circuit craft from (`0x1405a0660.cost`).
 pub fn computed_at(
   tables tables: table_store.Tables,
-  item2_id item2_id: Int,
+  item item: item2.Item2,
   level level: Int,
 ) -> Result(Int, PriceError) {
-  use item <- result.try(
-    item2.get(tables:, id: Item2Id(item2_id))
-    |> result.replace_error(MissingRow(table: "Item2", id: item2_id)),
-  )
   computed_buy(tables:, item:, level:)
 }
 

@@ -619,14 +619,13 @@ fn builder(
 }
 
 /// What a circuit craft's arithmetic reads of the item built with `crafted`: the scale of its
-/// budget, and for each of its five entries whether it is a crafting socket and the points it
-/// holds after its charge.
+/// budget, and the points each of its five entries holds after its charge.
 pub type CraftPoints {
-  CraftPoints(scale: Float, entries: List(#(Bool, Float)))
+  CraftPoints(scale: Float, points: List(Float))
 }
 
 /// The points of a crafted item's entries: the ItemBudget row's share times the scale at the
-/// core's power level, times the charge's multiplier where the entry gives a property
+/// core's power level, times the charge's multiplier, 1.0 for an entry with no charge
 /// (`0x14040d060`, `0x1405917b0`). It reads no property: `of_item` refuses one the item may not
 /// take.
 pub fn craft_points(
@@ -644,29 +643,13 @@ pub fn craft_points(
     crafted: Some(crafted),
     level: core.power_level,
   ))
-  use #(stat, shares) <- result.try(budget_entries(tables:, item: builder.item))
+  use #(_, shares) <- result.try(budget_entries(tables:, item: builder.item))
   use scale <- result.map(scale(tables:, builder:))
   CraftPoints(
     scale:,
-    entries: list.map2(
-      entries(stat:, shares:),
-      builder.multipliers,
-      fn(entry, multiplier) {
-        let #(kind, share) = entry
-        let points = float32.product(share, scale)
-        case kind {
-          item_stat_kind.CraftingSocket -> #(
-            True,
-            float32.product(points, multiplier),
-          )
-          item_stat_kind.Property(..) | item_stat_kind.RandomGroup(..) -> #(
-            False,
-            float32.product(points, multiplier),
-          )
-          item_stat_kind.NoStat | item_stat_kind.Unread(..) -> #(False, points)
-        }
-      },
-    ),
+    points: list.map2(shares, builder.multipliers, fn(share, multiplier) {
+      float32.product(float32.product(share, scale), multiplier)
+    }),
   )
 }
 

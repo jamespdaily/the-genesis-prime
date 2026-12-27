@@ -295,7 +295,8 @@ pub fn recall(
 /// cast of the craft spell (`craft_spell`), which runs its time out and whose last go raises
 /// `Completed` with the station, the recipe and the count (`opcode.0x852`). The prerequisite, the
 /// cooldown group and a running cast refuse it as any press of the caster's own spell is
-/// refused; a recipe the server does not build (`craft_spell.Verdict`) is refused as an unbuilt
+/// refused; a recipe that is no plain one, sent with no cast, goes to the character at once as
+/// `Completed`, which starts a circuit craft or refuses it; a recipe the server does not build (`craft_spell.Verdict`) is refused as an unbuilt
 /// cast and tells the client the result 0x853 with pass 0, as does every craft that ends before
 /// its last go.
 pub fn craft(
@@ -308,8 +309,8 @@ pub fn craft(
 ) -> Result(#(State, List(Effect)), Refusal) {
   let now_ms = now.monotonic_ms
   let schematic_id = press.schematic_id
-  // A craft that is no plain one, sent with no cast, is a circuit craft's start: the character
-  // judges it at once.
+  // A recipe that is no plain one, sent with no cast, goes to the character at once, which
+  // starts a circuit craft or refuses it.
   use <- bool.lazy_guard(
     when: press.client_cast_id == 0
       && case verdict {
@@ -595,7 +596,7 @@ fn craft_pressed(
 ) -> Answer {
   let CraftPress(client_cast_id:, schematic_id:, from:, began:, failed:) = press
   let spell4_id = activations.craft_spell
-  // Only a craft that carries no cast comes with cast id 0, and `craft` has raised it already.
+  // Cast id 0 names no cast: nothing is made.
   use <- bool.guard(
     when: client_cast_id == 0,
     return: Ok(

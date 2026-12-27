@@ -14835,23 +14835,15 @@ fn circuit_began(
   let what =
     "the finish cast of the circuit craft of "
     <> craft.named(press.schematic_id)
-  let not_held = fn() {
-    grid_unfinished(
-      state:,
-      what:,
-      why: "the character holds no circuit craft of it",
-    )
-  }
   case
     grid_craft.began(
       state: state.grid_craft,
       client_cast_id:,
       schematic_id: press.schematic_id,
       circuit: Some(press),
-    ),
-    state.grid_craft.current
+    )
   {
-    Ok(grid), Some(held) ->
+    Ok(grid_craft.State(current: Some(held), ..) as grid) ->
       case
         circuit_judged(
           state:,
@@ -14867,7 +14859,12 @@ fn circuit_began(
         Error(why) ->
           grid_unfinished(state:, what:, why: circuit_craft.refusal_text(why))
       }
-    _, _ -> not_held()
+    Ok(grid_craft.State(current: None, ..)) | Error(Nil) ->
+      grid_unfinished(
+        state:,
+        what:,
+        why: "the character holds no circuit craft of it",
+      )
   }
 }
 
@@ -14910,14 +14907,14 @@ fn circuit_rolled(
   facts facts: unit_facts.Facts,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
-  let #(passed, crafted) = circuit_craft.rolled(judged:, entropy:)
+  let #(outcome, crafted) = circuit_craft.rolled(judged:, entropy:)
   let credits = currency.credits(currencies: state.currencies)
   let credits_after = credits - judged.figures.cost
   grid_saves(
     state: State(..state, logged: crafted.logged),
     save: grid_craft.SavingCircuit(
       crafted:,
-      passed:,
+      outcome:,
       credits_after:,
       craft: held,
       facts:,
@@ -14981,8 +14978,7 @@ fn craft_answered(
         crafted:,
         facts:,
         made:,
-        passed: True,
-        hint: craft_spell.NoHint,
+        outcome: craft_spell.Passed(craft_spell.NoHint),
         before_result: [],
       )
     store.ItemsNotSaved ->
@@ -15026,8 +15022,7 @@ fn craft_saved(
   crafted crafted: craft.Crafted,
   facts facts: unit_facts.Facts,
   made made: List(HeldItem),
-  passed passed: Bool,
-  hint hint: craft_spell.Hint,
+  outcome outcome: craft_spell.Outcome,
   before_result before_result: List(Frame),
 ) -> #(State, List(Out)) {
   let held_before = state.items
@@ -15075,15 +15070,15 @@ fn craft_saved(
       experience_told,
       before_result,
       [
-        case passed {
-          True ->
+        case outcome {
+          craft_spell.Passed(hint:) ->
             craft_spell.passed_frame(
               schematic_id: crafted.schematic_id,
               item2_id: placed.item2_id.value,
               experience: crafted.experience_after - crafted.entry.experience,
               hint:,
             )
-          False ->
+          craft_spell.Failed ->
             craft_spell.failed_item_frame(
               schematic_id: crafted.schematic_id,
               item2_id: placed.item2_id.value,
@@ -15318,8 +15313,8 @@ fn grid_unchanged(
   )
 }
 
-/// A grid finish that makes nothing: the craft stays, and the client is told of it as after
-/// any other refusal.
+/// A grid finish, or a circuit craft's start or finish, that makes nothing: a craft held stays,
+/// and the client is told of it as after any other refusal.
 fn grid_unfinished(
   state state: State,
   what what: String,
@@ -15418,11 +15413,10 @@ fn grid_finish_told(
             why: "no grid craft held is pinned to it",
           ),
         ])
+        // `pinned` found the pin, so it is this cast's.
         Ok(held) ->
-          case
-            grid_craft.pinned_circuit(state: state.grid_craft, client_cast_id:)
-          {
-            Some(press) ->
+          case state.grid_craft.finishing {
+            Some(grid_craft.Finishing(circuit: Some(press), ..)) ->
               circuit_landed(
                 state: unpinned,
                 rules:,
@@ -15432,7 +15426,7 @@ fn grid_finish_told(
                 station: station_unit_id,
                 facts:,
               )
-            None ->
+            Some(grid_craft.Finishing(circuit: None, ..)) | None ->
               grid_finished(
                 state: unpinned,
                 rules:,
@@ -15530,14 +15524,14 @@ fn grid_answered(
     store.CraftStarted(craft_id:), grid_craft.SavingStart(start:, facts:, seq:)
     -> grid_started(state:, rules:, now:, start:, facts:, seq:, craft_id:)
     store.CraftFinished(made:),
-      grid_craft.SavingCircuit(crafted:, passed:, credits_after:, facts:, ..)
+      grid_craft.SavingCircuit(crafted:, outcome:, credits_after:, facts:, ..)
     ->
       circuit_crafted(
         state: ended,
         rules:,
         now:,
         crafted:,
-        passed:,
+        outcome:,
         credits_after:,
         facts:,
         made:,
@@ -15598,8 +15592,7 @@ fn grid_crafted(
       crafted:,
       facts:,
       made:,
-      passed: True,
-      hint:,
+      outcome: craft_spell.Passed(hint),
       before_result: learned,
     )
   #(state, list.append(logs, outs))
@@ -15612,7 +15605,7 @@ fn circuit_crafted(
   rules rules: Rules,
   now now: Now,
   crafted crafted: craft.Crafted,
-  passed passed: Bool,
+  outcome outcome: craft_spell.Outcome,
   credits_after credits_after: Int,
   facts facts: unit_facts.Facts,
   made made: List(HeldItem),
@@ -15633,8 +15626,7 @@ fn circuit_crafted(
     crafted:,
     facts:,
     made:,
-    passed:,
-    hint: craft_spell.NoHint,
+    outcome:,
     before_result: [
       currency.changed_frame(
         currency_type_id: currency.credits_type,

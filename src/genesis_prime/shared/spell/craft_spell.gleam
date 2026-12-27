@@ -49,8 +49,9 @@ const universal_flag = 4
 /// The tradeskill whose recipes the client crafts in the grid, never as a plain craft.
 const grid_tradeskill = 22
 
-/// What a unit tells its character of the grid finish cast it runs, the client's cast of the
-/// craft spell that it starts before it sends 0x850. The character takes it only from the unit
+/// What a unit tells its character of the finish cast it runs, the client's cast of the craft
+/// spell that it starts before it sends a grid craft's 0x850 or a circuit craft's 0x84f. The
+/// character takes it only from the unit
 /// it is attached to, and a `Landed` or a `Broke` only for the cast it holds pinned.
 pub type FinishCast {
   FinishCast(client_cast_id: Int, event: FinishEvent)
@@ -96,6 +97,13 @@ pub type Direction {
 pub type Hint {
   NoHint
   Hint(heat: Heat, direction: Direction)
+}
+
+/// Whether a saved craft passed, with what it tells of the hidden circles, or failed, which tells
+/// none.
+pub type Outcome {
+  Passed(hint: Hint)
+  Failed
 }
 
 /// What the cast rule needs to know of the recipe a press names: whether the server builds its
@@ -168,12 +176,7 @@ pub fn grid_verdict(
   tables tables: table_store.Tables,
   schematic_id schematic_id: Int,
 ) -> Verdict {
-  finish_verdict(
-    tables:,
-    schematic_id:,
-    built: fn(tables, schematic) { is_grid(tables:, schematic:) },
-    kind: "grid",
-  )
+  finish_verdict(tables:, schematic_id:, built: is_grid, kind: "grid")
 }
 
 /// The verdict on the finish cast of a circuit craft of `schematic_id`.
@@ -181,12 +184,7 @@ pub fn circuit_verdict(
   tables tables: table_store.Tables,
   schematic_id schematic_id: Int,
 ) -> Verdict {
-  finish_verdict(
-    tables:,
-    schematic_id:,
-    built: fn(tables, schematic) { is_circuit(tables:, schematic:) },
-    kind: "circuit",
-  )
+  finish_verdict(tables:, schematic_id:, built: is_circuit, kind: "circuit")
 }
 
 fn finish_verdict(

@@ -89,6 +89,7 @@ pub type Charging {
   Charging(step: Int, limit: Int)
 }
 
+/// The step and the limit of a socket's charge, of GameFormula 1229.
 pub fn charging(tables tables: table_store.Tables) -> Charging {
   let row = charging_row(tables:)
   Charging(step: row.dataint0, limit: row.dataint01)

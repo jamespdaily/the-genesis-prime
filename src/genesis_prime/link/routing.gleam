@@ -233,7 +233,8 @@ pub type Feature {
   Craft
   /// A grid craft at a station: its start, 0x0851, an additive, 0x084A, its abandon, 0x084D
   /// (genesis_prime/character/tradeskill/grid_craft), and its finish, 0x0850, the client's cast
-  /// of the craft spell (genesis_prime/unit/cast/cast `grid_finish`).
+  /// of the craft spell (genesis_prime/unit/cast/cast `grid_finish`); and a circuit craft's
+  /// finish, 0x084F, the same cast (`circuit_finish`).
   GridCraft
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).

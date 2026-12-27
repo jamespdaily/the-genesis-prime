@@ -143,7 +143,7 @@ pub type Save {
   /// The finish of the circuit craft `craft`, whether it passed or not.
   SavingCircuit(
     crafted: craft.Crafted,
-    passed: Bool,
+    outcome: craft_spell.Outcome,
     credits_after: Int,
     craft: CurrentCraft,
     facts: Facts,
@@ -194,7 +194,7 @@ pub fn refusal_text(refusal: Refusal) -> String {
   case refusal {
     Shared(why:) -> craft.refusal_text(why)
     Catalyst -> "a catalyst is named, and no catalyst is built"
-    CraftHeld -> "the character holds a grid craft already"
+    CraftHeld -> "the character holds a craft already"
     IsVariant(schematic_id:) ->
       craft.named(schematic_id) <> " is a variant, which a finish makes"
     IsPlain(schematic_id:) -> craft.named(schematic_id) <> " is a plain recipe"
@@ -225,7 +225,8 @@ pub fn refusal_text(refusal: Refusal) -> String {
   }
 }
 
-fn item(item2_id: Int) -> String {
+/// The words that name an item in the log of a grid or a circuit craft.
+pub fn item(item2_id: Int) -> String {
   "the item " <> int.to_string(item2_id)
 }
 
@@ -596,18 +597,6 @@ pub fn pinned(
       && pin.additive_count == held.additive_count
     -> Ok(held)
     _, _ -> Error(Nil)
-  }
-}
-
-/// The finish of a circuit craft that the pin of the cast `client_cast_id` holds, `None` for a
-/// grid craft's.
-pub fn pinned_circuit(
-  state state: State,
-  client_cast_id client_cast_id: Int,
-) -> Option(TradeskillCircuitFinish) {
-  case state.finishing {
-    Some(pin) if pin.client_cast_id == client_cast_id -> pin.circuit
-    Some(_) | None -> None
   }
 }
 
