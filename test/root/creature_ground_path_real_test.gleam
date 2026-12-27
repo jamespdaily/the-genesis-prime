@@ -537,6 +537,6 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
         _ -> False
       }
     })
-    == 35_992
-    as "creatures within 2 of their ground that are put on it, 2,576 of them harvest nodes, 14 vendbots and 189 captured at a health of 0"
+    == 35_995
+    as "creatures within 2 of their ground that are put on it, 2,576 of them harvest nodes, 14 vendbots, the 3 converters and 189 captured at a health of 0"
 }
