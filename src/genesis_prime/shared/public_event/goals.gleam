@@ -6,7 +6,8 @@
 //// news ─▶ told ─▶ event ─▶ goal ─▶ status, count word
 //// ```
 ////
-//// - A join replaces the event's goals with the ones it names (`0x1405f2ae0`).
+//// - A join takes the goals it names; one of an event already held changes nothing
+////   (`0x1405f2ae0`).
 //// - A changed goal is set when its event is held (0x132).
 //// - A leave and an end forget the event (`0x1405f2e90`, `opcode.0xd6`).
 //// - The client forgets every event at a map change (`0x1405f4df0`): a unit's state lasts
@@ -49,11 +50,15 @@ pub fn told(
 ) -> Goals {
   case news {
     news.Joined(snapshot:) ->
-      Goals(events: dict.insert(
-        goals.events,
-        snapshot.event_id,
-        list.fold(snapshot.objectives, dict.new(), with_goal),
-      ))
+      case dict.has_key(goals.events, snapshot.event_id) {
+        True -> goals
+        False ->
+          Goals(events: dict.insert(
+            goals.events,
+            snapshot.event_id,
+            list.fold(snapshot.objectives, dict.new(), with_goal),
+          ))
+      }
     news.ObjectiveChanged(objective:) ->
       {
         use event_id <- result.try(event_of(objective.id))

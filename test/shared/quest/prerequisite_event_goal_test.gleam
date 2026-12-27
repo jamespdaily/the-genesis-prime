@@ -17,13 +17,18 @@ import genesis_prime/data/message/public_event_objective_status.{
 }
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/shared/combat/area
 import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
+import genesis_prime/unit/cast/state.{type Caster, Caster} as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None}
 import shared/quest/prerequisite_support
 import support/fixture_tables
 import tools/owned_test
+import unit/cast/cast_support
 
 /// A player that holds no goal.
 fn player() -> prerequisite.Subject {
@@ -179,4 +184,62 @@ pub fn the_offer_of_an_events_object_follows_its_goal_test() -> Nil {
         as { "the supplies: " <> name }
     },
   )
+}
+
+pub fn a_check_on_a_creature_reads_the_casters_goals_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client asks its one event manager whatever unit is checked (`0x1404a0590`), and the
+  // bit is the checked creature's own.
+  let caster = fn(objectives) {
+    Caster(
+      ..cast_support.caster(),
+      goals: prerequisite_support.goals_held(
+        event_id: prerequisite_support.infestation,
+        objectives:,
+      ),
+    )
+  }
+  let pressed = fn(caster: Caster, index) {
+    cast_tick.target_subject_of(
+      cast: cast_state.new(),
+      caster:,
+      unit_id: 20,
+      creature_id: 22_493,
+      checklist_index: index,
+      in_combat: False,
+      dead: False,
+      cc_states: [],
+      place: caster.place,
+    )
+  }
+  let struck = fn(caster: Caster, index) {
+    cast_tick.struck_subject(
+      cast: cast_state.new(),
+      caster:,
+      primary_target: 20,
+      poses: dict.from_list([#(20, area.pose_of(place: caster.place))]),
+      indexes: dict.from_list([#(20, index)]),
+      units: dict.new(),
+    )
+  }
+  let open =
+    caster([prerequisite_support.goal(id: 228, status: Active, count: 0b100)])
+  list.each([#("pressed", pressed), #("struck", struck)], fn(row) {
+    let #(name, subject_of) = row
+    let verdict = fn(caster, index, condition) {
+      prerequisite_support.verdict(
+        condition:,
+        subject: subject_of(caster, index),
+      )
+    }
+    let is_active = #(118, 1, 228, 1)
+    let not_counted = #(119, 2, 228, 0)
+    assert verdict(open, 2, is_active) == Passes as { name <> ": open" }
+    assert verdict(caster([]), 2, is_active) == Fails
+      as { name <> ": not told" }
+    assert verdict(open, 2, not_counted) == Fails
+      as { name <> ": its own bit set" }
+    assert verdict(open, 3, not_counted) == Passes
+      as { name <> ": another creature's bit set" }
+  })
 }

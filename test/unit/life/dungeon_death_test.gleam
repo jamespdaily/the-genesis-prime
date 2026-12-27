@@ -10,8 +10,7 @@
 ////   which goes to its return place; a dungeon not built has no return place. No Wake
 ////   Here in a dungeon: this project's marked guess.
 //// - `World 1336`: the Ruins of Kel Voreth, and `World 1263`: Skullcano, built dungeons.
-////   `World 3173` (`UltimateProtogamesJuniors`): a dungeon not built. Worlds 22, 1229
-////   (housing) and 3460 are no dungeons.
+////   `World 3009`: a dungeon not built. Worlds 22, 1229 (housing) and 3460 are no dungeons.
 //// - `WorldLocation2 40297`: the start of World 1336. `WorldLocation2 24997`: its return
 ////   place, in World 22.
 //// - `World 1232`: Infestation, a built expedition with one entrance for each faction,
@@ -149,7 +148,8 @@ pub fn a_death_offers_the_choices_of_its_world_test() -> Nil {
   let offers = [
     #(1336, holocrypt + exit_instance),
     #(1263, holocrypt + exit_instance),
-    #(3173, holocrypt),
+    #(1232, holocrypt + exit_instance),
+    #(3009, holocrypt),
     #(22, wake_here + holocrypt),
     #(1229, wake_here + holocrypt),
     #(3460, wake_here + holocrypt),

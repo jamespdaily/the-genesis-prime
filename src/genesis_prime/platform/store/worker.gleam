@@ -105,6 +105,7 @@
 ////   `Unreached`.
 
 import genesis_prime/data/kind/currency_kind
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/name_fold
 import genesis_prime/data/table/id.{
   type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
@@ -654,6 +655,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Support(request:) ->
       support(pool, request)
       |> result.map(store.ForSupport)
+    store.OwnStatusWrite(request:) ->
+      own_status_saved(pool:, request:)
+      |> result.map(store.ForOwnStatus)
     store.KeySets(request:) ->
       key_sets(pool, request)
       |> result.map(store.ForKeySets)
@@ -2041,6 +2045,7 @@ fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
       random_stats: row.random_stats,
       charges: row.charges,
       item_flags: row.item_flags,
+      durability_lost: row.durability_lost,
       crafted: item_rows.crafted(
         core_item2_id: row.core_item2_id,
         property_ids: row.property_ids,
@@ -2229,6 +2234,85 @@ fn key_sets(
         refused: store.KeySetRefused,
       )
     }
+  }
+}
+
+/// The unique index a taken display name raises.
+const display_name_taken = "account_social_display_name_unique"
+
+fn own_status_of(row row: sql.LoadOwnStatusRow) -> store.OwnStatus {
+  store.OwnStatus(
+    social: store.AccountSocial(
+      display_name: row.display_name,
+      public_note: row.public_note,
+      presence: friendship_presence.from_value(row.presence),
+      ignores_strangers: row.ignores_strangers,
+      busy_reply: row.busy_reply,
+    ),
+    friend_requests_blocked: row.friend_requests_blocked,
+  )
+}
+
+fn own_status_saved(
+  pool pool: Pool,
+  request request: store.OwnStatusRequest,
+) -> Result(store.OwnStatusAnswer, Nil) {
+  case request {
+    store.SaveAccountSocial(account_id:, character_id:, session_epoch:, social:) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.save_account_social(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          option.unwrap(social.display_name, ""),
+          social.public_note,
+          friendship_presence.to_value(social.presence),
+          social.ignores_strangers,
+          option.unwrap(social.busy_reply, ""),
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { own_status_held(held: row.held) },
+        refused: fn(constraint) {
+          case constraint == display_name_taken {
+            True -> store.DisplayNameTaken
+            False -> store.OwnStatusRefused(constraint:)
+          }
+        },
+      )
+    }
+    store.SaveFriendRequestsBlocked(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      blocked:,
+    ) -> {
+      let AccountId(account_id) = account_id
+      let character_id = store.character_id_number(character_id)
+      locked(pool:, account_id:, character_id:, statement: fn(connection) {
+        sql.save_friend_requests_blocked(
+          connection,
+          character_id,
+          account_id,
+          store.session_epoch_number(session_epoch),
+          blocked,
+        )
+      })
+      |> one_row_answer(
+        answer: fn(row) { own_status_held(held: row.held) },
+        refused: store.OwnStatusRefused,
+      )
+    }
+  }
+}
+
+fn own_status_held(held held: Int) -> store.OwnStatusAnswer {
+  case held {
+    0 -> store.OwnStatusNotHeld
+    _ -> store.OwnStatusSaved
   }
 }
 
@@ -3383,6 +3467,25 @@ fn info(
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
+    store.RepairItems(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      currency_type_id:,
+      held:,
+      cost:,
+      repaired:,
+    ) ->
+      repair_items(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        currency_type_id:,
+        held:,
+        cost:,
+        repaired:,
+      )
     store.ResetAmps(place_save:, credits_held:, credits_after:) ->
       reset_amps(pool:, save: place_save, credits_held:, credits_after:)
     store.ClaimDailyLogin(
@@ -3727,6 +3830,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       tradeskills:,
       achievements:,
       track_points:,
+      wear:,
     ) ->
       turn_in_quest(
         pool:,
@@ -3754,6 +3858,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         tradeskills:,
         achievements:,
         track_points:,
+        wear:,
       )
   }
 }
@@ -3798,6 +3903,7 @@ fn turn_in_quest(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   track_points track_points: Option(store.RewardTrackPoints),
+  wear wear: List(store.DurabilityChange),
 ) -> Result(ItemsAnswer, Nil) {
   let save =
     SavePlace(
@@ -3817,6 +3923,7 @@ fn turn_in_quest(
       quests:,
       action_sets:,
       daily_login: store.no_daily_login,
+      wear:,
     )
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
@@ -4727,6 +4834,7 @@ fn sell_to_vendor(
               unit_price: minus_one_as_never(row.refund_unit_price),
               currency_type_id: minus_one_as_never(row.refund_currency_type_id),
             ),
+            durability_lost: row.durability_lost,
             crafted: item_rows.crafted(
               core_item2_id: row.core_item2_id,
               property_ids: row.property_ids,
@@ -5158,6 +5266,36 @@ fn merge_items(
   })
 }
 
+/// A repair: repair_character_items.sql, answered with `ItemsSaved` when it took the cost
+/// and gave every item of `repaired` its new loss.
+fn repair_items(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  currency_type_id currency_type_id: Int,
+  held held: Int,
+  cost cost: Int,
+  repaired repaired: List(store.DurabilityChange),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.repair_character_items(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      currency_type_id,
+      held,
+      cost,
+      list.map(repaired, fn(change) { change.item_guid }),
+      list.map(repaired, fn(change) { change.lost }),
+    )
+  })
+  |> items_answer(saved: fn(_) { ItemsSaved })
+}
+
 /// A purchase: buy_from_vendor.sql, answered with `Bought`, the amount left of the
 /// currency and the stacks it made in the order the database made them, when it took the
 /// cost.
@@ -5206,6 +5344,7 @@ fn buy_from_vendor(
       list.map(satchel, fn(change) { change.held }),
       list.map(satchel, fn(change) { change.after }),
       option.unwrap(reuse_item_guid, -1),
+      columns.made_words.durability_lost,
     )
   })
   |> items_answer(saved: fn(rows) {
@@ -5226,6 +5365,7 @@ fn buy_from_vendor(
           refund_until_unix_ms: row.refund_until_unix_ms,
           refund_unit_price: row.refund_unit_price,
           refund_currency_type_id: row.refund_currency_type_id,
+          durability_lost: option.unwrap(row.durability_lost, 0),
           crafted: item_rows.crafted(
             core_item2_id: row.core_item2_id,
             property_ids: row.property_ids,
@@ -5337,6 +5477,7 @@ fn move_from_satchel(
               refund_until_unix_ms: row.refund_until_unix_ms,
               refund_unit_price: row.refund_unit_price,
               refund_currency_type_id: row.refund_currency_type_id,
+              durability_lost: 0,
               crafted: None,
             )
           }),
@@ -5528,6 +5669,7 @@ fn move_items(
         list.map(moves, fn(move) { move.to.location }),
         list.map(moves, fn(move) { move.to.bag_index }),
         list.map(moves, fn(move) { move.flags_set }),
+        list.map(moves, fn(move) { move.durability_lost }),
       )
     },
   )
@@ -5845,6 +5987,7 @@ fn save_place(
     quests:,
     action_sets:,
     daily_login:,
+    wear:,
   ) = request
   let character_id = store.character_id_number(character_id)
   let facing = start_place.facing(place)
@@ -5919,6 +6062,12 @@ fn save_place(
     kept_facing.roll,
     in_a_copy,
     copy_instance,
+    rows_json(rows: wear, fields: fn(worn) {
+      [
+        #("item_guid", json.int(worn.item_guid)),
+        #("durability_lost", json.int(worn.lost)),
+      ]
+    }),
   ))
   // The day the sitting counted goes with the place save, inside its transaction and
   // only when the character's row matched, so a fenced save writes nothing.
@@ -6184,9 +6333,14 @@ fn load_character(
           sql.load_account_items(connection, account_id)
         }),
       )
-      use account_entitlement_rows <- result.map(
+      use account_entitlement_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_account_entitlements(connection, account_id)
+        }),
+      )
+      use own_status_rows <- result.map(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_own_status(connection, character_id)
         }),
       )
       pog.Returned(
@@ -6220,6 +6374,7 @@ fn load_character(
             generic_unlocks: generic_unlock_rows.rows,
             account_items: account_item_rows.rows,
             account_entitlements: account_entitlement_rows.rows,
+            own_statuses: own_status_rows.rows,
           )
         }),
       )
@@ -6256,6 +6411,7 @@ fn load_character(
         daily_logins: daily_login_rows,
         generic_unlocks: generic_unlock_rows,
         account_entitlements: account_entitlement_rows,
+        own_statuses: own_status_rows,
       ),
     ] -> {
       let assert Ok(epoch) = store.session_epoch(row.session_epoch)
@@ -6311,6 +6467,10 @@ fn load_character(
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),
+        own_status: case own_status_rows {
+          [row] -> own_status_of(row)
+          _ -> panic as "the status read returns one row for a loaded character"
+        },
         account_entitlements: list.map(account_entitlement_rows, fn(row) {
           store.HeldAccountEntitlement(
             entitlement_id: row.entitlement_id,
@@ -6478,6 +6638,7 @@ type LoadRow {
     generic_unlocks: List(sql.LoadAccountGenericUnlocksRow),
     account_items: List(sql.LoadAccountItemsRow),
     account_entitlements: List(sql.LoadAccountEntitlementsRow),
+    own_statuses: List(sql.LoadOwnStatusRow),
   )
 }
 
@@ -6691,6 +6852,7 @@ fn held_items(
                 unit_price: row.refund_unit_price,
                 currency_type_id: row.refund_currency_type_id,
               ),
+              durability_lost: row.durability_lost,
               crafted: loaded_crafted(row),
             ),
           ),
@@ -6713,6 +6875,7 @@ fn held_items(
             unit_price: row.refund_unit_price,
             currency_type_id: row.refund_currency_type_id,
           ),
+          durability_lost: row.durability_lost,
           crafted: loaded_crafted(row),
         ),
         ..unset
@@ -6797,6 +6960,7 @@ fn word_lists(words: List(ItemWords)) -> WordLists {
     refund_currency_type_id: refund_column(words, fn(refund) {
       refund.currency_type_id
     }),
+    durability_lost: list.map(words, fn(word) { word.durability_lost }),
   )
 }
 
@@ -6821,6 +6985,7 @@ type WordLists {
     refund_until_unix_ms: List(Int),
     refund_unit_price: List(Int),
     refund_currency_type_id: List(Int),
+    durability_lost: List(Int),
   )
 }
 

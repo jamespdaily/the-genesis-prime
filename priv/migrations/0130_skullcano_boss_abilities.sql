@@ -12,7 +12,9 @@
 -- Gap: the kits leave out each spell with an effect a creature's special does not apply
 -- (type 26), Thunderfoot's Pulverize (36283) and Thunder Pound (36341, 40909), Octog's
 -- Harpoon (31283) and Mordechai's Pin (39481) among them; 36339, a helper's; and Tugga and
--- Gruh'ar have no kit.
+-- Gruh'ar have no kit. Octog's Harpoon Stun (63298) is no row of his: the client's one row
+-- that names it, Spell4Effects 158852 of Harpoon, asks for a Veteran world (Prerequisite
+-- 14893, type 143, value 1).
 insert into content.boss_ability
   (creature_id, spell4_id, slot, order_index, first_ms, every_ms, health_above, health_at_most, source)
 values
@@ -21,11 +23,10 @@ values
   (24475, 36309, 'special', 0, 4000, 12000, 0, 100, 'server_choice'),
   (24475, 36310, 'special', 1, 8000, 12000, 0, 100, 'server_choice'),
   (24475, 36437, 'special', 2, 20000, 30000, 0, 100, 'server_choice'),
-  -- Bosun Octog: Auto-Attack #1 and #2; Melee Progressive, Harpoon Stun.
+  -- Bosun Octog: Auto-Attack #1 and #2; Melee Progressive.
   (24486, 36628, 'auto', 0, 0, 0, 0, 100, 'server_choice'),
   (24486, 36650, 'auto', 1, 0, 0, 0, 100, 'server_choice'),
   (24486, 41850, 'special', 0, 10000, 20000, 0, 100, 'server_choice'),
-  (24486, 63298, 'special', 1, 25000, 40000, 0, 100, 'server_choice'),
   -- Mordechai Redmoon: Auto Attack #1 and #2; Vicious Barrage, Big Bang, Turret Grenade.
   (24489, 38458, 'auto', 0, 0, 0, 0, 100, 'server_choice'),
   (24489, 38459, 'auto', 1, 0, 0, 0, 100, 'server_choice'),

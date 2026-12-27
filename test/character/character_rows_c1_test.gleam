@@ -31,6 +31,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/data/message/account_currency_set.{AccountCurrencySet}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_line
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/send_chat_line
@@ -429,6 +430,7 @@ fn a_line_is_written_for_the_units_own_stay_only() -> Nil {
         unit_id: 9,
         map: entered.map,
         incarnation: entered.incarnation,
+        presence: friendship_presence.Available,
       ),
       line: chat_tell.Line(
         channel_type: chat_channel.Say,

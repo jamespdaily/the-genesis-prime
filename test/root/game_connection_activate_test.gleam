@@ -814,9 +814,8 @@ pub fn activating_varonia_cazalon_writes_48373s_go_with_its_delayed_item_visual_
     as "the map is told the same go to relay to a viewer (each row is delayed, so it shows nothing yet: the client applies a delayed effect only when its delay ends)"
 }
 
-/// Infestation's PublicEvent and the goal its vents are the checklist of.
-const infestation = 95
-
+/// The goal of Infestation's event (`prerequisite_support.infestation`) its vents are the
+/// checklist of.
 const vents_goal = 228
 
 /// The vent's checklist index, which its 0x262 carries.
@@ -855,9 +854,12 @@ pub fn a_press_on_an_events_object_goes_ahead_while_its_goal_is_open_test() -> N
     map_told(state:, notice: map_message.PublicEvent(news:), place:)
   }
   let join = fn(count) {
-    prerequisite_support.joined(event_id: infestation, objectives: [
-      vents(status: Active, count:),
-    ])
+    prerequisite_support.joined(
+      event_id: prerequisite_support.infestation,
+      objectives: [
+        vents(status: Active, count:),
+      ],
+    )
   }
   let written_by_a_press = fn(state) {
     connection_support.written_ids(pressed(state:, unit_id: nearby, at: 0))
@@ -889,7 +891,7 @@ pub fn a_press_on_an_events_object_goes_ahead_while_its_goal_is_open_test() -> N
     news(
       state,
       public_event_news.Ended(public_event_news.End(
-        event_id: PublicEventId(infestation),
+        event_id: PublicEventId(prerequisite_support.infestation),
         won: True,
         elapsed_ms: 5000,
         objectives: [#(PublicEventObjectiveId(vents_goal), Succeeded)],

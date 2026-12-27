@@ -14,6 +14,7 @@ import genesis_prime/connection/chat as connection_chat
 import genesis_prime/connection/state.{type Session, InWorld, Session}
 import genesis_prime/connection/unit_handle
 import genesis_prime/connection/world as connection_world
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/map_id.{MapId}
@@ -67,6 +68,7 @@ pub fn a_whisper_after_a_camp_and_a_new_entry_takes_a_new_request_number_test() 
       unit_id: 7,
       map: MapId(world_id: 3460, instance: 0),
       incarnation: 77,
+      presence: friendship_presence.Available,
     )
   let character =
     character.State(..played, chat: chat.new(speaker:, next_whisper: 3))

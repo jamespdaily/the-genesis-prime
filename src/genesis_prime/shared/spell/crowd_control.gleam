@@ -181,8 +181,20 @@ pub fn mask_of(
 /// holds such a state; a creature's run is its own movement, so it stops under the same
 /// states and runs on under the others.
 pub fn stopping_mask(tables tables: table_store.Tables) -> Int {
+  mask_of_flag(tables:, flag: 2)
+}
+
+/// The states that take a unit's actions away, as a mask (bit n is state n): the CCStates
+/// rows whose `flags` hold the value 4 (`CCStates.flags`). The client sends no vendor
+/// request while its player, or the unit it would open, holds one (`0x1403d3a60`,
+/// `opcode.0x7ea`).
+pub fn no_action_mask(tables tables: table_store.Tables) -> Int {
+  mask_of_flag(tables:, flag: 4)
+}
+
+fn mask_of_flag(tables tables: table_store.Tables, flag flag: Int) -> Int {
   cc_states.all(tables)
-  |> list.filter(fn(row) { int.bitwise_and(row.flags, 2) != 0 })
+  |> list.filter(fn(row) { int.bitwise_and(row.flags, flag) != 0 })
   |> list.fold(0, fn(mask, row) {
     int.bitwise_or(mask, int.bitwise_shift_left(1, row.id))
   })

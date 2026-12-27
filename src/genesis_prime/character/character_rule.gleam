@@ -26,7 +26,7 @@
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | SatchelMove | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Granting);
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Repairing | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -66,6 +66,9 @@
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
 ////        put in the holder and sent to the client (a loot notify and a pickup unit)
+////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
+////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request: the next
+////        place save holds the wear (genesis_prime/character/item/wear)
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
 ////   Camped, MapEnded, UnitEnded, ReportLate ─▶ the save rows
@@ -160,6 +163,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
@@ -176,6 +180,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
+import genesis_prime/character/item/wear
 import genesis_prime/character/item/wearer
 import genesis_prime/character/item_store/item_store
 import genesis_prime/character/item_store/store_catalog
@@ -229,6 +234,7 @@ import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/character/who_list
@@ -278,11 +284,13 @@ import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
+import genesis_prime/data/message/repair_asked
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
@@ -307,7 +315,9 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
-import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
+import genesis_prime/platform/store/store.{
+  type AccountId, type HeldItem, AccountId,
+}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
@@ -1276,6 +1286,18 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
+    // A whisper's target answers it by itself while away or busy, unless it ignores the sender.
+    character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
+      let reply = case
+        list.contains(ignored_characters(state:), speaker.character_id)
+      {
+        True -> None
+        False -> own_status.reply(state: state.status)
+      }
+      let #(chat, effects) =
+        chat.told_answering(chat: state.chat, tell:, reply:)
+      chat_decided(state:, chat:, effects:)
+    }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
     character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
@@ -1519,19 +1541,13 @@ fn taken(
       }
     character_message.Pause -> {
       // The pause cancelled the round's timer.
-      let state = State(..state, friends: friend_status.left(state.friends))
-      case state.retry, state.asking {
+      let paused =
+        State(..state, paused: True, friends: friend_status.left(state.friends))
+      case state.asking {
         // A periodic save waiting to be asked again is dropped with the stay: its claim begins
-        // a new one. An end's is kept, for its notice waits for it, and a camp's, for the player
-        // leaves after it.
-        Some(_), None ->
-          case save_held(state:) {
-            True -> #(State(..state, paused: True), [])
-            False -> #(State(..state, paused: True, retry: None), [
-              CancelsSaveRetry,
-            ])
-          }
-        Some(_), Some(_) | None, _ -> #(State(..state, paused: True), [])
+        // a new one.
+        None -> periodic_retry_dropped(state: paused)
+        Some(_) -> #(paused, [])
       }
     }
     character_message.Resume -> {
@@ -1849,14 +1865,10 @@ fn left_behind(
     trade_decided(state:, decided: trade.left(trade: state.trade))
   // A periodic save's wait ends with the stay (its timer is not a stay timer, for an end's wait
   // must outlast a pause and a lost map); an end's or a camp's wait goes on.
-  let #(retry, cancelled_wait) = case state.retry, save_held(state:) {
-    Some(_), False -> #(None, [CancelsSaveRetry])
-    Some(_), True | None, _ -> #(state.retry, [])
-  }
+  let #(state, cancelled_wait) = periodic_retry_dropped(state:)
   #(
     State(
       ..state,
-      retry:,
       loot_holder: loot_holder.cleared(holder: state.loot_holder),
       props: decor_prop.Away,
       friends: friend_status.left(state.friends),
@@ -2126,6 +2138,8 @@ fn read_store(
       buy_answered(state:, rules:, now:, purchase:, facts:, seq:, answer:)
     character_ask.ReadSelling(sale:, facts:, seq:, answer:) ->
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
+    character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
+      repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
     character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
     character_ask.ReadTakingCash(
@@ -2313,6 +2327,8 @@ fn read_store(
       keys_told(state:, effects: keys.saved(answer:))
     character_ask.ReadKeySetKindSaved(kind:, answer:) ->
       key_set_kind_saved(state:, kind:, answer:)
+    character_ask.ReadOwnStatusSaved(write:, answer:) ->
+      own_status_saved(state:, rules:, write:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadDecor(save:, answer:) ->
@@ -2437,8 +2453,9 @@ fn friends_read(
 }
 
 /// What the client asks of the friends window beyond the entries' adds and removals: the zones
-/// of friends (0x3BF), read from the who table, and a note set by name (0x3C8). The unit
-/// forwards both, and each is settled first, for an ask ends the step.
+/// of friends (0x3BF), read from the who table, a note set by name (0x3C8), and the six requests
+/// of the player's own status (`own_status`). The unit forwards each, and each is settled first,
+/// for an ask ends the step.
 fn friend_window_asked(
   state state: State,
   rules rules: Rules,
@@ -2468,8 +2485,91 @@ fn friend_window_asked(
         asked: friendship.SetsNoteByName(message:),
         own_realm: rules.realm_id,
       )
+    friend_window_asked.AccountSetPresence(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsPresence(message:))
+    friend_window_asked.AccountSetAutoReplies(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsReplies(message:))
+    friend_window_asked.AccountSetDisplayName(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsDisplayName(message:),
+      )
+    friend_window_asked.AccountSetPublicNote(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsPublicNote(message:),
+      )
+    friend_window_asked.AccountSetIgnoreStrangers(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsIgnoreStrangers(message:),
+      )
+    friend_window_asked.FriendshipSetLock(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
   }
   #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
+}
+
+/// One of the client's requests about the player's own status: the rule's answer and what it
+/// saves. The chat takes the state held, for the mark on the player's lines.
+fn own_status_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: own_status.Asked,
+) -> #(State, List(Out)) {
+  let AccountId(account_id) = rules.account_id
+  let #(status, effects) =
+    own_status.asked(state: state.status, asked:, account_id:)
+  let chat = chat.presence_set(chat: state.chat, presence: status.presence)
+  own_status_decided(state: State(..state, status:, chat:), rules:, effects:)
+}
+
+/// The log lines, the frames and the save of the own status rule's effects, in that order.
+fn own_status_decided(
+  state state: State,
+  rules rules: Rules,
+  effects effects: List(own_status.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, writes) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        own_status.Log(level:, text:) -> AsLine(level:, text:)
+        own_status.Send(frame:) -> AsFrame(frame:)
+        own_status.Save(write:) -> AsCarried(write)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  let #(state, asked) = case writes {
+    [] -> #(state, [])
+    [write, ..] ->
+      asks_store(
+        state:,
+        request: own_status.request(
+          write:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.SavingOwnStatus(write:),
+      )
+  }
+  #(state, list.flatten([logs, written, asked]))
+}
+
+/// The store's answer to the save of a value of the player's own status.
+fn own_status_saved(
+  state state: State,
+  rules rules: Rules,
+  write write: own_status.Write,
+  answer answer: store.OwnStatusAnswer,
+) -> #(State, List(Out)) {
+  let AccountId(account_id) = rules.account_id
+  let #(status, effects) =
+    own_status.saved(state: state.status, write:, answer:, account_id:)
+  own_status_decided(state: State(..state, status:), rules:, effects:)
 }
 
 /// The client's request for the rotation of `content_type`: the frame of the rotation it is
@@ -3520,6 +3620,7 @@ fn friend_told(
         friend_invite.invitee_told(
           invites: state.invites,
           friendships: state.friendships,
+          blocked: state.status.stored.friend_requests_blocked,
           tell:,
         )
       invite_decided(state:, invites:, effects:)
@@ -3659,6 +3760,7 @@ fn read_map(
     | character_ask.MovingSatchel(..)
     | character_ask.Buying(..)
     | character_ask.Selling(..)
+    | character_ask.Repairing(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
     | character_ask.PayingFare(..)
@@ -3705,6 +3807,7 @@ fn read_map(
     | character_ask.LoadingKeySet(..)
     | character_ask.SavingKeySet
     | character_ask.SavingKeySetKind(..)
+    | character_ask.SavingOwnStatus(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
     | character_ask.Decorating(..)
@@ -3912,6 +4015,15 @@ fn end_save_held(state state: State) -> Bool {
   case state.retry {
     Some(character.Retry(then: after_save.Leaving(..), ..)) -> True
     Some(_) | None -> False
+  }
+}
+
+/// A periodic save waiting to be asked again is dropped with its timer; an end's is kept, for
+/// its notice waits for it, and a camp's, for the player leaves after it.
+fn periodic_retry_dropped(state state: State) -> #(State, List(Out)) {
+  case state.retry, save_held(state:) {
+    Some(_), False -> #(State(..state, retry: None), [CancelsSaveRetry])
+    Some(_), True | None, _ -> #(state, [])
   }
 }
 
@@ -5215,6 +5327,8 @@ fn forwarded(
       item_store_asked(state:, rules:, now:, seq:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Repair(asked: repair_asked.VendorRepair(message:)) ->
+      repair_taken(state:, rules:, seq:, facts:, repair: message)
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->
@@ -7007,11 +7121,14 @@ fn event_taken(
     // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
     // server stands the player up on death.
     // A claim the map has not answered is dropped with it: its answer gives the chair back.
-    character_message.Died ->
-      case seat.stood_by_death(seated: state.seat) {
+    character_message.Died -> {
+      let #(state, stands) = case seat.stood_by_death(seated: state.seat) {
         Some(frame) -> stood(state:, frame:)
         None -> #(State(..state, claiming: None), [])
       }
+      let #(state, worn) = worn_by_death(state:, rules:, now:, facts:)
+      #(state, list.append(stands, worn))
+    }
     character_message.EventEnded(event_id:, won: True, reward:) -> #(
       State(
         ..state,
@@ -9449,6 +9566,7 @@ fn ask_turn_in(
       path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),
+      wear: wear.to_save(tables: rules.tables, items: state.items),
     )
   let kind = character_ask.TurningIn(turn_in:, facts:, seq:)
   let #(logs, logged) = achievements_unread(state:, earned:)
@@ -10232,6 +10350,108 @@ fn sold(
         kind: character_ask.Selling(sale:, facts:, seq:),
       )
     Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// The client's 0x14C: a refusal is answered at once, an accepted repair asks the store. An
+/// item offered in a trade is repaired as any other, and its offer is then taken back
+/// (`items_left`).
+fn repair_taken(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  repair repair: VendorRepair,
+) -> #(State, List(Out)) {
+  case
+    vendor_repair.take(
+      repair:,
+      items: state.items,
+      currencies: state.currencies,
+      opened: interaction.vendor_of(window: state.window),
+      life: facts.life,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+      vendors: rules.quests.vendors,
+      logged: state.logged,
+    )
+  {
+    Ok(vendor_repair.Refused(effects:, logged:)) -> {
+      let #(logs, frames) = trade_effects(effects:)
+      intent_settled(
+        state: State(..state, logged:),
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    Ok(vendor_repair.Asks(repair:, logged:)) ->
+      asks_store(
+        // The repair writes losses a place save holds, so no later save repeats the last one.
+        state: State(
+          ..state,
+          logged:,
+          saves: character.forget_acknowledged(saves: state.saves),
+        ),
+        request: vendor_repair.request(
+          repair:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.Repairing(repair:, facts:, seq:),
+      )
+    Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// The player died: each worn item that holds durability loses a share of it at once, the
+/// client is told and the unit is given the items and, when one broke, its gear
+/// (`items_left`). The store is asked nothing, so a death never waits for it: the next place
+/// save writes the wear, and a move of the item before that writes it with the place
+/// (`store.ItemMove`). Nothing worn with durability left does nothing.
+fn worn_by_death(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let percent = rules.numbers.gear_death_loss_percent
+  case wear.taken(tables: rules.tables, items: state.items, percent:) {
+    [] -> #(state, [])
+    worn -> {
+      let held_before = state.items
+      let #(items, effects) =
+        wear.death(
+          tables: rules.tables,
+          items: held_before,
+          worn:,
+          amount: int.to_float(percent) /. 100.0,
+          unit_id: facts.own_unit_id,
+        )
+      let #(logs, frames) = trade_effects(effects:)
+      items_left(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq: None,
+        left: ItemsLeft(
+          logs:,
+          frames:,
+          items:,
+          currencies: state.currencies,
+          buyback: state.buyback,
+          spend_answered: None,
+          timer: fn(held) {
+            items_timer(before: held_before, after: held, now:)
+          },
+        ),
+      )
+    }
   }
 }
 
@@ -13317,6 +13537,44 @@ fn sale_answered(
   )
 }
 
+/// The store answered a repair.
+fn repair_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  repair repair: vendor_repair.Repair,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let #(items, currencies, effects) =
+    vendor_repair.answered(
+      tables: rules.tables,
+      repair:,
+      items: state.items,
+      currencies: state.currencies,
+      answer:,
+    )
+  let #(logs, frames) = trade_effects(effects:)
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs:,
+      frames:,
+      items:,
+      currencies:,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
 /// The store answered the currency total a development command set, a character's or an
 /// account's: the total the answer holds, the client's frames and one system line; or the
 /// failure logged and one system line with nothing changed. Any other answer is none a
@@ -14176,9 +14434,9 @@ fn saved_or_skipped(
 }
 
 /// The save retry timer fired: when `state.retry` still holds the request, and an end has time
-/// left, the same request is asked again (`Ask` with the same epoch and save sequence); an end
-/// with no time left gives up (`save_retry.decide`); a firing after the retry was cancelled or
-/// superseded asks nothing.
+/// left, the same request is asked again (`Ask` with the same epoch and save sequence), with
+/// the wear the items have now; an end with no time left gives up (`save_retry.decide`); a
+/// firing after the retry was cancelled or superseded asks nothing.
 fn retry_due(
   state state: State,
   rules rules: Rules,
@@ -14203,9 +14461,17 @@ fn retry_due(
         | after_save.Rejoining(..), _
         -> {
           let kind = character_ask.SavingPlace(then:)
+          // The wear is the one the items have now: with the losses of its first asking the save
+          // would undo a repair paid for in the wait, or lose a death met in it.
+          let request =
+            store.SavePlace(
+              ..request,
+              wear: wear.to_save(tables: rules.tables, items: state.items),
+            )
           #(
             State(
               ..state,
+              saves: character.asking_save(saves: state.saves, request:),
               retry: Some(character.Retry(
                 request:,
                 then:,
@@ -14214,7 +14480,7 @@ fn retry_due(
               )),
               asking: Some(kind),
             ),
-            [Ask(request:, kind:)],
+            [Ask(request: store.Move(request:), kind:)],
           )
         }
       }
@@ -14275,7 +14541,7 @@ fn ask_report_save(
       pulling: None,
       asking: Some(kind),
       retry: Some(character.Retry(
-        request: store.Move(request: save),
+        request: save,
         then:,
         tries: 1,
         saved: character_ask.NotSaved,
@@ -14311,6 +14577,7 @@ fn report_save(
     quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
     action_sets: limited_action_set.rows(saved: state.action_sets),
     daily_login: state.daily_login,
+    wear: wear.to_save(tables: rules.tables, items: state.items),
   )
 }
 

@@ -212,6 +212,7 @@ pub fn held_ability(
     item_flags: 0,
     time_left_ms: 0,
     refund: None,
+    durability: 1.0,
     reason: held_from_the_start,
   )
 }

@@ -189,10 +189,12 @@ import genesis_prime/character/experience
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/item/wear
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
@@ -228,8 +230,6 @@ import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/friendship_list.{FriendshipList}
-import genesis_prime/data/message/friendship_presence
-import genesis_prime/data/message/friendship_status.{FriendshipStatus}
 import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
@@ -374,6 +374,7 @@ pub opaque type State {
     /// the character keeps them whole and a play's 0x3be is built from them.
     friendships: List(store.HeldFriendship),
     friends: friend_status.State,
+    status: own_status.State,
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
@@ -460,6 +461,7 @@ pub opaque type State {
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
     friends: friend_status.State,
+    status: own_status.State,
     /// The friend invites the character holds and has sent; a map change keeps them, a play
     /// starts with none.
     invites: Invites,
@@ -879,6 +881,55 @@ pub fn invites_held(entry entry: State) -> Result(Invites, Nil) {
   }
 }
 
+/// The place save of a character whose map refused its join: what the next stay's first save
+/// would hold, at the place it was to enter. A move saves nothing itself, so this is the last
+/// that can write what the character did since its last save.
+pub fn refused_save(
+  entry entry: State,
+  account_id account_id: AccountId,
+  tables tables: table_store.Tables,
+  now now: Now,
+) -> Result(store.MoveRequest, Nil) {
+  case entry {
+    Joining(
+      character:,
+      place:,
+      saves:,
+      visiting:,
+      saved_health:,
+      experience:,
+      rest_experience:,
+      path_experience:,
+      items:,
+      quests:,
+      action_sets:,
+      daily_login:,
+      map:,
+      ..,
+    ) -> {
+      let #(_, save) =
+        character.save(
+          saves: Saves(..saves, copy: saved_copy(map:, visiting:)),
+          account_id:,
+          character_id: character.character_id,
+          saved_at_unix_ms: step.unix_milliseconds(now:),
+          place: start_place.within_the_worlds_box(place),
+          health: saved_health,
+          experience:,
+          rest_experience:,
+          path_experience:,
+          level: character.level,
+          quests: quest_log.rows(log: quests, now_ms: now.monotonic_ms),
+          action_sets:,
+          daily_login:,
+          wear: wear.to_save(tables:, items:),
+        )
+      Ok(save)
+    }
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+  }
+}
+
 /// Whose answer is awaited.
 pub fn awaiting(state state: State) -> Awaiting {
   case state {
@@ -1085,6 +1136,7 @@ pub fn loaded(
         generic_unlocks:,
         account_items:,
         account_entitlements:,
+        own_status: stored_status,
         taxi_nodes:,
         residence:,
         decor:,
@@ -1098,6 +1150,7 @@ pub fn loaded(
       )
     -> {
       let friends = friend_status.loaded(cards: friend_cards)
+      let status = own_status.loaded(stored: stored_status)
       let account_entitlements =
         account_entitlement.stored_counts(held: account_entitlements)
       let hidden_centres = discovery.stored_centres(held: hidden_centres)
@@ -1165,6 +1218,7 @@ pub fn loaded(
                     materials:,
                     friendships:,
                     friends:,
+                    status:,
                     daily_login:,
                     generic_unlocks:,
                     account_items:,
@@ -1218,6 +1272,7 @@ pub fn loaded(
                     materials:,
                     friendships:,
                     friends:,
+                    status:,
                     daily_login:,
                     generic_unlocks:,
                     account_items:,
@@ -1262,6 +1317,7 @@ pub fn loaded(
       materials:,
       friendships:,
       friends:,
+      status:,
       daily_login:,
       generic_unlocks:,
       account_items:,
@@ -1308,6 +1364,7 @@ pub fn loaded(
             materials:,
             friendships:,
             friends:,
+            status:,
             daily_login:,
             generic_unlocks:,
             account_items:,
@@ -1422,6 +1479,7 @@ fn charges_asked(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
@@ -1478,6 +1536,7 @@ fn charges_asked(
           materials:,
           friendships:,
           friends:,
+          status:,
           daily_login:,
           generic_unlocks:,
           account_items:,
@@ -1576,6 +1635,7 @@ fn joining_a_play(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
@@ -1701,6 +1761,7 @@ fn joining_a_play(
                 materials:,
                 friendships:,
                 friends:,
+                status:,
                 invites: friend_invite.starting(numbers: invite_numbers),
                 group: group.starting(next_watch: next_group_watch),
                 guild: guild.starting(next_invite: next_guild_invite),
@@ -1857,6 +1918,7 @@ pub fn joined(
       materials:,
       friendships:,
       friends:,
+      status:,
       invites:,
       group:,
       guild:,
@@ -2045,7 +2107,7 @@ pub fn joined(
                 given: given_entitlements,
                 stored: account_entitlements,
               ),
-              login_lists_sent(entry:, friendships:, realm_id:),
+              login_lists_sent(entry:, friendships:, status:, realm_id:),
               professions_sent(
                 entry:,
                 character_id: store.character_id_number(character.character_id),
@@ -2132,6 +2194,7 @@ pub fn joined(
               hidden_centres:,
               friendships:,
               friends:,
+              status:,
               invites:,
               group:,
               guild:,
@@ -2167,6 +2230,7 @@ pub fn joined(
                   unit_id:,
                   map:,
                   incarnation:,
+                  presence: status.presence,
                 ),
                 next_whisper:,
               ),
@@ -2624,13 +2688,14 @@ fn contracts_sent(
 /// keeps (`opcode.0x3be`, `opcode.0x3a6`). The list holds the entries the store gave, in its
 /// order, each with the realm the chat speaker carries (`realm_id`: the client keys the chat
 /// filter by realm and character id, `0x140402f20.ignore_table`); an empty list, a count of 0,
-/// is all the Social window waits for. The status has no note or display name (no account name
-/// is stored), presence Available and the stranger-invite flag off. The status goes with the
+/// is all the Social window waits for. The status is the stored one (`own_status.play_frames`),
+/// with the flags word after it when friend requests are blocked. The status goes with the
 /// list because the friends window keeps the player's own status beside it; what raised the Add
 /// Friend error of the 2026-12-02 sitting is open until a live sitting records its text.
 fn login_lists_sent(
   entry entry: Entry,
   friendships friendships: List(store.HeldFriendship),
+  status status: own_status.State,
   realm_id realm_id: Int,
 ) -> List(Effect) {
   use <- at_a_play(entry)
@@ -2646,18 +2711,7 @@ fn login_lists_sent(
         friendship_list.encode,
       ),
     )),
-    Send(Frame(
-      message_id: friendship_status.message_id,
-      body: bit_stream.must(
-        FriendshipStatus(
-          public_note: "",
-          display_name: "",
-          presence: friendship_presence.Available,
-          ignore_stranger_invites: 0,
-        ),
-        friendship_status.encode,
-      ),
-    )),
+    ..list.map(own_status.play_frames(state: status), fn(frame) { Send(frame:) })
   ]
 }
 
@@ -2904,6 +2958,7 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     friends: character.friends,
+    status: character.status,
     invites: character.invites,
     group: character.group,
     guild: character.guild,
@@ -2970,6 +3025,7 @@ fn joining(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  status status: own_status.State,
   invites invites: Invites,
   group group: group.State,
   guild guild: guild.State,
@@ -3044,6 +3100,7 @@ fn joining(
       materials:,
       friendships:,
       friends:,
+      status:,
       invites:,
       group:,
       guild:,
@@ -3322,7 +3379,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "World entry",
-      missing: "the friend invites and the account friends lists (0x3BA, 0x3A3, 0x39F, 0x3A5): the server sends none, since no friend is stored and the client's lists start empty",
+      missing: "the friend invites and the account friends lists (0x3BA, 0x3A3, 0x39F): a play sends none, since no friend is stored that would fill them and the client's lists start empty",
     ),
     gap.Entry(
       area: "World entry",
@@ -3335,10 +3392,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "World entry",
       missing: "the costume list (0xD9): its handler was not read, since the decompile of it failed",
-    ),
-    gap.Entry(
-      area: "World entry",
-      missing: "the display name and the public note of the player's own status (0x3A6): both are sent blank, since the server holds no account name or note to send and the source of the name is not decided",
     ),
     gap.Entry(
       area: "Housing entry",
