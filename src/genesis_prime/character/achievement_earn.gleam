@@ -55,6 +55,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/character/title_grant
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/table/achievement
+import genesis_prime/data/table/achievement_category
 import genesis_prime/data/table/achievement_checklist.{type AchievementChecklist}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/faction2
@@ -67,6 +68,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/taxi_node
+import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_achievement_reward
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/table/tradeskill_tier
@@ -411,7 +413,8 @@ type Key {
 /// 0), the bits of the slots of each achievement, the counted rows in ascending achievement id and
 /// under the key of the events that can meet them (`key_of`), apart from the TargetGroup rows,
 /// which a unit is matched against, and the all-quest rows, which every quest meets; the subjects
-/// that hold slots or counted rows; and the recipes each achievement rewards.
+/// that hold slots or counted rows; and what each achievement rewards: recipes, and talent points
+/// of a tradeskill.
 type Index {
   Index(
     by_subject: Dict(Subject, List(Slot)),
@@ -424,6 +427,8 @@ type Index {
     subjects: List(Subject),
     emotes: set.Set(Int),
     rewards: Dict(Int, List(Int)),
+    /// By achievement id, the tradeskill and the talent points its completion gives it.
+    talent_points: Dict(Int, #(Int, Int)),
   )
 }
 
@@ -550,15 +555,83 @@ fn build(tables tables: table_store.Tables) -> Index {
       |> list.map(fn(found) { found.0.object_id_alt })
       |> set.from_list,
     rewards: rewarded(tables:),
+    talent_points: points_rewarded(tables:),
   )
 }
 
-/// The talent points the completed entries of `held` give, by tradeskill id.
+/// The talent points the completed entries of `held` give, by tradeskill id: the sum of
+/// `TradeskillAchievementReward.talentPoints` of the rows of each achievement
+/// (`0x14059a900`). A tradeskill with no point is not named.
 pub fn talent_points(
-  tables _tables: table_store.Tables,
-  held _held: List(store.HeldAchievement),
+  tables tables: table_store.Tables,
+  held held: List(store.HeldAchievement),
 ) -> Dict(Int, Int) {
-  dict.new()
+  let Index(talent_points:, ..) = table_store.derived(tables:, key: index_key)
+  completed_rows(tables:, changes: held)
+  |> list.filter_map(fn(row) { dict.get(talent_points, row.id) })
+  |> list.fold(dict.new(), fn(sums, found) {
+    let #(tradeskill_id, points) = found
+    dict.upsert(sums, tradeskill_id, fn(sum) { option.unwrap(sum, 0) + points })
+  })
+}
+
+/// By achievement id, the tradeskill whose achievementCategoryId is the achievement's category or
+/// a parent of it, and the talent points the achievement's reward rows give. A row whose
+/// achievement is under no tradeskill's category is left out (none of the client's rows is).
+fn points_rewarded(
+  tables tables: table_store.Tables,
+) -> Dict(Int, #(Int, Int)) {
+  let parents =
+    achievement_category.all(tables)
+    |> list.map(fn(row) { #(row.id, row.achievement_category_id_parent) })
+    |> dict.from_list
+  let tradeskills =
+    tradeskill.all(tables)
+    |> list.map(fn(row) { #(row.achievement_category_id, row.id) })
+    |> dict.from_list
+    |> dict.delete(0)
+  tradeskill_achievement_reward.all(tables)
+  |> list.filter(fn(row) { row.talent_points > 0 })
+  |> list.fold(dict.new(), fn(points, row) {
+    let found = {
+      use earned <- result.try(achievement.get(
+        tables:,
+        id: AchievementId(row.achievement_id),
+      ))
+      tradeskill_of(
+        category: earned.achievement_category_id,
+        tradeskills:,
+        parents:,
+        steps: dict.size(parents),
+      )
+    }
+    case found {
+      Error(Nil) -> points
+      Ok(tradeskill_id) ->
+        dict.upsert(points, row.achievement_id, fn(sum) {
+          let #(_, earlier) = option.unwrap(sum, #(tradeskill_id, 0))
+          #(tradeskill_id, earlier + row.talent_points)
+        })
+    }
+  })
+}
+
+/// The tradeskill of a category or of its nearest parent that a tradeskill names, going up at
+/// most `steps` parents.
+fn tradeskill_of(
+  category category: Int,
+  tradeskills tradeskills: Dict(Int, Int),
+  parents parents: Dict(Int, Int),
+  steps steps: Int,
+) -> Result(Int, Nil) {
+  case dict.get(tradeskills, category) {
+    Ok(tradeskill_id) -> Ok(tradeskill_id)
+    Error(Nil) -> {
+      use <- bool.guard(when: steps <= 0, return: Error(Nil))
+      use parent <- result.try(dict.get(parents, category))
+      tradeskill_of(category: parent, tradeskills:, parents:, steps: steps - 1)
+    }
+  }
 }
 
 /// The recipes the TradeskillAchievementReward rows of each achievement name, each once, in the

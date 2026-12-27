@@ -200,6 +200,14 @@ fn taught(
   }
 }
 
+/// The Tradeskill row's flags bit of a hobby.
+const hobby_flag = 1
+
+/// Whether the tradeskill is a hobby (Cooking, Fishing, Farmer).
+pub fn hobby(row row: tradeskill.Tradeskill) -> Bool {
+  int.bitwise_and(row.flags, hobby_flag) != 0
+}
+
 /// Whether the row has neither of the flags that mark a tradeskill no trainer teaches: the
 /// client's list of a trainer's tradeskills skips both (`0x14065efc0`).
 pub fn trainable(row row: tradeskill.Tradeskill) -> Bool {
@@ -355,19 +363,34 @@ fn active_word(entry entry: store.HeldTradeskill) -> Int {
   }
 }
 
-/// The record 0x0856 and 0x0860 both carry for an entry: its experience and whether it is active,
-/// the open words 0.
+/// The record 0x0856 and 0x0860 both carry for an entry (`opcode.0x860`): its experience and
+/// whether it is active, its talent points and the bonus picked at each of the ten tier indexes,
+/// 0 for none. The client replaces the points and picks at each record. The property proficiency
+/// mask stays 0: the server grants no tradeskill proficiency.
 fn profession_record(
   entry entry: store.HeldTradeskill,
-  talents _talents: Talents,
+  talents talents: Talents,
 ) -> ProfessionEntry {
+  let picks =
+    result.unwrap(dict.get(talents.picks, entry.tradeskill_id), dict.new())
   ProfessionEntry(
     tradeskill_id: entry.tradeskill_id,
     experience: entry.experience,
     active: active_word(entry:),
     property_proficiency_mask: 0,
-    talent_points: 0,
-    talent_bonus_ids: <<0:size(320)>>,
+    talent_points: result.unwrap(
+      dict.get(talents.points, entry.tradeskill_id),
+      0,
+    ),
+    talent_bonus_ids: int.range(
+      from: 9,
+      to: -1,
+      with: <<>>,
+      run: fn(rest, index) {
+        let bonus_id = result.unwrap(dict.get(picks, index), 0)
+        <<bonus_id:little-size(32), rest:bits>>
+      },
+    ),
   )
 }
 
@@ -505,10 +528,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Tradeskills",
       missing: "the tier of a tradeskill whose TradeskillTier rows have tier numbers that are not 1, 2, 3 and on (Fishing: 1 and 7): the client fills its tier map by the tier column (0x1405bcf90) and the server counts the leading rows, so the two can differ",
-    ),
-    gap.Entry(
-      area: "Tradeskills",
-      missing: "the words 3 to 14 of a tradeskill record: the client stores them and the server holds no talent, so none is stored, and what they mean in the client is an open question",
     ),
     gap.Entry(
       area: "Tradeskills",

@@ -29,6 +29,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/discovery
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/item_price
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -71,9 +72,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam_community/maths
-
-/// The Tradeskill flag of a hobby (bIsHobby): its additives are of tier 1 only.
-const hobby_flag = 1
 
 /// What the character holds of its grid craft: the craft as the store holds it, and the finish
 /// cast that runs on it.
@@ -373,7 +371,8 @@ pub fn addition(
     tradeskill.get(tables:, id: TradeskillId(schematic.trade_skill_id))
     |> result.replace_error(NotGrid(schematic.id)),
   )
-  let highest = case int.bitwise_and(skill.flags, hobby_flag) != 0 {
+  // A hobby's additives are of tier 1 only (bIsHobby).
+  let highest = case tradeskill_book.hobby(row: skill) {
     True -> 1
     False -> craft.tier_of(schematic:)
   }
