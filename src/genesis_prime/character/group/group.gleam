@@ -421,7 +421,7 @@ pub fn finder_asked(
   }
   let #(state, ask, effects) =
     finder.asked(state: group.finder, player:, up:, asked:)
-  // The card kept for the finder is the one the character has now.
+  // The finder is asked with the character's current card.
   let group = case group.service {
     Up(watch:, me:, ..) ->
       State(
