@@ -10370,7 +10370,7 @@ fn drawn(
         entropy:,
       )
     Some(character.Rolling(
-      waiting: character.WaitingBagOpen(bag:, drops:, amount:),
+      waiting: character.WaitingBagOpen(bag:, drops:),
       ..,
     )) ->
       bag_drawn(
@@ -10379,7 +10379,6 @@ fn drawn(
         now:,
         bag:,
         drops:,
-        amount:,
         entropy:,
       )
     Some(character.Rolling(waiting: character.WaitingRoll(realm:, range:), ..)) ->
@@ -16134,11 +16133,11 @@ fn loot_bag_requested(
           inventory.failed(guid: item.item_guid, code:),
         ]),
       )
-    loot_bag.Opens(bag:, drops:, amount:) ->
+    loot_bag.Opens(bag:, drops:) ->
       draws_or(
         state:,
         count: creature_drop.pick_bytes,
-        waiting: character.WaitingBagOpen(bag:, drops:, amount:),
+        waiting: character.WaitingBagOpen(bag:, drops:),
         otherwise: fn(state) { #(state, []) },
       )
   }
@@ -16146,7 +16145,7 @@ fn loot_bag_requested(
 
 /// The host drew the roll of an opening or a salvage: the item it gives is picked among
 /// `drops`, and the store is asked to remove the bag or the gear (or lower its stack) and give
-/// `amount` of the item together. A crafting material goes to the supply satchel first, and
+/// one of the item together. A crafting material goes to the supply satchel first, and
 /// what the satchel does not take goes to the bags. The bag is taken out of the bags first, so
 /// one that was the last of its stack frees its slot for the yield; a yield no place holds is
 /// refused with Item_InventoryFull, the bag kept. The growth of the bag's own stack (a bag that
@@ -16157,7 +16156,6 @@ fn bag_drawn(
   now now: Now,
   bag bag: HeldItem,
   drops drops: List(Drop),
-  amount amount: Int,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
   let yield = creature_drop.pick_among(drops:, entropy:)
@@ -16166,7 +16164,7 @@ fn bag_drawn(
       tables: rules.tables,
       held: state.materials,
       item2_id: Item2Id(yield),
-      count: amount,
+      count: 1,
     )
   let lowered =
     bag_taken(items: state.items, bag:, bag_after: bag.stack_count - 1)
