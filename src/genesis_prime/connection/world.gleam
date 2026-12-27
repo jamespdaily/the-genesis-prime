@@ -185,6 +185,7 @@ fn outside_the_world(
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.JudgingAchievements(..))
         | option.Some(character_ask.SavingPathMissions(..))
+        | option.Some(character_ask.ClaimingPathReward(..))
         | option.Some(character_ask.SavingTitle(..))
         | option.Some(character_ask.SavingTaxiNode(..))
         | option.Some(character_ask.RevokingTitle(..))

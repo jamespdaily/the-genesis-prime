@@ -24,7 +24,7 @@ pub type PathPlaceRequest {
 /// written.
 pub fn encode(message: PathPlaceRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("path_mission_id", message.path_mission_id, 32)
+  |> bit_stream.write_unsigned("path_mission_id", message.path_mission_id, 15)
   |> bit_stream.write_unsigned("node", message.node, 32)
   |> bit_stream.finish
 }
@@ -34,7 +34,7 @@ pub fn decode(body: BitArray) -> Result(PathPlaceRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(path_mission_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
-    32,
+    15,
   ))
   use #(node, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))

@@ -1729,6 +1729,190 @@ order by made.item_guid;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `claim_path_reward` query
+/// defined in `./src/genesis_prime/platform/store/sql/claim_path_reward.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ClaimPathRewardRow {
+  ClaimPathRewardRow(
+    stored: Bool,
+    item_guid: Option(Int),
+    item2_id: Option(Int),
+    location: Option(Int),
+    bag_index: Option(Int),
+    stack_count: Option(Int),
+    random_stats: Option(Int),
+    charges: Option(Int),
+    item_flags: Option(Int),
+    expires_at_unix_ms: Option(Int),
+  )
+}
+
+/// Gives the character `$1` of the account `$2` the item of the PathReward row `$4`, once, in
+/// one statement. The ledger row of the reward is stored, only while the character is still held
+/// by the login that claims (its `session_epoch` is `$3`) and each stack to raise is the
+/// character's, of its Item2, with the count it is held with; a ledger row the character holds
+/// already is left as it is, and then no item is made. Each stack of the lists `$5` to `$8` at
+/// the same position (an item's guid, its Item2, the count it is held with, the count it holds
+/// after) is raised, and a stack is inserted for each position of the lists `$9` to `$16` (an
+/// Item2, a location, a bag index, a count, the item's random-stat word, its charges, its flags
+/// byte and the Unix milliseconds it runs out, -1 for never). It returns one row for each stack
+/// made with `stored` true; one row with no stack when none is made, its `stored` false when the
+/// ledger already held the reward; and none when the login is not the character's or a stack to
+/// raise is not as held. A place that holds an item breaks the table's
+/// `character_item_one_per_slot` at the statement's end and the statement changes nothing.
+/// Whether a stack may hold its new count is the Item2's maxStackCount, which the rule checks.
+///
+/// It runs after lock_character_for_save.sql in one transaction, so it waits for a login that
+/// is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn claim_path_reward(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: Int,
+  arg_5: List(Int),
+  arg_6: List(Int),
+  arg_7: List(Int),
+  arg_8: List(Int),
+  arg_9: List(Int),
+  arg_10: List(Int),
+  arg_11: List(Int),
+  arg_12: List(Int),
+  arg_13: List(Int),
+  arg_14: List(Int),
+  arg_15: List(Int),
+  arg_16: List(Int),
+) -> Result(pog.Returned(ClaimPathRewardRow), pog.QueryError) {
+  let decoder = {
+    use stored <- decode.field(0, decode.bool)
+    use item_guid <- decode.field(1, decode.optional(decode.int))
+    use item2_id <- decode.field(2, decode.optional(decode.int))
+    use location <- decode.field(3, decode.optional(decode.int))
+    use bag_index <- decode.field(4, decode.optional(decode.int))
+    use stack_count <- decode.field(5, decode.optional(decode.int))
+    use random_stats <- decode.field(6, decode.optional(decode.int))
+    use charges <- decode.field(7, decode.optional(decode.int))
+    use item_flags <- decode.field(8, decode.optional(decode.int))
+    use expires_at_unix_ms <- decode.field(9, decode.optional(decode.int))
+    decode.success(ClaimPathRewardRow(
+      stored:,
+      item_guid:,
+      item2_id:,
+      location:,
+      bag_index:,
+      stack_count:,
+      random_stats:,
+      charges:,
+      item_flags:,
+      expires_at_unix_ms:,
+    ))
+  }
+
+  "-- Gives the character `$1` of the account `$2` the item of the PathReward row `$4`, once, in
+-- one statement. The ledger row of the reward is stored, only while the character is still held
+-- by the login that claims (its `session_epoch` is `$3`) and each stack to raise is the
+-- character's, of its Item2, with the count it is held with; a ledger row the character holds
+-- already is left as it is, and then no item is made. Each stack of the lists `$5` to `$8` at
+-- the same position (an item's guid, its Item2, the count it is held with, the count it holds
+-- after) is raised, and a stack is inserted for each position of the lists `$9` to `$16` (an
+-- Item2, a location, a bag index, a count, the item's random-stat word, its charges, its flags
+-- byte and the Unix milliseconds it runs out, -1 for never). It returns one row for each stack
+-- made with `stored` true; one row with no stack when none is made, its `stored` false when the
+-- ledger already held the reward; and none when the login is not the character's or a stack to
+-- raise is not as held. A place that holds an item breaks the table's
+-- `character_item_one_per_slot` at the statement's end and the statement changes nothing.
+-- Whether a stack may hold its new count is the Item2's maxStackCount, which the rule checks.
+--
+-- It runs after lock_character_for_save.sql in one transaction, so it waits for a login that
+-- is raising the epoch and then reads the epoch that login stored.
+with grown as (
+  select grow.item_guid, grow.item2_id, grow.held_count, grow.new_count
+  from unnest($5::bigint[], $6::int[], $7::int[], $8::int[])
+    as grow (item_guid, item2_id, held_count, new_count)
+),
+allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+    and (
+      select count(*)
+      from grown
+      join character_item as held on held.item_guid = grown.item_guid
+      where held.character_id = $1
+        and held.item2_id = grown.item2_id
+        and held.stack_count = grown.held_count
+    ) = (select count(*) from grown)
+),
+stored as (
+  insert into character_path_reward (character_id, path_reward_id)
+  select allowed.character_id, $4
+  from allowed
+  on conflict (character_id, path_reward_id) do nothing
+  returning path_reward_id
+),
+raised as (
+  update character_item as held
+  set stack_count = grown.new_count
+  from grown
+  where held.item_guid = grown.item_guid
+    and held.character_id = $1
+    and exists (select 1 from stored)
+  returning held.item_guid
+),
+made as (
+  insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+  select $1, new_stack.item2_id, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
+  from unnest($9::int[], $10::int[], $11::int[], $12::int[], $13::bigint[], $14::int[], $15::int[], $16::bigint[])
+    with ordinality as new_stack (item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, position)
+  where exists (select 1 from stored)
+  order by new_stack.position
+  returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
+)
+select
+  exists (select 1 from stored) as stored,
+  made.item_guid,
+  made.item2_id,
+  made.location,
+  made.bag_index,
+  made.stack_count,
+  made.random_stats,
+  made.charges,
+  made.item_flags,
+  made.expires_at_unix_ms
+from allowed
+left join made on true
+order by made.item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_8))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_10))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_11))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_12))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_13))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_14))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_15))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_16))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `claim_reward_track` query
 /// defined in `./src/genesis_prime/platform/store/sql/claim_reward_track.sql`.
 ///
@@ -6426,6 +6610,44 @@ select path_mission_id, completed, objective_word, state_word
 from character_path_mission
 where character_id = $1
 order by path_mission_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_character_path_rewards` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_path_rewards.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterPathRewardsRow {
+  LoadCharacterPathRewardsRow(path_reward_id: Int)
+}
+
+/// The PathReward rows whose items a character has been given, in id order, as the load hands
+/// them to world entry.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_path_rewards(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterPathRewardsRow), pog.QueryError) {
+  let decoder = {
+    use path_reward_id <- decode.field(0, decode.int)
+    decode.success(LoadCharacterPathRewardsRow(path_reward_id:))
+  }
+
+  "-- The PathReward rows whose items a character has been given, in id order, as the load hands
+-- them to world entry.
+select path_reward_id
+from character_path_reward
+where character_id = $1
+order by path_reward_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(character_id))

@@ -137,7 +137,7 @@ fn places_of(
 }
 
 pub fn every_place_mission_completes_at_its_nodes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let claim = fn(mission: path_mission_table.PathMission, book, node, stand) {
@@ -181,7 +181,7 @@ pub fn every_place_mission_completes_at_its_nodes_test() -> Nil {
 }
 
 pub fn every_bounty_mission_names_quests_with_no_hole_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let bounties = of_types(tables:, types: [26])

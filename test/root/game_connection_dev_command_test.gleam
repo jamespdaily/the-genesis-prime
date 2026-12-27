@@ -199,6 +199,14 @@ pub fn pathxp_writes_the_chat_echo_then_the_new_total_in_0x1aa_test() -> Nil {
     as "opcode.0x1aa: the new total, not the gain: 0 held plus 270"
   assert support.system_lines(first) == ["path experience 270, path level 4"]
     as "the line the design answers a gain with: the new total and the level it reaches (PathLevel row 99: level 4 from 270)"
+  // Level 3 gives an item, which the character asks the store for before it takes the next
+  // line; the store is away.
+  let #(state, _) =
+    support.answer(
+      state:,
+      taken: first,
+      outcome: step.Answer(FromStore(store.Unavailable)),
+    )
   let #(_, second) = dev_support.said(state:, text: "!pathxp 270")
   assert path_totals_written(taken: second) == [540]
     as "the second line adds to the total the first left, 270 plus 270, and the client is sent that total"

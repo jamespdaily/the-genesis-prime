@@ -8,6 +8,7 @@ import genesis_prime/character/generic_unlock
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_take
+import genesis_prime/character/path_place
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/communicator_call
@@ -74,6 +75,8 @@ import gleam/set.{type Set}
 ///   (genesis_prime/data/world/dungeon_event `derivation`).
 /// - The range of a vacuum, GameFormula 326's datafloat0, whose missing row fails the load
 ///   (genesis_prime/character/loot_take).
+/// - The places of the Explorer's and Settler's path missions, each area's nodes under the
+///   numbers the client gives them (genesis_prime/character/path_place).
 /// - The activations: the spell each creature's right-click casts and the plans of those
 ///   spells, built after the ability trees' sources, whose missing GameFormula 414 row or
 ///   unreadable Prerequisite row fails the load (genesis_prime/shared/spell/activate).
@@ -205,6 +208,7 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     spell_surge.derivation(),
     dungeon_event.derivation(),
     loot_take.derivation(),
+    path_place.derivation(),
     activate.derivation(),
     objective_link.derivation(),
     objective_action.derivation(),

@@ -1097,22 +1097,47 @@ fn path_missions(
   request: PathMissionsRequest,
 ) -> Result(PathMissionsAnswer, Nil) {
   case request {
-    store.ClaimPathReward(..) -> Ok(PathMissionsSaved)
-    SavePathMissions(..) -> saved_path_missions(pool, request)
+    SavePathMissions(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      missions:,
+      path_experience:,
+    ) ->
+      saved_path_missions(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        missions:,
+        path_experience:,
+      )
+    store.ClaimPathReward(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      path_reward_id:,
+      placed:,
+    ) ->
+      claim_path_reward(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        path_reward_id:,
+        placed:,
+      )
   }
 }
 
 fn saved_path_missions(
-  pool: Pool,
-  request: PathMissionsRequest,
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  missions missions: List(store.HeldPathMission),
+  path_experience path_experience: store.PathExperience,
 ) -> Result(PathMissionsAnswer, Nil) {
-  let assert SavePathMissions(
-    account_id:,
-    character_id:,
-    session_epoch:,
-    missions:,
-    path_experience:,
-  ) = request
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let attempted =
@@ -1143,6 +1168,72 @@ fn saved_path_missions(
           PathMissionsSaved
       }
     },
+    refused: PathMissionsRefused,
+  )
+}
+
+/// Runs a path reward's claim: one transaction, the character's row lock and then
+/// claim_path_reward.sql, which stores the ledger row and the item together. An item made is
+/// `PathRewardPaid`, a reward the ledger holds already `PathMissionsAlreadyStored`, a
+/// character another login holds or a stack no longer as held `PathMissionsNotHeld`, and a
+/// refusal of a check or of a taken place `PathMissionsRefused`; `Error(Nil)` when the database
+/// is away.
+fn claim_path_reward(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  path_reward_id path_reward_id: Int,
+  placed placed: store.Placed,
+) -> Result(PathMissionsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let columns = stack_columns(placed: [placed])
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.claim_path_reward(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      path_reward_id,
+      columns.grown_guids,
+      columns.grown_item2_ids,
+      columns.grown_held_counts,
+      columns.grown_new_counts,
+      columns.made_item2_ids,
+      columns.made_locations,
+      columns.made_bag_indexes,
+      columns.made_stack_counts,
+      columns.made_words.random_stats,
+      columns.made_words.charges,
+      columns.made_words.item_flags,
+      columns.made_words.expires_at_unix_ms,
+    )
+  })
+  |> rows_answer(
+    saved: fn(first, rest) {
+      case first.stored {
+        False -> PathMissionsAlreadyStored
+        True ->
+          store.PathRewardPaid(
+            made: list.filter_map([first, ..rest], fn(made) {
+              item_rows.made_item(
+                item_guid: made.item_guid,
+                item2_id: made.item2_id,
+                location: made.location,
+                bag_index: made.bag_index,
+                stack_count: made.stack_count,
+                random_stats: made.random_stats,
+                charges: made.charges,
+                item_flags: made.item_flags,
+                expires_at_unix_ms: made.expires_at_unix_ms,
+                crafted: None,
+              )
+            }),
+          )
+      }
+    },
+    not_saved: PathMissionsNotHeld,
     refused: PathMissionsRefused,
   )
 }
@@ -6126,6 +6217,11 @@ fn load_character(
           sql.load_character_path_missions(connection, character_id)
         }),
       )
+      use path_reward_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_path_rewards(connection, character_id)
+        }),
+      )
       use title_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_character_titles(connection, character_id)
@@ -6197,6 +6293,7 @@ fn load_character(
             current_crafts: current_craft_rows.rows,
             achievements: achievement_rows.rows,
             path_missions: path_mission_rows.rows,
+            path_rewards: path_reward_rows.rows,
             titles: title_rows.rows,
             satchel: satchel_rows.rows,
             friendships: friendship_rows.rows,
@@ -6233,6 +6330,7 @@ fn load_character(
         current_crafts: current_craft_rows,
         achievements: achievement_rows,
         path_missions: path_mission_rows,
+        path_rewards: path_reward_rows,
         titles: title_rows,
         satchel: satchel_rows,
         friendships: friendship_rows,
@@ -6368,7 +6466,7 @@ fn load_character(
             completed_filetime: row.completed_filetime,
           )
         }),
-        path_rewards: [],
+        path_rewards: list.map(path_reward_rows, fn(row) { row.path_reward_id }),
         path_missions: list.map(path_mission_rows, fn(row) {
           store.HeldPathMission(
             path_mission_id: row.path_mission_id,
@@ -6456,6 +6554,7 @@ type LoadRow {
     current_crafts: List(sql.LoadCurrentCraftRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
     path_missions: List(sql.LoadCharacterPathMissionsRow),
+    path_rewards: List(sql.LoadCharacterPathRewardsRow),
     titles: List(sql.LoadCharacterTitlesRow),
     satchel: List(sql.LoadCharacterSupplySatchelRow),
     friendships: List(sql.LoadCharacterFriendshipsRow),

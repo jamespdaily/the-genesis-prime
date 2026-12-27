@@ -188,6 +188,7 @@ import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_mission
+import genesis_prime/character/path_reward
 import genesis_prime/character/path_window
 import genesis_prime/character/public_event_pay
 import genesis_prime/character/quest/collect_source
@@ -274,6 +275,7 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
@@ -2225,6 +2227,15 @@ fn read_store(
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, rules:, now:, changes:, answer:)
+    character_ask.ReadClaimingPathReward(path_reward_id:, grow:, answer:) ->
+      path_reward_answered(
+        state:,
+        rules:,
+        now:,
+        path_reward_id:,
+        grow:,
+        answer:,
+      )
     character_ask.ReadSavingPathMissions(
       missions:,
       path_experience:,
@@ -3649,6 +3660,7 @@ fn read_map(
     | character_ask.SavingAchievements(..)
     | character_ask.JudgingAchievements(..)
     | character_ask.SavingPathMissions(..)
+    | character_ask.ClaimingPathReward(..)
     | character_ask.SavingTitle(..)
     | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
@@ -5167,15 +5179,8 @@ fn forwarded(
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
-    intent_character.PathPlace(..) ->
-      intent_settled(
-        state:,
-        seq:,
-        before: [],
-        frames: [],
-        told: quiet,
-        copied: [],
-      )
+    intent_character.PathPlace(request:) ->
+      path_place_claimed(state:, rules:, seq:, facts:, request:)
     intent_character.AccountItemTake(request:) ->
       account_item_take_requested(
         state:,
@@ -7101,7 +7106,7 @@ fn quest_done(
           after: quest_log.next_deadline(log:),
           now_ms: now.monotonic_ms,
         )
-      let state = State(..state, quests: log)
+      let state = bounties_judged(state: State(..state, quests: log), rules:)
       let #(state, told) =
         writing(state:, frames: [
           quest_log.quest_state_frame(quest_id:, state: 3, objective_id: 0),
@@ -8088,9 +8093,88 @@ fn path_episode_entered(
       current: option.or(named, state.path_book.current),
     )
   writing(
-    state: State(..state, path_book: book),
+    state: bounties_judged(state: State(..state, path_book: book), rules:),
     frames: path_log.zone_frames(paths: told),
   )
+}
+
+/// The bounties of the episodes held judged against the quests done, the progress queued with
+/// the kills' and uses'. It is judged when a quest is completed, when an episode is entered and
+/// at an entry, so a quest done before its episode counts.
+fn bounties_judged(state state: State, rules rules: Rules) -> State {
+  let book =
+    path_mission.bounties(
+      tables: rules.tables,
+      path: state.loaded.path,
+      faction: state.loaded.faction_id,
+      book: state.path_book,
+      quest_done: quest_log.is_completed(log: state.quests, quest_id: _),
+    )
+  State(..state, path_book: book)
+}
+
+/// The client's 0xF3: a claim of a place of a vista, a staking claim's scout or a cache.
+/// `path_mission.placed` checks it against the place the unit reports, and a claim that passes
+/// is queued with the path's other progress and saved at the end of the input; one refused is
+/// logged and answered with nothing, as the client changes no progress of its own.
+fn path_place_claimed(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: PathPlaceRequest,
+) -> #(State, List(Out)) {
+  let asker = asker_of(state:, rules:, place: facts.place)
+  let settled = fn(state, logs) {
+    intent_settled(
+      state:,
+      seq:,
+      before: logs,
+      frames: [],
+      told: quiet,
+      copied: [],
+    )
+  }
+  case
+    path_mission.placed(
+      tables: rules.tables,
+      path: state.loaded.path,
+      faction: state.loaded.faction_id,
+      book: state.path_book,
+      claim: path_mission.Claim(
+        mission_id: request.path_mission_id,
+        node: request.node,
+      ),
+      stand: facts.place,
+      dead: facts.life.dead,
+      prerequisite_holds: prerequisite_held(rules:, asker:),
+    )
+  {
+    Ok(path_book) -> settled(State(..state, path_book:), [])
+    Error(refusal) ->
+      settled(state, [
+        Log(
+          level: LogWarning,
+          text: "the claim of place "
+            <> int.to_string(request.node)
+            <> " of path mission "
+            <> int.to_string(request.path_mission_id)
+            <> " is refused: "
+            <> path_mission.refusal_text(refusal:),
+        ),
+      ])
+  }
+}
+
+/// Whether a Prerequisite row holds for the asker, for the path's missions and rewards.
+fn prerequisite_held(
+  rules rules: Rules,
+  asker asker: quest.Asker,
+) -> fn(Int) -> Bool {
+  fn(prerequisite_id) {
+    quest.prerequisite_holds(tables: rules.tables, prerequisite_id:, asker:)
+    == Ok(Nil)
+  }
 }
 
 /// The kills and uses counted toward the path missions, their changed rows queued for the end
@@ -8300,7 +8384,7 @@ fn path_missions_started(
   let state =
     State(..state, path_book: path_mission.Book(..state.path_book, owed: []))
   case missions {
-    [] -> loot_started(state:, rules:, now:, facts:)
+    [] -> path_rewards_started(state:, rules:, now:, facts:)
     _ -> {
       let #(path_experience, total) = case
         path_gain.add(
@@ -8359,6 +8443,10 @@ fn path_missions_answered(
             rows: path_mission.applied(rows: book.rows, changes: missions),
           ),
           path_experience:,
+          path_rewards: case path_mission.completions(changes: missions) {
+            0 -> state.path_rewards
+            _ -> path_reward.to_look(owing: state.path_rewards)
+          },
         ),
         frames: list.append(
           list.map(missions, fn(row) {
@@ -8389,6 +8477,208 @@ fn path_missions_answered(
     store.PathMissionsRefused(constraint:) -> #(state, [
       refused_log(named:, constraint:, undone: "saved"),
     ])
+  }
+}
+
+/// The reason a path reward's item is shown for (Item.CodeEnumItemUpdateReason 11,
+/// PathReward).
+const path_reward_reason = 11
+
+/// What the path owes the character, worked out when there is a reason (`path_reward.looks`),
+/// after the path mission save and before the drops: the titles are queued with the others, and
+/// the first item that has room is asked of the store. One item is asked at a time, and its
+/// answer looks again. When no owed item has room the client is told the bags are full, once,
+/// and the items are tried again when what the character holds changes.
+fn path_rewards_started(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(
+    when: !path_reward.looks(owing: state.path_rewards, items: state.items),
+    return: fn() { loot_started(state:, rules:, now:, facts:) },
+  )
+  let due =
+    path_reward.due(
+      tables: rules.tables,
+      experience: state.path_experience,
+      rows: state.path_book.rows,
+      faction: state.loaded.faction_id,
+      paid: state.path_rewards.paid,
+      owned: state.titles,
+      holds: prerequisite_held(
+        rules:,
+        asker: asker_of(state:, rules:, place: facts.place),
+      ),
+    )
+  let titles_owed = list.unique(list.append(state.titles_owed, due.titles))
+  let state =
+    State(
+      ..state,
+      titles_owed:,
+      path_rewards: path_reward.looked(owing: state.path_rewards),
+    )
+  use <- bool.lazy_guard(when: due.items == [], return: fn() {
+    loot_started(state:, rules:, now:, facts:)
+  })
+  case inventory.size(items: state.items, tables: rules.tables) {
+    Error(why) -> bags_not_read(state:, named: "the path's rewards", why:)
+    Ok(size) -> {
+      let tried =
+        list.map(due.items, fn(reward) {
+          #(
+            reward,
+            item_placement.place(
+              tables: rules.tables,
+              items: state.items,
+              size:,
+              item2_id: Item2Id(reward.item2_id),
+              amount: 1,
+              item_flags: 0,
+              unix_ms: step.unix_milliseconds(now:),
+            ),
+          )
+        })
+      let fitting =
+        list.find_map(tried, fn(one) {
+          result.map(one.1, fn(placed) { #(one.0, placed.0) })
+        })
+      case fitting {
+        Ok(#(reward, placed)) ->
+          asks_store(
+            state: State(
+              ..state,
+              path_rewards: path_reward.Owing(
+                ..state.path_rewards,
+                told_full: False,
+              ),
+            ),
+            request: store.PathMissions(store.ClaimPathReward(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              path_reward_id: reward.path_reward_id,
+              placed:,
+            )),
+            kind: character_ask.ClaimingPathReward(
+              path_reward_id: reward.path_reward_id,
+              grow: placed.grow,
+            ),
+          )
+        Error(Nil) -> path_rewards_kept(state:, rules:, now:, facts:, tried:)
+      }
+    }
+  }
+}
+
+/// No owed item could be placed: an item the tables do not read is logged as an error, and
+/// full bags are remembered with what they hold and told once.
+fn path_rewards_kept(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  tried tried: List(
+    #(path_reward.ItemReward, Result(a, item_placement.Failure)),
+  ),
+) -> #(State, List(Out)) {
+  let unread =
+    list.filter_map(tried, fn(one) {
+      case one.1 {
+        Error(item_placement.Unread(text:)) ->
+          Ok(Log(
+            level: LogError,
+            text: "path reward "
+              <> int.to_string({ one.0 }.path_reward_id)
+              <> ": the item is not read: "
+              <> text,
+          ))
+        Error(item_placement.NoRoom) | Ok(_) -> Error(Nil)
+      }
+    })
+  let full =
+    list.any(tried, fn(one) {
+      case one.1 {
+        Error(item_placement.NoRoom) -> True
+        Error(item_placement.Unread(..)) | Ok(_) -> False
+      }
+    })
+  let #(state, told) = case full {
+    False -> #(state, [])
+    True -> {
+      let owing = state.path_rewards
+      let kept =
+        State(
+          ..state,
+          path_rewards: path_reward.Owing(
+            ..owing,
+            waiting: path_reward.NoRoom(items: state.items),
+            told_full: True,
+          ),
+        )
+      case owing.told_full {
+        True -> #(kept, [])
+        False ->
+          writing(state: kept, frames: [
+            character_frame.generic_error_frame(code: inventory.inventory_full),
+          ])
+      }
+    }
+  }
+  let #(state, started) = loot_started(state:, rules:, now:, facts:)
+  #(state, list.flatten([unread, told, started]))
+}
+
+/// The store answered the claim of a path reward's item. Paid: the item joins the bags and the
+/// client is told it, and the next owed one is looked for. A row the ledger held already is paid
+/// by an earlier claim. A claim a later login holds the character against, or one the database
+/// refused, changes nothing and is owed again at the next play.
+fn path_reward_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  path_reward_id path_reward_id: Int,
+  grow grow: List(store.StackGrowth),
+  answer answer: store.PathMissionsAnswer,
+) -> #(State, List(Out)) {
+  let named = "the claim of path reward " <> int.to_string(path_reward_id)
+  let paid = fn() {
+    State(
+      ..state,
+      path_rewards: path_reward.paid(owing: state.path_rewards, path_reward_id:),
+    )
+  }
+  case answer {
+    store.PathRewardPaid(made:) ->
+      claim_saved(
+        state: paid(),
+        now:,
+        seq: None,
+        grow:,
+        made:,
+        frames: item_frame.placed_frames(
+          tables: rules.tables,
+          made:,
+          grow:,
+          now_unix_ms: step.unix_milliseconds(now:),
+          reason: path_reward_reason,
+        ),
+      )
+    store.PathMissionsAlreadyStored -> #(paid(), [
+      already_stored_log(
+        named:,
+        earlier: "an earlier claim whose answer was not seen made the item",
+      ),
+    ])
+    store.PathMissionsNotHeld -> #(state, [
+      not_held_log(named:, holder: "a later login"),
+    ])
+    store.PathMissionsRefused(constraint:) -> #(state, [
+      refused_log(named:, constraint:, undone: "given"),
+    ])
+    store.PathMissionsSaved ->
+      panic as "a path reward's claim is not answered as a save of path missions"
   }
 }
 
@@ -9502,6 +9792,8 @@ fn turn_in_answered(
             list.map(titled.grants, fn(source) { source.title_id }),
           )),
         )
+      // A quest the turn-in completed may be a column of a bounty.
+      let state = bounties_judged(state:, rules:)
       let #(state, items_out, items_wait) = case
         items != held_before || joined
       {
@@ -11354,14 +11646,7 @@ fn placed_item(
   then then: fn(store.Placed) -> #(State, List(Out)),
 ) -> #(State, List(Out)) {
   case inventory.size(items: state.items, tables: rules.tables) {
-    Error(why) -> #(state, [
-      Ends(
-        level: LogError,
-        text: named
-          <> ", whose bags are not read: "
-          <> inventory.describe(refusal: why),
-      ),
-    ])
+    Error(why) -> bags_not_read(state:, named:, why:)
     Ok(size) ->
       case
         item_placement.place(
@@ -11404,6 +11689,22 @@ fn placed_item(
         Ok(#(placed, _)) -> then(placed)
       }
   }
+}
+
+/// Bags the server cannot read end the connection, as the daily login's claim does.
+fn bags_not_read(
+  state state: State,
+  named named: String,
+  why why: inventory.Refusal,
+) -> #(State, List(Out)) {
+  #(state, [
+    Ends(
+      level: LogError,
+      text: named
+        <> ", whose bags are not read: "
+        <> inventory.describe(refusal: why),
+    ),
+  ])
 }
 
 /// The tracks held with the row of its track put first in place of the one held.
@@ -12279,8 +12580,9 @@ fn path_gain_chosen(
           <> nothing_said(reason:, path:, amount:),
         ),
       ])
-    path_gain.Added(path_experience:, total:) ->
-      writing(State(..state, path_experience:), [
+    path_gain.Added(path_experience:, total:) -> {
+      let path_rewards = path_reward.to_look(owing: state.path_rewards)
+      writing(State(..state, path_experience:, path_rewards:), [
         character_frame.path_experience_frame(total:),
         chat.system_line_frame(
           text: "path experience "
@@ -12293,6 +12595,7 @@ fn path_gain_chosen(
           )),
         ),
       ])
+    }
   }
 }
 

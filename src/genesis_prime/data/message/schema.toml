@@ -7146,7 +7146,7 @@ direction = "client_to_server"
 evidence = "opcode.0xf3"
 summary = "the player claims a place of a path mission: the PathMission id and the node's number inside its area; the client changes no progress of its own"
 fields = [
-  { name = "path_mission_id", kind = "unsigned", bits = 32, evidence = "opcode.0xf3", named_by = "opcode.0xf3" },
+  { name = "path_mission_id", kind = "unsigned", bits = 15, evidence = "opcode.0xf3", named_by = "opcode.0xf3" },
   { name = "node", kind = "unsigned", bits = 32, evidence = "opcode.0xf3", named_by = "opcode.0xf3" },
 ]
 

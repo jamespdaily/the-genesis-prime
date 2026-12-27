@@ -16,15 +16,22 @@
 ////   a creature of this server's world is counts nothing before that (`0x140570990` offers a
 ////   use target only at state word 1). A mission whose beacon no creature of the world is, or
 ////   that names none, counts without being started (a marked guess).
+//// - **Places** (types 3, 15 and 27) set the bit at the node's number and are done when as
+////   many bits as the area has nodes are set.
+//// - **Bounties** (type 26) set the bit of each quest column whose quest is completed.
 //// - A completed mission is never counted again or set back (a marked guess).
 //// - **Experience** is `GameFormula` 378's `dataint0` for each completed mission
 ////   (`0x14067c010`).
 
+import genesis_prime/character/path_place
+import genesis_prime/data/kind/path_kind
+import genesis_prime/data/kind/path_mission_kind
 import genesis_prime/data/table/game_formula
-import genesis_prime/data/table/id.{GameFormulaId}
+import genesis_prime/data/table/id.{GameFormulaId, PathSettlerSheriffId}
 import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission.{type PathMission}
+import genesis_prime/data/table/path_settler_sheriff.{type PathSettlerSheriff}
 import genesis_prime/data/world/path_mission_target
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -79,9 +86,7 @@ pub fn advance(
   beaconed beaconed: Set(Int),
   subjects subjects: List(Subject),
 ) -> Advanced {
-  let missions =
-    path_log.listed_in(tables:, path_episode_ids: book.held, faction:)
-    |> list.filter(fn(mission) { mission.path_type_enum == path })
+  let missions = of_path(tables:, path:, faction:, book:)
   let before = by_mission(book.rows)
   let after =
     list.fold(subjects, before, fn(rows, subject) {
@@ -244,27 +249,150 @@ pub type Refusal {
   TooFar
 }
 
-pub fn placed(
-  tables _tables: table_store.Tables,
-  path _path: Int,
-  faction _faction: Int,
-  book _book: Book,
-  claim _claim: Claim,
-  stand _stand: Place,
-  dead _dead: Bool,
-  prerequisite_holds _prerequisite_holds: fn(Int) -> Bool,
-) -> Result(Book, Refusal) {
-  Error(NotListed)
+/// The missions of the episodes the client holds that are listed for the side and are of the
+/// path.
+fn of_path(
+  tables tables: table_store.Tables,
+  path path: Int,
+  faction faction: Int,
+  book book: Book,
+) -> List(PathMission) {
+  path_log.listed_in(tables:, path_episode_ids: book.held, faction:)
+  |> list.filter(fn(mission) {
+    path_kind.kind_of(number: mission.path_type_enum)
+    == path_kind.kind_of(number: path)
+  })
 }
 
-pub fn bounties(
-  tables _tables: table_store.Tables,
-  path _path: Int,
-  faction _faction: Int,
+/// The rows as they will be once those the book owes are saved, by mission.
+fn pending(book book: Book) -> Dict(Int, HeldPathMission) {
+  by_mission(applied(rows: book.rows, changes: book.owed))
+}
+
+/// Why a claim is refused, for the log.
+pub fn refusal_text(refusal refusal: Refusal) -> String {
+  case refusal {
+    NotListed -> "no held episode lists the mission for the character"
+    NotAPlaceMission -> "the mission has no places"
+    PrerequisiteUnmet -> "the mission's prerequisite is not met"
+    Completed -> "the mission is completed"
+    NoSuchPlace -> "the mission's area has no place of that number"
+    AlreadyClaimed -> "the place is claimed already"
+    Dead -> "the character is dead"
+    TooFar -> "the character is not at the place"
+  }
+}
+
+/// The book with the claimed place added to the rows it owes, or why the claim is refused. The
+/// place is of a listed mission of types 3, 15 and 27, whose object is a PathExplorerArea; the
+/// mission is completed when as many places are claimed as its area has.
+pub fn placed(
+  tables tables: table_store.Tables,
+  path path: Int,
+  faction faction: Int,
   book book: Book,
-  quest_done _quest_done: fn(Int) -> Bool,
+  claim claim: Claim,
+  stand stand: Place,
+  dead dead: Bool,
+  prerequisite_holds prerequisite_holds: fn(Int) -> Bool,
+) -> Result(Book, Refusal) {
+  use mission <- result.try(
+    of_path(tables:, path:, faction:, book:)
+    |> list.find(fn(mission) { mission.id == claim.mission_id })
+    |> result.replace_error(NotListed),
+  )
+  use <- bool.guard(
+    when: path_mission_kind.of_mission(mission) != path_mission_kind.Place,
+    return: Error(NotAPlaceMission),
+  )
+  use <- bool.guard(
+    when: mission.prerequisite_id > 0
+      && !prerequisite_holds(mission.prerequisite_id),
+    return: Error(PrerequisiteUnmet),
+  )
+  let row = row_of(rows: pending(book:), mission:)
+  use <- bool.guard(when: row.completed, return: Error(Completed))
+  use node <- result.try(
+    path_place.node(tables:, area_id: mission.object_id, number: claim.node)
+    |> result.replace_error(NoSuchPlace),
+  )
+  let bit = int.bitwise_shift_left(1, claim.node)
+  use <- bool.guard(
+    when: int.bitwise_and(row.objective_word, bit) != 0,
+    return: Error(AlreadyClaimed),
+  )
+  use <- bool.guard(when: dead, return: Error(Dead))
+  use <- bool.guard(
+    when: !path_place.within(node:, stand:),
+    return: Error(TooFar),
+  )
+  let word = int.bitwise_or(row.objective_word, bit)
+  let completed =
+    quest_row.set_bits(of: word)
+    >= path_place.count(tables:, area_id: mission.object_id)
+  let claimed = HeldPathMission(..row, objective_word: word, completed:)
+  Ok(Book(..book, owed: applied(rows: book.owed, changes: [claimed])))
+}
+
+/// The book with the bounties' progress added to the rows it owes: bit `n` of a mission's word
+/// is set when the quest in column `n` of its PathSettlerSheriff row is done, and the mission
+/// is completed when every column that names a quest is.
+pub fn bounties(
+  tables tables: table_store.Tables,
+  path path: Int,
+  faction faction: Int,
+  book book: Book,
+  quest_done quest_done: fn(Int) -> Bool,
 ) -> Book {
-  book
+  let rows = pending(book:)
+  let changes =
+    of_path(tables:, path:, faction:, book:)
+    |> list.filter(fn(mission) {
+      path_mission_kind.of_mission(mission) == path_mission_kind.Bounty
+    })
+    |> list.filter_map(fn(mission) {
+      use sheriff <- result.try(path_settler_sheriff.get(
+        tables:,
+        id: PathSettlerSheriffId(mission.object_id),
+      ))
+      let row = row_of(rows:, mission:)
+      use <- bool.guard(when: row.completed, return: Error(Nil))
+      let named =
+        sheriff_quests(sheriff)
+        |> list.index_map(fn(quest, column) {
+          #(int.bitwise_shift_left(1, column), quest)
+        })
+        |> list.filter(fn(column) { column.1 != 0 })
+      let word =
+        list.fold(named, row.objective_word, fn(word, column) {
+          case quest_done(column.1) {
+            True -> int.bitwise_or(word, column.0)
+            False -> word
+          }
+        })
+      let completed =
+        list.all(named, fn(column) { int.bitwise_and(word, column.0) != 0 })
+      let judged = HeldPathMission(..row, objective_word: word, completed:)
+      case judged == row {
+        True -> Error(Nil)
+        False -> Ok(judged)
+      }
+    })
+  Book(..book, owed: applied(rows: book.owed, changes:))
+}
+
+/// The quests of a bounty's row in column order, 0 for a column with none.
+fn sheriff_quests(sheriff: PathSettlerSheriff) -> List(Int) {
+  [
+    sheriff.quest2_id_sheriff00,
+    sheriff.quest2_id_sheriff01,
+    sheriff.quest2_id_sheriff02,
+    sheriff.quest2_id_sheriff03,
+    sheriff.quest2_id_sheriff04,
+    sheriff.quest2_id_sheriff05,
+    sheriff.quest2_id_sheriff06,
+    sheriff.quest2_id_sheriff07,
+  ]
 }
 
 /// The path experience of one completed mission. The load's requirement holds the row.

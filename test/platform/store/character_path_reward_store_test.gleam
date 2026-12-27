@@ -9,7 +9,6 @@ import genesis_prime/platform/store/store.{
   type AccountId, type SessionEpoch, ForPathMissions,
 }
 import gleam/dynamic/decode
-import gleam/option.{None}
 import platform/store/account_store_support.{type Store}
 import pog
 import tools/owned_test
@@ -48,14 +47,7 @@ fn claimed(
           location: 1,
           bag_index: 7,
           stack_count: 1,
-          words: store.ItemWords(
-            random_stats: 0,
-            charges: 0,
-            item_flags: 0,
-            expires_at_unix_ms: None,
-            refund: None,
-            crafted: None,
-          ),
+          words: store.plain_words,
         ),
       ]),
     )),

@@ -183,7 +183,7 @@ pub fn a_titled_bounty_owes_its_title_test() -> Nil {
 }
 
 pub fn every_reward_row_is_paid_or_named_a_gap_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = path_reward_table.all(tables)
@@ -212,11 +212,22 @@ pub fn every_reward_row_is_paid_or_named_a_gap_test() -> Nil {
 }
 
 pub fn every_reward_item_fits_an_empty_bag_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
+  let rows = path_reward_table.all(tables)
   let items =
-    path_reward_table.all(tables)
+    rows
+    |> list.filter_map(fn(row) {
+      case row.item2_id {
+        0 -> Error(Nil)
+        item -> Ok(item)
+      }
+    })
+    |> list.unique
+  assert list.length(items) == 194 as "the items PathReward names"
+  let paid =
+    rows
     |> list.filter_map(fn(row) {
       case path_reward.payment(tables:, row:) {
         path_reward.Pays(item: Ok(item), ..) -> Ok(item)
@@ -224,7 +235,8 @@ pub fn every_reward_item_fits_an_empty_bag_test() -> Nil {
       }
     })
     |> list.unique
-  assert list.length(items) == 194 as "the items the paid rows give"
+  assert list.length(paid) == 177
+    as "the items of the rows that are paid: the other 17 are named only by rows whose level, mission or episode the client's tables lack"
   let assert Ok(size) = inventory.size(items: [], tables:)
     as "a character with no bag has its satchel"
   list.each(items, fn(item) {

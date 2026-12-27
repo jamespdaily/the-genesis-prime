@@ -659,6 +659,7 @@ pub const unit_fact_features = [
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),
   #("character/keys/keys", [0x0570, 0x056F, 0x0571]),
   #("character/path_window", [0x06BD, 0x06B2]),
+  #("character/path_mission", [0x00F3]),
   #("character/daily_login", [0x078F]),
   #("character/title_grant", [0x078E]),
   #("character/reward/reward_rotation", [0x07CC]),
