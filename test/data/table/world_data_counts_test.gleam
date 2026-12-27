@@ -627,8 +627,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5458, 0, 0]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows and the 19 vendbot rows), no service link, and no row dead"
+    == [5459, 0, 0]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows and the 19 vendbot rows, and 1 for Fragment Zero's Life-Overseer, whose own row is Friendly to both: this selection reads no creature_faction row of the database, and the load gives it one), no service link, and no row dead"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -645,17 +645,17 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   }
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
-      171 + 11 + 31 + 4 + 3,
+      171 + 11 + 31 + 4 + 3 + 6,
       4380 + 135 + 9 + 13 + 33 + 1,
-      17_904 + 71 + 1 + 6 + 14 + 312 + 1 + 514 + 3 + 2 + 10,
+      17_904 + 71 + 1 + 6 + 14 + 312 + 1 + 514 + 3 + 2 + 10 + 1,
       491 + 4,
       101,
       239 + 1,
-      79 + 2 + 1 + 1 + 2 + 1 + 1,
+      79 + 2 + 1 + 1 + 2 + 1 + 1 + 1,
       44,
       1178 + 23 + 2 + 8 + 37 + 44,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (14 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 514 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type, and Fragment Zero's 6 doors, Crewmate Syrus and exit (migrations 0147 and 0148)"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
@@ -715,8 +715,8 @@ pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_te
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5458, 0, 0]
-    as "the rows left out in all worlds: no service link, the 5 taxi rows and the 19 vendbot rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
+    == [5459, 0, 0]
+    as "the rows left out in all worlds: Fragment Zero's Life-Overseer, whose own row is Friendly to both and whose creature_faction row this selection does not read, no service link, the 5 taxi rows and the 19 vendbot rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })

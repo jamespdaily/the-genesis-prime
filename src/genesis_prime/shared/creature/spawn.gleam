@@ -1262,16 +1262,10 @@ pub fn checklist_candidate(
   checklist_index.Candidate(
     spawn: spawn_id,
     world_id:,
-    unit: target_group.Unit(
-      creature_id: Creature2Id(creature.id),
-      faction_id: Faction2Id(faction_id),
-      unit_race_id: creature2.unit_race_id(creature),
-      // The candidate is made before the sets reach the spawns, so it carries 0 and no
-      // TargetGroup of type 9 holds it: a checklist objective of type 14 or 18 that
-      // reaches a type 9 group gives its creatures no index
-      // (genesis_prime/shared/creature/creature_set).
-      set_id: 0,
-    ),
+    // The candidate is made before the sets reach the spawns, so it carries no set and no
+    // TargetGroup of type 9 holds it: a checklist objective of type 14 or 18 that reaches a
+    // type 9 group gives its creatures no index (genesis_prime/shared/creature/creature_set).
+    unit: shown_unit(creature:, faction_id:),
   )
 }
 
