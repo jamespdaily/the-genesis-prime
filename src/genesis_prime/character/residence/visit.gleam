@@ -13,9 +13,14 @@
 import genesis_prime/character/character_name
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/house
+import genesis_prime/character/residence/privacy
 import genesis_prime/data/gap
 import genesis_prime/data/message/housing_visit_asked.{
-  type HousingVisitAsked, TakeMeHomeRequest, VisitHomeRequest,
+  type HousingVisitAsked, RandomHomesRequest, ResidencePrivacyRequest,
+  TakeMeHomeRequest, VisitHomeRequest,
+}
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
 }
 import genesis_prime/data/message/visit_home_request
 import genesis_prime/data/table/id.{HousingDecorInfoId}
@@ -39,8 +44,6 @@ pub const no_such_player = 6
 const not_on_a_plot = 15
 
 const unvisitable = 23
-
-const ignoring = 27
 
 /// How long the changes of a shown home are gathered before the store is asked.
 const gather_ms = 500
@@ -85,6 +88,12 @@ pub type Judged {
   Stays(why: String)
   /// The player goes to this home.
   Joins(home: store.Home)
+  /// The store saves who may enter the player's home.
+  Saves(level: ResidencePrivacyLevel)
+  /// Nothing is saved, and the client is told the level its home has.
+  Unsaved(why: String)
+  /// The store is asked for the random homes.
+  Lists
 }
 
 /// What a read of the home comes to.
@@ -147,12 +156,19 @@ pub fn judge(
   asked asked: HousingVisitAsked,
   visitor visitor: Visitor,
 ) -> Judged {
+  case asked {
+    ResidencePrivacyRequest(..) -> Stays(why: "no privacy level is kept")
+    RandomHomesRequest(..) -> Stays(why: "no home is listed")
+    TakeMeHomeRequest(..) -> moving(visitor, own_home)
+    VisitHomeRequest(message:) -> moving(visitor, target(message, _))
+  }
+}
+
+/// A press that moves the player, refused to a dead one and off a plot.
+fn moving(visitor: Visitor, pressed: fn(Visitor) -> Judged) -> Judged {
   use <- bool.guard(visitor.dead, refused_own(visitor, unvisitable))
   use <- bool.guard(!visitor.on_a_plot, refused_own(visitor, not_on_a_plot))
-  case asked {
-    TakeMeHomeRequest(..) -> own_home(visitor)
-    VisitHomeRequest(message:) -> target(message, visitor)
-  }
+  pressed(visitor)
 }
 
 fn refused_own(visitor: Visitor, code: Int) -> Judged {
@@ -245,9 +261,9 @@ pub fn found(
           refused_own(visitor, unvisitable)
       }
     store.NoHome(owner_name:) -> Refused(code: decor.no_home, name: owner_name)
-    store.HomeFound(home:, ignored: True) ->
-      Refused(code: ignoring, name: home.owner_name)
-    store.HomeFound(home:, ignored: False) -> {
+    store.HomeFound(home:, ignored: True, ..) ->
+      Refused(code: privacy.ignoring, name: home.owner_name)
+    store.HomeFound(home:, ignored: False, ..) -> {
       use <- bool.lazy_guard(home.owner == visitor.character_id, fn() {
         own_home(visitor)
       })
@@ -260,8 +276,8 @@ pub fn found(
         False -> Joins(home:)
       }
     }
-    store.HomeRead(..) ->
-      panic as "the store answered whose home with a read of one"
+    store.HomeRead(..) | store.OpenHomes(..) ->
+      panic as "the store answered whose home with another answer"
   }
 }
 
@@ -355,7 +371,7 @@ pub fn read(
     Entering(home:) -> first_read(tables, visitor, home, answer)
     Shown(home:, decor: held, unread:) ->
       case answer {
-        Some(store.HomeRead(home: now, ignored: False, decor: stored)) ->
+        Some(store.HomeRead(home: now, ignored: False, decor: stored, ..)) ->
           later_read(
             tables:,
             realm_id: visitor.realm_id,
@@ -370,6 +386,7 @@ pub fn read(
         | Some(store.HomeFound(..))
         | Some(store.NoHome(..))
         | Some(store.NoOwner)
+        | Some(store.OpenHomes(..))
         | None -> {
           let unread = case rows {
             store.EveryRow -> Unread(..unread, house: True)
@@ -393,7 +410,7 @@ fn first_read(
   answer: Option(store.HomeAnswer),
 ) -> Read {
   case answer {
-    Some(store.HomeRead(home:, ignored: False, decor: stored)) -> {
+    Some(store.HomeRead(home:, ignored: False, decor: stored, ..)) -> {
       let frames =
         list.append(
           house_frames(tables, visitor.realm_id, home),
@@ -411,10 +428,11 @@ fn first_read(
       )
     }
     Some(store.HomeRead(home:, ignored: True, ..)) ->
-      Unshown(code: ignoring, name: home.owner_name)
+      Unshown(code: privacy.ignoring, name: home.owner_name)
     Some(store.HomeFound(..))
     | Some(store.NoHome(..))
     | Some(store.NoOwner)
+    | Some(store.OpenHomes(..))
     | None -> Unshown(code: unvisitable, name: visitor.name)
   }
 }

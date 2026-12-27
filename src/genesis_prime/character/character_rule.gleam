@@ -6200,7 +6200,10 @@ fn visit_asked(
     visit.Refused(..) as judged
     | visit.GoesHome as judged
     | visit.Stays(..) as judged
-    | visit.Joins(..) as judged ->
+    | visit.Joins(..) as judged
+    | visit.Saves(..) as judged
+    | visit.Unsaved(..) as judged
+    | visit.Lists as judged ->
       home_judged(state:, rules:, seq:, facts:, judged:)
   }
 }
@@ -6275,7 +6278,7 @@ fn home_judged(
       settled([Log(level: LogInfo, text: "a visit moved nobody: " <> why)], [])
     visit.GoesHome -> goes(character_message.ToHome)
     visit.Joins(home:) -> goes(character_message.ToVisit(home:))
-    visit.Searches(..) ->
+    visit.Searches(..) | visit.Saves(..) | visit.Unsaved(..) | visit.Lists ->
       panic as "the store is asked before what it answers is judged"
   }
 }
@@ -13163,8 +13166,9 @@ fn home_answered(
     store.ResidenceSettled(residence:)
     | store.ResidenceAlreadySettled(residence:) ->
       writing(state: State(..state, residence: Some(residence)), frames: [
-        world_entry.housing_basics_frame(residence),
+        world_entry.housing_basics_frame(residence, level: state.privacy),
       ])
+    store.PrivacySaved -> panic as "a settle was answered as a privacy save"
     store.ResidenceNotHeld -> #(state, [
       Log(
         level: LogWarning,
@@ -13645,6 +13649,7 @@ fn settle_answered(
       writing(state: State(..state, residence: Some(residence)), frames: [
         chat.system_line_frame(text: held_line(residence, "was already settled")),
       ])
+    store.PrivacySaved -> panic as "a settle was answered as a privacy save"
     store.ResidenceNotHeld ->
       not_saved(Log(
         level: LogWarning,

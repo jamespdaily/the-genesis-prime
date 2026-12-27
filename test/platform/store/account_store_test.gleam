@@ -28,6 +28,7 @@ import genesis_prime/character/character_name
 import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
 }
@@ -1216,6 +1217,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       friendships: [],
       friend_cards: [],
       neighbours: [],
+      privacy: residence_privacy_level.Public,
       residence: None,
       decor: [],
       rest_experience: 0,
@@ -1357,6 +1359,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       friendships: [],
       friend_cards: [],
       neighbours: [],
+      privacy: residence_privacy_level.Public,
       residence: None,
       decor: [],
       rest_experience: 0,

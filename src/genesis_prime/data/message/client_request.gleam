@@ -504,6 +504,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       HousingDecor(housing_decor_asked.HousingDecorPropReport(message:))
     client_message.VisitHomeRequest(message:) ->
       HousingVisit(housing_visit_asked.VisitHomeRequest(message:))
+    client_message.ResidencePrivacyRequest(message:) ->
+      HousingVisit(housing_visit_asked.ResidencePrivacyRequest(message:))
+    client_message.RandomHomesRequest(message:) ->
+      HousingVisit(housing_visit_asked.RandomHomesRequest(message:))
     client_message.TakeMeHomeRequest(message:) ->
       HousingVisit(housing_visit_asked.TakeMeHomeRequest(message:))
     client_message.GroupInstanceGoto(message:) ->

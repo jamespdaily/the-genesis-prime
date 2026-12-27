@@ -13,6 +13,7 @@ import character/world_entry_support as support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/housing_residence.{type HousingResidence}
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
@@ -276,7 +277,15 @@ pub fn a_login_on_a_visited_plot_returns_there_or_falls_back_test() {
     as "the store is asked whose home the place lies in"
   assert maps == [] as "before any map"
   let home = visit_support.home(visit_support.yard())
-  assert answered(finding, Some(store.HomeFound(home:, ignored: False)))
+  assert answered(
+      finding,
+      Some(store.HomeFound(
+        home:,
+        ignored: False,
+        level: residence_privacy_level.Public,
+        link: None,
+      )),
+    )
     == [#(visit_support.map_of(12), saved)]
     as "the visit goes on where it was saved"
   // Saved inside the house of plug 295, which the owner replaced with plug 296 while the
@@ -305,7 +314,15 @@ pub fn a_login_on_a_visited_plot_returns_there_or_falls_back_test() {
       house_plug_item_id: house_296.plug,
     ))
   let assert [#(map, place)] =
-    answered(finding, Some(store.HomeFound(home: rebuilt, ignored: False)))
+    answered(
+      finding,
+      Some(store.HomeFound(
+        home: rebuilt,
+        ignored: False,
+        level: residence_privacy_level.Public,
+        link: None,
+      )),
+    )
   assert map == visit_support.map_of(12)
   assert house_door_support.at_door(
     place:,
@@ -318,7 +335,12 @@ pub fn a_login_on_a_visited_plot_returns_there_or_falls_back_test() {
       #("the home is gone", Some(store.NoOwner)),
       #(
         "its owner now ignores the player",
-        Some(store.HomeFound(home:, ignored: True)),
+        Some(store.HomeFound(
+          home:,
+          ignored: True,
+          level: residence_privacy_level.Public,
+          link: None,
+        )),
       ),
       #("the store gave no answer", None),
     ],

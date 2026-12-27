@@ -107,6 +107,7 @@
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/neighbour_level
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/name_fold
 import genesis_prime/data/table/id.{
   type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
@@ -3497,13 +3498,16 @@ fn homes(
         reader:,
       ))
       case found {
-        store.HomeFound(home:, ignored:) ->
+        store.HomeFound(home:, ignored:, level:, link:) ->
           home_decor(pool, residence_id:, rows:)
-          |> result.map(store.HomeRead(home:, ignored:, decor: _))
-        store.HomeRead(..) | store.NoHome(..) | store.NoOwner ->
-          Ok(store.NoOwner)
+          |> result.map(store.HomeRead(home:, ignored:, level:, link:, decor: _))
+        store.HomeRead(..)
+        | store.NoHome(..)
+        | store.NoOwner
+        | store.OpenHomes(..) -> Ok(store.NoOwner)
       }
     }
+    store.ListOpenHomes(..) -> Ok(store.OpenHomes(homes: []))
   }
 }
 
@@ -3555,6 +3559,8 @@ fn found_home(
             owner_name: row.name,
           ),
           ignored: row.ignored,
+          level: residence_privacy_level.Public,
+          link: None,
         )
     }
   })
@@ -3673,12 +3679,31 @@ fn residence(
   pool: Pool,
   request: store.ResidenceRequest,
 ) -> Result(store.ResidenceAnswer, Nil) {
-  let store.SettleCharacter(
-    account_id:,
-    character_id:,
-    session_epoch:,
-    housing_property_info_id:,
-  ) = request
+  case request {
+    store.SettleCharacter(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      housing_property_info_id:,
+    ) ->
+      settled_character(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        housing_property_info_id:,
+      )
+    store.SetPrivacy(..) -> Ok(store.ResidenceNotHeld)
+  }
+}
+
+fn settled_character(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  housing_property_info_id housing_property_info_id: Int,
+) -> Result(store.ResidenceAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let attempted =
@@ -6947,6 +6972,7 @@ fn load_character(
             level: neighbour_level.from_value(row.permission),
           )
         }),
+        privacy: residence_privacy_level.Public,
         residence: case residence_rows {
           [] -> None
           [row] ->

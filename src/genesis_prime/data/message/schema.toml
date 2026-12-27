@@ -6518,6 +6518,49 @@ fields = [
 ]
 
 [[message]]
+id = 0x00C9
+name = "residence_privacy_request"
+direction = "client_to_server"
+feature = "housing_visit"
+process = "character_after_unit"
+evidence = "opcode.0xc9"
+summary = "the player sets the privacy of its own home, from any map; the message names no residence (opcode.0xc9)"
+fields = [
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0xc9", named_by = "opcode.0xc9", values_type = "ResidencePrivacyLevel", values = [ { value = 0, name = "public", evidence = "opcode.0xc9" }, { value = 1, name = "neighbors_only", evidence = "opcode.0xc9" }, { value = 2, name = "roommates_only", evidence = "opcode.0xc9" }, { value = 3, name = "private", evidence = "opcode.0xc9" } ] },
+]
+
+[[message]]
+id = 0x052D
+name = "random_homes_request"
+direction = "client_to_server"
+feature = "housing_visit"
+process = "character_after_unit"
+evidence = "opcode.0x52d"
+summary = "asks for the list of random homes, with an empty body; the client sends it at most once a second (opcode.0x52d)"
+fields = []
+
+[[message]]
+id = 0x0527
+name = "random_homes"
+direction = "server_to_client"
+evidence = "opcode.0x527"
+summary = "random homes, which replace the list the client holds; a count of 0 empties it (opcode.0x527)"
+fields = [
+  { name = "homes", kind = "array", count_bits = 32, element = "random_home", evidence = "opcode.0x527", named_by = "opcode.0x527" },
+]
+
+[[record]]
+name = "random_home"
+evidence = "opcode.0x527"
+summary = "one home of 0x0527: the owner's identity, which a visit of the entry names, the owner's name and the home's name"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 16, evidence = "opcode.0x527", named_by = "opcode.0x527" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x527", named_by = "opcode.0x527" },
+  { name = "owner_name", kind = "wide_text", evidence = "opcode.0x527", named_by = "opcode.0x527" },
+  { name = "home_name", kind = "wide_text", evidence = "opcode.0x527", named_by = "opcode.0x527" },
+]
+
+[[message]]
 id = 0x052E
 name = "take_me_home_request"
 direction = "client_to_server"

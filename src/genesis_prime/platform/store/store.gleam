@@ -7,6 +7,9 @@ import genesis_prime/data/message/friendship_presence.{
 }
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type HousingDecorInfoId,
   type Item2Id, type RaceId, CharacterCustomizationLabelId,
@@ -1835,18 +1838,31 @@ pub type ResidenceRequest {
     session_epoch: SessionEpoch,
     housing_property_info_id: Int,
   )
+  /// Stores who may enter the home of the character, one statement in the transaction that holds
+  /// the character's row lock, while its `session_epoch` is still `session_epoch`. Answered
+  /// `PrivacySaved`, or `ResidenceNotHeld` when a later login holds the character.
+  SetPrivacy(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    level: ResidencePrivacyLevel,
+  )
 }
 
 /// The reads of a home that is not the asker's to write, each in no transaction and with no lock,
 /// so the owner is not touched. All are answered by `ForHomes`.
 pub type HomeRequest {
-  /// Whose home `by` names, and whether its owner ignores the character `reader`. Answered
+  /// Whose home `by` names, and what its owner's door says of the character `reader`: whether
+  /// the owner ignores it, the home's level and the link it has in the home. Answered
   /// `HomeFound`, `NoHome` or `NoOwner`.
   FindHome(by: HomeBy, reader: CharacterId)
   /// The home of the residence `residence_id` with these placed decor of it. A decor in the
   /// crate is the owner's alone and is never read. Answered `HomeRead`, or `NoOwner` when no
   /// character holds the residence.
   ReadHome(residence_id: Int, reader: CharacterId, rows: HomeRows)
+  /// Up to `most` public homes other than `asker`'s, all of them when no more are open, else
+  /// picked from `points` random residence ids. Answered `OpenHomes`.
+  ListOpenHomes(asker: CharacterId, most: Int, points: Int)
 }
 
 /// How a home is named: by its owner's name, folded (`character_name.fold`), by its owner's
@@ -1868,15 +1884,33 @@ pub type Home {
   Home(residence: HeldResidence, owner: CharacterId, owner_name: String)
 }
 
+/// A public home of the list of random homes, by its owner.
+pub type OpenHome {
+  OpenHome(owner: CharacterId, owner_name: String)
+}
+
 /// What the store answers a `HomeRequest`.
 pub type HomeAnswer {
-  /// `ignored` is whether the owner holds an ignore entry for the reader.
-  HomeFound(home: Home, ignored: Bool)
-  HomeRead(home: Home, ignored: Bool, decor: List(HeldDecor))
+  /// `ignored` is whether the owner holds an ignore entry for the reader, `level` who may enter
+  /// and `link` the level the reader has as a neighbour of the home, none for no neighbour.
+  HomeFound(
+    home: Home,
+    ignored: Bool,
+    level: ResidencePrivacyLevel,
+    link: Option(NeighbourLevel),
+  )
+  HomeRead(
+    home: Home,
+    ignored: Bool,
+    level: ResidencePrivacyLevel,
+    link: Option(NeighbourLevel),
+    decor: List(HeldDecor),
+  )
   /// The character exists and holds no residence.
   NoHome(owner_name: String)
   /// No character has the name or the id, or holds the residence.
   NoOwner
+  OpenHomes(homes: List(OpenHome))
 }
 
 /// What the player's decor and house ask the store. Each request is one transaction on the
@@ -3202,6 +3236,8 @@ pub type ResidenceAnswer {
   /// (`residence_property_id_is_positive`), which no HousingPropertyInfo row of a table breaks:
   /// a bug of the server's, so nothing was stored.
   ResidenceRefused(constraint: String)
+  /// The privacy level is stored.
+  PrivacySaved
 }
 
 /// What the store answers a `FindCharacterByName`, an `AddFriendship`, a `RetypeFriendship` and
@@ -3479,6 +3515,8 @@ pub type WorldAnswer {
     friend_cards: List(CharacterInfo),
     neighbours: List(HeldNeighbour),
     residence: Option(HeldResidence),
+    /// Who may enter the home; public with no home.
+    privacy: ResidencePrivacyLevel,
     decor: List(HeldDecor),
     rest_experience: Int,
     path_experience: PathExperience,

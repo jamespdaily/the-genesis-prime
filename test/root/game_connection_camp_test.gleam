@@ -8,6 +8,7 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/guild/guild
 import genesis_prime/connection/state.{Settings} as connection_state
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
 import genesis_prime/map/message.{Left} as map_message
 import genesis_prime/platform/channels/channels_rule
@@ -267,6 +268,7 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             friendships: [],
             friend_cards: [],
             neighbours: [],
+            privacy: residence_privacy_level.Public,
             residence: None,
             decor: [],
             rest_experience: 0,
