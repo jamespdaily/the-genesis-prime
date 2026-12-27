@@ -39,6 +39,7 @@ import bots/quest_bot
 import bots/quest_plan
 import bots/silence.{type Silence}
 import bots/socket_failure
+import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/gap
 import genesis_prime/data/kind/spline_kind
@@ -60,7 +61,7 @@ import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{Creature2Id, Spline2Id}
+import genesis_prime/data/table/id.{Creature2Id, Quest2Id, Spline2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spline2
@@ -70,6 +71,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/sight
@@ -1444,7 +1446,8 @@ fn at_the_entry(
       log: quest_plan.with_level(
         log: quest_plan.hear(log: quest_plan.new(), frames: entry),
         level: level_in(frames: entry, own: own.unit_id, or: 1),
-      ),
+      )
+        |> quest_plan.with_character(own:),
       landed: False,
       offer: None,
       deaths: dict.new(),
@@ -1747,6 +1750,7 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.PickupCreated(..))
         | Ok(game_client.HarvestCreated(..))
+        | Ok(game_client.PlugCreated(..))
         | Error(Nil) -> creatures
       }
     _ -> creatures
@@ -1765,6 +1769,7 @@ fn learn_faction(factions: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.PickupCreated(..))
         | Ok(game_client.HarvestCreated(..))
+        | Ok(game_client.PlugCreated(..))
         | Error(Nil) -> factions
       }
     _ -> factions
@@ -1833,16 +1838,20 @@ fn move(bot: Bot, to to: Point) -> Bot {
 }
 
 /// The distance, between the bot's place and the unit's, at which the bot presses a
-/// tool's button: close (`use_distance`) for a spell with no minimum range, else midway
-/// between the spell's minimum and maximum so the margin on each side takes both hit
-/// radii (the server measures the edge-to-edge gap, `activate.range_of`). The unit's
-/// radius is not known to the bot; the test beside `UseTool` holds every shipped row to it.
+/// tool's button: close (`use_distance`) for a spell with no minimum range, else the far end
+/// of its range less `far_end_margin`, away from a unit that would see the player and fight
+/// (a spell may refuse a target in combat). The server measures the edge-to-edge gap
+/// (`activate.range_of`) and the unit's radius is not known to the bot; the test beside
+/// `UseTool` holds every shipped row to it.
 pub fn tool_distance(limits limits: Limits) -> Float {
   case limits.min >. 0.0 {
-    True -> { limits.min +. limits.max } /. 2.0
+    True -> limits.max -. far_end_margin
     False -> use_distance
   }
 }
+
+/// How far inside a tool spell's maximum range the bot stands.
+const far_end_margin = 1.0
 
 /// Moves to where a unit at `at` is within reach of use.
 fn approach(bot bot: Bot, at at: Point) -> Bot {
@@ -2049,6 +2058,30 @@ fn approach_one_of(
 
 // Quests
 
+/// The bot after it mentioned the quest (0x360), which the server answers with nothing.
+fn mentioned(bot: Bot, quest_id quest_id: Int) -> Bot {
+  let #(answer, have) =
+    quest_bot.mention(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      quest_id:,
+    )
+  took(bot:, frames: answer.frames, have:)
+}
+
+/// Whether the turn-in of the quest needs a mention first: a quest the log holds no state of
+/// completes without being taken, and one with Quest2 flags 0x400 is then refused without
+/// its mention.
+fn needs_mention_to_turn_in(bot bot: Bot, quest_id quest_id: Int) -> Bool {
+  quest_plan.state_of(log: bot.log, quest_id:) == None
+  && case quest2.get(tables: bot.env.sources.tables, id: Quest2Id(quest_id)) {
+    Ok(row) ->
+      quest_row.has_flag(flags: row.flags, flag: quest_rule.needs_mention_flag)
+    Error(Nil) -> False
+  }
+}
+
 /// Opens the quest giver's dialog and accepts the quest at it, mentioning it first
 /// when the client does.
 fn accept_from(
@@ -2067,16 +2100,7 @@ fn accept_from(
     )
   let bot = took(bot:, frames: talked.frames, have:)
   let bot = case mention {
-    True -> {
-      let #(mentioned, have) =
-        quest_bot.mention(
-          game: bot.game,
-          have: bot.have,
-          read: bot.env.reading,
-          quest_id:,
-        )
-      took(bot:, frames: mentioned.frames, have:)
-    }
+    True -> mentioned(bot, quest_id:)
     False -> bot
   }
   let #(accepted, have) =
@@ -2200,8 +2224,12 @@ fn turn_in(
       unit_id:,
     )
   let bot = took(bot:, frames: talked.frames, have:)
+  let bot = case needs_mention_to_turn_in(bot:, quest_id:) {
+    True -> mentioned(bot, quest_id:)
+    False -> bot
+  }
   // The reward the bot chooses is the first choice row the server offers it, none when the
-  // quest has none; before the landing, with no zone family, the first row of the quest.
+  // quest has none.
   let reward_id =
     quest_plan.offered_choices(
       sources: bot.env.sources,
@@ -2262,7 +2290,13 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
         <> ", which no way names",
     )),
   )
-  case quest_plan.interaction_base(tables: bot.env.sources.tables, creature:) {
+  case
+    quest_plan.cast_interaction_base(
+      sources: bot.env.sources,
+      log: bot.log,
+      creature:,
+    )
+  {
     Ok(spell4_base_id) ->
       interacted(
         bot:,
@@ -2270,8 +2304,22 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
         spell4_base_id:,
         cast_ms: way.cast_ms,
       )
-    Error(Nil) -> {
-      bot.env.advance(way.cast_ms)
+    Error(Nil) -> gone(bot:, cast_ms: way.cast_ms)
+  }
+}
+
+/// The bot after the go of a cast of this cast time. A cast with none goes at once, so its
+/// progress is in the read that confirmed the press; else the cast time passes and the go is
+/// read (`went`).
+fn gone(bot bot: Bot, cast_ms cast_ms: Int) -> Result(Bot, Halt) {
+  let progressed =
+    list.any(newest_read(bot:), fn(frame) {
+      frame.message_id == quest_objective_progress.message_id
+    })
+  case cast_ms == 0 && progressed {
+    True -> Ok(bot)
+    False -> {
+      bot.env.advance(cast_ms)
       went(bot:)
     }
   }
@@ -2359,6 +2407,15 @@ fn use_tool(
 ) -> Result(Bot, Halt) {
   use #(bot, unit_id, at) <- result.try(find(bot, creatures, StoredSpawn))
   let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
+  let tables = bot.env.sources.tables
+  use cooldown_ms <- result.try(
+    quest_plan.spell_cooldown_ms(tables:, spell4_id:)
+    |> result.map_error(fn(error) {
+      Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
+    }),
+  )
+  bot.env.advance(quest_plan.spell_wait_ms(tables:, spell4_id:, cooldown_ms:))
+  let bot = Bot(..bot, held_ms: cooldown_ms)
   let client_cast_id = bot.cast_id
   let #(answer, have) =
     quest_bot.press_tool(
@@ -2381,10 +2438,7 @@ fn use_tool(
         <> int.to_string(spell4_id),
     )
   case answered {
-    PressConfirmed(..) -> {
-      bot.env.advance(cast_ms)
-      went(bot:)
-    }
+    PressConfirmed(..) -> gone(bot:, cast_ms:)
     PressRefusedWith(results:) ->
       Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
     PressUnanswered ->
@@ -2423,6 +2477,19 @@ fn press_answered(
   #(bot, answer_of(bot))
 }
 
+/// The bot turned to the unit from where it stands, as a player faces what it right-clicks:
+/// a spell's persistence condition may end a cast whose caster looks away. A unit the bot
+/// holds no place of leaves it as it is.
+fn facing(bot: Bot, unit_id unit_id: Int) -> Bot {
+  case dict.get(bot.units.others, unit_id) {
+    Ok(target) -> {
+      face(bot:, from: bot.at, target:)
+      Bot(..bot, clock: bot.clock + 100)
+    }
+    Error(Nil) -> bot
+  }
+}
+
 /// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and
 /// gives what the server confirmed of the cast and the creature of the unit pressed.
 fn pressed(
@@ -2448,7 +2515,7 @@ fn pressed(
     creature:,
     cooldown_ms:,
   ))
-  let bot = Bot(..bot, held_ms: cooldown_ms)
+  let bot = facing(Bot(..bot, held_ms: cooldown_ms), unit_id:)
   let client_cast_id = bot.cast_id
   let #(answer, have) =
     quest_bot.activate(

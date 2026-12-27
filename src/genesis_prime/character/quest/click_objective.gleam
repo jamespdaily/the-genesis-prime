@@ -18,7 +18,9 @@
 ////   pane lists, for each player faction its quest allows, a creature the client offers a click
 ////   on (`activate.offers_click`) that is not Hostile to the faction (the client offers a
 ////   hostile unit no use, `activate.Withheld`) and whose activate spells the server builds and
-////   holds no effect no rule reads (`click_built`), and no spell effect or item names it
+////   holds no effect no rule reads (`click_built`), and whose row links no other objective of
+////   the quest (the client offers a closed link no use, `0x140479560`, so the click ends
+////   when that objective is done), and no spell effect or item names it
 ////   (`objective_action.named`): an objective a cast advances stays open until the cast
 ////   counts, not when a creature is clicked.
 ////
@@ -40,6 +42,7 @@ import genesis_prime/data/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/faction_level
@@ -77,13 +80,16 @@ pub fn select(
             tables:,
             objective: listed_objective,
             action: "click",
-            wanted: clickable(
-              tables:,
-              levels:,
-              player: player.0,
-              creature_id: _,
-            ),
-            missing: "no creature the client offers a click on that is not Hostile to the "
+            wanted: fn(creature_id) {
+              clickable(tables:, levels:, player: player.0, creature_id:)
+              && !links_another_objective(
+                tables:,
+                creature_id:,
+                quest_id: quest.id,
+                index:,
+              )
+            },
+            missing: "no creature the client offers a click on that links no other objective of the quest, is not Hostile to the "
               <> player.1
               <> " faction and whose activate spell the server builds",
           )
@@ -114,6 +120,19 @@ fn players_of(
       False -> #(faction, "Dominion")
     }
   })
+}
+
+/// Whether the creature's row links an objective of the quest other than the one at `index`.
+/// The client offers no use of a creature whose link is closed, and that link closes once its
+/// objective is done, which would leave the row's objective with nothing to click.
+fn links_another_objective(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Int,
+  quest_id quest_id: Int,
+  index index: Int,
+) -> Bool {
+  objective_link.links(tables:, creature_id: Creature2Id(creature_id))
+  |> list.any(fn(link) { link.0 == quest_id && link.1 != index && link.1 >= 0 })
 }
 
 /// Whether the client offers a click on the creature to a player of the faction: its row

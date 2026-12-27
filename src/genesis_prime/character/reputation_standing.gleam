@@ -108,6 +108,19 @@ pub fn held(
   dict.get(standings.values, faction2_id)
 }
 
+/// The standing of a player of this base faction toward a faction, as FactionStandingTo
+/// gives it (`0x140787690`): the one held, else the start standing.
+pub fn standing_to(
+  standings standings: Standings,
+  levels levels: faction_level.Levels,
+  base_faction base_faction: Int,
+  faction2_id faction2_id: Int,
+) -> Float {
+  result.lazy_unwrap(held(standings:, faction2_id:), fn() {
+    faction_level.start_standing(levels:, from: base_faction, to: faction2_id)
+  })
+}
+
 /// The reputation a turn-in gives to a player of this base faction: the quest's type 2 rows among
 /// `given`, then its Quest2 columns the client lists, added by faction, each faction's standing
 /// after the gain taken from `standings`, else from its start standing. A change for the base
@@ -151,15 +164,11 @@ pub fn rewarded(
             faction2_id: sum.0,
             amount:,
             after: float32.sum(
-              left: result.lazy_unwrap(
-                held(standings:, faction2_id: sum.0),
-                fn() {
-                  faction_level.start_standing(
-                    levels:,
-                    from: base_faction,
-                    to: sum.0,
-                  )
-                },
+              left: standing_to(
+                standings:,
+                levels:,
+                base_faction:,
+                faction2_id: sum.0,
               ),
               right: int.to_float(amount),
             ),

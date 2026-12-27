@@ -1988,6 +1988,7 @@ pub fn events_of(frame: Frame) -> List(Event) {
         game_client.GhostCreated(..)
         | game_client.PickupCreated(..)
         | game_client.HarvestCreated(..)
+        | game_client.PlugCreated(..)
         | game_client.ObjectCreated(..) -> []
       }
     }

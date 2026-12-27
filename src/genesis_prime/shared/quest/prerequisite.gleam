@@ -37,6 +37,7 @@
 //// - Type 123: how many of a public event objective are counted, always 0
 ////   (`Prerequisite.prerequisiteTypeId.123`).
 //// - Types 125, 69 and 74: a challenge flag, always clear (`Prerequisite.prerequisiteTypeId.125`).
+//// - Type 83: riding a vehicle; the server seats no unit (`Prerequisite.prerequisiteTypeId.83`).
 //// - Type 288: in the owned-title set, which the checker is given empty (`Prerequisite.prerequisiteTypeId.288`).
 //// - Type 231: in the list of unlocked AMPs, which the server sends empty (`Prerequisite.prerequisiteTypeId.231`).
 //// - Type 94: the checklist objective counts the creature (`Prerequisite.prerequisiteTypeId.94`).
@@ -300,7 +301,10 @@ type Condition {
   /// cooldown, active, unlocked: a guess for 74); the server holds no challenge record
   /// (`Prerequisite.prerequisiteTypeId.125`, `.69`, `.74`). Types 190 and 275: a pet flair or a
   /// costume item the account unlocked; the server stores no unlock of either
-  /// (`Prerequisite.prerequisiteTypeId.190`, `.275.account_items`).
+  /// (`Prerequisite.prerequisiteTypeId.190`, `.275.account_items`). Type 83: riding the
+  /// vehicle of the objectId (any for 0) in the seat of the value (any for -1); the server
+  /// seats no unit, so every unit is on foot (`Prerequisite.prerequisiteTypeId.83`, a fairly
+  /// sure reading: the two unit words it tests, 0xc0 and 0xc8, are not named).
   NeverHeld(comparison: Comparison)
   /// Type 295: the first unit's presence. With a first unit, comparison 2 passes and any other
   /// fails; the value and the objectId are not read (`Prerequisite.prerequisiteTypeId.295`,
@@ -1836,7 +1840,7 @@ fn condition_of(
     52 -> PlayerPath(comparison: comparison_of(comparison), value:)
     10 -> Gender(comparison: comparison_of(comparison), value:)
     109 -> InWorld(comparison: comparison_of(comparison), world_id: object_id)
-    125 | 69 | 74 | 190 | 275 ->
+    83 | 125 | 69 | 74 | 190 | 275 ->
       NeverHeld(comparison: comparison_of(comparison))
     295 -> FirstUnitPresent(comparison: comparison_of(comparison))
     288 -> TitleOwned(comparison: comparison_of(comparison))
@@ -2539,7 +2543,6 @@ pub fn prerequisite_type_reading(
       )
     63 -> open("Which unit a VisualEffect's prerequisite is checked against")
     80 -> open("That slot 0x40 returns the current health in each unit class")
-    83 -> open("What words 0xc0 and 0xc8 of the unit hold")
     95 ->
       open(
         "How the squared distance is truncated to the unsigned 32-bit number compared",

@@ -3871,5 +3871,8 @@ Quest2	4515	a quest object whose spell strikes it	cast_activate_used_object_test
 Spell4	31153	a damage row on the used unit (5641)	activate_test
 Spell4	87571	a crowd control row on the used unit (10592)	activate_test
 Spell4	31891	a proxy row on the used unit (5897)	activate_test
+Creature2	26267	activates the Proxy spell 31891 (5897)	activate_test
+Creature2	24444	activates the Damage spell 31153 (5641)	activate_test
+Creature2	75489	activates the CrowdControl spell 87571 (10592)	activate_test
 Creature2	29491	its link asks that the player be on foot (6346)	prerequisite_vehicle_test
 Quest2	6346	a link behind a vehicle condition	prerequisite_vehicle_test

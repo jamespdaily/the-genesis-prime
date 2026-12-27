@@ -7,7 +7,9 @@ import genesis_prime/data/message/recall_action.{
   type RecallAction, Other, RecallBind, RecallDeath, RecallHouse,
 }
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/data/table/id.{
+  type Spell4EffectsId, Creature2Id, Spell4EffectsId,
+}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
@@ -110,24 +112,33 @@ pub fn seaspine_mollusk_activates_with_1817_test() -> Nil {
     as "Spell4 1817's one Activate row is Spell4Effects 2821, delay 0"
 }
 
-pub fn activate_spell_that_strikes_cannot_be_planned_test() -> Nil {
+// The two tests below held these spells refused until a row aimed at the used unit alone was
+// left out: the refusal counted no press of the object, so its quest could not move.
+pub fn activate_spell_with_a_proxy_on_the_used_unit_is_planned_without_it_test() -> Nil {
   use <- owned_test.run(10_000)
-  let activations = activate.activations(tables: fixture_tables.shared())
-  let assert Ok(CannotBePlanned(why:)) =
-    activate.planned_of(activations:, spell4_id: 38_392)
-    as "Spell4 38392, Creature2 19232's activate spell, is held with a reason"
-  assert string.contains(why, "82255") && string.contains(why, "38392")
-    as "Spell4 38392's tree holds the Proxy 82255 (effectType 26) aimed at the primary target (targetFlags 2) beside its Activate row 82254, which the activate cast, striking no one, would lose; its ForcedMove 58586 of Spell4 31489 behind a target apply prerequisite is planned"
+  // Spell4 38392, Creature2 19232's activate spell: its Proxy 82255 (effectType 26,
+  // targetFlags 2) sits beside the Activate row 82254.
+  assert left_out_of(38_392, Spell4EffectsId(82_255))
+    as "the Proxy on the used unit is left out and named, not applied"
 }
 
-pub fn activate_spell_with_a_state_on_the_target_stays_refused_though_its_plan_drops_the_row_test() -> Nil {
+pub fn activate_spell_with_a_state_on_the_used_unit_is_planned_without_it_test() -> Nil {
   use <- owned_test.run(10_000)
+  // Spell4 29217, Creature2 22105's activate spell: Spell4Effects 163681 is a CCStateSet
+  // (effectType 4, targetFlags 2). The cast strikes no unit, so no state lands on the
+  // creature.
+  assert left_out_of(29_217, Spell4EffectsId(163_681))
+    as "the state on the used unit is left out and named, not applied"
+}
+
+/// Whether the spell is planned and its plan names the row as left out instead of holding it.
+fn left_out_of(spell4_id: Int, effect_id: Spell4EffectsId) -> Bool {
   let activations = activate.activations(tables: fixture_tables.shared())
-  let assert Ok(CannotBePlanned(why:)) =
-    activate.planned_of(activations:, spell4_id: 29_217)
-    as "Spell4 29217, Creature2 22105's activate spell, is held with a reason"
-  assert string.contains(why, "163681") && string.contains(why, "29217")
-    as "Spell4Effects 163681 of Spell4 29217 is a CCStateSet (effectType 4) aimed at the primary target (targetFlags 2); its other rows (effectTypes 97, 51 and 107) are of types no rule reads. The spell plan drops that row because it lasts until removed, but the activate cast strikes no one, so it still lands no state on the creature and the spell stays refused for the row's aim, as for every state on the target"
+  let assert Ok(Planned(spell:, dropped:, ..)) =
+    activate.planned_of(activations:, spell4_id:)
+    as "the activate spell is planned"
+  list.any(dropped.left_out, fn(left) { left.effect_id == effect_id })
+  && !list.any(spell.effects, fn(effect) { effect.effect_id == effect_id })
 }
 
 pub fn activate_spell_with_a_ravel_signal_aimed_at_the_target_is_planned_test() -> Nil {
@@ -258,8 +269,8 @@ pub fn every_client_side_interaction_activate_spell_is_planned_or_names_its_gap_
   let count_of = fn(reason) {
     list.count(refusals, fn(found) { found == reason })
   }
-  assert count_of("aimed at the target") == 10
-    as "10 hold a Spell4Effects row aimed at the target or an area that the strike applies and the activate cast does not put on the used unit (Spell4Effects targetFlags), among them Spell4 87571 (effect 229281, a CrowdControl row; its Fluff row 229208 on the used unit no longer refuses it). Spell4 29659 and 47304 (Fluff rows 52518 and 134966, flags 3) and 82228 (Fluff row 216478) are planned: a Fluff or Scale row on the used unit stays in the plan, and the go lists it"
+  assert count_of("aimed at the target") == 1
+    as "1 holds a Spell4Effects row aimed at an area that the strike applies and the activate cast does not put on any unit: Spell4 81708 (effect 214863, targetFlags 4). A row aimed at the used unit alone refused 9 more spells until the plan left it out. Spell4 29659 and 47304 (Fluff rows 52518 and 134966, flags 3) and 82228 (Fluff row 216478) are planned: a Fluff or Scale row on the used unit stays in the plan, and the go lists it"
   assert count_of("disguise") == 4
     as "4 hold a DisguiseOutfit effect the server does not read (Spell4Effects.effectType.112). Gap: the issue Spells work in depth on the real client (#336) owns it"
   assert count_of("force remove counts") == 2
@@ -275,8 +286,8 @@ pub fn every_client_side_interaction_activate_spell_is_planned_or_names_its_gap_
     }
   })
     as "Spell4 33716 and 33966 are planned: each holds one CCStateSet row of state 11 (effects 191135 and 191167, read with `table_rows -- Spell4Effects`; 191135 behind caster apply 10128) and the plan reads a control row behind an apply prerequisite"
-  assert list.length(refusals) == 17
-    as "17 of the 767 are refused, each for one of the reasons above, so 750 are planned, among them Spell4 33716, 33966, 33742, 33743, 33967 and 33968 (state 11), 47274, 47396, 47446, 47509 and 47541 (state 26) and 82086 (a state aimed at the caster), which each hold a CCStateSet row of a state the server reads"
+  assert list.length(refusals) == 8
+    as "8 of the 767 are refused, each for one of the reasons above, so 759 are planned, among them Spell4 33716, 33966, 33742, 33743, 33967 and 33968 (state 11), 47274, 47396, 47446, 47509 and 47541 (state 26) and 82086 (a state aimed at the caster), which each hold a CCStateSet row of a state the server reads"
 }
 
 /// The short name of a refusal's reason, by the text of the plan's own reason; a reason
@@ -741,22 +752,12 @@ pub fn a_row_on_the_used_unit_the_cast_cannot_apply_is_left_out_and_named_test()
 pub fn any_other_effect_on_the_used_unit_still_refuses_the_activate_spell_test() -> Nil {
   use <- owned_test.run(30_000)
   // Each row is a copy of the Fluff row 59759 of Spell4 31873, so it sits beside that row,
-  // with the cells named replaced: a Proxy (effectType 26), Damage (8), ForcedMove (3),
-  // CrowdControl (4), ForceRemove (80) and PropertyModifier (11) row on the used unit, a
-  // Fluff row aimed at the area (targetFlags 4) or at the area and the used unit (6), and
-  // one behind a target apply prerequisite. The ForceRemove row names a spell the
-  // fixture holds (dataBits00 2, dataBits01), so the planner reads it.
+  // with the cells named replaced: a row aimed at the area (targetFlags 4) or at the area and
+  // the used unit (6), and one behind a target apply prerequisite. A row of any type aimed at
+  // the used unit alone no longer refuses: it is left out of the plan and named
+  // (`a_row_on_the_used_unit_the_cast_cannot_apply_is_left_out_and_named_test`), since the
+  // refusal counted no press of the object.
   use cells <- list.each([
-    [#("effectType", Integer(26))],
-    [#("effectType", Integer(8))],
-    [#("effectType", Integer(3))],
-    [#("effectType", Integer(4))],
-    [
-      #("effectType", Integer(80)),
-      #("dataBits00", Integer(2)),
-      #("dataBits01", Integer(31_873)),
-    ],
-    [#("effectType", Integer(11))],
     [#("targetFlags", Integer(4))],
     [#("targetFlags", Integer(6))],
     [#("prerequisiteIdTargetApply", Integer(9358))],
@@ -799,27 +800,14 @@ pub fn only_listed_activate_spells_with_fluff_or_scale_on_the_used_unit_stay_ref
         _, _ -> Error(Nil)
       }
     })
-  // Each spell left holds beside its look a row of another kind on a unit the cast does not
-  // strike: that row's id, read from Spell4Effects with its effectType.
+  // The spell left holds beside its look a row aimed at the area, which no rule of the
+  // activate cast picks units for: that row's id, read from Spell4Effects with its effectType.
+  // A row aimed at the used unit alone is left out of the plan and refuses nothing.
   assert refused
     == list.map(
       [
-        // 3, ForcedMove, on the used unit.
-        #(5409, 9643),
-        // 8, Damage.
-        #(31_153, 57_530),
-        // 8, Damage.
-        #(35_732, 96_433),
-        // 4, CrowdControl.
-        #(43_140, 129_938),
-        // 3, ForcedMove.
-        #(47_782, 112_326),
         // 4, CrowdControl, aimed at the area (targetFlags 4).
         #(81_708, 214_863),
-        // 11, UnitPropertyModifier.
-        #(81_759, 215_135),
-        // 4, CrowdControl.
-        #(87_571, 229_281),
       ],
       fn(one) {
         #(
@@ -832,5 +820,5 @@ pub fn only_listed_activate_spells_with_fluff_or_scale_on_the_used_unit_stay_ref
         )
       },
     )
-    as "only these activate spells with a Fluff or Scale row on the used unit are still refused, each for its second row"
+    as "only this activate spell with a Fluff or Scale row on the used unit is still refused, for its area row"
 }

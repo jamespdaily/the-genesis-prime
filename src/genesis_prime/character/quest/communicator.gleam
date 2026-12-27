@@ -23,8 +23,10 @@
 ////   own queue and is taken as passing; code 0xe is the client's own test and is not read.
 ////   A row with flags bit 0 set is not read
 ////   (`0x14043d1f0` mode 1).
-//// - **Reputation is not read**: the checks do not read the standings. A row that
-////   reaches the condition is reported as unread, never as passing or failing.
+//// - **Code 8**: with factionIdReputation not 0, the player's standing toward that faction,
+////   as FactionStandingTo gives it from its base faction, is at least reputationMin and at
+////   most reputationMax, both ends included; a bound of 0 is none
+////   (`CommunicatorMessages.factionIdReputation`).
 //// - **Built once**, when the tables load (genesis_prime/root/table_loader/derivation): the rows of
 ////   each quest they deliver (`0x14043add0`'s index by questIdDelivered) and the creatures that
 ////   receive each quest.
@@ -32,7 +34,7 @@
 ////   no flag 0x80000. The client offers its player no turn-in, so the server completes it.
 
 import genesis_prime/character/quest/quest
-import genesis_prime/data/gap
+import genesis_prime/character/reputation_standing
 import genesis_prime/data/table/communicator_messages.{type CommunicatorMessages}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Quest2Id}
@@ -51,8 +53,6 @@ import gleam/string
 
 /// What a row needs that the server does not read.
 pub type Gap {
-  /// The row's reputation condition (factionIdReputation of a row).
-  ReputationCondition(row_id: Int, faction_id: Int)
   /// The row's prerequisite has a condition the server does not read.
   PrerequisiteCondition(row_id: Int, gap: quest.Gap)
 }
@@ -345,8 +345,7 @@ fn verdict(
     #(5, unset_or(row.class_id, row.class_id == player.class_id)),
     #(6, unset_or(row.race_id, row.race_id == player.race_id)),
     #(7, unset_or(row.faction_id, row.faction_id == asker.factions.base)),
-  ]
-  let level_checks = [
+    #(8, reputation_holds(row:, asker:, tables:)),
     #(10, unset_or(row.max_level, player.level <= row.max_level)),
     #(9, unset_or(row.min_level, player.level >= row.min_level)),
     #(
@@ -364,25 +363,34 @@ fn verdict(
   case first_failed(checks) {
     Ok(code) -> Fails(code:)
     Error(Nil) ->
-      case row.faction_id_reputation != 0 {
-        True ->
-          NotRead(ReputationCondition(
-            row_id: row.id,
-            faction_id: row.faction_id_reputation,
-          ))
-        False ->
-          case first_failed(level_checks) {
-            Ok(code) -> Fails(code:)
-            Error(Nil) ->
-              prerequisite_then_creature(
-                row:,
-                quest: subject,
-                asker:,
-                tables:,
-                receivers:,
-              )
-          }
-      }
+      prerequisite_then_creature(
+        row:,
+        quest: subject,
+        asker:,
+        tables:,
+        receivers:,
+      )
+  }
+}
+
+/// Code 8: whether the player's standing toward the row's factionIdReputation is within its
+/// bounds; a row with none holds.
+fn reputation_holds(
+  row row: CommunicatorMessages,
+  asker asker: quest.Asker,
+  tables tables: table_store.Tables,
+) -> Bool {
+  use <- bool.guard(when: row.faction_id_reputation == 0, return: True)
+  let standing =
+    reputation_standing.standing_to(
+      standings: asker.standings,
+      levels: faction_level.of(tables:),
+      base_faction: asker.factions.base,
+      faction2_id: row.faction_id_reputation,
+    )
+  { row.reputation_min == 0 || standing >=. int.to_float(row.reputation_min) }
+  && {
+    row.reputation_max == 0 || standing <=. int.to_float(row.reputation_max)
   }
 }
 
@@ -474,12 +482,6 @@ pub fn describe(refusal refusal: Refusal) -> String {
       }
     NoOpenReceiver ->
       "whose receivers are all Hostile to the player's faction, or which has none"
-    Unread(gap: ReputationCondition(row_id:, faction_id:)) ->
-      "whose delivering CommunicatorMessages row "
-      <> int.to_string(row_id)
-      <> " needs the player's reputation with faction "
-      <> int.to_string(faction_id)
-      <> ", which the server does not read"
     Unread(gap: PrerequisiteCondition(row_id:, gap:)) ->
       "whose delivering CommunicatorMessages row "
       <> int.to_string(row_id)
@@ -502,14 +504,4 @@ pub fn completed_by_server(
   receivers_of(tables:, quest_id: quest.id) == []
   && int.bitwise_and(quest.flags, by_row_flag) == 0
   && !quest_row.is_contract(quest:)
-}
-
-/// What a communicator row's checks need that the server does not read.
-pub fn gaps() -> List(gap.Entry) {
-  [
-    gap.Entry(
-      area: "Quest communicator",
-      missing: "the reputation a communicator row's condition needs, which the server does not read: the row is reported as unread",
-    ),
-  ]
 }

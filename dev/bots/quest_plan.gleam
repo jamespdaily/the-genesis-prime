@@ -72,10 +72,11 @@ import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type ClassId, type RaceId, Creature2Id, Quest2Id, QuestObjectiveId,
-  Spell4BaseId, Spell4Id,
+  type ClassId, type RaceId, ClassId, Creature2Id, Quest2Id, QuestObjectiveId,
+  RaceId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
@@ -352,6 +353,23 @@ pub fn asker_of(
   family family: Family,
   log log: Log,
 ) -> Result(quest_rule.Asker, quest_log.Refused) {
+  use held <- result.map(quest_log_of(sources:, log:))
+  let wearer = wearer_of(tables: sources.tables, family:, log:)
+  quest_rule.Asker(
+    player: wearer.player,
+    factions: family.factions,
+    log: held,
+    standings: reputation_standing.none(),
+    checker: wearer.checker,
+  )
+}
+
+/// The bot's log as the server's own quest log: each quest in the state the bot was told,
+/// with the progress of its slots and the objectives that progress has done.
+fn quest_log_of(
+  sources sources: Sources,
+  log log: Log,
+) -> Result(quest_log.QuestLog, quest_log.Refused) {
   let rows =
     list.filter_map(log.quests, fn(held) {
       case held.state {
@@ -367,33 +385,26 @@ pub fn asker_of(
           )
       }
     })
-  case quest_log.from_rows(rows:, tables: sources.tables) {
-    Error(refused) -> Error(refused)
-    Ok(held) -> {
-      let wearer = wearer_of(tables: sources.tables, family:, log:)
-      Ok(quest_rule.Asker(
-        player: wearer.player,
-        factions: family.factions,
-        log: held,
-        standings: reputation_standing.none(),
-        checker: wearer.checker,
-      ))
-    }
-  }
+  quest_log.from_rows(rows:, tables: sources.tables)
 }
 
 /// A held quest as an active row of the saved log: one progress value for each of the quest's
-/// objectives, as the client's reader requires, none counted.
+/// objectives, as the client's reader requires, and the done bit of each objective whose
+/// progress is what it needs.
 fn active_row(
   sources sources: Sources,
   held held: Held,
   state state: store.ActiveState,
 ) -> store.QuestRow {
   let slots = case
-    quest2.get(tables: sources.tables, id: Quest2Id(held.quest_id))
+    quest_row.quest_of(tables: sources.tables, id: held.quest_id)
   {
-    Ok(row) -> list.length(quest_row.objective_ids(quest: row))
-    Error(Nil) -> 0
+    Ok(quest) ->
+      list.index_map(quest.objectives, fn(_, slot) {
+        let stored = result.unwrap(dict.get(held.progress, slot), 0)
+        #(stored, slot_done(quest:, slot:, stored:))
+      })
+    Error(..) -> []
   }
   store.ActiveRow(
     quest_id: held.quest_id,
@@ -401,10 +412,15 @@ fn active_row(
     active: store.ActiveQuest(
       placeholder_objective_id: 0,
       tracked: False,
-      done_mask: 0,
-      progress: list.repeat(0, slots),
+      done_mask: list.index_fold(slots, 0, fn(mask, slot, index) {
+        case slot.1 {
+          True -> int.bitwise_or(mask, int.bitwise_shift_left(1, index))
+          False -> mask
+        }
+      }),
+      progress: list.map(slots, fn(slot) { slot.0 }),
       quest_ms_left: 0,
-      objective_ms_left: list.repeat(0, slots),
+      objective_ms_left: list.map(slots, fn(_) { 0 }),
       kill_mask: [],
       used: [],
     ),
@@ -448,6 +464,8 @@ pub opaque type Log {
     level: Int,
     items: Set(Int),
     aside: List(Aside),
+    /// The bot's own player, as the 0x262 of its entry gave it.
+    character: Option(UnitCreatePlayer),
   )
 }
 
@@ -607,7 +625,13 @@ pub fn new() -> Log {
     level: 1,
     items: set.new(),
     aside: [],
+    character: None,
   )
+}
+
+/// The log of a bot that plays this player.
+pub fn with_character(log log: Log, own own: UnitCreatePlayer) -> Log {
+  Log(..log, character: Some(own))
 }
 
 /// The log after one read of these frames: a 0x35C sets its quest's state, a 0x361 a slot's
@@ -1660,7 +1684,8 @@ pub fn way_of(
 ) -> Result(Way, Nil) {
   use #(activation, column) <- result.try(first_column_of(tables:, creature:))
   use <- bool.guard(
-    when: verdict_of(tables:, column:) != prerequisite.Passes,
+    when: verdict_of(tables:, column:, subject: prerequisite.bare_subject())
+      != prerequisite.Passes,
     return: Error(Nil),
   )
   use <- bool.guard(when: !is_a_step(tables:, column:), return: Error(Nil))
@@ -1803,29 +1828,55 @@ pub fn first_column_of(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(#(activate.Creature, activate.Column), Nil) {
+  column_of(tables:, creature:, subject: prerequisite.bare_subject())
+}
+
+/// `first_column_of` for the player the check runs for.
+fn column_of(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  subject subject: prerequisite.Subject,
+) -> Result(#(activate.Creature, activate.Column), Nil) {
   use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
   let activation = activate.creature_of(row:)
   use column <- result.map(
     list.find(activation.columns, fn(column) {
       column.spell4_id != 0
-      && verdict_of(tables:, column:) != prerequisite.Fails
+      && verdict_of(tables:, column:, subject:) != prerequisite.Fails
     }),
   )
   #(activation, column)
 }
 
-/// What the server's prerequisite check says of an activate column for a player under no cast
-/// and holding no state (`prerequisite.bare_subject`): a column with no prerequisite passes.
+/// What the server's prerequisite check says of an activate column for this player: a column
+/// with no prerequisite passes.
 fn verdict_of(
   tables tables: table_store.Tables,
   column column: activate.Column,
+  subject subject: prerequisite.Subject,
 ) -> prerequisite.Verdict {
   activate.column_verdict(
     column:,
     check: activate.checker(
       activations: activate.activations(tables:),
-      subject: prerequisite.bare_subject(),
+      subject:,
     ),
+  )
+}
+
+/// What the check reads of the bot at its press: it holds no effect (type 102), and its
+/// quests are the ones it was told (types 6 and 68); a log the server's reader refuses leaves
+/// the quest conditions unjudged.
+fn pressing_subject(
+  sources sources: Sources,
+  log log: Log,
+) -> prerequisite.Subject {
+  prerequisite.Subject(
+    ..prerequisite.bare_subject(),
+    effects_held: Some([]),
+    quests: quest_log_of(sources:, log:)
+      |> result.map(quest_log.view)
+      |> option.from_result,
   )
 }
 
@@ -1885,7 +1936,7 @@ pub fn describe_cooldown(error error: CooldownError) -> String {
 }
 
 /// How long the creature's activate spell holds the next press back: the cooldown its
-/// global cooldown row starts (`spell_plan.global_cooldown_of`), 0 when it starts none.
+/// global cooldown row starts (`spell_cooldown_ms`).
 pub fn activation_cooldown_ms(
   tables tables: table_store.Tables,
   creature creature: Int,
@@ -1894,6 +1945,15 @@ pub fn activation_cooldown_ms(
     activation_of(tables:, creature:),
     NoActivateSpell(creature:),
   ))
+  spell_cooldown_ms(tables:, spell4_id:)
+}
+
+/// The cooldown the spell's global cooldown row starts (`spell_plan.global_cooldown_of`), 0
+/// when it starts none.
+pub fn spell_cooldown_ms(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Result(Int, CooldownError) {
   use spell <- result.try(
     spell4.get(tables:, id: Spell4Id(spell4_id))
     |> result.replace_error(
@@ -1905,27 +1965,35 @@ pub fn activation_cooldown_ms(
   |> result.map_error(Unreadable)
 }
 
-/// How long the bot waits before a press of the creature, so that no earlier press of the
-/// same spell still holds it: the longest of the global cooldown (`cooldown_ms`), the spell's
-/// own cooldown (Spell4 `spellCoolDown`) and, for a press that opens an interaction, the time
-/// the client lets pass before it opens the next one.
+/// How long the bot waits before a press of the spell, so that no earlier press of it still
+/// holds it: the longer of the global cooldown (`cooldown_ms`) and the spell's own cooldown
+/// (Spell4 `spellCoolDown`).
+pub fn spell_wait_ms(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  cooldown_ms cooldown_ms: Int,
+) -> Int {
+  spell4.get(tables:, id: Spell4Id(spell4_id))
+  |> result.map(fn(spell) { int.max(cooldown_ms, spell.spell_cool_down) })
+  |> result.unwrap(or: cooldown_ms)
+}
+
+/// How long the bot waits before a press of the creature: its spell's wait (`spell_wait_ms`)
+/// and, for a press that opens an interaction, at least the time the client lets pass before
+/// it opens the next one.
 pub fn activation_wait_ms(
   tables tables: table_store.Tables,
   creature creature: Int,
   cooldown_ms cooldown_ms: Int,
 ) -> Int {
-  let own_ms =
-    activation_of(tables:, creature:)
-    |> result.try(fn(activation) {
-      spell4.get(tables:, id: Spell4Id(activation.1))
-    })
-    |> result.map(fn(spell) { spell.spell_cool_down })
-    |> result.unwrap(or: 0)
-  let interaction_ms = case interaction_base(tables:, creature:) {
-    Ok(_) -> interaction_gap_ms
-    Error(Nil) -> 0
+  let spell_ms = case activation_of(tables:, creature:) {
+    Ok(#(_, spell4_id)) -> spell_wait_ms(tables:, spell4_id:, cooldown_ms:)
+    Error(Nil) -> cooldown_ms
   }
-  int.max(cooldown_ms, int.max(own_ms, interaction_ms))
+  case interaction_base(tables:, creature:) {
+    Ok(_) -> int.max(spell_ms, interaction_gap_ms)
+    Error(Nil) -> spell_ms
+  }
 }
 
 /// The client opens no new interaction of interactionType 1 to 3 or 7 this soon after the last
@@ -2018,6 +2086,14 @@ fn window_base(
   creature creature: Int,
 ) -> Result(Int, Nil) {
   use #(_, spell4_id) <- result.try(activation_of(tables:, creature:))
+  base_of(tables:, spell4_id:)
+}
+
+/// The spell's Spell4Base (Spell4 `spell4BaseIdBaseSpell`).
+fn base_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Result(Int, Nil) {
   spell4.get(tables:, id: Spell4Id(spell4_id))
   |> result.map(fn(spell) { spell.spell4_base_id_base_spell })
 }
@@ -2033,6 +2109,31 @@ pub fn interaction_base(
   creature creature: Int,
 ) -> Result(Int, Nil) {
   use base_id <- result.try(window_base(tables:, creature:))
+  interaction_of(tables:, base_id:)
+}
+
+/// `interaction_base` of the spell the server casts for the bot's press: the column is picked
+/// for what the bot holds and what it was told of its quests (`pressing_subject`).
+pub fn cast_interaction_base(
+  sources sources: Sources,
+  log log: Log,
+  creature creature: Int,
+) -> Result(Int, Nil) {
+  let tables = sources.tables
+  use #(_, column) <- result.try(column_of(
+    tables:,
+    creature:,
+    subject: pressing_subject(sources:, log:),
+  ))
+  use base_id <- result.try(base_of(tables:, spell4_id: column.spell4_id))
+  interaction_of(tables:, base_id:)
+}
+
+/// The base, when the client opens an interaction for a cast of it.
+fn interaction_of(
+  tables tables: table_store.Tables,
+  base_id base_id: Int,
+) -> Result(Int, Nil) {
   use base <- result.try(spell4_base.get(tables:, id: Spell4BaseId(base_id)))
   case
     base.cast_method == client_side_interaction_cast_method
@@ -2124,14 +2225,23 @@ pub fn wearer_of(
 }
 
 /// The reward choices the server offers the bot at its level for the quest's choice rows, by
-/// the server's own rule (`quest_turn_in.offered_choices`); the rows as given when the plan has
-/// no zone family, which is the plan that ends at the departure.
+/// the server's own rule (`quest_turn_in.offered_choices`), for the zone family's player, or
+/// with none for the bot's own (`with_character`); the rows as given while the log holds no
+/// player either, or one of a class and faction the tables hold no loadout for, which the
+/// server's load refuses.
 pub fn offered_choices(
   sources sources: Sources,
   log log: Log,
   choices choices: List(quest2_reward.Quest2Reward),
 ) -> List(quest2_reward.Quest2Reward) {
-  case sources.zone_family {
+  let family = case sources.zone_family {
+    Some(family) -> Some(family)
+    None ->
+      option.to_result(log.character, Nil)
+      |> result.try(family_of(tables: sources.tables, own: _))
+      |> option.from_result
+  }
+  case family {
     None -> choices
     Some(family) ->
       quest_turn_in.offered_choices(
@@ -2140,6 +2250,35 @@ pub fn offered_choices(
         wearer: wearer_of(tables: sources.tables, family:, log:),
       )
   }
+}
+
+/// The facts of the player outside any zone's family: its race, class, gender and factions,
+/// and the loadout of its class and faction, which decide what it may equip.
+fn family_of(
+  tables tables: table_store.Tables,
+  own own: UnitCreatePlayer,
+) -> Result(Family, Nil) {
+  let class_id = ClassId(own.class_id)
+  use held_loadout <- result.map(loadout.of(
+    tables:,
+    class_id:,
+    faction_id: own.tail.faction_id,
+  ))
+  Family(
+    zones: [],
+    spawned: set.new(),
+    race_id: RaceId(own.race_id),
+    class_id:,
+    path: 0,
+    gender: own.gender,
+    world_id: 0,
+    zone: 0,
+    loadout: held_loadout,
+    factions: prerequisite.Factions(
+      current: own.tail.faction_id,
+      base: own.tail.base_faction_id,
+    ),
+  )
 }
 
 /// The rows of an offered-rows result, or the stop that names why none could be asked.

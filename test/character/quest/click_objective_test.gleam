@@ -57,7 +57,7 @@ const the_face_of_justice = 16_170
 const pane_of_16170 = 6299
 
 /// The objectives the migration lists.
-const click_ids = [7652, 7653, 7654, 9002, 16_170]
+const click_ids = [7652, 7653, 7654, 16_170]
 
 /// What a row of the table does to the load.
 type Outcome {
@@ -329,7 +329,6 @@ pub fn every_row_of_the_click_table_is_a_click_script_with_a_built_activate_spel
     #(7652, 21_688, 40_565, 51),
     #(7653, 27_100, 40_565, 51),
     #(7654, 27_101, 40_565, 51),
-    #(9002, 26_436, 1817, 22),
     #(16_170, 51_440, 1817, 22),
   ]
   list.each(expected, fn(row) {

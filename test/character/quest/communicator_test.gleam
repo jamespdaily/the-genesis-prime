@@ -222,8 +222,11 @@ pub fn a_call_with_a_reputation_condition_reads_its_bounds_test() -> Nil {
       failed_with(code: 2),
     ),
   ])
-  // With no standing held the player starts neutral toward 609, at 0.
-  verdicts(-1, 1, [#("no standing held, within", scene, Ok(Nil))])
+  // With no standing held the scene's Exile (base faction 167) starts at -32000 toward 609
+  // (Faction2Relationship 1839, level 0).
+  verdicts(-32_000, -32_000, [
+    #("no standing held, at the start standing", scene, Ok(Nil)),
+  ])
   verdicts(1, 0, [
     #("no standing held, below the minimum", scene, failed_with(code: 8)),
   ])

@@ -63,7 +63,7 @@ pub fn on_foot_type_83_passes_comparison_2_and_fails_comparison_1_test() -> Nil 
       checklist_index: 0,
     )
   }
-  assert link([quest_support.accepted(6346, progress: [0])])
+  assert link([quest_support.accepted(6346, progress: [0, 0, 0])])
     == activate.OpenLink
     as "the link is open to a player on foot who holds the quest"
   assert link([]) == activate.ClosedLink as "and closed without the quest"

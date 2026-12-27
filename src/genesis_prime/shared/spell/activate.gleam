@@ -30,13 +30,16 @@
 ////   (`passes_cast_group`): a member of the group passes, and so does any creature when the
 ////   spell has no group and Creature2.flags bit 0 is clear; otherwise only the creature's
 ////   own activate spell passes, and the rest are refused 89.
-//// - A spell with an effect the strike would apply, aimed at the target or an area, is
-////   refused with result 285 and logged once, since the activate cast strikes no unit. A
-////   Fluff or Scale row on the used unit is listed on it instead (`shows_on_the_used_unit`),
-////   a heal, RavelSignal or UnitStateSet row aimed there is dropped, and a DespawnUnit row
-////   aimed there is the used unit's removal (`despawn_reading`) or is left out with its
-////   reason (`activate_rows_of`). A use that releases the unit (objective `ReleaseUnit`)
-////   ends a listed row's node with it, so that row shows for no time.
+//// - The activate cast strikes no unit. An effect the strike would apply that aims at the
+////   used unit alone, behind no target apply prerequisite, is left out and named, so the use
+////   of the unit stands (`is_only_on_the_used_unit`); a spell with one that reaches the area
+////   or the caster too, or holds such a prerequisite, is refused with result 285 and logged
+////   once. A Fluff or Scale row on the used unit is listed on it instead
+////   (`shows_on_the_used_unit`), a heal, RavelSignal or UnitStateSet row aimed past the
+////   caster is dropped, and a DespawnUnit row aimed there is the used unit's removal
+////   (`despawn_reading`) or is left out with its reason (`activate_rows_of`). A use that
+////   releases the unit (objective `ReleaseUnit`) ends a listed row's node with it, so that
+////   row shows for no time.
 //// - **The target's life** is judged before the range: the spell's target row says a dead
 ////   creature is refused 106 or a living one 107 (`CheckCastUnitTargetRange`,
 ////   `0x1403b2240`). A unit hostile to the player or in combat is offered no use at all
@@ -654,7 +657,7 @@ fn planned(
 pub fn gaps() -> List(gap.Entry) {
   [
     "An activate cast does not test the target's crowd-control state, fight state or creature word 0x1e4 against the Spell4Conditions mask of its spell, and passes bit 5 of the mask without testing it, because the meaning of the unit word 0xc4 that bit reads is not decoded.",
-    "An activate cast strikes no unit: of the effects the strike would apply to the target or an area it puts only a Fluff or Scale row aimed at the primary target, behind no target apply prerequisite, on the unit it uses; a spell with an effect of another kind the strike would apply is refused, except the kinds the entries on dropped, despawn and quest-advance effects name, and so is one whose Fluff or Scale row reaches an area or holds such a prerequisite.",
+    "An activate cast strikes no unit: of the effects the strike would apply to the target or an area it puts only a Fluff or Scale row aimed at the primary target, behind no target apply prerequisite, on the unit it uses. It leaves out, with one log line for the spell, every other such row aimed at the used unit alone behind no target apply prerequisite (a Proxy, Damage, ForcedMove, CrowdControlState, SpellForceRemove or property row), so the unit is used and that effect does not happen; a spell with such a row that also reaches the area or the caster, or holds a target apply prerequisite, is refused, except the kinds the entries on dropped, despawn and quest-advance effects name.",
     "A use of a quest object that counts for the player's objective releases the object at the go, so the Fluff or Scale row its spell puts on it shows for no time: spell 31873 on creature 26259 of quest 5891 has a Fluff row of 5,000 ms, and its 0x7f4, 0x7fe and 0x355 go out together.",
     "The node an activate cast puts on the unit it uses carries no life of the creature, so the creature is not told of it: a player who comes into sight of the unit while the caster is out of that player's sight is not shown its Fluff or Scale row (spell 56996 puts one of 300,000 ms on creature 37515), and a stack group that holds one set for all casters counts only the presser's own casts there.",
     "An activate cast drops a Heal, RavelSignal or UnitStateSet effect aimed at the target or an area, the last two with one log line for the spell, so a spell with such an effect stays usable without it.",
@@ -738,7 +741,9 @@ fn planned_rows(
         spell: spell_plan.Spell(
           ..spell,
           effects: list.filter(spell.effects, fn(effect) {
-            result.is_error(left_out_of(effect_id: effect.effect_id.value))
+            !list.any(dropped.left_out, fn(row) {
+              row.effect_id == effect.effect_id
+            })
           }),
         ),
         effects:,
@@ -756,8 +761,8 @@ fn planned_rows(
   }
 }
 
-/// An effect of an activate spell that aims at the target or an area and that the strike
-/// would apply.
+/// An effect of an activate spell that the strike would apply and that the cast may not
+/// leave out: it reaches an area or the caster too, or holds a target apply prerequisite.
 type AimedAtTarget {
   AimedAtTarget(effect_id: Int)
 }
@@ -775,7 +780,8 @@ type ActivateRows {
 /// area, in row order: RavelSignal rows, which start a script the server does not have,
 /// DespawnUnit rows, which remove a creature the activate cast has no strike to name, and
 /// UnitStateSet rows, which hold a state on a creature the same way (`activate_rows_of`);
-/// and the rows left out by their ids, whatever they aim at (`left_out_rows`).
+/// and the rows left out: those named by their ids, whatever they aim at (`left_out_rows`),
+/// then those on the used unit that the cast cannot apply (`unapplied_row`).
 pub type Dropped {
   Dropped(
     signals: List(Spell4EffectsId),
@@ -785,8 +791,8 @@ pub type Dropped {
   )
 }
 
-/// A row of an activate spell that the activate cast leaves out by its Spell4Effects id
-/// although it reaches the caster, with the reason in plain words.
+/// A row of an activate spell that the activate cast leaves out, with the reason in plain
+/// words.
 pub type LeftOut {
   LeftOut(effect_id: Spell4EffectsId, why: String)
 }
@@ -819,15 +825,18 @@ fn reaches_past_caster(effect effect: Spell4Effects) -> Bool {
   }
 }
 
-/// The Activate rows of the spell and the RavelSignal rows it drops, or the first effect
-/// that aims at the target or an area and that the strike would apply.
+/// The Activate rows of the spell and the rows it drops, or the first effect that reaches an
+/// area, or the used unit behind a target apply prerequisite, and that the strike would apply.
 ///
 /// The activate cast carries out the caster's effects, the Activate rows and the looks it
-/// puts on the used unit (`shows_on_the_used_unit`), and strikes no unit, so a spell with
-/// any other such effect would lose it without a word; it is refused instead. An effect is
-/// one the strike applies when `effect_kind.is_row_read` holds for its type and aim: the
-/// strike starts a Proxy's spell at each struck unit, for one. A row of a type no rule
-/// reads is dropped by every cast, so it does not refuse the spell.
+/// puts on the used unit (`shows_on_the_used_unit`), and strikes no unit, so it cannot apply
+/// any other effect past the caster (`lost_by_the_cast`). An effect is one the strike
+/// applies when `effect_kind.is_row_read` holds for its type and aim: the strike starts a
+/// Proxy's spell at each struck unit, for one. A row of a type no rule reads is dropped by
+/// every cast. Such a row on the used unit alone is left out with its reason, a choice of
+/// this server: the client counts the use of the unit for the player's objective whatever
+/// the row would do to it, so refusing the spell would make the object unusable. Any other
+/// such row refuses the spell, since it would lose an effect on units the player sees struck.
 ///
 /// A QuestAdvanceObjective row aimed at the target does not refuse the spell either: the
 /// plan keeps it, and the go applies it by `spell_plan.quest_advance_lands_on_the_caster`
@@ -884,20 +893,12 @@ fn activate_rows_of(
   let #(read_despawns, despawns_left_out) =
     list.map(despawns, fn(effect) { despawn_reading(effect:) })
     |> result.partition
-  case
-    list.find(others, fn(effect) {
-      reaches_past_caster(effect:)
-      && !is_heal(effect_type: effect.effect_type)
-      && !is_quest_advance(effect_type: effect.effect_type)
-      && !shows_on_the_used_unit(effect:)
-      && effect_kind.is_row_read(
-        effect_type: effect.effect_type,
-        target_flags: effect.target_flags,
-      )
-    })
-  {
-    Ok(effect) -> Error(AimedAtTarget(effect_id: effect.id))
-    Error(Nil) ->
+  let #(unapplied, refusing) =
+    list.filter(others, fn(effect) { lost_by_the_cast(effect:) })
+    |> list.partition(fn(effect) { is_only_on_the_used_unit(effect:) })
+  case refusing {
+    [effect, ..] -> Error(AimedAtTarget(effect_id: effect.id))
+    [] ->
       Ok(ActivateRows(
         effects: list.map(activates, fn(effect) {
           ActivateEffect(
@@ -913,12 +914,50 @@ fn activate_rows_of(
           unit_states: list.map(unit_states, fn(effect) {
             Spell4EffectsId(effect.id)
           }),
-          left_out: list.filter_map(left_out, fn(effect) {
-            left_out_of(effect_id: effect.id)
-          }),
+          left_out: list.append(
+            list.filter_map(left_out, fn(effect) {
+              left_out_of(effect_id: effect.id)
+            }),
+            list.map(unapplied, fn(effect) { unapplied_row(effect:) }),
+          ),
         ),
       ))
   }
+}
+
+/// Whether the row holds an effect on a unit past the caster that the strike would apply
+/// and the activate cast, striking no one, does not: not a heal or a quest advance, which
+/// land nothing from this cast, and not a look the go puts on the used unit.
+fn lost_by_the_cast(effect effect: Spell4Effects) -> Bool {
+  reaches_past_caster(effect:)
+  && !is_heal(effect_type: effect.effect_type)
+  && !is_quest_advance(effect_type: effect.effect_type)
+  && !shows_on_the_used_unit(effect:)
+  && effect_kind.is_row_read(
+    effect_type: effect.effect_type,
+    target_flags: effect.target_flags,
+  )
+}
+
+/// Whether the row aims at the used unit alone and behind no target apply prerequisite. The
+/// cast leaves such a row out and the use of the unit stands; one that also reaches the area
+/// or the caster, or that the client applies only to some targets, refuses the spell.
+fn is_only_on_the_used_unit(effect effect: Spell4Effects) -> Bool {
+  spell_plan.aim_of(target_flags: effect.target_flags)
+  == Ok(spell_plan.AimsAtPrimaryTarget)
+  && effect.prerequisite_id_target_apply == 0
+}
+
+/// A row on the used unit as the cast leaves it out, with its reason.
+fn unapplied_row(effect effect: Spell4Effects) -> LeftOut {
+  LeftOut(
+    effect_id: Spell4EffectsId(effect.id),
+    why: "the row "
+      <> int.to_string(effect.id)
+      <> " (effectType "
+      <> int.to_string(effect.effect_type)
+      <> ") aims at the used unit, which the activate cast does not strike, so it is not applied",
+  )
 }
 
 /// Whether the row is a look the go puts on the unit the player used: a Fluff

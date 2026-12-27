@@ -2737,17 +2737,18 @@ pub fn a_quest_with_one_receiver_standing_among_several_is_taken_test() -> Nil {
 pub fn a_quest_with_no_creature_receiver_that_is_not_flagged_is_taken_as_before_test() -> Nil {
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
-  // Quest2 9113 and 9127 hold flags 0, a creature that gives each (53533, 53620) and no
-  // creature that receives them (`table_rows -- Quest2 9113 9127`). Only a quest held
-  // Achieved is offered a turn-in by the client when its flag bit 0 is clear (0x140553030), so
-  // it is taken first, and the server completes or the communicator turns it in.
+  // Quest2 9113 holds flags 0, a creature that gives it (53533) and no creature that receives
+  // it (`table_rows -- Quest2 9113`). Only a quest held Achieved is offered a turn-in by the
+  // client when its flag bit 0 is clear (0x140553030), so it is taken first, and the server
+  // completes or the communicator turns it in. Quest 9127 was a second example only while the
+  // fixture lacked Creature2 24187, which receives it (questIdReceive11).
   let tables = fixture_tables.shared()
   let sources =
     quest_plan_support.zone_sources_over(
       tables:,
       spawned: quest_plan_support.everyone_spawned(tables:),
     )
-  list.each([9113, 9127], fn(quest) {
+  list.each([9113], fn(quest) {
     assert creature2.all(tables)
       |> list.filter(fn(row) {
         list.contains(creature_quest.received_quest_ids(row), quest)
