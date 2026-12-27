@@ -52,6 +52,9 @@ import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/table/id.{type Item2Id, type PublicEventId}
 import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/grid_point.{type GridPoint}
@@ -216,6 +219,8 @@ pub type State {
     /// it; `None` before one is settled (the client's `HousingLib.IsResidenceOwner` is true once
     /// the residence id it holds is not 0).
     residence: Option(store.HeldResidence),
+    /// Who may enter the residence, as the store holds it; public with none.
+    privacy: ResidencePrivacyLevel,
     /// The residence's decor, placed or in the crate, as the store held it at login and as each saved
     /// change left it.
     decor: List(store.HeldDecor),
@@ -325,6 +330,9 @@ pub type State {
     path_book: path_mission.Book,
     /// The path rewards given and whether something is left to work out (`path_reward`).
     path_rewards: path_reward.Owing,
+    /// The hobbies a level-up gave that no ask is out for yet (`character_rule`
+    /// `hobbies_reconciled`).
+    hobbies_owed: List(store.HeldTradeskill),
     /// The titles the character's completed achievements or its path's rewards name that it lacks,
     /// as a play finds them, a turn-in's achievements name them or the path's rewards are worked
     /// out, that no ask is out for yet: the end of an input takes them, one ask at a time
@@ -438,8 +446,8 @@ pub type Waiting {
     facts: unit_facts.Facts,
     seq: Option(Int),
   )
-  /// The pick of the item a loot bag the character opens gives, among `drops`.
-  WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
+  /// The pick of the item a loot bag the character opens, or gear it salvages, gives among `drops`.
+  WaitingBagOpen(bag: store.HeldItem, drops: List(Drop), amount: Int)
   /// Where an accepted additive moves the marker of the grid craft held.
   WaitingAdditive(addition: grid_craft.Addition, seq: Int)
   /// The element of each socket of a circuit craft that starts.
@@ -478,29 +486,30 @@ pub type Won {
 }
 
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, the pay of a won public event, a home a housing quest owes, a title or a reward recipe
-/// the character lacks, the judging of the saved state a play owes, what it owes achievement
-/// credit for, the kills and uses not yet counted for the path missions, a path's rewards to work
-/// out, or an item a kill owes. The connection fires the completion only when this holds, so the
+/// owes, the pay of a won public event, a home a housing quest owes, a hobby of a level-up, a
+/// title or a reward recipe the character lacks, the judging of the saved state a play owes, what
+/// it owes achievement credit for, the kills and uses not yet counted for the path missions, a
+/// path's rewards to work out, or an item a kill owes. The connection fires the completion only when this holds, so the
 /// facts are built only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
     state.events_won,
+    state.hobbies_owed,
     state.titles_owed,
     state.recipes_owed,
     state.achievements_owed,
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [], [], [] ->
+    [], [], [], [], [], [], [], [] ->
       case state.stands {
         StandsOwed(..) -> True
         StandsAsked(..) | StandsJudged ->
           owes_home(state:)
           || path_reward.looks(owing: state.path_rewards, items: state.items)
       }
-    _, _, _, _, _, _, _ -> True
+    _, _, _, _, _, _, _, _ -> True
   }
 }
 

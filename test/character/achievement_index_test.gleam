@@ -292,7 +292,7 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
   assert achievement_earn.counted_types()
     == [
       1, 2, 3, 5, 6, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 45, 54, 57, 62, 63, 72,
-      76, 80, 82, 101, 104, 106, 107, 108, 113, 130, 131, 133,
+      76, 80, 82, 101, 104, 106, 107, 108, 109, 113, 130, 131, 133,
     ]
     as "the types the rules count"
   let earnable = fn(type_id) {
@@ -304,11 +304,11 @@ pub fn every_counted_type_names_a_row_the_client_can_show_test() -> Nil {
     |> list.length
   }
   assert list.map(
-      [57, 62, 63, 72, 101, 104, 106, 107, 108, 113, 130, 131, 133],
+      [57, 62, 63, 72, 101, 104, 106, 107, 108, 109, 113, 130, 131, 133],
       earnable,
     )
-    == [59, 12, 47, 4, 2, 12, 1, 1, 1, 4, 2, 2, 7]
-    as "the rows of each of these types that the rules count, met in play or not: 40 of the 99 type 57 rows name a medal over 1, a dungeon or no PublicEvent, and the circle's row is left out"
+    == [59, 12, 47, 4, 2, 12, 1, 1, 1, 1, 4, 2, 2, 7]
+    as "the rows of each of these types that the rules count, met in play or not: 40 of the 99 type 57 rows name a medal over 1, a dungeon or no PublicEvent, and the circle's row is left out. Type 109 is counted since a first neighbour earns it, and its one row is 4887"
   assert list.all(listed(tables:, type_id: 57), fn(row) {
     !achievement_earn.is_counted(tables:, achievement_id: row.id)
     || result.is_ok(public_event.get(tables:, id: PublicEventId(row.object_id)))

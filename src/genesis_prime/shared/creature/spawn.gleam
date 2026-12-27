@@ -19,10 +19,11 @@
 ////   is not 0 (a captured 0 is not the health, by the rule below), and either
 ////   whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
-////   portal link, or whose row names a taxi node or that sells (a stored vendor row) and has no
-////   portal link; a row with no stats is kept. The
-////   client marks a creature's quest kinds from its own Creature2 row
-////   (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
+////   portal link, or whose row names a taxi node or a ResourceConversionGroup (a converter, a
+////   server choice: its window is where its conversions are made,
+////   `Creature2.resourceConversionGroupId`) or that sells (a stored vendor row) and has no
+////   portal link; a row with no stats is kept. The client marks a creature's quest kinds from
+////   its own Creature2 row (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
 ////   whatever else it links to. The client lets a player attack a Hostile or a
 ////   Neutral unit and not a Friendly one (`0x1403ad540`), and a faction's level to
 ////   a player faction walks the faction's parents (`0x140787760`, `0x140717560`,
@@ -518,7 +519,7 @@ pub type Selection {
 /// Why a NonPlayer row does not start.
 pub type LeftOut {
   /// Friendly to both player factions, and the creature gives and receives no quest,
-  /// has no link to an objective, no taxi node and sells nothing.
+  /// has no link to an objective, no taxi node, no ResourceConversionGroup and sells nothing.
   FriendlyToBoth
   /// The creature's row has an instance portal link and no quest.
   ServiceLink
@@ -2962,9 +2963,10 @@ pub fn reach_of(
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
-/// `combatant.fights_on_sight`) and no quest, no objective link, no taxi node, no stored vendor row
-/// and no dungeon's event that needs it (a server choice, as for a flight master: a player clicks
-/// one that sells and never fights it), a portal link and no quest,
+/// `combatant.fights_on_sight`) and no quest, no objective link, no taxi node, no
+/// ResourceConversionGroup, no stored vendor row and no dungeon's event that needs it (a server
+/// choice, as for a flight master: a player clicks one that sells or converts and never fights
+/// it), a portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
@@ -3023,7 +3025,11 @@ fn left_out_for(
   named named: Bool,
   health health: Int,
 ) -> Result(LeftOut, Nil) {
-  let row_without_service = creature.taxi_node_id == 0 && !vendor && !named
+  let row_without_service =
+    creature.taxi_node_id == 0
+    && creature.resource_conversion_group_id == 0
+    && !vendor
+    && !named
   case
     attackable.exile || attackable.dominion,
     creature_quest.gives_or_receives_quest(creature),

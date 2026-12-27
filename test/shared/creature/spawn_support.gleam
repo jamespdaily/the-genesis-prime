@@ -1238,23 +1238,23 @@ fn put_worlds(
       }),
     ),
   )
-  let worlds =
-    dict.from_list(
-      list.map(character_tables.content_worlds(), fn(world_id) {
-        #(world_id, case world_id == spawns_world {
-          True ->
-            spawn.routed_world_spawns(
-              spawns:,
-              objects:,
-              bound_of: content_spawn_route.bound_of(book:),
-            )
-          False -> spawn.no_spawns()
-        })
-      }),
-    )
-  list.each(dict.to_list(worlds), fn(entry) {
-    content_spawn.put_world(key:, world_id: entry.0, spawns: entry.1)
-  })
+  content_spawn.put_each(
+    key:,
+    worlds: character_tables.content_worlds(),
+    start: Nil,
+    judge: fn(world_id, _so_far) {
+      let spawns = case world_id == spawns_world {
+        True ->
+          spawn.routed_world_spawns(
+            spawns:,
+            objects:,
+            bound_of: content_spawn_route.bound_of(book:),
+          )
+        False -> spawn.no_spawns()
+      }
+      #(option.Some(spawns), Nil)
+    },
+  )
 }
 
 /// The offence with every blow dealing `damage`: planted test data, for a fight

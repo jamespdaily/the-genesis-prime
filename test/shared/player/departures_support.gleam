@@ -341,6 +341,7 @@ pub fn map_lost(
         unrelayed_logged: set.new(),
         sprint_setting: sprint_rule.sprint_setting,
         charges: ability_charges.new(),
+        camping: False,
         moving: False,
       ),
       report: unit_report.Report(revision: 1000, place:, health: Some(100)),

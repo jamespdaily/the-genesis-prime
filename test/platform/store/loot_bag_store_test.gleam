@@ -8,6 +8,8 @@
 ////   the commit, so a bag removed and the yield made at its place, in one statement, is allowed,
 ////   and a made stack at a taken place is refused.
 //// - Item2 49996 is a loot bag (stack 30) and 49988 its yield (stack 99).
+//// - A salvage into a material is the same request with the satchel's change beside it
+////   (`OpenBag.satchel`): Item2 447 is armor, and 81857 the metal that is material 188.
 
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
@@ -16,6 +18,7 @@ import genesis_prime/platform/store/store.{
 }
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Stored}
 import shared/item/item_charge_support
 import tools/owned_test
@@ -39,6 +42,7 @@ fn opening(
     bag:,
     bag_after:,
     placed: Placed(item2_id: Item2Id(yield), grow:, make:),
+    satchel: None,
   ))
 }
 
@@ -197,5 +201,65 @@ pub fn bag_open_store_removes_the_bag_and_gives_the_item_in_one_order_test() -> 
     as "a bag no longer held as given saves nothing"
   let #(_, last) = login(stored:)
   assert summary(items: last) == summary(items: after)
+  account_store_support.stop(stored.store)
+}
+
+pub fn a_salvage_takes_the_item_and_fills_the_satchel_or_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored =
+    item_charge_support.stored_holding([
+      item_charge_support.bag_item(
+        item2: 447,
+        bag_index: 0,
+        count: 1,
+        charges: 0,
+      ),
+    ])
+  let held = fn() {
+    let assert store.CharacterLoaded(items:, materials:, ..) =
+      account_store_support.load_character(
+        store: stored.store,
+        account: stored.account,
+        character_id: stored.character_id,
+      )
+    #(list.filter(items, fn(item) { item.location == 1 }), materials)
+  }
+  let salvage = fn(epoch, gear, counted) {
+    account_store_support.ask(
+      store: stored.store,
+      request: store.Items(OpenBag(
+        account_id: stored.account,
+        character_id: stored.character_id,
+        session_epoch: epoch,
+        bag: gear,
+        bag_after: 0,
+        placed: Placed(item2_id: Item2Id(81_857), grow: [], make: []),
+        satchel: Some(store.MaterialChange(
+          material_id: 188,
+          held: counted,
+          after: counted + 1,
+        )),
+      )),
+    )
+  }
+  let #(epoch, before) = login(stored:)
+  let assert [gear] = before as "the armor is held"
+  // A login that is no longer current.
+  let #(_, _) = login(stored:)
+  assert salvage(epoch, gear, 0) == ForItems(ItemsNotSaved)
+  assert held() == #(before, []) as "nothing changed for a stale login"
+  // The satchel count moved.
+  let #(epoch, _) = login(stored:)
+  assert salvage(epoch, gear, 3) == ForItems(ItemsNotSaved)
+  assert held() == #(before, []) as "nothing changed for a moved count"
+  // The satchel's count holds, but the gear is not as held: the count written first goes back.
+  let #(epoch, _) = login(stored:)
+  assert salvage(epoch, store.HeldItem(..gear, stack_count: 2), 0)
+    == ForItems(ItemsNotSaved)
+  assert held() == #(before, []) as "nothing changed for gear not as held"
+  // Both change together.
+  let #(epoch, _) = login(stored:)
+  assert salvage(epoch, gear, 0) == ForItems(ItemsSaved)
+  assert held() == #([], [store.HeldMaterial(material_id: 188, count: 1)])
   account_store_support.stop(stored.store)
 }

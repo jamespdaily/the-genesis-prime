@@ -9,10 +9,9 @@
 //// - The kits of migration 0141, which replaces those of Grond, Drokk, Trogun and Gurka: the
 ////   times are bezgelor's Normal times where it has them, else guesses (the migration names
 ////   each).
-//// - The kits of migration 0130 (its header names each guess): Skullcano's Thunderfoot
-////   (24475) strikes with the guessed 5649 and casts 36309, 36310 and 36437; Octog (24486)
-////   strikes with 36628 and 36650 and casts 41850; Mordechai (24489) strikes with
-////   38458 and 38459 and casts 38461, 39491 and 39493.
+//// - The kits of migration 0142, which replaces those of 0130 for Skullcano (its header names
+////   each time's source): Thunderfoot (24475), Octog (24486), Mordechai (24489), Gruh'ar
+////   (24490) and Tugga (24493).
 //// - A creature_special row's refusals (`creature_special`), which a boss's special takes too.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
@@ -21,6 +20,7 @@ import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/shared/creature/boss_ability.{type Row, Auto, Row, Special}
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special
 import gleam/list
@@ -209,15 +209,30 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       #(39_682, 0, 60_000, 0, 75),
     ]),
     #(24_475, [5649], [
+      #(36_283, 17_000, 30_000, 0, 100),
+      #(36_341, 8000, 17_000, 0, 100),
       #(36_309, 4000, 12_000, 0, 100),
       #(36_310, 8000, 12_000, 0, 100),
-      #(36_437, 20_000, 30_000, 0, 100),
     ]),
-    #(24_486, [36_628, 36_650], [#(41_850, 10_000, 20_000, 0, 100)]),
+    #(24_486, [36_628, 36_650], [
+      #(31_283, 12_000, 32_000, 0, 100),
+      #(41_443, 20_000, 26_000, 0, 100),
+      #(41_850, 10_000, 20_000, 0, 100),
+    ]),
     #(24_489, [38_458, 38_459], [
-      #(38_461, 8000, 15_000, 0, 100),
-      #(39_491, 20_000, 30_000, 0, 100),
+      #(39_481, 16_000, 30_000, 0, 100),
+      #(38_465, 22_000, 38_000, 0, 100),
       #(39_493, 30_000, 45_000, 0, 100),
+    ]),
+    #(24_490, [70_211, 70_210], [
+      #(70_217, 14_000, 26_000, 0, 100),
+      #(41_899, 9000, 22_000, 0, 100),
+      #(41_901, 6000, 22_000, 0, 100),
+    ]),
+    #(24_493, [5649], [
+      #(36_172, 7000, 24_000, 0, 75),
+      #(41_016, 9000, 26_000, 0, 100),
+      #(36_097, 3000, 4500, 75, 100),
     ]),
     #(28_600, [42_008], [
       #(42_116, 0, 30_000, 0, 75),
@@ -309,6 +324,18 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       )
     })
   assert found == kits as "each boss starts with its kit and nothing else"
+  list.each(spawned, fn(spawn) {
+    let listed =
+      list.map(spawn.combat.specials, fn(special) { special.attack.spell4_id })
+    let started =
+      list.flat_map(spawn.combat.specials, fn(special) {
+        creature_combat.gos_of(cast: special.attack.cast)
+        |> list.flat_map(fn(go) { go.starts })
+        |> list.map(fn(child) { child.attack.spell4_id })
+      })
+    assert !list.any(started, list.contains(listed, _))
+      as "no kit lists a spell another of its spells starts"
+  })
   assert boss_ability.creature_ids(rows:) == list.map(kits, fn(kit) { kit.0 })
     as "no committed row is of a creature left out of the kits"
 }

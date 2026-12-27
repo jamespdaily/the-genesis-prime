@@ -94,7 +94,7 @@ import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/level_up_step
 import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/stage
-import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld}
+import genesis_prime/unit/start.{ArrivesFromPlay, ArrivesFromWorld, UnitStart}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
 import genesis_prime/unit/tell as unit_tell
@@ -206,6 +206,7 @@ fn tells_the_unit_ended(state state: unit_state.State) -> Out {
       unrelayed_logged: state.unrelayed_logged,
       sprint_setting: sprint_rule.setting(state: state.sprint),
       charges: ability_charges.new(),
+      camping: camp.is_running(camp: state.camp),
       moving: movement.is_moving(state: state.movement),
     ),
     report: Some(final_report(state:)),
@@ -901,6 +902,49 @@ pub fn a_camp_message_takes_its_countdown_from_the_rules_and_a_finished_camp_tel
     ]
   assert refused == stopped_by_a_failure(state: unit)
     as "a unit that failed stops: its last message is the failure"
+}
+
+/// A player moved to another map while its camp counts down (a visitor sent home, a dungeon's
+/// exit): the client keeps its one camp across the move (GetCamp, UpdateCamp) and sends 0xC0 on
+/// the new map, so the next unit starts with the camp the last one left and takes the finish. A
+/// play from character select starts with none (`world_entry_start_test`).
+pub fn a_camp_that_counts_down_across_a_map_change_ends_on_the_next_map_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let camping = fn(asked) {
+    unit_input.Intended(intent: intent_unit.Camping(camp: asked))
+  }
+  let ask = fn(start) {
+    camping(intent_unit.CampAsked(request: CampRequest(start:)))
+  }
+  let left = unit_take_support.entered()
+  let #(running, _) = unit_take_support.take(state: left, input: ask(1))
+  let #(cancelled, _) = unit_take_support.take(state: running, input: ask(0))
+  assert unit_state.carried(entered: running).camping
+  assert !unit_state.carried(entered: left).camping
+  assert !unit_state.carried(entered: cancelled).camping
+  let #(start, placement) =
+    world_entry_support.start_inputs(class_id: 4, level: 1)
+  let assert Ok(next) =
+    unit_entry.start(
+      start: UnitStart(
+        ..start,
+        arrival: ArrivesFromWorld,
+        camping: unit_state.carried(entered: running).camping,
+      ),
+      placement:,
+      unit_settings: unit_take_support.the_unit_settings(),
+    )
+    as "the tables hold the level's rows"
+  let #(_, outs) =
+    unit_take_support.take(
+      state: next,
+      input: camping(intent_unit.CampOver(finished: CampFinished)),
+    )
+  assert outs
+    == [
+      out.ToCharacter(message: character_message.Save(then: after_save.Camped)),
+    ]
+    as "the camp ends in character select, not in a refusal"
 }
 
 /// The client's 0x016F names a slot: one the unit holds is a debug line, one it never sends ends

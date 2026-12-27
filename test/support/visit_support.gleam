@@ -12,6 +12,7 @@ import genesis_prime/character/residence/visit.{type Visit}
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/take_me_home_request.{TakeMeHomeRequest}
 import genesis_prime/data/message/visit_home_request.{
   type VisitHomeRequest, VisitHomeRequest,
@@ -281,7 +282,12 @@ pub fn a_connection_joining_a_visit() -> #(
       taken: asking,
       outcome: step.Answer(
         FromStore(
-          store.ForHomes(store.HomeFound(home: home(yard()), ignored: False)),
+          store.ForHomes(store.HomeFound(
+            home: home(yard()),
+            ignored: False,
+            level: residence_privacy_level.Public,
+            link: None,
+          )),
         ),
       ),
     )

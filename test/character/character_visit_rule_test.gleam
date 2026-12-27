@@ -14,6 +14,7 @@ import genesis_prime/character/group/group
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/visit
 import genesis_prime/data/message/recall_action
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/socket/exchange.{AskGame} as _
@@ -43,7 +44,12 @@ pub fn a_visit_joins_the_visited_homes_map_test() -> Nil {
       saves: character.Saves(..state.saves, return_place: Some(left)),
     )
   let found =
-    HomeFound(home: visit_support.home(visit_support.yard()), ignored: False)
+    HomeFound(
+      home: visit_support.home(visit_support.yard()),
+      ignored: False,
+      level: residence_privacy_level.Public,
+      link: None,
+    )
   let asked_whose =
     store.Homes(store.FindHome(
       by: store.ByName(folded: "bea owner"),

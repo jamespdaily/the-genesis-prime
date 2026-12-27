@@ -5014,6 +5014,21 @@ fields = [
 ]
 
 [[message]]
+id = 0x00D7
+name = "resource_convert"
+direction = "client_to_server"
+feature = "conversion"
+process = "character_after_unit"
+reads = ["picture", "place"]
+evidence = "opcode.0xd7"
+summary = "the client converts a resource: the ResourceConversion id, the amount of the source to spend, sent as typed, and the guid of the item sold to a turn-in vendor, 0 in every other case"
+fields = [
+  { name = "conversion_id", kind = "unsigned", bits = 14, evidence = "opcode.0xd7", named_by = "opcode.0xd7" },
+  { name = "amount", kind = "unsigned", bits = 32, evidence = "opcode.0xd7", named_by = "opcode.0xd7" },
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0xd7", named_by = "opcode.0xd7" },
+]
+
+[[message]]
 id = 0x014D
 name = "vendor_repair_done"
 direction = "server_to_client"
@@ -6515,6 +6530,49 @@ summary = "one change of the neighbour list: the entry, then whether it is added
 fields = [
   { name = "entry", kind = "record", record = "neighbour_entry", evidence = "opcode.0x519", named_by = "opcode.0x519" },
   { name = "change", kind = "unsigned", bits = 3, evidence = "opcode.0x519", named_by = "opcode.0x519", values_type = "NeighbourChange", values = [ { value = 0, name = "added", evidence = "opcode.0x519" }, { value = 1, name = "level_set", evidence = "opcode.0x519" }, { value = 2, name = "removed", evidence = "opcode.0x519" }, { value = 3, name = "ask_again", evidence = "opcode.0x519.refresh" } ] },
+]
+
+[[message]]
+id = 0x00C9
+name = "residence_privacy_request"
+direction = "client_to_server"
+feature = "housing_visit"
+process = "character_after_unit"
+evidence = "opcode.0xc9"
+summary = "the player sets the privacy of its own home, from any map; the message names no residence (opcode.0xc9)"
+fields = [
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0xc9", named_by = "opcode.0xc9", values_type = "ResidencePrivacyLevel", values = [ { value = 0, name = "public", evidence = "opcode.0xc9" }, { value = 1, name = "neighbors_only", evidence = "opcode.0xc9" }, { value = 2, name = "roommates_only", evidence = "opcode.0xc9" }, { value = 3, name = "private", evidence = "opcode.0xc9" } ] },
+]
+
+[[message]]
+id = 0x052D
+name = "random_homes_request"
+direction = "client_to_server"
+feature = "housing_visit"
+process = "character_after_unit"
+evidence = "opcode.0x52d"
+summary = "asks for the list of random homes, with an empty body; the client sends it at most once a second (opcode.0x52d)"
+fields = []
+
+[[message]]
+id = 0x0527
+name = "random_homes"
+direction = "server_to_client"
+evidence = "opcode.0x527"
+summary = "random homes, which replace the list the client holds; a count of 0 empties it (opcode.0x527)"
+fields = [
+  { name = "homes", kind = "array", count_bits = 32, element = "random_home", evidence = "opcode.0x527", named_by = "opcode.0x527" },
+]
+
+[[record]]
+name = "random_home"
+evidence = "opcode.0x527"
+summary = "one home of 0x0527: the owner's identity, which a visit of the entry names, the owner's name and the home's name"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x527", named_by = "opcode.0x527" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x527", named_by = "opcode.0x527" },
+  { name = "owner_name", kind = "wide_text", evidence = "opcode.0x527", named_by = "opcode.0x527" },
+  { name = "home_name", kind = "wide_text", evidence = "opcode.0x527", named_by = "opcode.0x527" },
 ]
 
 [[message]]
@@ -8625,6 +8683,42 @@ evidence = "opcode.0x98e"
 summary = "the account's purchase history: the client replaces the whole history it holds, and keeps the rows in the order sent"
 fields = [
   { name = "purchases", kind = "array", count_bits = 32, element = "store_purchase_row", evidence = "opcode.0x98e", named_by = "opcode.0x98e" },
+]
+
+[[message]]
+id = 0x085B
+name = "rune_install_request"
+direction = "client_to_server"
+feature = "rune_slots"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x85b"
+summary = "the client puts runes into the slots of a held item: the item and the list of its slots in order from the first, which may be shorter than they are, the rune's Item2 id for each and 0 for an empty slot"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x85b", named_by = "opcode.0x85b" },
+  { name = "rune_item_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x85b", named_by = "opcode.0x85b" },
+]
+
+[[message]]
+id = 0x056D
+name = "item_runes_changed"
+direction = "server_to_client"
+evidence = "opcode.0x56d"
+summary = "a held item's runes: the item's guid, its rune slot word and the Item2 id of the rune in each slot; the client rebuilds the item's properties and raises ItemModified, so an open rune window redraws"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x56d", named_by = "opcode.0x56d" },
+  { name = "rune_slots", kind = "unsigned", bits = 32, evidence = "opcode.0x56d", named_by = "opcode.0x56d" },
+  { name = "rune_item_ids", kind = "array", count_bits = 4, element = "unsigned", element_bits = 32, evidence = "0x14056aba0", named_by = "opcode.0x56d" },
+]
+
+[[message]]
+id = 0x085D
+name = "rune_result"
+direction = "server_to_client"
+evidence = "opcode.0x85d"
+summary = "the result of a rune slot request, which the client only prints in its chat log"
+fields = [
+  { name = "result", kind = "unsigned", bits = 4, evidence = "opcode.0x85d", named_by = "opcode.0x85d", values_type = "CodeEnumTradeskillResult", values = [ { value = 0, name = "success", evidence = "CodeEnumTradeskillResult" }, { value = 1, name = "insufficent_fund", evidence = "CodeEnumTradeskillResult" }, { value = 2, name = "invalid_item", evidence = "CodeEnumTradeskillResult" }, { value = 3, name = "invalid_slot", evidence = "CodeEnumTradeskillResult" }, { value = 4, name = "missing_engraving_station", evidence = "CodeEnumTradeskillResult" }, { value = 5, name = "unlocked", evidence = "CodeEnumTradeskillResult" }, { value = 6, name = "unknown_error", evidence = "CodeEnumTradeskillResult" }, { value = 7, name = "rune_exists", evidence = "CodeEnumTradeskillResult" }, { value = 8, name = "missing_rune", evidence = "CodeEnumTradeskillResult" }, { value = 9, name = "duplicate_rune", evidence = "CodeEnumTradeskillResult" }, { value = 10, name = "attempt_failed", evidence = "CodeEnumTradeskillResult" }, { value = 11, name = "rune_slot_limit", evidence = "CodeEnumTradeskillResult" } ] },
 ]
 
 [[record]]

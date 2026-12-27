@@ -38,6 +38,7 @@ import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/housing_plot.{type HousingPlot, HousingPlot}
 import genesis_prime/data/message/housing_plots.{type HousingPlots, HousingPlots}
 import genesis_prime/data/message/housing_residence.{type HousingResidence}
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/housing_build
 import genesis_prime/data/table/housing_plug_item
 import genesis_prime/data/table/housing_property_info
@@ -161,6 +162,8 @@ fn visitor_login_frames() -> List(Frame) {
     store.HomeFound(
       home: visit_support.home(visit_support.yard()),
       ignored: False,
+      level: residence_privacy_level.Public,
+      link: None,
     )
   let assert Ok(world_entry.Join(state:, ..)) =
     world_entry.home_answered(

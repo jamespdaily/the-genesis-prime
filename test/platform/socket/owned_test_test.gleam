@@ -6,7 +6,7 @@ import genesis_prime/platform/socket/script
 import gleam/erlang/process
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import root/ask_support
 import simplifile
@@ -69,6 +69,16 @@ pub fn the_build_warning_names_the_open_keys_test() -> Nil {
   assert owned_test.build_warning(test_name: "m:f", open: ["b", "a"])
     == "check WARNING: test m:f has a one-time build open past 30000 ms: a > b"
     as "build b opened inside build a, so the keys read outermost first"
+}
+
+pub fn the_erase_warning_names_the_time_after_the_body_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert owned_test.erase_warning(test_name: "m:f", took_ms: 5000) == None
+    as "5 seconds is the limit itself"
+  assert owned_test.erase_warning(test_name: "m:f", took_ms: 5001)
+    == Some(
+      "check WARNING: test m:f took 5001 ms to erase the terms it stored, after its body had ended: store fewer, or share a key between its worlds",
+    )
 }
 
 /// The lines of a file `owned_test` writes, as the words each holds.

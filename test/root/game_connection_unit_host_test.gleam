@@ -618,6 +618,7 @@ pub fn a_unit_that_ends_without_a_leave_ends_the_connection_with_reason_8_after_
               unrelayed_logged: set.new(),
               sprint_setting: sprint_rule.sprint_setting,
               charges: ability_charges.new(),
+              camping: False,
               moving: False,
             ),
             report: Some(report),

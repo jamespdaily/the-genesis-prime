@@ -271,7 +271,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     controls: player_control.new(),
     resources: derived.resources,
     sprint: sprint.starting(setting: start.sprint_setting),
-    camp: camp.none(),
+    camp: camp.entering(camping: start.camping),
     cast: cast_state.State(..cast_state.new(), charges: start.charges),
     strike: strike.new(),
     hidden: start.hidden,
@@ -399,7 +399,8 @@ pub fn reported(entered entered: State) -> #(State, unit_report.Report) {
   )
 }
 
-/// What the unit leaves for the next stay: its counters and whether it is moving.
+/// What the unit leaves for the next stay: its counters, whether it is moving, its charges and
+/// whether it is camping.
 pub fn carried(entered entered: State) -> unit_carried.Carried {
   unit_carried.Carried(
     move_seq: entered.move_seq,
@@ -408,6 +409,7 @@ pub fn carried(entered entered: State) -> unit_carried.Carried {
     sprint_setting: sprint.setting(state: entered.sprint),
     moving: movement.is_moving(state: entered.movement),
     charges: ability_charges.settled(book: entered.cast.charges),
+    camping: camp.is_running(camp: entered.camp),
   )
 }
 

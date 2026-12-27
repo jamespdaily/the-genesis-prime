@@ -23,6 +23,7 @@ import genesis_prime/data/message/disconnect_reason.{
 }
 import genesis_prime/data/message/item_visual.{ItemVisual}
 import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
@@ -123,6 +124,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             friendships: [],
             friend_cards: [],
             neighbours: [],
+            privacy: residence_privacy_level.Public,
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -511,6 +513,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               friendships: [],
               friend_cards: [],
               neighbours: [],
+              privacy: residence_privacy_level.Public,
               residence: None,
               decor: [],
               rest_experience: 0,

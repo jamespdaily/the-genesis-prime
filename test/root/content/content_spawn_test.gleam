@@ -138,13 +138,13 @@ pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_get
       ],
       objects: [],
     )
-  // Worlds 3460, 22 and 51 in turn: 3460 has beasts, 22 judges to the empty term and 51
-  // to none. Each call is given what the term of the world before it read as when that
-  // call began, so what it saw is what the earlier put left.
+  // Worlds 3460, 22, 51 and 1 in turn: 3460 has beasts, 22 and 1 judge to no spawn and 51 to
+  // nothing. World 22's call reads the term of 3460, so what it saw is what the earlier put
+  // left; an empty world shares the one empty term, put after the last call.
   let seen =
     content_spawn.put_each(
       key:,
-      worlds: [3460, 22, 51],
+      worlds: [3460, 22, 51, 1],
       start: [],
       judge: fn(world_id, seen) {
         let before = case world_id {
@@ -154,27 +154,27 @@ pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_get
               True -> "3460 is put"
               False -> "3460 is not put"
             }
-          _ ->
-            case content_spawn.world(key:, world_id: 22) == spawn.no_spawns() {
-              True -> "22 is put"
-              False -> "22 is not put"
-            }
+          _ -> "after 22"
         }
         let found = case world_id {
           3460 -> Some(beasts)
-          22 -> Some(spawn.no_spawns())
+          22 | 1 -> Some(spawn.no_spawns())
           _ -> None
         }
         #(found, [before, ..seen])
       },
     )
   assert list.reverse(seen)
-    == ["nothing is put yet", "3460 is put", "22 is put"]
-    as "each world is put before the next world's judging starts"
+    == ["nothing is put yet", "3460 is put", "after 22", "after 22"]
+    as "a world with spawns is put before the next world's judging starts"
   assert content_spawn.world(key:, world_id: 3460) == beasts
     as "the world's term is what was put"
   assert content_spawn.world(key:, world_id: 22) == spawn.no_spawns()
-    as "a world of the World table with no spawn that starts has an empty term"
+    as "a world of the World table with no spawn that starts reads as empty"
+  assert content_spawn.world(key:, world_id: 1) == spawn.no_spawns()
+    as "so does the next one"
+  assert owned_key.terms_under(key) == 2
+    as "one term holds the beasts of World 3460 and one all the worlds with no spawn, because a test erases each term its worlds stored"
 }
 
 /// The index that serves the page query (`load_spawn_page.sql`): a page is read in world and id

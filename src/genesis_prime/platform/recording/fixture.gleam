@@ -1,14 +1,14 @@
 //// The rows a recorded session starts from, saved beside its recordings as a
 //// file of data-only SQL (`INSERT` statements for the account, character,
-//// character item, crafted item, character currency, character quest and character
-//// action slot tables, no schema), so a replay applies every migration and then the fixture,
+//// character item, crafted item, item runes, character currency, character quest and
+//// character action slot tables, no schema), so a replay applies every migration and then the fixture,
 //// and the session finds the same account, characters, held items, currencies,
 //// quests and saved action bars it found live.
 ////
 //// - **What is kept.** The accounts the session names by login name, their
 ////   characters and the items, currencies, quests and action slots those
-////   characters hold, with what each held item that was crafted keeps, never the
-////   rest of the database, and every column of the seven tables but
+////   characters hold, with what each held item that was crafted or filled with runes
+////   keeps, never the rest of the database, and every column of the eight tables but
 ////   `created_at`, which no flow reads. A character's `last_saved_at` is kept to the
 ////   millisecond (the precision its load answers it at), so a replay counts the
 ////   time away from the recorded clock and the saved time, and not from the apply
@@ -23,7 +23,7 @@
 ////   the mail id sequence is set too, so a mail sent in a replay gets the id it got live
 ////   and the client's recorded messages about it name it.
 //// - **The order.** Accounts first, then the characters that reference them,
-////   then the items, what the crafted ones keep, currencies, quests and action
+////   then the items, what the crafted and the filled ones keep, currencies, quests and action
 ////   slots that reference the characters.
 //// - **The file.** One statement for each row, each ending in a semicolon and a
 ////   line feed. A text is quoted by doubling its quotes and a byte string is
@@ -131,6 +131,11 @@ pub fn write(
     database,
     login_names,
   ))
+  use item_runes <- result.try(read(
+    sql.item_runes_of_accounts_named,
+    database,
+    login_names,
+  ))
   use currencies <- result.try(read(
     sql.currencies_of_characters_of_accounts_named,
     database,
@@ -180,6 +185,7 @@ pub fn write(
       ),
       items: items.rows,
       crafted_items: crafted_items.rows,
+      item_runes: item_runes.rows,
       item_sequence: Sequence(
         last_value: item_sequence.last_value,
         is_called: item_sequence.is_called,
@@ -231,6 +237,7 @@ fn render(
   character_sequence character_sequence: Sequence,
   items items: List(sql.ItemsOfCharactersOfAccountsNamedRow),
   crafted_items crafted_items: List(sql.CraftedItemsOfAccountsNamedRow),
+  item_runes item_runes: List(sql.ItemRunesOfAccountsNamedRow),
   item_sequence item_sequence: Sequence,
   currencies currencies: List(sql.CurrenciesOfCharactersOfAccountsNamedRow),
   quests quests: List(sql.QuestsOfCharactersOfAccountsNamedRow),
@@ -264,6 +271,7 @@ fn render(
         ),
       ],
       list.map(crafted_items, crafted_item_statement),
+      list.map(item_runes, item_runes_statement),
       list.map(currencies, currency_statement),
       list.map(quests, quest_statement),
       list.map(action_slots, action_slot_statement),
@@ -466,6 +474,19 @@ fn crafted_item_statement(row: sql.CraftedItemsOfAccountsNamedRow) -> String {
       int.to_string(row.charge_step),
       int.to_string(row.split),
       int.to_string(row.crafter_character_id),
+    ],
+  )
+}
+
+fn item_runes_statement(row: sql.ItemRunesOfAccountsNamedRow) -> String {
+  insert_statement(
+    table: "item_runes",
+    identity: False,
+    columns: ["item_guid", "slot_word", "rune_item_ids"],
+    values: [
+      int.to_string(row.item_guid),
+      int.to_string(row.slot_word),
+      integers(row.rune_item_ids),
     ],
   )
 }

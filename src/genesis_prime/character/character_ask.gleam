@@ -20,8 +20,8 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, TakingCash, PayingFare, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Repairing, ChangingRunes, Converting, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadChangingRunes, ReadConverting, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -215,6 +215,15 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads what the table holds)
+//// SavingPrivacy  an answer of the residence ─▶ ReadPrivacySaved   (PrivacySaved, ResidenceNotHeld,
+////                                                           ResidenceRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; the next entry's
+////                                                0x010E shows what the home holds)
+//// ListingHomes   an answer of the homes      ─▶ ReadHomesListed   (OpenHomes)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ ReadHomesListed(None)   nothing is sent, the player goes on
 //// Readying    an answer of the trades service ─▶ ReadTrades   (Go, Swapped, NotSwapped, Unknown)
 ////             not running, ended, no answer in time
 ////                                     ─▶ ReadTrades(Unknown)   the trade feature ends the
@@ -256,7 +265,9 @@ import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/friendship/own_status
 import genesis_prime/character/guild/founding
+import genesis_prime/character/item/conversion
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/rune_install
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/auction
@@ -279,6 +290,9 @@ import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
 import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -372,6 +386,19 @@ pub type Kind {
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
   /// A repair the store is asked to save, for the client's intent `seq`.
   Repairing(repair: vendor_repair.Repair, facts: unit_facts.Facts, seq: Int)
+  /// The runes put into an item, which the store is asked to save, for the client's intent
+  /// `seq`.
+  ChangingRunes(
+    install: rune_install.Install,
+    facts: unit_facts.Facts,
+    seq: Int,
+  )
+  /// A resource conversion the store is asked to save, for the client's intent `seq`.
+  Converting(
+    converting: conversion.Converting,
+    facts: unit_facts.Facts,
+    seq: Int,
+  )
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
   /// The take of the held cash of loot id `loot_id`: the store is asked to set the currency
@@ -411,11 +438,12 @@ pub type Kind {
   /// or a swap: `tradeskill_book.learn` made them), made against `facts` (what the answer's quest
   /// count reads), for the client's intent `seq`: the book change and the frames of 0x0860 wait
   /// for the store's answer, and so does the intent, so a second learn is judged against the
-  /// book this answer leaves.
+  /// book this answer leaves. A hobby a level-up gave is saved so too, with no client intent
+  /// (`seq` is none).
   Tradeskilling(
     changes: List(store.HeldTradeskill),
     facts: unit_facts.Facts,
-    seq: Int,
+    seq: Option(Int),
   )
   /// The unlock of a path the store is asked to make (`unlock`: the mask and the Service Token
   /// total, from what the character holds to what it holds after), for the client's intent
@@ -452,10 +480,17 @@ pub type Kind {
   /// `spend` together with the account's `entries`. The frames, the items and the account's
   /// entries wait for the store's answer.
   UnlockingGeneric(item: HeldItem, spend: item_charge.Spend, entries: List(Int))
-  /// The opening of the loot bag `bag`: the store is asked to remove it (or lower its stack to
-  /// `bag_after`) and give the item `yield` as `placed`. The frames and the items wait for the
+  /// The opening of the loot bag `bag`, or the salvage of the gear `bag`: the store is asked to
+  /// remove it (or lower its stack to `bag_after`) and give the item `yield`, to the satchel as
+  /// `satchel` and to the bags as `placed`. The frames, the items and the satchel wait for the
   /// store's answer.
-  OpeningBag(bag: HeldItem, bag_after: Int, yield: Int, placed: store.Placed)
+  OpeningBag(
+    bag: HeldItem,
+    bag_after: Int,
+    yield: Int,
+    placed: store.Placed,
+    satchel: List(store.MaterialChange),
+  )
   /// The craft `crafted`: the store is asked to take its materials, make its item and add its
   /// experience. The frames and the state wait for the store's answer.
   Crafting(crafted: craft.Crafted, facts: unit_facts.Facts)
@@ -608,6 +643,10 @@ pub type Kind {
   /// The store is asked for the home the player visits, these rows of its decor; `facts` are
   /// the unit's as the read is asked.
   ReadingHome(rows: store.HomeRows, facts: unit_facts.Facts)
+  /// The save of who may enter the player's home.
+  SavingPrivacy(level: ResidencePrivacyLevel, seq: Int)
+  /// The list of the random homes.
+  ListingHomes(seq: Int)
   /// The store is asked whose home the player of an invite to be neighbours names; `name` is
   /// what the player typed.
   FindingNeighbour(by: store.HomeBy, name: String)
@@ -707,6 +746,20 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to the runes put into an item.
+  ReadChangingRunes(
+    install: rune_install.Install,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a resource conversion.
+  ReadConverting(
+    converting: conversion.Converting,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a currency set.
   ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
   /// The answer of the items to the take of cash.
@@ -742,7 +795,7 @@ pub type Reading {
   ReadTradeskilling(
     changes: List(store.HeldTradeskill),
     facts: unit_facts.Facts,
-    seq: Int,
+    seq: Option(Int),
     answer: store.TradeskillsAnswer,
   )
   /// The answer of the items to an unlock of a path.
@@ -784,6 +837,7 @@ pub type Reading {
     bag_after: Int,
     yield: Int,
     placed: store.Placed,
+    satchel: List(store.MaterialChange),
     answer: store.ItemsAnswer,
   )
   /// The answer of the items to a craft.
@@ -899,6 +953,14 @@ pub type Reading {
     facts: unit_facts.Facts,
     answer: Option(store.HomeAnswer),
   )
+  /// The answer of the save of who may enter the player's home.
+  ReadPrivacySaved(
+    level: ResidencePrivacyLevel,
+    seq: Int,
+    answer: store.ResidenceAnswer,
+  )
+  /// The answer of the list of the random homes, `None` when the store gave none.
+  ReadHomesListed(seq: Int, answer: Option(store.HomeAnswer))
   /// The answer of a commodity ask.
   ReadMarket(
     asking: commodity.Asking,
@@ -1019,6 +1081,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | ChangingRunes(..)
+    | Converting(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1075,9 +1139,11 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
+    | SavingPrivacy(..)
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | ListingHomes(..)
     | FindingNeighbour(..)
     | Neighbouring(..)
     | Readying
@@ -1102,6 +1168,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | ChangingRunes(..)
+    | Converting(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1152,9 +1220,11 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
+    | SavingPrivacy(..)
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | ListingHomes(..)
     | FindingNeighbour(..)
     | Neighbouring(..)
     | Readying
@@ -1196,6 +1266,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Buying(..)
     | Selling(..)
     | Repairing(..)
+    | ChangingRunes(..)
+    | Converting(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1246,9 +1318,11 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
+    | SavingPrivacy(..)
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | ListingHomes(..)
     | FindingNeighbour(..)
     | Neighbouring(..)
     | Swapping(..) -> next_of_the_store(kind:, outcome:)
@@ -1334,7 +1408,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
           ReadStore(reading: read(answer))
         store.ForNeighbours(answer:), ExpectsNeighbours(read:) ->
-            ReadStore(reading: read(answer))
+          ReadStore(reading: read(answer))
         store.ForAuctionHouse(answer:), ExpectsAuction(read:, ..) ->
           ReadStore(reading: read(answer))
         store.ForHomes(answer:), ExpectsHome(read:) ->
@@ -1469,6 +1543,14 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
     Repairing(repair:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
+    ChangingRunes(install:, facts:, seq:) ->
+      ExpectsItems(fn(answer) {
+        ReadChangingRunes(install:, facts:, seq:, answer:)
+      })
+    Converting(converting:, facts:, seq:) ->
+      ExpectsItems(fn(answer) {
+        ReadConverting(converting:, facts:, seq:, answer:)
+      })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
     TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
@@ -1520,9 +1602,9 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadUnlockingGeneric(item:, spend:, entries:, answer:)
       })
-    OpeningBag(bag:, bag_after:, yield:, placed:) ->
+    OpeningBag(bag:, bag_after:, yield:, placed:, satchel:) ->
       ExpectsItems(fn(answer) {
-        ReadOpeningBag(bag:, bag_after:, yield:, placed:, answer:)
+        ReadOpeningBag(bag:, bag_after:, yield:, placed:, satchel:, answer:)
       })
     Crafting(crafted:, facts:) ->
       ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })
@@ -1591,6 +1673,10 @@ fn expects(kind kind: Kind) -> Expects {
       })
     ReadingHome(rows:, facts:) ->
       ExpectsHome(fn(answer) { ReadHomeRead(rows:, facts:, answer:) })
+    SavingPrivacy(level:, seq:) ->
+      ExpectsResidence(fn(answer) { ReadPrivacySaved(level:, seq:, answer:) })
+    ListingHomes(seq:) ->
+      ExpectsHome(fn(answer) { ReadHomesListed(seq:, answer:) })
     FindingNeighbour(by:, name:) ->
       ExpectsHome(fn(answer) { ReadNeighbourFound(by:, name:, answer:) })
     Neighbouring(asked:) ->
@@ -1719,6 +1805,9 @@ fn what(kind kind: Kind) -> String {
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
     Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
+    ChangingRunes(install:, ..) ->
+      "the runes put into item " <> int.to_string(install.item.item_guid)
+    Converting(..) -> "the conversion"
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
@@ -1796,6 +1885,8 @@ fn what(kind kind: Kind) -> String {
     Decorating(save:) -> decor.save_named(save:)
     FindingHome(..) -> "the find of a home to visit"
     ReadingHome(..) -> "the read of the visited home"
+    SavingPrivacy(..) -> "the save of who may enter the home"
+    ListingHomes(..) -> "the list of the random homes"
     FindingNeighbour(..) -> "the find of a player to be neighbours with"
     Neighbouring(asked: AcceptingInvite(..)) ->
       "the accept of a neighbour invite"
@@ -1822,13 +1913,14 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
 }
 
 /// Whether the ask is a save of the server's own that a play works out again from what is stored:
-/// the judging of the saved state, a reward recipe and the title of an achievement or of a path
-/// reward. The item of a path reward is not one: a claim that committed unseen fills a bag slot
+/// the judging of the saved state, a reward recipe, the title of an achievement or of a path
+/// reward and a level-up's hobby (the load gives it). The item of a path reward is not one: a claim that committed unseen fills a bag slot
 /// the character would go on holding as empty.
 fn owed_at_a_play(kind kind: Kind) -> Bool {
   case kind {
     JudgingAchievements(..)
     | LearningReward(..)
+    | Tradeskilling(seq: None, ..)
     | SavingTitle(source: ByAchievement(..), ..) -> True
     TurningIn(..)
     | ResettingAmps(..)
@@ -1837,6 +1929,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | MovingSatchel(..)
     | Buying(..)
     | Repairing(..)
+    | ChangingRunes(..)
+    | Converting(..)
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
@@ -1890,9 +1984,11 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
+    | SavingPrivacy(..)
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | ListingHomes(..)
     | FindingNeighbour(..)
     | Neighbouring(..)
     | Marketing(..)
@@ -1988,6 +2084,8 @@ fn not_asked(kind kind: Kind) -> Next {
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
     Repairing(..) -> asked_for(kind:, asked: "a repair")
+    ChangingRunes(..) -> asked_for(kind:, asked: "a rune fill")
+    Converting(..) -> asked_for(kind:, asked: "a conversion")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
     PayingFare(for: Flight(..), ..) ->
@@ -2052,6 +2150,8 @@ fn not_asked(kind kind: Kind) -> Next {
     Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
     FindingHome(..) -> asked_for(kind:, asked: "a find of a home")
     ReadingHome(..) -> asked_for(kind:, asked: "a read of a home")
+    SavingPrivacy(..) -> asked_for(kind:, asked: "a save of a home's privacy")
+    ListingHomes(..) -> asked_for(kind:, asked: "a list of homes")
     FindingNeighbour(..) ->
       asked_for(kind:, asked: "a find of a player to be neighbours with")
     Neighbouring(..) -> asked_for(kind:, asked: "a write of a neighbour link")

@@ -25,8 +25,8 @@
 --
 -- The rows it returns are one for each stack made, each with the amount left and the word, charges, flags byte, moment it
 -- runs out, refund and lost durability it was made with, and the crafted_item row of its id, all
--- NULL for an item no one crafted, which a buy back of a crafted item finds there; one row with
--- no stack when none is made. A place that holds an item breaks the table's
+-- NULL for an item no one crafted, which a buy back of a crafted item finds there, and so with
+-- its item_runes row; one row with no stack when none is made. A place that holds an item breaks the table's
 -- `character_item_one_per_slot` at the statement's end and the statement changes nothing,
 -- the currency and the raised stacks included. Whether a stack may hold its new count is the
 -- Item2's maxStackCount, which the rule checks. The statement runs after
@@ -129,8 +129,11 @@ select
   crafted.charges as socket_charges,
   crafted.charge_step,
   crafted.split,
-  crafted.crafter_character_id
+  crafted.crafter_character_id,
+  runes.slot_word as rune_slot_word,
+  runes.rune_item_ids
 from spent
 left join made on true
 left join crafted_item as crafted on crafted.item_guid = made.item_guid
+left join item_runes as runes on runes.item_guid = made.item_guid
 order by made.item_guid;

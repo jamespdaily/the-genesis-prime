@@ -6,6 +6,8 @@
 //// the word of its chosen properties, its power core, the multipliers of its sockets'
 //// charges and its maker, and has the rune slots of its core's power level.
 ////
+//// An item with runes put in is sent the word stored with them, and the runes' ids.
+////
 //// ```
 //// random-stat word, u64    the stored word; armor or a weapon with none stored is sent
 ////                          version 1 with no choice
@@ -66,6 +68,9 @@ pub type SentWords {
   SentWords(
     random_stats: Int,
     rune_slots: Int,
+    /// The Item2 id of the rune in each slot, 0 in an empty one; none for an item no
+    /// rune was ever put in.
+    rune_item_ids: List(Int),
     core_item2_id: Int,
     multipliers: List(Int),
     crafter_character_id: Int,
@@ -77,6 +82,7 @@ pub const none =
   SentWords(
     random_stats: 0,
     rune_slots: 0,
+    rune_item_ids: [],
     core_item2_id: 0,
     multipliers: [],
     crafter_character_id: 0,
@@ -150,10 +156,16 @@ pub fn of(
           id:,
         ))
   }
+  let #(rune_slots, rune_item_ids) = case words.runes {
+    // A filled item is sent the word it was filled under, which names its slots.
+    Some(runes) -> #(runes.slot_word, runes.rune_item_ids)
+    None -> #(rune_slots(tables:, item:, level:, item_guid:), [])
+  }
   SentWords(
     ..sent,
     random_stats: random_stat_word.versioned(word: sent.random_stats),
-    rune_slots: rune_slots(tables:, item:, level:, item_guid:),
+    rune_slots:,
+    rune_item_ids:,
   )
 }
 

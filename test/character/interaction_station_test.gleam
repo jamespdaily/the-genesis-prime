@@ -21,7 +21,7 @@
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_rule.{type Rules}
-import genesis_prime/character/interaction.{Opens, Station}
+import genesis_prime/character/interaction.{EngravingStation, Opens, Station}
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/intent
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
@@ -55,6 +55,12 @@ const any_station = 21_793
 
 /// The kind the client sends for a station (`0x140479560.station_kind`).
 const station_kind = 44
+
+/// Creature2 49962: Runecrafting Station, whose activationFlags hold bit 0x400000.
+const engraving_station = 49_962
+
+/// The kind the client sends for an engraving station (`0x140479560.engraving_kind`).
+const engraving_kind = 79
 
 /// The edge gap a request is answered up to: 6.0 for kind 44 plus the 3.0 a request may add.
 const reach = 9.0
@@ -402,4 +408,91 @@ pub fn any_0x7ea_but_a_station_click_ends_the_station_window_test() -> Nil {
     )
   assert { kept.0 }.window == opened.window
     as "the dialog's responses shown (0x0356) is no new interaction: the window is kept"
+}
+
+/// What the rule says of a request of kind 79 on the unit of the picture, for a player of level 1
+/// with no tradeskill: the client's chooser tests neither (`0x140479560.engraving_kind`).
+fn engraving_click(
+  picture picture: shown.Picture,
+  unit_id unit_id: Int,
+) -> interaction.Taken {
+  trainers.taken(
+    player: trainers.player(faction: Exile, level: 1),
+    picture:,
+    unit_id:,
+    kind: engraving_kind,
+    logged: set.new(),
+  )
+}
+
+pub fn a_click_on_an_engraving_station_opens_the_engraving_window_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(
+    [
+      #(
+        trainers.picture(creature_id: engraving_station, gap: 1.0, alive: True),
+        "a station that is a creature",
+      ),
+      #(
+        trainers.object_picture(creature_id: engraving_station, gap: 1.0),
+        "a station that is a static object",
+      ),
+      #(
+        trainers.picture(
+          creature_id: engraving_station,
+          gap: reach -. 0.1,
+          alive: True,
+        ),
+        "a gap just inside 9.0",
+      ),
+    ],
+    fn(row) {
+      let taken = engraving_click(picture: row.0, unit_id: trainers.unit)
+      assert taken.effects == []
+        as { row.1 <> ": the client opens its own window" }
+      assert taken.window
+        == Opens(opened: EngravingStation(unit_id: trainers.unit))
+        as { row.1 <> ": the engraving window is held on the unit" }
+      assert taken.logged == set.new() as { row.1 <> ": nothing is logged" }
+    },
+  )
+}
+
+pub fn an_engraving_click_is_refused_for_a_unit_the_client_would_not_send_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let station = fn(gap, alive) {
+    trainers.picture(creature_id: engraving_station, gap:, alive:)
+  }
+  list.each(
+    [
+      #(
+        trainers.picture(creature_id: weapons_station, gap: 1.0, alive: True),
+        trainers.unit,
+        "0x400000",
+        "a unit without the flag",
+      ),
+      #(station(reach +. 0.5, True), trainers.unit, "too far", "out of reach"),
+      #(station(1.0, False), trainers.unit, "dead", "a dead unit"),
+      #(
+        trainers.picture_hostile(
+          creature_id: engraving_station,
+          gap: 1.0,
+          alive: True,
+          hostile: Hostile(exile: True, dominion: True),
+        ),
+        trainers.unit,
+        "Hostile",
+        "a Hostile unit",
+      ),
+      #(station(1.0, True), 77, "not shown", "a unit that is not shown"),
+    ],
+    fn(row) {
+      let #(picture, unit_id, word, why) = row
+      trainers.assert_declined(
+        engraving_click(picture:, unit_id:),
+        [word],
+        why:,
+      )
+    },
+  )
 }

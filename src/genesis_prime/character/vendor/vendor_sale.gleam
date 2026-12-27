@@ -954,7 +954,8 @@ pub fn removed_frame(buyback_id buyback_id: Int) -> Frame {
 /// An entry of the buyback list as the client's 0xBA and 0xBC carry it: the amount paid is
 /// its first amount, in its first currency type, the random-stat word, the core and the five
 /// multipliers are the sold item's (`opcode.0xba.random_stats`; 1.0 each for an item no one
-/// crafted), and every other field the client's code gives no use is 0 (`opcode.0xba.price`).
+/// crafted), its eight rune ids are the runes in the sold item's slots, 0 past the last, and
+/// every other field the client's code gives no use is 0 (`opcode.0xba.price`).
 pub fn buyback_entry_message(
   tables tables: table_store.Tables,
   entry entry: BuybackEntry,
@@ -980,6 +981,9 @@ fn entry_message(
   // one crafted sends 1.0 (`opcode.0xba.random_stats`).
   let #(first, second, third, fourth, fifth) =
     sent_words.five_multipliers(sent:)
+  let rune = fn(slot) {
+    list.drop(sent.rune_item_ids, slot) |> list.first |> result.unwrap(0)
+  }
   buyback_entry.BuybackEntry(
     buyback_id: entry.buyback_id,
     item_id:,
@@ -994,14 +998,14 @@ fn entry_message(
     multiplier_3: third,
     multiplier_4: fourth,
     multiplier_5: fifth,
-    socketed_rune_item_id_1: 0,
-    socketed_rune_item_id_2: 0,
-    socketed_rune_item_id_3: 0,
-    socketed_rune_item_id_4: 0,
-    socketed_rune_item_id_5: 0,
-    socketed_rune_item_id_6: 0,
-    socketed_rune_item_id_7: 0,
-    socketed_rune_item_id_8: 0,
+    socketed_rune_item_id_1: rune(0),
+    socketed_rune_item_id_2: rune(1),
+    socketed_rune_item_id_3: rune(2),
+    socketed_rune_item_id_4: rune(3),
+    socketed_rune_item_id_5: rune(4),
+    socketed_rune_item_id_6: rune(5),
+    socketed_rune_item_id_7: rune(6),
+    socketed_rune_item_id_8: rune(7),
     amount_1: entry.amount,
     amount_2: 0,
     currency_type_1: entry.currency_type_id,

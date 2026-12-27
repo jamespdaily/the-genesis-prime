@@ -30,7 +30,7 @@ pub fn every_character_has_cooking_test() -> Nil {
     ],
     fn(case_) {
       let #(held, expected, why) = case_
-      assert hobby.lacked(held:) == expected as why
+      assert hobby.lacked(held:, level: 1) == expected as why
     },
   )
 }
