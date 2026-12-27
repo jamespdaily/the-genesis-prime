@@ -444,6 +444,7 @@ pub fn the_turn_in_request_carries_each_tradeskill_entry_it_changes_test() -> Ni
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       copy: None,
+      wear: [],
     )
     as "the request is a turn-in"
   assert tradeskills == [tradeskill_learn_support.held_active(1, 109)]
