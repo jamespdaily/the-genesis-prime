@@ -325,6 +325,8 @@ pub type Status {
 ///          Entering(entry, from)  no player is held yet, or the old one is gone: world entry's
 ///                                 own state waits for the store (`character_ask.Loading`) or
 ///                                 the map (`character_ask.Joining`)
+///          Refused                the map refused a move's join: the character's last save is
+///                                 out, and character select follows its answer
 /// ```
 pub type Waiting {
   /// The character's ask is out (`character.asking`).
@@ -333,6 +335,9 @@ pub type Waiting {
   Looking(character: character.State, unit: unit_handle.Unit, what: Lookup)
   /// World entry's ask is out: a play's load, fill and join, or a map change's join.
   Entering(entry: world_entry.State, from: EntryFrom)
+  /// The place save of a character whose map refused the join of a move is out
+  /// (`world_entry.refused_save`).
+  Refused
 }
 
 /// What a wait in `Looking` is for.
@@ -820,7 +825,8 @@ fn with_held(
       let #(character, unit) = change(character, unit)
       Waiting(holder:, on: Looking(character:, unit:, what:))
     }
-    NotPlaying | Waiting(on: Entering(..), ..) -> session.status
+    NotPlaying | Waiting(on: Entering(..), ..) | Waiting(on: Refused, ..) ->
+      session.status
   }
   Session(..session, status:)
 }
@@ -1357,7 +1363,8 @@ pub fn holds_a_player(
       }
     Waiting(holder:, on: Looking(character:, unit:, ..)) ->
       Some(#(holder, character, unit))
-    NotPlaying | Waiting(on: Entering(..), ..) -> None
+    NotPlaying | Waiting(on: Entering(..), ..) | Waiting(on: Refused, ..) ->
+      None
   }
 }
 
@@ -1453,7 +1460,8 @@ fn held_by(
     | Waiting(holder:, on: Asked(character:, unit:))
     | Waiting(holder:, on: Looking(character:, unit:, ..)) ->
       Some(#(holder, character, unit))
-    NotPlaying | Waiting(on: Entering(..), ..) -> None
+    NotPlaying | Waiting(on: Entering(..), ..) | Waiting(on: Refused, ..) ->
+      None
   }
 }
 

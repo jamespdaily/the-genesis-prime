@@ -166,7 +166,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Gear durability",
-      missing: "A connection that crashes after a death and before the next place save, at most 60 seconds later while the store answers, loses that death's wear, as it loses the experience of that time. So does a camp whose save gets no answer five times, and a camp or an end when the death comes after the database stored the save or a turn-in's but before the save, asked again, is answered: the store then holds that number and writes nothing. That save's health and place are lost with it.",
+      missing: "A connection that crashes after a death and before the next place save, at most 60 seconds later while the store answers, loses that death's wear, as it loses the experience of that time. So does one that ends while the player is between two maps, since a move saves nothing itself, and a refused move whose one save gets no answer. So does a camp whose save gets no answer five times, and a camp or an end when the death comes after the database stored the save or a turn-in's but before the save, asked again, is answered: the store then holds that number and writes nothing. That save's health and place are lost with it.",
     ),
   ]
 }

@@ -324,6 +324,45 @@ pub fn the_save_of_a_logout_a_map_change_a_lost_map_and_a_stop_hold_a_deaths_wea
   })
 }
 
+/// A move whose new map refuses the player ends the stay in character select, as a camp does, so
+/// the wear since the last save is saved first; the client is sent there whatever the answer is,
+/// for the play it asks next reads the store.
+pub fn a_join_the_map_refuses_after_a_death_saves_the_wear_before_character_select_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(dead, _) = died(items: gear(armor_lost: 0, weapon_lost: 0))
+  [
+    #("saved", connection_support.place_saved(), []),
+    #("unavailable", step.Answer(FromStore(store.Unavailable)), [
+      "the place was not saved",
+    ]),
+    #("no answer in time", step.NoAnswerInTime, [
+      "whether the place was saved is unknown",
+    ]),
+  ]
+  |> list.each(fn(row) {
+    let #(why, outcome, warned) = row
+    let #(state, refused) = connection_support.holocrypt_refusing(dead:)
+    assert wear_saved(taken: refused) == [#(1, 1), #(2, 4), #(3, 0)] as why
+    assert !to_character_select(taken: refused)
+      as { why <> ": the client waits for the save" }
+    let #(_, selected) =
+      connection_support.answer(state:, taken: refused, outcome:)
+    assert to_character_select(taken: selected)
+      && support.asked(selected) == None
+      as { why <> ": the client is sent to character select" }
+    let lines = list.map(support.logs(selected), fn(line) { line.text })
+    assert list.all(warned, fn(text) {
+        list.any(lines, string.contains(_, text))
+      })
+      && list.is_empty(warned) == list.is_empty(lines)
+      as { why <> ": a save with no answer is warned of" }
+  })
+}
+
+fn to_character_select(taken taken: ConnectionStep(Request)) -> Bool {
+  list.contains(connection_support.written_ids(taken), 0x0594)
+}
+
 pub fn a_place_save_that_fails_after_a_death_keeps_the_player_and_saves_the_wear_on_the_next_try_test() -> Nil {
   use <- owned_test.run(60_000)
   [

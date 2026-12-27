@@ -1041,9 +1041,17 @@ pub fn a_refused_holocrypt_join_returns_to_character_select_test() -> Nil {
         ),
       ),
     )
-  assert game_connection_support.written_ids(refused) == [0x0594]
-    as "the player is in no map: 0x0594 puts the client in character select, as the camp's leave does"
+  assert game_connection_support.written_ids(refused) == []
+    as "the character is saved first, as a camp's is"
   assert list.length(support.logs_of(step: refused, level: LogWarning)) == 1
+  let #(state, selected) =
+    game_connection_support.answer(
+      state:,
+      taken: refused,
+      outcome: game_connection_support.place_saved(),
+    )
+  assert game_connection_support.written_ids(selected) == [0x0594]
+    as "the player is in no map: 0x0594 puts the client in character select, as the camp's leave does"
   let #(_, listing) =
     game_connection_support.read(state, game_connection_support.select_start())
   assert game_connection_support.ask_request(listing)

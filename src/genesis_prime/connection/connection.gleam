@@ -55,7 +55,7 @@ import genesis_prime/connection/intent
 import genesis_prime/connection/link_host as connection_link_host
 import genesis_prime/connection/state.{
   type Session, Asked, Entering, InWorld, Looking, NoPlayer, NotPlaying, Present,
-  Session, Waiting,
+  Refused, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/world as connection_world
 import genesis_prime/data/message/create_character
@@ -980,6 +980,8 @@ fn answered(
         from:,
         outcome:,
       )
+    Waiting(on: Refused, ..) ->
+      connection_world.refused_save_answered(session:, now:, outcome:)
     Waiting(holder:, on: Looking(what:, ..)) ->
       connection_world.looked(session:, now:, holder:, what:, outcome:)
     Waiting(holder:, on: Asked(character:, ..)) ->

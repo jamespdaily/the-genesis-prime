@@ -4199,8 +4199,8 @@ pub fn holocrypt_joining() -> #(game_connection.State, ConnectionStep(Request)) 
 }
 
 /// The Holocrypt chosen by the dead player `dead`, its leave answered `Left` and its join
-/// refused for want of a loadout: the client goes to character select.
-pub fn holocrypt_refused(
+/// refused for want of a loadout, up to what that refusal makes.
+pub fn holocrypt_refusing(
   dead dead: game_connection.State,
 ) -> #(game_connection.State, ConnectionStep(Request)) {
   let #(state, taken) = read(state: dead, bytes: holocrypt())
@@ -4220,6 +4220,16 @@ pub fn holocrypt_refused(
       ),
     ),
   )
+}
+
+/// `holocrypt_refusing` with the save it asks answered: the client goes to character select. The
+/// step is the refusal's.
+pub fn holocrypt_refused(
+  dead dead: game_connection.State,
+) -> #(game_connection.State, ConnectionStep(Request)) {
+  let #(state, refused) = holocrypt_refusing(dead:)
+  let #(state, _) = answer(state:, taken: refused, outcome: place_saved())
+  #(state, refused)
 }
 
 /// The Holocrypt's join answered by a map that gave the player's first unit
