@@ -7,6 +7,7 @@ import bots/vendor_sweep/answer.{
   Bought, Mismatch, NoAnswer, NotOffered, Refused, Sold, WindowRefused,
 }
 import genesis_prime/character/character_frame
+import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor.{Stocked, Vendor}
 import genesis_prime/data/message/vendor_item.{type VendorItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
@@ -36,7 +37,11 @@ fn window_of(items items: List(Int)) -> VendorItems {
         buy_multiplier: 1.0,
         sell_multiplier: 1.0,
         items: list.index_map(items, fn(item_id, index) {
-          Stocked(position: index + 1, item_id: Item2Id(item_id), price: 0)
+          Stocked(
+            position: index + 1,
+            item_id: Item2Id(item_id),
+            price: item_price.Price(currency_type_id: 1, amount: 0),
+          )
         }),
       ),
     )

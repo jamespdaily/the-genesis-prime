@@ -40,6 +40,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/item/wear
 import genesis_prime/character/item_store/item_store
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/keys/keys
@@ -71,7 +72,6 @@ import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
-import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/world_entry
@@ -181,7 +181,6 @@ pub fn registry() -> List(Entry) {
     objective.gaps(),
     prerequisite.gaps(),
     item_property.gaps(),
-    item_price.gaps(),
     reward_property.gaps(),
     item_use.gaps(),
     account_inventory.gaps(),
@@ -217,6 +216,7 @@ pub fn registry() -> List(Entry) {
     hello_reply.gaps(),
     dropped.gaps(),
     vendor_sale.gaps(),
+    wear.gaps(),
     world_entry.gaps(),
     plot_exit.gaps(),
     visit.gaps(),

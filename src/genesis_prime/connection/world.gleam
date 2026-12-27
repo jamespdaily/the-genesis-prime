@@ -102,7 +102,7 @@ import genesis_prime/connection/entry as connection_entry
 import genesis_prime/connection/state.{
   type EntryFrom, type Lookup, type Session, type Status, Asked, Entering,
   FriendRows, FromCharacterSelect, FromInWorld, InWorld, Looking, NotPlaying,
-  Presence, Session, Waiting,
+  Presence, Refused, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -113,7 +113,7 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{
-  Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
+  AskStore, Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
 } as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -127,6 +127,7 @@ import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/after_save.{
   Camped, Leaving, Playing, Rejoining,
 }
+import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
@@ -161,6 +162,7 @@ fn outside_the_world(
         | option.Some(character_ask.MovingSatchel(..))
         | option.Some(character_ask.Buying(..))
         | option.Some(character_ask.Selling(..))
+        | option.Some(character_ask.Repairing(..))
         | option.Some(character_ask.Granting(..))
         | option.Some(character_ask.TakingCash(..))
         | option.Some(character_ask.PayingFare(..))
@@ -230,6 +232,7 @@ fn outside_the_world(
     InWorld(..)
     | NotPlaying
     | Waiting(on: Entering(..), ..)
+    | Waiting(on: Refused, ..)
     | Waiting(on: Looking(..), ..) ->
       connection_state.end_for(
         session:,
@@ -1115,11 +1118,31 @@ pub fn entry_answered(
                   character_id:,
                   connection: client_connection.connection(session.link),
                 ))
-              in_character_select(session:, written: [
+              let written = [
                 connection_state.log(session:, level: LogWarning, text: warning),
                 unlisted,
                 ..list.flatten([left, unguilded, unchannelled, uninvited])
-              ])
+              ]
+              case
+                world_entry.refused_save(
+                  entry:,
+                  account_id: holder.account_id,
+                  tables: session.settings.tables,
+                  now:,
+                )
+              {
+                Ok(save) ->
+                  connection_state.ask(
+                    session: Session(
+                      ..session,
+                      status: Waiting(holder:, on: Refused),
+                    ),
+                    now:,
+                    request: AskStore(store.Move(save)),
+                    before: written,
+                  )
+                Error(Nil) -> in_character_select(session:, written:)
+              }
             }
           }
         Error(Nil) -> entry_unasked(session, now)
@@ -1322,6 +1345,49 @@ fn entry_not_answered(
     | character_ask.ExpiryUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
+  }
+}
+
+/// The save of a character whose map refused its join ended: character select follows, whatever
+/// the answer is, with a warning when the save got none, for it is asked once. A server that is
+/// stopping goes on with nothing.
+pub fn refused_save_answered(
+  session session: Session,
+  now now: Now,
+  outcome outcome: Outcome(Answer),
+) -> exchange.Handled(Session) {
+  let unsaved = fn(saved, outcome) {
+    in_character_select(session:, written: [
+      connection_state.log(
+        session:,
+        level: LogWarning,
+        text: character_ask.unsaved_line(
+          saved:,
+          reason: save_retry.reason(outcome:),
+        ),
+      ),
+    ])
+  }
+  case outcome {
+    step.StoppedWaiting -> connection_state.stopped(session, now)
+    step.Answer(FromStore(store.ForMove(answer))) ->
+      in_character_select(
+        session:,
+        written: list.map(character_ask.saved(answer:), fn(line) {
+          case line {
+            character_ask.Fault(text:) ->
+              connection_state.log(session:, level: step.LogError, text:)
+            character_ask.Note(text:) ->
+              connection_state.log(session:, level: step.LogInfo, text:)
+          }
+        }),
+      )
+    step.Answer(_) -> unsaved(character_ask.NotSaved, save_retry.Unavailable)
+    step.NotRunning -> unsaved(character_ask.NotSaved, save_retry.NotRunning)
+    step.EndedBeforeAnswer ->
+      unsaved(character_ask.MaybeSaved, save_retry.EndedBeforeAnswer)
+    step.NoAnswerInTime ->
+      unsaved(character_ask.MaybeSaved, save_retry.NoAnswerInTime)
   }
 }
 

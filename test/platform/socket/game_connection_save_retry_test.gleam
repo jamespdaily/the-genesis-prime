@@ -133,20 +133,12 @@ fn no_answer_in_time() -> step.Outcome(Answer) {
   step.NoAnswerInTime
 }
 
-/// Whether the step cancels the retry timer and then starts it for the wait: the shell ends a
-/// connection that starts a timer id already running, so the start follows a cancel.
+/// Whether the step replaces the retry timer with the wait of 1000 ms.
 fn waits_to_ask_again(taken: ConnectionStep(Request)) -> Bool {
-  let cancel = OwnEffect(CancelTimer(timer: connection_state.save_retry_timer))
-  let start =
-    OwnEffect(StartTimer(
-      timer: connection_state.save_retry_timer,
-      after_ms: 1000,
-    ))
-  let effects = support.effects_of(taken)
-  list.contains(effects, start)
-  && list.contains(
-    list.take_while(effects, fn(effect) { effect != start }),
-    cancel,
+  game.restarts_timer(
+    taken:,
+    timer: connection_state.save_retry_timer,
+    after_ms: 1000,
   )
 }
 

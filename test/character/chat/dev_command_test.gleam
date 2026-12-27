@@ -680,7 +680,7 @@ pub fn a_line_the_grammar_or_the_tables_refuse_is_refused_and_answered_with_what
       #(
         "!item 29213",
         ItemIsAProxy(item2_id: Item2Id(29_213)),
-        "!item does not give a proxy item (29213): the client reads its stack limit and its deletable flag from another item, and the server reads the item's own row",
+        "!item does not give a proxy item (29213): its row is deprecated, and the client builds it from another item",
         "Item2 29213 has the proxy flag 0x4000",
       ),
       #(

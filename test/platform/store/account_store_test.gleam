@@ -1642,24 +1642,27 @@ fn save_progress(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Move(SavePlace(
-      account_id: account,
-      character_id: store.character_id(character_id),
-      session_epoch: character_support.epoch(epoch),
-      save_sequence: sequence,
-      saved_at_unix_ms: 0,
-      place:,
-      health:,
-      experience:,
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      level:,
-      quests: [],
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      daily_login: store.no_daily_login,
-      return_place: None,
-      copy: None,
-    )),
+    request: Move(
+      SavePlace(
+        account_id: account,
+        character_id: store.character_id(character_id),
+        session_epoch: character_support.epoch(epoch),
+        save_sequence: sequence,
+        saved_at_unix_ms: 0,
+        place:,
+        health:,
+        experience:,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+        level:,
+        quests: [],
+        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        daily_login: store.no_daily_login,
+        return_place: None,
+        copy: None,
+        wear: [],
+      ),
+    ),
   )
 }
 
@@ -2744,6 +2747,7 @@ pub fn a_moved_and_a_swapped_item_are_where_the_next_login_finds_them_test() -> 
         from: ItemPlace(location: 0, bag_index: 5),
         to: ItemPlace(location: 1, bag_index: 2),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsSaved)
@@ -2754,12 +2758,14 @@ pub fn a_moved_and_a_swapped_item_are_where_the_next_login_finds_them_test() -> 
         from: ItemPlace(location: 0, bag_index: 0),
         to: ItemPlace(location: 1, bag_index: 2),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: hands.item_guid,
         from: ItemPlace(location: 1, bag_index: 2),
         to: ItemPlace(location: 0, bag_index: 0),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsSaved)
@@ -2804,6 +2810,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
       from: ItemPlace(location: 0, bag_index: 0),
       to: ItemPlace(location: 1, bag_index: 2),
       flags_set: 0,
+      durability_lost: 0,
     )
   let stale = epoch_of_load(store:, account:, character_id: number)
   let current = epoch_of_load(store:, account:, character_id: number)
@@ -2820,6 +2827,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
         from: ItemPlace(location: 1, bag_index: 9),
         to: ItemPlace(location: 0, bag_index: 0),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsNotSaved)
@@ -2835,6 +2843,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
         from: ItemPlace(location: 0, bag_index: 0),
         to: ItemPlace(location: 0, bag_index: 31),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(SaveRefused(
@@ -2848,6 +2857,7 @@ pub fn a_move_moves_every_item_or_none_test() -> Nil {
         from: ItemPlace(location: 0, bag_index: 5),
         to: ItemPlace(location: 1, bag_index: 2),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
@@ -2925,24 +2935,28 @@ pub fn a_bag_off_and_its_displaced_items_save_all_or_none_test() -> Nil {
         from: ItemPlace(location: 0, bag_index: 17),
         to: ItemPlace(location: 1, bag_index: 3),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: far_20.item_guid,
         from: ItemPlace(location: 1, bag_index: 20),
         to: ItemPlace(location: 1, bag_index: 5),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: far_21.item_guid,
         from: ItemPlace(location: 1, bag_index: 21),
         to: ItemPlace(location: 1, bag_index: 7),
         flags_set: 0,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: far_23.item_guid,
         from: ItemPlace(location: 1, bag_index: last_from),
         to: ItemPlace(location: 1, bag_index: 9),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ]
   }
@@ -3077,6 +3091,7 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
         item_flags: 0,
         expires_at_unix_ms: None,
         refund: None,
+        durability_lost: 0,
         crafted: None,
       ),
     )
@@ -3335,31 +3350,34 @@ fn save_log(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Move(SavePlace(
-      account_id: account,
-      character_id: store.character_id(character_id),
-      session_epoch: character_support.epoch(epoch),
-      save_sequence: sequence,
-      saved_at_unix_ms: 0,
-      place: place_facing(
-        x: 10.0,
-        y: 20.0,
-        z: 30.0,
-        yaw: 0.0,
-        pitch: 0.0,
-        roll: 0.0,
+    request: Move(
+      SavePlace(
+        account_id: account,
+        character_id: store.character_id(character_id),
+        session_epoch: character_support.epoch(epoch),
+        save_sequence: sequence,
+        saved_at_unix_ms: 0,
+        place: place_facing(
+          x: 10.0,
+          y: 20.0,
+          z: 30.0,
+          yaw: 0.0,
+          pitch: 0.0,
+          roll: 0.0,
+        ),
+        health: None,
+        experience: 0,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+        level: 1,
+        quests:,
+        action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+        daily_login: store.no_daily_login,
+        return_place: None,
+        copy: None,
+        wear: [],
       ),
-      health: None,
-      experience: 0,
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      level: 1,
-      quests:,
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      daily_login: store.no_daily_login,
-      return_place: None,
-      copy: None,
-    )),
+    ),
   )
 }
 
@@ -4581,6 +4599,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -4594,6 +4613,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -4705,6 +4725,7 @@ fn buy_one_stack(
           item_flags: 0,
           expires_at_unix_ms: None,
           refund: None,
+          durability_lost: 0,
           crafted: None,
         ),
       ),
@@ -4807,6 +4828,7 @@ pub fn a_buy_under_a_stale_epoch_changes_nothing_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -4845,6 +4867,7 @@ pub fn a_buy_with_too_few_credits_saved_changes_nothing_test() -> Nil {
         item_flags: 0,
         expires_at_unix_ms: None,
         refund: None,
+        durability_lost: 0,
         crafted: None,
       ),
     ),
@@ -4985,6 +5008,7 @@ pub fn a_buy_into_a_taken_place_changes_nothing_and_names_the_constraint_test() 
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -5039,6 +5063,7 @@ fn sold_with_no_word(
           item_flags: 0,
           expires_at_unix_ms: None,
           refund: None,
+          durability_lost: 0,
           crafted: None,
         ),
       )
@@ -5585,6 +5610,7 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -5767,6 +5793,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -5783,6 +5810,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
           item_flags: 0,
           expires_at_unix_ms: None,
           refund: None,
+          durability_lost: 0,
           crafted: None,
         ),
       ),
@@ -5829,6 +5857,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
                 item_flags: 0,
                 expires_at_unix_ms: None,
                 refund: None,
+                durability_lost: 0,
                 crafted: None,
               ),
             ),
@@ -5845,6 +5874,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
               item_flags: 0,
               expires_at_unix_ms: None,
               refund: None,
+              durability_lost: 0,
               crafted: None,
             ),
           ),
@@ -6275,6 +6305,7 @@ fn rolled_stack(
       item_flags: 0,
       expires_at_unix_ms: None,
       refund: None,
+      durability_lost: 0,
       crafted: None,
     ),
   )
@@ -6430,6 +6461,7 @@ pub fn a_sale_returns_the_sold_items_word_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -6676,6 +6708,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -6708,6 +6741,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
                 item_flags: 0,
                 expires_at_unix_ms: None,
                 refund: None,
+                durability_lost: 0,
                 crafted: None,
               ),
             ),
@@ -6755,6 +6789,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -7094,6 +7129,7 @@ pub fn a_move_sets_the_flag_bits_it_carries_and_never_clears_one_test() -> Nil {
       from: ItemPlace(location: from.0, bag_index: from.1),
       to: ItemPlace(location: to.0, bag_index: to.1),
       flags_set:,
+      durability_lost: 0,
     )
   }
   let chest_flags = fn() { item_flags_of(store:, guid: chest.item_guid) }
@@ -7119,12 +7155,14 @@ pub fn a_move_sets_the_flag_bits_it_carries_and_never_clears_one_test() -> Nil {
         from: ItemPlace(location: 0, bag_index: 1),
         to: ItemPlace(location: 0, bag_index: 5),
         flags_set: 1,
+        durability_lost: 0,
       ),
       ItemMove(
         item_guid: hands.item_guid,
         from: ItemPlace(location: 0, bag_index: 5),
         to: ItemPlace(location: 0, bag_index: 1),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsSaved)
@@ -7187,6 +7225,7 @@ pub fn a_move_that_does_not_match_binds_nothing_test() -> Nil {
       from: ItemPlace(location: 0, bag_index: 0),
       to: ItemPlace(location: 1, bag_index: 2),
       flags_set: 1,
+      durability_lost: 0,
     )
   assert moved(store:, account:, character_id:, epoch: stale, moves: [
       chest_binding,
@@ -7200,6 +7239,7 @@ pub fn a_move_that_does_not_match_binds_nothing_test() -> Nil {
         from: ItemPlace(location: 1, bag_index: 9),
         to: ItemPlace(location: 0, bag_index: 0),
         flags_set: 1,
+        durability_lost: 0,
       ),
     ])
     == ForItems(ItemsNotSaved)
@@ -7248,6 +7288,7 @@ pub fn a_move_with_a_refused_flag_bit_is_save_refused_and_moves_nothing_test() -
         from: ItemPlace(location: 0, bag_index: 0),
         to: ItemPlace(location: 1, bag_index: 2),
         flags_set: 2,
+        durability_lost: 0,
       ),
     ])
     == ForItems(SaveRefused(
@@ -7351,6 +7392,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
         item_flags:,
         expires_at_unix_ms: None,
         refund: None,
+        durability_lost: 0,
         crafted: None,
       ),
     )
@@ -7448,6 +7490,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -7459,6 +7502,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             item_flags: 1,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -7548,6 +7592,7 @@ fn timed_stack(
       item_flags: 0,
       expires_at_unix_ms:,
       refund: None,
+      durability_lost: 0,
       crafted: None,
     ),
   )
@@ -7793,6 +7838,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: Some(9_000_000_000_000),
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -7804,6 +7850,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             item_flags: 0,
             expires_at_unix_ms: None,
             refund: None,
+            durability_lost: 0,
             crafted: None,
           ),
         ),
@@ -8024,24 +8071,27 @@ fn save_sets_and_quests(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Move(SavePlace(
-      account_id: account,
-      character_id: store.character_id(character_id),
-      session_epoch: character_support.epoch(epoch),
-      save_sequence: sequence,
-      saved_at_unix_ms: 0,
-      place:,
-      health: None,
-      experience: 0,
-      rest_experience: 0,
-      path_experience: character_support.no_path_experience,
-      level: 1,
-      quests:,
-      action_sets:,
-      daily_login: store.no_daily_login,
-      return_place: None,
-      copy: None,
-    )),
+    request: Move(
+      SavePlace(
+        account_id: account,
+        character_id: store.character_id(character_id),
+        session_epoch: character_support.epoch(epoch),
+        save_sequence: sequence,
+        saved_at_unix_ms: 0,
+        place:,
+        health: None,
+        experience: 0,
+        rest_experience: 0,
+        path_experience: character_support.no_path_experience,
+        level: 1,
+        quests:,
+        action_sets:,
+        daily_login: store.no_daily_login,
+        return_place: None,
+        copy: None,
+        wear: [],
+      ),
+    ),
   )
 }
 
