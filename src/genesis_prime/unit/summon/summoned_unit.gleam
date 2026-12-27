@@ -179,7 +179,8 @@ pub fn cast_taken(state state: State) -> State {
   State(..state, casts: state.casts + 1)
 }
 
-/// The server placed the owner: each bot is placed beside them at its next step.
+/// The server placed the owner: at its next step each bot that holds no spot is placed
+/// beside them.
 pub fn jumped(state state: State) -> State {
   State(..state, jumped: state.bots != [])
 }
@@ -248,7 +249,7 @@ pub fn button(
 ) -> Result(Button, Nil) {
   use set_id <- result.try(case bar {
     _ if bar == command_bar -> Ok(command_set)
-    2 | 3 -> Ok(pet_set)
+    _ if bar == first_pet_bar || bar == first_pet_bar + 1 -> Ok(pet_set)
     _ -> Error(Nil)
   })
   use row <- result.try(action_bar_shortcut_set.get(
@@ -371,39 +372,30 @@ fn pet_bar(running: Running) -> Int {
   first_pet_bar + running.slot
 }
 
+/// What the owner's unit reads the creatures from at `now_ms`: the units it is shown, its
+/// faction and unit, the creatures that hold it on their threat lists, each with its life,
+/// and those that have struck it.
+pub type View {
+  View(
+    picture: shown.Picture,
+    faction: PlayerFaction,
+    owner_unit_id: Int,
+    fighters: List(#(Int, Int)),
+    strikers: Set(Int),
+    now_ms: Int,
+  )
+}
+
 /// Every creature the owner may attack (`shown.foe`), each as a bot reads it: whether it
 /// holds the owner on its threat list, by the life it is in, and whether it has struck the
 /// owner.
-pub fn foes(
-  picture picture: shown.Picture,
-  faction faction: PlayerFaction,
-  owner_unit_id owner_unit_id: Int,
-  fighters fighters: List(#(Int, Int)),
-  strikers strikers: Set(Int),
-  now_ms now_ms: Int,
-) -> List(pet_order.Foe) {
-  shown.every_foe(picture:, faction:, caster_unit_id: owner_unit_id)
-  |> list.map(read(_, fighters:, strikers:, now_ms:))
-}
-
-/// Of the units `unit_ids`, those the owner may attack, each read as by `foes`.
-pub fn named_foes(
-  picture picture: shown.Picture,
-  unit_ids unit_ids: List(Int),
-  faction faction: PlayerFaction,
-  owner_unit_id owner_unit_id: Int,
-  fighters fighters: List(#(Int, Int)),
-  strikers strikers: Set(Int),
-  now_ms now_ms: Int,
-) -> List(pet_order.Foe) {
-  list.unique(unit_ids)
-  |> list.filter_map(shown.foe(
-    picture:,
-    unit_id: _,
-    faction:,
-    caster_unit_id: owner_unit_id,
-  ))
-  |> list.map(read(_, fighters:, strikers:, now_ms:))
+pub fn foes(view view: View) -> List(pet_order.Foe) {
+  shown.every_foe(
+    picture: view.picture,
+    faction: view.faction,
+    caster_unit_id: view.owner_unit_id,
+  )
+  |> list.map(read(view:, found: _))
 }
 
 /// The creatures the bots' next step reads, which gives each bot the pick that `foes` would:
@@ -412,14 +404,9 @@ pub fn named_foes(
 /// its held target and the creature of each Attack order those it may attack.
 pub fn sighted(
   state state: State,
-  picture picture: shown.Picture,
+  view view: View,
   held held: Option(Int),
   owner owner: Place,
-  faction faction: PlayerFaction,
-  owner_unit_id owner_unit_id: Int,
-  fighters fighters: List(#(Int, Int)),
-  strikers strikers: Set(Int),
-  now_ms now_ms: Int,
 ) -> List(pet_order.Foe) {
   let any =
     list.any(state.bots, fn(one) {
@@ -428,12 +415,11 @@ pub fn sighted(
         bot: one.bot,
         halt: one.halt,
         owner:,
-        now_ms:,
+        now_ms: view.now_ms,
       )
     })
   case any {
-    True ->
-      foes(picture:, faction:, owner_unit_id:, fighters:, strikers:, now_ms:)
+    True -> foes(view:)
     False -> {
       let ordered =
         list.filter_map(state.bots, fn(one) {
@@ -442,40 +428,35 @@ pub fn sighted(
             None -> Error(Nil)
           }
         })
-      named_foes(
-        picture:,
-        unit_ids: list.flatten([
-          list.map(fighters, fn(fighter) { fighter.0 }),
-          option.values([held]),
-          ordered,
-        ]),
-        faction:,
-        owner_unit_id:,
-        fighters:,
-        strikers:,
-        now_ms:,
-      )
+      list.flatten([
+        list.map(view.fighters, fn(fighter) { fighter.0 }),
+        option.values([held]),
+        ordered,
+      ])
+      |> list.unique
+      |> list.filter_map(shown.foe(
+        picture: view.picture,
+        unit_id: _,
+        faction: view.faction,
+        caster_unit_id: view.owner_unit_id,
+      ))
+      |> list.map(read(view:, found: _))
     }
   }
 }
 
-/// A creature the owner may attack, as a bot reads it at `now_ms`.
-fn read(
-  found found: shown.FoeCreature,
-  fighters fighters: List(#(Int, Int)),
-  strikers strikers: Set(Int),
-  now_ms now_ms: Int,
-) -> pet_order.Foe {
+/// A creature the owner may attack, as a bot reads it.
+fn read(view view: View, found found: shown.FoeCreature) -> pet_order.Foe {
   let shown.FoeCreature(unit_id:, life:, path:, hit_radius:) = found
   pet_order.Foe(
     target: bot_step.Target(
       unit_id:,
       life:,
-      place: creature_path.place_at(path:, now_ms:),
+      place: creature_path.place_at(path:, now_ms: view.now_ms),
       hit_radius:,
     ),
-    fighting: list.contains(fighters, #(unit_id, life)),
-    struck: set.contains(strikers, unit_id),
+    fighting: list.contains(view.fighters, #(unit_id, life)),
+    struck: set.contains(view.strikers, unit_id),
   )
 }
 
@@ -497,11 +478,21 @@ fn told(running: Running, event: pet_order.Event) -> Running {
 pub fn attack_pressed(
   state state: State,
   held held: Option(Int),
-  foes foes: List(pet_order.Foe),
+  picture picture: shown.Picture,
+  faction faction: PlayerFaction,
+  owner_unit_id owner_unit_id: Int,
 ) -> State {
-  case list.find(foes, fn(foe) { held == Some(foe.target.unit_id) }) {
-    Ok(foe) -> {
-      let target = pet_order.Ordered(foe.target.unit_id, foe.target.life)
+  let found =
+    option.to_result(held, Nil)
+    |> result.try(shown.foe(
+      picture:,
+      unit_id: _,
+      faction:,
+      caster_unit_id: owner_unit_id,
+    ))
+  case found {
+    Ok(shown.FoeCreature(unit_id:, life:, ..)) -> {
+      let target = pet_order.Ordered(unit_id:, life:)
       ordered(state, told(_, pet_order.AttackPressed(target:)))
     }
     Error(Nil) -> state

@@ -69,14 +69,16 @@ pub fn settled(
           held: entered.held_target,
           foes: summoned_unit.sighted(
             state: summoned,
-            picture: entered.shown,
+            view: summoned_unit.View(
+              picture: entered.shown,
+              faction: connection_casting.faction_of(entered:),
+              owner_unit_id: entered.unit_id,
+              fighters: player_life.fighters(life: entered.life),
+              strikers: player_life.strikers(life: entered.life),
+              now_ms: now.monotonic_ms,
+            ),
             held: entered.held_target,
             owner: movement.place(entered.movement),
-            faction: connection_casting.faction_of(entered:),
-            owner_unit_id: entered.unit_id,
-            fighters: player_life.fighters(life: entered.life),
-            strikers: player_life.strikers(life: entered.life),
-            now_ms: now.monotonic_ms,
           ),
         )
       list.fold(bots, #(entered, []), fn(so_far, running) {
@@ -183,15 +185,9 @@ pub fn commanded(
       ordered(summoned_unit.attack_pressed(
         state: entered.summoned,
         held: entered.held_target,
-        foes: summoned_unit.named_foes(
-          picture: entered.shown,
-          unit_ids: option.values([entered.held_target]),
-          faction: connection_casting.faction_of(entered:),
-          owner_unit_id: entered.unit_id,
-          fighters: player_life.fighters(life: entered.life),
-          strikers: player_life.strikers(life: entered.life),
-          now_ms: now.monotonic_ms,
-        ),
+        picture: entered.shown,
+        faction: connection_casting.faction_of(entered:),
+        owner_unit_id: entered.unit_id,
       ))
     Ok(summoned_unit.StopButton) ->
       ordered(summoned_unit.stop_pressed(

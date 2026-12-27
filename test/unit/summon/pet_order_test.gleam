@@ -545,16 +545,51 @@ fn in_bits(state: summoned_unit.State, bits: Int) -> summoned_unit.State {
   ).0
 }
 
+/// The owner's view of the picture at `now_ms`, with these creatures in the fight and
+/// these as strikers.
+fn view_of(
+  picture picture: shown.Picture,
+  fighters fighters: List(#(Int, Int)),
+  strikers strikers: List(Int),
+  now_ms now_ms: Int,
+) -> summoned_unit.View {
+  summoned_unit.View(
+    picture:,
+    faction: player_faction.Exile,
+    owner_unit_id: pet_support.owner_unit_id,
+    fighters:,
+    strikers: set.from_list(strikers),
+    now_ms:,
+  )
+}
+
+/// The bots of `state` once the owner pressed Attack with `held` in the picture.
+fn attacked(
+  state state: summoned_unit.State,
+  held held: Option(Int),
+  picture picture: shown.Picture,
+) -> summoned_unit.State {
+  summoned_unit.attack_pressed(
+    state:,
+    held:,
+    picture:,
+    faction: player_faction.Exile,
+    owner_unit_id: pet_support.owner_unit_id,
+  )
+}
+
 pub fn attack_sends_the_bots_at_the_held_target_before_it_fights_test() -> Nil {
   use <- owned_test.run(10_000)
-  let foes = [pet_support.foe(50, 10.0, False, False)]
+  let picture = creatures_at([#(50, 10.0)])
+  let foes =
+    summoned_unit.foes(view_of(picture:, fighters: [], strikers: [], now_ms: 0))
   list.each([#("Assist", 0x01), #("Stay", 0x02), #("Passive", 0x04)], fn(row) {
     let #(name, bits) = row
     let state =
-      summoned_unit.attack_pressed(
+      attacked(
         state: in_bits(pet_support.one_bot(), bits),
         held: Some(50),
-        foes:,
+        picture:,
       )
     assert pet_support.picked(
         orders: pet_support.orders_of(state, pet_support.first_bot),
@@ -611,18 +646,8 @@ pub fn attack_with_nothing_the_owner_may_attack_changes_nothing_test() -> Nil {
     ],
     fn(row) {
       let #(name, picture, held, ordered) = row
-      let foes =
-        summoned_unit.named_foes(
-          picture:,
-          unit_ids: option.values([held]),
-          faction: player_faction.Exile,
-          owner_unit_id: pet_support.owner_unit_id,
-          fighters: [],
-          strikers: set.new(),
-          now_ms: 0,
-        )
       let before = pet_support.one_bot()
-      let after = summoned_unit.attack_pressed(state: before, held:, foes:)
+      let after = attacked(state: before, held:, picture:)
       let expected = case ordered {
         True -> Some(Ordered(50, creature.life))
         False -> None
@@ -869,20 +894,10 @@ pub fn the_bots_sight_gives_each_stance_the_pick_the_whole_picture_does_test() -
   let held = Some(50)
   // The creatures of `a_creature` are in their life 4.
   let fighters = [#(51, 4), #(52, 4)]
-  let strikers = set.from_list([51])
-  let whole =
-    summoned_unit.foes(
-      picture:,
-      faction: player_faction.Exile,
-      owner_unit_id: pet_support.owner_unit_id,
-      fighters:,
-      strikers:,
-      now_ms: 10_100,
-    )
+  let view = view_of(picture:, fighters:, strikers: [51], now_ms: _)
+  let whole = summoned_unit.foes(view(10_100))
   let in_stance = fn(bits) { in_bits(pet_support.one_bot(), bits) }
-  let ordered_at_60 = fn(state) {
-    summoned_unit.attack_pressed(state:, held: Some(60), foes: whole)
-  }
+  let ordered_at_60 = fn(state) { attacked(state:, held: Some(60), picture:) }
   // An Aggressive bot that has run toward a Go To point 40 m away since 10_000.
   let going =
     summoned_unit.go_to(
@@ -890,18 +905,7 @@ pub fn the_bots_sight_gives_each_stance_the_pick_the_whole_picture_does_test() -
       point: pet_support.here(-40.0, 0.0),
     )
   let turned = fn(state, now_ms) {
-    let assert [running] = summoned_unit.bots(state:)
-    let #(orders, bot, _) =
-      turn(
-        orders: running.orders,
-        bot: running.bot,
-        owner:,
-        held:,
-        foes: whole,
-        halt: running.halt,
-        at: now_ms,
-      )
-    summoned_unit.stepped(state:, running:, bot:, orders:)
+    turn_of(state:, owner:, held:, foes: whole, at: now_ms).0
   }
   let going = turned(going, 10_000)
   // Stop calls that bot back from 24 m at 13_000: at 15_400 it is 4.8 m off and still runs.
@@ -951,17 +955,7 @@ pub fn the_bots_sight_gives_each_stance_the_pick_the_whole_picture_does_test() -
     fn(row) {
       let #(name, state, expected, takes_unnamed, now_ms) = row
       let sight =
-        summoned_unit.sighted(
-          state:,
-          picture:,
-          held:,
-          owner:,
-          faction: player_faction.Exile,
-          owner_unit_id: pet_support.owner_unit_id,
-          fighters:,
-          strikers:,
-          now_ms:,
-        )
+        summoned_unit.sighted(state:, view: view(now_ms), held:, owner:)
       assert list.any(sight, fn(foe) { foe.target.unit_id == 70 })
         == takes_unnamed
         as name
@@ -1023,13 +1017,19 @@ pub fn a_bot_called_back_turns_round_at_once_test() -> Nil {
       at: 10_000,
     ).0
   // The creature stands at 70 m: the bot closes to 40 m from the owner.
-  let foes = [pet_support.foe(50, 70.0, False, False)]
+  let foes =
+    summoned_unit.foes(view_of(
+      picture: creatures_at([#(50, 70.0)]),
+      fighters: [],
+      strikers: [],
+      now_ms: 0,
+    ))
   let ordered =
     turn_of(
-      state: summoned_unit.attack_pressed(
+      state: attacked(
         state: pet_support.one_bot(),
         held: Some(50),
-        foes:,
+        picture: creatures_at([#(50, 70.0)]),
       ),
       owner:,
       held: Some(50),

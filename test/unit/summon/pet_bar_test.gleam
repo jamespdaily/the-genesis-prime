@@ -9,16 +9,20 @@ import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/unit/player_faction
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/shortcut_spell
 import genesis_prime/unit/summon/pet_order.{Assist, Passive, Stay}
 import genesis_prime/unit/summon/summoned_unit.{
   AttackButton, DismissAllButton, DismissButton, GoToButton, StopButton,
 }
+import gleam/dict
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/set
 import support/fixture_tables
 import support/pet_support
+import support/shown_creature_support
 import tools/owned_test
 
 pub fn the_pet_bar_sets_hold_the_commands_the_server_reads_test() -> Nil {
@@ -263,10 +267,20 @@ fn ordered() -> #(summon.State, summoned_unit.State) {
       summon: out,
       pet: pet_support.pet(),
     )
+  let assert shown.ShownCreature(..) as creature =
+    shown_creature_support.a_creature(
+      at: pet_support.here(5.0, 0.0),
+      face: None,
+      faced_yaw: None,
+    )
   let state =
-    summoned_unit.attack_pressed(state: held, held: Some(50), foes: [
-      pet_support.foe(50, 5.0, False, False),
-    ])
+    summoned_unit.attack_pressed(
+      state: held,
+      held: Some(50),
+      picture: dict.from_list([#(50, shown.ShownCreature(..creature, life: 1))]),
+      faction: player_faction.Exile,
+      owner_unit_id: pet_support.owner_unit_id,
+    )
   assert pet_support.orders_of(state, out.unit_id).attack
     == Some(pet_order.Ordered(50, 1))
     as "the order is held while the bot is out"

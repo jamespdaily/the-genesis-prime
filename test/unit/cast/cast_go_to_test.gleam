@@ -46,24 +46,37 @@ fn pressed(
   at ms: Int,
   spell spell: Bool,
 ) -> #(State, List(Effect)) {
+  sent(state:, caster:, press: east(caster:, metres:), at: ms, spell:)
+}
+
+/// The press of the Go To button at the point `metres` east of the caster.
+fn east(
+  caster caster: Caster,
+  metres metres: Float,
+) -> cast_bar_shortcut.CastBarShortcut {
   let place = caster.place
+  press(
+    cast_id: 5,
+    x: start_place.x(place) +. metres,
+    y: start_place.y(place),
+    z: start_place.z(place),
+  )
+}
+
+/// What is written once the go of this press of the caster's is answered.
+fn sent(
+  state state: State,
+  caster caster: Caster,
+  press press: cast_bar_shortcut.CastBarShortcut,
+  at ms: Int,
+  spell spell: Bool,
+) -> #(State, List(Effect)) {
   let spell = case spell {
     True -> Ok(spell_tables.client_spell(41_693))
     False -> Error(Nil)
   }
   let assert Ok(#(state, effects)) =
-    cast.go_to(
-      cast: state,
-      press: press(
-        cast_id: 5,
-        x: start_place.x(place) +. metres,
-        y: start_place.y(place),
-        z: start_place.z(place),
-      ),
-      spell:,
-      caster:,
-      now: support.at(ms:),
-    )
+    cast.go_to(cast: state, press:, spell:, caster:, now: support.at(ms:))
     as "the press is taken"
   support.answered_as(caster:, state:, effects:, at: ms, struck: [], rolls: [])
 }
@@ -113,17 +126,31 @@ pub fn go_to_is_refused_with_a_result_whenever_it_cannot_run_test() -> Nil {
   use <- owned_test.run(60_000)
   let caster = support.caster()
   let stunned = cast_state.Caster(..caster, held: [Stun])
+  let there = east(caster:, metres: 10.0)
   list.each(
     [
-      #("no bot", caster, 10.0, False),
-      #("a dead owner", support.dead_caster(), 10.0, True),
-      #("too far", caster, 50.0, True),
-      #("stunned", stunned, 10.0, True),
+      #("no bot", caster, there, False),
+      #("a dead owner", support.dead_caster(), there, True),
+      #("too far", caster, east(caster:, metres: 50.0), True),
+      #("stunned", stunned, there, True),
+      #(
+        "a unit named",
+        caster,
+        CastBarShortcut(..there, target_unit_id: 50),
+        True,
+      ),
+      // The bits of a float32 that is not a number.
+      #(
+        "a point that is no finite number",
+        caster,
+        CastBarShortcut(..there, x: 0x7FC0_0000),
+        True,
+      ),
     ],
     fn(row) {
-      let #(name, caster, metres, spell) = row
+      let #(name, caster, press, spell) = row
       let #(_, effects) =
-        pressed(state: cast_state.new(), caster:, metres:, at: 10_000, spell:)
+        sent(state: cast_state.new(), caster:, press:, at: 10_000, spell:)
       assert support.written_ids(effects:) == [0x7fc] as name
     },
   )
