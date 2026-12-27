@@ -852,6 +852,7 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
           connection: ConnectionId(row.character_id),
           player: row,
           hides: who_index.hides_nobody(),
+          account_id: row.account_id,
         )),
       ),
       "the who table took a row",
@@ -965,6 +966,10 @@ fn who_row(number: Int) -> who.WhoPlayer {
     faction_id: 166,
     path: number % 4,
     world_zone_id: who_zone,
+    account_id: number,
+    nickname: "",
+    public_note: "",
+    presence: friendship_presence.Available,
   )
 }
 

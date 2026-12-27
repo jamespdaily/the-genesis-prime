@@ -5,7 +5,7 @@
 %% elements, so the match of `all` and `select`, which is of two, never meets it.
 -module(genesis_prime_who_table_ffi).
 
--export([create/1, put/3, remove/2, all/1, select/3, look_up/3]).
+-export([create/1, put/3, remove/2, all/1, select/3, look_up/3, look_up_accounts/3]).
 
 %% Makes the table, named `Name`, owned by the calling process.
 create(Name) ->
@@ -36,9 +36,12 @@ look_up(Name, Asker, CharacterIds) ->
         error:badarg -> {error, table_gone}
     end.
 
+look_up_accounts(_Name, _Asker, _AccountIds) ->
+    {error, table_gone}.
+
 %% Whether the row is kept from the character `Asker`. `select` tests the same rule in its match
 %% specification.
-hidden_from(Asker, {who_row, CharacterId, _, _, Hides}) ->
+hidden_from(Asker, {who_row, CharacterId, _, _, Hides, _}) ->
     'genesis_prime@platform@who_index':hidden_from(Asker, CharacterId, Hides).
 
 %% Keeps `Row` as the character's row, replacing the one it had.
@@ -67,7 +70,7 @@ all(Name) ->
 %% row, and no group keeps none. The row's fields are bound by the pattern, not
 %% taken by `element` in a guard, which copies the ignored map of each row.
 select(Name, Asker, Groups) ->
-    Row = {who_row, '$1', '_', '$2', {hides, '$3', '$4'}},
+    Row = {who_row, '$1', '_', '$2', {hides, '$3', '$4'}, '_'},
     Shown = {'orelse', {'=:=', '$1', Asker},
                        {'not', {'orelse', '$3', {is_map_key, Asker, '$4'}}}},
     Kept = any_of([all_of([guard(Condition, '$2') || Condition <- Group])

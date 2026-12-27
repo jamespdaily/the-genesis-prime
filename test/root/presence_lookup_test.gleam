@@ -192,6 +192,7 @@ pub fn a_hidden_player_reads_offline_by_the_presence_lookup_test() -> Nil {
           connection: ConnectionId(id),
           player: who_support.player(character: id, name: name_of(id)),
           hides:,
+          account_id: 1000 + id,
         )),
       )
     Nil

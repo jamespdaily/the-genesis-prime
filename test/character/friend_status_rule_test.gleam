@@ -39,6 +39,7 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/set.{type Set}
 import qcheck
+import support/account_friends_support
 import support/character_info_support
 import support/facts_support
 import support/friendship_support
@@ -484,7 +485,7 @@ pub fn a_friends_info_is_answered_from_the_table_or_the_card_test() -> Nil {
   assert outs
     == [
       character_rule.ReadFriends(
-        character_ids: [7],
+        named: who_table.Characters(ids: [7]),
         reading: friend_status.ForInfo(asked:),
       ),
     ]
@@ -609,7 +610,7 @@ pub fn the_friend_round_runs_only_while_there_are_friends_test() -> Nil {
     == [
       character_rule.StartsFriendRound(after_ms: 5000),
       character_rule.ReadFriends(
-        character_ids: [7],
+        named: who_table.Characters(ids: [7]),
         reading: friend_status.ForRound,
       ),
     ]
@@ -734,8 +735,47 @@ pub fn friend_locations_test() -> Nil {
     == [
       character_rule.ToLink(link_message.Settled(seq: 1, frames: [])),
       character_rule.ReadFriends(
-        character_ids: [8],
-        reading: friend_status.ForLocations(asked: [#(108, 8)]),
+        named: who_table.Characters(ids: [8]),
+        reading: friend_status.ForLocations(asked: [#(108, 8)], accounts: []),
+      ),
+    ]
+
+  // The id of an account friendship the player holds goes with the read, to be read by its
+  // account once the character friends' rows are answered.
+  let account_friend = account_friends_support.friend(number: 1)
+  let #(state, _) =
+    account_friends_support.holding(
+      state:,
+      rules:,
+      friends: [account_friend],
+      invites: [],
+    )
+  let #(_, outs) =
+    account_friends_support.asked(
+      state:,
+      rules:,
+      asked: friend_window_asked.FriendshipLocationsRequest(
+        message: FriendshipLocationsRequest(
+          identities: [
+            GroupIdentity(realm_id: rules.realm_id, character_id: 8),
+          ],
+          account_friendship_ids: [account_friend.friendship_id],
+        ),
+      ),
+    )
+  let store.AccountId(account) = account_friend.account_id
+  assert list.filter(outs, fn(out) {
+      case out {
+        character_rule.ReadFriends(..) -> True
+        _ -> False
+      }
+    })
+    == [
+      character_rule.ReadFriends(
+        named: who_table.Characters(ids: [8]),
+        reading: friend_status.ForLocations(asked: [#(108, 8)], accounts: [
+          #(account_friend.friendship_id, account),
+        ]),
       ),
     ]
 }

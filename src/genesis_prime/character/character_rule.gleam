@@ -595,9 +595,11 @@ pub type Out {
   /// alone, since a hidden player still gets invites, and takes the answer as `InvitedPresence`
   /// with `target`. It ends the step.
   LooksUpInvited(name: String, target: Int)
-  /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
+  /// Start the timer of the next round of the account friends' status, to fire in `after_ms`.
+  StartsAccountRound(after_ms: Int)
+  /// The host reads the who table's rows of `named` in its own process (`AskFriends`)
   /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
-  ReadFriends(character_ids: List(Int), reading: friend_status.Reading)
+  ReadFriends(named: who_table.Named, reading: friend_status.Reading)
   /// Start the timer of the next round of the friends' and neighbours' status, to fire in
   /// `after_ms`.
   StartsFriendRound(after_ms: Int)
@@ -865,7 +867,10 @@ fn friends_decided(
         friend_status.Start(after_ms:) ->
           AsCarried(StartsFriendRound(after_ms:))
         friend_status.Read(character_ids:, reading:) ->
-          AsCarried(ReadFriends(character_ids:, reading:))
+          AsCarried(ReadFriends(
+            named: who_table.Characters(ids: character_ids),
+            reading:,
+          ))
       }
     })
   let #(state, written) = writing(state: State(..state, friends:), frames:)
@@ -902,6 +907,10 @@ fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
     faction_id: state.loaded.faction_id,
     path: state.loaded.path,
     world_zone_id: chat.world_zone_id(state.chat),
+    account_id: 0,
+    nickname: "",
+    public_note: "",
+    presence: friendship_presence.Available,
   )
 }
 
@@ -916,6 +925,7 @@ fn listed_row(
     connection: rules.connection,
     player:,
     hides: hides(state:),
+    account_id: player.account_id,
   )
 }
 
@@ -2692,7 +2702,7 @@ fn info_asked(
     False, _ -> writing(state:, frames: [info.not_found(asked:)])
     True, True -> #(state, [
       ReadFriends(
-        character_ids: [asked.character_id],
+        named: who_table.Characters(ids: [asked.character_id]),
         reading: friend_status.ForInfo(asked:),
       ),
     ])
@@ -2752,7 +2762,11 @@ fn friends_read(
         friend_status.Unread -> info_stored(state:, asked:)
       }
     }
-    friend_status.ForLocations(asked:) ->
+    friend_status.ForAccountRound | friend_status.ForAccountLocations(..) -> #(
+      state,
+      [],
+    )
+    friend_status.ForLocations(asked:, ..) ->
       friends_decided(
         state:,
         decided: friend_status.locations(
@@ -2787,8 +2801,10 @@ fn friend_window_asked(
         )
       #(state, [
         ReadFriends(
-          character_ids: list.map(asked, fn(friend) { friend.1 }),
-          reading: friend_status.ForLocations(asked:),
+          named: who_table.Characters(
+            ids: list.map(asked, fn(friend) { friend.1 }),
+          ),
+          reading: friend_status.ForLocations(asked:, accounts: []),
         ),
       ])
     }
@@ -2852,6 +2868,12 @@ fn friend_window_asked(
         state:,
         rules:,
         asked: account_friends.Removes(message:),
+      )
+    friend_window_asked.AccountFriendPrivateNoteSet(message:) ->
+      account_friends_asked(
+        state:,
+        rules:,
+        asked: account_friends.SetsNote(message:),
       )
     friend_window_asked.NeighbourInviteRequest(message:) ->
       neighbour_invite_asked(state:, rules:, message:)
@@ -9933,6 +9955,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Online(..)
     | ReadFriends(..)
     | StartsFriendRound(..)
+    | StartsAccountRound(..)
     | Invited(..)
     | Grouped(..)
     | Visitors(..)
@@ -15962,6 +15985,7 @@ fn timer_fired(
       neighbour_decided(state: State(..state, neighbouring:), effects:)
     }
     // A round of a connection that is ending reads nothing and starts no other.
+    character_message.AccountRoundTimer -> #(state, [])
     character_message.FriendRoundTimer ->
       case rules.ending_by_ms {
         Some(_) -> #(state, [])

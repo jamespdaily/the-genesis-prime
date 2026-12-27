@@ -140,6 +140,13 @@ pub fn read_all(
   name name: Name(Command(player)),
 ) -> Result(List(WhoRow(player)), TableGone)
 
+/// Whose rows of the table a friend's read names: characters, or accounts, of which each has
+/// at most one character in the world.
+pub type Named {
+  Characters(ids: List(Int))
+  Accounts(ids: List(Int))
+}
+
 /// The players of the characters `character_ids` that have a row, each read by its key so that
 /// no other row is touched, as the character `asker` is shown them, with the table's start and
 /// age: `TableGone` when it is not there.
@@ -148,6 +155,16 @@ pub fn look_up(
   name name: Name(Command(player)),
   asker asker: Int,
   character_ids character_ids: List(Int),
+) -> Result(LookedUp(player), TableGone)
+
+/// As `look_up`, of the accounts `account_ids`: the players of the characters the accounts
+/// have a row for, in the order asked, and in `hidden` the accounts whose row is kept from the
+/// character `asker`.
+@external(erlang, "genesis_prime_who_table_ffi", "look_up_accounts")
+pub fn look_up_accounts(
+  name name: Name(Command(player)),
+  asker asker: Int,
+  account_ids account_ids: List(Int),
 ) -> Result(LookedUp(player), TableGone)
 
 /// The players that meet every condition of one of the groups, chosen inside the table, so

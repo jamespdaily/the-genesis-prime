@@ -510,6 +510,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       FriendWindow(friend_window_asked.AccountFriendInviteSeen(message:))
     client_message.AccountFriendRemove(message:) ->
       FriendWindow(friend_window_asked.AccountFriendRemove(message:))
+    client_message.AccountFriendPrivateNoteSet(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendPrivateNoteSet(message:))
     client_message.NeighbourInviteRequest(message:) ->
       FriendWindow(friend_window_asked.NeighbourInviteRequest(message:))
     client_message.NeighbourInviteAnswer(message:) ->

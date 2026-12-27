@@ -137,8 +137,13 @@ pub type Reading {
   ForRound
   /// The client's 0x597 `asked`, of a friend or a neighbour.
   ForInfo(asked: CharacterInfoRequest)
-  /// The client's 0x3BF: the friendship id and character id of each friend asked.
-  ForLocations(asked: List(#(Int, Int)))
+  /// The client's 0x3BF: the friendship id and character id of each character friend asked,
+  /// and the friendship id and account of each account friend, read after these.
+  ForLocations(asked: List(#(Int, Int)), accounts: List(#(Int, Int)))
+  /// A round of the account friends' timer (genesis_prime/character/friendship/account_status).
+  ForAccountRound
+  /// The client's 0x3BF, of account friends: the friendship id and account of each.
+  ForAccountLocations(asked: List(#(Int, Int)))
 }
 
 /// What the rule carries out, in order.

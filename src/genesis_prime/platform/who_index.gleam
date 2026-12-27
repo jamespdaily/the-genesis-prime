@@ -72,7 +72,8 @@ pub fn hidden_from(
 }
 
 /// One row of the who list: the character, the connection whose player it is, what the list
-/// shows of the player, and whom it is kept from, which no reader is sent. The index never reads
+/// shows of the player, whom it is kept from, which no reader is sent, and the number of the
+/// character's account, by which the table finds the row too. The index never reads
 /// `player`, which the server fixes to the who rule's `WhoPlayer`
 /// (genesis_prime/shared/chat/who): a platform module may not import a shared one.
 pub type WhoRow(player) {
@@ -81,6 +82,7 @@ pub type WhoRow(player) {
     connection: ConnectionId,
     player: player,
     hides: Hides,
+    account_id: Int,
   )
 }
 

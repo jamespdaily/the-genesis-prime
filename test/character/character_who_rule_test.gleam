@@ -98,7 +98,7 @@ pub fn a_level_zone_or_path_change_tells_one_enter_test() -> Nil {
       in_combat: False,
       place: path_change_support.zone_of_episodes(),
     )
-  let #(_, saved) =
+  let #(state, saved) =
     unlock_support.answered_and_applied(
       state:,
       rules:,
@@ -107,6 +107,26 @@ pub fn a_level_zone_or_path_change_tells_one_enter_test() -> Nil {
   let assert [changed] = entered_rows(outs: list.append(asking, saved))
     as "a path change tells one Enter"
   assert changed == who.WhoPlayer(..rose, path: 0)
+  // The nickname, the public note and the state the account's friends are shown.
+  let told = fn(state, asked) {
+    let #(asking, first) = own_status_support.asked(state:, rules:, asked:)
+    let #(state, then) =
+      own_status_support.answered(
+        state: asking,
+        rules:,
+        answer: store.OwnStatusSaved,
+      )
+    #(state, entered_rows(outs: list.append(first, then)))
+  }
+  let #(state, rows) = told(state, own_status_support.nickname("Nick"))
+  let named = who.WhoPlayer(..changed, nickname: "Nick")
+  assert rows == [named] as "a nickname change tells one Enter"
+  let #(state, rows) = told(state, own_status_support.note("about me"))
+  let noted = who.WhoPlayer(..named, public_note: "about me")
+  assert rows == [noted] as "a public note change tells one Enter"
+  let #(_, rows) = told(state, own_status_support.presence(1))
+  assert rows == [who.WhoPlayer(..noted, presence: friendship_presence.Away)]
+    as "a state change tells one Enter"
 }
 
 pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {

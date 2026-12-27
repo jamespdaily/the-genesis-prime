@@ -2299,7 +2299,7 @@ pub fn an_account_whisper_gets_0x1d9_with_bit_1_test() -> Nil {
       account: 1,
       chat_message_id: 3,
     )
-    as "opcode.0x1d4: there are no account friends, so the answer is always not delivered"
+    as "opcode.0x1d4.account: the named character is no account friend of the player, so the answer is not delivered"
 }
 
 pub fn a_whisper_to_oneself_writes_0x1c8_and_0x1c2_in_one_step_with_no_watch_test() -> Nil {

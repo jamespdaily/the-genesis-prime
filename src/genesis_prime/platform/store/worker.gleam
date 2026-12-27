@@ -1984,6 +1984,7 @@ fn account_friends(
         }
       })
     }
+    store.SetAccountFriendNote(..) -> Ok(store.AccountFriendsNotHeld)
     store.RemoveAccountFriend(actor:, friendship_id:, friend:) -> {
       let AccountId(friend) = friend
       let #(account_id, character_id, epoch) = party_numbers(actor)
@@ -2033,6 +2034,7 @@ fn load_account_friends(
         name: row.name,
         public_note: row.public_note,
         last_played_unix_ms: row.last_played_unix_ms,
+        private_note: "",
       )
     }),
     invites: list.map(invites, fn(row) {

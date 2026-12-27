@@ -44,6 +44,7 @@ fn row(
     connection: ConnectionId(connection),
     player: who_support.player(character:, name:),
     hides: who_index.hides_nobody(),
+    account_id: 1000 + character,
   )
 }
 
@@ -94,6 +95,17 @@ fn tell(
   Nil
 }
 
+/// The names of the players the table gives for these accounts.
+fn accounts(
+  settings: server.Settings,
+  ids: List(Int),
+) -> Result(List(String), who_table.TableGone) {
+  who_table.look_up_accounts(settings.who.table, 0, ids)
+  |> result.map(fn(found) {
+    list.map(found.players, fn(player) { player.name })
+  })
+}
+
 pub fn a_crash_of_who_index_loses_no_rows_test() -> Nil {
   use <- owned_test.run(15_000)
   let #(settings, _) = started()
@@ -111,11 +123,14 @@ pub fn a_crash_of_who_index_loses_no_rows_test() -> Nil {
   let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
   assert who_support.rows(settings.who.table) == Ok([anna, ben])
     as "the table, which the index does not own, kept both rows"
+  assert accounts(settings, [1007, 1008]) == Ok(["Anna", "Ben"])
+    as "and their account keys"
   // The restarted index holds the rows it took back: an exit of Ben's connection removes his.
   tell(settings:, message: Exit(character_id: 8, connection: ConnectionId(2)))
   event_wait.until("the restarted index to remove Ben's row", fn() {
     who_support.rows(settings.who.table) == Ok([anna])
   })
+  assert accounts(settings, [1007, 1008]) == Ok(["Anna"])
 }
 
 pub fn a_restarted_index_watches_the_rows_it_took_test() -> Nil {
@@ -166,6 +181,13 @@ pub fn a_crash_of_who_table_restarts_the_index_with_no_rows_test() -> Nil {
   event_wait.until("the restarted table to hold the new row", fn() {
     who_support.rows(settings.who.table) == Ok([ben])
   })
+  // An account key comes back with its row: Ben's with the put, Anna's at the next resend.
+  assert accounts(settings, [1007, 1008]) == Ok(["Ben"])
+  tell(settings:, message: Enter(anna))
+  event_wait.until("the table to hold both rows", fn() {
+    who_support.rows(settings.who.table) == Ok([anna, ben])
+  })
+  assert accounts(settings, [1007, 1008]) == Ok(["Anna", "Ben"])
 }
 
 pub fn a_restarted_index_keeps_whom_a_row_hides_from_test() -> Nil {

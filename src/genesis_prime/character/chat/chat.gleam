@@ -537,6 +537,19 @@ pub fn take(
   }
 }
 
+/// A whisper with the account bit to a character the speaker's client was told for an account
+/// friend.
+pub fn take_account_friend_whisper(
+  chat chat: Chat,
+  whisper whisper: SendWhisper,
+  realm_name realm_name: String,
+  connection connection: ConnectionId,
+  tables tables: table_store.Tables,
+  items items: List(store.HeldItem),
+) -> #(Chat, List(Effect)) {
+  whisper_sent(chat:, sent: whisper, realm_name:, connection:, tables:, items:)
+}
+
 /// The first watch id a whisper uses; the connection's own watches are below it.
 const first_whisper_watch = 100
 
@@ -1372,6 +1385,7 @@ pub fn told_answering(
               reply: case line.text, reply {
                 [_, ..], Some(text) ->
                   Some(AutoReply(
+                    channel_type: chat_channel.Whisper,
                     speaker: chat.speaker,
                     text: bit_stream.utf16_units(text),
                   ))
@@ -1426,7 +1440,7 @@ pub fn told_answering(
 /// shown it.
 fn replied(chat chat: Chat, reply reply: Option(AutoReply)) -> List(Effect) {
   case reply {
-    Some(AutoReply(speaker:, text:)) -> [
+    Some(AutoReply(speaker:, text:, ..)) -> [
       Send(chat_frame.reply_frame(
         own_faction_id: chat.speaker.faction_id,
         speaker:,

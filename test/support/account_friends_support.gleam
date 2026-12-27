@@ -82,6 +82,7 @@ pub fn friend(number number: Int) -> store.AccountFriend {
     name: "Friend " <> string.repeat("i", number),
     public_note: "note",
     last_played_unix_ms: Some(now_ms()),
+    private_note: "",
   )
 }
 

@@ -51,6 +51,9 @@ import genesis_prime/data/message/account_friend_invite_seen.{
 import genesis_prime/data/message/account_friend_invites_received.{
   AccountFriendInvitesReceived,
 }
+import genesis_prime/data/message/account_friend_private_note_set.{
+  type AccountFriendPrivateNoteSet,
+}
 import genesis_prime/data/message/account_friend_remove.{
   type AccountFriendRemove,
 }
@@ -113,6 +116,8 @@ pub type Asked {
   Sees(message: AccountFriendInviteSeen)
   /// 0x03AF.
   Removes(message: AccountFriendRemove)
+  /// 0x039D.
+  SetsNote(message: AccountFriendPrivateNoteSet)
 }
 
 /// The three ways an invite names the invited account.
@@ -130,6 +135,8 @@ pub type Sent {
   Declining(invite_id: Int)
   Seeing(invite_id: Int)
   Removing(friendship_id: Int)
+  /// The note itself is in the store's answer, so no ask kind holds it.
+  Noting(friendship_id: Int)
 }
 
 /// What the rule carries out, in order.
@@ -144,6 +151,11 @@ pub type Plan {
   Settled(state: State, effects: List(Effect))
   /// The store is asked to write.
   Writes(state: State, request: store.AccountFriendsRequest, sent: Sent)
+}
+
+/// The friendship id of each account friend the client was told of.
+pub fn held_friendships(state state: State) -> List(Int) {
+  list.map(held_friends(state), fn(held) { held.friendship_id })
 }
 
 /// What the store's answer to a write leaves: what the client holds, the effects, the characters
@@ -304,6 +316,7 @@ pub fn asked(
     Sees(message:) -> sees(state:, actor:, invite_id: message.invite_id)
     Removes(message:) ->
       removes(state:, actor:, friendship_id: message.friendship_id)
+    SetsNote(..) -> Settled(state:, effects: [])
   }
 }
 
@@ -550,6 +563,7 @@ pub fn written(
     | _, store.AccountInviteSeen
     | _, store.AccountFriendRemoved(..)
     | _, store.AccountFriendMissing
+    | _, store.AccountFriendNoted(..)
     -> Error(Nil)
   }
 }
@@ -682,6 +696,7 @@ pub fn listed(
     | store.AccountInviteSeen
     | store.AccountFriendRemoved(..)
     | store.AccountFriendMissing
+    | store.AccountFriendNoted(..)
     | store.AccountFriendsNotHeld -> Error(Nil)
   }
 }

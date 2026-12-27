@@ -47,6 +47,7 @@ fn row(character character: Int, name name: String) -> WhoRow(String) {
     connection: ConnectionId(character),
     player: name,
     hides: who_index.hides_nobody(),
+    account_id: 1000 + character,
   )
 }
 
@@ -120,6 +121,9 @@ pub fn a_remove_deletes_the_row_test() -> Nil {
   event_wait.until("the table to hold only Ben's row", fn() {
     who_support.rows(table) == Ok([ben])
   })
+  // The removed row's account key is gone with it, and Ben's stays.
+  let assert Ok(by_account) = who_table.look_up_accounts(table, 0, [1007, 1008])
+  assert by_account.players == ["Ben"]
   // A remove of a character that holds no row changes nothing.
   apply(Remove(character_id: 7))
   apply(Put(row(character: 9, name: "Cy")))
@@ -265,6 +269,7 @@ pub fn a_numeric_who_term_filters_inside_the_table_test() -> Nil {
         connection: ConnectionId(player.character_id),
         player:,
         hides: who_index.hides_nobody(),
+        account_id: player.account_id,
       )
     let assert Ok(Nil) =
       who_table.apply(name: table, from: process.self(), change: Put(row))
@@ -448,6 +453,7 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
         connection: ConnectionId(id),
         player: player(id, level: 10),
         hides: who_index.hides_nobody(),
+        account_id: 1000 + id,
       )
     let assert Ok(Nil) =
       who_table.apply(name: table, from: process.self(), change: Put(row))
@@ -469,6 +475,10 @@ pub fn look_up_gives_only_the_asked_rows_test() -> Nil {
   assert list.map(hundred.players, fn(player) { player.character_id }) == asked
   let assert Ok(none) = who_table.look_up(table, 0, [])
   assert none.players == []
+  // By account too, and no account key is met by either read above.
+  let assert Ok(by_account) =
+    who_table.look_up_accounts(table, 0, [1007, 6000, 1003])
+  assert by_account.players == [player(7, level: 10), player(3, level: 10)]
 
   // The table's start and age.
   assert none.start == found.start
@@ -555,6 +565,11 @@ pub fn a_hidden_row_is_kept_from_its_asker_only_test() -> Nil {
     let assert Ok(selected) = who_table.select(table, asker, [[]])
     assert list.sort(selected, string.compare) == players
       as { "select as " <> int.to_string(asker) }
+    let assert Ok(by_account) =
+      who_table.look_up_accounts(table, asker, [1001, 1003, 1004, 1009])
+    assert #(by_account.players, by_account.hidden)
+      == #(players, list.map(hidden, fn(id) { 1000 + id }))
+      as { "look_up_accounts as " <> int.to_string(asker) }
   })
 
   process.kill(tree)
@@ -563,4 +578,71 @@ pub fn a_hidden_row_is_kept_from_its_asker_only_test() -> Nil {
   })
   assert who_table.look_up(table, 2, [1]) == Error(TableGone)
   assert who_table.select(table, 2, [[]]) == Error(TableGone)
+}
+
+pub fn the_who_table_finds_a_row_by_account_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(table, tree) = started()
+  let apply = fn(change) {
+    let assert Ok(Nil) =
+      who_table.apply(name: table, from: process.self(), change:)
+      as "the table is running"
+    Nil
+  }
+  // Characters 7 and 8 are of account 1, character 9 of account 2.
+  let of = fn(account, character, name) {
+    WhoRow(..row(character:, name:), account_id: account)
+  }
+  let old = of(1, 7, "Old")
+  let new = of(1, 8, "New")
+  let other = of(2, 9, "Other")
+  // The table's own rows are waited for before a read by account, since a change reaches the
+  // table after `apply` returns.
+  let holds = fn(rows) {
+    event_wait.until("the table to hold the rows", fn() {
+      who_support.rows(table) == Ok(rows)
+    })
+  }
+  let found = fn(accounts) {
+    let assert Ok(found) = who_table.look_up_accounts(table, 0, accounts)
+      as "the table is running"
+    assert found.hidden == []
+    found.players
+  }
+
+  assert found([1]) == []
+  apply(Put(old))
+  apply(Put(other))
+  holds([old, other])
+  assert found([2, 3, 1]) == ["Other", "Old"]
+
+  // The account's newer row takes the key; the old row's removal, come late, leaves it.
+  apply(Put(new))
+  holds([old, new, other])
+  assert found([1]) == ["New"]
+  apply(Remove(character_id: 7))
+  holds([new, other])
+  assert found([1]) == ["New"]
+
+  // The old connection sends its row again after the new one and then ends: the account has
+  // no key until the new one's row is sent again.
+  apply(Put(old))
+  holds([old, new, other])
+  assert found([1]) == ["Old"]
+  apply(Remove(character_id: 7))
+  holds([new, other])
+  assert found([1]) == []
+  apply(Put(new))
+  event_wait.until("the key to name the new row", fn() { found([1]) == ["New"] })
+
+  // No read of every row meets a key, and a select still finds every shown row.
+  assert who_support.rows(table) == Ok([new, other])
+  let assert Ok(selected) = who_table.select(table, 0, [[]])
+  assert list.sort(selected, string.compare) == ["New", "Other"]
+
+  process.kill(tree)
+  event_wait.until("the table's process to end with its supervisor", fn() {
+    process.named(table) == Error(Nil)
+  })
+  assert who_table.look_up_accounts(table, 0, [1]) == Error(TableGone)
 }
