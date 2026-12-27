@@ -22,10 +22,12 @@ The floors are the surfaces over the place that a body can stand on: of the area
 and layouts the props place, and of each solid model prop's shape in its idle animation, a door's shut one. A
 building with the layout number NO_LAYOUT places no layout. A prop whose row marks it passable (`0x1403757e0`) has
 none. A floor is no steeper than FLOOR_SLOPE allows and faces up; the next surface above it, if any, faces down, a
-ceiling. Under one that faces up, the ground too, the place is inside a solid body: rock, a slab or a stair. A
-surface that faces both ways at one height, a leaf or a cloth, bounds no body. Guess: a triangle's winding gives the
-way it faces, as it does for the ground and the floors under the client's own places in the built dungeons. Whether
-a walk reaches a floor is not told, and a prop whose row names another start animation is read in its idle one.
+ceiling. One that faces up may be a ceiling too, drawn from one side, so the floor stands unless that surface is the
+ground or less than HEADROOM above it, or the nearest surface below the floor faces down: then the place is inside a
+solid body, rock, a slab or a stair. A surface that faces both ways at one height, a leaf or a cloth, bounds no body.
+Guess: a triangle's winding gives the way it faces, as it does for the ground and the floors under the client's own
+places in the built dungeons. Whether a walk reaches a floor is not told, and a prop whose row names another start
+animation is read in its idle one.
 
 The script refuses a model, layout or structure it cannot read, naming it, and writes no list.
 """
@@ -46,7 +48,7 @@ import extract_tables  # noqa: E402
 import terrain_extract  # noqa: E402
 from decompiled import Refused  # noqa: E402
 
-WORLDS = (382, 1263, 1271, 1336)  # the built dungeons
+WORLDS = (382, 1232, 1263, 1271, 1336)  # the built dungeons and expeditions
 LIST = REPOSITORY / "test" / "fixture" / "dungeon_props.tsv"
 HEADER = "world\tprop\tmodel\tx\ty\tz\n"
 PROP_TAG = 0x50524F70  # an area file's 'PROp' record, the props it places
@@ -70,6 +72,7 @@ STRUCTURE_DATA_AT = 0x1B0
 NOT_COLLIDING = 8  # a structure triangle's flags low byte the floors leave out, a marked guess
 FLOOR_SLOPE = 0.6  # the least share of a triangle's normal that points up for it to be a floor, a marked guess
 SHEET = 0.05  # two surfaces that face opposite ways within this height are one thin sheet, a marked guess
+HEADROOM = 2.0  # the room a body needs over its floor, a marked guess
 NO_LAYOUT = 0xFFFFFFFF  # the layout number of a building that places no layout
 # How far around a place `props_near` looks, marked guesses: the area files within AREAS_NEAR, and of their props
 # those within PROPS_NEAR on the ground, a building (.dgn) within BUILDINGS_NEAR, and HEIGHT_NEAR in height.
@@ -264,11 +267,17 @@ def standable(surfaces: list[Surface]) -> list[tuple[float, str]]:
         for one in sorted(surfaces)
         if not any(other.up != one.up and abs(other.height - one.height) < SHEET for other in surfaces)
     ]
-    return [
-        (one.height, one.model)
-        for number, one in enumerate(solid)
-        if one.up and one.level and all(not above.up for above in solid[number + 1 : number + 2])
-    ]
+    floors = []
+    for number, one in enumerate(solid):
+        if not (one.up and one.level):
+            continue
+        above = solid[number + 1] if number + 1 < len(solid) else None
+        if above is not None and above.up:
+            inside = number > 0 and not solid[number - 1].up
+            if inside or above.model == "ground" or above.height - one.height < HEADROOM:
+                continue
+        floors.append((one.height, one.model))
+    return floors
 
 
 def ground_height(heights: bytes, x: float, z: float) -> float | None:

@@ -741,6 +741,7 @@ fn told_name(told told: map_message.Told) -> String {
     map_message.LifeChanged(..) -> "TellLifeChanged"
     map_message.GroupChanged(..) -> "TellGroupChanged"
     map_message.VisibilityChanged(..) -> "TellVisibilityChanged"
+    map_message.UsedInCopy(..) -> "TellUsedInCopy"
     map_message.TellCreature(..) -> "TellCreature"
     map_message.Snapshot(..)
     | map_message.Broadcast(..)
@@ -1044,6 +1045,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Titles(..)
     | store.Bind(..)
     | store.Friendships(..)
+    | store.Neighbours(..)
     | store.Mail(..)
     | store.Support(..)
     | store.Chat(..)

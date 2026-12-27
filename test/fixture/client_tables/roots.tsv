@@ -4031,6 +4031,42 @@ Spell4	38461	Skullcano boss kit	boss_ability_test, and every content load over a
 Spell4	39491	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Spell4	39493	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test
+Quest2	4749	a reward choice offered by class	tutorial_bot_test
+Quest2	5596	a reward choice offered by class	tutorial_bot_test
+Quest2	8165	turned in untaken with a mention	tutorial_bot_test
+Quest2	6147	a press with no cast time	tutorial_bot_test
+Quest2	5510	a checklist press with no cast time	tutorial_bot_test
+Quest2	6268	a creature whose first activate column needs an effect	tutorial_bot_test
+Quest2	6778	a creature whose first activate column needs a done objective	tutorial_bot_test
+Quest2	7393	whose debris casts its second column	tutorial_bot_test
+Quest2	7425	a press of a multiphase spell kept in an arc	tutorial_bot_test
+Creature2	17434	the receiver of 4749	tutorial_bot_test
+Creature2	24187	the receiver of 5596	tutorial_bot_test
+Creature2	41605	the receiver of 8165	tutorial_bot_test
+Creature2	13664	a press of 6147 with no cast time	tutorial_bot_test
+Creature2	23976	a checklist press of 5510 with no cast time	tutorial_bot_test
+Creature2	27991	6268: two activate columns	tutorial_bot_test
+Creature2	31288	6778: two activate columns	tutorial_bot_test
+Creature2	36014	casts its second column, whose cooldown is 5000 ms (7393)	tutorial_bot_test
+Creature2	35910	the press of 7425	tutorial_bot_test
+Creature2	21237	a used object whose spell strikes it (4515)	cast_activate_used_object_test
+Spell4	45264	a disguise the activate cast refuses	cast_activate_used_object_test
+Quest2	4515	a quest object whose spell strikes it	cast_activate_used_object_test
+Spell4	31153	a damage row on the used unit (5641)	activate_test
+Spell4	87571	a crowd control row on the used unit (10592)	activate_test
+Spell4	31891	a proxy row on the used unit (5897)	activate_test
+Creature2	26267	activates the Proxy spell 31891 (5897)	activate_test
+Creature2	24444	activates the Damage spell 31153 (5641)	activate_test
+Creature2	75489	activates the CrowdControl spell 87571 (10592)	activate_test
+Creature2	29491	its link asks that the player be on foot (6346)	prerequisite_vehicle_test
+Quest2	6346	a link behind a vehicle condition	prerequisite_vehicle_test
+Quest2	6440	a type 12 quest whose objectives name no creature	objective_units_test
+Creature2	29398	links objective 9915 of 6440	objective_units_test
+Creature2	29400	links objective 9916 of 6440	objective_units_test
+Creature2	65296	a unit of the checklist of quest 9159, which a run of the quest must be able to plan	tutorial_bot_test
+Creature2	65297	a unit of the checklist of quest 9159, which a run of the quest must be able to plan	tutorial_bot_test
+Creature2	65298	a unit of the checklist of quest 9159, which a run of the quest must be able to plan	tutorial_bot_test
+Creature2	65299	a unit of the checklist of quest 9159, which a run of the quest must be able to plan	tutorial_bot_test
 Creature2	22493	Infestation vent, offered by Prerequisite 7393	prerequisite_event_goal_test, game_connection_activate_test
 Creature2	36844	Infestation hull breach, offered by Prerequisite 14337	prerequisite_event_goal_test
 Creature2	22489	Infestation medical supplies, offered by Prerequisite 7404	prerequisite_event_goal_test
@@ -4041,3 +4077,45 @@ PublicEventObjective	4698	Infestation objective that closes the supplies	prerequ
 TradeskillSchematic2	3516	a Runecrafting recipe (tradeskill 22, tier 1, flags 1): 1 of Item2 78240 from 2 of the sign 78089 and 1 of the fragment 78096	craft_spell_test, character_craft_rule_test, game_wire_craft_test
 TradeskillSchematic2	4140	a fusion rune recipe of Runecrafting: 1 of Item2 81177 from 24 of the sign 78095 and 12 of the fragment 78103	character_craft_rule_test
 Creature2	49962	Runecrafting Station, activationFlags 0x400000, faction 219	interaction_station_test, game_wire_craft_test
+PublicEvent	95	Expedition: Infestation	dungeon_event_test
+World	1232	Infestation	dungeon_test, map_dungeon_test
+World	51	Exile capital continent, type 1, with no dungeon record	dungeon_test
+Creature2	22988	Infestation shuttle, Exile	dungeon_event.requirements, map_dungeon_test
+Creature2	36831	Infestation shuttle, Dominion	dungeon_event.requirements, map_dungeon_test
+Creature2	22806	Infestation exit	dungeon_event.requirements, map_dungeon_test
+Creature2	22662	Infestation control panel	dungeon_event.requirements, map_dungeon_test
+Creature2	22494	Infestation door	dungeon_event.requirements, map_dungeon_test
+Creature2	22669	Infestation Lumbering Parasite	dungeon_event.requirements, map_dungeon_test
+Creature2	26833	Infestation Cyclopean Parasite	dungeon_event.requirements, map_dungeon_test
+Creature2	36505	Infestation Scuttling Shredder	dungeon_event.requirements, map_dungeon_test
+Creature2	36506	Infestation Lashing Horror	dungeon_event.requirements, map_dungeon_test
+Creature2	53820	Infestation Lashing Terror	dungeon_event.requirements, map_dungeon_test
+WorldLocation2	49654	Infestation start	dungeon.requirements, map_dungeon_test
+WorldLocation2	33170	Infestation exit	dungeon.requirements, map_dungeon_test
+WorldLocation2	16585	Infestation Exile return place	dungeon.requirements, map_dungeon_test
+WorldLocation2	28998	Infestation Dominion return place	dungeon.requirements, map_dungeon_test
+WorldLocation2	33174	Infestation arrival circle of objective 1005	dungeon.requirements, map_dungeon_test
+WorldLocation2	32902	Infestation arrival circle of objective 1438	dungeon.requirements, map_dungeon_test
+WorldLocation2	33178	Infestation vent	dungeon.requirements, map_dungeon_test
+WorldLocation2	33177	Infestation vent	dungeon.requirements, map_dungeon_test
+WorldLocation2	33179	Infestation vent	dungeon.requirements, map_dungeon_test
+WorldLocation2	32904	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32905	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32906	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32908	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32909	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32912	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	16349	Infestation medical supplies	dungeon.requirements, map_dungeon_test
+WorldLocation2	16461	Infestation control panel	dungeon.requirements, map_dungeon_test
+WorldLocation2	49446	Infestation boss	dungeon.requirements, map_dungeon_test
+PublicEventObjective	229	Infestation objective	expedition_event_test
+PublicEventObjective	231	Infestation objective	expedition_event_test
+PublicEventObjective	1005	Infestation objective	expedition_event_test
+PublicEventObjective	1006	Infestation objective	expedition_event_test
+PublicEventObjective	1438	Infestation objective	expedition_event_test
+PublicEventObjective	1500	Infestation objective	expedition_event_test
+PublicEventObjective	4699	Infestation objective	expedition_event_test
+PublicEventObjective	4703	Infestation objective	expedition_event_test
+TargetGroup	2323	Infestation medical supplies of objective 230	expedition_event_test
+TargetGroup	2324	Infestation vents of objective 228	expedition_event_test
+TargetGroup	4516	Infestation breaches of objective 1007	expedition_event_test

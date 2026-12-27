@@ -216,10 +216,10 @@ pub fn turned(place place: Place, facing facing: Facing) -> Place {
 }
 
 /// The Dominion faction's Faction2 id, as the CharacterCreation rows hold it.
-const dominion = 166
+pub const dominion = 166
 
 /// The Exile faction's Faction2 id, as the CharacterCreation rows hold it.
-const exile = 167
+pub const exile = 167
 
 /// A start of a new character, as CharacterCreation's characterCreationStartEnum
 /// gives it. The enum's other values (the Arkship start 0 among them) are

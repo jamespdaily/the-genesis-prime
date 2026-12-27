@@ -371,14 +371,19 @@ pub fn a_caster_that_leaves_takes_its_field_off_the_allies_test() -> Nil {
     let #(walked_in, medic) = read(time, medic)
     assert given(walked_in, cast_id, medic.unit)
       as "opcode.0x7f4: the Medic that walks in is given the field's change"
-    case way {
+    let after = case way {
       Crashes -> {
-        // The settled read below waits for the clock's participants, not for a kill on its way.
-        let gone = process.monitor(pair.warrior_connection)
+        // A killed process tells each of its watchers in turn, and the unit's turn may come
+        // after any other's. No settled read sees a notice that is not sent yet, so this read
+        // waits for the frame itself.
         process.kill(pair.warrior_connection)
-        let _reason =
-          ask_support.ended(watched: gone, what: "the Warrior's connection")
-        Nil
+        let #(after, _) =
+          game_client.read_until(
+            game: medic.game,
+            have: medic.have,
+            found: fn(frames) { taken(frames, cast_id, medic.unit) },
+          )
+        after
       }
       Camps -> {
         game_client.send_world(game: warrior.game, message_id: 0x00BF, body: <<
@@ -401,10 +406,10 @@ pub fn a_caster_that_leaves_takes_its_field_off_the_allies_test() -> Nil {
             have: warrior_have,
             message_id: 0x0594,
           )
-        Nil
+        let #(after, _) = read(time, medic)
+        after
       }
     }
-    let #(after, _) = read(time, medic)
     assert taken(after, cast_id, medic.unit)
       as "opcode.0x811 or 0x7fe: the field leaves the Medic with its caster"
     game_client.close(game: warrior.game)

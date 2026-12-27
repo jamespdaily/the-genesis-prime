@@ -172,7 +172,9 @@ fn participant(taken: Participant) -> PublicEventParticipantStats {
   )
 }
 
-/// The client shows `ratio` as the percentage done, so it is the count over the count needed.
+/// The client shows `ratio` as the percentage done, so it is the number counted over the
+/// number needed. The count sent beside it is what the goal's type shows, which may be a
+/// mask or the number left.
 fn update(objective: ObjectiveNews) -> PublicEventObjectiveUpdate {
   PublicEventObjectiveUpdate(
     objective_id: objective.id.value,
@@ -180,7 +182,7 @@ fn update(objective: ObjectiveNews) -> PublicEventObjectiveUpdate {
     count: objective.count,
     dynamic_required: objective.dynamic_required,
     ratio: float32.to_bits(
-      value: int.to_float(objective.count) /. int.to_float(objective.needed),
+      value: int.to_float(objective.counted) /. int.to_float(objective.needed),
     ),
     resource_pool: no_resource_pool,
     value: 0,

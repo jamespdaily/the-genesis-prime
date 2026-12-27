@@ -56,7 +56,11 @@ fn spawn_of(
   creature creature: Int,
   number number: Int,
 ) -> checklist_index.Candidate {
-  Candidate(spawn: SpawnId(number), unit: unit_of(tables:, creature:))
+  Candidate(
+    spawn: SpawnId(number),
+    world_id: 0,
+    unit: unit_of(tables:, creature:),
+  )
 }
 
 fn spawns_of(
@@ -325,7 +329,7 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
     })
   let counted =
     list.map(units, fn(unit) {
-      Candidate(spawn: SpawnId(unit.creature_id.value), unit:)
+      Candidate(spawn: SpawnId(unit.creature_id.value), world_id: 0, unit:)
     })
     |> fn(candidates) { checklist_index.checklists(tables:, candidates:) }
     |> list.flat_map(fn(checklist) { checklist.targets })
@@ -337,7 +341,11 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
     })
     |> list.flat_map(fn(unit) {
       list.map(upto(spawns_each - 1, from: 0), fn(at) {
-        Candidate(spawn: SpawnId(unit.creature_id.value * 100 + at), unit:)
+        Candidate(
+          spawn: SpawnId(unit.creature_id.value * 100 + at),
+          world_id: 0,
+          unit:,
+        )
       })
     })
   let indexes = checklist_index.assign(tables:, candidates:)
@@ -502,4 +510,70 @@ pub fn the_four_cannons_of_creature_11251_hold_distinct_checklist_indexes_for_ob
     })
     == [[SpawnId(18_039), SpawnId(18_040), SpawnId(18_041), SpawnId(18_042)]]
     as "objective 4489 is a checklist whose targets are the four cannons"
+}
+
+pub fn the_targets_of_an_event_checklist_hold_distinct_indexes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  // Infestation's objectives 228 (the three vents of TargetGroup 2324, Creature2 22493) and
+  // 1007 (six of the breaches of TargetGroup 4516, Creature2 36844) are type 4, so the
+  // client reads their count as a mask of the units' indexes (0x1405f5860, 0x14007b2d0).
+  let tables = client_tables.shared()
+  let in_world = fn(world_id, creature, numbers) {
+    list.map(numbers, fn(number) {
+      Candidate(..spawn_of(tables:, creature:, number:), world_id:)
+    })
+  }
+  let vents = in_world(1232, 22_493, [1, 2, 3])
+  let breaches = in_world(1232, 36_844, [11, 12, 13, 14, 15, 16, 17, 18, 19])
+  // A vent of another world is no target of Infestation's event.
+  let elsewhere = in_world(51, 22_493, [4])
+  let candidates = list.flatten([vents, breaches, elsewhere])
+  let indexes = checklist_index.assign(tables:, candidates:)
+  assert indexes_of(indexes:, numbers: [1, 2, 3]) == [0, 1, 2]
+  assert indexes_of(indexes:, numbers: [11, 12, 13, 14, 15, 16, 17, 18, 19])
+    == [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  assert indexes_of(indexes:, numbers: [4]) == [0]
+
+  // The event's run takes its indexes after the quests' and the paths', so none of theirs
+  // moves: a creature of every Creature2 row stands in Infestation's world.
+  let everyone =
+    creature2.all(tables)
+    |> list.map(fn(row) {
+      Candidate(
+        spawn: SpawnId(row.id),
+        world_id: 1232,
+        unit: Unit(
+          creature_id: creature2.id(row),
+          faction_id: Faction2Id(row.faction_id),
+          unit_race_id: creature2.unit_race_id(row),
+          set_id: 0,
+        ),
+      )
+    })
+  let checklists = checklist_index.checklists(tables:, candidates: everyone)
+  let others =
+    list.filter(checklists, fn(checklist) {
+      case checklist.counter {
+        checklist_index.EventCounter(..) -> False
+        checklist_index.QuestCounter(..)
+        | checklist_index.PathMissionCounter(..) -> True
+      }
+    })
+  let events =
+    list.filter_map(checklists, fn(checklist) {
+      case checklist.counter {
+        checklist_index.EventCounter(objective_id:) -> Ok(objective_id)
+        checklist_index.QuestCounter(..)
+        | checklist_index.PathMissionCounter(..) -> Error(Nil)
+      }
+    })
+  assert list.sort(events, int.compare) == [228, 1007]
+    as "the type 4 goals the server runs"
+  let alone = checklist_index.indexes(checklists: others)
+  let together = checklist_index.indexes(checklists:)
+  assert list.filter(dict.to_list(alone), fn(found) {
+      dict.get(together, found.0) != Ok(found.1)
+    })
+    == []
 }

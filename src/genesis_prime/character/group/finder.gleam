@@ -441,7 +441,7 @@ pub fn leaves_by_panel(state state: State, map map: MapId) -> Bool {
 /// The server's gaps in the group finder, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
-    "The group finder queues for the four built dungeons alone; no other match type is built, and no veteran queue or prime level.",
+    "The group finder queues for the four built dungeons alone: the built expedition Infestation is reached only by its shuttle, as no other match type is built, and no veteran queue or prime level.",
     "A player in a party cannot queue alone (0x05EF, 0x05F8): it is refused with result 14.",
     "A match is left by one player at a time: no vote to disband or to kick and no replacement is built, so a matched party's leader can kick without a vote.",
     "A match never finishes: 0x05BE is not sent.",

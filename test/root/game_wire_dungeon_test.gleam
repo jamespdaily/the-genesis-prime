@@ -19,6 +19,13 @@
 ////   `opcode.0x15a` takes the Holocrypt to the start, `WorldLocation2 40297`, and Exit
 ////   Instance to the return place in World 22, `WorldLocation2 24997`. The reset:
 ////   genesis_prime/map/dungeon_copy.
+//// - Infestation, World 1232: the shuttle is Creature2 22988, the world database's spawn
+////   15477 in World 51, area 984. Its spell (Spell4Base 16198) and the exit portal's (16098) are
+////   of castMethod 5, so each waits for the client's 0x805 (`opcode.0x805`). `opcode.0x132`: an objective's new
+////   status (`opcode.0x135` its number needed). Its main objectives are 1005, 228, 1007,
+////   1438, 230, 229 and 1500; the doors are Creature2 22494, the panel 22662, the vents
+////   22493, the breaches 36844, the supplies 22489, the parasites 22669 and 26833, the exit
+////   22806. `WorldLocation2 16585`: the Exiles' return place, in World 51.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/bot_frames
@@ -26,6 +33,9 @@ import bots/fight_bot
 import bots/game_client.{type Game}
 import bots/group_bot
 import bots/quest_bot
+import genesis_prime/data/message/client_side_interaction_result.{
+  ClientSideInteractionResult,
+}
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/group_invited
 import genesis_prime/data/message/group_join
@@ -36,11 +46,17 @@ import genesis_prime/data/message/instance_settings_closed.{
   InstanceSettingsClosed,
 }
 import genesis_prime/data/message/instance_settings_show
+import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
+import genesis_prime/data/message/public_event_end
+import genesis_prime/data/message/public_event_objective
+import genesis_prime/data/message/public_event_objective_status
+import genesis_prime/data/message/spell_cast_confirmed.{type SpellCastConfirmed}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_portal
+import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
@@ -52,10 +68,12 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_fields
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None}
@@ -128,6 +146,26 @@ fn dialog_in(
   shown
 }
 
+/// The client's Yes to the interaction of its one cast that the server confirmed.
+fn say_yes(
+  game game: Game,
+  confirmed confirmed: List(SpellCastConfirmed),
+  spell4_base spell4_base: Int,
+) -> Nil {
+  let assert [confirmed] = confirmed as "the server takes the press"
+  let assert Ok(answer) =
+    client_side_interaction_result.encode(ClientSideInteractionResult(
+      cast_id: confirmed.server_cast_id,
+      result: interaction_result.Succeeded,
+      spell4_base_id_plus_one: spell4_base + 1,
+    ))
+  game_client.send_world(
+    game:,
+    message_id: client_side_interaction_result.message_id,
+    body: answer,
+  )
+}
+
 /// Chooses normal in the dialog of the portal `unit_id` and closes it.
 fn choose_normal(game game: Game, unit_id unit_id: Int) -> Nil {
   let assert Ok(chosen) =
@@ -197,6 +235,30 @@ fn saved_at(
   world_zone_id world_zone_id: Int,
   position position: #(Float, Float, Float),
 ) -> #(Game, Int, List(Frame), BitArray) {
+  let #(game, character) =
+    placed_at(
+      started:,
+      number:,
+      name:,
+      level:,
+      world_id:,
+      world_zone_id:,
+      position:,
+    )
+  let #(entry, have) = entered(time:, game:, character:)
+  #(game, character, entry, have)
+}
+
+/// A new player of the level, saved at the place, that has not yet entered.
+fn placed_at(
+  started started: login_support.Started,
+  number number: Int,
+  name name: String,
+  level level: Int,
+  world_id world_id: Int,
+  world_zone_id world_zone_id: Int,
+  position position: #(Float, Float, Float),
+) -> #(Game, Int) {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
     game_wire_support.new_player_at_level(
@@ -213,8 +275,7 @@ fn saved_at(
     world_zone_id:,
     position:,
   )
-  let #(entry, have) = entered(time:, game:, character:)
-  #(game, character, entry, have)
+  #(game, character)
 }
 
 /// Waits until the map of the character's own copy holds no player, from which it counts the
@@ -815,6 +876,366 @@ pub fn a_boat_is_clicked_and_leads_into_the_dungeon_on_the_wire_test() -> Nil {
 
   choose_normal(game:, unit_id: shown.unit_id)
   let #(_, _) = changed_to(world_id: 1263, time:, game:, have:)
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// What a walker of Infestation has read: its bytes beyond the last read, the clock of its
+/// next move, the units shown to it by their unit id and every frame since it boarded.
+type Walker {
+  Walker(
+    time: driven_time.Time,
+    game: Game,
+    have: BitArray,
+    clock: Int,
+    casts: Int,
+    units: dict.Dict(Int, #(Int, #(Float, Float, Float))),
+    frames: List(Frame),
+  )
+}
+
+/// The Creature2 id of the unit a 0x262 creates, its unit id and place; `Error(Nil)` for a
+/// unit of no creature.
+fn creature_shown(
+  body: BitArray,
+) -> Result(#(Int, #(Int, #(Float, Float, Float))), Nil) {
+  let of = fn(creature_id, unit_id, tail) {
+    #(unit_id, #(creature_id, game_client.placed_by_tail(tail:)))
+  }
+  case game_client.created_unit(body:) {
+    Ok(game_client.CreatureCreated(unit:)) ->
+      Ok(of(unit.creature_id, unit.unit_id, unit.tail))
+    Ok(game_client.ObjectCreated(unit_type: static_object.Door, ..)) -> {
+      let assert Ok(unit) = unit_create_door.decode(body)
+      Ok(of(unit.creature_id, unit.unit_id, unit.tail))
+    }
+    Ok(game_client.ObjectCreated(unit_type: static_object.InstancePortal, ..)) -> {
+      let assert Ok(unit) = unit_create_portal.decode(body)
+      Ok(of(unit.creature_id, unit.unit_id, unit.tail))
+    }
+    Ok(game_client.ObjectCreated(..)) -> {
+      let assert Ok(unit) = unit_create_static.decode(body)
+      Ok(of(unit.creature_id, unit.unit_id, unit.tail))
+    }
+    _ -> Error(Nil)
+  }
+}
+
+/// The walker with these frames read.
+fn saw(walker: Walker, frames: List(Frame), have: BitArray) -> Walker {
+  let units =
+    list.fold(
+      game_wire_support.of_id(frames, 0x0262),
+      walker.units,
+      fn(units, frame) {
+        case creature_shown(frame.body) {
+          Ok(#(unit_id, unit)) -> dict.insert(units, unit_id, unit)
+          Error(Nil) -> units
+        }
+      },
+    )
+  Walker(..walker, have:, units:, frames: list.append(walker.frames, frames))
+}
+
+/// Reads until the server is quiet.
+fn settle(walker: Walker) -> Walker {
+  let #(frames, have) =
+    read_settled(time: walker.time, game: walker.game, have: walker.have)
+  saw(walker, frames, have)
+}
+
+fn walk_to(walker: Walker, x: Float, y: Float, z: Float) -> Walker {
+  let clock = walker.clock + 1000
+  game_client.move_to(game: walker.game, clock:, x:, y:, z:)
+  settle(Walker(..walker, clock:))
+}
+
+/// The units shown of the creature, by unit id.
+fn shown_of(
+  walker: Walker,
+  creature_id: Int,
+) -> List(#(Int, #(Float, Float, Float))) {
+  dict.to_list(walker.units)
+  |> list.filter_map(fn(unit) {
+    case unit.1.0 == creature_id {
+      True -> Ok(#(unit.0, unit.1.1))
+      False -> Error(Nil)
+    }
+  })
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+}
+
+/// Walks beside the unit, right-clicks it and waits out the longest cast here, the vents'
+/// 4,000 ms.
+fn use_unit(walker: Walker, unit: #(Int, #(Float, Float, Float))) -> Walker {
+  let #(unit_id, #(x, y, z)) = unit
+  let walker = walk_to(walker, x +. 1.0, y, z)
+  let casts = walker.casts + 1
+  let #(cast, have) =
+    quest_bot.activate(
+      game: walker.game,
+      have: walker.have,
+      read: fn(game, have) { read_settled(time: walker.time, game:, have:) },
+      client_cast_id: casts,
+      unit_id:,
+    )
+  assert cast.confirmed != [] as "the server takes the press"
+  let walker = saw(Walker(..walker, casts:), cast.frames, have)
+  driven_time.advance(time: walker.time, ms: 4000)
+  settle(walker)
+}
+
+/// The objectives the walker was told succeeded, in the order told.
+fn succeeded(walker: Walker) -> List(Int) {
+  bot_frames.decoded(
+    walker.frames,
+    public_event_objective.message_id,
+    public_event_objective.decode,
+  )
+  |> list.filter_map(fn(told) {
+    case told.objective.status {
+      public_event_objective_status.Succeeded -> Ok(told.objective.objective_id)
+      _ -> Error(Nil)
+    }
+  })
+  |> list.unique
+}
+
+/// The unit ids of the doors the walker was told have opened.
+fn opened(walker: Walker) -> List(Int) {
+  bot_frames.decoded(
+    walker.frames,
+    unit_stand_state.message_id,
+    unit_stand_state.decode,
+  )
+  |> list.filter_map(fn(state) {
+    case state.stand_state {
+      4 -> Ok(state.unit_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The door shown nearest the place.
+fn door_at(walker: Walker, x: Float, z: Float) -> Int {
+  let assert [#(unit_id, _), ..] =
+    shown_of(walker, 22_494)
+    |> list.sort(fn(first, second) {
+      let away = fn(unit: #(Int, #(Float, Float, Float))) {
+        float.absolute_value(unit.1.0 -. x)
+        +. float.absolute_value(unit.1.2 -. z)
+      }
+      float.compare(away(first), away(second))
+    })
+    as "a door is shown"
+  unit_id
+}
+
+/// Kills each creature shown of this Creature2 id that still lives, one after another. A dead
+/// one stands until its body is removed, the boss's for longer than the walk to the next place.
+fn kill_all(walker: Walker, creature_id: Int) -> Walker {
+  list.fold(shown_of(walker, creature_id), walker, fn(walker, unit) {
+    let #(unit_id, #(x, y, z)) = unit
+    case
+      list.contains(game_wire_support.destroyed_units(walker.frames), unit_id)
+      || list.any(game_client.health_in(frames: walker.frames), fn(health) {
+        health.0 == unit_id && health.1 == 0
+      })
+    {
+      True -> walker
+      False -> {
+        let walker = walk_to(walker, x, y, z +. 3.0)
+        let casts = walker.casts + 100
+        let #(have, _, frames) =
+          game_wire_support.press_until_dead_reading(
+            time: walker.time,
+            game: walker.game,
+            have: walker.have,
+            bag_index: fight_bot.paralytic_surge.bag_index,
+            cast_ms: fight_bot.paralytic_surge.cast_ms,
+            lingers_ms: fight_bot.paralytic_surge.lingers_ms,
+            beast: unit_id,
+            cast_id: casts,
+          )
+        let walker = saw(Walker(..walker, casts:), frames, have)
+        driven_time.advance(time: walker.time, ms: 5000)
+        settle(walker)
+      }
+    }
+  })
+}
+
+// Whole server: the use's cast, the map's tell and the tracker's message are one client flow that no rule test joins, from the shuttle's click to the exit
+pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- game_wire_support.on_rows_without_paralytic_surges_recharge
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
+  // Level 50, so the walk's fights are short.
+  let #(game, character) =
+    placed_at(
+      started:,
+      number: 1,
+      name: "Zed Qu",
+      level: 50,
+      world_id: 51,
+      world_zone_id: 984,
+      position: #(5826.0, -861.45, -2291.7),
+    )
+  // An Exile (Faction2 167), whose shuttle this is: the return place goes by faction.
+  let assert Ok(_) =
+    pog.query("update character set faction_id = 167 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pog.named_connection(started.settings.pool.pool_name))
+  let #(entry, have) = entered(time:, game:, character:)
+  let assert [shuttle] =
+    list.filter_map(
+      game_wire_support.of_id(entry, unit_create_portal.message_id),
+      fn(frame) { unit_create_portal.decode(frame.body) },
+    )
+    |> list.filter(fn(portal) { portal.creature_id == 22_988 })
+    as "the shuttle is in sight"
+  let #(cast, have) =
+    quest_bot.activate(
+      game:,
+      have:,
+      read: fn(game, have) { read_settled(time:, game:, have:) },
+      client_cast_id: 1,
+      unit_id: shuttle.unit_id,
+    )
+  say_yes(game:, confirmed: cast.confirmed, spell4_base: 16_198)
+  let #(finished, have) = read_settled(time:, game:, have:)
+  let shown =
+    dialog_in(
+      frames: list.append(cast.frames, finished),
+      why: "one at the cast's end",
+    )
+  choose_normal(game:, unit_id: shown.unit_id)
+  let #(aboard, have) = changed_to(world_id: 1232, time:, game:, have:)
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 1157))
+  game_client.send_world(
+    game:,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
+  let #(landed, have) = read_settled(time:, game:, have:)
+  let walker =
+    Walker(
+      time:,
+      game:,
+      have:,
+      clock: 3000,
+      casts: 1,
+      units: dict.new(),
+      frames: [],
+    )
+  let walker = saw(walker, list.append(aboard, landed), have)
+
+  // Step 1 and the three vents, after which the airlock opens.
+  let walker = walk_to(walker, -0.2, -500.0, 87.6)
+  assert succeeded(walker) == [1005]
+  let walker = walk_to(walker, -0.2, -500.0, 60.0)
+  let vents = shown_of(walker, 22_493)
+  assert list.length(vents) == 3
+  assert shown_of(walker, 36_844) == [] as "no breach yet"
+  let walker = list.fold(vents, walker, use_unit)
+  assert list.contains(succeeded(walker), 228)
+  let walker = walk_to(walker, 0.0, -500.0, 95.0)
+  let airlock = door_at(walker, 0.0, 100.8)
+  assert list.contains(opened(walker), airlock)
+
+  // The six breaches, after which the hallway's door opens.
+  let walker =
+    list.fold(
+      [
+        #(-101.7, -502.2, 171.7),
+        #(-141.3, -510.3, 117.8),
+        #(-132.4, -503.3, 185.6),
+        #(-132.7, -505.4, 90.8),
+        #(-123.6, -510.2, 103.3),
+        #(-83.0, -509.1, 160.1),
+      ],
+      walker,
+      fn(walker, at) {
+        let walker = walk_to(walker, at.0 +. 1.0, at.1, at.2)
+        let assert [breach, ..] =
+          list.filter(shown_of(walker, 36_844), fn(unit) {
+            float.absolute_value(unit.1.0 -. at.0) <. 0.5
+            && float.absolute_value(unit.1.2 -. at.2) <. 0.5
+          })
+          as "the breach stands at its place"
+        use_unit(walker, breach)
+      },
+    )
+  assert list.contains(succeeded(walker), 1007)
+  let walker = walk_to(walker, -72.4, -512.7, 134.0)
+  assert list.contains(opened(walker), door_at(walker, -72.4, 139.2))
+
+  // The panel opens the Medical Bay, which the walker then finds.
+  let walker = walk_to(walker, -27.0, -521.0, 89.0)
+  let assert [panel] = shown_of(walker, 22_662)
+  let walker = use_unit(walker, panel)
+  assert list.contains(opened(walker), door_at(walker, -34.1, 86.6))
+  let walker = walk_to(walker, -34.5, -522.7, 69.1)
+  assert list.contains(succeeded(walker), 1438)
+
+  // The supplies, after which the parasites and their boss stand.
+  let walker = walk_to(walker, -77.0, -525.6, 52.0)
+  let assert [supplies] = shown_of(walker, 22_489)
+  let walker = use_unit(walker, supplies)
+  assert list.contains(succeeded(walker), 230)
+  let walker =
+    list.fold(
+      [
+        #(0.0, -500.0, 84.0),
+        #(-124.0, -510.2, 114.0),
+        #(-67.0, -512.9, 139.0),
+        #(1.0, -497.2, 114.0),
+        #(-71.0, -512.9, 117.0),
+        #(-33.0, -500.0, 60.0),
+        #(-0.3, -500.0, 35.1),
+      ],
+      walker,
+      fn(walker, at) {
+        walk_to(walker, at.0, at.1, at.2 +. 6.0)
+        |> kill_all(22_669)
+        |> kill_all(26_833)
+      },
+    )
+  assert list.contains(succeeded(walker), 229)
+    && list.contains(succeeded(walker), 1500)
+    as "the parasites and their boss are dead"
+  let assert [end] =
+    bot_frames.decoded(
+      walker.frames,
+      public_event_end.message_id,
+      public_event_end.decode,
+    )
+    as "the event ends once"
+  assert end.event_id == 95
+
+  // The exit returns the walker beside the Exiles' shuttle.
+  let walker = walk_to(walker, 4.0, -500.0, -12.1)
+  let assert [exit] = shown_of(walker, 22_806)
+  let walker = walk_to(walker, exit.1.0 +. 1.0, exit.1.1, exit.1.2)
+  let #(cast, have) =
+    quest_bot.activate(
+      game:,
+      have: walker.have,
+      read: fn(game, have) { read_settled(time:, game:, have:) },
+      client_cast_id: walker.casts + 1,
+      unit_id: exit.0,
+    )
+  say_yes(game:, confirmed: cast.confirmed, spell4_base: 16_098)
+  let #(outside, _) = changed_to(world_id: 51, time:, game:, have:)
+  let own = game_client.unit_create_player_in(frames: outside)
+  let back = quest_plan_support.place_of(location_id: 16_585)
+  assert game_wire_support.is_near(
+    left: game_client.placed_by_tail(tail: own.tail),
+    right: #(start_place.x(back), start_place.y(back), start_place.z(back)),
+  )
   game_client.close(game:)
   login_support.stop(started)
 }

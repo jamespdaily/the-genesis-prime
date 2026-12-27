@@ -43,6 +43,7 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/residence/decor_prop
+import genesis_prime/character/residence/neighbour_invite
 import genesis_prime/character/residence/visit
 import genesis_prime/character/roll/roll
 import genesis_prime/character/seat
@@ -156,10 +157,13 @@ pub type State {
     /// The ignore and rival entries the character holds, as the store held them at login, by
     /// friendship id; a play's 0x3BE list is built from them and a map change keeps them.
     friendships: List(store.HeldFriendship),
-    /// What is held of the friends and of what the client was told of them; a map change keeps
-    /// it and a camp drops it with the character
+    /// What is held of the friends and neighbours and of what the client was told of them; a map
+    /// change keeps it and a camp drops it with the character
     /// (genesis_prime/character/friendship/friend_status).
     friends: friend_status.State,
+    /// The neighbour list and the one invite waiting for its answer; a map change keeps them
+    /// (genesis_prime/character/residence/neighbour_invite).
+    neighbouring: neighbour_invite.State,
     /// The friend invites the character holds and has sent, as a map change keeps them and a
     /// camp closes them (genesis_prime/character/friendship/friend_invite).
     invites: Invites,
