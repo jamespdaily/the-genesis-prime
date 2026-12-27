@@ -1065,11 +1065,12 @@ fn player_change_armed(
     lasting.NoLife -> panic as "a row landed on a player has a life"
   }
   // A field's change is told with the field's end: a unit that walks in late holds it for the
-  // time the field has left, and one create of that unit lists it so.
-  let effect = case spell_plan.is_field(spell:), ends_ms {
-    True, Some(ms) ->
+  // time the field has left, and one create of that unit lists it so. A state's mark changes
+  // nothing and is told as the caster's node lists it.
+  let effect = case spell_plan.is_field(spell:), ends_ms, change {
+    _, _, player_change.Shows | True, None, _ | False, _, _ -> effect
+    True, Some(ms), _ ->
       unit_casts.HeldEffect(..effect, ends: unit_casts.EndsAt(ms:))
-    True, None | False, _ -> effect
   }
   let #(cast, pushed) = kept_pushed_off(cast:, cast_id:, on:)
   let #(cast, cancels) =
