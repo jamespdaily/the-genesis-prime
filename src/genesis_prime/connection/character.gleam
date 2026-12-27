@@ -1129,7 +1129,7 @@ fn carried_out(
               None -> connection_state.end_for(session:, now:, text:)
               Some(reason) ->
                 connection_state.told(
-                  session: Session(..session, status: original.status),
+                  session:,
                   now:,
                   reason:,
                   level: step.LogError,

@@ -496,6 +496,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       ItemStore(item_store_asked.StorePurchase(message:))
     client_message.StorePurchaseForCharacter(message:) ->
       ItemStore(item_store_asked.StorePurchaseForCharacter(message:))
+    client_message.StoreHistoryRequest(message:) ->
+      ItemStore(item_store_asked.StoreHistoryRequest(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)
