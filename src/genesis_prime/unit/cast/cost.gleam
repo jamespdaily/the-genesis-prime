@@ -58,7 +58,8 @@ import genesis_prime/unit/cast/state.{
   FinishTold, ForcedMoveStarts, Gain, Log, NotBuilt, OtherPlayerCastWent,
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Paid, Pay, QuestAdvanced,
   Refuse, Send, SendLogged, ShortcutCast, StartTimer, StealthChanged, Strike,
-  SummonGone, SummonMade, TargetChangeEnds, TargetChangeStarts, TickStrike,
+  RideBoarded, RideLeft, SummonGone, SummonMade, TargetChangeEnds,
+  TargetChangeStarts, TickStrike,
   Unheld, Unpaid, UnreadSpend, UsedUnitDespawns,
 }
 import gleam/bool
@@ -407,7 +408,9 @@ pub fn after_payments(
         | ShortcutCast(..)
         | QuestAdvanced(..)
         | SummonMade(..)
-        | SummonGone(..) -> resources
+        | SummonGone(..)
+        | RideBoarded(..)
+        | RideLeft(..) -> resources
       }
     }),
   )
@@ -525,7 +528,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
-      missing: "The combat sprint (Spell4 1316, which the client's key frame starts in combat) runs the press check, which reads only the dead bit of its caster conditions row 1 (mask 225), not the bits with the values 32, 64 and 128.",
+      missing: "The press check, the combat sprint's (Spell4 1316, caster conditions row 1, mask 225) among them, reads the dead, combat, moving, piloting and embarked bits of a spell's caster conditions, not the bits with the values 128, 256 and 512.",
     ),
     gap.Entry(
       area: "Focus",

@@ -84,6 +84,7 @@ import genesis_prime/data/table/id.{
   type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
 }
 import genesis_prime/platform/step/step.{type TimerId, LogDebug, LogWarning}
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/recall_spells
@@ -123,6 +124,18 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
+
+/// The bits of a caster Spell4Conditions row that `condition_refusal` reads.
+const combat_condition = 0x2
+
+const moving_condition = 0x8
+
+const piloting_condition = 0x20
+
+const embarked_condition = 0x40
+
+/// The bit of the client's state flags that says the unit is moving.
+const moving_state_flag = 0x2
 
 /// What a press is refused or cast without, because the server does not build what the cast
 /// needs: the sentence of each kind of `NotBuilt` or `Dropped*` key, then the limits of the
@@ -1153,6 +1166,11 @@ pub fn verdict(
       Some(_) | None -> Refuse(result: cast_result.SpellAlreadyCasting)
     },
   )
+  // A release is the second half of a press already judged.
+  use <- cast_cost.refuse_when(case is_release {
+    True -> None
+    False -> condition_refusal(cast:, caster:, spell:)
+  })
   use <- cast_cost.refuse_when(cast_cost.restricted(
     cast:,
     held: caster.held,
@@ -1206,6 +1224,58 @@ pub fn verdict(
           }
       }
   }
+}
+
+/// What the spell's caster conditions beyond the dead bit (`refused_life`) refuse, in bit
+/// order (`CheckCastCaster`, `0x1403afb10`): a masked bit whose value bit is set wants the
+/// caster so, and one whose value bit is not set wants it not so. A rider pilots its mount;
+/// that the client also counts it embarked is a guess.
+fn condition_refusal(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+) -> Option(cast_result.CastResult) {
+  let riding = option.is_some(ride.riding(state: cast.ride))
+  let moving = int.bitwise_and(caster.state_flags, moving_state_flag) != 0
+  [
+    #(
+      combat_condition,
+      caster.in_combat,
+      cast_result.CasterCannotBeInCombat,
+      cast_result.CasterMustBeInCombat,
+    ),
+    #(
+      moving_condition,
+      moving,
+      cast_result.CasterCannotBeMoving,
+      cast_result.CasterMustBeMoving,
+    ),
+    #(
+      piloting_condition,
+      riding,
+      cast_result.CasterCannotBePiloting,
+      cast_result.CasterMustBePiloting,
+    ),
+    #(
+      embarked_condition,
+      riding,
+      cast_result.CasterCannotBeEmbarked,
+      cast_result.CasterMustBeEmbarked,
+    ),
+  ]
+  |> list.find_map(fn(condition) {
+    let #(bit, holds, cannot, must) = condition
+    let wanted = int.bitwise_and(spell.caster_bits.value, bit) != 0
+    case
+      int.bitwise_and(spell.caster_bits.mask, bit) != 0 && holds != wanted,
+      wanted
+    {
+      False, _ -> Error(Nil)
+      True, True -> Ok(must)
+      True, False -> Ok(cannot)
+    }
+  })
+  |> option.from_result
 }
 
 /// The verdict on a press whose primary target is another player in the caster's picture
