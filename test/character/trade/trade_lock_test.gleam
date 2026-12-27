@@ -442,7 +442,9 @@ pub fn a_repeated_or_offered_salvage_changes_nothing_test() -> Nil {
   let #(done, _) =
     driver.steps(state: asked, rules:, messages: [
       character_message.Answered(
-        outcome: character_ask.Answered(answer: store.ForItems(store.ItemsSaved)),
+        outcome: character_ask.Answered(
+          answer: store.ForItems(store.StacksMade(made: [])),
+        ),
       ),
     ])
   assert list.find(done.items, fn(item) { item.item_guid == 62 }) == Error(Nil)

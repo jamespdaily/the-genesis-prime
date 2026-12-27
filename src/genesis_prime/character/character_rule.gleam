@@ -16676,21 +16676,13 @@ fn bag_given(
     ])
     Ok(size) ->
       case
-        list.try_fold(wanted, #(lowered, []), fn(so_far, want) {
-          let #(items, placed) = so_far
-          let #(item2_id, amount) = want
-          item_placement.place(
-            tables: rules.tables,
-            items:,
-            size:,
-            item2_id:,
-            amount:,
-            item_flags: 0,
-            unix_ms: step.unix_milliseconds(now:),
-          )
-          |> result.map(fn(done) { #(done.1, [done.0, ..placed]) })
-          |> result.map_error(fn(failure) { #(item2_id, failure) })
-        })
+        item_placement.place_all(
+          tables: rules.tables,
+          items: lowered,
+          size:,
+          wanted:,
+          unix_ms: step.unix_milliseconds(now:),
+        )
       {
         Error(#(_, item_placement.NoRoom)) ->
           event_outs(
@@ -16713,8 +16705,7 @@ fn bag_given(
               <> text,
           ),
         ])
-        Ok(#(_, placed)) -> {
-          let placed = list.reverse(placed)
+        Ok(placed) -> {
           let own = fn(growth: store.StackGrowth) {
             growth.item_guid == bag.item_guid
           }

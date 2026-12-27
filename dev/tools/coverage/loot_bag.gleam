@@ -51,6 +51,8 @@ pub type Report {
     without_a_record: Int,
     /// Item2 rows a SalvageException row of flags without bit 0 names, with no 0x100.
     exception_only_items: Int,
+    /// Those of `exception_only_items` that are quest items with a fixed yield.
+    quest_items: Int,
     /// Item2 rows with no exception row and no 0x100, of a type a Salvage row names at or below
     /// the row's power level.
     salvage_row_items: Int,
@@ -133,6 +135,10 @@ pub fn measure(
     exception_only_items: list.count(others, fn(row) {
       set.contains(named, row.id)
     }),
+    quest_items: list.count(others, fn(row) {
+      set.contains(named, row.id)
+      && result.is_ok(salvage_yield.quest_yield(row.id))
+    }),
     salvage_row_items: list.length(allowed),
     salvaged_items: list.count(allowed, fn(row) {
       result.is_ok(salvage_yield.drops(tables:, row:, level: row.power_level))
@@ -170,9 +176,11 @@ pub fn render(report report: Report) -> String {
   <> " of "
   <> int.to_string(report.salvage_row_items)
   <> " Item2 rows of a type a Salvage row names at or below their power level give one salvage result (the client sends them from the salvage confirm; worn and banked ones are refused)\n"
-  <> "Salvage lacks: contents of kits, rune sacks, coffers and other non-gear items with no recorded contents; lockbox keys; quest items a player salvages (32895, 34057, 47806), refused; cloth salvageables (Item2 type 453, deprecated and never held); five rarer tech scraps, never given; the extra result of a salvage critical; an item whose item level was raised past its Item2 row; salvage achievements\n"
+  <> "Salvage lacks: contents of kits, rune sacks, coffers and other non-gear items with no recorded contents; lockbox keys; the quest item 47806, refused; cloth salvageables (Item2 type 453, deprecated and never held); five rarer tech scraps, never given; the extra result of a salvage critical; an item whose item level was raised past its Item2 row; salvage achievements\n"
   <> int.to_string(report.exception_only_items)
-  <> " Item2 rows are named by a SalvageException row of flags 0: the client sends them from the salvage confirm, and the server gives them no effect\n"
+  <> " Item2 rows are named by a SalvageException row of flags 0: the client sends them from the salvage confirm; the server gives "
+  <> int.to_string(report.quest_items)
+  <> " of them, quest items, their fixed yield and the others no effect\n"
   <> int.to_string(report.below_salvage_rows)
   <> " Item2 rows are of a type whose Salvage rows are all above their power level: the client refuses them itself (0x48)"
 }

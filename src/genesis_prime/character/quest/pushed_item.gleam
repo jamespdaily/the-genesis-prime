@@ -13,7 +13,8 @@
 ////   reads no push column and no bag room. The items come at the accept, as bezgelor gives them.
 //// - **Only what is short is given** (this server's choice): the count less what
 ////   `quest.held_count` finds, so an accept after an abandon or a lost save makes no second
-////   copy. An item in the bank is not counted there, so it is given again.
+////   copy. An item in the bank is not counted there, so it is given again. A retry of a botched
+////   quest is an accept too.
 //// - **A count of 0 means 1**: bezgelor's reading, a marked guess.
 //// - **Bags with no room refuse the accept** (this server's choice).
 //// - **The tutorial's grant** (`tutorial.grant`) takes a quest without this rule: none of its
@@ -97,7 +98,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest pushed items",
-      missing: "taking pushed and collected items back at turn-in and abandon: they stay in the bags, as the client's rows say nothing about taking them",
+      missing: "taking pushed and collected items back at turn-in and abandon: they stay in the bags, as the client's rows say nothing about taking them. So the parts left from quest 9035 make 9044, 9048 or 9049 ready to turn in at its accept",
     ),
     gap.Entry(
       area: "Quest pushed items",

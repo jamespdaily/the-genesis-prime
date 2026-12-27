@@ -269,10 +269,6 @@ const vendor_reason = 7
 /// The reason a bought-back item is shown for (Item.CodeEnumItemUpdateReason 16, Buyback).
 const buyback_reason = 16
 
-/// The reason a quest's pushed item is added with (Item.CodeEnumItemUpdateReason 8, Quest),
-/// which writes no loot line. A marked guess: no client code names the reason of a pushed item.
-const quest_reason = 8
-
 /// The reason a given item is shown for (Item.CodeEnumItemUpdateReason 4, Cheat): the
 /// client raises one loot-channel notice for it (`opcode.0x111.reason_cheat`).
 const cheat_reason = 4
@@ -959,7 +955,8 @@ pub fn answered(
         Bought -> vendor_reason
         BoughtBack(..) -> buyback_reason
         Given -> cheat_reason
-        Pushed -> quest_reason
+        // A marked guess: no client code names the reason of a pushed item.
+        Pushed -> item_frame.quest
         Looted | Taking(..) -> loot_reason
       }
       let #(buyback, removal) = case purchase.kind {
