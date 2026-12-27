@@ -387,6 +387,7 @@ pub fn gaps() -> List(gap.Entry) {
       "the level Account (2) is refused, and a player's own other characters are not made roommates",
       "the achievement for the first neighbour (Achievement 4887, type 109) is not counted",
       "half of a surrogate pair in a typed name ends the connection at the decode, as for a friend's name",
+      "a tell to a player who is between two maps finds nobody, so an accept or an evict by the other reaches that player's window only at the next login",
       "the server's choices, marked guesses: an invite waits 60 seconds (another server's value) and an open one is kept over a map change; a decline answers 13 with an empty name, a timeout 12 to both, an invited player who leaves 12 to the inviter; an accept still makes the link when the inviter has left",
     ],
     fn(missing) { gap.Entry(area: "Neighbours", missing:) },

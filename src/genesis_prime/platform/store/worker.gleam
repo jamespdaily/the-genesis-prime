@@ -1644,11 +1644,11 @@ fn neighbour_accept_answer(
     _, True, False, False ->
       store.NeighbourAccepted(
         neighbour: store.HeldNeighbour(
-          card: store.CharacterInfo(
-            character_id: store.character_id(number: inviter),
+          card: character_info(
+            character_id: inviter,
             name: row.name,
             faction_id: row.faction_id,
-            class_id: ClassId(row.class_id),
+            class_id: row.class_id,
             path: row.path,
             level: row.level,
             last_saved_ms: row.last_saved_ms,
@@ -1658,6 +1658,27 @@ fn neighbour_accept_answer(
         their_level: neighbour_level.from_value(row.inviter_permission),
       )
   }
+}
+
+/// A character's card from the columns a statement read of it.
+fn character_info(
+  character_id character_id: Int,
+  name name: String,
+  faction_id faction_id: Int,
+  class_id class_id: Int,
+  path path: Int,
+  level level: Int,
+  last_saved_ms last_saved_ms: Int,
+) -> store.CharacterInfo {
+  store.CharacterInfo(
+    character_id: store.character_id(number: character_id),
+    name:,
+    faction_id:,
+    class_id: ClassId(class_id),
+    path:,
+    level:,
+    last_saved_ms:,
+  )
 }
 
 /// The number the character_friendship table keeps for a kind of entry: the client's own, as
@@ -3553,11 +3574,11 @@ fn info(
         case rows {
           [] -> InfoNotFound
           [row] ->
-            store.InfoFound(info: store.CharacterInfo(
-              character_id: store.character_id(number: row.character_id),
+            store.InfoFound(info: character_info(
+              character_id: row.character_id,
               name: row.name,
               faction_id: row.faction_id,
-              class_id: ClassId(row.class_id),
+              class_id: row.class_id,
               path: row.path,
               level: row.level,
               last_saved_ms: row.last_saved_ms,
@@ -6644,11 +6665,11 @@ fn load_character(
           )
         }),
         friend_cards: list.map(friendship_rows, fn(row) {
-          store.CharacterInfo(
-            character_id: store.character_id(number: row.other_character_id),
+          character_info(
+            character_id: row.other_character_id,
             name: row.name,
             faction_id: row.faction_id,
-            class_id: ClassId(row.class_id),
+            class_id: row.class_id,
             path: row.path,
             level: row.level,
             last_saved_ms: row.last_saved_ms,
@@ -6656,11 +6677,11 @@ fn load_character(
         }),
         neighbours: list.map(neighbour_rows, fn(row) {
           store.HeldNeighbour(
-            card: store.CharacterInfo(
-              character_id: store.character_id(number: row.character_id),
+            card: character_info(
+              character_id: row.character_id,
               name: row.name,
               faction_id: row.faction_id,
-              class_id: ClassId(row.class_id),
+              class_id: row.class_id,
               path: row.path,
               level: row.level,
               last_saved_ms: row.last_saved_ms,

@@ -55,6 +55,7 @@ import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 
 /// The time between two rounds, in milliseconds: the most a friend's coming, going or level is
 /// late. A guess: no client fact sets a delay.
@@ -212,13 +213,13 @@ pub fn held_changed(
   neighbours listed: List(Neighbour),
 ) -> #(State, List(Effect)) {
   let ids = watched_ids(held:, neighbours: listed)
-  let friends = friend_ids(held:)
+  let friends = set.from_list(friend_ids(held:))
   let kept =
     dict.take(state.watched, ids)
     |> dict.map_values(fn(character_id, watched) {
       Watched(
         ..watched,
-        told: case list.contains(friends, character_id) {
+        told: case set.contains(friends, character_id) {
           True -> watched.told
           False -> None
         },
@@ -372,7 +373,7 @@ pub fn round(
 ) -> #(State, List(Effect)) {
   let state = rows_read(state:, found:, now_ms:)
   let rows = rows_by_id(found:)
-  let friends = friend_ids(held:)
+  let friends = set.from_list(friend_ids(held:))
   let #(state, sent) =
     list.map_fold(
       watched_ids(held:, neighbours: listed),
@@ -388,7 +389,7 @@ pub fn round(
             }
         }
         let #(watched, to_friends) = case
-          list.contains(friends, character_id),
+          set.contains(friends, character_id),
           read
         {
           True, Some(read) ->

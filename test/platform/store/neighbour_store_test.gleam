@@ -22,9 +22,9 @@ import gleam/int
 import gleam/list
 import platform/store/account_store_support.{type Store}
 import pog
+import support/account_race_support.{type Scene, Scene}
 import support/character_support
-import support/number_support
-import tools/open_wait
+import support/table_lock_support
 import tools/owned_test
 
 const limit = 25
@@ -74,11 +74,31 @@ fn pair(pool_size pool_size: Int) -> #(Store, Party, Party) {
   #(store, mine, eve)
 }
 
-fn ask(store: Store, request: store.NeighbourRequest) -> NeighbourAnswer {
-  let assert ForNeighbours(answer) =
-    account_store_support.ask(store:, request: Neighbours(request))
+fn neighbour_answer(answer: store.Answer) -> NeighbourAnswer {
+  let assert ForNeighbours(answer) = answer
     as "a neighbour request is answered with the neighbours' answer"
   answer
+}
+
+fn ask(store: Store, request: store.NeighbourRequest) -> NeighbourAnswer {
+  neighbour_answer(account_store_support.ask(
+    store:,
+    request: Neighbours(request),
+  ))
+}
+
+fn accepting(
+  accepter: Party,
+  inviter: Party,
+  limit: Int,
+) -> store.NeighbourRequest {
+  AcceptNeighbour(
+    account_id: accepter.account,
+    character_id: store.character_id(accepter.id),
+    session_epoch: accepter.epoch,
+    inviter: store.character_id(inviter.id),
+    limit:,
+  )
 }
 
 fn accept(
@@ -87,27 +107,85 @@ fn accept(
   inviter: Party,
   limit: Int,
 ) -> NeighbourAnswer {
-  ask(
-    store,
-    AcceptNeighbour(
-      account_id: accepter.account,
-      character_id: store.character_id(accepter.id),
-      session_epoch: accepter.epoch,
-      inviter: store.character_id(inviter.id),
-      limit:,
-    ),
+  ask(store, accepting(accepter, inviter, limit))
+}
+
+fn evicting(mine: Party, theirs: Party) -> store.NeighbourRequest {
+  EvictNeighbour(
+    account_id: mine.account,
+    character_id: store.character_id(mine.id),
+    session_epoch: mine.epoch,
+    neighbour: store.character_id(theirs.id),
   )
 }
 
 fn evict(store: Store, mine: Party, theirs: Party) -> NeighbourAnswer {
-  ask(
-    store,
-    EvictNeighbour(
-      account_id: mine.account,
-      character_id: store.character_id(mine.id),
-      session_epoch: mine.epoch,
-      neighbour: store.character_id(theirs.id),
-    ),
+  ask(store, evicting(mine, theirs))
+}
+
+/// The requests of `party`'s store raced for a row the test holds.
+fn racing(store: Store, party: Party) -> Scene {
+  Scene(
+    store:,
+    account: party.account,
+    characters: [],
+    arrivals: process.new_subject(),
+  )
+}
+
+/// Takes the lock lock_neighbours.sql takes on the party's character. Not `for update`: the
+/// foreign key check of an accept's insert would wait for that too, and hide a missing lock.
+fn lock_the_character(party: Party) -> fn(pog.Connection) -> Nil {
+  fn(connection) {
+    let assert Ok(_) =
+      pog.query(
+        "select character_id from character where character_id = $1 for no key update",
+      )
+      |> pog.parameter(pog.int(party.id))
+      |> pog.execute(connection)
+      as "the character's row was locked"
+    Nil
+  }
+}
+
+/// The answers to both requests, started while the test holds the row of `shared`, the lower of
+/// the pair's ids: both wait for it together, and either may go first.
+fn at_once(
+  store: Store,
+  shared: Party,
+  one: store.NeighbourRequest,
+  other: store.NeighbourRequest,
+) -> List(NeighbourAnswer) {
+  account_race_support.asked_over(
+    scene: racing(store, shared),
+    lock: lock_the_character(shared),
+    requests: [Neighbours(one), Neighbours(other)],
+  )
+  |> list.map(neighbour_answer)
+}
+
+/// `at_once`, with `second` started when `first` waits: the database serves a row's waiters in
+/// the order they came.
+fn in_turn(
+  store: Store,
+  shared: Party,
+  first: store.NeighbourRequest,
+  second: store.NeighbourRequest,
+) -> #(NeighbourAnswer, NeighbourAnswer) {
+  let scene = racing(store, shared)
+  let open =
+    table_lock_support.hold_open(
+      pool: store.pool,
+      work: lock_the_character(shared),
+    )
+  let firsts = account_race_support.start(scene:, request: Neighbours(first))
+  account_race_support.await_waiting(scene:, count: 1)
+  let seconds = account_race_support.start(scene:, request: Neighbours(second))
+  account_race_support.await_waiting(scene:, count: 2)
+  table_lock_support.release_lock(open)
+  #(
+    neighbour_answer(account_race_support.answered(firsts)),
+    neighbour_answer(account_race_support.answered(seconds)),
   )
 }
 
@@ -210,16 +288,8 @@ fn assert_limits() -> Nil {
 fn assert_two_at_the_limit() -> Nil {
   let #(store, mine, eve) = pair(pool_size: 4)
   let third = party(store, eve.account, "Cy Dee")
-  let answers = process.new_subject()
-  list.each([eve, third], fn(inviter) {
-    process.spawn(fn() {
-      process.send(answers, accept(store, mine, inviter, 1))
-    })
-  })
   let received =
-    list.map(number_support.counting(from: 1, count: 2), fn(_) {
-      open_wait.received(from: answers, what: "both accepts to be answered")
-    })
+    at_once(store, mine, accepting(mine, eve, 1), accepting(mine, third, 1))
   assert list.count(received, fn(answer) {
       answer == NeighbourListFull(role: Accepter)
     })
@@ -249,15 +319,24 @@ fn assert_evicts_and_levels() -> Nil {
   let mine = Party(..mine, epoch: login(store, mine.account, mine.id))
   let eve = Party(..eve, epoch: login(store, eve.account, eve.id))
   // Two evicts of one pair at once take the two locks in one order.
-  let answers = process.new_subject()
-  list.each([#(mine, eve), #(eve, mine)], fn(sides) {
-    process.spawn(fn() { process.send(answers, evict(store, sides.0, sides.1)) })
-  })
-  list.each(number_support.counting(from: 1, count: 2), fn(_) {
-    assert open_wait.received(from: answers, what: "both evicts to be answered")
-      == NeighbourEvicted
-  })
+  assert at_once(store, mine, evicting(mine, eve), evicting(eve, mine))
+    == [NeighbourEvicted, NeighbourEvicted]
   assert rows(store) == []
+  account_store_support.stop(store)
+}
+
+/// An accept and an evict of one pair at once: the later one wins, and both rows or none are
+/// left, never one.
+fn assert_evict_against_accept() -> Nil {
+  let #(store, mine, eve) = pair(pool_size: 4)
+  let accept = accepting(mine, eve, limit)
+  let evict = evicting(eve, mine)
+  let assert #(NeighbourAccepted(..), NeighbourEvicted) =
+    in_turn(store, mine, accept, evict)
+  assert rows(store) == []
+  let assert #(NeighbourEvicted, NeighbourAccepted(..)) =
+    in_turn(store, mine, evict, accept)
+  assert rows(store) == linked(mine, eve)
   account_store_support.stop(store)
 }
 
@@ -283,5 +362,6 @@ pub fn neighbour_links_are_stored_in_pairs_test() -> Nil {
   assert_limits()
   assert_two_at_the_limit()
   assert_evicts_and_levels()
+  assert_evict_against_accept()
   assert_deleted()
 }

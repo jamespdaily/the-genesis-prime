@@ -1,14 +1,16 @@
 //// Two players become neighbours on the whole server, over two real sockets and a real database,
-//// and one of them finds the list at its next login. Expected values come from `opcode.0x507`,
-//// `opcode.0x512`, `opcode.0x513`, `opcode.0x514`, `opcode.0x519` and
-//// `opcode.0x536.neighbour`. Every wait is for bytes the server writes, with a deadline a passing
-//// test never reaches.
+//// each finds the other in its list at its next login, and one evicts the other. Expected values
+//// come from `opcode.0x507`, `opcode.0x512`, `opcode.0x513`, `opcode.0x514`, `opcode.0x515`,
+//// `opcode.0x519` and `opcode.0x536.neighbour`. Every wait is for bytes the server writes, with a
+//// deadline a passing test never reaches.
 
 import bots/bot_frames
 import bots/game_client.{type Game}
 import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/neighbour_change
 import genesis_prime/data/message/neighbour_changed
+import genesis_prime/data/message/neighbour_entry.{type NeighbourEntry}
+import genesis_prime/data/message/neighbour_evict_request.{NeighbourEvictRequest}
 import genesis_prime/data/message/neighbour_invite_answer.{NeighbourInviteAnswer}
 import genesis_prime/data/message/neighbour_invite_request.{
   NeighbourInviteRequest,
@@ -49,12 +51,10 @@ fn with_a_home(
   #(game, character)
 }
 
-/// The characters each 0x0507 among the frames lists.
-fn lists_in(frames: List(Frame)) -> List(List(Int)) {
+/// The entries of each 0x0507 among the frames.
+fn lists_in(frames: List(Frame)) -> List(List(NeighbourEntry)) {
   bot_frames.decoded(frames, neighbour_list.message_id, neighbour_list.decode)
-  |> list.map(fn(sent) {
-    list.map(sent.neighbours, fn(entry) { entry.character_id })
-  })
+  |> list.map(fn(sent) { sent.neighbours })
 }
 
 /// The 0x0536 codes and names among the frames.
@@ -75,7 +75,27 @@ fn changes_in(
   |> list.map(fn(sent) { #(sent.change, sent.entry.character_id) })
 }
 
-// Whole server: the invite crosses both connections by the registry and a tell each way, the accept writes both rows and the other login reads them, which only the running tree with its two connections and store shows
+/// The player's next login, played: the connection, the one entry its 0x0507 lists and the bytes
+/// read past the entry.
+fn plays_again(
+  started started: login_support.Started,
+  number number: Int,
+  character_id character_id: Int,
+) -> #(Game, NeighbourEntry, BitArray) {
+  let game =
+    connected_again(
+      started:,
+      port: login_support.ports(started).game_port,
+      number:,
+      character_id:,
+    )
+  send_play(game:, character_id:)
+  let #(burst, have) = game_client.read_entry_kept(game:, have: <<>>)
+  let assert [[entry]] = lists_in(burst) as "the list holds the one neighbour"
+  #(game, entry, have)
+}
+
+// Whole server: the invite and the evict cross both connections by the registry and a tell, the accept writes both rows, both next logins read them and the evict deletes them, which only the running tree with its two connections and store shows
 pub fn game_wire_neighbours_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
@@ -149,20 +169,46 @@ pub fn game_wire_neighbours_test() -> Nil {
   assert results_in(told) == [#(16, "Zed Qu")]
   assert changes_in(told) == [#(neighbour_change.Added, other_id)]
 
-  // The other's next login reads the list from the store.
+  // Both next logins read the list from the store.
   game_client.close(game: asker)
   game_client.close(game: other)
   login_support.await_no_game_connection(started)
-  let other =
-    connected_again(
-      started:,
-      port: login_support.ports(started).game_port,
-      number: 2,
-      character_id: other_id,
+  let #(asker, asker_lists, asker_have) =
+    plays_again(started:, number: 1, character_id: asker_id)
+  let #(other, other_lists, other_have) =
+    plays_again(started:, number: 2, character_id: other_id)
+  assert asker_lists.character_id == other_id
+  assert other_lists.character_id == asker_id
+
+  // The evict names the neighbour by the identity of the entry the client was sent.
+  let assert Ok(evict) =
+    neighbour_evict_request.encode(NeighbourEvictRequest(
+      realm_id: asker_lists.realm_id,
+      character_id: asker_lists.character_id,
+      name: "",
+    ))
+  game_client.send_worlds(game: asker, messages: [
+    #(neighbour_evict_request.message_id, evict),
+  ])
+  let #(evicted, _) =
+    await_settled(
+      time:,
+      game: asker,
+      have: asker_have,
+      what: "the evicting player's removal",
+      found: fn(frames) { changes_in(frames) != [] },
     )
-  send_play(game: other, character_id: other_id)
-  let #(burst, _) = game_client.read_entry_kept(game: other, have: <<>>)
-  assert lists_in(burst) == [[asker_id]]
+  assert changes_in(evicted) == [#(neighbour_change.Removed, other_id)]
+  let #(removed, _) =
+    await_settled(
+      time:,
+      game: other,
+      have: other_have,
+      what: "the evicted player's removal",
+      found: fn(frames) { changes_in(frames) != [] },
+    )
+  assert changes_in(removed) == [#(neighbour_change.Removed, asker_id)]
+  game_client.close(game: asker)
   game_client.close(game: other)
   login_support.stop(started)
 }

@@ -142,7 +142,7 @@ fn sought(whom: visit.Whom, name: String) -> Asked {
 }
 
 /// The store's answer to whose home was asked for, `None` when it gave none, judged against the
-/// list and the characters `ignoring_ids` the player ignores.
+/// list and the characters `ignored_ids` the player ignores.
 pub fn found(
   answer answer: Option(store.HomeAnswer),
   by by: store.HomeBy,
