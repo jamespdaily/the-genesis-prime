@@ -1955,9 +1955,11 @@ fn leave_progressed(
 /// the player off the who list and ends with `ToSelect` and the map watch dropped, a map change
 /// goes on to `Joins`. A claim made again while the leave waited started the timers again, and
 /// one that fires where no player is ends the connection, as does one still running when the next
-/// entry starts it. An end of the unit before `Left` is answered waits for the answer (the unit's
-/// end follows its last message, and the answer comes first); a unit that ends with no leave out
-/// is `final`'s unexpected end.
+/// entry starts it. The camp also ends the invite to be neighbours held here: `pull` ended the
+/// one it found, and a tell on its way then is held after it, with a timer the next invite would
+/// meet. An end of the unit before `Left` is answered waits for the answer (the unit's end
+/// follows its last message, and the answer comes first); a unit that ends with no leave out is
+/// `final`'s unexpected end.
 fn unit_gone(
   state state: State,
   rules rules: Rules,
@@ -1965,6 +1967,7 @@ fn unit_gone(
 ) -> #(State, List(Out)) {
   let #(state, outs) = case then {
     character_ask.ToCharacterSelect -> {
+      let #(state, uninvited) = neighbour_invite_left(state)
       let #(state, told) =
         who_decided(
           state:,
@@ -1974,7 +1977,7 @@ fn unit_gone(
         ToLink(
           link_message.ToSelect(frames: [character_frame.leave_world_frame()]),
         )
-      #(state, list.append(told, [selected]))
+      #(state, list.flatten([uninvited, told, [selected]]))
     }
     character_ask.JoinAt(place:, health:, told:) -> #(state, [
       Joins(place:, health:, told:),

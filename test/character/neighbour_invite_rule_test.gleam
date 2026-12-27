@@ -21,6 +21,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/neighbour_change
 import genesis_prime/data/message/neighbour_invited.{NeighbourInvited}
 import genesis_prime/data/message/neighbour_level
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{CancelTimer, OwnEffect, TimerId}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer.{
@@ -30,8 +31,11 @@ import genesis_prime/shared/friendship/neighbour_tell.{
   Accepted, Declined, Expired, Invite, Refused, Sender, Tell,
 }
 import genesis_prime/shared/player/after_save
+import genesis_prime/shared/unit/unit_report
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
+import support/character_rule_driver_support as driver
 import support/friendship_support
 import support/neighbour_support
 import support/own_status_support
@@ -523,9 +527,36 @@ pub fn an_answer_ends_the_invite_test() -> Nil {
   assert neighbour_support.holds(crossed) == None
 }
 
+/// The camp carried on to character select: the unit's report, the store's answer to its save,
+/// the map's `Left` and the unit's end.
+fn leaves_for_character_select(
+  camping: State,
+  rules: Rules,
+  unit: unit_state.State,
+) -> #(State, List(Out)) {
+  let assert Some(character.Pulling(request:, ..)) = camping.pulling
+  let answered = fn(outcome) { character_message.Answered(outcome:) }
+  driver.steps(state: camping, rules:, messages: [
+    character_message.Reported(
+      from: unit.address,
+      request:,
+      report: unit_report.Report(
+        revision: 1,
+        place: unit.entered_at,
+        health: Some(90),
+      ),
+    ),
+    answered(
+      character_ask.Answered(answer: store.ForMove(answer: store.PlaceSaved)),
+    ),
+    answered(character_ask.Mapped(answer: map_message.Left)),
+    driver.unit_ended(unit.address),
+  ])
+}
+
 pub fn after_each_end_the_next_invite_is_held_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(resident, rules) = neighbour_support.a_resident()
+  let #(resident, unit, rules) = visit_support.a_resident()
   let invite = Invite(name: neighbour_support.own_name)
   let #(holding, _) =
     neighbour_support.told(state: resident, rules:, news: invite)
@@ -552,6 +583,16 @@ pub fn after_each_end_the_next_invite_is_held_test() -> Nil {
   let #(camped, outs) = camps(holding, rules)
   assert neighbour_support.holds(camped) == None
   assert neighbour_support.timers(outs) == [CancelDeadlineTimer]
+  // A tell that was on its way as the camp began is taken while the camp saves. The unit's
+  // leave ends that invite too: nothing else cancels its timer.
+  let #(camping, _) = camps(resident, rules)
+  let #(late, _) = neighbour_support.told(state: camping, rules:, news: invite)
+  assert neighbour_support.holds(late) == Some(neighbour_support.friend_id)
+  let #(left, outs) = leaves_for_character_select(late, rules, unit)
+  assert neighbour_support.holds(left) == None
+  assert neighbour_support.timers(outs) == [CancelDeadlineTimer]
+  assert neighbour_support.tells(outs)
+    == [neighbour_support.telling(resident, Expired)]
   // A join that no map takes: the connection ends the invite the character carried.
   let effects =
     connection_character.neighbour_invite_left(
