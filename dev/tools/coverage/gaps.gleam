@@ -45,6 +45,7 @@ import genesis_prime/character/item_store/item_store
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_reward
 import genesis_prime/character/quest/click_objective
@@ -206,6 +207,7 @@ pub fn registry() -> List(Entry) {
     guild.gaps(),
     mail.gaps(),
     commodity.gaps(),
+    auction.gaps(),
     item_store.gaps(),
     store_catalog.gaps(),
     store_catalog_begin.gaps(),

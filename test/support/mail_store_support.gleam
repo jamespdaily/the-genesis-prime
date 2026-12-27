@@ -20,6 +20,7 @@ import gleam/option.{type Option}
 import load/load_wait_lock
 import platform/store/account_store_support.{type Store}
 import pog
+import support/character_support
 import support/event_wait
 import support/item_builder
 import support/table_lock_support
@@ -647,6 +648,77 @@ pub fn waiting_for(
   event_wait.until(what, fn() {
     load_wait_lock.waiting(pool: store.pool) >= count
   })
+}
+
+/// A new login of the account on the character: its epoch.
+pub fn login(cast: Cast, number: Int) -> store.SessionEpoch {
+  account_store_support.login_epoch(
+    store: cast.store,
+    account: cast.account,
+    character_id: store.character_id(number),
+  )
+}
+
+/// Asks the request and waits until `waiting` statements of the store wait.
+pub fn asked_waiting(
+  cast: Cast,
+  request: store.Request,
+  waiting waiting: Int,
+) -> process.Subject(store.Answer) {
+  let replies = process.new_subject()
+  asked(store: cast.store, request:, replies:)
+  waiting_for(store: cast.store, count: waiting, what: "the ask to wait")
+  replies
+}
+
+/// A character of the cast, or one of its account, with what its requests carry.
+pub type Who {
+  Who(account: store.AccountId, number: Int, epoch: store.SessionEpoch)
+}
+
+pub fn mine(cast: Cast) -> Who {
+  Who(cast.account, cast.mine, cast.epoch)
+}
+
+pub fn theirs(cast: Cast) -> Who {
+  Who(cast.account, cast.theirs, cast.their_epoch)
+}
+
+/// A third character of the account, holding the cast's credits.
+pub fn third(cast: Cast) -> Who {
+  let number =
+    character_support.insert(
+      pool: cast.store.pool,
+      account: cast.account,
+      name: "Cy Dell",
+      class_id: 1,
+      path: 2,
+    )
+  set_credits(store: cast.store, character_id: number, amount: cast_credits)
+  Who(cast.account, number, login(cast, number))
+}
+
+pub fn credits(cast: Cast, who: Who) -> Int {
+  credits_of(store: cast.store, character_id: who.number)
+}
+
+/// The character's mail as the store lists it.
+pub fn mails(cast: Cast, who: Who) -> List(store.StoredMail) {
+  settle(
+    store: cast.store,
+    account: who.account,
+    character_id: who.number,
+    epoch: who.epoch,
+  )
+}
+
+/// Holds the character's row lock.
+pub fn holding_character(cast: Cast, who: Who) -> table_lock_support.Lock {
+  holding_rows(
+    store: cast.store,
+    query: "select 1 from character where character_id = $1 for update",
+    id: who.number,
+  )
 }
 
 /// The cast with its two characters the other way round.

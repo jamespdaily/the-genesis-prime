@@ -100,10 +100,16 @@ fn bits_of(
   |> list.flatten
 }
 
+/// The bits of the record of this name, or, for a union, of its first variant's record, whose
+/// constant kind picks it.
 fn record_bits(schema: Schema, name: String) -> List(#(Int, Int)) {
+  let name = case list.find(schema.unions, fn(union) { union.name == name }) {
+    Ok(message_schema.Union(variants: [first, ..], ..)) -> first.record
+    _ -> name
+  }
   let assert Ok(record) =
     list.find(schema.records, fn(record) { record.name == name })
-    as { name <> " is a record: a union needs a body of its own here" }
+    as { name <> " is a record or a union of records" }
   bits_of(schema:, fields: record.fields)
 }
 
