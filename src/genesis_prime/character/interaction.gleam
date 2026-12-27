@@ -24,6 +24,10 @@
 ////                                   bank or realm bank flag, within reach and not Hostile: the
 ////                                   bank's window is held on the unit and nothing is written
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 40 or 41}         ─▶ a shown, alive creature whose row names a ResourceConversionGroup of
+////                                   that kind, within reach and not Hostile: the converter's window
+////                                   is held on the unit and nothing is written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 75}               ─▶ a shown, alive creature or static object whose row holds the
 ////                                   commodity exchange flag, within reach and not Hostile: the
 ////                                   broker's window is held on the unit and nothing is written
@@ -106,6 +110,11 @@
 ////   0x10000000 (`Creature2.activationFlags.bank`). The window opens a bank only while its
 ////   unit passes the same check at the move (`bank_held`), with the reach of 9.0. A banker
 ////   is spawned as a creature or as a static object.
+//// - **A converter's click** (kind 40 for items into items, 41 for the kinds that give
+////   reputation) is answered with nothing: the client opens its own window (`0x1404ab3b0`).
+////   A conversion (0x00D7) carries no unit, so it is taken only while the window is held and its
+////   unit passes the same check (`converter_held`). The reach is the quest kinds' 6.0 plus the
+////   3.0 a request may add.
 //// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
 ////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
 ////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.market`). A post is taken
@@ -125,12 +134,13 @@
 ////   kind's own row check. The vendor's order is the client's CheckInteractionTarget. The
 ////   client sends no click of the quest, trainer and station kinds that fails a check, so the
 ////   order of theirs is the server's own choice; each kind keeps its own refusals.
-//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 43 to 48 waits
-////   for a step of its own.
+//// - **A kind no step takes** is logged, not answered: any kind but 37, 0x31, 40, 41, 43 to 48, 66 to
+////   68, 70, 75 and 76 waits for a step of its own.
 //// - **A log line** is a warning the first time its reason is met on the connection
 ////   and a debug line after, so a client that repeats a click is not a flood.
 
 import genesis_prime/character/item/bank
+import genesis_prime/character/item/conversion_window
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
@@ -215,6 +225,8 @@ pub type OpenWindow {
   Broker(unit_id: Int)
   /// The auction house window is open on this auctioneer.
   Auctioneer(unit_id: Int)
+  /// The converter's window is open on this creature.
+  Converter(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -238,6 +250,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
+    | Some(Converter(..))
     | None -> None
   }
 }
@@ -255,6 +268,7 @@ pub fn trainer_of(
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
+    | Some(Converter(..))
     | None -> None
   }
 }
@@ -311,6 +325,7 @@ type Declined {
   NotARegistrar(unit_id: Int, creature_id: Creature2Id)
   NotABroker(unit_id: Int, creature_id: Creature2Id)
   NotAnAuctioneer(unit_id: Int, creature_id: Creature2Id)
+  NotAConverter(unit_id: Int, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
@@ -365,6 +380,12 @@ pub fn reason_key(reason reason: VendorReason) -> String {
 
 /// The kind of a request to talk to a quest giver (`opcode.0x7ea`).
 const talk_to = 37
+
+/// The kinds of the click on a creature that converts resources: items into items, and every
+/// kind that gives reputation (`Creature2.resourceConversionGroupId`).
+const convert_item_kind = 40
+
+const convert_rep_kind = 41
 
 /// The kind of a request to open a vendor's window (`opcode.0x7ea`).
 const vendor_kind = 0x31
@@ -600,6 +621,15 @@ pub fn take(
             tables:,
             logged:,
           )
+        kind, _ if kind == convert_item_kind || kind == convert_rep_kind ->
+          converter_taken(
+            unit_id: request.unit_id,
+            kind:,
+            player:,
+            facts:,
+            tables:,
+            logged:,
+          )
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
@@ -769,7 +799,8 @@ fn market_held(
     | Some(Station(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
-    | Some(Registrar(..)) -> False
+    | Some(Registrar(..))
+    | Some(Converter(..)) -> False
   }
 }
 
@@ -939,6 +970,8 @@ pub type Click {
   BankClick
   RegistrarClick
   MarketClick
+  /// A creature whose window converts resources.
+  ConverterClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -983,6 +1016,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
     | unit_facts.Object(talkable:), MarketClick
+    | unit_facts.Object(talkable:), ConverterClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
       Error(ClickNotACreature)
@@ -1030,7 +1064,8 @@ pub fn click_check(
     | ChairClick
     | BankClick
     | RegistrarClick
-    | MarketClick -> {
+    | MarketClick
+    | ConverterClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -1138,6 +1173,98 @@ fn station_opened(
   |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
+/// The converter's click of `kind` (40 or 41): the unit passes the shared check and its row
+/// names a ResourceConversionGroup whose window that kind opens.
+fn converter_taken(
+  unit_id unit_id: Int,
+  kind kind: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+  logged logged: Set(String),
+) -> Taken {
+  let opens = fn(group_id) { converter_kind(tables:, group_id:) == Ok(kind) }
+  case converter_checked(unit_id:, player:, facts:, tables:, opens:) {
+    Ok(_) ->
+      Taken(effects: [], window: Opens(opened: Converter(unit_id:)), logged:)
+    Error(declined) -> declined_with(declined:, logged:)
+  }
+}
+
+/// The ResourceConversionGroup of the unit's row, when the unit passes the shared check and
+/// the group is one `opens` says the click opens.
+fn converter_checked(
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+  opens opens: fn(Int) -> Bool,
+) -> Result(Int, Declined) {
+  click_check(
+    click: ConverterClick,
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+    reach: CheckReach,
+    own: fn(talkable) {
+      let creature_id = talkable.creature_id
+      let group_id =
+        spawn.row_of_spawned(tables:, creature_id:).resource_conversion_group_id
+      use <- bool.guard(
+        when: !opens(group_id),
+        return: Error(NotAConverter(unit_id:, creature_id:)),
+      )
+      Ok(group_id)
+    },
+  )
+  |> result.map(fn(found) { found.1 })
+  |> result.map_error(declined_by(refused: _, unit_id:))
+}
+
+/// The click kind that opens the window of a group (`0x1404ab3b0`): 40 for one that gives items
+/// for items, 41 for one whose rows give reputation or take from a turn-in. A group of currency
+/// exchanges is opened by no creature's click: the Primal Matrix window shows it.
+fn converter_kind(
+  tables tables: table_store.Tables,
+  group_id group_id: Int,
+) -> Result(Int, Nil) {
+  use first <- result.try(
+    list.first(conversion_window.offered(tables:, group_id:)),
+  )
+  case first.resource_conversion_type_enum {
+    0 -> Ok(convert_item_kind)
+    1 | 2 | 3 -> Ok(convert_rep_kind)
+    _ -> Error(Nil)
+  }
+}
+
+/// The group of the converter's window the player holds, while its unit still passes the
+/// click's check.
+pub fn converter_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Option(Int) {
+  case window {
+    Some(Converter(unit_id:)) ->
+      converter_checked(unit_id:, player:, facts:, tables:, opens: fn(group_id) {
+        result.is_ok(converter_kind(tables:, group_id:))
+      })
+      |> option.from_result
+    None
+    | Some(Vendor(..))
+    | Some(Trainer(..))
+    | Some(Station(..))
+    | Some(Banker(..))
+    | Some(RealmBanker(..))
+    | Some(Registrar(..))
+    | Some(Broker(..))
+    | Some(Auctioneer(..)) -> None
+  }
+}
+
 /// Whether the station window the player holds on `unit_id` still stands at a craft's last go:
 /// the unit is still shown, alive, not Hostile to the player and within reach. The window passed
 /// the row, level and tradeskill checks of `station_opened` when it opened and a craft never
@@ -1171,6 +1298,7 @@ pub fn station_held(
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
+    | Some(Converter(..))
     | None -> Error(NoStationWindow(unit_id:))
   }
 }
@@ -1192,6 +1320,7 @@ pub fn bank_held(
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
+    | Some(Converter(..))
     | None -> None
   }
   use #(unit_id, kind) <- option.then(held)
@@ -1518,6 +1647,7 @@ fn reason_of(declined declined: Declined) -> String {
     NotARegistrar(..) -> "not a guild registrar"
     NotABroker(..) -> "not a commodity broker"
     NotAnAuctioneer(..) -> "not an auctioneer"
+    NotAConverter(..) -> "not a converter"
     BelowTrainerLevel(..) -> "below trainer level"
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
@@ -1624,6 +1754,12 @@ fn describe(declined declined: Declined) -> String {
       unflagged(kind: commodity_kind, unit_id:, creature_id:, bit: "0x20000")
     NotAnAuctioneer(unit_id:, creature_id:) ->
       unflagged(kind: auction_kind, unit_id:, creature_id:, bit: "0x40000")
+    NotAConverter(unit_id:, creature_id:) ->
+      "0x07EA kind 40 or 41 names unit "
+      <> int.to_string(unit_id)
+      <> ", whose Creature2 row "
+      <> int.to_string(creature_id.value)
+      <> " names no ResourceConversionGroup whose window that kind opens: the client marks no such unit with it"
     NotABanker(unit_id:, creature_id:, kind:) -> {
       let #(sent, flag) = case kind {
         bank.CharacterBank -> #(bank_kind, "0x1")

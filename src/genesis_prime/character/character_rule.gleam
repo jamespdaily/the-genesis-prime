@@ -27,6 +27,9 @@
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | SatchelMove | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
 ////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Repairing | Granting);
+////   Forwarded(seq, Conversion, facts) ─▶ refused: Settled; accepted: Ask(Converting), one save of
+////        every holding it takes and gives (genesis_prime/character/item/conversion); saved:
+////        Copy(Items, before: the conversion's frames); refused by the store: DbFailure
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -174,6 +177,7 @@ import genesis_prime/character/info/info
 import genesis_prime/character/instance
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
+import genesis_prime/character/item/conversion
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
@@ -257,6 +261,7 @@ import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
 import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
+import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -295,6 +300,7 @@ import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/repair_asked
+import genesis_prime/data/message/resource_convert.{type ResourceConvert}
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
@@ -2208,6 +2214,16 @@ fn read_store(
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
       repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
+    character_ask.ReadConverting(converting:, facts:, seq:, answer:) ->
+      conversion_answered(
+        state:,
+        rules:,
+        now:,
+        converting:,
+        facts:,
+        seq:,
+        answer:,
+      )
     character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
     character_ask.ReadTakingCash(
@@ -4320,6 +4336,7 @@ fn read_map(
     | character_ask.Buying(..)
     | character_ask.Selling(..)
     | character_ask.Repairing(..)
+    | character_ask.Converting(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
     | character_ask.PayingFare(..)
@@ -5908,8 +5925,9 @@ fn forwarded(
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Repair(asked: repair_asked.VendorRepair(message:)) ->
       repair_taken(state:, rules:, seq:, facts:, repair: message)
-    intent_character.Conversion(..) ->
-      intent_dropped(state:, seq:, text: "")
+    intent_character.Conversion(asked: conversion_asked.ResourceConvert(
+      message:,
+    )) -> conversion_taken(state:, rules:, now:, seq:, facts:, request: message)
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->
@@ -11277,6 +11295,87 @@ fn repair_taken(
   }
 }
 
+/// The client's 0x00D7: a refusal is logged, a full bag is told as Item_InventoryFull, and a
+/// conversion that passes is one save of the store. A stack offered in the open trade is not
+/// taken.
+fn conversion_taken(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: ResourceConvert,
+) -> #(State, List(Out)) {
+  case
+    conversion.decide(
+      request:,
+      window: interaction.converter_held(
+        window: state.window,
+        player: standing_of(state:, place: facts.place),
+        facts:,
+        tables: rules.tables,
+      ),
+      holdings: conversion_holdings(state:),
+      tables: rules.tables,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  {
+    Error(conversion.NoRoom(item_guid: Some(guid), ..) as refusal) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [
+          Log(level: LogWarning, text: conversion.describe(refusal:)),
+        ],
+        frames: [inventory.failed(guid:, code: inventory.inventory_full)],
+        told: quiet,
+        copied: [],
+      )
+    Error(refusal) ->
+      intent_dropped(state:, seq:, text: conversion.describe(refusal:))
+    Ok(converting) -> {
+      let state = State(..state, logged: converting.logged)
+      unless_offered(
+        state:,
+        guids: list.map(converting.taken, fn(stack) { stack.item_guid }),
+        refused: fn(guid) {
+          intent_refused(state:, seq:, frame: busy_frame(guid))
+        },
+        taken: fn() {
+          asks_store(
+            state:,
+            request: store.Items(store.ConvertResource(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              taken: converting.taken,
+              satchel: converting.satchel,
+              placed: converting.placed,
+              currencies: converting.currencies,
+              account_currencies: converting.account_currencies,
+              reputations: converting.reputations,
+            )),
+            kind: character_ask.Converting(converting:, facts:, seq:),
+          )
+        },
+      )
+    }
+  }
+}
+
+/// What the character holds that a conversion reads and changes.
+fn conversion_holdings(state state: State) -> conversion.Holdings {
+  conversion.Holdings(
+    items: state.items,
+    materials: state.materials,
+    currencies: state.currencies,
+    account_currencies: state.account_currencies,
+    standings: state.standings,
+    base_faction: state.loaded.faction_id,
+    logged: state.logged,
+  )
+}
+
 /// The player died: each worn item that holds durability loses a share of it at once, the
 /// client is told and the unit is given the items and, when one broke, its gear
 /// (`items_left`). The store is asked nothing, so a death never waits for it: the next place
@@ -14451,6 +14550,120 @@ fn repair_answered(
       frames:,
       items:,
       currencies:,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
+/// The store answered a conversion's save. A save it did not make changes nothing: the client
+/// is told DbFailure of the stack taken, when an item was, and the log says why.
+fn conversion_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  converting converting: conversion.Converting,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let not_saved = fn(why) {
+    intent_settled(
+      state:,
+      seq:,
+      before: [
+        Log(
+          level: LogWarning,
+          text: "the conversion was not saved, so nothing changes: " <> why,
+        ),
+      ],
+      frames: case converting.source_guid {
+        Some(guid) -> [inventory.failed(guid:, code: inventory.db_failure)]
+        None -> []
+      },
+      told: quiet,
+      copied: [],
+    )
+  }
+  case answer {
+    store.StacksMade(made:) ->
+      conversion_saved(state:, rules:, now:, converting:, facts:, seq:, made:)
+    store.ItemsNotSaved ->
+      not_saved(
+        "a later login holds the character, or what it takes and gives is not as held",
+      )
+    store.SaveRefused(constraint:) ->
+      not_saved("the store refused it by the constraint " <> constraint)
+    store.ItemMade(..)
+    | store.ItemsSaved
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
+      items_answer_ends(
+        state:,
+        named: "the conversion",
+        answer:,
+        held: "what it takes and gives",
+        asked: "a conversion",
+      )
+  }
+}
+
+/// The saved conversion: every holding changes together and the client is told.
+fn conversion_saved(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  converting converting: conversion.Converting,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let after =
+    conversion.applied(
+      holdings: conversion_holdings(state:),
+      converting:,
+      made:,
+    )
+  let state =
+    achievements_owed_by(
+      state: State(
+        ..state,
+        materials: after.materials,
+        account_currencies: after.account_currencies,
+        standings: after.standings,
+      ),
+      rules:,
+      subjects: list.map(converting.gains, fn(gain) {
+        achievement_stands.standing_reached(
+          faction2_id: gain.faction2_id,
+          reputation: gain.after,
+        )
+      }),
+    )
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs: [],
+      frames: conversion.frames(
+        converting:,
+        made:,
+        tables: rules.tables,
+        now_unix_ms: step.unix_milliseconds(now:),
+      ),
+      items: after.items,
+      currencies: after.currencies,
       buyback: state.buyback,
       spend_answered: None,
       timer: fn(held) { items_timer(before: held_before, after: held, now:) },

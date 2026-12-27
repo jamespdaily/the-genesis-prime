@@ -37,6 +37,7 @@ import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/info/info as character_info
 import genesis_prime/character/interaction
+import genesis_prime/character/item/conversion
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
@@ -69,9 +70,9 @@ import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/seat
 import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
-import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -231,6 +232,7 @@ pub fn registry() -> List(Entry) {
     schematic_book.gaps(),
     tradeskill_book.gaps(),
     craft.gaps(),
+    conversion.gaps(),
     grid_craft.gaps(),
     circuit_craft.gaps(),
     gather.gaps(),

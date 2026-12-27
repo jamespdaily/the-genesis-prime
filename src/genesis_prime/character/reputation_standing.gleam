@@ -7,6 +7,7 @@
 ////                                     ├─▶ saved(gains)   the totals the store keeps
 ////                                     ├─▶ frames(gains)  one 0x1A5 for each gain
 ////                                     └─▶ gained(standings, gains)  the standings after the save
+//// a conversion's amounts ──────▶ gains(..) ─▶ the same Gains (genesis_prime/character/item/conversion)
 //// standings ─▶ list_of(..) ─▶ the list of 0x25E
 //// ```
 ////
@@ -151,6 +152,19 @@ pub fn rewarded(
         != faction_level.Hostile
       }),
     )
+  gains(tables:, amounts:, standings:, base_faction:)
+}
+
+/// What the amounts of reputation, each a Faction2 id and a number of points, give a player of
+/// this base faction: the amounts added by faction, each faction's standing after the gain taken
+/// from `standings`, else from its start standing. A change for the base faction is dropped.
+pub fn gains(
+  tables tables: table_store.Tables,
+  amounts amounts: List(#(Int, Int)),
+  standings standings: Standings,
+  base_faction base_faction: Int,
+) -> Rewarded {
+  let levels = faction_level.of(tables:)
   let #(known, without_row) =
     list.partition(quest_reward_sum.by_object(amounts), fn(sum) {
       result.is_ok(faction2.get(tables:, id: Faction2Id(sum.0)))
