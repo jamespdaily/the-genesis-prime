@@ -135,7 +135,7 @@ pub fn measure(
     }),
     salvage_row_items: list.length(allowed),
     salvaged_items: list.count(allowed, fn(row) {
-      result.is_ok(salvage_yield.drops(tables:, row:))
+      result.is_ok(salvage_yield.drops(tables:, row:, level: row.power_level))
     }),
     below_salvage_rows: list.count(others, fn(row) {
       !set.contains(named, row.id)

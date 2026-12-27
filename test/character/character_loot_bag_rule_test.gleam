@@ -129,6 +129,11 @@ const armor_metal = 81_857
 
 const eldan_tech_remnants = 16_034
 
+/// The metal and the scrap of an item of level 8.
+const lowest_metal = 81_821
+
+const nano_tech_parts = 13_099
+
 const decor_wood = 14_700
 
 /// The word that picks the last of a list.
@@ -1084,11 +1089,13 @@ pub fn a_soulbound_and_a_crafted_item_salvage_into_unbound_materials_test() -> N
   use <- owned_test.run(60_000)
   let plain = bag(guid: 9101, item2: armor, index: 4, count: 1)
   let soulbound = store.ItemWords(..plain.words, item_flags: 0x01)
+  // The core is of level 8, so the item is too for the client (`item_property.level_row`),
+  // though its own row says 52.
   let crafted =
     store.ItemWords(
       ..plain.words,
       crafted: Some(store.Crafted(
-        core_item2_id: Item2Id(82_667),
+        core_item2_id: Item2Id(84_106),
         property_ids: [0, 0, 0, 0, 0],
         charges: [0, 0, 0, 0, 0],
         charge_step: 0,
@@ -1096,16 +1103,21 @@ pub fn a_soulbound_and_a_crafted_item_salvage_into_unbound_materials_test() -> N
         crafter_character_id: 42,
       )),
     )
-  list.each([#("soulbound", soulbound), #("crafted", crafted)], fn(row) {
-    let #(name, words) = row
+  let rows = [
+    #("soulbound", soulbound, armor_metal, eldan_tech_remnants),
+    #("crafted", crafted, lowest_metal, nano_tech_parts),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, words, metal, scrap) = row
     let gear = store.HeldItem(..plain, words:)
     let #(state, rules) = player(level: 12, items: [gear])
-    let metal = material_id(rules:, item2: armor_metal)
+    let metal = material_id(rules:, item2: metal)
     let #(_, outs) = salvaged(state:, rules:, item: gear, word: 0)
     assert salvage_asked(outs:).satchel
       == Some(MaterialChange(material_id: metal, held: 0, after: 1))
       as name
     let #(_, outs) = salvaged(state:, rules:, item: gear, word: last_word)
+    assert salvage_asked(outs:).placed.item2_id == Item2Id(scrap) as name
     let assert [made] = salvage_asked(outs:).placed.make as name
     assert made.words.item_flags == 0 as { name <> ": the scrap is unbound" }
     assert made.words.crafted == None as name

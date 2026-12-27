@@ -5334,7 +5334,8 @@ fn change_path(
   }
 }
 
-/// An opened loot bag: open_bag.sql, answered with `ItemMade` and the guid of the stack it made
+/// An opened loot bag or salvaged gear: change_supply_satchel.sql when the satchel takes what it
+/// gives, then open_bag.sql, both or neither, answered with `ItemMade` and the guid of the stack it made
 /// when `placed.make` holds one and `ItemsSaved` when it holds none; a taken place that broke
 /// the table's unique key is `SaveRefused`.
 fn open_bag(

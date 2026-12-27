@@ -188,20 +188,25 @@ pub fn derivation() -> table_store.Derivation {
   })
 }
 
-/// The results a salvage of the item of `row` draws from, with their weights; an error for a
-/// type with none.
+/// The results a salvage of an item of `row` and power level `level` draws from, with their
+/// weights; an error for a type with none. The level is the item's own to give, as a crafted
+/// item's is its power core's (`item_property.level_row`).
 pub fn drops(
   tables tables: table_store.Tables,
   row row: item2.Item2,
+  level level: Int,
 ) -> Result(List(Drop), Nil) {
   use kinds <- result.map(family(row.item2_type_id))
   let materials = table_store.derived(tables:, key: materials_key)
   list.flat_map(kinds, fn(kind) {
     let #(kind, weight) = kind
-    list.map(results(materials:, kind:, row:), fn(found) {
-      let #(item2_id, share) = found
-      Drop(item2_id:, weight: weight * share)
-    })
+    list.map(
+      results(materials:, kind:, level:, quality: row.item_quality_id),
+      fn(found) {
+        let #(item2_id, share) = found
+        Drop(item2_id:, weight: weight * share)
+      },
+    )
   })
 }
 
@@ -241,13 +246,13 @@ fn family(item2_type_id: Int) -> Result(List(#(Kind, Int)), Nil) {
   }
 }
 
-/// The items of one kind for the item of `row`, each with its share of 100.
+/// The items of one kind for an item of `level` and `quality`, each with its share of 100.
 fn results(
   materials materials: Materials,
   kind kind: Kind,
-  row row: item2.Item2,
+  level level: Int,
+  quality quality: Int,
 ) -> List(#(Int, Int)) {
-  let level = row.power_level
   let tier = list.count(tier_starts, fn(start) { level >= start })
   // The load read five tiers of each, so the drop leaves the item's own first.
   let of_tier = fn(tiers, shares) {
@@ -261,7 +266,7 @@ fn results(
     Wood -> of_tier(materials.woods, [100])
     Sign -> list.zip(materials.signs, sign_shares)
     Fragment -> fragment(materials.fragments, level)
-    Core -> of_tier(materials.cores, core_shares(row.item_quality_id))
+    Core -> of_tier(materials.cores, core_shares(quality))
     Scrap ->
       case level < scrap_changes_at {
         True -> [#(scrap_below, 100)]

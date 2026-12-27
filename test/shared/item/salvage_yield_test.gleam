@@ -98,9 +98,9 @@ fn drops_of(
       row: item2.Item2(
         ..row,
         item2_type_id: item2_type,
-        power_level: level,
         item_quality_id: quality,
       ),
+      level:,
     )
     as { "the type " <> int.to_string(item2_type) <> " has results" }
   drops
@@ -348,7 +348,8 @@ pub fn every_salvageable_type_has_a_family_and_every_result_is_held_by_the_table
     as "each type has an item"
   let given =
     list.fold(gear, set.new(), fn(given, row) {
-      let assert Ok(drops) = salvage_yield.drops(tables:, row:)
+      let assert Ok(drops) =
+        salvage_yield.drops(tables:, row:, level: row.power_level)
         as { "Item2 " <> int.to_string(row.id) <> " has results" }
       list.fold(drops, given, fn(given, drop) {
         assert drop.weight > 0

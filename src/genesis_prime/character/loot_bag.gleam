@@ -25,7 +25,7 @@
 ////   `SetItemPowerLevelAndBudgetScale` (`0x14040d060`) sets from Item2.powerLevel. The client
 ////   replaces it only for an Item2 with flags bit 20 and a level the held item carries, which the
 ////   server does not keep, so an item with such a level is held to its Item2.powerLevel here (a gap).
-////   A crafted item's is its power core's (`0x14040d5d0`). Its own row's gives the same answer: each
+////   A crafted item's is its power core's (`0x14040d5d0`). Its own row's gives this check the same answer: each
 ////   type with a crafting socket has a Salvage row of level 5, and no item with a socket and no
 ////   core is below level 8.
 //// - Bit 0 (1) of the exception row is what the client takes as a right-click salvage
@@ -277,7 +277,8 @@ fn allowed(
   }
 }
 
-/// What gear gives: one of its salvage results, from the bags only.
+/// What gear gives: one of its salvage results, by its power level (a crafted item's is its
+/// power core's), from the bags only.
 fn salvaged(
   tables tables: table_store.Tables,
   item item: HeldItem,
@@ -286,11 +287,19 @@ fn salvaged(
     when: item.location != bank_place.inventory_location,
     return: NoEffect(why: "worn and banked gear is not salvaged"),
   )
-  case
-    item2.get(tables:, id: item.item2_id)
-    |> result.try(salvage_yield.drops(tables:, row: _))
-  {
+  let found = {
+    use row <- result.try(item2.get(tables:, id: item.item2_id))
+    use leveled <- result.try(
+      item_property.level_row(tables:, item: row, crafted: item.words.crafted)
+      |> result.replace_error(Nil),
+    )
+    salvage_yield.drops(tables:, row:, level: leveled.power_level)
+  }
+  case found {
     Ok(drops) -> Opens(bag: item, drops:, amount: salvage_yield.given)
-    Error(Nil) -> NoEffect(why: "the item's type has no salvage results")
+    Error(Nil) ->
+      NoEffect(
+        why: "the item's type has no salvage results, or its row or its power core's is missing",
+      )
   }
 }

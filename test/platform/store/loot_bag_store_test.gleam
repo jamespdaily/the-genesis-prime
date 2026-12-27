@@ -252,6 +252,11 @@ pub fn a_salvage_takes_the_item_and_fills_the_satchel_or_changes_nothing_test() 
   let #(epoch, _) = login(stored:)
   assert salvage(epoch, gear, 3) == ForItems(ItemsNotSaved)
   assert held() == #(before, []) as "nothing changed for a moved count"
+  // The satchel's count holds, but the gear is not as held: the count written first goes back.
+  let #(epoch, _) = login(stored:)
+  assert salvage(epoch, store.HeldItem(..gear, stack_count: 2), 0)
+    == ForItems(ItemsNotSaved)
+  assert held() == #(before, []) as "nothing changed for gear not as held"
   // Both change together.
   let #(epoch, _) = login(stored:)
   assert salvage(epoch, gear, 0) == ForItems(ItemsSaved)
