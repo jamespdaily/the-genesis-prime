@@ -4,8 +4,8 @@
 //// these places.
 //// - `0x140550c50`: type 12 counts a unit by the Creature2 id in its data, type 23 by the
 ////   TargetGroup in its data, and any type by its reward pane; `Creature2.objective_link`
-////   (`QuestObjective.type.32.sources`): types 5 and 32 count the creatures whose
-////   questAnim or prerequisite columns name the objective.
+////   (`QuestObjective.type.32.sources`): types 5 and 32, and type 12 with data 0, count the
+////   creatures whose questAnim or prerequisite columns name the objective.
 //// - `TargetGroup.type.1`: only a group of that type names creatures by their ids; the
 ////   expected creatures of a group are read from the group's own rows
 ////   (`target_group.listed_creatures`), and the expected linked creatures from each
@@ -128,7 +128,22 @@ fn expected(
 ) -> Expectation {
   case objective.kind {
     objective_kind.UseCreature(creature2_id:) ->
-      ExpectListed([creature2_id.value])
+      case creature2_id.value, objective.reward_pane {
+        0, 0 ->
+          ExpectListed(result_or_empty(dict.get(linked, #(quest_id, index))))
+        0, pane ->
+          case group_expectation(tables:, group: pane) {
+            ExpectListed(group) ->
+              ExpectListed(
+                list.unique(list.append(
+                  result_or_empty(dict.get(linked, #(quest_id, index))),
+                  group,
+                )),
+              )
+            other -> other
+          }
+        creature, _ -> ExpectListed([creature])
+      }
     objective_kind.Scripted | objective_kind.CollectVirtualItem(_) ->
       ExpectListed(result_or_empty(dict.get(linked, #(quest_id, index))))
     objective_kind.UseGroup(target_group_id:) ->

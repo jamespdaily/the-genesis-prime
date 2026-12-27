@@ -14,7 +14,8 @@
 ////   (`QuestObjective.type.32.repeat_use`), so the once and the exception are the server's
 ////   choice.
 //// - **Which creatures a kind counts** (`units_of`): type 12 the creature of its data
-////   (`0x140550c50`), types 5 and 32 the creatures whose rows link the objective
+////   (`0x140550c50`), or, where the data is 0, the creatures that link it and those of its
+////   reward pane, types 5 and 32 the creatures whose rows link the objective
 ////   (`Creature2.objective_link`), type 23 the creatures of its TargetGroup (`0x140550c50`;
 ////   a departures choice objective only its own terminal, as `objective.counts` holds it),
 ////   and type 11 the creatures of its reward pane, which the client tests for any type
@@ -61,7 +62,11 @@ pub fn units_of(
   objective objective: quest_row.Objective,
 ) -> Units {
   case objective.kind {
-    objective_kind.UseCreature(creature2_id:) -> Listed([creature2_id])
+    objective_kind.UseCreature(creature2_id:) ->
+      case objective_kind.is_use_of_no_creature(objective.kind) {
+        False -> Listed([creature2_id])
+        True -> linked_and_pane(tables:, quest_id:, index:, objective:)
+      }
     objective_kind.Scripted | objective_kind.CollectVirtualItem(_) ->
       Listed(objective_link.creatures_linked(tables:, quest_id:, index:))
     objective_kind.UseGroup(target_group_id:) ->
@@ -102,6 +107,25 @@ pub fn units_of(
     | objective_kind.Unconditional
     | objective_kind.LearnTradeskills
     | objective_kind.Unread(_) -> NoUnitEvent
+  }
+}
+
+/// The creatures that link the objective and then those of its reward pane, each once.
+/// A pane that names no creature (`Unlisted`) counts units the server cannot list.
+fn linked_and_pane(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
+) -> Units {
+  let linked = objective_link.creatures_linked(tables:, quest_id:, index:)
+  case
+    objective.reward_pane,
+    target_group.creatures_of(tables:, group: objective.reward_pane)
+  {
+    0, _ -> Listed(linked)
+    _, [] -> Unlisted
+    _, pane -> Listed(list.unique(list.append(linked, pane)))
   }
 }
 

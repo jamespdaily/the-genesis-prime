@@ -621,18 +621,7 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
   assert support.effects_of(taken)
     == [
       OwnEffect(StartTimer(TimerId(1), 100)),
-      OwnEffect(CancelTimer(TimerId(2))),
-      OwnEffect(CancelTimer(TimerId(10))),
-      OwnEffect(CancelTimer(TimerId(11))),
-      OwnEffect(CancelTimer(TimerId(13))),
-      OwnEffect(CancelTimer(TimerId(17))),
-      OwnEffect(CancelTimer(TimerId(21))),
-      OwnEffect(CancelTimer(TimerId(18))),
-      OwnEffect(CancelTimer(TimerId(23))),
-      OwnEffect(CancelTimer(TimerId(25))),
-      OwnEffect(CancelTimer(TimerId(27))),
-      OwnEffect(CancelTimer(TimerId(28))),
-      OwnEffect(CancelTimer(TimerId(30))),
+      ..game_connection_support.stay_timers_cancelled()
     ]
     as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail, commodity exchange, friend status and visit timers are cancelled meanwhile"
   assert support.writes(taken) == [] as "the client sees nothing"

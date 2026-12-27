@@ -108,6 +108,7 @@ import genesis_prime/data/message/pending_removal_cancel.{PendingRemovalCancel}
 import genesis_prime/data/message/pending_removal_start.{PendingRemovalStart}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/client_connection.{type Allowance}
+import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/groups/groups_rule.{
   type Addressed, type Card, type Command, type GroupId, type Identity,
   type InviteId, type MemberValues,
@@ -294,9 +295,8 @@ pub type Effect {
   CopiesToUnit(group_id: Int)
   /// The countdown ran out or the player asked to go now: the unit moves the player outside.
   MovesOut
-  /// The player is moved into the copy `copy` of its match, after the copy is asked to reset
-  /// when `reset`.
-  Enters(copy: MapId, reset: Bool)
+  /// The player is moved into the copy `copy` of its match, as `entering` says.
+  Enters(copy: MapId, entering: finder.Entering)
 }
 
 /// A character that has not entered the world: no group, no invite, nothing watched.
@@ -418,20 +418,7 @@ pub fn finder_asked(
   let #(state, ask, effects) =
     finder.asked(state: group.finder, player:, up:, asked:)
   // The service is asked first: a player leaving its match is moved out after.
-  let told = case ask {
-    None -> []
-    Some(ask) ->
-      case group.service {
-        Up(watch:, me:) -> [
-          tell_groups(
-            watch:,
-            connection:,
-            command: groups_rule.Finds(card: card(me.realm_id), ask:),
-          ),
-        ]
-        Down(..) | Unwatched -> []
-      }
-  }
+  let told = asked_of_finder(group:, connection:, card:, ask:)
   #(State(..group, finder: state), list.append(told, finder_said(effects)))
 }
 
@@ -439,13 +426,16 @@ pub fn finder_asked(
 pub fn owes_move(
   group group: State,
   copy copy: MapId,
-  owed owed: Option(Bool),
+  owed owed: Option(finder.Entering),
 ) -> State {
   State(..group, finder: finder.owes(group.finder, copy:, owed:))
 }
 
 /// The move owed into its match's copy (`finder.owed`).
-pub fn owed_move(group group: State, copy copy: MapId) -> Option(Bool) {
+pub fn owed_move(
+  group group: State,
+  copy copy: MapId,
+) -> Option(finder.Entering) {
   finder.owed(group.finder, copy:)
 }
 
@@ -814,11 +804,21 @@ pub fn held_id(group group: State) -> Int {
 /// dropped for any other.
 pub fn delivered(
   group group: State,
+  connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
   addressed addressed: Addressed,
+  may_play may_play: fn(Int) -> Bool,
 ) -> #(State, List(Effect)) {
   case group.service {
     Up(me:, ..) if me == addressed.to ->
-      delivery_judged(group:, me:, delivery: addressed.delivery)
+      delivery_judged(
+        group:,
+        connection:,
+        card:,
+        me:,
+        delivery: addressed.delivery,
+        may_play:,
+      )
     Up(..) | Down(..) | Unwatched -> #(group, [])
   }
 }
@@ -896,7 +896,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Groups",
-      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule. In a group of both factions a party-only spell pressed at a member of the other faction is accepted, and a party-only area never selects that member, since an area picks Friendly players only.",
+      missing: "An invite or a join request is never refused for a PvP flag (PvPFlagRestriction) or for the other faction (WrongFaction): no PvP flag exists on the server, and the server has no cross-faction rule.",
     ),
   ]
 }
@@ -1194,10 +1194,14 @@ fn heard(
 /// change it. A join also sends the record of the player's own place.
 fn delivery_judged(
   group group: State,
+  connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
   me me: Identity,
   delivery delivery: groups_rule.Delivery,
+  may_play may_play: fn(Int) -> Bool,
 ) -> #(State, List(Effect)) {
-  let #(group, effects) = deliver(group:, me:, delivery:)
+  let #(group, effects) =
+    deliver(group:, connection:, card:, me:, delivery:, may_play:)
   let judging = fn(place: List(Effect)) {
     let #(group, countdown) =
       judged(group: State(..group, awaiting_entry: False))
@@ -1231,30 +1235,55 @@ fn finder_said(effects: List(finder.Effect)) -> List(Effect) {
     case effect {
       finder.Log(level:, text:) -> Log(level:, text:)
       finder.Send(frame:) -> Send(frame:)
-      finder.Enters(copy:, reset:) -> Enters(copy:, reset:)
+      finder.Enters(copy:, entering:) -> Enters(copy:, entering:)
       finder.MovesOut -> MovesOut
     }
   })
 }
 
+/// The groups service is told what the character asks of the finder, if anything, when it can
+/// be told; `card` gives its card as it is now, from its realm's number.
+fn asked_of_finder(
+  group group: State,
+  connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
+  ask ask: Option(finder_rule.Ask),
+) -> List(Effect) {
+  case ask, group.service {
+    Some(ask), Up(watch:, me:) -> [
+      tell_groups(
+        watch:,
+        connection:,
+        command: groups_rule.Finds(card: card(me.realm_id), ask:),
+      ),
+    ]
+    Some(_), Down(..) | Some(_), Unwatched | None, _ -> []
+  }
+}
+
 /// The frame of one delivery, and what the feature keeps of it.
 fn deliver(
   group group: State,
+  connection connection: ConnectionId,
+  card card: fn(Int) -> Card,
   me me: Identity,
   delivery delivery: groups_rule.Delivery,
+  may_play may_play: fn(Int) -> Bool,
 ) -> #(State, List(Effect)) {
   case delivery {
     groups_rule.NoGroup -> #(group, [])
     groups_rule.Finder(notice:) -> {
-      let #(state, effects) =
+      let #(state, ask, effects) =
         finder.delivered(
           state: group.finder,
           notice:,
           group_id: held_id(group:),
           character_id: me.character_id,
           stands: group.stands,
+          may_play:,
         )
-      #(State(..group, finder: state), finder_said(effects))
+      let told = asked_of_finder(group:, connection:, card:, ask:)
+      #(State(..group, finder: state), list.append(told, finder_said(effects)))
     }
     groups_rule.ReportTaken(request:) -> report_taken(group:, request:)
     groups_rule.MemberNews(group: id, members:) ->

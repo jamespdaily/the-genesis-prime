@@ -47,6 +47,9 @@ pub type Report {
     proxy_items: Int,
     /// How many of the others the server plays.
     played: Int,
+    /// How many of those it plays in part: the activate cast leaves an effect row of the
+    /// spell out (`activate.Dropped`).
+    played_in_part: Int,
     /// How many are refused, by reason, most first.
     refused: List(#(String, Int)),
     /// The spells with a Heal, HealShields or Absorption row holding a type 18 parameter.
@@ -78,7 +81,7 @@ pub fn measure(tables tables: store.Tables) -> Report {
   let refused =
     list.filter_map(outcomes, fn(outcome) {
       case outcome {
-        Played -> Error(Nil)
+        Played | PlayedInPart -> Error(Nil)
         Refused(reason:) -> Ok(reason)
       }
     })
@@ -95,6 +98,7 @@ pub fn measure(tables tables: store.Tables) -> Report {
     proxy_items:,
     played: list.length(spell_ids)
       - list.fold(refused, 0, fn(sum, entry) { sum + entry.1 }),
+    played_in_part: list.count(outcomes, fn(outcome) { outcome == PlayedInPart }),
     refused:,
     passed_in_spells: set.size(passed_in),
     passed_in_item_spells: list.count(list.unique(spell_ids), fn(spell4_id) {
@@ -105,6 +109,7 @@ pub fn measure(tables tables: store.Tables) -> Report {
 
 type Outcome {
   Played
+  PlayedInPart
   Refused(reason: String)
 }
 
@@ -123,7 +128,11 @@ fn outcome_of(
         shortcut_spell.NotBuilt(why:) -> Refused(reason: reason_of(why:))
         shortcut_spell.OnAUnit ->
           case activate.planned_of(activations:, spell4_id:) {
-            Ok(activate.Planned(..)) -> Played
+            Ok(activate.Planned(dropped:, ..)) ->
+              case dropped.left_out {
+                [] -> Played
+                [_, ..] -> PlayedInPart
+              }
             Ok(activate.NoSpell4Row)
             | Ok(activate.CannotBePlanned(..))
             | Error(Nil) ->
@@ -198,6 +207,11 @@ pub fn render(report report: Report) -> String {
       list.map(report.refused, fn(entry) {
         "- " <> int.to_string(entry.1) <> " " <> entry.0
       }),
+      [
+        "Played in part: "
+        <> int.to_string(report.played_in_part)
+        <> " of the played items cast a spell of which the activate cast leaves an effect row out.",
+      ],
       [
         "Type 18 (the passed-in value): "
         <> int.to_string(report.passed_in_spells)
