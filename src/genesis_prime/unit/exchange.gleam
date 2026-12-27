@@ -232,7 +232,7 @@ pub type LinkMail {
   Wrote(from: UnitAddress, frames: List(Frame))
   /// The unit has ended: the link holds the character's frames until the next unit enters.
   /// Not a re-wrap: five last messages of the character (`UnitEnded`, `MapEnded`, `MapLost`,
-  /// `UnitFailed`, `UnitLost`) feed this one variant through `last_message.from_unit`, so it is
+  /// `UnitFailed`, `UnitLost`) feed this one variant through `last_message.for_link`, so it is
   /// no copy of `UnitLost` alone.
   Gone(from: UnitAddress)
 }
