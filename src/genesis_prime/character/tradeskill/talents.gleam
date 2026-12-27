@@ -33,6 +33,7 @@ import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
+import gleam/string
 
 /// The most tiers a tradeskill shows: a profession record holds ten picks (`opcode.0x860`).
 const most_tiers = 10
@@ -297,7 +298,14 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Tradeskills",
-      missing: "a picked talent of the bonus kinds 5 (experience), 10 (output count), 11 (materials kept), 14 (an additive's cost and a vendor's price), 15 (an additive's power), 16 and 17 (target size), 20 (discovery size), 26 (an extra additive) and 28 (catalyst): the server saves and tells the pick and applies nothing of these kinds",
+      missing: "a picked talent of the bonus kinds "
+        <> string.join(
+        list.map(talent_bonus.unbuilt_kinds, fn(kind) {
+          int.to_string(kind.0) <> " (" <> kind.1 <> ")"
+        }),
+        ", ",
+      )
+        <> ": the server saves and tells the pick and applies nothing of these kinds",
     ),
     gap.Entry(
       area: "Tradeskills",

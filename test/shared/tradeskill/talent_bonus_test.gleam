@@ -232,8 +232,8 @@ pub fn every_bonus_a_tier_offers_has_a_rule_or_a_gap_test() -> Nil {
     |> list.filter(fn(kind) { !talent_bonus.applied(kind) })
     |> list.unique
     |> list.sort(int.compare)
-  assert unapplied == talent_bonus.unbuilt_kinds
-    as "every kind with no rule is one the gap names"
+  assert unapplied == list.map(talent_bonus.unbuilt_kinds, fn(kind) { kind.0 })
+    as "every kind with no rule is one the gap is written from"
   let no_kind =
     offered
     |> list.filter(fn(choice) { slots(choice.bonus) == [] })

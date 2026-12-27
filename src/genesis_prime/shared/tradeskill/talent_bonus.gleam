@@ -59,8 +59,20 @@ pub type Flag {
   MakersMark
 }
 
-/// The kinds a tier of a tradeskill offers that the server applies nothing of.
-pub const unbuilt_kinds = [5, 10, 11, 14, 15, 16, 17, 20, 26, 28]
+/// The kinds a tier of a tradeskill offers that the server applies nothing of, each with what
+/// it changes: the gap of the talents is written from them.
+pub const unbuilt_kinds = [
+  #(5, "experience"),
+  #(10, "output count"),
+  #(11, "materials kept"),
+  #(14, "an additive's cost and a vendor's price"),
+  #(15, "an additive's power"),
+  #(16, "target size"),
+  #(17, "target size"),
+  #(20, "discovery size"),
+  #(26, "an extra additive"),
+  #(28, "catalyst"),
+]
 
 /// The client's added amount before it cuts a sum to a whole number (`0x1405e6300`).
 const cut_margin = 0.00001
