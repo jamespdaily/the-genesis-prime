@@ -4290,8 +4290,7 @@ fn proxy_of(
     | OnEachOtherStruck, None
     | OnEachAlly, None
     | OnEachAllyAndPrimaryTarget, None
-    ->
-      list.partition(child.effects, is_lifted_gain)
+    -> list.partition(child.effects, is_lifted_gain)
     OnEachStruck, Some(_)
     | OnEachOtherStruck, Some(_)
     | OnEachAlly, Some(_)
@@ -9587,6 +9586,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
+      missing: "whether a Proxy at the allies of an area starts its child on them at each go of its spell or once in the whole cast is decided by the spell's channelMaxTime (`acts_once_on_each_ally`), a guess from the client's texts of four abilities: above 0 it is each go (Warden, Runic Healing and Emission heal every N s), else once (Projected Spirit's dash heals yourself and N allies)",
+    ),
+    gap.Entry(
+      area: "Spell areas",
       missing: "a Proxy behind a target gate on a creature's health (type 40) never starts its child: the caster checks a Proxy's target gate (`proxy_condition_of`), and its picture of a creature holds no health, so the gate is not read. Three creature spells load with such a row and so never cast its child: Spell4Effects 107062 of Spell4 45837, 159962 of 63566 and 160060 of 63633, each behind Prerequisite 19254",
     ),
     gap.Entry(
@@ -9595,7 +9598,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Periodic Proxies",
-      missing: "a Proxy with a tickTime aimed at the area casts its spell on the foes the connection finds inside the area at each tick, and one that names a beneficial spell (Spell4TargetMechanics flags bit 0 set) is refused with its ability until the allies in the area can be found; the primary-target bit of targetFlags 3, 6 and 7 is not read for a Proxy, a server choice, since the client runs no Proxy and no Proxy row of a Targeted beneficial root has them; a periodic Proxy behind a caster gate or a target gate that needs a roll (type 37) starts no child at a tick, since a tick draws no roll, and the dataBits03 to dataBits05 of a Proxy are read by no rule, since the client reads none; a periodic Proxy's row persistence (prerequisiteIdCasterPersistence) ends its whole cast when it fails, with the spell column's 0x7f9 (282) and 0x7fe, a guess since the client reads no effect row's persistence and no retail recording shows which message ends it; the check runs from the cast's start, so a cast still in its cast time ends on it before the row applies; a persistence of a type the server does not read (95) keeps the cast with one debug line for the spell: the plan reads 47 periodic Proxy rows that hold a caster persistence, 10 timed and 37 that last until removed, and 2 of them hold such a type (Spell4Effects ids 167327 and 231058) while the other 45 are decided, a type 40 one among them (192138, from the caster's health); the prerequisiteIdTargetPersistence of a periodic Proxy is read by no rule, and the plan reads the 14 rows that hold one and are not for allies, the 3 timed rows 119557, 167327 and 231058 and 11 that last until removed",
+      missing: "a Proxy with a tickTime aimed at the area casts its spell on the foes the connection finds inside the area at each tick, and one that names a beneficial spell (Spell4TargetMechanics flags bit 0 set) is refused with its ability until the allies in the area can be found; the primary-target bit of targetFlags 3 and 7, and of a 6 that ticks or reaches no ally, is not read for a Proxy, a server choice, since the client runs no Proxy; a periodic Proxy behind a caster gate or a target gate that needs a roll (type 37) starts no child at a tick, since a tick draws no roll, and the dataBits03 to dataBits05 of a Proxy are read by no rule, since the client reads none; a periodic Proxy's row persistence (prerequisiteIdCasterPersistence) ends its whole cast when it fails, with the spell column's 0x7f9 (282) and 0x7fe, a guess since the client reads no effect row's persistence and no retail recording shows which message ends it; the check runs from the cast's start, so a cast still in its cast time ends on it before the row applies; a persistence of a type the server does not read (95) keeps the cast with one debug line for the spell: the plan reads 47 periodic Proxy rows that hold a caster persistence, 10 timed and 37 that last until removed, and 2 of them hold such a type (Spell4Effects ids 167327 and 231058) while the other 45 are decided, a type 40 one among them (192138, from the caster's health); the prerequisiteIdTargetPersistence of a periodic Proxy is read by no rule, and the plan reads the 14 rows that hold one and are not for allies, the 3 timed rows 119557, 167327 and 231058 and 11 that last until removed",
     ),
     gap.Entry(
       area: "Crowd-control states",
