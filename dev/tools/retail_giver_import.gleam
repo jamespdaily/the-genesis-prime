@@ -1,58 +1,64 @@
 //// The quest giver import's run over a database (`tools/import_retail_giver` is its command):
-//// reads the record's text, plans each quest giver's stand (`tools/retail_giver_spawn`) and
-//// writes the stands into `spawn` as rows of source `retail_record` in one transaction.
+//// reads the record's text, has the rule (`tools/retail_giver_spawn`) plan the stand of each
+//// quest giver, receiver and target, and writes the stands into `spawn` as rows of source
+//// `retail_record` in one transaction.
 ////
 //// ```
 //// text ─▶ pages with locations (tools/jabbithole_location)
-//// spawn rows not written by an import ─▶ the stored creatures
-//// the client's tables ─▶ quests with a creature giver, creatures, names, looks, factions
-//// the client's MapZone names and MapZoneWorldJoin rows ─▶ the worlds each map joins
+//// spawn rows not written by an import ─▶ the stored rows
+//// the content load (`Load`) ─▶ which creatures of the pages it starts, what its circles place
+//// the client's tables and text ─▶ quests, needs, creatures, names, maps, looks
 //// the worlds a map is tied to ─▶ their ground (the `grounds` callback)
-//// all of it ─▶ rule (tools/retail_giver_spawn): an outcome per quest, a stand per creature
-//// stands ─▶ writer, one transaction:
-////                the page file still has the size the run read
-////                read the active rows an import wrote and compare them with the incoming ones
-////                refuse a read under `read_size.smallest_read_percent` of them
-////                record the run in retail_giver_import
-////                retire the active rows the import no longer produces or has changed
-////                insert the rows the table lacks, each of source retail_record
-////          ─▶ report: counts by reason, and each quest's outcome with `--list`
+//// all of it ─▶ rule ─▶ outcomes and stands ─▶ the report, and the places with no ground
+//// stands ─▶ writer, one transaction: the page file still has the size the run read ─▶ compare
+////           with the active rows an import wrote ─▶ refuse a much smaller read ─▶ record the
+////           run ─▶ retire ─▶ insert
 //// ```
 ////
-//// - **It owns the rows its runs wrote, and deletes none.** A row the rule no longer produces
-////   is retired: its `retired_by_import` is the run's id, and the content load reads only rows
-////   no run has retired. A row is found by its creature, world and place; it is kept when its
-////   area, unit type, look, factions, height, page address, capture stamp and location mark are
-////   what the rule gives now and its facing is still a guess, and a changed row is retired and
-////   written again. A stand at the first of several locations its page lists holds that count
-////   (`location_guess_of`), a server guess "location 1 of N"; a stand of a page of one holds none.
-////   Rows of any other source, and `retail_record` rows no run wrote, are never counted or
-////   touched.
-//// - **It refuses a page file that changed size during the run:** the text it read and the
-////   file's size when the write starts must have the same number of bytes.
-//// - **It refuses a read that is empty or much smaller:** no stored spawn row, or fewer rows to
-////   write than `read_size.smallest_read_percent` of the active rows. `accept_smaller` lets a
-////   smaller one through.
-//// - **A dry run** counts and writes nothing, and records no run.
-//// - **It is idempotent.** A second run of the same input retires and writes nothing; it
-////   still records itself in `retail_giver_import`.
-//// - **A refused file writes nothing:** a line that is not JSON, lacks a field or fails the
-////   reader's checks.
+//// - **It owns the rows its runs wrote, and deletes none.** A row the rule no longer produces or
+////   has changed is retired: its `retired_by_import` is the run's id, and the content load reads
+////   only rows no run has retired. A row is found by its creature, world and place (`is_same`
+////   says what keeps it). A stand at the first of several locations its page lists holds that
+////   count (`location_guess_of`), a server guess "location 1 of N". Rows of any other source, and
+////   `retail_record` rows no run wrote, are never counted or touched.
+//// - **It is idempotent:** a second run of the same input retires and writes nothing; it still
+////   records itself in `retail_giver_import`. A dry run records nothing.
+//// - **It refuses** a page file that changed size during the run or holds a line the reader
+////   refuses, a database whose objective, faction or creature kind rows the load would refuse, a
+////   table with no stored row, and a write of fewer rows than `read_size.smallest_read_percent`
+////   of the active ones (`accept_smaller` lets it through). A refusal writes nothing.
 
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/communicator_call
+import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/quest
+import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/language_file
+import genesis_prime/data/table/communicator_messages
 import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/map_zone
 import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/objective_spawn.{GoalCreatureStored}
 import genesis_prime/platform/digest
+import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_names
+import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction.{type Factions}
-import genesis_prime/shared/creature/spawn.{type Looks, type Row}
+import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/spawn.{type Looks}
+import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/quest_row
 import gleam/bit_array
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -69,11 +75,12 @@ import tools/coverage/giver_class
 import tools/dev_database
 import tools/jabbithole_location.{type Page}
 import tools/jabbithole_page
+import tools/play_creature_kinds
 import tools/read_size
 import tools/retail_giver_import/sql
 import tools/retail_giver_spawn.{
-  type Inputs, type Namesakes, type Plan, type Quest, type Stand, type Stored,
-  Inputs,
+  type Inputs, type Namesakes, type Need, type Plan, type Quest, type Stand,
+  type Stored, Inputs,
 }
 
 /// What the run does with the rows it counted.
@@ -85,18 +92,38 @@ pub type Mode {
   DryRun
 }
 
+/// The (world, creature) pairs the content load's placement settles beside these stored spawn
+/// rows (`settled_pairs`).
+pub type Circles =
+  fn(List(spawn.Row)) -> Result(Set(#(Int, Int)), Failure)
+
+/// The creature ids of these spawn rows, one row of each creature with an id of its own, that
+/// the content load starts or sends as static objects.
+pub type Started =
+  fn(List(spawn.Row)) -> Result(Set(Int), Failure)
+
+/// What the content load makes of spawn rows over the play database.
+pub type Load {
+  Load(circles: Circles, started: Started)
+}
+
 /// What the run reads of the client's tables and the ground: the quests with a creature giver,
-/// every Creature2 row with its name text, the looks and chosen factions, and the ground of the
-/// worlds given (`grounds` is asked once, with the worlds a stand may be in).
+/// the receivers and targets of every quest, every Creature2 row with its name text, the looks
+/// and chosen factions, the creatures that only call (`retail_giver_spawn.call_only`), the ground
+/// of the worlds given (`grounds` is asked once, with the worlds a stand may be in), and the
+/// content load over the play database (`load`).
 pub type Context {
   Context(
     quests: List(Quest),
+    needs: List(Need),
     creatures: Dict(Int, Creature2),
     names: Dict(Int, String),
     map_worlds: Dict(String, Set(Int)),
     looks: Looks,
     factions: Factions,
+    call_only: Set(Int),
     grounds: fn(List(Int)) -> Dict(Int, Ground),
+    load: fn(pog.Connection) -> Result(Load, Failure),
   )
 }
 
@@ -122,6 +149,9 @@ pub type Failure {
   /// The spawn table gave no row the import did not write, so every quest giver would look
   /// unserved and be written beside the one the world database stands.
   NoStoredSpawns
+  /// The content load would refuse rows of this database, so what its circles place cannot be
+  /// known.
+  ContentRefused(refusals: List(Refusal))
   /// The import would write fewer rows than `read_size.smallest_read_percent` of the active rows.
   ReadTooSmall(writing: Int, active: Int)
   /// The database refused a row, naming the constraint (`dev_database.Refused`), or failed
@@ -150,7 +180,7 @@ const same_place = 0.01
 /// stand at the first of several locations (`location_guess_of`: how many the page lists).
 type Incoming {
   Incoming(
-    row: Row,
+    row: spawn.Row,
     page_url: String,
     captured: String,
     location_guess_of: Option(Int),
@@ -226,7 +256,9 @@ pub fn read_context(
         }),
       ),
       zone_names:,
+      chain_of: top_zone.chain(tables:, world_zone_id: _),
     ),
+    needs: retail_giver_spawn.needs_of(tables:, creatures:, zone_names:),
     creatures:,
     names:,
     map_worlds: retail_giver_spawn.map_worlds_of(
@@ -239,8 +271,167 @@ pub fn read_context(
     // The load applies the table's chosen faction over a stored row's, so a stored row
     // holds its Creature2 row's own.
     factions: creature_faction.none(),
+    call_only: retail_giver_spawn.call_only(
+      creatures:,
+      calls: calls_that_ring(tables:),
+    ),
     grounds: grounds_of(tables:, folder:),
+    load: load_of(tables:, names:),
   )
+}
+
+/// The (quest, creature) pairs of the communicator calls that start a quest: the ones the server
+/// starts and rings somewhere (`communicator_call.server_started`), and the ones the client rings
+/// itself, of a creature that gives the quest and a quest with the communicator flag, which the
+/// client's `0x14043bf30` asks of both.
+pub fn calls_that_ring(tables tables: store.Tables) -> Set(#(Int, Int)) {
+  let silent =
+    communicator_call.server_started(tables:)
+    |> list.filter_map(fn(call) {
+      case call.outcome {
+        communicator_call.Silent(..) -> Ok(call.row_id)
+        communicator_call.Rings(..) -> Error(Nil)
+      }
+    })
+    |> set.from_list
+  communicator_messages.all(tables)
+  |> list.filter_map(fn(row) {
+    use found <- result.try(quest2.get(
+      tables:,
+      id: Quest2Id(row.quest_id_delivered),
+    ))
+    use creature <- result.try(creature2.get(
+      tables:,
+      id: Creature2Id(row.creature_id),
+    ))
+    let rings =
+      !set.contains(silent, row.id)
+      && quest_row.has_flag(flags: found.flags, flag: quest.communicator_flag)
+      && list.contains(creature_quest.given_quest_ids(creature), found.id)
+    case rings {
+      True -> Ok(#(found.id, creature.id))
+      False -> Error(Nil)
+    }
+  })
+  |> set.from_list
+}
+
+/// The content load over the play database: its objective tables, chosen factions and creature
+/// kind rows are read once, and the kinds are selected over the rows asked about, as the load
+/// selects them over the rows it places beside. `circles` is the load's placement
+/// (`objective_spawn.place`), with no ground read, since a ground moves a unit's height, never
+/// which units stand; `started` is its selection (`started_by_the_load`).
+fn load_of(
+  tables tables: store.Tables,
+  names names: Dict(Int, String),
+) -> fn(pog.Connection) -> Result(Load, Failure) {
+  fn(db) {
+    use objective_rows <- result.try(
+      objective_set.rows(db) |> result.map_error(stopped),
+    )
+    let objectives = objective_set.check(rows: objective_rows, tables:)
+    use _checked <- result.try(case objective_set.refusals(objectives) {
+      [] -> Ok(Nil)
+      refusals -> Error(ContentRefused(refusals))
+    })
+    use faction_rows <- result.try(
+      content_creature_faction.rows(db) |> result.map_error(stopped),
+    )
+    use factions <- result.try(
+      creature_faction.select(rows: faction_rows, tables:)
+      |> result.map_error(ContentRefused),
+    )
+    use selected <- result.try(
+      play_creature_kinds.rows(db) |> result.map_error(stopped),
+    )
+    use rows <- result.map(selected |> result.map_error(ContentRefused))
+    let kills =
+      objective_set.accepted(checked: objectives, table: kill_objective.table)
+    let clicks =
+      objective_set.accepted(checked: objectives, table: click_objective.table)
+    let kinds_over = fn(spawn_rows) {
+      let #(selected_kinds, _guessed) =
+        play_creature_kinds.kinds_of_rows(
+          tables:,
+          kind_rows: rows.kind,
+          special_rows: rows.special,
+          auto_attack_rows: rows.auto_attack,
+          retail_rows: rows.retail,
+          boss_rows: rows.boss,
+          spawn_rows:,
+          kills:,
+          clicks:,
+          factions:,
+          names:,
+        )
+      selected_kinds |> result.map_error(ContentRefused)
+    }
+    let circles = fn(stored) {
+      use kinds <- result.map(kinds_over(stored))
+      objective_spawn.place(
+        tables:,
+        stored:,
+        factions:,
+        kinds:,
+        kills:,
+        clicks:,
+        grounds: dict.new(),
+      )
+      |> settled_pairs
+    }
+    let started = fn(asked: List(spawn.Row)) {
+      use kinds <- result.map(kinds_over(asked))
+      started_by_the_load(rows: asked, tables:, kills:, kinds:, factions:)
+    }
+    Load(circles:, started:)
+  }
+}
+
+/// The (world, creature) pairs the placement leaves no retail row to write for: the ones a
+/// circle stands, and the ones it leaves out because a stored creature counts for the same
+/// dungeon goal (`GoalCreatureStored`), so a Veteran boss does not stand beside the Normal one.
+/// The quests that count such a boss are a stated gap of its dungeon (`dungeon_event`).
+pub fn settled_pairs(
+  placed placed: objective_spawn.Placed,
+) -> Set(#(Int, Int)) {
+  let left_to_a_stored_one =
+    list.filter_map(placed.skipped, fn(skipped) {
+      case skipped.why {
+        GoalCreatureStored(creature_id:, world_id:, ..) ->
+          Ok(#(world_id, creature_id))
+        _ -> Error(Nil)
+      }
+    })
+  objective_spawn.rows_of(placed)
+  |> list.map(fn(row) { #(row.world_id, row.creature_id) })
+  |> list.append(left_to_a_stored_one)
+  |> set.from_list
+}
+
+/// The creatures of these spawn rows that the content load starts or sends as static objects
+/// (`spawn.select`, the load's own rule): the rows have ids of their own.
+pub fn started_by_the_load(
+  rows rows: List(spawn.Row),
+  tables tables: store.Tables,
+  kills kills: Set(Int),
+  kinds kinds: creature_kind.Kinds,
+  factions factions: Factions,
+) -> Set(Int) {
+  let selection =
+    spawn.select(
+      rows:,
+      tables:,
+      kills:,
+      formulas: rating.formulas(tables:),
+      kinds:,
+      factions:,
+      vendor_creatures: set.new(),
+    )
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.objects) })
+  |> list.map(fn(object) { object.creature_id.value })
+  |> set.from_list
+  |> set.union(spawn.started_creatures(selection:))
 }
 
 /// The text each WorldZone id has in the language file: empty for a zone with none, which no
@@ -292,28 +483,50 @@ fn grounds_of(
   }
 }
 
-/// The rule's inputs over a context, the stored rows and the pages: the ground is read of the
-/// worlds the rule says a stand may be in.
-pub fn inputs(
+/// The rule's plan over a context, the stored rows, the placement over them and the pages,
+/// with the inputs it was made from: the ground is read of the worlds the rule says a stand may
+/// be in, and the rule asks the placement about the stored rows with the rows it hands over
+/// (`retail_giver_spawn.plan_with_standing_circles`).
+pub fn planned(
   context context: Context,
-  stored stored: List(Stored),
+  stored stored: List(spawn.Row),
+  load load: Load,
   pages pages: List(Page),
-) -> Inputs {
+) -> Result(#(Inputs, Plan), Failure) {
   let bare =
     Inputs(
       quests: context.quests,
+      needs: context.needs,
       creatures: context.creatures,
       names: context.names,
-      stored:,
+      stored: list.map(stored, stored_of),
       map_worlds: context.map_worlds,
       pages:,
       grounds: dict.new(),
       looks: context.looks,
       factions: context.factions,
+      call_only: context.call_only,
+      unstarted: set.new(),
+      circled: set.new(),
     )
-  Inputs(
-    ..bare,
-    grounds: context.grounds(retail_giver_spawn.worlds(inputs: bare)),
+  let grounds = context.grounds(retail_giver_spawn.worlds(inputs: bare))
+  retail_giver_spawn.plan_with_standing_circles(
+    inputs: Inputs(..bare, grounds:),
+    placed: fn(rows) { load.circles(list.append(stored, rows)) },
+    started: load.started,
+  )
+}
+
+/// A stored spawn row as the rule reads it.
+fn stored_of(row: spawn.Row) -> Stored {
+  retail_giver_spawn.Stored(
+    spawn_id: row.id,
+    creature_id: row.creature_id,
+    entity_type: row.entity_type,
+    world_id: row.world_id,
+    x: row.x,
+    y: row.y,
+    z: row.z,
   )
 }
 
@@ -330,9 +543,9 @@ pub fn run(
   use pages <- result.try(
     jabbithole_location.read(text:) |> result.map_error(RecordRefused),
   )
+  use load <- result.try(context.load(db))
   use stored <- result.try(read_stored(db:))
-  let inputs = inputs(context:, stored:, pages:)
-  let plan = retail_giver_spawn.plan(inputs:)
+  use #(inputs, plan) <- result.try(planned(context:, stored:, load:, pages:))
   let namesakes = retail_giver_spawn.namesakes(inputs:, plan:)
   let read = bit_array.byte_size(bit_array.from_string(text))
   use now <- result.try(
@@ -355,23 +568,17 @@ pub fn size_of(file file: String) -> Result(Int, simplifile.FileError) {
   |> result.map(fn(info) { info.size })
 }
 
-/// The rows no import wrote, as the rule reads them, or `NoStoredSpawns`.
-fn read_stored(db db: pog.Connection) -> Result(List(Stored), Failure) {
-  use returned <- result.try(sql.stored_rows(db) |> result.map_error(stopped))
-  case returned.rows {
+/// The spawn rows the load reads that the import does not own, or `NoStoredSpawns`.
+fn read_stored(db db: pog.Connection) -> Result(List(spawn.Row), Failure) {
+  use rows <- result.try(
+    content_spawn.rows(db)
+    |> result.map_error(fn(failure) { stopped(failure.error) }),
+  )
+  use active <- result.try(sql.active_rows(db) |> result.map_error(stopped))
+  let owned = set.from_list(list.map(active.rows, fn(row) { SpawnId(row.id) }))
+  case list.filter(rows, fn(row) { !set.contains(owned, row.id) }) {
     [] -> Error(NoStoredSpawns)
-    rows ->
-      Ok(
-        list.map(rows, fn(row) {
-          retail_giver_spawn.Stored(
-            creature_id: row.creature_id,
-            entity_type: row.entity_type,
-            world_id: row.world_id,
-            x: row.x,
-            z: row.z,
-          )
-        }),
-      )
+    stored -> Ok(stored)
   }
 }
 
@@ -598,6 +805,10 @@ pub fn describe(failure failure: Failure) -> String {
       <> ": nothing was written"
     NoStoredSpawns ->
       "the spawn table holds no row the import did not write, so every quest giver would look unserved and be written beside the one the world database stands: run tools/import_world_data first; nothing was written"
+    ContentRefused(refusals:) ->
+      "the content load would refuse rows of this database, so what its circles place cannot be known: "
+      <> string.join(list.map(refusals, refusal.describe), "; ")
+      <> ": nothing was written"
     ReadTooSmall(writing:, active:) ->
       "the import would write "
       <> int.to_string(writing)
@@ -608,6 +819,71 @@ pub fn describe(failure failure: Failure) -> String {
       <> " active rows of the quest giver import: nothing was written; pass --accept-smaller-read if the smaller read is right"
     Database(failure:) ->
       dev_database.describe(failure, "import the retail record's quest givers")
+  }
+}
+
+/// The line of one outcome: the quest, the part (none for its giver) and what became of it.
+fn outcome_line(
+  stands stands: List(Stand),
+  role role: Option(retail_giver_spawn.Role),
+  outcome outcome: retail_giver_spawn.Outcome,
+) -> String {
+  let #(quest_id, became) = case outcome {
+    retail_giver_spawn.Stands(quest_id:, creature_id:) -> {
+      let label = case role {
+        None ->
+          giver_class.standing_label(mark: retail_giver_spawn.quest_mark(
+            stands:,
+            quest_id:,
+          ))
+        Some(role) ->
+          giver_class.need_standing_label(mark: retail_giver_spawn.need_mark(
+            stands:,
+            quest_id:,
+            role:,
+          ))
+      }
+      #(quest_id, label <> creature_suffix(creature_id:))
+    }
+    retail_giver_spawn.AtItsCircle(quest_id:, creature_id:, ..) -> #(
+      quest_id,
+      giver_class.at_its_circle_label <> creature_suffix(creature_id:),
+    )
+    retail_giver_spawn.LeftOut(quest_id:, why:) -> {
+      let creature = case why {
+        retail_giver_spawn.NotStarted(creature_id:)
+        | retail_giver_spawn.CallOnly(creature_id:) ->
+          creature_suffix(creature_id:)
+        retail_giver_spawn.NoZoneName
+        | retail_giver_spawn.NoPageOnTheMap
+        | retail_giver_spawn.TwoGiverCreatures
+        | retail_giver_spawn.TwoPositions
+        | retail_giver_spawn.MapNotTiedToOneWorld
+        | retail_giver_spawn.NoGroundRead(..) -> ""
+      }
+      #(quest_id, "left out, " <> giver_class.reason_label(why:) <> creature)
+    }
+  }
+  let part = case role {
+    None -> ""
+    Some(role) -> " " <> part_label(role:)
+  }
+  "quest " <> int.to_string(quest_id) <> part <> ": " <> became
+}
+
+fn creature_suffix(creature_id creature_id: Int) -> String {
+  " (creature " <> int.to_string(creature_id) <> ")"
+}
+
+fn part_label(role role: retail_giver_spawn.Role) -> String {
+  case role {
+    retail_giver_spawn.Receiver -> "receiver"
+    retail_giver_spawn.Kill(objective_id:) ->
+      "kill objective " <> int.to_string(objective_id)
+    retail_giver_spawn.Talk(objective_id:) ->
+      "talk objective " <> int.to_string(objective_id)
+    retail_giver_spawn.Use(objective_id:) ->
+      "use objective " <> int.to_string(objective_id)
   }
 }
 
@@ -632,6 +908,11 @@ pub fn report(
       ),
     )
       <> " creatures, each at the first location its page lists",
+    "Namesake heights: "
+      <> int.to_string(
+      list.count(stands, fn(stand) { stand.at_namesake_height }),
+    )
+      <> " stands take the height of a stored row of a creature of the same name within 5 units in x and z, the others the ground's",
     giver_class.render_namesakes(namesakes: done.namesakes, list_all:),
     case dry_run {
       True -> "A dry run: nothing was written. The rows would be:"
@@ -650,26 +931,14 @@ pub fn report(
   let each = case list_all {
     False -> []
     True ->
-      list.map(done.plan.outcomes, fn(outcome) {
-        case outcome {
-          retail_giver_spawn.Stands(quest_id:, creature_id:) ->
-            "quest "
-            <> int.to_string(quest_id)
-            <> ": "
-            <> giver_class.standing_label(mark: retail_giver_spawn.quest_mark(
-              stands:,
-              quest_id:,
-            ))
-            <> " (creature "
-            <> int.to_string(creature_id)
-            <> ")"
-          retail_giver_spawn.LeftOut(quest_id:, why:) ->
-            "quest "
-            <> int.to_string(quest_id)
-            <> ": left out, "
-            <> giver_class.reason_label(why:)
-        }
-      })
+      list.append(
+        list.map(done.plan.outcomes, fn(outcome) {
+          outcome_line(stands:, role: None, outcome:)
+        }),
+        list.map(done.plan.needs, fn(need) {
+          outcome_line(stands:, role: Some(need.role), outcome: need.outcome)
+        }),
+      )
   }
   string.join(list.flatten([rows, each]), "\n")
 }

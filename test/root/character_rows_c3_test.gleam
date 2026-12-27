@@ -63,6 +63,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
@@ -1068,9 +1069,10 @@ fn timed_items() -> List(HeldItem) {
 /// with the reason 26, Expired, which the client shows nothing for). One timer is set for the
 /// earliest moment of the items held; on its firing the earliest item that is due, the lower
 /// guid of two, is deleted as the player's own delete is; a firing with nothing due starts the
-/// timer again for what is left; a refused removal keeps the item and tries again after the
-/// save period (a guess of the server's, so a refusal cannot spin); a store that cannot answer
-/// ends the connection.
+/// timer again for what is left; a refused removal, and a delete that got no answer, keep the
+/// item and ask again after the save period (a guess of the server's, so neither can spin); a
+/// delete that found no row removes the item, for an earlier ask deleted it or a newer login
+/// holds the character, whose load deletes it (`delete_expired_character_items.sql`).
 pub fn item_expiry_rows_1_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- item_expiry_support.tables_with(lifetimes: [
@@ -1143,10 +1145,41 @@ pub fn item_expiry_rows_1_test() -> Nil {
     as "and starts the timer again for g101"
   let asking_for_101 =
     at(state: settled, rules:, after_ms: 60_000, message: firing).0
-  // A removal the store refused keeps the item, tells the client nothing and tries again later.
+  // A player who camps or leaves is asked no delete while the unit's report is still out: it
+  // would take its time from the end's, and the next entry's load deletes the item.
   list.each(
     [
-      #("the store did not save it", store.ItemsNotSaved),
+      #("a camp", after_save.Camped),
+      #("an end", after_save.Leaving(notice: None)),
+    ],
+    fn(row) {
+      let #(name, then) = row
+      let leaving =
+        at(
+          state: settled,
+          rules:,
+          after_ms: 60_000,
+          message: character_message.Save(then:),
+        ).0
+      let #(_, outs) =
+        at(state: leaving, rules:, after_ms: 60_000, message: firing)
+      assert !list.any(outs, is_ask) as { name <> " asks no delete" }
+    },
+  )
+  // No row was deleted: the item leaves the client as it does when the store deleted it.
+  let #(_, outs) = answered(asking_for_101, store.ItemsNotSaved, 60_000)
+  assert removed_in(outs:) == [#(101, 26)]
+  assert expiry_moves(outs) == [deadline_timer.CancelDeadlineTimer]
+    as "no timed item is left to run out"
+  let assert [_] = driver.warnings(outs:) as "one warning"
+  // A removal the store refused keeps the item, tells the client nothing and tries again later.
+  // The timer is cancelled before it is started: starting a running timer ends the connection.
+  let asked_later = [
+    deadline_timer.CancelDeadlineTimer,
+    deadline_timer.StartDeadlineTimer(after_ms: place_save.save_period_ms),
+  ]
+  list.each(
+    [
       #(
         "the store refused the change",
         store.SaveRefused(constraint: "character_item_one_per_slot"),
@@ -1168,10 +1201,7 @@ pub fn item_expiry_rows_1_test() -> Nil {
         }
       })
         as { why <> ": the refusal is logged" }
-      assert expiry_moves(outs)
-        == [
-          deadline_timer.StartDeadlineTimer(after_ms: place_save.save_period_ms),
-        ]
+      assert expiry_moves(outs) == asked_later
         as {
           why
           <> ": the timer starts again after the save period, so a refusal cannot spin"
@@ -1189,7 +1219,8 @@ pub fn item_expiry_rows_1_test() -> Nil {
       assert item.item_guid == 101
     },
   )
-  // A store that cannot say what it did ends the connection and writes nothing.
+  // A store that cannot say what it did writes nothing: a warning, no 0x148, the player stays
+  // and the delete is asked again after the save period.
   list.each(
     [
       #(
@@ -1211,12 +1242,15 @@ pub fn item_expiry_rows_1_test() -> Nil {
         )
       assert outs
         == [
-          character_rule.Ends(
-            level: LogError,
+          character_rule.Log(
+            level: LogWarning,
             text: "the item was not deleted: " <> why,
           ),
+          ..list.map(asked_later, fn(move) {
+            character_rule.MovesDeadline(timer: character_rule.OfItems, move:)
+          })
         ]
-        as "an error line and the end, no 0x148: nothing says the store deleted the item"
+        as "a warning and the timer: nothing says the store deleted the item"
     },
   )
 }

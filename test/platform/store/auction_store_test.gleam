@@ -163,6 +163,7 @@ pub fn auction_post_escrows_the_item_and_answers_ok_test() -> Nil {
       #("counted", "stack_count = 2", "stack_count = 1"),
       #("rerolled", "random_stats = (1::bigint << 56) | 5", "random_stats = 0"),
       #("bound", "item_flags = 1", "item_flags = 0"),
+      #("worn since", "durability_lost = 1", "durability_lost = 0"),
     ],
     fn(row) {
       let #(what, set, back) = row
@@ -187,7 +188,7 @@ pub fn a_posted_item_keeps_its_words_until_it_is_taken_from_mail_test() -> Nil {
     cast,
     "update character_item set random_stats = "
       <> int.to_string(word)
-      <> ", charges = 3, item_flags = 1 where item_guid = "
+      <> ", charges = 3, item_flags = 1, durability_lost = 4 where item_guid = "
       <> guid,
   )
   let crafted = crafted_support.overcharged(split: 7, maker: cast.theirs)
@@ -207,6 +208,7 @@ pub fn a_posted_item_keeps_its_words_until_it_is_taken_from_mail_test() -> Nil {
       random_stats: word,
       charges: 3,
       item_flags: 1,
+      durability_lost: 4,
       crafted: Some(crafted),
     )
   let item = store.HeldItem(..item, words:)
@@ -236,19 +238,20 @@ pub fn a_posted_item_keeps_its_words_until_it_is_taken_from_mail_test() -> Nil {
     )
   let assert Ok(returned) =
     pog.query(
-      "select held.random_stats, held.charges, held.item_flags, made.core_item2_id from character_item as held join crafted_item as made using (item_guid) where held.item_guid = $1",
+      "select held.random_stats, held.charges, held.item_flags, held.durability_lost::int, made.core_item2_id from character_item as held join crafted_item as made using (item_guid) where held.item_guid = $1",
     )
     |> pog.parameter(pog.int(item.item_guid))
     |> pog.returning({
       use random <- decode.field(0, decode.int)
       use charges <- decode.field(1, decode.int)
       use flags <- decode.field(2, decode.int)
-      use core <- decode.field(3, decode.int)
-      decode.success(#(random, charges, flags, core))
+      use lost <- decode.field(3, decode.int)
+      use core <- decode.field(4, decode.int)
+      decode.success(#(random, charges, flags, lost, core))
     })
     |> pog.execute(cast.store.pool)
     as "the taken item was read"
-  assert returned.rows == [#(word, 3, 1, crafted.core_item2_id.value)]
+  assert returned.rows == [#(word, 3, 1, 4, crafted.core_item2_id.value)]
   account_store_support.stop(cast.store)
 }
 

@@ -108,6 +108,7 @@ import shared/creature/legal_order_support
 import shared/creature/spawn_support
 import shared/spell/server_proxy_support
 import support/character_tables
+import support/client_tables
 import support/connection_rule_support as support
 import support/fixture_tables
 import support/game_connection_support.{
@@ -125,6 +126,7 @@ import support/unit_driver
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
+import unitest
 
 // ---- other players' units ----
 //
@@ -3449,7 +3451,12 @@ fn viewer_of(scene scene: RemovedScene) -> game_connection.State {
     })
   let casts =
     list.fold(scene.borrowed, casts, fn(casts, cast_id) {
-      client_casts.borrow(casts:, cast_id:, ally_unit_id: removed_unit_id)
+      client_casts.borrow(
+        casts:,
+        cast_id:,
+        ally_unit_id: removed_unit_id,
+        kept: False,
+      )
     })
   let held =
     list.fold(scene.kept_when_unseen, held_changes.new(), fn(held, cast_id) {
@@ -5015,4 +5022,88 @@ pub fn the_held_target_clears_when_it_leaves_sight_test() -> Nil {
       assert held_target_of(state:) == expected as reason
     },
   )
+}
+
+/// The start the ally `unit_id` tells the viewer of the cast `cast_id` of the spell
+/// `spell4_id`, with its own 0x7f4 (`held_cast_started`).
+fn an_allys_start_of(
+  unit_id unit_id: Int,
+  cast_id cast_id: Int,
+  spell4_id spell4_id: Int,
+) -> #(spell_started.SpellStarted, spell_go.SpellGo) {
+  let assert unit_news.HeldCastStarted(start:, go:) =
+    game_connection_support.held_cast_started(cast_id:, caster: 7)
+  let assert [target] = go.targets as "the go names the ally alone"
+  #(
+    spell_started.SpellStarted(
+      ..start,
+      spell4_id:,
+      root_spell4_id: spell4_id,
+      primary_target_unit_id: unit_id,
+    ),
+    spell_go.SpellGo(..go, targets: [
+      spell_target_info.SpellTargetInfo(..target, unit_id:),
+    ]),
+  )
+}
+
+/// A viewer that was told a field by no caster knows it through the allies that hold it: a
+/// second ally's start adds that ally (`opcode.0x7f4.instance_count`: a later go adds a unit
+/// with no node), each ally's end takes it off (`opcode.0x811`), and after the last the
+/// cast, which the client keeps until its finish (method 10), is finished.
+pub fn a_viewer_that_knows_a_field_only_through_an_ally_sees_each_ally_come_and_go_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  // Defense Grid's aura is a cast of method 10; Phantasmal Armor tier 9 is a Normal cast.
+  let field = 54_475
+  let normal = 54_806
+  let #(first, first_go) =
+    an_allys_start_of(unit_id: 9, cast_id: 100, spell4_id: field)
+  let #(second, second_go) =
+    an_allys_start_of(unit_id: 11, cast_id: 100, spell4_id: field)
+  let #(plain, plain_go) =
+    an_allys_start_of(unit_id: 9, cast_id: 101, spell4_id: normal)
+  let tells = fn(unit_id, start, go) {
+    from_unit(unit_id:, news: unit_news.HeldCastStarted(start:, go:))
+  }
+  let steps = [
+    #("the first ally", tells(9, first, first_go), [
+      Started(start: first),
+      Went(go: first_go),
+    ]),
+    #("a second ally of the same cast", tells(11, second, second_go), [
+      Went(go: second_go),
+    ]),
+    #("one of the two leaves", the_allys_end(unit_id: 9, cast_id: 100), [
+      TargetsRemoved(cast_id: 100, unit_ids: [9]),
+    ]),
+    #("the last leaves", the_allys_end(unit_id: 11, cast_id: 100), [
+      TargetsRemoved(cast_id: 100, unit_ids: [11]),
+      Finished(cast_id: 100),
+    ]),
+    #("an ally comes in after that", tells(9, first, first_go), [
+      Started(start: first),
+      Went(go: first_go),
+    ]),
+    #("a Normal cast", tells(9, plain, plain_go), [
+      Started(start: plain),
+      Went(go: plain_go),
+    ]),
+    #("its ally leaves: no 0x7fe", the_allys_end(unit_id: 9, cast_id: 101), [
+      TargetsRemoved(cast_id: 101, unit_ids: [9]),
+    ]),
+  ]
+  let viewer =
+    list.fold(
+      [appears(unit_id: 9), appears(unit_id: 11)],
+      game_connection_support.medic_in(tables: client_tables.shared()),
+      fn(state, event) { game_connection_support.feed(state, event).0 },
+    )
+  list.fold(steps, viewer, fn(state, step) {
+    let #(why, event, expected) = step
+    let #(state, taken) = game_connection_support.feed(state, event)
+    assert written_of(taken:) == expected as why
+    state
+  })
+  Nil
 }

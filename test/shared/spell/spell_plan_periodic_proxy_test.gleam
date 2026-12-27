@@ -13,9 +13,9 @@
 //// - `Spell4Effects.effectType.26.periodic`: a row with flags bit 2 and a tickTime ticks
 ////   every tickTime until its cast's node ends, so the plan reads it with an open schedule
 ////   when it is aimed at the caster (targetFlags 1 or 2); aimed at the area (4 or 6) it
-////   ticks on the units inside the area, and is read for the hostile spells and refused for
-////   the spells `Spell4TargetMechanics.flags` bit 0 marks beneficial, whose allies the server
-////   does not find. The counts are the client's rows read by `table_rows -- Spell4Effects`:
+////   ticks on the units inside the area. A spell `Spell4TargetMechanics.flags` bit 0 marks
+////   beneficial ticks on the allies of an area that finds them and is refused where the area
+////   finds none. The counts are the client's rows read by `table_rows -- Spell4Effects`:
 ////   561 rows with flags bit 2, a tickTime and a named spell aimed at the caster, and 2 that
 ////   name no spell.
 //// - Texts 574032 and 306769: "apply ... to foes inside the field every Ns".
@@ -593,7 +593,7 @@ pub fn a_periodic_proxy_aimed_at_the_area_reads_as_a_proxy_on_each_struck_unit_w
   })
 }
 
-pub fn every_named_periodic_area_row_of_the_client_reads_as_a_proxy_or_is_refused_as_for_allies_and_none_is_aimed_at_both_test() -> Nil {
+pub fn every_named_periodic_area_row_of_the_client_reads_as_a_proxy_for_foes_or_allies_or_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
@@ -632,18 +632,38 @@ pub fn every_named_periodic_area_row_of_the_client_reads_as_a_proxy_or_is_refuse
   let #(allies, foes) = list.partition(at_the_area, beneficial)
   assert allies != [] && foes != []
     as "the client holds periodic area Proxies for allies and for foes"
+  // The rows of the spells 7576, 38809, 46884, 39220 and 81828, whose area finds no allies
+  // (`spell_plan.area_finds_allies`), so their ticks would cast a beneficial spell on foes.
+  let no_allies = [13_431, 83_944, 109_848, 175_760, 215_298]
   list.each(allies, fn(row) {
-    assert reading_of(row)
-      == Error(spell_plan.PeriodicProxyAtAlliesNotRead(
-        spell4_id: row.spell_id,
-        effect_id: row.id,
-        named_spell4_id: spell_plan.proxy_named(tables:, effect: row),
-      ))
-      as {
-        "row "
-        <> int.to_string(row.id)
-        <> " casts a beneficial spell on the area, whose allies the server does not find"
+    let reading = reading_of(row)
+    case list.contains(no_allies, row.id) {
+      True -> {
+        assert reading
+          == Error(spell_plan.PeriodicProxyAtAlliesNotRead(
+            spell4_id: row.spell_id,
+            effect_id: row.id,
+            named_spell4_id: spell_plan.proxy_named(tables:, effect: row),
+          ))
+          as {
+            "row "
+            <> int.to_string(row.id)
+            <> " casts a beneficial spell on an area that finds no allies"
+          }
       }
+      False -> {
+        let assert Ok(Applied(ReadProxy(targets:, period: Some(_), ..))) =
+          reading
+          as {
+            "row "
+            <> int.to_string(row.id)
+            <> " casts a beneficial spell on the allies in its area"
+          }
+        assert list.contains(targets, spell_plan.OnEachAlly)
+          && !list.contains(targets, spell_plan.OnEachStruck)
+          as { "row " <> int.to_string(row.id) <> " ticks on each ally" }
+      }
+    }
   })
   let lifting =
     list.filter(foes, fn(row) {
@@ -684,7 +704,7 @@ pub fn a_load_with_no_derivations_holds_every_table_the_periodic_proxy_reads_tes
   use <- owned_test.run(60_000)
   // The reading of the field's Proxy row reads rows and the plan's sources, which no
   // derivation builds, so a load with none gives the reading the whole world's load gives, in
-  // each case the allies' test below asks of it: a hostile and a beneficial named spell, and
+  // each case the test below asks of it: a hostile and a beneficial named spell, and
   // the field's own mechanic made beneficial under flags 5.
   let mechanic = fn(mechanic: Int) {
     [
@@ -719,7 +739,7 @@ pub fn a_load_with_no_derivations_holds_every_table_the_periodic_proxy_reads_tes
   )
 }
 
-pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_named_spells_mechanic_test() -> Nil {
+pub fn a_periodic_proxy_is_refused_or_ticks_on_allies_by_bit_0_of_the_named_spells_mechanic_test() -> Nil {
   use <- owned_test.run(60_000)
   // The reading needs no derived value (`a_load_with_no_derivations_holds_every_table_the_periodic_proxy_reads_test`), so each load runs none.
   let reading_with_mechanic = fn(mechanic: Int) {
@@ -761,13 +781,13 @@ pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_
   assert reading_with_mechanic(4) == Error(error)
     as "mechanic 4 (flags 11, bit 0 set) is beneficial: the row is refused"
   assert spell_plan.describe(error:)
-    == "the Spell4 row 58868 has a Proxy effect 141450 that casts the Spell4 row 77099 every tickTime on the allies in its area, whom the server does not find"
+    == "the Spell4 row 58868 has a Proxy effect 141450 that casts the Spell4 row 77099 every tickTime on the units in its area, and that area finds no allies"
   assert spell_plan.refusal_of(error:).outcome == spell_plan.LeavesOut
     as "the refusal leaves its ability out of the plans, as a friendly area's does"
   // A periodic Proxy aimed by flags 5 in a place that finds the caster's allies: the field's
-  // own mechanic (Spell4TargetMechanics 6) made beneficial, as the area test does. The allies
-  // of a periodic Proxy are not found, so a row that names a beneficial spell is refused as
-  // one aimed at the area is, and a row that names a hostile one keeps its caster-only aim.
+  // own mechanic (Spell4TargetMechanics 6) made beneficial, as the area test does. A row that
+  // names a beneficial spell ticks on the caster and on each ally, and a row that names a
+  // hostile one keeps its caster-only aim.
   let in_a_friendly_field = fn(mechanic: Int) {
     fixture_tables.changes_deriving(
       edits: [
@@ -785,8 +805,10 @@ pub fn a_periodic_proxy_for_allies_is_refused_with_its_sentence_by_bit_0_of_the_
       },
     )
   }
-  assert in_a_friendly_field(4) == Error(error)
-    as "flags 5 with a tickTime in a place that finds allies, naming a beneficial spell: refused with the sentence of the area's periodic Proxy"
+  let assert Ok(Applied(ReadProxy(targets:, ..))) = in_a_friendly_field(4)
+    as "flags 5 with a tickTime in a place that finds allies, naming a beneficial spell: the row reads"
+  assert targets == [spell_plan.OnCaster, spell_plan.OnEachAlly]
+    as "it ticks on the caster and on each ally"
   assert in_a_friendly_field(3)
     == Ok(
       Applied(ReadProxy(
@@ -976,10 +998,10 @@ pub fn a_periodic_proxys_persistence_the_server_does_not_read_is_of_type_95_in_2
         _, _ -> Error(Nil)
       }
     })
-  assert list.length(held) == 47
-    as "47 periodic Proxy rows hold a caster persistence the plan reads"
-  assert list.count(held, fn(found) { found.2 }) == 37
-    as "37 of them last until removed and 10 are timed"
+  assert list.length(held) == 49
+    as "49 periodic Proxy rows hold a caster persistence the plan reads, the rows 192493 and 195635 of them on the allies of their area"
+  assert list.count(held, fn(found) { found.2 }) == 39
+    as "39 of them last until removed and 10 are timed"
   let unread = list.filter(held, fn(found) { found.1 != [] })
   assert list.map(unread, fn(found) { found.0 }) == [167_327, 231_058]
     as "2 of them hold a type the server does not read"

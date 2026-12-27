@@ -157,6 +157,21 @@ pub fn race_id(unit unit: PlayerUnit) -> RaceId {
   unit.character.race_id
 }
 
+/// The character id of the unit's character.
+pub fn character_number(unit unit: PlayerUnit) -> Int {
+  store.character_id_number(unit.character.character_id)
+}
+
+/// The class of the unit's character.
+pub fn class_id(unit unit: PlayerUnit) -> Int {
+  unit.character.class_id.value
+}
+
+/// The path of the unit's character, as it joined the map with.
+pub fn path(unit unit: PlayerUnit) -> Int {
+  unit.character.path
+}
+
 /// Message 0x262 for the unit, in the realm.
 pub fn create(
   unit unit: PlayerUnit,

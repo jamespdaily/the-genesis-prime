@@ -7,6 +7,7 @@ import bots/vendor_sweep/answer.{
   Bought, Mismatch, NoAnswer, NotOffered, Refused, Sold, WindowRefused,
 }
 import genesis_prime/character/character_frame
+import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor.{Stocked, Vendor}
 import genesis_prime/data/message/vendor_item.{type VendorItem}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
@@ -19,7 +20,7 @@ import tools/owned_test
 /// The credits a character holds before an action.
 const before = 1000
 
-/// Item2 14838, a stimpack the seven vendors list.
+/// Item2 14838, a stimpack the start-zone vendors list.
 const item = 14_838
 
 fn reply(frames frames: List(Frame)) -> item_bot.Answer {
@@ -36,7 +37,11 @@ fn window_of(items items: List(Int)) -> VendorItems {
         buy_multiplier: 1.0,
         sell_multiplier: 1.0,
         items: list.index_map(items, fn(item_id, index) {
-          Stocked(position: index + 1, item_id: Item2Id(item_id), price: 0)
+          Stocked(
+            position: index + 1,
+            item_id: Item2Id(item_id),
+            price: item_price.Price(currency_type_id: 1, amount: 0),
+          )
         }),
       ),
     )

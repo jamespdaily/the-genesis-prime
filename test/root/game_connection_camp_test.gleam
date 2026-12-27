@@ -121,6 +121,8 @@ pub fn message_0xc0_cancels_the_save_timer_saves_the_place_asks_the_map_run_to_l
       OwnEffect(CancelTimer(TimerId(23))),
       OwnEffect(CancelTimer(TimerId(25))),
       OwnEffect(CancelTimer(TimerId(27))),
+      OwnEffect(CancelTimer(TimerId(28))),
+      OwnEffect(CancelTimer(TimerId(30))),
       game_connection_support.groups_told(
         groups_rule.Absent(game_connection_support.groups_identity()),
       ),
@@ -265,7 +267,9 @@ pub fn after_a_camp_a_play_request_enters_the_world_again_as_a_new_unit_with_the
             generic_unlocks: [],
             account_items: [],
             account_entitlements: [],
+            own_status: store.no_own_status,
             friendships: [],
+            friend_cards: [],
             residence: None,
             decor: [],
             rest_experience: 0,

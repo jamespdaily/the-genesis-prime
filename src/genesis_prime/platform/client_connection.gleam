@@ -184,6 +184,20 @@ pub fn spend(
   }
 }
 
+/// One whole request taken from what is left of a limit whose numbers a rule fixes in its
+/// code (`fixed_allowance`), where `None` is a limit nothing was taken from, which is full.
+pub fn spend_fixed(
+  left left: Option(Allowance),
+  burst burst: Int,
+  per_second per_second: Int,
+  now_ms now_ms: Int,
+) -> Result(Allowance, Nil) {
+  option.lazy_unwrap(left, fn() {
+    fixed_allowance(burst:, per_second:, now_ms:)
+  })
+  |> spend(now_ms:)
+}
+
 /// The link of a connection just accepted at `now`, with the seed's random
 /// source and a full bucket.
 pub fn link(

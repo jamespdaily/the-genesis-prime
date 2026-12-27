@@ -394,7 +394,7 @@ fn ally() -> PlayerAddress {
 fn heal_row(
   caster_apply caster_apply: Int,
   target_apply target_apply: Int,
-) -> spell_area.InstantHeal {
+) -> spell_area.GoHeal {
   let assert Ok(condition) =
     spell_plan.row_condition_of(
       tables: fixture_tables.shared(),
@@ -406,25 +406,26 @@ fn heal_row(
       aim: AimsAtPrimaryTarget,
     )
     as "a heal row behind real prerequisites is read"
-  spell_area.InstantHeal(
+  spell_area.GoHeal(
     effect_id: Spell4EffectsId(62_019),
     vital: effect_kind.Health,
     aim: AimsAtPrimaryTarget,
     condition:,
     formula: damage.Formula(multiplier: 1.0, base: 10.0, parameters: []),
+    delay_ms: 0,
   )
 }
 
 /// The same row with another id and no gate.
-fn ungated_heal_row(effect_id effect_id: Int) -> spell_area.InstantHeal {
-  spell_area.InstantHeal(
+fn ungated_heal_row(effect_id effect_id: Int) -> spell_area.GoHeal {
+  spell_area.GoHeal(
     ..heal_row(caster_apply: 0, target_apply: 0),
     effect_id: Spell4EffectsId(effect_id),
   )
 }
 
 /// The go of the player 9 as the primary target, struck with these heal rows and no creature.
-fn heal_selection(heals heals: List(spell_area.InstantHeal)) -> Selection {
+fn heal_selection(heals heals: List(spell_area.GoHeal)) -> Selection {
   let alone = selection(units: [], blows: [], ticking: [], controls: [])
   Selection(
     ..alone,
@@ -449,7 +450,7 @@ fn closed(effects effects: List(Effect)) -> Bool {
 type HealRow {
   HealRow(
     reason: String,
-    heals: List(spell_area.InstantHeal),
+    heals: List(spell_area.GoHeal),
     gate_rolls: List(Int),
     told: List(List(Int)),
     timer_started: Bool,
@@ -673,7 +674,7 @@ pub fn a_heal_row_reaches_a_player_only_past_its_gates_and_the_rows_around_it_st
       arcs: [prerequisite_support.behind_arc()],
     )
   let unread_heal =
-    spell_area.InstantHeal(
+    spell_area.GoHeal(
       ..heal_row(caster_apply: 0, target_apply: 0),
       condition: GatedOnTarget(prerequisite: behind),
     )
@@ -752,7 +753,7 @@ pub fn a_heal_row_reaches_a_player_only_past_its_gates_and_the_rows_around_it_st
   )
   let unread_selection =
     heal_selection(heals: [
-      spell_area.InstantHeal(
+      spell_area.GoHeal(
         ..heal_row(caster_apply: 0, target_apply: 0),
         condition: GatedOnTarget(prerequisite: behind),
       ),
@@ -779,7 +780,7 @@ pub fn a_heal_row_reaches_a_player_only_past_its_gates_and_the_rows_around_it_st
   let at_most_30 =
     prerequisite_support.single(id: 13_985, condition: #(40, 6, 0, 30))
   let pulse_row = fn(effect_id, prerequisite) {
-    spell_area.InstantHeal(
+    spell_area.GoHeal(
       ..heal_row(caster_apply: 0, target_apply: 0),
       effect_id: Spell4EffectsId(effect_id),
       aim: spell_plan.AimsAtArea,
@@ -936,7 +937,7 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
   // target gate is rolled once for each ally, after the one caster roll.
   let other_ally = PlayerAddress(..ally(), unit_id: 12)
   let area_heal =
-    spell_area.InstantHeal(
+    spell_area.GoHeal(
       ..heal_row(caster_apply: 3286, target_apply: 860),
       aim: spell_plan.AimsAtCasterAndArea,
     )
@@ -983,7 +984,7 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
   let caster_address =
     PlayerAddress(address: map_support.address(number: 2), unit_id: 7)
   let at_the_area_alone =
-    spell_area.InstantHeal(
+    spell_area.GoHeal(
       ..heal_row(caster_apply: 3286, target_apply: 860),
       aim: spell_plan.AimsAtArea,
     )

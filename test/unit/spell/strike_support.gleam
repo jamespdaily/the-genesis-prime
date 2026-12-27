@@ -81,6 +81,7 @@ pub fn heal_strike(
         vital: heal.0,
         amount: heal.1,
         critical: False,
+        delay_ms: 0,
       )
     }),
   )
@@ -226,6 +227,7 @@ pub type Kind {
   TimerCancelled
   RoundClosed
   TickClosed
+  BotClosed
   NewsReleased
   LineLogged
 }
@@ -240,6 +242,7 @@ pub fn kind_of(effect effect: strike.Effect) -> Kind {
     strike.CancelTimer(..) -> TimerCancelled
     strike.Went(..) -> RoundClosed
     strike.Ticked(..) -> TickClosed
+    strike.BotWent(..) -> BotClosed
     strike.Released(..) -> NewsReleased
     strike.Log(..) -> LineLogged
   }

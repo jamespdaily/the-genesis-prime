@@ -33,14 +33,14 @@ fn definitions() -> List(#(String, Field)) {
 pub fn every_unread_field_of_the_schema_is_scalar_and_the_mask_drops_only_those_test() -> Nil {
   use <- owned_test.run(5000)
   let all = definitions()
-  // The test pins the unread fields below, not the schema's size, which
-  // changes with every message.
+  // No total is pinned: the schema's size and its count of unread fields change with a new
+  // message, and two steps that each add one would leave a total neither of them wrote.
   assert all != [] as "the schema has field definitions"
   let unread =
     list.filter(all, fn(definition) {
       string.starts_with(definition.1.name, "unread_")
     })
-  assert list.length(unread) == 44 as "of them are named unread_"
+  assert unread != [] as "some of them are named unread_"
   let scalar =
     list.filter(unread, fn(definition) {
       case { definition.1 }.kind {
@@ -48,18 +48,8 @@ pub fn every_unread_field_of_the_schema_is_scalar_and_the_mask_drops_only_those_
         _ -> False
       }
     })
-  assert list.length(scalar) == 44
+  assert scalar == unread
     as "each unread_ field is one number, not an array or a record"
-  assert list.count(unread, fn(definition) {
-      case { definition.1 }.kind {
-        Unsigned(..) -> True
-        _ -> False
-      }
-    })
-    == 40
-    && list.count(unread, fn(definition) { { definition.1 }.kind == Float32 })
-    == 4
-    as "40 unsigned and 4 float32"
   let assert Ok(names) = named_fields.from_schema_file()
     as "the schema file reads"
   assert named_fields.unread_fields(names:)
@@ -77,7 +67,7 @@ pub fn every_unread_field_is_named_by_a_client_fact_that_is_no_guess_test() -> N
     list.filter(definitions(), fn(definition) {
       string.starts_with({ definition.1 }.name, "unread_")
     })
-  assert list.length(unread) == 44 as "fields are named unread_"
+  assert unread != [] as "some fields are named unread_"
   list.each(unread, fn(definition) {
     let field = definition.1
     let where = definition.0 <> "." <> field.name

@@ -38,6 +38,7 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -51,6 +52,7 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
+import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
@@ -186,6 +188,9 @@ pub type Caster {
     /// for a row with none and a base with no row): the tier the player holds decides it, as
     /// it does for the client (`ability_charges.at_tier`).
     charges_of: fn(Spell4BaseId) -> Option(ability_charges.Charges),
+    /// The goals of the public events the player is told of, which the prerequisite types 118
+    /// and 119 read.
+    goals: goals.Goals,
   )
 }
 
@@ -246,6 +251,10 @@ pub type Effect {
   /// which starts the child on each. Nothing waits for a creature, so the answer is the
   /// effect's own result.
   FindProxyTickUnits(asked: ProxyTickAsked)
+  /// A field is looked at again: the connection selects the units inside its area as the
+  /// picture shows them now (genesis_prime/unit/spell/strike `select_field`) and answers in
+  /// the same input with `cast.field_looked`.
+  FindFieldUnits(asked: FieldAsked)
   /// A cast's costs are taken from the caster's class resource, at its first go, or
   /// at the accept of a spell that goes at once (genesis_prime/shared/spell/class_resource
   /// `pay`).
@@ -387,6 +396,10 @@ pub type Effect {
   /// player's quest objectives (genesis_prime/character/quest/quest_advance), skipping each one the cast's
   /// own use or cast (`with`) counts, which is raised before this effect in the same go.
   QuestAdvanced(advances: List(objective_advance.Advance), with: AdvanceWith)
+  /// A summon of the caster is out (genesis_prime/shared/spell/summon).
+  SummonMade(summon: summon.Summon)
+  /// A summon of the caster is over.
+  SummonGone(summon: summon.Summon)
 }
 
 /// The use or cast a QuestAdvanceObjective row was applied with, which counts the objectives
@@ -468,6 +481,20 @@ pub type TickAsk {
   )
 }
 
+/// A look of a field that waits for the units inside its area: which cast and spell, the
+/// phase of its go, its primary target, the pose it started at and the pose the target stood
+/// in at the go, as a `ProxyTickAsked` has them.
+pub type FieldAsked {
+  FieldAsked(
+    cast_id: Int,
+    spell4_id: Spell4Id,
+    phase: Int,
+    primary_target: Int,
+    started_at: area.Pose,
+    primary_pose: Option(area.Pose),
+  )
+}
+
 /// A tick of a periodic Proxy aimed at the area that waits for the units inside the area:
 /// which cast, which holder spell and row, the phase of the go that armed the row, the unit
 /// the row ticks on (the primary target whose node ends it), the pose the cast started at
@@ -536,8 +563,9 @@ pub type HitUnit {
   /// A player another player's cast healed (genesis_prime/unit/spell/strike `player_answered`):
   /// the heal rows it applied itself, each with the split of its amount (`HealLanded`).
   HitOtherPlayer(heals: List(strike_tell.HealLanded))
-  /// The caster itself, taken as a candidate by the area of a heal row aimed at the area alone
-  /// (genesis_prime/unit/spell/strike `select`): the heal rows the strike let through for it, past
+  /// The caster itself, counted by the go's area (genesis_prime/shared/spell/spell_area
+  /// `counts_caster`) or newly holding a field (genesis_prime/unit/cast/cast `field_given`): the
+  /// heal rows the area alone reaches it by, none for a field, which the strike let through past
   /// the caster gates and the caster's own target gates. The go works out and applies each
   /// itself (genesis_prime/unit/cast/heal `healed_on`) and gates none of them again.
   HitCaster(heals: List(Spell4EffectsId))
@@ -678,6 +706,8 @@ pub type Due {
   /// The earliest node of the lingering cast `cast_id` ends: its units' 0x811, or
   /// the finish when no node is left.
   NodesEnd(cast_id: Int)
+  /// The lingering field `cast_id` is looked at again, or ends.
+  FieldLook(cast_id: Int)
   /// The crowd-control state `state` the cast `spell4_id` put on the unit `unit_id`
   /// ends on the creature: the caster's combat log gets its end entry.
   StateEnd(spell4_id: Spell4Id, unit_id: Int, state: CrowdControlState)
@@ -1062,10 +1092,11 @@ pub type PressedFrom {
   Escape
   /// A press of Craft at a station (`opcode.0x852`): its last go raises `Completed` with the
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
-  /// before its last go tells the client the result 0x853 with pass 0.
+  /// before its last go tells the client the result 0x853 with pass 0. A circuit craft's start
+  /// has no cast and raises the same `Completed` at once.
   Craft(station_unit_id: Int, schematic_id: Int, count: Int)
-  /// A finish of a grid craft (`opcode.0x850`): the cast's events are told to the character,
-  /// which holds the craft.
+  /// A finish of a grid craft (`opcode.0x850`) or of a circuit craft (`opcode.0x84f`): the
+  /// cast's events are told to the character, which holds the craft.
   GridFinish(client_cast_id: Int, station_unit_id: Int)
   /// A press of a rapid transport to a taxi node (`opcode.0x141`): its last go raises
   /// `Completed` with the ride, and the cast counts no objective. `client_cast_id` and
@@ -1228,6 +1259,10 @@ pub type Live {
     /// The QuestAdvanceObjective and ModifyAbilityCharges rows an earlier go of the cast
     /// applied: such a row applies once per cast, at the first go that reaches it.
     rows_applied_once: Set(Spell4EffectsId),
+    /// The units each Proxy that acts once on each ally (`spell_plan.acts_once_on_each_ally`)
+    /// has started its child on, by the Proxy's row: a later go of the cast starts none on
+    /// them again.
+    allies_started: Set(#(Spell4EffectsId, Int)),
     /// Whether a channel's finish timer fired while a go's strike round was still open:
     /// the cast ends when its last go is written, which a round's deadline bounds
     /// (`opcode.0x7f4`: the client counts the gos before its 0x7fe, `cast.channel_sequence`).
@@ -1271,6 +1306,24 @@ pub type Lingering {
     fired: Bool,
     /// Where the cast was placed, as on its `Live` cast.
     placed: Option(Place),
+  )
+}
+
+/// A field the caster holds (genesis_prime/unit/cast/field), kept by its cast id until the
+/// aura ends or the cast does, whether the cast is live or lingering.
+pub type Field {
+  Field(
+    /// The cast as it went: what a unit that comes in later is given its rows from.
+    live: Live,
+    /// The phase of its go.
+    phase: Int,
+    /// The pose the primary target stood in at the go, none for the caster or for a unit the
+    /// picture did not show: an area fixed at its target stays there.
+    primary_pose: Option(area.Pose),
+    /// The monotonic time the aura ends.
+    ends_ms: Int,
+    /// Whether the caster holds the followed rows now.
+    holds_caster: Bool,
   )
 }
 
@@ -1455,6 +1508,8 @@ pub type State {
     /// death and its leaving each tell the end of those of the cast and unit they end
     /// (`unit_end_told`).
     on_units: Dict(Int, List(OnUnit)),
+    /// The fields by cast id.
+    fields: Dict(Int, Field),
     /// The crowd-control states the caster's casts hold on the caster itself (a CCStateSet
     /// row aimed at the caster, `spell_plan.restrictions_in_phase`), by cast id and effect
     /// id: a press of a spell whose caster conditions mask a held state is refused
@@ -1479,6 +1534,8 @@ pub type State {
     /// that run (genesis_prime/shared/combat/ability_charges). Held charges are not saved:
     /// a player who enters holds the most of each.
     charges: ability_charges.Book,
+    /// The units the caster's casts summoned that are out.
+    summons: summon.State,
   )
 }
 
@@ -1528,11 +1585,13 @@ pub fn new() -> State {
     standing: dict.new(),
     persistence_logged: set.new(),
     on_units: dict.new(),
+    fields: dict.new(),
     restrictions: dict.new(),
     restrictions_told: 0,
     press_watermark: None,
     creature_told: dict.new(),
     charges: ability_charges.new(),
+    summons: summon.new(),
   )
 }
 
@@ -1573,6 +1632,11 @@ pub fn press_recorded(
 /// is told by 0x8f5 and 0x262's create flag 16, and a type 116 prerequisite reads it.
 pub fn stealthed(cast cast: State) -> Bool {
   !dict.is_empty(cast.stealth)
+}
+
+/// The units the caster's casts summoned that are out.
+pub fn summons(cast cast: State) -> summon.State {
+  cast.summons
 }
 
 /// Whether the timer is one of this rule's, for the connection to hand it to
@@ -2187,6 +2251,7 @@ pub fn source_of(due due: Due) -> Option(unit_properties.Source) {
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
+    | FieldLook(..)
     | StateEnd(..)
     | ProcDue(..)
     | QuestAdvanceDue(..)
@@ -2215,6 +2280,7 @@ pub fn without_cancels(
       | Strike(..)
       | TickStrike(..)
       | FindProxyTickUnits(..)
+      | FindFieldUnits(..)
       | Pay(..)
       | Gain(..)
       | CasterChangeStarts(..)
@@ -2235,7 +2301,9 @@ pub fn without_cancels(
       | Completed(..)
       | FinishTold(..)
       | ShortcutCast(..)
-      | QuestAdvanced(..) -> True
+      | QuestAdvanced(..)
+      | SummonMade(..)
+      | SummonGone(..) -> True
     }
   })
 }
@@ -2250,6 +2318,7 @@ pub fn survives_death(due due: Due) -> Bool {
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
+    | FieldLook(..)
     | StateEnd(..)
     | ModifierStart(..)
     | TargetModifierStart(..)
@@ -2288,6 +2357,7 @@ pub fn waits_for_caster_change(
     | Finish(..)
     | StartChild(..)
     | NodesEnd(..)
+    | FieldLook(..)
     | StateEnd(..)
     | ProcDue(..)
     | QuestAdvanceDue(..)

@@ -31,6 +31,7 @@ pub fn runs(db db: pog.Connection) -> Result(List(RunRow), pog.QueryError) {
         first_after_ms: row.first_after_ms,
         every_ms: row.every_ms,
         rest_ms: row.rest_ms,
+        reward_type: row.reward_type,
       )
     })
   })

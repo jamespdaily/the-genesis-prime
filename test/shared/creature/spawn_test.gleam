@@ -1981,6 +1981,59 @@ pub fn captives_key_on_static_objects_too_and_leave_out_a_neighbour_a_type_12_ob
     as "a spawn whose creature no objective names is no key"
 }
 
+/// A quest's giver or receiver stands after the object beside it is used (Creature2
+/// questIdGiven00 to 24 and questIdReceive00 to 24; the fixture's rows): 12321 gives quest
+/// 3655 and receives none, 12737 receives quest 3668 and gives none, and 28112 and 73619 do
+/// neither. 73419 is the used object's creature (QuestObjective type 12).
+pub fn a_quest_person_beside_a_used_object_is_no_captive_test() -> Nil {
+  use <- owned_test.run(5000)
+  let place =
+    place_support.at(
+      world_id: 3460,
+      world_zone_id: spawn_support.warfare_woods,
+      x: 0.0,
+      y: 0.0,
+      z: 0.0,
+    )
+  let trap =
+    StaticObject(
+      ..spawn_support.holoring(number: 1, place:),
+      creature_id: Creature2Id(73_419),
+    )
+  let creature = fn(creature) {
+    creature_spawn.Spawn(
+      ..spawn_support.battle_beast(number: 2, x: 0.0),
+      creature_id: Creature2Id(creature),
+      place:,
+    )
+  }
+  let static = fn(creature) {
+    StaticObject(
+      ..spawn_support.holoring(number: 2, place:),
+      creature_id: Creature2Id(creature),
+    )
+  }
+  let beside_a_creature = fn(number) {
+    spawn.world_spawns(spawns: [creature(number)], objects: [trap])
+  }
+  let beside_an_object = fn(number) {
+    spawn.world_spawns(spawns: [], objects: [trap, static(number)])
+  }
+  let goes = Ok([SpawnId(2)])
+  let stays = Error(Nil)
+  let rows = [
+    #("a giver stays", beside_a_creature(12_321), stays),
+    #("a receiver stays", beside_a_creature(12_737), stays),
+    #("a person who is neither goes", beside_a_creature(28_112), goes),
+    #("a static object that is neither goes", beside_an_object(73_619), goes),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, world, expected) = row
+    let found = spawn.captives(world:, tables: character_tables.shared())
+    assert dict.get(found, SpawnId(1)) == expected as name
+  })
+}
+
 // ------------------------------------------ a creature's specials
 //
 // The spells a creature casts besides its attack, as the content load works them out

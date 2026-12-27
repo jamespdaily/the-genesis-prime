@@ -1,4 +1,5 @@
-//// The craft cast: what the client's Craft button starts for a plain recipe at a station.
+//// The craft cast: what the client's Craft button starts for a plain recipe at a station, and
+//// what it casts to finish a grid or a circuit craft.
 ////
 //// - The spell is the dataint0 of GameFormula 417 (`0x1405a3ca0`), Spell4 70386, a cast of
 ////   2.5 s whose one effect is the CraftItem of Spell4Effects type 49.
@@ -8,12 +9,19 @@
 //// - A recipe is crafted in the grid when it is not plain and its tradeskill's flags hold bit
 ////   8 (`0x1405a1970`, `Tradeskill.flags`): the client sends 0x851 to start it, and casts the
 ////   same spell before the 0x850 that finishes it.
+//// - A recipe is a circuit craft when its tradeskill's flags hold bit 4 (`0x14059c630`). Its
+////   start is the client's 0x852 with cast id 0, and it casts the same spell before the 0x84f
+////   that finishes it. One whose schematic flags hold bit 4 is universal, which the server does
+////   not build (`0x1405a1ee0`).
 
 import gleam/bool
 import gleam/int
 import gleam/result
 
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult, TradeskillCraftResult,
 }
@@ -32,11 +40,18 @@ const plain_flag = 8
 /// The Tradeskill flag of coordinate crafting, the grid (`Tradeskill.flags`).
 const grid_flag = 8
 
+/// The Tradeskill flag of circuit crafting (`0x14059c630`).
+const circuit_flag = 4
+
+/// The TradeskillSchematic2 flag of a universal recipe (`0x1405a1ee0`).
+const universal_flag = 4
+
 /// The tradeskill whose recipes the client crafts in the grid, never as a plain craft.
 const grid_tradeskill = 22
 
-/// What a unit tells its character of the grid finish cast it runs, the client's cast of the
-/// craft spell that it starts before it sends 0x850. The character takes it only from the unit
+/// What a unit tells its character of the finish cast it runs, the client's cast of the craft
+/// spell that it starts before it sends a grid craft's 0x850 or a circuit craft's 0x84f. The
+/// character takes it only from the unit
 /// it is attached to, and a `Landed` or a `Broke` only for the cast it holds pinned.
 pub type FinishCast {
   FinishCast(client_cast_id: Int, event: FinishEvent)
@@ -46,6 +61,8 @@ pub type FinishCast {
 pub type FinishEvent {
   /// The cast began, for the recipe the client named.
   Began(tradeskill_schematic2_id: Int)
+  /// The cast of a circuit craft's finish began, with all the client's 0x84f says.
+  BeganCircuit(press: TradeskillCircuitFinish)
   /// The cast's last go: the craft is finished at the station it began at.
   Landed(station_unit_id: Int)
   /// The cast ended before its last go.
@@ -82,11 +99,21 @@ pub type Hint {
   Hint(heat: Heat, direction: Direction)
 }
 
+/// Whether a saved craft passed, with what it tells of the hidden circles, or failed, which tells
+/// none.
+pub type Outcome {
+  Passed(hint: Hint)
+  Failed
+}
+
 /// What the cast rule needs to know of the recipe a press names: whether the server builds its
 /// craft, and why not when it does not.
 pub type Verdict {
   Buildable
   NotBuilt(why: String)
+  /// A recipe that is no plain one: a press of it that casts is not built, and one with no cast
+  /// is the start of a craft that the character judges.
+  NotPlain(why: String)
 }
 
 /// Whether a recipe is a plain one: its flags hold bit 8 and its tradeskill is not 22.
@@ -103,13 +130,43 @@ pub fn is_grid(
   !is_plain(schematic:) && has_coordinates(tables:, schematic:)
 }
 
+/// Whether the recipe is a circuit craft the server builds: of a circuit tradeskill, not plain,
+/// not universal, no variant, and one that makes an item (222 rows of tier 6 and flags 16 name
+/// no output and a count of 0).
+pub fn is_circuit(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+) -> Bool {
+  is_of_a_circuit_tradeskill(tables:, schematic:)
+  && !is_plain(schematic:)
+  && int.bitwise_and(schematic.flags, universal_flag) == 0
+  && schematic.tradeskill_schematic2_id_parent == 0
+  && schematic.output_count > 0
+}
+
+/// Whether the recipe's tradeskill builds its items round a power core: its flags hold bit 4.
+pub fn is_of_a_circuit_tradeskill(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+) -> Bool {
+  has_tradeskill_flag(tables:, schematic:, flag: circuit_flag)
+}
+
 /// Whether the recipe's tradeskill crafts by coordinates: its flags hold bit 8.
 pub fn has_coordinates(
   tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
 ) -> Bool {
+  has_tradeskill_flag(tables:, schematic:, flag: grid_flag)
+}
+
+fn has_tradeskill_flag(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+  flag flag: Int,
+) -> Bool {
   tradeskill.get(tables:, id: TradeskillId(schematic.trade_skill_id))
-  |> result.map(fn(skill) { int.bitwise_and(skill.flags, grid_flag) != 0 })
+  |> result.map(fn(skill) { int.bitwise_and(skill.flags, flag) != 0 })
   |> result.unwrap(False)
 }
 
@@ -119,12 +176,30 @@ pub fn grid_verdict(
   tables tables: table_store.Tables,
   schematic_id schematic_id: Int,
 ) -> Verdict {
+  finish_verdict(tables:, schematic_id:, built: is_grid, kind: "grid")
+}
+
+/// The verdict on the finish cast of a circuit craft of `schematic_id`.
+pub fn circuit_verdict(
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+) -> Verdict {
+  finish_verdict(tables:, schematic_id:, built: is_circuit, kind: "circuit")
+}
+
+fn finish_verdict(
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+  built built: fn(table_store.Tables, TradeskillSchematic2) -> Bool,
+  kind kind: String,
+) -> Verdict {
   case row(tables:, schematic_id:) {
     Error(refused) -> refused
     Ok(schematic) ->
-      case is_grid(tables:, schematic:) {
+      case built(tables, schematic) {
         True -> Buildable
-        False -> NotBuilt(why: named(schematic_id) <> " is no grid recipe")
+        False ->
+          NotBuilt(why: named(schematic_id) <> " is no " <> kind <> " recipe")
       }
   }
 }
@@ -168,7 +243,7 @@ pub fn verdict(
     Error(refused) -> refused
     Ok(schematic) ->
       case is_plain(schematic:), count >= 1 && count <= most_crafts(tables:) {
-        False, _ -> NotBuilt(why: recipe <> " is no plain recipe")
+        False, _ -> NotPlain(why: recipe <> " is no plain recipe")
         True, True -> Buildable
         True, False ->
           NotBuilt(
@@ -213,10 +288,29 @@ pub fn passed_frame(
   experience experience: Int,
   hint hint: Hint,
 ) -> Frame {
+  made_frame(pass: 1, schematic_id:, item2_id:, experience:, hint:)
+}
+
+/// The 0x853 of a failed circuit craft: pass 0, with the fail item it gave and its experience.
+pub fn failed_item_frame(
+  schematic_id schematic_id: Int,
+  item2_id item2_id: Int,
+  experience experience: Int,
+) -> Frame {
+  made_frame(pass: 0, schematic_id:, item2_id:, experience:, hint: NoHint)
+}
+
+fn made_frame(
+  pass pass: Int,
+  schematic_id schematic_id: Int,
+  item2_id item2_id: Int,
+  experience experience: Int,
+  hint hint: Hint,
+) -> Frame {
   let #(hot_or_cold, direction) = hint_words(hint)
   result_frame(
     TradeskillCraftResult(
-      pass: 1,
+      pass:,
       schematic_id:,
       item2_id:,
       field_4: 0,

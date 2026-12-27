@@ -118,8 +118,8 @@ pub fn the_messages_in_the_clients_wrapper_are_rows_with_the_stages_that_take_th
 
 pub fn a_message_with_no_row_is_taken_at_no_stage_either_way_test() -> Nil {
   use <- owned_test.run(5000)
-  // 0x082D is a message the game connection's tests log as unhandled.
-  list.each([0x082D], fn(id) {
+  // 0x0825 is a message the game connection's tests log as unhandled.
+  list.each([0x0825], fn(id) {
     list.each(stages, fn(stage) {
       assert routing.route(stage, OnItsOwn, id) == Error(Nil)
       assert routing.route(stage, InsideWorldMessage, id) == Error(Nil)
@@ -659,6 +659,7 @@ const owners = [
   #(InsideWorldMessage, 0x0831, Unit, []),
   #(InsideWorldMessage, 0x0141, Unit, []),
   #(InsideWorldMessage, 0x0852, Unit, []),
+  #(InsideWorldMessage, 0x084F, Unit, []),
   #(InsideWorldMessage, 0x0850, Unit, []),
   #(InsideWorldMessage, 0x0851, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x084A, CharacterAfterUnit, [PictureFact, PlaceFact]),
@@ -777,7 +778,11 @@ const owners = [
   #(InsideWorldMessage, 0x0400, Character, []),
   // The character after the unit, reading the picture and the place: the talk to a
   // unit and the accept and retry of a quest.
-  #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [PictureFact, PlaceFact]),
+  #(InsideWorldMessage, 0x07EA, CharacterAfterUnit, [
+    PictureFact,
+    PlaceFact,
+    ControlFact,
+  ]),
   #(InsideWorldMessage, 0x0356, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x035B, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x0365, CharacterAfterUnit, [PictureFact, PlaceFact]),
@@ -791,21 +796,25 @@ const owners = [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x00BB, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x0166, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   #(InsideWorldMessage, 0x0167, CharacterAfterUnit, [
     PictureFact,
     LifeFact,
     PlaceFact,
+    ControlFact,
   ]),
   // The take and the vacuum of held loot, which read the life and the place.
   #(InsideWorldMessage, 0x014F, CharacterAfterUnit, [LifeFact, PlaceFact]),
@@ -860,6 +869,8 @@ const owners = [
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.
   #(InsideWorldMessage, 0x06B2, CharacterAfterUnit, [LifeFact, PlaceFact]),
+  // The read of the store's purchase history, which reads no unit fact.
+  #(InsideWorldMessage, 0x082E, CharacterAfterUnit, []),
   // The take of an account inventory entry, whose prerequisite reads whether the player is dead
   // and where the player stands.
   #(InsideWorldMessage, 0x0839, CharacterAfterUnit, [LifeFact, PlaceFact]),

@@ -54,6 +54,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -61,6 +62,7 @@ import gleam/result
 import shared/spell/ability_book_support
 import support/character_rule_driver_support as driver
 import support/character_tables
+import support/visit_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -128,6 +130,55 @@ fn move_frames(
   support.frames_of(effects:)
 }
 
+/// The frames of a move onto another player's plot, by a player with no home of its own.
+fn visit_frames() -> List(Frame) {
+  let #(_, played, unit) =
+    playing(place: support.join_place(), residence: None, realm_id: 1)
+  let #(_, _, effects) =
+    support.rejoined_at(
+      character: visit_support.entering(played, visit_support.yard()),
+      entered: unit,
+      landing: support.skyplot_place(),
+    )
+  support.frames_of(effects:)
+}
+
+/// The frames of the login of a player with no home of its own on another player's plot.
+fn visitor_login_frames() -> List(Frame) {
+  let tables = character_tables.shared()
+  let place = support.skyplot_place()
+  let character = store.Character(..player(), place: Some(place))
+  let assert world_entry.Join(state: finding, ..) =
+    support.loaded_saved_at(
+      tables:,
+      character:,
+      residence: None,
+      copy: Some(visit_support.visited_id),
+      return_place: None,
+      bind_point_id: 0,
+    )
+  let found =
+    store.HomeFound(
+      home: visit_support.home(visit_support.yard()),
+      ignored: False,
+    )
+  let assert Ok(world_entry.Join(state:, ..)) =
+    world_entry.home_answered(
+      finding,
+      answer: Some(found),
+      bind_places: dict.new(),
+    )
+  let joined =
+    support.joined_state(
+      state:,
+      tables:,
+      character:,
+      place:,
+      now: support.now(),
+    )
+  support.frames_of(effects: support.played_in(joined:).effects)
+}
+
 /// The map an entry asks for: the one ask of a map among its effects.
 fn map_asked(effects effects: List(world_entry.Effect)) -> MapId {
   let assert [map] =
@@ -136,6 +187,7 @@ fn map_asked(effects effects: List(world_entry.Effect)) -> MapId {
         AskMap(map:, ..) -> Ok(map)
         AskStore(..)
         | world_entry.AskCopy(..)
+        | world_entry.AskHome(..)
         | world_entry.Send(..)
         | Warn(..) -> Error(Nil)
       }
@@ -190,12 +242,6 @@ pub fn a_place_outside_the_skyplot_or_no_residence_joins_instance_zero_test() ->
         "a holder's move to World 426 is the open world's map",
       ),
       #(
-        support.skyplot_place(),
-        None,
-        MapId(world_id: 1229, instance: 0),
-        "the Skyplot with no residence is instance 0, the marked guess",
-      ),
-      #(
         support.join_place(),
         None,
         MapId(world_id: 3460, instance: 0),
@@ -236,43 +282,22 @@ fn without_housing(ids ids: List(Int)) -> List(Int) {
   list.filter(ids, fn(id) { !list.contains(housing_ids(), id) })
 }
 
+// A player with no home stands on a plot only as a visitor: a login saved on a plot goes
+// back to the home it visited, or leaves the plots.
 pub fn a_character_with_no_residence_is_sent_no_housing_message_test() -> Nil {
   use <- owned_test.run(60_000)
-  list.each(
-    [
-      #(
-        cast_support.ids(frames: play_frames(
-          place: support.skyplot_place(),
-          residence: held(residence_id: 5),
-        )),
-        cast_support.ids(frames: play_frames(
-          place: support.skyplot_place(),
-          residence: None,
-        )),
-        "a play into the Skyplot",
-      ),
-      #(
-        cast_support.ids(frames: move_frames(
-          place: support.skyplot_place(),
-          residence: held(residence_id: 5),
-        )),
-        cast_support.ids(frames: move_frames(
-          place: support.skyplot_place(),
-          residence: None,
-        )),
-        "a move into the Skyplot",
-      ),
-    ],
-    fn(row) {
-      let #(holder, none, why) = row
-      assert list.all(housing_ids(), fn(id) { list.contains(holder, id) })
-        as { why <> ": a character that holds a residence is sent all three" }
-      assert list.all(housing_ids(), fn(id) { !list.contains(none, id) })
-        as { why <> ": a character with none is sent no 0x10E, 0x4DF or 0x4E1" }
-      assert none == without_housing(ids: holder)
-        as { why <> ": and the rest of its entry is the holder's, unchanged" }
-    },
-  )
+  let holder =
+    cast_support.ids(frames: move_frames(
+      place: support.skyplot_place(),
+      residence: held(residence_id: 5),
+    ))
+  assert list.all(housing_ids(), fn(id) { list.contains(holder, id) })
+    as "a character that holds a residence is sent all three"
+  let none = cast_support.ids(frames: visit_frames())
+  assert list.all(housing_ids(), fn(id) { !list.contains(none, id) })
+    as "a character with none is sent no 0x10E, 0x4DF or 0x4E1"
+  assert none == without_housing(ids: holder)
+    as "and the rest of its entry is the holder's, unchanged"
 }
 
 pub fn every_entry_of_a_character_with_a_residence_sends_0x10e_test() -> Nil {
@@ -686,30 +711,33 @@ pub fn every_arrival_on_a_plot_sends_the_housing_bar_after_the_world_change_test
       )
     support.frames_of(effects:)
   }
-  list.each([held(residence_id: 5), None], fn(residence) {
-    list.each(
-      [
-        #(
-          play_frames(place: support.skyplot_place(), residence:),
-          "a login on a plot",
-        ),
-        #(
-          move_frames(place: support.skyplot_place(), residence:),
-          "an entry onto a plot",
-        ),
-        #(plot_to_plot(residence), "a move from one plot to another"),
-      ],
-      fn(row) {
-        let #(frames, why) = row
-        assert bars(frames:) == [the_bar]
-          as { why <> ": the bar is sent once, an owner or not" }
-        let ids = cast_support.ids(frames:)
-        assert position(ids:, of: frame_0xad) < position(ids:, of: frame_0x16c)
-          as { why <> ": after the 0x00AD that empties the bars" }
-        assert position(ids:, of: frame_0x16c) < position(ids:, of: frame_0x636)
-          as { why <> ": within the entry's block" }
-      },
-    )
+  let owner = held(residence_id: 5)
+  list.each(
+    [
+      #(
+        play_frames(place: support.skyplot_place(), residence: owner),
+        "an owner's login on a plot",
+      ),
+      #(
+        move_frames(place: support.skyplot_place(), residence: owner),
+        "an owner's entry onto a plot",
+      ),
+      #(plot_to_plot(owner), "an owner's move from one plot to another"),
+      #(visitor_login_frames(), "a visitor's login on a plot"),
+      #(visit_frames(), "a visitor's entry onto a plot"),
+    ],
+    fn(row) {
+      let #(frames, why) = row
+      assert bars(frames:) == [the_bar]
+        as { why <> ": the bar is sent once, an owner or not" }
+      let ids = cast_support.ids(frames:)
+      assert position(ids:, of: frame_0xad) < position(ids:, of: frame_0x16c)
+        as { why <> ": after the 0x00AD that empties the bars" }
+      assert position(ids:, of: frame_0x16c) < position(ids:, of: frame_0x636)
+        as { why <> ": within the entry's block" }
+    },
+  )
+  list.each([owner, None], fn(residence) {
     list.each(
       [
         #(

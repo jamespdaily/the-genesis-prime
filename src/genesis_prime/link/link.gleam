@@ -15,6 +15,9 @@
 //// - The host (genesis_prime/connection/connection) reads the bytes, charges the rate, numbers
 ////   each ask, writes each effect and delivers each `Out` in order; the rule decides.
 //// - The rule keeps its stage, the cipher and the ids already logged as unhandled.
+//// - A client message the character decides after the unit is taken once or told again, never
+////   both: a unit that ends without having forwarded it (`IntentForwarded`, which comes before the
+////   unit's last message) never took it, and the next unit is told it as it enters (`Holding`).
 //// - `Playing` is the stage while the character holds the player. While it does (`playing`:
 ////   `Playing`, `Ending` and the claim made again with the player in the world) the host
 ////   takes the client's frames, until the link forwards them (part 8), and the answers of
@@ -31,6 +34,8 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_notice.{DisconnectNotice}
 import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/data/message/game_hello_reply.{type GameHelloReply}
+import genesis_prime/data/message/store_purchase
+import genesis_prime/data/message/store_purchase_for_character
 import genesis_prime/data/message/world_message.{type WorldMessage}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/character_select
@@ -60,8 +65,10 @@ import genesis_prime/platform/step/step.{
   Unwatch, Watch, WatchId, Write,
 }
 import genesis_prime/platform/store/store.{type AccountId}
+import genesis_prime/shared/item_store/purchase_refusal
 import genesis_prime/unit/exchange.{
-  type Answer, type LinkMail, type Request, FromMap, FromPresence, FromTrades,
+  type Answer, type LinkMail, type Request, FromFriends, FromMap, FromPresence,
+  FromTrades,
 }
 import genesis_prime/unit/message as unit_message
 import gleam/int
@@ -187,11 +194,26 @@ pub type Held {
 }
 
 /// The numbers of the client intents of the character's features, which the link gives from 1
-/// over a connection, and the one it has forwarded and not yet seen settled. While one is
+/// over a connection, and the one it has told the unit and not yet seen settled. While one is
 /// unsettled the link takes no client frame (`asking`): the next frame is judged after the
 /// character's changes the intent made are applied by the unit.
 pub type Intents {
-  Intents(numbered: Int, unsettled: Option(Int))
+  Intents(numbered: Int, unsettled: Option(Unsettled))
+}
+
+/// The intent the link waits on: its number and who has it.
+pub type Unsettled {
+  Unsettled(seq: Int, at: Holding)
+}
+
+/// Who has an unsettled intent.
+pub type Holding {
+  /// Told to the unit, which has not forwarded it: the link keeps it, in case the unit ends first.
+  WithUnit(intent: intent_character.Intent)
+  /// The unit ended without forwarding it: the next unit is told it as it enters.
+  ForNextUnit(intent: intent_character.Intent)
+  /// The unit forwarded it: the character has it and settles it, whatever becomes of the unit.
+  WithCharacter
 }
 
 /// Why the connection ends, as the host hears it.
@@ -231,6 +253,8 @@ pub type Input {
   /// unit (`CharacterAfterUnit` in genesis_prime/link/routing): the link numbers it, tells the
   /// unit and takes no frame until the character settles it.
   IntentTaken(intent: intent_character.Intent)
+  /// The unit forwarded the client message numbered `seq` to the character.
+  IntentForwarded(seq: Int)
   /// A whole message the host does not take at a stage the host holds, for the
   /// link's log of ids already logged as unhandled.
   NotTaken(message_id: Int)
@@ -304,6 +328,7 @@ pub fn step(
     CharacterSent(message:) -> character_sent(state:, message:)
     UnitSent(mail:) -> unit_sent(state:, mail:)
     IntentTaken(intent:) -> intent_taken(state:, intent:)
+    IntentForwarded(seq:) -> #(intent_forwarded(state:, seq:), [])
     NotTaken(message_id:) ->
       case state.stage {
         Playing(..) -> unhandled(state:, message_id:)
@@ -433,7 +458,7 @@ fn select_intent(
       end_for(state:, text: "0x058F was sent a second time")
     intent_link.WorldCarried(carried:) ->
       case world_inner(carried:) {
-        Ok(whole) -> unhandled(state:, message_id: whole.message_id)
+        Ok(whole) -> carried_at_select(state:, whole:)
         Error(unopened) -> end_for(state:, text: describe_unopened(unopened:))
       }
     intent_link.Dropped(report:) ->
@@ -441,6 +466,30 @@ fn select_intent(
         Ok(Nil) -> #(state, [])
         Error(refusal) -> end_for(state:, text: dropped.describe(refusal:))
       }
+  }
+}
+
+/// A world message the client sends inside 0x038C at character select. A store purchase is
+/// refused, as it is in the world, since the small store of that screen waits for a result
+/// (`Storefront.purchase_wait`); any other is unhandled.
+fn carried_at_select(
+  state state: State,
+  whole whole: Frame,
+) -> #(State, List(Out)) {
+  case whole.message_id {
+    message_id
+      if message_id == store_purchase.message_id
+      || message_id == store_purchase_for_character.message_id
+    ->
+      case intent.for_character(message_id:, body: whole.body) {
+        Error(refusal) ->
+          end_for(state:, text: intent_reader.describe(refusal:))
+        Ok(_) -> #(state, [
+          Log(level: step.LogWarning, text: purchase_refusal.text),
+          write(state:, frame: purchase_refusal.frame()),
+        ])
+      }
+    message_id -> unhandled(state:, message_id:)
   }
 }
 
@@ -657,6 +706,7 @@ fn key_taken(
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromMap(..)))
     | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromFriends(..)))
     | step.Answer(FromGame(FromTrades(..))) ->
       told(
         state:,
@@ -714,6 +764,7 @@ fn claim_answered(
     | step.Answer(FromHandOff(..))
     | step.Answer(FromGame(FromMap(..)))
     | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromFriends(..)))
     | step.Answer(FromGame(FromTrades(..))) ->
       told(
         state:,
@@ -840,9 +891,11 @@ fn select_answered(
     | step.Answer(FromStore(store.ForAuctionHouse(..)))
     | step.Answer(FromStore(store.ForSupport(..)))
     | step.Answer(FromStore(store.ForKeySets(..)))
+    | step.Answer(FromStore(store.ForOwnStatus(..)))
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForHomes(..)))
     | step.Answer(FromStore(store.ForDecor(..)))
     | step.Answer(FromStore(store.ForGuilds(..))) ->
       select_taken(state:, holder:, taken: Error(Nil))
@@ -853,6 +906,7 @@ fn select_answered(
     step.Answer(FromGame(FromMap(..))) ->
       failed(step.LogError, "a map's answer is none a store ask gets")
     step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromFriends(..)))
     | step.Answer(FromGame(FromTrades(..))) ->
       failed(step.LogError, "the registry's answer is none a store ask gets")
     step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
@@ -1043,10 +1097,7 @@ fn character_sent(
     link_message.ToSelect(frames:) -> {
       let #(state, held) = flushed(state:)
       let #(state, selected) = to_select(state:, frames:)
-      #(
-        State(..state, unit: Unattached(named: None, held: [])),
-        list.append(held, selected),
-      )
+      #(play_ended(state), list.append(held, selected))
     }
     link_message.Settled(seq:, frames:) ->
       case waiting_for_the_unit(state:) {
@@ -1061,17 +1112,14 @@ fn character_sent(
     link_message.Refused(character_id:, warning:) -> {
       let #(state, held) = flushed(state:)
       let #(state, refused) = refused(state:, character_id:, warning:)
-      #(
-        State(..state, unit: Unattached(named: None, held: [])),
-        list.append(held, refused),
-      )
+      #(play_ended(state), list.append(held, refused))
     }
   }
 }
 
 /// The unit `mail` came from the character's: its entry attaches it and writes its first frames
-/// before the character's, its frames are written in the order it made them, and its end leaves
-/// the link waiting for the next unit. A message from a unit the character did not name, or an
+/// before the character's, then tells it an intent no unit has taken, its frames are written in
+/// the order it made them, and its end leaves the link waiting for the next unit. A message from a unit the character did not name, or an
 /// `Entered` of a unit already attached, is dropped.
 fn unit_sent(state state: State, mail mail: LinkMail) -> #(State, List(Out)) {
   case mail, state.unit {
@@ -1080,19 +1128,20 @@ fn unit_sent(state state: State, mail mail: LinkMail) -> #(State, List(Out)) {
     -> {
       let #(state, replayed) =
         replayed(state: State(..state, unit: Attached(unit: from)), held:)
-      #(state, list.append(written(state:, frames:), replayed))
+      let #(state, told) = told_again(state:)
+      #(state, list.flatten([written(state:, frames:), replayed, told]))
     }
     exchange.Wrote(from:, frames:), Attached(unit:) if from == unit -> #(
       state,
       written(state:, frames:),
     )
     exchange.Gone(from:), Attached(unit:) if from == unit -> #(
-      State(..state, unit: Unattached(named: None, held: [])),
+      left_untaken(State(..state, unit: Unattached(named: None, held: []))),
       [],
     )
     exchange.Gone(from:), Unattached(named: Some(named), held:)
       if from == named
-    -> #(State(..state, unit: Unattached(named: None, held:)), [])
+    -> #(left_untaken(State(..state, unit: Unattached(named: None, held:))), [])
     exchange.Entered(..), _ | exchange.Wrote(..), _ | exchange.Gone(..), _ -> #(
       state,
       [
@@ -1103,6 +1152,59 @@ fn unit_sent(state state: State, mail mail: LinkMail) -> #(State, List(Out)) {
       ],
     )
   }
+}
+
+/// The unit ended: an intent it had not forwarded was never taken, and is the next unit's.
+fn left_untaken(state: State) -> State {
+  case state.intents.unsettled {
+    Some(Unsettled(seq:, at: WithUnit(intent:))) ->
+      waiting_on(state:, seq:, at: ForNextUnit(intent:))
+    Some(Unsettled(at: ForNextUnit(..), ..))
+    | Some(Unsettled(at: WithCharacter, ..))
+    | None -> state
+  }
+}
+
+/// The unit that has just entered is told the intent no unit took. A connection that is ending
+/// tells none.
+fn told_again(state state: State) -> #(State, List(Out)) {
+  case state.stage, state.intents.unsettled {
+    Ending(..), _ -> #(state, [])
+    _, Some(Unsettled(seq:, at: ForNextUnit(intent:))) -> #(
+      waiting_on(state:, seq:, at: WithUnit(intent:)),
+      [ToUnit(message: unit_message.Client(seq:, intent:))],
+    )
+    _, Some(Unsettled(at: WithUnit(..), ..))
+    | _, Some(Unsettled(at: WithCharacter, ..))
+    | _, None
+    -> #(state, [])
+  }
+}
+
+/// The unit forwarded the intent numbered `seq`: the character has it.
+fn intent_forwarded(state state: State, seq seq: Int) -> State {
+  case state.intents.unsettled {
+    Some(Unsettled(seq: waited, at: WithUnit(..))) if waited == seq ->
+      waiting_on(state:, seq:, at: WithCharacter)
+    Some(_) | None -> state
+  }
+}
+
+fn waiting_on(state state: State, seq seq: Int, at at: Holding) -> State {
+  State(
+    ..state,
+    intents: Intents(..state.intents, unsettled: Some(Unsettled(seq:, at:))),
+  )
+}
+
+/// The play is over, and with it an intent still unsettled; the unit the character names next
+/// is another play's.
+fn play_ended(state: State) -> State {
+  State(
+    ..state,
+    unit: Unattached(named: None, held: []),
+    intents: Intents(..state.intents, unsettled: None),
+  )
 }
 
 /// Whether the character's frames wait: the character holds the player and no unit has entered.
@@ -1262,7 +1364,8 @@ fn refused(
 
 /// A client intent of a feature of the character: numbered, told to the unit, and the link
 /// takes no client frame until the character settles it. Only at `Playing`, and only while
-/// no other intent is unsettled: the host takes no frame while `asking`.
+/// no other intent is unsettled: the host takes no frame while `asking`. One taken with no unit
+/// named, after a unit's end, is the next unit's (`told_again`).
 fn intent_taken(
   state state: State,
   intent intent: intent_character.Intent,
@@ -1270,9 +1373,18 @@ fn intent_taken(
   case state.stage, state.intents.unsettled {
     Playing(..), None -> {
       let seq = state.intents.numbered + 1
-      #(State(..state, intents: Intents(numbered: seq, unsettled: Some(seq))), [
-        ToUnit(message: unit_message.Client(seq:, intent:)),
-      ])
+      let state =
+        State(..state, intents: Intents(..state.intents, numbered: seq))
+      case state.unit {
+        Unattached(named: None, ..) -> #(
+          waiting_on(state:, seq:, at: ForNextUnit(intent:)),
+          [],
+        )
+        Unattached(named: Some(_), ..) | Attached(..) -> #(
+          waiting_on(state:, seq:, at: WithUnit(intent:)),
+          [ToUnit(message: unit_message.Client(seq:, intent:))],
+        )
+      }
     }
     Playing(..), Some(_) ->
       end_for(
@@ -1299,11 +1411,11 @@ fn settled(
 ) -> #(State, List(Out)) {
   case state.stage, state.intents.unsettled {
     Ending(..), _ -> #(state, [])
-    _, Some(waited) if waited == seq -> #(
+    _, Some(Unsettled(seq: waited, ..)) if waited == seq -> #(
       State(..state, intents: Intents(..state.intents, unsettled: None)),
       written(state:, frames:),
     )
-    _, Some(waited) -> #(state, [
+    _, Some(Unsettled(seq: waited, ..)) -> #(state, [
       Log(
         level: step.LogDebug,
         text: "Settled "

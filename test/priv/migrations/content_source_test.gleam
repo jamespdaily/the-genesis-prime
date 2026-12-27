@@ -175,11 +175,23 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
     ),
     Row(
       "public_event_run",
-      "insert into public_event_run (public_event_id, start_kind, world_zone_id, rest_ms, source) values (1, 'zone', 1, 1, 'server_choice')",
+      "insert into public_event_run (public_event_id, start_kind, world_zone_id, rest_ms, source, reward_type, reward_source) values (1, 'zone', 1, 1, 'server_choice', 0, 'server_choice')",
     ),
     Row(
       "public_event_goal",
       "insert into public_event_goal (public_event_id, objective_id, step, needed, may_fail, source) values (1, 1, 1, true, false, 'server_choice')",
+    ),
+    Row(
+      "store_category",
+      "insert into store_category (category_id, parent_id, position, visible, name, description, source) values (1, 26, 1, true, 'n', 'd', 'server_choice')",
+    ),
+    Row(
+      "store_group",
+      "insert into store_group (group_id, name, description, display_flags, display_info_id, category_ids, positions, source) values (1, 'n', 'd', 0, 0, '{1}', '{1}', 'server_choice')",
+    ),
+    Row(
+      "store_offer",
+      "insert into store_offer (offer_id, group_id, name, description, display_flags, omnibits, omnibits_list, account_item_ids, counts, source) values (1, 1, 'n', 'd', 0, 1, 1, '{1}', '{1}', 'server_choice')",
     ),
     Row(
       "public_event_unit",

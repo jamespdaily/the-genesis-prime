@@ -83,6 +83,7 @@ import support/language_file_support
 import support/late_sends_support
 import support/login_support
 import support/owned_key
+import support/path_unlock_support
 import support/place_support
 import support/planted_table
 import tools/import_world_data
@@ -296,6 +297,27 @@ pub fn destroyed_units(frames frames: List(Frame)) -> List(Int) {
   })
 }
 
+/// The player `new_player` made as `number`, 2 or more, connected to character select again
+/// after its connection closed; its account is the one that holds `character_id`.
+pub fn connected_again(
+  started started: login_support.Started,
+  port port: Int,
+  number number: Int,
+  character_id character_id: Int,
+) -> game_client.Game {
+  connected_as(
+    started:,
+    port:,
+    account: AccountId(path_unlock_support.account_of(
+      pool: pog.named_connection(started.settings.pool.pool_name),
+      character: character_id,
+    )),
+    login_name: "player" <> int.to_string(number),
+    game_account_id: support.guid_of(0x20 + number),
+    key: support.guid_of(number),
+  )
+}
+
 // ---- two players see each other ----
 
 /// Puts a session key in the hand-off for an account and connects a client with
@@ -410,6 +432,15 @@ pub fn new_player_at_level(
     level:,
     guid_of: support.guid_of,
   )
+}
+
+/// The character ids of the players the frames create.
+pub fn players_in(frames: List(Frame)) -> List(Int) {
+  // Creatures are created by the same message, so each frame is read alone.
+  list.filter_map(frames, fn(frame) {
+    game_client.player_created_in(frames: [frame])
+  })
+  |> list.map(fn(player) { player.character_id })
 }
 
 /// A player as `new_player` makes it, of the class, the path and the level given, with the
@@ -900,6 +931,24 @@ pub fn with_world_data_over(
   terrain terrain: content_terrain.Reader,
   adjusted adjusted: fn(server.Settings) -> server.Settings,
 ) -> fn(server.Settings) -> server.Settings {
+  with_world_data_added(
+    folder:,
+    content:,
+    terrain:,
+    add: fn(_) { Nil },
+    adjusted:,
+  )
+}
+
+/// As `with_world_data_over`, with `add` run on the database after the spawn rows are imported
+/// and before the content load reads them.
+pub fn with_world_data_added(
+  folder folder: String,
+  content content: table_store.Tables,
+  terrain terrain: content_terrain.Reader,
+  add add: fn(pog.Connection) -> Nil,
+  adjusted adjusted: fn(server.Settings) -> server.Settings,
+) -> fn(server.Settings) -> server.Settings {
   fn(settings: server.Settings) {
     let pool =
       pog.Config(
@@ -907,12 +956,10 @@ pub fn with_world_data_over(
         pool_name: process.new_name("content_pool"),
         pool_size: 1,
       )
-    let assert Ok(_) =
-      import_world_data.import_spawns(
-        db: content_support.connect_with(config: pool),
-        folder:,
-      )
+    let db = content_support.connect_with(config: pool)
+    let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
       as "the planted world-database file imports"
+    add(db)
     let key = owned_key.new_fixture_key()
     let assert Ok(Nil) =
       language_file_support.with_no_texts(fn(file) {
@@ -2105,4 +2152,17 @@ pub fn on_rows_with_turrets_that_never_deflect(
 /// How many of the frames are of the message.
 pub fn count_of(frames frames: List(Frame), message_id message_id: Int) -> Int {
   list.count(frames, fn(frame) { frame.message_id == message_id })
+}
+
+/// Every message of the frames that this reader takes: several layouts share 0x0262.
+pub fn creates(
+  frames frames: List(Frame),
+  decode decode: fn(BitArray) -> Result(a, e),
+) -> List(a) {
+  list.filter_map(frames, fn(frame) {
+    case frame.message_id {
+      0x0262 -> decode(frame.body) |> result.replace_error(Nil)
+      _ -> Error(Nil)
+    }
+  })
 }

@@ -226,8 +226,8 @@ pub fn asked(
       case dict.size(state.pending) >= request_burst {
         True -> Error(Nil)
         False ->
-          spent(
-            state.requests,
+          client_connection.spend_fixed(
+            left: state.requests,
             burst: request_burst,
             per_second: requests_a_second,
             now_ms:,
@@ -255,19 +255,6 @@ pub fn asked(
     }
     Error(Nil) -> #(state, [not_now(wait)])
   }
-}
-
-/// One taken from what is left of a limit, which starts full.
-fn spent(
-  left: Option(Allowance),
-  burst burst: Int,
-  per_second per_second: Int,
-  now_ms now_ms: Int,
-) -> Result(Allowance, Nil) {
-  option.lazy_unwrap(left, fn() {
-    client_connection.fixed_allowance(burst:, per_second:, now_ms:)
-  })
-  |> client_connection.spend(now_ms:)
 }
 
 /// What a request the server does not run is answered with: a join or a change with the
@@ -585,8 +572,8 @@ pub fn may_say(
     Ok(channel) ->
       case int.bitwise_and(channel.flags, flags_muted) {
         0 ->
-          spent(
-            state.lines,
+          client_connection.spend_fixed(
+            left: state.lines,
             burst: line_burst,
             per_second: lines_a_second,
             now_ms:,

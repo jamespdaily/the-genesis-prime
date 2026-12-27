@@ -19,7 +19,8 @@
 ////   is not 0 (a captured 0 is not the health, by the rule below), and either
 ////   whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
-////   portal link, or whose row names a taxi node and has no portal link; a row with no stats is kept. The
+////   portal link, or whose row names a taxi node or that sells (a stored vendor row) and has no
+////   portal link; a row with no stats is kept. The
 ////   client marks a creature's quest kinds from its own Creature2 row
 ////   (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
 ////   whatever else it links to. The client lets a player attack a Hostile or a
@@ -391,8 +392,10 @@ pub fn routed_world_spawns(
 /// The spawns that go with a used object, for each spawn of the world, creature or
 /// static object, whose creature a type 12 objective of the tables names (`objective_kind.UseCreature`,
 /// the objective's data): the spawns of the same world at the same x and z, within
-/// 0.01 m, whose own creature no type 12 objective names, in spawn id order. y is
-/// not compared, since a captive stands up to 1.3 m off its trap. A spawn with no
+/// 0.01 m, whose own creature no type 12 objective names and gives or receives no
+/// quest (`creature_quest.gives_or_receives_quest`: a quest is turned in to a
+/// creature that stands), in spawn id order. y is not compared, since a captive
+/// stands up to 1.3 m off its trap. A spawn with no
 /// such neighbour has no entry. The world's spawns hold creatures and static
 /// objects both, so a captive may be either.
 pub fn captives(
@@ -408,6 +411,9 @@ pub fn captives(
     |> set.from_list
   let is_named = fn(creature_id: Creature2Id) {
     set.contains(named, creature_id.value)
+  }
+  let is_quest_person = fn(creature_id) {
+    creature_quest.gives_or_receives_quest(row_of_spawned(tables:, creature_id:))
   }
   let keys = list.append(dict.keys(world.by_id), dict.keys(world.objects))
   list.fold(keys, dict.new(), fn(found, id) {
@@ -428,6 +434,7 @@ pub fn captives(
             float.absolute_value(other_x -. trap_x) <=. captive_range
             && float.absolute_value(other_z -. trap_z) <=. captive_range
             && !is_named(creature_id)
+            && !is_quest_person(creature_id)
           _, _ -> False
         }
       })
@@ -497,8 +504,8 @@ pub type Selection {
 
 /// Why a NonPlayer row does not start.
 pub type LeftOut {
-  /// Friendly to both player factions, and the creature gives and receives no quest and
-  /// has no link to an objective.
+  /// Friendly to both player factions, and the creature gives and receives no quest,
+  /// has no link to an objective, no taxi node and sells nothing.
   FriendlyToBoth
   /// The creature's row has an instance portal link and no quest.
   ServiceLink
@@ -518,7 +525,7 @@ pub const service_link_gap =
 /// Friendly to both. The run counts them (`station_rows`): the client's Creature2 rows each by
 /// its own faction, and the stored spawn rows of station creatures by entity type.
 pub const station_gap =
-  "a station creature that no player faction may attack and that gives or receives no quest is left out as Friendly to both when its row is spawned as a NonPlayer, as any creature is; a static object of a station creature stands whatever its faction"
+  "a station creature that no player faction may attack and that sells nothing and gives or receives no quest is left out as Friendly to both when its row is spawned as a NonPlayer, as any creature is; a static object of a station creature stands whatever its faction"
 
 /// What one world has of the client's tables' spawns, the coverage measure: how
 /// many start, how many NonPlayer rows are left out and why, how many static
@@ -934,7 +941,7 @@ pub fn plan_routed(
   let #(cache, candidates, refusals, unseen) =
     list.fold(rows, #(dict.new(), [], [], dict.new()), fn(so_far, row) {
       let #(cache, candidates, refusals, unseen) = so_far
-      case light_row(catalog:, kinds:, factions:, row:) {
+      case light_row(catalog:, kinds:, factions:, vendor_creatures:, row:) {
         Left -> so_far
         Barred(refusal) -> #(
           cache,
@@ -1016,6 +1023,7 @@ fn light_row(
   catalog catalog: Catalog,
   kinds kinds: Kinds,
   factions factions: Factions,
+  vendor_creatures vendor_creatures: Set(Creature2Id),
   row row: Row,
 ) -> Light {
   case
@@ -1046,7 +1054,16 @@ fn light_row(
                 health:,
                 health_source:,
               )
-            NonPlayer | Turret -> left_out_for(attackable:, creature:, health:)
+            NonPlayer | Turret ->
+              left_out_for(
+                attackable:,
+                creature:,
+                vendor: set.contains(
+                  vendor_creatures,
+                  Creature2Id(row.creature_id),
+                ),
+                health:,
+              )
           }
           case left {
             Ok(_) -> Left
@@ -1411,8 +1428,7 @@ pub fn prop_object(
 ) -> Result(StaticObject, SpawnError) {
   let catalog = checks.catalog
   use creature <- result.try(valid_creature(catalog:, creature_id:))
-  let number =
-    creation_type.unit_type(creation_type.kind_of(creature.creation_type_enum))
+  let number = paired_unit_type(creature:)
   use unit_type <- result.try(case number {
     0 -> Ok(static_object.Creature)
     _ ->
@@ -1439,6 +1455,21 @@ pub fn prop_object(
     )),
     visibility: None,
   )
+}
+
+/// The unit type a creature the server places by the client's data stands as: its
+/// CreationTypeEnum, but 18 (BindPoint) is unit type 19 and 20 (SimpleCollidable) is unit
+/// type 32, which the world database stores as it does (`creation_type.unit_type`).
+pub fn paired_unit_type(creature creature: Creature2) -> Int {
+  creation_type.unit_type(creation_type.kind_of(creature.creation_type_enum))
+}
+
+/// The creature ids of the spawns that start in a selection, its static objects apart.
+pub fn started_creatures(selection selection: Selection) -> Set(Int) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.by_id) })
+  |> list.map(fn(started) { started.creature_id.value })
+  |> set.from_list
 }
 
 /// The row of a creature standing at a place, of the unit type its
@@ -1631,17 +1662,7 @@ fn catalog(
       healths: dict.new(),
       tables:,
       captures: captures_of(tables:, rows:),
-      overrides: list.fold(
-        creature2_override_properties.all(tables),
-        dict.new(),
-        fn(found, override) {
-          dict.insert(
-            found,
-            #(override.creature2_id, override.unit_property_index),
-            override.unit_property_value,
-          )
-        },
-      ),
+      overrides: overrides(rows: creature2_override_properties.all(tables)),
       display_groups: list.fold(
         creature2_display_group_entry.all(tables),
         dict.new(),
@@ -1660,13 +1681,7 @@ fn catalog(
       ),
       factions: faction_level.build(tables:),
       worlds: set.from_list(list.map(world.all(tables), fn(row) { row.id })),
-      property_rows: list.fold(
-        unit_property2.all(tables),
-        dict.new(),
-        fn(found, row) {
-          dict.insert(found, row.id, #(row.default_value, row.flags))
-        },
-      ),
+      property_rows: property_rows(tables:),
       run_stopped_by: crowd_control.stopping_mask(tables:),
       special_plans: special_plans(tables:, kinds:),
       kill_named: combatant.kill_named(tables:, kills:),
@@ -1752,6 +1767,17 @@ fn special_plans(
   }
 }
 
+/// The display `first_display` gives for the group, read from the entries alone: for a
+/// caller that wants one creature's and would build `looks` for it each time.
+pub fn group_display(
+  tables tables: table_store.Tables,
+  group group: Int,
+) -> Result(Int, Nil) {
+  creature2_display_group_entry.all(tables)
+  |> list.find(fn(entry) { entry.creature2_display_group_id == group })
+  |> result.map(fn(entry) { entry.creature2_display_info_id })
+}
+
 /// The entries of a group by group, with the first one met kept: the tables'
 /// rows come in id order, so it is the entry of the lowest id.
 fn first_kept(
@@ -1823,7 +1849,8 @@ pub fn station_rows(tables tables: table_store.Tables) -> StationRows {
           unit: row.faction_id,
         ),
       )
-    left_out_for(attackable:, creature: row, health: 1) == Ok(FriendlyToBoth)
+    left_out_for(attackable:, creature: row, vendor: False, health: 1)
+    == Ok(FriendlyToBoth)
   }
   StationRows(
     named: list.length(named),
@@ -2482,19 +2509,21 @@ const creature_scaling_formula = 712
 /// (property 7) then adds Stamina's (`with_stamina`). A creature whose level, tier or
 /// archetype has no row, or an id with no UnitProperty2 row, fails the load.
 fn bases_of(
-  catalog catalog: Catalog,
+  tables tables: table_store.Tables,
+  overrides overrides: Dict(#(Int, Int), Float),
+  property_rows property_rows: Dict(Int, #(Float, Int)),
   row row: Creature2,
   level level: Int,
 ) -> Result(Bases, SpawnError) {
   let creature_id = Creature2Id(row.id)
   let missing = fn(table, id) { NoPropertyRow(creature_id:, table:, id:) }
   use own <- result.try(
-    creature_level.get(catalog.tables, CreatureLevelId(level))
+    creature_level.get(tables, CreatureLevelId(level))
     |> result.replace_error(missing("CreatureLevel", level)),
   )
   use last <- result.try(
     creature_level.get(
-      catalog.tables,
+      tables,
       CreatureLevelId(unit_properties.high_property_creature_level),
     )
     |> result.replace_error(missing(
@@ -2503,12 +2532,12 @@ fn bases_of(
     )),
   )
   use tier <- result.try(
-    creature2_tier.get(catalog.tables, Creature2TierId(row.creature2_tier_id))
+    creature2_tier.get(tables, Creature2TierId(row.creature2_tier_id))
     |> result.replace_error(missing("Creature2Tier", row.creature2_tier_id)),
   )
   use arche <- result.try(
     creature2_arche_type.get(
-      catalog.tables,
+      tables,
       Creature2ArcheTypeId(row.creature2_arche_type_id),
     )
     |> result.replace_error(missing(
@@ -2517,7 +2546,7 @@ fn bases_of(
     )),
   )
   use difficulty <- result.try(
-    difficulty_of(catalog:, row:)
+    difficulty_of(tables:, row:)
     |> result.replace_error(missing("Creature2Difficulty", health_difficulty)),
   )
   list.zip(
@@ -2534,10 +2563,10 @@ fn bases_of(
   |> list.try_map(fn(entry) {
     let #(index, #(value, #(archetype, #(difficulty, tier)))) = entry
     use #(default, flags) <- result.map(
-      dict.get(catalog.property_rows, index)
+      dict.get(property_rows, index)
       |> result.replace_error(missing("UnitProperty2", index)),
     )
-    let base = case dict.get(catalog.overrides, #(row.id, index)) {
+    let base = case dict.get(overrides, #(row.id, index)) {
       Ok(override) -> override
       Error(Nil) ->
         case int.bitwise_and(flags, 1) {
@@ -2567,11 +2596,11 @@ const health_difficulty = 1
 /// difficulty 0 (`0x1404585c0`, `Creature2.creature2DifficultyId`); its captured healths
 /// fit row 1's, so properties 7 and 40 take those. `Error` when row 1 is missing.
 fn difficulty_of(
-  catalog catalog: Catalog,
+  tables tables: table_store.Tables,
   row row: Creature2,
 ) -> Result(List(Float), Nil) {
   let multipliers = fn(id) {
-    creature2_difficulty.get(catalog.tables, Creature2DifficultyId(id))
+    creature2_difficulty.get(tables, Creature2DifficultyId(id))
     |> result.map(creature_columns.difficulty_multipliers)
   }
   let none = list.repeat(1.0, 200)
@@ -2657,7 +2686,8 @@ pub fn reach_of(
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
-/// `combatant.fights_on_sight`) and no quest, no objective link and no taxi node, a portal link and no quest,
+/// `combatant.fights_on_sight`) and no quest, no objective link, no taxi node and no stored vendor row
+/// (a server choice, as for a flight master: a player clicks one that sells and never fights it), a portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
@@ -2679,6 +2709,7 @@ fn left_out_of(
       left_out_for(
         attackable: checked.spawn.combat.attackable,
         creature: checked.creature,
+        vendor: checked.spawn.vendor,
         health: checked.spawn.health,
       )
   }
@@ -2703,13 +2734,15 @@ fn node_left_out(
   }
 }
 
-/// `left_out_of` for the values it reads: whom the creature may be attacked by, its row and its health.
+/// `left_out_of` for the values it reads: whom the creature may be attacked by, its row, whether it
+/// sells (a stored vendor row names it) and its health.
 fn left_out_for(
   attackable attackable: Attackable,
   creature creature: Creature2,
+  vendor vendor: Bool,
   health health: Int,
 ) -> Result(LeftOut, Nil) {
-  let row_without_taxi_node = creature.taxi_node_id == 0
+  let row_without_service = creature.taxi_node_id == 0 && !vendor
   case
     attackable.exile || attackable.dominion,
     creature_quest.gives_or_receives_quest(creature),
@@ -2717,7 +2750,7 @@ fn left_out_for(
     health == 0,
     objective_link.has_link(row: creature)
   {
-    False, False, _, _, False if row_without_taxi_node -> Ok(FriendlyToBoth)
+    False, False, _, _, False if row_without_service -> Ok(FriendlyToBoth)
     _, False, True, _, _ -> Ok(ServiceLink)
     _, _, _, True, _ -> Ok(Dead)
     _, _, _, False, _ -> Error(Nil)
@@ -3180,7 +3213,13 @@ fn load_checks(
     case dict.get(shared, key) {
       Ok(worked) -> Ok(#(worked, shared))
       Error(Nil) -> {
-        use bases <- result.try(bases_of(catalog:, row: creature, level:))
+        use bases <- result.try(bases_of(
+          tables: catalog.tables,
+          overrides: catalog.overrides,
+          property_rows: catalog.property_rows,
+          row: creature,
+          level:,
+        ))
         combat_of(
           catalog:,
           formulas:,
@@ -3518,10 +3557,64 @@ fn base_health(
   row row: Creature2,
   level level: Int,
 ) -> Result(Int, SpawnError) {
-  use bases <- result.map(bases_of(catalog:, row:, level:))
+  use bases <- result.map(bases_of(
+    tables: catalog.tables,
+    overrides: catalog.overrides,
+    property_rows: catalog.property_rows,
+    row:,
+    level:,
+  ))
+  health_in(bases:)
+}
+
+/// Base Health of the bases, truncated.
+fn health_in(bases bases: Bases) -> Int {
   let assert Ok(health) = list.key_find(bases, unit_properties.base_health)
     as "bases_of builds every UnitProperty2 id 0 to 199"
   float.truncate(health)
+}
+
+/// The formula's health of a creature of the row at `level`, for a unit no spawn made: a
+/// bot stands at its owner's level.
+pub fn health_at(
+  tables tables: table_store.Tables,
+  row row: Creature2,
+  level level: Int,
+) -> Result(Int, SpawnError) {
+  // The one creature's overrides: every creature's would be a dictionary built per call.
+  let own =
+    creature2_override_properties.all(tables)
+    |> list.filter(fn(override) { override.creature2_id == row.id })
+  use bases <- result.map(bases_of(
+    tables:,
+    overrides: overrides(rows: own),
+    property_rows: property_rows(tables:),
+    row:,
+    level:,
+  ))
+  health_in(bases:)
+}
+
+/// The values the override rows give, by creature id and property id.
+fn overrides(
+  rows rows: List(creature2_override_properties.Creature2OverrideProperties),
+) -> Dict(#(Int, Int), Float) {
+  list.fold(rows, dict.new(), fn(found, override) {
+    dict.insert(
+      found,
+      #(override.creature2_id, override.unit_property_index),
+      override.unit_property_value,
+    )
+  })
+}
+
+/// The default and the flags of each UnitProperty2 row, by id.
+fn property_rows(
+  tables tables: table_store.Tables,
+) -> Dict(Int, #(Float, Int)) {
+  list.fold(unit_property2.all(tables), dict.new(), fn(found, row) {
+    dict.insert(found, row.id, #(row.default_value, row.flags))
+  })
 }
 
 /// One line of the coverage of a world, for the log at start and for the coverage

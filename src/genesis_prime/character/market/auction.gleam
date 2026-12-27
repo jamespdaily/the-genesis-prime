@@ -362,7 +362,8 @@ fn post(
 }
 
 /// Whether the client lets the held stack be auctioned: a stack it may give away, whose row
-/// the auction house takes, with no time limit (`0x14041cc50`).
+/// the auction house takes, with no time limit (`0x14041cc50`) and no durability lost
+/// (`0x140569f10`).
 fn auctionable(
   item item: store.HeldItem,
   player player: Player,
@@ -380,6 +381,7 @@ fn auctionable(
   == Ok(True)
   && item_property.is_auctionable(tables:, item2_id: item.item2_id.value)
   && item.words.expires_at_unix_ms == None
+  && item.words.durability_lost == 0
 }
 
 /// What listing the stack costs, as the client shows it (`GameFormula.1049`): for each item, a

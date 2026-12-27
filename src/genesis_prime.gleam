@@ -71,6 +71,7 @@ import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -946,6 +947,7 @@ fn game_connection_settings(
     vendors: content_vendor.vendors(key: spawns),
     drops: content_creature_drop.lists(key: spawns),
     bag_contents: content_loot_bag_content.contents(key: spawns),
+    store_catalog: content_store_catalog.catalog(key: spawns),
     harvest: content_harvest.content(key: spawns),
     creature_sets: content_creature_set.sets(key: spawns),
     numbers: content_game_number.numbers(key: spawns),

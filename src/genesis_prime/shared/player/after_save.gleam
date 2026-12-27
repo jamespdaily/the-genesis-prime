@@ -12,8 +12,8 @@ pub type AfterSave {
   /// The connection ends once the save is answered, whatever the answer: `notice` is written
   /// first when there is one, then the connection stops.
   Leaving(notice: Option(DisconnectReason))
-  /// The player camps: once the save is answered, whatever the answer, the map's run is asked
-  /// to take the player out.
+  /// The player camps: once the save is answered or given up (`save_retry`), the map's run is
+  /// asked to take the player out.
   Camped
   /// The player's map crashed: once the save is answered, whatever the answer, the player joins
   /// the place and health given (the report the unit's `MapLost` carried) again, in a new map.

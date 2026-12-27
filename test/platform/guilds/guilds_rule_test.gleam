@@ -535,18 +535,6 @@ pub fn guild_rule_roster_goes_in_parts_done_on_the_last_test() -> Nil {
   )
 }
 
-pub fn guild_offline_days_are_negative_and_never_zero_test() -> Nil {
-  use <- owned_test.run(5000)
-  let day = 86_400_000
-  assert guilds_rule.offline_days(last_saved_ms: 0, now_ms: day) == -1.0
-  assert guilds_rule.offline_days(last_saved_ms: 0, now_ms: day / 2) == -0.5
-  list.each([#(day, day), #(day + 5000, day)], fn(row) {
-    let #(last_saved_ms, now_ms) = row
-    assert guilds_rule.offline_days(last_saved_ms:, now_ms:) <. 0.0
-      as "a member that left this moment is still not in the world"
-  })
-}
-
 pub fn guild_rule_deleted_member_is_removed_for_the_others_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _, _) = two_online()

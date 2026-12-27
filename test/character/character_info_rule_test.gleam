@@ -112,10 +112,10 @@ fn found_and_presented(
   let held = asking(state:, rules:, asked:)
   let #(found, outs) =
     info_support.answered(state: held, rules:, answer: store.InfoFound(row))
-  assert outs == [Online(row:, realm: asked.realm)]
+  assert outs == [Online(row:, asked:)]
     as "a row found asks the shell whether the character is online, and writes nothing yet"
   assert found.asking == None as "the store's answer ends the ask"
-  info_support.present(state: found, rules:, row:, realm: asked.realm, online:)
+  info_support.present(state: found, rules:, row:, asked:, online:)
 }
 
 // ---- 3. a found character that is online ----
@@ -292,7 +292,7 @@ pub fn stored_name_over_32_units_is_not_sent_test() -> Nil {
       rules:,
       answer: store.InfoFound(at_the_limit),
     )
-  assert outs == [Online(row: at_the_limit, realm: info_support.realm())]
+  assert outs == [Online(row: at_the_limit, asked: asked_of(kind: 1))]
     as "a name of 32 units is sent: the registry is asked"
   let over = stored(name: string.repeat("a", 33), faction: 166)
   let #(_, outs) =
@@ -343,7 +343,7 @@ pub fn lookup_about_the_askers_own_character_is_online_test() -> Nil {
     )
   let #(_, outs) =
     info_support.answered(state: held, rules:, answer: store.InfoFound(row))
-  assert outs == [Online(row:, realm: info_support.realm())]
+  assert outs == [Online(row:, asked:)]
     as "the own character's row goes to the registry like any other"
   // The registry holds a character that joined the group of its folded name, and the shell reads
   // it by `find_named`; the character leaves the group when its connection leaves the world.
@@ -543,14 +543,14 @@ pub fn lookup_while_a_quest_is_completing_leaves_it_alone_test() -> Nil {
   let row = stored(name: "Zed Qu", faction: 166)
   let #(found, outs) =
     info_support.answered(state: waiting, rules:, answer: store.InfoFound(row))
-  assert outs == [Online(row:, realm: info_support.realm())]
+  assert outs == [Online(row:, asked: asked_of(kind: 1))]
     as "the answer goes on to the registry"
   let #(presented, outs) =
     info_support.present(
       state: found,
       rules:,
       row:,
-      realm: info_support.realm(),
+      asked: asked_of(kind: 1),
       online: True,
     )
   assert list.length(info_support.written_answers(outs:)) == 1

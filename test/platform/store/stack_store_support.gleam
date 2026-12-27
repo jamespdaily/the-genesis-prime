@@ -52,33 +52,35 @@ pub fn epoch(
   )
 }
 
-/// Moves the stack `item` of `mine` to the place.
+/// Moves the stack `item` of `mine` to the place, with the loss of durability it holds.
 pub fn moved(
   cast cast: Cast,
   item item: HeldItem,
   location location: Int,
   bag_index bag_index: Int,
 ) -> Nil {
-  items(
-    cast:,
-    request: store.MoveItems(
-      account_id: cast.account,
-      character_id: store.character_id(cast.mine),
-      session_epoch: epoch(cast:, character_id: cast.mine),
-      moves: [
-        store.ItemMove(
-          item_guid: item.item_guid,
-          from: store.ItemPlace(
-            location: item.location,
-            bag_index: item.bag_index,
+  let answer =
+    items(
+      cast:,
+      request: store.MoveItems(
+        account_id: cast.account,
+        character_id: store.character_id(cast.mine),
+        session_epoch: epoch(cast:, character_id: cast.mine),
+        moves: [
+          store.ItemMove(
+            item_guid: item.item_guid,
+            from: store.ItemPlace(
+              location: item.location,
+              bag_index: item.bag_index,
+            ),
+            to: store.ItemPlace(location:, bag_index:),
+            flags_set: 0,
+            durability_lost: item.words.durability_lost,
           ),
-          to: store.ItemPlace(location:, bag_index:),
-          flags_set: 0,
-        ),
-      ],
-    ),
-  )
-  Nil
+        ],
+      ),
+    )
+  assert answer == store.ItemsSaved as "the move is saved"
 }
 
 /// Gives `mine` the tradeskill its crafts earn experience of.

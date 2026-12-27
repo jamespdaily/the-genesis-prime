@@ -7,8 +7,8 @@
 ////
 //// Each folder is a sitting's (`~/.genesis-prime/sittings/<date>-<topic>`) or a
 //// committed session's. Each line is: how many times the client sent the
-//// message across the folders, its opcode, its system's group, and its name in
-//// the schema or `no decoder`.
+//// message across the folders, its opcode, and its name in the schema or
+//// `no decoder`.
 ////
 //// ```
 //// folders ─▶ recording_dump.read_folders (load, read_connections) ─▶ the client's messages
@@ -19,9 +19,6 @@
 //// - **Unhandled** is the coverage measure's reading: an id no rule names, which
 ////   the server logs as unhandled wherever it arrives. A carrier is handled, and
 ////   the message inside it is counted on its own.
-//// - **The group** is the system of the roadmap the message belongs to
-////   (`groups`), for a message whose sender the client's code names; any
-////   other prints `no group`.
 //// - A file that does not read, or a connection whose bytes stop reading, is
 ////   named on standard error, and the messages read before it are counted.
 //// - A recording still being written (no closing line yet, its last line
@@ -164,27 +161,8 @@ fn line(unhandled: Unhandled) -> String {
     [
       string.pad_start(int.to_string(unhandled.count), 7, " "),
       frame.message_text(message_id: unhandled.message_id),
-      option.unwrap(group_of(unhandled.message_id), "no group"),
       option.unwrap(unhandled.name, "no decoder"),
     ],
     "  ",
   )
 }
-
-/// The system of the roadmap a client message belongs to.
-fn group_of(message_id: Int) -> Option(String) {
-  list.key_find(groups, message_id) |> option.from_result
-}
-
-/// Each message id whose sender the client's code names, with its system's
-/// group: the roadmap's systems by number and name, or the client's feature
-/// for a message no system holds.
-const groups = [
-  // The answer to 0x0636, which hands the player its unit on entering the
-  // world (opcode.0x635).
-  #(0x0635, "1 log in, enter world, move"),
-  // Sent by the cast of a creature's activate spell (0x14039c430).
-  #(0x0097, "7 quests, zones, prerequisites"),
-  // The store-catalog request (opcode.0x82d).
-  #(0x082D, "the store: no roadmap system"),
-]

@@ -1,0 +1,36 @@
+//// Generated from `schema.toml` by `tools/generate_messages`;
+//// never edited by hand.
+////
+//// What the client asks of the feature `finder`: one variant for each message
+//// whose entry in `schema.toml` names the feature.
+
+import genesis_prime/data/message/finder_leave_all_queues.{
+  type FinderLeaveAllQueues,
+}
+import genesis_prime/data/message/finder_leave_match.{type FinderLeaveMatch}
+import genesis_prime/data/message/finder_leave_queue.{type FinderLeaveQueue}
+import genesis_prime/data/message/finder_queue.{type FinderQueue}
+import genesis_prime/data/message/finder_queue_as_group.{type FinderQueueAsGroup}
+import genesis_prime/data/message/finder_ready_answer.{type FinderReadyAnswer}
+import genesis_prime/data/message/finder_teleport.{type FinderTeleport}
+
+/// A message the feature takes, with what it says.
+pub type FinderAsked {
+  /// 0x05EF: the group finder's queue of a player alone: one match type and
+  /// every map ticked in it.
+  FinderQueue(message: FinderQueue)
+  /// 0x05F3: the group finder's queue of a group, which its leader sends.
+  FinderQueueAsGroup(message: FinderQueueAsGroup)
+  /// 0x05B4: the player leaves every queue; an empty body.
+  FinderLeaveAllQueues(message: FinderLeaveAllQueues)
+  /// 0x05B5: the player leaves the queue of one match type.
+  FinderLeaveQueue(message: FinderLeaveQueue)
+  /// 0x05C8: the answer to the match-ready window.
+  FinderReadyAnswer(message: FinderReadyAnswer)
+  /// 0x05DA: the match panel's Leave Group: the player leaves its match; an
+  /// empty body.
+  FinderLeaveMatch(message: FinderLeaveMatch)
+  /// 0x0606: the match panel's Teleport to Instance: take me into my match; an
+  /// empty body.
+  FinderTeleport(message: FinderTeleport)
+}

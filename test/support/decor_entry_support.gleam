@@ -130,6 +130,31 @@ pub fn prop_report(
   )
 }
 
+/// Where a real client reported the prop of a chair (HousingDecorInfo 49) stored at x 10, y 0.5,
+/// z 20 on plot 0.
+pub const chair_at = #(
+  1491.9940185546875,
+  -715.3342895507812,
+  1429.9998779296875,
+)
+
+/// The 0x04E6 the client sent for that chair's prop, at `chair_at` with its turn.
+pub fn chair_report(
+  realm realm: Int,
+  residence_id residence_id: Int,
+  decor_id decor_id: Int,
+  state state: Int,
+) -> HousingDecorPropReport {
+  HousingDecorPropReport(
+    ..prop_report(realm:, residence_id:, decor_id:, info: 49, state:),
+    position_x: float32.to_bits(chair_at.0),
+    position_y: float32.to_bits(chair_at.1),
+    position_z: float32.to_bits(chair_at.2),
+    rotation_y: float32.to_bits(0.7071065902709961),
+    rotation_w: float32.to_bits(0.70710688829422),
+  )
+}
+
 /// The 0x050B body of one press: `operation` on this one entry, paid without a token.
 pub fn update_body(
   operation operation: Int,

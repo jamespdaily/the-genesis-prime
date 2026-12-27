@@ -13,7 +13,7 @@
 //// 0x1c3 (party) ─▶ SaysToParty ─▶ the group feature ─▶ groups service ─▶ 0x1c2 or 0x1d3
 //// 0x1c3 (guild, officer) ─▶ SaysToGuild ─▶ the guild feature ─▶ 0x1c2 or 0x1d3, and
 ////   Tell GuildChannel(guild) ─▶ 0x1c8 to each other member whose view shows it
-//// entry ─▶ 0x1da, 4 x 0x1bc, JoinGroup; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
+//// entry ─▶ JoinGroup, 0x1da, 4 x 0x1bc; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
 //// 0x1d4 ─▶ Watch + TellWatched on the folded name ─▶ 0x1c8, Heard ─▶ 0x1c2; else 0x1d9
 //// ```
 ////
@@ -46,6 +46,10 @@
 //// - A `!` line on Say is a development command when `dev_commands` is on
 ////   (genesis_prime/character/chat/dev_command, a server choice).
 //// - A format of type 12 to 15 is unreadable: the connection ends (`0x140085ca0`).
+//// - A line carries the speaker's state as its mark, 1 away and 2 busy (a marked reading of the
+////   client's chat window); invisible is written 0, and a party line carries none.
+//// - An away or busy player answers a whisper with a text by itself: the text travels back with
+////   `Heard`, never as a whisper, so two busy players cannot answer each other without end.
 //// - No timer: every whisper path ends in `Heard`, `NotHeard` or `WatchEnded`.
 //// - The client sends the 0x597 that asks for a name from its friends list, for each friend
 ////   entry it is sent (`opcode.0x597`), and not from a chat line (`chat.name_lookup`); the
@@ -66,6 +70,7 @@ import genesis_prime/data/message/chat_line.{ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{ChatResult}
 import genesis_prime/data/message/chat_zone_named.{ChatZoneNamed}
+import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/whisper_failed.{WhisperFailed}
@@ -83,7 +88,8 @@ import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
 import genesis_prime/shared/chat/chat_frame
 import genesis_prime/shared/chat/chat_tell.{
-  type Line, type Said, type Speaker, type Tell, Line, Speaker,
+  type AutoReply, type Line, type Said, type Speaker, type Tell, AutoReply, Line,
+  Speaker,
 }
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/item/sent_words
@@ -92,7 +98,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
@@ -207,6 +213,7 @@ pub fn party_frame(chat chat: Chat, news news: PartyNews) -> Frame {
             unit_id: spoken.unit_id,
             map: spoken.map,
             incarnation: spoken.incarnation,
+            presence: friendship_presence.Available,
           ),
         ),
         line: Line(
@@ -341,6 +348,14 @@ pub fn new(speaker speaker: Speaker, next_whisper next_whisper: Int) -> Chat {
   )
 }
 
+/// The presence state the player's lines are marked with from here on.
+pub fn presence_set(
+  chat chat: Chat,
+  presence presence: FriendshipPresence,
+) -> Chat {
+  Chat(..chat, speaker: Speaker(..chat.speaker, presence:))
+}
+
 /// The WorldZone the player was last said to stand in, 0 for none.
 pub fn world_zone_id(chat chat: Chat) -> Int {
   case chat.zone {
@@ -356,14 +371,14 @@ pub fn next_whisper(chat chat: Chat) -> Int {
 }
 
 /// What the entry burst adds once 0x61 is written: the player joins
-/// `CharacterNamed(its folded name)`, 0x1da names the zone channel after the top
-/// zone of the place's zone `world_zone_id`, 0x1bc gives the client the zone
-/// channel and the player joins `ZoneChannel(its run, that top zone)`; then 0x1bc
-/// gives the ZonePvP, Trade and Nexus channels and the player joins
-/// `RealmChannel` (`chat_channel.joined`). A place zone that is 0 or that the
-/// table holds no row for leaves the player in no zone: 0x1da with 0, every 0x1bc
-/// still written, no zone group, and the `UnknownZone` effect for a zone with no
-/// row.
+/// `CharacterNamed(its folded name)`, `ZoneChannel(its run, the top zone)` for the top
+/// zone of the place's zone `world_zone_id`, and `RealmChannel`; then 0x1da names the
+/// zone channel after that top zone, and 0x1bc gives the client the Zone, ZonePvP,
+/// Trade and Nexus channels (`chat_channel.joined`). The groups come first, for a line
+/// said on a channel reaches only who is in its group at that moment. A place zone
+/// that is 0 or that the table holds no row for leaves the player in no zone: 0x1da
+/// with 0, every 0x1bc still written, no zone group, and the `UnknownZone` effect for a
+/// zone with no row.
 pub fn entered_world(
   chat chat: Chat,
   world_zone_id world_zone_id: Int,
@@ -376,15 +391,11 @@ pub fn entered_world(
     list.flatten([
       [JoinGroup(address: step.CharacterNamed(folded_name: folded(chat)))],
       warning,
-      [
-        Send(zone_named_frame(zone)),
-        Send(joined_frame(chat_channel.Zone)),
-        ..join_zone(chat:, zone:)
-      ],
-      list.map(other_joins(), fn(channel_type) {
+      join_zone(chat:, zone:),
+      [JoinGroup(address: realm_group()), Send(zone_named_frame(zone))],
+      list.map(chat_channel.joined(), fn(channel_type) {
         Send(joined_frame(channel_type))
       }),
-      [JoinGroup(address: realm_group())],
     ]),
   )
 }
@@ -430,13 +441,6 @@ fn zone_group(chat chat: Chat, zone zone: Zone) -> Result(Address, Nil) {
 /// at its camp: a line on Nexus is told to it (a server choice).
 fn realm_group() -> Address {
   step.RealmChannel(channel_type: chat_channel.id(chat_channel.Nexus))
-}
-
-/// The joined channels after Zone, whose group the player joins with its zone's.
-fn other_joins() -> List(ChannelType) {
-  list.filter(chat_channel.joined(), fn(channel_type) {
-    channel_type != chat_channel.Zone
-  })
 }
 
 fn join_zone(chat chat: Chat, zone zone: Zone) -> List(Effect) {
@@ -1288,6 +1292,16 @@ pub fn said(
 /// player's own whisper written as 0x1c2 or 0x1d9, whose number is then
 /// forgotten. A reply for a number not held is dropped.
 pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
+  told_answering(chat:, tell:, reply: None)
+}
+
+/// `told` for a player who answers a whisper by itself: a whisper with a text is answered with
+/// `reply` too, when the player holds one for its state.
+pub fn told_answering(
+  chat chat: Chat,
+  tell tell: Tell,
+  reply reply: Option(String),
+) -> #(Chat, List(Effect)) {
   case tell {
     chat_tell.ZoneLine(speaker:, top_zone_id:, line:) ->
       case
@@ -1349,12 +1363,23 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         [
           Tell(
             to: step.Connection(from),
-            tell: chat_tell.Heard(whisper:, name: chat.speaker.name),
+            tell: chat_tell.Heard(
+              whisper:,
+              name: chat.speaker.name,
+              reply: case line.text, reply {
+                [_, ..], Some(text) ->
+                  Some(AutoReply(
+                    speaker: chat.speaker,
+                    text: bit_stream.utf16_units(text),
+                  ))
+                _, _ -> None
+              },
+            ),
           ),
         ],
       ),
     )
-    chat_tell.Heard(whisper:, name:) ->
+    chat_tell.Heard(whisper:, name:, reply:) ->
       answered(chat:, whisper:, answer: fn(pending) {
         case pending.with_text {
           True -> [
@@ -1364,6 +1389,7 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
               chat_message_id: pending.chat_message_id,
               items: pending.items,
             )),
+            ..replied(chat:, reply:)
           ]
           False -> []
         }
@@ -1390,6 +1416,21 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
     chat_tell.OrderFilled(..) -> #(chat, [])
     // Nor the auction house's (`auction.told`).
     chat_tell.Auctioned(..) -> #(chat, [])
+  }
+}
+
+/// The line the target of a whisper answered it with by itself, if it did, as the whisperer is
+/// shown it.
+fn replied(chat chat: Chat, reply reply: Option(AutoReply)) -> List(Effect) {
+  case reply {
+    Some(AutoReply(speaker:, text:)) -> [
+      Send(chat_frame.reply_frame(
+        own_faction_id: chat.speaker.faction_id,
+        speaker:,
+        text:,
+      )),
+    ]
+    None -> []
   }
 }
 

@@ -17,6 +17,7 @@ create table "character".market_auction (
   random_stats bigint not null,
   charges integer not null,
   item_flags smallint not null,
+  durability_lost smallint not null,
   family integer not null,
   category integer not null,
   item_type integer not null,
@@ -62,6 +63,7 @@ create table "character".market_auction (
   constraint market_auction_charges_are_not_negative check (charges >= 0),
   constraint market_auction_flags_are_the_known_bits
     check (item_flags >= 0 and (item_flags & ~9) = 0),
+  constraint market_auction_durability_lost_is_not_negative check (durability_lost >= 0),
   constraint market_auction_properties_each_hold_a_value
     check (cardinality(property_ids) = cardinality(property_values))
 );
@@ -97,6 +99,7 @@ comment on column "character".market_auction.stack_count is 'How many the stack 
 comment on column "character".market_auction.random_stats is 'The item''s random-stat word, as in character_item.';
 comment on column "character".market_auction.charges is 'The charges the item has left.';
 comment on column "character".market_auction.item_flags is 'The item''s flags byte.';
+comment on column "character".market_auction.durability_lost is 'The points of durability the item has lost.';
 comment on column "character".market_auction.family is 'The item''s Item2Family.';
 comment on column "character".market_auction.category is 'The item''s Item2Category.';
 comment on column "character".market_auction.item_type is 'The item''s Item2Type.';

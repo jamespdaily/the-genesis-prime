@@ -157,8 +157,12 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.ScanbotRequest(message: request) ->
       ByLink(link.Dropped(dropped.Scanbot(request:)))
     client_request.Trade(asked:) -> ByCharacter(character.Trade(asked:))
+    client_request.Repair(asked:) -> ByCharacter(character.Repair(asked:))
     client_request.Market(asked:) -> ByCharacter(character.Market(asked:))
     client_request.Auction(asked:) -> ByCharacter(character.Auction(asked:))
+    client_request.FriendWindow(asked:) ->
+      ByCharacter(character.FriendWindow(asked:))
+    client_request.ItemStore(asked:) -> ByCharacter(character.ItemStore(asked:))
     client_request.HousingDecor(asked:) -> ByCharacter(character.Decor(asked:))
     client_request.HousingPlug(asked:) ->
       ByCharacter(character.HousingPlug(asked:))
@@ -240,6 +244,7 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.InstanceResetRequest(message: choice) ->
       ByUnit(unit.PortalReset(choice:))
     client_request.Instance(asked:) -> ByCharacter(character.Instance(asked:))
+    client_request.Finder(asked:) -> ByCharacter(character.Finder(asked:))
     client_request.CastBindPoint(message: press) -> ByUnit(unit.Binding(press:))
     client_request.StuckRecall(message: press) -> ByUnit(unit.Recalling(press:))
     client_request.RapidTransportRequest(message: press) ->
@@ -252,6 +257,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.GridCraft(grid_craft.Abandons))
     client_request.TradeskillGridFinish(message: press) ->
       ByUnit(unit.GridFinishing(press:))
+    client_request.TradeskillCircuitFinish(message: press) ->
+      ByUnit(unit.CircuitFinishing(press:))
     client_request.TradeskillCraft(message: press) ->
       ByUnit(unit.Crafting(press:))
     client_request.SendChatLine(message: line) ->
@@ -417,8 +424,9 @@ fn taken(message message: ClientMessage) -> Taken {
     | client_request.ClientWrapper(..)
     | client_request.CreateCharacter(..)
     | client_request.ChooseRealm(..)
-    | client_request.PremiumLockboxKeyRequest(..)
-    | client_request.TakeMeHomeRequest(..) -> Outside
+    | client_request.PremiumLockboxKeyRequest(..) -> Outside
+    client_request.HousingVisit(asked:) ->
+      ByCharacter(character.HousingVisit(asked:))
     client_request.ChatChannelJoinRequest(message:) ->
       ByCharacter(
         character.Channel(asked: channel_rule.Join(

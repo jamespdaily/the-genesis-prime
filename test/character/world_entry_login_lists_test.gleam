@@ -191,7 +191,6 @@ pub fn the_login_list_gaps_are_listed_with_their_reason_test() -> Nil {
     #("mail", "read after the join"),
     #("collectibles", "the client waits for no message"),
     #("costume", "decompile of it failed"),
-    #("display name", "no account name"),
   ]
   list.each(rows, fn(row) {
     let #(list_name, reason) = row

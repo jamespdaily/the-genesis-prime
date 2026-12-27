@@ -532,8 +532,7 @@ pub fn select_ordered(
 }
 
 /// `select_ordered` with one more candidate, the caster, in an area centred on the caster
-/// (`Centre.on_the_caster`) that finds its allies for a heal row that does not name it: it
-/// stands at the centre, at distance 0, and takes no shape test, ranked by the row's order as
+/// (`Centre.on_the_caster`) that counts its caster (`spell_area.counts_caster`): it stands at the centre, at distance 0, and takes no shape test, ranked by the row's order as
 /// the others are (LowestHealth by the health it holds, MissingMostHealth by the health it
 /// misses).
 /// Distance 0 ranks the caster first among units equal in that order, so first of all at

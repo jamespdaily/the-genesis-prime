@@ -8,6 +8,9 @@
 //// the who supervisor's start ──Rows──▶ who_table ──▶ every row, once the writers it saw have ended
 //// ```
 ////
+//// The table also records when it was made (`look_up` gives it): a table just started holds no
+//// row, so a reader cannot take a missing row to mean that the character left.
+////
 //// A table is named by its process name: it is the same atom, so a test can start a table
 //// under a name of its own. The table lives as long as the actor: a crash of the actor loses the
 //// rows, and the supervisor that restarts it also restarts the index, which then holds none.
@@ -48,6 +51,18 @@ pub type Command(player) {
 /// The table is not there: no process holds its name.
 pub type TableGone {
   TableGone
+}
+
+/// What a read of some characters' rows found.
+pub type LookedUp(player) {
+  LookedUp(
+    /// The players of the asked characters that have a row, in the order asked.
+    players: List(player),
+    /// The number of this table's start: two tables never have the same one.
+    start: Int,
+    /// How long ago this table was made, in milliseconds.
+    age_ms: Int,
+  )
 }
 
 /// Why the rows could not be had.
@@ -121,6 +136,14 @@ pub fn apply(
 pub fn read_all(
   name name: Name(Command(player)),
 ) -> Result(List(WhoRow(player)), TableGone)
+
+/// The players of the characters `character_ids` that have a row, each read by its key so that
+/// no other row is touched, with the table's start and age: `TableGone` when it is not there.
+@external(erlang, "genesis_prime_who_table_ffi", "look_up")
+pub fn look_up(
+  name name: Name(Command(player)),
+  character_ids character_ids: List(Int),
+) -> Result(LookedUp(player), TableGone)
 
 /// The players that meet every condition of one of the groups, chosen inside the table, so
 /// that no other row is copied out of it: `TableGone` when it is not there.

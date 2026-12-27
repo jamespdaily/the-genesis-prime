@@ -10,6 +10,7 @@ import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
 import genesis_prime/data/message/float32
+import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type CharacterInfo}
 
@@ -25,14 +26,7 @@ const found = 0
 /// to 7 no names and treats each as not found (`opcode.0x598.result`).
 const not_found_result = 1
 
-/// How long ago a character that is offline was last online, in days: one minute, the least the
-/// client draws (it shows anything under a minute as 1 minute, `opcode.0x599.last_online`).
-/// Nothing the server stores says when a character last logged out, so this is the server's own
-/// guess, not a time. A float below 0 is that many days ago, which makes the client show the
-/// character offline; 0 or more would show it online.
-const days_since_last_online = -0.000694444444444444
-
-/// The 0x0599 for the character `row` the store found in `realm`, online or not. The first flag
+/// The 0x0599 for the character of `row` in `realm` at `now_ms`, online or not. The first flag
 /// (`online`) is 1 for every character found: it only gates the class and path the client
 /// reads. The offline flag and the float say whether the character is shown online: online is
 /// flag 0 and a float of 0, offline is flag 1 and a float below 0 (`opcode.0x599`,
@@ -42,10 +36,14 @@ pub fn answer(
   row row: CharacterInfo,
   realm realm: Int,
   online online: Bool,
+  now_ms now_ms: Int,
 ) -> Frame {
   let #(offline_flag, days) = case online {
     True -> #(0, 0.0)
-    False -> #(1, days_since_last_online)
+    False -> #(
+      1,
+      last_online.offline_days(last_saved_ms: row.last_saved_ms, now_ms:),
+    )
   }
   frame_of(CharacterInfoFullAnswer(
     result: found,

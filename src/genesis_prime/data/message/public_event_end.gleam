@@ -28,9 +28,6 @@ pub const message_id = 0x00D6
 pub type PublicEventEnd {
   PublicEventEnd(
     event_id: Int,
-    /// Open: Which number does the client read as each way an event ends? The
-    /// reason names are not proved; the leave reasons of 0x113 fit
-    /// (opcode.0xd6).
     end_reason: Int,
     elapsed_ms: Int,
     own_stats: PublicEventStats,

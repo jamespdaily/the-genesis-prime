@@ -239,9 +239,59 @@ pub fn the_achievement_gap_lines_name_the_types_the_rule_table_lacks_test() -> N
     ),
     #("type 8 and type 16 progress of a group", "gets nothing"),
     #(
-      "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
+      "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 72, 76, 80, 82, 104 and 113 that a crash",
       "repeats nothing",
     ),
+    #("achievement progress of every type but", "57 (a public event won"),
+    #(
+      "achievement progress of every type but",
+      "62 (a counter of the completed path missions of the character's path)",
+    ),
+    #(
+      "achievement progress of every type but",
+      "63 (a counter of the completed path missions of one mission type)",
+    ),
+    #(
+      "achievement progress of every type but",
+      "72 (a counter of challenges completed)",
+    ),
+    #(
+      "achievement progress of every type but",
+      "101 (a checklist of taxi nodes",
+    ),
+    #(
+      "achievement progress of every type but",
+      "104 (a checklist of emotes used at creatures)",
+    ),
+    #("achievement progress of every type but", "106 (a guild joined)"),
+    #("achievement progress of every type but", "107 (a group joined)"),
+    #("achievement progress of every type but", "108 (a friend added)"),
+    #(
+      "achievement progress of every type but",
+      "113 (a counter of decor bought)",
+    ),
+    #(
+      "achievement progress of every type but",
+      "130 (a counter of contracts of one level)",
+    ),
+    #(
+      "achievement progress of every type but",
+      "131 (a counter of PvE or PvP contracts)",
+    ),
+    #("achievement progress of every type but", "133 (a counter of contracts)"),
+    #("type 57 progress of a medal", "objectIdAlt 2 or 3"),
+    #("type 57 progress of a dungeon", "nothing tells the character"),
+    #("type 57 progress in play", "starts no such event"),
+    #("type 57 progress of the 13 rows", "Prerequisite 39296"),
+    #("type 62 and type 63 progress in play", "a Settler or a Scientist"),
+    #("type 63 progress of Achievements 2904 and 2905", "condition type 67"),
+    #(
+      "type 104 progress in play",
+      "5384, 5385, 5386, 6094, 6229, 6230 and 6231",
+    ),
+    #("type 106 progress of a circle", "Achievement 4884"),
+    #("types 130, 131 and 133 count a contract", "a stand-in"),
+    #("types 130, 131 and 133 count a contract", "6072 and 6075"),
     #("type 1 progress of Achievement 2606", "no kill of its creature ticks it"),
     #("type 2 progress of the 2 rows", "Achievements 1457 and 2676"),
     #("type 2 progress of the 2 rows", "name no TargetGroup"),
@@ -384,11 +434,11 @@ pub fn the_gap_lines_say_type_44_is_earned_and_state_what_it_leaves_out_test() -
   list.each(
     [
       #(
-        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
+        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 72, 76, 80, 82, 104 and 113 that a crash",
         "a save the store refuses is not tried again",
       ),
       #(
-        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash",
+        "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 72, 76, 80, 82, 104 and 113 that a crash",
         "the next play judges again what the saved state still proves",
       ),
       #("type 44 progress of the 24 rows", "exactly 1"),

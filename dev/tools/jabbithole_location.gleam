@@ -59,7 +59,7 @@ fn location_decoder() -> decode.Decoder(Location) {
   decode.success(Location(map:, x:, z:))
 }
 
-/// A number the record writes as a float or a whole number.
-fn number() -> decode.Decoder(Float) {
+/// A number written as a float or as a whole number.
+pub fn number() -> decode.Decoder(Float) {
   decode.one_of(decode.float, or: [decode.map(decode.int, int.to_float)])
 }

@@ -1009,8 +1009,8 @@ pub fn long_tests() -> List(LongTest) {
       "test/root/vendor_sweep_gate_part_test.gleam",
       "gate_part_runs_on_fresh_databases_test",
       "vendor-sweep",
-      89_000,
-      "the vendor gate on fresh databases, the part's whole job (run 49608692889)",
+      200_000,
+      "the vendor gate on fresh databases, the part's whole job: 204 s for its 20 vendors on a loaded development Mac",
     ),
     LongTest(
       "test/root/quest_walk_fights_test.gleam",
@@ -1018,6 +1018,13 @@ pub fn long_tests() -> List(LongTest) {
       "quest-walk",
       195_000,
       "the walk of five quests against the server's creatures, their routes and the real ground, on a whole server: 195 s on CI (run 51174049966)",
+    ),
+    LongTest(
+      "test/root/quest_walk_retail_test.gleam",
+      "the_walker_completes_a_quest_given_by_a_retail_stand_test",
+      "quest-walk",
+      90_000,
+      "the walk of one quest on a whole server after the retail giver import, which only a machine with the retail record runs: over 60 s alone on a loaded development Mac",
     ),
     LongTest(
       "test/tools/fixture_tables_test.gleam",

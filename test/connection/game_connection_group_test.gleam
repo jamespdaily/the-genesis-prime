@@ -28,13 +28,10 @@ import genesis_prime/data/message/group_member_flags_changed
 import genesis_prime/data/message/group_remove_reason
 import genesis_prime/data/message/group_result
 import genesis_prime/data/message/send_chat_line
-import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/groups_rule
-import genesis_prime/platform/socket/exchange.{FromGame}
 import genesis_prime/platform/step/step.{ConnectionId, LogError, WatchId}
 import genesis_prime/platform/who_index
-import genesis_prime/unit/exchange as unit_exchange
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -388,28 +385,7 @@ pub fn game_connection_group_watch_numbers_go_on_after_a_camp_test() -> Nil {
 pub fn game_connection_group_a_refused_rejoin_leaves_the_groups_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, first) = invited_by_name(support.dead_in_world().0)
-  let #(state, taken) = support.read(state:, bytes: support.holocrypt())
-  let #(state, taken) =
-    support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(FromGame(unit_exchange.FromMap(map_message.Left))),
-    )
-  let #(state, refused) =
-    support.answer(
-      state:,
-      taken:,
-      outcome: step.Answer(
-        FromGame(
-          unit_exchange.FromMap(
-            map_message.NotJoined(reason: map_message.NoLoadout(
-              class_id: 1,
-              faction_id: 166,
-            )),
-          ),
-        ),
-      ),
-    )
+  let #(state, refused) = support.holocrypt_refused(dead: state)
   let effects = rule_support.effects_of(refused)
   assert list.contains(
     effects,

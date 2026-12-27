@@ -176,6 +176,7 @@ pub fn equipping_a_refundable_stack_sets_bit_3_and_sends_0x567_test() -> Nil {
         from: ItemPlace(1, 0),
         to: ItemPlace(0, 0),
         flags_set: 8,
+        durability_lost: 0,
       ),
     ]
     as "the equip asks the store to set bit 3"
@@ -203,6 +204,7 @@ pub fn equipping_a_refundable_stack_sets_bit_3_and_sends_0x567_test() -> Nil {
         from: ItemPlace(1, 0),
         to: ItemPlace(1, 5),
         flags_set: 0,
+        durability_lost: 0,
       ),
     ]
     as "a move inside the inventory keeps the refund"

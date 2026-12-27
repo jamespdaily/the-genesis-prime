@@ -10,9 +10,10 @@ import genesis_prime/platform/socket/exchange.{
 } as _
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{
-  type Request, AskMap, AskMapRun, AskPresence, AskRunning, AskTrades, ReadWho,
-  TellChannels, TellChat, TellFriend, TellGroupPeer, TellGroups, TellGuildPeer,
-  TellGuilds, TellMap, TellMove, TellTrader, TellTrades, TellUnit, TellWhoIndex,
+  type Request, AskFriends, AskMap, AskMapRun, AskPresence, AskRunning,
+  AskTrades, ReadWho, TellChannels, TellChat, TellFriend, TellGroupPeer,
+  TellGroups, TellGuildPeer, TellGuilds, TellMap, TellMove, TellTrader,
+  TellTrades, TellUnit, TellWhoIndex,
 }
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
@@ -27,6 +28,19 @@ pub fn broadcast(
   to_the_map(told: map_message.PlayerBroadcast(
     from: entered.address,
     news: unit_news.PeerNews(unit_id: entered.unit_id, news:),
+  ))
+}
+
+/// The tell of `news` about the unit `unit_id`, a bot of this player, which the map relays
+/// as the player's own news and keeps the bot by (genesis_prime/map/map `OwnedNews`).
+pub fn owned(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  news news: unit_news.News,
+) -> Out {
+  to_the_map(told: map_message.OwnedNews(
+    from: entered.address,
+    news: unit_news.PeerNews(unit_id:, news:),
   ))
 }
 
@@ -92,6 +106,7 @@ pub fn told_to_the_map(
     | AskGame(AskMapRun(..))
     | AskGame(AskRunning(..))
     | AskGame(AskPresence(..))
+    | AskGame(AskFriends(..))
     | AskGame(AskTrades(..)) -> Error(Nil)
   }
 }

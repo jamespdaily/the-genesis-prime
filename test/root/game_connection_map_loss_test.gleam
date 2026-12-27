@@ -10,16 +10,22 @@
 //// - The budget is this project's guess: 3 recoveries, restarting once 60 s have passed since the
 ////   last recovery began.
 
+import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step
+import genesis_prime/platform/store/store
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import support/connection_rule_support as support
 import support/game_connection_support
 import support/map_loss_support
+import support/unit_driver
 import tools/owned_test
 
 pub fn a_map_crash_rebuilds_a_player_from_the_last_saved_report_test() -> Nil {
@@ -61,45 +67,100 @@ pub fn a_map_crash_rebuilds_a_player_from_the_last_saved_report_test() -> Nil {
 pub fn a_player_whose_map_keeps_crashing_ends_with_reason_8_after_the_budget_test() -> Nil {
   use <- owned_test.run(20_000)
   // 3 recoveries are given in a minute, each answered by a new join; the 4th loss within the
-  // minute of the last recovery ends the connection, after its save.
+  // minute of the last recovery ends the connection, which saves the held report once more
+  // before its notice, whether the loss's own save landed or got no answer.
+  let rows = [
+    #("the loss's save landed", game_connection_support.place_saved()),
+    #(
+      "the loss's save got no answer",
+      step.Answer(connection_exchange.FromStore(store.Unavailable)),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, outcome) = row
+    let state = game_connection_support.in_world()
+    let address = game_connection_support.own_address()
+    let #(state, address) =
+      map_loss_support.recovered(state:, address:, ms: 1000)
+    let #(state, address) =
+      map_loss_support.recovered(state:, address:, ms: 2000)
+    let #(state, address) =
+      map_loss_support.recovered(state:, address:, ms: 3000)
+    let report = map_loss_support.report_with(health: None)
+    let #(state, saving) =
+      map_loss_support.map_lost_at(state:, address:, ms: 4000, report:)
+    let #(state, ending) =
+      map_loss_support.answered_at(state:, taken: saving, ms: 4000, outcome:)
+    assert !support.stops(ending)
+      && game_connection_support.written_ids(ending) == []
+      as { name <> ": the fourth loss within the minute saves first" }
+    let assert Some(save) = support.asked(ending)
+      as { name <> ": the end asks the save of the held report" }
+    let assert connection_exchange.AskStore(store.Move(store.SavePlace(
+      place:,
+      ..,
+    ))) = save.request
+    assert place == report.place as { name <> ": at the held report's place" }
+    let #(_, ended) =
+      map_loss_support.answered_at(
+        state:,
+        taken: ending,
+        ms: 4000,
+        outcome: game_connection_support.place_saved(),
+      )
+    assert game_connection_support.disconnect(
+        ended,
+        game_connection_support.keyed(),
+      )
+      == LostUserServer
+      as { name <> ": the client is told reason 8 once the place is saved" }
+  })
+}
+
+pub fn a_rejoin_whose_save_got_no_answer_saves_the_place_in_the_new_stay_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The loss's save gets no answer: the player joins the place all the same, and the new
+  // stay's periodic save (`place_save.save_period_ms`) writes it.
   let state = game_connection_support.in_world()
   let address = game_connection_support.own_address()
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 1000)
-    as "the first loss is recovered"
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 2000)
-    as "the second loss is recovered"
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 3000)
-    as "the third loss is recovered"
-  let assert map_loss_support.Ended(taken:) =
-    map_loss_support.recovered(state:, address:, ms: 4000)
-    as "the fourth loss within the minute is not"
-  assert game_connection_support.disconnect(
-      taken,
-      game_connection_support.keyed(),
+  let report = map_loss_support.report_with(health: None)
+  let #(state, saving) =
+    map_loss_support.map_lost_at(state:, address:, ms: 1000, report:)
+  let #(state, joining) =
+    map_loss_support.answered_at(
+      state:,
+      taken: saving,
+      ms: 1000,
+      outcome: step.Answer(connection_exchange.FromStore(store.Unavailable)),
     )
-    == LostUserServer
-    as "the client is told reason 8 once the place is saved"
+  let #(state, _) = map_loss_support.rejoined(state:, joining:, ms: 1000)
+  let #(_, ticked) =
+    game_connection_support.fired_at(
+      state:,
+      timer: connection_state.save_timer,
+      ms: 61_000,
+    )
+  let assert Some(save) = support.asked(ticked)
+    as "the new stay's save timer saves the place"
+  let assert connection_exchange.AskStore(store.Move(store.SavePlace(
+    place:,
+    save_sequence:,
+    ..,
+  ))) = save.request
+  assert place == report.place as "the place the unit's last report held"
+  assert save_sequence == 2 as "numbered after the save that got no answer"
 }
 
 pub fn a_stay_of_a_minute_after_a_recovery_restores_the_budget_test() -> Nil {
   use <- owned_test.run(20_000)
   let state = game_connection_support.in_world()
   let address = game_connection_support.own_address()
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 1000)
-    as "the first loss is recovered"
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 2000)
-    as "the second loss is recovered"
-  let assert map_loss_support.Rejoined(state:, address:) =
-    map_loss_support.recovered(state:, address:, ms: 3000)
-    as "the third loss is recovered"
-  let assert map_loss_support.Rejoined(..) =
-    map_loss_support.recovered(state:, address:, ms: 63_000)
-    as "a loss 60 s after the last recovery began is a first one again"
+  let #(state, address) = map_loss_support.recovered(state:, address:, ms: 1000)
+  let #(state, address) = map_loss_support.recovered(state:, address:, ms: 2000)
+  let #(state, address) = map_loss_support.recovered(state:, address:, ms: 3000)
+  // A loss 60 s after the last recovery began is a first one again: `recovered` asserts the
+  // join.
+  let #(_, _) = map_loss_support.recovered(state:, address:, ms: 63_000)
   Nil
 }
 
@@ -156,4 +217,55 @@ pub fn a_map_killed_during_a_rejoin_ends_the_connection_with_reason_8_test() -> 
     )
     == LostUserServer
     as "the map ended before its answer to the join: the connection ends with reason 8"
+}
+
+/// Whether the step `taken` answers the client's ping with this number: a connection that waits
+/// on a message of the client answers no ping, for it takes no frame.
+fn answers_ping(
+  taken taken: step.ConnectionStep(exchange.Request),
+  number number: Int,
+) -> Bool {
+  let effects = case taken {
+    step.Effects(effects:) -> effects
+    step.EffectsThenAsk(effects:, ..) -> effects
+  }
+  list.contains(effects, step.OwnEffect(step.Write(support.pong(number))))
+}
+
+pub fn a_map_crash_with_a_message_under_way_leaves_the_client_heard_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let address = game_connection_support.own_address()
+  // The unit stopped for its map's crash, and the connection takes the client's message before
+  // the unit's `MapLost`: the message finds no unit to take it.
+  let state =
+    unit_driver.with_unit(
+      state: game_connection_support.in_world(),
+      change: fn(unit) { unit_entry.stopped(state: unit) },
+    )
+  let #(state, _) =
+    game_connection_support.read(
+      state:,
+      bytes: game_connection_support.world_message(
+        message_id: loot_vacuum.message_id,
+        body: bit_stream.must(LootVacuum, loot_vacuum.encode),
+      ),
+    )
+  let #(state, held) =
+    game_connection_support.read(state:, bytes: support.ping(1))
+  assert !answers_ping(held, 1) as "the connection waits on the message"
+  let #(state, joining) =
+    map_loss_support.saved_loss(state:, address:, ms: 1000)
+  let #(_, joined) =
+    map_loss_support.answered_at(
+      state:,
+      taken: joining,
+      ms: 1000,
+      outcome: step.Answer(
+        connection_exchange.FromGame(
+          exchange.FromMap(game_connection_support.map_answer(joining)),
+        ),
+      ),
+    )
+  assert answers_ping(joined, 1)
+    as "the unit of the new map takes the message, and the client is heard"
 }

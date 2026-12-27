@@ -263,7 +263,8 @@ pub fn union_proxy_starts_its_child_on_the_caster_and_on_each_struck_unit_test()
           spell_plan.OnCaster
           | spell_plan.OnPrimaryTarget
           | spell_plan.OnEachOtherStruck
-          | spell_plan.OnEachAlly -> proxy
+          | spell_plan.OnEachAlly
+          | spell_plan.OnEachAllyAndPrimaryTarget -> proxy
         }
       },
     )

@@ -134,7 +134,9 @@
 ////   ally T's create lists cast X of caster C ─▶ viewer: C told it X? no: X is borrowed from T
 ////   T's go-time tell HeldCastStarted(0x7ff, 0x7f4) ─▶ T shown, X held in no state and its caster not
 ////                                                     the viewer's own unit? write both, borrow X from T
-////   T's last source of X ends ─▶ Tell(each viewer, HeldCastEnded(X)) ─▶ borrowed? 0x811 {X, [T]}
+////   U's go-time tell of X, borrowed from T ─▶ write its go, borrow X from U as well
+////   T's last source of X ends ─▶ Tell(each viewer, HeldCastEnded(X)) ─▶ borrowed? 0x811 {X, [T]},
+////                                  and 0x7fe after the last holder's when the client keeps X
 ////   ```
 ////
 ////   - A borrowed cast gets none of its caster's later frames, so the caster's removal does not
@@ -205,8 +207,12 @@ import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
 import genesis_prime/data/table/creature2_display_info
-import genesis_prime/data/table/id.{Creature2DisplayInfoId, Creature2Id, RaceId}
+import genesis_prime/data/table/id.{
+  Creature2DisplayInfoId, Creature2Id, RaceId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -220,18 +226,23 @@ import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/public_event/frame as public_event_frame
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news as public_event_news
+import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
+import genesis_prime/shared/unit/pet_unit
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/frame as cast_frame
-import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/life/landing as connection_landing
 import genesis_prime/unit/life/life as connection_life
@@ -243,11 +254,14 @@ import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
-import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
+import genesis_prime/unit/sight/shown.{
+  ShownCreature, ShownObject, ShownPet, ShownPlayer,
+}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/client_casts
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/summon/summoned_unit
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
@@ -271,12 +285,116 @@ fn map_answered(
   out.ToCharacter(message: character_message.Event(
     from: entered.address,
     facts: case answer {
-      map_answer.PropStood(..) -> unit_state.own_facts_of(entered:)
+      map_answer.PropStood(..) | map_answer.PlotChanged(..) ->
+        unit_state.own_facts_of(entered:)
       map_answer.ChairClaimed(..) | map_answer.ChairRefused(..) ->
         unit_state.event_facts_of(entered:, tables: unit_settings.tables, now:)
     },
     event: character_message.MapAnswered(answer:),
   ))
+}
+
+/// The news of the player's bots for one new viewer, after the player's own: each bot as it
+/// was made, at where it is now, then what is left of the path it runs.
+fn bot_news(
+  entered entered: unit_state.State,
+  now now: Now,
+) -> List(unit_news.PeerNews) {
+  let now_ms = now.monotonic_ms
+  summoned_unit.bots(state: entered.summoned)
+  |> list.flat_map(fn(running) {
+    let unit_id = running.summon.unit_id
+    let path = running.bot.path
+    let pet =
+      unit_news.Pet(
+        ..running.pet,
+        place: creature_path.place_at(path:, now_ms:),
+      )
+    [
+      unit_news.PeerNews(unit_id:, news: unit_news.PetAppeared(pet:)),
+      ..case creature_path.rest_of(path:, now_ms:) {
+        creature_path.Standing(..) -> []
+        creature_path.Running(..) as rest
+        | creature_path.Timed(..) as rest
+        | creature_path.Routed(..) as rest -> [
+          unit_news.PeerNews(
+            unit_id:,
+            news: unit_news.CreatureMoved(path: rest),
+          ),
+        ]
+      }
+    ]
+  })
+}
+
+/// The character told how an open-world event ended for its player, which it pays for. A
+/// dungeon's end holds no standing and pays nothing, so the character is told of none.
+fn event_ended(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  end end: public_event_news.End,
+) -> List(Out) {
+  case end.standing {
+    None -> []
+    Some(standing) -> [
+      out.ToCharacter(message: character_message.Event(
+        from: entered.address,
+        facts: unit_state.event_facts_of(
+          entered:,
+          tables: unit_settings.tables,
+          now:,
+        ),
+        event: character_message.EventEnded(
+          event_id: end.event_id,
+          won: end.won,
+          reward: standing.reward,
+        ),
+      )),
+    ]
+  }
+}
+
+/// The unit with the goals `news` tells it of, as its client holds them
+/// (genesis_prime/shared/public_event/goals). The event of a changed goal is the one its
+/// PublicEventObjective row names, as the client finds it.
+fn goals_told(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  news news: public_event_news.News,
+) -> unit_state.State {
+  unit_state.State(
+    ..entered,
+    goals: goals.told(goals: entered.goals, news:, event_of: fn(objective) {
+      public_event_objective.get(tables: unit_settings.tables, id: objective)
+      |> result.map(public_event_objective.public_event_id)
+    }),
+  )
+}
+
+/// The player with the goals the news tells are done that a lift of its world waits for.
+fn lift_goals_heard(
+  entered entered: unit_state.State,
+  news news: public_event_news.News,
+) -> unit_state.State {
+  let opened =
+    public_event_news.succeeded(news:)
+    |> list.filter(dungeon.awaited)
+    |> set.from_list
+  unit_state.State(
+    ..entered,
+    lift_goals_done: set.union(entered.lift_goals_done, opened),
+  )
+}
+
+/// The unit with what `news` tells it of: the goals its client holds, and those a lift waits for.
+fn news_heard(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  news news: public_event_news.News,
+) -> unit_state.State {
+  goals_told(entered:, unit_settings:, news:)
+  |> lift_goals_heard(news:)
 }
 
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
@@ -319,15 +437,18 @@ pub fn map_sent(
                   generation:,
                 ),
               ),
-              ..case player_life.in_combat(life: entered.life) {
-                True -> [
-                  unit_news.PeerNews(
-                    unit_id: entered.unit_id,
-                    news: unit_news.CombatState(in_combat: True),
-                  ),
-                ]
-                False -> []
-              }
+              ..list.append(
+                case player_life.in_combat(life: entered.life) {
+                  True -> [
+                    unit_news.PeerNews(
+                      unit_id: entered.unit_id,
+                      news: unit_news.CombatState(in_combat: True),
+                    ),
+                  ]
+                  False -> []
+                },
+                bot_news(entered:, now:),
+              )
             ],
           ),
         ),
@@ -444,9 +565,17 @@ pub fn map_sent(
         shown: dict.has_key(entered.shown, unit_id),
         frame: fn() { public_event_frame.of(news) },
       )
-    map_message.PublicEvent(news:) -> #(entered, [
-      out.Write(public_event_frame.of(news)),
-    ])
+    map_message.PublicEvent(news: public_event_news.Ended(end:) as news) -> #(
+      news_heard(entered:, unit_settings:, news:),
+      [
+        out.Write(public_event_frame.of(news)),
+        ..event_ended(entered:, unit_settings:, now:, end:)
+      ],
+    )
+    map_message.PublicEvent(news:) -> #(
+      news_heard(entered:, unit_settings:, news:),
+      [out.Write(public_event_frame.of(news))],
+    )
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
@@ -617,6 +746,7 @@ pub fn viewer_takes(
   let creates_or_removes = case news.news {
     unit_news.Appeared(..)
     | unit_news.CreatureAppeared(..)
+    | unit_news.PetAppeared(..)
     | unit_news.Removed -> True
     unit_news.CastStarted(..)
     | unit_news.CastWent(..)
@@ -701,6 +831,7 @@ pub fn viewer_takes(
           ..entered,
           client_casts: casts_recorded(
             casts: entered.client_casts,
+            tables: unit_settings.tables,
             unit_id:,
             listed: unit.tail.casts,
           ),
@@ -800,30 +931,47 @@ pub fn viewer_takes(
       )
     }
     unit_news.HeldCastStarted(start:, go:) -> {
-      use <- bool.guard(when: !shown, return: #(entered, []))
       use <- bool.guard(
-        when: client_casts.is_held(
+        when: !shown || start.caster_unit_id == entered.unit_id,
+        return: #(entered, []),
+      )
+      // A second ally of a borrowed cast is added by its go alone
+      // (`opcode.0x7f4.instance_count`: a later go adds a unit with no node).
+      case
+        client_casts.joined(
+          casts: entered.client_casts,
+          cast_id: start.cast_id,
+          ally_unit_id: unit_id,
+        ),
+        client_casts.is_held(
           casts: entered.client_casts,
           cast_id: start.cast_id,
           now_ms: now.monotonic_ms,
         )
-          || start.caster_unit_id == entered.unit_id,
-        return: #(entered, []),
-      )
-      #(
-        unit_state.State(
-          ..entered,
-          client_casts: client_casts.borrow(
-            casts: entered.client_casts,
-            cast_id: start.cast_id,
-            ally_unit_id: unit_id,
-          ),
-        ),
-        [
-          out.Write(cast_frame.started_frame(start:)),
+      {
+        Ok(casts), _ -> #(unit_state.State(..entered, client_casts: casts), [
           out.Write(cast_frame.went_frame(go:)),
-        ],
-      )
+        ])
+        Error(Nil), True -> #(entered, [])
+        Error(Nil), False -> #(
+          unit_state.State(
+            ..entered,
+            client_casts: client_casts.borrow(
+              casts: entered.client_casts,
+              cast_id: start.cast_id,
+              ally_unit_id: unit_id,
+              kept: kept_without_target(
+                tables: unit_settings.tables,
+                spell4_id: start.spell4_id,
+              ),
+            ),
+          ),
+          [
+            out.Write(cast_frame.started_frame(start:)),
+            out.Write(cast_frame.went_frame(go:)),
+          ],
+        )
+      }
     }
     unit_news.HeldCastEnded(cast_id:) ->
       case
@@ -833,16 +981,21 @@ pub fn viewer_takes(
           ally_unit_id: unit_id,
         )
       {
-        Ok(casts) -> #(unit_state.State(..entered, client_casts: casts), [
-          out.Write(
-            cast_frame.targets_removed_frame(
-              removed: spell_targets_removed.SpellTargetsRemoved(
-                cast_id:,
-                unit_ids: [unit_id],
+        Ok(client_casts.AllyEnd(casts:, finish:)) -> {
+          let removed =
+            out.Write(
+              cast_frame.targets_removed_frame(
+                removed: spell_targets_removed.SpellTargetsRemoved(
+                  cast_id:,
+                  unit_ids: [unit_id],
+                ),
               ),
-            ),
-          ),
-        ])
+            )
+          #(unit_state.State(..entered, client_casts: casts), case finish {
+            True -> [removed, out.Write(cast_frame.finished_frame(cast_id:))]
+            False -> [removed]
+          })
+        }
         Error(Nil) -> #(entered, [])
       }
     unit_news.CastWent(go:) ->
@@ -913,7 +1066,23 @@ pub fn viewer_takes(
       )
     unit_news.Health(health:, dead:) ->
       creature_news(entered:, unit_id:, news: unit_news.Health(health:, dead:))
-    unit_news.Died -> creature_news(entered:, unit_id:, news: unit_news.Died)
+    unit_news.Died -> {
+      let #(entered, seen) =
+        creature_news(entered:, unit_id:, news: unit_news.Died)
+      // The player's fields end their hold on the dead unit.
+      let #(entered, ended) =
+        connection_casting.cast_carried(
+          entered:,
+          unit_settings:,
+          now:,
+          taken: cast.fields_let_go(
+            cast: entered.cast,
+            unit_id:,
+            now_ms: now.monotonic_ms,
+          ),
+        )
+      #(entered, list.append(seen, ended))
+    }
     unit_news.CameBack | unit_news.DeathLogged | unit_news.CameBackLogged ->
       life_news(entered:, unit_id:, news: news.news)
     unit_news.CreatureMoved(path:) -> {
@@ -1165,6 +1334,30 @@ pub fn viewer_takes(
           },
         ),
         [],
+      )
+    }
+    unit_news.PetAppeared(pet:) -> {
+      use <- bool.guard(when: shown, return: #(entered, []))
+      #(
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: dict.insert(
+            _,
+            unit_id,
+            ShownPet(path: creature_path.Standing(at: pet.place)),
+          ),
+        ),
+        [
+          out.Write(pet_unit.create_frame(
+            unit_id:,
+            pet:,
+            server_time_ms: server_clock.server_time(
+              origin_ms: entered.clock_origin_ms,
+              monotonic_ms: now.monotonic_ms,
+            ),
+          )),
+        ],
       )
     }
     unit_news.UnitStateEnded(number:) -> {
@@ -1604,7 +1797,8 @@ fn creature_news(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> entered
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> entered
   }
   case strike.holds(strike: entered.strike, unit_id:) {
     True -> #(
@@ -1699,7 +1893,8 @@ fn life_news(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> #(entered, [])
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> #(entered, [])
   }
 }
 
@@ -1871,6 +2066,7 @@ fn casts_listed(
 /// player's cast is borrowed from the unit (`client_casts`).
 fn casts_recorded(
   casts casts: client_casts.Casts,
+  tables tables: table_store.Tables,
   unit_id unit_id: Int,
   listed listed: List(UnitCreateCast),
 ) -> client_casts.Casts {
@@ -1887,9 +2083,22 @@ fn casts_recorded(
           casts:,
           cast_id: cast.cast_id,
           ally_unit_id: unit_id,
+          kept: kept_without_target(tables:, spell4_id: cast.spell4_id),
         )
     }
   })
+}
+
+/// Whether the client keeps a cast of Spell4 `spell4_id` that has no target left
+/// (`cast_tick.keeps_without_target`), so the server writes its finish. A spell the tables
+/// lack is none the client has either, so no finish is owed for it.
+fn kept_without_target(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  spell_plan.cast_method_of(tables:, spell4_id: Spell4Id(spell4_id))
+  |> result.map(fn(method) { cast_tick.keeps_without_target(method:) })
+  |> result.unwrap(False)
 }
 
 /// The creature's record with the casts its client was given: an entry of the list
@@ -2131,25 +2340,22 @@ fn unit_forgotten(
 }
 
 /// The player's casts told that a unit its client no longer shows is gone, so
-/// their nodes on it end (genesis_prime/unit/cast/proc `unit_removed`): the unit with
-/// the new cast state and what the cast rule asks written.
+/// their nodes on it end and its fields let go of it (`cast.unit_lost`).
 fn cast_loses_unit(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   unit_id unit_id: Int,
 ) -> #(unit_state.State, List(Out)) {
-  let #(updated, effects) =
-    cast_proc.unit_removed(
+  connection_casting.cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.unit_lost(
       cast: entered.cast,
       unit_id:,
       now_ms: now.monotonic_ms,
-    )
-  connection_casting.cast_effects(
-    entered: connection_casting.with_cast(entered:, cast: updated),
-    unit_settings:,
-    now:,
-    effects:,
+    ),
   )
 }
 

@@ -278,6 +278,7 @@ fn held_craft(
     craft_count: 1,
     additive_count: additives,
     marker:,
+    socket_groups: 0,
   )
 }
 
@@ -492,6 +493,7 @@ pub fn a_grid_craft_start_takes_the_materials_and_tells_the_craft_at_the_origin_
       experience: 0,
       tradeskill_schematic2_id: base,
       craft_count: 1,
+      socket_groups: 0,
       taken: [],
       satchel_out:,
     )
@@ -843,11 +845,16 @@ pub fn a_refused_grid_craft_start_takes_nothing_test() -> Nil {
       )
     assert_refused(name:, before: bench.state, after:, outs:)
   })
-  // The recipe's output has no row in the client's tables.
+  // An output with no row in the client's tables, and 81404, whose ItemStat has crafting
+  // sockets, as the outputs of 45 Technologist recipes do.
+  use #(name, output) <- list.each([
+    #("an output with no Item2 row", 999_999_999),
+    #("an output with a crafting socket", 81_404),
+  ])
   use tables <- fixture_tables.changed(
     table: "TradeskillSchematic2",
     id: base,
-    with: [#("item2IdOutput", Integer(999_999_999))],
+    with: [#("item2IdOutput", Integer(output))],
   )
   let bench = bench(setup: setup(), tables:)
   let #(after, outs) =
@@ -856,12 +863,7 @@ pub fn a_refused_grid_craft_start_takes_nothing_test() -> Nil {
       bench:,
       message: asked(bench:, asked: grid_craft.Starts(start(schematic: base))),
     )
-  assert_refused(
-    name: "an output with no Item2 row",
-    before: bench.state,
-    after:,
-    outs:,
-  )
+  assert_refused(name:, before: bench.state, after:, outs:)
 }
 
 pub fn an_additive_costs_its_price_when_it_is_added_test() -> Nil {
@@ -1385,6 +1387,7 @@ pub fn landing_in_a_hidden_variant_makes_it_and_saves_it_once_test() -> Nil {
       craft_count: 1,
       additive_count: 0,
       marker:,
+      socket_groups: 0,
     )
   let bench = on_the_fixture(Setup(..cooking, craft: Some(held)))
   let #(asking, outs) = finished(state: bench.state, bench:)
@@ -1503,6 +1506,7 @@ pub fn materials_output_and_experience_follow_the_count_test() -> Nil {
       craft_count: 10,
       additive_count: 0,
       marker: grid_point.origin,
+      socket_groups: 0,
     )
   let finishing = fn(filled) {
     let bench =

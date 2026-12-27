@@ -6,6 +6,7 @@ import genesis_prime/data/table/id.{
   type PublicEventId, Creature2Id, PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/public_event.{
   type Circle, type Event, type GoalRecord, type Record, type Start,
   type UnitRecord, Area, Brought, Circle, GoalRecord, Record, UnitRecord,
@@ -48,6 +49,17 @@ pub fn event_in(tables: table_store.Tables, id: PublicEventId) -> Event {
   event
 }
 
+/// A map of the one event and its record, with no stored creature.
+pub fn map_of(event event: Event, record record: Record) -> events.State {
+  events.new(
+    tables: fixture_tables.shared(),
+    events: [event],
+    records: [record],
+    stored: [],
+    found: set.new(),
+  )
+}
+
 /// A map of the one event and its record that stores the record's every unit that is a
 /// stored creature's.
 pub fn map_storing(
@@ -84,6 +96,7 @@ pub fn record(
     rest_ms: 300_000,
     goals:,
     units:,
+    reward: event_medal.Unranked,
   )
 }
 

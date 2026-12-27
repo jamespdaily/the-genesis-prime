@@ -12,7 +12,7 @@
 ////   milestone (cost 5,000) when its points reach the cost and its bit is clear; the answer is the
 ////   item (0x0111), the credits (0x0919, 0x00DD), then 0x7D5 with the same points and the bit set.
 //// - RewardTrackRewards row 69, the PvE final reward: choice 0 is Item2 90844 and its 2,500,000
-////   credits stop at the cap of 500,000 (GameFormula 1115).
+////   credits are all paid (`GetCurrencyCap.entitlement_14`).
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/game_client
@@ -224,7 +224,7 @@ pub fn the_whole_server_answers_a_claim_with_the_track_state_test() -> Nil {
     })
     |> pog.execute(pool)
     as "the credits were read"
-  assert credits.rows == [500_000]
-    as "the 2,500,000 credits of the reward stop at the cap of 500,000"
+  assert credits.rows == [2_500_000]
+    as "the 2,500,000 credits of the reward are all stored"
   login_support.stop(started)
 }

@@ -26,6 +26,7 @@
 ////   is 0.25 of 450 each 500 ms after 2500 ms (`UnitProperty2.176`): a tick adds 112.
 
 import genesis_prime/data/table/id.{Spell4EffectsId, UnitProperty2Id}
+import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/heal_parts.{Split}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/effect_kind
@@ -736,6 +737,7 @@ fn told_row(
     vital:,
     amount:,
     critical:,
+    delay_ms: 0,
   )
 }
 
@@ -873,4 +875,91 @@ pub fn a_heal_row_list_never_raises_a_vital_past_its_maximum_and_each_split_acco
         as "the health's rise is the splits' health parts"
     },
   )
+}
+
+/// The timers the effects start, with their delays.
+fn waits(effects effects: List(Effect)) -> List(#(TimerId, Int)) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      player_life.StartTimer(timer:, after_ms:) -> Ok(#(timer, after_ms))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn delayed_row(
+  index index: Int,
+  vital vital: effect_kind.Vital,
+  amount amount: Int,
+  delay_ms delay_ms: Int,
+) -> strike_tell.HealTell {
+  strike_tell.HealTell(
+    ..told_row(index:, vital:, amount:, critical: False),
+    delay_ms:,
+  )
+}
+
+fn told_of(
+  life life: Life,
+  rows rows: List(strike_tell.HealTell),
+) -> #(Life, List(Int), List(Effect)) {
+  let #(life, outcome, effects) =
+    player_life.heals_taken(
+      life:,
+      properties: unmodified(),
+      strike: told_rows(rows:, outgoing: 1.0),
+    )
+  let assert strike_tell.HealsLanded(heals:) = outcome
+    as "a living player answers at once"
+  #(life, list.map(heals, fn(heal) { heal.split.amount }), effects)
+}
+
+/// A heal another player told with a delay is answered at once, its split measured then (a
+/// guess), and raises the vital only after the delay (`opcode.0x7f4.effect_delay`: the
+/// client shows it then).
+pub fn a_told_heal_with_a_delay_is_answered_now_and_raises_health_after_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let health_of_100 = [delayed_row(0, effect_kind.Health, 100, 10)]
+  // Alive.
+  let #(life, amounts, effects) = told_of(missing_150(), health_of_100)
+  assert amounts == [100] as "answered now with the split of its amount"
+  assert player_life.health(life:) == 586 as "and nothing is raised yet"
+  let assert [#(timer, 10)] = waits(effects:) as "a timer of the row's delay"
+  assert player_life.owns(timer:)
+  let #(after, news) = player_life.timer_fired(life:, timer:)
+  assert player_life.health(life: after) == 686 as "raised after the delay"
+  assert news != [] as "and told"
+  // The ally leaves the map before the delay.
+  assert list.contains(player_life.left(life:), timer)
+    as "the leave cancels the waiting heal"
+  // Dead before the delay.
+  let #(dead, _) = struck(life:, cast_id: 1, damage: 100_000)
+  assert player_life.health(life: dead) == 0
+  assert !list.contains(player_life.left(life: dead), timer)
+    as "death drops the waiting heal"
+  let #(still, news) = player_life.timer_fired(life: dead, timer:)
+  assert still == dead && news == [] as "and its timer raises nothing"
+  // Two heals waiting at once.
+  let #(life, amounts, effects) =
+    told_of(missing_150(), [
+      delayed_row(0, effect_kind.Health, 100, 10),
+      delayed_row(1, effect_kind.Health, 30, 500),
+    ])
+  assert amounts == [100, 30]
+  let assert [#(first, 10), #(second, 500)] = waits(effects:)
+    as "each waits on its own"
+  assert first != second
+  let #(life, _) = player_life.timer_fired(life:, timer: first)
+  assert player_life.health(life:) == 686
+  let #(life, _) = player_life.timer_fired(life:, timer: second)
+  assert player_life.health(life:) == 716
+  // A full vital.
+  let #(life, _, effects) =
+    told_of(missing_150(), [delayed_row(0, effect_kind.Shield, 50, 10)])
+  let #(after, news) =
+    list.fold(waits(effects:), #(life, []), fn(so_far, wait) {
+      player_life.timer_fired(life: so_far.0, timer: wait.0)
+    })
+  assert player_life.shield(life: after) == 450 && news == []
+    as "a heal of a full vital moves nothing"
 }

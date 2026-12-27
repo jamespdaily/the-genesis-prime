@@ -352,7 +352,7 @@ pub fn cancel_buff_method_10_needs_the_player_as_primary_target_test() -> Nil {
     == [#(id, [7])]
     as "a method 10 cast whose primary target is the player ends (sender 0x14039cda0)"
   // The cast aimed at another unit: the state the cast would hold had it been started at
-  // that unit, since no press starts a method 10 cast.
+  // that unit, since a press starts a method 10 cast only for a field.
   let at_another =
     cast_state.State(
       ..state,

@@ -757,6 +757,11 @@ fn found(
         session,
         "the store answered the ask for the account with an answer for the player's key bindings",
       )
+    step.Answer(FromStore(store.ForOwnStatus(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the player's own status",
+      )
     step.Answer(FromStore(store.ForChat(..))) ->
       end_for(
         session,
@@ -771,6 +776,8 @@ fn found(
       panic as "the STS login asks nothing of guilds"
     step.Answer(FromStore(store.ForDecor(..))) ->
       panic as "the STS login asks nothing of decor"
+    step.Answer(FromStore(store.ForHomes(..))) ->
+      panic as "the STS login asks nothing of homes"
     step.Answer(FromStore(ForResidence(..))) ->
       end_for(
         session,

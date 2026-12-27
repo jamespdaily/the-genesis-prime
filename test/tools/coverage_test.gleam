@@ -75,6 +75,7 @@ import tools/coverage/measurement.{
 import tools/coverage/type_count
 import tools/coverage_support
 import tools/owned_test
+import tools/play_creature_kinds
 import unitest
 
 /// The class a report test gives every creature when it does not count by class.
@@ -1522,7 +1523,7 @@ pub fn the_coverage_run_counts_a_creature_with_a_worthless_row_as_guessed_not_as
     |> fn(row) { spawn.Row(..row, creature_id:, faction_id: 248) }
   }
   let #(selected, derived) =
-    coverage.kinds_of_rows(
+    play_creature_kinds.kinds_of_rows(
       tables:,
       kind_rows: [
         creature_kind.Row(
@@ -1933,7 +1934,7 @@ pub fn the_coverage_rows_over_the_names_the_load_reads_guess_the_species_and_the
       #(26_068, "Seismic Suppression Emitter"),
     ])
   let #(selected, derived) =
-    coverage.kinds_of_rows(
+    play_creature_kinds.kinds_of_rows(
       tables:,
       kind_rows: [
         creature_kind.Row(
@@ -1982,7 +1983,7 @@ pub fn the_coverage_rows_over_the_names_the_load_reads_guess_the_species_and_the
     == id.Spell4Id(23_121)
     as "and the turret's"
   let without_names =
-    coverage.kinds_of_rows(
+    play_creature_kinds.kinds_of_rows(
       tables:,
       kind_rows: [
         creature_kind.Row(
@@ -2026,7 +2027,7 @@ pub fn the_measure_lists_a_boss_by_its_kit_and_not_by_a_guess_the_server_ignores
     )
   let guessed = fn(boss_rows: List(boss_ability.Row)) {
     let #(_, derived) =
-      coverage.kinds_of_rows(
+      play_creature_kinds.kinds_of_rows(
         tables:,
         kind_rows: [kind_row_of(0)],
         special_rows: [],

@@ -25,7 +25,9 @@
 ////   caster it does not know). Only the ally ends it, with a 0x811 naming the ally
 ////   (`opcode.0x811`); the caster's later create, start, frames and removal write nothing for
 ////   it, so a cast the ally holds a kept change for does not end before the ally's last
-////   source of it does. It is dropped with the last ally that listed it.
+////   source of it does. A later ally that holds it is added by its go alone (`joined`). It is
+////   dropped with the last ally that holds it, whose 0x811 is followed by the cast's finish
+////   when the client keeps a cast with no target (`AllyEnd`).
 //// - **An orphaned cast** is one the client holds with no caster, because the caster's unit
 ////   was removed while this player held a source of the cast that outlives sight
 ////   (genesis_prime/unit/sight/held_changes `kept_casts_of_unit`); the player's connection writes
@@ -58,8 +60,10 @@ type Hold {
   /// An orphaned cast its caster, the unit `caster_unit_id`, listed again: the caster's
   /// frames or the ledger's last source end it, whichever comes first.
   Relisted(caster_unit_id: Int)
-  /// The units in `allies` listed it and end it for the client, one 0x811 each.
-  Borrowed(allies: Set(Int))
+  /// The units in `allies` listed it and end it for the client, one 0x811 each. `kept`
+  /// says the client keeps a cast with no target left (`opcode.0x811`: cast methods 1, 3, 8
+  /// and 10), so the last ally's end is followed by the cast's finish.
+  Borrowed(allies: Set(Int), kept: Bool)
   /// A cast its caster's frames finished: the client no longer holds it, and the cast id
   /// stays taken until the monotonic time `until_ms` has passed, the unit `caster_unit_id`
   /// is forgotten, a new start of the id replaces it, or a create lists the id.
@@ -92,21 +96,45 @@ pub fn written(
 }
 
 /// The cast `cast_id` as the create of the unit `ally_unit_id` listed it, or as the start it
-/// told. A cast the client holds from its caster or with none stays as it is.
+/// told, `kept` when the client keeps it with no target left. A cast the client holds from
+/// its caster or with none stays as it is.
 pub fn borrow(
   casts casts: Casts,
   cast_id cast_id: Int,
   ally_unit_id ally_unit_id: Int,
+  kept kept: Bool,
 ) -> Casts {
   let allies = case dict.get(casts.holds, cast_id) {
     Ok(Written(..)) | Ok(Orphaned) | Ok(Relisted(..)) -> Error(Nil)
-    Ok(Borrowed(allies:)) -> Ok(set.insert(allies, ally_unit_id))
+    Ok(Borrowed(allies:, ..)) -> Ok(set.insert(allies, ally_unit_id))
     Ok(Ended(..)) | Error(Nil) -> Ok(set.from_list([ally_unit_id]))
   }
   case allies {
     Ok(allies) ->
-      Casts(holds: dict.insert(casts.holds, cast_id, Borrowed(allies:)))
+      Casts(holds: dict.insert(casts.holds, cast_id, Borrowed(allies:, kept:)))
     Error(Nil) -> casts
+  }
+}
+
+/// The cast `cast_id`, borrowed already, with the ally `ally_unit_id` among those that hold
+/// it from now. `Error` when the client did not borrow the cast, or borrowed it from this
+/// ally before.
+pub fn joined(
+  casts casts: Casts,
+  cast_id cast_id: Int,
+  ally_unit_id ally_unit_id: Int,
+) -> Result(Casts, Nil) {
+  case dict.get(casts.holds, cast_id) {
+    Ok(Borrowed(allies:, kept:)) ->
+      case set.contains(allies, ally_unit_id) {
+        True -> Error(Nil)
+        False -> Ok(borrow(casts:, cast_id:, ally_unit_id:, kept:))
+      }
+    Ok(Written(..))
+    | Ok(Orphaned)
+    | Ok(Relisted(..))
+    | Ok(Ended(..))
+    | Error(Nil) -> Error(Nil)
   }
 }
 
@@ -204,13 +232,14 @@ pub fn unit_forgotten(casts casts: Casts, unit_id unit_id: Int) -> Casts {
           dict.delete(holds, cast_id)
         Relisted(caster_unit_id:) if caster_unit_id == unit_id ->
           dict.insert(holds, cast_id, Orphaned)
-        Borrowed(allies:) ->
+        Borrowed(allies:, kept:) ->
           case set.delete(allies, unit_id) {
             left if left == allies -> holds
             left ->
               case set.is_empty(left) {
                 True -> dict.delete(holds, cast_id)
-                False -> dict.insert(holds, cast_id, Borrowed(allies: left))
+                False ->
+                  dict.insert(holds, cast_id, Borrowed(allies: left, kept:))
               }
           }
         Ended(caster_unit_id:, ..) if caster_unit_id == unit_id ->
@@ -257,6 +286,12 @@ pub fn orphans_ended(
   )
 }
 
+/// The casts after an ally's end of one (`ally_ended`): `finish` says the ally was the last
+/// and the client keeps the cast, so its finish is owed after the ally's 0x811.
+pub type AllyEnd {
+  AllyEnd(casts: Casts, finish: Bool)
+}
+
 /// The cast `cast_id` ended on the ally `ally_unit_id`, which listed it to the client: the
 /// ally is no longer held for it, and the cast is forgotten with the last. `Error` when the
 /// client did not borrow the cast from that ally, so no 0x811 is owed.
@@ -264,23 +299,28 @@ pub fn ally_ended(
   casts casts: Casts,
   cast_id cast_id: Int,
   ally_unit_id ally_unit_id: Int,
-) -> Result(Casts, Nil) {
+) -> Result(AllyEnd, Nil) {
   case dict.get(casts.holds, cast_id) {
-    Ok(Borrowed(allies:)) ->
+    Ok(Borrowed(allies:, kept:)) ->
       case set.contains(allies, ally_unit_id) {
         False -> Error(Nil)
         True -> {
           let left = set.delete(allies, ally_unit_id)
           case set.is_empty(left) {
-            True -> Ok(Casts(holds: dict.delete(casts.holds, cast_id)))
+            True ->
+              Ok(AllyEnd(
+                casts: Casts(holds: dict.delete(casts.holds, cast_id)),
+                finish: kept,
+              ))
             False ->
-              Ok(
-                Casts(holds: dict.insert(
+              Ok(AllyEnd(
+                casts: Casts(holds: dict.insert(
                   casts.holds,
                   cast_id,
-                  Borrowed(allies: left),
+                  Borrowed(allies: left, kept:),
                 )),
-              )
+                finish: False,
+              ))
           }
         }
       }

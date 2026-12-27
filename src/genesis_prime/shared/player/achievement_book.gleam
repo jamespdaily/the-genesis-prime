@@ -147,7 +147,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Achievements",
-      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 3 (a counter of the quests completed that cannot be taken again), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 7 (a checklist of achievements, ticked by one of them completing in the same batch), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 9 (a checklist of items, ticked by the character gaining one), 15 (a counter of the uses of a creature), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 35 (a counter of crafts that made an item), 37 (a tradeskill tier that an active tradeskill holds), 40 (a checklist of items, ticked by the character crafting one), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one), 45 (a counter of the quests of a list that are completed), 54 (the character's level), 76 (a counter of crafts that made one of a list's items), 80 (a checklist of items, ticked by the character consuming one) and 82 (a counter of the uses of a creature): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
+      missing: "achievement progress of every type but 1 (a counter of kills, completed by the one kill of a creature), 2 (a counter of creatures a TargetGroup holds, killed), 3 (a counter of the quests completed that cannot be taken again), 5 (a checklist of creatures, ticked by a kill), 6 (a checklist of quests), 7 (a checklist of achievements, ticked by one of them completing in the same batch), 8 (a checklist of zones, ticked by a report of the zone or of a zone inside it), 9 (a checklist of items, ticked by the character gaining one), 15 (a counter of the uses of a creature), 16 (a checklist of creatures, ticked by the player's own use of one, a click), 35 (a counter of crafts that made an item), 37 (a tradeskill tier that an active tradeskill holds), 40 (a checklist of items, ticked by the character crafting one), 42 (the character's reputation level with a faction), 44 (a checklist of recipes, ticked by the character learning one), 45 (a counter of the quests of a list that are completed), 54 (the character's level), 57 (a public event won, by the rows that ask for no medal or bronze), 62 (a counter of the completed path missions of the character's path), 63 (a counter of the completed path missions of one mission type), 72 (a counter of challenges completed), 76 (a counter of crafts that made one of a list's items), 80 (a checklist of items, ticked by the character consuming one), 82 (a counter of the uses of a creature), 101 (a checklist of taxi nodes, ticked by one the client shows open), 104 (a checklist of emotes used at creatures), 106 (a guild joined), 107 (a group joined), 108 (a friend added), 113 (a counter of decor bought), 130 (a counter of contracts of one level), 131 (a counter of PvE or PvP contracts) and 133 (a counter of contracts): no rule earns or saves an entry of any other type, and every other row of a player's 0xAE list stays as the store holds it; type 75 (credits earned) is not earned, as no single event counts it",
     ),
     gap.Entry(
       area: "Achievements",
@@ -172,6 +172,42 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Achievements",
       missing: "type 37 progress of an inactive tradeskill: it is not judged, since the client shows a tier only for an active tradeskill; the experience it keeps is judged when the skill is learned again",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 57 progress of a medal: the 24 rows of objectIdAlt 2 or 3 are not earned, as no medal of an event is counted; a row of objectIdAlt 0 or 1 is met by any win, a guess",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 57 progress of a dungeon: the rows of an event of publicEventTypeEnum 1 are not earned, since nothing tells the character that a dungeon ended, and the 2 rows that name PublicEvent 591 (Achievements 3583 and 5758), which the table lacks, are not earned",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 57 progress in play: a row whose PublicEvent the server does not run is never earned, since the server starts no such event, though the rules count the row",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 57 progress of the 13 rows behind Prerequisite 39296 (Achievements 1438, 3530, 3559, 3571, 3791, 3942, 3950, 4191, 5754, 5755, 5756, 5757 and 5759): it asks a unit level less than 1, which no character meets, so no win completes them",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 62 and type 63 progress in play: the server completes path missions of types 4, 5, 6, 7 and 17 alone, so a Settler or a Scientist completes none (6 of the 12 type 62 rows are theirs), and the type 63 rows of every mission type but 4, 5 and 7 never rise; of the missions it completes, the world data the server imported places targets for 84 of an Exile Soldier's, 76 of a Dominion Soldier's, 5 of an Exile Explorer's and 7 of a Dominion Explorer's, so a row that asks for more never completes",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 63 progress of Achievements 2904 and 2905: their prerequisites 18624 and 18641 ask condition type 67 (a completed path mission), which the server does not read, so no mission completes them",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 104 progress in play: 8 of the 12 achievements (4788, 5384, 5385, 5386, 6094, 6229, 6230 and 6231) name a creature with no spawn row in the world data the server imported, so an emote at it cannot happen in play",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "type 106 progress of a circle: Achievement 4884 is not earned, as circles are not built",
+    ),
+    gap.Entry(
+      area: "Achievements",
+      missing: "types 130, 131 and 133 count a contract that a stand-in finishes, as its turn-in pays: nine contracts have an objective with no real rule (3 PvE of level 2, 5 PvE of level 3 and 1 PvP of level 2), so 6072 and 6075 count only contracts finished that way",
     ),
     gap.Entry(
       area: "Achievements",
@@ -207,7 +243,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Achievements",
-      missing: "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 76, 80 and 82 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes (types 16, 15 and 82), the crafts of an item (types 35, 40 and 76), the tiers a tradeskill reaches (type 37), the items a gain and a use owe and the slots a learn or a spend of a recipe owes and the metas an achievement completing owes wait for the end of the input, a save the store refuses is not tried again, and a save of events whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the save of a judging with no answer ends nothing, and what events have owed by then is dropped; the next play judges again what the saved state still proves (completed quests, the level, learned recipes, completed achievements and, while they still hold, a reputation standing, a held item and an active tradeskill's tier); a count of kills, uses or crafts lost this way stays lost",
+      missing: "progress of types 1, 2, 5, 7, 8, 9, 15, 16, 35, 37, 40, 42, 44, 54, 72, 76, 80, 82, 104 and 113 that a crash or a lost answer loses: the creatures a kill owes (types 1, 2 and 5), the levels a rise and the standings a reputation gain owe (types 54 and 42), the zones a report owes, the creatures a use owes (types 16, 15 and 82), the crafts of an item (types 35, 40 and 76), the tiers a tradeskill reaches (type 37), the items a gain and a use owe, the slots a learn or a spend of a recipe owes, what a challenge, a bought decor and an emote owe (types 72, 113 and 104) and the metas an achievement completing owes wait for the end of the input, a save the store refuses is not tried again, and a save of events whose answer is not seen ends the connection with the write possibly committed, so the end save holds no achievements and repeats nothing; the save of a judging with no answer ends nothing, and what events have owed by then is dropped; the next play judges again what the saved state still proves (completed quests, the level, learned recipes, completed achievements, completed path missions and, while they still hold, a reputation standing, a held item, an active tradeskill's tier, a friend and an open taxi node), and a guild or a group is judged again when its service tells it; a count of kills, uses, crafts, challenges, decor or emotes lost this way stays lost",
     ),
     gap.Entry(
       area: "Achievements",

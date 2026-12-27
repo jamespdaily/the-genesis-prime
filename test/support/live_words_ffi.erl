@@ -1,5 +1,5 @@
 -module(live_words_ffi).
--export([most/1]).
+-export([held/1, most/1]).
 
 %% Runs Body in a new process whose every collection is a full one (fullsweep_after 0) and is
 %% traced to the caller, in a trace session of its own. {Result, the most words live after one}.
@@ -27,6 +27,11 @@ most(Body) ->
         normal -> receive {Ref, Result} -> {Result, Most} end;
         _ -> erlang:error({body_crashed, Reason})
     end.
+
+%% Value, after a collection that finds it live.
+held(Value) ->
+    erlang:garbage_collect(),
+    Value.
 
 most_live(Pid, Delivered, Most) ->
     receive

@@ -136,7 +136,6 @@ pub fn samples() -> List(Sample) {
     Sample(spell_plan.ControlAimNotRead(1, 2, 0), True, aim_open),
     Sample(spell_plan.FriendlyAreaNotRead(1, 2, 5), True, Unbuilt),
     Sample(spell_plan.PeriodicProxyAtAlliesNotRead(1, 2, 3), True, Unbuilt),
-    Sample(spell_plan.ProxyOnEachAllyAtSeveralGos(1, 2, 3), True, Unbuilt),
     Sample(spell_plan.AlliesModifierGateNotRead(1, 2), True, Unbuilt),
     Sample(spell_plan.ControlPersistenceNotRead(1, 2), True, Unbuilt),
     Sample(spell_plan.StealthAimNotRead(1, 2, 0), True, aim_open),

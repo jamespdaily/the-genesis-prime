@@ -18,8 +18,9 @@
 //// - Who is inside is the hit shapes capped by the area row: never-drawn twins (flag 0x40),
 ////   else drawn rows less bit 0x20 (TelegraphDamage.telegraphDamageFlags.0x20.rows).
 //// - A phase keeps only the effects whose spend tag holds (genesis_prime/shared/spell/spend `applies`).
-//// - An instant heal (no delay, no tickTime) is in `PhaseStrike.heals`: aimed at the target,
-////   or, in an area that finds the caster's allies (`SpellArea.finds_allies`), at the area.
+//// - A heal with no tickTime, delayed or not, is in `PhaseStrike.heals`: aimed at the target,
+////   or, in an area that finds the caster's allies (`SpellArea.finds_allies`), at the area. A
+////   periodic heal at such an area has the go select the allies it ticks on.
 //// - A periodic damage row strikes once per tick (genesis_prime/shared/spell/ticking); one lasting
 ////   until removed (flags bit 2) ticks until the end of its spell when that is an aura that ends
 ////   (`schedule_of_damage_row`); any other is left out and `checker` refuses it
@@ -29,7 +30,7 @@
 //// - An area row's targetSelection (Spell4AoeTargetConstraints): 1 Closest, 2 Furthest,
 ////   3 Random (`area.select_ordered`); 4 (lowest absolute health) and 5 (most health missing)
 ////   order by a unit's health and are built only for an ally-finding area whose phases select
-////   by its instant heals or by a Proxy with no tickTime, else refused (`SelectionNeedsHealth`).
+////   by its heals or by a Proxy with no tickTime, else refused (`SelectionNeedsHealth`).
 //// - Valid-target bits 8, 32 and 64 are refused (`ValidTargetsNotBuilt`)
 ////   (Spell4ValidTargets.targetBitmask, `FillSpellAoeConstraints` 0x1405698c0).
 //// - One anchor for the spell (`anchor_of`): the caster (`targetTypeFlags` 1), the cast's
@@ -113,17 +114,19 @@ pub type TickingDamage {
   TickingDamage(damage: DamageEffect, schedule: ticking.Schedule)
 }
 
-/// An instant heal row of a phase aimed at the cast's primary target or, in an area that
-/// finds the caster's allies, at the area: the row a go tells the player that is its primary
-/// target or each ally the area selected, who heals itself by its own rule
-/// (genesis_prime/unit/spell/strike `player_answered`). A row with a delay or a period is not one.
-pub type InstantHeal {
-  InstantHeal(
+/// A heal row of a phase that a go tells, instant or with a delay, aimed at the cast's
+/// primary target or, in an area that finds the caster's allies, at the area: the row a go
+/// tells the player that is its primary target or each ally the area selected, who heals
+/// itself by its own rule (genesis_prime/unit/spell/strike `player_answered`), `delay_ms`
+/// after it is told. A periodic row is not one.
+pub type GoHeal {
+  GoHeal(
     effect_id: Spell4EffectsId,
     vital: effect_kind.Vital,
     aim: Aim,
     condition: spell_plan.Condition,
     formula: Formula,
+    delay_ms: Int,
   )
 }
 
@@ -155,8 +158,8 @@ pub type PhaseStrike {
     /// Whether the phase selects units from the area: a damage effect (periodic or
     /// not), a crowd-control state or a property change of struck units aimed at the area, a
     /// Proxy that starts its spell on each struck unit (genesis_prime/shared/spell/spell_plan
-    /// `OnEachStruck`), or, in an area that finds the caster's allies, an instant heal aimed at
-    /// the area (`heals`).
+    /// `OnEachStruck`), or, in an area that finds the caster's allies, a heal aimed at the area,
+    /// told at the go (`heals`) or ticking.
     selects_area: Bool,
     /// Whether a damage effect, a crowd-control state or a property change of struck units
     /// aims at the area, and the area does not find the caster's allies: what strikes the units
@@ -165,15 +168,17 @@ pub type PhaseStrike {
     /// finds them is not either.
     strikes_area: Bool,
     /// Whether the phase acts on each unit the area selects though no row names a foe: a Proxy
-    /// with no tickTime aimed at the area starts a child on each (`OnEachStruck`, `OnEachAlly`),
+    /// with no tickTime aimed at the area starts a child on each (`OnEachStruck`, `OnEachAlly`,
+    /// `OnEachAllyAndPrimaryTarget`),
     /// or, where the area finds the caster's allies, a property change or a Proc aimed at the
-    /// area changes or is held by each ally. Where the area finds the caster's allies the units are players and each is a
-    /// hit of the go that no row need reach.
+    /// area changes or is held by each ally, or a periodic heal aimed at it ticks on each.
+    /// Where the area finds the caster's allies the units are players and each is a hit of the
+    /// go that no row need reach.
     acts_on_each_unit: Bool,
-    /// The instant heal rows of the phase aimed at the cast's primary target, which a go
-    /// tells the player that is its primary target, and, in an area that finds the caster's
-    /// allies, those aimed at the area, which a go tells each ally the area selected.
-    heals: List(InstantHeal),
+    /// The heal rows of the phase that a go tells: those aimed at the cast's primary target,
+    /// told to the player that is its primary target, and, in an area that finds the caster's
+    /// allies, those aimed at the area, told to each ally the area selected.
+    heals: List(GoHeal),
     /// Whether the phase strikes the cast's own target: a damage effect (periodic or
     /// not), a crowd-control state or a property change of struck units aimed at it. A heal
     /// is not counted: a go tells a player its heals through `heals`, and a creature is
@@ -254,7 +259,7 @@ pub type AreaError {
   SelectionNotBuilt(spell4_id: Int, target_selection: Int)
   /// An area row selects units by a unit's health (`targetSelection` 4, LowestAbsoluteHealth,
   /// or 5, MissingMostHealth) in a case the server does not build: a creature's row, and a
-  /// player's row whose phase selects units from the area other than by an instant heal or a
+  /// player's row whose phase selects units from the area other than by a heal or a
   /// Proxy with no tickTime that reaches the caster's allies (`SpellArea.finds_allies`).
   SelectionNeedsHealth(spell4_id: Int, target_selection: Int)
   /// A spell's valid targets hold a bit of the area record the strike does not read: the area
@@ -340,7 +345,7 @@ pub fn describe(error error: AreaError) -> String {
       <> int.to_string(spell4_id)
       <> " has an area row that selects in order "
       <> int.to_string(target_selection)
-      <> ", by a unit's health, which the server builds only for the allies an instant heal of a friendly area reaches"
+      <> ", by a unit's health, which the server builds only for the allies a heal of a friendly area reaches"
     ValidTargetsNotBuilt(spell4_id:, target_bitmask:) ->
       "the Spell4 row "
       <> int.to_string(spell4_id)
@@ -382,6 +387,8 @@ pub fn describe(error error: AreaError) -> String {
           "on each struck unit but the primary target"
         spell_plan.Proxied(target: spell_plan.OnEachAlly) ->
           "on each ally the area selects"
+        spell_plan.Proxied(target: spell_plan.OnEachAllyAndPrimaryTarget) ->
+          "on each ally the area selects and the primary target"
         spell_plan.FromProc(aim: spell_plan.AtHolder) ->
           "by a proc aimed at its holder"
         spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
@@ -710,6 +717,7 @@ pub fn start_placed(
     spell_plan.Proxied(target: spell_plan.OnEachStruck)
     | spell_plan.Proxied(target: spell_plan.OnEachOtherStruck)
     | spell_plan.Proxied(target: spell_plan.OnEachAlly)
+    | spell_plan.Proxied(target: spell_plan.OnEachAllyAndPrimaryTarget)
     | spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
       case anchor {
         FollowsCaster | FixedAtCaster -> True
@@ -864,7 +872,7 @@ fn area_of(
   // A phase that selects units at some n, every effect chosen being the widest, or ticks on
   // the units of the area, must have an area row, and one that selects units in an order the
   // server builds. An order by health is built only for a friendly area whose phases select
-  // units by nothing but its instant heals and the Proxies that start a child on each ally.
+  // units by nothing but its heals and the Proxies that start a child on each ally.
   let selects = phases_select(area:)
   case read, selects {
     None, True -> Error(NoAreaRow(spell4_id: id))
@@ -887,8 +895,8 @@ fn phases_select(area area: SpellArea) -> Bool {
 /// Whether some phase selects units from the area by anything the caster's picture cannot
 /// order by health: a row that strikes the area, a periodic Proxy that ticks on the
 /// units in it, or, where the area finds no allies, a Proxy that starts a child on each unit.
-/// An instant heal aimed at the area, and a Proxy that starts a child on each ally, select the
-/// allies the picture holds a health for.
+/// A heal aimed at the area, and a Proxy that starts a child on each ally, select the allies
+/// the picture holds a health for.
 fn phases_select_beyond_allies(area area: SpellArea) -> Bool {
   any_phase(area:, holds: fn(chosen) {
     chosen.strikes_area
@@ -1723,35 +1731,58 @@ fn phase_of(
   let changes_allies =
     spell.finds_allies
     && list.any(changes, fn(aim) { spell_plan.reaches_area(aim:) })
-  let heals =
-    list.filter_map(
-      spell_plan.in_phase(
-        spell: spell.spell,
-        phase:,
-        spent:,
-        as_kind: spell_plan.as_heal,
-      ),
-      fn(heal) {
-        case heal, spell_plan.telling_of(heal:) {
-          spell_plan.Heal(effect_id:, vital:, aim:, condition:, formula:, ..),
-            spell_plan.ToldAtGo
-          ->
-            // A row that aims at the area alone is told to the allies the area finds, so only
-            // an area that finds them has it.
-            case spell_plan.reaches_primary_target(aim:) || spell.finds_allies {
-              True ->
-                Ok(InstantHeal(effect_id:, vital:, aim:, condition:, formula:))
-              False -> Error(Nil)
-            }
-          spell_plan.Heal(..), spell_plan.ToldAtEachTick
-          | spell_plan.Heal(..), spell_plan.NotTold
-          | spell_plan.TickingHeal(..), spell_plan.ToldAtGo
-          | spell_plan.TickingHeal(..), spell_plan.ToldAtEachTick
-          | spell_plan.TickingHeal(..), spell_plan.NotTold
-          -> Error(Nil)
-        }
-      },
+  let phase_heals =
+    spell_plan.in_phase(
+      spell: spell.spell,
+      phase:,
+      spent:,
+      as_kind: spell_plan.as_heal,
     )
+  // A periodic heal is not told at the go, but the go selects the allies it ticks on.
+  let ticks_allies =
+    spell.finds_allies
+    && list.any(phase_heals, fn(heal) {
+      case heal {
+        spell_plan.TickingHeal(aim:, ..) -> spell_plan.reaches_area(aim:)
+        spell_plan.Heal(..) -> False
+      }
+    })
+  let heals =
+    list.filter_map(phase_heals, fn(heal) {
+      case heal, spell_plan.telling_of(heal:) {
+        spell_plan.Heal(
+          effect_id:,
+          vital:,
+          aim:,
+          condition:,
+          formula:,
+          delay_ms:,
+          ..,
+        ),
+          spell_plan.ToldAtGo
+        ->
+          // A row that aims at the area alone is told to the allies the area finds, so only
+          // an area that finds them has it.
+          case spell_plan.reaches_primary_target(aim:) || spell.finds_allies {
+            True ->
+              Ok(GoHeal(
+                effect_id:,
+                vital:,
+                aim:,
+                condition:,
+                formula:,
+                delay_ms:,
+              ))
+            False -> Error(Nil)
+          }
+        spell_plan.Heal(..), spell_plan.ToldAtEachTick
+        | spell_plan.Heal(..), spell_plan.NotTold
+        | spell_plan.TickingHeal(..), spell_plan.ToldAtGo
+        | spell_plan.TickingHeal(..), spell_plan.ToldAtEachTick
+        | spell_plan.TickingHeal(..), spell_plan.NotTold
+        -> Error(Nil)
+      }
+    })
   let starts_children =
     list.any(proxies, fn(proxy) {
       proxy.period == None && starts_on_each_unit(proxy:)
@@ -1768,6 +1799,7 @@ fn phase_of(
     gates:,
     selects_area: strikes(fn(aim) { spell_plan.reaches_area(aim:) })
       || starts_children
+      || ticks_allies
       || {
       spell.finds_allies
       && list.any(heals, fn(heal) { spell_plan.reaches_area(aim: heal.aim) })
@@ -1782,7 +1814,7 @@ fn phase_of(
         || list.any(nodes, fn(node) { spell_plan.reaches_area(aim: node.aim) })
       }
     },
-    acts_on_each_unit: starts_children || changes_allies,
+    acts_on_each_unit: starts_children || changes_allies || ticks_allies,
     strikes_primary_target: strikes(fn(aim) {
       spell_plan.reaches_primary_target(aim:)
     }),
@@ -1801,7 +1833,8 @@ fn starts_on_each_unit(proxy proxy: spell_plan.ProxyOf(child)) -> Bool {
   case proxy.target {
     spell_plan.OnEachStruck
     | spell_plan.OnEachOtherStruck
-    | spell_plan.OnEachAlly -> True
+    | spell_plan.OnEachAlly
+    | spell_plan.OnEachAllyAndPrimaryTarget -> True
     spell_plan.OnCaster | spell_plan.OnPrimaryTarget -> False
   }
 }
@@ -1828,6 +1861,15 @@ pub fn of_spell(
   spell4_id spell4_id: Spell4Id,
 ) -> Result(SpellArea, Nil) {
   dict.get(areas, spell4_id.value)
+}
+
+/// Whether the area counts its caster among the allies it finds: an area that finds players
+/// among the caster's allies, of a spell whose target mechanic counts the caster
+/// (`target_mechanic.counts_caster`). The caster then takes one of the area row's places.
+pub fn counts_caster(area area: SpellArea) -> Bool {
+  area.finds_allies
+  && finds_players(valid_targets: area.spell.targeting.valid_targets)
+  && target_mechanic.counts_caster(flags: area.spell.targeting.mechanics_flags)
 }
 
 /// How a unit counts as inside the spell's area at go `phase`: the hit shapes of the rows
@@ -2040,7 +2082,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Player area orders",
-      missing: "an area ordered by lowest health (Spell4AoeTargetConstraints targetSelection 4, Voidspring's row 653: the 10 allies holding the least health, the amount held and not the amount missing, as the text of Spell4 27181 reads \"lowest absolute health\", a guess, the client naming order 4 and ordering nothing; the texts of three order 4 areas read \"most injured allies\" (317805 and 468923, Voidspring; 681699, item 74102), as order 5 texts do (245146 and 315701), which points to the amount missing, so if the guess is wrong an unhurt ally with a small health pool is taken before a badly hurt one with a large pool, which matters most for the 2 targets of row 604) or by missing health (targetSelection 5) is built only for a friendly area (`SpellArea.finds_allies`) whose phases select units by its instant heals or by a Proxy with no tickTime that starts a child on each ally (Sentinel 54395, Mending Banner 33345, Mental Boon 33257 and Astral Infusion 35870; Warden 33392 and Barrier 78081 start a child whose hit row, a circle, is on the ally); Mental Boon says \"hurt allies\" (text 245408) and the order keeps an ally at full health a candidate after every hurt one, so a cast with fewer hurt allies than its count starts a child on unhurt ones too, a guess; an area that only a Proxy at the area uses never takes the caster as a candidate, since a Proxy names no caster of its own and no table field tells Affinity's \"yourself and an ally\" (text 316675) from Mending Banner's \"most injured ally\" (text 246918), a guess; the missing health is the maximum less the health as the caster's client was told of each ally, an amount and not a fraction, with ties to the nearer unit then the lower unit id and an ally at full health a candidate after every hurt one, all guesses, the client naming order 5 and ordering nothing; an area that finds the caster's allies (an instant heal aimed at it) selects the other Friendly players the caster has in sight, and the caster too as a candidate when a heal row of the phase is aimed at the area alone and none names the caster (Triage, Dual Fire and Regenerative Pulse, \"yourself or an ally\", text 195454; at distance 0 with no shape test when the area is centred on the caster, and from where it stands, by the area's own shape, when the area is centred on an ally a child cast was started on; the client names no order, so the caster's rank among units missing as much health, and first when every unit is at full health, is a guess), never the caster for a phase with a row that names it, which heals it by its flag; Furthest measures from the area's centre, Random orders by a mix of the cast id and the unit id (and, at a tick of a periodic Proxy, of the tick) and every go of a cast ranks alike, all guesses, the client naming the orders and ordering nothing",
+      missing: "an area ordered by lowest health (Spell4AoeTargetConstraints targetSelection 4, Voidspring's row 653: the 10 allies holding the least health, the amount held and not the amount missing, as the text of Spell4 27181 reads \"lowest absolute health\", a guess, the client naming order 4 and ordering nothing; the texts of three order 4 areas read \"most injured allies\" (317805 and 468923, Voidspring; 681699, item 74102), as order 5 texts do (245146 and 315701), which points to the amount missing, so if the guess is wrong an unhurt ally with a small health pool is taken before a badly hurt one with a large pool, which matters most for the 2 targets of row 604) or by missing health (targetSelection 5) is built only for a friendly area (`SpellArea.finds_allies`) whose phases select units by its heals or by a Proxy with no tickTime that starts a child on each ally (Sentinel 54395, Mending Banner 33345, Mental Boon 33257 and Astral Infusion 35870; Warden 33392 and Barrier 78081 start a child whose hit row, a circle, is on the ally); Mental Boon says \"hurt allies\" (text 245408) and the order keeps an ally at full health a candidate after every hurt one, so a cast with fewer hurt allies than its count starts a child on unhurt ones too, a guess; Mending Banner's area counts its caster by flag 0x20 where its text says \"most injured ally\" (246918), so its one place goes to the caster when the caster is the most hurt, as Jim decided on 2026-12-26; the missing health is the maximum less the health as the caster's client was told of each ally, an amount and not a fraction, with ties to the nearer unit then the lower unit id and an ally at full health a candidate after every hurt one, all guesses, the client naming order 5 and ordering nothing; an area that finds the caster's allies (a heal aimed at it) selects the other Friendly players the caster has in sight, and the caster too as a candidate when the spell's area counts it by flag 0x20 of its target mechanics (`target_mechanic.counts_caster`, a guess; Triage, \"yourself or an ally\", text 195454; at distance 0 with no shape test when the area is centred on the caster, and from where it stands, by the area's own shape, when the area is centred on an ally a child cast was started on; the client names no order, so the caster's rank among units missing as much health, and first when every unit is at full health, is a guess), and a row that also names the caster reaches it once; Furthest measures from the area's centre, Random orders by a mix of the cast id and the unit id (and, at a tick of a periodic Proxy, of the tick) and every go of a cast ranks alike, all guesses, the client naming the orders and ordering nothing",
     ),
     gap.Entry(
       area: "Player area around another player",

@@ -75,6 +75,7 @@ import genesis_prime/unit/spell/level_up_step
 import genesis_prime/unit/spell/sprint_step
 import genesis_prime/unit/stage.{Ended, Entered, Entering, Stopped}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/summon/drive
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import genesis_prime/unit/unit_timer
@@ -111,15 +112,19 @@ pub fn settled(
     connection_casting.persisted(entered: state, unit_settings:, now:)
   let #(sprinted, sprint_outs) =
     sprint_step.settled(entered: persisted, unit_settings:, now:)
-  let #(compared, told) =
-    connection_casting.creatures_settled(entered: sprinted)
+  let #(driven, bot_outs) =
+    drive.settled(entered: sprinted, unit_settings:, now:)
+  let #(compared, told) = connection_casting.creatures_settled(entered: driven)
   let #(checked, sight) =
     visibility_check.checked(
-      entered: unit_state.State(..sprinted, cast: compared),
+      entered: unit_state.State(..driven, cast: compared),
       unit_settings:,
     )
   let #(reported, grouped) = connection_report.to_group(entered: checked, now:)
-  #(reported, list.flatten([persisted_outs, sprint_outs, told, sight, grouped]))
+  #(
+    reported,
+    list.flatten([persisted_outs, sprint_outs, bot_outs, told, sight, grouped]),
+  )
 }
 
 /// What the unit does with `input`, before an `End` is turned into its last message.
@@ -634,6 +639,13 @@ fn intended(
     )
     intent_unit.PortalReset(choice:) ->
       portal.reset_chosen(entered: state, choice:)
+    intent_unit.CircuitFinishing(press:) ->
+      connection_casting.circuit_finish_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        press:,
+      )
     intent_unit.GridFinishing(press:) ->
       connection_casting.grid_finish_message(
         entered: state,
@@ -725,6 +737,18 @@ fn copied(
         False ->
           connection_casting.charges_told(entered: unit, unit_settings:, now:)
       }
+      // A bot whose button the active set no longer holds ends.
+      let #(unit, unsummoned) = case
+        state.copies.bars.bar == done.state.copies.bars.bar
+      {
+        True -> #(unit, [])
+        False ->
+          connection_casting.action_set_changed(
+            entered: unit,
+            unit_settings:,
+            now:,
+          )
+      }
       #(
         unit,
         list.flatten([
@@ -732,6 +756,7 @@ fn copied(
           fired,
           standing,
           charges,
+          unsummoned,
           [
             out.ToCharacter(message: character_message.Applied(
               from: state.address,
@@ -746,11 +771,12 @@ fn copied(
 }
 
 /// What the unit does with `then` while it is not ended: a client message, a send and a timer of
-/// an ended unit are dropped. None reaches an `Ended` unit the connection still holds: the camp's
+/// an ended unit are dropped. The connection holds an `Ended` unit while a camp's save waits to
+/// be asked again, so a send or a timer can reach it then. Otherwise none does: the camp's
 /// `Leave` is followed in its step by the save and the map's leave ask, the map change sends the
 /// leave and asks in its step, `MapEnded` is followed by the save and the end of the connection,
 /// and a camp's save that meets the stop ends it. An `Entering` unit's `entry.holding` changes
-/// nothing for the same reason: `Begin` is the first input of the step that starts the unit.
+/// nothing, for `Begin` is the first input of the step that starts the unit.
 fn while_alive(
   state state: unit_state.State,
   then then: fn() -> #(unit_state.State, List(Out)),

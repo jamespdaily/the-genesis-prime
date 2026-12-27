@@ -18,6 +18,7 @@ select
   auction.random_stats,
   auction.charges,
   auction.item_flags,
+  auction.durability_lost::int as durability_lost,
   crafted.core_item2_id,
   crafted.property_ids,
   crafted.charges as socket_charges,

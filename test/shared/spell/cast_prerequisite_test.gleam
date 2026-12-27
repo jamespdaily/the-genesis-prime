@@ -29,6 +29,7 @@
 //// base 3 is bag index 11.
 
 import connection/intent_support
+import genesis_prime/data/message/public_event_objective_status.{Active}
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/platform/step/step.{type TimerId, LogWarning, TimerId}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
@@ -826,6 +827,25 @@ pub fn casts_behind_type_47_or_an_inactive_objective_are_refused_test() -> Nil {
     assert support.logs(effects:) == []
       as "every type is read, so no warning about an unread condition is written"
   })
+  // While the player's goal 2431 (of PublicEvent 531) is open, the same cast goes ahead.
+  let #(_, told) =
+    support.press_by(
+      plans: support.plans_with(spell: support.gated(
+        caster_cast: CastGate(prerequisite: real_prerequisite(row: 29_089)),
+        target_cast: None,
+      )),
+      state: cast_state.new(),
+      caster: cast_state.Caster(
+        ..support.caster_in_combat(in_combat: True),
+        goals: prerequisites.goals_held(event_id: 531, objectives: [
+          prerequisites.goal(id: 2431, status: Active, count: 0),
+        ]),
+      ),
+      bag: support.gated_bag_index,
+      at: 1000,
+    )
+  assert refusals(effects: told) == []
+    as "goal 2431 is open, so the cast behind 29089 is accepted"
   // The same objective condition with the comparison the other way round passes.
   let #(_, accepted) =
     support.press_by(

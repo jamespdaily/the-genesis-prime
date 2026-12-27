@@ -164,6 +164,7 @@ import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
 import genesis_prime/data/message/tradeskill_additive_add
+import genesis_prime/data/message/tradeskill_circuit_finish
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_craft_abandon
 import genesis_prime/data/message/tradeskill_grid_craft
@@ -210,6 +211,9 @@ pub type Feature {
   /// A change of a plot's plug, or the ask for its list
   /// (genesis_prime/character/residence/house).
   HousingPlug
+  /// A visit of another player's home, or the way back to one's own
+  /// (genesis_prime/character/residence/visit).
+  HousingVisit
   /// The right-click of a unit, the client's cast of its activate spell
   /// (genesis_prime/unit/cast/cast `activate`).
   Activation
@@ -227,7 +231,8 @@ pub type Feature {
   Craft
   /// A grid craft at a station: its start, 0x0851, an additive, 0x084A, its abandon, 0x084D
   /// (genesis_prime/character/tradeskill/grid_craft), and its finish, 0x0850, the client's cast
-  /// of the craft spell (genesis_prime/unit/cast/cast `grid_finish`).
+  /// of the craft spell (genesis_prime/unit/cast/cast `grid_finish`); and a circuit craft's
+  /// finish, 0x084F, the same cast (`circuit_finish`).
   GridCraft
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).
@@ -358,15 +363,27 @@ pub type Feature {
   /// The player trade's messages, which the message schema names
   /// (genesis_prime/character/trade/trade).
   Trade
+  /// The repair at the open vendor (genesis_prime/character/vendor/vendor_repair).
+  Repair
   /// The messages of a dungeon's copy, which the message schema names
   /// (genesis_prime/character/instance).
   Instance
+  /// The group finder's messages, which the message schema names
+  /// (genesis_prime/character/group/finder).
+  Finder
   /// The commodity exchange's messages, which the message schema names
   /// (genesis_prime/character/market/commodity).
   Market
   /// The auction house's messages, which the message schema names
   /// (genesis_prime/character/market/auction).
   Auction
+  /// The messages of the friends window that read the unit's facts first, which the message
+  /// schema names: the zones of friends and a note set by name
+  /// (genesis_prime/character/friendship).
+  FriendWindow
+  /// The item store's messages, which the message schema names
+  /// (genesis_prime/character/item_store/item_store).
+  ItemStore
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
 }
@@ -625,6 +642,14 @@ const table = [
     [AtWorld],
   ),
   Row(
+    tradeskill_circuit_finish.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
     tradeskill_grid_finish.message_id,
     InsideWorldMessage,
     GridCraft,
@@ -844,7 +869,7 @@ const table = [
     InsideWorldMessage,
     Interaction,
     CharacterAfterUnit,
-    [PictureFact, PlaceFact],
+    [PictureFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -964,7 +989,7 @@ const table = [
     InsideWorldMessage,
     VendorPurchase,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -972,7 +997,7 @@ const table = [
     InsideWorldMessage,
     VendorBuyback,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -980,7 +1005,7 @@ const table = [
     InsideWorldMessage,
     VendorSale,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -988,7 +1013,7 @@ const table = [
     InsideWorldMessage,
     VendorSellJunk,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -1519,15 +1544,22 @@ fn rows() -> List(Row) {
 }
 
 /// The row of a message the schema gives to its feature after the unit: the client sends it
-/// inside 0x038C with the player in the world.
+/// inside 0x038C with the player in the world. The item store's two purchases (0x082A, 0x0828)
+/// also come at character select, where the link refuses them itself
+/// (genesis_prime/link/link `carried_at_select`).
 fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade
+    client_route.Repair -> Repair
     client_route.HousingDecor -> HousingDecor
     client_route.HousingPlug -> HousingPlug
+    client_route.HousingVisit -> HousingVisit
     client_route.Instance -> Instance
+    client_route.Finder -> Finder
     client_route.Market -> Market
     client_route.Auction -> Auction
+    client_route.FriendWindow -> FriendWindow
+    client_route.ItemStore -> ItemStore
   }
   Row(
     message_id: route.message_id,

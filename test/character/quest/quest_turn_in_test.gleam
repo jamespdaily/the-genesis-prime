@@ -14,7 +14,8 @@
 ////   xpMultiplier times LevelDifferentialAttribute.questXpMultiplier of the quest's level
 ////   less the player's, from -4 to 4 (row id = value + 5), truncated. `0x1405542b0` (credits):
 ////   `reward_cashOverride` when above 0, else conLevel ^ 1.93 (GameFormula 530) times the
-////   difficulty's cashRewardMultiplier plus 0.5, truncated; at most GetCurrencyCap 500,000.
+////   difficulty's cashRewardMultiplier plus 0.5, truncated; a character with entitlement 14 has
+////   no cap on them (`0x1403b59f0`).
 //// - The fixture's rows: Dorian Walker (Creature2 74812) gives 10528 and receives 10520
 ////   (five objectives, difficulty 6, `reward_xpOverride` 1055, no reward row); Quest2Difficulty
 ////   1 has xpMultiplier 0.25 and cashRewardMultiplier 1, difficulty 3 has 1 and 10, difficulty
@@ -100,7 +101,7 @@ pub fn achieved_quest_at_its_receiver_is_turned_in_test() -> Nil {
   let scene = support.scene(quest_id: tutorial_quest)
   let #(turn_in, effects) =
     support.asked(scene:, tables: character_tables.shared())
-  assert turn_in.quest_id == 10_520
+  assert turn_in.source == quest_turn_in.OfQuest(10_520)
   assert rows_of(log: turn_in.log)
     == [
       CompletedRow(quest_id: 10_520, at: 1_700_000_000),
@@ -156,6 +157,7 @@ pub fn a_quest_turn_in_carries_the_pool_the_character_holds_into_its_save_test()
       quests: [],
       action_sets: limited_action_set.rows(saved: limited_action_set.none()),
       copy: None,
+      wear: [],
     )
     as "the request is a turn-in"
   assert rest_experience == 500
@@ -255,7 +257,7 @@ pub fn a_quest_is_turned_in_to_a_simple_receiver_in_reach_test() -> Nil {
       scene: receiver(8.9, friendly),
       tables: character_tables.shared(),
     )
-  assert turn_in.quest_id == 3689
+  assert turn_in.source == quest_turn_in.OfQuest(3689)
   assert rows_of(log: turn_in.log)
     == [
       CompletedRow(quest_id: 3689, at: 1_700_000_000),
@@ -416,7 +418,7 @@ pub fn communicator_turn_in_needs_no_creature_near_test() -> Nil {
   let scene = by_communicator(scene: support.scene(quest_id: 10_519))
   assert dict.is_empty(scene.picture) as "no creature is shown"
   let #(turn_in, _) = support.asked(scene:, tables: character_tables.shared())
-  assert turn_in.quest_id == 10_519
+  assert turn_in.source == quest_turn_in.OfQuest(10_519)
   assert rows_of(log: turn_in.log)
     == [
       CompletedRow(quest_id: 10_519, at: 1_700_000_000),
@@ -608,7 +610,7 @@ pub fn communicator_turn_in_with_a_delivering_row_is_accepted_test() -> Nil {
   // 426, quest00 3673 in state 2, creatureId 11063, which receives 3673) delivers it.
   let scene = choosing_3673()
   let #(turn_in, _) = support.asked(scene:, tables: character_tables.shared())
-  assert turn_in.quest_id == 3673
+  assert turn_in.source == quest_turn_in.OfQuest(3673)
 }
 
 pub fn communicator_turn_in_of_a_0x10000_quest_reads_no_receiver_faction_test() -> Nil {
@@ -884,11 +886,11 @@ pub fn quest_credits_are_override_or_rounded_formula_test() -> Nil {
   assert credits(tables, support.Scene(..scene, credits: 1000)) == #(1000, 1145)
     as "the credits held are added to"
   assert credits(tables, support.Scene(..scene, credits: 499_990))
-    == #(499_990, 500_000)
-    as "the total stops at the cap, 500,000"
+    == #(499_990, 500_135)
+    as "GetCurrencyCap.entitlement_14: with entitlement 14 credits have no cap, so the total passes a trial account's 500,000"
   assert credits(tables, support.Scene(..scene, credits: 500_100))
-    == #(500_100, 500_100)
-    as "a total already above the cap stays"
+    == #(500_100, 500_245)
+    as "a total above 500,000 gains as any other"
   use overridden <- support.with_changes(changes: [
     at_receiver,
     #("Quest2", 5859, [#("reward_cashOverride", Integer(5000))]),
@@ -1304,7 +1306,7 @@ pub fn a_quest_no_creature_receives_is_completed_by_the_server_test() -> Nil {
   use tables <- support.with_changes(changes: [support.unreceived_5859()])
   let scene = support.scene(quest_id: 5859)
   let #(turn_in, effects) = support.server_asked(scene:, tables:)
-  assert turn_in.quest_id == 5859
+  assert turn_in.source == quest_turn_in.OfQuest(5859)
   assert rows_of(log: turn_in.log)
     == [
       CompletedRow(quest_id: 5859, at: 1_700_000_000),

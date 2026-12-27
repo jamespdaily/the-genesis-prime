@@ -222,6 +222,17 @@ pub fn auction_post_refusals_test() -> Nil {
       auction_post_result.ItemBadId,
     ),
     #(
+      "a damaged item, which the client refuses itself (`0x140569f10`)",
+      holding(house.held(
+        guid: 11,
+        item: house.armor,
+        count: 1,
+        words: store.ItemWords(..store.plain_words, durability_lost: 1),
+      )),
+      post(11, 100, 0),
+      auction_post_result.ItemBadId,
+    ),
+    #(
       "an item with a time limit",
       holding(house.held(
         guid: 11,

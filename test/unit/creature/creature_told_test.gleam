@@ -53,8 +53,8 @@ pub fn a_creature_builds_tell_for_its_five_tells_test() -> Nil {
     ),
     #(
       "Slain",
-      creature.Slain(unit_id: 3, life: 2),
-      map_message.Slain(unit_id: 3, life: 2),
+      creature.Slain(unit_id: 3, life: 2, shared: True),
+      map_message.Slain(unit_id: 3, life: 2, shared: True),
     ),
   ]
   list.each(rows, fn(row) {

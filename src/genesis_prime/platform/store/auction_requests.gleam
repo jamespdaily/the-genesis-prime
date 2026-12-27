@@ -144,6 +144,7 @@ fn item_auction(row: sql.LoadMarketAuctionsRow) -> store.ItemAuction {
         item_flags: row.item_flags,
         expires_at_unix_ms: None,
         refund: None,
+        durability_lost: row.durability_lost,
         crafted: item_rows.crafted(
           core_item2_id: row.core_item2_id,
           property_ids: row.property_ids,
@@ -257,6 +258,7 @@ fn post(
           facts.rune_types,
           property_ids,
           property_values,
+          item.words.durability_lost,
         )),
       )
       use after <- result.map(own(connection:, owner:))

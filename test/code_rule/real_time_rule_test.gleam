@@ -1893,6 +1893,11 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
         True,
       ),
       #(
+        "the_walker_completes_a_quest_given_by_a_retail_stand_test",
+        "quest-walk",
+        True,
+      ),
+      #(
         "the_committed_files_are_what_the_generator_makes_from_the_client_test",
         "client-suite",
         True,

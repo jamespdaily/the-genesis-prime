@@ -17,6 +17,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective as objective_table
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/event_medal
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import gleam/bool
@@ -342,6 +343,7 @@ pub type Record {
     rest_ms: Int,
     goals: List(GoalRecord),
     units: List(UnitRecord),
+    reward: event_medal.Kind,
   )
 }
 

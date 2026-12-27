@@ -32,6 +32,7 @@ pub fn after_every_pool_backend_ends_all_twenty_asks_answer_test() -> Nil {
   use <- owned_test.run(60_000)
   asks_answer_after_the_backends_end(
     pool_size: 2,
+    outages: fn(outage) { outage() },
     reason: "asks after Postgres ended both backends of the pool and the pool has two new ones",
   )
 }
@@ -41,6 +42,7 @@ pub fn a_pool_connection_that_never_ran_a_query_is_replaced_too_test() -> Nil {
   // One ask, so at most one of the ten connections has run a query.
   asks_answer_after_the_backends_end(
     pool_size: 10,
+    outages: fn(outage) { outage() },
     reason: "asks after Postgres ended the ten backends of the pool, nine of which had run no query",
   )
 }
@@ -95,10 +97,25 @@ pub fn asks_answer_once_the_pool_reconnects_after_postgres_was_away_test() -> Ni
   account_store_support.stop(store)
 }
 
-/// Starts a pool of `pool_size`, ends every backend it holds, waits for as many new ones and
-/// asserts that every ask after that is answered.
+pub fn after_three_outages_of_a_pool_of_ten_within_ten_seconds_every_ask_is_answered_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each outage ends more connections than pgo's connection supervisor restarts in its 10 s
+  // (`vendor/pgo/src/pgo_connection_sup.erl`, 5), so the pool's own supervisor starts it again.
+  // Back to back the three take about 1 s; a machine so slow that they take over 10 s spreads
+  // them past the limits' window, which is an easier case and no failure of the pool's.
+  asks_answer_after_the_backends_end(
+    pool_size: 10,
+    outages: fn(outage) { list.each([1, 2, 3], fn(_) { outage() }) },
+    reason: "asks after the pool's ten backends ended three times within ten seconds",
+  )
+}
+
+/// Starts a pool of `pool_size`, runs `outages`, which is given one outage (every backend the
+/// pool holds is ended and as many new ones waited for) to run, and asserts that every ask
+/// after that is answered.
 fn asks_answer_after_the_backends_end(
   pool_size pool_size: Int,
+  outages outages: fn(fn() -> Nil) -> Nil,
   reason reason: String,
 ) -> Nil {
   let shared = database_support.shared()
@@ -106,9 +123,11 @@ fn asks_answer_after_the_backends_end(
   let store = account_store_support.start_store_in(database:, pool_size:)
   assert ask_for_no_account(store) == ForLogin(NoSuchAccount)
     as "the pool answers before its backends end"
-  let ended = database_support.backends(on: shared, database:)
-  end_backends(shared:, database:)
-  await_new_backends(shared:, database:, ended:, count: pool_size)
+  outages(fn() {
+    let ended = database_support.backends(on: shared, database:)
+    end_backends(shared:, database:)
+    await_new_backends(shared:, database:, ended:, count: pool_size)
+  })
   assert unanswered(store, asks_after_the_outage, pause_ms: 0) == 0 as reason
   account_store_support.stop(store)
 }

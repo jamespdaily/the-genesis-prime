@@ -15,7 +15,10 @@
 ////   479 28600, 492 28735; 312 17160). That 480, 483 and 486 are one step, finished in any
 ////   order, is another server's (bezgelor), and the goals' texts agree. Which creature's
 ////   door opens on which step is this project's guess, on the client's creature names.
+//// - Skullcano's event 148: 322 is a kill of Thunderfoot (Creature2 24475), 323 of Octog
+////   (24486), 324 of Mordechai (24489), in another server's (bezgelor) order.
 
+import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Failed, Succeeded,
 }
@@ -34,7 +37,7 @@ import genesis_prime/shared/creature/static_object.{
   type DoorStand, DoorClosed, DoorOpen,
 }
 import genesis_prime/shared/public_event/news.{
-  type News, End, Ended as EventEnded, ObjectiveChanged,
+  type News, End, Ended as EventEnded, Left, ObjectiveChanged,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/dict
@@ -104,7 +107,21 @@ fn told(news: List(#(UnitAddress, News)), number: Int) -> List(News) {
 }
 
 fn loaded(number: Int) -> Input {
-  Loaded(player: map_support.address(number), place: place(0.0), faction: Exile)
+  Loaded(
+    player: map_support.address(number),
+    place: place(0.0),
+    faction: Exile,
+    who: news_of.who(number),
+  )
+}
+
+/// What a player who arrives once every step of Kel Voreth's event has succeeded is told.
+fn finished_leave() -> News {
+  Left(
+    event_id: PublicEventId(161),
+    reason: LeftArea,
+    done: list.map([445, 444, 446, 449], PublicEventObjectiveId),
+  )
 }
 
 /// A dungeon whose first player is ready.
@@ -126,15 +143,19 @@ fn ended(
   elapsed_ms elapsed_ms: Int,
   timer timer: public_event_objective_status.PublicEventObjectiveStatus,
 ) -> News {
-  EventEnded(
-    End(event_id: PublicEventId(161), won: True, elapsed_ms:, objectives: [
+  EventEnded(End(
+    event_id: PublicEventId(161),
+    won: True,
+    elapsed_ms:,
+    objectives: [
       #(PublicEventObjectiveId(445), Succeeded),
       #(PublicEventObjectiveId(444), Succeeded),
       #(PublicEventObjectiveId(446), Succeeded),
       #(PublicEventObjectiveId(449), Succeeded),
       #(PublicEventObjectiveId(3202), timer),
-    ]),
-  )
+    ],
+    standing: None,
+  ))
 }
 
 pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_test() -> Nil {
@@ -142,7 +163,10 @@ pub fn a_dungeon_event_starts_at_the_first_ready_player_and_takes_in_everyone_te
   // No radius: the first player stands far from the event's place.
   let #(state, news) =
     news_of.run(dungeon(), [
-      #(start, Loaded(map_support.address(1), place(50_000.0), Exile)),
+      #(
+        start,
+        Loaded(map_support.address(1), place(50_000.0), Exile, news_of.who(1)),
+      ),
     ])
   assert told(news, 1) == news_of.fresh_kel_voreth_join(0)
   let #(state, news) = news_of.run(state, [#(6000, loaded(2))])
@@ -355,7 +379,7 @@ pub fn a_dungeon_run_with_nobody_inside_goes_on_test() -> Nil {
     ])
   assert news == []
   let #(_, news) = news_of.run(state, [#(204_000, loaded(1))])
-  assert told(news, 1) == [news_of.kel_voreth_leave()]
+  assert told(news, 1) == [finished_leave()]
 }
 
 pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
@@ -363,10 +387,11 @@ pub fn a_finished_dungeon_event_is_not_told_to_a_later_join_test() -> Nil {
   let #(state, _) =
     news_of.run(started(), [#(2000, Dead([trogun(), ..all_but_trogun()]))])
   let #(state, news) = news_of.run(state, [#(3000, loaded(2))])
-  assert news == [#(map_support.address(2), news_of.kel_voreth_leave())]
+  assert news == [#(map_support.address(2), finished_leave())]
+    as "it is told to drop the event, and the goals that are done"
   // Long after: an open-world event would rest and then start again.
   let #(_, news) = news_of.run(state, [#(limit * 2, loaded(3))])
-  assert news == [#(map_support.address(3), news_of.kel_voreth_leave())]
+  assert news == [#(map_support.address(3), finished_leave())]
 }
 
 /// A creature of Stormtalon's Lair or the Sanctuary, which its goals count by its
@@ -467,6 +492,18 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
   let lair = news_of.run(lair, [#(2000, Dead([boss(17_160)]))]).0
   assert list.map([35_180, 36_078], door(lair, _))
     == [Ok(DoorOpen), Ok(DoorClosed)]
+
+  // Skullcano's branch doors (32942) open on Thunderfoot's step and the iris door before
+  // Mordechai (32943) on Octog's; Octog's wall (44332) stands open.
+  let skullcano = begun(1263, list.map([24_475, 24_486, 24_489], boss))
+  let doors = fn(state) { list.map([32_942, 32_943, 44_332], door(state, _)) }
+  assert doors(skullcano) == [Ok(DoorClosed), Ok(DoorClosed), Ok(DoorOpen)]
+  let dead = [boss(24_475)]
+  let skullcano = news_of.run(skullcano, [#(2000, Dead(dead))]).0
+  assert doors(skullcano) == [Ok(DoorOpen), Ok(DoorClosed), Ok(DoorOpen)]
+  let dead = [boss(24_486), ..dead]
+  let skullcano = news_of.run(skullcano, [#(3000, Dead(dead))]).0
+  assert doors(skullcano) == [Ok(DoorOpen), Ok(DoorOpen), Ok(DoorOpen)]
 
   // One creature has one rule.
   assert dungeon_event.door_refusal(dungeon_event.all()) == Ok(Nil)

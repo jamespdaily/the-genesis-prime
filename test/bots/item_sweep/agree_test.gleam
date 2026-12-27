@@ -215,9 +215,7 @@ pub fn a_no_target_answer_is_classed_by_the_effects_its_spell_holds_test() -> Ni
 
 /// What a "no target" use gave is held to the rows of its spell: a Proxy row (type 26) must show
 /// a child cast, a GiveSchematic row (type 38) a recipe, and a row with neither gave nothing. A
-/// gave the rows do not hold differs, a Proxy row with no child cast differs, and item 74063's
-/// row (Spell4 79959, one Proxy effect and no child cast on this server) is the one counted
-/// exception; item 73584's row (Spell4 79520, a periodic Proxy) gave its child 79521 on the real
+/// gave the rows do not hold differs, and a Proxy row with no child cast differs; item 73584's row (Spell4 79520, a periodic Proxy) gave its child 79521 on the real
 /// server, so a use of it with no child cast differs. An answer other than "no target" gave nothing to hold.
 pub fn a_proxy_row_with_no_child_cast_and_a_schematic_row_naming_a_schematic_it_lacks_differ_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -259,13 +257,10 @@ pub fn a_proxy_row_with_no_child_cast_and_a_schematic_row_naming_a_schematic_it_
     as "a buff where the rows hold no Proxy effect differs"
   assert differs(judged(665, [], [4417]), ["recipe", "no GiveSchematic"])
     as "a recipe where the rows hold no GiveSchematic effect differs"
-  assert judged(74_063, [], []) == Gap(agree.NoChildCast)
-    as "item 74063 is a Proxy row with no child cast, counted"
   assert differs(judged(73_584, [], []), ["Proxy", "no child cast"])
     as "item 73584's periodic child 79521 starts on the server, so none read is no exception"
   assert judged(73_584, [79_521], []) == Agrees
     as "item 73584 with its periodic child cast"
-  assert agree.gap_count(gap: agree.NoChildCast) == 1 as "one exception counted"
   assert the_item(item: 61_514).proxy_gate_types == Some([115, 115])
     as "item 61514's Proxy rows (Spell4 83602) each sit behind a type 115 prerequisite (rows 39856, 39857)"
   assert the_item(item: 85_663).proxy_gate_types

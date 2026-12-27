@@ -158,7 +158,7 @@ pub fn said_to_the_map(
         name_of(news) <> " to all"
       creature.Snapshot(by:, ..) ->
         "snapshot for " <> int.to_string(unit_address.rank(address: by))
-      creature.Slain(unit_id:, life:) ->
+      creature.Slain(unit_id:, life:, ..) ->
         "slain " <> int.to_string(unit_id) <> " of life " <> int.to_string(life)
       creature.KillShared(life:, credit:, ..) ->
         "share of "
