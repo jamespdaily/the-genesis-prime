@@ -4088,6 +4088,24 @@ pub fn decoded(
   })
 }
 
+/// The casts the frames start, in order.
+pub fn starts_in(
+  frames frames: List(Frame),
+) -> List(spell_started.SpellStarted) {
+  decoded(frames, spell_started.message_id, spell_started.decode)
+}
+
+/// The gos of the frames' casts, in order.
+pub fn gos_in(frames frames: List(Frame)) -> List(spell_go.SpellGo) {
+  decoded(frames, spell_go.message_id, spell_go.decode)
+}
+
+/// The ids of the casts the frames finish, in order.
+pub fn finishes_in(frames frames: List(Frame)) -> List(Int) {
+  decoded(frames, spell_finished.message_id, spell_finished.decode)
+  |> list.map(fn(finished) { finished.cast_id })
+}
+
 /// The recipes the 0x085F frames the step writes tell the client, in order, by their
 /// TradeskillSchematic2 ids.
 pub fn recipes_told(taken taken: ConnectionStep(Request)) -> List(Int) {
@@ -4111,6 +4129,13 @@ pub fn property_values(
 /// so a test reaches the death in one step. What the death writes does not read
 /// the blow.
 pub fn a_killing_strike() -> Event(ConnectionEvent(Message, Answer)) {
+  a_strike_dealing(damage: 100_000)
+}
+
+/// The Battle Beast's strike on the tests' player, of `damage`.
+pub fn a_strike_dealing(
+  damage damage: Int,
+) -> Event(ConnectionEvent(Message, Answer)) {
   let offence = spawn_support.beast_attack().offence
   foe(
     strike_tell.Attacks(tell: strike_tell.Strike(
@@ -4121,7 +4146,7 @@ pub fn a_killing_strike() -> Event(ConnectionEvent(Message, Answer)) {
       ),
       from: fighter(),
       striker: spawn_support.beast_striker(),
-      offence: spawn_support.dealing(offence:, damage: 100_000),
+      offence: spawn_support.dealing(offence:, damage:),
       controls: [],
       gates: [],
       stack: None,

@@ -2135,6 +2135,22 @@ pub fn listed_by_row(
   )
 }
 
+/// The `Listed` effect of a row with no life of its own: its delay and, for a heal, the
+/// description that shows it.
+pub fn listed_without_row(
+  effect_id effect_id: Spell4EffectsId,
+  delay_ms delay_ms: Int,
+  damage damage: Option(SpellDamageDescription),
+) -> Listed {
+  Listed(
+    effect_id:,
+    delay_ms:,
+    until_removed: False,
+    instance_id: None,
+    damage:,
+  )
+}
+
 /// The `Listed` effect of a crowd-control state a strike carried: its row's delay and whether
 /// it lasts until removed, and the instance id its tell gave, which the client names the state
 /// by in its 0x87f (`opcode.0x87f`).

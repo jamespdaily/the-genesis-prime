@@ -61,7 +61,7 @@ import genesis_prime/shared/combat/area.{
   type Anchor, type Inside, type Placement, type Row, Box, Circle, Cone,
   FixedAtCaster, FixedAtTarget, FollowsCaster, FollowsTarget, Furthest,
   InsideRow, InsideShapes, LowestHealth, MissingMostHealth, Nearest, Placement,
-  Random, Rectangle, Row,
+  Random, Rectangle,
 }
 import genesis_prime/shared/combat/damage.{type Formula}
 import genesis_prime/shared/spell/effect_kind
@@ -997,27 +997,21 @@ fn area_row_of(
           id: constraints_id,
         )),
       )
-      let row_of = fn(order) {
-        Row(
-          min_range: constraints.min_range,
-          max_range: constraints.max_range,
-          degrees: constraints.angle,
-          target_count: constraints.target_count,
-          order:,
-        )
-      }
-      case constraints.target_selection {
-        1 -> Ok(Some(Ordered(row: row_of(Nearest))))
-        2 -> Ok(Some(Ordered(row: row_of(Furthest))))
-        3 -> Ok(Some(Ordered(row: row_of(Random))))
-        4 -> Ok(Some(ByHealth(row: row_of(LowestHealth), target_selection: 4)))
-        5 ->
-          Ok(
-            Some(ByHealth(row: row_of(MissingMostHealth), target_selection: 5)),
+      use area_row <- result.map(
+        spell_plan.constraint_row_of(constraints:)
+        |> result.replace_error(SelectionNotBuilt(
+          spell4_id: id,
+          target_selection: constraints.target_selection,
+        )),
+      )
+      Some(case area_row.order {
+        Nearest | Furthest | Random -> Ordered(row: area_row)
+        LowestHealth | MissingMostHealth ->
+          ByHealth(
+            row: area_row,
+            target_selection: constraints.target_selection,
           )
-        selection ->
-          Error(SelectionNotBuilt(spell4_id: id, target_selection: selection))
-      }
+      })
     }
   }
 }
