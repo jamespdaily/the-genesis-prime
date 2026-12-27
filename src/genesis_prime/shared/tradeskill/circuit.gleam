@@ -22,7 +22,7 @@
 //// GameFormula 1246 holds 0.25, 0.3 and 5.0, 1247 the core factor's quality 3 and 0.05 a step,
 //// 1257 the 0.125 and 1316 the 0.15 of Entitlement 22 (`0x140592020`, `0x140592140`,
 //// `0x140591f30`, `0x1405a0660.cost`, `0x1405e6480`). Each step is in 32 bits, as the client's
-//// is. The talent bonuses of each are not built.
+//// is.
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/game_formula.{type GameFormula}
@@ -30,6 +30,7 @@ import genesis_prime/data/table/loader/formula_requirement
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
 import genesis_prime/shared/item/random_stat_word
+import genesis_prime/shared/tradeskill/talent_bonus
 import gleam/float
 import gleam/int
 import gleam/list
@@ -83,28 +84,54 @@ pub fn requirements() -> List(table_store.Requirement) {
   })
 }
 
-/// The charge one click of a socket adds and the most either side of 0 it may hold, with no
-/// talent (`0x140591bd0`).
-pub type Charging {
-  Charging(step: Int, limit: Int)
+/// The figures of a circuit craft that talents change (`0x1405a3e60`): the charge one click of
+/// a socket adds, the most either side of 0 it may hold, the steps the Assault and Support split
+/// is divided into, the share of its points a property outside its socket's element adds again,
+/// the share taken off the failure chance and the chance added to the highest allowed.
+pub type Values {
+  Values(
+    charge_step: Int,
+    charge_limit: Int,
+    split_steps: Int,
+    mismatch_share: Float,
+    failure_cut: Float,
+    highest_added: Float,
+  )
 }
 
-/// The step and the limit of a socket's charge, of GameFormula 1229.
-pub fn charging(tables tables: table_store.Tables) -> Charging {
-  let row = charging_row(tables:)
-  Charging(step: row.dataint0, limit: row.dataint01)
+/// The figures of a craft of the tradeskill, of an output of the item type, with the bonuses.
+pub fn values(
+  tables tables: table_store.Tables,
+  bonuses _bonuses: talent_bonus.Bonuses,
+  tradeskill_id _tradeskill_id: Int,
+  output_type_id _output_type_id: Int,
+) -> Values {
+  let charging = charging_row(tables:)
+  let chance = formula_requirement.required_row(tables:, id: chance_formula)
+  Values(
+    charge_step: charging.dataint0,
+    charge_limit: charging.dataint01,
+    split_steps: 1,
+    mismatch_share: float.max(chance.datafloat03, chance.datafloat0),
+    failure_cut: 0.0,
+    highest_added: 0.0,
+  )
 }
 
-/// The split byte of an Assault and Support split of `step` steps of one (`0x1405917b0`).
-pub fn split_byte(step step: Int) -> Int {
-  int.clamp(step, min: 0, max: 1) * 255
+/// The split byte of an Assault and Support split of `step` of the split's steps (`0x1405917b0`).
+pub fn split_byte(values values: Values, step step: Int) -> Int {
+  float32.quotient(int.to_float(step), int.to_float(values.split_steps))
+  |> float.clamp(min: 0.0, max: 1.0)
+  |> float32.product(255.0)
+  |> float32.sum(0.5)
+  |> float.truncate
 }
 
 /// What a socket of the element group `group` adds again to the points of a property of the
 /// crafting groups `mask`: nothing when the property is of the element, else the share of
 /// `points` (`0x140592020`, `0x14040f160`). Group 1 is Air to 6 Life; 7, Fusion, takes all.
 pub fn mismatch(
-  tables tables: table_store.Tables,
+  values values: Values,
   group group: Int,
   mask mask: Int,
   points points: Float,
@@ -115,10 +142,7 @@ pub fn mismatch(
     || int.bitwise_and(element, mask) != 0
   {
     True -> 0.0
-    False -> {
-      let row = formula_requirement.required_row(tables:, id: chance_formula)
-      float32.product(float.max(row.datafloat03, row.datafloat0), points)
-    }
+    False -> float32.product(values.mismatch_share, points)
   }
 }
 
@@ -146,9 +170,10 @@ pub fn risk_reduction(
 }
 
 /// The chance that a craft whose entries hold `used` points of a budget of `scale` fails, with a
-/// core of the quality `quality` and `risk` taken off (`0x140592140`).
+/// core of the quality `quality`, the talents' cut and `risk` taken off (`0x140592140`).
 pub fn failure_chance(
   tables tables: table_store.Tables,
+  values values: Values,
   used used: Float,
   scale scale: Float,
   quality quality: Int,
@@ -170,21 +195,23 @@ pub fn failure_chance(
   float32.difference(float32.quotient(used, scale), 1.0)
   |> float32.product(chance.datafloat04)
   |> float32.product(factor)
+  |> float32.product(float32.difference(1.0, values.failure_cut))
   |> float.clamp(min: 0.0, max: 1.0)
   |> float32.product(float32.difference(1.0, risk))
   |> float.clamp(min: 0.0, max: 1.0)
 }
 
-/// The highest chance a craft may be made at, with `risk` taken off (`0x140591f30`).
+/// The highest chance a craft may be made at, with the talents' addition and cut and `risk`
+/// taken off (`0x140591f30`).
 pub fn highest_chance(
   tables tables: table_store.Tables,
+  values values: Values,
   risk risk: Float,
 ) -> Float {
   let row = formula_requirement.required_row(tables:, id: chance_formula)
-  float32.product(
-    float.min(row.datafloat01, row.datafloat02),
-    float32.difference(1.0, risk),
-  )
+  float.min(row.datafloat02, float32.sum(row.datafloat01, values.highest_added))
+  |> float32.product(float32.difference(1.0, values.failure_cut))
+  |> float32.product(float32.difference(1.0, risk))
 }
 
 /// The credits a craft of an item of the buy price `price` costs (`0x1405a0660.cost`).

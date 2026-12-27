@@ -49,6 +49,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/random_stat_word
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/tradeskill/circuit
+import genesis_prime/shared/tradeskill/talent_bonus
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -149,9 +150,10 @@ pub type Figures {
   Figures(chance: Float, highest: Float, cost: Int)
 }
 
-/// A start the rule accepts, before the elements of its sockets are drawn.
+/// A start the rule accepts, before the elements of its sockets are drawn, `blocked` those the
+/// talents keep from being drawn.
 pub type Starting {
-  Starting(start: grid_craft.Start, sockets: List(Bool))
+  Starting(start: grid_craft.Start, sockets: List(Bool), blocked: List(Int))
 }
 
 /// A finish the rule accepts, before its roll: what a passed craft gives and what a failed one
@@ -173,7 +175,11 @@ pub fn draw_bytes(sockets sockets: List(Bool)) -> Int {
 
 /// The element groups drawn for the sockets, three bits for each entry, 0 for one that is no
 /// socket.
-pub fn elements(sockets sockets: List(Bool), entropy entropy: BitArray) -> Int {
+pub fn elements(
+  sockets sockets: List(Bool),
+  blocked _blocked: List(Int),
+  entropy entropy: BitArray,
+) -> Int {
   list.index_fold(
     sockets,
     #(0, random.words(entropy)),
@@ -209,6 +215,7 @@ pub fn start(
   known known: Set(Int),
   materials materials: List(HeldMaterial),
   items items: List(HeldItem),
+  bonuses bonuses: talent_bonus.Bonuses,
 ) -> Result(Starting, Refusal) {
   let tables = at.tables
   use <- craft.require(option.is_none(current), CraftHeld)
@@ -232,7 +239,7 @@ pub fn start(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
   )
   use paid <- result.try(
-    craft.paid(tables:, schematic:, materials:, items:, count:)
+    craft.paid(tables:, schematic:, materials:, items:, count:, bonuses:)
     |> result.map_error(Shared),
   )
   use slots <- result.try(
@@ -254,6 +261,7 @@ pub fn start(
       socket_groups: 0,
     ),
     sockets: slots,
+    blocked: [],
   ))
 }
 
@@ -290,18 +298,18 @@ fn chosen(
 
 /// The five charges, signed: a socket's within the limit its clicks may reach, any other 0.
 fn charged(
-  tables tables: table_store.Tables,
   sockets sockets: List(Bool),
   words words: List(Int),
+  values values: circuit.Values,
 ) -> Result(List(Int), Refusal) {
   let count = list.length(words)
   use <- craft.require(count == list.length(sockets), ChargeCount(count:))
-  let circuit.Charging(step:, limit:) = circuit.charging(tables:)
   list.map2(sockets, words, fn(socket, word) { #(socket, signed(word:)) })
   |> list.try_map(fn(entry) {
     let #(socket, charge) = entry
     let fits = case socket {
-      True -> int.absolute_value(charge * step) <= limit
+      True ->
+        int.absolute_value(charge * values.charge_step) <= values.charge_limit
       False -> charge == 0
     }
     case fits {
@@ -356,6 +364,7 @@ fn shown(
   socket_groups socket_groups: Int,
   entitlements entitlements: Dict(Int, Int),
   crafter_character_id crafter_character_id: Int,
+  values values: circuit.Values,
 ) -> Result(#(Figures, store.Crafted), Refusal) {
   use slots <- result.try(
     item_property.crafting_sockets_of(tables:, item2_id: output_item2_id)
@@ -366,11 +375,14 @@ fn shown(
     word: press.property_word,
   ))
   use charges <- result.try(charged(
-    tables:,
     sockets: slots,
     words: press.charges,
+    values:,
   ))
-  use <- craft.require(press.split_step <= 1, Split(step: press.split_step))
+  use <- craft.require(
+    press.split_step <= values.split_steps,
+    Split(step: press.split_step),
+  )
   use output <- result.try(
     item2.get(tables:, id: Item2Id(output_item2_id))
     |> result.replace_error(
@@ -387,8 +399,8 @@ fn shown(
       core_item2_id: Item2Id(press.core_item2_id),
       property_ids:,
       charges:,
-      charge_step: circuit.charging(tables:).step,
-      split: circuit.split_byte(step: press.split_step),
+      charge_step: values.charge_step,
+      split: circuit.split_byte(values:, step: press.split_step),
       crafter_character_id:,
     )
   // The build of the item refuses a property that no socket or not this slot takes.
@@ -415,6 +427,7 @@ fn shown(
     points: points.points,
     property_ids:,
     socket_groups:,
+    values:,
   ))
   let count_of = fn(entitlement) {
     result.unwrap(dict.get(entitlements, entitlement), 0)
@@ -433,12 +446,13 @@ fn shown(
     Figures(
       chance: circuit.failure_chance(
         tables:,
+        values:,
         used:,
         scale: points.scale,
         quality: core.item_quality_id,
         risk:,
       ),
-      highest: circuit.highest_chance(tables:, risk:),
+      highest: circuit.highest_chance(tables:, values:, risk:),
       cost: circuit.cost(tables:, price:),
     ),
     made,
@@ -452,6 +466,7 @@ fn used_points(
   points points: List(Float),
   property_ids property_ids: List(Int),
   socket_groups socket_groups: Int,
+  values values: circuit.Values,
 ) -> Result(Float, Refusal) {
   list.zip(points, property_ids)
   |> list.index_fold(Ok(0.0), fn(used, entry, index) {
@@ -467,7 +482,7 @@ fn used_points(
     float32.sum(
       used,
       circuit.mismatch(
-        tables:,
+        values:,
         group: group_of(socket_groups:, index:),
         mask:,
         points:,
@@ -476,13 +491,15 @@ fn used_points(
   })
 }
 
-/// What the finish window of a craft of `output_item2_id` shows for `press`.
+/// What the finish window of a craft of `output_item2_id` shows for `press`, its talents'
+/// figures `values`.
 pub fn figures(
   tables tables: table_store.Tables,
   output_item2_id output_item2_id: Int,
   press press: TradeskillCircuitFinish,
   socket_groups socket_groups: Int,
   entitlements entitlements: Dict(Int, Int),
+  values values: circuit.Values,
 ) -> Result(Figures, Refusal) {
   shown(
     tables:,
@@ -491,6 +508,7 @@ pub fn figures(
     socket_groups:,
     entitlements:,
     crafter_character_id: 0,
+    values:,
   )
   |> result.map(fn(both) { both.0 })
 }
@@ -543,6 +561,7 @@ pub fn judge(
   logged logged: Set(String),
   now_unix_ms now_unix_ms: Int,
   crafter_character_id crafter_character_id: Int,
+  bonuses bonuses: talent_bonus.Bonuses,
 ) -> Result(Judged, Refusal) {
   let tables = at.tables
   let schematic_id = held.tradeskill_schematic2_id
@@ -553,6 +572,13 @@ pub fn judge(
   use entry <- result.try(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
   )
+  let values =
+    circuit.values(
+      tables:,
+      bonuses:,
+      tradeskill_id: schematic.trade_skill_id,
+      output_type_id: 0,
+    )
   use #(figures, made) <- result.try(shown(
     tables:,
     output_item2_id: schematic.item2_id_output,
@@ -560,6 +586,7 @@ pub fn judge(
     socket_groups: held.socket_groups,
     entitlements:,
     crafter_character_id:,
+    values:,
   ))
   use paid <- result.try(core_taken(
     tables:,

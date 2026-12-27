@@ -357,6 +357,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_index
 import genesis_prime/platform/who_table.{type LookedUp}
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who
@@ -16792,6 +16793,7 @@ fn craft_taken(
       now_unix_ms: step.unix_milliseconds(now:),
       schematic_id: schematic,
       count:,
+      bonuses: bonuses_of(state:, rules:),
     )
   case decided {
     Error(why) ->
@@ -16838,6 +16840,7 @@ fn circuit_started(
       known: state.schematics,
       materials: state.materials,
       items: state.items,
+      bonuses: bonuses_of(state:, rules:),
     )
   {
     Error(why) ->
@@ -16867,7 +16870,11 @@ fn circuit_start_drawn(
   let start =
     grid_craft.Start(
       ..starting.start,
-      socket_groups: circuit_craft.elements(sockets: starting.sockets, entropy:),
+      socket_groups: circuit_craft.elements(
+        sockets: starting.sockets,
+        blocked: starting.blocked,
+        entropy:,
+      ),
     )
   craft_start_asked(state:, rules:, start:, facts:, seq: None)
 }
@@ -16920,6 +16927,7 @@ fn circuit_judged(
     logged: state.logged,
     now_unix_ms: step.unix_milliseconds(now:),
     crafter_character_id: store.character_id_number(state.character_id),
+    bonuses: bonuses_of(state:, rules:),
   )
 }
 
@@ -17242,6 +17250,11 @@ fn talents_of(
   )
 }
 
+/// The bonuses of the talents the state holds.
+fn bonuses_of(state state: State, rules rules: Rules) -> talent_bonus.Bonuses {
+  talent_bonus.of(picks: state.talent_picks, tables: rules.tables)
+}
+
 /// One 0x0860 for each of the entries, with the talents the state holds.
 fn profession_frames(
   state state: State,
@@ -17348,6 +17361,7 @@ fn grid_asked(
           known: state.schematics,
           materials: state.materials,
           items: state.items,
+          bonuses: bonuses_of(state:, rules:),
         )
       {
         Error(why) ->

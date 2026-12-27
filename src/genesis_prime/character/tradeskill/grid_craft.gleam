@@ -62,6 +62,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/tradeskill/circuit
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/dict
@@ -264,6 +265,7 @@ pub fn start(
   known known: Set(Int),
   materials materials: List(HeldMaterial),
   items items: List(HeldItem),
+  bonuses bonuses: talent_bonus.Bonuses,
 ) -> Result(Start, Refusal) {
   let tables = at.tables
   let schematic_id = press.schematic_id
@@ -295,7 +297,14 @@ pub fn start(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
   )
   use paid <- result.try(
-    craft.paid(tables:, schematic:, materials:, items:, count: press.count)
+    craft.paid(
+      tables:,
+      schematic:,
+      materials:,
+      items:,
+      count: press.count,
+      bonuses:,
+    )
     |> result.map_error(Shared),
   )
   // The finish gives the item, so a recipe that could give none takes nothing now.

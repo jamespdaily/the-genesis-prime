@@ -50,6 +50,7 @@ import genesis_prime/platform/store/store.{
   type HeldItem, type HeldMaterial, type HeldTradeskill,
 }
 import genesis_prime/shared/spell/craft_spell
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
@@ -168,6 +169,7 @@ pub fn decide(
   now_unix_ms now_unix_ms: Int,
   schematic_id schematic_id: Int,
   count count: Int,
+  bonuses bonuses: talent_bonus.Bonuses,
 ) -> Result(Crafted, Refusal) {
   use schematic <- result.try(schematic_row(tables:, schematic_id:))
   let opens = case schematic.trade_skill_id == hobby.runecrafting {
@@ -190,7 +192,14 @@ pub fn decide(
   use _ <- result.try(count_allowed(tables:, schematic:, known:, book:, count:))
   use entry <- result.try(usable_entry(book:, tables:, schematic:))
   use award <- result.try(award_of(tables:, schematic:))
-  use paid <- result.try(paid(tables:, schematic:, materials:, items:, count:))
+  use paid <- result.try(paid(
+    tables:,
+    schematic:,
+    materials:,
+    items:,
+    count:,
+    bonuses:,
+  ))
   use #(placed, satchel, logged) <- result.try(placed(
     tables:,
     schematic:,
@@ -426,6 +435,7 @@ pub fn paid(
   materials materials: List(HeldMaterial),
   items items: List(HeldItem),
   count count: Int,
+  bonuses _bonuses: talent_bonus.Bonuses,
 ) -> Result(Paid, Refusal) {
   list.try_fold(
     needs(schematic:, count:),

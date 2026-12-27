@@ -146,6 +146,7 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_achievement_reward
 import genesis_prime/data/table/tradeskill_additive
+import genesis_prime/data/table/tradeskill_bonus
 import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/table/tradeskill_material
 import genesis_prime/data/table/tradeskill_schematic2
@@ -471,6 +472,7 @@ pub fn entries() -> List(store.Entry) {
     tradeskill.entry(),
     tradeskill_achievement_reward.entry(),
     tradeskill_additive.entry(),
+    tradeskill_bonus.entry(),
     tradeskill_harvesting_info.entry(),
     tradeskill_material.entry(),
     tradeskill_schematic2.entry(),

@@ -27,6 +27,10 @@
 //// and a craft whose output has no room is refused with nothing taken.
 
 import character/character_loot_support as loot
+import character/craft_bench.{
+  type Bench, type Setup, Bench, Setup, bench, cloth_id, craft_message,
+  first_guid, metal_id, setup, weapon, weapon_materials, weapons_station,
+}
 import character/world_entry_support
 import genesis_prime/character/achievement_earn.{ItemGained, TierReached}
 import genesis_prime/character/character.{type State, State}
@@ -44,13 +48,11 @@ import genesis_prime/data/message/supply_satchel_update
 import genesis_prime/data/message/tradeskill_craft_result
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
-import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import shared/item/item_charge_support
@@ -65,28 +67,18 @@ import support/quest_support
 import support/trainer_support as trainers
 import tools/owned_test
 
-/// Creature2 56722: a station of tradeskill 1.
-const weapons_station = 56_722
-
 /// Creature2 6999: a station of tradeskill 2 (Cooking).
 const cooking_station = 6999
 
 /// Creature2 21793: a station of any tradeskill.
 const any_station = 21_793
 
-/// The plain recipe the most tests use.
-const weapon = 1243
-
 const weapon_output = 14_892
 
-/// 14781 and 14982: the satchel materials of recipe 1243 and their material ids.
+/// 14781 and 14982: the satchel materials of recipe 1243.
 const metal = 14_781
 
-const metal_id = 11
-
 const cloth = 14_982
-
-const cloth_id = 107
 
 /// Recipe 2940 (tier 2) and its materials 14782 (material 12) and 14985 (material 110).
 const tier_two = 2940
@@ -141,10 +133,7 @@ const runecrafting = 22
 /// The reason of the item frames of a craft: Item.CodeEnumItemUpdateReason Crafting.
 const reason_crafting = 17
 
-/// The guids the tests plant for the stacks the character holds, and the guid the store gives the
-/// output's new stack.
-const first_guid = 9001
-
+/// The guid the store gives the output's new stack.
 const made_guid = 9100
 
 const opcode_item_added = 0x0111
@@ -227,92 +216,8 @@ fn failed(schematic schematic: Int) -> Told {
   Result(pass: 0, schematic:, item2: 0, experience: 0)
 }
 
-/// What a test plants: the station, the player's reach to it, the book and the schematics, the
-/// satchel and the stacks in the bags (an item and a count each, planted from slot 0 with the guids
-/// from 9001), and the window held.
-type Setup {
-  Setup(
-    station: Int,
-    gap: Float,
-    tradeskills: List(store.HeldTradeskill),
-    schematics: List(Int),
-    satchel: List(store.HeldMaterial),
-    bags: List(#(Int, Int)),
-    window: Option(interaction.OpenWindow),
-    quests: List(store.QuestRow),
-  )
-}
-
-/// A character of tradeskill 16 at 0 experience who knows recipe 1243 and holds nothing to make
-/// it, at a station in reach whose window it holds.
-fn setup() -> Setup {
-  Setup(
-    station: weapons_station,
-    gap: 1.0,
-    tradeskills: [
-      store.HeldTradeskill(tradeskill_id: 16, experience: 0, active: True),
-    ],
-    schematics: [weapon],
-    satchel: [],
-    bags: [],
-    window: Some(interaction.Station(unit_id: trainers.unit)),
-    quests: [],
-  )
-}
-
-/// The materials of recipe 1243 for one craft: ten of the metal and four of the cloth.
-fn weapon_materials() -> Setup {
-  Setup(..setup(), satchel: [
-    store.HeldMaterial(material_id: metal_id, count: 10),
-    store.HeldMaterial(material_id: cloth_id, count: 4),
-  ])
-}
-
-type Bench {
-  Bench(state: State, rules: Rules, picture: shown.Picture)
-}
-
-fn bench(setup setup: Setup, tables tables: table_store.Tables) -> Bench {
-  let #(player, rules) =
-    driver.a_player_in(tables:, level: 10, quests: setup.quests)
-  let kept =
-    list.filter(player.character.items, fn(item) { item.location != 1 })
-  let planted =
-    item_charge_support.bag_stacks(stacks: setup.bags, first_guid: first_guid)
-  Bench(
-    state: State(
-      ..player.character,
-      items: list.append(kept, planted),
-      tradeskills: setup.tradeskills,
-      schematics: set.from_list(setup.schematics),
-      materials: setup.satchel,
-      window: setup.window,
-    ),
-    rules: trainers.rules_with_the_vendor(rules:),
-    picture: trainers.picture_with_the_vendor(
-      creature_id: setup.station,
-      gap: setup.gap,
-    ),
-  )
-}
-
 fn on_the_fixture(setup setup: Setup) -> Bench {
   bench(setup:, tables: character_tables.shared())
-}
-
-/// The craft message of the attached unit, the station being the unit of the picture.
-fn craft_message(
-  bench bench: Bench,
-  schematic schematic: Int,
-  count count: Int,
-) -> character_message.Message {
-  character_message.Craft(
-    from: bench.state.unit,
-    station: trainers.unit,
-    schematic:,
-    count:,
-    facts: facts_support.at(picture: bench.picture, now_ms: 1000),
-  )
 }
 
 fn crafted(
