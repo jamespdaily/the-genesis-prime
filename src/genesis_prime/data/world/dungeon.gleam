@@ -185,14 +185,14 @@ pub fn by_world(world_id world_id: Int) -> Result(Dungeon, Nil) {
 
 /// The dungeon the group finder queues for by this MatchingGameMap row.
 pub fn by_finder_map(map_id map_id: Int) -> Result(Dungeon, Nil) {
-  list.find(dungeons, fn(dungeon) {
-    dungeon.finder_map_id == map_id && map_id == 11
-  })
+  list.find(dungeons, fn(dungeon) { dungeon.finder_map_id == map_id })
 }
 
 /// The MatchingGameMap rows the group finder queues for, lowest first.
 pub fn finder_maps() -> List(Int) {
-  list.sort([11], int.compare)
+  dungeons
+  |> list.map(fn(dungeon) { dungeon.finder_map_id })
+  |> list.sort(int.compare)
 }
 
 /// The dungeon the portal of this Creature2 row leads into.

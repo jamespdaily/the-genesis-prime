@@ -1151,12 +1151,13 @@ fn add_member(
     ),
   )
   |> then(mark_group(_, roster.group))
-  |> then(
-    finding(_, finder_rule.joined(
+  |> then(finding(
+    _,
+    finder_rule.joined(
       _,
       list.map(roster.members, fn(member) { member.card.identity }),
-    )),
-  )
+    ),
+  ))
 }
 
 /// Takes `identity` out of the group: the lead passes to the first to have joined, a group
@@ -1348,7 +1349,8 @@ fn ended_group(
   roster: Roster,
   drop: fn(State, GroupId) -> Done,
 ) -> Done {
-  let disbanded = Left(group: roster.group, reason: group_remove_reason.Disband)
+  let disbanded =
+    Left(group: roster.group, reason: group_remove_reason.Disband)
   #(state, to_members(state:, members: roster.members, delivery: disbanded))
   |> then(
     cancel_invites(_, fn(invite) { is_member(roster, invite.from.identity) }),

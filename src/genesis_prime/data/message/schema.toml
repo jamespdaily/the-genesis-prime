@@ -7614,7 +7614,7 @@ summary = "a queue of a player alone for a match type that names no map"
 fields = [
   { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5f8", named_by = "opcode.0x5f8", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
   { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5f8", named_by = "opcode.0x5f8" },
-  { name = "roles", kind = "unsigned", bits = 16, evidence = "opcode.0x5f8", named_by = "opcode.0x5f8" },
+  { name = "roles", kind = "unsigned", bits = 32, evidence = "opcode.0x5f8", named_by = "opcode.0x5f8" },
 ]
 
 [[message]]

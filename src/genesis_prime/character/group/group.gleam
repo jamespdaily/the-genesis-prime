@@ -361,11 +361,7 @@ pub fn entered(
       let stands = State(..stands, finder: found)
       #(
         stands,
-        list.flatten([
-          countdown,
-          own_place(stands),
-          finder_said(stands, arrived),
-        ]),
+        list.flatten([countdown, own_place(stands), finder_said(stands, arrived)]),
       )
     }
   }
@@ -436,10 +432,7 @@ pub fn finder_asked(
         Down(..) | Unwatched -> []
       }
   }
-  #(
-    State(..group, finder: state),
-    list.append(told, finder_said(group, effects)),
-  )
+  #(State(..group, finder: state), list.append(told, finder_said(group, effects)))
 }
 
 /// The player is owed the move into its match's copy, or none (`finder.owes`).
@@ -1255,7 +1248,11 @@ fn finder_said(group: State, effects: List(finder.Effect)) -> List(Effect) {
 fn asked_of_finder(group: State, ask: finder_rule.Ask) -> List(Effect) {
   case group.service {
     Up(watch:, connection:, card:, ..) -> [
-      tell_groups(watch:, connection:, command: groups_rule.Finds(card:, ask:)),
+      tell_groups(
+        watch:,
+        connection:,
+        command: groups_rule.Finds(card:, ask:),
+      ),
     ]
     Down(..) | Unwatched -> []
   }

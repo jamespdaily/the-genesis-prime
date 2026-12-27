@@ -232,10 +232,8 @@ pub fn delivered(
       }
       refused(state, result)
     }
-    finder_rule.AsksRoles(..) -> {
-      let _stub = may_play
-      #(state, [])
-    }
+    finder_rule.AsksRoles(number:, maps:, random:, leads:) ->
+      asks_roles(number:, maps:, random:, leads:, may_play:)
     finder_rule.MemberRoles(member:, roles:) -> #(state, [
       sent(
         finder_member_roles.message_id,
@@ -504,7 +502,10 @@ fn queue(
         Ok(maps) ->
           case up, wanted.as_party {
             True, True ->
-              asks(state, finder_rule.QueueParty(maps:, random: wanted.random))
+              asks(
+                state,
+                finder_rule.QueueParty(maps:, random: wanted.random),
+              )
             True, False ->
               asks(
                 state,
@@ -602,11 +603,7 @@ fn allowed(
   )
   let maps = case wanted.random {
     True ->
-      list.filter(dungeon.finder_maps(), may_play(
-        player.tables,
-        player.level,
-        _,
-      ))
+      list.filter(dungeon.finder_maps(), may_play(player.tables, player.level, _))
     False -> list.unique(wanted.maps)
   }
   case maps, wanted.random {
@@ -768,7 +765,10 @@ fn teleport(state: State, player: Player) -> #(State, List(Effect)) {
         ])
         // Pressed while the start's own move is owed, it keeps that move's reset.
         False, False -> #(state, [
-          Enters(copy: match.copy, entering: option.unwrap(match.owed, AsItIs)),
+          Enters(
+            copy: match.copy,
+            entering: option.unwrap(match.owed, AsItIs),
+          ),
         ])
       }
     Nowhere | RoleChecking(..) | Queued | Checking ->

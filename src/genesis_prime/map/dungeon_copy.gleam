@@ -126,8 +126,10 @@ pub fn reset(copy copy: Copy, now now: Now) -> Copy {
 
 /// Whether the copy was made new after the Unix time `unix_ms`.
 pub fn made_new_after(copy copy: Copy, unix_ms unix_ms: Int) -> Bool {
-  let _stub = #(copy, unix_ms)
-  False
+  case copy {
+    DungeonCopy(made_new_at_unix_ms: Some(made_ms), ..) -> made_ms > unix_ms
+    DungeonCopy(made_new_at_unix_ms: None, ..) | NoDungeon -> False
+  }
 }
 
 /// Whether the copy is in use at monotonic time `now_ms`: a player is inside or starting

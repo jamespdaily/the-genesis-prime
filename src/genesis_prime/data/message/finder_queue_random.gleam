@@ -30,7 +30,7 @@ pub fn encode(message: FinderQueueRandom) -> Result(BitArray, EncodeError) {
     5,
   )
   |> bit_stream.write_unsigned("queue_flags", message.queue_flags, 32)
-  |> bit_stream.write_unsigned("roles", message.roles, 16)
+  |> bit_stream.write_unsigned("roles", message.roles, 32)
   |> bit_stream.finish
 }
 
@@ -40,7 +40,7 @@ pub fn decode(body: BitArray) -> Result(FinderQueueRandom, DecodeError) {
   use #(match_type, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   let match_type = match_type.from_value(match_type)
   use #(queue_flags, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(roles, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(roles, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(FinderQueueRandom(match_type:, queue_flags:, roles:))
 }

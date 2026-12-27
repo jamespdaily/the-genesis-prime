@@ -4318,9 +4318,9 @@ fn reset_next(
       #(State(..state, asking: Some(kind)), [
         AskCopy(
           map: own_copy(state:, world_id:),
-          message: map_message.ResetCopy(unless_made_after_unix_ms: reset_since(
-            asker,
-          )),
+          message: map_message.ResetCopy(
+            unless_made_after_unix_ms: reset_since(asker),
+          ),
           kind:,
         ),
       ])
@@ -4416,7 +4416,8 @@ fn group_decided(
     fn(done, effect) {
       case effect {
         group.Enters(copy:, entering:) -> {
-          let #(state, outs) = entering_match(state: done.0, copy:, entering:)
+          let #(state, outs) =
+            entering_match(state: done.0, copy:, entering:)
           #(state, list.append(done.1, outs))
         }
         group.Log(..)

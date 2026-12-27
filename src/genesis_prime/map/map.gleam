@@ -1407,7 +1407,12 @@ pub fn step(
       caller:,
       message: map_message.ResetCopy(unless_made_after_unix_ms:),
     )) ->
-      reset_asked(state:, caller:, unless_made_after_unix_ms:, now: input.now)
+      reset_asked(
+        state:,
+        caller:,
+        unless_made_after_unix_ms:,
+        now: input.now,
+      )
     OwnEvent(Told(message: Tells(told:))) ->
       told_by(state:, told:, now_ms: input.now.monotonic_ms)
     OwnEvent(Asked(message: Tells(..), ..))

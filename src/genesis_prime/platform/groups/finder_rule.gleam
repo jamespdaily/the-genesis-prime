@@ -239,7 +239,10 @@ pub fn next_number(state: State(id, card)) -> Int {
 }
 
 pub fn held(state state: State(id, card), player player: id) -> Held {
-  use <- bool.guard(result.is_ok(entry_of(state.queue, player)), InQueue)
+  use <- bool.guard(
+    result.is_ok(entry_of(state.queue, player)),
+    InQueue,
+  )
   use <- bool.guard(result.is_ok(role_check_of(state, player)), InRoleCheck)
   case check_of(state, player), dict.get(state.matched, player) {
     Ok(_), _ -> InCheck
@@ -286,7 +289,8 @@ pub fn ask(
     Answer(accept:) ->
       case held, accept {
         InCheck, True -> accepted(state, player, now)
-        InCheck, False -> dropped(state:, player:, why: Declined, silent: [])
+        InCheck, False ->
+          dropped(state:, player:, why: Declined, silent: [])
         Nowhere, _ | InRoleCheck, _ | InQueue, _ | Matched(..), _ -> #(state, [
           Ignored("an answer with no ready check"),
         ])
@@ -383,10 +387,12 @@ pub fn gone(
       case entry_of(state.queue, player) {
         Ok(Entry(as_party: True, ..) as entry) ->
           party_unqueued(state, entry, offline: !replaced, silent: [player])
-        Ok(Entry(as_party: False, ..) as entry) -> unqueued(state, entry.number)
+        Ok(Entry(as_party: False, ..) as entry) ->
+          unqueued(state, entry.number)
         Error(Nil) -> #(state, [])
       }
-    InCheck -> dropped(state:, player:, why: Withdrew, silent: [player])
+    InCheck ->
+      dropped(state:, player:, why: Withdrew, silent: [player])
     Matched(alone: True, ..) if !replaced -> #(
       State(..state, matched: dict.delete(state.matched, player)),
       [],
@@ -481,7 +487,10 @@ fn ids(players: List(Player(id, card))) -> List(id) {
 }
 
 fn average_wait(state: State(id, card)) -> Int {
-  state.settings.short_ms
+  case state.waits {
+    [] -> state.settings.short_ms
+    waits -> int.sum(waits) / list.length(waits)
+  }
 }
 
 // ---- the role check ----
@@ -493,8 +502,38 @@ fn party_asked(
   maps maps: List(Int),
   random random: Bool,
 ) -> Done(id, card) {
-  let _stub = #(party, maps, random)
-  #(state, [Tell(player, Refused(NotLeader))])
+  let refused = fn(why) { #(state, [Tell(player, Refused(why))]) }
+  case party {
+    Some(Party(leader:, members:)) if leader == player -> {
+      use <- bool.lazy_guard(
+        list.any(members, fn(member) { !member.online }),
+        fn() { refused(MemberOffline) },
+      )
+      use <- bool.lazy_guard(
+        list.any(members, fn(member) { held(state:, player: member.id) != Nowhere }),
+        fn() { refused(MemberBusy) },
+      )
+      let #(state, number) = numbered(state)
+      let check =
+        RoleCheck(number:, members:, maps:, random:, answers: [])
+      let state =
+        State(..state, role_checks: list.append(state.role_checks, [check]))
+      let asked =
+        list.map(members, fn(member) {
+          Tell(
+            member.id,
+            AsksRoles(number:, maps:, random:, leads: member.id == leader),
+          )
+        })
+      #(
+        state,
+        list.append(asked, [
+          StartTimer(number:, after_ms: state.settings.role_ms),
+        ]),
+      )
+    }
+    Some(_) | None -> refused(NotLeader)
+  }
 }
 
 fn role_answered(
@@ -504,8 +543,49 @@ fn role_answered(
   reply reply: Reply,
   now now: Now,
 ) -> Done(id, card) {
-  let _stub = #(player, number, reply, now)
-  #(state, [Ignored("a role answer with no role check open for it")])
+  let ignored = #(state, [
+    Ignored("a role answer with no role check open for it"),
+  ])
+  case role_check_of(state, player) {
+    Error(Nil) -> ignored
+    Ok(check) -> {
+      use <- bool.guard(
+        check.number != number
+          || list.any(check.answers, fn(answer) { answer.0 == player }),
+        ignored,
+      )
+      case reply {
+        Declines ->
+          role_check_failed(state:, check:, why: Unanswered, silent: [])
+        Unfit -> role_check_failed(state:, check:, why: NoneFit, silent: [])
+        Takes(roles:, maps:) -> {
+          let check =
+            RoleCheck(
+              ..check,
+              answers: [#(player, roles, maps), ..check.answers],
+            )
+          let others =
+            list.map(check.members, fn(member) { member.id })
+            |> told([player], fn(_) { MemberRoles(member: player, roles:) })
+          let role_checks =
+            list.map(state.role_checks, fn(other) {
+              case other.number == check.number {
+                True -> check
+                False -> other
+              }
+            })
+          let state = State(..state, role_checks:)
+          case list.length(check.answers) == list.length(check.members) {
+            False -> #(state, others)
+            True -> {
+              use state <- then(#(state, others))
+              party_queued(state, check, now)
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 /// The role check is off, and every member but the `silent` told why.
@@ -517,9 +597,11 @@ fn role_check_failed(
 ) -> Done(id, card) {
   #(without_role_check(state, check), [
     CancelTimer(check.number),
-    ..told(list.map(check.members, fn(member) { member.id }), silent, fn(_) {
-      RoleCheckFailed(why)
-    })
+    ..told(
+      list.map(check.members, fn(member) { member.id }),
+      silent,
+      fn(_) { RoleCheckFailed(why) },
+    )
   ])
 }
 
@@ -576,7 +658,8 @@ fn party_queued(
       queued_at_ms: now.monotonic_ms,
       wait: number,
     )
-  let #(state, effects) = added(state, entry, random: check.random)
+  let #(state, effects) =
+    added(state, entry, random: check.random)
   #(state, [CancelTimer(check.number), ..effects])
 }
 
@@ -763,7 +846,8 @@ fn unanswered(
         !list.contains(check.accepted, player.id)
       })
     })
-  let told = told(ids(everybody(out)), [], fn(_) { DroppedFromCheck(Declined) })
+  let told =
+    told(ids(everybody(out)), [], fn(_) { DroppedFromCheck(Declined) })
   cancelled(state:, check:, out:, told:)
 }
 
@@ -1023,7 +1107,8 @@ fn found(
       !list.any(entries, fn(taken) { taken.number == entry.number })
     })
   let #(state, number) = numbered(State(..state, queue:))
-  let check = Check(number:, maps: shared(entries), entries:, accepted: [])
+  let check =
+    Check(number:, maps: shared(entries), entries:, accepted: [])
   let state = State(..state, checks: list.append(state.checks, [check]))
   let players = everybody(entries)
   let found = MatchFound(players: list.length(players))
@@ -1047,7 +1132,8 @@ fn seated(roles: List(Int), slots: List(Int)) -> Bool {
     [] -> True
     [first, ..rest] ->
       list.any(list.unique(slots), fn(slot) {
-        int.bitwise_and(first, slot) != 0 && seated(rest, without(slots, slot))
+        int.bitwise_and(first, slot) != 0
+        && seated(rest, without(slots, slot))
       })
   }
 }
