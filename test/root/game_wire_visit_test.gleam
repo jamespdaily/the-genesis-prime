@@ -247,6 +247,7 @@ pub fn a_player_visits_an_owner_sits_on_their_chair_and_goes_home_test() -> Nil 
   assert chair_unit_id == chair as "the visitor sits in the owner's chair"
 
   game_client.close(game: owner)
+  login_support.await_in_registry(started:, name: "Bea Owner", present: False)
   let #(left, have) =
     await_settled(
       time:,
