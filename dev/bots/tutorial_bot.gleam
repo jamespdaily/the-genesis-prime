@@ -2308,17 +2308,22 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
   }
 }
 
-/// The bot after the go of a cast of this cast time. A cast with none goes at once, so its
-/// progress is in the read that confirmed the press; else the cast time passes and the go is
-/// read (`went`).
+/// The bot after the go of a cast of this cast time. A cast with none goes at once, and one
+/// with several goes may write its progress with the first, so either has its progress in
+/// the read that confirmed the press: the cast time passes, and what its later goes wrote is
+/// read with nothing asked of it. Else the cast time passes and the go is read (`went`).
 fn gone(bot bot: Bot, cast_ms cast_ms: Int) -> Result(Bot, Halt) {
   let progressed =
     list.any(newest_read(bot:), fn(frame) {
       frame.message_id == quest_objective_progress.message_id
     })
-  case cast_ms == 0 && progressed {
-    True -> Ok(bot)
-    False -> {
+  case progressed, cast_ms {
+    True, 0 -> Ok(bot)
+    True, _ -> {
+      bot.env.advance(cast_ms)
+      Ok(settle(bot))
+    }
+    False, _ -> {
       bot.env.advance(cast_ms)
       went(bot:)
     }
