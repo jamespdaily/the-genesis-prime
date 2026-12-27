@@ -447,7 +447,7 @@ pub type Waiting {
     seq: Option(Int),
   )
   /// The pick of the item a loot bag the character opens, or gear it salvages, gives among `drops`.
-  WaitingBagOpen(bag: store.HeldItem, drops: List(Drop), amount: Int)
+  WaitingBagOpen(bag: store.HeldItem, drops: List(Drop))
   /// Where an accepted additive moves the marker of the grid craft held.
   WaitingAdditive(addition: grid_craft.Addition, seq: Int)
   /// The element of each socket of a circuit craft that starts.

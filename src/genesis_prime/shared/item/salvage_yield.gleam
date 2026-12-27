@@ -8,7 +8,7 @@
 //// power level, quality ─▶ each kind's items and shares ─┴▶ weight x share per item
 //// ```
 ////
-//// - **One thing per salvage is a marked guess** (`given`): no record says how many a salvage
+//// - **One salvage gives one thing**, this project's choice: no record says how many a salvage
 ////   of gear gives, as the recorded shares are over all results.
 //// - **Kinds** are weighted in tenths of a percent of the retail pool; old reagents with no item
 ////   of today are left out, so a type's weights do not add to 1000. The shares of one kind add
@@ -37,9 +37,6 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/result
-
-/// How many results one salvage gives.
-pub const given = 1
 
 /// The scrap below item level 35 (Nano Tech Parts) and from it (Eldan Tech Remnants).
 const scrap_below = 13_099

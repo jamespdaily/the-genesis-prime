@@ -68,8 +68,8 @@ pub type Decision {
   NoEffect(why: String)
   /// The request is refused with the item error `code`, the item kept.
   Refused(item: HeldItem, code: Int)
-  /// The item is a bag with a record or gear: it gives `amount` of one of `drops`.
-  Opens(bag: HeldItem, drops: List(Drop), amount: Int)
+  /// The item is a bag with a record or gear: it gives one of `drops`.
+  Opens(bag: HeldItem, drops: List(Drop))
 }
 
 /// What the Salvage and SalvageException tables say of an item: the flags of each exception row by
@@ -270,7 +270,7 @@ fn allowed(
           case
             loot_bag_content.get(contents:, bag_item2_id: item.item2_id.value)
           {
-            Ok(drops) -> Opens(bag: item, drops:, amount: 1)
+            Ok(drops) -> Opens(bag: item, drops:)
             Error(Nil) -> Refused(item:, code: error_unusable)
           }
       }
@@ -296,7 +296,7 @@ fn salvaged(
     salvage_yield.drops(tables:, row:, level: leveled.power_level)
   }
   case found {
-    Ok(drops) -> Opens(bag: item, drops:, amount: salvage_yield.given)
+    Ok(drops) -> Opens(bag: item, drops:)
     Error(Nil) ->
       NoEffect(
         why: "the item's type has no salvage results, or its row or its power core's is missing",
