@@ -1576,9 +1576,9 @@ pub fn only_alive_friendly_players_with_a_place_other_than_the_caster_are_ally_c
         ),
       ),
       // The other faction: in the caster's group 7, in another group, in none.
-      #(13, in_group(player: hostile_player(x: 13.0), group_id: 7)),
-      #(14, in_group(player: hostile_player(x: 14.0), group_id: 8)),
-      #(15, in_group(player: hostile_player(x: 15.0), group_id: 0)),
+      #(13, hostile_in_group(x: 13.0, group_id: 7)),
+      #(14, hostile_in_group(x: 14.0, group_id: 8)),
+      #(15, hostile_in_group(x: 15.0, group_id: 0)),
     ])
   let candidate = fn(unit_id, x, health, missing_health) {
     Candidate(
@@ -1604,24 +1604,29 @@ pub fn only_alive_friendly_players_with_a_place_other_than_the_caster_are_ally_c
     as "a caster in no group shares none with a player in none"
 }
 
-fn hostile_player(x x: Float) -> shown.Shown {
-  player_at(x:, disposition: faction_level.Hostile, alive: True)
-}
-
-/// The player in the group given, 0 for none.
-fn in_group(player player: shown.Shown, group_id group_id: Int) -> shown.Shown {
-  let assert ShownPlayer(state:) = player as "the helper is given a player"
-  ShownPlayer(state: PlayerState(..state, group_id:))
-}
-
 /// The player with the health and the maximum its viewer's client holds.
 fn with_health(
   player player: shown.Shown,
   health health: Int,
   maximum_health maximum_health: Int,
 ) -> shown.Shown {
+  changed(player:, by: fn(state) {
+    PlayerState(..state, health:, maximum_health:)
+  })
+}
+
+/// A player `x` metres east, Hostile to the caster by its faction, in the group `group_id`.
+fn hostile_in_group(x x: Float, group_id group_id: Int) -> shown.Shown {
+  player_at(x:, disposition: faction_level.Hostile, alive: True)
+  |> changed(by: fn(state) { PlayerState(..state, group_id:) })
+}
+
+fn changed(
+  player player: shown.Shown,
+  by change: fn(PlayerState) -> PlayerState,
+) -> shown.Shown {
   let assert ShownPlayer(state:) = player as "the helper is given a player"
-  ShownPlayer(state: PlayerState(..state, health:, maximum_health:))
+  ShownPlayer(state: change(state))
 }
 
 pub fn facts_hold_the_talkable_creatures_and_objects_as_of_the_units_now_test() -> Nil {
