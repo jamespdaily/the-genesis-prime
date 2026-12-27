@@ -11,6 +11,8 @@
 ////   of a world this server has not built.
 //// - The MatchingGameMap rows of World 1232 (Infestation, an expedition) are 74 (match type 8,
 ////   levels 19 to 50), 81 (15, level 50) and 117 (11, level 50), so no Dungeon queue holds it.
+//// - Those of World 3180 (Fragment Zero, an expedition) are 72 (match type 8), 79 (15) and
+////   115 (11).
 //// - `0x1405c3790`: the client offers a random queue of the maps the player's level may play.
 ////   `0x14076c380`: a queue whose 0x5df names no map opens no queue window. `0x14073bc90`:
 ////   queue flag 1 is a random queue.
@@ -21,6 +23,7 @@ import genesis_prime/character/group/finder
 import genesis_prime/data/message/finder_asked
 import genesis_prime/data/message/finder_queue.{type FinderQueue, FinderQueue}
 import genesis_prime/data/message/match_type
+import genesis_prime/data/world/dungeon
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/groups/finder_rule
 import genesis_prime/platform/step/step
@@ -183,6 +186,20 @@ pub fn every_built_dungeon_can_be_queued_for_at_its_levels_test() -> Nil {
     as "several maps at once"
   let #(_, ask, effects) = asks(30, maps([10, 8]))
   assert #(ask, effects) == #(None, refused(2)) as "one of them out of reach"
+}
+
+pub fn fragment_zeros_finder_maps_are_refused_as_a_dungeon_queue_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(built) = dungeon.by_world(world_id: 3180)
+    as "Fragment Zero is built"
+  assert built.finder_map_id == None
+  list.each([72, 79, 115], fn(map) {
+    assert #(map, dungeon.by_finder_map(map_id: map)) == #(map, Error(Nil))
+    let #(_, ask, effects) =
+      asks(50, FinderQueue(..queue(), matching_game_map_ids: [map]))
+    assert #(map, ask, effects)
+      == #(map, None, [finder.Send(scenes.result_frame(result: 4, status: 0))])
+  })
 }
 
 pub fn a_random_queue_holds_the_built_dungeons_of_the_players_level_test() -> Nil {

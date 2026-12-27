@@ -612,6 +612,7 @@ fn leaving_for(
         tables: unit_settings.tables,
         dungeon: _,
         faction: Faction2Id(entered.identity.faction_id),
+        kept: entered.return_place,
       ))
   }
   let moved = case place {

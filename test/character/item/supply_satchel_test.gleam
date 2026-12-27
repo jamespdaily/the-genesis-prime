@@ -104,17 +104,18 @@ pub fn a_row_with_no_linked_item_makes_no_material_test() -> Nil {
     |> list.key_find(189)
     == Error(Nil)
     as "row 189 has item2IdStatRevolution 0, which is no Item2"
+  // Row 41 is a material no salvage gives: the load refuses a missing item of one that is given.
   use changed <- fixture_tables.changed(
     table: "TradeskillMaterial",
-    id: 1,
+    id: 41,
     with: [#("item2IdStatRevolution", Integer(999_999_999))],
   )
-  assert supply_satchel.materials(tables: changed) |> list.key_find(1)
+  assert supply_satchel.materials(tables: changed) |> list.key_find(41)
     == Error(Nil)
     as "a stat revolution word that is no Item2 id links nothing"
-  assert supply_satchel.material_of(tables: changed, item2_id: Item2Id(78_089))
+  assert supply_satchel.material_of(tables: changed, item2_id: Item2Id(12_816))
     == Error(Nil)
-    as "the item row 1 named before the change is no material"
+    as "the item row 41 named before the change is no material"
   assert supply_satchel.materials(tables: changed) |> list.key_find(11)
     == Ok(Item2Id(14_781))
     as "the other rows keep their items"

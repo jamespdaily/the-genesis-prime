@@ -281,6 +281,7 @@ fn entrance_asked(scene: Scene) -> character_message.Message {
     from: scene.state.unit,
     visit: 4,
     world_id: 1336,
+    return_location_id: None,
   )
 }
 
@@ -484,7 +485,11 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     assert copy_asks(outs) == asked(1232)
       as "the built expedition, which keeps a copy too"
     assert lines(outs) == 0
-    let #(_, outs) = dungeon_scene_support.steps(fifth, [answer])
+    let #(sixth, outs) = dungeon_scene_support.steps(fifth, [answer])
+    assert copy_asks(outs) == asked(3180)
+      as "the second built expedition, asked last"
+    assert lines(outs) == 0
+    let #(_, outs) = dungeon_scene_support.steps(sixth, [answer])
     assert list.map(driver.settled_frames(outs), fn(frame) { frame.message_id })
       == [chat_line.message_id]
       as "one system line, and neither 0x154 nor 0x155"

@@ -29496,6 +29496,115 @@ statement = "Flag 0x80 of a MatchingGameType lets a group of both factions queue
 proof = "0x1405c3042 test byte ptr [r8 + 0x10],0x80 in CheckGroupMayQueue 0x1405c2fd0, whose result there is 0x1405c3060 mov eax,0x32 (the group's mixed-faction flag is read by 0x1405c3055 mov eax,dword ptr [rax + 0x8] and 0x1405c3058 shr eax,0x8); offset 16 is matchingGameTypeEnumFlags and offset 12 matchTypeEnum (`gleam run -m tools/table_rows -- MatchingGameType --columns`). Rows: `gleam run -m tools/table_rows -- MatchingGameType`, 69 rows. Of the types 1, 2 and 8 to 15, the rows without the flag: 8, 18, 44, 45, 47, 48 (type 2), 83 (type 12), 89 (type 13), 74, 75 (type 9), 78 (type 8)."
 grade = "sure"
 
+# Fragment Zero: its transports, event, doors and floors
+
+["Creature2.68961"]
+statement = "The four transports to Fragment Zero (Creature2 68961, 69012, 69029 and 69030) are instance portal units (CreationTypeEnum 14) of faction 219, each with an InstancePortal of type 1 for levels 6 to 9 (183, 184, 186 and 187 in that order). 69012 has activate spell 78150 and the other three 78151, with no cast time of their own and an activate range of 1.0. Spell4 78150 reaches 8.0 and 78151 reaches 1.0, and each spell's one effect is of type 7 (Activate). The name of each is 'Transport to Fragment Zero'."
+proof = "`gleam run -m tools/table_rows -- Creature2 68961 69012 69029 69030`, `-- InstancePortal 183 184 186 187`, `-- Spell4 78150 78151`, `-- Spell4Effects spellId=78150` and `spellId=78151`; client_files.py text 640515 640932."
+grade = "fairly sure"
+gap = "Read from the table and text rows alone: no client instruction that reads them was traced for this record."
+
+["Creature2.68961.click"]
+statement = "Who is offered a transport to Fragment Zero (Creature2 68961, 69012, 69029, 69030) or the transport back (69013): every player of level 6 or more, with no upper limit. Below level 6 the client offers no click. The gate is the creature's prerequisiteIdAnimState 36572, level at least 6; no other prerequisite column of the creature, its portal or its spell is set. The player must be within 1.0 of the transport, edge to edge, and within 3.0 of the transport back: the creature's own range is used, not the spell's 8.0."
+proof = "`gleam run -m tools/table_rows -- Creature2 68961 69012 69029 69030 69013` (prerequisiteIdAnimState 36572 on all five, prerequisiteIdVisibility and prerequisiteIdActivateSpell00 to 03 all 0, activateSpellMaxRange 1.0 and 3.0); `-- Prerequisite 36572` (type 1, comparison 4, value 6); `-- Spell4 78150 78151 78154` (every prerequisite column 0). 0x140479560 (saved C) returns before it marks any click when the unit's word 0x1900 is 1, which record 0x14046c4d0 sets when the prerequisite fails; 0x140479d32 mov byte ptr [rbx + 0x2334], 0x1 marks kind 36 for portal types 1 and 3. Records Prerequisite.prerequisiteTypeId.1, opcode.0x97.range, InstancePortal.levels."
+grade = "fairly sure"
+gap = "Not tried on a live client."
+
+["Creature2.69013"]
+statement = "'Transport from Fragment Zero' (Creature2 69013) is an instance portal unit (CreationTypeEnum 14) of faction 219 with InstancePortal 185, type 3, levels 6 to 50, and activate spell 78154, whose Spell4 row gives range 8.0 (the click is offered at the creature's own range) and whose one effect is of type 17 (Fluff)."
+proof = "`gleam run -m tools/table_rows -- Creature2 69013`, `-- InstancePortal 185`, `-- Spell4 78154`, `-- Spell4Effects spellId=78154`; client_files.py text 641031."
+grade = "fairly sure"
+gap = "Read from the table and text rows alone: no client instruction that reads them was traced for this record."
+
+["Creature2.65769"]
+statement = "The iris door (Creature2 65769) is a door unit (CreationTypeEnum 4) of faction 219 with display group 26647, uiFlags 175 and no activate spell."
+proof = "`gleam run -m tools/table_rows -- Creature2 65769`."
+grade = "fairly sure"
+gap = "Read from the table row alone: no client instruction that reads it was traced for this record."
+
+["Creature2.68886"]
+statement = "Captain Hugo's two talk units of Fragment Zero, Creature2 68886 (step 'a way out') and 68854 (event end), give and receive no quest, have no vendor, trainer or crafting column, no activate spell, no prerequisite and no interaction flag. Each offers the talk click only while its talk goal is open: 68886 by objective 4641 (TargetGroup 12471) and 68854 by 4642 (TargetGroup 12458). So a 0x357 for either shows nothing and the client ends the talk at once. Their faction 466 is friendly to both player factions, so the click is not refused as hostile."
+proof = "`gleam run -m tools/table_rows -- Creature2 68886 68854` (every questIdGiven, questIdReceive, trainer, tradeSkill, spell4IdActivate and prerequisite column 0, uiFlags 0, activationFlags 0); `-- PublicEventObjective 4641 4642` (type 17); `-- Faction2Relationship factionId0=466` (faction 165 at level 10; 166 and 167 have parent 165). The mark: 0x1405f5860 (saved C, hash 02ce70b035ab663d) lines 260 to 270, objective type 17 with the target group test stores 1 at the unit's 0x237c, kind 37. Record opcode.0x357.no_response."
+grade = "fairly sure"
+gap = "Not run live. The disposition is worked out from the rows and the level bands of record 0x14045a950, not from a run."
+
+["PublicEvent.680"]
+statement = "Event 680 'They Came from Fragment Zero!' is in World 3180, WorldZone 4618, event type 19, with 38 PublicEventObjective rows, all of team 1 and all with medal points 0. Objective 4690 is its one timed row (failure time 1,800,000 ms). The talk rows are 4641 (TargetGroup 12471, Creature2 68886) and 4642 (TargetGroup 12458, Creature2 68854, flags 0x10)."
+proof = "`gleam run -m tools/table_rows -- PublicEvent 680`, `-- PublicEventObjective publicEventId=680`, `-- TargetGroup 12471 12458`."
+grade = "fairly sure"
+gap = "Read from the table rows alone: no client instruction that reads them was traced for this record."
+
+["World.3180.iris_doors"]
+statement = "Each of Fragment Zero's three wings has two PRP_Door_IrisEldanMicro_000 props, and each wing's airlock place lies between its two. Incubation Complex: active prop ids 16071773869041 at (9696, -769, -6097) and 16316587004913 at (9665, -769, -6100), with WorldLocation2 48711 between. Biomatics Chamber: 52694960002010 at (10103, -774, -6118) and 52798039217114 at (10133, -782, -6118), with 48712 between. Life-Overseer's Creche: 46372768142324 at (9834, -782, -6301) and 46269688927220 at (9828, -782, -6332), with 48713 between. A seventh such prop of the world stands far from the three wings. Round each of these doors stands a second prop, PRP_Door_IrisEldanMicro_001, a frame with one collision shape, whose threshold is drawn from both sides."
+proof = "The rows of world 3180 in test/fixture/dungeon_props.tsv, which scripts/data/dungeon_scan.py writes (asset Map/ShiphandLevel6); `gleam run -m tools/table_rows -- WorldLocation2 48711 48712 48713`. The frames, read with a scratch script over scripts/data/dungeon_scan.py: prop 16067478901745 at (9696, -769, -6097) and six more, each at its door's place; the model has one collision shape of 5,400 triangles, and at (9696.2, -6097.1) surfaces that face both ways lie at -769.21 and -767.35, over the cave's floor at -769.5."
+grade = "fairly sure"
+gap = "What a door unit on each prop does in the client is not seen live."
+
+["World.3180.biomatics_entrance"]
+statement = "The way into Fragment Zero's Biomatics Chamber is open to the player. The faces that close the cave's entrance at x 10098.7 and its inner end at x 10175.5 belong to the structure STR_NaturalCave_006 and are not solid: their flags are 0x200 in the entrance hall and 0x208 in the first interior. The cave's floor and walls there have low bytes 0x1f and 0x17 and are solid. Only the two iris doors of the airlock can bar the way."
+proof = "Triangles read with a scratch script over scripts/data/dungeon_scan.py: prop 6247386 (layout 11) at (10098.73, -771.66, -6117.13); str_naturalcave_006.sector_entrance_hall.i3 has 1,670 triangles of flags 0x200, 1,140 of 0x1f and 588 of 0x11f; triangles 124 to 141 lie in the plane x 10098.7 and 13 to 29 in the plane x 10175.5, all 0x200; sector_interior_1.i3 triangles 50 to 65 lie in x 10175.5, all 0x208. Rule: structure_file.collision_flags. The planner's fill (step 1.0, height 2.5) with only that rule changed, iris doors removed: 1,129 of the 1,129 retail sighting records of the chamber (Jabbithole zone 280) lie within 2 of a reached place in x and z, 12 before; the other three zones are unchanged (2,227 of 2,228, 1,597 of 1,597, 1,440 of 1,440). With the iris doors shut the fill reaches none of the three wings."
+grade = "fairly sure"
+gap = "Not walked on the live client, and the fill is this project's own, a line with no body width."
+
+["structure_file.collision_flags"]
+statement = "A structure file (.i3, magic 'FEDS', version 30) gives each triangle a 16-bit flags word, and the low byte says which kinds of query meet the triangle. A query carries its own byte of kinds, and a triangle whose low byte shares no bit with it is passed over, by a ray and by a volume alike. The player's own movement asks for bit 0x2 alone, so a triangle stops the player only when its low byte has bit 0x2: 0x02, 0x06, 0x07, 0x13, 0x16, 0x17 and 0x1f do, and 0x00, 0x04, 0x08, 0x10 and 0x11 do not. The high byte takes no part. There is no other mark in the triangle for a doorway: a face with no bit 0x2 is open to the player at all times, with no unit or prop to open it."
+proof = "File: 0x1402d2e30 (saved C, hash 8eb22adb6de47956) checks the magic 0x53444546 and version 0x1e and fixes up the flags array, count at byte 0x68, 2 bytes each. Volume query: 0x1402d5280: 0x1402d52cd movzx ecx, byte ptr [rax + rsi*0x2]; 0x1402d52d1 test byte ptr [rbx + 0x20], cl; 0x1402d52d4 jz 0x1402d5467 (the triangle is skipped). Ray: 0x1402d3e70: 0x1402d3f1e test byte ptr [rbx + 0x10], cl; 0x1402d3f21 jz 0x1402d3fc9. The query's byte: 0x1402d4550: 0x1402d4769 test r14b, 0x4; 0x1402d476f or edi, 0x2 (argument bit 1 gives 0x1, bit 2 gives 0x4, bit 8 gives 0x8); 0x1402d4020 builds the ray's byte the same way. The player: every call of the sweep 0x1407b64c0 passes 0x4041 (0x4045 with one physics flag set); it calls the world's 0x14036b8d0, which calls 0x140378ff0; 0x140379200: 0x14037925c test dil, 0x40; 0x14037929c or ebx, 0x4, so the argument is 4 for a solid prop. 0x14037907c call qword ptr [r10 + 0x1a8] is 0x1402cdbf0 (bytes at 0x140b62a78: f0db2c4001000000), and 0x1402cdca5 call qword ptr [rax + 0xa8] is 0x1402d0b00 for each sector (bytes at 0x140b62b78: 000b2d4001000000), which passes the argument on at 0x1402d0db3 and calls 0x1402d4550 at 0x1402d0dc3. Data, with a scratch script over scripts/data/dungeon_scan.py: the low bytes named are those of the structure files placed in Worlds 382, 1232, 1263, 1271, 1336 and 3180. Under this rule the nearest floor at the client's own WorldLocation2 places is the same as under the script's old rule (low byte not 8) at all 160 places of World 382, 158 of 1263, 79 of 1336 and 66 of 1232, and at 150 of 153 of 1271."
+grade = "fairly sure"
+gap = "Not walked on the live client. That a structure prop's object is of the class whose table starts at 0x140b628d0 is read from its constructor 0x1402cb050 and its use, not from a run. What the bits 0x1, 0x4, 0x8 and 0x10 are for in the game is not named: 0x8 is asked by the zone probe 0x1402d4800."
+
+["InstancePortal.levels"]
+statement = "The client never tests a player's level against InstancePortal minLevel or maxLevel. The two columns only reach a UI function, Unit:GetInstancePortalLevelRange, and its one use in the stock UI is the unit's tooltip, which shows the range as text. The table has six columns and no prerequisite. So a player above a portal's maxLevel is offered the click like any other. The client's own Lua documentation says such a player is not kept out: 'Players above this level will be scaled to this level inside the instance'."
+proof = "The row lookup 0x1402092a0 has seven callers (query.py callers): 0x1403b9720, 0x140479560, 0x140657470 and 0x1406586f0 read the type at byte 20; 0x140657730 the completion time at byte 16; 0x140483d20 only that the row exists; 0x140657550 the levels at bytes 8 and 12, which it returns as a Lua table. In the chooser 0x140479d26 mov eax, dword ptr [rax + 0x14] is the only read of the row. `gleam run -m tools/table_rows -- InstancePortal --columns`. A search of the client's whole UI folder for 'InstancePortalLevel' finds two files: ToolTips.lua lines 721 to 730 (the text InstancePortal_LevelRange or InstancePortal_RequiredLevel), and LuaDocData/data.xml line 8655, whose nMaxLevel entry holds the sentence quoted."
+grade = "sure"
+
+["Spell4.78150"]
+statement = "The transports' spells 78150 and 78151, and the exit's 78154, are yes/no prompts: castMethod 5 with ClientSideInteraction 1245 'Travel to Fragment Zero?' for the two and 1246 'Travel back to Nexus?' for the exit, both of interactionType 4, 60 seconds, flags 0. The click sends 0x97 and opens nothing. The server's 0x7fd opens the prompt, and the client then sends 0x805: 3 when the prompt opens, 1 for yes, 0 for no, for the time running out, for leaving the range and for moving more than 5 from where it opened. The prompt is not the instance settings dialog. That one opens only when the server sends 0x164; for these transports, portal type 1, the client then sends 0x7ea of kind 36. Skullcano's boat has no such prompt: its spell 70322 has castMethod 0."
+proof = "`gleam run -m tools/table_rows -- Spell4 78150 78151 78154 70322` (bases 54007, 54008, 54011, 47321; castTime 0); `-- Spell4Base 54007 54008 54011 47321` (castMethod 5, 5, 5, 0; clientSideInteractionId 1245, 1245, 1246, 0); `-- ClientSideInteraction 1245 1246`; client_files.py text 640936 641034. The flow is records cast.csi_server_flow, opcode.0x97.csi, opcode.0x7fd.csi, 0x805's opcode.0x805.fields, ClientSideInteraction.duration and csi.ends. 0x164: 0x1403b9720 (saved C) starts interaction 0x24 only for a portal of type 1."
+grade = "fairly sure"
+gap = "Not tried on a live client. Whether a retail server sent 0x164 after the yes, or moved the player at once, is not in the client."
+
+["opcode.0x357.no_response"]
+statement = "Message 0x357 for a unit that has nothing to say shows no window and no text. The client builds the unit's responses from quests the creature gives or receives and from five services (vendor, trainer, crafting station and two more), and adds a goodbye only when there is another response. With none it ends the talk at once by itself: it sends 0x7ea with unit 0 and kind 101. It does not wait for another message, and it does not send 0x356. A public event's talk goal adds no response. The client then takes a new click on the same unit as a new talk."
+proof = "0x140555040 (saved C): the responses of 0x140555350 (all its additions follow the creature's quest lists), then one each for the unit's active bytes 0x26dc (kind 49), 0x252c (43), 0x2574 (44), 0x2cc4 (70) and 0x2d0c (71), then response 9 only when the first list is not empty. 0x1405546b0: 0x14055475d cmp edx, 0x2 (fewer than two responses do not show); 0x140554741 cmp dword ptr [rbx], esi and 0x140554743 jz 0x1405548ad (no dialog open); 0x1405548c6 cmp dword ptr [rcx + 0x6644], 0x25 (the talk kind); 0x1405548d5 lea r8d, [rdx + 0x65]; 0x1405548d9 call 0x1403a71f0 with unit 0 and send 1. 0x1403a71f0 stores unit 0 and kind 101 before it sends."
+grade = "fairly sure"
+gap = "Not run live. What a retail server sent beside 0x357 for an event talk (a chat line, a speech bubble) is not in the client."
+
+["opcode.0x357.order"]
+statement = "A talk the server leaves without an answer stays open in the client: a second click on the same unit sends nothing until the client ends the talk, which it does by itself only when its target check fails, as when the player walks out of range. When 0x357 arrives after the unit has stopped offering any click, as it does once its only goal is closed, the client opens nothing and sends no end of the talk either. So 0x357 is to be sent before the message that completes the goal."
+proof = "Same unit and kind: 0x1403a71f0 (saved C, hash b94a1e3e5c2b3902), the switch that returns for kind 0x25. The client's own end: 0x1403e85d0 (saved C) lines 615 to 620, CheckInteractionTarget then SetInteraction(0, 0x65, 1). Late 0x357: 0x140554510 clears the unit id and returns when 0x140554470 fails; that tests the current kind's active byte, and the None entry has 0 (bytes at 0x140c49db8: 6500000000000000)."
+grade = "fairly sure"
+gap = "Not run live. That the last sentence is the better order is this project's reading; the client accepts both."
+["Salvage.item2TypeId"]
+statement = "The Salvage table names which item types can be salvaged and from which level; it names no result. 2,335 rows of an Item2 type and a level, over 30 types: armor 1 to 6, 8 to 13 and 15 to 20, weapons 45, 46, 48, 51, 79 and 204, energy shield 53, decor 155, weapon attachment 298, support system 299, implant 301, and type 0, which no item has."
+proof = "`gleam run -m tools/table_rows -- Salvage --columns` (three columns: ID, item2TypeId, level) and `-- Salvage`. `-- Item2`: 54,905 rows have one of the types, 2,449 of them with flags bit 8."
+grade = "fairly sure"
+gap = "Read from a table dump; salvage_yield_test holds the count of item types."
+
+["TradeskillMaterial.categories"]
+statement = "The material categories run tier by tier in displayIndex order. Category 1 (metals), 6 (leathers) and 7 (cloths) hold 15 rows each: three materials for each of the five tiers. Category 18 holds the seven signs (78089 to 78095) at displayIndex 0 to 6 and then the eight rune fragments (78096 to 78103). Category 24 holds the power cores, six for each of the first five tiers: the weak, the basic, the advanced and three training cores, then five more."
+proof = "`gleam run -m tools/table_rows -- TradeskillMaterial`, grouped by tradeskillMaterialCategoryId and sorted by displayIndex, with item2IdStatRevolution as the item. The satchel links by that column (record 0x1404422f0.tradeskill_material)."
+grade = "fairly sure"
+gap = "Read from a table dump; salvage_yield_test holds the items of categories 1, 5 to 8, 18 and 24 that a salvage gives."
+
+["TradeskillSchematic2.rune.fragment_power"]
+statement = "Each of the eight rune fragments goes into runes of one power band: 78096 makes runes of power 10, 78097 of 20, 78098 of 30, 78099 of 40, 78100 of 50, 78101 of 80, 78102 of 100, 78103 of 120 and 140."
+proof = "`gleam run -m tools/table_rows -- TradeskillSchematic2` for tradeskill 22 rows that name the fragment, with `-- Item2` for each output's powerLevel."
+grade = "fairly sure"
+gap = "Read from a table dump; salvage_yield_test holds the fragment each level gives, not the recipes."
+
+["0x1403c1460"]
+statement = "SalvageItem refuses, with no message, a place at location 300 or above, with no bag index, or a worn index of 31 or above; so it would send for a worn item. A held item with flag 0x10, and any reason from CanSalvageItem 0x1403d67d0, is shown to the player and nothing is sent. After sending message 0x15e it sets a mark that redraws the windows."
+proof = "Saved C 0x1403c1460.c (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "SalvageItem"
+
+["0x1403d67d0"]
+statement = "CanSalvageItem returns 0x48 for Item2 flag 0x100 or when the salvage rows do not allow the item (0x1404aa7d0), 0x2a when the player's level is below GameFormula 1034, else 0. It reads no bind state."
+proof = "Saved C 0x1403d67d0.c (73a2c399c3faf4ef)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The body of 0x1404aa7d0 is not re-read here."
+name = "CanSalvageItem"
 ["opcode.0xc9"]
 statement = "Message 0xc9, client to world server: the player sets the privacy of its own home. The body is one 32-bit value, the level: 0 Public, 1 NeighborsOnly, 2 RoommatesOnly, 3 Private. It names no residence. Three places send it: Residence:SetResidencePrivacyLevel, which sends whatever number the script passes, with no test of ownership, range or world; and the slash commands /housePrivate (3) and /housePublic (0), which test nothing and so work anywhere. The client changes nothing itself: the level it shows is the one 0x10e brought. A community's privacy is another message (0x538)."
 proof = "Writer 0x14007d010 (32 bits; message_layout.py draft 0xc9). Senders, by a search of the saved C for every send call passing 0xc9 (three): 0x1406ad0b0.c (8eb22adb6de47956; the method table names it SetResidencePrivacyLevel) sends the Lua argument as it is (0x1406ad138 mov edx, 0xc9, 0x1406ad13d mov dword ptr [rsp + 0x48], eax); 0x1404ba1a0.c sends 3 (0x1404ba1b5 mov dword ptr [rsp + 0x40], 0x3) and 0x1404ba1d0.c sends 0 (0x1404ba1e5 mov dword ptr [rsp + 0x40], 0x0), both 8eb22adb6de47956, registered by 0x1404b49a0.c (73a2c399c3faf4ef) as slash commands under text ids 409783 'housePrivate' and 409789 'housePublic' (client_files.py text). The level numbers are the ResidencePrivacyLevel table of 0x140737da0.c and the radio buttons of UI/Housing/HousingRemodel.lua (OnPermissionsBtnChecked sends the selection minus 1). The community popup calls 0x1407376f0, which sends 0x538."

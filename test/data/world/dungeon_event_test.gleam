@@ -18,6 +18,12 @@
 //// - The props a door claims: the scan's list (scripts/data/dungeon_scan.py) of every prop
 ////   of a built dungeon whose model holds more than one collision shape; that such a model
 ////   can open is this project's guess from the files.
+//// - Those of event 680 (Fragment Zero, World 3180): nineteen goals are steps, 4690 the
+////   timer bonus and 14 are not run. Which Creature2 finishes each goal is its row's
+////   TargetGroup; the eight ambushers of 4425 are 67999 and 68000, each within 10 of
+////   WorldLocation2 49225 (9894.7, -6032.5), where retail records see them (this project's
+////   spread). The Skeech 67991 walks beside no goal. Creature2 65769 is the airlocks' iris
+////   door, and which of the client's six door props it claims is this project's guess.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
@@ -35,10 +41,14 @@ import genesis_prime/data/world/dungeon_event.{
   PropDoor, Used,
 }
 import genesis_prime/data/world/public_event as event_rows
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event as event_rule
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/step/step.{OwnEvent, Started}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/public_event/news.{Joined}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -46,12 +56,15 @@ import gleam/option.{None, Some}
 import gleam/order
 import gleam/set
 import gleam/string
+import map/map_support
 import simplifile
 import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/map_spawn_support as spawns
+import support/place_support
 import support/planted_table
 import support/public_event_support
 import tools/coverage/gaps
@@ -125,6 +138,10 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
         976, 977, 5178, 5344,
       ]),
       #(95, [231, 1006, 4698, 4699]),
+      #(680, [
+        4416, 4431, 4448, 4454, 4455, 4584, 4585, 4586, 4632, 4635, 4655, 4684,
+        4686, 4693,
+      ]),
       #(145, [
         464, 539, 540, 554, 555, 556, 557, 558, 559, 561, 562, 828, 842, 843,
         844, 2380, 2381, 2382, 2487, 4867, 5177, 5343,
@@ -227,6 +244,7 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
       #("a door's creature is missing", gone(29_894), creature(29_894)),
       #("an entrance's creature is missing", gone(23_700), creature(23_700)),
       #("a pad's creature is missing", gone(42_801), creature(42_801)),
+      #("a bystander is missing", gone(67_991), creature(67_991)),
     ],
     fn(row) {
       let #(reason, edited, refused) = row
@@ -348,16 +366,124 @@ const models = [
     "prp_window_shiphand_large_000.m3",
     NotADoor("a window a walk passes beside"),
   ),
+  #("prp_banner_pelltech_earth_000.m3", NotADoor("a banner")),
+  #("prp_banner_pelltech_fire_000.m3", NotADoor("a banner")),
+  #("prp_beacon_defianceship_000.m3", NotADoor("a ship's beacon")),
+  #("prp_camera_generic_001.m3", NotADoor("a camera")),
+  #("prp_communicationtower_ikthian_001.m3", NotADoor("a tower")),
+  #(
+    "prp_controlpanel_metaltechmonitor_yellow_000.m3",
+    NotADoor("a control panel"),
+  ),
+  #("prp_crabcrawler_ikthian_000.m3", NotADoor("a walking machine")),
+  #("prp_crate_smugglerweaponopen_brown_000.m3", NotADoor("a crate")),
+  #("prp_crystal_loftiteformation_gray_broken_003.m3", NotADoor("a crystal")),
+  #("prp_defiancemilitary_largegenerator_000.m3", NotADoor("a generator")),
+  #("prp_eldan_datacore_sphere_000.m3", NotADoor("a data core")),
+  #(
+    "prp_fence_ikthian_fence_000.m3",
+    NotADoor("a fence whose other shape is only taller, so it opens no way"),
+  ),
+  #(
+    "prp_fence_ikthian_fence_001.m3",
+    NotADoor("a fence whose other shape is only taller, so it opens no way"),
+  ),
+  #(
+    "prp_fence_protostarspacegeneric_011.m3",
+    NotADoor("a fence whose other shape is as wide, so it opens no way"),
+  ),
+  #("prp_floor_pod_energyswitch_000.m3", NotADoor("a switch")),
+  #(
+    "prp_floor_pod_forcefieldgenerator_000.m3",
+    NotADoor("a force field's generator"),
+  ),
+  #("prp_floor_pod_powersource_000.m3", NotADoor("a power source")),
+  #("prp_floor_pod_prison_000.m3", NotADoor("a prison pod")),
+  #("prp_floor_pod_spawner_000.m3", NotADoor("a spawner")),
+  #("prp_floor_pod_teleport_002.m3", NotADoor("a teleport pad")),
+  #("prp_generator_ikthian_000.m3", NotADoor("a generator")),
+  #(
+    "prp_geothermalmonitoringstation_grey_002.m3",
+    NotADoor("a monitoring station"),
+  ),
+  #("prp_goodiebag_skeetch_redorange_000.m3", NotADoor("a bag")),
+  #(
+    "prp_ikthian_controlpanel_genesequencer_000.m3",
+    NotADoor("a control panel"),
+  ),
+  #(
+    "prp_imperium_cage_small_000.m3",
+    NotADoor("a cage, which shuts no passage"),
+  ),
+  #("prp_imperiummilitary_largegenerator_000.m3", NotADoor("a generator")),
+  #("prp_machinery_eldan_holo_panel_000.m3", NotADoor("a holographic panel")),
+  #("prp_machinery_eldan_killswitch_000.m3", NotADoor("a switch")),
+  #(
+    "prp_machinery_freebotcodetransmitter_orangegreen_000.m3",
+    NotADoor("a transmitter"),
+  ),
+  #("prp_machinery_ikthian_extractor_000.m3", NotADoor("an extractor")),
+  #("prp_plant_jellient_000.m3", NotADoor("a plant")),
+  #("prp_plant_jellient_001.m3", NotADoor("a plant")),
+  #("prp_plant_jellient_002.m3", NotADoor("a plant")),
+  #(
+    "prp_playerpaths_explorer_eldanplatform_001.m3",
+    NotADoor("an explorer's platform"),
+  ),
+  #("prp_rmt_choppa_trashchutering_000.m3", NotADoor("a ring of a trash chute")),
+  #("prp_roboticarm_ikthian_grabber_001.m3", NotADoor("a robot arm")),
+  #("prp_ship_defiancetransport_000.m3", NotADoor("a ship")),
+  #("prp_ship_exilefighter_000.m3", NotADoor("a ship")),
+  #("prp_ship_ikthian_000.m3", NotADoor("a ship")),
+  #("prp_ship_imperium_transport_000.m3", NotADoor("a ship")),
+  #("prp_ship_imperium_transport_001.m3", NotADoor("a ship")),
+  #("prp_ship_smugglerfighter_darkspur_000.m3", NotADoor("a ship")),
+  #("prp_ship_smugglerfighter_rustbrown_000.m3", NotADoor("a ship")),
+  #("prp_ship_topmidengine_brown_000.m3", NotADoor("a ship")),
+  #("prp_tank_defiance_001.m3", NotADoor("a tank")),
+  #("prp_tank_imperium_001.m3", NotADoor("a tank")),
+  #("prp_totem_skeetch_dragonhead_000.m3", NotADoor("a totem")),
+  #("prp_tramcars_protostartour_007.m3", NotADoor("a tram car")),
+  #("prp_tramcars_protostartour_008.m3", NotADoor("a tram car")),
+  #("prp_tramcars_protostartour_009.m3", NotADoor("a tram car")),
 ]
 
 /// The door props no unit claims, which so stand shut: Kel Voreth's third Osun door, whose
-/// creature is not known, and Infestation's three doors in the map's layouts, which bar no
-/// way.
+/// creature is not known, Infestation's three doors in the map's layouts, which bar no way,
+/// and of World 3180's files an iris door and 26 doors of a part that lies far from
+/// Fragment Zero (x 3330 to 4754, where its run's floors lie at x 9200 to 10650).
 const named_as_shut = [
   #(1232, 10_428_181_576_375),
   #(1232, 10_432_476_543_671),
   #(1232, 10_436_771_510_967),
   #(1336, 1_376_281),
+  #(3180, 9_521_947_921_635),
+  #(3180, 1_241_226),
+  #(3180, 1_241_227),
+  #(3180, 1_241_237),
+  #(3180, 1_241_239),
+  #(3180, 1_241_242),
+  #(3180, 1_241_243),
+  #(3180, 1_284_196_462_752),
+  #(3180, 1_288_491_430_048),
+  #(3180, 5_123_901_410_482),
+  #(3180, 5_128_196_377_778),
+  #(3180, 5_132_491_345_074),
+  #(3180, 5_136_786_312_370),
+  #(3180, 5_141_081_279_666),
+  #(3180, 5_145_376_246_962),
+  #(3180, 6_163_279_307_202),
+  #(3180, 6_163_279_310_998),
+  #(3180, 6_167_574_274_498),
+  #(3180, 6_167_574_278_294),
+  #(3180, 6_171_869_241_794),
+  #(3180, 6_171_869_245_590),
+  #(3180, 6_184_754_143_682),
+  #(3180, 6_184_754_147_478),
+  #(3180, 6_189_049_110_978),
+  #(3180, 6_189_049_114_774),
+  #(3180, 6_193_344_078_274),
+  #(3180, 6_193_344_082_070),
 ]
 
 /// The scan's list as #(world, prop, model).
@@ -464,6 +590,10 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
       #(40_735, [23_678_154_752_195]),
       #(36_078, [23_656_679_915_715]),
       #(36_079, [23_652_384_948_419]),
+      #(65_769, [
+        16_071_773_869_041, 16_316_587_004_913, 46_269_688_927_220,
+        46_372_768_142_324, 52_694_960_002_010, 52_798_039_217_114,
+      ]),
       #(29_894, [1_294_653]),
       #(39_856, [
         2_368_434, 2_368_444, 2_368_456, 2_368_457, 2_368_468, 2_368_469,
@@ -502,7 +632,7 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   let rows = content_support.stored_spawns(database:)
   let tables = character_tables.shared()
-  let built = [382, 1232, 1263, 1271, 1336]
+  let built = [382, 1232, 1263, 1271, 1336, 3180]
   list.each(built, fn(world_id) {
     let units =
       list.filter(rows, fn(row) {
@@ -531,7 +661,78 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
     assert !event_rule.is_empty(state) as int.to_string(world_id)
   })
   assert list.sort(dungeon.worlds(), int.compare) == built
-  infestation_has_what_its_goals_need(rows, database)
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the content loads"
+  infestation_has_what_its_goals_need(rows, key)
+  fragment_zero_has_what_its_goals_need(key)
+}
+
+/// Fragment Zero (World 3180): the load starts the creature of every goal and the Skeech,
+/// each boss and ambusher attackable by both factions and no unit a player uses or talks
+/// with by either, the eight ambushers stand by the ambush, and its event runs in a map of
+/// what the load starts.
+fn fragment_zero_has_what_its_goals_need(key: store.Key) -> Nil {
+  let world = content_spawn.world(key:, world_id: 3180)
+  let creatures = dict.values(world.by_id)
+  let objects = dict.values(world.objects)
+  let started =
+    set.from_list(list.append(
+      list.map(creatures, fn(one) { one.creature_id.value }),
+      list.map(objects, fn(one) { one.creature_id.value }),
+    ))
+  let fought = [67_999, 68_000, 67_526, 67_527, 67_528, 69_088, 67_522]
+  let used = [67_966, 67_931, 67_961, 68_886, 68_854]
+  list.each(list.flatten([fought, used, [67_991]]), fn(creature) {
+    assert set.contains(started, creature) as int.to_string(creature)
+  })
+  list.each(creatures, fn(one) {
+    let id = one.creature_id.value
+    let attackable = one.combat.attackable
+    case list.contains(fought, id), list.contains(used, id) {
+      True, _ -> {
+        assert attackable.exile && attackable.dominion as int.to_string(id)
+      }
+      False, True -> {
+        assert !attackable.exile && !attackable.dominion as int.to_string(id)
+      }
+      False, False -> Nil
+    }
+  })
+  let ambushers =
+    list.filter(creatures, fn(one) {
+      list.contains([67_999, 68_000], one.creature_id.value)
+    })
+  assert list.length(ambushers) == 8
+  list.each(ambushers, fn(one) {
+    let east = start_place.x(one.place) -. 9894.7
+    let south = start_place.z(one.place) +. 6032.5
+    assert east *. east +. south *. south <. 100.0 as string.inspect(one.id)
+  })
+
+  let state =
+    map_support.in_map_with_objects(
+      map: MapId(world_id: 3180, instance: 7),
+      spawns: creatures,
+      objects:,
+    )
+  let #(state, _) = spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started))
+  let #(state, _) =
+    spawns.join_hiding_at(
+      state:,
+      at_ms: 6000,
+      connection: 1,
+      place: place_support.in_fragment_zero(x: 9856.2, z: -5838.1),
+      alive: True,
+      hidden: set.new(),
+    )
+  let #(state, readied) = spawns.ready(state:, at_ms: 6000, connection: 1)
+  assert list.any(public_event_support.noticed_to(readied, state, 1), fn(news) {
+    case news {
+      Joined(snapshot:) -> snapshot.event_id == PublicEventId(680)
+      _ -> False
+    }
+  })
+    as "event 680 runs in a map of the load"
 }
 
 /// Infestation (World 1232): each goal finished by a use has as many stored units of its
@@ -539,7 +740,7 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
 /// control panel that opens its last door is a creature no player can attack.
 fn infestation_has_what_its_goals_need(
   rows: List(spawn.Row),
-  database: String,
+  key: store.Key,
 ) -> Nil {
   let assert Ok(record) = dungeon_event.of_event(PublicEventId(95))
     as "Infestation has a record"
@@ -582,8 +783,6 @@ fn infestation_has_what_its_goals_need(
       Counted(..) | Named(..) -> Nil
     }
   })
-  let #(loaded, key) = content_support.load(database:)
-  assert loaded == Ok(Nil) as "the content loads"
   let assert [panel] =
     dict.values(content_spawn.world(key:, world_id: 1232).by_id)
     |> list.filter(fn(one) { one.creature_id == Creature2Id(22_662) })
