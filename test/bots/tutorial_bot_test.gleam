@@ -7033,12 +7033,18 @@ pub fn a_tool_press_waits_for_its_last_go_and_cooldown_test() -> Nil {
   use <- owned_test.run(60_000)
   // The tool of 5395 (Spell4 29724) has castTime 3000, gos 0, 1 and 3000 ms after the start
   // and spellCoolDown 3000; 6616's (34275) has castTime 250 and spellCoolDown 5000. The bot
-  // waits out the cooldown before each press and the last go after it.
+  // waits out the cooldown before each press and the last go after it. 5395's progress may
+  // come with its first go, in the press's own answer: the bot still waits the last go, and
+  // counts the press though that go writes nothing more.
+  let credit = fn(quest) {
+    [quest_plan_support.credited(quest:, slot: 0, progress: 1)]
+  }
   let rows = [
-    #(5395, 22_456, 29_724, [3000, 3000]),
-    #(6616, 30_146, 34_275, [5000, 250]),
+    #(5395, 22_456, 29_724, [3000, 3000], [], credit(5395)),
+    #(5395, 22_456, 29_724, [3000, 3000], credit(5395), []),
+    #(6616, 30_146, 34_275, [5000, 250], [], credit(6616)),
   ]
-  use #(quest, creature, spell4_id, waits) <- list.each(rows)
+  use #(quest, creature, spell4_id, waits, with_it, later) <- list.each(rows)
   let run =
     one_press_run(
       quest:,
@@ -7047,8 +7053,8 @@ pub fn a_tool_press_waits_for_its_last_go_and_cooldown_test() -> Nil {
       press: 0x009D,
       spell4_id:,
       told: [],
-      with_it: [],
-      later: [quest_plan_support.credited(quest:, slot: 0, progress: 1)],
+      with_it:,
+      later:,
       succeeded: [],
     )
   let assert Played(_) = run.ended as string.inspect(run.ended)
