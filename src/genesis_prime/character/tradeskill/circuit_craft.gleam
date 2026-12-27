@@ -40,7 +40,6 @@ import genesis_prime/data/message/tradeskill_circuit_finish.{
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/tradeskill_schematic2.{type TradeskillSchematic2}
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{
   type CurrentCraft, type HeldItem, type HeldMaterial, type HeldTradeskill,
@@ -231,8 +230,10 @@ pub fn start(
 ) -> Result(Starting, Refusal) {
   let tables = at.tables
   use <- craft.require(option.is_none(current), CraftHeld)
-  use _ <- result.try(station_held(at:))
-  use schematic <- result.try(schematic_row(tables:, schematic_id:))
+  use _ <- result.try(grid_craft.station_held(at:) |> result.map_error(Shared))
+  use schematic <- result.try(
+    craft.schematic_row(tables:, schematic_id:) |> result.map_error(Shared),
+  )
   use <- craft.require(
     craft_spell.is_circuit(tables:, schematic:),
     NotCircuit(schematic_id:),
@@ -266,24 +267,6 @@ pub fn start(
     ),
     sockets: slots,
   ))
-}
-
-fn station_held(at at: grid_craft.At) -> Result(Nil, Refusal) {
-  craft.station_held(
-    window: at.window,
-    station: at.station,
-    player: at.player,
-    facts: at.facts,
-    tables: at.tables,
-  )
-  |> result.map_error(Shared)
-}
-
-fn schematic_row(
-  tables tables: table_store.Tables,
-  schematic_id schematic_id: Int,
-) -> Result(TradeskillSchematic2, Refusal) {
-  craft.schematic_row(tables:, schematic_id:) |> result.map_error(Shared)
 }
 
 /// The property of each of the five entries that the press's word names, 0 for an entry that is
@@ -595,8 +578,10 @@ pub fn judge(
     OtherRecipe(schematic_id: press.schematic_id, held: schematic_id),
   )
   use <- craft.require(held.socket_groups != 0, NotCircuit(schematic_id:))
-  use _ <- result.try(station_held(at:))
-  use schematic <- result.try(schematic_row(tables:, schematic_id:))
+  use _ <- result.try(grid_craft.station_held(at:) |> result.map_error(Shared))
+  use schematic <- result.try(
+    craft.schematic_row(tables:, schematic_id:) |> result.map_error(Shared),
+  )
   use entry <- result.try(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
   )

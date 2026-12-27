@@ -229,7 +229,9 @@ fn item(item2_id: Int) -> String {
   "the item " <> int.to_string(item2_id)
 }
 
-fn station_held(at at: At) -> Result(Nil, Refusal) {
+/// `craft.station_held` of the station a craft's request names, for the grid and the circuit
+/// craft.
+pub fn station_held(at at: At) -> Result(Nil, craft.Refusal) {
   craft.station_held(
     window: at.window,
     station: at.station,
@@ -237,7 +239,6 @@ fn station_held(at at: At) -> Result(Nil, Refusal) {
     facts: at.facts,
     tables: at.tables,
   )
-  |> result.map_error(Shared)
 }
 
 fn schematic_row(
@@ -261,7 +262,7 @@ pub fn start(
   let schematic_id = press.schematic_id
   use <- craft.require(press.catalyst_item2_id == 0, Catalyst)
   use <- craft.require(option.is_none(current), CraftHeld)
-  use _ <- result.try(station_held(at:))
+  use _ <- result.try(station_held(at:) |> result.map_error(Shared))
   use schematic <- result.try(schematic_row(tables:, schematic_id:))
   use <- craft.require(
     schematic.tradeskill_schematic2_id_parent == 0,
@@ -331,7 +332,7 @@ pub fn addition(
     held.socket_groups == 0,
     NotGrid(held.tradeskill_schematic2_id),
   )
-  use _ <- result.try(station_held(at:))
+  use _ <- result.try(station_held(at:) |> result.map_error(Shared))
   use schematic <- result.try(schematic_row(
     tables:,
     schematic_id: held.tradeskill_schematic2_id,
@@ -471,7 +472,7 @@ pub fn finish(
   distances distances: discovery.HintDistances,
 ) -> Result(Finished, Refusal) {
   let tables = at.tables
-  use _ <- result.try(station_held(at:))
+  use _ <- result.try(station_held(at:) |> result.map_error(Shared))
   use base <- result.try(schematic_row(
     tables:,
     schematic_id: held.tradeskill_schematic2_id,

@@ -123,7 +123,8 @@ pub fn is_grid(
 }
 
 /// Whether the recipe is a circuit craft the server builds: of a circuit tradeskill, not plain,
-/// not universal and no variant.
+/// not universal, no variant, and one that makes an item (222 rows of tier 6 and flags 16 name
+/// no output and a count of 0).
 pub fn is_circuit(
   tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
@@ -132,6 +133,7 @@ pub fn is_circuit(
   && !is_plain(schematic:)
   && int.bitwise_and(schematic.flags, universal_flag) == 0
   && schematic.tradeskill_schematic2_id_parent == 0
+  && schematic.output_count > 0
 }
 
 /// Whether the recipe's tradeskill builds its items round a power core: its flags hold bit 4.
