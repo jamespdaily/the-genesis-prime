@@ -1,7 +1,7 @@
 //// The vendor sweep on a whole server: a character of the faction a vendor is friendly to stands
 //// beside the vendor on a server of its own whose vendors are read from the migrated database,
 //// and the sweep (`bots/vendor_sweep`) opens its window and buys and sells each item it lists.
-//// The seven vendors are swept once and kept for the run's other tests.
+//// Each vendor is swept once and kept for the run's other tests.
 
 import bots/bot_frames
 import bots/game_client
@@ -43,8 +43,9 @@ import support/game_wire_support
 import support/loadout_support
 import support/login_support
 
-/// The credits a character holds when it starts: far more than the dearest item costs.
-pub const ample_credits = 100_000
+/// The credits a character holds when it starts: more than one lot of everything a vendor lists
+/// costs (398,310 at a vendbot), since the sweep sells the second lot for less than it paid.
+pub const ample_credits = 450_000
 
 /// What one vendor's sweep gave.
 pub type VendorRun {
@@ -97,12 +98,14 @@ pub fn expectations() -> List(Expected) {
 }
 
 /// The faction of the character that stands by a vendor: the Dominion's (166) for a vendor of
-/// the Dominion (170), the Exile's (167) for one of the Exile (171). A vendor of any other
-/// faction stops the run, since no friendly faction is known for it.
+/// the Dominion (170, or 166 itself), the Exile's (167) for one of the Exile (171) and for one of
+/// faction 219, which the client holds friendly to both (Faction2Relationship 726: level 10 with
+/// 165, the parent of 166 and 167). A vendor of any other faction stops the run, since no
+/// friendly faction is known for it.
 pub fn friendly_faction(vendor_faction vendor_faction: Int) -> Int {
   case vendor_faction {
-    170 -> 166
-    171 -> 167
+    166 | 170 -> 166
+    171 | 219 -> 167
     other -> panic as { "no friendly faction for " <> int.to_string(other) }
   }
 }
@@ -278,7 +281,7 @@ fn sweep_vendor(
   )
 }
 
-/// The seven vendors, each swept by a character of the faction it is friendly to with ample
+/// Every vendor the migrations insert, each swept by a character of the faction it is friendly to with ample
 /// credits.
 pub fn run_of_all() -> List(VendorRun) {
   list.map(vendor_creatures(), fn(creature_id) {

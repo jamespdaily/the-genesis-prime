@@ -29,7 +29,8 @@ pub type Expected {
     lot: Int,
     /// Item2.maxStackCount.
     stack_limit: Int,
-    /// Both buy currency columns are unused, so the client computes a credit price.
+    /// The client asks credits alone: both buy currency columns are unused, so it computes the
+    /// price, or the first names credits and the second none (`0x14040d160`).
     credit_buy: Bool,
     /// The joined flags hold 0x20 and the family is not Quest Item (BuildItemPrices keeps a
     /// sell price only then).
@@ -46,8 +47,9 @@ pub type Price {
   Price(item2_id: Int, buy: Int, sell: Int)
 }
 
-/// The client's credit prices of the 22 items the start-zone vendors stock, in the order of the
-/// fact `vendor.start_zone_prices`, which a test compares this list with.
+/// The client's credit prices of the 22 items the start-zone vendors stock and then of the 30
+/// circuit craft's goods, in the order of the facts `vendor.start_zone_prices` and
+/// `vendor.circuit_goods_prices`, which a test compares this list with.
 pub const client_prices: List(Price) = [
   Price(item2_id: 12_078, buy: 20, sell: 0),
   Price(item2_id: 14_838, buy: 67, sell: 10),
@@ -71,12 +73,42 @@ pub const client_prices: List(Price) = [
   Price(item2_id: 27_873, buy: 468, sell: 70),
   Price(item2_id: 13_148, buy: 468, sell: 70),
   Price(item2_id: 13_160, buy: 468, sell: 70),
+  Price(item2_id: 81_866, buy: 100, sell: 1),
+  Price(item2_id: 81_867, buy: 100, sell: 1),
+  Price(item2_id: 81_868, buy: 100, sell: 1),
+  Price(item2_id: 81_869, buy: 100, sell: 1),
+  Price(item2_id: 84_010, buy: 100, sell: 1),
+  Price(item2_id: 81_870, buy: 500, sell: 5),
+  Price(item2_id: 81_871, buy: 500, sell: 5),
+  Price(item2_id: 81_872, buy: 500, sell: 5),
+  Price(item2_id: 81_873, buy: 500, sell: 5),
+  Price(item2_id: 84_011, buy: 500, sell: 5),
+  Price(item2_id: 81_874, buy: 2500, sell: 12),
+  Price(item2_id: 81_875, buy: 2500, sell: 12),
+  Price(item2_id: 81_876, buy: 2500, sell: 12),
+  Price(item2_id: 81_877, buy: 2500, sell: 12),
+  Price(item2_id: 84_012, buy: 2500, sell: 12),
+  Price(item2_id: 81_878, buy: 12_500, sell: 21),
+  Price(item2_id: 81_879, buy: 12_500, sell: 21),
+  Price(item2_id: 81_880, buy: 12_500, sell: 21),
+  Price(item2_id: 81_881, buy: 12_500, sell: 21),
+  Price(item2_id: 84_013, buy: 12_500, sell: 21),
+  Price(item2_id: 81_882, buy: 62_500, sell: 33),
+  Price(item2_id: 81_883, buy: 62_500, sell: 33),
+  Price(item2_id: 81_884, buy: 62_500, sell: 33),
+  Price(item2_id: 81_885, buy: 62_500, sell: 33),
+  Price(item2_id: 84_014, buy: 62_500, sell: 33),
+  Price(item2_id: 84_106, buy: 10, sell: 1),
+  Price(item2_id: 84_107, buy: 50, sell: 9),
+  Price(item2_id: 84_108, buy: 250, sell: 22),
+  Price(item2_id: 84_109, buy: 1250, sell: 40),
+  Price(item2_id: 84_110, buy: 6250, sell: 64),
 ]
 
 /// A row the client's tables lack, or a vendor the price table does not reach.
 pub type Failure {
   NoRow(table: String, id: Int)
-  /// The item is not one of the 22 the client's prices are known for.
+  /// The item is not one of those the client's prices are known for (`client_prices`).
   NoPrice(item2_id: Int)
   /// The vendor's multipliers are not 1.0, the one the price table is read at.
   Multiplier(creature_id: Int, buy: Float, sell: Float)
@@ -95,6 +127,9 @@ const deprecated_flag = 0x4000
 /// The joined flags of an item's type, category and family that let a vendor buy the item
 /// (BuildItemPrices keeps a sell price only when they hold it).
 const sellable_flag = 0x20
+
+/// The CurrencyType of credits.
+const credits = 1
 
 /// The family Quest Item, whose items a vendor does not buy.
 const quest_item_family = 24
@@ -118,7 +153,8 @@ pub fn of_item(
     offered:,
     lot:,
     stack_limit: item.max_stack_count,
-    credit_buy: item.currency_type_id0 == 0 && item.currency_type_id1 == 0,
+    credit_buy: item.currency_type_id1 == 0
+      && { item.currency_type_id0 == 0 || item.currency_type_id0 == credits },
     sellable: offered
       && int.bitwise_and(joined_flags, sellable_flag) != 0
       && item.item2_family_id != quest_item_family,

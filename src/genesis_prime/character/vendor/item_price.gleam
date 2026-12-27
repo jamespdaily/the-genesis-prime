@@ -190,6 +190,16 @@ pub fn additive(
   computed_buy(tables:, item:, level: item.power_level)
 }
 
+/// The computed buy price in credits of the item at the power level `level`, what the client
+/// takes the cost of a circuit craft from (`0x1405a0660.cost`).
+pub fn computed_at(
+  tables tables: table_store.Tables,
+  item item: item2.Item2,
+  level level: Int,
+) -> Result(Int, PriceError) {
+  computed_buy(tables:, item:, level:)
+}
+
 /// A row whose buy columns name a currency has no computed price of its own.
 fn credit_row(item item: item2.Item2) -> Result(Nil, PriceError) {
   bool.guard(

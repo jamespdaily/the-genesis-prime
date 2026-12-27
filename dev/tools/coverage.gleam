@@ -107,7 +107,9 @@ import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/client_folder
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/id.{
+  type Creature2Id, Creature2Id, Spell4BaseId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
@@ -119,6 +121,7 @@ import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/table_loader/table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/bind_creature
@@ -974,11 +977,14 @@ pub fn spawn_coverage(
               "The spawn coverage needs creature factions the load takes: "
               <> string.join(list.map(refusals, refusal.describe), "; ")
             Ok(formulas), Ok(Ok(factions)) ->
-              case objective_set.rows(db) {
-                Error(error) ->
+              case objective_set.rows(db), content_vendor.vendor_rows(db) {
+                Error(error), _ ->
                   "The spawn coverage needs the objective tables: "
                   <> worker.describe_query_error(error)
-                Ok(objective_rows) -> {
+                _, Error(error) ->
+                  "The spawn coverage needs the vendor table: "
+                  <> worker.describe_query_error(error)
+                Ok(objective_rows), Ok(vendor_rows) -> {
                   let objectives =
                     objective_set.check(rows: objective_rows, tables:)
                   spawn_coverage_kinds(
@@ -988,6 +994,11 @@ pub fn spawn_coverage(
                     objectives:,
                     factions:,
                     formulas:,
+                    vendor_creatures: set.from_list(
+                      list.map(vendor_rows, fn(row) {
+                        Creature2Id(row.creature_id)
+                      }),
+                    ),
                   )
                 }
               }
@@ -1005,6 +1016,7 @@ fn spawn_coverage_kinds(
   objectives objectives: objective_set.Checked,
   factions factions: creature_faction.Factions,
   formulas formulas: rating.Formulas,
+  vendor_creatures vendor_creatures: Set(Creature2Id),
 ) -> String {
   let kills =
     objective_set.accepted(checked: objectives, table: kill_objective.table)
@@ -1050,6 +1062,7 @@ fn spawn_coverage_kinds(
             strikers:,
             by_name:,
             lacking: names.lacking,
+            vendor_creatures:,
           )
       }
   }
@@ -1121,6 +1134,7 @@ fn spawn_coverage_text(
   strikers strikers: List(String),
   by_name by_name: Set(Int),
   lacking lacking: List(#(Int, Int)),
+  vendor_creatures vendor_creatures: Set(Creature2Id),
 ) -> String {
   let selection =
     spawn.select(
@@ -1130,7 +1144,7 @@ fn spawn_coverage_text(
       formulas:,
       kinds:,
       factions:,
-      vendor_creatures: set.new(),
+      vendor_creatures:,
     )
   let started = selection.coverage
   string.join(

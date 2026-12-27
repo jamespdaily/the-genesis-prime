@@ -3950,8 +3950,9 @@ pub type InsertCurrentCraftRow {
   InsertCurrentCraftRow(craft_id: Int)
 }
 
-/// The grid craft a start stores: the character `$1` of the account `$2` holds the recipe `$4`,
-/// made `$5` times at its finish, with no additive and the marker at the origin. It changes only
+/// The craft a grid or a circuit start stores: the character `$1` of the account `$2` holds the recipe `$4`,
+/// made `$5` times at its finish, with no additive, the marker at the origin and the elements
+/// `$6` of its sockets, 0 for a grid craft. It changes only
 /// while the character is still held by the login that asks, that is while its `session_epoch`
 /// ($3) is still the one that login was told (load_character.sql); otherwise it returns no row.
 /// A character that holds a craft already breaks character_current_craft_pkey, which rolls the
@@ -3970,14 +3971,16 @@ pub fn insert_current_craft(
   character_session_epoch: Int,
   arg_4: Int,
   arg_5: Int,
+  arg_6: Int,
 ) -> Result(pog.Returned(InsertCurrentCraftRow), pog.QueryError) {
   let decoder = {
     use craft_id <- decode.field(0, decode.int)
     decode.success(InsertCurrentCraftRow(craft_id:))
   }
 
-  "-- The grid craft a start stores: the character `$1` of the account `$2` holds the recipe `$4`,
--- made `$5` times at its finish, with no additive and the marker at the origin. It changes only
+  "-- The craft a grid or a circuit start stores: the character `$1` of the account `$2` holds the recipe `$4`,
+-- made `$5` times at its finish, with no additive, the marker at the origin and the elements
+-- `$6` of its sockets, 0 for a grid craft. It changes only
 -- while the character is still held by the login that asks, that is while its `session_epoch`
 -- ($3) is still the one that login was told (load_character.sql); otherwise it returns no row.
 -- A character that holds a craft already breaks character_current_craft_pkey, which rolls the
@@ -3986,8 +3989,9 @@ pub fn insert_current_craft(
 -- The statement runs after lock_character_for_save.sql and craft_item.sql in one transaction,
 -- so the materials leave with it or not at all.
 insert into character_current_craft
-  (character_id, tradeskill_schematic2_id, craft_count, additive_count, marker_x, marker_y)
-select character.character_id, $4, $5, 0, 0, 0
+  (character_id, tradeskill_schematic2_id, craft_count, additive_count, marker_x, marker_y,
+   socket_groups)
+select character.character_id, $4, $5, 0, 0, 0, $6
 from character
 where character.character_id = $1
   and character.account_id = $2
@@ -4000,6 +4004,7 @@ returning craft_id;
   |> pog.parameter(pog.int(character_session_epoch))
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.int(arg_5))
+  |> pog.parameter(pog.int(arg_6))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -7086,10 +7091,11 @@ pub type LoadCurrentCraftRow {
     additive_count: Int,
     marker_x: Float,
     marker_y: Float,
+    socket_groups: Int,
   )
 }
 
-/// The grid craft the character `$1` has started and not yet finished or abandoned: one row or
+/// The grid or circuit craft the character `$1` has started and not yet finished or abandoned: one row or
 /// none.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -7106,6 +7112,7 @@ pub fn load_current_craft(
     use additive_count <- decode.field(3, decode.int)
     use marker_x <- decode.field(4, decode.float)
     use marker_y <- decode.field(5, decode.float)
+    use socket_groups <- decode.field(6, decode.int)
     decode.success(LoadCurrentCraftRow(
       craft_id:,
       tradeskill_schematic2_id:,
@@ -7113,12 +7120,14 @@ pub fn load_current_craft(
       additive_count:,
       marker_x:,
       marker_y:,
+      socket_groups:,
     ))
   }
 
-  "-- The grid craft the character `$1` has started and not yet finished or abandoned: one row or
+  "-- The grid or circuit craft the character `$1` has started and not yet finished or abandoned: one row or
 -- none.
-select craft_id, tradeskill_schematic2_id, craft_count, additive_count, marker_x, marker_y
+select craft_id, tradeskill_schematic2_id, craft_count, additive_count, marker_x, marker_y,
+  socket_groups
 from character_current_craft
 where character_id = $1;
 "

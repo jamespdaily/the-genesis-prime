@@ -395,7 +395,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Vendor sweep",
-      missing: "the sweep holds each price to the prices of the 22 start-zone items that the fact worked out by hand (graded fairly sure, and not run on the client live), and it does not compute the client's price build itself; a stock row of any other item (`NoPrice`), a vendor at another multiplier (`Multiplier`) or a row missing from the vendor, Item2 or Item2Type table (`NoRow`) fails the load; the refund window length is the server's choice, since the client holds none, and the sweep waits one second past the window the item carries",
+      missing: "the sweep holds each price to the prices of the 22 start-zone items and the 30 circuit craft's goods that two facts worked out by hand (graded fairly sure, and not run on the client live), and it does not compute the client's price build itself; a stock row of any other item (`NoPrice`), a vendor at another multiplier (`Multiplier`) or a row missing from the vendor, Item2 or Item2Type table (`NoRow`) fails the load; the refund window length is the server's choice, since the client holds none, and the sweep waits one second past the window the item carries",
     ),
     gap.Entry(
       area: "Vendor sweep",

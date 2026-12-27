@@ -61,6 +61,9 @@ import genesis_prime/data/message/stuck_recall.{StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/toggle_weapons.{ToggleWeapons}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/world_entry_options.{WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
@@ -159,6 +162,16 @@ fn rows() -> List(Row) {
       station_unit_id: 0x12346,
       schematic_id: 1243,
       count: 1,
+    )
+  let circuit_finish =
+    TradeskillCircuitFinish(
+      client_cast_id: 7,
+      station_unit_id: 5000,
+      schematic_id: 5617,
+      property_word: 0x0100000000002321,
+      core_item2_id: 84_107,
+      split_step: 0,
+      charges: [0, 0, 0, 0, 0],
     )
   let grid_finish =
     TradeskillGridFinish(
@@ -364,6 +377,12 @@ fn rows() -> List(Row) {
       encoded: tradeskill_grid_finish.encode(grid_finish),
       expected: unit.GridFinishing(grid_finish),
       why: "0x0850 is the finish of the grid craft held, at a station",
+    ),
+    row(
+      message_id: 0x084F,
+      encoded: tradeskill_circuit_finish.encode(circuit_finish),
+      expected: unit.CircuitFinishing(circuit_finish),
+      why: "0x084F is the finish of the circuit craft held, at a station",
     ),
     row(
       message_id: 0x009D,

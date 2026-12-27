@@ -173,7 +173,8 @@ pub fn walked(
             }
           Error(Nil) -> Error(Nil)
         }
-      shown.ShownCreature(..) | shown.ShownPlayer(..) -> Error(Nil)
+      shown.ShownCreature(..) | shown.ShownPlayer(..) | shown.ShownPet(..) ->
+        Error(Nil)
     }
   })
   |> option.from_result
