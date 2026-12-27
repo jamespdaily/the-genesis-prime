@@ -29,6 +29,7 @@ fn plain() -> Expected {
     surges: False,
     cast_method: 0,
     second_press: None,
+    at_ally: False,
   )
 }
 

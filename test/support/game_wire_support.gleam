@@ -1383,6 +1383,31 @@ pub fn a_numbered_player_at_the_marker_ring(
   level level: Int,
   saved_experience saved_experience: Option(Int),
 ) -> #(game_client.Game, List(Frame), BitArray, Int) {
+  a_numbered_player_standing_off(
+    started:,
+    number:,
+    character_name:,
+    class_id:,
+    faction_id:,
+    sixth:,
+    level:,
+    saved_experience:,
+    standoff: 12.0,
+  )
+}
+
+/// The same player, standing `standoff` metres from the creature at ring slot 0.
+pub fn a_numbered_player_standing_off(
+  started started: login_support.Started,
+  number number: Int,
+  character_name character_name: String,
+  class_id class_id: Int,
+  faction_id faction_id: Int,
+  sixth sixth: Int,
+  level level: Int,
+  saved_experience saved_experience: Option(Int),
+  standoff standoff: Float,
+) -> #(game_client.Game, List(Frame), BitArray, Int) {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
     new_player_at_level(started:, number:, character_name:, class_id:, level:)
@@ -1421,7 +1446,7 @@ pub fn a_numbered_player_at_the_marker_ring(
     character_id: character,
     world_id: 3460,
     world_zone_id: 5967,
-    position: #(slot.0 +. 12.0, slot.1, slot.2),
+    position: #(slot.0 +. standoff, slot.1, slot.2),
   )
   send_play(game:, character_id: character)
   let #(frames, have) =

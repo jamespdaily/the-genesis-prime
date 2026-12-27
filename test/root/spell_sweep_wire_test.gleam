@@ -269,8 +269,13 @@ pub fn the_factions_test_compares_full_answers_test() -> Nil {
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let table = fn(faction_id) {
-    spell_sweep_support.gate_run(runs: spell_sweep_support.run_of(faction_id:)).lines
-    |> list.map(fn(line) { #(#(line.class_id, line.spell4_id), line.result) })
+    rows_of(runs: spell_sweep_support.run_of(faction_id:))
+    |> list.map(fn(row) {
+      #(
+        #(row.expected.class_id, row.expected.spell4_id),
+        answer.word(answer: row.answer),
+      )
+    })
   }
   let dominion_table = table(166)
   let exile_table = table(167)
@@ -310,12 +315,6 @@ pub fn the_factions_test_compares_full_answers_test() -> Nil {
         <> "\" differ by more than the creature's hostility"
       }
   })
-}
-
-fn pressed_scene(row row: spell_sweep.Row) -> spell_sweep.PressScene {
-  let assert Some(scene) = row.scene
-    as { name_of(row:) <> " is a Caster-kind press and records its scene" }
-  scene
 }
 
 fn caster_rows_of(
@@ -392,25 +391,29 @@ const retaken_rows = [52_456, 52_461, 52_462, 59_583, 59_585, 59_589]
 /// allies where the character stands with none, or selects from an area that does not reach
 /// the creature where the frames placed it. A line pressed in a fight is held to no reason, and
 /// the three Targeted Esper buffs (32820, 32821 and 32823) are Targeted, not Caster-kind; the
-/// sweep's gaps state both.
+/// sweep's gaps state both. It reads the run from 12 m, a second run of every class and tier,
+/// so it is the nightly's. Every row of that run is also held to the flags of its answer (no
+/// refusal its raw rows do not explain, no answer of a row the plans leave out), and not to
+/// its crash lines, which may be another test's.
 pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use <- unitest.tag("spell_sweep")
-  use <- unitest.guard(client_tables.present())
-  let rows =
-    list.filter(
-      caster_rows_of(
-        runs: spell_sweep_support.tiered_run_of(
-          faction_id: spell_sweep_support.gate_faction,
-        ).0,
-      ),
-      fn(entry) {
-        let scene = pressed_scene(row: entry.1)
-        { entry.1 }.answer == answer.NoTargetInReach
-        && scene.creature_alive
-        && !scene.creature_fighting
-      },
+  use <- owned_test.run(450_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let runs =
+    spell_sweep_support.far_tiered_run_of(
+      faction_id: spell_sweep_support.gate_faction,
     )
+  let answers_alone =
+    list.map(rows_of(runs:), fn(row) { spell_sweep.Row(..row, crash: []) })
+  assert spell_sweep_support.flag_lines(rows: answers_alone) == []
+    as "no row from 12 m is refused without a reason or cast though unplanned"
+  let rows =
+    list.filter(caster_rows_of(runs:), fn(entry) {
+      let scene = { entry.1 }.scene
+      { entry.1 }.answer == answer.NoTargetInReach
+      && scene.creature_alive
+      && !scene.creature_fighting
+    })
   assert rows != [] as "some Caster-kind abilities answer no target"
   let tables = client_tables.shared()
   list.each(rows, fn(entry) {
@@ -418,7 +421,7 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
     let why =
       spell_sweep_support.why_no_target(
         tables:,
-        scene: pressed_scene(row:),
+        scene: row.scene,
         spell4_id: row.expected.spell4_id,
       )
     assert { why == Error(Nil) }
@@ -440,7 +443,7 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
       }
     assert spell_sweep_support.why_no_target(
         tables:,
-        scene: pressed_scene(row: entry.1),
+        scene: { entry.1 }.scene,
         spell4_id:,
       )
       == Ok(spell_sweep_support.ReachesNone)
@@ -454,14 +457,14 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
     list.find(rows, fn(entry) {
       spell_sweep_support.why_no_target(
         tables:,
-        scene: pressed_scene(row: entry.1),
+        scene: { entry.1 }.scene,
         spell4_id: { entry.1 }.expected.spell4_id,
       )
       == Ok(spell_sweep_support.ReachesNone)
     })
     as "some no-target line pressed at home is explained by an area that does not reach the creature"
   let row = reached_none.1
-  let home = pressed_scene(row:)
+  let home = row.scene
   assert spell_sweep_support.why_no_target(
       tables:,
       scene: spell_sweep.PressScene(..home, creature_fighting: True),
