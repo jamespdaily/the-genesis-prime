@@ -16,8 +16,9 @@
 ////   order; `--prepare` with no `--row` makes all of them, and a key no row has refuses the
 ////   whole request and prints the keys.
 //// - An account is made, never a character. Each row is one statement,
-////   `on conflict (login_name) do nothing`, so a second run, or two at once, make each
-////   account once (the unique index on `login_name`, `priv/migrations/0001`). No transaction
+////   `on conflict do nothing`, so a second run, or two at once, make each account once. It
+////   names no index, since two are unique on the login name (`priv/migrations/0001`, and 0143
+////   without regard to case) and two runs at once can meet at either. No transaction
 ////   holds the rows together: a run that stops after row k has made rows 1 to k, and the
 ////   next run makes the rest.
 //// - A login name is `row-` and the key in lower case with its spaces as hyphens: the server
