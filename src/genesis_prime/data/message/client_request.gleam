@@ -211,6 +211,7 @@ import genesis_prime/data/message/reward_rotation_request.{
 import genesis_prime/data/message/reward_track_claim_request.{
   type RewardTrackClaimRequest,
 }
+import genesis_prime/data/message/rune_slots_asked.{type RuneSlotsAsked}
 import genesis_prime/data/message/scanbot_request.{type ScanbotRequest}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
@@ -269,6 +270,7 @@ pub type ClientRequest {
   Instance(asked: InstanceAsked)
   Finder(asked: FinderAsked)
   ItemStore(asked: ItemStoreAsked)
+  RuneSlots(asked: RuneSlotsAsked)
   Ping(message: Ping)
   Pong(message: Pong)
   CloseNotice(message: CloseNotice)
@@ -544,6 +546,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       ItemStore(item_store_asked.StorePurchaseForCharacter(message:))
     client_message.StoreHistoryRequest(message:) ->
       ItemStore(item_store_asked.StoreHistoryRequest(message:))
+    client_message.RuneInstallRequest(message:) ->
+      RuneSlots(rune_slots_asked.RuneInstallRequest(message:))
     client_message.Ping(message:) -> Ping(message:)
     client_message.Pong(message:) -> Pong(message:)
     client_message.CloseNotice(message:) -> CloseNotice(message:)

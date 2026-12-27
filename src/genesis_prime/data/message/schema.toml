@@ -8627,6 +8627,42 @@ fields = [
   { name = "purchases", kind = "array", count_bits = 32, element = "store_purchase_row", evidence = "opcode.0x98e", named_by = "opcode.0x98e" },
 ]
 
+[[message]]
+id = 0x085B
+name = "rune_install_request"
+direction = "client_to_server"
+feature = "rune_slots"
+process = "character_after_unit"
+reads = ["picture", "life", "place"]
+evidence = "opcode.0x85b"
+summary = "the client puts runes into the slots of a held item: the item and the whole list of its slots in order, the rune's Item2 id for each and 0 for an empty slot"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 32, evidence = "opcode.0x85b", named_by = "opcode.0x85b" },
+  { name = "rune_item_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x85b", named_by = "opcode.0x85b" },
+]
+
+[[message]]
+id = 0x056D
+name = "item_runes_changed"
+direction = "server_to_client"
+evidence = "opcode.0x56d"
+summary = "a held item's runes: the item's guid, its rune slot word and the Item2 id of the rune in each slot; the client rebuilds the item's properties and raises ItemModified, so an open rune window redraws"
+fields = [
+  { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x56d", named_by = "opcode.0x56d" },
+  { name = "rune_slots", kind = "unsigned", bits = 32, evidence = "opcode.0x56d", named_by = "opcode.0x56d" },
+  { name = "rune_item_ids", kind = "array", count_bits = 5, element = "unsigned", element_bits = 32, evidence = "0x14056aba0", named_by = "opcode.0x56d" },
+]
+
+[[message]]
+id = 0x085D
+name = "rune_result"
+direction = "server_to_client"
+evidence = "opcode.0x85d"
+summary = "the result of a rune slot request, which the client only prints in its chat log"
+fields = [
+  { name = "result", kind = "unsigned", bits = 5, evidence = "opcode.0x85d", named_by = "opcode.0x85d", values_type = "CodeEnumTradeskillResult", values = [ { value = 0, name = "success", evidence = "CodeEnumTradeskillResult" }, { value = 1, name = "insufficent_fund", evidence = "CodeEnumTradeskillResult" }, { value = 2, name = "invalid_item", evidence = "CodeEnumTradeskillResult" }, { value = 3, name = "invalid_slot", evidence = "CodeEnumTradeskillResult" }, { value = 4, name = "missing_engraving_station", evidence = "CodeEnumTradeskillResult" }, { value = 5, name = "unlocked", evidence = "CodeEnumTradeskillResult" }, { value = 6, name = "unknown_error", evidence = "CodeEnumTradeskillResult" }, { value = 7, name = "rune_exists", evidence = "CodeEnumTradeskillResult" }, { value = 8, name = "missing_rune", evidence = "CodeEnumTradeskillResult" }, { value = 9, name = "duplicate_rune", evidence = "CodeEnumTradeskillResult" }, { value = 10, name = "attempt_failed", evidence = "CodeEnumTradeskillResult" }, { value = 11, name = "rune_slot_limit", evidence = "CodeEnumTradeskillResult" } ] },
+]
+
 [[record]]
 name = "store_purchase_row"
 evidence = "0x1400a14c0"

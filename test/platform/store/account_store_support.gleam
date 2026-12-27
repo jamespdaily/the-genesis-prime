@@ -587,6 +587,13 @@ pub fn own_request(
       store.OpenBag(..request, account_id:, character_id:, session_epoch:)
     store.RepairItems(..) ->
       store.RepairItems(..request, account_id:, character_id:, session_epoch:)
+    store.ChangeItemRunes(..) ->
+      store.ChangeItemRunes(
+        ..request,
+        account_id:,
+        character_id:,
+        session_epoch:,
+      )
     store.CraftItem(..) ->
       store.CraftItem(..request, account_id:, character_id:, session_epoch:)
     store.ResetAmps(place_save:, ..) ->

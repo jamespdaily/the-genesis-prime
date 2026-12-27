@@ -291,6 +291,7 @@ import genesis_prime/data/message/reward_rotation_request.{
 import genesis_prime/data/message/reward_track_claim_request.{
   type RewardTrackClaimRequest,
 }
+import genesis_prime/data/message/rune_install_request.{type RuneInstallRequest}
 import genesis_prime/data/message/saved_instances_request.{
   type SavedInstancesRequest,
 }
@@ -575,6 +576,7 @@ pub type ClientMessage {
   StorePurchase(message: StorePurchase)
   StorePurchaseForCharacter(message: StorePurchaseForCharacter)
   StoreHistoryRequest(message: StoreHistoryRequest)
+  RuneInstallRequest(message: RuneInstallRequest)
 }
 
 /// Why a body is not a message the client sends.
@@ -1295,6 +1297,8 @@ pub fn decode(
         store_history_request.decode,
         StoreHistoryRequest,
       )
+    0x085B ->
+      decoded(body, message_id, rune_install_request.decode, RuneInstallRequest)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1541,6 +1545,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     StorePurchaseForCharacter(message:) ->
       store_purchase_for_character.encode(message)
     StoreHistoryRequest(message:) -> store_history_request.encode(message)
+    RuneInstallRequest(message:) -> rune_install_request.encode(message)
   }
 }
 
@@ -1757,6 +1762,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     StorePurchase(..) -> store_purchase.message_id
     StorePurchaseForCharacter(..) -> store_purchase_for_character.message_id
     StoreHistoryRequest(..) -> store_history_request.message_id
+    RuneInstallRequest(..) -> rune_install_request.message_id
   }
 }
 
@@ -1972,7 +1978,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | StoreCatalogRequest(..)
     | StorePurchase(..)
     | StorePurchaseForCharacter(..)
-    | StoreHistoryRequest(..) -> None
+    | StoreHistoryRequest(..)
+    | RuneInstallRequest(..) -> None
   }
 }
 
@@ -2189,6 +2196,7 @@ pub fn name(message: ClientMessage) -> String {
     StorePurchase(..) -> "store_purchase"
     StorePurchaseForCharacter(..) -> "store_purchase_for_character"
     StoreHistoryRequest(..) -> "store_history_request"
+    RuneInstallRequest(..) -> "rune_install_request"
   }
 }
 

@@ -3785,6 +3785,7 @@ fn info(
 fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
   case request {
     store.SwapTrade(swap:) -> swap_trade(pool:, swap:)
+    store.ChangeItemRunes(..) -> Ok(ItemsNotSaved)
     store.RepairItems(
       account_id:,
       character_id:,
@@ -5161,6 +5162,7 @@ fn sell_to_vendor(
               split: row.split,
               crafter_character_id: row.crafter_character_id,
             ),
+            runes: None,
           ),
         )
       }),
@@ -7227,6 +7229,7 @@ fn held_items(
               ),
               durability_lost: row.durability_lost,
               crafted: loaded_crafted(row),
+              runes: None,
             ),
           ),
           ..set
@@ -7250,6 +7253,7 @@ fn held_items(
           ),
           durability_lost: row.durability_lost,
           crafted: loaded_crafted(row),
+          runes: None,
         ),
         ..unset
       ])

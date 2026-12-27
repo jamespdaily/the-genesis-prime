@@ -60,6 +60,7 @@ import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/repair_asked.{type RepairAsked}
+import genesis_prime/data/message/rune_slots_asked.{type RuneSlotsAsked}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -129,6 +130,8 @@ pub type Intent {
   Trade(asked: TradeAsked)
   /// 0x014C, the repair at the open vendor.
   Repair(asked: RepairAsked)
+  /// 0x085B, the runes put into an item's slots.
+  RuneSlots(asked: RuneSlotsAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
   /// One of the auction house's messages.

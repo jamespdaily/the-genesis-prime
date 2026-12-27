@@ -5929,6 +5929,15 @@ fn forwarded(
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->
       visit_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.RuneSlots(asked: _) ->
+      intent_settled(
+        state:,
+        seq:,
+        before: [],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
   }
 }
 

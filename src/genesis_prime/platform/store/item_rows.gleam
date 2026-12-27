@@ -135,6 +135,7 @@ pub fn made_item(
           refund: None,
           durability_lost: 0,
           crafted:,
+          runes: None,
         ),
       ))
     _, _, _, _, _, _, _, _ -> Error(Nil)
@@ -195,6 +196,7 @@ pub fn made_with_refund(
           ),
           durability_lost:,
           crafted:,
+          runes: None,
         ),
       ))
     _, _, _, _, _, _, _ -> Error(Nil)

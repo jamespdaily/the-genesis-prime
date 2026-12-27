@@ -176,7 +176,16 @@ pub type ItemWords {
     refund: Option(Refund),
     durability_lost: Int,
     crafted: Option(Crafted),
+    runes: Option(ItemRunes),
   )
+}
+
+/// The runes of an item that has had one put into it, as the item_runes table keeps them: the
+/// rune slot word as the client is sent it, and the Item2 id of the rune in each slot, in slot
+/// order, 0 for an empty one. `None` in an item's words is an item never changed, whose slot
+/// word is worked out from its row (genesis_prime/shared/item/sent_words).
+pub type ItemRunes {
+  ItemRunes(slot_word: Int, rune_item_ids: List(Int))
 }
 
 /// The points of durability one held item has lost after a death's wear or a repair, or as a
@@ -220,6 +229,7 @@ pub const plain_words =
     refund: None,
     durability_lost: 0,
     crafted: None,
+    runes: None,
   )
 
 /// An item a character holds in its equipped slots, inventory or bank, as the
@@ -258,6 +268,7 @@ pub type UnsetItem {
     refund: Option(Refund),
     durability_lost: Int,
     crafted: Option(Crafted),
+    runes: Option(ItemRunes),
   )
 }
 
@@ -278,6 +289,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       refund: unset.refund,
       durability_lost: unset.durability_lost,
       crafted: unset.crafted,
+      runes: unset.runes,
     ),
   )
 }
@@ -2648,6 +2660,19 @@ pub type ItemsRequest {
     held: Int,
     cost: Int,
     repaired: List(DurabilityChange),
+  )
+  /// Puts runes into the item `item`, all or none, in one statement: each stack of `taken` is
+  /// lowered by its `sold_count` and deleted when that empties it, the bits `flags_set` are set
+  /// in the item's flags byte, and its runes are stored as `runes`, only while the item is at
+  /// its location and each stack is held as `taken` names it. Answered by `ItemsSaved`.
+  ChangeItemRunes(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    item: HeldItem,
+    flags_set: Int,
+    runes: ItemRunes,
+    taken: List(SoldStack),
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
