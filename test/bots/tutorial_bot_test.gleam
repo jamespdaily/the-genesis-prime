@@ -7312,14 +7312,7 @@ fn moved_home() -> List(Frame) {
   [
     quest_plan_support.entered_world(),
     player,
-    message_support.encoded_frame(
-      0x0636,
-      client_control_granted.encode(ClientControlGranted(
-        echo_value: 9,
-        reset_movement: 0,
-        unit_id: 1,
-      )),
-    ),
+    control(unit_id: 1, echo_value: 9),
   ]
 }
 
