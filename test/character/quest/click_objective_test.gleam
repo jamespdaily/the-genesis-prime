@@ -232,13 +232,39 @@ pub fn a_click_row_whose_creature_links_another_slot_fails_the_load_test() -> Ni
     )
     as "the load refuses a click on a creature whose link is another slot's"
   assert refusal.row == RowId(nine_thousand_and_two)
-  assert string.contains(refusal.rule, "links no other objective of the quest")
-    as refusal.rule
+  assert string.contains(refusal.rule, "that has no quest link") as refusal.rule
   assert !set.contains(
     content_support.objective_ids(table: click_objective.table),
     nine_thousand_and_two,
   )
     as "so the migration lists no row for it"
+}
+
+pub fn a_pane_creature_with_a_link_or_a_spell_played_in_part_is_no_click_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 51440, the pane creature of objective 16170 (quest 6591), changed. Linked to
+  // quest 5918, the client offers it no use to a player without that quest (0x140479560).
+  // With Spell4 31153, the activate cast leaves out a row on the used unit, so the click
+  // would count while that effect is lost.
+  let rows = [
+    #("linked to another quest", [
+      #("questAnimStateId", Integer(5918)),
+      #("questAnimObjectiveIndex", Integer(0)),
+    ]),
+    #("whose spell has a left-out row", [
+      #("spell4IdActivate00", Integer(31_153)),
+    ]),
+  ]
+  use #(why, cells) <- list.each(rows)
+  use tables <- fixture_tables.changed(
+    table: "Creature2",
+    id: 51_440,
+    with: cells,
+  )
+  let selected = click_objective.select(ids: [the_face_of_justice], tables:)
+  let assert Error([refusal]) = selected
+    as { "a pane creature " <> why <> " is no click" }
+  assert string.contains(refusal.rule, no_click_pane) as refusal.rule
 }
 
 pub fn a_creature_hostile_to_a_faction_the_quest_allows_is_no_click_for_it_test() -> Nil {
