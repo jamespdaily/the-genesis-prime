@@ -1523,9 +1523,11 @@ fn aimed_alone_why(
   effects effects: List(Spell4Effects),
 ) -> Result(Nil, NotAimed) {
   let spell4_id = spell.id
-  // A boss's cast whose own rows strike nobody and that starts children aims at no one.
+  // A boss's cast whose own rows strike nobody and that starts children aims at no one, and
+  // may draw: it has no strike for a shape to differ from (Vicious Barrage, Spell4 38465).
   let starts_children_alone =
     list.any(effects, is_proxy) && strike_gos_rows(effects:) == []
+  use <- bool.guard(when: starts_children_alone, return: Ok(Nil))
   use Nil <- result.try(
     list.try_each(effects, fn(effect) {
       let aimed_at_target =
@@ -1554,16 +1556,12 @@ fn aimed_alone_why(
         base_id: spell4.spell4_base_id_base_spell(spell),
       )
     {
-      _ if starts_children_alone -> Ok(Nil)
       Error(_) -> Error(TargetingKindNotRead)
       Ok(#(_, mechanics)) if mechanics.target_type == 1 -> Ok(Nil)
       Ok(#(_, mechanics)) ->
         Error(TargetingKindNotTarget(target_type: mechanics.target_type))
     },
   )
-  // A boss's cast that only starts children may draw: it has no strike for a shape to differ
-  // from (Vicious Barrage, Spell4 38465).
-  use <- bool.guard(when: starts_children_alone, return: Ok(Nil))
   case
     list.find(spell4_telegraph.all(tables), fn(link) {
       link.spell4_id == spell4_id
