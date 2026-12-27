@@ -377,15 +377,17 @@ pub fn a_closed_home_refuses_a_visit_with_its_code_test() -> Nil {
       ),
     )
   let #(asking, _) = visit_support.fired(changed, rules:)
-  let #(after, outs) =
+  let #(_, outs) =
     visit_support.answered(
       state: asking,
       rules:,
       answer: read_of(Private, False),
     )
-  assert driver.all_frames(outs) == [] as "nothing shown changes"
-  assert driver.moves(outs:) == [] as "and the visitor stays"
-  let assert visit.Shown(..) = after.visiting
+  assert visit_support.results(outs) == [#(26, "Bea Owner")]
+    as "the visitor is told the home closed"
+  assert driver.moves(outs:)
+    == visit_support.gone_to(asking, visit_support.arrival())
+    as "and goes home"
   // A neighbour invite reads the ignore alone.
   let #(resident, invite_rules) = neighbour_support.a_resident()
   let #(asking, _) =

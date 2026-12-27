@@ -1,6 +1,6 @@
 //// Where the connections are found: OTP's `pg` (process groups). A group is
-//// named by an address (genesis_prime/platform/step/step `Address`), and there are four
-//// kinds, each joined by connections only:
+//// named by an address (genesis_prime/platform/step/step `Address`) and joined by
+//// connections only:
 //// - `Connection(id)`: one member, the connection, joined as the shell accepts it;
 //// - `CharacterNamed(folded name)`: one member, the connection whose player
 ////   is in the world under that name, joined and left by the rule's
@@ -9,7 +9,9 @@
 ////   of the map whose player stands under that top zone, joined and left the
 ////   same way;
 //// - `RealmChannel(channel type)`: every connection whose player holds that
-////   realm-wide chat channel, in any map, joined and left the same way.
+////   realm-wide chat channel, in any map, joined and left the same way;
+//// - `HomeVisitors(residence id)`: every connection whose player visits that home, joined as
+////   its unit is attached and left as the stay ends.
 //// A member leaves a group by ending, which `pg` notices by itself; no process keeps a list of
 //// connections and no atom is made per connection.
 ////

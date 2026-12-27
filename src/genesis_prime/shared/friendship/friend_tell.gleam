@@ -1,6 +1,6 @@
-//// What one game connection tells another about a friend invite, with no answer awaited
-//// (genesis_prime/platform/step/step `Tell`): the invite to the player named, and the three
-//// replies it gets. The invite is held by the invited player's connection, so the two
+//// What one game connection tells another about a friend invite or a home, with no answer
+//// awaited (genesis_prime/platform/step/step `Tell`): the invite to the player named, the three
+//// replies it gets, the tells of the neighbour links and a home's change of who may enter. The invite is held by the invited player's connection, so the two
 //// connections never wait on each other. The connection rule (genesis_prime/connection/connection)
 //// sends and takes them; the invite rule (genesis_prime/character/friendship/friend_invite) decides
 //// what each does.

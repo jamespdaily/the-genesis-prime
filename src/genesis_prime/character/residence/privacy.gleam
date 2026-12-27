@@ -103,7 +103,6 @@ pub fn list_frame(
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "a visitor already inside when the owner closes the home stays until they leave, and is shown none of the owner's changes to the home while it is closed to them",
       "a community's privacy is not kept, and the list's communities tab stays empty",
       "a listed home has no name: renaming is not built",
       "above 50 open homes, a home's chance to be listed depends on the closed homes before it",

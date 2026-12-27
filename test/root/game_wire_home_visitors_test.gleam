@@ -26,7 +26,7 @@ import support/visit_support
 import tools/owned_test
 
 // Whole server: two clients, their maps and the store; the owner's save, the tell between the two connections, the visitor's read and its map change home
-pub fn a_visitor_of_a_home_its_owner_closes_is_sent_home_test() -> Nil {
+pub fn game_wire_home_visitors_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =

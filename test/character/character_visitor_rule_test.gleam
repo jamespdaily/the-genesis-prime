@@ -935,7 +935,7 @@ pub fn a_visitor_who_may_no_longer_stay_goes_home_test() -> Nil {
     let #(name, #(after, outs)) = row
     assert driver.all_frames(outs) == [] as name
     assert driver.moves(outs:) == [] as name
-    let _ = read_asked(state: after, rules:)
+    let _again = read_asked(state: after, rules:)
   })
   // Inside the house: the way home is any way home.
   let #(inside, rules) = a_visitor(visit_support.housed(), [])
@@ -1322,22 +1322,24 @@ fn two_owners_who_visit_each_other(first: State, rules: Rules) -> Nil {
   // Each takes the other's tell and reads the home it is in.
   list.each(
     [
-      #(first, visit_support.yard(), visit_support.visited_id),
-      #(second, visit_support.own(), visit_support.own_id),
+      #(first, visit_support.home(visit_support.yard())),
+      #(second, first_home),
     ],
     fn(row) {
-      let #(state, visited, residence_id) = row
+      let #(state, home) = row
+      let residence_id = home.residence.residence_id
       let #(told, _) = told_changed(state:, rules:, residence_id:)
       let #(asking, _) = visit_support.fired(told, rules:)
       let #(gone, outs) =
         visit_support.answered(
           state: asking,
           rules:,
-          answer: home_now(
-            residence: visited,
+          answer: HomeRead(
+            home:,
             ignored: False,
             level: NeighborsOnly,
             link: None,
+            decor: [],
           ),
         )
       assert list.length(driver.moves(outs:)) == 1

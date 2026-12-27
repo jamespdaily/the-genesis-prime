@@ -5,11 +5,11 @@
 //// ```text
 ////   NotVisiting ──(the store finds the home)──▶ Entering ──(first read)──▶ Shown
 ////        ▲                                                                   │
-////        └──────────────(the way home, or any way off the plot)──────────────┘
+////        └─────(the way home, any way off the plot, or a read that refuses)──┘
 //// ```
 ////
-//// The store holds the home; the map says which decor changed (`changed`), and one read of the
-//// store (`due`) answers all the changes of 500 ms.
+//// The store holds the home; the map says which decor changed, and its owner that who may enter
+//// may have (`changed`), and one read of the store (`due`) answers all the changes of 500 ms.
 
 import genesis_prime/character/character_name
 import genesis_prime/character/residence/decor
@@ -36,7 +36,6 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 import gleam/set.{type Set}
 
 /// HousingResult codes (`HousingLib.HousingResult.visit`, `HousingLib.HousingResult`). Which of
@@ -59,8 +58,8 @@ pub type Visit {
   Shown(home: store.Home, decor: List(HeldDecor), unread: Unread)
 }
 
-/// What the owner of a shown home changed that the visitor has not read, and whether the timer
-/// that reads it is running.
+/// What the owner of a shown home changed that the visitor has not read, and whether it is to
+/// be read: the timer then runs, or starts when a paused player plays again.
 pub type Unread {
   Unread(decor_ids: Set(Int), house: Bool, timing: Bool)
 }
@@ -108,7 +107,7 @@ pub type Read {
     plug: Option(static_object.Plug),
     replaced: Bool,
   )
-  /// The home was never shown: the player leaves it, told this code.
+  /// The player may not see the home, shown or not: it leaves it, told this code.
   Unshown(code: Int, name: String)
   /// The player is shown what it was shown.
   Kept(visit: Visit)
@@ -119,7 +118,9 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "a visit of a community's home: it is refused with HousingResult 23, a marked guess",
-      "an arrival read can still move a player who camps or disconnects in the half second after arriving, as an ignoring owner's read does",
+      "a visitor whom the owner's change shuts out is sent to its own plot, from inside the house too, a marked guess",
+      "a change of who may enter that is lost with its owner's process, or a read of it the store does not answer, leaves a visitor on a closed home until the next change",
+      "a camp that is counting down is not known to the character: a visitor shut out during one is sent home",
       "the HousingResult a refused visit answers where the client's texts name no cause (15 for a visit asked off a plot; 23 for a dead player, a target no record names, one of another realm, none or several targets and a store that gave no answer): marked guesses",
       "a house the owner changes around a visitor who is inside it: the visitor is put at the plot's arrival place, a marked guess",
       "a login on a visited plot saved inside a house: the visitor enters at the inside door of the standing house, since nothing stored says which house the place was saved in, a marked guess",
@@ -401,8 +402,8 @@ pub fn read(
     NotVisiting -> Kept(visit:)
     Entering(home:) -> first_read(tables, visitor, home, answer)
     Shown(home:, decor: held, unread:) -> {
-      // A home that shut the visitor out meanwhile, or gave no answer, changes nothing shown,
-      // and what was asked for is read again with the next change.
+      // A home that is gone, or gave no answer, changes nothing shown, and what was asked for is
+      // read again with the next change.
       let kept = fn() {
         let unread = case rows {
           store.EveryRow -> Unread(..unread, house: True)
@@ -417,16 +418,16 @@ pub fn read(
       case answer {
         Some(store.HomeRead(home: now, ignored:, level:, link:, decor: stored)) ->
           case
-            result.is_ok(privacy.may_enter(
+            privacy.may_enter(
               home: now,
               reader: visitor.character_id,
               ignored:,
               level:,
               link:,
-            ))
+            )
           {
-            False -> kept()
-            True ->
+            Error(code) -> Unshown(code:, name: now.owner_name)
+            Ok(Nil) ->
               later_read(
                 tables:,
                 realm_id: visitor.realm_id,
