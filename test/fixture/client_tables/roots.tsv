@@ -3505,7 +3505,11 @@ Achievement	1844	use Creature2 30056 (type 15)	achievement_event_test
 Achievement	1132	use the Secret Stash Creature2 23111 (type 82)	achievement_event_test
 Creature2	30056	the creature Achievement 1844 counts a use of	achievement_event_test
 Creature2	23111	the creature Achievement 1132 counts a use of	achievement_event_test
-TradeskillAchievementReward	162	Achievement 1471 rewards recipe 2954	achievement_reward_test, game_wire_craft_test
+TradeskillAchievementReward	162	Achievement 1471 rewards recipe 2954	achievement_reward_test, game_wire_craft_test, character_talent_rule_test
+TradeskillAchievementReward	2533	Achievement 6675 gives 1 Weaponsmith talent point	talents_test, character_talent_rule_test, game_wire_talent_test
+TradeskillAchievementReward	2534	Achievement 6676 gives 2 Weaponsmith talent points	talents_test, character_talent_rule_test, game_wire_talent_test
+TradeskillAchievementReward	2535	Achievement 6677 gives 3 Weaponsmith talent points	talents_test
+TradeskillAchievementReward	526	Achievement 2531 gives 1 Cooking talent point	talents_test, character_talent_rule_test
 TradeskillSchematic2	2954	a tradeskill 16 recipe of tier 1 with flags 8, which the client does not learn itself	achievement_reward_test, game_wire_craft_test
 Creature2	12740	a creature of event 262	content_load_test (the content load checks every event record)
 Creature2	12742	a creature of event 262	content_load_test (the content load checks every event record)
@@ -4285,3 +4289,6 @@ Item2	84303	a PvP chest host of item level 70	rune_install_rule_test
 Item2	80966	a rune no PvP item takes	rune_install_rule_test
 Item2	11642	legs of item level 10	rune_install_rule_test, gear_rune_test
 Item2	78240	a plain Fire rune	rune_install_rule_test, gear_rune_test
+Spell4	35503	Bruiserbot attack tier 1	bot_fight_test
+Spell4	49907	Bruiserbot attack damage child tier 1	bot_fight_test
+SpellLevel	1228	Engineer Bruiserbot ability at level 12	bot_fight_test

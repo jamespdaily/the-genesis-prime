@@ -40,12 +40,17 @@ fn read_as(
   taken taken: ConnectionStep(Request),
   players players: List(WhoPlayer),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
-  assert support.ask_request(taken) == AskGame(AskFriends([friend]))
+  assert support.ask_request(taken)
+    == AskGame(AskFriends(asker: 42, character_ids: [friend]))
   support.answer(
     state:,
     taken:,
     outcome: step.Answer(
-      FromGame(FromFriends(Ok(LookedUp(players:, start: 1, age_ms: 200_000)))),
+      FromGame(
+        FromFriends(
+          Ok(LookedUp(players:, hidden: [], start: 1, age_ms: 200_000)),
+        ),
+      ),
     ),
   )
 }

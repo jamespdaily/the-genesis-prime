@@ -37,6 +37,7 @@ import support/client_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{Float, Integer}
+import support/tradeskill_learn_support
 import support/vendor_support
 import tools/owned_test
 import unitest
@@ -245,6 +246,8 @@ fn after_saving(
       items: [],
       currencies: support.held_currencies(scene:),
       account_currencies: support.no_account_currencies(),
+      tradeskills: [],
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: turn_in.credits_after,
         made: [],

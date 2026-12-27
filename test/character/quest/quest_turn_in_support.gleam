@@ -456,3 +456,11 @@ pub fn turn_in_of(quest_id quest_id: Int) -> BitArray {
     body: body(scene: scene(quest_id:)),
   )
 }
+
+/// The changes that give quest 7415 two fixed tradeskill rows (Weaponsmith and tradeskill 17),
+/// with Dorian receiving it.
+pub fn two_tradeskill_rows() -> List(
+  #(String, Int, List(#(String, planted_table.Cell))),
+) {
+  [receiving(7415), #("Quest2Reward", 2471, [#("quest2Id", Integer(7415))])]
+}

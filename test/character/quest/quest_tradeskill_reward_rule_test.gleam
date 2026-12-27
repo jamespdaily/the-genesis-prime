@@ -158,6 +158,8 @@ pub fn an_experience_reward_whose_tier_gives_no_quest_experience_changes_nothing
       items: [],
       currencies: support.held_currencies(scene:),
       account_currencies: support.no_account_currencies(),
+      tradeskills: turn_in.tradeskills,
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: turn_in.credits_after,
         made: [],

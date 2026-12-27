@@ -62,6 +62,10 @@
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Learned ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
+////   Forwarded(seq, Talent, facts) ─▶ talents.pick or talents.reset: a refusal ─▶ a log line,
+////        Settled with the tradeskill's present 0x0860; allowed ─▶ Ask(ChangingTalents), its answer: stored ─▶ Settled
+////        with the tradeskill's 0x0860 (a reset: then the currency's 0x0919); anything else ─▶ a
+////        log line, Settled with no frame (genesis_prime/character/tradeskill/talents)
 ////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
 ////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
 ////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
@@ -242,6 +246,7 @@ import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tool_grant
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
@@ -279,6 +284,7 @@ import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
@@ -349,6 +355,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
 import genesis_prime/platform/trades/trades_rule
+import genesis_prime/platform/who_index
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
@@ -575,11 +582,13 @@ pub type Out {
   /// the unit as `Say`) or a `RunCommand` (it is `RunCommand` here).
   Chatted(effect: chat.Effect)
   /// The host asks the directory whether the character of `row`, which the client's 0x597 `asked`
-  /// is about, is online (`AskPresence`: the registry's group of the row's folded name) and takes
-  /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
+  /// is about, is online (`AskPresence`: the who row as this character is shown it, then the
+  /// registry's group of the row's folded name) and takes the answer as `Presence`: the 0x0599 is
+  /// written then. It ends the step.
   Online(row: store.CharacterInfo, asked: CharacterInfoRequest)
-  /// The host asks the directory whether the player `name` is online, as `Online` does, and
-  /// takes the answer as `InvitedPresence` with `target`. It ends the step.
+  /// The host asks the directory whether the player `name` is online, by the registry's group
+  /// alone, since a hidden player still gets invites, and takes the answer as `InvitedPresence`
+  /// with `target`. It ends the step.
   LooksUpInvited(name: String, target: Int)
   /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
   /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
@@ -650,6 +659,7 @@ pub fn step(
   let after = hobbies_unlocked(before: state.loaded.level, state: after)
   let #(after, copied) =
     tiers_copied(before: state.tradeskills, state: after, rules:)
+  let after = ignored_changed(before: state, state: after)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
   // an ask or a join ends them.
   let #(after, told) =
@@ -657,8 +667,7 @@ pub fn step(
       state: after,
       decided: who_list.changed(
         state: after.who,
-        row: who_row(state: after, rules:),
-        connection: rules.connection,
+        row: listed_row(state: after, rules:),
       ),
     )
   let #(after, reopened) = entry_rights_changed(before: state, state: after)
@@ -759,7 +768,7 @@ fn entry_rights_changed(
       && state.neighbouring.neighbours == before.neighbouring.neighbours
       && {
       state.friendships == before.friendships
-      || ignored_characters(state:) == ignored_characters(state: before)
+      || state.ignored == before.ignored
     },
     return: #(state, []),
   )
@@ -805,6 +814,16 @@ fn visitors_group(
     Some(held) -> [Visitors(effect: effect(held.residence_id))]
     None -> []
   }
+}
+
+/// The ignored characters after a step that changed the held list, ahead of the who row that
+/// hides from them.
+fn ignored_changed(before before: State, state state: State) -> State {
+  use <- bool.guard(
+    when: state.friendships == before.friendships,
+    return: state,
+  )
+  State(..state, ignored: friendship.ignored(held: state.friendships))
 }
 
 /// The friends' state after a step that changed the friend list or the neighbour list.
@@ -879,6 +898,28 @@ fn who_row(state state: State, rules rules: Rules) -> who.WhoPlayer {
     faction_id: state.loaded.faction_id,
     path: state.loaded.path,
     world_zone_id: chat.world_zone_id(state.chat),
+  )
+}
+
+/// The row the who index is told of the player: what the list shows, and whom it is kept from.
+fn listed_row(
+  state state: State,
+  rules rules: Rules,
+) -> who_index.WhoRow(who.WhoPlayer) {
+  let player = who_row(state:, rules:)
+  who_index.WhoRow(
+    character_id: player.character_id,
+    connection: rules.connection,
+    player:,
+    hides: hides(state:),
+  )
+}
+
+/// Whom the player hides from.
+fn hides(state state: State) -> who_index.Hides {
+  who_index.Hides(
+    invisible: state.status.presence == friendship_presence.Invisible,
+    ignored: state.ignored,
   )
 }
 
@@ -1410,16 +1451,24 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
-    // A whisper's target answers it by itself while away or busy, unless it ignores the sender.
+    // A whisper to a player who hides from its sender is not heard, so the sender reads what it
+    // reads of a player who is not there (`opcode.0x1d9.text`, a marked guess); one's own
+    // whisper is heard. A target that hears it answers it by itself while away or busy.
     character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
-      let reply = case
-        list.contains(ignored_characters(state:), speaker.character_id)
-      {
-        True -> None
-        False -> own_status.reply(state: state.status)
-      }
+      use <- bool.guard(
+        when: who_index.hidden_from(
+          asker: speaker.character_id,
+          character_id: store.character_id_number(id: state.character_id),
+          hides: hides(state:),
+        ),
+        return: #(state, without_player(tell:)),
+      )
       let #(chat, effects) =
-        chat.told_answering(chat: state.chat, tell:, reply:)
+        chat.told_answering(
+          chat: state.chat,
+          tell:,
+          reply: own_status.reply(state: state.status),
+        )
       chat_decided(state:, chat:, effects:)
     }
     character_message.Told(tell: chat_tell.MailWaiting) ->
@@ -1629,8 +1678,7 @@ fn taken(
         state:,
         decided: who_list.entered(
           state: state.who,
-          row: who_row(state:, rules:),
-          connection: rules.connection,
+          row: listed_row(state:, rules:),
         ),
       )
     character_message.WhoAsked(request:) ->
@@ -2392,6 +2440,8 @@ fn read_store(
       )
     character_ask.ReadTradeskilling(changes:, facts:, seq:, answer:) ->
       tradeskill_answered(state:, rules:, now:, facts:, changes:, seq:, answer:)
+    character_ask.ReadChangingTalents(request:, seq:, answer:) ->
+      talents_answered(state:, rules:, request:, seq:, answer:)
     character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
       taxi_node_answered(state:, node_id:, seq:, answer:)
     character_ask.ReadUnlocking(unlock:, seq:, answer:) ->
@@ -4473,6 +4523,7 @@ fn read_map(
     | character_ask.Learning(..)
     | character_ask.LearningReward(..)
     | character_ask.Tradeskilling(..)
+    | character_ask.ChangingTalents(..)
     | character_ask.Unlocking(..)
     | character_ask.ClaimingDailyLogin(..)
     | character_ask.ClaimingRewardTrack(..)
@@ -5881,7 +5932,8 @@ fn chat_decided_now(
 }
 
 /// What the connection does with a tell when it holds no player in the world: a whisper is
-/// answered `NotHeard`, any other tell is dropped.
+/// answered `NotHeard`, any other tell is dropped. A player who hides from a whisper's sender
+/// answers it the same way, so that the sender cannot tell the two apart.
 pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
   case tell {
     chat_tell.Whisper(whisper:, from:, ..) -> [
@@ -5990,6 +6042,8 @@ fn forwarded(
       tradeskill_taken(state:, rules:, seq:, facts:, learn:, replaced:)
     intent_character.GridCraft(asked:) ->
       grid_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Talent(asked:) ->
+      talent_asked(state:, rules:, seq:, asked:)
     intent_character.Chat(..) ->
       panic as "the chat is the character's own and is not forwarded by the unit"
     intent_character.Info(..) ->
@@ -9096,20 +9150,29 @@ fn achievements_answered(
   let state = State(..state, stands: character.StandsJudged)
   let named = achievement_book.save_named(changes:)
   let told = fn(logs) {
-    let #(state, written) =
-      writing(
-        state: recipes_queued(
-          state: State(
-            ..state,
-            achievements: achievement_earn.applied(
-              held: state.achievements,
-              changes:,
-            ),
-          ),
-          rules:,
+    let earned =
+      State(
+        ..state,
+        achievements: achievement_earn.applied(
+          held: state.achievements,
           changes:,
         ),
-        frames: achievement_book.update_frames(changes:),
+      )
+    // The points a completed achievement gives are told by its tradeskill's 0x0860.
+    let raised =
+      talents.owed(
+        book: earned.tradeskills,
+        changes: [],
+        achieved: changes,
+        tables: rules.tables,
+      )
+    let #(state, written) =
+      writing(
+        state: recipes_queued(state: earned, rules:, changes:),
+        frames: list.append(
+          achievement_book.update_frames(changes:),
+          profession_frames(state: earned, rules:, entries: raised),
+        ),
       )
     let titled =
       achievement_earn.titles_of(
@@ -10903,6 +10966,17 @@ fn turn_in_answered(
   seq seq: Option(Int),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
+  // What a saved turn-in leaves, which its 0x0860s tell and the state then holds.
+  let tradeskills =
+    tradeskill_book.applied(
+      book: state.tradeskills,
+      changes: turn_in.tradeskills,
+    )
+  let achievements =
+    achievement_earn.applied(
+      held: state.achievements,
+      changes: turn_in.achievements,
+    )
   case
     quest_turn_in.answered(
       tables: rules.tables,
@@ -10910,6 +10984,12 @@ fn turn_in_answered(
       items: state.items,
       currencies: state.currencies,
       account_currencies: state.account_currencies,
+      tradeskills:,
+      talents: talents.of(
+        achievements:,
+        picks: state.talent_picks,
+        tables: rules.tables,
+      ),
       answer:,
       now_unix_ms: step.unix_milliseconds(now:),
     )
@@ -10940,10 +11020,7 @@ fn turn_in_answered(
           items:,
           currencies:,
           account_currencies:,
-          achievements: achievement_earn.applied(
-            held: state.achievements,
-            changes: turn_in.achievements,
-          ),
+          achievements:,
           // Its save held the judged rows too when the judging's own had no answer.
           stands: case state.stands {
             character.StandsOwed(..) as owed -> owed
@@ -10954,10 +11031,7 @@ fn turn_in_answered(
             standings: state.standings,
             gains: turn_in.gains,
           ),
-          tradeskills: tradeskill_book.applied(
-            book: state.tradeskills,
-            changes: turn_in.tradeskills,
-          ),
+          tradeskills:,
           quests: turn_in.log,
           reward_tracks: case turn_in.track_points {
             Some(store.RewardTrackPoints(held:, after:)) ->
@@ -11908,6 +11982,7 @@ fn tradeskill_taken(
         seq:,
         named:,
         words: tradeskill_trainer.refusal_words(reason: not_taken),
+        frames: [],
       )
     Ok(Nil) ->
       case
@@ -11941,6 +12016,7 @@ fn tradeskill_taken(
             seq:,
             named:,
             words: tradeskill_book.refusal_words(reason:),
+            frames: [],
           )
       }
   }
@@ -11967,13 +12043,15 @@ fn tradeskills_asked(
   )
 }
 
-/// A learn that is not taken: one log line (a warning the first time its key is met on the
-/// connection, a debug line after), and the intent settles at once with no frame.
+/// A learn or a change of talents that is not taken: one log line (a warning the first time its
+/// key is met on the connection, a debug line after), and the intent settles at once with
+/// `frames`.
 fn tradeskill_refused(
   state state: State,
   seq seq: Int,
   named named: String,
   words words: tradeskill_book.RefusalWords,
+  frames frames: List(Frame),
 ) -> #(State, List(Out)) {
   let #(level, logged) =
     interaction.log_level(key: words.key, logged: state.logged)
@@ -11981,10 +12059,173 @@ fn tradeskill_refused(
     state: State(..state, logged:),
     seq:,
     before: [Log(level:, text: named <> " is refused: " <> words.text)],
-    frames: [],
+    frames:,
     told: quiet,
     copied: [],
   )
+}
+
+/// The client's 0x084E or 0x0858, judged by `talents.pick` or `talents.reset`: a change the
+/// client would not send changes nothing, is logged and is answered with the tradeskill's present
+/// 0x0860, and any other is asked of the store. The answer corrects a client that shows older
+/// picks: a craft's 0x0860 goes by the unit and can reach the client after that of a pick or a
+/// reset made since.
+fn talent_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  asked asked: intent_character.TalentAsked,
+) -> #(State, List(Out)) {
+  let ask = fn(request) {
+    asks_store(
+      state:,
+      request: store.Talents(request),
+      kind: character_ask.ChangingTalents(request:, seq:),
+    )
+  }
+  let refused = fn(change: String, tradeskill_id: TradeskillId, words) {
+    tradeskill_refused(
+      state:,
+      seq:,
+      named: "the talent "
+        <> change
+        <> " of the tradeskill "
+        <> int.to_string(tradeskill_id.value),
+      words:,
+      frames: profession_told(
+        state:,
+        rules:,
+        tradeskill_id: tradeskill_id.value,
+      ),
+    )
+  }
+  case asked {
+    intent_character.TalentPick(tradeskill_id:, tier_index:, bonus_id:) ->
+      case
+        talents.pick(
+          book: state.tradeskills,
+          talents: talents_of(state:, rules:),
+          tables: rules.tables,
+          tradeskill_id: tradeskill_id.value,
+          tier_index:,
+          bonus_id:,
+        )
+      {
+        Error(reason) ->
+          refused("pick", tradeskill_id, talents.pick_words(reason:))
+        Ok(pick) ->
+          ask(store.PickTalent(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            pick:,
+          ))
+      }
+    intent_character.TalentReset(tradeskill_id:) ->
+      case
+        talents.reset(
+          book: state.tradeskills,
+          picks: state.talent_picks,
+          currencies: state.currencies,
+          tables: rules.tables,
+          tradeskill_id: tradeskill_id.value,
+        )
+      {
+        Error(reason) ->
+          refused("reset", tradeskill_id, talents.reset_words(reason:))
+        Ok(talents.Reset(tradeskill_id:, picks:, price:)) ->
+          ask(store.ResetTalents(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            tradeskill_id:,
+            picks:,
+            price:,
+          ))
+      }
+  }
+}
+
+/// The store answered a change of the picked talents. A pick stored, or already stored, is kept
+/// and told in the tradeskill's 0x0860. A reset drops the tradeskill's picks and tells its
+/// 0x0860 and then the currency's 0x0919, in that order because the talent window redraws at
+/// the currency change (`TradeskillTalents.lua`). Anything else changes nothing and tells
+/// nothing, and play goes on.
+fn talents_answered(
+  state state: State,
+  rules rules: Rules,
+  request request: store.TalentsRequest,
+  seq seq: Int,
+  answer answer: store.TalentsAnswer,
+) -> #(State, List(Out)) {
+  let settled = fn(state, logs, frames) {
+    intent_settled(state:, seq:, before: logs, frames:, told: quiet, copied: [])
+  }
+  let picked = fn(pick: store.HeldTalent, logs) {
+    let state = State(..state, talent_picks: [pick, ..state.talent_picks])
+    settled(
+      state,
+      logs,
+      profession_told(state:, rules:, tradeskill_id: pick.tradeskill_id),
+    )
+  }
+  let named = talents.save_named(request:)
+  let unchanged = fn(why) {
+    settled(
+      state,
+      [Log(level: LogWarning, text: named <> " changed nothing: " <> why)],
+      [],
+    )
+  }
+  case request, answer {
+    store.PickTalent(pick:, ..), store.TalentPicked -> picked(pick, [])
+    store.PickTalent(pick:, ..), store.TalentAlreadyPicked ->
+      picked(pick, [
+        already_stored_log(
+          named:,
+          earlier: "an earlier save whose answer was not seen wrote it",
+        ),
+      ])
+    store.PickTalent(..), store.TalentTierTaken ->
+      unchanged("the store holds another pick in the tier")
+    store.ResetTalents(tradeskill_id:, price:, ..), store.TalentsReset(amount:)
+    -> {
+      let state =
+        State(
+          ..state,
+          talent_picks: list.filter(state.talent_picks, fn(pick) {
+            pick.tradeskill_id != tradeskill_id
+          }),
+          currencies: currency.with_amount(
+            currencies: state.currencies,
+            currency_type_id: price.currency_type_id,
+            total: amount,
+          ),
+        )
+      settled(
+        state,
+        [],
+        list.append(profession_told(state:, rules:, tradeskill_id:), [
+          currency.changed_frame(
+            currency_type_id: price.currency_type_id,
+            total: amount,
+          ),
+        ]),
+      )
+    }
+    store.ResetTalents(..), store.TalentsNotReset ->
+      unchanged("the store holds other picks or another amount")
+    _, store.TalentsNotHeld ->
+      settled(state, [not_held_log(named:, holder: "a later login")], [])
+    _, store.TalentsRefused(constraint:) ->
+      settled(state, [refused_log(named:, constraint:, undone: "saved")], [])
+    store.PickTalent(..), store.TalentsReset(..)
+    | store.PickTalent(..), store.TalentsNotReset
+    | store.ResetTalents(..), store.TalentPicked
+    | store.ResetTalents(..), store.TalentAlreadyPicked
+    | store.ResetTalents(..), store.TalentTierTaken
+    -> panic as "the store answers a talent request with an answer of its kind"
+  }
 }
 
 /// The store answered a tradeskill save: entries stored, or already stored, are written to the
@@ -12026,7 +12267,7 @@ fn tradeskill_answered(
       seq:,
       before: list.append(logs, copy),
       frames: list.append(
-        list.map(changes, fn(entry) { tradeskill_book.frame(entry:) }),
+        profession_frames(state:, rules:, entries: changes),
         settled.frames,
       ),
       told: Told(..settled, frames: []),
@@ -15354,10 +15595,7 @@ fn timer_fired(
           )
       }
     character_message.WhoResendTimer ->
-      who_decided(
-        state:,
-        decided: who_list.resend(state: state.who, connection: rules.connection),
-      )
+      who_decided(state:, decided: who_list.resend(state: state.who))
     character_message.ChallengeTimer ->
       challenge_stepped(
         state:,
@@ -16984,10 +17222,51 @@ fn earned(
   let #(state, joined) = auto_recipes_joined(state:, rules:)
   case experience_after == entry.experience {
     True -> #(state, joined, [])
-    False -> #(tiers_owed(state:, rules:, changes: [gained]), joined, [
-      tradeskill_book.frame(entry: gained),
-    ])
+    False -> #(
+      tiers_owed(state:, rules:, changes: [gained]),
+      joined,
+      profession_frames(state:, rules:, entries: [gained]),
+    )
   }
+}
+
+/// What the profession records say of the character's talents.
+fn talents_of(
+  state state: State,
+  rules rules: Rules,
+) -> tradeskill_book.Talents {
+  talents.of(
+    achievements: state.achievements,
+    picks: state.talent_picks,
+    tables: rules.tables,
+  )
+}
+
+/// One 0x0860 for each of the entries, with the talents the state holds.
+fn profession_frames(
+  state state: State,
+  rules rules: Rules,
+  entries entries: List(store.HeldTradeskill),
+) -> List(Frame) {
+  // Most achievement saves raise no point, so the talents are worked out only for a frame.
+  use <- bool.guard(when: list.is_empty(entries), return: [])
+  let talents = talents_of(state:, rules:)
+  list.map(entries, fn(entry) { tradeskill_book.frame(entry:, talents:) })
+}
+
+/// The 0x0860 of the tradeskill as the state holds it, none for one the character does not hold.
+fn profession_told(
+  state state: State,
+  rules rules: Rules,
+  tradeskill_id tradeskill_id: Int,
+) -> List(Frame) {
+  profession_frames(
+    state:,
+    rules:,
+    entries: list.filter(state.tradeskills, fn(entry) {
+      entry.tradeskill_id == tradeskill_id
+    }),
+  )
 }
 
 /// The state that owes the achievements the tiers the tradeskills of `changes` hold.

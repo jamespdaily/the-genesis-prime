@@ -58,6 +58,9 @@ pub type LookedUp(player) {
   LookedUp(
     /// The players of the asked characters that have a row, in the order asked.
     players: List(player),
+    /// The asked characters whose row is kept from the asker, in the order asked: their players
+    /// are not given.
+    hidden: List(Int),
     /// The number of this table's start: two tables never have the same one.
     start: Int,
     /// How long ago this table was made, in milliseconds.
@@ -138,18 +141,22 @@ pub fn read_all(
 ) -> Result(List(WhoRow(player)), TableGone)
 
 /// The players of the characters `character_ids` that have a row, each read by its key so that
-/// no other row is touched, with the table's start and age: `TableGone` when it is not there.
+/// no other row is touched, as the character `asker` is shown them, with the table's start and
+/// age: `TableGone` when it is not there.
 @external(erlang, "genesis_prime_who_table_ffi", "look_up")
 pub fn look_up(
   name name: Name(Command(player)),
+  asker asker: Int,
   character_ids character_ids: List(Int),
 ) -> Result(LookedUp(player), TableGone)
 
 /// The players that meet every condition of one of the groups, chosen inside the table, so
-/// that no other row is copied out of it: `TableGone` when it is not there.
+/// that no other row is copied out of it: `TableGone` when it is not there. A row kept from the
+/// character `asker` is left out, its own never.
 @external(erlang, "genesis_prime_who_table_ffi", "select")
 pub fn select(
   name name: Name(Command(player)),
+  asker asker: Int,
   groups groups: List(List(Condition)),
 ) -> Result(List(player), TableGone)
 

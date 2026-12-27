@@ -64,9 +64,9 @@ fn record(
     tradeskill_id: id,
     experience:,
     active:,
-    field_4: 0,
-    field_5: 0,
-    field_6: <<0:size(320)>>,
+    property_proficiency_mask: 0,
+    talent_points: 0,
+    talent_bonus_ids: <<0:size(320)>>,
   )
 }
 
@@ -244,6 +244,7 @@ fn assert_listed(row row: Row, tables tables: table_store.Tables) -> Nil {
       learned: set.from_list(row.learned),
       tables:,
       places: discovery.Places(character_id: 1, stored: dict.new()),
+      talents: learning.no_talents(),
     )
   assert list.length(frames) == 1 as { row.why <> ": one frame" }
   let assert [listing] = support.professions_lists(frames:)

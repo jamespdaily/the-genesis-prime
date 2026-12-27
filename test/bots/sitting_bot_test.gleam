@@ -107,6 +107,7 @@ import support/message_support
 import support/place_support
 import support/sitting_trainer_support
 import support/sitting_walk_support
+import support/tradeskill_learn_support
 import support/trainer_support
 import support/tutorial_bot_support
 import support/unit_support
@@ -4037,6 +4038,7 @@ pub fn a_bot_told_it_holds_a_hobby_and_one_trade_still_learns_a_second_test() ->
           learned: set.new(),
           tables: fixture_tables.shared(),
           places: discovery.Places(character_id: 1, stored: dict.new()),
+          talents: tradeskill_learn_support.no_talents(),
         ),
       ]),
       sitting,
@@ -4082,6 +4084,7 @@ pub fn a_bot_told_it_holds_two_trades_learns_by_a_swap_test() -> Nil {
           learned: set.new(),
           tables: fixture_tables.shared(),
           places: discovery.Places(character_id: 1, stored: dict.new()),
+          talents: tradeskill_learn_support.no_talents(),
         )
       ],
       sitting,
@@ -4130,11 +4133,10 @@ pub fn the_sitting_bot_records_a_learn_reply_once_not_per_frame_test() -> Nil {
     sitting_trainer_support.listed_by_every_trainer()
     as "the fixture's trainer lists at least two tradeskills"
   let answer = fn(tradeskill_id: Int) {
-    tradeskill_book.frame(entry: store.HeldTradeskill(
-      tradeskill_id:,
-      experience: 0,
-      active: True,
-    ))
+    tradeskill_book.frame(
+      entry: store.HeldTradeskill(tradeskill_id:, experience: 0, active: True),
+      talents: tradeskill_learn_support.no_talents(),
+    )
   }
   let sitting =
     list.fold(

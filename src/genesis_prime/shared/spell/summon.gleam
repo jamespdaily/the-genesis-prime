@@ -36,8 +36,7 @@ pub type Key {
   Key(cast_id: Int, effect_id: Spell4EffectsId, phase: Int)
 }
 
-/// What a bot row summons: the creature, and its attack, `None` for a bot whose attack is not
-/// built.
+/// What a bot row summons: the creature, and its attack, `None` for a creature that is no bot.
 pub type Bot {
   Bot(creature_id: Creature2Id, attack: Option(BotAttack))
 }

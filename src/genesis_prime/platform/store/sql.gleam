@@ -8256,6 +8256,50 @@ order by material_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_character_talents` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_character_talents.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadCharacterTalentsRow {
+  LoadCharacterTalentsRow(tradeskill_id: Int, tier_index: Int, bonus_id: Int)
+}
+
+/// The talents a character has picked, by tradeskill and tier, as the load hands them to world
+/// entry.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_character_talents(
+  db: pog.Connection,
+  character_id: Int,
+) -> Result(pog.Returned(LoadCharacterTalentsRow), pog.QueryError) {
+  let decoder = {
+    use tradeskill_id <- decode.field(0, decode.int)
+    use tier_index <- decode.field(1, decode.int)
+    use bonus_id <- decode.field(2, decode.int)
+    decode.success(LoadCharacterTalentsRow(
+      tradeskill_id:,
+      tier_index:,
+      bonus_id:,
+    ))
+  }
+
+  "-- The talents a character has picked, by tradeskill and tier, as the load hands them to world
+-- entry.
+select tradeskill_id, tier_index, bonus_id
+from character_tradeskill_talent
+where character_id = $1
+order by tradeskill_id, tier_index;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_character_taxi_nodes` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_character_taxi_nodes.sql`.
 ///
@@ -12312,6 +12356,95 @@ from spent;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `reset_character_talents` query
+/// defined in `./src/genesis_prime/platform/store/sql/reset_character_talents.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ResetCharacterTalentsRow {
+  ResetCharacterTalentsRow(held: Int, stored: Int, removed: Int)
+}
+
+/// The picked talents of one tradeskill removed: of the character `$1` of the account `$2`, those
+/// of the tradeskill `$4` in the tiers `$5` with the bonuses `$6` (two lists of one length, pick i
+/// being the i-th of each). It changes only while the character is still held by the login that
+/// asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql).
+/// The row it returns says how many characters the statement found (`held`, 0 or 1), how many
+/// picks the tradeskill had stored (`stored`) and how many the statement removed (`removed`). The
+/// caller rolls the transaction back unless both counts are the number of picks listed.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn reset_character_talents(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  picked_tradeskill_id: Int,
+  arg_5: List(Int),
+  arg_6: List(Int),
+) -> Result(pog.Returned(ResetCharacterTalentsRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use stored <- decode.field(1, decode.int)
+    use removed <- decode.field(2, decode.int)
+    decode.success(ResetCharacterTalentsRow(held:, stored:, removed:))
+  }
+
+  "-- The picked talents of one tradeskill removed: of the character `$1` of the account `$2`, those
+-- of the tradeskill `$4` in the tiers `$5` with the bonuses `$6` (two lists of one length, pick i
+-- being the i-th of each). It changes only while the character is still held by the login that
+-- asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql).
+-- The row it returns says how many characters the statement found (`held`, 0 or 1), how many
+-- picks the tradeskill had stored (`stored`) and how many the statement removed (`removed`). The
+-- caller rolls the transaction back unless both counts are the number of picks listed.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+removed as (
+  delete from character_tradeskill_talent as picked
+  using allowed, unnest($5::int[], $6::int[]) as priced (tier_index, bonus_id)
+  where picked.character_id = allowed.character_id
+    and picked.tradeskill_id = $4
+    and picked.tier_index = priced.tier_index
+    and picked.bonus_id = priced.bonus_id
+  returning 1
+)
+select
+  (select count(*) from allowed)::int as held,
+  (
+    select count(*)
+    from character_tradeskill_talent as picked
+    join allowed on allowed.character_id = picked.character_id
+    where picked.tradeskill_id = $4
+  )::int as stored,
+  (select count(*) from removed)::int as removed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(picked_tradeskill_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `return_mail` query
 /// defined in `./src/genesis_prime/platform/store/sql/return_mail.sql`.
 ///
@@ -13198,6 +13331,93 @@ select
   |> pog.parameter(pog.int(arg_9))
   |> pog.parameter(pog.int(arg_10))
   |> pog.parameter(pog.int(arg_11))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_character_talent` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_character_talent.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveCharacterTalentRow {
+  SaveCharacterTalentRow(held: Int, stored: Int, same: Int)
+}
+
+/// One picked talent stored: the character `$1` of the account `$2` gets the bonus `$6` in the
+/// tier `$5` of the tradeskill `$4`. It changes only while the character is still held by the
+/// login that asks, that is while its `session_epoch` ($3) is still the one that login was told
+/// (load_character.sql). A tier that holds a pick is left as it is.
+/// The row it returns says how many characters the statement found (`held`, 0 or 1), how many
+/// rows it stored (`stored`, 0 or 1) and how many the tier already held this same pick in
+/// (`same`, 0 or 1; the statement does not see the row it stores itself).
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+/// a login that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_character_talent(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  picked_tradeskill_id: Int,
+  picked_tier_index: Int,
+  picked_bonus_id: Int,
+) -> Result(pog.Returned(SaveCharacterTalentRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    use stored <- decode.field(1, decode.int)
+    use same <- decode.field(2, decode.int)
+    decode.success(SaveCharacterTalentRow(held:, stored:, same:))
+  }
+
+  "-- One picked talent stored: the character `$1` of the account `$2` gets the bonus `$6` in the
+-- tier `$5` of the tradeskill `$4`. It changes only while the character is still held by the
+-- login that asks, that is while its `session_epoch` ($3) is still the one that login was told
+-- (load_character.sql). A tier that holds a pick is left as it is.
+-- The row it returns says how many characters the statement found (`held`, 0 or 1), how many
+-- rows it stored (`stored`, 0 or 1) and how many the tier already held this same pick in
+-- (`same`, 0 or 1; the statement does not see the row it stores itself).
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for
+-- a login that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.character_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+written as (
+  insert into character_tradeskill_talent (character_id, tradeskill_id, tier_index, bonus_id)
+  select allowed.character_id, $4, $5, $6
+  from allowed
+  on conflict (character_id, tradeskill_id, tier_index) do nothing
+  returning 1
+)
+select
+  (select count(*) from allowed)::int as held,
+  (select count(*) from written)::int as stored,
+  (
+    select count(*)
+    from character_tradeskill_talent as picked
+    where picked.character_id = $1
+      and picked.tradeskill_id = $4
+      and picked.tier_index = $5
+      and picked.bonus_id = $6
+  )::int as same;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(picked_tradeskill_id))
+  |> pog.parameter(pog.int(picked_tier_index))
+  |> pog.parameter(pog.int(picked_bonus_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

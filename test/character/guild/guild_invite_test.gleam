@@ -565,7 +565,21 @@ pub fn guild_character_invite_refusals_test() -> Nil {
         [],
         guild_result.CharacterAlreadyHasAGuildInvite,
       ),
-      #("ignored", free, invitee(), [1], guild_result.InviteDeclined),
+      #("ignored", free, invitee(), [1], guild_result.UnknownCharacter),
+      #(
+        "ignored, in a guild",
+        member,
+        invitee(),
+        [1],
+        guild_result.UnknownCharacter,
+      ),
+      #(
+        "ignored, pending",
+        holder,
+        invitee(),
+        [1],
+        guild_result.UnknownCharacter,
+      ),
       #(
         "no standing yet",
         entered(invitee()),

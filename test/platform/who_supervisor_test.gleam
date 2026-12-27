@@ -13,12 +13,15 @@ import genesis_prime/platform/step/step.{
   type ConnectionStep, ConnectionId, TimerId,
 }
 import genesis_prime/platform/who_index.{type WhoRow, Enter, Exit, WhoRow}
+import genesis_prime/platform/who_table
 import genesis_prime/root/server
 import genesis_prime/shared/chat/who.{type WhoPlayer}
 import genesis_prime/unit/exchange.{type Request, TellWhoIndex}
+import gleam/dict
 import gleam/erlang/process.{type Pid}
 import gleam/list
 import gleam/otp/static_supervisor as supervisor
+import gleam/result
 import root/ask_support
 import support/driven_time
 import support/event_wait
@@ -40,6 +43,7 @@ fn row(
     character_id: character,
     connection: ConnectionId(connection),
     player: who_support.player(character:, name:),
+    hides: who_index.hides_nobody(),
   )
 }
 
@@ -162,6 +166,48 @@ pub fn a_crash_of_who_table_restarts_the_index_with_no_rows_test() -> Nil {
   event_wait.until("the restarted table to hold the new row", fn() {
     who_support.rows(settings.who.table) == Ok([ben])
   })
+}
+
+pub fn a_restarted_index_keeps_whom_a_row_hides_from_test() -> Nil {
+  use <- owned_test.run(15_000)
+  let #(settings, _) = started()
+  let _first = connection(settings:, id: 1)
+  let _second = connection(settings:, id: 2)
+  let anna =
+    WhoRow(
+      ..row(character: 7, connection: 1, name: "Anna"),
+      hides: who_index.Hides(
+        invisible: False,
+        ignored: dict.from_list([#(8, Nil)]),
+      ),
+    )
+  let ben = row(character: 8, connection: 2, name: "Ben")
+  tell(settings:, message: Enter(anna))
+  tell(settings:, message: Enter(ben))
+  event_wait.until("the table to hold both rows", fn() {
+    who_support.rows(settings.who.table) == Ok([anna, ben])
+  })
+  let hidden_from_ben = fn() {
+    who_table.look_up(settings.who.table, 8, [7])
+    |> result.map(fn(found) { found.hidden })
+  }
+  let old = dashboard_coverage_support.holder(settings.who.index)
+  process.kill(old)
+  let _new = ask_support.await_new_pid(name: settings.who.index, not: old)
+  assert hidden_from_ben() == Ok([7]) as "the rows stayed, with whom they hide"
+
+  // A lost table comes back at the resend, with the row's part that says whom it hides from.
+  let old_table = dashboard_coverage_support.holder(settings.who.table)
+  let index = dashboard_coverage_support.holder(settings.who.index)
+  process.kill(old_table)
+  let _table =
+    ask_support.await_new_pid(name: settings.who.table, not: old_table)
+  let _index = ask_support.await_new_pid(name: settings.who.index, not: index)
+  tell(settings:, message: Enter(anna))
+  event_wait.until("the new table to hold the row again", fn() {
+    who_support.rows(settings.who.table) == Ok([anna])
+  })
+  assert hidden_from_ben() == Ok([7])
 }
 
 pub fn a_who_supervisor_over_its_limit_ends_alone_test() -> Nil {

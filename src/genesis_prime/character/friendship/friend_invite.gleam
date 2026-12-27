@@ -156,8 +156,8 @@ pub fn none() -> Invites {
 /// names each result's text; which result answers which case is the server's own choice where the
 /// doc of the constant says so, and `friendship.gaps` lists each.
 ///
-/// The result for a decline (the client's answer 2 names it), and, as a guess, for a sender the
-/// invited player ignores and for an ignore or rival the player adds for the sender.
+/// The result for a decline (the client's answer 2 names it), and, as a guess, for an ignore or
+/// rival the player adds for the sender.
 const declined = 2
 
 /// The client's result for a player who blocks friend requests
@@ -172,7 +172,9 @@ const already_friend = 3
 /// result for it, so the server picks 7 (`FriendshipRequestNotFound`), a guess.
 const request_not_found = 7
 
-/// The result for an invite to a player who left the world or whose connection ended: a guess.
+/// The result for an invite to a player who left the world or whose connection ended, and for a
+/// sender the invited player ignores, who must not learn that the player is in the world: both
+/// guesses.
 const player_offline = 4
 
 /// The result for an invite whose timer ended: a guess.
@@ -398,7 +400,7 @@ pub fn invitee_told(
         !replaces && list.length(invites.held) >= held_limit,
         invites.next_id >= id_bound
       {
-        True, _, _, _ -> Ok(declined)
+        True, _, _, _ -> Ok(player_offline)
         False, True, _, _ -> Ok(player_blocks_requests)
         False, False, True, _ -> Ok(too_many_requests)
         False, False, False, True -> Ok(too_many_invites)

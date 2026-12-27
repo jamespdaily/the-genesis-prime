@@ -9,11 +9,9 @@
 ////   supervisor, which ends alone, past its restart limit, without ending any connection.
 
 import bots/game_client
-import bots/group_bot
 import genesis_prime/data/message/create_result
-import genesis_prime/data/message/who_request.{WhoRequest}
+import genesis_prime/data/message/who_request
 import genesis_prime/data/message/who_response.{type WhoResponse}
-import genesis_prime/data/message/who_term.{type WhoTerm}
 import genesis_prime/platform/who_table
 import gleam/erlang/process
 import gleam/list
@@ -30,32 +28,6 @@ import support/mailbox_support
 import support/who_support
 import tools/dashboard/dashboard_coverage_support
 import tools/owned_test
-
-/// The body of the client's /who with these terms and no 'or'.
-fn who_body(terms: List(WhoTerm)) -> BitArray {
-  let assert Ok(body) = who_request.encode(WhoRequest(terms:, group_values: []))
-    as "the request encodes"
-  body
-}
-
-/// The client's /who with these terms, and the server's answer to it.
-fn who(
-  game game: game_client.Game,
-  have have: BitArray,
-  terms terms: List(WhoTerm),
-) -> #(WhoResponse, BitArray) {
-  game_client.send_world(
-    game:,
-    message_id: who_request.message_id,
-    body: who_body(terms),
-  )
-  group_bot.await(
-    game:,
-    have:,
-    message_id: who_response.message_id,
-    decode: who_response.decode,
-  )
-}
 
 fn names(answer: WhoResponse) -> List(String) {
   list.map(answer.entries, fn(entry) { entry.name })
@@ -96,7 +68,7 @@ pub fn a_player_finds_another_with_who_and_a_camp_removes_them_test() -> Nil {
   let #(asker, have) = player_in_world(started:, number: 2, name: "Ab Cd")
   rows_held(started:, count: 2)
   let #(answer, have) =
-    who(game: asker, have:, terms: [who_support.player_named("zed")])
+    who_support.who(game: asker, have:, terms: [who_support.player_named("zed")])
   assert names(answer) == ["Zed Qu"]
   assert answer.result == 0
 
@@ -109,7 +81,7 @@ pub fn a_player_finds_another_with_who_and_a_camp_removes_them_test() -> Nil {
     game_client.read_message(game: found, have: found_have, message_id: 0x0594)
   rows_held(started:, count: 1)
   let #(answer, have) =
-    who(game: asker, have:, terms: [who_support.player_named("zed")])
+    who_support.who(game: asker, have:, terms: [who_support.player_named("zed")])
   assert names(answer) == []
   assert answer.result == 0
 
@@ -119,7 +91,7 @@ pub fn a_player_finds_another_with_who_and_a_camp_removes_them_test() -> Nil {
   let _have = plays(game: again, character_id: created.character_id)
   rows_held(started:, count: 2)
   let #(answer, _) =
-    who(game: asker, have:, terms: [who_support.player_named("zed")])
+    who_support.who(game: asker, have:, terms: [who_support.player_named("zed")])
   assert names(answer) == ["Zed Qu"]
 }
 
@@ -136,7 +108,8 @@ pub fn a_crash_of_who_index_keeps_every_connection_in_the_world_test() -> Nil {
   let old = dashboard_coverage_support.holder(index)
   process.kill(old)
   let _new = ask_support.await_new_pid(name: index, not: old)
-  let #(answer, first_have) = who(game: first, have: first_have, terms: [])
+  let #(answer, first_have) =
+    who_support.who(game: first, have: first_have, terms: [])
   assert list.length(answer.entries) == 2 as "the table kept the rows"
   // Five restarts in a minute are allowed, and the sixth end of the index ends the who
   // supervisor.
@@ -155,7 +128,7 @@ pub fn a_crash_of_who_index_keeps_every_connection_in_the_world_test() -> Nil {
     [#(first, first_have), #(second, second_have), #(third, third_have)],
     fn(player) {
       let #(game, have) = player
-      let #(answer, _) = who(game:, have:, terms: [])
+      let #(answer, _) = who_support.who(game:, have:, terms: [])
       assert answer.entries == []
       assert answer.result == 1 as "Partial: there is no table"
     },
@@ -171,7 +144,7 @@ pub fn a_who_asks_no_who_process_test() -> Nil {
       state: game_connection_support.in_select(),
       bytes: game_connection_support.world_message(
         message_id: who_request.message_id,
-        body: who_body([]),
+        body: who_support.who_body([]),
       ),
     )
   assert list.length(support.unhandled_ids(unhandled)) == 1
@@ -183,7 +156,7 @@ pub fn a_who_asks_no_who_process_test() -> Nil {
   let table = dashboard_coverage_support.holder(started.settings.who.table)
   assert ask_support.suspend_process(index)
   assert ask_support.suspend_process(table)
-  let #(answer, _) = who(game:, have:, terms: [])
+  let #(answer, _) = who_support.who(game:, have:, terms: [])
   assert list.length(answer.entries) == 1
   // A suspended process takes nothing, so a message sent to it would stay here.
   event_wait.until("nothing to wait for the index or the table", fn() {

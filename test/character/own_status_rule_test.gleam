@@ -575,7 +575,7 @@ pub fn a_blocked_player_refuses_a_friend_request_test() -> Nil {
     friendship_support.holding(state:, entries: [
       friendship_support.entry(id: 1, other: 777, number: 1, note: ""),
     ])
-  refused_with(blocked(ignores), 2, "an ignored sender is still told 2")
+  refused_with(blocked(ignores), 4, "ignored sender 4")
   let full =
     invites_support.holding(
       state:,

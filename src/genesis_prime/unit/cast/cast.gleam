@@ -7859,11 +7859,9 @@ fn aimed_with_nodes_left_out(
       list.map(ticking, fn(row) {
         #(
           row.unit_id,
-          Listed(
+          cast_state.listed_without_row(
             effect_id: row.effect_id,
             delay_ms: row.schedule.delay_ms,
-            until_removed: False,
-            instance_id: None,
             damage: None,
           ),
         )
@@ -7890,11 +7888,9 @@ fn aimed_with_nodes_left_out(
           |> list.map(fn(effect) {
             #(
               unit_id,
-              Listed(
+              cast_state.listed_without_row(
                 effect_id: effect.effect_id,
                 delay_ms: effect.delay_ms,
-                until_removed: False,
-                instance_id: None,
                 damage: None,
               ),
             )
@@ -7943,11 +7939,9 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
     let without_row = fn(place: Int, delay_ms: Int, damage: Option(_)) {
       listed(
         place,
-        Listed(
+        cast_state.listed_without_row(
           effect_id: entry.effect.effect_id,
           delay_ms:,
-          until_removed: False,
-          instance_id: None,
           damage:,
         ),
       )

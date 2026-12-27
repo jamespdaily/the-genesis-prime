@@ -29,9 +29,9 @@ import genesis_prime/data/message/who_term_player
 import genesis_prime/data/message/who_term_race
 import genesis_prime/data/message/who_term_word.{type WhoTermWord}
 import genesis_prime/data/message/who_term_zone
+import genesis_prime/data/name_fold
 import genesis_prime/data/table/loader/store.{type Tables}
 import genesis_prime/platform/who_index
-import genesis_prime/data/name_fold
 import genesis_prime/shared/player/top_zone
 import gleam/int
 import gleam/list
@@ -439,7 +439,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The numbers of the results OK, Partial and UnderCooldown are not read from the client, so the server sends 0, 1 and 2 in the UI's order, which is a guess.",
     ),
     who(
-      "A player whose status is set to invisible is not hidden from /who, since the server takes no change of that status; bezgelor hides one except from themselves, as its own design.",
+      "The client has no fact on who a /who leaves out, so the server leaves out a player who is invisible or ignores the asker, except from that player's own /who, which is its own choice.",
     ),
     who(
       "The client has no fact on game masters, players in a private map or a housing plot, the other faction or players the asker ignores, so the server lists them all, as bezgelor does, which is a guess.",
