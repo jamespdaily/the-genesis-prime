@@ -338,6 +338,7 @@ pub fn every_placed_unit_of_a_marker_on_the_ground_stands_on_the_ground_read_tes
 /// 1064 and 1629 stand in squares with no area file.
 pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gaps_name_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("gaps")
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
