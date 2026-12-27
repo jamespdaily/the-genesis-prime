@@ -121,7 +121,7 @@ fn frames(effects: List(Effect)) -> List(Frame) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Send(frame:) -> Ok(frame)
-      guild.Log(..) | Shell(..) | Shows(..) -> Error(Nil)
+      guild.Log(..) | Shell(..) | Shows(..) | guild.Mailed -> Error(Nil)
     }
   })
 }
@@ -134,7 +134,7 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      guild.Log(..) | Send(..) | Shows(..) -> Error(Nil)
+      guild.Log(..) | Send(..) | Shows(..) | guild.Mailed -> Error(Nil)
     }
   })
 }

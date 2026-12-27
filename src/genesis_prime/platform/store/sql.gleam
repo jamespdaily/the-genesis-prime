@@ -636,6 +636,122 @@ select
   |> pog.execute(db)
 }
 
+/// A row you get from running the `add_guild_bank_log` query
+/// defined in `./src/genesis_prime/platform/store/sql/add_guild_bank_log.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AddGuildBankLogRow {
+  AddGuildBankLogRow(entry_id: Int)
+}
+
+/// A line of the log `$2` of the guild `$1`, of the kind `$3` (0 in, 1 out), by the character
+/// `$4`, of `$5` credits. The log keeps its newest 200 lines: the delete reads the log as it was
+/// before the insert, so it keeps 199 of them. It returns the line's id.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn add_guild_bank_log(
+  db: pog.Connection,
+  guild_id: Int,
+  log: Int,
+  arg_3: Int,
+  arg_4: Int,
+  arg_5: Int,
+) -> Result(pog.Returned(AddGuildBankLogRow), pog.QueryError) {
+  let decoder = {
+    use entry_id <- decode.field(0, decode.int)
+    decode.success(AddGuildBankLogRow(entry_id:))
+  }
+
+  "-- A line of the log `$2` of the guild `$1`, of the kind `$3` (0 in, 1 out), by the character
+-- `$4`, of `$5` credits. The log keeps its newest 200 lines: the delete reads the log as it was
+-- before the insert, so it keeps 199 of them. It returns the line's id.
+with trimmed as (
+  delete from \"character\".guild_bank_log
+  where entry_id in (
+    select entry_id
+    from \"character\".guild_bank_log
+    where guild_id = $1 and log = $2
+    order by entry_id desc
+    offset 199
+  )
+)
+insert into \"character\".guild_bank_log (guild_id, log, kind, character_id, amount)
+values ($1, $2, $3, $4, $5)
+returning entry_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(log))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(arg_5))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `add_guild_bank_use` query
+/// defined in `./src/genesis_prime/platform/store/sql/add_guild_bank_use.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AddGuildBankUseRow {
+  AddGuildBankUseRow(money_taken: Int, repair_spent: Int)
+}
+
+/// Adds `$3` credits to what the character `$2` has taken from the bank of the guild `$1` today
+/// (UTC): a count of another day starts again at 0, and a count stops at the largest bigint. It
+/// returns the day's counts.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn add_guild_bank_use(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: Int,
+  arg_3: Int,
+) -> Result(pog.Returned(AddGuildBankUseRow), pog.QueryError) {
+  let decoder = {
+    use money_taken <- decode.field(0, decode.int)
+    use repair_spent <- decode.field(1, decode.int)
+    decode.success(AddGuildBankUseRow(money_taken:, repair_spent:))
+  }
+
+  "-- Adds `$3` credits to what the character `$2` has taken from the bank of the guild `$1` today
+-- (UTC): a count of another day starts again at 0, and a count stops at the largest bigint. It
+-- returns the day's counts.
+insert into \"character\".guild_bank_use (guild_id, character_id, day, money_taken)
+values ($1, $2, (now() at time zone 'utc')::date, $3)
+on conflict (guild_id, character_id) do update set
+  day = excluded.day,
+  money_taken = case
+    when guild_bank_use.day = excluded.day then
+      least(guild_bank_use.money_taken::numeric + excluded.money_taken, 9223372036854775807)::bigint
+    else excluded.money_taken
+  end,
+  repair_spent = case
+    when guild_bank_use.day = excluded.day then guild_bank_use.repair_spent
+    else 0
+  end,
+  items_taken = case
+    when guild_bank_use.day = excluded.day then guild_bank_use.items_taken
+    else '{0,0,0,0,0}'
+  end
+returning money_taken, repair_spent;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// The stacks of the letter `$1`: one of the item `$2` with `$3` charges for each count of the
 /// list `$4`, at the list's position counted from 0, each under a new item guid.
 ///
@@ -5289,7 +5405,8 @@ values ($2, 1, $1, $3);
 }
 
 /// The ranks of the guild `$1`: the places `$2`, names `$3` and permission words `$4`, taken
-/// together in order.
+/// together in order, with their tab rights words `$5` and daily money and repair limits `$6`
+/// and `$7`.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -5300,20 +5417,34 @@ pub fn insert_guild_ranks(
   arg_2: List(Int),
   arg_3: List(String),
   arg_4: List(Int),
+  arg_5: List(Int),
+  arg_6: List(Int),
+  arg_7: List(Int),
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
 
   "-- The ranks of the guild `$1`: the places `$2`, names `$3` and permission words `$4`, taken
--- together in order.
-insert into \"character\".guild_rank (guild_id, rank_index, name, permissions)
-select $1, rank.rank_index, rank.name, rank.permissions
-from unnest($2::int[], $3::text[], $4::int[]) as rank(rank_index, name, permissions);
+-- together in order, with their tab rights words `$5` and daily money and repair limits `$6`
+-- and `$7`.
+insert into \"character\".guild_rank (
+  guild_id, rank_index, name, permissions,
+  bank_tab_rights, bank_money_limit, bank_repair_limit
+)
+select
+  $1, rank.rank_index, rank.name, rank.permissions,
+  rank.tab_rights, rank.money_limit, rank.repair_limit
+from unnest(
+  $2::int[], $3::text[], $4::int[], $5::bigint[], $6::bigint[], $7::bigint[]
+) as rank(rank_index, name, permissions, tab_rights, money_limit, repair_limit);
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
   |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_3))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_5))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_6))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_7))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -8620,6 +8751,123 @@ where character_id = $1;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_guild_bank_log` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_guild_bank_log.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadGuildBankLogRow {
+  LoadGuildBankLogRow(
+    entry_id: Int,
+    kind: Int,
+    character_id: Int,
+    amount: Int,
+    at_ms: Int,
+  )
+}
+
+/// The lines of the log `$2` of the guild `$1`, the newest first. A line whose character is
+/// deleted is left out: the client opens no log that has a line whose name it cannot get.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_guild_bank_log(
+  db: pog.Connection,
+  line_guild_id: Int,
+  line_log: Int,
+) -> Result(pog.Returned(LoadGuildBankLogRow), pog.QueryError) {
+  let decoder = {
+    use entry_id <- decode.field(0, decode.int)
+    use kind <- decode.field(1, decode.int)
+    use character_id <- decode.field(2, decode.int)
+    use amount <- decode.field(3, decode.int)
+    use at_ms <- decode.field(4, decode.int)
+    decode.success(LoadGuildBankLogRow(
+      entry_id:,
+      kind:,
+      character_id:,
+      amount:,
+      at_ms:,
+    ))
+  }
+
+  "-- The lines of the log `$2` of the guild `$1`, the newest first. A line whose character is
+-- deleted is left out: the client opens no log that has a line whose name it cannot get.
+select
+  line.entry_id,
+  line.kind,
+  line.character_id,
+  line.amount,
+  (extract(epoch from line.at) * 1000)::bigint as at_ms
+from \"character\".guild_bank_log as line
+join \"character\".\"character\" as made_by on made_by.character_id = line.character_id
+where line.guild_id = $1 and line.log = $2
+order by line.entry_id desc
+limit 200;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(line_guild_id))
+  |> pog.parameter(pog.int(line_log))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_guild_bank_use` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_guild_bank_use.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadGuildBankUseRow {
+  LoadGuildBankUseRow(today: Int, day: Int, money_taken: Int, repair_spent: Int)
+}
+
+/// What the character `$2` took from the bank of the guild `$1` on the day of its count, and the
+/// day (UTC) of this transaction, days counted from 1970-01-01. One row always: a character with
+/// no count has the day -1 and nothing taken.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_guild_bank_use(
+  db: pog.Connection,
+  used_guild_id: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(LoadGuildBankUseRow), pog.QueryError) {
+  let decoder = {
+    use today <- decode.field(0, decode.int)
+    use day <- decode.field(1, decode.int)
+    use money_taken <- decode.field(2, decode.int)
+    use repair_spent <- decode.field(3, decode.int)
+    decode.success(LoadGuildBankUseRow(
+      today:,
+      day:,
+      money_taken:,
+      repair_spent:,
+    ))
+  }
+
+  "-- What the character `$2` took from the bank of the guild `$1` on the day of its count, and the
+-- day (UTC) of this transaction, days counted from 1970-01-01. One row always: a character with
+-- no count has the day -1 and nothing taken.
+select
+  (now() at time zone 'utc')::date - date '1970-01-01' as today,
+  coalesce(used.day - date '1970-01-01', -1) as day,
+  coalesce(used.money_taken, 0) as money_taken,
+  coalesce(used.repair_spent, 0) as repair_spent
+from (select 1) as one
+left join \"character\".guild_bank_use as used
+  on used.guild_id = $1 and used.character_id = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(used_guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_guild_held_ranks` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_guild_held_ranks.sql`.
 ///
@@ -8706,6 +8954,9 @@ pub type LoadGuildRanksRow {
     rank_index: Int,
     name: String,
     permissions: Int,
+    bank_tab_rights: Int,
+    bank_money_limit: Int,
+    bank_repair_limit: Int,
   )
 }
 
@@ -8723,16 +8974,29 @@ pub fn load_guild_ranks(
     use rank_index <- decode.field(1, decode.int)
     use name <- decode.field(2, decode.string)
     use permissions <- decode.field(3, decode.int)
+    use bank_tab_rights <- decode.field(4, decode.int)
+    use bank_money_limit <- decode.field(5, decode.int)
+    use bank_repair_limit <- decode.field(6, decode.int)
     decode.success(LoadGuildRanksRow(
       guild_id:,
       rank_index:,
       name:,
       permissions:,
+      bank_tab_rights:,
+      bank_money_limit:,
+      bank_repair_limit:,
     ))
   }
 
   "-- The ranks of the guilds `$1`, in the order of each guild's ranks.
-select guild_id, rank_index, name, permissions
+select
+  guild_id,
+  rank_index,
+  name,
+  permissions,
+  bank_tab_rights,
+  bank_money_limit,
+  bank_repair_limit
 from \"character\".guild_rank
 where guild_id = any($1::bigint[])
 order by guild_id, rank_index;
@@ -8840,11 +9104,15 @@ pub type LoadGuildStandingsRow {
     level: Int,
     last_saved_ms: Int,
     note: String,
+    bank_money: Int,
+    money_taken: Int,
+    repair_spent: Int,
   )
 }
 
 /// The guild of each of the characters `$1` that is in one, with the character's own member
-/// record and what its row says of it, and the guild's member count.
+/// record and what its row says of it, the guild's member count and the money in its bank, and
+/// what the character took from the bank today (UTC).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -8869,6 +9137,9 @@ pub fn load_guild_standings(
     use level <- decode.field(12, decode.int)
     use last_saved_ms <- decode.field(13, decode.int)
     use note <- decode.field(14, decode.string)
+    use bank_money <- decode.field(15, decode.int)
+    use money_taken <- decode.field(16, decode.int)
+    use repair_spent <- decode.field(17, decode.int)
     decode.success(LoadGuildStandingsRow(
       character_id:,
       guild_id:,
@@ -8885,11 +9156,15 @@ pub fn load_guild_standings(
       level:,
       last_saved_ms:,
       note:,
+      bank_money:,
+      money_taken:,
+      repair_spent:,
     ))
   }
 
   "-- The guild of each of the characters `$1` that is in one, with the character's own member
--- record and what its row says of it, and the guild's member count.
+-- record and what its row says of it, the guild's member count and the money in its bank, and
+-- what the character took from the bank today (UTC).
 select
   member.character_id,
   guild.guild_id,
@@ -8909,10 +9184,17 @@ select
   character.path,
   character.level,
   (extract(epoch from character.last_saved_at) * 1000)::bigint as last_saved_ms,
-  member.note
+  member.note,
+  guild.bank_money,
+  coalesce(used.money_taken, 0) as money_taken,
+  coalesce(used.repair_spent, 0) as repair_spent
 from \"character\".guild_member as member
 join \"character\".guild as guild on guild.guild_id = member.guild_id
 join character on character.character_id = member.character_id
+left join \"character\".guild_bank_use as used
+  on used.guild_id = member.guild_id
+  and used.character_id = member.character_id
+  and used.day = (now() at time zone 'utc')::date
 where member.character_id = any($1::bigint[]);
 "
   |> pog.query
@@ -10033,11 +10315,11 @@ for update;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LockGuildRow {
-  LockGuildRow(guild_id: Int)
+  LockGuildRow(guild_id: Int, bank_money: Int)
 }
 
 /// Takes the row lock of the guild `$1` until the transaction ends, so the changes of one guild
-/// run one after another. No row means there is no such guild.
+/// run one after another, and reads the money in its bank. No row means there is no such guild.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -10048,12 +10330,13 @@ pub fn lock_guild(
 ) -> Result(pog.Returned(LockGuildRow), pog.QueryError) {
   let decoder = {
     use guild_id <- decode.field(0, decode.int)
-    decode.success(LockGuildRow(guild_id:))
+    use bank_money <- decode.field(1, decode.int)
+    decode.success(LockGuildRow(guild_id:, bank_money:))
   }
 
   "-- Takes the row lock of the guild `$1` until the transaction ends, so the changes of one guild
--- run one after another. No row means there is no such guild.
-select guild_id
+-- run one after another, and reads the money in its bank. No row means there is no such guild.
+select guild_id, bank_money
 from \"character\".guild
 where guild_id = $1
 for update;
@@ -11198,6 +11481,46 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_20))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `move_guild_money` query
+/// defined in `./src/genesis_prime/platform/store/sql/move_guild_money.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type MoveGuildMoneyRow {
+  MoveGuildMoneyRow(bank_money: Int)
+}
+
+/// The money in the bank of the guild `$1` moves by `$2` credits, below 0 taking out; the
+/// column's check refuses a sum below 0. It returns the money left.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn move_guild_money(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(MoveGuildMoneyRow), pog.QueryError) {
+  let decoder = {
+    use bank_money <- decode.field(0, decode.int)
+    decode.success(MoveGuildMoneyRow(bank_money:))
+  }
+
+  "-- The money in the bank of the guild `$1` moves by `$2` credits, below 0 taking out; the
+-- column's check refuses a sum below 0. It returns the money left.
+update \"character\".guild
+set bank_money = bank_money + $2
+where guild_id = $1
+returning bank_money;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -15105,7 +15428,8 @@ pub type SendExchangeLetterRow {
   SendExchangeLetterRow(mail_id: Int)
 }
 
-/// A letter of the commodity exchange or of the auction house to the character `$1`: the body
+/// A letter of the commodity exchange, of the auction house or of a disbanded guild's bank to
+/// the character `$1`: the body
 /// `$2`, the credits `$3` and the kind `$4`, with no sender and no subject, due at once, not
 /// returnable and never running out, however much mail the character holds. It returns the
 /// mail's id.
@@ -15125,7 +15449,8 @@ pub fn send_exchange_letter(
     decode.success(SendExchangeLetterRow(mail_id:))
   }
 
-  "-- A letter of the commodity exchange or of the auction house to the character `$1`: the body
+  "-- A letter of the commodity exchange, of the auction house or of a disbanded guild's bank to
+-- the character `$1`: the body
 -- `$2`, the credits `$3` and the kind `$4`, with no sender and no subject, due at once, not
 -- returnable and never running out, however much mail the character holds. It returns the
 -- mail's id.
@@ -15622,6 +15947,38 @@ where guild_id = $1 and character_id = $2;
   |> pog.parameter(pog.int(guild_id))
   |> pog.parameter(pog.int(arg_2))
   |> pog.parameter(pog.int(rank_index))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The rank `$2` of the guild `$1` takes its tab rights word `$3`, its daily money limit `$4`
+/// and its daily repair limit `$5`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_guild_rank_bank(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+  arg_3: Int,
+  arg_4: Int,
+  bank_repair_limit: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The rank `$2` of the guild `$1` takes its tab rights word `$3`, its daily money limit `$4`
+-- and its daily repair limit `$5`.
+update \"character\".guild_rank
+set bank_tab_rights = $3, bank_money_limit = $4, bank_repair_limit = $5
+where guild_id = $1 and rank_index = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.int(arg_4))
+  |> pog.parameter(pog.int(bank_repair_limit))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

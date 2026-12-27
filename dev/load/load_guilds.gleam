@@ -44,6 +44,7 @@ import genesis_prime/data/message/guild_roster
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
+import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/sql
 import genesis_prime/root/server.{type Settings}
 import gleam/bool
@@ -477,12 +478,10 @@ fn write_guilds(
             list.first(inserted.rows),
             "the guild has an id",
           ).guild_id
-        use _ <- result.try(sql.insert_guild_ranks(
+        use _ <- result.try(guild_requests.insert_ranks(
           connection,
           guild_id,
-          list.map(ranks, fn(rank) { rank.rank_index }),
-          list.map(ranks, fn(rank) { rank.name }),
-          list.map(ranks, fn(rank) { rank.permissions }),
+          ranks,
         ))
         list.try_each(indices(members_per_guild), fn(place) {
           let rank_index = case place {

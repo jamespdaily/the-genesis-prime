@@ -1,6 +1,7 @@
 //// What the store's worker runs for a `store.GuildsRequest`: the guilds service's reads and
 //// writes and a founder's founding, each one unit of work.
 
+import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/guilds/guild_change
@@ -11,6 +12,7 @@ import genesis_prime/platform/store/unit_of_work.{
   type Pool, Refused, Unexpected, Unreachable,
 }
 import gleam/bool
+import gleam/int
 import gleam/list
 import gleam/option
 import gleam/result
@@ -69,7 +71,18 @@ pub fn run(
         held:,
         cost:,
       )
-    store.ReadGuildBankLog(..) -> Ok(store.GuildBankLogRead(entries: []))
+    store.ReadGuildBankLog(guild_id: store.GuildId(guild_id), log:) -> {
+      use rows <- result.map(
+        unit_of_work.query(fn() {
+          unit_of_work.in_transaction(pool, sql.load_guild_bank_log(
+            _,
+            guild_id,
+            log,
+          ))
+        }),
+      )
+      store.GuildBankLogRead(list.map(rows, log_entry))
+    }
     store.ChangeGuild(
       epoch:,
       account_id: AccountId(account_id),
@@ -106,6 +119,16 @@ fn roster_row(row: sql.LoadGuildRosterRow) -> store.GuildMemberRow {
     level: row.level,
     last_saved_ms: row.last_saved_ms,
     note: row.note,
+  )
+}
+
+fn log_entry(row: sql.LoadGuildBankLogRow) -> store.BankLogEntry {
+  store.BankLogEntry(
+    entry_id: row.entry_id,
+    kind: row.kind,
+    character_id: store.character_id(row.character_id),
+    amount: row.amount,
+    at_ms: row.at_ms,
   )
 }
 
@@ -171,8 +194,11 @@ fn standing(
     created_ms: row.created_ms,
     ranks:,
     member_count: row.member_count,
-    bank_money: 0,
-    bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
+    bank_money: row.bank_money,
+    bank_use: store.BankUse(
+      money_taken: row.money_taken,
+      repair_spent: row.repair_spent,
+    ),
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -192,7 +218,29 @@ fn rank_of(row: sql.LoadGuildRanksRow) -> store.GuildRank {
     rank_index: row.rank_index,
     name: row.name,
     permissions: row.permissions,
-    bank: guild_change.no_bank,
+    bank: store.RankBank(
+      tab_rights: row.bank_tab_rights,
+      money_limit: row.bank_money_limit,
+      repair_limit: row.bank_repair_limit,
+    ),
+  )
+}
+
+/// Writes the ranks of the guild `guild_id`.
+pub fn insert_ranks(
+  connection: pog.Connection,
+  guild_id: Int,
+  ranks: List(store.GuildRank),
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  sql.insert_guild_ranks(
+    connection,
+    guild_id,
+    list.map(ranks, fn(rank) { rank.rank_index }),
+    list.map(ranks, fn(rank) { rank.name }),
+    list.map(ranks, fn(rank) { rank.permissions }),
+    list.map(ranks, fn(rank) { rank.bank.tab_rights }),
+    list.map(ranks, fn(rank) { rank.bank.money_limit }),
+    list.map(ranks, fn(rank) { rank.bank.repair_limit }),
   )
 }
 
@@ -217,7 +265,10 @@ fn change_guild(
     ))
     case held.rows {
       [] -> Ok(store.GuildChangeRefused(guild_result.UnableToProcess))
-      _ -> changed(connection, actor, change)
+      _ -> {
+        let login = Login(actor:, account_id:, session_epoch:)
+        changed(connection, login, change)
+      }
     }
   }
   let attempted =
@@ -238,13 +289,24 @@ fn change_guild(
   }
 }
 
+/// The character that asks a change, under the login that holds it.
+type Login {
+  Login(actor: Int, account_id: Int, session_epoch: Int)
+}
+
 fn changed(
   connection: pog.Connection,
-  actor: Int,
+  login: Login,
   change: store.GuildChange,
 ) -> Result(store.GuildsAnswer, pog.QueryError) {
+  let actor = login.actor
   let store.GuildId(guild_id) = change.guild
-  use _guild <- result.try(sql.lock_guild(connection, guild_id))
+  use locked <- result.try(sql.lock_guild(connection, guild_id))
+  // A guild that is gone holds nothing.
+  let money = case locked.rows {
+    [row] -> row.bank_money
+    _ -> 0
+  }
   use own <- result.try(membership(connection, actor))
   use counted <- result.try(sql.count_guild_members(connection, guild_id))
   use ranks <- result.try(sql.load_guild_ranks(connection, [guild_id]))
@@ -268,6 +330,53 @@ fn changed(
     | store.MoveMoney(..)
     | store.SetRankBank(..) -> Ok(option.None)
   })
+  use bank <- result.try(case change {
+    store.MoveMoney(..) -> {
+      use rows <- result.map(sql.load_guild_bank_use(
+        connection,
+        guild_id,
+        actor,
+      ))
+      case rows.rows {
+        [row] -> #(
+          guild_change.BankFacts(
+            money:,
+            used: option.Some(#(row.day, row.money_taken)),
+            today: row.today,
+          ),
+          case row.day == row.today {
+            True ->
+              store.BankUse(
+                money_taken: row.money_taken,
+                repair_spent: row.repair_spent,
+              )
+            False -> store.BankUse(money_taken: 0, repair_spent: 0)
+          },
+        )
+        _ -> panic as "the read of a day's use gives one row"
+      }
+    }
+    store.Join(..)
+    | store.Leave(..)
+    | store.Kick(..)
+    | store.Disband(..)
+    | store.AddRank(..)
+    | store.RemoveRank(..)
+    | store.ModifyRank(..)
+    | store.RenameRank(..)
+    | store.Promote(..)
+    | store.Demote(..)
+    | store.MakeLeader(..)
+    | store.SetMessageOfTheDay(..)
+    | store.SetInfo(..)
+    | store.SetNote(..)
+    | store.SetRankBank(..) ->
+      Ok(#(
+        guild_change.BankFacts(money:, used: option.None, today: 0),
+        store.BankUse(money_taken: 0, repair_spent: 0),
+      ))
+  })
+  let #(bank, own_use) = bank
   let facts =
     guild_change.Facts(
       actor: own,
@@ -275,13 +384,85 @@ fn changed(
       other:,
       ranks: list.map(ranks.rows, rank_of),
       held_ranks: list.map(held.rows, fn(row) { row.rank_index }),
-      bank: guild_change.BankFacts(money: 0, used: option.None, today: 0),
+      bank:,
     )
   case guild_change.decide(facts:, change:) {
     Error(refusal) -> Ok(store.GuildChangeRefused(refusal))
+    Ok(guild_change.MoveMoney(guild: _, held:, after:, delta:)) ->
+      money_moved(
+        connection,
+        login:,
+        guild_id:,
+        held:,
+        after:,
+        delta:,
+        own_use:,
+      )
     Ok(write) ->
       result.map(written(connection, actor, write), store.GuildChanged)
   }
+}
+
+/// The money's move: the purse first, which changes only while it holds what the connection
+/// says, so a purse that does not leaves every row as it was; then the bank, the day's count of
+/// a withdrawal and the line of the log.
+fn money_moved(
+  connection: pog.Connection,
+  login login: Login,
+  guild_id guild_id: Int,
+  held held: Int,
+  after after: Int,
+  delta delta: Int,
+  own_use own_use: store.BankUse,
+) -> Result(store.GuildsAnswer, pog.QueryError) {
+  use paid <- result.try(sql.set_currency(
+    connection,
+    login.actor,
+    login.account_id,
+    login.session_epoch,
+    currency_kind.credits_type,
+    held,
+    after,
+  ))
+  use <- bool.guard(paid.rows == [], Ok(store.GuildPurseNotHeld))
+  use moved <- result.try(sql.move_guild_money(connection, guild_id, delta))
+  let bank_money = case moved.rows {
+    [row] -> row.bank_money
+    _ -> panic as "a locked guild's money moves"
+  }
+  use own_use <- result.try(case delta < 0 {
+    False -> Ok(own_use)
+    True -> {
+      use counted <- result.map(sql.add_guild_bank_use(
+        connection,
+        guild_id,
+        login.actor,
+        0 - delta,
+      ))
+      case counted.rows {
+        [row] ->
+          store.BankUse(
+            money_taken: row.money_taken,
+            repair_spent: row.repair_spent,
+          )
+        _ -> panic as "an upsert gives the row it wrote"
+      }
+    }
+  })
+  // A line's kind is 0 for in and 1 for out.
+  let kind = case delta < 0 {
+    True -> 1
+    False -> 0
+  }
+  use _ <- result.map(sql.add_guild_bank_log(
+    connection,
+    guild_id,
+    store.guild_money_log,
+    kind,
+    login.actor,
+    int.absolute_value(delta),
+  ))
+  store.GuildChanged(store.MoneyMoved(purse: after, bank_money:, own_use:))
 }
 
 fn membership(
@@ -348,22 +529,39 @@ fn written(
         False -> store.MemberLeft(before.member, member_count:)
       }
     }
-    guild_change.Delete(guild: store.GuildId(guild_id), ..) -> {
+    guild_change.Delete(guild: store.GuildId(guild_id), money:) -> {
+      use _ <- result.try(case money > 0 {
+        False -> Ok(Nil)
+        True ->
+          // The client shows its own subject and body for the letter's sender and never the
+          // stored body, which no mail but a character's and a payment's may leave empty.
+          sql.send_exchange_letter(
+            connection,
+            actor,
+            "The money of a disbanded guild's bank.",
+            money,
+            store.guild_bank_letter_kind,
+          )
+          |> result.replace(Nil)
+      })
       use _ <- result.map(sql.delete_guild(connection, guild_id))
-      store.Disbanded(mailed: False)
+      store.Disbanded(mailed: money > 0)
     }
-    guild_change.MoveMoney(..) | guild_change.SetRankBank(..) ->
-      panic as "the stub decides no bank change"
+    guild_change.MoveMoney(..) ->
+      panic as "the money's move is written by money_moved"
+    guild_change.SetRankBank(guild: store.GuildId(guild_id), rank:) -> {
+      use _ <- result.try(sql.set_guild_rank_bank(
+        connection,
+        guild_id,
+        rank.rank_index,
+        rank.bank.tab_rights,
+        rank.bank.money_limit,
+        rank.bank.repair_limit,
+      ))
+      ranks_changed(connection, guild_id)
+    }
     guild_change.InsertRank(guild: store.GuildId(guild_id), rank:) -> {
-      use _ <- result.try(
-        sql.insert_guild_ranks(
-          connection,
-          guild_id,
-          [rank.rank_index],
-          [rank.name],
-          [rank.permissions],
-        ),
-      )
+      use _ <- result.try(insert_ranks(connection, guild_id, [rank]))
       ranks_changed(connection, guild_id)
     }
     guild_change.SetRank(guild: store.GuildId(guild_id), rank:) -> {
@@ -534,15 +732,7 @@ fn found_guild(
       [sql.InsertGuildRow(guild_id:)] -> guild_id
       _ -> panic as "an insert gives the row it made"
     }
-    use _ <- result.try(
-      failed(sql.insert_guild_ranks(
-        connection,
-        guild_id,
-        list.map(ranks, fn(rank) { rank.rank_index }),
-        list.map(ranks, fn(rank) { rank.name }),
-        list.map(ranks, fn(rank) { rank.permissions }),
-      )),
-    )
+    use _ <- result.try(failed(insert_ranks(connection, guild_id, ranks)))
     use _ <- result.map(
       failed(sql.insert_guild_member(connection, guild_id, character_id, 0)),
     )

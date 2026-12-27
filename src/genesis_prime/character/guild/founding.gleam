@@ -31,8 +31,9 @@ const level_formula = 1044
 /// The GameFormula row whose dataint0 is the credits a guild costs.
 const cost_formula = 764
 
-/// The council's and the member's permissions, a guess the server makes.
-const council_permissions = 0x1bc0
+/// The council's and the member's permissions, a guess the server makes: the council's with the
+/// rights to name a bank tab and to read the bank's logs (`permission.bits` 13 and 29).
+const council_permissions = 0x20003bc0
 
 const member_permissions = 0x800
 
@@ -64,13 +65,13 @@ pub fn ranks(
       rank_index: guild_change.leader_rank,
       name: leader,
       permissions: guild_change.guild_bits,
-      bank: guild_change.no_bank,
+      bank: guild_change.full_bank,
     ),
     store.GuildRank(
       rank_index: guild_change.second_rank,
       name: council,
       permissions: council_permissions,
-      bank: guild_change.no_bank,
+      bank: guild_change.full_bank,
     ),
     store.GuildRank(
       rank_index: guild_change.joining_rank,

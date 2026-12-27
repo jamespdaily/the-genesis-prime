@@ -1828,6 +1828,10 @@ pub type MailKind {
 /// The `character_mail.kind` of the letter of a disbanded guild (migration 0153).
 pub const guild_bank_letter_kind = 13
 
+/// The number of a guild's money log among its bank's logs: 0 to 4 are its tabs' and 11 its
+/// repairs' (`0x14057f020`).
+pub const guild_money_log = 10
+
 /// What a mail is, from its `character_mail.kind`.
 pub fn mail_kind(number number: Int) -> MailKind {
   case number {

@@ -54,6 +54,9 @@ const council_chat_bit = 0x1000
 
 const message_of_the_day_bit = 0x8000000
 
+/// `permission.bits` 29, the client's bBankTabLog.
+const bank_log_bit = 0x20000000
+
 /// Every bit of a guild's permission rows (`permission.bits`): the others are a community's,
 /// or no row's.
 pub const guild_bits = 0x28003ffc
@@ -70,21 +73,19 @@ const all_tab_rights = 0xFFFFFFFFFFFFFFF
 
 /// No rights on the bank and nothing to take from it: a new rank, and the lowest of a new
 /// guild.
-pub const no_bank = store.RankBank(
-  tab_rights: 0,
-  money_limit: 0,
-  repair_limit: 0,
-)
+pub const no_bank =
+  store.RankBank(tab_rights: 0, money_limit: 0, repair_limit: 0)
 
 /// Every bank right and no limit, which the leader's rank has and a new guild's second rank
 /// starts with, the second a guess the server makes: five tabs of six bits, each the item
 /// limit's index 7 (no limit), visible and open to deposits, with no authenticator
 /// (`0x140699e60`, `0x1405814b0`). Migration 0153 writes the same values.
-pub const full_bank = store.RankBank(
-  tab_rights: 0x1F7DF7DF,
-  money_limit: no_limit,
-  repair_limit: no_limit,
-)
+pub const full_bank =
+  store.RankBank(
+    tab_rights: 0x1F7DF7DF,
+    money_limit: no_limit,
+    repair_limit: no_limit,
+  )
 
 /// The bit of a request's permission word that is the client's bValid: set for a rank the
 /// client holds as valid, clear for a new one (`0x140696f30`). The store never keeps it.
@@ -163,6 +164,11 @@ pub fn may_chat(permissions permissions: Int) -> Bool {
   holds(permissions, member_chat_bit)
 }
 
+/// Whether a rank with these permission bits may read the bank's logs.
+pub fn may_read_bank_log(permissions permissions: Int) -> Bool {
+  holds(permissions, bank_log_bit)
+}
+
 /// Whether a rank with these permission bits is of the officers: it may speak in officer chat
 /// and is shown it.
 pub fn may_chat_as_officer(permissions permissions: Int) -> Bool {
@@ -202,7 +208,7 @@ pub fn decide(
     store.Disband(guild:) -> {
       use actor <- result.try(own(facts, guild))
       use <- leads(actor)
-      Ok(Delete(guild:, money: 0))
+      Ok(Delete(guild:, money: facts.bank.money))
     }
     store.AddRank(guild:, rank_index:, name:) -> {
       use actor <- result.try(own(facts, guild))
@@ -217,12 +223,7 @@ pub fn decide(
       use <- rank_name(facts, rank_index, name)
       Ok(InsertRank(
         guild:,
-        rank: store.GuildRank(
-          rank_index:,
-          name:,
-          permissions: 0,
-          bank: no_bank,
-        ),
+        rank: store.GuildRank(rank_index:, name:, permissions: 0, bank: no_bank),
       ))
     }
     store.RemoveRank(guild:, rank_index:) -> {
@@ -324,8 +325,101 @@ pub fn decide(
       use <- text_of(note, 32, False, guild_result.InvalidMemberNote)
       Ok(SetMemberNote(guild:, member: actor.character, note:))
     }
-    store.MoveMoney(..) -> Error(guild_result.UnableToProcess)
-    store.SetRankBank(..) -> Error(guild_result.UnableToProcess)
+    store.MoveMoney(guild:, amount:, held:, cap:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- bool.guard(
+        amount == 0 || amount < least_amount,
+        Error(guild_result.UnableToProcess),
+      )
+      // The client writes money put in as a negative amount (`0x14057fb20`).
+      case amount < 0 {
+        True -> put_in(facts, guild, sum: 0 - amount, held:)
+        False -> taken_out(facts, actor, guild, sum: amount, held:, cap:)
+      }
+    }
+    store.SetRankBank(guild:, rank_index:, value:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- slot(rank_index)
+      use <- needs(actor, change_rank_bit)
+      use <- below(actor, rank_index)
+      use rank <- result.try(rank_at(facts, rank_index))
+      use bank <- result.try(with_value(rank.bank, value))
+      Ok(SetRankBank(guild:, rank: store.GuildRank(..rank, bank:)))
+    }
+  }
+}
+
+fn put_in(
+  facts: Facts,
+  guild: GuildId,
+  sum sum: Int,
+  held held: Int,
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    held < sum,
+    Error(guild_result.InsufficientMoneyOnCharacter),
+  )
+  use <- bool.guard(
+    facts.bank.money + sum > no_limit,
+    Error(guild_result.UnableToProcess),
+  )
+  Ok(MoveMoney(guild:, held:, after: held - sum, delta: sum))
+}
+
+/// A withdrawal, within what the rank takes in a day and what the bank holds, to a purse that
+/// may hold `cap`.
+fn taken_out(
+  facts: Facts,
+  actor: Membership,
+  guild: GuildId,
+  sum sum: Int,
+  held held: Int,
+  cap cap: Int,
+) -> Result(Write, GuildResult) {
+  use rank <- result.try(rank_at(facts, actor.rank_index))
+  let limit = rank.bank.money_limit
+  let taken = case facts.bank.used {
+    Some(#(day, taken)) if day == facts.bank.today -> taken
+    Some(_) | None -> 0
+  }
+  use <- bool.guard(
+    limit != no_limit && taken + sum > limit,
+    Error(guild_result.ExceededMoneyWithdrawLimitToday),
+  )
+  use <- bool.guard(
+    sum > facts.bank.money,
+    Error(guild_result.InsufficientMoneyInGuild),
+  )
+  use <- bool.guard(held + sum > cap, Error(guild_result.UnableToProcess))
+  Ok(MoveMoney(guild:, held:, after: held + sum, delta: 0 - sum))
+}
+
+/// The rank's bank values with `value` among them, refused when the store's signed column or the
+/// client's ten tabs of six bits cannot hold it.
+fn with_value(
+  bank: store.RankBank,
+  value: store.BankValue,
+) -> Result(store.RankBank, GuildResult) {
+  let #(number, most, set) = case value {
+    store.TabRights(rights) -> #(
+      rights,
+      all_tab_rights,
+      store.RankBank(..bank, tab_rights: rights),
+    )
+    store.MoneyLimit(limit) -> #(
+      limit,
+      no_limit,
+      store.RankBank(..bank, money_limit: limit),
+    )
+    store.RepairLimit(limit) -> #(
+      limit,
+      no_limit,
+      store.RankBank(..bank, repair_limit: limit),
+    )
+  }
+  case number >= 0 && number <= most {
+    True -> Ok(set)
+    False -> Error(guild_result.UnableToProcess)
   }
 }
 

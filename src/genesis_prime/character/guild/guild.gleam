@@ -14,6 +14,8 @@
 ////   an operation while one is out ──▶ waits; that `Done` ──▶ tell the first that waits
 //// invite ──▶ `guild_invite`, whose effects are carried out here
 //// ranks, a text or a member's record changed ──▶ the view, then 0x4C5, 0x4A5, 0x48F or 0x4A3
+//// bank money changed ──▶ the view, then 0x48D (`guild_bank` writes the bank's frames)
+//// log request (0x4B1, 31) ──▶ tell BankLog; its lines ──▶ 0x489; its `Done` ends it
 //// guild and officer chat ──▶ `may_say` and `hears` read the view's rank
 //// ```
 ////
@@ -31,23 +33,23 @@
 ////   nameplate again.
 //// - A delivery is taken only while the watch is up, and only for the character played. A
 ////   notice (a member's change) that comes while the view is unsettled is dropped.
-//// - One change or invite is out at a time, and the roster apart from them. An operation
-////   that changes the guild, asked while a change is out, waits its turn, at most
-////   `waiting_changes` of them. Another second change or invite is refused with
-////   UnableToProcess, and a second roster request is dropped.
+//// - One change or invite is out at a time, and the roster and the log request apart from
+////   them. An operation that changes the guild, asked while a change is out, waits its turn, at
+////   most `waiting_changes` of them; a rank's tab rights take the place of those of the same
+////   rank that wait. Another second change or invite is refused with UnableToProcess, and a
+////   second roster or log request is dropped.
 //// - With no service at the world entry, or `Unsettled` before the first standing, 0x497 goes
 ////   with a count of 0, so the client's guild window does not wait; a later standing adds the
 ////   guild with 0x493.
 
+import genesis_prime/character/guild/guild_bank
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/data/gap
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/chat_channel_result.{type ChatChannelResult}
 import genesis_prime/data/message/float32
-import genesis_prime/data/message/guild_bank_state.{
-  type GuildBankState, GuildBankState,
-}
+import genesis_prime/data/message/guild_bank_state.{type GuildBankState}
 import genesis_prime/data/message/guild_data.{type GuildData, GuildData}
 import genesis_prime/data/message/guild_info_message.{GuildInfoMessage}
 import genesis_prime/data/message/guild_invite as invite_message
@@ -73,9 +75,10 @@ import genesis_prime/data/message/guild_standard_part.{
 }
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Addressed, type Command, type Member, Absent, Change, ChangeRequest, Done,
-  Enter, FromCharacter, InfoChanged, MemberChanged, MemberGone, MessageChanged,
-  Notice, RanksChanged, Roster, RosterPart, RosterRequest, Standing, Unsettled,
+  type Addressed, type Command, type Member, Absent, BankLog, BankLogRead,
+  BankMailed, Change, ChangeRequest, Done, Enter, FromCharacter, FundsChanged,
+  InfoChanged, LogRequest, MemberChanged, MemberGone, MessageChanged, Notice,
+  RanksChanged, Roster, RosterPart, RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -115,7 +118,14 @@ const waiting_changes = 3
 /// A change of a guild as the character asked it: the guild's name then and the monotonic
 /// time then, which the service counts the change's lateness from.
 pub type AskedChange {
-  AskedChange(change: store.GuildChange, guild_name: String, sent_ms: Int)
+  AskedChange(
+    change: store.GuildChange,
+    guild_name: String,
+    sent_ms: Int,
+    /// The guild and the rank slot whose tab rights word the change writes, when it writes
+    /// one.
+    rights_word: Option(#(GuildId, Int)),
+  )
 }
 
 /// The changes the connection has with the service: none, or one told and ended by its
@@ -145,6 +155,8 @@ pub type State {
     listed: Bool,
     /// A roster request is out, ended by its `Done`.
     roster_out: Bool,
+    /// A request of the money log is out, ended by its `Done`.
+    log_out: Bool,
     /// The realm the server serves, which the frames name; 0 before the world entry.
     realm_id: Int,
     /// The level the service was last told.
@@ -193,6 +205,8 @@ pub type Effect {
   Shell(effect: ShellEffect)
   /// The unit shows this guild's id and name to the players who see it, or none.
   Shows(guild: Option(Nameplate))
+  /// Mail has been sent to the character, which it now asks the store for.
+  Mailed
 }
 
 /// A character that has not entered the world, on a connection that has had no invite.
@@ -209,6 +223,7 @@ pub fn starting(next_invite next_invite: Int) -> State {
     settled: False,
     listed: False,
     roster_out: False,
+    log_out: False,
     realm_id: 0,
     level: 0,
     path: 0,
@@ -338,7 +353,9 @@ pub fn operated(
   }
   let guild = GuildId(request.guild_id)
   let change = fn(change) {
-    built(fn() { asked_change(state, player, change, now_ms) })
+    built(fn() {
+      asked_change(state, player, change, now_ms, rights_word: None)
+    })
   }
   // A change of the member the request names. The database holds no text with the unit 0, so
   // no member has such a name.
@@ -398,16 +415,138 @@ pub fn operated(
       change(store.SetMessageOfTheDay(guild:, text: request.name))
     guild_operation.SetInfo -> change(store.SetInfo(guild:, text: request.name))
     guild_operation.SetNote -> change(store.SetNote(guild:, note: request.name))
-    guild_operation.SetBankTabRights
-    | guild_operation.SetBankMoneyLimit
-    | guild_operation.SetBankRepairLimit
-    | guild_operation.RequestBankLog
-    | guild_operation.NominateOrVote
+    guild_operation.SetBankTabRights ->
+      set_bank(state, player, request, now_ms, store.TabRights, built)
+    guild_operation.SetBankMoneyLimit ->
+      set_bank(state, player, request, now_ms, store.MoneyLimit, built)
+    guild_operation.SetBankRepairLimit ->
+      set_bank(state, player, request, now_ms, store.RepairLimit, built)
+    guild_operation.RequestBankLog -> {
+      use <- built
+      log_requested(state, player, request, now_ms)
+    }
+    guild_operation.NominateOrVote
     | guild_operation.SetNameplate
     | guild_operation.SetFlags
     | guild_operation.SetRecruitment
     | guild_operation.Other(..) -> refused(guild_result.UnableToProcess)
   }
+}
+
+/// One of the client's three changes of a rank's bank values, whose word the request's data
+/// is.
+fn set_bank(
+  state: State,
+  player: Player,
+  request: GuildOperationRequest,
+  now_ms: Int,
+  value: fn(Int) -> store.BankValue,
+  built: fn(fn() -> #(State, List(Effect))) -> #(State, List(Effect)),
+) -> #(State, List(Effect)) {
+  use <- built
+  let guild = GuildId(request.guild_id)
+  let value = value(request.data)
+  let change = store.SetRankBank(guild:, rank_index: request.rank, value:)
+  let rights_word = case value {
+    store.TabRights(_) -> Some(#(guild, request.rank))
+    store.MoneyLimit(_) | store.RepairLimit(_) -> None
+  }
+  asked_change(state, player, change, now_ms, rights_word:)
+}
+
+/// The client asks a log of its guild's bank by its key: 1000 the money's, 2000 the repairs'
+/// and 100000 plus 1000 for each tab the items' (`GuildBankLog.lua`, `0x14057f020`). Only a rank
+/// with the right reads one. The repairs and the tabs write no line, so their logs are empty.
+fn log_requested(
+  state: State,
+  player: Player,
+  request: GuildOperationRequest,
+  now_ms: Int,
+) -> #(State, List(Effect)) {
+  let refused = fn(code) {
+    refusal(state, state.realm_id, request.guild_id, "", code)
+  }
+  case state.guild {
+    None -> refused(guild_result.NotInAGuild)
+    Some(guild) -> {
+      use <- bool.lazy_guard(
+        when: number(guild.guild_id) != request.guild_id,
+        return: fn() { refused(guild_result.NotInThatGuild) },
+      )
+      use <- bool.lazy_guard(
+        when: !guild_change.may_read_bank_log(permissions: own_rights(guild)),
+        return: fn() { refused(guild_result.RankLacksSufficientPermissions) },
+      )
+      let tabs = [100_000, 101_000, 102_000, 103_000, 104_000]
+      case request.data {
+        key if key == guild_bank.money_key ->
+          case state.log_out {
+            True -> #(state, [
+              Log(LogInfo, "a log request while one is out is dropped"),
+            ])
+            False -> #(State(..state, log_out: True), [
+              tell(player, BankLog(guild: guild.guild_id, sent_ms: now_ms)),
+            ])
+          }
+        key ->
+          case key == 2000 || list.contains(tabs, key) {
+            True -> #(state, [
+              Send(guild_bank.log(
+                realm_id: state.realm_id,
+                guild_id: request.guild_id,
+                entries: [],
+                now_unix_ms: 0,
+              )),
+            ])
+            False -> refused(guild_result.UnableToProcess)
+          }
+      }
+    }
+  }
+}
+
+/// The guild a client's money move (0x4A8) is asked of, or the result it is refused with before
+/// the banker is looked for: this realm, a view that holds and the character's own guild.
+pub fn bank_asked(
+  state state: State,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+) -> Result(GuildId, GuildResult) {
+  use <- bool.guard(
+    when: realm_id != state.realm_id,
+    return: Error(guild_result.NotInThatGuild),
+  )
+  case state.service {
+    Unwatched | Down -> Error(guild_result.UnableToProcess)
+    Up(..) ->
+      case state.settled, state.guild {
+        True, Some(guild) ->
+          case number(guild.guild_id) == guild_id {
+            True -> Ok(guild.guild_id)
+            False -> Error(guild_result.NotInThatGuild)
+          }
+        True, None -> Error(guild_result.NotInAGuild)
+        False, Some(..) | False, None -> Error(guild_result.UnableToProcess)
+      }
+  }
+}
+
+/// The character's own money move was made: the view holds what it has taken today, which
+/// 0x4A1 tells the client.
+pub fn moved(
+  state state: State,
+  guild guild: GuildId,
+  own_use own_use: store.BankUse,
+) -> #(State, List(Effect)) {
+  let state =
+    kept(state, guild, fn(shown) { GuildStanding(..shown, bank_use: own_use) })
+  noticed(state, guild, [
+    Send(guild_bank.own_use(
+      realm_id: state.realm_id,
+      guild_id: number(guild),
+      use_: own_use,
+    )),
+  ])
 }
 
 /// A request refused with `result` about `name`; the state is as it was.
@@ -434,10 +573,11 @@ fn asked_change(
   player: Player,
   change: store.GuildChange,
   now_ms: Int,
+  rights_word rights_word: Option(#(GuildId, Int)),
 ) -> #(State, List(Effect)) {
   let guild_name =
     option.map(state.guild, fn(guild) { guild.name }) |> option.unwrap("")
-  let asked = AskedChange(change:, guild_name:, sent_ms: now_ms)
+  let asked = AskedChange(change:, guild_name:, sent_ms: now_ms, rights_word:)
   let refused = fn() {
     refusal(
       state,
@@ -451,13 +591,38 @@ fn asked_change(
     Some(_), _ -> refused()
     None, NoChange -> telling(state, player, asked, waiting: [])
     None, ChangeOut(waiting:) ->
-      case list.length(waiting) < waiting_changes {
-        True -> {
+      case overtaking(waiting, asked), list.length(waiting) < waiting_changes {
+        Ok(waiting), _ -> #(State(..state, changes: ChangeOut(waiting:)), [])
+        Error(Nil), True -> {
           let waiting = list.append(waiting, [asked])
           #(State(..state, changes: ChangeOut(waiting:)), [])
         }
-        False -> refused()
+        Error(Nil), False -> refused()
       }
+  }
+}
+
+/// The waiting changes with `asked` in the place of those it makes void: the client writes a
+/// rank's whole tab rights word for each tab it changes (`GuildBank.lua`), so only the last of
+/// one rank need be told. `Error(Nil)` when none is.
+fn overtaking(
+  waiting: List(AskedChange),
+  asked: AskedChange,
+) -> Result(List(AskedChange), Nil) {
+  let void = fn(other: AskedChange) {
+    option.is_some(asked.rights_word) && other.rights_word == asked.rights_word
+  }
+  case list.any(waiting, void) {
+    False -> Error(Nil)
+    True ->
+      Ok(
+        list.map(waiting, fn(other) {
+          case void(other) {
+            True -> asked
+            False -> other
+          }
+        }),
+      )
   }
 }
 
@@ -699,9 +864,31 @@ pub fn delivered(
             ),
           ])
         }
-        guilds_rule.BankAnswered(..)
-        | guilds_rule.FundsChanged(..)
-        | guilds_rule.BankLogRead(..) -> #(state, [])
+        // The answer of the character's own ask reaches it as that ask's answer.
+        guilds_rule.BankAnswered(..) -> #(state, [])
+        FundsChanged(guild:, money:) -> {
+          let state =
+            kept(state, guild, fn(shown) {
+              GuildStanding(..shown, bank_money: money)
+            })
+          noticed(state, guild, [
+            Send(guild_bank.funds(
+              realm_id: state.realm_id,
+              guild_id: number(guild),
+              money:,
+            )),
+          ])
+        }
+        BankLogRead(guild:, entries:) ->
+          noticed(state, guild, [
+            Send(guild_bank.log(
+              realm_id: state.realm_id,
+              guild_id: number(guild),
+              entries:,
+              now_unix_ms:,
+            )),
+          ])
+        BankMailed -> #(state, [Mailed])
         Done(ends:, guild:, name:, result:, rank_index:) -> {
           let shown = case result {
             Some(code) -> [
@@ -718,7 +905,7 @@ pub fn delivered(
           let #(state, told) = case ends {
             RosterRequest -> #(State(..state, roster_out: False), [])
             ChangeRequest -> next_change(state, player)
-            guilds_rule.LogRequest -> #(state, [])
+            LogRequest -> #(State(..state, log_out: False), [])
           }
           #(state, list.append(shown, told))
         }
@@ -782,9 +969,14 @@ pub fn founded(
   #(state, list.flatten([taken, [told], entered]))
 }
 
-/// The client's founding is refused with `result`.
-pub fn refused(state state: State, result result: GuildResult) -> List(Effect) {
-  [notice(state.realm_id, guild_id: 0, rank_index: 0, name: "", result:)]
+/// The client's founding (with no guild, `guild_id` 0) or its money move with the guild
+/// `guild_id` is refused with `result`.
+pub fn refused(
+  state state: State,
+  guild_id guild_id: Int,
+  result result: GuildResult,
+) -> List(Effect) {
+  [notice(state.realm_id, guild_id:, rank_index: 0, name: "", result:)]
 }
 
 /// The frames of a notice about the guild `guild`, only while the client shows that guild and
@@ -839,6 +1031,7 @@ fn standing(
           #(
             data(guild, online_count, now_unix_ms),
             own_record(state.realm_id, guild.member),
+            guild_bank.state(guild.bank_use),
           ),
         ]
         None -> []
@@ -853,7 +1046,7 @@ fn standing(
             GuildJoined(
               guild: data(guild, online_count, now_unix_ms),
               member: own_record(state.realm_id, guild.member),
-              bank_state: bank_state(),
+              bank_state: guild_bank.state(guild.bank_use),
               nameplate_flag: 1,
             ),
             guild_joined.encode,
@@ -892,6 +1085,8 @@ fn shown_alike(old: Option(GuildStanding), guild: GuildStanding) -> Bool {
       && old.message_of_the_day == guild.message_of_the_day
       && old.info_message == guild.info_message
       && old.ranks == guild.ranks
+      && old.bank_money == guild.bank_money
+      && old.bank_use == guild.bank_use
       && old.member.rank_index == guild.member.rank_index
   }
 }
@@ -980,7 +1175,13 @@ pub fn watch_ended(
         step.Stopped, _ -> Ok(#(state, []))
         step.Crashed, False -> {
           let state =
-            State(..state, settled: False, roster_out: False, changes: NoChange)
+            State(
+              ..state,
+              settled: False,
+              roster_out: False,
+              log_out: False,
+              changes: NoChange,
+            )
           Ok(watching(state:, player:, again: True))
         }
         step.Crashed, True -> {
@@ -990,6 +1191,7 @@ pub fn watch_ended(
                 ..state,
                 service: Down,
                 roster_out: False,
+                log_out: False,
                 changes: NoChange,
               ),
             )
@@ -1084,6 +1286,7 @@ pub fn invite_answered(
               change: join,
               guild_name: held.invitation.guild_name,
               sent_ms: now_ms,
+              rights_word: None,
             )
           let #(state, told) = telling(state, player, asked, waiting: [])
           #(state, list.append(effects, told))
@@ -1119,7 +1322,12 @@ pub fn gaps() -> List(gap.Entry) {
     [
       "The guild operations of a vote, the nameplate, the member flags and recruitment (0x04B1) are answered UnableToProcess.",
       "Guild perks and their purchase (0x04BD, 0x04B6, 0x04BA) are not built; a guild has none.",
-      "The guild bank (0x04A1), its tab names, its money and the repairs it pays (0x014C), and influence (0x048D) are not built.",
+      "A guild has no bank tab: a rank's tab rights are stored and shown, and nothing uses them; their names are sent as empty, and no tab is bought.",
+      "A repair paid with the guild's money (0x014C) is refused; a rank's repair limit is stored and nothing counts against it.",
+      "The authenticator bit of a rank's tab rights is stored and never asked for.",
+      "The bank window's own use of today is not renewed at midnight (UTC): it shows the old day's until the next money move.",
+      "The war party bank (interaction kind 73) is refused.",
+      "Influence and war coins (0x048D) are not built and sent as 0.",
       "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",
       "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
       "A guild's tax flag, its recruitment listing and classification (0x048B, 0x0480, 0x049F) are not built.",
@@ -1193,7 +1401,7 @@ fn data(
     online_count:,
     influence: 0,
     bonus_influence_remaining: 0,
-    money: 0,
+    money: guild.bank_money,
     war_coins: 0,
     bank_tab_count: 0,
     bank_tab_name_1: "",
@@ -1223,18 +1431,18 @@ fn data(
 }
 
 fn rank_slot(ranks: List(store.GuildRank), index: Int) -> GuildRank {
-  let #(name, permissions) = case
+  let #(name, permissions, bank) = case
     list.find(ranks, fn(rank) { rank.rank_index == index })
   {
-    Ok(rank) -> #(rank.name, rank.permissions)
-    Error(Nil) -> #("", no_rank)
+    Ok(rank) -> #(rank.name, rank.permissions, rank.bank)
+    Error(Nil) -> #("", no_rank, guild_change.no_bank)
   }
   GuildRank(
     name:,
     permissions:,
-    bank_tab_flags: 0,
-    bank_withdraw_limit: 0,
-    bank_repair_limit: 0,
+    bank_tab_flags: bank.tab_rights,
+    bank_withdraw_limit: bank.money_limit,
+    bank_repair_limit: bank.repair_limit,
   )
 }
 
@@ -1269,23 +1477,17 @@ fn no_part() -> GuildStandardPart {
   GuildStandardPart(part_id: 0, color_1: 0, color_2: 0, color_3: 0)
 }
 
-fn bank_state() -> GuildBankState {
-  GuildBankState(
-    money_withdrawn_today: 0,
-    items_withdrawn_today: <<0:size(320)>>,
-    money_repair_today: 0,
-  )
-}
-
 /// 0x497 with each guild of the character, the member's record of it and its bank state.
-fn list_frame(guilds: List(#(GuildData, GuildMember))) -> Effect {
+fn list_frame(
+  guilds: List(#(GuildData, GuildMember, GuildBankState)),
+) -> Effect {
   sent(
     guild_list.message_id,
     GuildList(
       nameplate_guild_index: 0,
       guilds: list.map(guilds, fn(guild) { guild.0 }),
       members: list.map(guilds, fn(guild) { guild.1 }),
-      bank_states: list.map(guilds, fn(_) { bank_state() }),
+      bank_states: list.map(guilds, fn(guild) { guild.2 }),
     ),
     guild_list.encode,
   )

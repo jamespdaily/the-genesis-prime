@@ -180,6 +180,7 @@ import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
+import genesis_prime/character/guild/guild_bank
 import genesis_prime/character/guild/guild_invite
 import genesis_prime/character/info/info
 import genesis_prime/character/instance
@@ -293,6 +294,10 @@ import genesis_prime/data/message/generic_unlock_request.{
 import genesis_prime/data/message/group_action_result.{type GroupActionResult}
 import genesis_prime/data/message/group_character
 import genesis_prime/data/message/group_place
+import genesis_prime/data/message/guild_bank_asked
+import genesis_prime/data/message/guild_bank_money_request.{
+  type GuildBankMoneyRequest,
+}
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
@@ -782,8 +787,7 @@ fn entry_rights_changed(
     when: state.privacy == before.privacy
       && state.neighbouring.neighbours == before.neighbouring.neighbours
       && {
-      state.friendships == before.friendships
-      || state.ignored == before.ignored
+      state.friendships == before.friendships || state.ignored == before.ignored
     },
     return: #(state, []),
   )
@@ -1624,16 +1628,21 @@ fn taken(
             ),
           )
       }
-    character_message.GuildDelivered(addressed:) ->
-      guild_decided(
-        state:,
-        decided: guild.delivered(
+    character_message.GuildDelivered(addressed:) -> {
+      let #(guild, effects) =
+        guild.delivered(
           state: state.guild,
           player: guild_player(state:, rules:),
           addressed:,
           now_unix_ms: step.unix_milliseconds(now:),
-        ),
-      )
+        )
+      let #(state, outs) = guild_decided(state:, decided: #(guild, effects))
+      let #(state, listed) = case list.contains(effects, guild.Mailed) {
+        True -> mail_waiting(state:, rules:)
+        False -> #(state, [])
+      }
+      #(state, list.append(outs, listed))
+    }
     character_message.GuildTold(tell:) ->
       guild_decided(
         state:,
@@ -2265,6 +2274,8 @@ fn answered(
           read_map(state:, rules:, kind:, answer:)
         character_ask.ReadTrades(delivery:) ->
           trade_delivered(state:, rules:, now:, delivery:)
+        character_ask.ReadBank(guild:, seq:, answer:) ->
+          bank_money_answered(state:, guild:, seq:, answer:)
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
@@ -4858,6 +4869,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
+    | character_ask.ReadBank(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
@@ -4897,6 +4909,7 @@ fn ended_without_a_save(
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
+    | character_ask.ReadBank(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
@@ -5521,6 +5534,8 @@ fn guild_parts(
       guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
       guild.Send(frame:) -> #(state, AsFrame(frame:))
       guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
+      // Read by the step that took the delivery, which asks the store.
+      guild.Mailed -> #(state, AsNothing)
       guild.Shows(guild: shown) -> {
         let #(state, out) = guild_shown(state:, nameplate: shown)
         #(state, AsCarried(out))
@@ -5552,7 +5567,7 @@ fn guild_registered(
       credits: currency.credits(currencies: state.currencies),
     )
   case founding.checked(tables: rules.tables, request: register, founder:) {
-    Error(result) -> founding_refused(state:, seq:, result:)
+    Error(result) -> guild_refused(state:, seq:, guild_id: 0, result:)
     Ok(founding) ->
       asks_store(
         state:,
@@ -5575,15 +5590,18 @@ fn guild_registered(
   }
 }
 
-fn founding_refused(
+/// A founding or a bank move refused with `result`, about the guild `guild_id` (0 for a
+/// founding): the client is told, and the intent is settled.
+fn guild_refused(
   state state: State,
   seq seq: Int,
+  guild_id guild_id: Int,
   result result: guild_result.GuildResult,
 ) -> #(State, List(Out)) {
   let #(state, parts) =
     guild_parts(state:, decided: #(
       state.guild,
-      guild.refused(state: state.guild, result:),
+      guild.refused(state: state.guild, guild_id:, result:),
     ))
   let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   intent_settled(
@@ -5671,14 +5689,34 @@ fn guild_founded(
       )
     }
     store.FounderInGuild ->
-      founding_refused(state:, seq:, result: guild_result.AtMaxGuildCount)
+      guild_refused(
+        state:,
+        seq:,
+        guild_id: 0,
+        result: guild_result.AtMaxGuildCount,
+      )
     store.GuildNameHeld ->
-      founding_refused(state:, seq:, result: guild_result.GuildNameUnavailable)
+      guild_refused(
+        state:,
+        seq:,
+        guild_id: 0,
+        result: guild_result.GuildNameUnavailable,
+      )
     store.RankNamesAlike ->
-      founding_refused(state:, seq:, result: guild_result.DuplicateRankName)
+      guild_refused(
+        state:,
+        seq:,
+        guild_id: 0,
+        result: guild_result.DuplicateRankName,
+      )
     store.FounderNotHeld -> {
       let #(state, outs) =
-        founding_refused(state:, seq:, result: guild_result.UnableToProcess)
+        guild_refused(
+          state:,
+          seq:,
+          guild_id: 0,
+          result: guild_result.UnableToProcess,
+        )
       #(state, [
         Log(
           level: LogWarning,
@@ -5690,7 +5728,12 @@ fn guild_founded(
     }
     store.GuildRefused(constraint:) -> {
       let #(state, outs) =
-        founding_refused(state:, seq:, result: guild_result.UnableToProcess)
+        guild_refused(
+          state:,
+          seq:,
+          guild_id: 0,
+          result: guild_result.UnableToProcess,
+        )
       #(state, [
         Log(
           level: LogError,
@@ -6210,15 +6253,105 @@ fn forwarded(
     intent_character.RuneSlots(asked: rune_slots_asked.RuneInstallRequest(
       message:,
     )) -> rune_fill_requested(state:, rules:, facts:, seq:, message:)
-    intent_character.GuildBank(..) ->
+    intent_character.GuildBank(asked: guild_bank_asked.GuildBankMoneyRequest(
+      message:,
+    )) -> bank_money_asked(state:, rules:, seq:, facts:, message:)
+  }
+}
+
+/// The most credits a purse holds: credits have no cap in CurrencyType, so what the store's
+/// column takes.
+const credits_cap = 0x7FFF_FFFF_FFFF_FFFF
+
+/// The client's money move with its guild's bank (0x04A8): a refusal is answered at once, and
+/// a move made at the held banker's window asks the guilds service, with the intent unsettled
+/// until its answer.
+fn bank_money_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  message message: GuildBankMoneyRequest,
+) -> #(State, List(Out)) {
+  let refused = fn(result) {
+    guild_refused(state:, seq:, guild_id: message.guild_id, result:)
+  }
+  let asked =
+    guild.bank_asked(
+      state: state.guild,
+      realm_id: message.realm_id,
+      guild_id: message.guild_id,
+    )
+  let at_the_banker = fn() {
+    interaction.guild_banker_held(
+      window: state.window,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+    )
+  }
+  case asked {
+    Error(result) -> refused(result)
+    Ok(guild) ->
+      case at_the_banker() {
+        False -> refused(guild_result.BankerOutOfRange)
+        True -> #(
+          State(..state, asking: Some(character_ask.BankingGuild(guild:, seq:))),
+          [
+            AsksGuildBank(
+              connection: rules.connection,
+              guild:,
+              amount: guild_bank.amount(written: message.amount),
+              held: currency.credits(currencies: state.currencies),
+              cap: credits_cap,
+              account_id: rules.account_id,
+              session_epoch: state.saves.session_epoch,
+            ),
+          ],
+        )
+      }
+  }
+}
+
+/// The guilds service's answer to a money move: the purse as the store holds it (0x0919) and
+/// what the character has taken today (0x04A1), or why nothing moved. The bank's own money
+/// (0x048D) reaches it as every member.
+fn bank_money_answered(
+  state state: State,
+  guild guild: store.GuildId,
+  seq seq: Int,
+  answer answer: Result(#(Int, store.BankUse), guild_result.GuildResult),
+) -> #(State, List(Out)) {
+  case answer {
+    Error(result) -> {
+      let store.GuildId(guild_id) = guild
+      guild_refused(state:, seq:, guild_id:, result:)
+    }
+    Ok(#(total, own_use)) -> {
+      let currencies =
+        currency.with_amount(
+          currencies: state.currencies,
+          currency_type_id: currency.credits_type,
+          total:,
+        )
+      let #(state, parts) =
+        guild_parts(
+          state: State(..state, currencies:),
+          decided: guild.moved(state: state.guild, guild:, own_use:),
+        )
+      let #(logs, frames, carried) =
+        sorted(effects: parts, by: fn(part) { part })
+      let purse =
+        currency.changed_frame(currency_type_id: currency.credits_type, total:)
       intent_settled(
         state:,
         seq:,
-        before: [],
-        frames: [],
+        before: list.append(logs, carried),
+        frames: [purse, ..frames],
         told: quiet,
         copied: [],
       )
+    }
   }
 }
 
@@ -10572,10 +10705,7 @@ fn drawn(
         seq:,
         entropy:,
       )
-    Some(character.Rolling(
-      waiting: character.WaitingBagOpen(bag:, drops:),
-      ..,
-    )) ->
+    Some(character.Rolling(waiting: character.WaitingBagOpen(bag:, drops:), ..)) ->
       bag_drawn(
         state: State(..state, rolling: None),
         rules:,
@@ -16669,16 +16799,25 @@ fn loot_bag_answered(
 ) -> #(State, List(Out)) {
   case answer, placed.make {
     store.ItemMade(item_guid:), [stack] ->
-      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, satchel:, made: [
-        store.HeldItem(
-          item_guid:,
-          item2_id: placed.item2_id,
-          location: stack.location,
-          bag_index: stack.bag_index,
-          stack_count: stack.stack_count,
-          words: stack.words,
-        ),
-      ])
+      bag_saved(
+        state:,
+        rules:,
+        now:,
+        bag:,
+        bag_after:,
+        placed:,
+        satchel:,
+        made: [
+          store.HeldItem(
+            item_guid:,
+            item2_id: placed.item2_id,
+            location: stack.location,
+            bag_index: stack.bag_index,
+            stack_count: stack.stack_count,
+            words: stack.words,
+          ),
+        ],
+      )
     store.ItemsSaved, [] ->
       bag_saved(
         state:,
@@ -16819,8 +16958,7 @@ fn bag_saved(
       ),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
-  let #(state, counted) =
-    fired(state:, trigger: character_message.HeldChange)
+  let #(state, counted) = fired(state:, trigger: character_message.HeldChange)
   #(
     state,
     list.flatten([

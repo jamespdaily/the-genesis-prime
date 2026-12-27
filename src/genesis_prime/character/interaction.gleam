@@ -29,6 +29,10 @@
 ////                                   bank or realm bank flag, within reach and not Hostile: the
 ////                                   bank's window is held on the unit and nothing is written
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 72}               ─▶ a shown, alive creature or static object whose row holds the
+////                                   guild bank flag, within reach and not Hostile: the guild
+////                                   bank's window is held on the unit and nothing is written
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 40 or 41}         ─▶ a shown, alive creature whose row names a ResourceConversionGroup of
 ////                                   that kind, within reach and not Hostile: the converter's window
 ////                                   is held on the unit and nothing is written (the client opens its own)
@@ -125,6 +129,11 @@
 ////   0x10000000 (`Creature2.activationFlags.bank`). The window opens a bank only while its
 ////   unit passes the same check at the move (`bank_held`), with the reach of 9.0. A banker
 ////   is spawned as a creature or as a static object.
+//// - **A guild banker's click** (kind 72) is answered as a banker's: the client opens its
+////   window itself (`0x1403a71f0`). The client marks a unit so when its Creature2
+////   activationFlags hold bit 0x8000 (`0x140479560`). A money move (0x04A8) carries no unit,
+////   so it is made only while this window is held and its unit passes the check again
+////   (`guild_banker_held`).
 //// - **A converter's click** (kind 40 for items into items, 41 for the kinds that give
 ////   reputation) is answered with nothing: the client opens its own window
 ////   (`Creature2.resourceConversionGroupId`). A conversion (0x00D7) carries no unit, so it is
@@ -242,6 +251,8 @@ pub type OpenWindow {
   RealmBanker(unit_id: Int)
   /// The guild registrar's window is open on this unit.
   Registrar(unit_id: Int)
+  /// The guild bank's window is open on this unit.
+  GuildBanker(unit_id: Int)
   /// The commodity exchange window is open on this broker.
   Broker(unit_id: Int)
   /// The auction house window is open on this auctioneer.
@@ -270,6 +281,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
+    | Some(GuildBanker(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
     | Some(Converter(..))
@@ -289,6 +301,7 @@ pub fn trainer_of(
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
+    | Some(GuildBanker(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
     | Some(Converter(..))
@@ -436,6 +449,13 @@ pub const registrar_kind = 70
 
 /// The Creature2 activationFlags bit of a guild registrar.
 const registrar_flag = 0x100
+
+/// The kind of a request to open a guild bank's window (`0x1403a71f0`): the client opens the
+/// window itself and expects no answer.
+pub const guild_bank_kind = 72
+
+/// The Creature2 activationFlags bit of a guild banker (`0x140479560`).
+const guild_bank_flag = 0x8000
 
 /// The kind of a request to open the commodity exchange's window (`0x1403a71f0`).
 pub const commodity_kind = 75
@@ -677,6 +697,13 @@ fn flagged_window(
         "a guild registrar",
         Registrar(unit_id:),
       )
+    _ if kind == guild_bank_kind ->
+      window(
+        BankClick,
+        Flag(guild_bank_flag),
+        "a guild banker",
+        GuildBanker(unit_id:),
+      )
     _ if kind == commodity_kind ->
       window(
         MarketClick,
@@ -765,6 +792,37 @@ pub fn registrar_held(
   )
 }
 
+/// Whether a guild bank's window is held and its unit still passes the click's check.
+pub fn guild_banker_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  case window {
+    Some(GuildBanker(unit_id:)) ->
+      flagged_held(
+        window:,
+        kind: guild_bank_kind,
+        unit_id:,
+        player:,
+        facts:,
+        tables:,
+      )
+    None
+    | Some(Vendor(..))
+    | Some(Trainer(..))
+    | Some(Station(..))
+    | Some(EngravingStation(..))
+    | Some(Banker(..))
+    | Some(RealmBanker(..))
+    | Some(Registrar(..))
+    | Some(Broker(..))
+    | Some(Auctioneer(..))
+    | Some(Converter(..)) -> False
+  }
+}
+
 /// Whether the window held is the one a click of `kind` opens on the unit, and the unit still
 /// passes that click's check.
 fn flagged_held(
@@ -822,6 +880,7 @@ fn market_held(
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
+    | Some(GuildBanker(..))
     | Some(Converter(..)) -> False
   }
 }
@@ -1246,6 +1305,7 @@ pub fn converter_held(
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
+    | Some(GuildBanker(..))
     | Some(Broker(..))
     | Some(Auctioneer(..)) -> None
   }
@@ -1300,6 +1360,7 @@ pub fn bank_held(
     | Some(Station(..))
     | Some(EngravingStation(..))
     | Some(Registrar(..))
+    | Some(GuildBanker(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
     | Some(Converter(..))

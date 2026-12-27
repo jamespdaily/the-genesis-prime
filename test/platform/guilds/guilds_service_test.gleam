@@ -38,6 +38,7 @@ import gleam/string
 import platform/store/account_store_support.{type Store}
 import platform/store/guild_store_support
 import root/ask_support
+import support/already_there
 import support/driven_time
 import support/guilds_rule_support
 import support/login_support
@@ -569,7 +570,12 @@ pub fn guild_service_answers_no_one_twice_after_its_restart_test() -> Nil {
       outcome: character_ask.EndedBeforeAnswer,
     )
     as "the connection ends"
-  assert process.receive(replies, 0) == Error(Nil) as "no one is answered"
+  assert already_there.look(
+      from: replies,
+      because: "the old service's end was taken and the new one answered after it, so what either replied is here",
+    )
+    == Error(Nil)
+    as "no one is answered"
   assert guild_store_support.held_credits(store:, number: leader.number)
     == credits - 100
   assert guild_store_support.count(

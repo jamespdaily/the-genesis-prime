@@ -1250,7 +1250,7 @@ pub fn guild_store_money_moves_purse_bank_use_and_log_together_test() -> Nil {
   let expected = [
     [int.to_string(number) <> " 500"],
     [purse(leader, 50_000), purse(member, 149_500)],
-    [int.to_string(member.number) <> " true 200 0"],
+    [int.to_string(member.number) <> " t 200 0"],
     [
       "10 0 " <> int.to_string(member.number) <> " 0 700",
       "10 1 " <> int.to_string(member.number) <> " 0 200",

@@ -43,6 +43,7 @@ import genesis_prime/data/message/friend_window_asked.{type FriendWindowAsked}
 import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
+import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
 import genesis_prime/data/message/guild_invite_response
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
@@ -63,7 +64,6 @@ import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/rune_slots_asked.{type RuneSlotsAsked}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
-import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}

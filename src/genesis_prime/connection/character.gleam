@@ -362,7 +362,8 @@ pub fn guild_left(
       case effect {
         guild.Shell(effect:) -> Ok(guild_effect(effect:))
         // `left` only asks the shell.
-        guild.Send(..) | guild.Log(..) | guild.Shows(..) -> Error(Nil)
+        guild.Send(..) | guild.Log(..) | guild.Shows(..) | guild.Mailed ->
+          Error(Nil)
       }
     })
   #(
@@ -576,6 +577,8 @@ pub fn ask_outcome(
       character_ask.Mapped(answer:)
     step.Answer(connection_exchange.FromGame(exchange.FromTrades(delivery:))) ->
       character_ask.Readied(delivery:)
+    step.Answer(connection_exchange.FromGame(exchange.FromGuilds(delivery:))) ->
+      character_ask.Banked(delivery:)
     step.Answer(connection_exchange.FromGame(exchange.FromPresence(..)))
     | step.Answer(connection_exchange.FromGame(exchange.FromFriends(..)))
     | step.Answer(connection_exchange.FromHandOff(..))
@@ -887,20 +890,68 @@ fn carried_out(
               trader:,
               answer_by_ms: now.monotonic_ms + within_ms,
             )
-          connection_chat.Taken(connection_state.asking_trades(
+          connection_chat.Taken(connection_state.asking_service(
             session:,
             now:,
             holder:,
             character:,
             entered:,
-            message: trades_rule.Message(connection:, command: ready),
+            ask: exchange.AskTrades(trades_rule.Message(
+              connection:,
+              command: ready,
+            )),
             before: written,
             within_ms:,
           ))
         }
       }
-    [character_rule.AsksGuildBank(..), ..] ->
-      connection_chat.Taken(Continue(session, written))
+    [
+      character_rule.AsksGuildBank(
+        connection:,
+        guild:,
+        amount:,
+        held:,
+        cap:,
+        account_id:,
+        session_epoch:,
+      ),
+      ..rest
+    ] ->
+      case rest {
+        [_, ..] -> panic as "the character decided outputs after its ask"
+        [] -> {
+          let #(holder, character, entered) =
+            held_player(
+              session:,
+              else_panic: "the character asks the guilds service with the player held",
+            )
+          let within_ms = connection_state.ask_deadline_ms(session:, now:)
+          let move =
+            guilds_rule.BankMoney(
+              guild:,
+              amount:,
+              held:,
+              cap:,
+              account_id:,
+              session_epoch:,
+              answer_by_ms: now.monotonic_ms + within_ms,
+            )
+          connection_chat.Taken(connection_state.asking_service(
+            session:,
+            now:,
+            holder:,
+            character:,
+            entered:,
+            ask: exchange.AskGuilds(guilds_rule.FromCharacter(
+              connection:,
+              character: character.character_id,
+              command: move,
+            )),
+            before: written,
+            within_ms:,
+          ))
+        }
+      }
     [character_rule.AskBy(request:, by_ms:, ..), ..rest] ->
       asked_store(
         session:,

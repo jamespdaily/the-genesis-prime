@@ -235,6 +235,11 @@
 ////             not running, ended, no answer in time
 ////                                     ─▶ ReadTrades(Unknown)   the trade feature ends the
 ////                                                connection, the place saved
+//// BankingGuild an answer of the guilds service ─▶ ReadBank   (moved, refused)
+////             not running             ─▶ ReadBank(refused)   nothing was written
+////             unknown, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the store may have committed the move)
 //// Swapping    an answer of the items   ─▶ ReadSwap   (saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ ReadSwap(Error)   the service is told Unknown, then the
@@ -297,6 +302,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel,
@@ -306,11 +312,12 @@ import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId}
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/guilds/guilds_rule
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
-  type GuildId, type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
-  HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
+  type GuildId, type HeldItem, type MoveAnswer, ActionSetRefused,
+  ExperienceRefused, HealthRefused, NothingSaved, PlaceRefused, PlaceSaved,
+  QuestLogRefused,
 }
 import genesis_prime/platform/trades/trades_rule.{type InviteRef}
 import genesis_prime/shared/friendship/neighbour_tell
@@ -1046,6 +1053,13 @@ pub type Next {
   ReadMap(answer: map_message.Outgoing)
   /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
   ReadTrades(delivery: trades_rule.Delivery)
+  /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits and
+  /// what the character has taken from the bank today, or why nothing was written.
+  ReadBank(
+    guild: GuildId,
+    seq: Int,
+    answer: Result(#(Int, store.BankUse), GuildResult),
+  )
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -1286,7 +1300,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
-    BankingGuild(..) -> Stopped
+    BankingGuild(guild:, seq:) ->
+      next_of_the_guilds(kind:, guild:, seq:, outcome:)
     TurningIn(..)
     | ResettingAmps(..)
     | SavingPlace(..)
@@ -1367,6 +1382,33 @@ fn next_of_the_trades(kind kind: Kind, outcome outcome: Outcome) -> Next {
     NotRunning | EndedBeforeAnswer | NoAnswerInTime ->
       ReadTrades(trades_rule.Answered(trades_rule.Unknown))
     Banked(..) | Answered(..) | Mapped(..) | Misdirected -> not_asked(kind:)
+  }
+}
+
+/// A move the service did not take, since it was not running, wrote nothing and is refused.
+/// With no answer to one it took, the store may have committed it: the connection ends, and the
+/// next login reads the purse as stored.
+fn next_of_the_guilds(
+  kind kind: Kind,
+  guild guild: GuildId,
+  seq seq: Int,
+  outcome outcome: Outcome,
+) -> Next {
+  let read = fn(answer) { ReadBank(guild:, seq:, answer:) }
+  let lost = fn(why) { Lost(text: what(kind:) <> ": " <> why) }
+  case outcome {
+    Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
+      case answer {
+        guilds_rule.Moved(purse:, own_use:) -> read(Ok(#(purse, own_use)))
+        guilds_rule.Refused(result:) -> read(Error(result))
+        guilds_rule.Unknown -> lost("whether the store moved it is unknown")
+      }
+    NotRunning -> read(Error(guild_result.UnableToProcess))
+    EndedBeforeAnswer -> lost("the guilds service ended before it answered")
+    NoAnswerInTime -> lost("the guilds service gave no answer in time")
+    StoppedWaiting -> Stopped
+    Banked(..) | Readied(..) | Answered(..) | Mapped(..) | Misdirected ->
+      not_asked(kind:)
   }
 }
 
@@ -1829,8 +1871,7 @@ fn next_of_the_copy(
     | _, Readied(..)
     | _, Banked(..)
     | _, Misdirected
-    ->
-      not_asked(kind:)
+    -> not_asked(kind:)
   }
 }
 
