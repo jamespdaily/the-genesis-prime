@@ -1651,7 +1651,7 @@ fn catalog(
       healths: dict.new(),
       tables:,
       captures: captures_of(tables:, rows:),
-      overrides: overrides(tables:),
+      overrides: overrides(rows: creature2_override_properties.all(tables)),
       display_groups: list.fold(
         creature2_display_group_entry.all(tables),
         dict.new(),
@@ -1754,6 +1754,17 @@ fn special_plans(
       |> dict.from_list
     }
   }
+}
+
+/// The display `first_display` gives for the group, read from the entries alone: for a
+/// caller that wants one creature's and would build `looks` for it each time.
+pub fn group_display(
+  tables tables: table_store.Tables,
+  group group: Int,
+) -> Result(Int, Nil) {
+  creature2_display_group_entry.all(tables)
+  |> list.find(fn(entry) { entry.creature2_display_group_id == group })
+  |> result.map(fn(entry) { entry.creature2_display_info_id })
 }
 
 /// The entries of a group by group, with the first one met kept: the tables'
@@ -3554,9 +3565,13 @@ pub fn health_at(
   row row: Creature2,
   level level: Int,
 ) -> Result(Int, SpawnError) {
+  // The one creature's overrides: every creature's would be a dictionary built per call.
+  let own =
+    creature2_override_properties.all(tables)
+    |> list.filter(fn(override) { override.creature2_id == row.id })
   use bases <- result.map(bases_of(
     tables:,
-    overrides: overrides(tables:),
+    overrides: overrides(rows: own),
     property_rows: property_rows(tables:),
     row:,
     level:,
@@ -3564,19 +3579,17 @@ pub fn health_at(
   health_in(bases:)
 }
 
-/// Each creature's own values of the properties, by creature id and property id.
-fn overrides(tables tables: table_store.Tables) -> Dict(#(Int, Int), Float) {
-  list.fold(
-    creature2_override_properties.all(tables),
-    dict.new(),
-    fn(found, override) {
-      dict.insert(
-        found,
-        #(override.creature2_id, override.unit_property_index),
-        override.unit_property_value,
-      )
-    },
-  )
+/// The values the override rows give, by creature id and property id.
+fn overrides(
+  rows rows: List(creature2_override_properties.Creature2OverrideProperties),
+) -> Dict(#(Int, Int), Float) {
+  list.fold(rows, dict.new(), fn(found, override) {
+    dict.insert(
+      found,
+      #(override.creature2_id, override.unit_property_index),
+      override.unit_property_value,
+    )
+  })
 }
 
 /// The default and the flags of each UnitProperty2 row, by id.

@@ -178,10 +178,7 @@ pub fn pet_of(
     |> result.replace_error(NoHealthAtLevel),
   )
   use display_info_id <- result.map(
-    spawn.first_display(
-      looks: spawn.looks(tables:),
-      group: row.creature2_display_group_id,
-    )
+    spawn.group_display(tables:, group: row.creature2_display_group_id)
     |> result.replace_error(NoDisplay),
   )
   Pet(
