@@ -1152,8 +1152,10 @@ fn text_size(rows: List(List(Cell))) -> Int {
 
 /// Small tables that give only the rows the roots name: each row names a row of a large table,
 /// so the whole table would bring in every one of them with what it reaches, and tests that
-/// count the fixture's rows of those tables would count them.
-const root_tables = ["TradeskillAchievementReward"]
+/// count the fixture's rows of those tables would count them. ItemSet and ItemSetBonus come by
+/// the sets the rune instances name: kept whole, a test's edit that replaces Spell4 would hold
+/// every bonus row and not its spell.
+const root_tables = ["ItemSet", "ItemSetBonus", "TradeskillAchievementReward"]
 
 /// Whether the client's table goes in whole: a table the load reads by what
 /// its columns hold never does, nor one of `root_tables`.
