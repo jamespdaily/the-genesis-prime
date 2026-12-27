@@ -1,5 +1,5 @@
 //// The checklist index of each spawn: the unit's bit in the mask of every checklist
-//// objective and every path mission checklist that counts it.
+//// objective, every path mission checklist and every event goal of type 4 that counts it.
 ////
 //// The client tests a unit against an objective's mask by `mask & (1 << index)` and counts
 //// an index of 32 or more as never counted (`0x140611680`), and the server's mask has 32
@@ -14,11 +14,14 @@
 //// distinct targets up to its count. A spawn that no checklist counts takes 0, the
 //// index the client reads of a unit no objective counts.
 ////
-//// The indexes are given in two runs of that rule: first to the targets of the quests'
-//// checklists, then to the targets of path mission checklists alone. So a quest's target
-//// holds the index it would with no path mission, since a saved quest mask is read by it.
-//// A spawn that both count keeps the quest's index, which the path mission may share
-//// with another of its targets.
+//// The indexes are given in three runs of that rule: first to the targets of the quests'
+//// checklists, then to the targets of path mission checklists alone, then to those of
+//// event goals alone (`0x1405f5860`). So a quest's target holds the index it would with no
+//// path mission and no event, since a saved quest mask is read by it. A spawn that two
+//// runs count keeps the earlier run's index, which the later one's checklist may share
+//// with another of its targets. An event's goal counts only spawns of its event's own
+//// world, and only the goals the server runs, those of a dungeon's record
+//// (genesis_prime/data/world/dungeon_event), give indexes.
 
 import genesis_prime/data/kind/objective_kind.{
   type Kind, UnitOfSoldier, UnitsOfGroup,
@@ -27,8 +30,11 @@ import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
+import genesis_prime/data/table/public_event
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/path_mission_target
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/target_group.{type Unit}
@@ -65,11 +71,14 @@ pub type Checklist {
   Checklist(counter: Counter, count: Int, targets: List(SpawnId))
 }
 
-/// The checklists, the quests' first, each with the candidates that are its targets. The
+/// The checklists, the quests' first and the events' last, each with the candidates that are
+/// its targets. The
 /// quests' are their objectives of types 14, 18, 27 and 28, and type 10 with data: for types
 /// 10, 14 and 18 the members of the objective's TargetGroup, for types 27 and 28 the unit of
 /// its PathSoldierActivate row. The path missions' are those that count by checklist
-/// (`path_mission_target`), each with the units its target names.
+/// (`path_mission_target`), each with the units its target names. The events' are the used
+/// goals of type 4 of the dungeons' records, each with the units its row's TargetGroup
+/// holds in its event's world.
 pub fn checklists(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
@@ -80,10 +89,51 @@ pub fn checklists(
       list.map(found, fn(candidate) { candidate.spawn })
     })
     |> dict.to_list
-  list.append(
+  list.flatten([
     quest_checklists(tables:, units:),
     path_checklists(tables:, units:),
-  )
+    event_checklists(tables:, candidates:),
+  ])
+}
+
+/// `publicEventObjectiveTypeEnum` 4, ActivateTargetGroupChecklist.
+const activate_checklist = 4
+
+fn event_checklists(
+  tables tables: table_store.Tables,
+  candidates candidates: List(Candidate),
+) -> List(Checklist) {
+  use record <- list.flat_map(dungeon_event.all())
+  use goal <- list.filter_map(dungeon_event.goals(record))
+  case goal {
+    dungeon_event.Used(objective:) -> {
+      use event <- result.try(public_event.get(tables:, id: record.event_id))
+      use row <- result.try(public_event_objective.get(tables:, id: objective))
+      use <- bool.guard(
+        when: row.public_event_objective_type_enum != activate_checklist,
+        return: Error(Nil),
+      )
+      let targets =
+        list.filter(candidates, fn(candidate) {
+          candidate.world_id == event.world_id
+          && target_group.contains(
+            tables:,
+            group: row.object_id,
+            unit: candidate.unit,
+          )
+        })
+        |> list.map(fn(candidate) { candidate.spawn })
+        |> list.sort(by: by_spawn)
+      Ok(Checklist(
+        counter: EventCounter(objective_id: objective.value),
+        count: row.count,
+        targets:,
+      ))
+    }
+    dungeon_event.Counted(..)
+    | dungeon_event.Named(..)
+    | dungeon_event.Arrived(..) -> Error(Nil)
+  }
 }
 
 fn quest_checklists(
@@ -186,17 +236,23 @@ fn by_spawn(a: SpawnId, b: SpawnId) -> order.Order {
 /// The index of each target spawn of the checklists, by the rule above. A spawn that is
 /// no target is not in the result.
 pub fn indexes(checklists checklists: List(Checklist)) -> Dict(SpawnId, Int) {
-  let #(quests, paths) =
+  let #(quests, others) =
     list.partition(checklists, fn(checklist) {
       case checklist.counter {
         QuestCounter(..) -> True
         PathMissionCounter(..) | EventCounter(..) -> False
       }
     })
-  spread(
-    checklists: paths,
-    given: spread(checklists: quests, given: dict.new()),
-  )
+  let #(paths, events) =
+    list.partition(others, fn(checklist) {
+      case checklist.counter {
+        PathMissionCounter(..) -> True
+        QuestCounter(..) | EventCounter(..) -> False
+      }
+    })
+  list.fold([quests, paths, events], dict.new(), fn(given, run) {
+    spread(checklists: run, given:)
+  })
 }
 
 /// `given` with an index for every target of the checklists that has none in it.
