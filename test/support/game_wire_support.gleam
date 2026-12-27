@@ -1921,11 +1921,17 @@ pub const without_the_interrupters_recharge = [
 ]
 
 /// Runs the body on the client's rows with Paralytic Surge's recharge taken off
-/// (`without_paralytic_surges_recharge`): the fight presses it four times in a row.
+/// (`without_paralytic_surges_recharge`): the fight presses it four times in a row. The tables
+/// are stored for the run (`fixture_tables.stored_changes`).
 pub fn on_rows_without_paralytic_surges_recharge(
   body body: fn(table_store.Tables) -> a,
 ) -> a {
-  fixture_tables.changes(edits: [without_paralytic_surges_recharge], body:)
+  body(
+    fixture_tables.stored_changes(
+      name: "fixture_tables_without_paralytic_surges_recharge",
+      edits: [without_paralytic_surges_recharge],
+    ),
+  )
 }
 
 /// Whether the frames hold the 0x7fe of the cast.

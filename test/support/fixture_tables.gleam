@@ -723,6 +723,21 @@ pub fn changes_deriving(
   }
 }
 
+/// The tables `changes` gives, made by the first test that asks for `name` and stored for the
+/// run. It is for a whole server on changed tables: each process that holds tables built on a
+/// heap has its own copy of them, about 12 MB, and the 440 creatures of one map (World 3180)
+/// held 5.3 GB, so each look of the driven clock at them took up to a second. A process holds
+/// only the handle to stored ones. They stay in the literal area until the run ends, so a test
+/// that starts no server uses `changes`.
+pub fn stored_changes(
+  name name: String,
+  edits edits: List(#(String, Int, List(#(String, Cell)))),
+) -> store.Tables {
+  database_support.once(name, fn() {
+    changes(edits:, body: fn(tables) { store.store_under(tables:) })
+  })
+}
+
 /// Runs the body on the tables with the cells of one row changed, built on the
 /// body's heap; the shared tables are not touched.
 /// Stops the test when the table, id or column is not one, or when an edit of

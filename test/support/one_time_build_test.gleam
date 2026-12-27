@@ -105,6 +105,7 @@ fn builds() -> List(Build) {
     ),
     Build(family: "key", measure: Open),
     Build(family: "kind <> \":\" <> file.path", measure: Open),
+    Build(family: "name", measure: Open),
   ]
 }
 
