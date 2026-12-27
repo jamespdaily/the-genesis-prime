@@ -84,17 +84,25 @@ for name in ${names[@]+"${names[@]}"}; do
       exit 1
       ;;
   esac
-  # Comment lines are dropped first, so a word in a comment is no statement.
-  body=$(grep -v '^[[:space:]]*--' "$folder/$name.sql")
-  if printf '%s\n' "$body" | grep -Eiq '^[[:space:]]*(begin|commit|rollback|start[[:space:]]+transaction)([[:space:]]+(work|transaction))?[[:space:]]*;'; then
-    echo "apply_migrations: $name.sql holds BEGIN, COMMIT, ROLLBACK or START TRANSACTION; the script runs each file and its record in one transaction, which that would end" >&2
-    exit 1
-  fi
-  if printf '%s\n' "$body" | grep -Eiq '(^|[^[:alnum:]_])concurrently([^[:alnum:]_]|$)'; then
-    echo "apply_migrations: $name.sql uses CONCURRENTLY, which cannot run inside the one transaction the script runs each file and its record in" >&2
-    exit 1
-  fi
 done
+
+# One search over every file, not one per file: a run's cost must not grow by several processes
+# with each migration added.
+files=(${names[@]+"${names[@]/#/$folder/}"})
+files=(${files[@]+"${files[@]/%/.sql}"})
+if [ ${#files[@]} -gt 0 ]; then
+  ending=$(grep -Eil '^[[:space:]]*(begin|commit|rollback|start[[:space:]]+transaction)([[:space:]]+(work|transaction))?[[:space:]]*;' "${files[@]}" | head -n 1)
+  if [ -n "$ending" ]; then
+    echo "apply_migrations: $(basename "$ending") holds BEGIN, COMMIT, ROLLBACK or START TRANSACTION; the script runs each file and its record in one transaction, which that would end" >&2
+    exit 1
+  fi
+  # A comment line that holds the word is no statement.
+  concurrent=$(grep -EiH '(^|[^[:alnum:]_])concurrently([^[:alnum:]_]|$)' "${files[@]}" | grep -Ev '^[^:]*:[[:space:]]*--' | head -n 1)
+  if [ -n "$concurrent" ]; then
+    echo "apply_migrations: $(basename "${concurrent%%:*}") uses CONCURRENTLY, which cannot run inside the one transaction the script runs each file and its record in" >&2
+    exit 1
+  fi
+fi
 
 # find_record: sets has_record from the two places the record has been (public's schema_migration
 # before 0086_named_schemas, migration's after it), asked by explicit name so the answer does not
@@ -139,14 +147,16 @@ if [ "$has_record" != t ]; then
   fi
 fi
 
+# The recorded names, read once, one a line.
+recorded=
+if [ "$has_record" = t ]; then
+  recorded=$(sql -c "select name from schema_migration") || exit 1
+fi
+
 for name in ${names[@]+"${names[@]}"}; do
-  recorded=f
-  if [ "$has_record" = t ]; then
-    recorded=$(sql -c "select exists (select from schema_migration where name = '$name')") || exit 1
-  fi
-  if [ "$recorded" = t ]; then
-    continue
-  fi
+  case $'\n'"$recorded"$'\n' in
+    *$'\n'"$name"$'\n'*) continue ;;
+  esac
   echo "applying $name"
   sql --single-transaction -f "$folder/$name.sql" -c "$(insert_of "$name")" || exit 1
   # The record exists from the first file on; it is looked for again only until then.
