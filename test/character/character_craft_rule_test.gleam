@@ -1172,7 +1172,7 @@ pub fn a_tier_of_an_active_tradeskill_completes_its_rows_test() -> Nil {
         asking: Some(character_ask.Tradeskilling(
           changes:,
           facts: facts_support.none(),
-          seq: 1,
+          seq: Some(1),
         )),
       )
     let #(after, _) =

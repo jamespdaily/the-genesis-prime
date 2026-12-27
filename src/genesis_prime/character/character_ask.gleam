@@ -400,11 +400,12 @@ pub type Kind {
   /// or a swap: `tradeskill_book.learn` made them), made against `facts` (what the answer's quest
   /// count reads), for the client's intent `seq`: the book change and the frames of 0x0860 wait
   /// for the store's answer, and so does the intent, so a second learn is judged against the
-  /// book this answer leaves.
+  /// book this answer leaves. A hobby a level-up gave is saved so too, with no client intent
+  /// (`seq` is none).
   Tradeskilling(
     changes: List(store.HeldTradeskill),
     facts: unit_facts.Facts,
-    seq: Int,
+    seq: Option(Int),
   )
   /// The unlock of a path the store is asked to make (`unlock`: the mask and the Service Token
   /// total, from what the character holds to what it holds after), for the client's intent
@@ -716,7 +717,7 @@ pub type Reading {
   ReadTradeskilling(
     changes: List(store.HeldTradeskill),
     facts: unit_facts.Facts,
-    seq: Int,
+    seq: Option(Int),
     answer: store.TradeskillsAnswer,
   )
   /// The answer of the items to an unlock of a path.
@@ -1768,13 +1769,14 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
 }
 
 /// Whether the ask is a save of the server's own that a play works out again from what is stored:
-/// the judging of the saved state, a reward recipe and the title of an achievement or of a path
-/// reward. The item of a path reward is not one: a claim that committed unseen fills a bag slot
+/// the judging of the saved state, a reward recipe, the title of an achievement or of a path
+/// reward and a level-up's hobby (the load gives it). The item of a path reward is not one: a claim that committed unseen fills a bag slot
 /// the character would go on holding as empty.
 fn owed_at_a_play(kind kind: Kind) -> Bool {
   case kind {
     JudgingAchievements(..)
     | LearningReward(..)
+    | Tradeskilling(seq: None, ..)
     | SavingTitle(source: ByAchievement(..), ..) -> True
     TurningIn(..)
     | ResettingAmps(..)

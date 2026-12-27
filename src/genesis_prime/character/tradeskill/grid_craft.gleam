@@ -243,6 +243,7 @@ pub fn station_held(at at: At) -> Result(Nil, craft.Refusal) {
   craft.station_held(
     window: at.window,
     station: at.station,
+    of: interaction.Station,
     player: at.player,
     facts: at.facts,
     tables: at.tables,

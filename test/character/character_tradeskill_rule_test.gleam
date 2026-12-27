@@ -95,7 +95,7 @@ fn asking_for(
       session_epoch: state.saves.session_epoch,
       changes:,
     )),
-    kind: Tradeskilling(changes:, facts: facts_support.none(), seq:),
+    kind: Tradeskilling(changes:, facts: facts_support.none(), seq: Some(seq)),
   )
 }
 
@@ -225,7 +225,11 @@ pub fn a_learn_asks_the_store_only_when_the_rule_allows_it_test() -> Nil {
         }
         changes -> {
           assert after.asking
-            == Some(Tradeskilling(changes:, facts: facts_support.none(), seq:))
+            == Some(Tradeskilling(
+              changes:,
+              facts: facts_support.none(),
+              seq: Some(seq),
+            ))
             as { row.why <> ": the ask is held" }
           assert outs == [asking_for(state:, rules:, changes:, seq:)]
             as {
@@ -284,7 +288,11 @@ pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
     State(
       ..player.character,
       tradeskills: book,
-      asking: Some(Tradeskilling(changes:, facts: facts_support.none(), seq:)),
+      asking: Some(Tradeskilling(
+        changes:,
+        facts: facts_support.none(),
+        seq: Some(seq),
+      )),
     )
   let ends = fn(why) {
     [
@@ -491,7 +499,7 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   let changes = [learning.held_active(1, 0)]
   let tradeskilling =
-    Tradeskilling(changes:, facts: facts_support.none(), seq: 3)
+    Tradeskilling(changes:, facts: facts_support.none(), seq: Some(3))
   let not_its_own =
     character_ask.NotAsked(
       text: "the save of the tradeskills 1: the answer is none a tradeskill save asked for",
@@ -530,7 +538,7 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
         == character_ask.ReadStore(reading: character_ask.ReadTradeskilling(
           changes:,
           facts: facts_support.none(),
-          seq: 3,
+          seq: Some(3),
           answer:,
         ))
         as "the tradeskill save reads the answer of the tradeskills"
@@ -684,7 +692,7 @@ pub fn the_unit_learns_the_tradeskill_tiers_its_character_holds_test() -> Nil {
           asking: Some(Tradeskilling(
             changes: [row.saved],
             facts: facts_support.none(),
-            seq:,
+            seq: Some(seq),
           )),
         )
       let #(_, outs) =
@@ -907,6 +915,13 @@ pub fn a_level_up_to_15_gives_runecrafting_once_test() -> Nil {
       ),
     ]
     as "the level-up asks the store to save Runecrafting"
+  // No answer: the next play's load gives it, so play goes on.
+  let #(_, unanswered) =
+    driver.steps(state: asking, rules:, messages: [
+      character_message.Answered(outcome: NoAnswerInTime),
+    ])
+  assert !driver.ends(outs: unanswered)
+    as "a level-up's save with no answer does not end the connection"
   let #(saved, answered) =
     driver.steps(state: asking, rules:, messages: [
       character_message.Answered(

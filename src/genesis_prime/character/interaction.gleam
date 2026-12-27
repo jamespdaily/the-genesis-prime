@@ -20,6 +20,11 @@
 ////                                   within reach and not Hostile: the station's window is held on the unit and
 ////                                   nothing is written (the client opens its own)
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 79}               ─▶ a shown, alive creature or static object whose row holds the
+////                                   engraving station flag, within reach and not Hostile: the
+////                                   engraving station's window is held on the unit and nothing is
+////                                   written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 66 or 67}         ─▶ a shown, alive creature or static object whose row holds the
 ////                                   bank or realm bank flag, within reach and not Hostile: the
 ////                                   bank's window is held on the unit and nothing is written
@@ -100,6 +105,11 @@
 ////   bit 4 or 8 and the station is -1 or the tradeskill's own id. The kind is not offered on a
 ////   dead unit or a Hostile one and has the trainer's reach (`0x140c48150`), so the server
 ////   refuses each as a value the client would not send.
+//// - **An engraving station's click** (kind 79), where runes are made, is as the broker's: the
+////   client opens its own window and marks a unit so when its Creature2 activationFlags hold bit
+////   0x400000, with no level or tradeskill test (`Creature2.activationFlags.engraving`,
+////   `0x140479560.engraving_kind`). A rune is crafted only while the window is held and its unit
+////   passes the check again (`station_held`).
 //// - **A banker's click** (kind 66, or 67 for the account's realm bank) is answered with
 ////   nothing: the client opens its own window, so the server holds the window on the unit.
 ////   The client marks a unit so when its Creature2 activationFlags hold bit 0x1 or
@@ -315,6 +325,7 @@ type Declined {
   NotARegistrar(unit_id: Int, creature_id: Creature2Id)
   NotABroker(unit_id: Int, creature_id: Creature2Id)
   NotAnAuctioneer(unit_id: Int, creature_id: Creature2Id)
+  NotAnEngravingStation(unit_id: Int, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
@@ -411,6 +422,10 @@ pub const auction_kind = 76
 
 /// The Creature2 activationFlags bit of an auctioneer (`Creature2.activationFlags.market`).
 const auction_flag = 0x40000
+
+/// The Creature2 activationFlags bit of an engraving station
+/// (`Creature2.activationFlags.engraving`).
+const engraving_flag = 0x400000
 
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).
 pub const bank_flag = 0x1
@@ -608,6 +623,14 @@ pub fn take(
             tables:,
             logged:,
           )
+        kind, _ if kind == engraving_kind ->
+          flagged_taken(
+            window: engraving_window(unit_id: request.unit_id),
+            player:,
+            facts:,
+            tables:,
+            logged:,
+          )
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
@@ -615,7 +638,7 @@ pub fn take(
 }
 
 /// A window a unit opens for one bit of its Creature2 row's activationFlags: a bank, the guild
-/// registrar's, the commodity broker's and the auctioneer's.
+/// registrar's, the commodity broker's, the auctioneer's and the engraving station's.
 type FlaggedWindow {
   FlaggedWindow(
     unit_id: Int,
@@ -671,6 +694,16 @@ fn auctioneer_window(unit_id unit_id: Int) -> FlaggedWindow {
     flag: auction_flag,
     refusal: NotAnAuctioneer(unit_id:, creature_id: _),
     opened: Auctioneer(unit_id:),
+  )
+}
+
+fn engraving_window(unit_id unit_id: Int) -> FlaggedWindow {
+  FlaggedWindow(
+    unit_id:,
+    click: StationClick,
+    flag: engraving_flag,
+    refusal: NotAnEngravingStation(unit_id:, creature_id: _),
+    opened: EngravingStation(unit_id:),
   )
 }
 
@@ -1147,42 +1180,36 @@ fn station_opened(
   |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
-/// Whether the station window the player holds on `unit_id` still stands at a craft's last go:
-/// the unit is still shown, alive, not Hostile to the player and within reach. The window passed
-/// the row, level and tradeskill checks of `station_opened` when it opened and a craft never
-/// compares the station's tradeskill with the recipe's (`interaction.gaps`), so only the
-/// checks of the unit's own state are repeated.
+/// Whether the window `of` opens on `unit_id` (a crafting station's or an engraving station's) is
+/// the one the player holds and still stands at a craft's last go: the unit is still shown,
+/// alive, not Hostile to the player and within reach. The window passed the row's check, and a
+/// crafting station's the level and tradeskill checks, when it opened, and a craft never
+/// compares the station's tradeskill with the recipe's (`interaction.gaps`), so only the checks
+/// of the unit's own state are repeated.
 pub fn station_held(
   window window: Option(OpenWindow),
   unit_id unit_id: Int,
+  of opens: fn(Int) -> OpenWindow,
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Result(Nil, StationLost) {
-  case window {
-    Some(Station(unit_id: held)) if held == unit_id ->
-      click_check(
-        click: StationClick,
-        unit_id:,
-        player:,
-        facts:,
-        tables:,
-        reach: CheckReach,
-        own: fn(_) { Ok(Nil) },
-      )
-      |> result.map(fn(_) { Nil })
-      |> result.map_error(StationChanged(unit_id:, refused: _))
-    Some(Station(..))
-    | Some(EngravingStation(..))
-    | Some(Vendor(..))
-    | Some(Trainer(..))
-    | Some(Banker(..))
-    | Some(RealmBanker(..))
-    | Some(Registrar(..))
-    | Some(Broker(..))
-    | Some(Auctioneer(..))
-    | None -> Error(NoStationWindow(unit_id:))
-  }
+  let wanted = opens(unit_id)
+  use <- bool.guard(
+    when: window != Some(wanted),
+    return: Error(NoStationWindow(wanted:, unit_id:)),
+  )
+  click_check(
+    click: StationClick,
+    unit_id:,
+    player:,
+    facts:,
+    tables:,
+    reach: CheckReach,
+    own: fn(_) { Ok(Nil) },
+  )
+  |> result.map(fn(_) { Nil })
+  |> result.map_error(StationChanged(unit_id:, refused: _))
 }
 
 /// The bank the player may move items into and out of now: the bank of the window held,
@@ -1218,15 +1245,20 @@ pub fn bank_held(
 
 /// Why a station window no longer stands at a craft's last go.
 pub type StationLost {
-  NoStationWindow(unit_id: Int)
+  NoStationWindow(wanted: OpenWindow, unit_id: Int)
   StationChanged(unit_id: Int, refused: ClickRefused(Nil))
 }
 
 /// The log's words for a lost station window.
 pub fn station_lost_text(lost: StationLost) -> String {
   case lost {
-    NoStationWindow(unit_id:) ->
-      "the player holds no station window on the unit "
+    NoStationWindow(wanted:, unit_id:) ->
+      "the player holds no "
+      <> case wanted == EngravingStation(unit_id:) {
+        True -> "engraving station"
+        False -> "station"
+      }
+      <> " window on the unit "
       <> int.to_string(unit_id)
     StationChanged(unit_id:, refused:) ->
       "the station "
@@ -1529,6 +1561,7 @@ fn reason_of(declined declined: Declined) -> String {
     NotARegistrar(..) -> "not a guild registrar"
     NotABroker(..) -> "not a commodity broker"
     NotAnAuctioneer(..) -> "not an auctioneer"
+    NotAnEngravingStation(..) -> "not an engraving station"
     BelowTrainerLevel(..) -> "below trainer level"
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
@@ -1635,6 +1668,8 @@ fn describe(declined declined: Declined) -> String {
       unflagged(kind: commodity_kind, unit_id:, creature_id:, bit: "0x20000")
     NotAnAuctioneer(unit_id:, creature_id:) ->
       unflagged(kind: auction_kind, unit_id:, creature_id:, bit: "0x40000")
+    NotAnEngravingStation(unit_id:, creature_id:) ->
+      unflagged(kind: engraving_kind, unit_id:, creature_id:, bit: "0x400000")
     NotABanker(unit_id:, creature_id:, kind:) -> {
       let #(sent, flag) = case kind {
         bank.CharacterBank -> #(bank_kind, "0x1")

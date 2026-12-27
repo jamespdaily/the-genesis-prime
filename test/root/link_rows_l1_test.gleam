@@ -902,7 +902,7 @@ pub fn a_save_or_a_leave_that_got_no_answer_or_the_wrong_one_ends_by_its_row_tes
       character_ask.Tradeskilling(
         changes: [],
         facts: facts_support.none(),
-        seq: 0,
+        seq: Some(0),
       ),
       "a tradeskill save",
     ),

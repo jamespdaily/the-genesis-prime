@@ -1,6 +1,11 @@
-//// The hobby every character holds from level 1: Cooking. No client code or table names when a
-//// character gets a hobby, so this is bezgelor's rule (`tradeskills/rules.ex:41`), marked. The
-//// store's load of a character gives it to one that lacks it, new or old.
+//// The hobbies a character gets by its level, with no trainer: Cooking from level 1 and
+//// Runecrafting from level 15. The store's load of a character gives those it lacks, new or old,
+//// and a level-up in play gives the one it unlocks (`character_rule`).
+////
+//// - No client code or table names when a character gets Cooking, so level 1 is bezgelor's rule
+////   (`tradeskills/rules.ex:41`), marked.
+//// - The client says Runecrafting is learned by itself at level 15: LevelUpUnlock row 131 gates
+////   its tabs and text 451472 says so (`LevelUpUnlock.runecrafting`). No client code grants it.
 
 import genesis_prime/platform/store/store.{type HeldTradeskill, HeldTradeskill}
 import gleam/list
@@ -11,15 +16,22 @@ pub const cooking = 2
 /// The Tradeskill row of Runecrafting.
 pub const runecrafting = 22
 
-/// The entries that a character holding `held` lacks and is given.
+/// Each hobby with the level it is given from.
+const hobbies = [#(cooking, 1), #(runecrafting, 15)]
+
+/// The entries that a character of `level` holding `held` lacks and is given.
 pub fn lacked(
   held held: List(HeldTradeskill),
-  level _level: Int,
+  level level: Int,
 ) -> List(HeldTradeskill) {
-  case list.any(held, fn(entry) { entry.tradeskill_id == cooking }) {
-    True -> []
-    False -> [
-      HeldTradeskill(tradeskill_id: cooking, experience: 0, active: True),
-    ]
-  }
+  list.filter_map(hobbies, fn(hobby) {
+    let #(tradeskill_id, from) = hobby
+    case
+      level >= from
+      && !list.any(held, fn(entry) { entry.tradeskill_id == tradeskill_id })
+    {
+      True -> Ok(HeldTradeskill(tradeskill_id:, experience: 0, active: True))
+      False -> Error(Nil)
+    }
+  })
 }
