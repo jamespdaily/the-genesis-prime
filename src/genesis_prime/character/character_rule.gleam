@@ -16577,7 +16577,7 @@ fn bag_drawn(
               session_epoch: state.saves.session_epoch,
               bag:,
               bag_after:,
-              placed:,
+              placed: [placed],
               satchel: option.from_result(list.first(routed.changes)),
             )),
             kind: character_ask.OpeningBag(

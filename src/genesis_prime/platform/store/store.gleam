@@ -2994,7 +2994,7 @@ pub type ItemsRequest {
     session_epoch: SessionEpoch,
     bag: HeldItem,
     bag_after: Int,
-    placed: Placed,
+    placed: List(Placed),
     satchel: Option(MaterialChange),
   )
   /// A craft, all or none, in one statement: only while the login is the character's current

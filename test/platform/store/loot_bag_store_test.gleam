@@ -41,7 +41,7 @@ fn opening(
     session_epoch: epoch,
     bag:,
     bag_after:,
-    placed: Placed(item2_id: Item2Id(yield), grow:, make:),
+    placed: [Placed(item2_id: Item2Id(yield), grow:, make:)],
     satchel: None,
   ))
 }
@@ -233,7 +233,7 @@ pub fn a_salvage_takes_the_item_and_fills_the_satchel_or_changes_nothing_test() 
         session_epoch: epoch,
         bag: gear,
         bag_after: 0,
-        placed: Placed(item2_id: Item2Id(81_857), grow: [], make: []),
+        placed: [Placed(item2_id: Item2Id(81_857), grow: [], make: [])],
         satchel: Some(store.MaterialChange(
           material_id: 188,
           held: counted,
@@ -262,4 +262,82 @@ pub fn a_salvage_takes_the_item_and_fills_the_satchel_or_changes_nothing_test() 
   assert salvage(epoch, gear, 0) == ForItems(ItemsSaved)
   assert held() == #([], [store.HeldMaterial(material_id: 188, count: 1)])
   account_store_support.stop(stored.store)
+}
+
+pub fn a_salvage_that_makes_two_kinds_of_item_is_all_or_none_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The salvage of Item2 32895 makes a stack of 32896 and one of 32897 in one request: this
+  // server's choice that both arrive or the prototype stays.
+  let stored =
+    item_charge_support.stored_holding([
+      item_charge_support.bag_item(
+        item2: 32_895,
+        bag_index: 0,
+        count: 1,
+        charges: 0,
+      ),
+      item_charge_support.bag_item(
+        item2: 32_897,
+        bag_index: 1,
+        count: 1,
+        charges: 0,
+      ),
+    ])
+  let salvage = fn(epoch, prototype, placed) {
+    account_store_support.ask(
+      store: stored.store,
+      request: store.Items(OpenBag(
+        account_id: stored.account,
+        character_id: stored.character_id,
+        session_epoch: epoch,
+        bag: prototype,
+        bag_after: 0,
+        placed:,
+        satchel: None,
+      )),
+    )
+  }
+  let one_of = fn(item2, bag_index) {
+    Placed(item2_id: Item2Id(item2), grow: [], make: [
+      made(location: 1, bag_index:),
+    ])
+  }
+  let #(epoch, before) = login(stored:)
+  let assert [prototype, held_part] = before as "the two stacks are held"
+  // The second kind's place is taken: the first kind is not made either.
+  assert salvage(epoch, prototype, [one_of(32_896, 2), one_of(32_897, 1)])
+    == ForItems(SaveRefused(constraint: "character_item_one_per_slot"))
+  let #(epoch, now_held) = login(stored:)
+  assert summary(items: now_held) == summary(items: before)
+    as "neither part arrives and the prototype stays"
+  // A stack to raise that is not of the kind it is listed under saves nothing.
+  assert salvage(epoch, prototype, [
+      one_of(32_897, 2),
+      Placed(
+        item2_id: Item2Id(32_896),
+        grow: [
+          StackGrowth(
+            item_guid: held_part.item_guid,
+            held_count: 1,
+            new_count: 2,
+          ),
+        ],
+        make: [],
+      ),
+    ])
+    == ForItems(ItemsNotSaved)
+  let #(epoch, now_held) = login(stored:)
+  assert summary(items: now_held) == summary(items: before)
+  let assert ForItems(store.StacksMade(made: new_stacks)) =
+    salvage(epoch, prototype, [one_of(32_896, 0), one_of(32_897, 2)])
+    as "both kinds are saved"
+  assert list.map(new_stacks, fn(item) {
+      #(item.item2_id.value, item.bag_index, item.stack_count)
+    })
+    == [#(32_896, 0, 1), #(32_897, 2, 1)]
+    as "one new stack of each kind, in the order asked"
+  let #(_, now_held) = login(stored:)
+  assert list.map(now_held, fn(item) { #(item.item2_id.value, item.bag_index) })
+    == [#(32_896, 0), #(32_897, 1), #(32_897, 2)]
+    as "the prototype is gone"
 }

@@ -5582,13 +5582,15 @@ fn open_bag(
   session_epoch session_epoch: store.SessionEpoch,
   bag bag: HeldItem,
   bag_after bag_after: Int,
-  placed placed: store.Placed,
+  placed placed: List(store.Placed),
   satchel satchel: Option(store.MaterialChange),
 ) -> Result(ItemsAnswer, Nil) {
+  use <- bool.guard(when: list.length(placed) != 1, return: Ok(ItemsNotSaved))
+  let assert [first] = placed as "the guard left one"
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let Item2Id(item2) = placed.item2_id
-  let columns = stack_columns(placed: [placed])
+  let Item2Id(item2) = first.item2_id
+  let columns = stack_columns(placed:)
   let opened = fn(connection) {
     sql.open_bag(
       connection,

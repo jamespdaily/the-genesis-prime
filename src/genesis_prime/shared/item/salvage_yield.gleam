@@ -185,6 +185,11 @@ pub fn derivation() -> table_store.Derivation {
   })
 }
 
+/// The items a quest item salvages into, one of each; an error for an item with none.
+pub fn quest_yield(_item2_id: Int) -> Result(List(Int), Nil) {
+  Error(Nil)
+}
+
 /// The results a salvage of an item of `row` and power level `level` draws from, with their
 /// weights; an error for a type with none. The level is the item's own to give, as a crafted
 /// item's is its power core's (`item_property.level_row`).
