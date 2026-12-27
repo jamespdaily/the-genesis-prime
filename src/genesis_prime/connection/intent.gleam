@@ -260,6 +260,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.GridCraft(grid_craft.Abandons))
     client_request.TradeskillGridFinish(message: press) ->
       ByUnit(unit.GridFinishing(press:))
+    client_request.TradeskillCircuitFinish(message: press) ->
+      ByUnit(unit.CircuitFinishing(press:))
     client_request.TradeskillCraft(message: press) ->
       ByUnit(unit.Crafting(press:))
     client_request.SendChatLine(message: line) ->
@@ -417,6 +419,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByCharacter(character.PathUnlock(request: message))
     client_request.PathChangeRequest(message:) ->
       ByCharacter(character.PathChange(request: message))
+    client_request.PathPlaceRequest(message:) ->
+      ByCharacter(character.PathPlace(request: message))
     client_request.Ping(..)
     | client_request.Pong(..)
     | client_request.CloseNotice(..)

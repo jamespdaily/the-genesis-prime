@@ -679,6 +679,16 @@ pub fn moving_creatures_framed(
           replaces_route: False,
         )
         |> option.to_result(Nil)
+      shown.ShownPet(path:) ->
+        path_frame(
+          entered:,
+          unit_id:,
+          path: creature_path.rest_of(path:, now_ms:),
+          face: None,
+          now_ms:,
+          replaces_route: False,
+        )
+        |> option.to_result(Nil)
       shown.ShownPlayer(..) | shown.ShownObject(..) -> Error(Nil)
     }
   })

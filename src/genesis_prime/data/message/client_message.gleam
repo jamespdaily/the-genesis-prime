@@ -12,6 +12,19 @@ import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
+import genesis_prime/data/message/account_set_auto_replies.{
+  type AccountSetAutoReplies,
+}
+import genesis_prime/data/message/account_set_display_name.{
+  type AccountSetDisplayName,
+}
+import genesis_prime/data/message/account_set_ignore_strangers.{
+  type AccountSetIgnoreStrangers,
+}
+import genesis_prime/data/message/account_set_presence.{type AccountSetPresence}
+import genesis_prime/data/message/account_set_public_note.{
+  type AccountSetPublicNote,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -140,6 +153,7 @@ import genesis_prime/data/message/friendship_remove_by_identity.{
 import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
+import genesis_prime/data/message/friendship_set_lock.{type FriendshipSetLock}
 import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
 import genesis_prime/data/message/friendship_set_note_by_name.{
   type FriendshipSetNoteByName,
@@ -219,6 +233,7 @@ import genesis_prime/data/message/own_commodity_orders_request.{
   type OwnCommodityOrdersRequest,
 }
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/pending_removal_leave.{
   type PendingRemovalLeave,
@@ -296,6 +311,9 @@ import genesis_prime/data/message/trade_item_remove.{type TradeItemRemove}
 import genesis_prime/data/message/trade_money_set.{type TradeMoneySet}
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd,
+}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
 }
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_abandon.{
@@ -435,6 +453,7 @@ pub type ClientMessage {
   VendorRepair(message: VendorRepair)
   TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
   TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillCircuitFinish(message: TradeskillCircuitFinish)
   TradeskillGridFinish(message: TradeskillGridFinish)
   TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
@@ -449,6 +468,12 @@ pub type ClientMessage {
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
   FriendshipLocationsRequest(message: FriendshipLocationsRequest)
   FriendshipSetNoteByName(message: FriendshipSetNoteByName)
+  FriendshipSetLock(message: FriendshipSetLock)
+  AccountSetDisplayName(message: AccountSetDisplayName)
+  AccountSetIgnoreStrangers(message: AccountSetIgnoreStrangers)
+  AccountSetPresence(message: AccountSetPresence)
+  AccountSetPublicNote(message: AccountSetPublicNote)
+  AccountSetAutoReplies(message: AccountSetAutoReplies)
   TitleShowRequest(message: TitleShowRequest)
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
@@ -491,6 +516,7 @@ pub type ClientMessage {
   Suggestion(message: Suggestion)
   PlayerReport(message: PlayerReport)
   RandomRollRequest(message: RandomRollRequest)
+  PathPlaceRequest(message: PathPlaceRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
   RapidTransportRequest(message: RapidTransportRequest)
   ChairSitRequest(message: ChairSitRequest)
@@ -820,6 +846,13 @@ pub fn decode(
         tradeskill_craft_abandon.decode,
         TradeskillCraftAbandon,
       )
+    0x084F ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_circuit_finish.decode,
+        TradeskillCircuitFinish,
+      )
     0x0850 ->
       decoded(
         body,
@@ -897,6 +930,38 @@ pub fn decode(
         message_id,
         friendship_set_note_by_name.decode,
         FriendshipSetNoteByName,
+      )
+    0x00B8 ->
+      decoded(body, message_id, friendship_set_lock.decode, FriendshipSetLock)
+    0x039B ->
+      decoded(
+        body,
+        message_id,
+        account_set_display_name.decode,
+        AccountSetDisplayName,
+      )
+    0x039E ->
+      decoded(
+        body,
+        message_id,
+        account_set_ignore_strangers.decode,
+        AccountSetIgnoreStrangers,
+      )
+    0x03A7 ->
+      decoded(body, message_id, account_set_presence.decode, AccountSetPresence)
+    0x03AC ->
+      decoded(
+        body,
+        message_id,
+        account_set_public_note.decode,
+        AccountSetPublicNote,
+      )
+    0x03B7 ->
+      decoded(
+        body,
+        message_id,
+        account_set_auto_replies.decode,
+        AccountSetAutoReplies,
       )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
@@ -1034,6 +1099,8 @@ pub fn decode(
     0x06C5 -> decoded(body, message_id, player_report.decode, PlayerReport)
     0x071B ->
       decoded(body, message_id, random_roll_request.decode, RandomRollRequest)
+    0x00F3 ->
+      decoded(body, message_id, path_place_request.decode, PathPlaceRequest)
     0x00FF ->
       decoded(
         body,
@@ -1269,6 +1336,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorRepair(message:) -> vendor_repair.encode(message)
     TradeskillAdditiveAdd(message:) -> tradeskill_additive_add.encode(message)
     TradeskillCraftAbandon(message:) -> tradeskill_craft_abandon.encode(message)
+    TradeskillCircuitFinish(message:) ->
+      tradeskill_circuit_finish.encode(message)
     TradeskillGridFinish(message:) -> tradeskill_grid_finish.encode(message)
     TradeskillGridCraft(message:) -> tradeskill_grid_craft.encode(message)
     TradeskillCraft(message:) -> tradeskill_craft.encode(message)
@@ -1289,6 +1358,13 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       friendship_locations_request.encode(message)
     FriendshipSetNoteByName(message:) ->
       friendship_set_note_by_name.encode(message)
+    FriendshipSetLock(message:) -> friendship_set_lock.encode(message)
+    AccountSetDisplayName(message:) -> account_set_display_name.encode(message)
+    AccountSetIgnoreStrangers(message:) ->
+      account_set_ignore_strangers.encode(message)
+    AccountSetPresence(message:) -> account_set_presence.encode(message)
+    AccountSetPublicNote(message:) -> account_set_public_note.encode(message)
+    AccountSetAutoReplies(message:) -> account_set_auto_replies.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     RewardTrackClaimRequest(message:) ->
       reward_track_claim_request.encode(message)
@@ -1337,6 +1413,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     Suggestion(message:) -> suggestion.encode(message)
     PlayerReport(message:) -> player_report.encode(message)
     RandomRollRequest(message:) -> random_roll_request.encode(message)
+    PathPlaceRequest(message:) -> path_place_request.encode(message)
     FlightPurchaseRequest(message:) -> flight_purchase_request.encode(message)
     RapidTransportRequest(message:) -> rapid_transport_request.encode(message)
     ChairSitRequest(message:) -> chair_sit_request.encode(message)
@@ -1479,6 +1556,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorRepair(..) -> vendor_repair.message_id
     TradeskillAdditiveAdd(..) -> tradeskill_additive_add.message_id
     TradeskillCraftAbandon(..) -> tradeskill_craft_abandon.message_id
+    TradeskillCircuitFinish(..) -> tradeskill_circuit_finish.message_id
     TradeskillGridFinish(..) -> tradeskill_grid_finish.message_id
     TradeskillGridCraft(..) -> tradeskill_grid_craft.message_id
     TradeskillCraft(..) -> tradeskill_craft.message_id
@@ -1493,6 +1571,12 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
     FriendshipLocationsRequest(..) -> friendship_locations_request.message_id
     FriendshipSetNoteByName(..) -> friendship_set_note_by_name.message_id
+    FriendshipSetLock(..) -> friendship_set_lock.message_id
+    AccountSetDisplayName(..) -> account_set_display_name.message_id
+    AccountSetIgnoreStrangers(..) -> account_set_ignore_strangers.message_id
+    AccountSetPresence(..) -> account_set_presence.message_id
+    AccountSetPublicNote(..) -> account_set_public_note.message_id
+    AccountSetAutoReplies(..) -> account_set_auto_replies.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
@@ -1535,6 +1619,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     Suggestion(..) -> suggestion.message_id
     PlayerReport(..) -> player_report.message_id
     RandomRollRequest(..) -> random_roll_request.message_id
+    PathPlaceRequest(..) -> path_place_request.message_id
     FlightPurchaseRequest(..) -> flight_purchase_request.message_id
     RapidTransportRequest(..) -> rapid_transport_request.message_id
     ChairSitRequest(..) -> chair_sit_request.message_id
@@ -1675,6 +1760,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | VendorRepair(..)
     | TradeskillAdditiveAdd(..)
     | TradeskillCraftAbandon(..)
+    | TradeskillCircuitFinish(..)
     | TradeskillGridFinish(..)
     | TradeskillGridCraft(..)
     | TradeskillCraft(..)
@@ -1689,6 +1775,12 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FriendshipAddByIdentity(..)
     | FriendshipLocationsRequest(..)
     | FriendshipSetNoteByName(..)
+    | FriendshipSetLock(..)
+    | AccountSetDisplayName(..)
+    | AccountSetIgnoreStrangers(..)
+    | AccountSetPresence(..)
+    | AccountSetPublicNote(..)
+    | AccountSetAutoReplies(..)
     | TitleShowRequest(..)
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
@@ -1731,6 +1823,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | Suggestion(..)
     | PlayerReport(..)
     | RandomRollRequest(..)
+    | PathPlaceRequest(..)
     | FlightPurchaseRequest(..)
     | RapidTransportRequest(..)
     | ChairSitRequest(..)
@@ -1871,6 +1964,7 @@ pub fn name(message: ClientMessage) -> String {
     VendorRepair(..) -> "vendor_repair"
     TradeskillAdditiveAdd(..) -> "tradeskill_additive_add"
     TradeskillCraftAbandon(..) -> "tradeskill_craft_abandon"
+    TradeskillCircuitFinish(..) -> "tradeskill_circuit_finish"
     TradeskillGridFinish(..) -> "tradeskill_grid_finish"
     TradeskillGridCraft(..) -> "tradeskill_grid_craft"
     TradeskillCraft(..) -> "tradeskill_craft"
@@ -1885,6 +1979,12 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
     FriendshipLocationsRequest(..) -> "friendship_locations_request"
     FriendshipSetNoteByName(..) -> "friendship_set_note_by_name"
+    FriendshipSetLock(..) -> "friendship_set_lock"
+    AccountSetDisplayName(..) -> "account_set_display_name"
+    AccountSetIgnoreStrangers(..) -> "account_set_ignore_strangers"
+    AccountSetPresence(..) -> "account_set_presence"
+    AccountSetPublicNote(..) -> "account_set_public_note"
+    AccountSetAutoReplies(..) -> "account_set_auto_replies"
     TitleShowRequest(..) -> "title_show_request"
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"
@@ -1927,6 +2027,7 @@ pub fn name(message: ClientMessage) -> String {
     Suggestion(..) -> "suggestion"
     PlayerReport(..) -> "player_report"
     RandomRollRequest(..) -> "random_roll_request"
+    PathPlaceRequest(..) -> "path_place_request"
     FlightPurchaseRequest(..) -> "flight_purchase_request"
     RapidTransportRequest(..) -> "rapid_transport_request"
     ChairSitRequest(..) -> "chair_sit_request"

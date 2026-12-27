@@ -115,6 +115,9 @@ pub type Shown {
     /// the unit toward the player, `0x14045a950`), worked out from its faction.
     hostile_to: Hostile,
   )
+  /// A player's bot, as its 0x262 news gave it and its 0x638 news moved it. Nothing is
+  /// pressed or struck at one: it holds only the path its client runs it on.
+  ShownPet(path: Path)
   /// A creature, as its 0x262 news gave it and its 0x638 news moved it.
   ShownCreature(
     /// The spawn the creature was started at.
@@ -184,7 +187,7 @@ pub fn target_of(
   shown shown: Shown,
 ) -> Result(#(Unit, Int), Nil) {
   case shown {
-    ShownPlayer(..) -> Error(Nil)
+    ShownPlayer(..) | ShownPet(..) -> Error(Nil)
     ShownObject(creature_id:, faction_id:, checklist_index:, ..)
     | ShownCreature(creature_id:, faction_id:, checklist_index:, ..) ->
       creature2.get(tables, creature_id)
@@ -206,10 +209,10 @@ pub fn target_of(
 }
 
 /// The spawn of a shown creature or object, or `Error(Nil)` for another player's unit,
-/// which stands at none.
+/// or a bot, which stands at none.
 pub fn spawn_of(shown shown: Shown) -> Result(SpawnId, Nil) {
   case shown {
-    ShownPlayer(..) -> Error(Nil)
+    ShownPlayer(..) | ShownPet(..) -> Error(Nil)
     ShownObject(spawn_id:, ..) | ShownCreature(spawn_id:, ..) -> Ok(spawn_id)
   }
 }
@@ -233,22 +236,23 @@ pub fn in_group(
 }
 
 /// The unit as a click on it reads it, at monotonic time `now_ms`; another player's
-/// unit is `AnotherPlayer`. A static object is alive and never in
+/// unit is `AnotherPlayer`, and a bot is nothing to click. A static object is alive and never in
 /// combat, which the client's click accepts (`0x14047a060`, `0x1403add00`): it checks
 /// the unit's life, disposition and range and not its unit type.
 fn fact_of(
   shown shown: Shown,
   address address: Option(UnitAddress),
   now_ms now_ms: Int,
-) -> Fact {
+) -> Result(Fact, Nil) {
   case shown {
+    ShownPet(..) -> Error(Nil)
     ShownPlayer(state:) ->
-      AnotherPlayer(
+      Ok(AnotherPlayer(
         address:,
         place: state.place,
         hit_radius: state.hit_radius,
         faction_id: state.faction_id,
-      )
+      ))
     ShownObject(
       creature_id:,
       faction_id:,
@@ -258,16 +262,18 @@ fn fact_of(
       hostile_to:,
       ..,
     ) ->
-      Object(
-        Talkable(
-          creature_id:,
-          faction_id:,
-          checklist_index:,
-          place:,
-          hit_radius:,
-          alive: True,
-          hostile_to:,
-          held: [],
+      Ok(
+        Object(
+          Talkable(
+            creature_id:,
+            faction_id:,
+            checklist_index:,
+            place:,
+            hit_radius:,
+            alive: True,
+            hostile_to:,
+            held: [],
+          ),
         ),
       )
     ShownCreature(
@@ -281,16 +287,18 @@ fn fact_of(
       held:,
       ..,
     ) ->
-      Creature(Talkable(
-        creature_id:,
-        faction_id:,
-        checklist_index:,
-        place: creature_path.place_at(path:, now_ms:),
-        hit_radius:,
-        alive:,
-        hostile_to:,
-        held: held_state.states(held:),
-      ))
+      Ok(
+        Creature(Talkable(
+          creature_id:,
+          faction_id:,
+          checklist_index:,
+          place: creature_path.place_at(path:, now_ms:),
+          hit_radius:,
+          alive:,
+          hostile_to:,
+          held: held_state.states(held:),
+        )),
+      )
   }
 }
 
@@ -307,9 +315,12 @@ pub fn facts(
   now_ms now_ms: Int,
 ) -> Facts {
   Facts(
-    units: dict.map_values(picture, fn(unit_id, shown) {
+    units: dict.fold(picture, dict.new(), fn(units, unit_id, shown) {
       let address = option.from_result(dict.get(addresses, unit_id))
-      fact_of(shown:, address:, now_ms:)
+      case fact_of(shown:, address:, now_ms:) {
+        Ok(fact) -> dict.insert(units, unit_id, fact)
+        Error(Nil) -> units
+      }
     }),
     life: player_life.own(life:),
     control:,
@@ -338,7 +349,7 @@ pub fn candidates(
   |> list.filter_map(fn(entry) {
     let #(unit_id, shown) = entry
     case shown {
-      ShownPlayer(..) | ShownObject(..) -> Error(Nil)
+      ShownPlayer(..) | ShownObject(..) | ShownPet(..) -> Error(Nil)
       ShownCreature(path:, alive:, hit_radius:, attackable:, area_pickable:, ..) ->
         case
           alive
@@ -377,7 +388,7 @@ pub fn ally_candidates(
   |> list.filter_map(fn(entry) {
     let #(unit_id, shown) = entry
     case shown {
-      ShownCreature(..) | ShownObject(..) -> Error(Nil)
+      ShownCreature(..) | ShownObject(..) | ShownPet(..) -> Error(Nil)
       ShownPlayer(
         state: PlayerState(alive: True, place: Some(place), ..) as state,
       )
@@ -419,7 +430,7 @@ pub fn place_of(
   case dict.get(picture, unit_id) {
     Ok(ShownCreature(path:, ..)) -> Ok(creature_path.place_at(path:, now_ms:))
     Ok(ShownObject(place:, ..)) -> Ok(place)
-    Ok(ShownPlayer(..)) | Error(Nil) -> Error(Nil)
+    Ok(ShownPlayer(..)) | Ok(ShownPet(..)) | Error(Nil) -> Error(Nil)
   }
 }
 
@@ -429,7 +440,8 @@ pub fn place_of(
 pub fn face_of(picture picture: Picture, unit_id unit_id: Int) -> Option(Face) {
   case dict.get(picture, unit_id) {
     Ok(ShownCreature(face:, ..)) -> face
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> None
+    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
+      None
   }
 }
 
@@ -491,7 +503,8 @@ pub fn pose_of(
         Error(Nil) -> held
       })
     }
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> Error(Nil)
+    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
+      Error(Nil)
   }
 }
 
@@ -514,6 +527,7 @@ pub fn strike_centre_of(
     Ok(ShownPlayer(..))
     | Ok(ShownCreature(..))
     | Ok(ShownObject(..))
+    | Ok(ShownPet(..))
     | Error(Nil) -> pose_of(picture:, unit_id:, now_ms:, viewer:)
   }
 }
@@ -548,6 +562,7 @@ pub fn with_resolved_ids(
       Ok(ShownCreature(..))
       | Ok(ShownPlayer(..))
       | Ok(ShownObject(..))
+      | Ok(ShownPet(..))
       | Error(Nil) -> resolved
     }
   })
@@ -601,7 +616,7 @@ pub fn checklist_indexes_of(
     case dict.get(picture, unit_id) {
       Ok(ShownCreature(checklist_index:, ..))
       | Ok(ShownObject(checklist_index:, ..)) -> Ok(#(unit_id, checklist_index))
-      Ok(ShownPlayer(..)) | Error(Nil) -> Error(Nil)
+      Ok(ShownPlayer(..)) | Ok(ShownPet(..)) | Error(Nil) -> Error(Nil)
     }
   })
   |> dict.from_list
@@ -613,7 +628,7 @@ pub fn dead_creatures_of(picture picture: Picture) -> Dict(Int, Bool) {
   dict.fold(picture, dict.new(), fn(dead, unit_id, shown) {
     case shown {
       ShownCreature(alive:, ..) -> dict.insert(dead, unit_id, !alive)
-      ShownPlayer(..) | ShownObject(..) -> dead
+      ShownPlayer(..) | ShownObject(..) | ShownPet(..) -> dead
     }
   })
 }
@@ -626,7 +641,7 @@ pub fn held_creatures_of(picture picture: Picture) -> Dict(Int, List(Int)) {
     case shown {
       ShownCreature(held:, ..) ->
         dict.insert(held_by, unit_id, held_state.numbers(held:))
-      ShownPlayer(..) | ShownObject(..) -> held_by
+      ShownPlayer(..) | ShownObject(..) | ShownPet(..) -> held_by
     }
   })
 }
@@ -647,7 +662,7 @@ pub fn first_units_of(
       | False, Ok(ShownObject(creature_id:, ..))
       -> Ok(#(unit_id, NonPlayer(creature2_id: creature_id.value)))
       False, Ok(ShownPlayer(..)) -> Ok(#(unit_id, OtherPlayer))
-      False, Error(Nil) -> Error(Nil)
+      False, Ok(ShownPet(..)) | False, Error(Nil) -> Error(Nil)
     }
   })
   |> dict.from_list
@@ -661,7 +676,8 @@ pub fn life_of(
 ) -> Result(Int, Nil) {
   case dict.get(picture, unit_id) {
     Ok(ShownCreature(life:, ..)) -> Ok(life)
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> Error(Nil)
+    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
+      Error(Nil)
   }
 }
 
@@ -673,6 +689,7 @@ pub fn walks_a_route(picture picture: Picture, unit_id unit_id: Int) -> Bool {
     Ok(ShownCreature(..))
     | Ok(ShownPlayer(..))
     | Ok(ShownObject(..))
+    | Ok(ShownPet(..))
     | Error(Nil) -> False
   }
 }
@@ -697,6 +714,7 @@ pub fn with_path(
       }
       dict.insert(picture, unit_id, moved)
     }
+    Ok(ShownPet(..)) -> dict.insert(picture, unit_id, ShownPet(path:))
     Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> picture
   }
 }
@@ -721,7 +739,8 @@ pub fn with_face(
         ShownCreature(..creature, face: Some(face), faced_yaw:),
       )
     }
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> picture
+    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
+      picture
   }
 }
 
@@ -759,7 +778,10 @@ fn with_player_state(
   case dict.get(picture, unit_id) {
     Ok(ShownPlayer(state:)) ->
       dict.insert(picture, unit_id, ShownPlayer(state: change(state)))
-    Ok(ShownCreature(..)) | Ok(ShownObject(..)) | Error(Nil) -> picture
+    Ok(ShownCreature(..))
+    | Ok(ShownObject(..))
+    | Ok(ShownPet(..))
+    | Error(Nil) -> picture
   }
 }
 
@@ -836,7 +858,7 @@ pub fn with_alive(
           },
         ),
       )
-    Ok(ShownObject(..)) | Error(Nil) -> picture
+    Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) -> picture
   }
 }
 
@@ -865,7 +887,7 @@ pub fn with_held_applied(
           held: held_state.applied(held:, state:, instance_id:),
         ),
       )
-    Ok(ShownObject(..)) | Error(Nil) -> picture
+    Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) -> picture
   }
 }
 
@@ -890,7 +912,8 @@ pub fn with_unit_state_held(
           ]),
         ),
       )
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> picture
+    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
+      picture
   }
 }
 
@@ -913,7 +936,8 @@ pub fn with_unit_state_ended(
           }),
         ),
       )
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> picture
+    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
+      picture
   }
 }
 
@@ -927,7 +951,7 @@ pub fn holds_instance(
   let held = case dict.get(picture, unit_id) {
     Ok(ShownPlayer(state:)) -> state.held
     Ok(ShownCreature(held:, ..)) -> held
-    Ok(ShownObject(..)) | Error(Nil) -> []
+    Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) -> []
   }
   list.any(held, fn(one) { one.instance_id == instance_id })
 }
@@ -954,7 +978,7 @@ pub fn with_held_ended(
         unit_id,
         ShownCreature(..creature, held: held_state.ended(held:, instance_id:)),
       )
-    Ok(ShownObject(..)) | Error(Nil) -> picture
+    Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) -> picture
   }
 }
 
@@ -972,6 +996,6 @@ pub fn with_in_combat(
       with_player_state(picture:, unit_id:, change: fn(player) {
         PlayerState(..player, in_combat:)
       })
-    Ok(ShownObject(..)) | Error(Nil) -> picture
+    Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) -> picture
   }
 }

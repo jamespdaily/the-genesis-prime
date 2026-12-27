@@ -259,16 +259,16 @@ pub fn leave_mail() -> Mail {
   )
 }
 
-/// The first message a unit sends its character that is a unit's last (`last_message.from_unit`),
+/// The first message a unit sends its character that is a unit's last (`last_message.Last`),
 /// taken from `sink` in the order the unit sent them.
 pub fn last_message_in(sink sink: Subject(#(Address, Outgoing))) -> Outgoing {
   let #(_, sent) =
     open_wait.received(from: sink, what: "the unit's last message")
   case sent {
     mail.ToCharacter(message:, ..) ->
-      case last_message.from_unit(message:) {
-        Ok(_) -> sent
-        Error(Nil) -> last_message_in(sink:)
+      case last_message.for_link(message:) {
+        Ok(last_message.Last(..)) -> sent
+        Ok(last_message.Took(..)) | Error(Nil) -> last_message_in(sink:)
       }
     _ -> last_message_in(sink:)
   }

@@ -99,6 +99,10 @@ fn builds() -> List(Build) {
       family: "\"world_content_stored_rows\"",
       measure: Ahead(tag: "world_data"),
     ),
+    Build(
+      family: "\"world_content_vendor_creatures\"",
+      measure: Ahead(tag: "world_data"),
+    ),
     Build(family: "key", measure: Open),
     Build(family: "kind <> \":\" <> file.path", measure: Open),
   ]

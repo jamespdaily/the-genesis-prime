@@ -6,13 +6,14 @@
 ////   sends its cast id, the station's unit id, the schematic and the count. It waits for the
 ////   server's start of the cast (0x7FD), and for the 0x853 that clears the craft it keeps
 ////   pending (`opcode.0x853`); only that message clears it.
-//// - `opcode.0x852` lines on the client's own senders: a cast id of 0 is the circuit craft's
-////   (the grid and circuit crafts carry no cast), which the server does not build and logs; a
-////   schematic with no TradeskillSchematic2 row, a count of 0, a count above 10 (GameFormula
-////   1091's, the most the client asks for, `0x1405e47c0`; the character holds the recipe's own
-////   limit) and a schematic
-////   that is not plain (flags bit 8 clear, or tradeskill 22) are bytes the client's own craft
-////   button does not make for a plain recipe, so the press is refused with IllegalSpellCast (285).
+//// - `opcode.0x852` lines on the client's own senders: a cast id of 0 is the start of a craft
+////   that carries no cast, a circuit craft's (TradeskillSchematic2 5617), which the cast rule
+////   raises for the character at once; a plain recipe has none and is logged. A schematic with
+////   no TradeskillSchematic2 row, a count of 0, a count above 10 (GameFormula 1091's, the most
+////   the client asks for, `0x1405e47c0`; the character holds the recipe's own limit) and a
+////   schematic that is not plain (flags bit 8 clear, or tradeskill 22) are bytes the client's
+////   own craft button does not make for a plain recipe, so the press is refused with
+////   IllegalSpellCast (285).
 //// - Every craft that ends without its last go (a refused press, a cancel 0x801, an interrupt,
 ////   the caster's death) tells the client 0x853 with pass 0, item 0, experience 0 and count 0:
 ////   a marked guess from the client's Lua (`TradeskillSchematics.lua:577-580`,
@@ -299,7 +300,7 @@ pub fn a_craft_that_ends_without_its_go_takes_nothing_and_tells_0x853_pass_0_tes
     as "a refused press tells 0x853 with pass 0 too"
 }
 
-pub fn a_craft_press_the_client_would_not_send_is_refused_with_0x7fc_285_and_cast_id_0_is_logged_not_built_test() -> Nil {
+pub fn a_craft_press_the_client_would_not_send_is_refused_with_0x7fc_285_and_cast_id_0_starts_a_circuit_test() -> Nil {
   use <- owned_test.run(60_000)
   let illegal = [cast_result.to_value(cast_result.IllegalSpellCast)]
   let refused = fn(name: String, press: tradeskill_craft.TradeskillCraft) {
@@ -338,25 +339,38 @@ pub fn a_craft_press_the_client_would_not_send_is_refused_with_0x7fc_285_and_cas
     "a recipe of flags 0",
     press_of(client_cast_id:, schematic: 277, count: 1),
   )
-  // The cast id 0 is the circuit craft's: logged as not built, with no 0x7fc and no 0x853.
+  // A cast id of 0 starts a circuit craft: the character is told at once, with no cast.
+  let #(after, effects) =
+    pressed(
+      state: cast_state.new(),
+      press: press_of(client_cast_id: 0, schematic: 5617, count: 1),
+      at: pressed_at,
+    )
+  assert after == cast_state.new() as "a cast id of 0 changes no state"
+  assert crafts(effects:) == [#(station, 5617, 1)]
+    as "the circuit craft's start reaches the character"
+  assert support.refusal_results(effects:) == []
+    && results(effects:) == []
+    && support.started_timers(effects:) == []
+    as "a cast id of 0 gets no 0x7fc, no 0x853 and no cast"
+  // A plain recipe is never crafted without its cast.
   let #(after, effects) =
     pressed(
       state: cast_state.new(),
       press: press_of(client_cast_id: 0, schematic: plain, count: 1),
       at: pressed_at,
     )
-  assert after == cast_state.new() as "a cast id of 0 changes no state"
+  assert after == cast_state.new() && crafts(effects:) == []
   assert support.refusal_results(effects:) == []
     && results(effects:) == []
     && support.started_timers(effects:) == []
-    as "a cast id of 0 gets no 0x7fc and no 0x853"
   assert list.any(effects, fn(effect) {
     case effect {
       cast_state.Log(..) -> True
       _ -> False
     }
   })
-    as "a cast id of 0 is logged as not built"
+    as "a plain recipe's cast id of 0 is logged"
   // A second 0x852 under a new cast id while the first cast runs is refused by the live cast, as
   // any second press of the caster's is.
   let #(running, _) = first_press()

@@ -656,6 +656,7 @@ const owners = [
   #(InsideWorldMessage, 0x0831, Unit, []),
   #(InsideWorldMessage, 0x0141, Unit, []),
   #(InsideWorldMessage, 0x0852, Unit, []),
+  #(InsideWorldMessage, 0x084F, Unit, []),
   #(InsideWorldMessage, 0x0850, Unit, []),
   #(InsideWorldMessage, 0x0851, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x084A, CharacterAfterUnit, [PictureFact, PlaceFact]),
@@ -852,6 +853,8 @@ const owners = [
   #(InsideWorldMessage, 0x0428, Character, []),
   #(InsideWorldMessage, 0x0446, Character, []),
   #(InsideWorldMessage, 0x0453, Character, []),
+  // The claim of a place of a path mission, which reads the life and where the player stands.
+  #(InsideWorldMessage, 0x00F3, CharacterAfterUnit, [LifeFact, PlaceFact]),
   #(InsideWorldMessage, 0x0481, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x0490, Character, []),
   #(InsideWorldMessage, 0x04B1, Character, []),

@@ -228,10 +228,12 @@ import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news as public_event_news
+import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
+import genesis_prime/shared/unit/pet_unit
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_frame
@@ -252,11 +254,14 @@ import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
-import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
+import genesis_prime/unit/sight/shown.{
+  ShownCreature, ShownObject, ShownPet, ShownPlayer,
+}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/client_casts
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/summon/summoned_unit
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
@@ -287,6 +292,39 @@ fn map_answered(
     },
     event: character_message.MapAnswered(answer:),
   ))
+}
+
+/// The news of the player's bots for one new viewer, after the player's own: each bot as it
+/// was made, at where it is now, then what is left of the path it runs.
+fn bot_news(
+  entered entered: unit_state.State,
+  now now: Now,
+) -> List(unit_news.PeerNews) {
+  let now_ms = now.monotonic_ms
+  summoned_unit.bots(state: entered.summoned)
+  |> list.flat_map(fn(running) {
+    let unit_id = running.summon.unit_id
+    let path = running.bot.path
+    let pet =
+      unit_news.Pet(
+        ..running.pet,
+        place: creature_path.place_at(path:, now_ms:),
+      )
+    [
+      unit_news.PeerNews(unit_id:, news: unit_news.PetAppeared(pet:)),
+      ..case creature_path.rest_of(path:, now_ms:) {
+        creature_path.Standing(..) -> []
+        creature_path.Running(..) as rest
+        | creature_path.Timed(..) as rest
+        | creature_path.Routed(..) as rest -> [
+          unit_news.PeerNews(
+            unit_id:,
+            news: unit_news.CreatureMoved(path: rest),
+          ),
+        ]
+      }
+    ]
+  })
 }
 
 /// The character told how an open-world event ended for its player, which it pays for. A
@@ -399,15 +437,18 @@ pub fn map_sent(
                   generation:,
                 ),
               ),
-              ..case player_life.in_combat(life: entered.life) {
-                True -> [
-                  unit_news.PeerNews(
-                    unit_id: entered.unit_id,
-                    news: unit_news.CombatState(in_combat: True),
-                  ),
-                ]
-                False -> []
-              }
+              ..list.append(
+                case player_life.in_combat(life: entered.life) {
+                  True -> [
+                    unit_news.PeerNews(
+                      unit_id: entered.unit_id,
+                      news: unit_news.CombatState(in_combat: True),
+                    ),
+                  ]
+                  False -> []
+                },
+                bot_news(entered:, now:),
+              )
             ],
           ),
         ),
@@ -705,6 +746,7 @@ pub fn viewer_takes(
   let creates_or_removes = case news.news {
     unit_news.Appeared(..)
     | unit_news.CreatureAppeared(..)
+    | unit_news.PetAppeared(..)
     | unit_news.Removed -> True
     unit_news.CastStarted(..)
     | unit_news.CastWent(..)
@@ -1294,6 +1336,30 @@ pub fn viewer_takes(
         [],
       )
     }
+    unit_news.PetAppeared(pet:) -> {
+      use <- bool.guard(when: shown, return: #(entered, []))
+      #(
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: dict.insert(
+            _,
+            unit_id,
+            ShownPet(path: creature_path.Standing(at: pet.place)),
+          ),
+        ),
+        [
+          out.Write(pet_unit.create_frame(
+            unit_id:,
+            pet:,
+            server_time_ms: server_clock.server_time(
+              origin_ms: entered.clock_origin_ms,
+              monotonic_ms: now.monotonic_ms,
+            ),
+          )),
+        ],
+      )
+    }
     unit_news.UnitStateEnded(number:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(
@@ -1731,7 +1797,8 @@ fn creature_news(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> entered
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> entered
   }
   case strike.holds(strike: entered.strike, unit_id:) {
     True -> #(
@@ -1826,7 +1893,8 @@ fn life_news(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..) -> #(entered, [])
+    | unit_news.HeldCastStarted(..)
+    | unit_news.PetAppeared(..) -> #(entered, [])
   }
 }
 

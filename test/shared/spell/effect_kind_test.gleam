@@ -63,7 +63,7 @@ pub fn type_98_is_summon_pet_and_stays_unread_for_the_coverage_measure_test() ->
   assert effect_kind.kind_of(effect_type: 98) == effect_kind.SummonPet
     as "Spell4Effects.effectType.98 is SummonPet, enum 0x140c34140"
   assert !effect_kind.is_read(effect_type: 98)
-    as "the client reads nothing of type 98 and no rule of the server builds a summoned unit"
+    as "the type is not read as a whole: the plan builds a bot's row alone, by its class"
   assert !effect_kind.is_row_read(effect_type: 98, target_flags: 1)
   assert !effect_kind.is_row_read(effect_type: 98, target_flags: 2)
   assert effect_kind.kind_of(effect_type: 97) == effect_kind.Despawn

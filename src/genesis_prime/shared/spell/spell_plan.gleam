@@ -45,16 +45,17 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/id.{
-  type ItemSlotId, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
-  type UnitProperty2Id, CCStateAdditionalDataId, ItemDisplayId, PrerequisiteId,
-  Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4ConditionsId,
-  Spell4EffectsId, Spell4GroupListId, Spell4Id, Spell4StackGroupId,
-  Spell4TargetAngleId, SpellCoolDownId, UnitProperty2Id,
+  type Creature2Id, type ItemSlotId, type Spell4BaseId, type Spell4EffectsId,
+  type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, Creature2Id,
+  ItemDisplayId, PrerequisiteId, Spell4AoeTargetConstraintsId, Spell4BaseId,
+  Spell4ConditionsId, Spell4EffectsId, Spell4GroupListId, Spell4Id,
+  Spell4StackGroupId, Spell4TargetAngleId, SpellCoolDownId, UnitProperty2Id,
 }
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_base
@@ -552,6 +553,9 @@ pub type Spell {
     caster_persistence: Option(Prerequisite),
     /// The spell's prerequisiteIdTargetPersistence: failure 283.
     target_persistence: Option(Prerequisite),
+    /// The target persistence its ally rows name, which each unit holding them is checked
+    /// against (`holder_persistence_of`).
+    holder_persistence: Option(Prerequisite),
     /// The time before each phase's go, in order; empty for a spell that is not
     /// Multiphase.
     phase_delays_ms: List(Int),
@@ -1370,9 +1374,15 @@ pub type Proxy =
 /// schedule of its ticks, and the prerequisite its row's prerequisiteIdCasterPersistence
 /// names, which ends the whole cast when it fails (`cast_persist`); none when the row names
 /// none. A Proxy that casts once has no ticks for a persistence to end, so the type holds
-/// it here alone.
+/// it here alone. `at_go` is the apply gate of a Proxy that ticks until removed, asked at
+/// the go and not at its ticks; empty for one that lasts a durationTime, whose apply gate is
+/// in its `condition`.
 pub type Periodic {
-  Periodic(schedule: ticking.Schedule, persistence: Option(Prerequisite))
+  Periodic(
+    schedule: ticking.Schedule,
+    persistence: Option(Prerequisite),
+    at_go: List(Prerequisite),
+  )
 }
 
 /// The payload of one effect row of a planned spell, by what the row does. `planned` makes
@@ -1419,6 +1429,225 @@ pub type Kind {
   QuestAdvanceEffect(quest_advance: QuestAdvance)
   /// A ModifyAbilityCharges row that gives charges to the caster's ability (`ChargeGive`).
   ChargeGiveEffect(charge_give: ChargeGive)
+  /// A SummonPet row the server plays: the bot it makes for the caster (`BotSummon`).
+  SummonEffect(summon: BotSummon)
+}
+
+/// The attack of a bot that attacks: its spell, the one damage row of that spell, the time
+/// from one cast's start to the next, the cast time and the range.
+pub type BotAttack {
+  BotAttack(
+    spell4_id: Spell4Id,
+    damage_effect_id: Spell4EffectsId,
+    period_ms: Int,
+    cast_ms: Int,
+    range: Float,
+  )
+}
+
+/// A SummonPet row (`Spell4Effects.effectType.98`) that makes a bot: the creature it names,
+/// and the bot's attack, `None` for a bot whose attack is not built.
+pub type BotSummon {
+  BotSummon(
+    effect_id: Spell4EffectsId,
+    phase_flags: Int,
+    condition: Condition,
+    tag: spend.Tag,
+    creature_id: Creature2Id,
+    attack: Option(BotAttack),
+  )
+}
+
+/// Where the summon rule puts a row of a summoned unit (types 21, 36, 98 and 137).
+pub type SummonClass {
+  SummonCovered
+  SummonRefused(why: LeftOutReason)
+}
+
+/// The class of a row of a summoned unit (types 21, 36, 98 and 137), and none for a row of
+/// another type: the first of the refusals that holds, else covered by the summon rule
+/// (genesis_prime/shared/spell/summon). A type 36 row is a mount, whatever else it holds.
+pub fn summon_class(
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(SummonClass, Nil) {
+  let kind = effect_kind.kind_of(effect_type: effect.effect_type)
+  use <- bool.guard(
+    when: kind == effect_kind.Unread(effect_type: mount_type),
+    return: Ok(SummonRefused(why: SummonMountNotRead)),
+  )
+  case list.contains(unit_summon_kinds, kind) {
+    True -> Ok(unit_summon_class(effect:))
+    False -> Error(Nil)
+  }
+}
+
+/// The effect type of a mount's summon (`Spell4Effects.effectType`).
+const mount_type = 36
+
+/// The other types of a summoned unit: 21, SummonPet (98) and 137.
+const unit_summon_kinds = [
+  effect_kind.Unread(effect_type: 21),
+  effect_kind.SummonPet,
+  effect_kind.Unread(effect_type: 137),
+]
+
+fn unit_summon_class(
+  effect effect: spell4_effects.Spell4Effects,
+) -> SummonClass {
+  let refusals = [
+    #(effect.target_flags != 1, SummonAimedPastCaster),
+    #(
+      effect.duration_time == 0 && !stands_until_removed(effect),
+      SummonWithoutLife,
+    ),
+    #(
+      effect.prerequisite_id_caster_persistence != 0
+        || effect.prerequisite_id_target_persistence != 0,
+      SummonUnderPersistence,
+    ),
+    #(effect.prerequisite_id_target_apply != 0, SummonGatedOnTarget),
+    #(effect.tick_time != 0, SummonTicks),
+  ]
+  case list.key_find(refusals, True) {
+    Ok(why) -> SummonRefused(why:)
+    Error(Nil) -> SummonCovered
+  }
+}
+
+fn stands_until_removed(effect: spell4_effects.Spell4Effects) -> Bool {
+  spell_effect.has_flag(flags: effect.flags, bit: 2)
+}
+
+/// Whether a covered type 98 row makes a bot: behind the faction prerequisite 30100 or
+/// 30101, until removed and at its go. Every other covered row is left out until its build.
+fn makes_a_bot(effect effect: spell4_effects.Spell4Effects) -> Bool {
+  effect_kind.kind_of(effect_type: effect.effect_type) == effect_kind.SummonPet
+  && {
+    effect.prerequisite_id_caster_apply == 30_100
+    || effect.prerequisite_id_caster_apply == 30_101
+  }
+  && stands_until_removed(effect)
+  && effect.delay_time == 0
+}
+
+/// What the plan makes of a row of a summoned unit: its class's name when it is refused,
+/// the bot it makes, or else `SummonNotYetBuilt`.
+fn summon_reading(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+  class class: SummonClass,
+) -> Result(RowReading, PlanError) {
+  case class, makes_a_bot(effect:) {
+    SummonRefused(why:), _ -> Ok(LeftOut(why:))
+    SummonCovered, False -> Ok(LeftOut(why: SummonNotYetBuilt))
+    SummonCovered, True -> {
+      use condition <- result.try(applied_condition_of(
+        tables:,
+        effect:,
+        reach: OnlyTheCaster,
+      ))
+      let creature_id = effect.data_bits00
+      use attack <- result.map(bot_attack_of(
+        tables:,
+        sources:,
+        spell4_id:,
+        creature_id:,
+      ))
+      Applied(
+        read_as(
+          SummonEffect(summon: BotSummon(
+            effect_id: Spell4EffectsId(effect.id),
+            phase_flags: effect.phase_flags,
+            condition:,
+            tag: tag_of(effect:),
+            creature_id: Creature2Id(creature_id),
+            attack:,
+          )),
+        ),
+      )
+    }
+  }
+}
+
+/// The attack of the bot `creature_id` that the summon spell `spell4_id` makes: the spell of
+/// the attack's Spell4Base at the summon's own tier (record `Spell4.engineer_bot_attacks`),
+/// its one damage row, cast time and range. None for the Bruiserbot, whose blow is not built,
+/// and for a creature that is no bot. That the bot casts the spell that carries its name,
+/// at the summon's tier, is this project's guess: only the names tie them. The time from one
+/// cast's start to the next is the one the summon's tooltip names (LocalizedText 390382,
+/// 390920 and 390229), which no column holds: a guess too.
+fn bot_attack_of(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  creature_id creature_id: Int,
+) -> Result(Option(BotAttack), PlanError) {
+  let found = case creature_id {
+    // The Artillerybot's two creatures, Exile and Dominion, then the Repairbot's and the
+    // Diminisherbot's.
+    42_683 | 59_846 -> Some(#(20_491, 2000))
+    42_682 | 59_845 -> Some(#(32_801, 3000))
+    42_684 | 59_847 -> Some(#(20_399, 2000))
+    _ -> None
+  }
+  case found {
+    None -> Ok(None)
+    Some(#(base, period_ms)) -> {
+      use summon <- result.try(spell4_row_of(tables:, id: Spell4Id(spell4_id)))
+      use attack_id <- result.try(
+        case rows_of_tier(tables:, base:, tier: summon.tier_index) {
+          [id] -> Ok(Spell4Id(id))
+          [] | [_, _, ..] -> Error(NoRow(table: "Spell4", id: base))
+        },
+      )
+      use attack <- result.try(spell4_row_of(tables:, id: attack_id))
+      use damage <- result.map(
+        list.find(effects_of(sources:, spell4_id: attack_id.value), fn(row) {
+          effect_kind.kind_of(effect_type: row.effect_type)
+          == effect_kind.Damage
+        })
+        |> result.replace_error(NoRow(
+          table: "Spell4Effects",
+          id: attack_id.value,
+        )),
+      )
+      Some(BotAttack(
+        spell4_id: attack_id,
+        damage_effect_id: Spell4EffectsId(damage.id),
+        period_ms:,
+        cast_ms: attack.cast_time,
+        range: attack.target_max_range,
+      ))
+    }
+  }
+}
+
+/// The payload of an effect of kind `SummonEffect`, and nothing for one of another kind.
+pub fn as_summon(kind kind: Kind) -> Result(BotSummon, Nil) {
+  case kind {
+    SummonEffect(summon:) -> Ok(summon)
+    ProxyEffect(..)
+    | ReturnProxyEffect(..)
+    | GainEffect(..)
+    | LastingEffect(..)
+    | RemoveEffect(..)
+    | ModifierEffect(..)
+    | ForcedMoveEffect(..)
+    | StruckMoveEffect(..)
+    | CooldownEffect(..)
+    | StealthEffect(..)
+    | RemoveStealthEffect(..)
+    | ProcEffect(..)
+    | HealEffect(..)
+    | ControlEffect(..)
+    | DespawnEffect(..)
+    | UnitStateEffect(..)
+    | DelayEffect(..)
+    | QuestAdvanceEffect(..)
+    | ChargeGiveEffect(..) -> Error(Nil)
+  }
 }
 
 /// The effect a payload is: its row, phases and tag, read from the payload itself.
@@ -1557,6 +1786,13 @@ pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
         tag: charge_give.tag,
         kind:,
       )
+    SummonEffect(summon:) ->
+      PlannedEffect(
+        effect_id: summon.effect_id,
+        phase_flags: summon.phase_flags,
+        tag: summon.tag,
+        kind:,
+      )
   }
 }
 
@@ -1594,6 +1830,7 @@ pub fn kind_rank(kind kind: Kind) -> Int {
     DelayEffect(..) -> 160
     QuestAdvanceEffect(..) -> 170
     ChargeGiveEffect(..) -> 180
+    SummonEffect(..) -> 190
   }
 }
 
@@ -1619,7 +1856,8 @@ fn rank(kind kind: Kind) -> Int {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> False
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> False
   }
   case armored {
     True -> kind_rank(kind:) + 5
@@ -1648,7 +1886,8 @@ pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1673,7 +1912,8 @@ pub fn as_return_proxy(kind kind: Kind) -> Result(ProxyOf(Spell4Id), Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1733,7 +1973,8 @@ pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1758,7 +1999,8 @@ pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1783,7 +2025,8 @@ pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1808,7 +2051,8 @@ pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1833,7 +2077,8 @@ pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1858,7 +2103,8 @@ pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1883,7 +2129,8 @@ pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1908,7 +2155,8 @@ pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
     | ControlEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1933,7 +2181,8 @@ pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1958,7 +2207,8 @@ pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -1983,7 +2233,8 @@ pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2008,7 +2259,8 @@ pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2033,7 +2285,8 @@ pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2058,7 +2311,8 @@ pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2083,7 +2337,8 @@ pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
     | DespawnEffect(..)
     | UnitStateEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2108,7 +2363,8 @@ pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
     | ControlEffect(..)
     | DespawnEffect(..)
     | UnitStateEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2133,7 +2389,8 @@ pub fn as_charge_give(kind kind: Kind) -> Result(ChargeGive, Nil) {
     | HealEffect(..)
     | ControlEffect(..)
     | DelayEffect(..)
-    | QuestAdvanceEffect(..) -> Error(Nil)
+    | QuestAdvanceEffect(..)
+    | SummonEffect(..) -> Error(Nil)
   }
 }
 
@@ -2231,7 +2488,9 @@ pub fn area_finds_allies(
 
 /// The rows of a field that follow who stands inside it: the changes of struck units and the
 /// Procs held by the area's allies, aimed at the area, that last until removed. A row with a
-/// duration of its own stays with whom it was given to.
+/// duration of its own stays with whom it was given to. In a spell of method 10 without an
+/// end, an area row that keeps a state until removed follows too: it marks who is inside
+/// (Power Link's row 210628).
 pub fn followed_rows(spell spell: Spell) -> List(Spell4EffectsId) {
   let changes =
     payloads(spell:, as_kind: as_modifier)
@@ -2250,17 +2509,77 @@ pub fn followed_rows(spell spell: Spell) -> List(Spell4EffectsId) {
       row.holder == HeldByAreaAllies && lasts.is_until_removed(row.row.lasts)
     })
     |> list.map(fn(row) { row.effect_id })
-  list.append(changes, procs)
+  let marks = case is_endless_aura_cast(spell:) {
+    False -> []
+    True ->
+      payloads(spell:, as_kind: as_lasting)
+      |> list.filter(fn(row) {
+        reaches_area(aim: row.aim) && lasts.is_until_removed(row.row.lasts)
+      })
+      |> list.map(fn(row) { row.effect_id })
+  }
+  list.flatten([changes, procs, marks])
 }
 
-/// Whether the spell is a field: a beneficial cast of method 10 that has an end (`aura_ms`),
-/// with a row that follows who stands inside (`followed_rows`). Its targeting's flags bit 0
-/// says it is beneficial (`target_mechanic.is_beneficial`).
+/// Whether a cast of the spell is of method 10 and never runs out.
+fn is_endless_aura_cast(spell spell: Spell) -> Bool {
+  spell.method == OtherMethod(10) && option.is_none(spell.aura_ms)
+}
+
+/// Whether the spell is a field: a beneficial cast of method 10 with a row that follows who
+/// stands inside (`followed_rows`). Its targeting's flags bit 0 says it is beneficial
+/// (`target_mechanic.is_beneficial`). One without an end is looked at for as long as it is
+/// held.
 pub fn is_field(spell spell: Spell) -> Bool {
   spell.method == OtherMethod(10)
-  && option.is_some(spell.aura_ms)
   && target_mechanic.is_beneficial(flags: spell.targeting.mechanics_flags)
   && followed_rows(spell:) != []
+}
+
+/// Whether what another player holds of the spell until removed ends with the spell that
+/// gave it: a field without an end, whose end takes it off every unit, or a spell whose ally
+/// rows name a cast they are held under (`holder_persistence`).
+pub fn ends_with_holder(spell spell: Spell) -> Bool {
+  option.is_some(spell.holder_persistence)
+  || is_field(spell:)
+  && is_endless_aura_cast(spell:)
+}
+
+/// The persistence each unit holding the spell's rows is checked against, from an effect
+/// row that lasts until removed, changes a unit property, reaches the area
+/// and names a target persistence of casts a unit is under alone (PrerequisiteType 50):
+/// Power Link's 37409, under the caster's 79790 or 79824. The other spells with such a
+/// column are not read so.
+fn holder_persistence_of(
+  tables tables: table_store.Tables,
+  effects effects: List(spell4_effects.Spell4Effects),
+) -> Result(Option(Prerequisite), PlanError) {
+  let held_under =
+    list.find(effects, fn(effect) {
+      effect_kind.kind_of(effect_type: effect.effect_type)
+      == effect_kind.PropertyModifier
+      && int.bitwise_and(effect.target_flags, 4) != 0
+      && lasts.is_until_removed(lasting_row_of(effect:).lasts)
+      && {
+        prerequisite_table.get(
+          tables:,
+          id: PrerequisiteId(effect.prerequisite_id_target_persistence),
+        )
+        |> result.map(fn(row) {
+          let types = prerequisite.condition_types(row:)
+          types != [] && list.all(types, fn(type_id) { type_id == 50 })
+        })
+        |> result.unwrap(False)
+      }
+    })
+  case held_under {
+    Error(Nil) -> Ok(None)
+    Ok(effect) ->
+      column_of(
+        id: effect.prerequisite_id_target_persistence,
+        lookups: prerequisite.lookups_of(tables:),
+      )
+  }
 }
 
 /// Whether the area of the Spell4 `row` finds the caster's allies (`area_finds_allies`),
@@ -2448,6 +2767,21 @@ pub type LeftOutReason {
   /// when its delay is 0 (`0x1405d6880.delayed_apply`) and its own handling of the delay for this
   /// type is not read, so the row gives nothing (a guess).
   ChargeGiveDelayed
+  /// A type 36 row, a mount: no rule rides one.
+  SummonMountNotRead
+  /// A row of a summoned unit whose targetFlags is not 1: it reaches past the caster.
+  SummonAimedPastCaster
+  /// A row of a summoned unit with no durationTime and no flags bit 2, which gives it no
+  /// life.
+  SummonWithoutLife
+  /// A row of a summoned unit with a persistence prerequisite, which no rule checks.
+  SummonUnderPersistence
+  /// A row of a summoned unit with a target apply prerequisite, which no rule checks.
+  SummonGatedOnTarget
+  /// A row of a summoned unit with a tickTime, which no rule repeats.
+  SummonTicks
+  /// A row the summon rule covers and no build makes yet: every one but a bot's.
+  SummonNotYetBuilt
 }
 
 /// A row as its spell holds it. A Proxy's child and a Proc's spell are planned from the
@@ -4185,7 +4519,7 @@ pub fn proxy_named(
 ) -> Int {
   case proxy_names_a_base(effect:), effect.data_bits00 {
     True, base ->
-      case tier_1_rows_of(tables:, base:) {
+      case rows_of_tier(tables:, base:, tier: 1) {
         [first, ..] -> first
         [] -> 0
       }
@@ -4198,14 +4532,16 @@ pub fn proxy_named(
   }
 }
 
-/// The ids of the Spell4 rows of tierIndex 1 of a Spell4Base, lowest first.
-fn tier_1_rows_of(
+/// The ids of the Spell4 rows of one tierIndex of a Spell4Base, lowest first. It reads any
+/// base; `spell_tier` holds only the bases of the ability book, which a bot's attack is not.
+fn rows_of_tier(
   tables tables: table_store.Tables,
   base base: Int,
+  tier tier: Int,
 ) -> List(Int) {
   spell4.all(tables)
   |> list.filter(fn(row) {
-    row.spell4_base_id_base_spell == base && row.tier_index == 1
+    row.spell4_base_id_base_spell == base && row.tier_index == tier
   })
   |> list.map(fn(row) { row.id })
   |> list.sort(int.compare)
@@ -4222,7 +4558,7 @@ fn proxy_child_of(
   case proxy_names_a_base(effect:) {
     False -> Ok(proxy_named(tables:, effect:))
     True ->
-      case tier_1_rows_of(tables:, base: effect.data_bits00) {
+      case rows_of_tier(tables:, base: effect.data_bits00, tier: 1) {
         [only] -> Ok(only)
         [] ->
           Error(ProxyBaseHasNoTier1(
@@ -4587,6 +4923,7 @@ fn spell_of(
     ]),
   )
   let effects = dict.get(sources.effects, spell4_id) |> result.unwrap([])
+  use holder_persistence <- result.try(holder_persistence_of(tables:, effects:))
   let place =
     RowPlace(
       struck_by:,
@@ -4636,6 +4973,7 @@ fn spell_of(
         ],
         [effect_kind.Despawn],
         [effect_kind.UnitState],
+        [effect_kind.SummonPet],
       ],
       fn(kinds) { rows_read(readings:, kinds:) },
     ),
@@ -4786,6 +5124,7 @@ fn spell_of(
       target_cast:,
       caster_persistence:,
       target_persistence:,
+      holder_persistence:,
       phase_delays_ms: delays,
       threshold_ms: row.threshold_time,
       stages:,
@@ -6493,6 +6832,7 @@ fn struck_aim_of_kind(kind kind: Kind) -> Result(Aim, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
+    | SummonEffect(..)
     | ProxyEffect(..)
     | ReturnProxyEffect(..) -> Error(Nil)
   }
@@ -6709,10 +7049,14 @@ fn kind_reading(
       use <- when_reached(reaches:)
       charge_change_reading(tables:, effect:)
     }
-    effect_kind.Immunity
-    | effect_kind.SummonPet
-    | effect_kind.GiveSchematic
-    | effect_kind.Unread(..) -> Ok(LeftOut(why: TypeNotRead))
+    effect_kind.SummonPet | effect_kind.Unread(..) ->
+      case summon_class(effect:) {
+        Ok(class) ->
+          summon_reading(tables:, sources:, spell4_id:, effect:, class:)
+        Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.Immunity | effect_kind.GiveSchematic ->
+      Ok(LeftOut(why: TypeNotRead))
   }
 }
 
@@ -8530,7 +8874,22 @@ fn proxy_reading(
       False -> Ok(Nil)
     },
   )
-  use condition <- result.try(proxy_condition_of(tables:, effect:))
+  // A Proxy that ticks until removed has its apply gate read once, at the go
+  // (`Periodic.at_go`); one that ticks for a durationTime has it read at each tick, with the
+  // gate its dataBits06 names and its target gate. A reading of the rows and tier texts: no
+  // client code reads either column. Power Link's press is the first case: its go starts
+  // 79790, under which its own apply gate would refuse every tick (rows 210449 and 210627).
+  // Disruptive Module's tier 9 is the second: its text 491159 asks its range "each tick"
+  // (rows 133949 and 133970).
+  let read_at_the_go =
+    effect.tick_time > 0
+    && lasts.is_until_removed(lasting_row_of(effect:).lasts)
+  let at_each_tick = case read_at_the_go {
+    False -> effect
+    True ->
+      spell4_effects.Spell4Effects(..effect, prerequisite_id_caster_apply: 0)
+  }
+  use condition <- result.try(proxy_condition_of(tables:, effect: at_each_tick))
   let read = fn(period) {
     Ok(Applied(ReadProxy(targets:, condition:, period:)))
   }
@@ -8544,7 +8903,12 @@ fn proxy_reading(
             id: effect.prerequisite_id_caster_persistence,
             lookups: prerequisite.lookups_of(tables:),
           ))
-          read(Some(Periodic(schedule:, persistence:)))
+          use at_go <- result.try(case read_at_the_go {
+            False -> Ok([])
+            True ->
+              caster_gates_of(tables:, effect:, data_bits06_names_a_gate: False)
+          })
+          read(Some(Periodic(schedule:, persistence:, at_go:)))
         }
         Error(ticking.NoTick(tick_ms:, duration_ms:)) ->
           Error(ProxyNoTick(
@@ -9566,7 +9930,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Summons",
-      missing: "a summon effect (type 98) is read by no rule, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; a summon in any other spell is dropped with its row left out and nothing else of the spell changes",
+      missing: "every summon row (Spell4Effects types 21, 36, 98 and 137) but the 74 bot rows of type 98 is unread, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; an unread summon in any other spell is dropped with its row left out and nothing else of the spell changes",
+    ),
+    gap.Entry(
+      area: "Summons",
+      missing: "a bot does part of its job: the Bruiserbot's blow is not built, nor the shield the Repairbot gives its owner; the button that summons a bot does not become its order while the bot is out (`Spell4.spell4IdPetSwitch`); a bot runs to its target in a straight line, which can cut through a hill; and a monster never attacks a bot",
     ),
     gap.Entry(
       area: "Proxy children",
@@ -9582,7 +9950,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
-      missing: "the allies of the caster in the area of a spell that hits no foes are found for a Heal or HealShields row, for a Proxy, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection with an end of its own, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in an aura that ends after the go, which ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach the party members in range), and on the caster when its area counts it (flag 0x20 of its target mechanics), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that is no aura (the Warrior's Power Link rows 210445 to 210447 of Spell4 79787) or in an aura that ends at or before the go, and a field (a cast of method 10 with an end) is looked at again every 500 ms until its aura ends, a guess, so its change follows who stands inside it; such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area (it has no life in the rows of Emergency Reserves' 117293 and Soothe's 192394, and it keeps its state until removed in the row of the Warrior's Power Link, 210628 of Spell4 79790, which gives the state to nobody), and a row of Barrier's child of a type no rule reads (228254); a Proxy with a tickTime at allies is refused when the child it names is beneficial and its spell finds no allies; a heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused",
+      missing: "the allies of the caster in the area of a spell that hits no foes are found for a Heal or HealShields row, for a Proxy, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in a spell that ends what it gave: a spell whose rows name the casts each unit holds them under is checked for each unit (Power Link's 79787, rows 210445 to 210447, under the caster's 79790 or 79824, prerequisite 37409), and an aura that ends after the go ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach the party members in range), and on the caster when its area counts it (flag 0x20 of its target mechanics), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that ends nothing it gave or in an aura that ends at or before the go, and a field (a cast of method 10) is looked at again every 500 ms until its aura ends, or for one without an end (Power Link's 79790) as long as the cast is held, a guess, so its change follows who stands inside it; in a field without an end a state kept until removed marks each ally inside (Power Link's 210628); such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area with no life (the rows of Emergency Reserves' 117293 and Soothe's 192394), and a row of Barrier's child of a type no rule reads (228254); a Proxy with a tickTime at allies is refused when the child it names is beneficial and its spell finds no allies; a heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused, except the mark of a field without an end; a row's target persistence that names casts a unit is under is read only for a spell with a type 11 row at the area that lasts until removed and whose conditions are all of PrerequisiteType 50 (Power Link's 37409), and the other spells with such a column are not read so",
     ),
     gap.Entry(
       area: "Spell areas",
@@ -9610,7 +9978,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Procs",
-      missing: "a Proc row of kind 16, 146, 51 or 115 with targetFlags 2 or 4 is held by the player the press named (flags 2, or the caster in a press at oneself) or by each ally the area selects (flags 4, Healing Salve's 86457 and Sentinel's 139830), and an ally's connection tells the caster the events of a creature's blow on the ally, which fire the entry the caster holds for that ally (the limit counts for each ally, a guess, so a second press of the spell within the row's life is a new source with a window of its own and a blow just after it heals again); a blow of a player on the ally, a blow that kills the ally, a blow while the caster does not see the ally, the death, heal and other events of the ally raise or fire nothing; a row aimed at the creature that struck the ally fires nothing when that creature is not in the caster's picture, built as doing nothing while whether it should fire is an open question; the caster holds one entry for each ally; a row with a holder gate, an event gate or a delay, a row of another kind (Affinity's 207508 and 207874 are kind 21), flags 3, 5, 6 and 7, a row of a struck unit's child or of a spell that hits foes, and a row that lasts until removed in a spell that is no aura that ends are left out, and no creature holds a proc",
+      missing: "a Proc row of kind 16, 146, 51 or 115 with targetFlags 2 or 4 is held by the player the press named (flags 2, or the caster in a press at oneself) or by each ally the area selects (flags 4, Healing Salve's 86457 and Sentinel's 139830), and an ally's connection tells the caster the events of a creature's blow on the ally, which fire the entry the caster holds for that ally (the limit counts for each ally, a guess, so a second press of the spell within the row's life is a new source with a window of its own and a blow just after it heals again); a blow of a player on the ally, a blow that kills the ally, a blow while the caster does not see the ally, the death, heal and other events of the ally raise or fire nothing; a row aimed at the creature that struck the ally fires nothing when that creature is not in the caster's picture, built as doing nothing while whether it should fire is an open question; the caster holds one entry for each ally; a row with a holder gate, an event gate or a delay, a row of another kind (Affinity's 207508 and 207874 are kind 21), flags 3, 5, 6 and 7, a row of a struck unit's child or of a spell that hits foes, and a row that lasts until removed in a spell that is no aura that ends are left out, and no creature holds a proc; the Medic's Emergency AMP (Spell4 58932) so gives its allies nothing: its Proc row 147326 is behind an event gate on the ally's health (Prerequisite 13985, type 40, at most 30 percent), which the server does not read for an ally",
     ),
     gap.Entry(
       area: "Procs",
