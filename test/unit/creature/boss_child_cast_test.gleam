@@ -1069,13 +1069,13 @@ pub fn blinding_flash_strikes_and_blinds_only_a_player_who_faces_gurka_test() ->
   // PositionalRequirement 1: centre 0, range 90, the struck player turning: 45 degrees to
   // each side of the way to the boss. Player 1 faces it, 2 away, 3 and 4 a degree inside and
   // outside the arc.
-  let fight =
+  let opened =
     fought(rows: [kit_special(gurka, blinding_flash, 0)])
     |> moved(1, facing_off(0.0, -4.0, 0.0))
     |> joined(2, facing_off(3.0, -4.0, 180.0))
     |> joined(3, facing_off(-3.0, -4.0, 44.0))
     |> joined(4, facing_off(5.0, -4.0, -46.0))
-    |> run(8000)
+  let fight = run(opened, 8000)
   assert struck(fight, blinding_flash)
     == [#(5500, unit_of(1)), #(5500, unit_of(3))]
     as "damage row 102003 strikes a player who faces the boss"
@@ -1089,6 +1089,16 @@ pub fn blinding_flash_strikes_and_blinds_only_a_player_who_faces_gurka_test() ->
       #(5800, unit_of(1), [], [122_772]),
       #(5800, unit_of(3), [], [122_772]),
     ]
+  // Player 3 leaves the world between the go and the blind's delay.
+  let gone = run(opened, 5600)
+  let assert Ok(left) = dict.get(gone.players, 3) as "player 3"
+  let gone = told(fight: gone, input: creature_fight.Unseen(by: left))
+  let gone = Fight(..gone, players: dict.delete(gone.players, 3)) |> run(8000)
+  assert list.map(casts(gone, blind), fn(cast) {
+      { cast.1 }.primary_target_unit_id
+    })
+    == [unit_of(1)]
+    as "a delayed child of a player who left is never cast"
 }
 
 pub fn gronds_bite_strikes_everyone_in_its_cone_and_still_alternates_test() -> Nil {
