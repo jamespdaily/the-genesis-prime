@@ -7,6 +7,19 @@ import genesis_prime/character/message.{type Message}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/unit/unit_carried.{type Carried}
 
+/// What the link is told of a message the unit sent the character.
+pub type ForLink {
+  /// The unit's last message.
+  Last(from: UnitAddress)
+  /// The unit forwarded the client message the link numbered `seq`: the character has it.
+  Took(seq: Int)
+}
+
+/// What the link is told of `message`, or `Error(Nil)` when it is told nothing.
+pub fn for_link(message _message: Message) -> Result(ForLink, Nil) {
+  panic as "not built"
+}
+
 /// The unit that sent `message` as its last, or `Error(Nil)` for any other message.
 pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
   case message {

@@ -10,18 +10,25 @@
 //// - The budget is this project's guess: 3 recoveries, restarting once 60 s have passed since the
 ////   last recovery began.
 
+import genesis_prime/character/intent/character as intent_character
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
+import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
 import support/connection_rule_support as support
 import support/game_connection_support
 import support/map_loss_support
+import support/unit_driver
 import tools/owned_test
 
 pub fn a_map_crash_rebuilds_a_player_from_the_last_saved_report_test() -> Nil {
@@ -213,4 +220,74 @@ pub fn a_map_killed_during_a_rejoin_ends_the_connection_with_reason_8_test() -> 
     )
     == LostUserServer
     as "the map ended before its answer to the join: the connection ends with reason 8"
+}
+
+/// The client's messages told to a unit by the step `taken`.
+fn told_to_a_unit(
+  taken taken: step.ConnectionStep(exchange.Request),
+) -> List(unit_message.LinkMessage) {
+  let effects = case taken {
+    step.Effects(effects:) -> effects
+    step.EffectsThenAsk(effects:, ..) -> effects
+  }
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      step.OwnEffect(step.Tell(
+        request: connection_exchange.AskGame(exchange.TellUnit(
+          told: unit_message.FromLinkTold(message:),
+          ..,
+        )),
+        ..,
+      )) -> Ok(message)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The client's vacuum of its loot, which the unit forwards to the character.
+fn read_a_loot_vacuum(
+  state state: game_connection.State,
+) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
+  game_connection_support.read(
+    state:,
+    bytes: game_connection_support.world_message(
+      message_id: loot_vacuum.message_id,
+      body: bit_stream.must(LootVacuum, loot_vacuum.encode),
+    ),
+  )
+}
+
+pub fn a_map_crash_with_a_message_under_way_leaves_the_client_heard_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let message = fn(seq) {
+    [unit_message.Client(seq:, intent: intent_character.LootVacuum)]
+  }
+  let address = game_connection_support.own_address()
+  // The unit stopped for its map's crash, and the connection takes the client's message before
+  // the unit's `MapLost`: the message finds no unit to take it.
+  let state =
+    unit_driver.with_unit(
+      state: game_connection_support.in_world(),
+      change: fn(unit) { unit_entry.stopped(state: unit) },
+    )
+  let #(state, taken) = read_a_loot_vacuum(state:)
+  assert told_to_a_unit(taken) == message(1)
+  let #(state, joining) =
+    map_loss_support.saved_loss(state:, address:, ms: 1000)
+  let #(state, joined) =
+    map_loss_support.answered_at(
+      state:,
+      taken: joining,
+      ms: 1000,
+      outcome: step.Answer(
+        connection_exchange.FromGame(
+          exchange.FromMap(game_connection_support.map_answer(joining)),
+        ),
+      ),
+    )
+  assert told_to_a_unit(joined) == message(1)
+    as "the unit of the new map is told the message"
+  let #(_, next) = read_a_loot_vacuum(state:)
+  assert told_to_a_unit(next) == message(2)
+    as "and the client's next message is taken"
 }

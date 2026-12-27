@@ -235,6 +235,8 @@ pub type Input {
   /// unit (`CharacterAfterUnit` in genesis_prime/link/routing): the link numbers it, tells the
   /// unit and takes no frame until the character settles it.
   IntentTaken(intent: intent_character.Intent)
+  /// The unit forwarded the client message numbered `seq` to the character.
+  IntentForwarded(seq: Int)
   /// A whole message the host does not take at a stage the host holds, for the
   /// link's log of ids already logged as unhandled.
   NotTaken(message_id: Int)
@@ -308,6 +310,7 @@ pub fn step(
     CharacterSent(message:) -> character_sent(state:, message:)
     UnitSent(mail:) -> unit_sent(state:, mail:)
     IntentTaken(intent:) -> intent_taken(state:, intent:)
+    IntentForwarded(seq: _) -> panic as "not built"
     NotTaken(message_id:) ->
       case state.stage {
         Playing(..) -> unhandled(state:, message_id:)

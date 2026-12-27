@@ -15,6 +15,7 @@ import character/ability/limited_action_set_support
 import character/world_entry_support
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/intent/character as intent_character
+import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest
 import genesis_prime/data/message/bit_stream
@@ -354,6 +355,55 @@ fn a_character_intent() -> intent_character.Intent {
   intent_character.Quest(
     asked: quest.AbandonAsked(request: QuestAbandon(quest_id: 5)),
   )
+}
+
+// ---- which client message an ending unit took ----
+
+/// What the link is told of each message `outs` send the character, in order.
+fn link_is_told(outs outs: List(Out)) -> List(last_message.ForLink) {
+  list.filter_map(outs, fn(each) {
+    case each {
+      out.ToCharacter(message:) -> last_message.for_link(message:)
+      out.Write(..)
+      | out.TellMap(..)
+      | out.TellMove(..)
+      | out.StartTimer(..)
+      | out.CancelTimer(..)
+      | out.Log(..)
+      | out.End(..) -> Error(Nil)
+    }
+  })
+}
+
+pub fn an_ended_unit_names_the_last_message_it_took_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The unit names a client message it took by forwarding it, ahead of its last message, and
+  // the link keeps any other for the next unit (genesis_prime/link/link `Unsettled`).
+  let client =
+    unit_input.FromLink(message: unit_message.Client(
+      seq: 3,
+      intent: a_character_intent(),
+    ))
+  let address = in_stage("entered").address
+  // Entered: the message is taken, and named before the unit's end.
+  let #(taken, forwarded) =
+    unit_take_support.take(state: in_stage("entered"), input: client)
+  let #(_, ending) =
+    unit_take_support.take(state: taken, input: unit_input.MapLost)
+  assert link_is_told(list.append(forwarded, ending))
+    == [last_message.Took(seq: 3), last_message.Last(from: address)]
+    as "a unit that took the message names it before its end"
+  // Ended: the message is dropped, and nothing names it.
+  let #(ended, dropped) =
+    unit_take_support.take(state: in_stage("ended"), input: client)
+  let #(stopped, ending) =
+    unit_take_support.take(state: ended, input: unit_input.Left)
+  assert link_is_told(list.append(dropped, ending))
+    == [last_message.Last(from: address)]
+    as "a unit that has ended names no message after it left"
+  // Stopped: nothing at all.
+  let #(_, dropped) = unit_take_support.take(state: stopped, input: client)
+  assert link_is_told(dropped) == [] as "a stopped unit names none"
 }
 
 // ---- the leaf of each kind ----
