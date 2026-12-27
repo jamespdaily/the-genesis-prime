@@ -258,6 +258,10 @@ pub type Told {
   /// kind's checks (`relay.landing_kind_of`) and sends it as `Relayed(Landed(landing))` to
   /// `Unit(to)` (`landing_told`).
   TellLanding(from: UnitAddress, to: UnitAddress, landing: Landing)
+  /// The player of the unit `from` finished a use of the stored unit at `spawn` in a copy
+  /// of a dungeon. A tell, from a connection, taken from any unit of this run of the map,
+  /// also one that has just left, for the map's events (genesis_prime/map/public_event).
+  UsedInCopy(from: UnitAddress, spawn: SpawnId)
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
   FromCharacter(told: CharacterTold)

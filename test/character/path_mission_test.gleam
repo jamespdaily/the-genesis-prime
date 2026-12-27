@@ -408,6 +408,7 @@ pub fn the_targets_of_a_path_checklist_get_distinct_indexes_and_complete_it_test
       candidates: list.map(spawns, fn(spawn) {
         checklist_index.Candidate(
           spawn:,
+          world_id: 0,
           unit: quest_support.unit_of(creature: 19_161),
         )
       }),

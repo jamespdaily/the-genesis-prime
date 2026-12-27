@@ -180,7 +180,7 @@ fn update(objective: ObjectiveNews) -> PublicEventObjectiveUpdate {
     count: objective.count,
     dynamic_required: objective.dynamic_required,
     ratio: float32.to_bits(
-      value: int.to_float(objective.count) /. int.to_float(objective.needed),
+      value: int.to_float(objective.counted) /. int.to_float(objective.needed),
     ),
     resource_pool: no_resource_pool,
     value: 0,

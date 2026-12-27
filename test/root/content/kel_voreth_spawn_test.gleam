@@ -1,17 +1,18 @@
 //// The spawn rows of the built dungeons, as the content load starts them: Kel Voreth's
 //// (World 1336, migrations 0102, 0107 and 0115), Stormtalon's Lair's (382), the Sanctuary
-//// of the Swordmaiden's (1271, both of migrations 0126 and 0127) and Skullcano's (1263,
-//// migration 0129). Expected values come from these places.
+//// of the Swordmaiden's (1271, both of migrations 0126 and 0127), Skullcano's (1263,
+//// migration 0129) and Infestation's (1232, migrations 0138 and 0139). Expected values come
+//// from these places.
 //// - The WorldLocation2 rows of the goals' anchors, where the bosses stand: Kel Voreth's
 ////   25145, 25324 and 25325; the Lair's 12733, 12734, 12736 and 17903 (its optional boss);
 ////   the Sanctuary's 22123 to 22126, 22128 (Selene), 22129, 22130, 22135 and 32024 (its
 ////   optional bosses); Skullcano's 18091, 18092, 18093, and 18090 and 19718 (its optional
-////   bosses). That each boss stands on its anchor is a guess.
+////   bosses); Infestation's 49446. That each boss stands on its anchor is a guess.
 //// - Each boss's height: the client's own floor at the anchor's x and z (the ground,
 ////   structure and prop files; scripts/data/dungeon_scan.py `floors`). Kel Voreth's three
 ////   keep their anchor's height. Selene stands on the temple's floor, 8.0 above her anchor.
 //// - Creature2 `minLevel` and `maxLevel` of the bosses: 20 in the Lair, 25 in Kel Voreth,
-////   40 in the Sanctuary, 35 in Skullcano.
+////   40 in the Sanctuary, 35 in Skullcano, 21 in Infestation.
 //// - The migrations' headers: the source of each row.
 //// - PublicEventObjective 453 of Kel Voreth's event (PublicEvent 161): its WorldLocation2
 ////   25403, and its TargetGroup 3850, which names Darkwitch Gurka (Creature2 33049), whom
@@ -48,6 +49,8 @@ const swordmaiden = 1271
 
 const skullcano = 1263
 
+const infestation = 1232
+
 /// A migrated database of the test's own, and each world's spawns as the load puts them.
 fn loaded() -> #(String, fn(Int) -> spawn.WorldSpawns) {
   let database = database_support.new_database(on: database_support.shared())
@@ -60,7 +63,7 @@ pub fn every_dungeon_spawn_starts_and_none_is_left_out_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(database, world_of) = loaded()
   list.each(
-    [kel_voreth, stormtalons_lair, swordmaiden, skullcano],
+    [kel_voreth, stormtalons_lair, swordmaiden, skullcano, infestation],
     fn(world_id) {
       let world = world_of(world_id)
       let stored =
@@ -126,6 +129,7 @@ pub fn each_dungeon_boss_has_one_spawn_on_its_anchor_at_its_level_test() -> Nil 
       #(skullcano, 24_489, 18_093, -692.7, 35),
       #(skullcano, 24_493, 18_090, -978.86, 35),
       #(skullcano, 24_490, 19_718, -692.03, 35),
+      #(infestation, 26_833, 49_446, -499.99, 21),
     ],
     fn(boss) {
       let #(world_id, creature, location, height, level) = boss
@@ -205,6 +209,8 @@ pub fn the_dungeon_rows_name_their_source_and_hold_a_height_test() -> Nil {
         "24475,24486,24489,24490,24493,32942,32943,40772,44332",
         "25368",
       ),
+      // The vents, breaches, supplies, panel, boss, exit and three doors.
+      #(infestation, "22489,22493,22494,22662,22806,26833,36844", ""),
     ],
     fn(row) {
       let #(world_id, client, chosen) = row

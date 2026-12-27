@@ -184,6 +184,7 @@ pub fn candidates_of(
       as "the client holds the creature of every row"
     spawn.checklist_candidate(
       spawn_id: row.id,
+      world_id: row.world_id,
       creature:,
       faction_id: row.faction_id,
     )

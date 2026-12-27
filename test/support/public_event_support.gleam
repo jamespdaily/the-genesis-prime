@@ -44,6 +44,7 @@ pub fn kill_news(
     status:,
     count:,
     needed:,
+    counted: count,
     dynamic_required: 0,
     elapsed_ms:,
     place: Some(WorldLocation2Id(18_766)),
@@ -61,6 +62,7 @@ pub fn timed_news(
     status:,
     count:,
     needed: 1,
+    counted: count,
     dynamic_required: 0,
     elapsed_ms:,
     place: Some(WorldLocation2Id(18_766)),
@@ -139,6 +141,7 @@ pub fn kel_voreth_news(
       445 -> 3
       _ -> 1
     },
+    counted: count,
     dynamic_required: 0,
     elapsed_ms:,
     place: case id {

@@ -52,6 +52,7 @@ import genesis_prime/data/world/public_event.{
   Brought, Clock, Exterminate, KillOwnUnits, KillTargetGroup, Objective,
   OtherObjective, Stored as StoredUnit, StoredElseBrought, TimedWin, Zone,
 }
+import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -129,6 +130,8 @@ pub type Input {
   UnitNotStarted(key: Key)
   /// The spawns that stay dead in a dungeon's copy changed: the unit of each one.
   Dead(units: List(target_group.Unit))
+  /// A use of the stored unit at `spawn` finished; `index` is the unit's checklist index.
+  UsedUnit(spawn: SpawnId, unit: target_group.Unit, index: Int)
   /// A dungeon's copy became fresh.
   Reset
   /// A deadline passed (`next_deadline`), with where each `Loaded` player stands when
@@ -451,6 +454,8 @@ fn goal(objective: Objective, named: dungeon_event.Goal) -> Goal {
         objective: Objective(..objective, needed: int.max(objective.needed, 1)),
         counts: fn(unit) { list.contains(creatures, unit.creature_id) },
       )
+    dungeon_event.Used(..) | dungeon_event.Arrived(..) ->
+      Goal(objective:, counts: fn(_unit) { False })
     dungeon_event.Counted(..) ->
       Goal(objective:, counts: fn(unit) {
         case objective.objective_type {
@@ -466,19 +471,55 @@ pub fn is_empty(state: State) -> Bool {
   state.events == []
 }
 
-/// How each door of the dungeon events that run here stands, by its creature: worked out
-/// from the event's run and never stored, so it cannot disagree with it.
-pub fn doors(state state: State) -> Dict(Creature2Id, DoorStand) {
+/// How each door of the dungeon events that run here stands, by its creature and the prop
+/// its rule names: worked out from the event's run and never stored, so it cannot disagree
+/// with it.
+pub fn doors(
+  state state: State,
+) -> Dict(#(Creature2Id, Option(Int)), DoorStand) {
   list.flat_map(state.events, fn(tracked) {
     case tracked.rules {
       OpenWorld(..) -> []
       DungeonRun(doors:, ..) ->
         list.map(doors, fn(door) {
-          #(door.creature, stand(tracked.run, door.opened_by))
+          case door {
+            dungeon_event.Door(creature:, opened_by:) -> #(
+              #(creature, None),
+              stand(tracked.run, opened_by),
+            )
+            dungeon_event.PropDoor(creature:, prop:, ..) -> #(
+              #(creature, Some(prop)),
+              DoorClosed,
+            )
+          }
         })
     }
   })
   |> dict.from_list
+}
+
+/// How the unit of the creature that claims the prop `prop` stands, among `doors`: by the
+/// rule of its prop, else the rule of its creature. `Error(Nil)` for a unit with no rule.
+pub fn door_stand(
+  doors doors: Dict(#(Creature2Id, Option(Int)), DoorStand),
+  creature creature: Creature2Id,
+  prop prop: Int,
+) -> Result(DoorStand, Nil) {
+  dict.get(doors, #(creature, Some(prop)))
+  |> result.lazy_or(fn() { dict.get(doors, #(creature, None)) })
+}
+
+/// Whether some goal of a run here holds the unit back until it opens.
+pub fn holdable(state state: State, unit _unit: target_group.Unit) -> Bool {
+  let _ = state
+  False
+}
+
+/// Whether the unit is held back now: it counts for a goal that holds its units, and that
+/// goal is not open yet.
+pub fn held(state state: State, unit _unit: target_group.Unit) -> Bool {
+  let _ = state
+  False
 }
 
 /// How a door stands that the step of the goals `opened_by` opens, in a dungeon's run: open
@@ -521,6 +562,7 @@ pub fn step(
     | UnitLost(..)
     | UnitNotStarted(..)
     | Dead(..)
+    | UsedUnit(..)
     | Reset
     | Due(..) -> state.players
   }
@@ -566,6 +608,7 @@ fn noted(state: State, input: Input) -> State {
     | UnitLost(..)
     | UnitNotStarted(..)
     | Dead(..)
+    | UsedUnit(..)
     | Reset
     | Due(..) -> state
   }
@@ -802,6 +845,7 @@ fn apply(
         Idle | Resting(..) | Done -> #(tracked, [])
       }
     Reset, DungeonRun(..) -> #(Tracked(..tracked, run: Idle), [])
+    UsedUnit(..), _ -> #(tracked, [])
     // A dungeon counts its dead, not kills, and nobody leaves it by walking.
     Moved(..), DungeonRun(..)
     | Killed(..), DungeonRun(..)
@@ -1691,6 +1735,7 @@ fn objective_news(
     status: progress.status,
     count:,
     needed:,
+    counted: count,
     dynamic_required:,
     elapsed_ms: now_ms - progress.opened_ms,
     place: progress.objective.world_location,

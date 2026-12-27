@@ -50,8 +50,8 @@
 import genesis_prime/data/kind/world_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, type PublicEventObjectiveId, Creature2Id, MatchingGameMapId,
-  PublicEventObjectiveId, WorldId,
+  type Creature2Id, type Faction2Id, type PublicEventObjectiveId, Creature2Id,
+  MatchingGameMapId, PublicEventObjectiveId, WorldId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
@@ -74,20 +74,30 @@ pub type Entry {
   Clicked(reach: Float)
 }
 
+/// One portal outside that leads into a dungeon, with the place outside it.
+pub type Entrance {
+  Entrance(
+    /// The Creature2 row of the portal that leads in.
+    creature_id: Int,
+    /// The WorldLocation2 row beside it, which a player is returned to.
+    return_location_id: Int,
+    /// The faction whose players are returned there, `None` for both factions.
+    faction: Option(Faction2Id),
+  )
+}
+
 /// One built dungeon.
 pub type Dungeon {
   Dungeon(
     /// The World row of the dungeon itself.
     world_id: Int,
-    /// The Creature2 row of the portal that leads in.
-    entrance_creature_id: Int,
+    /// The portals that lead in.
+    entrances: List(Entrance),
     /// The Creature2 row of the portal inside that leads out.
     exit_creature_id: Int,
     /// The WorldLocation2 row a player enters the dungeon at.
     start_location_id: Int,
-    /// The WorldLocation2 row the exit returns a player to.
-    return_location_id: Int,
-    /// How its entrance is entered.
+    /// How its entrances are entered.
     entry: Entry,
     /// The height below which a player is moved to the start, for a dungeon with a pit.
     fall_height: Option(Float),
@@ -118,20 +128,18 @@ const pads = [
 const dungeons: List(Dungeon) = [
   Dungeon(
     world_id: 1336,
-    entrance_creature_id: 33_528,
+    entrances: [Entrance(33_528, 24_997, faction: None)],
     exit_creature_id: 40_771,
     start_location_id: 40_297,
-    return_location_id: 24_997,
     entry: WalkedInto(None),
     fall_height: None,
     finder_map_id: Some(11),
   ),
   Dungeon(
     world_id: 382,
-    entrance_creature_id: 23_700,
+    entrances: [Entrance(23_700, 12_676, faction: None)],
     exit_creature_id: 40_770,
     start_location_id: 17_697,
-    return_location_id: 12_676,
     entry: WalkedInto(
       Some(public_event.Circle(x: 5592.87, z: -1783.6, radius: 2.5)),
     ),
@@ -140,11 +148,10 @@ const dungeons: List(Dungeon) = [
   ),
   Dungeon(
     world_id: 1271,
-    entrance_creature_id: 52_411,
+    entrances: [Entrance(52_411, 32_913, faction: None)],
     exit_creature_id: 41_148,
     // A guess: the row before the three wing entrances 34429 to 34431, on the ground.
     start_location_id: 34_428,
-    return_location_id: 32_913,
     entry: WalkedInto(
       Some(public_event.Circle(x: 549.6, z: -3801.0, radius: 4.0)),
     ),
@@ -153,10 +160,9 @@ const dungeons: List(Dungeon) = [
   ),
   Dungeon(
     world_id: 1263,
-    entrance_creature_id: 32_444,
+    entrances: [Entrance(32_444, 45_623, faction: None)],
     exit_creature_id: 40_772,
     start_location_id: 17_870,
-    return_location_id: 45_623,
     entry: Clicked(reach: 9.0),
     fall_height: None,
     finder_map_id: None,
@@ -194,7 +200,9 @@ pub fn by_entrance(
   creature_id creature_id: Creature2Id,
 ) -> Result(Dungeon, Nil) {
   list.find(dungeons, fn(dungeon) {
-    dungeon.entrance_creature_id == creature_id.value
+    list.any(dungeon.entrances, fn(entrance) {
+      entrance.creature_id == creature_id.value
+    })
   })
 }
 
@@ -214,13 +222,15 @@ pub fn start(
   start_place.place_of_row(tables:, location_id: dungeon.start_location_id)
 }
 
-/// The place the dungeon's exit returns a player to. `Error(Nil)` for tables without the
-/// row, which `requirements` refuses at load.
+/// The place a player of the faction is returned to from the dungeon. `Error(Nil)` for
+/// tables without the row, which `requirements` refuses at load.
 pub fn return_place(
   tables tables: table_store.Tables,
   dungeon dungeon: Dungeon,
+  faction _faction: Faction2Id,
 ) -> Result(Place, Nil) {
-  start_place.place_of_row(tables:, location_id: dungeon.return_location_id)
+  use entrance <- result.try(list.first(dungeon.entrances))
+  start_place.place_of_row(tables:, location_id: entrance.return_location_id)
 }
 
 /// Where the pad or lift of this Creature2 row moves its user, when the objective it waits
@@ -274,7 +284,10 @@ pub fn requirements() -> List(table_store.Requirement) {
       to_table: "Creature2",
       missing: fn(tables) {
         list.flat_map(dungeons, fn(dungeon) {
-          [dungeon.entrance_creature_id, dungeon.exit_creature_id]
+          [
+            dungeon.exit_creature_id,
+            ..list.map(dungeon.entrances, fn(entrance) { entrance.creature_id })
+          ]
         })
         |> list.append(list.map(pads, fn(pad) { pad.creature_id }))
         |> list.filter(fn(id) {
@@ -288,7 +301,12 @@ pub fn requirements() -> List(table_store.Requirement) {
       to_table: "WorldLocation2",
       missing: fn(tables) {
         list.flat_map(dungeons, fn(dungeon) {
-          [dungeon.start_location_id, dungeon.return_location_id]
+          [
+            dungeon.start_location_id,
+            ..list.map(dungeon.entrances, fn(entrance) {
+              entrance.return_location_id
+            })
+          ]
         })
         |> list.append(list.map(pads, fn(pad) { pad.landing_location_id }))
         |> list.unique

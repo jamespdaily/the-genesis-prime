@@ -13,25 +13,35 @@
 ////   built. Worlds 22, 1229 (housing) and 3460 are no dungeons.
 //// - `WorldLocation2 40297`: the start of World 1336. `WorldLocation2 24997`: its return
 ////   place, in World 22.
+//// - `World 1232`: Infestation, a built expedition with one entrance for each faction,
+////   `Faction2` 167 (Exile) and 166 (Dominion). `WorldLocation2 16585` (World 51) and
+////   `28998` (World 22): their return places, this project's guess. `Creature2.22806`: its
+////   exit.
 
 import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/resurrection_window
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/unit/life/life
 import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/objective
+import genesis_prime/unit/start as unit_start
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import root/unit_take_support
 import support/house_door_support
 import support/place_support
@@ -191,6 +201,65 @@ pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
     as "the join is at full health"
   assert place == quest_plan_support.place_of(location_id: 24_997)
   assert !list.any(outs, tells_life) as "the leave follows at once"
+
+  // An expedition with an entrance for each faction returns each beside its own.
+  list.each([#(167, 16_585), #(166, 28_998)], fn(row) {
+    let #(faction_id, location_id) = row
+    let why = "Faction2 " <> int.to_string(faction_id)
+    let back = quest_plan_support.place_of(location_id:)
+    let dead = of_faction(dead_in(world_id: 1232), faction_id:)
+    let #(_, outs) = chose(unit: dead, choice: exit_instance)
+    assert moved_to(outs) == back as why
+    // By the exit creature, the living player leaves for the same place.
+    let alive = of_faction(standing_in(world_id: 1232), faction_id:)
+    let #(leaving, _) = used_exit(alive, creature_id: 22_806)
+    assert leaving.departing == Some(back) as why
+  })
+}
+
+fn of_faction(
+  unit: unit_state.State,
+  faction_id faction_id: Int,
+) -> unit_state.State {
+  unit_state.State(
+    ..unit,
+    identity: unit_start.Identity(..unit.identity, faction_id:),
+  )
+}
+
+/// A living player of level 22 in the world.
+fn standing_in(world_id world_id: Int) -> unit_state.State {
+  let dead = dead_in(world_id:)
+  unit_state.State(
+    ..dead,
+    life: unit_take_support.entered_as(class_id: 4, level: 22).life,
+  )
+}
+
+/// The unit after its cast used the object of `creature_id`.
+fn used_exit(
+  unit unit: unit_state.State,
+  creature_id creature_id: Int,
+) -> #(unit_state.State, List(Out)) {
+  let target =
+    target_group.Unit(
+      creature_id: Creature2Id(creature_id),
+      faction_id: Faction2Id(219),
+      unit_race_id: UnitRaceId(0),
+      set_id: 0,
+    )
+  objective.used(
+    entered: unit,
+    unit_settings: world_entry_support.unit_settings(),
+    now: world_entry_support.now(),
+    target:,
+    event: objective_event.Used(
+      target:,
+      checklist_index: 0,
+      unit: objective_event.SpawnedUnit(unit_id: 5, spawn_id: SpawnId(5)),
+      by_item: False,
+    ),
+  )
 }
 
 /// A dead player on its plot (World 1229) whose body lies at `body`, in a stay that began at

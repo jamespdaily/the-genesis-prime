@@ -1046,6 +1046,7 @@ pub fn goal(
     status:,
     count:,
     needed: 1,
+    counted: count,
     dynamic_required: 0,
     elapsed_ms: 0,
     place: option.None,

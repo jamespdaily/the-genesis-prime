@@ -3934,3 +3934,34 @@ PublicEventObjective	228	Infestation vent checklist objective	game_connection_ac
 PublicEventObjective	230	Infestation supplies objective	prerequisite_event_goal_test
 PublicEventObjective	1007	Infestation hull breach objective	prerequisite_event_goal_test
 PublicEventObjective	4698	Infestation objective that closes the supplies	prerequisite_event_goal_test
+PublicEvent	95	Expedition: Infestation	dungeon_event_test
+World	1232	Infestation	dungeon_test, map_dungeon_test
+World	51	Exile capital continent, type 1, with no dungeon record	dungeon_test
+Creature2	22988	Infestation shuttle, Exile	dungeon_event.requirements, map_dungeon_test
+Creature2	36831	Infestation shuttle, Dominion	dungeon_event.requirements, map_dungeon_test
+Creature2	22806	Infestation exit	dungeon_event.requirements, map_dungeon_test
+Creature2	22662	Infestation control panel	dungeon_event.requirements, map_dungeon_test
+Creature2	22494	Infestation door	dungeon_event.requirements, map_dungeon_test
+Creature2	22669	Infestation Lumbering Parasite	dungeon_event.requirements, map_dungeon_test
+Creature2	26833	Infestation Cyclopean Parasite	dungeon_event.requirements, map_dungeon_test
+Creature2	36505	Infestation Scuttling Shredder	dungeon_event.requirements, map_dungeon_test
+Creature2	36506	Infestation Lashing Horror	dungeon_event.requirements, map_dungeon_test
+Creature2	53820	Infestation Lashing Terror	dungeon_event.requirements, map_dungeon_test
+WorldLocation2	49654	Infestation start	dungeon.requirements, map_dungeon_test
+WorldLocation2	33170	Infestation exit	dungeon.requirements, map_dungeon_test
+WorldLocation2	16585	Infestation Exile return place	dungeon.requirements, map_dungeon_test
+WorldLocation2	28998	Infestation Dominion return place	dungeon.requirements, map_dungeon_test
+WorldLocation2	33174	Infestation arrival circle of objective 1005	dungeon.requirements, map_dungeon_test
+WorldLocation2	32902	Infestation arrival circle of objective 1438	dungeon.requirements, map_dungeon_test
+WorldLocation2	33178	Infestation vent	dungeon.requirements, map_dungeon_test
+WorldLocation2	33177	Infestation vent	dungeon.requirements, map_dungeon_test
+WorldLocation2	33179	Infestation vent	dungeon.requirements, map_dungeon_test
+WorldLocation2	32904	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32905	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32906	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32908	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32909	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	32912	Infestation breach	dungeon.requirements, map_dungeon_test
+WorldLocation2	16349	Infestation medical supplies	dungeon.requirements, map_dungeon_test
+WorldLocation2	16461	Infestation control panel	dungeon.requirements, map_dungeon_test
+WorldLocation2	49446	Infestation boss	dungeon.requirements, map_dungeon_test

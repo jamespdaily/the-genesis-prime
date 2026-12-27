@@ -18,21 +18,29 @@
 //// - The issue's decision that a login never uses old coordinates in another copy: a copy is
 ////   in use for a login only if it was made new (its map's start, a reset) before the login's
 ////   save, and not at the same millisecond.
+//// - `World 1232`: Infestation, whose event 95 the map runs: the three vents (objective 228,
+////   Creature2 22493), then six breaches (1007, 36844), the Medical Bay (1438), its supplies
+////   (230, 22489), then the parasites (229, 22669) and their boss (1500, 26833). The client
+////   holds no rule for what a map stores back: that the breaches and the parasites stand
+////   only once their goal is open is the issue's decision. WorldLocation2 33174 (-0.2, 87.6)
+////   and 32902 (-34.5, 69.1) are the circles of objectives 1005 and 1438.
 
 import genesis_prime/data/message/public_event_objective_status.{Active}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{
   type QuietServiceStep, Asked, CallerId, OwnEvent, ServiceTimerFired, Started,
   TimerId, UnitNotStarted, WatchId,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/static_object.{
-  type DoorStand, type StaticObject, DoorOpen,
+  type DoorStand, type StaticObject, DoorOpen, StaticObject,
 }
 import genesis_prime/shared/public_event/news.{
   type News, Ended, ObjectiveChanged,
@@ -47,6 +55,7 @@ import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support
 import support/map_spawn_support as spawns
+import support/place_support
 import support/public_event_support as news_of
 import tools/owned_test
 
@@ -795,4 +804,288 @@ pub fn a_reset_copy_starts_its_slain_spawns_and_its_event_again_test() -> Nil {
   assert told_on_arrival(state: fresh, at_ms: 100_000, connection: 1)
     == news_of.fresh_kel_voreth_join(0)
     as "the run starts again with the player who comes"
+}
+
+const infestation_copy = MapId(world_id: 1232, instance: 7)
+
+const panel = 31
+
+const boss = 41
+
+const lumbering = 42
+
+const breaches = [11, 12, 13, 14, 15, 16]
+
+fn aboard(x: Float, z: Float) -> Place {
+  place_support.at(world_id: 1232, world_zone_id: 1157, x:, y: -500.0, z:)
+}
+
+/// Where a player sees everything of the ship, in no goal's circle.
+fn deck() -> Place {
+  aboard(0.0, 60.0)
+}
+
+fn ship_object(number: Int, creature_id: Int, index: Int) -> StaticObject {
+  StaticObject(
+    ..spawn_support.holoring(number:, place: aboard(int.to_float(number), 80.0)),
+    creature_id: Creature2Id(creature_id),
+    faction_id: 219,
+    base_faction_id: 219,
+    checklist_index: index,
+  )
+}
+
+fn ship_creature(number: Int, creature_id: Int, faction_id: Int) -> Spawn {
+  Spawn(
+    ..spawn_support.battle_beast(number:, x: 0.0),
+    creature_id: Creature2Id(creature_id),
+    faction_id:,
+    base_faction_id: faction_id,
+    place: aboard(int.to_float(number) -. 50.0, 80.0),
+  )
+}
+
+/// A copy of Infestation with its goals' objects and creatures, started, nobody in it.
+fn infestation_copy_state() -> State {
+  let state =
+    map_support.in_map_with_objects(
+      map: infestation_copy,
+      spawns: [
+        ship_creature(panel, 22_662, 219),
+        ship_creature(boss, 26_833, 845),
+        ship_creature(lumbering, 22_669, 218),
+      ],
+      objects: list.flatten([
+        list.index_map([1, 2, 3], fn(number, index) {
+          ship_object(number, 22_493, index)
+        }),
+        list.index_map(breaches, fn(number, index) {
+          ship_object(number, 36_844, index)
+        }),
+        [ship_object(21, 22_489, 0)],
+      ]),
+    )
+  spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started)).0
+}
+
+/// The connection's player enters the ship at `place` and is ready: the join's step and the
+/// ready's.
+fn boards(
+  state: State,
+  at_ms: Int,
+  connection: Int,
+  place: Place,
+) -> #(
+  State,
+  QuietServiceStep(map_message.Outgoing),
+  QuietServiceStep(map_message.Outgoing),
+) {
+  let #(state, joined) =
+    spawns.join_hiding_at(
+      state:,
+      at_ms:,
+      connection:,
+      place:,
+      alive: True,
+      hidden: set.new(),
+    )
+  let #(state, readied) = spawns.ready(state:, at_ms:, connection:)
+  #(state, joined, readied)
+}
+
+fn told_to_map(
+  state: State,
+  at_ms: Int,
+  told: map_message.Told,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  spawns.feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(step.Told(message: map_message.Tells(told))),
+  )
+}
+
+fn walks(
+  state: State,
+  at_ms: Int,
+  connection: Int,
+  place: Place,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let unit = map_support.unit(state:, connection:)
+  told_to_map(state, at_ms, map_message.Moved(unit:, place:, seq: at_ms))
+}
+
+/// The use of the unit of `spawn` that the player of the address `from` finished.
+fn use_told(
+  state: State,
+  from: unit_address.UnitAddress,
+  spawn: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  told_to_map(state, 7000, map_message.UsedInCopy(from:, spawn: SpawnId(spawn)))
+}
+
+/// Player 1 uses each of these spawns: the state and the last use's step.
+fn uses(
+  state: State,
+  used: List(Int),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let from = map_support.unit(state:, connection: 1)
+  let assert [first, ..rest] = used
+  list.fold(rest, use_told(state, from, first), fn(taken, spawn) {
+    use_told(taken.0, from, spawn)
+  })
+}
+
+/// The spawns of the static objects a step creates for the player `connection`.
+fn objects_seen(
+  taken: QuietServiceStep(map_message.Outgoing),
+  state: State,
+  connection: Int,
+) -> List(Int) {
+  list.key_filter(
+    spawns.sends(taken),
+    step.Unit(map_support.unit(state:, connection:)),
+  )
+  |> list.flat_map(fn(message) {
+    case message {
+      map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
+        list.map(units, fn(unit) {
+          let SpawnId(number) = unit.0
+          number
+        })
+      _ -> []
+    }
+  })
+  |> list.sort(int.compare)
+}
+
+/// The spawn numbers a step starts a creature at.
+fn starts_at(taken: QuietServiceStep(map_message.Outgoing)) -> List(Int) {
+  list.filter_map(started(taken), fn(source) {
+    case source {
+      spawn_source.Stored(id: SpawnId(number)) -> Ok(number)
+      _ -> Error(Nil)
+    }
+  })
+  |> list.sort(int.compare)
+}
+
+/// The count of the goal `id` the player `connection` is told last in the step.
+fn counted_of(
+  taken: QuietServiceStep(map_message.Outgoing),
+  state: State,
+  connection: Int,
+  id: Int,
+) -> List(Int) {
+  list.flat_map(news_of.noticed_to(taken, state, connection), fn(item) {
+    case item {
+      news.Joined(snapshot:) -> snapshot.objectives
+      ObjectiveChanged(objective:) -> [objective]
+      _ -> []
+    }
+  })
+  |> list.filter_map(fn(objective) {
+    case objective.id.value == id {
+      True -> Ok(objective.counted)
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// Player 1 aboard, in the circle of objective 1005, so the vents' goal is open.
+fn at_the_vents() -> State {
+  let #(state, _, _) = boards(infestation_copy_state(), 6000, 1, deck())
+  walks(state, 6500, 1, aboard(-0.2, 87.6)).0
+}
+
+/// Player 1 with every goal up to the supplies' done, so the parasites' step is open: the
+/// state and the step that opened it.
+fn at_the_parasites() -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(state, _) = uses(at_the_vents(), [1, 2, 3, ..breaches])
+  let #(state, _) = walks(state, 6600, 1, aboard(-34.5, 69.1))
+  uses(state, [21])
+}
+
+pub fn a_use_told_after_its_player_left_counts_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = at_the_vents()
+  let from = map_support.unit(state:, connection: 1)
+  let #(state, _) = spawns.leave(state:, at_ms: 6800, connection: 1)
+  // The vent's use, which the map takes after the leave.
+  let #(state, _) = use_told(state, from, 1)
+  // A unit of another run of the map, a spawn of no open goal or door and one of nothing.
+  let earlier =
+    unit_address.issue(
+      map: infestation_copy,
+      incarnation: 2,
+      number: 1,
+      rank: 1,
+    )
+  let #(state, _) = use_told(state, earlier, 2)
+  let #(state, _) = use_told(state, from, boss)
+  let #(state, _) = use_told(state, from, 999)
+  let #(state, _, readied) = boards(state, 8000, 2, deck())
+  assert counted_of(readied, state, 2, 228) == [1]
+}
+
+pub fn a_held_spawn_appears_when_its_goal_opens_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // Before its goal a breach is not shown and the parasites are not started.
+  let #(state, joined, _) = boards(infestation_copy_state(), 6000, 1, deck())
+  assert objects_seen(joined, state, 1) == [1, 2, 3, 21]
+  assert starts_at(joined) == [panel]
+  let #(state, _, _) = boards(state, 6000, 2, aboard(spawns.far, 0.0))
+  let #(state, _) = walks(state, 6500, 1, aboard(-0.2, 87.6))
+  // The breaches' goal opens: the player who sees them is sent them, the other is not.
+  let #(state, opened) = uses(state, [1, 2, 3])
+  assert objects_seen(opened, state, 1) == breaches
+  assert objects_seen(opened, state, 2) == []
+  // Out of sight and back after the goal closed: they are still there.
+  let #(state, _) = uses(state, breaches)
+  let #(state, _) = walks(state, 6600, 1, aboard(spawns.far, 0.0))
+  let #(state, back) = walks(state, 6700, 1, aboard(-34.5, 69.1))
+  assert list.filter(objects_seen(back, state, 1), list.contains(breaches, _))
+    == breaches
+  // The parasites start for those who see them when their step opens.
+  let #(state, opened) = uses(state, [21])
+  assert starts_at(opened) == [boss, lumbering]
+  // Slain, the boss counts and stays dead.
+  let #(state, slain) = spawns.slay(state:, at_ms: 7000, spawn: boss)
+  assert counted_of(slain, state, 1, 1500) == [1]
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: boss)
+  let #(state, _) = spawns.expired(state:, at_ms: 8000, unit_id:, life:)
+  let #(state, ended) =
+    spawns.creature_ended(state:, at_ms: 8000, watch: WatchId(life))
+  assert starts_at(ended) == []
+  let #(state, _) = walks(state, 9000, 1, aboard(spawns.far, 0.0))
+  let #(_, back) = walks(state, 9100, 1, deck())
+  assert !list.contains(starts_at(back), boss)
+}
+
+pub fn a_reset_retires_a_live_held_creature_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, opened) = at_the_parasites()
+  assert starts_at(opened) == [boss, lumbering]
+  let #(boss_unit, boss_life) = spawns.creature_of(state:, spawn: boss)
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(state, taken) =
+    spawns.feed(
+      state:,
+      at_ms: 9100,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy,
+      )),
+    )
+  assert list.contains(spawns.creatures_told(taken), #(
+    boss_unit,
+    boss_life,
+    "Retire",
+  ))
+    as "the live boss is retired"
+  let #(state, ended) =
+    spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(boss_life))
+  assert starts_at(ended) == []
+  let #(_, joined, _) = boards(state, 9300, 1, deck())
+  assert starts_at(joined) == [panel] as "and held again with the others"
 }

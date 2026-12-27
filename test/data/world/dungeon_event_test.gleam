@@ -11,6 +11,10 @@
 ////   run.
 //// - Those of event 148 (Skullcano): 322, 323 and 324 are the steps, 3203 the timer bonus,
 ////   1989 has a count of -1 and 28 are not run.
+//// - Those of event 95 (Infestation): 1005, 228, 1007, 1438, 230, then 229 and 1500 are the
+////   steps, 4703 the timer bonus, 231, 1006, 4699 and 4698 are not run. Its rows give no
+////   medal points. TargetGroups 2324 (Creature2 22493), 4516 (36844) and 2323 (22489) name
+////   what goals 228, 1007 and 230 are finished with.
 //// - The props a door claims: the scan's list (scripts/data/dungeon_scan.py) of every prop
 ////   of a built dungeon whose model holds more than one collision shape; that such a model
 ////   can open is this project's guess from the files.
@@ -18,19 +22,24 @@
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, Creature2Id, Faction2Id, PublicEventId,
-  PublicEventObjectiveId,
+  PublicEventObjectiveId, TargetGroupId, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/table/target_group as target_group_rows
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event.{
-  type DungeonEvent, type Goal, Counted, Named,
+  type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, Counted, Named,
+  PropDoor, Used,
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event as event_rule
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/spawn
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -88,14 +97,18 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     })
     list.each(dungeon_event.goals(record), fn(goal) {
       case goal {
-        Counted(..) -> Nil
+        Counted(..) | Used(..) | Arrived(..) -> Nil
         Named(creatures:, ..) -> are_creatures(tables, creatures)
       }
     })
-    let medals = record.medals
-    assert 0 < medals.bronze
-      && medals.bronze < medals.silver
-      && medals.silver < medals.gold
+    case record.medals {
+      Some(medals) -> {
+        assert 0 < medals.bronze
+          && medals.bronze < medals.silver
+          && medals.silver < medals.gold
+      }
+      None -> Nil
+    }
   })
 }
 
@@ -111,6 +124,7 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
         447, 448, 450, 451, 453, 456, 457, 459, 461, 845, 846, 847, 869, 975,
         976, 977, 5178, 5344,
       ]),
+      #(95, [231, 1006, 4698, 4699]),
       #(145, [
         464, 539, 540, 554, 555, 556, 557, 558, 559, 561, 562, 828, 842, 843,
         844, 2380, 2381, 2382, 2487, 4867, 5177, 5343,
@@ -255,6 +269,11 @@ const models = [
   #("prp_door_torineboss_000.m3", Door),
   #("prp_door_iriseldanmicro_000.m3", Door),
   #("prp_door_moodie_000.m3", Door),
+  #("prp_shiphand_door_000.m3", Door),
+  #("prp_alarmlight_rmc_red_000.m3", NotADoor("an alarm light")),
+  #("prp_speaker_radiobookbottle_wood_000.m3", NotADoor("a speaker")),
+  #("prp_tank_vindgas_grey_000.m3", NotADoor("a gas tank")),
+  #("prp_turret_defiancetripod_000.m3", NotADoor("a turret")),
   #("prp_natural_vine_vinedoor_000.m3", Door),
   #("prp_walls_generic_bossindicator_hexagon_001.m3", Door),
   #("prp_artifact_eldan_002.m3", NotADoor("an Eldan artifact")),
@@ -332,8 +351,14 @@ const models = [
 ]
 
 /// The door props no unit claims, which so stand shut: Kel Voreth's third Osun door, whose
-/// creature is not known.
-const named_as_shut = [#(1336, 1_376_281)]
+/// creature is not known, and Infestation's three doors in the map's layouts, which bar no
+/// way.
+const named_as_shut = [
+  #(1232, 10_428_181_576_375),
+  #(1232, 10_432_476_543_671),
+  #(1232, 10_436_771_510_967),
+  #(1336, 1_376_281),
+]
 
 /// The scan's list as #(world, prop, model).
 fn scanned() -> List(#(Int, Int, String)) {
@@ -375,8 +400,20 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
         list.map(step, fn(goal) { goal.objective })
       })
     list.each(record.doors, fn(door) {
-      assert door.opened_by == [] || list.contains(steps, door.opened_by)
-        as "a door opens on a whole step, which a finished run has done"
+      case door {
+        dungeon_event.Door(opened_by: goals, ..)
+        | PropDoor(opens: AfterGoals(goals), ..) -> {
+          assert goals == [] || list.contains(steps, goals)
+            as "a door opens on a whole step, which a finished run has done"
+        }
+        PropDoor(opens: AfterUse(used), ..) -> {
+          let assert Ok(event) = public_event.get(tables:, id: record.event_id)
+          assert list.any(rows, fn(row) {
+            row.world_id == event.world_id && row.creature_id == used.value
+          })
+            as "the creature whose use opens a door is stored in its world"
+        }
+      }
     })
   })
 
@@ -413,6 +450,7 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
   }
   list.each(
     [
+      #(22_494, [1_070_889, 1_070_904, 2_209_465]),
       #(32_778, [1_376_282]),
       #(32_779, [1_382_663]),
       #(32_942, [1_138_004, 1_138_023]),
@@ -458,7 +496,7 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   let rows = content_support.stored_spawns(database:)
   let tables = character_tables.shared()
-  let built = [382, 1263, 1271, 1336]
+  let built = [382, 1232, 1263, 1271, 1336]
   list.each(built, fn(world_id) {
     let units =
       list.filter(rows, fn(row) {
@@ -486,4 +524,62 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
     assert !event_rule.is_empty(state) as int.to_string(world_id)
   })
   assert list.sort(dungeon.worlds(), int.compare) == built
+  infestation_has_what_its_goals_need(rows, database)
+}
+
+/// Infestation (World 1232): each goal finished by a use has as many stored units of its
+/// TargetGroup as it needs, each goal finished by arriving has a place to arrive at, and the
+/// control panel that opens its last door is a creature no player can attack.
+fn infestation_has_what_its_goals_need(
+  rows: List(spawn.Row),
+  database: String,
+) -> Nil {
+  let assert Ok(record) = dungeon_event.of_event(PublicEventId(95))
+    as "Infestation has a record"
+  let creatures =
+    list.filter(rows, fn(row) { row.world_id == 1232 })
+    |> list.map(fn(row) { row.creature_id })
+  let objectives = fn(id) {
+    let assert Ok(row) =
+      public_event_objective.get(tables: client_tables.shared(), id:)
+    row
+  }
+  list.each(dungeon_event.goals(record), fn(goal) {
+    case goal {
+      Used(objective) -> {
+        let row = objectives(objective)
+        let assert Ok(group) =
+          target_group_rows.get(
+            tables: client_tables.shared(),
+            id: TargetGroupId(row.object_id),
+          )
+          as "a use goal names a TargetGroup"
+        assert list.count(creatures, fn(one) { one == group.data0 })
+          >= row.count
+          as int.to_string(row.id)
+      }
+      Arrived(objective, place) -> {
+        let row = objectives(objective)
+        let location = case place {
+          Some(location) -> location.value
+          None -> row.world_location2_id
+        }
+        let assert Ok(anchor) =
+          world_location2.get(
+            tables: client_tables.shared(),
+            id: WorldLocation2Id(location),
+          )
+          as "an arrival goal has a place"
+        assert anchor.world_id == 1232 as int.to_string(row.id)
+      }
+      Counted(..) | Named(..) -> Nil
+    }
+  })
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the content loads"
+  let assert [panel] =
+    dict.values(content_spawn.world(key:, world_id: 1232).by_id)
+    |> list.filter(fn(one) { one.creature_id == Creature2Id(22_662) })
+    as "the panel has one spawn"
+  assert !panel.combat.attackable.exile && !panel.combat.attackable.dominion
 }

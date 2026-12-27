@@ -1022,6 +1022,7 @@ fn objective_news(
     status:,
     count: 0,
     needed: 1,
+    counted: 0,
     dynamic_required: 0,
     elapsed_ms: 0,
     place: None,

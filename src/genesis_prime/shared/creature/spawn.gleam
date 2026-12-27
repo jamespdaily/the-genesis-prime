@@ -961,7 +961,12 @@ pub fn plan_routed(
             Ok(Nil), _ -> #(
               cache,
               [
-                checklist_candidate(spawn_id: row.id, creature:, faction_id:),
+                checklist_candidate(
+                  spawn_id: row.id,
+                  world_id: row.world_id,
+                  creature:,
+                  faction_id:,
+                ),
                 ..candidates
               ],
               refusals,
@@ -1187,10 +1192,15 @@ fn checklist_indexes(
   tables tables: table_store.Tables,
   judged judged: List(Judged),
 ) -> Dict(SpawnId, Int) {
-  let candidate = fn(spawn_id, creature_id: Creature2Id, faction_id) {
+  let candidate = fn(spawn_id, place, creature_id: Creature2Id, faction_id) {
     creature2.get(tables, creature_id)
     |> result.map(fn(creature) {
-      checklist_candidate(spawn_id:, creature:, faction_id:)
+      checklist_candidate(
+        spawn_id:,
+        world_id: start_place.world_id(place),
+        creature:,
+        faction_id:,
+      )
     })
   }
   list.filter_map(judged, fn(one) {
@@ -1198,11 +1208,17 @@ fn checklist_indexes(
       Started(checked:) ->
         candidate(
           checked.spawn.id,
+          checked.spawn.place,
           checked.spawn.creature_id,
           checked.spawn.faction_id,
         )
       ObjectSent(object:, ..) ->
-        candidate(object.id, object.creature_id, object.faction_id)
+        candidate(
+          object.id,
+          object.place,
+          object.creature_id,
+          object.faction_id,
+        )
       Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) -> Error(Nil)
     }
   })
@@ -1212,11 +1228,13 @@ fn checklist_indexes(
 /// The unit a spawn of the creature at the faction is, for the checklist objectives that count it.
 pub fn checklist_candidate(
   spawn_id spawn_id: SpawnId,
+  world_id world_id: Int,
   creature creature: Creature2,
   faction_id faction_id: Int,
 ) -> checklist_index.Candidate {
   checklist_index.Candidate(
     spawn: spawn_id,
+    world_id:,
     unit: target_group.Unit(
       creature_id: Creature2Id(creature.id),
       faction_id: Faction2Id(faction_id),

@@ -1458,6 +1458,7 @@ fn told_by(
     PlayerBroadcast(from:, news:) -> player_broadcast(state:, from:, news:)
     TellLanding(from:, to:, landing:) ->
       landing_told(state:, from:, to:, landing:)
+    map_message.UsedInCopy(..) -> #(state, Effects([]))
     FromCharacter(told:) -> character_told(state:, told:, now_ms:)
   }
 }
@@ -2537,7 +2538,11 @@ fn doors_changed(
   use entry <- list.flat_map(players_in_order(state))
   use spawn <- list.filter_map(in_order({ entry.1 }.objects))
   use object <- result.try(object_at(state:, spawn:))
-  use stand <- result.try(dict.get(changed, object.creature_id))
+  use stand <- result.try(public_event.door_stand(
+    doors: changed,
+    creature: object.creature_id,
+    prop: object.world_object_id,
+  ))
   use unit_id <- result.map(dict.get(state.unit_of_spawn, spawn))
   notify(to: entry, notice: DoorStands(unit_id:, stand:))
 }
@@ -4350,7 +4355,11 @@ fn objects_decided(
           static_object.create(
             object:,
             unit_id:,
-            stand: option.from_result(dict.get(doors, object.creature_id)),
+            stand: option.from_result(public_event.door_stand(
+              doors:,
+              creature: object.creature_id,
+              prop: object.world_object_id,
+            )),
             server_time_estimate_start:,
           ),
         ),

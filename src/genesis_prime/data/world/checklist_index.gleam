@@ -47,7 +47,7 @@ const mask_bits = 32
 /// A spawn the index may be given to, and the unit as the client's group test reads
 /// it.
 pub type Candidate {
-  Candidate(spawn: SpawnId, unit: Unit)
+  Candidate(spawn: SpawnId, world_id: Int, unit: Unit)
 }
 
 /// What reads a checklist's mask.
@@ -56,6 +56,8 @@ pub type Counter {
   QuestCounter(quest_id: Int, objective_id: Int)
   /// A path mission (a PathMission row) that keeps a checklist.
   PathMissionCounter(path_mission_id: Int)
+  /// A goal (a PublicEventObjective row) of type 4 that the server runs.
+  EventCounter(objective_id: Int)
 }
 
 /// One checklist and the spawns that are its targets, in spawn order.
@@ -188,7 +190,7 @@ pub fn indexes(checklists checklists: List(Checklist)) -> Dict(SpawnId, Int) {
     list.partition(checklists, fn(checklist) {
       case checklist.counter {
         QuestCounter(..) -> True
-        PathMissionCounter(..) -> False
+        PathMissionCounter(..) | EventCounter(..) -> False
       }
     })
   spread(

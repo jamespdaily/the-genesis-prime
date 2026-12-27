@@ -27,6 +27,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/public_event
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{
@@ -40,7 +41,6 @@ import genesis_prime/shared/public_event/news.{
   type News, End, Ended as EventEnded, Left, ObjectiveChanged,
 }
 import genesis_prime/shared/unit/player_faction.{Exile}
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -467,7 +467,11 @@ pub fn goals_of_one_step_finish_in_any_order_and_the_next_waits_for_all_test() -
 
 /// How the door of the creature stands.
 fn door(state: State, creature: Int) -> Result(DoorStand, Nil) {
-  dict.get(events.doors(state:), Creature2Id(creature))
+  events.door_stand(
+    doors: events.doors(state:),
+    creature: Creature2Id(creature),
+    prop: 0,
+  )
 }
 
 pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
@@ -516,4 +520,71 @@ pub fn a_door_opens_when_every_goal_of_its_step_is_done_test() -> Nil {
   assert dungeon_event.door_refusal([twice])
     == Error(dungeon_event.TwoDoorRules(Creature2Id(32_778)))
     as "a creature with two rules is refused"
+
+  // Infestation's three doors are one creature (22494), each at its own prop: the airlock
+  // opens on 228, the hallway on 1007 and the Medical Bay's at the use of the panel 22662.
+  let airlock = 1_070_889
+  let hallway = 2_209_465
+  let medical_bay = 1_070_904
+  let stands = fn(state) {
+    list.map([airlock, hallway, medical_bay], fn(prop) {
+      events.door_stand(
+        doors: events.doors(state:),
+        creature: Creature2Id(22_494),
+        prop:,
+      )
+    })
+  }
+  let at = fn(x, z) {
+    place_support.at(world_id: 1232, world_zone_id: 1157, x:, y: -500.0, z:)
+  }
+  let vent = boss(22_493)
+  let breach = boss(36_844)
+  let panel = boss(22_662)
+  let use_of = fn(spawn, unit, index) {
+    #(2000, events.UsedUnit(spawn: SpawnId(spawn), unit:, index:))
+  }
+  let stored =
+    list.flatten([
+      list.repeat(vent, 3),
+      list.repeat(breach, 6),
+      [panel, boss(22_489), boss(22_669), boss(26_833)],
+    ])
+  let state = begun(1232, stored)
+  assert stands(state) == [Ok(DoorClosed), Ok(DoorClosed), Ok(DoorClosed)]
+  let #(opened, _) = news_of.run(state, [use_of(31, panel, 0)])
+  assert stands(opened) == [Ok(DoorClosed), Ok(DoorClosed), Ok(DoorOpen)]
+    as "the panel's use opens its door, whatever step the run is on"
+
+  let arrive = #(
+    2000,
+    Moved(player: map_support.address(1), place: at(-0.2, 87.6)),
+  )
+  let vents = list.map([0, 1, 2], fn(i) { use_of(1 + i, vent, i) })
+  let #(state, _) = news_of.run(state, [arrive, ..vents])
+  assert stands(state) == [Ok(DoorOpen), Ok(DoorClosed), Ok(DoorClosed)]
+  let breaches =
+    list.map([0, 1, 2, 3, 4, 5], fn(i) { use_of(11 + i, breach, i) })
+  let #(state, _) = news_of.run(state, breaches)
+  assert stands(state) == [Ok(DoorOpen), Ok(DoorOpen), Ok(DoorClosed)]
+
+  let assert Ok(record) = dungeon_event.of_event(PublicEventId(95))
+  let refused = fn(doors) {
+    dungeon_event.door_refusal([dungeon_event.DungeonEvent(..record, doors:)])
+  }
+  let other =
+    dungeon_event.PropDoor(
+      Creature2Id(22_494),
+      prop: airlock,
+      opens: dungeon_event.AfterGoals([]),
+    )
+  assert refused([other, ..record.doors])
+    == Error(dungeon_event.TwoDoorRules(Creature2Id(22_494)))
+    as "one prop with two rules is refused"
+  assert refused([
+      dungeon_event.Door(Creature2Id(22_494), opened_by: []),
+      ..record.doors
+    ])
+    == Error(dungeon_event.PropBesideNone(Creature2Id(22_494)))
+    as "a rule with a prop beside one without is refused"
 }

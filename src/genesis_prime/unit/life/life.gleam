@@ -77,6 +77,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/choose_resurrection.{type ChooseResurrection}
+import genesis_prime/data/table/id.{Faction2Id}
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
@@ -610,6 +611,7 @@ fn leaving_for(
       result.try(built, dungeon.return_place(
         tables: unit_settings.tables,
         dungeon: _,
+        faction: Faction2Id(entered.identity.faction_id),
       ))
   }
   let moved = case place {

@@ -44,8 +44,8 @@
 import genesis_prime/data/gap
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, type PublicEventId, type PublicEventObjectiveId, Creature2Id,
-  PublicEventId, PublicEventObjectiveId,
+  type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
+  type WorldLocation2Id, Creature2Id, PublicEventId, PublicEventObjectiveId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
@@ -53,6 +53,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/target_group
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// One goal of a step of the event.
@@ -62,6 +63,11 @@ pub type Goal {
   /// The deaths of these creatures count for it: it needs as many as its row's count, and
   /// one where the row has none.
   Named(objective: PublicEventObjectiveId, creatures: List(Creature2Id))
+  /// Uses of the units its row's TargetGroup lists count for it.
+  Used(objective: PublicEventObjectiveId)
+  /// The players who stand at its row's WorldLocation2 count for it; `place` is where a row
+  /// that names none is held.
+  Arrived(objective: PublicEventObjectiveId, place: Option(WorldLocation2Id))
 }
 
 /// An objective that succeeds when the event ends in less than `within_ms`.
@@ -74,15 +80,26 @@ pub type Medals {
   Medals(bronze: Int, silver: Int, gold: Int)
 }
 
-/// A door of the dungeon that its event opens and shuts: every stored unit of the
-/// creature, each of which claims a prop of the dungeon's area files.
+/// A door of the dungeon that its event opens and shuts, stored units of a creature, each
+/// of which claims a prop of the dungeon's area files.
 pub type Door {
+  /// Every unit of the creature.
   Door(
     creature: Creature2Id,
     /// The goals of the step whose success opens it, every one of them; none for a door
     /// that stands open from the start.
     opened_by: List(PublicEventObjectiveId),
   )
+  /// The unit of the creature that claims the prop `prop`.
+  PropDoor(creature: Creature2Id, prop: Int, opens: Opening)
+}
+
+/// What opens a door that claims one prop.
+pub type Opening {
+  /// The success of every one of these goals.
+  AfterGoals(List(PublicEventObjectiveId))
+  /// A use of a unit of the creature.
+  AfterUse(used: Creature2Id)
 }
 
 /// One dungeon's event.
@@ -95,7 +112,10 @@ pub type DungeonEvent {
     /// goals open at once.
     steps: List(List(Goal)),
     timer: TimerBonus,
-    medals: Medals,
+    /// `None` for an event whose rows give no medal points.
+    medals: Option(Medals),
+    /// The goals whose stored units are held back until the goal opens.
+    held: List(PublicEventObjectiveId),
     /// The rows that are not run.
     unrun: List(PublicEventObjectiveId),
     /// A door with no record here is never sent a stand state.
@@ -131,7 +151,8 @@ const kel_voreth =
       ],
     ],
     timer: TimerBonus(PublicEventObjectiveId(3202), within_ms: 2_400_000),
-    medals: Medals(bronze: 4250, silver: 6750, gold: 8350),
+    medals: Some(Medals(bronze: 4250, silver: 6750, gold: 8350)),
+    held: [],
     doors: [
       Door(Creature2Id(32_778), opened_by: [PublicEventObjectiveId(445)]),
       Door(Creature2Id(32_779), opened_by: [PublicEventObjectiveId(444)]),
@@ -172,6 +193,9 @@ const kel_voreth =
 pub type DoorRefusal {
   /// The creature has two rules: its units would stand by one of them and not the other.
   TwoDoorRules(creature: Creature2Id)
+  /// The creature has a rule that claims a prop beside one that claims none: the unit of
+  /// that prop would stand by either.
+  PropBesideNone(creature: Creature2Id)
 }
 
 /// Whether each door creature of the records has one rule.
@@ -200,8 +224,14 @@ pub fn derivation() -> table_store.Derivation {
   use _tables <- table_store.derivation(key: doors_key)
   door_refusal(all())
   |> result.map_error(fn(refusal) {
-    let TwoDoorRules(creature:) = refusal
-    "Creature2 " <> int.to_string(creature.value) <> " has two door rules"
+    case refusal {
+      TwoDoorRules(creature:) ->
+        "Creature2 " <> int.to_string(creature.value) <> " has two door rules"
+      PropBesideNone(creature:) ->
+        "Creature2 "
+        <> int.to_string(creature.value)
+        <> " has a door rule with a prop beside one without"
+    }
   })
 }
 
@@ -215,7 +245,8 @@ const stormtalons_lair =
       [Named(PublicEventObjectiveId(314), creatures: [Creature2Id(17_163)])],
     ],
     timer: TimerBonus(PublicEventObjectiveId(3201), within_ms: 2_400_000),
-    medals: Medals(bronze: 1500, silver: 6000, gold: 7600),
+    medals: Some(Medals(bronze: 1500, silver: 6000, gold: 7600)),
+    held: [],
     doors: [
       Door(Creature2Id(35_180), opened_by: [PublicEventObjectiveId(312)]),
       Door(Creature2Id(40_735), opened_by: []),
@@ -268,7 +299,8 @@ const swordmaiden =
       [Counted(PublicEventObjectiveId(492))],
     ],
     timer: TimerBonus(PublicEventObjectiveId(3204), within_ms: 3_600_000),
-    medals: Medals(bronze: 9400, silver: 11_600, gold: 14_300),
+    medals: Some(Medals(bronze: 9400, silver: 11_600, gold: 14_300)),
+    held: [],
     doors: [
       // A guess that this is the temple's door: its name, "Sanctum Door", and the map's one
       // boss door.
@@ -357,7 +389,8 @@ const skullcano =
       ],
     ],
     timer: TimerBonus(PublicEventObjectiveId(3203), within_ms: 2_700_000),
-    medals: Medals(bronze: 6300, silver: 8800, gold: 10_600),
+    medals: Some(Medals(bronze: 6300, silver: 8800, gold: 10_600)),
+    held: [],
     doors: [
       Door(Creature2Id(32_942), opened_by: [PublicEventObjectiveId(322)]),
       // The wall by Octog, a guess that it stands open.
@@ -423,7 +456,8 @@ pub fn of_event(event_id: PublicEventId) -> Result(DungeonEvent, Nil) {
 pub fn medals(event_id: PublicEventId) -> Medals {
   of_event(event_id)
   |> result.map(fn(record) { record.medals })
-  |> result.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
+  |> result.unwrap(None)
+  |> option.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
 }
 
 /// Each row a record names must be an objective of its event, and each creature of a named
@@ -476,6 +510,7 @@ pub fn goal_creatures(
   #(event.world_id, case goal {
     Named(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
+    Used(..) | Arrived(..) -> []
   })
 }
 
@@ -485,7 +520,7 @@ fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
     list.flat_map(goals(record), fn(goal) {
       case goal {
         Named(creatures:, ..) -> creatures
-        Counted(..) -> []
+        Counted(..) | Used(..) | Arrived(..) -> []
       }
     }),
     list.map(record.doors, fn(door) { door.creature }),

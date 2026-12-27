@@ -19,6 +19,7 @@
 ////   host delivers it to the character at its place among the unit's writes.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/table/id.{Faction2Id}
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{type Now}
@@ -57,7 +58,11 @@ pub fn used(
   let exit_or_pad =
     dungeon.by_exit(creature_id: target.creature_id)
     |> result.try(fn(built) {
-      dungeon.return_place(tables: unit_settings.tables, dungeon: built)
+      dungeon.return_place(
+        tables: unit_settings.tables,
+        dungeon: built,
+        faction: Faction2Id(entered.identity.faction_id),
+      )
     })
     |> result.lazy_or(fn() {
       dungeon.pad_place(
