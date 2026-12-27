@@ -166,7 +166,6 @@ pub type Player {
     connection: ConnectionId,
     character_id: CharacterId,
     name: String,
-    faction_id: Int,
     account_id: AccountId,
     session_epoch: SessionEpoch,
     level: Int,
@@ -521,7 +520,6 @@ fn invite(
               inviter_name: player.name,
               guild: guild.guild_id,
               guild_name: guild.name,
-              faction_id: player.faction_id,
               name: request.name,
             ),
           )
@@ -1023,7 +1021,6 @@ pub fn told(
       let invitee =
         guild_invite.Invitee(
           name: player.name,
-          faction_id: player.faction_id,
           in_guild: option.is_some(state.guild),
           settled: state.settled,
           ignores: list.contains(

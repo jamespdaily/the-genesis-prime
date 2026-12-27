@@ -9,7 +9,7 @@
 //// its CombatState news     ─▶ in combat changed
 //// candidates(picture, faction, caster, now) ─▶ the alive foes at place_at(path, now), as geometry's
 ////                                              candidates (genesis_prime/shared/combat/area)
-//// ally_candidates(picture, caster)          ─▶ the alive Friendly players with a place and the health
+//// ally_candidates(picture, caster, group)   ─▶ the alive Friendly players with a place and the health
 ////                                              each misses, as candidates
 //// ```
 ////
@@ -38,8 +38,9 @@
 //// - **A creature that faces a unit standing on its own ground point** keeps the yaw it showed
 ////   at its own last news or the last move of the unit it faces (`with_resolved_ids`,
 ////   `ShownCreature.faced_yaw`).
-//// - **An ally** is another player of the picture whose disposition toward the caster is
-////   Friendly (`GetUnitDispositionTo` 0x14045a950), alive and placed (`ally_candidates`): the
+//// - **An ally** is another player of the picture who shares the caster's group or whose
+////   disposition toward the caster is Friendly (`GetUnitDispositionTo` 0x14045a950), alive and
+////   placed (`ally_candidates`): the
 ////   units an area that finds the caster's allies selects from. It carries the health it
 ////   misses, its copy's maximum less its health (genesis_prime/unit/sight/player_state).
 //// - **Another player's unit** keeps what a press at it judges (genesis_prime/unit/sight/player_state):
@@ -360,16 +361,18 @@ pub fn candidates(
   })
 }
 
-/// The alive players of the picture whose disposition toward the caster is Friendly
-/// (`GetUnitDispositionTo` 0x14045a950), as candidates for an area that finds the caster's
-/// allies, in unit id order: never the caster `caster_unit_id`, a creature, or a player with
-/// no place yet. A player stands where its last position command put it, and misses its
+/// The alive players of the picture who are Friendly to the caster, as candidates for an area
+/// that finds the caster's allies, in unit id order: a player of the caster's group `group_id`
+/// (0 for none), whatever its faction, or one whose faction's disposition is Friendly
+/// (`GetUnitDispositionTo` 0x14045a950, which asks `UnitsShareGroup` 0x140561e60 first).
+/// Never the caster `caster_unit_id`, a creature, or a player with no place yet. A player
+/// stands where its last position command put it, and misses its
 /// maximum health less its health (`player_state.missing_health`). An area whose
 /// valid targets hold no bit 8 strikes only the living (`Spell4ValidTargets.targetBitmask`).
 pub fn ally_candidates(
   picture picture: Picture,
   caster_unit_id caster_unit_id: Int,
-  group_id _group_id: Int,
+  group_id group_id: Int,
 ) -> List(Candidate) {
   in_unit_order(picture:)
   |> list.filter_map(fn(entry) {
@@ -377,22 +380,24 @@ pub fn ally_candidates(
     case shown {
       ShownCreature(..) | ShownObject(..) -> Error(Nil)
       ShownPlayer(
-        state: PlayerState(
-          alive: True,
-          disposition: faction_level.Friendly,
-          place: Some(place),
-          ..,
-        ) as state,
+        state: PlayerState(alive: True, place: Some(place), ..) as state,
       )
         if unit_id != caster_unit_id
       ->
-        Ok(Candidate(
-          unit_id:,
-          at: area.point_of(place),
-          hit_radius: state.hit_radius,
-          health: state.health,
-          missing_health: player_state.missing_health(state:),
-        ))
+        case
+          state.disposition == faction_level.Friendly
+          || player_state.shares_group(group_id:, state:)
+        {
+          True ->
+            Ok(Candidate(
+              unit_id:,
+              at: area.point_of(place),
+              hit_radius: state.hit_radius,
+              health: state.health,
+              missing_health: player_state.missing_health(state:),
+            ))
+          False -> Error(Nil)
+        }
       ShownPlayer(..) -> Error(Nil)
     }
   })

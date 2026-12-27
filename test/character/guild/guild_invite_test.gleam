@@ -36,14 +36,11 @@ import tools/owned_test
 
 const realm = 3
 
-const exile = 167
-
 fn player(number number: Int, name name: String) -> Player {
   Player(
     connection: ConnectionId(number),
     character_id: guilds.character(number),
     name:,
-    faction_id: exile,
     account_id: store.AccountId(number),
     session_epoch: guilds.session_epoch(),
     level: 12,

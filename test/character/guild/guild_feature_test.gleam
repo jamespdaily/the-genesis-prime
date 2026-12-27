@@ -92,7 +92,6 @@ fn player_at(level level: Int) -> Player {
     connection: ConnectionId(1),
     character_id: guilds.character(1),
     name: "Member One",
-    faction_id: exile,
     account_id: store.AccountId(1),
     session_epoch: guilds.session_epoch(),
     level:,
@@ -876,7 +875,6 @@ pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {
       inviter_name: "Zed Qu",
       guild: GuildId(7),
       guild_name: "Guild7",
-      faction_id: exile,
     )
   let #(invited, _) =
     guild.told(

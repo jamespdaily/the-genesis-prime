@@ -404,7 +404,6 @@ pub fn guild_service_restart_gets_its_members_back_test() -> Nil {
       connection: ConnectionId(number),
       character_id: character,
       name: "Member",
-      faction_id: 167,
       account_id: store.AccountId(number),
       session_epoch: guilds_rule_support.session_epoch(),
       level: 12,

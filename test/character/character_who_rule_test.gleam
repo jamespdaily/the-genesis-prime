@@ -122,7 +122,6 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
       connection: rules.connection,
       character_id: held.character_id,
       name: held.loaded.name,
-      faction_id: held.loaded.faction_id,
       account_id: rules.account_id,
       session_epoch: held.saves.session_epoch,
       level: 3,

@@ -4490,7 +4490,6 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
     connection: rules.connection,
     character_id: state.character_id,
     name: state.loaded.name,
-    faction_id: state.loaded.faction_id,
     account_id: rules.account_id,
     session_epoch: state.saves.session_epoch,
     level: state.loaded.level,

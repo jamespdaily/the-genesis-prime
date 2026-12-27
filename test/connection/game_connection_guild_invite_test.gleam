@@ -31,7 +31,6 @@ fn invite(invitee: String) -> Tell {
       inviter_name: "Zed Qu",
       guild: GuildId(7),
       guild_name: "Guild7",
-      faction_id: support.world_character().faction_id,
     )
   guild_tell.Invite(invitation:, invitee:)
 }
