@@ -248,13 +248,7 @@ pub fn a_list_that_changes_a_filled_slot_is_refused_test() -> Nil {
   let host =
     rune_support.holding(
       item: rune_support.worn(guid: 60, item2_id: 69_754, index: 0),
-      types: [
-        rune_support.fusion,
-        rune_support.fire,
-        rune_support.fire,
-        rune_support.fire,
-        rune_support.fire,
-      ],
+      types: rune_support.chest_types,
       ids: [78_240, 0, 0, 0, 0],
     )
   let items = [host, rune_support.in_bag(guid: 61, item2_id: 78_240, index: 0)]
@@ -283,13 +277,7 @@ pub fn a_rune_the_bags_lack_is_refused_test() -> Nil {
   let host =
     rune_support.holding(
       item: rune_support.worn(guid: 60, item2_id: 69_754, index: 0),
-      types: [
-        rune_support.fusion,
-        rune_support.fire,
-        rune_support.fire,
-        rune_support.fire,
-        rune_support.fire,
-      ],
+      types: rune_support.chest_types,
       ids: [0, 0, 0, 0, 0],
     )
   let one = rune_support.in_bag(guid: 61, item2_id: 78_240, index: 0)
@@ -493,13 +481,7 @@ pub fn a_rune_the_item_may_not_hold_is_refused_test() -> Nil {
 
 pub fn a_set_rune_is_once_on_an_item_and_a_plain_rune_is_not_test() -> Nil {
   use <- owned_test.run(60_000)
-  let types = [
-    rune_support.fusion,
-    rune_support.fire,
-    rune_support.fire,
-    rune_support.fire,
-    rune_support.fire,
-  ]
+  let types = rune_support.chest_types
   let empty =
     rune_support.holding(
       item: rune_support.worn(guid: 60, item2_id: 69_754, index: 0),
@@ -557,13 +539,7 @@ pub fn a_set_rune_is_once_on_an_item_and_a_plain_rune_is_not_test() -> Nil {
 
 pub fn an_item_holds_one_rune_with_a_spell_test() -> Nil {
   use <- owned_test.run(60_000)
-  let types = [
-    rune_support.fusion,
-    rune_support.fire,
-    rune_support.fire,
-    rune_support.fire,
-    rune_support.fire,
-  ]
+  let types = rune_support.chest_types
   let chest = rune_support.worn(guid: 60, item2_id: 69_754, index: 0)
   let empty = rune_support.holding(item: chest, types:, ids: [0, 0, 0, 0, 0])
   let bags = [

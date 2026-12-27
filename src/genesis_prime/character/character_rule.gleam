@@ -14528,18 +14528,8 @@ fn rune_fill_requested(
   seq seq: Int,
   message message: RuneInstallRequest,
 ) -> #(State, List(Out)) {
-  let refused = fn(frame) {
-    intent_settled(
-      state:,
-      seq:,
-      before: [],
-      frames: [frame],
-      told: quiet,
-      copied: [],
-    )
-  }
   use <- unless_offered(state:, guids: [message.item_guid], refused: fn(guid) {
-    refused(busy_frame(guid))
+    intent_refused(state:, seq:, frame: busy_frame(guid))
   })
   case
     rune_install.plan(
@@ -14559,19 +14549,23 @@ fn rune_fill_requested(
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
           item: install.item,
-          flags_set: item_property.soulbound_bit,
+          flags_set: install.flags_set,
           runes: install.runes,
           taken: install.taken,
         )),
         kind: character_ask.ChangingRunes(install:, facts:, seq:),
       )
     Error(rune_install.Refused(code:)) ->
-      refused(rune_install.result_frame(result: code))
+      intent_refused(
+        state:,
+        seq:,
+        frame: rune_install.result_frame(result: code),
+      )
     Error(rune_install.Broken(item2_id:, error:)) -> #(state, [
       Breaks(
-        text: "the equip check of Item2 "
+        text: "a rune fill cannot read the tables for Item2 "
         <> int.to_string(item2_id.value)
-        <> " for a rune cannot read the tables: "
+        <> ": "
         <> equip_requirement.describe(error:),
       ),
     ])

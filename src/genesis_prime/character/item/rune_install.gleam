@@ -43,6 +43,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_frame
+import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/rune_fit
 import genesis_prime/shared/item/sent_words
@@ -50,20 +51,26 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/pair
 import gleam/result
 import gleam/set.{type Set}
 
-/// What an accepted request changes: the item as it is held before, its slot word and
-/// runes after, and what the runes take from the bags.
+/// What an accepted request changes: the item as it is held before, the bits set in its
+/// flags byte, its slot word and runes after, and what the runes take from the bags.
 pub type Install {
-  Install(item: HeldItem, runes: store.ItemRunes, taken: List(store.SoldStack))
+  Install(
+    item: HeldItem,
+    flags_set: Int,
+    runes: store.ItemRunes,
+    taken: List(store.SoldStack),
+  )
 }
 
 /// Why a request is refused.
 pub type Refusal {
   /// The result code the client is told.
   Refused(code: CodeEnumTradeskillResult)
-  /// The equip check of the item or of a rune cannot read the tables.
+  /// The tables cannot be read for the item or for a rune.
   Broken(item2_id: Item2Id, error: equip_requirement.CheckError)
 }
 
@@ -78,29 +85,29 @@ pub fn plan(
   ids ids: List(Int),
 ) -> Result(Install, Refusal) {
   use #(host, row) <- result.try(host(tables:, items:, guid:))
-  let word =
+  let sent =
     sent_words.of(
       tables:,
       item2_id: host.item2_id,
       item_guid: host.item_guid,
       words: host.words,
-    ).rune_slots
-  let types = sent_words.rune_types(word:)
+    )
+  let types = sent_words.rune_types(word: sent.rune_slots)
   let slots = list.length(types)
   use <- bool.guard(when: slots == 0, return: Error(Refused(InvalidItem)))
   use <- bool.guard(
     when: list.length(ids) > slots,
     return: Error(Refused(InvalidSlot)),
   )
-  let asked = list.append(ids, list.repeat(0, slots - list.length(ids)))
-  let held = case host.words.runes {
-    Some(runes) -> runes.rune_item_ids
-    option.None -> list.repeat(0, slots)
+  let padded = fn(held) {
+    list.append(held, list.repeat(0, slots - list.length(held)))
   }
+  let held = padded(sent.rune_item_ids)
+  let asked = padded(ids)
   use new <- result.try(new_runes(held:, asked:, types:))
-  use judged <- result.try(
+  use _ <- result.try(
     list.try_fold(new, held, fn(filled, rune) {
-      let #(slot, slot_type, rune_id) = rune
+      let #(slot_type, rune_id) = rune
       use _ <- result.map(judge(
         tables:,
         items:,
@@ -111,22 +118,18 @@ pub fn plan(
         slot_type:,
         rune_id:,
       ))
-      list.index_map(filled, fn(kept, index) {
-        case index == slot {
-          True -> rune_id
-          False -> kept
-        }
-      })
+      [rune_id, ..filled]
     }),
   )
   use taken <- result.map(drawn(
     items:,
     offered:,
-    wanted: list.map(new, fn(rune) { rune.2 }),
+    wanted: list.map(new, pair.second),
   ))
   Install(
     item: host,
-    runes: store.ItemRunes(slot_word: word, rune_item_ids: judged),
+    flags_set: item_property.soulbound_bit,
+    runes: store.ItemRunes(slot_word: sent.rune_slots, rune_item_ids: asked),
     taken:,
   )
 }
@@ -138,37 +141,28 @@ fn host(
   guid guid: Int,
 ) -> Result(#(HeldItem, Item2), Refusal) {
   let worn_or_bagged = [bank_place.worn_location, bank_place.inventory_location]
-  let found =
-    list.find(items, fn(item) {
-      item.item_guid == guid && list.contains(worn_or_bagged, item.location)
-    })
-    |> result.try(fn(item) {
-      item2.get(tables:, id: item.item2_id)
-      |> result.map(fn(row) { #(item, row) })
-    })
-  case found {
-    Ok(#(item, row)) ->
-      case item_property.is_armor_or_weapon(family: row.item2_family_id) {
-        True -> Ok(#(item, row))
-        False -> Error(Refused(InvalidItem))
-      }
-    Error(Nil) -> Error(Refused(InvalidItem))
-  }
+  list.find(items, fn(item) {
+    item.item_guid == guid && list.contains(worn_or_bagged, item.location)
+  })
+  |> result.try(fn(item) {
+    item2.get(tables:, id: item.item2_id)
+    |> result.map(fn(row) { #(item, row) })
+  })
+  |> result.replace_error(Refused(InvalidItem))
 }
 
-/// The slot, its type and the rune of each entry that fills an empty slot.
+/// The slot type and the rune of each entry that fills an empty slot.
 fn new_runes(
   held held: List(Int),
   asked asked: List(Int),
   types types: List(Int),
-) -> Result(List(#(Int, Int, Int)), Refusal) {
+) -> Result(List(#(Int, Int)), Refusal) {
   let entries = list.zip(types, list.zip(held, asked))
   use new <- result.try(
-    list.index_fold(entries, Ok([]), fn(so_far, entry, slot) {
-      use new <- result.try(so_far)
+    list.try_fold(entries, [], fn(new, entry) {
       case entry {
         #(_, #(holds, asks)) if holds == asks -> Ok(new)
-        #(slot_type, #(0, rune_id)) -> Ok([#(slot, slot_type, rune_id), ..new])
+        #(slot_type, #(0, rune_id)) -> Ok([#(slot_type, rune_id), ..new])
         _ -> Error(Refused(RuneExists))
       }
     }),
@@ -180,7 +174,7 @@ fn new_runes(
 }
 
 /// Whether the rune `rune_id` may fill an empty slot of the type `slot_type` of the item,
-/// whose slots hold `filled`.
+/// whose slots hold the runes `filled`, 0 an empty one.
 fn judge(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
@@ -191,14 +185,14 @@ fn judge(
   slot_type slot_type: Int,
   rune_id rune_id: Int,
 ) -> Result(Nil, Refusal) {
-  use rune <- result.try(case item2.get(tables:, id: Item2Id(rune_id)) {
-    Ok(rune) ->
-      case rune_fit.is_rune(rune) {
-        True -> Ok(rune)
-        False -> Error(Refused(InvalidItem))
-      }
-    Error(Nil) -> Error(Refused(InvalidItem))
-  })
+  use rune <- result.try(
+    item2.get(tables:, id: Item2Id(rune_id))
+    |> result.replace_error(Refused(InvalidItem)),
+  )
+  use <- bool.guard(
+    when: !rune_fit.is_rune(rune),
+    return: Error(Refused(InvalidItem)),
+  )
   use _ <- result.try(wearable(
     tables:,
     wearer:,
@@ -305,10 +299,9 @@ fn drawn(
   list.unique(wanted)
   |> list.try_map(fn(rune_id) {
     let stacks =
-      list.filter(items, fn(item) {
+      list.filter(item_lookup.without(items:, guids: offered), fn(item) {
         item.location == bank_place.inventory_location
         && item.item2_id == Item2Id(rune_id)
-        && !set.contains(offered, item.item_guid)
       })
     let count = list.count(wanted, fn(id) { id == rune_id })
     case inventory.drawn(held: stacks, wanted: count) {
@@ -325,20 +318,15 @@ pub fn installed(
   items items: List(HeldItem),
   install install: Install,
 ) -> #(List(HeldItem), List(Frame)) {
-  let Install(item: host, runes:, taken:) = install
-  let item_flags =
-    int.bitwise_or(host.words.item_flags, item_property.soulbound_bit)
+  let Install(item: host, flags_set:, runes:, taken:) = install
+  let item_flags = int.bitwise_or(host.words.item_flags, flags_set)
   let filled =
     inventory.lowered(items:, taken:)
-    |> list.map(fn(item) {
-      case item.item_guid == host.item_guid {
-        True ->
-          HeldItem(
-            ..item,
-            words: ItemWords(..item.words, item_flags:, runes: Some(runes)),
-          )
-        False -> item
-      }
+    |> inventory.changed(guid: host.item_guid, with: fn(item) {
+      HeldItem(
+        ..item,
+        words: ItemWords(..item.words, item_flags:, runes: Some(runes)),
+      )
     })
   let frames =
     list.map(taken, inventory.lowered_frame(_, reason: item_frame.crafting))

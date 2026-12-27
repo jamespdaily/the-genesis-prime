@@ -478,7 +478,7 @@ const proxy_formula = 1214
 
 /// The Item2Family of runes: the client never looks their slot up (0x14040c610)
 /// and reads their budget on another curve (0x14041f1b0).
-const rune_family = 33
+pub const rune_family = 33
 
 const family_without_slot = rune_family
 
@@ -1429,7 +1429,7 @@ const item_property_flag = 4
 const socket_property_flag = 0x200
 
 /// The seven crafting groups of UnitProperty2.itemCraftingGroupFlagBitMask (0x14040f120).
-const crafting_groups = 0x7f
+pub const crafting_groups = 0x7f
 
 const resource_slots = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 

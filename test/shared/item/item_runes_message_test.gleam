@@ -24,13 +24,7 @@ import tools/owned_test
 pub fn an_items_messages_carry_its_runes_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let types = [
-    rune_support.fusion,
-    rune_support.fire,
-    rune_support.fire,
-    rune_support.fire,
-    rune_support.fire,
-  ]
+  let types = rune_support.chest_types
   let ids = [0, 78_240, 0, 0, 0]
   let slot_word = rune_support.word(types:)
   let item =

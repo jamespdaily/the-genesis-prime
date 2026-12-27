@@ -36,6 +36,9 @@ pub const life = 6
 
 pub const fusion = 7
 
+/// The five slot types the tests store on the chest 69754, whose row types only the first.
+pub const chest_types = [fusion, fire, fire, fire, fire]
+
 /// The rune slot word of these slot types, in slot order.
 pub fn word(types types: List(Int)) -> Int {
   list.index_fold(types, 0, fn(word, kind, slot) {

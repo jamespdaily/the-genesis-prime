@@ -19,7 +19,6 @@
 //// - **A rune that no longer fits**, as after a table change, stays in its slot and counts
 ////   for nothing, and so does a second copy of a rune of a set (`0x14040cba0`).
 
-import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/item_special
@@ -34,21 +33,16 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 
-/// The Item2Family of runes.
-const rune_family = 33
-
 /// The slot type that takes any element.
 const fusion = 7
-
-/// The crafting group mask of a rune with no property: every element.
-const every_group = 0x7F
 
 /// Item2.flags bit 11: a rune no PvP item takes.
 const no_pvp_item_flag = 0x800
 
 /// Whether the row is a rune.
 pub fn is_rune(item: Item2) -> Bool {
-  item.item2_family_id == rune_family && !item_property.is_proxy(item)
+  item.item2_family_id == item_property.rune_family
+  && !item_property.is_proxy(item)
 }
 
 /// Whether the rune is one of a set, which an item holds once (`0x14040cba0`).
@@ -120,7 +114,8 @@ fn group_mask(
 ) -> Result(Int, ItemPropertyError) {
   use properties <- result.try(properties(tables:, rune:))
   case properties {
-    [] -> Ok(every_group)
+    // A rune with no property: every element.
+    [] -> Ok(item_property.crafting_groups)
     [property_id, ..] -> item_property.crafting_groups_of(tables:, property_id:)
   }
 }
@@ -135,11 +130,7 @@ fn properties(
     item2_id: rune.id,
   ))
   list.filter_map(kinds, fn(kind) {
-    item_stat_kind.property_of(kind)
-    |> result.map(fn(property) {
-      let UnitProperty2Id(property_id) = property
-      property_id
-    })
+    item_stat_kind.property_of(kind) |> result.map(fn(id) { id.value })
   })
 }
 

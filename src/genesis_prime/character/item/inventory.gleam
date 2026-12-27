@@ -693,7 +693,7 @@ pub fn restacked(
 }
 
 /// The items with `change` made to the item of the guid.
-fn changed(
+pub fn changed(
   items items: List(HeldItem),
   guid guid: Int,
   with change: fn(HeldItem) -> HeldItem,

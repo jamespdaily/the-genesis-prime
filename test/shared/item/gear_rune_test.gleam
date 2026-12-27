@@ -31,23 +31,13 @@ pub fn a_worn_items_rune_adds_its_own_stats_test() -> Nil {
       ids: [78_240, 0],
     )
   let filled_chest =
-    rune_support.holding(
-      item: chest,
-      types: [
-        rune_support.fusion,
-        rune_support.fire,
-        rune_support.fire,
-        rune_support.fire,
-        rune_support.fire,
-      ],
-      ids: [
-        78_240,
-        0,
-        0,
-        0,
-        0,
-      ],
-    )
+    rune_support.holding(item: chest, types: rune_support.chest_types, ids: [
+      78_240,
+      0,
+      0,
+      0,
+      0,
+    ])
   assert added(legs, filled_legs) == 80.0 as "in an item of item level 10"
   assert added(chest, filled_chest) == 80.0 as "in an item of item level 100"
   let broken = fn(item: HeldItem) {
