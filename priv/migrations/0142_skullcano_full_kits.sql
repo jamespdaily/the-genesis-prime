@@ -1,8 +1,12 @@
 -- The kits of the bosses of Skullcano (content.boss_ability): Thunderfoot's Pulverize and
 -- Thunder Pound, Bosun Octog's Harpoon and Scab Stab, Mordechai's Pin and Vicious Barrage, and
 -- a first kit for Tugga and Gruh'ar. They replace the rows of migration 0130. A spell is the
--- boss's by its `Spell4.description`, as there. A spell another of these spells starts is no
--- row: Seismic Tremor (36437), Big Bang (39491) and Vicious Barrage's proxy (38461).
+-- boss's by its `Spell4.description`, as there, but for Gruh'ar's Dead Eye (41899) and Kneecap
+-- (41901): theirs are the dungeon's trash descriptions ("[SK] Trash - Dead Eye (Pistols)",
+-- "[SK] Trash - Kneecap"), and they are Gruh'ar's by Jabbithole's Normal pages of Gruh'ar,
+-- which list 41901 (both pages) and 41899 (one). The Kneecap whose description names Gruh is
+-- 80251. A spell another of these spells starts is no row: Seismic Tremor (36437), Big Bang
+-- (39491) and Vicious Barrage's proxy (38461).
 --
 -- The client names no time a cast is made at, so every time, health window and order is a
 -- server choice:
