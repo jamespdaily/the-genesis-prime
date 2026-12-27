@@ -15,6 +15,8 @@ import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/disconnect_reason
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
@@ -577,4 +579,35 @@ pub fn a_camp_save_that_waits_is_replaced_only_by_an_end_test() -> Nil {
     && starts_a_wait(outs:)
     && busy.retry == waiting.retry
     as "a retry that finds another ask out waits again"
+}
+
+/// The end's pull is out when the unit fails: the unit stopped before it took the pull, so its
+/// failure's report is the one saved, for the end that began first.
+pub fn a_unit_that_fails_with_an_ends_pull_out_answers_the_pull_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
+  let then = after_save.Leaving(notice: None)
+  let #(pulling, _) =
+    driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
+      character_message.Save(then:),
+    ])
+  let #(saving, outs) =
+    driver.steps_at(state: pulling, rules:, ms: 1000, messages: [
+      character_message.UnitFailed(
+        from: player.unit.address,
+        text: "the unit failed",
+        notice: Some(disconnect_reason.LostUserServer),
+        report: the_report(player:, revision: 5),
+      ),
+    ])
+  let assert store.Move(store.SavePlace(place:, ..)) = asked_request(outs:)
+  assert place == player.unit.entered_at
+  assert saving.asking == Some(character_ask.SavingPlace(then:))
+    as "the first end's own notice stands"
+  assert list.contains(
+    outs,
+    character_rule.Log(level: step.LogError, text: "the unit failed"),
+  )
+    as "the failure is still an error in the log"
 }

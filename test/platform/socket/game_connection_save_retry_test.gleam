@@ -29,6 +29,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/disconnect_reason.{
   AccountDisconnected, LostUserServer,
 }
+import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{
@@ -825,6 +826,64 @@ pub fn a_save_the_units_last_message_brought_is_asked_again_before_the_notice_te
   assert game.disconnect(spent.1, game.keyed()) == LostUserServer
     as "one notice"
   assert not_saved_warnings(spent.1) == 1 as "one warning"
+}
+
+pub fn a_unit_that_fails_saves_the_place_it_reported_before_the_notice_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let assert Ok(stood) =
+    start_place.place(
+      world_id: 3460,
+      world_zone_id: 5967,
+      x: 100.0,
+      y: 0.0,
+      z: 0.0,
+      facing: start_place.unturned,
+    )
+    as "a place that is not the one the player entered at"
+  let rows = [
+    #("a failure told to the client", Some(LostUserServer)),
+    #("a failure not told", None),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, notice) = row
+    let failed =
+      from_the_unit(
+        state: game.in_world(),
+        ms: 1000,
+        message: character_message.UnitFailed(
+          from: game.own_address(),
+          text: "the unit failed",
+          notice:,
+          report: unit_report.Report(
+            revision: 1_000_000,
+            place: stood,
+            health: Some(70),
+          ),
+        ),
+      )
+    let assert connection_exchange.AskStore(store.Move(store.SavePlace(
+      place:,
+      health:,
+      ..,
+    ))) = game.ask_request(failed.1)
+      as name
+    assert place == stood && health == Some(70)
+      as {
+        name <> ": the report of the failure is saved, and no unit is asked"
+      }
+    assert support.writes(failed.1) == []
+      as { name <> ": nothing is told before the save lands" }
+    let done = answered_at(from: failed, ms: 1000, outcome: game.place_saved())
+    assert support.stops(done.1) as name
+    case notice {
+      Some(reason) -> {
+        assert game.disconnect(done.1, game.keyed()) == reason as name
+      }
+      None -> {
+        assert support.writes(done.1) == [] as name
+      }
+    }
+  })
 }
 
 // ---- an item that runs out while the store does not answer ----

@@ -580,14 +580,30 @@ const stated_level_reach = 2
 
 /// The units `every_event_unit_can_be_met_and_fought_test` refuses whose values stand
 /// all the same, each as `#(event, creature, reason)`.
+///
+/// A creature of a hidden cave stands on its cave's floor, where a walk from the arrival
+/// place reaches it (`test/fixture/cave_floors.tsv`), so it may be far from the few rows of
+/// its zone.
 const standing_disagreements = [
+  // Unit 6: the floor at its place is 20.6 below the cave's exit marker.
+  #(262, 12_742, "no location row of its zone is near"),
+  // Unit 6: the floor at its place is 19.5 below the cave's exit marker.
+  #(264, 21_003, "no location row of its zone is near"),
   // The client files the place, WorldLocation2 29373, under WorldZone 1054, though the
   // event's zone 1983 names that row as its exit (WorldZone.worldLocation2IdExit).
   #(265, 19_349, "no location row of its zone is near"),
+  // Unit 6: the floor at its place is 20.4 above the cave's exit marker.
+  #(267, 16_665, "no location row of its zone is near"),
+  // Units 1, 2 and 6: at retail sightings, 71 to 80 from the cave's exit marker.
+  #(268, 17_088, "no location row of its zone is near"),
+  #(268, 17_086, "no location row of its zone is near"),
+  #(268, 17_089, "no location row of its zone is near"),
   // Its Creature2 row holds level 20 alone.
   #(537, 56_425, "level 20, the retail record saw 19 to 19"),
   // A creature the world stores: it stands at its row's lowest level.
   #(540, 56_386, "level 39, the retail record saw 40 to 40"),
+  // Unit 6: at a retail sighting, 45 from the cave's exit marker.
+  #(551, 56_359, "no location row of its zone is near"),
 ]
 
 pub fn every_event_unit_can_be_met_and_fought_test() -> Nil {

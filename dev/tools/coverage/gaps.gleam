@@ -88,6 +88,7 @@ import genesis_prime/data/message/spell_started
 import genesis_prime/data/message/store_catalog_begin
 import genesis_prime/data/message/store_offer
 import genesis_prime/data/message/store_offer_price
+import genesis_prime/data/message/store_purchase_row
 import genesis_prime/data/message/vendor_items
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_event
@@ -205,6 +206,7 @@ pub fn registry() -> List(Entry) {
     store_catalog_begin.gaps(),
     store_offer.gaps(),
     store_offer_price.gaps(),
+    store_purchase_row.gaps(),
     report.gaps(),
     keys.gaps(),
     routing.gaps(),

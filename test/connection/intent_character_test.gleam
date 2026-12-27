@@ -116,6 +116,7 @@ import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
+import genesis_prime/data/message/item_store_asked
 import genesis_prime/data/message/loot_vacuum.{LootVacuum}
 import genesis_prime/data/message/mail_delete.{MailDelete}
 import genesis_prime/data/message/mail_open.{MailOpen}
@@ -142,6 +143,7 @@ import genesis_prime/data/message/reward_track_claim_request.{
 }
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/send_whisper.{SendWhisper}
+import genesis_prime/data/message/store_history_request.{StoreHistoryRequest}
 import genesis_prime/data/message/suggestion.{Suggestion}
 import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/supply_satchel_move_out.{SupplySatchelMoveOut}
@@ -994,6 +996,15 @@ fn rows() -> List(Row) {
       character.GenericUnlock(request: GenericUnlockRequest(place:)),
       Refused,
       "0x0400, the unlock request of the item at the first bag's fifth slot",
+    ),
+    Row(
+      0x082E,
+      <<>>,
+      character.ItemStore(asked: item_store_asked.StoreHistoryRequest(
+        StoreHistoryRequest,
+      )),
+      NothingToCut,
+      "0x082E, the read of the store's purchase history",
     ),
     Row(
       0x0839,
