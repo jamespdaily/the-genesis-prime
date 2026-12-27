@@ -211,6 +211,7 @@ import genesis_prime/data/table/id.{
   Creature2DisplayInfoId, Creature2Id, RaceId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
@@ -224,6 +225,7 @@ import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/public_event/frame as public_event_frame
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news as public_event_news
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/spell_plan
@@ -312,6 +314,23 @@ fn event_ended(
       )),
     ]
   }
+}
+
+/// The unit with the goals `news` tells it of, as its client holds them
+/// (genesis_prime/shared/public_event/goals). The event of a changed goal is the one its
+/// PublicEventObjective row names, as the client finds it.
+fn goals_told(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  news news: public_event_news.News,
+) -> unit_state.State {
+  unit_state.State(
+    ..entered,
+    goals: goals.told(goals: entered.goals, news:, event_of: fn(objective) {
+      public_event_objective.get(tables: unit_settings.tables, id: objective)
+      |> result.map(public_event_objective.public_event_id)
+    }),
+  )
 }
 
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
@@ -480,15 +499,16 @@ pub fn map_sent(
         frame: fn() { public_event_frame.of(news) },
       )
     map_message.PublicEvent(news: public_event_news.Ended(end:) as news) -> #(
-      entered,
+      goals_told(entered:, unit_settings:, news:),
       [
         out.Write(public_event_frame.of(news)),
         ..event_ended(entered:, unit_settings:, now:, end:)
       ],
     )
-    map_message.PublicEvent(news:) -> #(entered, [
-      out.Write(public_event_frame.of(news)),
-    ])
+    map_message.PublicEvent(news:) -> #(
+      goals_told(entered:, unit_settings:, news:),
+      [out.Write(public_event_frame.of(news))],
+    )
     map_message.ForCharacter(answer:) -> #(entered, [
       map_answered(entered:, unit_settings:, now:, answer:),
     ])

@@ -10,7 +10,8 @@ import genesis_prime/data/message/public_event_objective_status.{
   Active, Inactive, Succeeded,
 }
 import genesis_prime/data/table/id.{
-  type PublicEventObjectiveId, PublicEventId, PublicEventObjectiveId,
+  type PublicEventId, type PublicEventObjectiveId, PublicEventId,
+  PublicEventObjectiveId,
 }
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/public_event/news.{
@@ -18,12 +19,12 @@ import genesis_prime/shared/public_event/news.{
 }
 import gleam/list
 import gleam/option.{None}
-import shared/quest/prerequisite_support.{goal, joined}
+import shared/quest/prerequisite_support
 import tools/owned_test
 
 /// Goals 228 and 230 are Infestation's (95) and 1665 is Zombie Invasion's (401), as their
 /// rows name them.
-fn event_of(id: PublicEventObjectiveId) {
+fn event_of(id: PublicEventObjectiveId) -> Result(PublicEventId, Nil) {
   case id.value {
     228 | 230 -> Ok(PublicEventId(95))
     1665 -> Ok(PublicEventId(401))
@@ -34,13 +35,13 @@ fn event_of(id: PublicEventObjectiveId) {
 pub fn the_goals_held_follow_the_news_test() -> Nil {
   use <- owned_test.run(5000)
   let infestation =
-    joined(event_id: 95, objectives: [
-      goal(id: 228, status: Active, count: 1),
-      goal(id: 230, status: Inactive, count: 0),
+    prerequisite_support.joined(event_id: 95, objectives: [
+      prerequisite_support.goal(id: 228, status: Active, count: 1),
+      prerequisite_support.goal(id: 230, status: Inactive, count: 0),
     ])
   let invasion =
-    joined(event_id: 401, objectives: [
-      goal(id: 1665, status: Active, count: 1),
+    prerequisite_support.joined(event_id: 401, objectives: [
+      prerequisite_support.goal(id: 1665, status: Active, count: 1),
     ])
   let left = Left(event_id: PublicEventId(95), reason: LeftArea)
   let ended =
@@ -52,7 +53,7 @@ pub fn the_goals_held_follow_the_news_test() -> Nil {
       standing: None,
     ))
   let changed = fn(id, status, count) {
-    ObjectiveChanged(goal(id:, status:, count:))
+    ObjectiveChanged(prerequisite_support.goal(id:, status:, count:))
   }
   let none = #(Inactive, False)
   // Each row: the news in order, then the status and bit 0 of goals 228, 230 and 1665.
@@ -62,8 +63,8 @@ pub fn the_goals_held_follow_the_news_test() -> Nil {
       "joined again, which replaces the event's goals",
       [
         infestation,
-        joined(event_id: 95, objectives: [
-          goal(id: 230, status: Active, count: 0),
+        prerequisite_support.joined(event_id: 95, objectives: [
+          prerequisite_support.goal(id: 230, status: Active, count: 0),
         ]),
       ],
       [none, #(Active, False), none],
@@ -76,7 +77,7 @@ pub fn the_goals_held_follow_the_news_test() -> Nil {
     #(
       "a goal that opens after the join",
       [
-        joined(event_id: 95, objectives: []),
+        prerequisite_support.joined(event_id: 95, objectives: []),
         changed(230, Active, 1),
       ],
       [none, #(Active, True), none],

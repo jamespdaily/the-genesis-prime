@@ -32,7 +32,9 @@
 ////   (`Prerequisite.prerequisiteTypeId.221`).
 //// - Types 13, 14 and 246: the checker holds the Item2 (`Prerequisite.prerequisiteTypeId.13`).
 //// - Type 143: the checker's world difficulty (`Prerequisite.prerequisiteTypeId.143`).
-//// - Type 118: an event objective's status, always 0 (`Prerequisite.prerequisiteTypeId.118`).
+//// - Types 118 and 119: the status of a public event objective the player is told of, and
+////   whether it counts the creature's checklist bit (`Prerequisite.prerequisiteTypeId.118`,
+////   `.119`). Visibility reads neither.
 //// - Type 117: a public event being active, never (`Prerequisite.prerequisiteTypeId.117`).
 //// - Type 123: how many of a public event objective are counted, always 0
 ////   (`Prerequisite.prerequisiteTypeId.123`).
@@ -52,6 +54,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/public_event_objective_status
 import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/id.{
@@ -380,9 +383,13 @@ type Condition {
   /// player character or a ghost (`Prerequisite.prerequisiteTypeId.269`, `0x14049cb30`).
   HealthyGamingState(relation: Relation, object_id: Int)
   /// Type 118: the status of a public event objective against the value
-  /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`). The checks do not read the
-  /// map's public events, so every objective has status 0.
+  /// (`Prerequisite.prerequisiteTypeId.118`, `0x1404a0590`), read from the goals the subject
+  /// is told of; visibility reads every objective as status 0.
   ObjectiveStatus(comparison: Comparison, objective: Int, value: Int)
+  /// Type 119: whether the public event objective counts the bit of the check's creature
+  /// (`Prerequisite.prerequisiteTypeId.119`, `0x1404a0650`); the value is not read, and
+  /// visibility does not decide it.
+  ObjectiveBit(comparison: Comparison, objective: Int)
   /// Type 123: how many of the public event objective are counted, against the value, by the
   /// six comparisons (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
   /// The checks do not read the map's public events, so every objective counts 0.
@@ -1512,6 +1519,7 @@ pub fn live_cast_of(
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | ObjectiveBit(..)
     | ObjectiveCount(..)
     | PublicEventActive(..)
     | PlaneShared(..)
@@ -1913,6 +1921,8 @@ fn condition_of(
         objective: object_id,
         value:,
       )
+    119 ->
+      ObjectiveBit(comparison: comparison_of(comparison), objective: object_id)
     130 ->
       CarriesCasterGroup(
         comparison: comparison_of(comparison),
@@ -2006,6 +2016,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | ObjectiveBit(..)
     | ObjectiveCount(..)
     | PublicEventActive(..)
     | PlaneShared(..)
@@ -2094,6 +2105,7 @@ pub fn casts_held_below(
           | InDuel(..)
           | HealthyGamingState(..)
           | ObjectiveStatus(..)
+          | ObjectiveBit(..)
           | ObjectiveCount(..)
           | PublicEventActive(..)
           | PlaneShared(..)
@@ -2181,6 +2193,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | ObjectiveBit(..)
       | ObjectiveCount(..)
       | PublicEventActive(..)
       | PlaneShared(..)
@@ -2264,6 +2277,7 @@ pub fn objective_links(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | ObjectiveBit(..)
       | ObjectiveCount(..)
       | PublicEventActive(..)
       | PlaneShared(..)
@@ -2358,6 +2372,7 @@ pub fn press_unread_types(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | ObjectiveBit(..)
       | ObjectiveCount(..)
       | PublicEventActive(..)
       | PlaneShared(..)
@@ -2483,6 +2498,7 @@ fn unread_by(
       | InDuel(..)
       | HealthyGamingState(..)
       | ObjectiveStatus(..)
+      | ObjectiveBit(..)
       | ObjectiveCount(..)
       | PublicEventActive(..)
       | PlaneShared(..)
@@ -2696,6 +2712,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | ObjectiveBit(..)
     | ObjectiveCount(..)
     | PublicEventActive(..)
     | PlaneShared(..)
@@ -2914,6 +2931,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | InDuel(..)
     | HealthyGamingState(..)
     | ObjectiveStatus(..)
+    | ObjectiveBit(..)
     | ObjectiveCount(..)
     | PublicEventActive(..)
     | PlaneShared(..)
@@ -3431,12 +3449,32 @@ fn condition_decided(
           ))
       },
     )
-    // The checks do not read the map's public events, so every objective has status 0
-    // (`Prerequisite.prerequisiteTypeId.118`).
-    ObjectiveStatus(comparison:, value:, ..) -> #(
-      rolls,
-      equality_verdict(comparison:, equal: value == 0),
-    )
+    // Visibility reads no goal, so a creature shown or hidden by a status is as for a
+    // player told of no event.
+    ObjectiveStatus(comparison:, objective:, value:) -> {
+      let held = case purpose {
+        Gating -> subject.goals
+        Showing -> goals.none()
+      }
+      let status =
+        goals.status(goals: held, objective:)
+        |> public_event_objective_status.to_value
+      #(rolls, equality_verdict(comparison:, equal: status == value))
+    }
+    // With no creature in the check no bit is counted, as for type 94.
+    ObjectiveBit(comparison:, objective:) -> #(rolls, case purpose {
+      Showing -> NotRead(prerequisite_type: 119)
+      Gating ->
+        equality_verdict(
+          comparison:,
+          equal: option.map(subject.creature_index, goals.counted(
+            goals: subject.goals,
+            objective:,
+            index: _,
+          ))
+            |> option.unwrap(False),
+        )
+    })
     // The checks do not read the map's public events, so every objective counts 0, whoever
     // the unit is; the value is compared as an unsigned 32-bit number by the six comparisons,
     // any other code being false (`Prerequisite.prerequisiteTypeId.123`, `0x1404a09d0`, `0x1404a2090`).
@@ -4088,7 +4126,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a public event (types 117, 118 and 123): the checks do not read the map's public events, so to them none is ever active (type 117: comparison 1 fails, comparison 2 passes), every objective reads inactive (type 118) and counts 0 (type 123), and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
+      missing: "a public event (types 117, 118, 119 and 123): to every check none is active (type 117: comparison 1 fails, comparison 2 passes) and every goal counts 0 (type 123); the visibility of a creature reads every event goal as inactive (type 118) and leaves type 119 not read, so such a creature stays shown; the character's checks (quests, gossip and equipment), and checks of another player or a creature, read every goal as inactive and no bit as counted; and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",

@@ -21,7 +21,7 @@ import genesis_prime/shared/quest/prerequisite.{Fails, Passes}
 import gleam/int
 import gleam/list
 import gleam/option.{None}
-import shared/quest/prerequisite_support.{goal, told_of}
+import shared/quest/prerequisite_support
 import support/fixture_tables
 import tools/owned_test
 
@@ -37,8 +37,8 @@ pub fn a_goal_status_condition_reads_the_goals_told_test() -> Nil {
     fn(told) {
       let #(status, number) = told
       let subject =
-        told_of(subject: player(), objectives: [
-          goal(id: 228, status:, count: 0),
+        prerequisite_support.told_of(subject: player(), objectives: [
+          prerequisite_support.goal(id: 228, status:, count: 0),
         ])
       list.each([0, 1, 2, 3], fn(value) {
         list.each(
@@ -66,8 +66,8 @@ pub fn a_goal_status_condition_reads_the_goals_told_test() -> Nil {
     },
   )
   let subject =
-    told_of(subject: player(), objectives: [
-      goal(id: 228, status: Active, count: 0),
+    prerequisite_support.told_of(subject: player(), objectives: [
+      prerequisite_support.goal(id: 228, status: Active, count: 0),
     ])
   assert prerequisite_support.verdict(condition: #(118, 1, 230, 0), subject:)
     == Passes
@@ -91,8 +91,8 @@ pub fn a_checklist_bit_condition_reads_the_creatures_bit_test() -> Nil {
     )
   }
   let holding = fn(count) {
-    told_of(subject: player(), objectives: [
-      goal(id: 228, status: Active, count:),
+    prerequisite_support.told_of(subject: player(), objectives: [
+      prerequisite_support.goal(id: 228, status: Active, count:),
     ])
   }
   let at = fn(subject, index) {
@@ -135,7 +135,7 @@ pub fn the_offer_of_an_events_object_follows_its_goal_test() -> Nil {
     prerequisite.check(
       prerequisite: gate,
       subject: prerequisite.counting(
-        subject: told_of(subject: player(), objectives:),
+        subject: prerequisite_support.told_of(subject: player(), objectives:),
         checklist_index: 3,
       ),
     )
@@ -153,7 +153,7 @@ pub fn the_offer_of_an_events_object_follows_its_goal_test() -> Nil {
       fn(row) {
         let #(name, status, count, expected) = row
         assert offer(creature_id, row_id, [
-            goal(id: objective, status:, count:),
+            prerequisite_support.goal(id: objective, status:, count:),
           ])
           == expected
           as { int.to_string(creature_id) <> ": " <> name }
@@ -172,8 +172,8 @@ pub fn the_offer_of_an_events_object_follows_its_goal_test() -> Nil {
     fn(row) {
       let #(name, supplies, closing, expected) = row
       assert offer(22_489, 7404, [
-          goal(id: 230, status: supplies, count: 0),
-          goal(id: 4698, status: closing, count: 0),
+          prerequisite_support.goal(id: 230, status: supplies, count: 0),
+          prerequisite_support.goal(id: 4698, status: closing, count: 0),
         ])
         == expected
         as { "the supplies: " <> name }
