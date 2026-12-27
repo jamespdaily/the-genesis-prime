@@ -10,12 +10,11 @@
 
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
-import genesis_prime/character/character_ask.{JoinAt, LeavingMap}
-import genesis_prime/character/character_rule.{type Out, AskMap, ToUnit}
+import genesis_prime/character/character_ask.{JoinAt}
+import genesis_prime/character/character_rule.{type Out, ToUnit}
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/recall_action.{RecallHouse}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/store/store
 import genesis_prime/unit/message as unit_message
@@ -26,6 +25,7 @@ import gleam/string
 import map/map_support
 import support/character_rule_driver_support as driver
 import support/place_support
+import support/visit_support
 import tools/owned_test
 
 /// The health the player has when it uses the pad.
@@ -139,20 +139,6 @@ fn recalled_home(
   after
 }
 
-/// The one move that takes the player out to join at `place` with the health it had.
-fn gone_to(state state: State, place place: Place) -> List(Out) {
-  [
-    AskMap(
-      message: map_message.Leave(unit: state.unit),
-      kind: LeavingMap(then: JoinAt(
-        place:,
-        health: Some(health_now),
-        told: None,
-      )),
-    ),
-  ]
-}
-
 pub fn entering_a_plot_keeps_the_place_left_and_a_move_within_it_keeps_the_old_one_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = a_medic()
@@ -213,7 +199,11 @@ pub fn the_exit_pad_returns_the_player_to_the_saved_place_test() -> Nil {
   let #(after, outs) =
     pad_used(state:, rules:, map: plot_map(instance: 7), alive: True)
   assert driver.moves(outs:)
-    == gone_to(state:, place: place_support.left_for_a_plot())
+    == visit_support.gone_with(
+      state:,
+      place: place_support.left_for_a_plot(),
+      health: health_now,
+    )
     as "the player is taken off the plot to join where it came from, with its health"
   assert driver.warnings(outs:) == [] as "and nothing is refused"
   assert after.saves.return_place == Some(place_support.left_for_a_plot())
@@ -242,7 +232,11 @@ pub fn the_exit_pad_outside_a_plot_or_dead_moves_nobody_and_a_visitor_leaves_by_
   let #(_, outs) =
     pad_used(state: visitor, rules:, map: plot_map(instance: 12), alive: True)
   assert driver.moves(outs:)
-    == gone_to(state: visitor, place: place_support.left_for_a_plot())
+    == visit_support.gone_with(
+      state: visitor,
+      place: place_support.left_for_a_plot(),
+      health: health_now,
+    )
     as "a visitor with no home leaves another's plot the same way"
 }
 
@@ -266,7 +260,9 @@ pub fn with_no_saved_place_the_exit_pad_goes_to_the_bind_point_then_the_capital_
     let player = character.State(..player, bind_point_id:)
     let #(_, outs) =
       pad_used(state: player, rules:, map: plot_map(instance: 7), alive: True)
-    assert driver.moves(outs:) == gone_to(state: player, place:) as name
+    assert driver.moves(outs:)
+      == visit_support.gone_with(state: player, place:, health: health_now)
+      as name
   })
   let #(after, outs) =
     pad_used(

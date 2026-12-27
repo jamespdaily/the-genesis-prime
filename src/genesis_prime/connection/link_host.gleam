@@ -172,6 +172,7 @@ fn to_character(
     | character_message.Credited(..)
     | character_message.HeldChanged(..)
     | character_message.Expiring(..)
+    | character_message.VisitReading(..)
     | character_message.ItemsGiven(..)
     | character_message.CurrencySet(..)
     | character_message.AccountCurrencySet(..)

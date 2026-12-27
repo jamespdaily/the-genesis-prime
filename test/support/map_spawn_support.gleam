@@ -797,6 +797,15 @@ pub fn said(message: map_message.Outgoing) -> String {
           <> int.to_string(decor_id)
           <> " stood "
           <> int.to_string(unit_id)
+        map_answer.PlotChanged(change:) ->
+          "Plot changed placed "
+          <> string.join(list.map(change.placed, int.to_string), ",")
+          <> " gone "
+          <> string.join(list.map(change.gone, int.to_string), ",")
+          <> case change.house {
+            map_answer.HouseNow(..) -> " house"
+            map_answer.SameHouse -> ""
+          }
       }
     map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->
       "Door "

@@ -277,7 +277,8 @@ fn map_answered(
   out.ToCharacter(message: character_message.Event(
     from: entered.address,
     facts: case answer {
-      map_answer.PropStood(..) -> unit_state.own_facts_of(entered:)
+      map_answer.PropStood(..) | map_answer.PlotChanged(..) ->
+        unit_state.own_facts_of(entered:)
       map_answer.ChairClaimed(..) | map_answer.ChairRefused(..) ->
         unit_state.event_facts_of(entered:, tables: unit_settings.tables, now:)
     },

@@ -90,6 +90,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/residence/visit
 import genesis_prime/character/who_list
 import genesis_prime/character/world_entry
 import genesis_prime/connection/character as connection_character
@@ -179,6 +180,8 @@ fn outside_the_world(
         | option.Some(character_ask.Crafting(..))
         | option.Some(character_ask.GridCrafting(..))
         | option.Some(character_ask.Decorating(..))
+        | option.Some(character_ask.FindingHome(..))
+        | option.Some(character_ask.ReadingHome(..))
         | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
@@ -400,6 +403,8 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.MailTimer)
     character_rule.OfMarket ->
       character_message.Timer(timer: character_message.MarketTimer)
+    character_rule.OfVisit ->
+      character_message.Fired(trigger: character_message.VisitDue)
   })
 }
 
@@ -430,6 +435,12 @@ fn stay_timers_started(
       commodity.timer_started(state: character.market, now_ms: now.monotonic_ms),
       connection_effects.MovesDeadlineTimer(character_rule.OfMarket, _),
     ),
+    list.map(visit.timer_started(visit: character.visiting), fn(after_ms) {
+      connection_effects.MovesDeadlineTimer(
+        character_rule.OfVisit,
+        deadline_timer.StartDeadlineTimer(after_ms:),
+      )
+    }),
     list.map(
       deadline_timer.moved(
         before: option.None,
@@ -819,7 +830,8 @@ pub fn leaving_to(
         place:,
         health:,
         told:,
-        kind: character_message.Ordered,
+        // A command's way to a place of the Skyplot is to the player's own plot.
+        kind: character_message.ToHome,
       ),
     ),
   )
@@ -985,6 +997,12 @@ pub fn entry_answered(
       saved_copy_answered(session:, now:, holder:, entry:, from:, outcome:)
     },
   )
+  use <- bool.lazy_guard(
+    when: world_entry.awaiting(entry) == world_entry.AwaitingHome,
+    return: fn() {
+      saved_home_answered(session:, now:, holder:, entry:, from:, outcome:)
+    },
+  )
   case outcome {
     step.Answer(FromStore(store.ForWorld(answer))) ->
       world_entry.loaded(
@@ -1127,6 +1145,7 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForHomes(..)))
     | step.Answer(FromStore(store.ForDecor(..)))
     | step.Answer(FromStore(store.ForGuilds(..)))
     | step.Answer(FromHandOff(..))
@@ -1220,6 +1239,35 @@ fn saved_copy_answered(
   }
 }
 
+/// The outcome of the ask of the home a saved place names: an ask with no answer sends the
+/// player where a home that is gone does. A server that is stopping goes on with nothing.
+fn saved_home_answered(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entry entry: world_entry.State,
+  from from: EntryFrom,
+  outcome outcome: Outcome(Answer),
+) -> exchange.Handled(Session) {
+  let answered = fn(answer) {
+    world_entry.home_answered(
+      entry,
+      answer:,
+      bind_places: session.settings.bind_places,
+    )
+    |> entry_taken_on(session:, now:, holder:, from:, loaded: _)
+  }
+  case outcome {
+    step.StoppedWaiting -> connection_state.stopped(session, now)
+    step.Answer(FromStore(store.ForHomes(answer))) ->
+      answered(option.Some(answer))
+    step.Answer(_)
+    | step.NotRunning
+    | step.NoAnswerInTime
+    | step.EndedBeforeAnswer -> answered(option.None)
+  }
+}
+
 /// An outcome of world entry's ask that is none of its own answers: the ask table says what
 /// it is (genesis_prime/character/character_ask `Loading` and `Joining`, by the ask that is out).
 fn entry_not_answered(
@@ -1233,6 +1281,8 @@ fn entry_not_answered(
     world_entry.AwaitingMap -> character_ask.Joining
     world_entry.AwaitingCopy ->
       panic as "the saved copy's answer is read before any other"
+    world_entry.AwaitingHome ->
+      panic as "the saved home's answer is read before any other"
   }
   case
     character_ask.next(

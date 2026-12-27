@@ -667,6 +667,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Residence(request:) ->
       residence(pool, request)
       |> result.map(store.ForResidence)
+    store.Homes(request:) ->
+      homes(pool, request)
+      |> result.map(store.ForHomes)
     store.Decor(request:) ->
       decor(pool, request)
       |> result.map(store.ForDecor)
@@ -3076,6 +3079,145 @@ fn updated_decor(
     return: Error(Unchanged),
   )
   Ok(Nil)
+}
+
+/// Runs a read of a home: no lock and no transaction, so its owner is not touched
+/// (find_home.sql, and load_home_decor.sql or load_home_decor_rows.sql for the decor).
+/// `Error(Nil)` when the database is away.
+fn homes(
+  pool: Pool,
+  request: store.HomeRequest,
+) -> Result(store.HomeAnswer, Nil) {
+  case request {
+    store.FindHome(by:, reader:) -> found_home(pool, by:, reader:)
+    store.ReadHome(residence_id:, reader:, rows:) -> {
+      use found <- result.try(found_home(
+        pool,
+        by: store.ByResidence(residence_id:),
+        reader:,
+      ))
+      case found {
+        store.HomeFound(home:, ignored:) ->
+          home_decor(pool, residence_id:, rows:)
+          |> result.map(store.HomeRead(home:, ignored:, decor: _))
+        store.HomeRead(..) | store.NoHome(..) | store.NoOwner ->
+          Ok(store.NoOwner)
+      }
+    }
+  }
+}
+
+/// The home `by` names. An id the tables' `bigint` keys cannot hold, which the client's 64 bits
+/// can name, is nobody's.
+fn found_home(
+  pool: Pool,
+  by by: store.HomeBy,
+  reader reader: store.CharacterId,
+) -> Result(store.HomeAnswer, Nil) {
+  let key = fn(number) {
+    case number < 0 || number > largest_key {
+      True -> 0
+      False -> number
+    }
+  }
+  let #(name, character_id, residence_id) = case by {
+    store.ByName(folded:) -> #(folded, 0, 0)
+    store.ByCharacter(character_id:) -> #(
+      "",
+      key(store.character_id_number(character_id)),
+      0,
+    )
+    store.ByResidence(residence_id:) -> #("", 0, key(residence_id))
+  }
+  unit_of_work.query(fn() {
+    sql.find_home(
+      pool.connection,
+      name,
+      character_id,
+      residence_id,
+      store.character_id_number(reader),
+    )
+  })
+  |> result.map(fn(rows) {
+    case rows {
+      [] -> store.NoOwner
+      [sql.FindHomeRow(residence_id: 0, name:, ..), ..] ->
+        store.NoHome(owner_name: name)
+      [row, ..] ->
+        store.HomeFound(
+          home: store.Home(
+            residence: held_residence(
+              residence_id: row.residence_id,
+              housing_property_info_id: row.housing_property_info_id,
+              house_plug_item_id: row.house_plug_item_id,
+            ),
+            owner: store.character_id(number: row.character_id),
+            owner_name: row.name,
+          ),
+          ignored: row.ignored,
+        )
+    }
+  })
+}
+
+/// The placed decor of the residence that `rows` names.
+fn home_decor(
+  pool: Pool,
+  residence_id residence_id: Int,
+  rows rows: store.HomeRows,
+) -> Result(List(store.HeldDecor), Nil) {
+  case rows {
+    store.EveryRow ->
+      unit_of_work.query(fn() {
+        sql.load_home_decor(pool.connection, residence_id)
+      })
+      |> result.map(
+        list.map(_, fn(row) {
+          held_decor(sql.LoadCharacterDecorRow(
+            decor_id: row.decor_id,
+            housing_decor_info_id: row.housing_decor_info_id,
+            color_shift_id: row.color_shift_id,
+            decor_type: row.decor_type,
+            mannequin_word: row.mannequin_word,
+            plot_index: row.plot_index,
+            scale: row.scale,
+            position_x: row.position_x,
+            position_y: row.position_y,
+            position_z: row.position_z,
+            rotation_x: row.rotation_x,
+            rotation_y: row.rotation_y,
+            rotation_z: row.rotation_z,
+            rotation_w: row.rotation_w,
+            parent_decor_id: row.parent_decor_id,
+          ))
+        }),
+      )
+    store.OnlyRows(decor_ids:) ->
+      unit_of_work.query(fn() {
+        sql.load_home_decor_rows(pool.connection, residence_id, decor_ids)
+      })
+      |> result.map(
+        list.map(_, fn(row) {
+          held_decor(sql.LoadCharacterDecorRow(
+            decor_id: row.decor_id,
+            housing_decor_info_id: row.housing_decor_info_id,
+            color_shift_id: row.color_shift_id,
+            decor_type: row.decor_type,
+            mannequin_word: row.mannequin_word,
+            plot_index: row.plot_index,
+            scale: row.scale,
+            position_x: row.position_x,
+            position_y: row.position_y,
+            position_z: row.position_z,
+            rotation_x: row.rotation_x,
+            rotation_y: row.rotation_y,
+            rotation_z: row.rotation_z,
+            rotation_w: row.rotation_w,
+            parent_decor_id: row.parent_decor_id,
+          ))
+        }),
+      )
+  }
 }
 
 /// A decor as its row holds it.

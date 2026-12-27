@@ -40,7 +40,7 @@ import gleam/result
 /// The Skyplot's World.
 pub const skyplot_world_id = start_place.skyplot_world
 
-/// Whether a place is in the Skyplot, where the player's plot is.
+/// Whether a place is in the Skyplot, the world of every home's plot.
 pub fn on_a_plot(place place: Place) -> Bool {
   start_place.world_id(place) == skyplot_world_id
 }
@@ -118,7 +118,9 @@ pub fn group_instance(group_id group_id: Int) -> Int {
 /// The map a character joins at `place`: the built dungeon's copy `held` that it is in or was
 /// saved in, when the place lies in that dungeon, else the map of the place for a player in the
 /// group `group_id`. A place in the Skyplot with no residence joins instance 0 (a marked
-/// guess): a `!go` refuses that case, so only a stored place can reach it.
+/// guess), which nothing should reach: a `!go` and the house recall refuse that case, and a
+/// login with no residence of its own either leaves the plots or enters another player's home,
+/// whose residence is the one given here.
 pub fn map_of(
   tables tables: table_store.Tables,
   place place: Place,

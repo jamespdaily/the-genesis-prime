@@ -428,6 +428,11 @@ pub const market_timer = TimerId(27)
 /// after `market_timer`.
 pub const friend_round_timer = TimerId(28)
 
+/// The timer that reads the home the player visits: at the stay's start, and 500 ms after its
+/// owner's first change since the last read (genesis_prime/character/residence/visit). 29 is
+/// left free for the auction house.
+pub const visit_timer = TimerId(30)
+
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
 /// number from its first timer) covers these numbers too, so the host reads a timer as a report deadline
 /// before it asks the unit's families (`connection` `timer_due`).
@@ -533,6 +538,7 @@ const stay_timers = [
   mail_timer,
   market_timer,
   friend_round_timer,
+  visit_timer,
 ]
 
 /// The timer of a deadline of the character: the one place a deadline is tied to its timer.
@@ -544,6 +550,7 @@ pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
     character_rule.OfChallenge -> challenge_timer
     character_rule.OfMail -> mail_timer
     character_rule.OfMarket -> market_timer
+    character_rule.OfVisit -> visit_timer
   }
 }
 
@@ -558,6 +565,7 @@ pub fn deadline_of(
     _ if timer == challenge_timer -> Ok(character_rule.OfChallenge)
     _ if timer == mail_timer -> Ok(character_rule.OfMail)
     _ if timer == market_timer -> Ok(character_rule.OfMarket)
+    _ if timer == visit_timer -> Ok(character_rule.OfVisit)
     _ -> Error(Nil)
   }
 }

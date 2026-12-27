@@ -560,6 +560,12 @@ pub type Kind {
   Settling(asker: SettleAsker)
   /// The store is asked to save a change of the player's decor, in one transaction.
   Decorating(save: decor.Save)
+  /// The store is asked whose home the player pressed to visit (`visit`): `name` is what the
+  /// player typed, and `facts` are the unit's at the press, for the move.
+  FindingHome(by: store.HomeBy, name: String, seq: Int, facts: unit_facts.Facts)
+  /// The store is asked for the home the player visits, these rows of its decor; `facts` are
+  /// the unit's as the read is asked.
+  ReadingHome(rows: store.HomeRows, facts: unit_facts.Facts)
 }
 
 /// Who asked the store to settle a residence, which decides what its answer tells the player.
@@ -800,6 +806,20 @@ pub type Reading {
   ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// The answer to whose home was pressed for, `None` when the store gave none.
+  ReadHomeFound(
+    by: store.HomeBy,
+    name: String,
+    seq: Int,
+    facts: unit_facts.Facts,
+    answer: Option(store.HomeAnswer),
+  )
+  /// The answer of a read of the visited home, `None` when the store gave none.
+  ReadHomeRead(
+    rows: store.HomeRows,
+    facts: unit_facts.Facts,
+    answer: Option(store.HomeAnswer),
+  )
   /// The answer of a commodity ask.
   ReadMarket(
     asking: commodity.Asking,
@@ -956,6 +976,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
+    | FindingHome(..)
+    | ReadingHome(..)
     | Readying
     | Swapping(..) -> None
   }
@@ -1025,6 +1047,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
+    | FindingHome(..)
+    | ReadingHome(..)
     | Readying
     | Swapping(..)
     | Summoning(..)
@@ -1111,6 +1135,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
+    | FindingHome(..)
+    | ReadingHome(..)
     | Swapping(..) -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -1191,6 +1217,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
           ReadStore(reading: read(answer))
+        store.ForHomes(answer:), ExpectsHome(read:) ->
+          ReadStore(reading: read(Some(answer)))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
           ReadStore(reading: read(answer))
         store.ForItems(answer:), ExpectsSwap(read:) ->
@@ -1210,6 +1238,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForFriendships(..), _
         | store.ForInfo(..), _
         | store.ForResidence(..), _
+        | store.ForHomes(..), _
         | store.ForDecor(..), _
         | store.ForGuilds(..), _
         | store.ForMarket(..), _
@@ -1274,6 +1303,7 @@ type Expects {
     intent: Option(#(Int, unit_facts.Facts)),
     read: fn(store.MarketAnswer) -> Reading,
   )
+  ExpectsHome(read: fn(Option(store.HomeAnswer)) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
@@ -1417,6 +1447,12 @@ fn expects(kind kind: Kind) -> Expects {
     Settling(asker:) ->
       ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
     Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
+    FindingHome(by:, name:, seq:, facts:) ->
+      ExpectsHome(fn(answer) {
+        ReadHomeFound(by:, name:, seq:, facts:, answer:)
+      })
+    ReadingHome(rows:, facts:) ->
+      ExpectsHome(fn(answer) { ReadHomeRead(rows:, facts:, answer:) })
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
@@ -1607,6 +1643,8 @@ fn what(kind kind: Kind) -> String {
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
     Decorating(save:) -> decor.save_named(save:)
+    FindingHome(..) -> "the find of a home to visit"
+    ReadingHome(..) -> "the read of the visited home"
     Visiting(..) -> "the entrance's question about a dungeon copy"
     Resetting(..) -> "the reset of a dungeon copy"
   }
@@ -1692,6 +1730,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
+    | FindingHome(..)
+    | ReadingHome(..)
     | Marketing(..)
     | Visiting(..)
     | Resetting(..) -> False
@@ -1713,6 +1753,8 @@ fn without_answer(
   case expects(kind:) {
     // Nobody knows whether the swap is stored, which the trades service is told before the end.
     ExpectsSwap(read:) -> ReadStore(reading: read(Error(Nil)))
+    // A read of a home changes nothing, and the visit says what a missing answer leaves.
+    ExpectsHome(read:) -> ReadStore(reading: read(None))
     ExpectsExpiry(..) -> ExpiryUnanswered(text: what(kind:) <> ": " <> why)
     // A settlement and a read of prices change nothing the player waits for, so they can be
     // asked again. A post and a cancel may have committed.
@@ -1829,6 +1871,8 @@ fn not_asked(kind kind: Kind) -> Next {
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     Settling(..) -> asked_for(kind:, asked: "a settle")
     Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
+    FindingHome(..) -> asked_for(kind:, asked: "a find of a home")
+    ReadingHome(..) -> asked_for(kind:, asked: "a read of a home")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

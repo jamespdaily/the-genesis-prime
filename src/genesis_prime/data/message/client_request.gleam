@@ -143,6 +143,7 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
+import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -224,7 +225,6 @@ import genesis_prime/data/message/supply_satchel_move_out.{
   type SupplySatchelMoveOut,
 }
 import genesis_prime/data/message/take_loot.{type TakeLoot}
-import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
@@ -260,6 +260,7 @@ pub type ClientRequest {
   FriendWindow(asked: FriendWindowAsked)
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
+  HousingVisit(asked: HousingVisitAsked)
   Instance(asked: InstanceAsked)
   ItemStore(asked: ItemStoreAsked)
   Ping(message: Ping)
@@ -377,7 +378,6 @@ pub type ClientRequest {
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
-  TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
   AccountItemTakeRequest(message: AccountItemTakeRequest)
@@ -462,6 +462,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       HousingDecor(housing_decor_asked.HousingDecorCrateAll(message:))
     client_message.HousingDecorPropReport(message:) ->
       HousingDecor(housing_decor_asked.HousingDecorPropReport(message:))
+    client_message.VisitHomeRequest(message:) ->
+      HousingVisit(housing_visit_asked.VisitHomeRequest(message:))
+    client_message.TakeMeHomeRequest(message:) ->
+      HousingVisit(housing_visit_asked.TakeMeHomeRequest(message:))
     client_message.GroupInstanceGoto(message:) ->
       Instance(instance_asked.GroupInstanceGoto(message:))
     client_message.PendingRemovalLeave(message:) ->
@@ -625,7 +629,6 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       RewardRotationRequest(message:)
     client_message.CharacterInfoRequest(message:) ->
       CharacterInfoRequest(message:)
-    client_message.TakeMeHomeRequest(message:) -> TakeMeHomeRequest(message:)
     client_message.TakeLoot(message:) -> TakeLoot(message:)
     client_message.LootVacuum(message:) -> LootVacuum(message:)
     client_message.AccountItemTakeRequest(message:) ->

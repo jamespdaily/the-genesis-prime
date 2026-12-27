@@ -305,6 +305,8 @@ pub fn loaded_unlocking(
     now: now(),
     current_craft: None,
     hidden_centres: [],
+    return_place: None,
+    copy: None,
   )
 }
 
@@ -626,6 +628,8 @@ fn loaded_answer(
     now: now(),
     current_craft: None,
     hidden_centres: [],
+    return_place: None,
+    copy: None,
   )
 }
 
@@ -665,6 +669,8 @@ fn loaded_after_rest(
   now now: Now,
   current_craft current_craft: Option(store.CurrentCraft),
   hidden_centres hidden_centres: List(store.HiddenCentre),
+  return_place return_place: Option(Place),
+  copy copy: Option(Int),
 ) -> #(world_entry.State, world_entry.Loaded) {
   let state = asked_to_play()
   let assert Ok(loaded) =
@@ -706,8 +712,8 @@ fn loaded_after_rest(
         unlocked_paths: character_support.only_its_own_path(character:),
         path_changed_at: None,
         saved_at_unix_ms:,
-        return_place: None,
-        copy: None,
+        return_place:,
+        copy:,
       ),
       connection: ConnectionId(1),
       tables:,
@@ -722,6 +728,57 @@ fn loaded_after_rest(
     )
     as "the store's answer is the one world entry asked for"
   #(state, loaded)
+}
+
+/// What a play of a character saved at its place in the map of the instance `copy` leads to,
+/// with the place it left for the plots and the bind point the store holds.
+pub fn loaded_saved_at(
+  tables tables: table_store.Tables,
+  character character: Character,
+  residence residence: Option(store.HeldResidence),
+  copy copy: Option(Int),
+  return_place return_place: Option(Place),
+  bind_point_id bind_point_id: Int,
+) -> world_entry.Loaded {
+  let #(_, loaded) =
+    loaded_after_rest(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
+      reward_tracks: [],
+      bind_point_id:,
+      account_currencies: [],
+      tradeskills: [],
+      achievements: [],
+      titles: [],
+      materials: [],
+      friendships: [],
+      taxi_nodes: [],
+      generic_unlocks: [],
+      account_items: [],
+      account_entitlements: [],
+      residence:,
+      decor: [],
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+      current_craft: None,
+      hidden_centres: [],
+      return_place:,
+      copy:,
+    )
+  loaded
 }
 
 /// The join a fill asked for leads to once the store answers the fill `ItemsSaved`.
@@ -1014,6 +1071,8 @@ fn loaded_with_decor(
     now: now(),
     current_craft: None,
     hidden_centres: [],
+    return_place: None,
+    copy: None,
   )
 }
 
@@ -1109,6 +1168,8 @@ pub fn entry_holding_a_craft(
       now: now(),
       current_craft:,
       hidden_centres:,
+      return_place: None,
+      copy: None,
     )
   let Played(character: played, unit:, effects:, ..) =
     played_in(joined_after_the_load_in_realm(
@@ -1485,6 +1546,8 @@ fn loaded_after_pools(
     now:,
     current_craft: None,
     hidden_centres: [],
+    return_place: None,
+    copy: None,
   )
 }
 

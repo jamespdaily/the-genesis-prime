@@ -1342,10 +1342,16 @@ pub fn unsaved_frames(
 /// 0x0536 with a HousingResult code: the handler reads neither the realm nor the 64-bit id, and
 /// an empty name prints the result's own text (`opcode.0x536`).
 pub fn result_frame(code code: Int) -> Frame {
+  named_result_frame(code:, name: "")
+}
+
+/// `result_frame` about the player this name names: the texts of some codes exist only with a
+/// name (`HousingLib.HousingResult.visit`).
+pub fn named_result_frame(code code: Int, name name: String) -> Frame {
   Frame(
     message_id: housing_result.message_id,
     body: bit_stream.must(
-      HousingResult(realm: 0, field_2: 0, name: "", result: code),
+      HousingResult(realm: 0, field_2: 0, name:, result: code),
       housing_result.encode,
     ),
   )

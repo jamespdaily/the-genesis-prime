@@ -303,6 +303,7 @@ import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{type VendorSale}
 import genesis_prime/data/message/vendor_sell_junk.{type VendorSellJunk}
+import genesis_prime/data/message/visit_home_request.{type VisitHomeRequest}
 import genesis_prime/data/message/watchdog_report.{type WatchdogReport}
 import genesis_prime/data/message/who_request.{type WhoRequest}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
@@ -449,6 +450,7 @@ pub type ClientMessage {
   HousingEditMode(message: HousingEditMode)
   HousingDecorCrateAll(message: HousingDecorCrateAll)
   HousingDecorPropReport(message: HousingDecorPropReport)
+  VisitHomeRequest(message: VisitHomeRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -935,6 +937,8 @@ pub fn decode(
         housing_decor_prop_report.decode,
         HousingDecorPropReport,
       )
+    0x0531 ->
+      decoded(body, message_id, visit_home_request.decode, VisitHomeRequest)
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -1258,6 +1262,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     HousingDecorCrateAll(message:) -> housing_decor_crate_all.encode(message)
     HousingDecorPropReport(message:) ->
       housing_decor_prop_report.encode(message)
+    VisitHomeRequest(message:) -> visit_home_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1450,6 +1455,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingEditMode(..) -> housing_edit_mode.message_id
     HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
+    VisitHomeRequest(..) -> visit_home_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1637,6 +1643,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | HousingEditMode(..)
     | HousingDecorCrateAll(..)
     | HousingDecorPropReport(..)
+    | VisitHomeRequest(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1824,6 +1831,7 @@ pub fn name(message: ClientMessage) -> String {
     HousingEditMode(..) -> "housing_edit_mode"
     HousingDecorCrateAll(..) -> "housing_decor_crate_all"
     HousingDecorPropReport(..) -> "housing_decor_prop_report"
+    VisitHomeRequest(..) -> "visit_home_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
