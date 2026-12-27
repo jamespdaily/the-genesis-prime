@@ -93,10 +93,7 @@ pub fn faction_precheck(
   {
     True -> False
     False ->
-      case
-        player_state.shares_group(group_id: caster.group_id, state: target)
-        || target.disposition == Friendly
-      {
+      case player_state.is_friendly(group_id: caster.group_id, state: target) {
         True -> !has(flags:, bit: mechanics_friendly_passes)
         False ->
           case target.disposition {
@@ -262,8 +259,10 @@ fn cast_group_refusal(aim aim: spell_plan.TargetAim) -> Option(Verdict) {
 
 /// The faction test of a cast between players (`CheckCastPlayerTargetFaction` `0x1403b4560`,
 /// with no duel): a Friendly target is refused 323 when it is flagged and the caster is not,
-/// else passes with valid-target bit 1 or mechanics flag 3, else 99; any other target in the
-/// caster's group is refused 99 unless the spell has mechanics flag 0, and one outside it must
+/// else passes with valid-target bit 1 or mechanics flag 3, else 99. A member of the caster's
+/// group is Friendly whatever its faction, unless the caster is flagged: then the client reads
+/// the faction alone (`GetUnitDispositionTo` `0x14045a950`). Any other target in the caster's
+/// group is refused 99 unless the spell has mechanics flag 0, and one outside it must
 /// be flagged (322) as the caster must (323), then a spell with flag 0 and neither flag 4 nor
 /// valid-target bit 1 is refused 99.
 fn second_faction_refusal(
@@ -277,8 +276,12 @@ fn second_faction_refusal(
       flags: spell.targeting.valid_targets,
       bit: target_mechanic.valid_skips_faction_test,
     )
-  case target.disposition {
-    Friendly ->
+  let friendly_group = case caster.pvp_flagged {
+    True -> 0
+    False -> caster.group_id
+  }
+  case player_state.is_friendly(group_id: friendly_group, state: target) {
+    True ->
       case target.pvp_flagged && !caster.pvp_flagged {
         True -> refused_as(result: cast_result.CasterMustBePvpFlagged)
         False ->
@@ -287,7 +290,7 @@ fn second_faction_refusal(
             False -> refused_as(result: cast_result.TargetFaction)
           }
       }
-    Hostile | Neutral ->
+    False ->
       case player_state.shares_group(group_id: caster.group_id, state: target) {
         True ->
           case target_mechanic.is_beneficial(flags:) {

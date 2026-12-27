@@ -71,7 +71,6 @@ import genesis_prime/shared/quest/prerequisite.{
   type FirstUnit, NonPlayer, OtherPlayer, TheChecker,
 }
 import genesis_prime/shared/quest/unit_standing
-import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction.{
   type PlayerFaction, Dominion, Exile,
 }
@@ -364,7 +363,7 @@ pub fn candidates(
 /// The alive players of the picture who are Friendly to the caster, as candidates for an area
 /// that finds the caster's allies, in unit id order: a player of the caster's group `group_id`
 /// (0 for none), whatever its faction, or one whose faction's disposition is Friendly
-/// (`GetUnitDispositionTo` 0x14045a950, which asks `UnitsShareGroup` 0x140561e60 first).
+/// (`player_state.is_friendly`).
 /// Never the caster `caster_unit_id`, a creature, or a player with no place yet. A player
 /// stands where its last position command put it, and misses its
 /// maximum health less its health (`player_state.missing_health`). An area whose
@@ -384,10 +383,7 @@ pub fn ally_candidates(
       )
         if unit_id != caster_unit_id
       ->
-        case
-          state.disposition == faction_level.Friendly
-          || player_state.shares_group(group_id:, state:)
-        {
+        case player_state.is_friendly(group_id:, state:) {
           True ->
             Ok(Candidate(
               unit_id:,
