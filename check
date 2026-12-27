@@ -609,6 +609,7 @@ light_set=(
 # The paths the light set's globs would take that are not light, as "glob|reason".
 light_set_except=(
   "scripts/data/apply_migrations.sh|the migrations part runs it"
+  "scripts/data/cave_floors.py|the tools job runs its test, scripts/data/test_cave_floors.py"
   "scripts/data/client_data.sh|the tools job runs its test, scripts/data/test_client_data.py"
   "scripts/data/database_settings.sh|the gleam-test shards and the bots set up their database with it, through test/support/database_support.gleam"
   "scripts/data/dungeon_scan.py|the tools job runs its test, scripts/data/test_dungeon_scan.py"

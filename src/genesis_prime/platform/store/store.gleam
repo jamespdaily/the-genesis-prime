@@ -1941,6 +1941,35 @@ pub type AccountItemsRequest {
   /// A new entry of `account_item_id` in the account's inventory. Answered by
   /// `AccountItemAdded`.
   AddAccountItem(account_id: AccountId, account_item_id: Int)
+  /// A purchase of the item store, in one transaction that holds the character's row lock and
+  /// then the account's: only while the login is the character's current one and the account
+  /// holds `price` of the currency, the price is taken, one entry is added for each of
+  /// `account_item_ids` and the purchase is recorded. Answered by `OfferBought`,
+  /// `OfferTooDear` (nothing is changed), `AccountItemNotSaved` when the login is no longer
+  /// current and `AccountItemSaveRefused` when a constraint refused a row.
+  BuyOffer(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    offer_id: Int,
+    offer_name: String,
+    account_currency_type_id: Int,
+    price: Int,
+    account_item_ids: List(Int),
+  )
+  /// The account's newest 100 purchases. Answered by `PurchasesListed`.
+  ListPurchases(account_id: AccountId)
+}
+
+/// One purchase of the item store as the store holds it, with the FILETIME it was made.
+pub type HeldPurchase {
+  HeldPurchase(
+    purchase_id: Int,
+    offer_name: String,
+    account_currency_type_id: Int,
+    price: Int,
+    purchased_at_filetime: Int,
+  )
 }
 
 /// What a take gives.
@@ -1977,6 +2006,16 @@ pub type AccountItemsAnswer {
     held: HeldAccountItem,
     account_currencies: List(HeldAccountCurrency),
   )
+  /// The purchase is saved: the entries it added, and every total the account holds after it.
+  OfferBought(
+    entries: List(HeldAccountItem),
+    account_currencies: List(HeldAccountCurrency),
+  )
+  /// The account holds less than the price: nothing was changed, and `account_currencies` is
+  /// every total it holds.
+  OfferTooDear(account_currencies: List(HeldAccountCurrency))
+  /// The account's purchases, the newest first.
+  PurchasesListed(purchases: List(HeldPurchase))
 }
 
 /// What the player's unlocked flight path nodes ask the store.
