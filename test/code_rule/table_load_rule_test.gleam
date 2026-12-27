@@ -113,7 +113,7 @@ fn owned_key_cases() -> List(Case) {
           "import genesis_prime/root/content/spawn as content_spawn",
           "import genesis_prime/data/table/loader/store",
           "fn put(spawns) {",
-          "  content_spawn.put_world(key: store.new_key(), world_id: 1, spawns:)",
+          "  content_spawn.put_each(key: store.new_key(), worlds: [1], start: Nil, judge: spawns)",
           "}",
         ]),
       ],

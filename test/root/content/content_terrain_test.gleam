@@ -26,6 +26,7 @@ import support/character_tables
 import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
+import support/owned_key
 import tools/owned_test
 import unitest
 
@@ -165,6 +166,26 @@ pub fn a_spawn_square_needs_its_file_and_a_neighbour_does_not_test() -> Nil {
     as "a spawn whose own file is missing is refused whatever its neighbour holds"
   assert string.contains(rule, "3447.heights")
     as "the refusal names the file of the spawn's square"
+}
+
+pub fn the_worlds_with_no_ground_share_one_term_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let key = owned_key.new_fixture_key()
+  let ground =
+    terrain.Ground(
+      areas: dict.from_list([#(130, terrain.Area(usable: <<1>>, file: <<2>>))]),
+    )
+  let bare = terrain.empty()
+  content_terrain.put(
+    key:,
+    grounds: dict.from_list([#(51, ground), #(22, bare), #(1, bare)]),
+  )
+  assert list.map([51, 22, 1], fn(world_id) {
+      content_terrain.world(key:, world_id:)
+    })
+    == [ground, bare, bare]
+  assert owned_key.terms_under(key) == 2
+    as "one term holds the ground of World 51 and one the worlds with none, because a test erases each term its worlds stored"
 }
 
 pub fn a_load_with_a_spawn_square_missing_puts_no_terrain_term_test() -> Nil {

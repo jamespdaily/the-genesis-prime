@@ -286,11 +286,11 @@ fn run_salted(
   let left_behind = owned_key.left_behind(worker)
   let erase_began = monotonic_milliseconds()
   owned_key.erase_left(worker)
-  case monotonic_milliseconds() - erase_began {
-    took if took > erase_limit_ms ->
-      warn(erase_warning(test_name: body_name(body), took_ms: took))
-    _ -> Nil
-  }
+  erase_warning(
+    test_name: body_name(body),
+    took_ms: monotonic_milliseconds() - erase_began,
+  )
+  |> option.map(warn)
   let seeds = case outcome {
     Crashed(..) ->
       fixed_seed.report(log: seed_log, name: body_name(body), salt:)
@@ -425,17 +425,20 @@ pub fn build_warning(
   <> string.join(list.reverse(open), " > ")
 }
 
-/// The warning for a test whose stored terms took longer than `erase_limit_ms` to erase
-/// after its body had ended.
+/// The warning for a test whose stored terms took this long to erase after its body had
+/// ended, when that is longer than `erase_limit_ms`.
 pub fn erase_warning(
   test_name test_name: String,
   took_ms took_ms: Int,
-) -> String {
-  "check WARNING: test "
-  <> test_name
-  <> " took "
-  <> int.to_string(took_ms)
-  <> " ms to erase the terms it stored, after its body had ended: store fewer, or share a key between its worlds"
+) -> Option(String) {
+  use <- bool.guard(when: took_ms <= erase_limit_ms, return: None)
+  Some(
+    "check WARNING: test "
+    <> test_name
+    <> " took "
+    <> int.to_string(took_ms)
+    <> " ms to erase the terms it stored, after its body had ended: store fewer, or share a key between its worlds",
+  )
 }
 
 /// Waits for the body's end and returns it with the deadline left, which is

@@ -311,16 +311,15 @@ fn hex(number: Int) -> String {
 /// Writes each world's ground under the key, once; the worlds with no ground share one term.
 pub fn put(key key: Key, grounds grounds: Dict(Int, Ground)) -> Nil {
   let none = terrain.empty()
-  let bare = dict.filter(grounds, fn(_world_id, ground) { ground == none })
-  dict.each(dict.drop(grounds, dict.keys(bare)), fn(world_id, ground) {
-    store.put_content(key:, table:, id: world_id, value: ground)
-  })
-  store.put_shared_content(
-    key:,
-    table:,
-    ids: set.from_list(dict.keys(bare)),
-    value: none,
-  )
+  let bare =
+    dict.fold(grounds, set.new(), fn(bare, world_id, ground) {
+      use <- bool.lazy_guard(when: ground == none, return: fn() {
+        set.insert(bare, world_id)
+      })
+      store.put_content(key:, table:, id: world_id, value: ground)
+      bare
+    })
+  store.put_shared_content(key:, table:, ids: bare, value: none)
 }
 
 /// The world's ground, as the load put it under the key. The load puts the ground of every
