@@ -16,7 +16,7 @@
 ////   sockets of recipe 5617 with core 84107 is a chance of 0.15625, two clicks with the quality 3
 ////   core 82641 0.296875, and the cost is 1,275 copper.
 //// - The rows (the fixture), by `tools/table_rows`: TradeskillSchematic2 5617 (tradeskill 1, tier
-////   2, makes 81404 x1 from 81830 x4 and 81870 x2, fails to 81889), 5599 (tier 1) and 6391 (a
+////   2, makes 81404 x1 from 81830 x4 and 81870 x2, fails to 81889), 6391 (a
 ////   universal recipe). TradeskillTier 2 of tradeskill 1: craftXp 20, failXp 4, requiredXp 270.
 ////   The satchel's materials: 81830 is material 179, 81870 is 256, the cores 84107 and 82641
 ////   are 133 and 130, 82647 is 145.
@@ -467,7 +467,7 @@ fn assert_refused(
 
 pub fn a_circuit_start_is_refused_and_answers_with_the_craft_held_test() -> Nil {
   use <- owned_test.run(60_000)
-  let other = CurrentCraft(..circuit_held(), tradeskill_schematic2_id: 5599)
+  let other = CurrentCraft(..circuit_held(), tradeskill_schematic2_id: 6391)
   let rows = [
     #("a count of 2", setup(), recipe, 2, no_craft),
     #("a universal recipe", setup(), 6391, 1, no_craft),
@@ -476,7 +476,7 @@ pub fn a_circuit_start_is_refused_and_answers_with_the_craft_held_test() -> Nil 
       Setup(..setup(), craft: Some(other)),
       recipe,
       1,
-      Current(schematic: 5599, crafts: 1, elements: air_fire_word),
+      Current(schematic: 6391, crafts: 1, elements: air_fire_word),
     ),
     #(
       "a material short",
@@ -592,7 +592,7 @@ pub fn a_finish_the_window_would_not_send_is_refused_and_draws_nothing_test() ->
     #(
       "another recipe",
       crafting(),
-      TradeskillCircuitFinish(..press(), schematic_id: 5599),
+      TradeskillCircuitFinish(..press(), schematic_id: 6391),
     ),
     #("a core of another category", holding(first_material), core(81_830)),
     #("a core too high for the item", holding(145), core(high_core)),

@@ -13,6 +13,9 @@
 //// - TradeskillSchematic2 5599: tradeskill 1, tier 1, 4 of 81821 (material 165) and 2 of 81866
 ////   (material 248) for Item2 81281, of one socket. TradeskillTier gives craftXp 10. Item2 84106
 ////   is a power core of level 8 (material 127).
+//// - The client learns 5599 by itself at tier 1 (flags bit 0), which would change what every
+////   test that learns tradeskill 1 is told, so the shared fixtures do not hold it: this test
+////   plants it as a copy of the fixture row 5617.
 //// - With no charge and a property of its element the failure chance is 0 (`0x140592140`), and
 ////   the cost is an eighth of the output's vendor price at the core's level (`0x1405a0660`).
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
@@ -31,17 +34,19 @@ import genesis_prime/data/message/tradeskill_current_craft
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{HeldTradeskill}
 import gleam/dict
+import gleam/int
 import gleam/list
 import platform/store/account_store_support
 import platform/store/craft_store_support
 import pog
 import support/character_support
-import support/character_tables
 import support/driven_time
+import support/fixture_tables
 import support/game_wire_support.{
   await_settled, only_object_unit, read_settled, send_play,
 }
 import support/login_support
+import support/planted_table.{Integer}
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -117,14 +122,20 @@ fn finish_press(
 // Whole server: a circuit weapon started by 0x852, finished by 0x84f and worn, over real connections and a real database, which no layer below holds
 pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
   use <- owned_test.run(60_000)
+  use tables <- fixture_tables.added(
+    table: "TradeskillSchematic2",
+    copy_of: 5617,
+    id: schematic,
+    with: [
+      #("tier", Integer(1)),
+      #("item2IdOutput", Integer(output_item)),
+      #("item2IdMaterial00", Integer(81_821)),
+      #("item2IdMaterial01", Integer(81_866)),
+    ],
+  )
   let time = driven_time.new()
   let started =
-    game_wire_support.world_on(
-      folder:,
-      tables: character_tables.shared(),
-      time:,
-      tutorial: False,
-    )
+    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
     game_wire_support.new_player_at_level(
@@ -205,7 +216,7 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
   let press = finish_press(station:, group:)
   let assert Ok(shown) =
     circuit_craft.figures(
-      tables: character_tables.shared(),
+      tables:,
       output_item2_id: output_item,
       press:,
       socket_groups: group,
@@ -245,9 +256,10 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
   assert stored(pool:, character:) == #([], starting_credits - shown.cost, 0)
     as "the core and the cost are gone and no craft is stored"
   assert account_store_support.tradeskills_of(pool:, character_id: character)
+    |> list.sort(fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) })
     == [
-      account_store_support.cooking,
       HeldTradeskill(tradeskill_id: tradeskill, experience: 10, active: True),
+      account_store_support.cooking,
     ]
   let assert [#(bag_index, _)] =
     craft_store_support.pairs(

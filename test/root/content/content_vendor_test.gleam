@@ -5,6 +5,8 @@
 ////   "launch", Sells tab), the one record of vendor stock: the client's tables hold none
 ////   (`vendor.stock_gap`). The counts are the committed rows'; Supplier Ingavak
 ////   (Creature2 28739) sells the 21 items of list A that are not deprecated, in the order its page gives them.
+//// - Migration 0123 adds 13 vendors of circuit parts and weak power cores (source
+////   `server_choice`): 4 vendbots of 30 goods and 9 suppliers of 5, 165 rows.
 //// - An Item2 row that is deprecated (`item_property.is_deprecated`) is left out of a vendor's
 ////   stock by the load, and a vendor left with no stock stays a vendor with an empty window.
 //// - A row the client's tables lack stops the load, naming the table, the row and the
@@ -31,7 +33,8 @@ pub fn the_load_puts_each_vendors_stock_in_its_term_test() -> Nil {
   assert loaded == Ok(Nil) as "a migrated database loads"
   let vendors = content_vendor.vendors(key:)
   let creatures = vendor.creatures(vendors:)
-  assert list.length(creatures) == 7 as "seven creatures sell"
+  assert list.length(creatures) == 20
+    as "seven creatures of the record and 13 of circuit goods sell"
   let assert Ok(ingavak) =
     vendor.get(vendors:, creature_id: id.Creature2Id(28_739))
     as "Supplier Ingavak sells"
@@ -50,8 +53,8 @@ pub fn the_load_puts_each_vendors_stock_in_its_term_test() -> Nil {
       let assert Ok(each) = vendor.get(vendors:, creature_id:)
       total + list.length(each.items)
     })
-  assert stocked == 147
-    as "the seven pages' rows: 21 each, the three pages of 22 having lost the deprecated item 12078 at place 1"
+  assert stocked == 312
+    as "the seven pages' 147 rows (21 each, the three pages of 22 having lost the deprecated item 12078 at place 1) and the 165 of circuit goods"
 }
 
 pub fn a_vendor_row_the_tables_refuse_fails_the_load_test() -> Nil {

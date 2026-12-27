@@ -71,7 +71,10 @@ fn held(stored stored: Stored) -> Held {
     satchel: materials
       |> list.filter(fn(material) { material.count > 0 })
       |> list.map(fn(material) { #(material.material_id, material.count) }),
-    experience: list.map(tradeskills, fn(skill) { skill.experience }),
+    // The load stores Cooking beside what the character learned.
+    experience: tradeskills
+      |> list.filter(fn(skill) { skill.tradeskill_id == tradeskill })
+      |> list.map(fn(skill) { skill.experience }),
     credits: currency.credits(currencies: currency.from_held(held: currencies)),
     craft: current_craft,
   )
@@ -123,21 +126,26 @@ fn seeded() -> #(Stored, Int) {
     tradeskill:,
   )
   let assert store.CraftStarted(craft_id:) =
-    craft(stored:, request: begun(stored:, epoch: held(stored:).epoch))
+    craft(
+      stored:,
+      request: begun(stored:, epoch: held(stored:).epoch, experience: 0),
+    )
     as "the craft is saved"
   #(stored, craft_id)
 }
 
+/// A start of the craft by a character whose tradeskill holds `experience`.
 fn begun(
   stored stored: Stored,
   epoch epoch: store.SessionEpoch,
+  experience experience: Int,
 ) -> store.GridCraftRequest {
   store.StartCraft(
     account_id: stored.account,
     character_id: stored.character_id,
     session_epoch: epoch,
     tradeskill_id: tradeskill,
-    experience: 0,
+    experience:,
     tradeskill_schematic2_id: recipe,
     craft_count: 1,
     socket_groups: air_fire,
@@ -156,7 +164,8 @@ const made_with =
     crafter_character_id: 3,
   )
 
-/// A finish of the craft `craft_id` that takes `taken` and `satchel` and makes the item.
+/// A finish of the craft `craft_id` that takes `taken` and `satchel`, makes the item and adds 20
+/// to the tradeskill's `experience`.
 fn finish(
   stored stored: Stored,
   epoch epoch: store.SessionEpoch,
@@ -165,6 +174,7 @@ fn finish(
   taken taken: List(store.SoldStack),
   satchel satchel: List(store.MaterialChange),
   place place: Int,
+  experience experience: Int,
 ) -> store.GridCraftRequest {
   store.FinishCircuit(
     account_id: stored.account,
@@ -174,8 +184,8 @@ fn finish(
     credits_held:,
     credits_after: credits_held - 1275,
     tradeskill_id: tradeskill,
-    experience: 0,
-    experience_after: 20,
+    experience:,
+    experience_after: experience + 20,
     taken:,
     satchel:,
     placed: [
@@ -240,6 +250,7 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
       taken: [],
       satchel: [satchel_core(held_count: 1)],
       place: 3,
+      experience: 0,
     )
   })
   refused("credits not as held", fn(epoch) {
@@ -251,6 +262,7 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
       taken: [],
       satchel: [satchel_core(held_count: 1)],
       place: 3,
+      experience: 0,
     )
   })
   refused("a satchel count not as held", fn(epoch) {
@@ -262,6 +274,7 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
       taken: [],
       satchel: [satchel_core(held_count: 2)],
       place: 3,
+      experience: 0,
     )
   })
   refused("a bank stack not as held", fn(epoch) {
@@ -280,6 +293,7 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
       ],
       satchel: [],
       place: 3,
+      experience: 0,
     )
   })
   // The core from the bank.
@@ -294,6 +308,7 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
         taken: from_bank,
         satchel: [],
         place: 3,
+        experience: 0,
       ),
     )
     as "the finish is saved"
@@ -315,11 +330,15 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
       taken: [],
       satchel: [satchel_core(held_count: 1)],
       place: 3,
+      experience: 20,
     )
   })
   // The core from the satchel, of a second craft.
   let assert store.CraftStarted(craft_id: second) =
-    craft(stored:, request: begun(stored:, epoch: held(stored:).epoch))
+    craft(
+      stored:,
+      request: begun(stored:, epoch: held(stored:).epoch, experience: 20),
+    )
     as "a second craft"
   let assert store.CraftFinished(made: [_]) =
     craft(
@@ -332,6 +351,7 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
         taken: [],
         satchel: [satchel_core(held_count: 1)],
         place: 4,
+        experience: 20,
       ),
     )
     as "the second finish is saved"

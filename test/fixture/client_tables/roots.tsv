@@ -3852,7 +3852,7 @@ AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
 TradeskillSchematic2	5617	Weaponsmith circuit recipe of tier 2: two sockets, output Item2 81404, fail item 81889	circuit_craft_test, character_circuit_craft_rule_test, cast_craft_test
-TradeskillSchematic2	5599	Weaponsmith circuit recipe of tier 1: one socket, output Item2 81281	character_circuit_craft_rule_test, game_wire_circuit_craft_test
+Item2	81281	a crafted weapon of one socket, the output of a planted tier 1 circuit recipe	game_wire_circuit_craft_test
 TradeskillSchematic2	6391	a universal circuit recipe of the Weaponsmith (flags 4)	character_circuit_craft_rule_test
 Item2	81866	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
 Item2	81867	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
