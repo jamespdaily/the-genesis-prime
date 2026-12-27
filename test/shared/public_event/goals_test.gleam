@@ -60,9 +60,20 @@ pub fn the_goals_held_follow_the_news_test() -> Nil {
   [
     #("joined", [infestation], [#(Active, True), none, none]),
     #(
-      "joined again, which replaces the event's goals",
+      "joined again while held, which the client refuses",
       [
         infestation,
+        prerequisite_support.joined(event_id: 95, objectives: [
+          prerequisite_support.goal(id: 230, status: Active, count: 0),
+        ]),
+      ],
+      [#(Active, True), none, none],
+    ),
+    #(
+      "left and joined again",
+      [
+        infestation,
+        left,
         prerequisite_support.joined(event_id: 95, objectives: [
           prerequisite_support.goal(id: 230, status: Active, count: 0),
         ]),

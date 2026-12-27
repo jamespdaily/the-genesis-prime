@@ -749,7 +749,7 @@ pub type Subject {
     /// Who the check's first unit is, for types 38 and 214.
     first_unit: FirstUnit,
     /// The goals of the public events the checking player is told of, which types 118 and 119
-    /// read: none for a check of the character, of another player or of a creature.
+    /// read: none for a check of the character or of a creature's own gate.
     goals: goals.Goals,
   )
 }
@@ -832,8 +832,9 @@ pub type Seen {
 /// (`PlaceOnly`), where an empty `under` would read as "under no cast" and pass a
 /// condition that asks for the absence of one. The exception is type 130, which reads
 /// the second unit's casts alone, as type 50 does: `under` holds the caster's casts on the struck unit and
-/// the caster is the second unit. `unit` is who the struck unit is, and `checker` is what
-/// the caster holds of its own.
+/// the caster is the second unit. `unit` is who the struck unit is, and `checker` and `goals` are
+/// what the caster holds of its own. The client never judges an effect's target condition, so
+/// reading the caster's goals there is this server's choice.
 pub fn of_struck(
   first first: Option(Pose),
   second second: Pose,
@@ -843,6 +844,7 @@ pub fn of_struck(
   caster_unit caster_unit: Int,
   under under: List(lasting.Held),
   checker checker: Checker,
+  goals goals: goals.Goals,
 ) -> Subject {
   Subject(
     under:,
@@ -869,7 +871,7 @@ pub fn of_struck(
     seen: PlaceOnly,
     checker: Some(checker),
     first_unit: unit,
-    goals: goals.none(),
+    goals:,
   )
 }
 
@@ -880,7 +882,8 @@ pub fn of_struck(
 /// of the creature (`dead`, from the caster's picture) but no life, vital or faction of it, so
 /// the subject holds none of those: a condition that reads what else it holds is `NotRead`.
 /// Another player's casts on the creature are not in `under`. `creature_id` is the Creature2
-/// row of the pressed creature, which type 38 reads, and `checker` is what the caster holds of its own.
+/// row of the pressed creature, which type 38 reads, and `checker` and `goals` are what the caster
+/// holds of its own: the client asks its one event manager, whatever unit is checked (`0x1404a0590`).
 pub fn of_target(
   under under: List(lasting.Held),
   caster_unit caster_unit: Int,
@@ -892,6 +895,7 @@ pub fn of_target(
   dead dead: Bool,
   cc_states cc_states: List(Int),
   checker checker: Checker,
+  goals goals: goals.Goals,
 ) -> Subject {
   Subject(
     under:,
@@ -915,7 +919,7 @@ pub fn of_target(
     seen: WholeUnit,
     checker: Some(checker),
     first_unit: NonPlayer(creature2_id: creature_id),
-    goals: goals.none(),
+    goals:,
   )
 }
 
@@ -4126,7 +4130,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a public event (types 117, 118, 119 and 123): to every check none is active (type 117: comparison 1 fails, comparison 2 passes) and every goal counts 0 (type 123); the visibility of a creature reads every event goal as inactive (type 118) and leaves type 119 not read, so such a creature stays shown; the character's checks (quests, gossip and equipment), and checks of another player or a creature, read every goal as inactive and no bit as counted; and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
+      missing: "a public event (types 117, 118, 119 and 123): to every check none is active (type 117: comparison 1 fails, comparison 2 passes) and every goal counts 0 (type 123); the visibility of a creature reads every event goal as inactive (type 118) and leaves type 119 not read, so such a creature stays shown; the character's checks (quests, gossip and equipment), and a creature's own gates, read every goal as inactive and no bit as counted; and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",

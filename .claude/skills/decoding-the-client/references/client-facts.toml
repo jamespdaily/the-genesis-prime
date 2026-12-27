@@ -16879,7 +16879,7 @@ proof = "Saved C 0x1404a2100.c case 0x77 calls slot 0x548 of the prerequisite cl
 grade = "sure"
 
 ["0x1405f4df0"]
-statement = "When the client forgets a public event. An event's reset (slot 0xb8, 0x1405f27c0) marks it not joined and sets the client's refresh word (0x6f98 of the object at 0x140c65898) to 1. It runs for the event a 0x113 names, for the event a 0x112 joins, before its goals are taken, and for every event at each 0xad in the world. The join, the leave and the objective update 0x132 set the refresh word too. The event manager itself is made at the client's start."
+statement = "When the client forgets a public event. An event's reset (slot 0xb8, 0x1405f27c0) marks it not joined and sets the client's refresh word (0x6f98 of the object at 0x140c65898) to 1. It runs for the event a 0x113 names, for the event a 0x112 joins, before its goals are taken (one already joined is refused before the reset, 0x1405f2ae0), and for every event at each 0xad in the world. The join, the leave and the objective update 0x132 set the refresh word too. The event manager itself is made at the client's start."
 proof = "Saved C. 0x1405f27c0 calls 0x1405f8340, whose param_1[3] = 0 clears word 0x18, and sets 0x6f98 = 1. Calls of slot 0xb8: 0x1405f2e90 line 70 (0x113), 0x1405f2ae0 line 23 (0x112), 0x1405f4df0 line 46, in a loop over the manager's events; 0x1403b6de0 (0xad in the world) calls 0x1405f4df0. Refresh word = 1: 0x1405f2ae0 line 119, 0x1405f2e90 line 72, 0x1405f3520 line 48 (0x132). 0x140496660, which makes the manager, is called by the start 0x14000b690."
 grade = "sure"
 name = "ResetPublicEvents"

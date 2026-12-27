@@ -782,6 +782,7 @@ pub fn struck(
     caster_unit: 1,
     under: [],
     checker: empty_checker(),
+    goals: goals.none(),
   )
 }
 
@@ -938,6 +939,7 @@ pub fn pressed_creature(
     dead: False,
     cc_states: [],
     checker: checker(items: [], book:, world_difficulty: 0),
+    goals: goals.none(),
   )
 }
 

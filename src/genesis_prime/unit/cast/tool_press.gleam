@@ -102,7 +102,7 @@ pub fn judged(
   {
     Error(refused), _ -> Error(Answered(result: refused.result))
     Ok(OnNamedCreature(seen:, ..)),
-      activate.Usable(creature_id:, in_combat:, ..)
+      activate.Usable(creature_id:, checklist_index:, in_combat:, ..)
     ->
       case
         case seen.barred {
@@ -119,6 +119,7 @@ pub fn judged(
                 caster:,
                 unit_id:,
                 creature_id:,
+                checklist_index:,
                 in_combat:,
                 dead: !seen.alive,
                 cc_states: list.map(seen.held, crowd_control_state.to_value),
