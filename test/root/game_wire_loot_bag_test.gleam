@@ -6,18 +6,19 @@
 ////   laid out by `message_support.packed` from those widths.
 //// - `table_rows -- SalvageException`: the row of Item2 49996 holds flags 1, so the client sends
 ////   the request on a right-click, and the Item2 holds no flag 0x100 the client refuses.
-//// - The planted record holds one item, Item2 49988, so the server's pick is that item whatever
-////   the entropy is (`creature_drop_test`).
+//// - The planted record holds one item, Item2 14781, so the server's pick is that item whatever
+////   the entropy is (`creature_drop_test`). It is the item of the satchel's material 11
+////   (`TradeskillMaterial.categories`), so it goes to the satchel.
 //// - `Item.CodeEnumItemUpdateReason` 5 is Salvage (client-facts "item.update_reason"): the reply
-////   is a 0x0148 for the bag and a 0x0111 for the item, both of reason 5.
+////   is a 0x0148 for the bag, of reason 5, and a 0x0199 with the satchel's count (`0x1403c0d70`).
 //// Marked guess: the record's drop count of 1 stands for a retail record.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/bot_frames
 import bots/game_client
 import genesis_prime/connection/state as connection_state
-import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/supply_satchel_update
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/server
 import genesis_prime/shared/item/loot_bag_content.{Row}
@@ -32,7 +33,9 @@ import tools/owned_test
 
 const bag = 49_996
 
-const yielded = 49_988
+const yielded = 14_781
+
+const material = 11
 
 const request_id = 0x015E
 
@@ -114,20 +117,25 @@ pub fn bag_open_whole_server_test() -> Nil {
       time:,
       game:,
       have:,
-      what: "the bag's 0x0111 of the yield",
-      found: fn(frames) { list.contains(ids(frames:), item_added.message_id) },
+      what: "the satchel's 0x0199 of the yield",
+      found: fn(frames) {
+        list.contains(ids(frames:), supply_satchel_update.message_id)
+      },
     )
   let assert [removed] =
     bot_frames.decoded(reply, item_removed.message_id, item_removed.decode)
     as "the opened bag is told removed"
   assert removed.item_guid == guid as "the removed item is the bag"
   assert removed.reason == salvage_reason as "with the reason Salvage"
-  let assert [added] =
-    bot_frames.decoded(reply, item_added.message_id, item_added.decode)
-    as "one 0x0111"
-  assert added.held_item.reason == salvage_reason
-    as "the yield is told with the reason Salvage"
-  assert added.held_item.item.item_id == yielded as "it is the recorded item"
+  let assert [counted] =
+    bot_frames.decoded(
+      reply,
+      supply_satchel_update.message_id,
+      supply_satchel_update.decode,
+    )
+    as "one 0x0199"
+  assert counted.material_id == material as "it is the recorded item's material"
+  assert counted.stack_count == 1
   assert rows_of(
       pool:,
       sql: "select bag_index from character_item where character_id = $1 and item2_id = 49996",
@@ -137,11 +145,11 @@ pub fn bag_open_whole_server_test() -> Nil {
     as "the bag is gone from the store"
   assert rows_of(
       pool:,
-      sql: "select stack_count from character_item where character_id = $1 and item2_id = 49988",
+      sql: "select count from character_supply_satchel where character_id = $1 and material_id = 11",
       parameter: character,
     )
     == [1]
-    as "the yield is stored"
+    as "the yield is in the satchel"
   game_client.close(game:)
   login_support.stop(started)
   Nil

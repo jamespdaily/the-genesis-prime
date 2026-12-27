@@ -13,7 +13,7 @@ sys.path.insert(0, str(REPOSITORY / "scripts" / "data"))
 import cave_floors  # noqa: E402
 import extract_tables  # noqa: E402
 from dungeon_scan import Mesh  # noqa: E402
-from test_dungeon_scan import area_file, client_of, model_file, square  # noqa: E402
+from test_dungeon_scan import area_file, client_of, model_file, square, structure_file  # noqa: E402
 
 
 def quad(a, b, c, d) -> Mesh:
@@ -49,24 +49,6 @@ def box(half: float, low: float, high: float) -> Mesh:
     """The top and the underside of a rock of side 2 * half."""
     top, under = square(half, high), square(half, low)
     return top[0] + under[0], top[1] + [4 + index for index in under[1][::-1]]
-
-
-def structure_file(*meshes: Mesh) -> bytes:
-    """A structure file holding the meshes' triangles, all colliding."""
-    vertices: list[tuple[float, float, float]] = []
-    indices: list[int] = []
-    for more, order in meshes:
-        indices += [len(vertices) + index for index in order]
-        vertices += more
-    points = b"".join(struct.pack("<3f", *vertex) for vertex in vertices)
-    order = struct.pack("<%dI" % len(indices), *indices)
-    flags = bytes(2 * (len(indices) // 3))
-    header = bytearray(0x1B0)
-    header[:4] = b"FEDS"
-    struct.pack_into(
-        "<8Q", header, 0x38, len(vertices), 0, 0, 0, len(indices), len(points), len(indices) // 3, len(points + order)
-    )
-    return bytes(header) + points + order + flags
 
 
 def cave(*room: Mesh, props=(), layout: int = 0) -> dict[str, bytes]:

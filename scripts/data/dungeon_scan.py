@@ -48,7 +48,7 @@ import extract_tables  # noqa: E402
 import terrain_extract  # noqa: E402
 from decompiled import Refused  # noqa: E402
 
-WORLDS = (382, 1232, 1263, 1271, 1336)  # the built dungeons and expeditions
+WORLDS = (382, 1232, 1263, 1271, 1336, 3180)  # the built dungeons and expeditions
 LIST = REPOSITORY / "test" / "fixture" / "dungeon_props.tsv"
 HEADER = "world\tprop\tmodel\tx\ty\tz\n"
 PROP_TAG = 0x50524F70  # an area file's 'PROp' record, the props it places
@@ -69,7 +69,7 @@ STRUCTURE_MAGIC = b"FEDS"
 STRUCTURE_INDEX_MAGIC = b"FEDI"  # a root file that only names its sectors, and holds no triangle
 STRUCTURE_COUNTS_AT = 0x38
 STRUCTURE_DATA_AT = 0x1B0
-NOT_COLLIDING = 8  # a structure triangle's flags low byte the floors leave out, a marked guess
+SOLID = 0x2  # the bit of a structure triangle's flags the player's movement meets (`structure_file.collision_flags`)
 FLOOR_SLOPE = 0.6  # the least share of a triangle's normal that points up for it to be a floor, a marked guess
 SHEET = 0.05  # two surfaces that face opposite ways within this height are one thin sheet, a marked guess
 HEADROOM = 2.0  # the room a body needs over its floor, a marked guess
@@ -194,7 +194,7 @@ def idle_shape(name: str, data: bytes) -> int:
 
 
 def structure_mesh(name: str, data: bytes) -> Mesh:
-    """A structure file's (.i3) colliding triangles, none for a root file that only names its sectors."""
+    """A structure file's (.i3) triangles that stop a player, none for a root file that only names its sectors."""
     if data[:4] == STRUCTURE_INDEX_MAGIC:
         return [], []
     if len(data) < STRUCTURE_DATA_AT or data[:4] != STRUCTURE_MAGIC:
@@ -207,7 +207,7 @@ def structure_mesh(name: str, data: bytes) -> Mesh:
     vertices = [struct.unpack_from("<3f", data, STRUCTURE_DATA_AT + vertex_at + 12 * i) for i in range(vertex_count)]
     indices = struct.unpack_from("<%dI" % index_count, data, STRUCTURE_DATA_AT + index_at)
     flags = struct.unpack_from("<%dH" % flag_count, data, STRUCTURE_DATA_AT + flag_at)
-    return vertices, [i for t in range(flag_count) if flags[t] & 0xFF != NOT_COLLIDING for i in indices[3 * t : 3 * t + 3]]
+    return vertices, [i for t in range(flag_count) if flags[t] & SOLID for i in indices[3 * t : 3 * t + 3]]
 
 
 def placed(vertices: list[tuple[float, float, float]], chain: tuple[Transform, ...]) -> list[tuple[float, float, float]]:
@@ -409,7 +409,7 @@ def listed(client: Client, assets: dict[int, str]) -> str:
 
 
 class Scene:
-    """What a floor can be on in one world: its props' colliding triangles, and its ground. `props` limits it to
+    """What a floor can be on in one world: the triangles of its props that stop a player, and its ground. `props` limits it to
     those props, every prop of the world when none are given."""
 
     def __init__(self, client: Client, asset: str, props: list[Prop] | None = None):

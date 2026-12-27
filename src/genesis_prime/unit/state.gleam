@@ -187,6 +187,8 @@ pub type State {
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
     stage: Stage,
+    /// The return place the character kept when the unit started (`UnitStart.return_place`).
+    return_place: Option(Place),
     /// The goals of the public events the map told the unit of, as its client holds them
     /// (genesis_prime/shared/public_event/goals).
     goals: goals.Goals,
@@ -283,6 +285,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     bind_held: start.bind_held,
     combat_log: combat_log_options.none,
     stage: Entering(held: [], life: []),
+    return_place: start.return_place,
     goals: goals.none(),
   )
 }

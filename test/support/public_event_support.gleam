@@ -14,6 +14,7 @@ import genesis_prime/data/table/id.{
   WorldLocation2Id,
 }
 import genesis_prime/data/world/public_event.{type Event}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
@@ -26,6 +27,8 @@ import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, Joined, Left, ObjectiveChanged, ObjectiveNews,
   Snapshot,
 }
+import genesis_prime/shared/unit/player_faction.{Exile}
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
@@ -316,6 +319,34 @@ pub fn effects_of(
   })
 }
 
+/// The rule's state after the inputs, all at one time, and what the last one told.
+pub fn run_at_once(
+  state: events.State,
+  inputs: List(events.Input),
+) -> #(events.State, List(#(UnitAddress, News))) {
+  run(state, list.map(inputs, fn(input) { #(1000, input) }))
+}
+
+/// The player `number`, an Exile, loads at `place`.
+pub fn loaded(number: Int, place: Place) -> events.Input {
+  events.Loaded(
+    player: map_support.address(number),
+    place:,
+    faction: Exile,
+    who: who(number),
+  )
+}
+
+/// The player `number` moves to `place`.
+pub fn moved(number: Int, place: Place) -> events.Input {
+  events.Moved(player: map_support.address(number), place:)
+}
+
+/// The player `number` leaves the map by camping.
+pub fn camped(number: Int) -> events.Input {
+  events.Removed(player: map_support.address(number), why: events.Camped)
+}
+
 /// The news among the effects, each with the address it is for.
 pub fn told(effects: List(events.Effect)) -> List(#(UnitAddress, News)) {
   list.filter_map(effects, fn(effect) {
@@ -327,6 +358,53 @@ pub fn told(effects: List(events.Effect)) -> List(#(UnitAddress, News)) {
       | events.RunDropped(..) -> Error(Nil)
     }
   })
+}
+
+/// A goal as a player is told it: its id, status, count, the units counted, how many it
+/// needs and the required count sent.
+pub type Told {
+  Told(
+    id: Int,
+    status: PublicEventObjectiveStatus,
+    count: Int,
+    counted: Int,
+    needed: Int,
+    dynamic_required: Int,
+  )
+}
+
+/// The goals the player `number` is told of, by a join or by a change, without the goal
+/// `timer`, in the order of their ids.
+pub fn goals_told(
+  news: List(#(UnitAddress, News)),
+  number number: Int,
+  without timer: Int,
+) -> List(Told) {
+  list.key_filter(news, map_support.address(number))
+  |> objectives_in
+  |> list.map(fn(objective) {
+    Told(
+      id: objective.id.value,
+      status: objective.status,
+      count: objective.count,
+      counted: objective.counted,
+      needed: objective.needed,
+      dynamic_required: objective.dynamic_required,
+    )
+  })
+  |> list.filter(fn(one) { one.id != timer })
+  |> list.sort(fn(first, second) { int.compare(first.id, second.id) })
+}
+
+/// The goal `id` as the player `number` is told it.
+pub fn told_of(
+  news: List(#(UnitAddress, News)),
+  number number: Int,
+  id id: Int,
+) -> List(Told) {
+  // 0 is the id of no objective, so nothing is left out.
+  goals_told(news, number:, without: 0)
+  |> list.filter(fn(one) { one.id == id })
 }
 
 /// A creature no objective's group holds.
