@@ -86,8 +86,9 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
     ground
   }
   landing_area_of_world_426(ground_of(426), creatures)
-  assert no_layer_by_world(ground_of:, creatures:) == [#(382, 31), #(3460, 17)]
-    as "the creatures in a chunk with no layer 0 are the 31 of Stormtalon's Lair (World 382) and 17 in World 3460 (the worlds with none are left out)"
+  assert no_layer_by_world(ground_of:, creatures:)
+    == [#(382, 31), #(1232, 20), #(3460, 17)]
+    as "the creatures in a chunk with no layer 0 are the 31 of Stormtalon's Lair (World 382), the 20 of Infestation (World 1232) and 17 in World 3460 (the worlds with none are left out)"
   list.each([22, 51], fn(world_id) {
     chunk_borders_agree(ground_of(world_id), samples: 100)
   })
@@ -374,7 +375,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
   // Two of the rows stand in the Ruins of Kel Voreth (World 1336), which holds stored spawns, so
   // the markers there are served: the quest receiver 47082 and 59545, whom objective 18148 has
   // killed.
-  // The stands of a world no stored spawn is in: 253 receiver stands and 618 talk, use and
+  // The stands of a world no stored spawn is in: 256 receiver stands and 618 talk, use and
   // choice stands stand outside World 3460; 323 of them are in worlds with no stored spawn.
   let in_no_stored_world =
     list.filter(receivers, fn(row: Row) {
@@ -413,12 +414,12 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [3673, 296, 873, 105, 2, 4, 0, 0, 323, 38, 98, 27, 703, 122, 93]
+    == [3674, 297, 874, 106, 2, 4, 0, 0, 323, 38, 98, 27, 703, 122, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
   assert list.any(objective_spawn.gaps(), fn(entry) {
     string.contains(
       entry.missing,
-      "296 of the 3,673 placed rows have no read at their place, 122 of them checklist units; of the 873 receiver and step stands outside World 3460, 105 have no read",
+      "297 of the 3,674 placed rows have no read at their place, 122 of them checklist units; of the 874 receiver and step stands outside World 3460, 106 have no read",
     )
   })
     as "a gap states the counts"

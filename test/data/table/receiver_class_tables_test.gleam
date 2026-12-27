@@ -39,8 +39,8 @@ pub fn the_coverage_run_lists_the_receiver_gaps_with_their_counts_test() -> Nil 
   // 9446 (circle 45073 in World 1336, received by Creature2 47082) is in the scope since
   // migration 0102 stores spawns of that world, 5497 (circle 12785 in World 382, received by
   // Creature2 16812) since migration 0126 does, and 7598 (circle 17870 in World 1263, received
-  // by Creature2 24285) since migration 0129 does; two of World 1232 since migration 0138 stores
-  // spawns there.
+  // by Creature2 24285) since migration 0129 does, and 5346 and 7583 (circle 50724 in World
+  // 1232, received by Creature2 71764) since migration 0138 does.
   let expected = [
     #(objective_spawn.ReceiverWithoutCircle, 644),
     #(objective_spawn.ReceiverCircleWithoutRow, 1),
