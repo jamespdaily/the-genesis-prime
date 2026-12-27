@@ -1711,5 +1711,9 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Casting",
       missing: "Whether a spell a proc casts may fire a proc is a guess: no client code reads a Proc row, so the server fires none from what a proc's spell does (a hit, a kill, a critical, a heal, a landing, a stealth change or a class resource move of a fired cast and the casts below it). An event of a fired cast that no input of the cast raises, the stealth that the client's own cancel of a fired cast ends, is raised as any player's input raises it.",
     ),
+    gap.Entry(
+      area: "Casting",
+      missing: "Two kinds of cast that no time ends run on until the caster dies or leaves the map, though the standing spell they came from is gone: the children of a standing cast that ends while its source still holds it (its last node goes, or a persistence check fails), and a cast fired by the proc of a standing spell's child, whose root is that child's spell and not the standing one. A death ends that fired cast even while the standing spell stays.",
+    ),
   ]
 }
