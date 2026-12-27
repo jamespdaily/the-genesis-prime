@@ -84,19 +84,6 @@ fn rows(held held: Held) -> Held {
   Held(..held, epoch: character_support.epoch(1))
 }
 
-fn craft(
-  stored stored: Stored,
-  request request: store.GridCraftRequest,
-) -> store.GridCraftAnswer {
-  let assert store.ForGridCraft(answer) =
-    account_store_support.ask(
-      store: stored.store,
-      request: store.GridCraft(request:),
-    )
-    as "a grid craft request is answered for the grid craft"
-  answer
-}
-
 /// A character with 8 metal in the bags and 8 paste in the satchel, tradeskill 16 at 0 experience
 /// and 100 credits.
 fn seeded() -> Stored {
@@ -242,7 +229,8 @@ fn refused(
 ) -> Nil {
   let discovered_before = discovered(stored:)
   let before = held(stored:)
-  assert craft(stored:, request: request(before.epoch)) == answer
+  assert craft_store_support.craft(stored:, request: request(before.epoch))
+    == answer
     as { what <> ": the answer" }
   assert rows(held: held(stored:)) == rows(held: before)
     as { what <> ": no row changed" }
@@ -307,7 +295,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     },
   )
   let assert store.CraftStarted(craft_id:) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: start(
         stored:,
@@ -365,7 +353,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
       additive(stored:, epoch:, craft_id:, count: 1, credits_held: 100)
     },
   )
-  assert craft(
+  assert craft_store_support.craft(
       stored:,
       request: additive(
         stored:,
@@ -414,7 +402,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     },
   )
   let assert store.CraftFinished(made: [store.HeldItem(item_guid: made, ..)]) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: finish(
         stored:,
@@ -446,7 +434,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     request: fn(epoch) { abandon(stored:, epoch:, craft_id:, count: 1) },
   )
   let assert store.CraftStarted(craft_id: next) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: start(
         stored:,
@@ -459,7 +447,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
     )
     as "a second craft starts after the first ended"
   let before_abandon = held(stored:)
-  assert craft(
+  assert craft_store_support.craft(
       stored:,
       request: abandon(
         stored:,
@@ -482,7 +470,7 @@ pub fn a_late_grid_craft_save_changes_nothing_on_a_later_craft_of_the_same_recip
   let stored = seeded()
   let assert [#(stack, _, _, _)] = held(stored:).stacks
   let assert store.CraftStarted(craft_id: first) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: start(
         stored:,
@@ -494,7 +482,7 @@ pub fn a_late_grid_craft_save_changes_nothing_on_a_later_craft_of_the_same_recip
       ),
     )
     as "the first craft starts"
-  assert craft(
+  assert craft_store_support.craft(
       stored:,
       request: abandon(
         stored:,
@@ -505,7 +493,7 @@ pub fn a_late_grid_craft_save_changes_nothing_on_a_later_craft_of_the_same_recip
     )
     == store.CraftAbandoned
   let assert store.CraftStarted(craft_id: second) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: start(
         stored:,
@@ -597,7 +585,7 @@ pub fn a_finish_saves_the_recipe_it_found_and_keeps_each_centre_test() -> Nil {
     let assert Ok(#(_, paste)) =
       list.find(before.satchel, fn(row) { row.0 == paste_material })
     let assert store.CraftStarted(craft_id:) =
-      craft(
+      craft_store_support.craft(
         stored:,
         request: start(
           stored:,
@@ -613,7 +601,7 @@ pub fn a_finish_saves_the_recipe_it_found_and_keeps_each_centre_test() -> Nil {
   }
   let first = started()
   let assert store.CraftFinished(..) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: finishing(
         first,
@@ -628,7 +616,7 @@ pub fn a_finish_saves_the_recipe_it_found_and_keeps_each_centre_test() -> Nil {
   assert centres == [at(201, 1.5, -0.25), at(204, 0.5, 2.0)]
   let second = started()
   let assert store.CraftFinished(..) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: finishing(
         second,

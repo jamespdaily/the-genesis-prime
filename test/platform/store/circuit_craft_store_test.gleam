@@ -85,19 +85,6 @@ fn rows(held held: Held) -> Held {
   Held(..held, epoch: character_support.epoch(1))
 }
 
-fn craft(
-  stored stored: Stored,
-  request request: store.GridCraftRequest,
-) -> store.GridCraftAnswer {
-  let assert store.ForGridCraft(answer) =
-    account_store_support.ask(
-      store: stored.store,
-      request: store.GridCraft(request:),
-    )
-    as "a craft request is answered for the craft"
-  answer
-}
-
 /// A character with 1 core in the satchel, one in the bank, tradeskill 1 at 0 experience, 5,000
 /// credits and a circuit craft of recipe 5617 held.
 fn seeded() -> #(Stored, Int) {
@@ -126,7 +113,7 @@ fn seeded() -> #(Stored, Int) {
     tradeskill:,
   )
   let assert store.CraftStarted(craft_id:) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: begun(stored:, epoch: held(stored:).epoch, experience: 0),
     )
@@ -236,7 +223,8 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
   ]
   let refused = fn(what: String, request) {
     let before = held(stored:)
-    assert craft(stored:, request: request(before.epoch)) == store.CraftNotSaved
+    assert craft_store_support.craft(stored:, request: request(before.epoch))
+      == store.CraftNotSaved
       as { what <> ": not saved" }
     assert rows(held: held(stored:)) == rows(held: before)
       as { what <> ": no row changed" }
@@ -298,7 +286,7 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
   })
   // The core from the bank.
   let assert store.CraftFinished(made: [made]) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: finish(
         stored:,
@@ -335,13 +323,13 @@ pub fn a_circuit_finish_takes_the_core_and_the_credits_or_changes_nothing_test()
   })
   // The core from the satchel, of a second craft.
   let assert store.CraftStarted(craft_id: second) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: begun(stored:, epoch: held(stored:).epoch, experience: 20),
     )
     as "a second craft"
   let assert store.CraftFinished(made: [_]) =
-    craft(
+    craft_store_support.craft(
       stored:,
       request: finish(
         stored:,

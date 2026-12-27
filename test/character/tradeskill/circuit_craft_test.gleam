@@ -16,6 +16,7 @@
 ////   entries are sockets of share 0.5.
 //// - Item2 84107 is a power core of level 18 and quality 2, 82641 of level 10 and quality 3.
 
+import character/character_loot_support
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/craft
@@ -63,12 +64,7 @@ fn press(
     property_word: air_and_fire,
     core_item2_id: core,
     split_step: 0,
-    charges: list.map(charges, fn(charge) {
-      case charge < 0 {
-        True -> charge + 4_294_967_296
-        False -> charge
-      }
-    }),
+    charges: list.map(charges, int.bitwise_and(_, 0xFFFF_FFFF)),
   )
 }
 
@@ -138,8 +134,10 @@ pub fn a_circuits_cost_is_an_eighth_of_the_price_at_the_cores_level_test() -> Ni
 
 /// The word that gives element `group`, at its lowest and highest.
 fn words_of(group group: Int) -> #(Int, Int) {
-  let span = 4_294_967_296
-  #({ { group - 1 } * span + 5 } / 6, { group * span + 5 } / 6 - 1)
+  #(
+    character_loot_support.first_word_at(point: group - 1, total: 6),
+    character_loot_support.first_word_at(point: group, total: 6) - 1,
+  )
 }
 
 pub fn the_elements_are_drawn_evenly_over_all_six_test() -> Nil {

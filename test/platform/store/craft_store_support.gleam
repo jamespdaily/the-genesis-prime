@@ -78,6 +78,20 @@ pub fn with_materials(
   Nil
 }
 
+/// Asks the stored character's store for a step of a grid or a circuit craft.
+pub fn craft(
+  stored stored: Stored,
+  request request: store.GridCraftRequest,
+) -> store.GridCraftAnswer {
+  let assert store.ForGridCraft(answer) =
+    account_store_support.ask(
+      store: stored.store,
+      request: store.GridCraft(request:),
+    )
+    as "a craft request is answered for the craft"
+  answer
+}
+
 /// Runs a statement that seeds one row, its parameters integers.
 pub fn seed(
   pool pool: pog.Connection,

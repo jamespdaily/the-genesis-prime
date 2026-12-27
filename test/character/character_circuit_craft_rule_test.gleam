@@ -376,12 +376,7 @@ fn press() -> TradeskillCircuitFinish {
 fn charged(charges charges: List(Int)) -> TradeskillCircuitFinish {
   TradeskillCircuitFinish(
     ..press(),
-    charges: list.map(charges, fn(charge) {
-      case charge < 0 {
-        True -> charge + 4_294_967_296
-        False -> charge
-      }
-    }),
+    charges: list.map(charges, int.bitwise_and(_, 0xFFFF_FFFF)),
   )
 }
 
