@@ -1189,6 +1189,7 @@ pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wai
   assert quest_plan.activation_cooldown_ms(
       tables: fixture_tables.shared(),
       creature: 73_735,
+      subject: prerequisite.bare_subject(),
     )
     == Ok(1500)
   fixture_tables.changed(
@@ -1196,7 +1197,11 @@ pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wai
     id: 87_061,
     with: [#("spellCoolDownIdGlobal", Integer(987_654_321))],
     body: fn(tables) {
-      assert quest_plan.activation_cooldown_ms(tables:, creature: 73_735)
+      assert quest_plan.activation_cooldown_ms(
+          tables:,
+          creature: 73_735,
+          subject: prerequisite.bare_subject(),
+        )
         == Error(
           quest_plan.Unreadable(spell_plan.NoRow(
             table: "SpellCoolDown",
@@ -1224,7 +1229,12 @@ pub fn a_press_waits_the_longest_time_that_an_earlier_press_of_its_spell_holds_i
   use tables <- fixture_tables.changed(table: "Spell4", id: spell4_id, with: [
     #("spellCoolDown", Integer(own_ms)),
   ])
-  assert quest_plan.activation_wait_ms(tables:, creature:, cooldown_ms:)
+  assert quest_plan.activation_wait_ms(
+      tables:,
+      creature:,
+      subject: prerequisite.bare_subject(),
+      cooldown_ms:,
+    )
     == wait_ms
     as {
       "the wait of Creature2 "

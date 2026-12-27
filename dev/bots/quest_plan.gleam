@@ -1867,7 +1867,7 @@ fn verdict_of(
 /// What the check reads of the bot at its press: it holds no effect (type 102), and its
 /// quests are the ones it was told (types 6 and 68); a log the server's reader refuses leaves
 /// the quest conditions unjudged.
-fn pressing_subject(
+pub fn pressing_subject(
   sources sources: Sources,
   log log: Log,
 ) -> prerequisite.Subject {
@@ -1880,13 +1880,19 @@ fn pressing_subject(
   )
 }
 
-/// The creature's activation and the Spell4 it casts: the first activate column that holds
-/// a spell; none for a creature with no activate spell.
+/// The creature's activation and the Spell4 it casts for the player the check runs for: the
+/// first activate column that holds a spell and the check does not fail (`column_of`); none
+/// for a creature with no activate spell.
 fn activation_of(
   tables tables: table_store.Tables,
   creature creature: Int,
+  subject subject: prerequisite.Subject,
 ) -> Result(#(activate.Creature, Int), Nil) {
-  use #(activation, column) <- result.map(first_column_of(tables:, creature:))
+  use #(activation, column) <- result.map(column_of(
+    tables:,
+    creature:,
+    subject:,
+  ))
   #(activation, column.spell4_id)
 }
 
@@ -1897,7 +1903,11 @@ fn activation_cast_ms(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(Int, Nil) {
-  use #(activation, spell4_id) <- result.try(activation_of(tables:, creature:))
+  use #(activation, spell4_id) <- result.try(activation_of(
+    tables:,
+    creature:,
+    subject: prerequisite.bare_subject(),
+  ))
   cast_ms_of(tables:, activation:, spell4_id:)
 }
 
@@ -1940,9 +1950,10 @@ pub fn describe_cooldown(error error: CooldownError) -> String {
 pub fn activation_cooldown_ms(
   tables tables: table_store.Tables,
   creature creature: Int,
+  subject subject: prerequisite.Subject,
 ) -> Result(Int, CooldownError) {
   use #(_, spell4_id) <- result.try(result.replace_error(
-    activation_of(tables:, creature:),
+    activation_of(tables:, creature:, subject:),
     NoActivateSpell(creature:),
   ))
   spell_cooldown_ms(tables:, spell4_id:)
@@ -1984,9 +1995,10 @@ pub fn spell_wait_ms(
 pub fn activation_wait_ms(
   tables tables: table_store.Tables,
   creature creature: Int,
+  subject subject: prerequisite.Subject,
   cooldown_ms cooldown_ms: Int,
 ) -> Int {
-  let spell_ms = case activation_of(tables:, creature:) {
+  let spell_ms = case activation_of(tables:, creature:, subject:) {
     Ok(#(_, spell4_id)) -> spell_wait_ms(tables:, spell4_id:, cooldown_ms:)
     Error(Nil) -> cooldown_ms
   }
@@ -2085,7 +2097,11 @@ fn window_base(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(Int, Nil) {
-  use #(_, spell4_id) <- result.try(activation_of(tables:, creature:))
+  use #(_, spell4_id) <- result.try(activation_of(
+    tables:,
+    creature:,
+    subject: prerequisite.bare_subject(),
+  ))
   base_of(tables:, spell4_id:)
 }
 
@@ -2120,12 +2136,12 @@ pub fn cast_interaction_base(
   creature creature: Int,
 ) -> Result(Int, Nil) {
   let tables = sources.tables
-  use #(_, column) <- result.try(column_of(
+  use #(_, spell4_id) <- result.try(activation_of(
     tables:,
     creature:,
     subject: pressing_subject(sources:, log:),
   ))
-  use base_id <- result.try(base_of(tables:, spell4_id: column.spell4_id))
+  use base_id <- result.try(base_of(tables:, spell4_id:))
   interaction_of(tables:, base_id:)
 }
 

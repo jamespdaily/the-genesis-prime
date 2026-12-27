@@ -2509,8 +2509,14 @@ fn pressed(
       reason: "no creature is known of unit " <> int.to_string(unit_id),
     )),
   )
+  let subject =
+    quest_plan.pressing_subject(sources: bot.env.sources, log: bot.log)
   use cooldown_ms <- result.try(
-    quest_plan.activation_cooldown_ms(tables: bot.env.sources.tables, creature:)
+    quest_plan.activation_cooldown_ms(
+      tables: bot.env.sources.tables,
+      creature:,
+      subject:,
+    )
     |> result.map_error(fn(error) {
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
     }),
@@ -2518,6 +2524,7 @@ fn pressed(
   bot.env.advance(quest_plan.activation_wait_ms(
     tables: bot.env.sources.tables,
     creature:,
+    subject:,
     cooldown_ms:,
   ))
   let bot = facing(Bot(..bot, held_ms: cooldown_ms), unit_id:)
