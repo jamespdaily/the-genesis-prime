@@ -33,6 +33,7 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/loot_holder.{type Corpse, type Holder}
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
@@ -231,6 +232,8 @@ pub type State {
     mail: mail.State,
     /// The timer of the player's commodity orders (genesis_prime/character/market/commodity).
     market: commodity.State,
+    /// What the character holds of the auction house: its timer and what its lists show.
+    auction: auction.State,
     buttons: Set(objective.Button),
     completing: List(Int),
     /// The public events the player won that it is still owed the pay of, in the order they

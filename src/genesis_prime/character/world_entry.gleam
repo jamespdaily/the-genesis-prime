@@ -197,6 +197,7 @@ import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/wear
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_reward
@@ -1983,6 +1984,7 @@ pub fn joined(
               buildings:,
             )
           let worn = gear.of_items(tables:, items:, level: character.level)
+          let #(market, auction) = markets_at(entry:, now_ms: now.monotonic_ms)
           use max_health <- with_max_health(
             tables:,
             worn:,
@@ -2233,7 +2235,8 @@ pub fn joined(
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,
-              market: commodity.new(),
+              market:,
+              auction:,
               buttons:,
               completing:,
               events_won: events_won_at(entry:),
@@ -2869,6 +2872,22 @@ fn home_asked_at(entry entry: Entry) -> Bool {
   case entry {
     PlayEntry(..) -> False
     InWorldEntry(home_asked:, ..) -> home_asked
+  }
+}
+
+/// The two markets as the stay starts with them: empty after a play, whose client asks for its
+/// own orders and auctions, and with each whole list due at a join from inside the world, whose
+/// client asks for neither.
+fn markets_at(
+  entry entry: Entry,
+  now_ms now_ms: Int,
+) -> #(commodity.State, auction.State) {
+  case entry {
+    PlayEntry(..) -> #(commodity.new(), auction.new())
+    InWorldEntry(..) -> #(
+      commodity.joined_from_a_world(now_ms:),
+      auction.joined_from_a_world(now_ms:),
+    )
   }
 }
 

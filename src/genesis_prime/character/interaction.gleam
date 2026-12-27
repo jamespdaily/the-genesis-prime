@@ -28,6 +28,11 @@
 ////                                   commodity exchange flag, within reach and not Hostile: the
 ////                                   broker's window is held on the unit and nothing is written
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 76}               ─▶ a shown, alive creature or static object whose row holds the
+////                                   auction house flag, within reach and not Hostile: the
+////                                   auctioneer's window is held on the unit and nothing is
+////                                   written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 68}               ─▶ nothing: the client opens its mail window itself
 //// 0x7EA {0, 0x65}                ─▶ nothing: the client's own end of an interaction
 //// 0x356 {}                       ─▶ nothing: the client shows a dialog with more than one response
@@ -103,9 +108,13 @@
 ////   is spawned as a creature or as a static object.
 //// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
 ////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
-////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.commodity`). A post is taken
+////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.market`). A post is taken
 ////   only while the window is held and its unit passes the same check (`broker_held`); a
 ////   cancel, the prices and the player's own orders need no window.
+//// - **An auctioneer's click** (kind 76) is as the broker's: the client opens its own window and
+////   marks a unit so when its Creature2 activationFlags hold bit 0x40000
+////   (`Creature2.activationFlags.market`). A post and a bid are taken only while the window is
+////   held (`auctioneer_held`); a cancel, a search and the player's own auctions need no window.
 //// - **A flight path creature's click** (kinds 45 to 48) opens no window. The client sends the one
 ////   kind it marks the creature with for this player (`taxi_unlock.chosen`), so a request of
 ////   another kind, of a creature with no node or of a node the client keeps out of its taxi graph
@@ -204,6 +213,8 @@ pub type OpenWindow {
   Registrar(unit_id: Int)
   /// The commodity exchange window is open on this broker.
   Broker(unit_id: Int)
+  /// The auction house window is open on this auctioneer.
+  Auctioneer(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -226,6 +237,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
 }
@@ -242,6 +254,7 @@ pub fn trainer_of(
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
 }
@@ -297,6 +310,7 @@ type Declined {
   NotABanker(unit_id: Int, creature_id: Creature2Id, kind: bank.Kind)
   NotARegistrar(unit_id: Int, creature_id: Creature2Id)
   NotABroker(unit_id: Int, creature_id: Creature2Id)
+  NotAnAuctioneer(unit_id: Int, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
@@ -383,6 +397,12 @@ pub const commodity_kind = 75
 
 /// The Creature2 activationFlags bit of a commodity broker (`Creature2.activationFlags.market`).
 const commodity_flag = 0x20000
+
+/// The kind of a request to open the auction house's window.
+pub const auction_kind = 76
+
+/// The Creature2 activationFlags bit of an auctioneer (`Creature2.activationFlags.market`).
+const auction_flag = 0x40000
 
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).
 pub const bank_flag = 0x1
@@ -572,6 +592,14 @@ pub fn take(
             tables:,
             logged:,
           )
+        kind, _ if kind == auction_kind ->
+          flagged_taken(
+            window: auctioneer_window(unit_id: request.unit_id),
+            player:,
+            facts:,
+            tables:,
+            logged:,
+          )
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
@@ -579,7 +607,7 @@ pub fn take(
 }
 
 /// A window a unit opens for one bit of its Creature2 row's activationFlags: a bank, the guild
-/// registrar's and the commodity broker's.
+/// registrar's, the commodity broker's and the auctioneer's.
 type FlaggedWindow {
   FlaggedWindow(
     unit_id: Int,
@@ -621,10 +649,20 @@ fn registrar_window(unit_id unit_id: Int) -> FlaggedWindow {
 fn broker_window(unit_id unit_id: Int) -> FlaggedWindow {
   FlaggedWindow(
     unit_id:,
-    click: BrokerClick,
+    click: MarketClick,
     flag: commodity_flag,
     refusal: NotABroker(unit_id:, creature_id: _),
     opened: Broker(unit_id:),
+  )
+}
+
+fn auctioneer_window(unit_id unit_id: Int) -> FlaggedWindow {
+  FlaggedWindow(
+    unit_id:,
+    click: MarketClick,
+    flag: auction_flag,
+    refusal: NotAnAuctioneer(unit_id:, creature_id: _),
+    opened: Auctioneer(unit_id:),
   )
 }
 
@@ -697,14 +735,34 @@ pub fn broker_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
+  market_held(window:, of: broker_window, player:, facts:, tables:)
+}
+
+/// Whether the auctioneer's window is held and its unit still passes the click's check.
+pub fn auctioneer_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  market_held(window:, of: auctioneer_window, player:, facts:, tables:)
+}
+
+/// Whether the window held is the one `of` opens on its unit, and the unit still passes the
+/// click's check.
+fn market_held(
+  window window: Option(OpenWindow),
+  of of: fn(Int) -> FlaggedWindow,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
   case window {
-    Some(Broker(unit_id:)) ->
-      result.is_ok(flagged_checked(
-        window: broker_window(unit_id:),
-        player:,
-        facts:,
-        tables:,
-      ))
+    Some(Broker(unit_id:)) | Some(Auctioneer(unit_id:)) -> {
+      let wanted = of(unit_id)
+      window == Some(wanted.opened)
+      && result.is_ok(flagged_checked(window: wanted, player:, facts:, tables:))
+    }
     None
     | Some(Vendor(..))
     | Some(Trainer(..))
@@ -880,7 +938,7 @@ pub type Click {
   /// A banker or realm banker, a creature or a static object.
   BankClick
   RegistrarClick
-  BrokerClick
+  MarketClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -924,7 +982,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), ChairClick
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
-    | unit_facts.Object(talkable:), BrokerClick
+    | unit_facts.Object(talkable:), MarketClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
       Error(ClickNotACreature)
@@ -972,7 +1030,7 @@ pub fn click_check(
     | ChairClick
     | BankClick
     | RegistrarClick
-    | BrokerClick -> {
+    | MarketClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -1112,6 +1170,7 @@ pub fn station_held(
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> Error(NoStationWindow(unit_id:))
   }
 }
@@ -1132,6 +1191,7 @@ pub fn bank_held(
     | Some(Station(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
   use #(unit_id, kind) <- option.then(held)
@@ -1457,6 +1517,7 @@ fn reason_of(declined declined: Declined) -> String {
     NotABanker(..) -> "not a banker"
     NotARegistrar(..) -> "not a guild registrar"
     NotABroker(..) -> "not a commodity broker"
+    NotAnAuctioneer(..) -> "not an auctioneer"
     BelowTrainerLevel(..) -> "below trainer level"
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
@@ -1558,34 +1619,17 @@ fn describe(declined declined: Declined) -> String {
       <> int.to_string(station)
       <> ", but the player holds no active crafting tradeskill that fits it: the client marks no such unit with kind 44"
     NotARegistrar(unit_id:, creature_id:) ->
-      "0x07EA kind "
-      <> int.to_string(registrar_kind)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit 0x100"
+      unflagged(kind: registrar_kind, unit_id:, creature_id:, bit: "0x100")
     NotABroker(unit_id:, creature_id:) ->
-      "0x07EA kind "
-      <> int.to_string(commodity_kind)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit 0x20000"
+      unflagged(kind: commodity_kind, unit_id:, creature_id:, bit: "0x20000")
+    NotAnAuctioneer(unit_id:, creature_id:) ->
+      unflagged(kind: auction_kind, unit_id:, creature_id:, bit: "0x40000")
     NotABanker(unit_id:, creature_id:, kind:) -> {
       let #(sent, flag) = case kind {
         bank.CharacterBank -> #(bank_kind, "0x1")
         bank.RealmBank -> #(realm_bank_kind, "0x10000000")
       }
-      "0x07EA kind "
-      <> int.to_string(sent)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit "
-      <> flag
+      unflagged(kind: sent, unit_id:, creature_id:, bit: flag)
       <> ": the client marks no such unit with that kind"
     }
     NotAFlightPath(unit_id:, creature_id:) ->
@@ -1672,4 +1716,21 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the item location 5 (96 slots, 0x1403faa60) has no name and no step builds it",
     ),
   ]
+}
+
+/// What is logged of a click whose creature's row lacks the activationFlags bit its kind asks.
+fn unflagged(
+  kind kind: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Creature2Id,
+  bit bit: String,
+) -> String {
+  "0x07EA kind "
+  <> int.to_string(kind)
+  <> " names unit "
+  <> int.to_string(unit_id)
+  <> ", whose Creature2 row "
+  <> int.to_string(creature_id.value)
+  <> " has no activationFlags bit "
+  <> bit
 }

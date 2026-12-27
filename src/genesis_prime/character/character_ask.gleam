@@ -251,6 +251,7 @@ import genesis_prime/character/guild/founding
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
@@ -550,6 +551,10 @@ pub type Kind {
   /// character's orders (`commodity.Asking`); `intent` is the client's request and the facts it
   /// came with, none for the expiry timer's.
   Marketing(asking: commodity.Asking, intent: Option(#(Int, unit_facts.Facts)))
+  /// The store is asked for a post, a bid, a cancel, a search or a settlement of the
+  /// character's auctions (`auction.Asking`); `intent` is the client's request and the facts it
+  /// came with, none for the end timer's.
+  Auctioning(asking: auction.Asking, intent: Option(#(Int, unit_facts.Facts)))
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
@@ -848,6 +853,12 @@ pub type Reading {
   ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// The answer of an auction house ask.
+  ReadAuction(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.AuctionAnswer,
+  )
   /// The answer to whose home was pressed for, `None` when the store gave none.
   ReadHomeFound(
     by: store.HomeBy,
@@ -948,6 +959,13 @@ pub type Next {
     intent: Option(#(Int, unit_facts.Facts)),
     text: String,
   )
+  /// An auction search or settlement got no answer: the player plays on, a search is answered
+  /// with nothing and the timer asks a settlement again.
+  AuctionUnanswered(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
+  )
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -1012,6 +1030,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1086,6 +1105,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1177,6 +1197,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1271,6 +1292,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
           ReadStore(reading: read(answer))
+        store.ForAuctionHouse(answer:), ExpectsAuction(read:, ..) ->
+          ReadStore(reading: read(answer))
         store.ForHomes(answer:), ExpectsHome(read:) ->
           ReadStore(reading: read(Some(answer)))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
@@ -1297,6 +1320,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForDecor(..), _
         | store.ForGuilds(..), _
         | store.ForMarket(..), _
+        | store.ForAuctionHouse(..), _
         | store.ForAchievements(..), _
         | store.ForPathMissions(..), _
         | store.ForTitles(..), _
@@ -1357,6 +1381,11 @@ type Expects {
     asking: commodity.Asking,
     intent: Option(#(Int, unit_facts.Facts)),
     read: fn(store.MarketAnswer) -> Reading,
+  )
+  ExpectsAuction(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    read: fn(store.AuctionAnswer) -> Reading,
   )
   ExpectsHome(read: fn(Option(store.HomeAnswer)) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
@@ -1482,6 +1511,10 @@ fn expects(kind kind: Kind) -> Expects {
     Marketing(asking:, intent:) ->
       ExpectsMarket(asking:, intent:, read: fn(answer) {
         ReadMarket(asking:, intent:, answer:)
+      })
+    Auctioning(asking:, intent:) ->
+      ExpectsAuction(asking:, intent:, read: fn(answer) {
+        ReadAuction(asking:, intent:, answer:)
       })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     FindingReportedPlayer(facts:, own_realm:) ->
@@ -1698,6 +1731,7 @@ fn what(kind kind: Kind) -> String {
     TakingMail(..) -> "a take from a mail"
     DeletingMail(..) -> "the removal of mails"
     Marketing(..) -> "a commodity exchange request"
+    Auctioning(..) -> "an auction house request"
     SavingReport -> "the save of a bug report or a suggestion"
     FindingReportedPlayer(..) -> "the find of the character a report names"
     SavingPlayerReport(..) -> "the save of a report about a player"
@@ -1806,6 +1840,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | FindingHome(..)
     | ReadingHome(..)
     | Marketing(..)
+    | Auctioning(..)
     | Visiting(..)
     | Resetting(..) -> False
   }
@@ -1836,6 +1871,14 @@ fn without_answer(
       case commodity.changes(asking:) {
         True -> Lost(text:)
         False -> MarketUnanswered(asking:, intent:, text:)
+      }
+    }
+    // As the exchange's: a post, a bid and a cancel may have committed.
+    ExpectsAuction(asking:, intent:, ..) -> {
+      let text = what(kind:) <> ": " <> why
+      case auction.changes(asking:) {
+        True -> Lost(text:)
+        False -> AuctionUnanswered(asking:, intent:, text:)
       }
     }
     ExpectsItems(..)
@@ -1933,6 +1976,7 @@ fn not_asked(kind kind: Kind) -> Next {
     TakingMail(..) -> asked_for(kind:, asked: "a take from a mail")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
     Marketing(..) -> asked_for(kind:, asked: "a commodity exchange request")
+    Auctioning(..) -> asked_for(kind:, asked: "an auction house request")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
     FindingReportedPlayer(..) ->
       asked_for(kind:, asked: "a find of the character a report names")

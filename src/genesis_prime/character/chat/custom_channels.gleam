@@ -29,7 +29,7 @@ import genesis_prime/platform/channels/channels_rule.{
   type Addressed, type Channel, type Command, type Outcome,
 }
 import genesis_prime/platform/client_connection.{type Allowance}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
@@ -295,15 +295,7 @@ fn sent(
   message: a,
   encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
 ) -> Effect {
-  Send(framed(message_id, message, encode))
-}
-
-fn framed(
-  message_id: Int,
-  message: a,
-  encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
-) -> Frame {
-  Frame(message_id:, body: bit_stream.must(message, encode))
+  Send(frame.of(message_id, message, encode))
 }
 
 /// The service or a channel's group sent something. What names another entry, or comes while the
@@ -533,7 +525,7 @@ fn joined_frame(channel: Channel) -> Frame {
 }
 
 fn left_frame(channel_id: Int, reason: Int) -> Frame {
-  framed(
+  frame.of(
     chat_channel_left.message_id,
     ChatChannelLeft(
       channel_type: channel_rule.custom_channel_type,
@@ -545,7 +537,7 @@ fn left_frame(channel_id: Int, reason: Int) -> Frame {
 }
 
 fn flags_frame(channel_id: Int, flags: Int) -> Frame {
-  framed(
+  frame.of(
     chat_channel_flags.message_id,
     ChatChannelFlags(
       channel_type: channel_rule.custom_channel_type,
