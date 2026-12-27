@@ -1977,7 +1977,7 @@ pub fn events_of(frame: Frame) -> List(Event) {
   case frame.message_id {
     0x0262 -> {
       let assert Ok(created) = game_client.created_unit(body: frame.body)
-        as "0x0262 decodes as a player's, a creature's, a pickup's, a harvest node's or a static object's"
+        as "0x0262 decodes as a player's, a creature's, a pickup's, a harvest node's, a player's bot's or a static object's"
       case created {
         game_client.PlayerCreated(unit:) -> [
           UnitShown(unit_id: unit.unit_id, name: unit.name),
@@ -1988,6 +1988,7 @@ pub fn events_of(frame: Frame) -> List(Event) {
         game_client.GhostCreated(..)
         | game_client.PickupCreated(..)
         | game_client.HarvestCreated(..)
+        | game_client.PetCreated(..)
         | game_client.ObjectCreated(..) -> []
       }
     }

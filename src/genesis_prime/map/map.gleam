@@ -869,10 +869,10 @@ import genesis_prime/map/message.{
   ClaimChair, CreatureNotStarted, CreatureRefused, DoorOf, DoorStands, Expired,
   ForCharacter, FromCharacter, Gone, Join, Joined, Leave, Left, LifeChanged,
   Look, Looked, MapLook, Moved, NoLoadout, NoPlayerHere, NotJoined, NotSummoned,
-  Noticed, ObjectsSeen, ObjectsUnseen, PlayerBroadcast, PlayerDied, PlayerLook,
-  PlayerSnapshot, PlayerUnseen, PlotChanged, PlugsStood, Ready, Relay, Relayed,
-  ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy, Snapshot,
-  SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
+  Noticed, ObjectsSeen, ObjectsUnseen, OwnedNews, PlayerBroadcast, PlayerDied,
+  PlayerLook, PlayerSnapshot, PlayerUnseen, PlotChanged, PlugsStood, Ready,
+  Relay, Relayed, ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy,
+  Snapshot, SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
   SpawnRetiring, SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit,
   StealthChanged, StoredAt, Summon, Summoned, TellCreature, TellLanding, Tells,
   ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
@@ -1122,6 +1122,8 @@ pub type RelationState {
 /// visibility prerequisite is in `hidden` is in neither `objects` nor `seen`.
 /// `group_id` is the group its unit last told (`GroupChanged`), 0 for none, which a creature's
 /// death reads to pick who the kill is owed to.
+/// `owned` are the unit ids of its bots, as its unit told them (`OwnedNews`): a viewer
+/// that loses sight of the player is told each is removed.
 /// `buildings` are the unit ids of its plot's buildings, the player's alone to see: its
 /// join's plugs, or those it last told (`StandPlugs`).
 type Player {
@@ -1141,6 +1143,7 @@ type Player {
     hidden: Set(PrerequisiteId),
     group_id: Int,
     buildings: List(Int),
+    owned: Set(Int),
   )
 }
 
@@ -1467,6 +1470,7 @@ fn told_by(
     PlayerSnapshot(by:, viewer:, generation:, burst:) ->
       player_snapshot_taken(state:, by:, viewer:, generation:, burst:)
     PlayerBroadcast(from:, news:) -> player_broadcast(state:, from:, news:)
+    OwnedNews(from:, news:) -> owned_news(state:, from:, news:)
     TellLanding(from:, to:, landing:) ->
       landing_told(state:, from:, to:, landing:)
     map_message.UsedInCopy(from:, spawn:) ->
@@ -1817,14 +1821,7 @@ fn player_broadcast(
   case dict.get(state.players, from) {
     Ok(owner) ->
       case news.unit_id == player_unit.unit_id(unit: owner.unit) {
-        True -> #(
-          state,
-          Effects(
-            list.map(relaying_viewers(state:, from:, owner:), fn(viewer) {
-              news_relayed(to: viewer, news:)
-            }),
-          ),
-        )
+        True -> #(state, relayed_to_viewers(state:, from:, owner:, news:))
         False -> #(
           state,
           Effects([
@@ -1842,6 +1839,68 @@ fn player_broadcast(
       }
     Error(Nil) -> #(state, Effects([]))
   }
+}
+
+/// News of a bot of a player: relayed as the player's own news is (`player_broadcast`), and
+/// the bot kept among the player's until the news that removes it. News from an address that
+/// is no unit of this run is dropped; news of a unit whose id is not one of the sender's
+/// bots' (`unit_id_range.bot_owner`) is dropped with an error line.
+fn owned_news(
+  state state: State,
+  from from: UnitAddress,
+  news news: PeerNews,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case dict.get(state.players, from) {
+    Error(Nil) -> #(state, Effects([]))
+    Ok(owner) -> {
+      let owner_unit_id = player_unit.unit_id(unit: owner.unit)
+      case unit_id_range.bot_owner(unit_id: news.unit_id) == Ok(owner_unit_id) {
+        True -> {
+          let owned = case news.news == unit_news.Removed {
+            True -> set.delete(owner.owned, news.unit_id)
+            False -> set.insert(owner.owned, news.unit_id)
+          }
+          // Most news is of a bot the map holds already, so the set stays as it is.
+          let players = case owned == owner.owned {
+            True -> state.players
+            False -> dict.insert(state.players, from, Player(..owner, owned:))
+          }
+          #(
+            State(..state, players:),
+            relayed_to_viewers(state:, from:, owner:, news:),
+          )
+        }
+        False -> #(
+          state,
+          Effects([
+            log_error(
+              state:,
+              about: about_unit(state:, address: from),
+              text: "the player of unit "
+                <> int.to_string(owner_unit_id)
+                <> " told news of the unit "
+                <> int.to_string(news.unit_id)
+                <> " as its bot, whose id is none of its bots', so it is not relayed",
+            ),
+          ]),
+        )
+      }
+    }
+  }
+}
+
+/// The news of the player `from` sent to each viewer its relation relays to.
+fn relayed_to_viewers(
+  state state: State,
+  from from: UnitAddress,
+  owner owner: Player,
+  news news: PeerNews,
+) -> QuietServiceStep(Outgoing) {
+  Effects(
+    list.map(relaying_viewers(state:, from:, owner:), fn(viewer) {
+      news_relayed(to: viewer, news:)
+    }),
+  )
 }
 
 /// The viewers of the player `from` whose relation with it relays, in the order of their
@@ -5603,6 +5662,7 @@ fn joined_new(
           hidden:,
           group_id: 0,
           buildings: list.map(buildings, fn(building) { building.unit_id }),
+          owned: set.new(),
         )
       let launch =
         UnitLaunch(
@@ -5833,21 +5893,32 @@ fn comes_into_sight(
   ]
 }
 
-/// The send that tells the player `viewer` that the unit
-/// of the player `owner` is out of its sight from the generation `relation` holds, whether
-/// or not the viewer took the owner's snapshot of it.
+/// The sends that tell the player `viewer` that the unit of the player `owner` is out of
+/// its sight from the generation `relation` holds, whether or not the viewer took the
+/// owner's snapshot of it, after the removal of each of the owner's bots, in unit id order.
 fn player_unseen(
   viewer viewer: UnitAddress,
   relation relation: Relation,
   owner owner: Player,
-) -> Effect(ServiceEffect(Outgoing)) {
-  OwnEffect(Send(
-    to: Unit(viewer),
-    message: Noticed(notice: PlayerUnseen(
-      unit_id: player_unit.unit_id(unit: owner.unit),
-      generation: relation.generation,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  let bots =
+    set.to_list(owner.owned)
+    |> list.sort(int.compare)
+    |> list.map(fn(unit_id) {
+      news_relayed(
+        to: viewer,
+        news: unit_news.PeerNews(unit_id:, news: unit_news.Removed),
+      )
+    })
+  list.append(bots, [
+    OwnEffect(Send(
+      to: Unit(viewer),
+      message: Noticed(notice: PlayerUnseen(
+        unit_id: player_unit.unit_id(unit: owner.unit),
+        generation: relation.generation,
+      )),
     )),
-  ))
+  ])
 }
 
 /// The sends of a pair that leaves sight, in one step: each of the two is told the other's
@@ -5860,12 +5931,12 @@ fn goes_out_of_sight(
   first_sight first_sight: Relation,
   second_sight second_sight: Relation,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
-  [
+  list.flatten([
     player_unseen(viewer: first.0, relation: first_sight, owner: second.1),
-    unwatched(to: first, by: second.0, generation: second_sight.generation),
+    [unwatched(to: first, by: second.0, generation: second_sight.generation)],
     player_unseen(viewer: second.0, relation: second_sight, owner: first.1),
-    unwatched(to: second, by: first.0, generation: first_sight.generation),
-  ]
+    [unwatched(to: second, by: first.0, generation: first_sight.generation)],
+  ])
 }
 
 /// The two sights of a pair that sees each other: what the first sees of the second, and
@@ -6002,10 +6073,11 @@ fn without(
   // notice that the unit no longer sees it, and the viewer's that the unit is unseen.
   let sights_ended = fn(other: #(UnitAddress, Player)) {
     case dict.get(player.sees, other.0), dict.get({ other.1 }.sees, address) {
-      Ok(own_sight), Ok(other_sight) -> [
-        player_unseen(viewer: other.0, relation: other_sight, owner: player),
-        unwatched(to: other, by: address, generation: own_sight.generation),
-      ]
+      Ok(own_sight), Ok(other_sight) ->
+        list.append(
+          player_unseen(viewer: other.0, relation: other_sight, owner: player),
+          [unwatched(to: other, by: address, generation: own_sight.generation)],
+        )
       Ok(_), Error(Nil) | Error(Nil), Ok(_) | Error(Nil), Error(Nil) -> []
     }
   }

@@ -117,7 +117,8 @@ pub type Kind {
   /// (`is_read`); `immune_to` names what a row is immune to.
   Immunity
   /// A SummonPet effect (98): creates the creature `dataBits00` names for the caster
-  /// (`Spell4Effects.effectType.98`). No rule reads it as an effect, so it is not read
+  /// (`Spell4Effects.effectType.98`). Only a bot's row is built, which the plan picks by the
+  /// row's own class (`spell_plan.summon_class`), so the type is not read as a whole
   /// (`is_read`).
   SummonPet
   /// A DespawnUnit effect (97): removes the creatures it aims at past the caster after its

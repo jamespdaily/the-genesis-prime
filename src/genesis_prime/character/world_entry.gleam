@@ -199,6 +199,7 @@ import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
+import genesis_prime/character/path_reward
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -346,6 +347,7 @@ pub opaque type State {
     path_experience: store.PathExperience,
     unlocked_paths: Int,
     path_missions: List(store.HeldPathMission),
+    path_rewards: List(Int),
     path_changed_at: Option(Int),
     items: List(store.HeldItem),
     currencies: Currencies,
@@ -520,12 +522,18 @@ pub opaque type State {
 /// and may carry one system line (`told`) for the connection to write after the
 /// chat burst. A play also holds the 0x07D3 built from the character's reward tracks.
 type Entry {
-  PlayEntry(character_state: Frame, reward_tracks: Frame)
+  PlayEntry(
+    character_state: Frame,
+    reward_tracks: Frame,
+    /// The PathReward rows the store's ledger holds for the character.
+    path_rewards: List(Int),
+  )
   InWorldEntry(
     completing: List(Int),
     events_won: List(character.Won),
     titles_owed: List(Int),
     recipes_owed: List(Int),
+    path_rewards: path_reward.Owing,
     stands: character.Stands,
     home_asked: Bool,
     told: Option(String),
@@ -1128,6 +1136,7 @@ pub fn loaded(
         hidden_centres:,
         achievements:,
         path_missions:,
+        path_rewards:,
         titles:,
         materials:,
         friendships:,
@@ -1200,6 +1209,7 @@ pub fn loaded(
                     path_experience:,
                     unlocked_paths:,
                     path_missions:,
+                    path_rewards:,
                     path_changed_at:,
                     items:,
                     currencies: currency.from_held(held: currencies),
@@ -1253,6 +1263,7 @@ pub fn loaded(
                     path_experience:,
                     unlocked_paths:,
                     path_missions:,
+                    path_rewards:,
                     path_changed_at:,
                     items:,
                     unset:,
@@ -1302,6 +1313,7 @@ pub fn loaded(
       path_experience:,
       unlocked_paths:,
       path_missions:,
+      path_rewards:,
       path_changed_at:,
       items:,
       currencies:,
@@ -1348,6 +1360,7 @@ pub fn loaded(
             path_experience:,
             unlocked_paths:,
             path_missions:,
+            path_rewards:,
             path_changed_at:,
             items:,
             currencies:,
@@ -1462,6 +1475,7 @@ fn charges_asked(
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
   path_missions path_missions: List(store.HeldPathMission),
+  path_rewards path_rewards: List(Int),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   unset unset: List(store.UnsetItem),
@@ -1521,6 +1535,7 @@ fn charges_asked(
           path_experience:,
           unlocked_paths:,
           path_missions:,
+          path_rewards:,
           path_changed_at:,
           items: list.append(items, filled) |> in_sending_order,
           currencies:,
@@ -1619,6 +1634,7 @@ fn joining_a_play(
   path_experience path_experience: store.PathExperience,
   unlocked_paths unlocked_paths: Int,
   path_missions path_missions: List(store.HeldPathMission),
+  path_rewards path_rewards: List(Int),
   path_changed_at path_changed_at: Option(Int),
   items items: List(store.HeldItem),
   currencies currencies: Currencies,
@@ -1784,6 +1800,7 @@ fn joining_a_play(
                 entry: PlayEntry(
                   character_state: frame,
                   reward_tracks: contract_track.frame(entries: track_entries),
+                  path_rewards:,
                 ),
                 tables:,
                 visibility:,
@@ -2262,11 +2279,25 @@ pub fn joined(
               loot_owed: [],
               loot_holder:,
               achievements_owed: [],
-              path_book: path_mission.Book(
+              path_book: path_mission.bounties(
+                tables:,
+                path: character.path,
+                faction: character.faction_id,
+                book: path_mission.Book(
+                  rows: path_missions,
+                  held: paths.held,
+                  current: path_log.current_episode(paths:),
+                  owed: [],
+                ),
+                quest_done: quest_log.is_completed(log: quests, quest_id: _),
+              ),
+              path_rewards: path_rewards_at(
+                entry:,
+                tables:,
+                experience: path_experience,
                 rows: path_missions,
-                held: paths.held,
-                current: path_log.current_episode(paths:),
-                owed: [],
+                faction: character.faction_id,
+                titles:,
               ),
               titles_owed: titles_owed_at(
                 entry:,
@@ -2773,6 +2804,40 @@ fn titles_owed_at(
   }
 }
 
+/// What a play has to work out of the path's rewards: nothing for a character that no row of
+/// its levels, missions and episodes owes anything it lacks, whatever the prerequisites say, so
+/// such a play fires no completion for them. A join from inside the world goes on from where the
+/// stay it leaves stood.
+fn path_rewards_at(
+  entry entry: Entry,
+  tables tables: table_store.Tables,
+  experience experience: store.PathExperience,
+  rows rows: List(store.HeldPathMission),
+  faction faction: Int,
+  titles titles: List(store.HeldTitle),
+) -> path_reward.Owing {
+  case entry {
+    PlayEntry(path_rewards:, ..) -> {
+      let owing = path_reward.starting(paid: path_rewards)
+      let at_most =
+        path_reward.due(
+          tables:,
+          experience:,
+          rows:,
+          faction:,
+          paid: owing.paid,
+          owned: titles,
+          holds: fn(_) { True },
+        )
+      case at_most {
+        path_reward.Due(titles: [], items: []) -> path_reward.looked(owing:)
+        path_reward.Due(..) -> owing
+      }
+    }
+    InWorldEntry(path_rewards:, ..) -> path_rewards
+  }
+}
+
 /// The recipes a play owes: those the completed achievements the character holds reward that it
 /// does not know (`achievement_earn.rewards_of`). A join from inside the world owes what the
 /// stay it leaves still owed.
@@ -2983,6 +3048,7 @@ pub fn rejoining(
       events_won: character.events_won,
       titles_owed: character.titles_owed,
       recipes_owed: character.recipes_owed,
+      path_rewards: character.path_rewards,
       stands: character.stands,
       home_asked: character.home_asked,
       told:,

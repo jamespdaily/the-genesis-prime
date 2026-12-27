@@ -49,4 +49,6 @@ pub type Timer {
   DeparturesTimer
   ControlTimer(timer: TimerId)
   GroupReportTimer
+  /// A bot's wait is over; the step that follows every input takes it.
+  SummonTimer
 }

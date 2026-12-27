@@ -111,7 +111,7 @@ pub fn started(
         amount:,
         mask:,
       )
-    player_change.Awaits(..) -> #(entered, [])
+    player_change.Awaits(..) | player_change.Shows -> #(entered, [])
   }
 }
 

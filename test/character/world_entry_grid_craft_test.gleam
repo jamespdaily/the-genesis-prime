@@ -60,6 +60,7 @@ pub fn a_play_with_a_stored_craft_tells_0x854_after_0x856_test() -> Nil {
       craft_count: 1,
       additive_count: 2,
       marker: grid_point.new(x: 2.5, y: -1.0),
+      socket_groups: 0,
     )
   let #(effects, played, unit) =
     world_entry_support.entry_holding_a_craft(

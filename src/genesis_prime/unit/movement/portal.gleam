@@ -138,7 +138,8 @@ fn entrance(
         }
         Entrance(unit_id:, creature_id:, place:, asks:, dungeon: built)
       })
-    shown.ShownCreature(..) | shown.ShownPlayer(..) -> Error(Nil)
+    shown.ShownCreature(..) | shown.ShownPlayer(..) | shown.ShownPet(..) ->
+      Error(Nil)
   }
 }
 

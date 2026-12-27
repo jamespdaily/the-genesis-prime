@@ -145,6 +145,14 @@ fn news_rows() -> List(Row) {
     Row(
       module: news,
       type_name: "News",
+      variants: ["PetAppeared"],
+      cover: Owner(
+        "map/owned_unit_test.a_later_viewer_and_one_awaiting_a_snapshot_each_get_owner_then_bot_once_test",
+      ),
+    ),
+    Row(
+      module: news,
+      type_name: "News",
       variants: ["Appeared"],
       cover: Owner(
         "shared/unit/player_streams_test.a_pair_is_shown_by_the_owners_snapshot_and_one_that_leaves_and_returns_is_two_generations_and_needs_a_new_snapshot_in_every_legal_order_test",
@@ -721,6 +729,14 @@ fn map_message_rows() -> List(Row) {
       variants: ["PlayerBroadcast"],
       cover: Order(
         "shared/unit/map_player_relation_test.the_news_a_connection_sent_before_it_ended_is_relayed_before_its_removal_test",
+      ),
+    ),
+    Row(
+      module: map_message,
+      type_name: "Told",
+      variants: ["OwnedNews"],
+      cover: Order(
+        "map/owned_unit_test.the_map_drops_owned_news_whose_id_is_not_the_players_test",
       ),
     ),
     Row(
