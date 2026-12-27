@@ -414,6 +414,7 @@ pub fn sighted(
   state state: State,
   picture picture: shown.Picture,
   held held: Option(Int),
+  owner owner: Place,
   faction faction: PlayerFaction,
   owner_unit_id owner_unit_id: Int,
   fighters fighters: List(#(Int, Int)),
@@ -426,6 +427,7 @@ pub fn sighted(
         orders: one.orders,
         bot: one.bot,
         halt: one.halt,
+        owner:,
         now_ms:,
       )
     })
@@ -506,9 +508,13 @@ pub fn attack_pressed(
   }
 }
 
-/// The owner pressed Stop with `held` as its target: each bot stops and returns.
-pub fn stop_pressed(state state: State, held held: Option(Int)) -> State {
-  ordered(state, told(_, pet_order.StopPressed(held:)))
+/// The owner pressed Stop at `owner` with `held` as its target: each bot stops and returns.
+pub fn stop_pressed(
+  state state: State,
+  held held: Option(Int),
+  owner owner: Place,
+) -> State {
+  ordered(state, told(_, pet_order.StopPressed(held:, owner:)))
 }
 
 /// The owner placed Go To at `point`, which faces as the owner does.

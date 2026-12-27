@@ -18,6 +18,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/creature/creature_path.{type Path}
 import genesis_prime/shared/spell/spell_plan.{type BotAttack, type BotShield}
 import gleam/bool
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -65,11 +66,18 @@ pub type Owed {
   Owed(at_ms: Int, parent: Spell4Id, shield: BotShield)
 }
 
-/// One bot: the path it was last sent on, the places its owner has been since, which it runs
+/// One bot: the path it was last sent on, whether that path follows its owner's trail (a run
+/// to a spot or at a creature does not), the places its owner has been since, which it runs
 /// (the owner's trail holds the ground under it, which a player's unit does not otherwise
 /// know), its attack and the shields it still owes.
 pub type Bot {
-  Bot(path: Path, trail: List(Place), phase: Phase, owed: List(Owed))
+  Bot(
+    path: Path,
+    on_trail: Bool,
+    trail: List(Place),
+    phase: Phase,
+    owed: List(Owed),
+  )
 }
 
 /// What the owner's unit carries out for one bot, in order.
@@ -137,6 +145,7 @@ const inside_range = 0.1
 pub fn new(place place: Place) -> Bot {
   Bot(
     path: creature_path.Standing(at: place),
+    on_trail: True,
     trail: [],
     phase: Idle(0),
     owed: [],
@@ -156,7 +165,7 @@ pub fn step(
   let #(bot, effects, wake) = case attack, seen.target {
     Some(attack), Some(Target(unit_id:, life:, place:, hit_radius:)) ->
       attacking(
-        bot:,
+        bot: Bot(..bot, on_trail: False),
         attack:,
         seen:,
         unit_id:,
@@ -166,7 +175,7 @@ pub fn step(
       )
     Some(_), None | None, _ ->
       case seen.spot {
-        Some(spot) -> holding(bot:, spot:, seen:)
+        Some(spot) -> holding(bot: Bot(..bot, on_trail: False), spot:, seen:)
         None -> following(bot:, seen:)
       }
   }
@@ -197,7 +206,12 @@ pub fn reach(attack attack: BotAttack, hit_radius hit_radius: Float) -> Float {
 pub fn beside(bot bot: Bot, owner owner: Place) -> #(Bot, List(Effect)) {
   let #(bot, ended) = dropped_cast(bot:)
   #(
-    Bot(..bot, path: creature_path.Standing(at: owner), trail: []),
+    Bot(
+      ..bot,
+      path: creature_path.Standing(at: owner),
+      on_trail: True,
+      trail: [],
+    ),
     list.append(ended, [Placed(owner)]),
   )
 }
@@ -310,7 +324,10 @@ fn dropped_cast(bot bot: Bot) -> #(Bot, List(Effect)) {
   }
 }
 
-/// The run after the owner. A bot that cannot run keeps the way it had still to go.
+/// The run after the owner. A bot that cannot run keeps the way it had still to go. A bot
+/// that was not on its owner's trail turns to it at once, though it still runs elsewhere
+/// near its owner, and joins it where it passes by (`rejoined`). One placed beside its owner
+/// is woken at once, so that it is stepped from there.
 fn followed(
   bot bot: Bot,
   seen seen: Seen,
@@ -319,36 +336,55 @@ fn followed(
   let behind = creature_path.distance(from: here, to: seen.owner)
   let headed =
     creature_path.distance(from: creature_path.end(bot.path), to: seen.owner)
-  case behind >. jump_beyond, behind >. follow_beyond {
-    True, _ -> {
-      let #(bot, effects) = beside(bot:, owner: seen.owner)
-      #(bot, effects, None)
-    }
-    False, False -> #(bot, [], arrival(bot:, now_ms: seen.now_ms))
-    // The path it runs already ends near its owner.
-    False, True if headed <=. follow_beyond -> #(
-      bot,
-      [],
-      arrival(bot:, now_ms: seen.now_ms),
-    )
-    False, True -> {
+  let astray =
+    !bot.on_trail && option.is_some(arrival(bot:, now_ms: seen.now_ms))
+  use <- bool.lazy_guard(when: behind >. jump_beyond, return: fn() {
+    let #(bot, effects) = beside(bot:, owner: seen.owner)
+    #(bot, effects, Some(seen.now_ms))
+  })
+  // It stays on its way when that already ends near its owner, or while it is near its
+  // owner and runs to nowhere else.
+  use <- bool.lazy_guard(
+    when: headed <=. follow_beyond || { behind <=. follow_beyond && !astray },
+    return: fn() { #(bot, [], arrival(bot:, now_ms: seen.now_ms)) },
+  )
+  let way = case bot.on_trail {
+    True -> {
       let ahead = case creature_path.rest_of(bot.path, seen.now_ms) {
         creature_path.Running(via:, to:, ..) -> list.append(via, [to])
         creature_path.Standing(..)
         | creature_path.Timed(..)
         | creature_path.Routed(..) -> []
       }
-      let way = list.append(ahead, bot.trail)
-      case creature_path.runs(speed: seen.speed) {
-        True -> {
-          let #(via, to) = cut_short(first: here, rest: way, by: stop_short)
-          run(bot: Bot(..bot, trail: []), from: here, via:, to:, seen:)
-        }
-        False -> {
-          let #(bot, stopped) = stopped(bot:, here:, now_ms: seen.now_ms)
-          #(Bot(..bot, trail: latest(way)), stopped, None)
-        }
-      }
+      list.append(ahead, bot.trail)
+    }
+    False -> rejoined(trail: bot.trail, here:)
+  }
+  let bot = Bot(..bot, on_trail: True)
+  case creature_path.runs(speed: seen.speed) {
+    True -> {
+      let #(via, to) = cut_short(first: here, rest: way, by: stop_short)
+      run(bot: Bot(..bot, trail: []), from: here, via:, to:, seen:)
+    }
+    False -> {
+      let #(bot, stopped) = stopped(bot:, here:, now_ms: seen.now_ms)
+      #(Bot(..bot, trail: latest(way)), stopped, None)
+    }
+  }
+}
+
+/// The trail from the last of its places that is no more than `follow_beyond` further from
+/// `here` than the nearest of them, so that a bot that was off the trail does not run the
+/// whole of its owner's wander.
+fn rejoined(trail trail: List(Place), here here: Place) -> List(Place) {
+  let far = creature_path.distance(from: here, to: _)
+  case list.reduce(list.map(trail, far), float.min) {
+    Error(Nil) -> []
+    Ok(nearest) -> {
+      let #(after, before) =
+        list.reverse(trail)
+        |> list.split_while(fn(place) { far(place) >. nearest +. follow_beyond })
+      list.append(list.take(before, 1), list.reverse(after))
     }
   }
 }

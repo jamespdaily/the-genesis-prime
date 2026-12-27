@@ -71,6 +71,7 @@ pub fn settled(
             state: summoned,
             picture: entered.shown,
             held: entered.held_target,
+            owner: movement.place(entered.movement),
             faction: connection_casting.faction_of(entered:),
             owner_unit_id: entered.unit_id,
             fighters: player_life.fighters(life: entered.life),
@@ -196,6 +197,7 @@ pub fn commanded(
       ordered(summoned_unit.stop_pressed(
         state: entered.summoned,
         held: entered.held_target,
+        owner: movement.place(entered.movement),
       ))
     Ok(summoned_unit.DismissAllButton) ->
       connection_casting.dismissed(

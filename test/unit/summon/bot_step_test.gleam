@@ -154,6 +154,16 @@ pub fn a_bot_too_far_behind_or_whose_owner_jumped_is_placed_beside_them_test() -
   beside(jumped, pet_support.here(10.0, 0.0))
 }
 
+pub fn a_bot_placed_beside_its_far_owner_is_stepped_again_at_once_test() -> Nil {
+  use <- owned_test.run(5000)
+  let owner = pet_support.here(41.0, 0.0)
+  let bot = bot_step.new(place: pet_support.here(0.0, 0.0))
+  let #(bot, placed) = step(bot:, attack: None, owner:, target: None, at: 0)
+  assert waits(placed) == [0]
+  let #(_, again) = step(bot:, attack: None, owner:, target: None, at: 0)
+  assert again == [] as "beside its owner, it is not woken again"
+}
+
 pub fn a_bot_out_of_range_closes_in_first_test() -> Nil {
   use <- owned_test.run(10_000)
   let at = pet_support.here(20.0, 0.0)

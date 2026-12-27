@@ -297,7 +297,7 @@ import gleam/set.{type Set}
 
 /// A player's health and shield, each with its full value, the creatures that
 /// hold it on their threat lists, by unit id, with each one's life, those that have
-/// sent it a blow in that fight, and whether it is alive.
+/// struck it in that fight, and whether it is alive.
 pub opaque type Life {
   Life(
     health: Int,
@@ -801,6 +801,12 @@ pub fn struck(
   let assert step.Creature(unit_id: creature_unit_id, life: creature_life, ..) =
     strike.from
     as "a strike on a player is a creature's, told from the creature's own address"
+  // A creature of the fight has struck the player, by a blow, landed or deflected, or by
+  // states alone. A dead player has no fighter.
+  let life = case dict.has_key(life.fighters, creature_unit_id) {
+    True -> Life(..life, strikers: set.insert(life.strikers, creature_unit_id))
+    False -> life
+  }
   case life.state {
     Dead -> #(life, [
       Answer(
@@ -835,12 +841,6 @@ pub fn struck(
       )
     }
     Alive -> {
-      // A blow of a creature in the fight, landed or deflected.
-      let life = case dict.has_key(life.fighters, creature_unit_id) {
-        True ->
-          Life(..life, strikers: set.insert(life.strikers, creature_unit_id))
-        False -> life
-      }
       case
         hit.apply(
           target: vitals(life:),
@@ -1611,7 +1611,7 @@ pub fn fighters(life life: Life) -> List(#(Int, Int)) {
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }
 
-/// The creatures that have sent the player a blow in the fight it is in.
+/// The creatures that have struck the player in the fight it is in.
 pub fn strikers(life life: Life) -> Set(Int) {
   life.strikers
 }

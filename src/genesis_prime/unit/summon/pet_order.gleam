@@ -36,10 +36,12 @@ pub type Stance {
 }
 
 /// Where an order has sent a bot that is not there yet. A bot on its way attacks nothing.
+/// `from` is where the owner stood at the Stop press: a bot that reaches it is back, though
+/// its owner has run on.
 pub type Way {
   There
   ToSpot
-  ToOwner
+  ToOwner(from: Place)
 }
 
 /// The creature of an Attack order, in the life it had.
@@ -63,8 +65,8 @@ pub type Orders {
 pub type Event {
   /// The owner pressed Attack on a creature it may attack.
   AttackPressed(target: Ordered)
-  /// The owner pressed Stop while it held this target.
-  StopPressed(held: Option(Int))
+  /// The owner pressed Stop while it stood at `owner` and held this target.
+  StopPressed(held: Option(Int), owner: Place)
   /// The owner placed Go To: this bot's own place of the point.
   GoToPressed(spot: Place)
   /// The owner picked a stance while the bot stood at `here`.
@@ -78,7 +80,7 @@ pub type Event {
 }
 
 /// A creature the owner may attack, as a bot reads it: whether it holds the owner on its
-/// threat list, and whether it has sent the owner a blow in that fight.
+/// threat list, and whether it has struck the owner in that fight.
 pub type Foe {
   Foe(target: bot_step.Target, fighting: Bool, struck: Bool)
 }
@@ -110,8 +112,14 @@ pub fn after(orders orders: Orders, event event: Event) -> Orders {
   case event {
     AttackPressed(target:) ->
       Orders(..orders, attack: Some(target), left: None, way: There)
-    StopPressed(held:) ->
-      Orders(..orders, attack: None, spot: None, left: held, way: ToOwner)
+    StopPressed(held:, owner:) ->
+      Orders(
+        ..orders,
+        attack: None,
+        spot: None,
+        left: held,
+        way: ToOwner(from: owner),
+      )
     GoToPressed(spot:) ->
       Orders(..orders, attack: None, spot: Some(spot), way: ToSpot)
     StancePicked(stance:, here:) -> stance_picked(orders:, stance:, here:)
@@ -124,7 +132,7 @@ pub fn after(orders orders: Orders, event event: Event) -> Orders {
     // A return ends where the bot is placed; a held bot is not placed.
     OwnerJumped(owner:) ->
       case orders.way {
-        ToOwner -> back(orders:, here: owner)
+        ToOwner(..) -> back(orders:, here: owner)
         There | ToSpot -> orders
       }
   }
@@ -149,21 +157,33 @@ pub fn halts(event event: Event) -> Bool {
 }
 
 /// Whether the bot's next step may take a creature that nothing names, so that its sight
-/// must hold every creature the owner may attack: only an Aggressive bot does, and none
-/// that runs on its way. One that stands on its way may have arrived, and a halt stops its
-/// run before the step looks.
+/// must hold every creature the owner may attack: only an Aggressive bot does, when that
+/// step finds it on no way, having taken a `halt` and then arrived or not (`turn`).
 pub fn takes_any_foe(
   orders orders: Orders,
   bot bot: bot_step.Bot,
   halt halt: Bool,
+  owner owner: Place,
   now_ms now_ms: Int,
 ) -> Bool {
   case orders.stance {
-    Aggressive ->
-      orders.way == There
-      || halt
-      || result.is_ok(bot_step.standing(bot:, now_ms:))
+    Aggressive -> {
+      let #(bot, _) = halted_first(bot:, halt:, now_ms:)
+      arrived(orders:, bot:, owner:, now_ms:).way == There
+    }
     Assist | Stay | Passive | Defensive -> False
+  }
+}
+
+/// The bot as its turn steps it: stopped where it is first, when it is to halt.
+fn halted_first(
+  bot bot: bot_step.Bot,
+  halt halt: Bool,
+  now_ms now_ms: Int,
+) -> #(bot_step.Bot, List(bot_step.Effect)) {
+  case halt {
+    True -> bot_step.halted(bot:, now_ms:)
+    False -> #(bot, [])
   }
 }
 
@@ -212,7 +232,7 @@ pub fn pick(
       by_stance(orders:, sight:, here:, casting_at:, reach:)
       |> option.from_result
       |> option.map(fn(foe) { foe.target })
-    Error(Nil), ToSpot | Error(Nil), ToOwner -> None
+    Error(Nil), ToSpot | Error(Nil), ToOwner(..) -> None
   }
 }
 
@@ -227,6 +247,10 @@ fn ordered(orders orders: Orders, sight sight: Sight) -> Result(Foe, Nil) {
   }
 }
 
+/// What a bot's stance takes of the creatures it may pick. A creature of `held_first` is
+/// taken over any other when it is the owner's held target, and one of `any` by itself,
+/// the nearest first. The creature of the open cast comes before both while the stance may
+/// still take it (a guess), so a new target of the owner's does not drop the cast.
 fn by_stance(
   orders orders: Orders,
   sight sight: Sight,
@@ -243,56 +267,38 @@ fn by_stance(
         None -> True
       }
     })
-  let held =
-    list.find(eligible, fn(foe) { sight.held == Some(foe.target.unit_id) })
-  let nearest_of = fn(holds: fn(Foe) -> Bool) {
-    nearest(foes: list.filter(eligible, holds), here:, casting_at:)
+  let is_held = fn(foe: Foe) { sight.held == Some(foe.target.unit_id) }
+  let taken = fn(held_first: fn(Foe) -> Bool, any: fn(Foe) -> Bool) {
+    let held = fn(foe) { is_held(foe) && held_first(foe) }
+    list.find(eligible, fn(foe) {
+      casting_at == Some(foe.target.unit_id) && { held(foe) || any(foe) }
+    })
+    |> result.lazy_or(fn() { list.find(eligible, held) })
+    |> result.lazy_or(fn() { nearest(foes: list.filter(eligible, any), here:) })
   }
   let near = fn(foe: Foe, within: Float) {
     far(here, foe.target.place) <=. within
   }
+  let fighting = fn(foe: Foe) { foe.fighting }
   let struck_near = fn(foe: Foe) { foe.struck && near(foe, struck_reach) }
-  case orders.stance, held {
-    Stay, _ | Passive, _ -> Error(Nil)
-    Assist, Ok(Foe(fighting: True, ..) as foe)
-    | Defensive, Ok(Foe(struck: True, ..) as foe)
-    | Aggressive, Ok(Foe(fighting: True, ..) as foe)
-    -> Ok(foe)
-    Assist, _ -> nearest_of(fn(foe) { foe.fighting })
-    Defensive, _ -> nearest_of(struck_near)
-    Aggressive, _ ->
-      case result.map(held, near(_, aggro_reach)) {
-        Ok(True) -> held
-        Ok(False) | Error(Nil) ->
-          nearest_of(fn(foe) { near(foe, aggro_reach) || struck_near(foe) })
-      }
+  case orders.stance {
+    Stay | Passive -> Error(Nil)
+    Assist -> taken(fighting, fighting)
+    Defensive -> taken(fn(foe) { foe.struck }, struck_near)
+    Aggressive ->
+      taken(fn(foe) { foe.fighting || near(foe, aggro_reach) }, fn(foe) {
+        near(foe, aggro_reach) || struck_near(foe)
+      })
   }
 }
 
-/// Of the creatures, the one the bot's open cast is at, else the nearest, a tie to the lower
-/// unit id (a guess).
-fn nearest(
-  foes foes: List(Foe),
-  here here: Place,
-  casting_at casting_at: Option(Int),
-) -> Result(Foe, Nil) {
-  let cast_at =
-    list.find(foes, fn(foe) { casting_at == Some(foe.target.unit_id) })
-  case cast_at {
-    Ok(foe) -> Ok(foe)
-    // The greatest under the reversed order is the nearest.
-    Error(Nil) ->
-      list.max(foes, fn(first, second) {
-        float.compare(
-          far(here, second.target.place),
-          far(here, first.target.place),
-        )
-        |> order.break_tie(int.compare(
-          second.target.unit_id,
-          first.target.unit_id,
-        ))
-      })
-  }
+/// The nearest of the creatures, a tie to the lower unit id (a guess).
+fn nearest(foes foes: List(Foe), here here: Place) -> Result(Foe, Nil) {
+  // The greatest under the reversed order is the nearest.
+  list.max(foes, fn(first, second) {
+    float.compare(far(here, second.target.place), far(here, first.target.place))
+    |> order.break_tie(int.compare(second.target.unit_id, first.target.unit_id))
+  })
 }
 
 fn far(from: Place, to: Place) -> Float {
@@ -333,10 +339,7 @@ pub fn turn(
   now_ms now_ms: Int,
 ) -> #(Orders, bot_step.Bot, List(bot_step.Effect)) {
   let orders = seen(orders:, sight:)
-  let #(bot, halted) = case halt {
-    True -> bot_step.halted(bot:, now_ms:)
-    False -> #(bot, [])
-  }
+  let #(bot, halted) = halted_first(bot:, halt:, now_ms:)
   case sight.jumped && orders.spot == None {
     True -> {
       let #(bot, placed) = bot_step.beside(bot:, owner: sight.owner)
@@ -385,24 +388,33 @@ fn seen(orders orders: Orders, sight sight: Sight) -> Orders {
   after(orders:, event: TargetChanged(sight.held))
 }
 
-/// The orders once the bot stands where an order sent it.
+/// The orders once the bot is where an order sent it: it stands on its spot, or it is back
+/// within `bot_step.beside_owner` of its owner or of where its owner stood at Stop, whether
+/// or not it still runs, so that an owner who runs on does not keep it on its way.
 fn arrived(
   orders orders: Orders,
   bot bot: bot_step.Bot,
   owner owner: Place,
   now_ms now_ms: Int,
 ) -> Orders {
-  case bot_step.standing(bot:, now_ms:), orders.way, orders.spot {
-    Ok(here), ToSpot, Some(spot) ->
-      case bot_step.on_spot(here:, spot:) {
+  let here = bot_step.place(bot:, now_ms:)
+  case orders.way, orders.spot {
+    ToSpot, Some(spot) ->
+      case
+        result.is_ok(bot_step.standing(bot:, now_ms:))
+        && bot_step.on_spot(here:, spot:)
+      {
         True -> Orders(..orders, way: There)
         False -> orders
       }
-    Ok(here), ToOwner, _ ->
-      case bot_step.beside_owner(here:, owner:) {
+    ToOwner(from:), _ ->
+      case
+        bot_step.beside_owner(here:, owner:)
+        || bot_step.beside_owner(here:, owner: from)
+      {
         True -> back(orders:, here:)
         False -> orders
       }
-    Ok(_), There, _ | Ok(_), ToSpot, None | Error(Nil), _, _ -> orders
+    There, _ | ToSpot, None -> orders
   }
 }
