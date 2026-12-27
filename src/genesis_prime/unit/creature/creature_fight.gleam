@@ -124,8 +124,11 @@
 ////                                                         ─0x638 (kind 20, turns over its time)───────────▶
 //// ```
 ////
-//// - **A child is the parent's alone.** It starts no cooldown and no attack tick and holds up
-////   nothing: the parent closes without it, and it runs on.
+//// - **A child is the parent's alone.** It starts no cooldown and no attack tick: the parent
+////   closes without it, and it runs on.
+//// - **A child with a cast time and a cast bar holds the boss** (`child_holds`) from its
+////   parent's go until it goes off or is dropped: he walks nowhere and starts no attack. Any
+////   other child holds up nothing.
 //// - **A unit under a spell.** A go that selects a unit holds it under the spell for the time of its
 ////   Fluff row (`Attack.holds_ms`), and a cast whose area leaves that spell out passes it over
 ////   (`Attack.leaves_out`).
@@ -423,6 +426,7 @@
 //// | a state or a throw takes hold while the parent charges | the parent and every open child are broken (0x7f9, 0x7fe) and no waiting child is cast | `a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_child_test` |
 //// | a state takes hold after the parent closed | a child with a cast bar is broken, one with none runs on; no waiting child is cast | the same test |
 //// | a child falls due while C holds a state | it is never cast | the same test |
+//// | a state takes hold after the parent closed, the child that holds C waiting or charging | it is dropped or broken, the hold ends and C acts at its next tick | `a_stun_after_pin_closed_drops_or_breaks_big_bang_test` |
 //// | a child's strike is never answered, or answered after its cast ended | the go leaves the player out at the deadline; the late answer and the old timer do nothing | `children_open_at_once_each_keep_their_own_timers_and_answers_test` |
 //// | a viewer arrives during a child cast or a turn | it is sent the parent and each open child, and the turn with its start | `a_viewer_that_arrives_during_a_child_cast_or_a_turn_is_sent_it_test` |
 //// | the tick strikes: the creature has several auto-attacks | it strikes the first, then each next in turn, then the first again, each waiting the attack interval | `a_creature_strikes_its_auto_attacks_in_turn_test`, `each_auto_attack_waits_the_attack_interval_test` |
