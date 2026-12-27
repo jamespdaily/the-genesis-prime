@@ -1206,53 +1206,20 @@ pub fn entry_rewarded(
   path_rewards path_rewards: List(Int),
 ) -> Played {
   let #(_, loaded) =
-    loaded_after_rest(
+    loaded_after_pools(
       tables:,
       character:,
-      items: novice_items(character:),
-      currencies: [],
-      reputations: [],
-      unset: [],
-      saved_health: None,
-      saved_experience: None,
-      quests: [],
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      schematics: [],
-      visibility: dict.new(),
-      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
-      reward_tracks: [],
-      bind_point_id: 0,
-      account_currencies: [],
-      tradeskills: [],
-      achievements: [],
-      titles: [],
-      materials: [],
-      friendships: [],
-      taxi_nodes: [],
-      generic_unlocks: [],
-      account_items: [],
-      account_entitlements: [],
-      residence: None,
-      decor: [],
       rest_experience: 0,
       path_experience:,
       path_rewards:,
+      taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
+      account_entitlements: [],
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
-      current_craft: None,
-      hidden_centres: [],
-      return_place: None,
-      copy: None,
     )
-  let assert world_entry.Join(state: joining, ..) = loaded
-    as "the store holds the character, its place and its level's row"
-  played_in(joined_state(
-    state: joining,
-    tables:,
-    character:,
-    place: join_place(),
-    now: now(),
-  ))
+  played_in(joined_after_the_load(tables:, character:, loaded:))
 }
 
 /// What a character's entry decides on these tables, with the Novice set its
@@ -1563,13 +1530,14 @@ pub fn entry_after_the_stored_load(
 }
 
 /// `loaded_after_rest` for a character with its novice items and nothing else stored, holding
-/// this rested pool, these path experiences and taxi nodes, and these inventory entries and
-/// currency totals of its account.
+/// this rested pool, these path experiences, given PathReward rows and taxi nodes, and these
+/// inventory entries and currency totals of its account.
 fn loaded_after_pools(
   tables tables: table_store.Tables,
   character character: Character,
   rest_experience rest_experience: Int,
   path_experience path_experience: store.PathExperience,
+  path_rewards path_rewards: List(Int),
   taxi_nodes taxi_nodes: List(Int),
   account_items account_items: List(store.HeldAccountItem),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
@@ -1607,7 +1575,7 @@ fn loaded_after_pools(
     decor: [],
     rest_experience:,
     path_experience:,
-    path_rewards: [],
+    path_rewards:,
     saved_at_unix_ms:,
     now:,
     current_craft: None,
@@ -1630,6 +1598,7 @@ pub fn entry_with_path_experience(
       character:,
       rest_experience: 0,
       path_experience:,
+      path_rewards: [],
       taxi_nodes: [],
       account_items: [],
       account_currencies: [],
@@ -1655,6 +1624,7 @@ pub fn entry_with_taxi_nodes(
       character:,
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       taxi_nodes:,
       account_items: [],
       account_currencies: [],
@@ -1715,6 +1685,7 @@ pub fn entry_with_account_items(
       character:,
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       taxi_nodes: [],
       account_items:,
       account_currencies:,
@@ -2093,6 +2064,7 @@ pub fn pool_on_entry(
       character:,
       rest_experience: saved_pool,
       path_experience: character_support.no_path_experience,
+      path_rewards: [],
       taxi_nodes: [],
       account_items: [],
       account_currencies: [],

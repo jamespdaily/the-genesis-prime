@@ -119,9 +119,9 @@ pub fn owing(
   beaconed beaconed: Set(Int),
   subjects subjects: List(Subject),
 ) -> Book {
-  let pending = Book(..book, rows: applied(rows: book.rows, changes: book.owed))
+  let as_saved = Book(..book, rows: pending(book:))
   let advanced =
-    advance(tables:, path:, faction:, book: pending, beaconed:, subjects:)
+    advance(tables:, path:, faction:, book: as_saved, beaconed:, subjects:)
   Book(..book, owed: applied(rows: book.owed, changes: advanced.changes))
 }
 
@@ -264,9 +264,9 @@ fn of_path(
   })
 }
 
-/// The rows as they will be once those the book owes are saved, by mission.
-fn pending(book book: Book) -> Dict(Int, HeldPathMission) {
-  by_mission(applied(rows: book.rows, changes: book.owed))
+/// The rows as they will be once those the book owes are saved.
+fn pending(book book: Book) -> List(HeldPathMission) {
+  applied(rows: book.rows, changes: book.owed)
 }
 
 /// Why a claim is refused, for the log.
@@ -310,7 +310,7 @@ pub fn placed(
       && !prerequisite_holds(mission.prerequisite_id),
     return: Error(PrerequisiteUnmet),
   )
-  let row = row_of(rows: pending(book:), mission:)
+  let row = row_of(rows: by_mission(pending(book:)), mission:)
   use <- bool.guard(when: row.completed, return: Error(Completed))
   use node <- result.try(
     path_place.node(tables:, area_id: mission.object_id, number: claim.node)
@@ -344,7 +344,7 @@ pub fn bounties(
   book book: Book,
   quest_done quest_done: fn(Int) -> Bool,
 ) -> Book {
-  let rows = pending(book:)
+  let rows = by_mission(pending(book:))
   let changes =
     of_path(tables:, path:, faction:, book:)
     |> list.filter(fn(mission) {

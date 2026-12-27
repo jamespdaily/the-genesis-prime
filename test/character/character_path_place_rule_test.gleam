@@ -8,6 +8,7 @@
 ////   one quest is Quest2 3889.
 //// - `GameFormula` 378: a completed mission gives 25 path experience.
 
+import character/character_loot_support as loot
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_frame
 import genesis_prime/character/character_rule.{type Rules}
@@ -16,8 +17,6 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/data/message/path_mission_progress.{PathMissionProgress}
 import genesis_prime/data/message/path_place_request.{PathPlaceRequest}
-import genesis_prime/data/table/id.{WorldLocation2Id}
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store.{HeldPathMission, PathExperience}
 import genesis_prime/shared/player/path_log
@@ -29,6 +28,7 @@ import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
 import support/path_unlock_support
+import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
 
@@ -61,26 +61,6 @@ fn a_character(
   #(state, player, rules)
 }
 
-fn place_at(location location: Int) -> Place {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(location),
-    )
-    as "the fixture holds the location"
-  let assert Ok(place) =
-    start_place.place(
-      world_id: row.world_id,
-      world_zone_id: row.world_zone_id,
-      x: row.position0,
-      y: row.position1,
-      z: row.position2,
-      facing: start_place.unturned,
-    )
-    as "a location is in a world"
-  place
-}
-
 fn facts_at(place place: Place) -> unit_facts.Facts {
   unit_facts.Facts(..facts_support.none(), place:)
 }
@@ -95,12 +75,8 @@ fn claim(
       path_mission_id: mission,
       node: 0,
     )),
-    facts: facts_at(place_at(location:)),
+    facts: facts_at(quest_plan_support.place_of(location_id: location)),
   )
-}
-
-fn completing() -> character_message.Message {
-  character_message.Completing(facts: facts_support.none())
 }
 
 fn row(mission mission: Int) -> store.HeldPathMission {
@@ -118,7 +94,8 @@ pub fn a_place_is_told_only_once_saved_test() -> Nil {
   let #(state, outs) =
     driver.steps(state:, rules:, messages: [claim(mission: 35, location: 8912)])
   assert driver.all_frames(outs:) == [] as "the claim is not answered yet"
-  let #(asking, outs) = driver.steps(state:, rules:, messages: [completing()])
+  let #(asking, outs) =
+    driver.steps(state:, rules:, messages: [loot.end_of_input()])
   assert path_unlock_support.asked(outs:)
     == [
       driver.path_missions_save(
@@ -135,11 +112,11 @@ pub fn a_place_is_told_only_once_saved_test() -> Nil {
     as "the mission row and the Explorer's new total, saved together"
   assert driver.link_frames(outs:) == [] as "nothing is told before the save"
   let #(_, outs) =
-    driver.steps(state: asking, rules:, messages: [
-      character_message.Answered(outcome: driver.path_missions_answer(
-        store.PathMissionsSaved,
-      )),
-    ])
+    driver.answered(
+      state: asking,
+      rules:,
+      outcome: driver.path_missions_answer(store.PathMissionsSaved),
+    )
   assert driver.link_frames(outs:)
     == [
       path_log.update_frame(progress: PathMissionProgress(
@@ -163,7 +140,7 @@ pub fn two_places_before_an_answer_keep_both_bits_test() -> Nil {
     ])
   assert state.path_book.owed == [row(mission: 35), row(mission: 36)]
     as "both are owed"
-  let #(_, outs) = driver.steps(state:, rules:, messages: [completing()])
+  let #(_, outs) = driver.steps(state:, rules:, messages: [loot.end_of_input()])
   assert path_unlock_support.asked(outs:)
     == [
       driver.path_missions_save(
@@ -190,7 +167,7 @@ pub fn a_bounty_done_before_the_episode_counts_at_entry_test() -> Nil {
     driver.steps(state:, rules:, messages: [
       character_message.Event(
         from: player.unit.address,
-        facts: facts_at(place_at(location: 29_437)),
+        facts: facts_at(quest_plan_support.place_of(location_id: 29_437)),
         event: character_message.ZoneChanged(world_zone_id: 13),
       ),
     ])
@@ -199,7 +176,7 @@ pub fn a_bounty_done_before_the_episode_counts_at_entry_test() -> Nil {
       state: State(..state, achievements_owed: []),
       rules:,
       messages: [
-        completing(),
+        loot.end_of_input(),
       ],
     )
   assert list.contains(

@@ -26,8 +26,6 @@
 import genesis_prime/character/path_mission.{
   type Book, type Subject, Advanced, Book, Killed, Used,
 }
-import genesis_prime/data/table/id.{WorldLocation2Id}
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -39,6 +37,7 @@ import gleam/list
 import gleam/option.{None}
 import gleam/set
 import support/fixture_tables
+import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
 
@@ -466,23 +465,13 @@ pub fn what_an_event_owes_adds_to_what_is_owed_already_test() -> Nil {
 
 /// The place at the WorldLocation2 row `location`, `off` units along x from it.
 fn standing(location location: Int, off off: Float) -> start_place.Place {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(location),
-    )
-    as "the fixture holds the location"
-  let assert Ok(stand) =
-    start_place.place(
-      world_id: row.world_id,
-      world_zone_id: row.world_zone_id,
-      x: row.position0 +. off,
-      y: row.position1,
-      z: row.position2,
-      facing: start_place.unturned,
-    )
-    as "a location is in a world"
-  stand
+  let at = quest_plan_support.place_of(location_id: location)
+  start_place.moved(
+    place: at,
+    x: start_place.x(at) +. off,
+    y: start_place.y(at),
+    z: start_place.z(at),
+  )
 }
 
 /// A claim of a place: who claims what, standing where.

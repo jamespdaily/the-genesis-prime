@@ -20,6 +20,7 @@ import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/world_location2
 import gleam/dynamic/decode
 import gleam/list
+import platform/store/account_store_support
 import pog
 import support/character_support
 import support/connection_rule_support
@@ -58,13 +59,12 @@ pub fn a_player_claims_a_vista_and_gets_a_level_reward_test() -> Nil {
     |> pog.parameter(pog.int(vista_mission))
     |> pog.execute(pool)
     as "the mission's progress is stored"
-  let assert Ok(_) =
-    pog.query(
-      "update character set explorer_experience = 100 where character_id = $1",
-    )
-    |> pog.parameter(pog.int(character))
-    |> pog.execute(pool)
-    as "the experience is stored"
+  account_store_support.set_character_int(
+    pool:,
+    column: "explorer_experience",
+    character_id: character,
+    value: 100,
+  )
   let assert Ok(node) =
     world_location2.get(
       tables: fixture_tables.shared(),

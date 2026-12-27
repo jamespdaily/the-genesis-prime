@@ -16,6 +16,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/unit/sight
 import gleam/dict.{type Dict}
 import gleam/list
+import gleam/option
 import gleam/result
 
 /// The smallest radius the client gives a number to.
@@ -50,16 +51,11 @@ fn build(tables: table_store.Tables) -> Places {
   list.fold(path_explorer_node.all(tables), dict.new(), fn(places: Places, row) {
     case placed(tables:, row:) {
       Error(Nil) -> places
-      Ok(node) -> {
-        let held =
-          dict.get(places, row.path_explorer_area_id)
-          |> result.unwrap(dict.new())
-        dict.insert(
-          places,
-          row.path_explorer_area_id,
-          dict.insert(held, dict.size(held), node),
-        )
-      }
+      Ok(node) ->
+        dict.upsert(places, row.path_explorer_area_id, fn(held) {
+          let held = option.lazy_unwrap(held, dict.new)
+          dict.insert(held, dict.size(held), node)
+        })
     }
   })
 }
@@ -115,19 +111,7 @@ pub fn count(tables tables: table_store.Tables, area_id area_id: Int) -> Int {
 /// Whether a character standing at `stand` is at the node.
 pub fn within(node node: Node, stand stand: Place) -> Bool {
   let reach = node.radius /. radius_share +. slack
-  let at =
-    start_place.place(
-      world_id: node.world_id,
-      world_zone_id: start_place.world_zone_id(stand),
-      x: node.x,
-      y: node.y,
-      z: node.z,
-      facing: start_place.unturned,
-    )
+  let at = start_place.moved(place: stand, x: node.x, y: node.y, z: node.z)
   node.world_id == start_place.world_id(stand)
-  && at
-  |> result.map(fn(at) {
-    sight.squared_distance(first: at, second: stand) <=. reach *. reach
-  })
-  |> result.unwrap(False)
+  && sight.squared_distance(first: at, second: stand) <=. reach *. reach
 }

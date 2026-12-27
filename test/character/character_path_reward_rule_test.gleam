@@ -11,8 +11,7 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
-import genesis_prime/character/character_rule.{type Out, type Rules, Ends, Log}
-import genesis_prime/character/message as character_message
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/path_reward
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{
@@ -23,7 +22,6 @@ import gleam/list
 import gleam/set
 import support/character_rule_driver_support as driver
 import support/character_tables
-import support/facts_support
 import support/item_builder
 import support/path_unlock_support
 import tools/owned_test
@@ -47,9 +45,7 @@ fn a_soldier(player player: driver.Player, paid paid: List(Int)) -> State {
 }
 
 fn completing(state state: State, rules rules: Rules) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    character_message.Completing(facts: facts_support.none()),
-  ])
+  driver.steps(state:, rules:, messages: [loot.end_of_input()])
 }
 
 fn made() -> HeldItem {
@@ -171,22 +167,8 @@ pub fn a_refused_claim_changes_nothing_test() -> Nil {
       let #(when, outcome) = row
       let #(after, outs) = driver.answered(state: asking, rules:, outcome:)
       assert driver.link_frames(outs:) == [] as { when <> ": nothing is told" }
-      assert !list.any(outs, fn(out) {
-        case out {
-          Ends(..) -> True
-          _ -> False
-        }
-      })
-        as { when <> ": play goes on" }
-      assert list.length(
-          list.filter(outs, fn(out) {
-            case out {
-              Log(..) -> True
-              _ -> False
-            }
-          }),
-        )
-        == 1
+      assert !driver.ends(outs:) as { when <> ": play goes on" }
+      assert list.length(driver.logs(outs:)) == 1
         as { when <> ": one log line" }
       assert after.items == asking.items as { when <> ": no item" }
       assert after.path_rewards.paid == set.new()

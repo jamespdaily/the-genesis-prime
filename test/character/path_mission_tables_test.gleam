@@ -123,15 +123,7 @@ fn places_of(
     ))
     case row.radius >. 0.00001 {
       False -> Error(Nil)
-      True ->
-        start_place.place(
-          world_id: row.world_id,
-          world_zone_id: row.world_zone_id,
-          x: row.position0,
-          y: row.position1,
-          z: row.position2,
-          facing: start_place.unturned,
-        )
+      True -> start_place.of_row(row:)
     }
   })
 }

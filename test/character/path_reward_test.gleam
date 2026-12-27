@@ -230,7 +230,7 @@ pub fn every_reward_item_fits_an_empty_bag_test() -> Nil {
     rows
     |> list.filter_map(fn(row) {
       case path_reward.payment(tables:, row:) {
-        path_reward.Pays(item: Ok(item), ..) -> Ok(item)
+        path_reward.Pays(item: Ok(item)) -> Ok(item)
         _ -> Error(Nil)
       }
     })

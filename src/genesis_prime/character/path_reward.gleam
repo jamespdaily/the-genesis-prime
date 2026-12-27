@@ -15,13 +15,14 @@
 ////   side is completed.
 //// - **One item a row**: `count` is 0 in all 302 rows; giving one is this project's guess.
 
+import genesis_prime/character/item/item_placement
 import genesis_prime/character/path_gain
 import genesis_prime/character/title_grant
 import genesis_prime/data/gap
 import genesis_prime/data/kind/path_mission_kind
 import genesis_prime/data/kind/path_reward_kind
 import genesis_prime/data/table/id.{
-  PathEpisodeId, PathLevelId, PathMissionId, PathSettlerSheriffId,
+  Item2Id, PathEpisodeId, PathLevelId, PathMissionId, PathSettlerSheriffId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_episode
@@ -63,7 +64,7 @@ pub type Owing {
 
 /// How a row is paid.
 pub type Payment {
-  Pays(item: Result(Int, Nil), title: Result(Int, Nil))
+  Pays(item: Result(Int, Nil))
   NamesNoRow
   SpellOnly
   ScanBotOnly
@@ -98,6 +99,51 @@ pub fn looked(owing owing: Owing) -> Owing {
 /// The item of the row is given; there may be more.
 pub fn paid(owing owing: Owing, path_reward_id path_reward_id: Int) -> Owing {
   to_look(Owing(..owing, paid: set.insert(owing.paid, path_reward_id)))
+}
+
+/// An owed item has room, so full bags are told again when they next are.
+pub fn offered(owing owing: Owing) -> Owing {
+  Owing(..owing, told_full: False)
+}
+
+/// No owed item has room among `items`: they are tried again when what the character holds
+/// changes. The `Bool` is true when the client has not been told the bags are full.
+pub fn full(owing owing: Owing, items items: List(HeldItem)) -> #(Owing, Bool) {
+  #(Owing(..owing, waiting: NoRoom(items:), told_full: True), !owing.told_full)
+}
+
+/// The first of the owed items that has a place among `items`, with where it goes, or why none
+/// of them has one. No item after the one found is placed.
+pub fn first_fit(
+  tables tables: table_store.Tables,
+  rewards rewards: List(ItemReward),
+  items items: List(HeldItem),
+  size size: Int,
+  unix_ms unix_ms: Int,
+) -> Result(
+  #(ItemReward, store.Placed),
+  List(#(ItemReward, item_placement.Failure)),
+) {
+  case rewards {
+    [] -> Error([])
+    [reward, ..rest] ->
+      case
+        item_placement.place(
+          tables:,
+          items:,
+          size:,
+          item2_id: Item2Id(reward.item2_id),
+          amount: 1,
+          item_flags: 0,
+          unix_ms:,
+        )
+      {
+        Ok(#(placed, _)) -> Ok(#(reward, placed))
+        Error(failure) ->
+          first_fit(tables:, rewards: rest, items:, size:, unix_ms:)
+          |> result.map_error(list.prepend(_, #(reward, failure)))
+      }
+  }
 }
 
 /// What the character is owed and has not been given.
@@ -183,18 +229,20 @@ fn finished_episodes(
   faction faction: Int,
   missions missions: Set(Int),
 ) -> Set(Int) {
-  set.to_list(missions)
-  |> list.filter_map(fn(mission_id) {
-    path_mission.get(tables:, id: PathMissionId(mission_id))
-    |> result.map(fn(mission) { mission.path_episode_id })
-  })
-  |> list.unique
-  |> list.filter(fn(path_episode_id) {
-    let listed = path_log.listed(tables:, path_episode_id:, faction:)
-    !list.is_empty(listed)
-    && list.all(listed, fn(mission) { set.contains(missions, mission.id) })
-  })
-  |> set.from_list
+  let path_episode_ids =
+    set.to_list(missions)
+    |> list.filter_map(fn(mission_id) {
+      path_mission.get(tables:, id: PathMissionId(mission_id))
+      |> result.map(fn(mission) { mission.path_episode_id })
+    })
+    |> set.from_list
+  let #(done, unfinished) =
+    path_log.listed_in(tables:, path_episode_ids:, faction:)
+    |> list.partition(fn(mission) { set.contains(missions, mission.id) })
+  let episodes_of = fn(listed: List(path_mission.PathMission)) {
+    list.map(listed, fn(mission) { mission.path_episode_id }) |> set.from_list
+  }
+  set.difference(episodes_of(done), episodes_of(unfinished))
 }
 
 /// The titles of the completed bounties' PathSettlerSheriff rows.
@@ -248,7 +296,7 @@ pub fn payment(
         False, True -> QuestOnly
         False, False -> ScanBotOnly
       }
-    _, _ -> Pays(item:, title:)
+    _, _ -> Pays(item:)
   }
 }
 

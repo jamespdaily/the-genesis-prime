@@ -7646,12 +7646,13 @@ fn event_paid(
 }
 
 /// The titles the character is owed (`State.titles_owed`: those the load found missing, those
-/// a turn-in's achievements name and those the path's rewards give), taken after the quests: the first is asked of the store as an
-/// earn's title is, with the same epoch fence, and the others follow its answers. The server's
-/// choice: the title is repaired at the next play, not saved in the transaction of the
-/// achievement, so that a title lost between the two saves (a lost answer, a crash, a logout) is
-/// granted when its achievement is next loaded. A title the character owns by then, or whose row
-/// is gone, is skipped; when none is asked the input goes on to the reward recipes.
+/// a turn-in's achievements name and those the path's rewards give), taken after the quests:
+/// the first is asked of the store as an earn's title is, with the same epoch fence, and the
+/// others follow its answers. The server's choice: the title is repaired at the next play,
+/// not saved in the transaction of the achievement, so that a title lost between the two saves
+/// (a lost answer, a crash, a logout) is granted when its achievement is next loaded. A title
+/// the character owns by then, or whose row is gone, is skipped; when none is asked the input
+/// goes on to the reward recipes.
 fn titles_reconciled(
   state state: State,
   rules rules: Rules,
@@ -8125,16 +8126,6 @@ fn path_place_claimed(
   request request: PathPlaceRequest,
 ) -> #(State, List(Out)) {
   let asker = asker_of(state:, rules:, place: facts.place)
-  let settled = fn(state, logs) {
-    intent_settled(
-      state:,
-      seq:,
-      before: logs,
-      frames: [],
-      told: quiet,
-      copied: [],
-    )
-  }
   case
     path_mission.placed(
       tables: rules.tables,
@@ -8150,19 +8141,26 @@ fn path_place_claimed(
       prerequisite_holds: prerequisite_held(rules:, asker:),
     )
   {
-    Ok(path_book) -> settled(State(..state, path_book:), [])
+    Ok(path_book) ->
+      intent_settled(
+        state: State(..state, path_book:),
+        seq:,
+        before: [],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
     Error(refusal) ->
-      settled(state, [
-        Log(
-          level: LogWarning,
-          text: "the claim of place "
-            <> int.to_string(request.node)
-            <> " of path mission "
-            <> int.to_string(request.path_mission_id)
-            <> " is refused: "
-            <> path_mission.refusal_text(refusal:),
-        ),
-      ])
+      intent_dropped(
+        state:,
+        seq:,
+        text: "the claim of place "
+          <> int.to_string(request.node)
+          <> " of path mission "
+          <> int.to_string(request.path_mission_id)
+          <> " is refused: "
+          <> path_mission.refusal_text(refusal:),
+      )
   }
 }
 
@@ -8524,35 +8522,21 @@ fn path_rewards_started(
   })
   case inventory.size(items: state.items, tables: rules.tables) {
     Error(why) -> bags_not_read(state:, named: "the path's rewards", why:)
-    Ok(size) -> {
-      let tried =
-        list.map(due.items, fn(reward) {
-          #(
-            reward,
-            item_placement.place(
-              tables: rules.tables,
-              items: state.items,
-              size:,
-              item2_id: Item2Id(reward.item2_id),
-              amount: 1,
-              item_flags: 0,
-              unix_ms: step.unix_milliseconds(now:),
-            ),
-          )
-        })
-      let fitting =
-        list.find_map(tried, fn(one) {
-          result.map(one.1, fn(placed) { #(one.0, placed.0) })
-        })
-      case fitting {
+    Ok(size) ->
+      case
+        path_reward.first_fit(
+          tables: rules.tables,
+          rewards: due.items,
+          items: state.items,
+          size:,
+          unix_ms: step.unix_milliseconds(now:),
+        )
+      {
         Ok(#(reward, placed)) ->
           asks_store(
             state: State(
               ..state,
-              path_rewards: path_reward.Owing(
-                ..state.path_rewards,
-                told_full: False,
-              ),
+              path_rewards: path_reward.offered(owing: state.path_rewards),
             ),
             request: store.PathMissions(store.ClaimPathReward(
               account_id: rules.account_id,
@@ -8566,9 +8550,9 @@ fn path_rewards_started(
               grow: placed.grow,
             ),
           )
-        Error(Nil) -> path_rewards_kept(state:, rules:, now:, facts:, tried:)
+        Error(failures) ->
+          path_rewards_kept(state:, rules:, now:, facts:, failures:)
       }
-    }
   }
 }
 
@@ -8579,14 +8563,12 @@ fn path_rewards_kept(
   rules rules: Rules,
   now now: Now,
   facts facts: unit_facts.Facts,
-  tried tried: List(
-    #(path_reward.ItemReward, Result(a, item_placement.Failure)),
-  ),
+  failures failures: List(#(path_reward.ItemReward, item_placement.Failure)),
 ) -> #(State, List(Out)) {
   let unread =
-    list.filter_map(tried, fn(one) {
+    list.filter_map(failures, fn(one) {
       case one.1 {
-        Error(item_placement.Unread(text:)) ->
+        item_placement.Unread(text:) ->
           Ok(Log(
             level: LogError,
             text: "path reward "
@@ -8594,32 +8576,19 @@ fn path_rewards_kept(
               <> ": the item is not read: "
               <> text,
           ))
-        Error(item_placement.NoRoom) | Ok(_) -> Error(Nil)
+        item_placement.NoRoom -> Error(Nil)
       }
     })
-  let full =
-    list.any(tried, fn(one) {
-      case one.1 {
-        Error(item_placement.NoRoom) -> True
-        Error(item_placement.Unread(..)) | Ok(_) -> False
-      }
-    })
+  let full = list.any(failures, fn(one) { one.1 == item_placement.NoRoom })
   let #(state, told) = case full {
     False -> #(state, [])
     True -> {
-      let owing = state.path_rewards
-      let kept =
-        State(
-          ..state,
-          path_rewards: path_reward.Owing(
-            ..owing,
-            waiting: path_reward.NoRoom(items: state.items),
-            told_full: True,
-          ),
-        )
-      case owing.told_full {
-        True -> #(kept, [])
-        False ->
+      let #(path_rewards, untold) =
+        path_reward.full(owing: state.path_rewards, items: state.items)
+      let kept = State(..state, path_rewards:)
+      case untold {
+        False -> #(kept, [])
+        True ->
           writing(state: kept, frames: [
             character_frame.generic_error_frame(code: inventory.inventory_full),
           ])
