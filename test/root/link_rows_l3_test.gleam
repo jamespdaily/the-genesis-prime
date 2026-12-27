@@ -37,6 +37,7 @@ import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/rename_character
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/link/character_select
 import genesis_prime/link/intent/reader as intent_reader
 import genesis_prime/link/link.{
@@ -650,6 +651,7 @@ pub fn select_rows_3_test() -> Nil {
         friendships: [],
         friend_cards: [],
         neighbours: [],
+        privacy: residence_privacy_level.Public,
         residence: None,
         decor: [],
         rest_experience: 0,

@@ -34,6 +34,7 @@ import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
 import genesis_prime/data/message/housing_plots
 import genesis_prime/data/message/housing_plug_asked
 import genesis_prime/data/message/housing_residences
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/id.{HousingDecorInfoId, Item2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
@@ -170,14 +171,28 @@ pub fn a_visitors_entry_sends_the_visited_home_alone_test() -> Nil {
   }
   let held = [a_prop()]
   let #(_, outs) =
-    read(HomeRead(home: visit_support.home(yard), ignored: False, decor: held))
+    read(HomeRead(
+      home: visit_support.home(yard),
+      ignored: False,
+      level: residence_privacy_level.Public,
+      link: None,
+      decor: held,
+    ))
   assert driver.all_frames(outs) == entry_of_the_home(rules, yard, held)
     as "the home, its owner's id, and its placed decor"
   assert decor_rule_support.told(outs) == []
     as "the building the map stands is the home's still"
   let housed = visit_support.housed()
   let #(_, outs) =
-    read(HomeRead(home: visit_support.home(housed), ignored: False, decor: []))
+    read(
+      HomeRead(
+        home: visit_support.home(housed),
+        ignored: False,
+        level: residence_privacy_level.Public,
+        link: None,
+        decor: [],
+      ),
+    )
   assert driver.all_frames(outs) == entry_of_the_home(rules, housed, [])
   assert decor_rule_support.told(outs)
     == [
@@ -609,6 +624,8 @@ pub fn a_decor_crated_and_placed_again_stands_again_for_a_visitor_test() -> Nil 
       answer: HomeRead(
         home: visit_support.home(visit_support.yard()),
         ignored: False,
+        level: residence_privacy_level.Public,
+        link: None,
         decor:,
       ),
     ).0
@@ -682,6 +699,8 @@ pub fn a_visitor_inside_a_house_that_is_replaced_is_put_out_test() -> Nil {
           answer: HomeRead(
             home: visit_support.home(rebuilt),
             ignored: False,
+            level: residence_privacy_level.Public,
+            link: None,
             decor: [],
           ),
         )

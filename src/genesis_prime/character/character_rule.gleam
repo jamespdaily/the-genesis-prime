@@ -66,6 +66,8 @@
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
 ////        put in the holder and sent to the client (a loot notify and a pickup unit)
+////   a step that raised the level past a hobby's (`store/hobby`: Runecrafting at 15) ─▶ owed, and
+////        at the end of the input: Ask(Tradeskilling), its answer: one 0x0860 and the unit's tiers
 ////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
 ////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request: the next
 ////        place save holds the wear (genesis_prime/character/item/wear)
@@ -214,6 +216,7 @@ import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/neighbour_invite
 import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
+import genesis_prime/character/residence/privacy
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/residence/visit
@@ -295,6 +298,9 @@ import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/repair_asked
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
@@ -328,6 +334,7 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
+import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
@@ -628,6 +635,7 @@ pub fn step(
   }
   let after = items_gained(before: state.items, state: after, rules:)
   let after = progress_gained(before: state, state: after, rules:)
+  let after = hobbies_unlocked(before: state.loaded.level, state: after)
   let #(after, copied) =
     tiers_copied(before: state.tradeskills, state: after, rules:)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
@@ -690,6 +698,19 @@ pub fn step(
       calls_after_quest_state(state: after, rules:, outs:),
     ]),
   )
+}
+
+/// The state that owes the hobbies a step's level-up unlocked (`hobby.lacked`): the end of the
+/// input asks the store for them (`hobbies_reconciled`), as an ask is not the unit's event's to
+/// make. Those the character lacked before the rise are the load's to give.
+fn hobbies_unlocked(before before: Int, state state: State) -> State {
+  use <- bool.guard(when: state.loaded.level == before, return: state)
+  let held = state.tradeskills
+  let lacked_before = hobby.lacked(held:, level: before)
+  let unlocked =
+    hobby.lacked(held:, level: state.loaded.level)
+    |> list.filter(fn(entry) { !list.contains(lacked_before, entry) })
+  State(..state, hobbies_owed: list.append(state.hobbies_owed, unlocked))
 }
 
 /// The unit's copy of the tradeskill tiers after a step that changed them: a tradeskill learned
@@ -2182,6 +2203,10 @@ fn read_store(
       home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
     character_ask.ReadHomeRead(rows:, facts:, answer:) ->
       home_read(state:, rules:, rows:, facts:, answer:)
+    character_ask.ReadPrivacySaved(level:, seq:, answer:) ->
+      privacy_saved(state:, level:, seq:, answer:)
+    character_ask.ReadHomesListed(seq:, answer:) ->
+      homes_listed(state:, rules:, seq:, answer:)
     character_ask.ReadNeighbourFound(by:, name:, answer:) ->
       neighbour_found(state:, by:, name:, answer:)
     character_ask.ReadNeighbouring(asked:, answer:) ->
@@ -4371,9 +4396,11 @@ fn read_map(
     | character_ask.SavingOwnStatus(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
+    | character_ask.SavingPrivacy(..)
     | character_ask.Decorating(..)
     | character_ask.FindingHome(..)
     | character_ask.ReadingHome(..)
+    | character_ask.ListingHomes(..)
     | character_ask.FindingNeighbour(..)
     | character_ask.Neighbouring(..)
     | character_ask.Readying
@@ -6197,12 +6224,113 @@ fn visit_asked(
         request: store.Homes(store.FindHome(by:, reader: state.character_id)),
         kind: character_ask.FindingHome(by:, name:, seq:, facts:),
       )
+    visit.Saves(level:) ->
+      asks_store(
+        state:,
+        request: store.Residence(store.SetPrivacy(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          level:,
+        )),
+        kind: character_ask.SavingPrivacy(level:, seq:),
+      )
+    visit.Lists ->
+      asks_store(
+        state:,
+        request: store.Homes(store.ListOpenHomes(
+          asker: state.character_id,
+          most: privacy.most_listed,
+          points: privacy.sample_points,
+        )),
+        kind: character_ask.ListingHomes(seq:),
+      )
+    visit.Unsaved(why:) ->
+      answered_intent(
+        state:,
+        seq:,
+        logged: [Log(level: LogInfo, text: why)],
+        frames: basics(state:),
+      )
     visit.Refused(..) as judged
     | visit.GoesHome as judged
     | visit.Stays(..) as judged
     | visit.Joins(..) as judged ->
       home_judged(state:, rules:, seq:, facts:, judged:)
   }
+}
+
+/// An intent answered with these frames, with nobody moved.
+fn answered_intent(
+  state state: State,
+  seq seq: Int,
+  logged logged: List(Out),
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  intent_settled(state:, seq:, before: logged, frames:, told: quiet, copied: [])
+}
+
+/// The 0x010E of the character's home, none for a character with no home.
+fn basics(state state: State) -> List(Frame) {
+  case state.residence {
+    Some(held) -> [
+      world_entry.housing_basics_frame(held, level: state.privacy),
+    ]
+    None -> []
+  }
+}
+
+/// The store's answer to the save of who may enter the player's home. The client changes
+/// nothing until the 0x010E that follows the save (`opcode.0x10e`).
+fn privacy_saved(
+  state state: State,
+  level level: ResidencePrivacyLevel,
+  seq seq: Int,
+  answer answer: store.ResidenceAnswer,
+) -> #(State, List(Out)) {
+  let unsaved = fn(log_level, text) {
+    let logged = [Log(level: log_level, text:)]
+    answered_intent(state:, seq:, logged:, frames: [])
+  }
+  case answer {
+    store.PrivacySaved -> {
+      let state = State(..state, privacy: level)
+      answered_intent(state:, seq:, logged: [], frames: basics(state:))
+    }
+    store.ResidenceNotHeld ->
+      unsaved(
+        LogWarning,
+        "a later login holds the character, so no privacy level was saved",
+      )
+    store.ResidenceRefused(constraint:) ->
+      unsaved(
+        LogError,
+        "a privacy level was refused by the constraint " <> constraint,
+      )
+    store.ResidenceSettled(..) | store.ResidenceAlreadySettled(..) ->
+      panic as "a privacy save was answered as a settle"
+  }
+}
+
+/// The store's answer to the ask of the random homes.
+fn homes_listed(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  answer answer: Option(store.HomeAnswer),
+) -> #(State, List(Out)) {
+  let frames = case answer {
+    Some(store.OpenHomes(homes:)) -> [
+      privacy.list_frame(homes:, realm_id: rules.realm_id),
+    ]
+    None -> []
+    Some(store.HomeFound(..))
+    | Some(store.HomeRead(..))
+    | Some(store.NoHome(..))
+    | Some(store.NoOwner) ->
+      panic as "the store answered the list of homes with another answer"
+  }
+  answered_intent(state:, seq:, logged: unanswered_logged(answer:), frames:)
 }
 
 /// The player as a visit is judged for it, its unit's facts beside.
@@ -6259,8 +6387,8 @@ fn home_judged(
   facts facts: unit_facts.Facts,
   judged judged: visit.Judged,
 ) -> #(State, List(Out)) {
-  let settled = fn(before, frames) {
-    intent_settled(state:, seq:, before:, frames:, told: quiet, copied: [])
+  let settled = fn(logged, frames) {
+    answered_intent(state:, seq:, logged:, frames:)
   }
   let goes = fn(kind) {
     let #(state, told) = settled([], [])
@@ -6275,8 +6403,8 @@ fn home_judged(
       settled([Log(level: LogInfo, text: "a visit moved nobody: " <> why)], [])
     visit.GoesHome -> goes(character_message.ToHome)
     visit.Joins(home:) -> goes(character_message.ToVisit(home:))
-    visit.Searches(..) ->
-      panic as "the store is asked before what it answers is judged"
+    visit.Searches(..) | visit.Saves(..) | visit.Unsaved(..) | visit.Lists ->
+      panic as "this judgement is acted on where the press is judged"
   }
 }
 
@@ -8489,7 +8617,7 @@ fn completing(
                 rules:,
                 asker: character_ask.HousingQuest,
               )
-            False -> titles_reconciled(state:, rules:, now:, facts:)
+            False -> hobbies_reconciled(state:, rules:, now:, facts:)
           }
       }
     _, _, _ -> #(state, [])
@@ -8526,6 +8654,28 @@ fn event_paid(
     facts:,
     seq: None,
   )
+}
+
+/// The hobbies a level-up gave (`State.hobbies_owed`), asked of the store in one save before
+/// the titles. They are taken off as they are asked: a save the store did not make is made again
+/// by the next play's load.
+fn hobbies_reconciled(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.hobbies_owed {
+    [] -> titles_reconciled(state:, rules:, now:, facts:)
+    changes ->
+      tradeskills_asked(
+        state: State(..state, hobbies_owed: []),
+        rules:,
+        changes:,
+        facts:,
+        seq: None,
+      )
+  }
 }
 
 /// The titles the character is owed (`State.titles_owed`: those the load found missing, those
@@ -11515,16 +11665,7 @@ fn tradeskill_taken(
         )
       {
         tradeskill_book.Learned(changes:, ..) ->
-          asks_store(
-            state:,
-            request: store.Tradeskills(store.SaveTradeskills(
-              account_id: rules.account_id,
-              character_id: state.character_id,
-              session_epoch: state.saves.session_epoch,
-              changes:,
-            )),
-            kind: character_ask.Tradeskilling(changes:, facts:, seq:),
-          )
+          tradeskills_asked(state:, rules:, changes:, facts:, seq: Some(seq))
         tradeskill_book.AlreadyActive ->
           intent_settled(
             state:,
@@ -11551,6 +11692,27 @@ fn tradeskill_taken(
   }
 }
 
+/// The ask of the store to save the entries `changes`, for the client's intent `seq` when a
+/// learn made them and for none when a level-up gave them.
+fn tradeskills_asked(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldTradeskill),
+  facts facts: unit_facts.Facts,
+  seq seq: Option(Int),
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.Tradeskills(store.SaveTradeskills(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      changes:,
+    )),
+    kind: character_ask.Tradeskilling(changes:, facts:, seq:),
+  )
+}
+
 /// A learn that is not taken: one log line (a warning the first time its key is met on the
 /// connection, a debug line after), and the intent settles at once with no frame.
 fn tradeskill_refused(
@@ -11573,7 +11735,8 @@ fn tradeskill_refused(
 
 /// The store answered a tradeskill save: entries stored, or already stored, are written to the
 /// book and told in one 0x0860 each, in the order of the changes, because the client holds only
-/// an entry this login told it; the frames ride in the settled intent, followed by what the new
+/// an entry this login told it; the frames ride in the settled intent, or are written when a
+/// level-up asked (no intent), followed by what the new
 /// book counts for the quests (the 0x361 and 0x35C of `settled_by`). A character another login
 /// holds, or an entry the database refused, changes nothing and tells nothing, and play goes on.
 fn tradeskill_answered(
@@ -11582,7 +11745,7 @@ fn tradeskill_answered(
   now now: Now,
   facts facts: unit_facts.Facts,
   changes changes: List(store.HeldTradeskill),
-  seq seq: Int,
+  seq seq: Option(Int),
   answer answer: store.TradeskillsAnswer,
 ) -> #(State, List(Out)) {
   let named = tradeskill_book.save_named(changes:)
@@ -11604,7 +11767,7 @@ fn tradeskill_answered(
     }
     let state = tiers_owed(state:, rules:, changes:)
     let #(state, settled) = settled_by(state:, rules:, now:, facts:)
-    intent_settled(
+    settled_or_written(
       state:,
       seq:,
       before: list.append(logs, copy),
@@ -11617,7 +11780,7 @@ fn tradeskill_answered(
     )
   }
   let nothing_told = fn(log) {
-    intent_settled(
+    settled_or_written(
       state:,
       seq:,
       before: [log],
@@ -11716,14 +11879,7 @@ fn intent_refused(
   seq seq: Int,
   frame frame: Frame,
 ) -> #(State, List(Out)) {
-  intent_settled(
-    state:,
-    seq:,
-    before: [],
-    frames: [frame],
-    told: quiet,
-    copied: [],
-  )
+  answered_intent(state:, seq:, logged: [], frames: [frame])
 }
 
 /// The client's 0x06BD for `path`, decided by `path_window.decide` against the combat fact the
@@ -13163,8 +13319,9 @@ fn home_answered(
     store.ResidenceSettled(residence:)
     | store.ResidenceAlreadySettled(residence:) ->
       writing(state: State(..state, residence: Some(residence)), frames: [
-        world_entry.housing_basics_frame(residence),
+        world_entry.housing_basics_frame(residence, level: state.privacy),
       ])
+    store.PrivacySaved -> panic as "a settle was answered as a privacy save"
     store.ResidenceNotHeld -> #(state, [
       Log(
         level: LogWarning,
@@ -13645,6 +13802,7 @@ fn settle_answered(
       writing(state: State(..state, residence: Some(residence)), frames: [
         chat.system_line_frame(text: held_line(residence, "was already settled")),
       ])
+    store.PrivacySaved -> panic as "a settle was answered as a privacy save"
     store.ResidenceNotHeld ->
       not_saved(Log(
         level: LogWarning,

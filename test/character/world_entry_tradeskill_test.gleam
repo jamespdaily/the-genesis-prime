@@ -101,6 +101,10 @@ pub fn a_map_change_keeps_the_tradeskills_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
   let #(_, played, entered) = support.entering_played(class_id: 4, level: 3)
+  // Runecrafting, which a level-up gave just before the change.
+  let owed = [
+    store.HeldTradeskill(tradeskill_id: 22, experience: 0, active: True),
+  ]
   let place =
     place_support.at(
       world_id: 426,
@@ -112,7 +116,11 @@ pub fn a_map_change_keeps_the_tradeskills_test() -> Nil {
   let #(state, effects) = {
     let assert Ok(rejoining) =
       world_entry.rejoining(
-        character: character.State(..played, tradeskills: stored()),
+        character: character.State(
+          ..played,
+          tradeskills: stored(),
+          hobbies_owed: owed,
+        ),
         moving: movement.is_moving(state: entered.movement),
         place:,
         health: None,
@@ -147,4 +155,6 @@ pub fn a_map_change_keeps_the_tradeskills_test() -> Nil {
     ))
   assert rejoined.character.tradeskills == stored()
     as "the next map's entry holds the same list, the id no row names included"
+  assert rejoined.character.hobbies_owed == owed
+    as "a hobby not asked for yet is still owed"
 }

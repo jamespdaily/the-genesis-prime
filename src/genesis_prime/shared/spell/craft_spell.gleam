@@ -3,9 +3,9 @@
 ////
 //// - The spell is the dataint0 of GameFormula 417 (`0x1405a3ca0`), Spell4 70386, a cast of
 ////   2.5 s whose one effect is the CraftItem of Spell4Effects type 49.
-//// - A recipe is plain when its TradeskillSchematic2 flags hold bit 8 and its tradeskill is
-////   not 22 (`0x1405a1970`: the client casts for such a recipe and sends 0x852 with the cast's
-////   id; the other recipes it sends as 0x851 or as 0x852 with cast id 0).
+//// - A recipe is plain when its TradeskillSchematic2 flags hold bit 8 or its tradeskill is 22,
+////   Runecrafting (`0x1405a1970`: the client casts for such a recipe and sends 0x852 with the
+////   cast's id; the other recipes it sends as 0x851 or as 0x852 with cast id 0).
 //// - A recipe is crafted in the grid when it is not plain and its tradeskill's flags hold bit
 ////   8 (`0x1405a1970`, `Tradeskill.flags`): the client sends 0x851 to start it, and casts the
 ////   same spell before the 0x850 that finishes it.
@@ -33,6 +33,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_schematic2.{type TradeskillSchematic2}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/store/hobby
 
 /// The flag the client's craft check reads for a plain recipe (`0x1405a1970`).
 const plain_flag = 8
@@ -45,9 +46,6 @@ const circuit_flag = 4
 
 /// The TradeskillSchematic2 flag of a universal recipe (`0x1405a1ee0`).
 const universal_flag = 4
-
-/// The tradeskill whose recipes the client crafts in the grid, never as a plain craft.
-const grid_tradeskill = 22
 
 /// What a unit tells its character of the finish cast it runs, the client's cast of the craft
 /// spell that it starts before it sends a grid craft's 0x850 or a circuit craft's 0x84f. The
@@ -116,10 +114,10 @@ pub type Verdict {
   NotPlain(why: String)
 }
 
-/// Whether a recipe is a plain one: its flags hold bit 8 and its tradeskill is not 22.
+/// Whether a recipe is a plain one: its flags hold bit 8, or it is a rune's (`0x1405a1970`).
 pub fn is_plain(schematic schematic: TradeskillSchematic2) -> Bool {
   int.bitwise_and(schematic.flags, plain_flag) != 0
-  && schematic.trade_skill_id != grid_tradeskill
+  || schematic.trade_skill_id == hobby.runecrafting
 }
 
 /// Whether a recipe is crafted in the grid: not plain, of a tradeskill whose flags hold bit 8.
