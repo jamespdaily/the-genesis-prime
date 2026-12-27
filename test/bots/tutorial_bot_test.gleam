@@ -7102,7 +7102,22 @@ pub fn a_tool_goes_to_where_its_unit_stands_after_the_cooldown_test() -> Nil {
   use <- owned_test.run(60_000)
   // The tool of 6616 has spellCoolDown 5000. A unit walks on in that time, so a bot that
   // went to it before the wait presses from out of range (105), or stands on its way and
-  // wakes it (108), as the walk of 5881 did.
+  // wakes it (108), as the walk of 5881 did. It may be put at its new place (kind 2), or
+  // run there along a path (kind 4), as a patrolling creature does.
+  let moves = [
+    #("put there", tutorial_bot_support.moved_to(unit_id: 0x2001, x: 4590.0)),
+    #(
+      "run there",
+      tutorial_bot_support.ran(
+        unit_id: 0x2001,
+        time: 0,
+        from: 4600.65,
+        to: 4590.0,
+        speed: 1000.0,
+      ),
+    ),
+  ]
+  use #(how, move) <- list.each(moves)
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let run =
     held_quest_run(
@@ -7117,9 +7132,7 @@ pub fn a_tool_goes_to_where_its_unit_stands_after_the_cooldown_test() -> Nil {
         passing: fn(ms) {
           case ms == 5000 {
             True ->
-              tutorial_bot_support.write_frames(peer:, frames: [
-                tutorial_bot_support.moved_to(unit_id: 0x2001, x: 4590.0),
-              ])
+              tutorial_bot_support.write_frames(peer:, frames: [move])
             False -> Nil
           }
         },
@@ -7138,7 +7151,7 @@ pub fn a_tool_goes_to_where_its_unit_stands_after_the_cooldown_test() -> Nil {
     )
   let assert Played(_) = run.ended as string.inspect(run.ended)
   assert moved_to_x(sent: run.sent, x: 4591.0)
-    as "the bot goes to the unit where it stands after the wait"
+    as { "the bot goes to where the unit stands after the wait, " <> how }
 }
 
 pub fn a_tool_with_a_minimum_range_is_used_from_its_far_end_test() -> Nil {
