@@ -10077,7 +10077,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Summons",
-      missing: "a bot does part of its job: the Bruiserbot's area blow reaches only creatures that already fight the owner, a test the client's spell does not have; the button that summons a bot does not become its order while the bot is out (`Spell4.spell4IdPetSwitch`); a bot runs to its target in a straight line, which can cut through a hill; and a monster never attacks a bot",
+      missing: "a bot does part of its job: the button that summons a bot does not become its order while the bot is out (`Spell4.spell4IdPetSwitch`); a bot runs to its target in a straight line, which can cut through a hill; and a monster never attacks a bot",
     ),
     gap.Entry(
       area: "Proxy children",

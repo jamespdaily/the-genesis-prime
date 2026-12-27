@@ -134,30 +134,16 @@ fn target_of(
             place: creature_path.place_at(path:, now_ms:),
             hit_radius:,
             alive:,
-            fighting: result.is_ok(fought_life(entered:, unit_id:)),
+            fighting: list.contains(player_life.fighters(life: entered.life), #(
+              unit_id,
+              life,
+            )),
           ))
         Ok(shown.ShownPlayer(..))
         | Ok(shown.ShownObject(..))
         | Ok(shown.ShownPet(..)) -> Ok(bot_step.NotACreature(unit_id:))
         Error(Nil) -> Error(Nil)
       }
-  }
-}
-
-/// The life of the creature `unit_id` of the owner's picture when it fights the owner. A bot
-/// attacks only such a creature, and its area reaches only such creatures though the
-/// client's spell has no such test: this server's standing rule, listed in the coverage gap
-/// "Summons".
-fn fought_life(
-  entered entered: unit_state.State,
-  unit_id unit_id: Int,
-) -> Result(Int, Nil) {
-  use life <- result.try(shown.life_of(picture: entered.shown, unit_id:))
-  case
-    list.contains(player_life.fighters(life: entered.life), #(unit_id, life))
-  {
-    True -> Ok(life)
-    False -> Error(Nil)
   }
 }
 
@@ -456,7 +442,7 @@ fn swept(
 }
 
 /// The creatures the area around the bot strikes, each with its life: of those the owner may
-/// hurt and that fight the owner, the ones the area row selects, in its order.
+/// hurt, whether or not they fight the owner, the ones the area row selects, in its order.
 fn foes_around(
   entered entered: unit_state.State,
   bot_unit_id bot_unit_id: Int,
@@ -470,9 +456,6 @@ fn foes_around(
     caster_unit_id: bot_unit_id,
     now_ms:,
   )
-  |> list.filter(fn(candidate) {
-    result.is_ok(fought_life(entered:, unit_id: candidate.unit_id))
-  })
   // The order is by distance, which reads no seed.
   |> area.select_ordered(
     centre: area.pose_of(place:),
@@ -481,7 +464,7 @@ fn foes_around(
     seed: 0,
   )
   |> list.filter_map(fn(unit_id) {
-    fought_life(entered:, unit_id:)
+    shown.life_of(picture: entered.shown, unit_id:)
     |> result.map(fn(life) { #(unit_id, life) })
   })
 }

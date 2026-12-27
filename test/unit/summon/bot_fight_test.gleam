@@ -652,9 +652,9 @@ pub fn a_blow_strikes_the_five_nearest_foes_within_three_metres_of_the_bot_test(
       ),
       #("one out of reach", [near(41, 3.5), near(42, 2.9)], [40, 42]),
       #(
-        "one that does not fight the owner",
+        "one that does not fight the owner yet",
         [Other(unit_id: 41, ahead: 0.2, fights: False)],
-        [40],
+        [40, 41],
       ),
     ],
     fn(row) {
