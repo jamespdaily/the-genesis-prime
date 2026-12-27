@@ -14,7 +14,8 @@
 ////   xpMultiplier times LevelDifferentialAttribute.questXpMultiplier of the quest's level
 ////   less the player's, from -4 to 4 (row id = value + 5), truncated. `0x1405542b0` (credits):
 ////   `reward_cashOverride` when above 0, else conLevel ^ 1.93 (GameFormula 530) times the
-////   difficulty's cashRewardMultiplier plus 0.5, truncated; at most GetCurrencyCap 500,000.
+////   difficulty's cashRewardMultiplier plus 0.5, truncated; a character with entitlement 14 has
+////   no cap on them (`0x1403b59f0`).
 //// - The fixture's rows: Dorian Walker (Creature2 74812) gives 10528 and receives 10520
 ////   (five objectives, difficulty 6, `reward_xpOverride` 1055, no reward row); Quest2Difficulty
 ////   1 has xpMultiplier 0.25 and cashRewardMultiplier 1, difficulty 3 has 1 and 10, difficulty
@@ -885,11 +886,11 @@ pub fn quest_credits_are_override_or_rounded_formula_test() -> Nil {
   assert credits(tables, support.Scene(..scene, credits: 1000)) == #(1000, 1145)
     as "the credits held are added to"
   assert credits(tables, support.Scene(..scene, credits: 499_990))
-    == #(499_990, 500_000)
-    as "the total stops at the cap, 500,000"
+    == #(499_990, 500_135)
+    as "GetCurrencyCap.entitlement_14: with entitlement 14 credits have no cap, so the total passes a trial account's 500,000"
   assert credits(tables, support.Scene(..scene, credits: 500_100))
-    == #(500_100, 500_100)
-    as "a total already above the cap stays"
+    == #(500_100, 500_245)
+    as "a total above 500,000 gains as any other"
   use overridden <- support.with_changes(changes: [
     at_receiver,
     #("Quest2", 5859, [#("reward_cashOverride", Integer(5000))]),

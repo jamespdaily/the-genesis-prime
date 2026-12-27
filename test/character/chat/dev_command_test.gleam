@@ -397,6 +397,8 @@ fn currency(type_id: Int, amount: Int) -> dev_command.Command {
 
 pub fn currency_takes_a_type_and_an_amount_as_whole_decimal_numbers_test() -> Nil {
   use <- owned_test.run(5000)
+  assert refused("!currency 1 500001") == Ok(currency(1, 500_001))
+    as "CurrencyType 1 has capAmount 0, which is no cap for a full character (`0x1403b59f0`)"
   list.each(
     [
       #(
@@ -714,14 +716,10 @@ pub fn a_line_the_grammar_or_the_tables_refuse_is_refused_and_answered_with_what
         "CurrencyType has no row 8",
       ),
       #(
-        "!currency 1 500001",
-        CurrencyAmountAboveCap(
-          currency_type_id: 1,
-          amount: 500_001,
-          cap: 500_000,
-        ),
-        "!currency 1 500001 is above the most that currency holds, 500000",
-        "GameFormula 1115 dataint0: the credits cap is 500,000",
+        "!currency 5 12001",
+        CurrencyAmountAboveCap(currency_type_id: 5, amount: 12_001, cap: 12_000),
+        "!currency 5 12001 is above the most that currency holds, 12000",
+        "CurrencyType 5 capAmount: Prestige stops at 12,000",
       ),
       #(
         "!currency 1 9223372036854775808",

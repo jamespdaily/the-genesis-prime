@@ -785,43 +785,60 @@ pub fn a_message_to_the_link_waits_while_the_recording_shows_only_what_needs_no_
   |> list.each(fn(_row) { Nil })
 }
 
-pub fn a_message_to_the_link_waits_for_a_services_message_right_after_an_early_read_test() -> Nil {
+pub fn a_message_to_the_link_waits_for_a_services_message_the_unit_had_shown_nothing_before_test() -> Nil {
   use <- owned_test.run(30_000)
   use folder <- recording_support.in_folder
-  // Live, a client's ping came right after the map's answer and two services' messages right
-  // after its pong; the unit's entry, which the write shows, came after all of them. No read
-  // follows the messages, so nothing but the early read before them says the unit came later.
+  // Live, two services' messages came right after the map's answer, once with the client's ping
+  // and its pong between and once with nothing between; the unit's entry, which the write shows,
+  // came after all of them. No read follows the messages, so only what is before them says that
+  // the unit came later.
   let ping = <<7:32-little, 0:16, 9>>
-  let #(replay, link) =
-    handed_out(folder:, steps: [
-      support.In(0, support.now_at(1), answer()),
+  let rows = [
+    #("after an early ping", [Read(ping)], [
       support.In(0, support.now_at(2), Read(ping)),
       support.Out(0, <<7:32-little, 1:16-little, 9>>),
-      support.In(0, support.now_at(3), Woken),
-      support.In(0, support.now_at(4), Woken),
-      support.Out(0, <<9>>),
-      support.In(0, support.now_at(5), PeerClosed),
-      support.Closed(0, Client),
-    ])
-  let assert Ok(unit) = replay.players(1) as "a second shell"
-  assert link.clock(answer()) == support.now_at(1)
-  let sending = dispatching(unit)
-  let held = fn() {
-    waits(sending.shell)
-    already_there.nothing(
-      on: sending.sent,
-      because: "the unit waits until the services' messages are taken: the table has answered this process since it took the unit's call",
-    )
-  }
-  assert link.clock(Read(ping)) == support.now_at(2)
-  held()
-  assert link.clock(Woken) == support.now_at(3)
-  held()
-  assert link.clock(Woken) == support.now_at(4)
-  assert open_wait.received(from: sending.sent, what: "the unit's turn to send")
-    == Nil
-  let _lines = wire_replay.finish(replay)
-  Nil
+    ]),
+    #("after the map's answer", [], []),
+  ]
+  list.index_map(rows, fn(row, index) {
+    let #(name, on_the_way, between) = row
+    let #(replay, link) =
+      handed_out(
+        folder: folder <> "/" <> int.to_string(index),
+        steps: list.flatten([
+          [support.In(0, support.now_at(1), answer())],
+          between,
+          [
+            support.In(0, support.now_at(3), Woken),
+            support.In(0, support.now_at(4), Woken),
+            support.Out(0, <<9>>),
+            support.In(0, support.now_at(5), PeerClosed),
+            support.Closed(0, Client),
+          ],
+        ]),
+      )
+    let assert Ok(unit) = replay.players(1) as "a second shell"
+    assert link.clock(answer()) == support.now_at(1) as name
+    let sending = dispatching(unit)
+    let held = fn() {
+      waits(sending.shell)
+      already_there.nothing(
+        on: sending.sent,
+        because: "the unit waits until the services' messages are taken: the table has answered this process since it took the unit's call",
+      )
+    }
+    list.each(on_the_way, fn(input) {
+      assert link.clock(input) == support.now_at(2) as name
+    })
+    held()
+    assert link.clock(Woken) == support.now_at(3) as name
+    held()
+    assert link.clock(Woken) == support.now_at(4) as name
+    assert open_wait.received(from: sending.sent, what: name) == Nil as name
+    let _lines = wire_replay.finish(replay)
+    Nil
+  })
+  |> list.each(fn(_row) { Nil })
 }
 
 pub fn a_units_start_is_not_held_for_an_early_read_test() -> Nil {
