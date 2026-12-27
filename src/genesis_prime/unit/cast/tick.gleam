@@ -696,7 +696,8 @@ fn proxy_row_landed(
     )
     spell_plan.OnEachStruck
     | spell_plan.OnEachOtherStruck
-    | spell_plan.OnEachAlly ->
+    | spell_plan.OnEachAlly
+    | spell_plan.OnEachAllyAndPrimaryTarget ->
       case proxy_tick_refusal(cast:, caster:, holder:, proxy:) {
         Some(logs) -> #(cast_state.with_tick(row:, tick:), caster, logs, None)
         None -> #(
@@ -1019,7 +1020,8 @@ pub fn proxies_ticking(
               )
             spell_plan.OnEachStruck
             | spell_plan.OnEachOtherStruck
-            | spell_plan.OnEachAlly -> primary_target
+            | spell_plan.OnEachAlly
+            | spell_plan.OnEachAllyAndPrimaryTarget -> primary_target
           },
           life: 0,
           effect_id: proxy.effect_id,
@@ -2053,11 +2055,15 @@ pub fn target_gate(
     spell_plan.GatedOnTarget(prerequisite: target)
     | spell_plan.GatedOnCasterAndTarget(target:, ..) -> {
       let gate_subject = case proxy.target, primary_target == caster.unit_id {
-        spell_plan.OnCaster, _ | spell_plan.OnPrimaryTarget, True -> subject
+        spell_plan.OnCaster, _
+        | spell_plan.OnPrimaryTarget, True
+        | spell_plan.OnEachAllyAndPrimaryTarget, True
+        -> subject
         spell_plan.OnPrimaryTarget, False
         | spell_plan.OnEachStruck, _
         | spell_plan.OnEachOtherStruck, _
         | spell_plan.OnEachAlly, _
+        | spell_plan.OnEachAllyAndPrimaryTarget, False
         ->
           struck_subject(
             cast:,
