@@ -2,10 +2,11 @@
 //// never edited by hand.
 ////
 //// Message 0x085B (rune_install_request), client to server: the client puts
-//// runes into the slots of a held item: the item and the whole list of its
-//// slots in order, the rune's Item2 id for each and 0 for an empty slot. Its
-//// fields are listed in `schema.toml` with the client's evidence, and the fact
-//// file's `opcode.0x85b` names the message.
+//// runes into the slots of a held item: the item and the list of its slots in
+//// order from the first, which may be shorter than they are, the rune's Item2
+//// id for each and 0 for an empty slot. Its fields are listed in `schema.toml`
+//// with the client's evidence, and the fact file's `opcode.0x85b` names the
+//// message.
 
 import genesis_prime/data/message/bit_stream.{type DecodeError, type EncodeError}
 import gleam/result

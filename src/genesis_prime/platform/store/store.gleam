@@ -2664,7 +2664,8 @@ pub type ItemsRequest {
   /// Puts runes into the item `item`, all or none, in one statement: each stack of `taken` is
   /// lowered by its `sold_count` and deleted when that empties it, the bits `flags_set` are set
   /// in the item's flags byte, and its runes are stored as `runes`, only while the item is at
-  /// its location and each stack is held as `taken` names it. Answered by `ItemsSaved`.
+  /// its location with the runes `item` holds and each stack is held as `taken` names it.
+  /// Answered by `ItemsSaved`.
   ChangeItemRunes(
     account_id: AccountId,
     character_id: CharacterId,

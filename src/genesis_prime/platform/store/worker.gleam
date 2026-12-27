@@ -2353,6 +2353,8 @@ fn ended_mail(owner owner: MailOwner) -> Result(List(Int), RolledBack) {
   }
 }
 
+/// A mailed item, with no runes: a filled item is soulbound, and the mail takes a soulbound item
+/// only when it is bound to the account, which no armor or weapon is.
 fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
   store.MailedItem(
     item_guid: row.item_guid,
@@ -5666,6 +5668,10 @@ fn change_item_runes(
       list.map(taken, fn(stack) { stack.location }),
       list.map(taken, fn(stack) { stack.held_count }),
       list.map(taken, fn(stack) { stack.sold_count }),
+      case item.words.runes {
+        Some(held) -> held.rune_item_ids
+        None -> []
+      },
     )
   })
   |> items_answer(saved: fn(_) { ItemsSaved })

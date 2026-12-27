@@ -18,6 +18,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/trade/trade
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/bag_item_to_bank.{BagItemToBank}
+import genesis_prime/data/message/code_enum_tradeskill_result.{MissingRune}
 import genesis_prime/data/message/generic_unlock_request.{GenericUnlockRequest}
 import genesis_prime/data/message/item_delete.{ItemDelete}
 import genesis_prime/data/message/item_move.{ItemMove}
@@ -26,11 +27,14 @@ import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{ItemSplit}
 import genesis_prime/data/message/mail_result
 import genesis_prime/data/message/mail_send.{MailSend}
+import genesis_prime/data/message/rune_install_request.{RuneInstallRequest}
+import genesis_prime/data/message/rune_slots_asked
 import genesis_prime/data/message/supply_satchel_move_in.{SupplySatchelMoveIn}
 import genesis_prime/data/message/trade_asked as asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as _vendor_sale_message
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/platform/trades/trades_rule
@@ -50,6 +54,7 @@ import support/fixture_tables
 import support/friendship_support
 import support/game_connection_support
 import support/place_support
+import support/rune_support
 import support/trade_desk_support
 import support/worn_item_support
 import tools/owned_test
@@ -58,6 +63,9 @@ import tools/owned_test
 const offered = 60
 
 const free = 61
+
+/// A Life rune, which may be given away and fits the one slot of the shoulder piece 84804.
+const rune_item2 = 78_250
 
 fn facts_beside_the_partner() -> unit_facts.Facts {
   let facts = facts_support.at(dict.new(), now_ms: 0)
@@ -95,7 +103,7 @@ fn traded(outs: List(character_rule.Out)) -> List(trades_rule.Command) {
 fn offering(as_held: fn(store.HeldItem) -> store.HeldItem) {
   let tables = fixture_tables.shared()
   let character =
-    world_entry_support.character(class: 4, faction: 167, level: 3)
+    world_entry_support.character(class: 1, faction: 167, level: 3)
   let held = fn(item2_id, item_guid, bag_index, stack_count) {
     HeldItem(
       ..worn_item_support.held(item2_id:, item_guid:, location: 1, bag_index:),
@@ -208,6 +216,48 @@ pub fn a_swap_has_what_the_character_holds_counted_test() -> Nil {
     == [character_message.HeldChange]
 }
 
+/// The request that puts one rune into the first slot of an item.
+fn fills(
+  item_guid item_guid: Int,
+  rune_item2_id rune_item2_id: Int,
+) -> intent_character.Intent {
+  intent_character.RuneSlots(
+    rune_slots_asked.RuneInstallRequest(
+      RuneInstallRequest(item_guid:, rune_item_ids: [rune_item2_id]),
+    ),
+  )
+}
+
+pub fn a_rune_offered_in_a_trade_is_not_put_into_an_item_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules, _, _) =
+    offering(fn(item) {
+      HeldItem(..item, item2_id: Item2Id(rune_item2), stack_count: 1)
+    })
+  let host = rune_support.worn(guid: 62, item2_id: 84_804, index: 3)
+  let fill = fn(items) {
+    driver.steps(state: character.State(..state, items:), rules:, messages: [
+      sends(fills(item_guid: 62, rune_item2_id: rune_item2)),
+    ])
+  }
+  let items = [host, ..state.items]
+  let #(after, outs) = fill(items)
+  assert driver.all_frames(outs:)
+    == [rune_support.result_frame(result: MissingRune)]
+  assert friendship_support.asks_of(outs:) == []
+  assert after.items == items
+  // One more rune, not offered, is the one taken.
+  let other = rune_support.in_bag(guid: 63, item2_id: rune_item2, index: 4)
+  let #(_, outs) = fill([other, ..items])
+  let assert [
+    character_rule.Ask(
+      request: store.Items(store.ChangeItemRunes(taken: [taken], ..)),
+      ..,
+    ),
+  ] = friendship_support.asks_of(outs:)
+  assert taken.item_guid == 63
+}
+
 pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules, unit, outs) = offering(function.identity)
@@ -278,6 +328,10 @@ pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_
           )),
         ),
       ),
+    ),
+    #(
+      "filled with a rune",
+      sends(fills(item_guid: offered, rune_item2_id: rune_item2)),
     ),
     #(
       "salvaged",

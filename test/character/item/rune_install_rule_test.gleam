@@ -1,15 +1,17 @@
 //// The character's rule over a request to put runes into an item (0x085B). Expected values come
 //// from these places.
-//// - `0x14059d250`, the client's sender: the whole list of the slots, 0 for an empty one.
+//// - `0x14059d250`, the client's sender: the slots in order from the first, 0 for an empty one,
+////   in a list no longer than the slots.
 //// - `0x14040f1b0`, the fit: the slot's element, the equipped slot flags, the required item
 ////   level and the PvP flags of Item2. `0x14056afb0`, the install check, asks the equip
 ////   requirements of the rune and of the item too.
 //// - `0x14059ccb0`, the runes the client's window offers: a set rune is once on an item, an item
 ////   takes one rune with a spell, and a unique rune (bindFlags bit 1) is once among worn items.
-//// - The codes are `CodeEnumTradeskillResult`. A length that is not the slot count, a filled
-////   entry given 0, and the codes of a misfit and of an id that is no rune are bezgelor's; a
-////   list with no new rune, and the code of a second rune with a spell, are this project's
-////   guesses.
+//// - The codes are `CodeEnumTradeskillResult`. The code of a list longer than the slots, a
+////   filled entry given 0, and the codes of a misfit and of an id that is no rune are
+////   bezgelor's; a list with no new rune, and the code of a second rune with a spell, are this
+////   project's guesses.
+//// - Every rune's maxStackCount is 1, so two runes are two items of the bags.
 //// - The items are those `support/rune_support` names; 78240 is a Fire rune, 78250 a Life rune,
 ////   78632 a Fire set rune, 80982 and 81037 runes with a spell, 90720 a unique Logic rune, 83331
 ////   a PvP rune of the class 1, 80966 a rune with Item2.flags 0x800.
@@ -23,7 +25,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/code_enum_tradeskill_result.{
   type CodeEnumTradeskillResult, DuplicateRune, InvalidItem, InvalidSlot,
-  MissingRune, RuneExists, Success,
+  MissingRune, RuneExists, Success, UnknownError,
 }
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_place.{ItemPlace}
@@ -302,8 +304,10 @@ pub fn a_rune_the_bags_lack_is_refused_test() -> Nil {
     code: MissingRune,
   )
     as "two entries of one id need two runes, and nothing is taken"
-  let two = HeldItem(..one, stack_count: 3)
-  let #(state, rules) = entered(items: [host, two])
+  let more = fn(guid, index) {
+    rune_support.in_bag(guid:, item2_id: 78_240, index:)
+  }
+  let #(state, rules) = entered(items: [host, more(63, 2), one, more(62, 1)])
   let #(waiting, outs) =
     driver.steps(state:, rules:, messages: [
       installs(guid: 60, ids: [78_240, 78_240, 0, 0, 0]),
@@ -311,21 +315,46 @@ pub fn a_rune_the_bags_lack_is_refused_test() -> Nil {
   let assert Ok(store.Items(store.ChangeItemRunes(taken:, ..))) = asked(outs:)
     as "the store is asked"
   assert taken
-    == [
-      store.SoldStack(item_guid: 61, location: 1, held_count: 3, sold_count: 2),
-    ]
+    == list.map([61, 62], fn(item_guid) {
+      store.SoldStack(item_guid:, location: 1, held_count: 1, sold_count: 1)
+    })
+    as "the runes of the lowest bag indexes are taken"
   let #(filled, outs) =
     driver.steps(state: waiting, rules:, messages: [saved()])
-  let assert Ok(left) =
-    list.find(filled.items, fn(item) { item.item_guid == 61 })
-    as "the stack is left"
-  assert left.stack_count == 1
-  assert list.first(answers(outs:))
-    == Ok(item_frame.count_changed_frame(
-      guid: 61,
-      count: 1,
-      reason: item_frame.crafting,
-    ))
+  assert list.map(filled.items, fn(item) { item.item_guid }) == [60, 63]
+  assert list.take(answers(outs:), 2)
+    == list.map([61, 62], fn(guid) {
+      item_frame.item_removed_frame(guid:, reason: item_frame.crafting)
+    })
+}
+
+/// The fill of a worn item that the store refuses, by its answer.
+pub fn a_fill_the_store_does_not_save_changes_nothing_and_is_told_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let host = rune_support.worn(guid: 60, item2_id: 84_804, index: 3)
+  let rune = rune_support.in_bag(guid: 61, item2_id: 78_250, index: 0)
+  let #(state, rules) = entered(items: [host, rune])
+  let #(waiting, _) =
+    driver.steps(state:, rules:, messages: [installs(guid: 60, ids: [78_250])])
+  list.each(
+    [store.ItemsNotSaved, store.SaveRefused(constraint: "any")],
+    fn(answer) {
+      let #(after, outs) =
+        driver.answered(
+          state: waiting,
+          rules:,
+          outcome: Answered(answer: store.ForItems(answer:)),
+        )
+      assert answers(outs:) == [rune_support.result_frame(result: UnknownError)]
+      assert after.items == state.items
+      // The next request is taken, so the character waits for no answer.
+      let #(_, outs) =
+        driver.steps(state: after, rules:, messages: [
+          installs(guid: 60, ids: [78_250]),
+        ])
+      assert result.is_ok(asked(outs:))
+    },
+  )
 }
 
 pub fn a_rune_of_another_element_is_refused_test() -> Nil {
@@ -496,10 +525,8 @@ pub fn a_set_rune_is_once_on_an_item_and_a_plain_rune_is_not_test() -> Nil {
     )
   let runes = fn(rune) {
     [
-      HeldItem(
-        ..rune_support.in_bag(guid: 61, item2_id: rune, index: 0),
-        stack_count: 2,
-      ),
+      rune_support.in_bag(guid: 61, item2_id: rune, index: 0),
+      rune_support.in_bag(guid: 62, item2_id: rune, index: 1),
     ]
   }
   assert refused(
@@ -616,12 +643,15 @@ pub fn a_unique_rune_is_worn_once_test() -> Nil {
   let taken_off = HeldItem(..worn_legs([90_720, 0]), item_guid: 63)
   assert moves([taken_off, legs([90_720, 0])])
     as "the rune leaves with the item taken off"
-  // A rune that does not fit its slot counts for nothing.
-  let misfit =
+  // A rune that does not fit its slot counts on a worn item (0x1403af9e0), and not on the item
+  // that moves (0x1403ad100).
+  let misfit = fn(item) {
     rune_support.holding(
-      item: rune_support.worn(guid: 60, item2_id: 90_178, index: 0),
+      item:,
       types: [rune_support.fire, rune_support.fire],
       ids: [90_720, 0],
     )
-  assert moves([misfit, legs([90_720, 0])])
+  }
+  assert !moves([misfit(chest([])), legs([90_720, 0])])
+  assert moves([chest([90_720, 0]), misfit(legs([]))])
 }

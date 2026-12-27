@@ -17,6 +17,7 @@
 //// - An entry equal to the rune its slot holds changes nothing. Any other entry for a
 ////   filled slot, 0 included, is RuneExists, and so is a list with no new rune (both
 ////   guesses but for a changed rune, which the client refuses too).
+//// - An item the player may not wear takes no rune: InvalidSlot (`0x14056afb0`).
 //// - New runes are judged in slot order against the item as the earlier ones leave it:
 ////   an id that is no rune is InvalidItem; a rune the player may not wear or that does
 ////   not fit its slot is InvalidSlot (`0x14056afb0`, `genesis_prime/shared/item/rune_fit`);
@@ -105,6 +106,12 @@ pub fn plan(
   let held = padded(sent.rune_item_ids)
   let asked = padded(ids)
   use new <- result.try(new_runes(held:, asked:, types:))
+  use _ <- result.try(wearable(
+    tables:,
+    wearer:,
+    item2_id: host.item2_id,
+    crafted: host.words.crafted,
+  ))
   use _ <- result.try(
     list.try_fold(new, held, fn(filled, rune) {
       let #(slot_type, rune_id) = rune
@@ -199,12 +206,6 @@ fn judge(
     item2_id: Item2Id(rune_id),
     crafted: option.None,
   ))
-  use _ <- result.try(wearable(
-    tables:,
-    wearer:,
-    item2_id: host.item2_id,
-    crafted: host.words.crafted,
-  ))
   use fits <- result.try(
     rune_fit.fits(
       tables:,
@@ -284,10 +285,10 @@ fn worn_holds(
     when: !unique || host.location != bank_place.worn_location,
     return: Ok(False),
   )
-  use <- bool.guard(when: list.contains(filled, rune.id), return: Ok(True))
-  inventory.worn_runes(tables:, items:, but: [host.item_guid])
-  |> result.map(list.contains(_, rune.id))
-  |> result.map_error(broken(item2_id:, error: _))
+  inventory.worn_runes(items:, but: [host.item_guid])
+  |> list.append(filled)
+  |> list.contains(rune.id)
+  |> Ok
 }
 
 /// What the runes `wanted` take from the bags' stacks that are not offered in a trade.

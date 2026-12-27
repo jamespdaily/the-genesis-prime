@@ -61,7 +61,7 @@ import genesis_prime/data/message/item_moved.{ItemMoved}
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_split
 import genesis_prime/data/message/items_swapped.{ItemsSwapped}
-import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
@@ -986,9 +986,9 @@ fn closed(place: ItemPlace, open open: Option(bank.Kind)) -> Bool {
 /// first check of an item (0x1403ad100): Item_Unique when the item enters an
 /// equip-like place and is unique-equipped with an item of its Item2 worn, unless
 /// the item at the destination is of the same Item2, or holds a unique rune that
-/// a worn item other than the one at the destination holds. Only a rune that fits
-/// its slot counts (`rune_fit.fitting`). `other` is the item held at the
-/// destination. Not built: a unique rune worn in two slots still gives its stats, where the
+/// a worn item other than the one at the destination holds. Of the runes of the item
+/// that moves, only one that fits its slot counts (`rune_fit.fitting`). `other` is the
+/// item held at the destination. Not built: a unique rune worn in two slots still gives its stats, where the
 /// client gives it none (0x14056af20).
 fn unique_at(
   items items: List(HeldItem),
@@ -999,7 +999,7 @@ fn unique_at(
   other other: Result(HeldItem, Nil),
 ) -> Result(Nil, Stop) {
   use <- bool.guard(when: !equip_like(to) || equip_like(from), return: Ok(Nil))
-  let broken = fn(_) { Broken(NoItemRow(item2_id: item.item2_id)) }
+  let broken = fn(item2_id) { Broken(NoItemRow(item2_id:)) }
   let same_as_other = case other {
     Ok(held) -> held.item2_id == item.item2_id
     Error(Nil) -> False
@@ -1007,7 +1007,7 @@ fn unique_at(
   use unique_equipped <- result.try(case same_as_other {
     False ->
       item_property.is_unique_equipped(tables:, item2_id: item.item2_id.value)
-      |> result.map_error(broken)
+      |> result.replace_error(broken(item.item2_id))
     True -> Ok(False)
   })
   let worn_already =
@@ -1023,13 +1023,14 @@ fn unique_at(
     Error(Nil) -> [item.item_guid]
   }
   use runes <- result.try(
-    rune_fit.fitting(tables:, item:) |> result.map_error(broken),
+    rune_fit.fitting(tables:, item:)
+    |> result.replace_error(broken(item.item2_id)),
   )
   use unique <- result.try(
     list.try_fold(runes, [], fn(unique, rune_id) {
       use once <- result.map(
         item_property.is_unique_equipped(tables:, item2_id: rune_id)
-        |> result.map_error(broken),
+        |> result.replace_error(broken(Item2Id(rune_id))),
       )
       case once {
         True -> [rune_id, ..unique]
@@ -1037,28 +1038,29 @@ fn unique_at(
       }
     }),
   )
-  use <- bool.guard(when: unique == [], return: Ok(Nil))
-  use worn <- result.try(
-    worn_runes(tables:, items:, but:) |> result.map_error(broken),
-  )
+  let worn = worn_runes(items:, but:)
   case list.any(unique, list.contains(worn, _)) {
     True -> Error(Code(item_unique))
     False -> Ok(Nil)
   }
 }
 
-/// The runes that fit their slots in the worn items, but for the items `but`.
+/// The runes in the slots of the worn items but the items `but`, 0 for an empty slot, whether
+/// or not each fits its slot (`0x1403af9e0`).
 pub fn worn_runes(
-  tables tables: table_store.Tables,
   items items: List(HeldItem),
   but but: List(Int),
-) -> Result(List(Int), item_property.ItemPropertyError) {
-  items
-  |> list.filter(fn(held) {
-    held.location == equipped && !list.contains(but, held.item_guid)
+) -> List(Int) {
+  list.flat_map(items, fn(held) {
+    case held.words.runes {
+      Some(runes) if held.location == equipped ->
+        case list.contains(but, held.item_guid) {
+          True -> []
+          False -> runes.rune_item_ids
+        }
+      Some(_) | None -> []
+    }
   })
-  |> list.try_map(fn(held) { rune_fit.fitting(tables:, item: held) })
-  |> result.map(list.flatten)
 }
 
 /// The slot fit and the requirements of one item going to an equipped place, in

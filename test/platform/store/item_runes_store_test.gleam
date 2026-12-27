@@ -6,7 +6,9 @@
 //// with the guid, so a login and a buy-back read it again.
 
 import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/platform/store/store.{type HeldItem, ItemRunes, ItemWords}
+import genesis_prime/platform/store/store.{
+  type HeldItem, HeldItem, ItemRunes, ItemWords,
+}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import platform/store/account_store_support
@@ -36,8 +38,10 @@ fn filled() -> store.ItemRunes {
   ItemRunes(slot_word: 2_229_634, rune_item_ids: [rune_item2, 0])
 }
 
-/// The host in the bags' slot 0 and three runes in one stack in its slot 1, as loaded.
-fn holding(cast cast: Cast) -> #(HeldItem, HeldItem) {
+/// The host in the bags' slot 0, one rune in slot 1 and three in one stack in slot 2, as
+/// loaded: a fill takes the first whole, as each rune of the client's table is, and two of the
+/// stack.
+fn holding(cast cast: Cast) -> #(HeldItem, List(HeldItem)) {
   stack_store_support.practised(cast:)
   let stack = fn(item2, bag_index, stack_count, item_flags) {
     store.Placed(item2_id: Item2Id(item2), grow: [], make: [
@@ -52,10 +56,14 @@ fn holding(cast cast: Cast) -> #(HeldItem, HeldItem) {
   let assert store.StacksMade(..) =
     stack_store_support.craft(cast:, experience: 0, placed: [
       stack(host_item2, 0, 1, flags_before),
-      stack(rune_item2, 1, 3, 0),
+      stack(rune_item2, 1, 1, 0),
+      stack(rune_item2, 2, 3, 0),
     ])
     as "the craft is saved"
-  #(at(cast:, bag_index: 0), at(cast:, bag_index: 1))
+  #(at(cast:, bag_index: 0), [
+    at(cast:, bag_index: 1),
+    at(cast:, bag_index: 2),
+  ])
 }
 
 fn at(cast cast: Cast, bag_index bag_index: Int) -> HeldItem {
@@ -67,13 +75,13 @@ fn at(cast cast: Cast, bag_index bag_index: Int) -> HeldItem {
   )
 }
 
-/// The request that fills `host`, taking two of `runes`, which it names as holding
-/// `held_count`, under `epoch`.
+/// The request that fills `host`, taking one of the first of `runes` and two of the second,
+/// which it names as holding `held_count`, under `epoch`.
 fn change(
   cast cast: Cast,
   epoch epoch: store.SessionEpoch,
   host host: HeldItem,
-  runes runes: HeldItem,
+  runes runes: List(HeldItem),
   held_count held_count: Int,
 ) -> store.ItemsRequest {
   store.ChangeItemRunes(
@@ -83,19 +91,23 @@ fn change(
     item: host,
     flags_set: soulbound,
     runes: filled(),
-    taken: [
+    taken: list.map2(runes, [#(1, 1), #(held_count, 2)], fn(rune, counts) {
       store.SoldStack(
-        item_guid: runes.item_guid,
+        item_guid: rune.item_guid,
         location: bags,
-        held_count:,
-        sold_count: 2,
-      ),
-    ],
+        held_count: counts.0,
+        sold_count: counts.1,
+      )
+    }),
   )
 }
 
-/// Fills `host` from the three runes, saved.
-fn fill(cast cast: Cast, host host: HeldItem, runes runes: HeldItem) -> Nil {
+/// Fills `host` from the runes, saved.
+fn fill(
+  cast cast: Cast,
+  host host: HeldItem,
+  runes runes: List(HeldItem),
+) -> Nil {
   let epoch = stack_store_support.epoch(cast:, character_id: cast.mine)
   let answer =
     stack_store_support.items(
@@ -105,11 +117,19 @@ fn fill(cast cast: Cast, host host: HeldItem, runes runes: HeldItem) -> Nil {
   assert answer == store.ItemsSaved as "the fill is saved"
 }
 
-/// The rune row, the stack's count and the host's flags, as the next login loads them.
-fn kept(cast cast: Cast) -> #(Option(store.ItemRunes), Int, Int) {
+/// The host's runes and flags, and the slot and count of each stack of runes, as the next login
+/// loads them.
+fn kept(cast cast: Cast) -> #(Option(store.ItemRunes), Int, List(#(Int, Int))) {
   let host = at(cast:, bag_index: 0)
-  let runes = at(cast:, bag_index: 1)
-  #(host.words.runes, runes.stack_count, host.words.item_flags)
+  let runes =
+    account_store_support.held_by(
+      store: cast.store,
+      account: cast.account,
+      character_id: store.character_id(cast.mine),
+    )
+    |> list.filter(fn(item) { item.item2_id == Item2Id(rune_item2) })
+    |> list.map(fn(item) { #(item.bag_index, item.stack_count) })
+  #(host.words.runes, host.words.item_flags, runes)
 }
 
 pub fn a_filled_slot_is_saved_whole_or_not_at_all_test() -> Nil {
@@ -123,7 +143,7 @@ pub fn a_filled_slot_is_saved_whole_or_not_at_all_test() -> Nil {
       )
       == store.ForItems(store.ItemsNotSaved)
       as what
-    assert kept(cast:) == #(None, 3, flags_before) as what
+    assert kept(cast:) == #(None, flags_before, [#(1, 1), #(2, 3)]) as what
   }
   // Each refusal's epoch is read just before it: a login raises it.
   let epoch = stack_store_support.epoch(cast:, character_id: cast.mine)
@@ -138,8 +158,43 @@ pub fn a_filled_slot_is_saved_whole_or_not_at_all_test() -> Nil {
     change(cast:, epoch: stale, host:, runes:, held_count: 3),
     "a stale epoch",
   )
+  let epoch = stack_store_support.epoch(cast:, character_id: cast.mine)
+  refused(
+    change(
+      cast:,
+      epoch:,
+      host: HeldItem(
+        ..host,
+        words: ItemWords(..host.words, runes: Some(filled())),
+      ),
+      runes:,
+      held_count: 3,
+    ),
+    "an item that holds other runes than named",
+  )
   fill(cast:, host:, runes:)
-  assert kept(cast:) == #(Some(filled()), 1, flags_before + soulbound)
+  let after = #(Some(filled()), flags_before + soulbound, [#(2, 1)])
+  assert kept(cast:) == after
+    as "the rune taken whole is gone and the stack is lowered"
+  // The host as it was held before the fill, and the one rune the stack still holds.
+  let epoch = stack_store_support.epoch(cast:, character_id: cast.mine)
+  let again =
+    store.ChangeItemRunes(
+      account_id: cast.account,
+      character_id: store.character_id(cast.mine),
+      session_epoch: epoch,
+      item: host,
+      flags_set: soulbound,
+      runes: ItemRunes(..filled(), rune_item_ids: [0, rune_item2]),
+      taken: [],
+    )
+  assert account_store_support.ask(
+      store: cast.store,
+      request: store.Items(request: again),
+    )
+    == store.ForItems(store.ItemsNotSaved)
+    as "stored runes are not replaced by a copy that lacks them"
+  assert kept(cast:) == after
 }
 
 pub fn a_filled_item_is_the_same_after_a_login_test() -> Nil {

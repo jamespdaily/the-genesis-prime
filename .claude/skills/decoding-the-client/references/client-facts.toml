@@ -29516,7 +29516,7 @@ gap = "That no other Proxy row names Harpoon Stun (63298) was searched once over
 # Rune slots
 
 ["opcode.0x85b"]
-statement = "Message 0x85b (2139), client to game server: put runes into an item. Body: the item's guid (64 bits), a count (32 bits) and that many rune Item2 ids (32 bits each): the whole list of the item's slots in order, 0 for an empty slot. It names no rune item's guid."
+statement = "Message 0x85b (2139), client to game server: put runes into an item. Body: the item's guid (64 bits), a count (32 bits) and that many rune Item2 ids (32 bits each): the item's slots in order from the first, 0 for an empty slot; the sender lets the list be shorter than the slots, not longer (0x14059d250). It names no rune item's guid."
 proof = "Sender 0x14059d250 (saved C, hash 8eb22adb6de47956), CraftingLib.InstallRuneIntoSlot; Runecrafting.lua builds the list from GetRuneSlots and sets the one new entry. message_layout.py draft 2139 gives 64 bits, 32 bits and an array of 32-bit values."
 grade = "fairly sure"
 gap = "Read from the saved C and the layout oracle; no client vector."

@@ -6,12 +6,13 @@
 --
 -- It changes only while the character `$1` of the account `$2` is still held by the login that
 -- asks, that is while its `session_epoch` ($3) is still the one that login was told
--- (load_character.sql), only while the item is the character's at the location `$5`, and only
--- when every stack taken is the character's, at the location named and in the inventory (1),
--- where nothing wears, with the count it is held with and at least the count taken; otherwise it changes nothing and returns no row. Runes
--- that a check of the table refuses break the statement and it changes nothing. The statement
--- runs after lock_character_for_save.sql in one transaction, so it waits for a login that is
--- raising the epoch and then reads the epoch that login stored.
+-- (load_character.sql), only while the item is the character's at the location `$5` and its
+-- item_runes row holds the runes `$13` (an empty list for an item with no row), and only when
+-- every stack taken is the character's, at the location named, which is the inventory (1), with
+-- the count it is held with and at least the count taken; otherwise it changes nothing and
+-- returns no row. Runes that a check of the table refuses break the statement and it changes
+-- nothing. The statement runs after lock_character_for_save.sql in one transaction, so it waits
+-- for a login that is raising the epoch and then reads the epoch that login stored.
 with taken as (
   select take.item_guid, take.location, take.held_count, take.taken_count
   from unnest($9::bigint[], $10::int[], $11::int[], $12::int[])
@@ -30,6 +31,10 @@ allowed as (
         and host.character_id = $1
         and host.location = $5
     )
+    and coalesce(
+      (select kept.rune_item_ids from item_runes as kept where kept.item_guid = $4),
+      '{}'
+    ) = $13::int[]
     and (
       select count(*)
       from taken

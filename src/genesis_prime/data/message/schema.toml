@@ -8635,7 +8635,7 @@ feature = "rune_slots"
 process = "character_after_unit"
 reads = ["picture", "life", "place"]
 evidence = "opcode.0x85b"
-summary = "the client puts runes into the slots of a held item: the item and the whole list of its slots in order, the rune's Item2 id for each and 0 for an empty slot"
+summary = "the client puts runes into the slots of a held item: the item and the list of its slots in order from the first, which may be shorter than they are, the rune's Item2 id for each and 0 for an empty slot"
 fields = [
   { name = "item_guid", kind = "unsigned", bits = 64, evidence = "opcode.0x85b", named_by = "opcode.0x85b" },
   { name = "rune_item_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x85b", named_by = "opcode.0x85b" },

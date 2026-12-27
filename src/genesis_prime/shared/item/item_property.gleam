@@ -188,6 +188,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item properties",
+      missing: "the properties of the runes in a PvP item, which gives none of its own either, and of every PvP rune, which only a PvP item takes",
+    ),
+    gap.Entry(
+      area: "Item properties",
       missing: "the property of the runes 90633 and 90636, a class resource maximum, which the server does not give",
     ),
     gap.Entry(
