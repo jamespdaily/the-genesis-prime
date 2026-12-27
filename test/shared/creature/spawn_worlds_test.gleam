@@ -456,14 +456,16 @@ fn started_by_world() -> Int {
 
 /// How many spawns the single pass starts of the same rows, all held at once.
 fn started_at_once() -> Int {
+  let rows = generated_rows()
   let selection =
     single_pass(
       tables: character_tables.content_tables(),
       kinds: spawn_support.kinds(),
       vendor_creatures: set.new(),
-      rows: generated_rows(),
+      rows:,
     )
-    |> live_words.held
+  // The rows are held with the spawns, as the plan holds them beside each world's.
+  let #(_rows, selection) = live_words.held(#(rows, selection))
   list.fold(dict.values(selection.worlds), 0, fn(count, spawns) {
     count + dict.size(spawns.by_id)
   })
@@ -472,9 +474,10 @@ fn started_at_once() -> Int {
 pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // 18,000 rows in nine worlds. Judged one world at a time the process holds the rows, the
-  // plan and one world's data, 0.97 million words at most; judged at once it holds every
-  // world's, 1.95 million, twice as much. The 1.5 asked for is a guess of this
-  // project, about as far from 2 as from 1, where the worlds' data would pile up. On the
+  // plan and one world's data, 0.68 million words at most; judged at once it holds the rows and
+  // every world's data, 1.26 million, 1.85 times as much. With every world's judging kept, the
+  // fault this guards against, the first is 0.86 million and the ratio 1.46 (tried by hand).
+  // The 1.65 asked for lies midway, a guess of this project. On the
   // play data the same direction is measured by hand (world 51 alone held 575 MiB of main
   // heap at its judged mark against 991 MiB for all rows).
   //
@@ -488,7 +491,7 @@ pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once
   assert #(by_world, at_once)
     == #(memory_worlds * rows_each, memory_worlds * rows_each)
     as "both start every row"
-  assert held_at_once * 2 >= held_by_world * 3
+  assert held_at_once * 100 >= held_by_world * 165
     as {
       "judged one world at a time the process holds one world's data and not all nine: "
       <> int.to_string(held_by_world)
