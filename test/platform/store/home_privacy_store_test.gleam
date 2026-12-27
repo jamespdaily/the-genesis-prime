@@ -11,8 +11,9 @@ import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel, NeighborsOnly, Private, Public, RoommatesOnly,
 }
 import genesis_prime/platform/store/store.{
-  ByCharacter, EveryRow, FindHome, ForResidence, HomeFound, HomeRead,
-  ListOpenHomes, OpenHomes, PrivacySaved, ReadHome, ResidenceNotHeld, SetPrivacy,
+  ByCharacter, CharacterLoaded, EveryRow, FindHome, ForResidence, HomeFound,
+  HomeRead, ListOpenHomes, OpenHomes, PrivacySaved, ReadHome, ResidenceNotHeld,
+  SetPrivacy,
 }
 import gleam/int
 import gleam/list
@@ -115,7 +116,8 @@ pub fn open_homes_are_listed_at_random_test() -> Nil {
   list.each(number_support.counting(from: 1, count: 5), fn(_) {
     let found = listed(store, asker)
     assert list.length(found) <= 50 as "more than 50 gives at most 50"
-    assert found != []
+    // 75 points over 52 homes find about 35; one point for all would find one.
+    assert list.length(found) > 10 as "the homes are drawn one by one"
     assert list.unique(found) == found as "none twice"
     assert !list.contains(found, asker) as "never the asker's own"
   })
@@ -209,8 +211,13 @@ pub fn a_level_is_saved_only_for_the_current_login_test() -> Nil {
   }
   assert save(account, first, Private) == PrivacySaved
   assert level_of() == Private
-  let second =
-    account_store_support.login_epoch(store:, account:, character_id: character)
+  let assert CharacterLoaded(privacy:, session_epoch: second, ..) =
+    account_store_support.load_character(
+      store:,
+      account:,
+      character_id: character,
+    )
+  assert privacy == Private as "the next login holds the saved level"
   assert save(account, first, Public) == ResidenceNotHeld
     as "an older login saves nothing"
   assert level_of() == Private

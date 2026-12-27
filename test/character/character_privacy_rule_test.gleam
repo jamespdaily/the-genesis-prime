@@ -2,7 +2,7 @@
 //// Expected values come from these places.
 //// - `opcode.0xc9`: 0x00C9 carries the level, 0 to 3, and names no residence; it is sent from
 ////   any map, and the client changes nothing until 0x010E arrives.
-//// - `opcode.0x10e`: 0x010E shows the level as bits, 0, 2, 4 and 1 for the levels in order.
+//// - `0x1406ad020`: 0x010E shows the level as bits, 0, 2, 4 and 1 for the levels in order.
 //// - `opcode.0x52d`, `opcode.0x527`: the ask of the random homes and the list, which replaces
 ////   the client's, with a count of 0 too; the home's name is empty, since no home has one.
 //// - `HousingLib.HousingResult.visit`: 26 "residence is private" and 27 "is ignoring you", each

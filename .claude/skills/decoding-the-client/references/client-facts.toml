@@ -29491,7 +29491,7 @@ grade = "sure"
 
 ["opcode.0x52d"]
 statement = "Message 0x52d, client to world server: asks for the list of random homes, with an empty body. HousingLib.RequestRandomResidenceList sends it, only when the player's unit exists and is a player, at most once a second. The random list window asks when it opens, on its refresh button, and when its homes tab is chosen while its list is empty."
-proof = "0x140736410.c (8eb22adb6de47956): a limiter of one per 1,000 ms (0x14073648e cmp eax, dword ptr [rip + 0x68e880]), then the unit type test (0x1407364d3 cmp dword ptr [rax + 0x80], 0x14), then SendWorldMessageKind0B (0x1407364e3 mov edx, 0x52d). UI/Housing/HousingRemodel.lua ShowRandomList, FillRandomResidenceList(true) from OnListIndividuals, and OnRefreshRandomVisitList."
+proof = "0x140736410.c (8eb22adb6de47956): a limiter of one per 1,000 ms (0x14073648e cmp eax, dword ptr [rip + 0x68e880]), then the unit type test (0x1407364d3 cmp dword ptr [rax + 0x80], 0x14), then SendWorldMessageKind0B (0x1407364e3 mov edx, 0x52d). 0x14006c290.c (449db29719070ab6) line 899 registers 0x52d with SizeEmptyBody and WriteEmptyBody. UI/Housing/HousingRemodel.lua ShowRandomList, FillRandomResidenceList(true) from OnListIndividuals, and OnRefreshRandomVisitList."
 grade = "sure"
 
 ["opcode.0x527"]

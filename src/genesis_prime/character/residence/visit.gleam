@@ -284,7 +284,7 @@ pub fn found(
     store.NoHome(owner_name:) -> Refused(code: decor.no_home, name: owner_name)
     store.HomeFound(home:, ignored:, level:, link:) ->
       case
-        privacy.may_enter_home(
+        privacy.may_enter(
           home:,
           reader: visitor.character_id,
           ignored:,
@@ -417,7 +417,7 @@ pub fn read(
       case answer {
         Some(store.HomeRead(home: now, ignored:, level:, link:, decor: stored)) ->
           case
-            result.is_ok(privacy.may_enter_home(
+            result.is_ok(privacy.may_enter(
               home: now,
               reader: visitor.character_id,
               ignored:,
@@ -458,7 +458,7 @@ fn first_read(
   case answer {
     Some(store.HomeRead(home:, ignored:, level:, link:, decor: stored)) ->
       case
-        privacy.may_enter_home(
+        privacy.may_enter(
           home:,
           reader: visitor.character_id,
           ignored:,

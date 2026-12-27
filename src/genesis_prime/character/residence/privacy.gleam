@@ -30,16 +30,18 @@ pub const most_listed = 50
 /// The random residence ids the store picks homes from when more are open than are listed.
 pub const sample_points = 75
 
-/// Whether a player enters a home, else the HousingResult code that refuses it. The owner always
-/// does; a player the owner ignores never does. `link` is the level the player has as a
-/// neighbour of the home. Which level lets whom in follows the levels' names, a marked guess.
+/// Whether the character `reader` enters `home`, else the HousingResult code that refuses it. The
+/// owner always does; a player the owner ignores never does. `link` is the level the reader has
+/// as a neighbour of the home. Which level lets whom in follows the levels' names, a marked
+/// guess.
 pub fn may_enter(
-  owner owner: Bool,
+  home home: store.Home,
+  reader reader: store.CharacterId,
   ignored ignored: Bool,
   level level: ResidencePrivacyLevel,
   link link: Option(NeighbourLevel),
 ) -> Result(Nil, Int) {
-  case owner, ignored {
+  case home.owner == reader, ignored {
     True, _ -> Ok(Nil)
     False, True -> Error(ignoring)
     False, False ->
@@ -48,17 +50,6 @@ pub fn may_enter(
         False -> Error(closed)
       }
   }
-}
-
-/// `may_enter` for the character `reader` at `home`, which it owns when the home is its own.
-pub fn may_enter_home(
-  home home: store.Home,
-  reader reader: store.CharacterId,
-  ignored ignored: Bool,
-  level level: ResidencePrivacyLevel,
-  link link: Option(NeighbourLevel),
-) -> Result(Nil, Int) {
-  may_enter(owner: home.owner == reader, ignored:, level:, link:)
 }
 
 fn lets_in(level: ResidencePrivacyLevel, link: Option(NeighbourLevel)) -> Bool {
@@ -77,7 +68,7 @@ fn lets_in(level: ResidencePrivacyLevel, link: Option(NeighbourLevel)) -> Bool {
 }
 
 /// The level as 0x010E shows it: a bit for each level but Public, in the client's own order
-/// (`opcode.0x10e`).
+/// (`0x1406ad020`).
 pub fn bits(level level: ResidencePrivacyLevel) -> Int {
   case level {
     Public -> 0
@@ -112,7 +103,7 @@ pub fn list_frame(
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "a visitor already inside when the owner closes the home stays until they leave",
+      "a visitor already inside when the owner closes the home stays until they leave, and is shown none of the owner's changes to the home while it is closed to them",
       "a community's privacy is not kept, and the list's communities tab stays empty",
       "a listed home has no name: renaming is not built",
       "above 50 open homes, a home's chance to be listed depends on the closed homes before it",
