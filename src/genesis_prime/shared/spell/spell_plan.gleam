@@ -586,6 +586,9 @@ pub type Spell {
     /// sit behind an apply prerequisite the plan cannot read.
     /// The rest of the spell plans without them, and the cast logs each.
     dropped_controls: List(Spell4EffectsId),
+    /// The ids of the spell's rows aimed at the area (`area_effects`): a unit a go lists
+    /// one of them on is marked as struck by it (`target_info.target`).
+    area_effects: Set(Int),
     /// The target apply prerequisites of rows aimed only at units past the caster whose
     /// conditions all read the struck creature's own state and the casts its ledger holds,
     /// which the creature checks when the strike reaches it (`StruckGate`, `prerequisite.checked_by_creature`). Every
@@ -1466,7 +1469,14 @@ pub type BotBlow {
 /// The child spell `spell4_id` restores the owner's shield by its row `heal`, `after_ms`
 /// after the shot.
 pub type BotShield {
-  BotShield(after_ms: Int, spell4_id: Spell4Id, heal: Heal)
+  BotShield(
+    after_ms: Int,
+    spell4_id: Spell4Id,
+    heal: Heal,
+    /// The heal row's id when it aims at the area (`area_effects`). `heal.aim` does not
+    /// tell: a row without the caster's bit is planned as aimed at the primary target.
+    area_effects: Set(Int),
+  )
 }
 
 /// A SummonPet row (`Spell4Effects.effectType.98`) that makes a bot: the creature it names,
@@ -1680,13 +1690,18 @@ fn shot_attack_of(
         effect: heal,
         reach: OnlyTheCaster,
       ))
-      use heal <- result.map(heal_of(
+      use planned <- result.map(heal_of(
         spell4_id: child,
         effect: heal,
         vital:,
         condition:,
       ))
-      BotShield(after_ms: proxy.delay_time, spell4_id: Spell4Id(child), heal:)
+      BotShield(
+        after_ms: proxy.delay_time,
+        spell4_id: Spell4Id(child),
+        heal: planned,
+        area_effects: area_effects(effects: [heal]),
+      )
     }),
   )
   BotAttack(
@@ -2610,6 +2625,18 @@ fn spells_where(
       False -> found
     }
   })
+}
+
+/// The ids of the rows among `effects` aimed at the area (`Spell4Effects.targetFlags` has
+/// 4): a unit a go lists one of them on has target flag 4 (`opcode.0x7f4.target_flags`).
+pub fn area_effects(
+  effects effects: List(spell4_effects.Spell4Effects),
+) -> Set(Int) {
+  list.filter(effects, fn(effect) {
+    int.bitwise_and(effect.target_flags, 4) != 0
+  })
+  |> list.map(fn(effect) { effect.id })
+  |> set.from_list
 }
 
 /// Whether a spell hits foes, from its own Spell4Effects rows: one of its damage (8) or
@@ -3786,16 +3813,17 @@ pub fn unplanned(
   left_out
 }
 
-/// The plan of each spell a worn item's equip spell root names, by Spell4 id
-/// (`equip_spell.roots`), which the player's standing casts start from. It is no ability: no
+/// The plan of each equip spell root, by Spell4 id (`equip_spell.roots`: the spells of worn
+/// items, of their runes and of rune set bonuses), which the player's standing casts start
+/// from. It is no ability: no
 /// press, bag or book holds it, so it is not among `plans_with_later`.
 pub fn standing_plans(tables tables: table_store.Tables) -> Dict(Int, Spell) {
   table_store.derived(tables:, key: plans_key).standing
 }
 
 /// The equip spell roots the plans leave out, by the error that says what the server does
-/// not build (`refusal_of` leaves them out); any other error fails the load (`build`). A worn item whose
-/// spell is here puts nothing on its wearer, and it is not one of the later abilities
+/// not build (`refusal_of` leaves them out); any other error fails the load (`build`). A worn item,
+/// rune or set bonus whose spell is here puts nothing on its wearer, and it is not one of the later abilities
 /// `unplanned` lists.
 pub fn standing_unplanned(
   tables tables: table_store.Tables,
@@ -5312,6 +5340,7 @@ fn spell_of(
       groups:,
       stack:,
       dropped_controls: dropped_controls_of(readings:),
+      area_effects: area_effects(effects:),
       struck_gates:,
       cooldown_groups:,
       stealth_change:,

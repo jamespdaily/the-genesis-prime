@@ -51,7 +51,6 @@ ItemBudget
 ItemProficiency
 ItemQuality
 ItemRandomStat
-ItemRuneInstance
 ItemSlot
 ItemStat
 LevelDifferentialAttribute
@@ -102,6 +101,7 @@ TaxiNode
 TaxiRoute
 Tradeskill
 TradeskillAdditive
+TradeskillBonus
 TradeskillHarvestingInfo
 TradeskillMaterial
 TradeskillTalentTier

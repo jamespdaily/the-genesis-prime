@@ -1075,16 +1075,17 @@ pub type Role {
   )
 }
 
-/// A spell the player's standing casts should hold, and the item that gives it.
+/// A spell the player's standing casts should hold, and what gives it.
 pub type Standing {
-  /// `from` is the item whose equip spell it is, whose level the cast tells and whose
-  /// passed-in value its children read; none for the innate passive and for a level-scaled
-  /// item, whose curve level the client builds from the wearer's.
+  /// `from` holds the level the cast tells and the passed-in value its children read: of the
+  /// worn item whose equip spell it is, of the rune or of the rune set; none for the innate
+  /// passive, an AMP's spell and a level-scaled item, whose curve level the client builds from
+  /// the wearer's.
   Standing(spell: Spell, from: Option(PressedFrom))
 }
 
-/// What identifies one standing cast: its spell and the item it is worn from, so the same
-/// spell at another item level is another cast, which tells its own level.
+/// What identifies one standing cast: its spell and what it is pressed from, so the same
+/// spell at another level is another cast, which tells its own level.
 pub type StandingKey {
   StandingKey(spell4_id: Int, from: Option(PressedFrom))
 }
@@ -1513,8 +1514,10 @@ pub type State {
     /// they need (`cast_proc.proc_draws_needed`) and has them matched (`cast.procs_fire`).
     pending: List(proc_event.Event),
     /// The casts of the player's standing spells, by cast id, each with its key (the Spell4 id
-    /// of its spell and the item it is worn from), once `cast.standing_changed` has started
-    /// them: the casts a death leaves.
+    /// of its spell and what it is pressed from: the level and value of the worn item, the
+    /// rune or the rune set it comes from, none for the other sources), once
+    /// `cast.standing_changed` has started them. A death leaves them, and the children of
+    /// their trees that no time ends.
     standing: Dict(Int, StandingKey),
     /// The persistence columns already logged as not read or not checked on this
     /// connection, by Spell4 id and result (282 or 283): one debug line for each.
@@ -2043,17 +2046,20 @@ pub fn sorted_units(nodes: List(#(Int, lasting.Node))) -> List(Int) {
   list.map(nodes, fn(entry) { entry.0 }) |> list.sort(int.compare)
 }
 
-/// What a death leaves of a standing spell: its live or lingering cast, the timers
-/// that belong to its tree, and the stealth sources and the procs it holds.
+/// What a death leaves of one cast, a standing spell's or one of its tree that no time ends:
+/// the live or lingering cast, the timers that belong to it, the stealth sources and the procs
+/// it holds, its changes on other units and its field.
 pub type Aside {
   Aside(
     id: Int,
-    key: StandingKey,
+    /// The standing spell's key; none for a child, which is put back as no standing cast.
+    key: Option(StandingKey),
     cast: SetAsideCast,
     timers: List(#(TimerId, Due)),
     stealth: List(#(unit_properties.Source, spell_plan.Breaks)),
     procs: List(#(ProcHold, HeldProc)),
     on_units: List(OnUnit),
+    field: Option(Field),
   )
 }
 

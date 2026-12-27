@@ -62,10 +62,12 @@
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Learned ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
-////   Forwarded(seq, Talent, facts) ─▶ talents.pick or talents.reset: a refusal ─▶ a log line,
-////        Settled with the tradeskill's present 0x0860; allowed ─▶ Ask(ChangingTalents), its answer: stored ─▶ Settled
-////        with the tradeskill's 0x0860 (a reset: then the currency's 0x0919); anything else ─▶ a
-////        log line, Settled with no frame (genesis_prime/character/tradeskill/talents)
+////   Forwarded(seq, Talent, facts) ─▶ a finish cast that runs, or talents.pick or talents.reset
+////        refuses ─▶ a log line, Settled with the tradeskill's present 0x0860; allowed ─▶
+////        Ask(ChangingTalents), its answer: stored ─▶ Settled with the tradeskill's 0x0860 (a reset:
+////        then the currency's 0x0919), the 0x084C of every pick's bonuses and, for a circuit craft
+////        held, its 0x0854; anything else ─▶ a log line, Settled with no frame
+////        (genesis_prime/character/tradeskill/talents)
 ////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
 ////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
 ////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
@@ -329,7 +331,7 @@ import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
-  type Item2Id, type TradeskillId, CurrencyTypeId, Item2Id, Quest2Id,
+  type Item2Id, type TradeskillId, CurrencyTypeId, Faction2Id, Item2Id, Quest2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/periodic_quest_group
@@ -407,6 +409,7 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, GroupChanged, GuildChanged, ItemsChanged,
   LevelChanged, LevelKind, PathChanged, QuestsChanged, TitleChanged,
@@ -1706,7 +1709,7 @@ fn taken(
     character_message.MapChange(from:, move:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a map change")
-        True -> move_taken(state:, move:)
+        True -> move_taken(state:, move: way_out(state:, rules:, move:))
       }
     character_message.Fired(trigger:) -> fired(state:, trigger:)
     character_message.Faced(from:, probe:, facts:) ->
@@ -1811,6 +1814,34 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
     }
     None -> #(state, released)
   }
+}
+
+/// The unit's move, with the entrance of the match's copy the player stands in replaced by
+/// where the player stood before the match. Every way out of a dungeon asks for a move to
+/// that entrance (`dungeon.return_place`); a move to any other place goes where it asks. The
+/// way out is told by its place alone, so a dungeon the finder queues needs one entrance for
+/// each faction, as all of them have: of several, the unit may name another than this reads.
+fn way_out(
+  state state: State,
+  rules rules: Rules,
+  move move: character_message.Move,
+) -> character_message.Move {
+  let back = {
+    use map <- result.try(option.to_result(state.group.stands, Nil))
+    use back <- result.try(group.way_back_from(group: state.group, map:))
+    use built <- result.try(dungeon.by_world(world_id: map.world_id))
+    use entrance <- result.try(dungeon.return_place(
+      tables: rules.tables,
+      dungeon: built,
+      faction: Faction2Id(state.loaded.faction_id),
+      kept: state.saves.return_place,
+    ))
+    case move.place == entrance {
+      True -> Ok(back.place)
+      False -> Error(Nil)
+    }
+  }
+  character_message.Move(..move, place: result.unwrap(back, move.place))
 }
 
 /// A move the unit asked for: a paused character hands it back whole to the unit, which sends
@@ -5096,6 +5127,7 @@ fn synced_to(
   }
   case state.paused, state.leaving, start {
     False, None, Ok(place) -> {
+      let state = way_back_held(state:, rules:, facts:, copy:)
       let #(state, departed) =
         group_decided(state:, decided: group.syncs(group: state.group, copy:))
       let #(state, moved) =
@@ -5376,6 +5408,30 @@ fn match_moved(
       }
     }
   }
+}
+
+/// This project's own choice, which no client row names: a player moved into `copy` from the
+/// open world comes out where it stood, one moved on from its match's copy where it stood
+/// before that, and one from any other dungeon or a plot at the entrance.
+fn way_back_held(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  copy copy: MapId,
+) -> State {
+  let world_id = start_place.world_id(facts.place)
+  let way_back = case
+    dungeon.is_dungeon(tables: rules.tables, world_id:)
+    || residence_map.on_a_plot(place: facts.place)
+  {
+    True ->
+      option.to_result(state.group.stands, Nil)
+      |> result.try(fn(map) { group.way_back_from(group: state.group, map:) })
+      |> result.map(fn(back) { group.WayBack(..back, copy:) })
+      |> option.from_result
+    False -> Some(group.WayBack(copy:, place: facts.place))
+  }
+  State(..state, group: group.State(..state.group, way_back:))
 }
 
 /// What the guild feature reads of this character.
@@ -12083,22 +12139,26 @@ fn talent_asked(
       kind: character_ask.ChangingTalents(request:, seq:),
     )
   }
-  let refused = fn(change: String, tradeskill_id: TradeskillId, words) {
+  let #(change, changed) = case asked {
+    intent_character.TalentPick(tradeskill_id:, ..) -> #("pick", tradeskill_id)
+    intent_character.TalentReset(tradeskill_id:) -> #("reset", tradeskill_id)
+  }
+  let refused = fn(words) {
     tradeskill_refused(
       state:,
       seq:,
       named: "the talent "
         <> change
         <> " of the tradeskill "
-        <> int.to_string(tradeskill_id.value),
+        <> int.to_string(changed.value),
       words:,
-      frames: profession_told(
-        state:,
-        rules:,
-        tradeskill_id: tradeskill_id.value,
-      ),
+      frames: profession_told(state:, rules:, tradeskill_id: changed.value),
     )
   }
+  use <- bool.lazy_guard(
+    when: option.is_some(state.grid_craft.finishing),
+    return: fn() { refused(talents.finishing_words()) },
+  )
   case asked {
     intent_character.TalentPick(tradeskill_id:, tier_index:, bonus_id:) ->
       case
@@ -12111,8 +12171,7 @@ fn talent_asked(
           bonus_id:,
         )
       {
-        Error(reason) ->
-          refused("pick", tradeskill_id, talents.pick_words(reason:))
+        Error(reason) -> refused(talents.pick_words(reason:))
         Ok(pick) ->
           ask(store.PickTalent(
             account_id: rules.account_id,
@@ -12131,8 +12190,7 @@ fn talent_asked(
           tradeskill_id: tradeskill_id.value,
         )
       {
-        Error(reason) ->
-          refused("reset", tradeskill_id, talents.reset_words(reason:))
+        Error(reason) -> refused(talents.reset_words(reason:))
         Ok(talents.Reset(tradeskill_id:, picks:, price:)) ->
           ask(store.ResetTalents(
             account_id: rules.account_id,
@@ -12166,7 +12224,10 @@ fn talents_answered(
     settled(
       state,
       logs,
-      profession_told(state:, rules:, tradeskill_id: pick.tradeskill_id),
+      list.append(
+        profession_told(state:, rules:, tradeskill_id: pick.tradeskill_id),
+        bonuses_told(state:, rules:),
+      ),
     )
   }
   let named = talents.save_named(request:)
@@ -12205,11 +12266,15 @@ fn talents_answered(
       settled(
         state,
         [],
-        list.append(profession_told(state:, rules:, tradeskill_id:), [
-          currency.changed_frame(
-            currency_type_id: price.currency_type_id,
-            total: amount,
-          ),
+        list.flatten([
+          profession_told(state:, rules:, tradeskill_id:),
+          [
+            currency.changed_frame(
+              currency_type_id: price.currency_type_id,
+              total: amount,
+            ),
+          ],
+          bonuses_told(state:, rules:),
         ]),
       )
     }
@@ -16792,6 +16857,7 @@ fn craft_taken(
       now_unix_ms: step.unix_milliseconds(now:),
       schematic_id: schematic,
       count:,
+      bonuses: bonuses_of(state:, rules:),
     )
   case decided {
     Error(why) ->
@@ -16838,6 +16904,7 @@ fn circuit_started(
       known: state.schematics,
       materials: state.materials,
       items: state.items,
+      bonuses: bonuses_of(state:, rules:),
     )
   {
     Error(why) ->
@@ -16867,7 +16934,11 @@ fn circuit_start_drawn(
   let start =
     grid_craft.Start(
       ..starting.start,
-      socket_groups: circuit_craft.elements(sockets: starting.sockets, entropy:),
+      socket_groups: circuit_craft.elements(
+        sockets: starting.sockets,
+        drawable: starting.drawable,
+        entropy:,
+      ),
     )
   craft_start_asked(state:, rules:, start:, facts:, seq: None)
 }
@@ -16920,6 +16991,7 @@ fn circuit_judged(
     logged: state.logged,
     now_unix_ms: step.unix_milliseconds(now:),
     crafter_character_id: store.character_id_number(state.character_id),
+    bonuses: bonuses_of(state:, rules:),
   )
 }
 
@@ -17242,6 +17314,21 @@ fn talents_of(
   )
 }
 
+/// What follows a change of the picks: the client's whole list of bonuses, an empty one too,
+/// and for a circuit craft held its 0x0854 again, on which the craft window redraws the limits
+/// the bonuses change (0x084C alone redraws nothing).
+fn bonuses_told(state state: State, rules rules: Rules) -> List(Frame) {
+  [
+    talent_bonus.frame(bonuses: bonuses_of(state:, rules:)),
+    ..grid_craft.redrawn(current: state.grid_craft.current)
+  ]
+}
+
+/// The bonuses of the talents the state holds.
+fn bonuses_of(state state: State, rules rules: Rules) -> talent_bonus.Bonuses {
+  talent_bonus.of(picks: state.talent_picks, tables: rules.tables)
+}
+
 /// One 0x0860 for each of the entries, with the talents the state holds.
 fn profession_frames(
   state state: State,
@@ -17348,6 +17435,7 @@ fn grid_asked(
           known: state.schematics,
           materials: state.materials,
           items: state.items,
+          bonuses: bonuses_of(state:, rules:),
         )
       {
         Error(why) ->

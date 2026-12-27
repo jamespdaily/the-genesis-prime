@@ -76,6 +76,8 @@ import genesis_prime/data/table/item_proficiency
 import genesis_prime/data/table/item_quality
 import genesis_prime/data/table/item_random_stat
 import genesis_prime/data/table/item_rune_instance
+import genesis_prime/data/table/item_set
+import genesis_prime/data/table/item_set_bonus
 import genesis_prime/data/table/item_slot
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/item_stat
@@ -146,6 +148,7 @@ import genesis_prime/data/table/telegraph_damage
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_achievement_reward
 import genesis_prime/data/table/tradeskill_additive
+import genesis_prime/data/table/tradeskill_bonus
 import genesis_prime/data/table/tradeskill_harvesting_info
 import genesis_prime/data/table/tradeskill_material
 import genesis_prime/data/table/tradeskill_schematic2
@@ -210,6 +213,8 @@ import genesis_prime/root/table_loader/requirement
 ///   genesis_prime/character/item/equip_requirement).
 /// - ItemQuality and ItemRuneInstance, with Item2 and GameFormula: the rune slots a held armor
 ///   or weapon is sent with (genesis_prime/shared/item/sent_words).
+/// - ItemSet and ItemSetBonus, with ItemRuneInstance: the bonuses of a rune set and the power
+///   each needs (genesis_prime/shared/item/rune_effects).
 /// - ItemDisplay and ItemDisplaySourceEntry: what a worn item is drawn with
 ///   (genesis_prime/shared/item/worn_visual).
 /// - LootPinataInfo, with Creature2: the creature each loot chooses for its pickup unit
@@ -258,6 +263,7 @@ import genesis_prime/root/table_loader/requirement
 /// - TradeskillAchievementReward: the recipes a completed achievement rewards
 ///   (genesis_prime/character/achievement_earn).
 /// - TradeskillAdditive: the vector an additive moves a grid craft's marker by (genesis_prime/character/tradeskill/grid_craft).
+/// - TradeskillBonus: the kinds, filters and values of a talent's bonus (genesis_prime/shared/tradeskill/talent_bonus).
 /// - TradeskillHarvestingInfo: the tier and prerequisite of each harvest node
 ///   (genesis_prime/shared/creature/harvest_node).
 /// - TradeskillMaterial: the item each supply satchel slot counts (genesis_prime/character/item/supply_satchel).
@@ -405,6 +411,8 @@ pub fn entries() -> List(store.Entry) {
     item_quality.entry(),
     item_random_stat.entry(),
     item_rune_instance.entry(),
+    item_set.entry(),
+    item_set_bonus.entry(),
     item_slot.entry(),
     item_special.entry(),
     item_stat.entry(),
@@ -471,6 +479,7 @@ pub fn entries() -> List(store.Entry) {
     tradeskill.entry(),
     tradeskill_achievement_reward.entry(),
     tradeskill_additive.entry(),
+    tradeskill_bonus.entry(),
     tradeskill_harvesting_info.entry(),
     tradeskill_material.entry(),
     tradeskill_schematic2.entry(),

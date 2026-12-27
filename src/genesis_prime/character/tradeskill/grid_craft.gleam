@@ -62,6 +62,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/tradeskill/circuit
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/dict
@@ -264,6 +265,7 @@ pub fn start(
   known known: Set(Int),
   materials materials: List(HeldMaterial),
   items items: List(HeldItem),
+  bonuses bonuses: talent_bonus.Bonuses,
 ) -> Result(Start, Refusal) {
   let tables = at.tables
   let schematic_id = press.schematic_id
@@ -295,7 +297,14 @@ pub fn start(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
   )
   use paid <- result.try(
-    craft.paid(tables:, schematic:, materials:, items:, count: press.count)
+    craft.paid(
+      tables:,
+      schematic:,
+      materials:,
+      items:,
+      count: press.count,
+      bonuses:,
+    )
     |> result.map_error(Shared),
   )
   // The finish gives the item, so a recipe that could give none takes nothing now.
@@ -627,10 +636,19 @@ pub fn unpinned(
   }
 }
 
+/// The 0x854 of a circuit craft held, sent again for the craft window to redraw its limits,
+/// none for a grid craft or no craft.
+pub fn redrawn(current current: Option(CurrentCraft)) -> List(Frame) {
+  case current {
+    Some(held) if held.socket_groups != 0 -> [frame(current:)]
+    Some(_) | None -> []
+  }
+}
+
 /// The 0x854 that tells the client the craft it holds, schematic 0 for none: it rebuilds the
 /// window (`opcode.0x854`). The rune word holds a circuit craft's elements; the first circuit
 /// word pins no property, the catalysts are 0, as none is built, and the three multipliers 1.0,
-/// as no bonus is applied.
+/// as no bonus that changes one is applied.
 pub fn frame(current current: Option(CurrentCraft)) -> Frame {
   let #(schematic_id, craft_count, additive_count, marker, socket_groups) = case
     current
@@ -692,7 +710,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "the bonuses of talents, premium and loyalty on a grid craft: 0x854 sends each multiplier as 1.0, an additive's price and radius take none, and the highest additive tier is not raised",
+      missing: "the bonuses of premium and loyalty on a grid craft, and of its talents all but the material cost: 0x854 sends each multiplier as 1.0, an additive's price and radius take none, and the highest additive tier is not raised",
     ),
     gap.Entry(
       area: "Crafting",

@@ -4,8 +4,7 @@
 //// property's value of 10.0 a point).
 
 import genesis_prime/data/table/id.{UnitProperty2Id}
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
-import genesis_prime/shared/item/durability
+import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/gear
 import gleam/dict
 import gleam/result
@@ -40,16 +39,8 @@ pub fn a_worn_items_rune_adds_its_own_stats_test() -> Nil {
     ])
   assert added(legs, filled_legs) == 80.0 as "in an item of item level 10"
   assert added(chest, filled_chest) == 80.0 as "in an item of item level 100"
-  let broken = fn(item: HeldItem) {
-    HeldItem(
-      ..item,
-      words: ItemWords(
-        ..item.words,
-        durability_lost: durability.most_of(tables:, item:),
-      ),
-    )
-  }
-  assert given(broken(filled_chest)) == 0.0 as "a broken item gives none"
+  assert given(rune_support.broken(tables:, item: filled_chest)) == 0.0
+    as "a broken item gives none"
   let misfit =
     rune_support.holding(
       item: legs,

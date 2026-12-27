@@ -44,19 +44,6 @@ fn started_spells(effects: List(Effect)) -> List(Int) {
   list.map(starts(effects), fn(start) { start.1 })
 }
 
-/// The ids of the casts that started with this Spell4 id.
-fn started_ids_of(
-  effects effects: List(Effect),
-  spell4_id spell4_id: Int,
-) -> List(Int) {
-  list.filter_map(starts(effects), fn(start) {
-    case start.1 == spell4_id {
-      True -> Ok(start.0)
-      False -> Error(Nil)
-    }
-  })
-}
-
 /// The effect infos of every go frame in the effects.
 fn listed_effects(effects: List(Effect)) -> List(SpellEffectInfo) {
   list.flat_map(support.goes_in(effects:), fn(go) {
@@ -99,8 +86,10 @@ pub fn discharge_shows_power_charge_1_then_2_then_the_third_pulse_turns_the_stac
   assert started_spells(third.1) == [80_382, 80_383, 42_568]
     as "pulse 3: 33154 fails at 2 stacks and 32921 passes (Prerequisite.prerequisiteTypeId.59); 80383 starts 42568, the Actuator, by its Proxy 212837 (trace §5)"
   assert listed(effects: third.1, effect_id: 96_819) == 0
-  let first_charge = started_ids_of(effects: first.1, spell4_id: 42_569)
-  let second_charge = started_ids_of(effects: second.1, spell4_id: 42_569)
+  let first_charge =
+    support.started_cast_ids(effects: first.1, spell4_id: 42_569)
+  let second_charge =
+    support.started_cast_ids(effects: second.1, spell4_id: 42_569)
   assert support.removed_targets(support.writes(effects: third.1))
     == list.map(list.append(first_charge, second_charge), fn(id) { #(id, [7]) })
     as "80383 takes both Power Charge casts off the caster, oldest first: one 0x811 each (opcode.0x811)"

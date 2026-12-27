@@ -1241,11 +1241,12 @@ pub fn entry_holding_talents(
   tradeskills tradeskills: List(store.HeldTradeskill),
   achievements achievements: List(store.HeldAchievement),
   talent_picks talent_picks: List(store.HeldTalent),
+  current_craft current_craft: Option(store.CurrentCraft),
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   entry_holding_state(
     tables:,
     character:,
-    current_craft: None,
+    current_craft:,
     schematics: [],
     hidden_centres: [],
     tradeskills:,

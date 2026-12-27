@@ -853,6 +853,9 @@ pub fn a_spell_that_only_selects_names_each_unit_at_once_without_a_tell_test() -
       ]),
     ]
     as "Crush's first spell has only a Proxy on its area: the go names its foe with no effect info (Spell4.32812.area)"
+  let assert [strike.Went(in_area:, ..)] =
+    strike_support.only(effects:, kinds: [strike_support.RoundClosed])
+  assert in_area == [10] as "the closed round names the units the area chose"
   assert tells(effects:) == []
 }
 
@@ -4030,11 +4033,22 @@ fn round_closed_in_four_walks(round round: strike.Round) -> strike.Effect {
     })
   case round.asked {
     strike.ForGo(asked:) ->
-      strike.Went(asked:, struck:, gates_passed:, node_left_out:, stack_lodged:)
+      strike.Went(
+        asked:,
+        in_area: round.in_area,
+        struck:,
+        gates_passed:,
+        node_left_out:,
+        stack_lodged:,
+      )
     strike.ForTick(asked:) ->
       strike.Ticked(asked:, struck: list.first(struck) |> option.from_result)
-    strike.ForBot(asked:) ->
-      strike.BotWent(asked:, struck: list.first(struck) |> option.from_result)
+    strike.ForBot(asked:, area_effects:) ->
+      strike.BotWent(
+        asked:,
+        area_effects:,
+        struck: list.first(struck) |> option.from_result,
+      )
   }
 }
 
@@ -4085,13 +4099,19 @@ pub fn settle_folds_the_places_in_one_walk_test() -> Nil {
     ),
   ]
   let go_round =
-    strike.Round(asked: strike.ForGo(asked: go), places:, deadline_ms: 2000)
+    strike.Round(
+      asked: strike.ForGo(asked: go),
+      in_area: [10],
+      places:,
+      deadline_ms: 2000,
+    )
   assert strike.round_closed(round: go_round)
     == round_closed_in_four_walks(round: go_round)
     as "a go's round tells what the four walks told"
   let tick_round =
     strike.Round(
       asked: strike.ForTick(asked: tick_asked(go: 0, tick: 1)),
+      in_area: [],
       places:,
       deadline_ms: 2000,
     )
