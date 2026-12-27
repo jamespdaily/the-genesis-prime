@@ -1936,6 +1936,11 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
       ),
       #("the_bound_contains_the_sampled_walk_test", "world-data", True),
       #(
+        "every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test",
+        "world-data",
+        True,
+      ),
+      #(
         "the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test",
         "spawn-counts",
         True,

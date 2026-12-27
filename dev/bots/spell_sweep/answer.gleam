@@ -4,6 +4,7 @@
 import bots/sitting_bot/cast_checks
 import bots/sitting_bot/effects.{type Effect}
 import genesis_prime/data/message/cast_result
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -29,36 +30,30 @@ pub type Answer {
   NoAnswer
 }
 
-/// The units a press can reach: the caster, the grouped ally and the creatures.
+/// The units a press can reach: the caster, the grouped ally and the creature the sweep
+/// presses at.
 pub type Units {
-  Units(caster: Int, ally: Option(Int), foes: List(Int))
+  Units(caster: Int, ally: Option(Int), foe: Int)
 }
 
-/// Whom everything a press's casts did reached: a creature, the grouped ally, the caster, and
-/// whether a unit was made for the caster.
+/// Whom everything a press's casts did reached: the sweep's creature, the grouped ally, the
+/// caster, and whether a unit was made for the caster.
 pub type Reach {
   Reach(foe: Bool, ally: Bool, self: Bool, summon: Bool)
 }
 
-/// The stats of a 0x938 a cast alone moves. A shield moves as the creature strikes and comes
-/// back, a weapon is drawn by any cast and a level is no cast's.
-const cast_stats = ["interrupt armor", "absorption"]
-
-/// The reach of the press `client_cast_id` of Spell4 `spell4_id`, sent at `sent_ms`, over
-/// every frame read from the press to the end of its wait (`seen`) and the units made for the
-/// caster in that time (`summoned`).
+/// The reach of the press `client_cast_id` of Spell4 `spell4_id`, over every frame read from
+/// the press to the end of its wait (`seen`) and the units made for the caster in that time
+/// (`summoned`).
 ///
 /// The press's casts are the cast its 0x7fd gives and each cast a 0x7ff names the spell or its
 /// root for (a child cast has the pressed spell as its root), less any cast another press's
 /// 0x7fd gives. A go (0x7f4) or a tick (0x7f8) of those casts reaches each unit it names, with
-/// or without an effect row. A property (0x93a) or stat (0x938) change names no cast, so one of
-/// the caster's own unit counts only inside the reply window: a later one is as likely the end
-/// of an earlier press's buff.
+/// or without an effect row.
 pub fn reach(
   units units: Units,
   client_cast_id client_cast_id: Int,
   spell4_id spell4_id: Int,
-  sent_ms sent_ms: Int,
   seen seen: List(Timed),
   summoned summoned: List(Int),
 ) -> Reach {
@@ -79,21 +74,10 @@ pub fn reach(
         _ -> []
       }
     })
-  let changed =
-    list.any(seen, fn(timed) {
-      cast_checks.inside_window(sent_ms:, at_ms: timed.at_ms)
-      && case timed.effect {
-        effects.PropertiesChanged(unit_id:, properties: [_, ..]) ->
-          unit_id == units.caster
-        effects.UnitStat(unit_id:, stat:, ..) ->
-          unit_id == units.caster && list.contains(cast_stats, stat)
-        _ -> False
-      }
-    })
   Reach(
-    foe: list.any(named, list.contains(units.foes, _)),
+    foe: list.contains(named, units.foe),
     ally: list.any(named, fn(unit_id) { Some(unit_id) == units.ally }),
-    self: changed || list.contains(named, units.caster),
+    self: list.contains(named, units.caster),
     summon: summoned != [],
   )
 }
@@ -155,16 +139,42 @@ pub fn baseline_word(answer answer: Answer, reach reach: Reach) -> String {
   }
 }
 
-/// The foe and the ally a press reached, else what was made for the caster, else the caster,
-/// else nothing.
+/// The result word of a press that reached nothing.
+const nothing_word = "nothing"
+
+const foe_part = "foe"
+
+const ally_part = "ally"
+
+const self_part = "self"
+
+const summon_part = "summon"
+
+/// Every part the press reached, joined by "+" (`foe+self`), else "nothing".
 fn reach_word(reach reach: Reach) -> String {
-  case reach {
-    Reach(foe: True, ally: True, ..) -> "foe+ally"
-    Reach(foe: True, ally: False, ..) -> "foe"
-    Reach(foe: False, ally: True, ..) -> "ally"
-    Reach(foe: False, ally: False, summon: True, ..) -> "summon"
-    Reach(foe: False, ally: False, summon: False, self: True) -> "self"
-    Reach(foe: False, ally: False, summon: False, self: False) -> "nothing"
+  let parts =
+    [
+      #(reach.foe, foe_part),
+      #(reach.ally, ally_part),
+      #(reach.self, self_part),
+      #(reach.summon, summon_part),
+    ]
+    |> list.key_filter(True)
+  case parts {
+    [] -> nothing_word
+    [_, ..] -> string.join(parts, "+")
+  }
+}
+
+/// The parts a result word names, none for "nothing", or `Error(Nil)` for a word that is no
+/// reach (a refusal, no answer, a press with no go).
+pub fn parts_of(word word: String) -> Result(List(String), Nil) {
+  use <- bool.guard(word == nothing_word, Ok([]))
+  let parts = string.split(word, "+")
+  let known = [foe_part, ally_part, self_part, summon_part]
+  case list.all(parts, list.contains(known, _)) {
+    True -> Ok(parts)
+    False -> Error(Nil)
   }
 }
 

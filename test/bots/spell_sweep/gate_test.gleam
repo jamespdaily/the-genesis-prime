@@ -366,11 +366,11 @@ pub fn baseline_file_parses_and_holds_every_ability_test() -> Nil {
 /// the word each holds.
 const caster_lines = [
   #(2, 51_605, "foe"),
-  #(1, 32_320, "foe"),
-  #(2, 41_341, "foe"),
-  #(2, 34_669, "foe"),
-  #(3, 36_821, "foe+ally"),
-  #(7, 35_356, "foe"),
+  #(1, 32_320, "foe+self"),
+  #(2, 41_341, "foe+self"),
+  #(2, 34_669, "foe+self"),
+  #(3, 36_821, "foe+ally+self"),
+  #(7, 35_356, "foe+self"),
 ]
 
 /// The committed baseline holds each of the caster lines to the reach the Caster-kind press

@@ -33,6 +33,7 @@ import gleam/string
 /// row and 2 to 9 for a tier row, whose `expected` is the tier's Spell4 row; `crash` holds the
 /// error-level log lines written from the press before to the end of its wait. `answer` is
 /// read from the reply window, `reach` from everything up to the end of the wait.
+/// `pressed_again` says the row is that of a second press, made after a refusal for Actuators.
 pub type Row {
   Row(
     expected: Expected,
@@ -45,6 +46,7 @@ pub type Row {
     scene: PressScene,
     placed: Option(Placed),
     reach: answer.Reach,
+    pressed_again: Bool,
   )
 }
 
@@ -155,7 +157,6 @@ type Bot {
     grouped: Bool,
     log: List(Timed),
     summoned: List(Int),
-    foes: List(Int),
   )
 }
 
@@ -214,7 +215,6 @@ pub fn sweep(
       ),
       log: [],
       summoned: [],
-      foes: list.unique([seat.creature, ..creatures_in(seat.entry)]),
     )
   // Lines the node wrote before the first press belong to no row: the read that turns the
   // bot to the creature takes them, and they are dropped.
@@ -304,8 +304,10 @@ fn row_with_its_resource(
 ) -> #(Bot, Row) {
   let #(bot, pressed) = row_of(bot: awaited_the_creature(bot:), row:, tier:)
   case pressed.answer {
-    answer.Refused(result:) if result == short_of_actuators ->
-      row_of(bot: relogged(bot:), row:, tier:)
+    answer.Refused(result:) if result == short_of_actuators -> {
+      let #(bot, again) = row_of(bot: relogged(bot:), row:, tier:)
+      #(bot, Row(..again, pressed_again: True))
+    }
     _ -> #(bot, pressed)
   }
 }
@@ -357,13 +359,6 @@ fn relogged(bot bot: Bot) -> Bot {
       grouped: grouped_after(grouped: False, mate: bot.seat.mate, frames: entry),
     )
   faced_the_creature(bot: awaited_the_creature(bot:))
-}
-
-/// The unit ids of the creatures the frames create.
-fn creatures_in(frames: List(Frame)) -> List(Int) {
-  list.map(game_client.creatures_created_in(frames:), fn(creature) {
-    creature.unit_id
-  })
 }
 
 /// The entry's frames and the bytes beyond, read on until the group is written (0x427).
@@ -488,14 +483,12 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
         bot:,
         answer: first,
         seen:,
-        sent_ms:,
         client_cast_id: sent_cast_id,
         ..,
       ) = first_press
       let bot = released(bot:, after: first_press, row:, bag_index:, target:)
       let bot = waited(bot:)
-      let #(bot, reach) =
-        reached(bot:, row:, client_cast_id: sent_cast_id, sent_ms:)
+      let #(bot, reach) = reached(bot:, row:, client_cast_id: sent_cast_id)
       // The presses that follow are made with the creature selected, as before this one.
       game_client.set_target(game: bot.seat.game, unit_id: bot.seat.creature)
       #(
@@ -515,6 +508,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           scene:,
           placed: None,
           reach:,
+          pressed_again: False,
         ),
       )
     }
@@ -541,8 +535,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
       let bot = waited(bot:)
       let #(bot, placed) =
         placed_of(bot:, row:, after: first_press, caster: scene.caster)
-      let #(bot, reach) =
-        reached(bot:, row:, client_cast_id: sent_cast_id, sent_ms:)
+      let #(bot, reach) = reached(bot:, row:, client_cast_id: sent_cast_id)
       #(
         bot,
         Row(
@@ -560,6 +553,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           scene:,
           placed:,
           reach:,
+          pressed_again: False,
         ),
       )
     }
@@ -578,14 +572,13 @@ fn reached(
   bot bot: Bot,
   row row: Expected,
   client_cast_id client_cast_id: Int,
-  sent_ms sent_ms: Int,
 ) -> #(Bot, answer.Reach) {
   let #(bot, _) = read_now(bot:)
   let units =
     answer.Units(
       caster: bot.player,
       ally: option.map(bot.seat.mate, fn(mate) { mate.unit_id }),
-      foes: bot.foes,
+      foe: bot.seat.creature,
     )
   #(
     bot,
@@ -593,7 +586,6 @@ fn reached(
       units:,
       client_cast_id:,
       spell4_id: row.spell4_id,
-      sent_ms:,
       seen: bot.log,
       summoned: bot.summoned,
     ),
@@ -987,7 +979,6 @@ fn read_frames(bot bot: Bot) -> #(Bot, List(Frame), List(Timed)) {
       have:,
       grouped: grouped_after(grouped: bot.grouped, mate: bot.seat.mate, frames:),
       log: list.append(bot.log, timed),
-      foes: list.unique(list.append(bot.foes, creatures_in(frames))),
       summoned: list.append(bot.summoned, summoned),
       crash:,
       book:,
@@ -1045,7 +1036,7 @@ pub fn lines(
       spell4_id: row.expected.spell4_id,
       first_go:,
       result:,
-      pressed_again: False,
+      pressed_again: row.pressed_again,
       sample: is_sample(rows:, row:),
     )
   })
@@ -1115,7 +1106,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell sweep",
-      missing: "a press reads as reaching the units its casts' goes (0x7f4) and ticks (0x7f8) name, and a change of the caster's properties, interrupt armor or absorption counts as its own only inside the reply window: these changes name no cast, so an earlier press's buff that ends inside the window reads as this press's, and one this press makes after the window is not read. A change of the shield is not counted, since a creature's strike moves it too",
+      missing: "a press reads as reaching the units its casts' goes (0x7f4) and ticks (0x7f8) name, and the caster also for a unit made for it: a change of the caster's properties, stats or resources names no cast and is not read, so a spell that only gives its caster a resource (Recharge, Preparation) reads nothing",
+    ),
+    gap.Entry(
+      area: "Spell sweep",
+      missing: "the sweep from 12 m with no ally (the nightly's) holds its rows to the refusals their raw rows explain and to the plans' unplanned rows, and not to crash lines: its run shares the node with other tests, whose lines it would take, so a crash met only at 12 m is not flagged",
     ),
     gap.Entry(
       area: "Spell sweep",

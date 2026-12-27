@@ -392,23 +392,28 @@ const retaken_rows = [52_456, 52_461, 52_462, 59_583, 59_585, 59_589]
 /// the creature where the frames placed it. A line pressed in a fight is held to no reason, and
 /// the three Targeted Esper buffs (32820, 32821 and 32823) are Targeted, not Caster-kind; the
 /// sweep's gaps state both. It reads the run from 12 m, a second run of every class and tier,
-/// so it is the nightly's.
+/// so it is the nightly's. Every row of that run is also held to the flags of its answer (no
+/// refusal its raw rows do not explain, no answer of a row the plans leave out), and not to
+/// its crash lines, which may be another test's.
 pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(450_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
-  let rows =
-    list.filter(
-      caster_rows_of(runs: spell_sweep_support.far_tiered_run_of(
-        faction_id: spell_sweep_support.gate_faction,
-      )),
-      fn(entry) {
-        let scene = { entry.1 }.scene
-        { entry.1 }.answer == answer.NoTargetInReach
-        && scene.creature_alive
-        && !scene.creature_fighting
-      },
+  let runs =
+    spell_sweep_support.far_tiered_run_of(
+      faction_id: spell_sweep_support.gate_faction,
     )
+  let answers_alone =
+    list.map(rows_of(runs:), fn(row) { spell_sweep.Row(..row, crash: []) })
+  assert spell_sweep_support.flag_lines(rows: answers_alone) == []
+    as "no row from 12 m is refused without a reason or cast though unplanned"
+  let rows =
+    list.filter(caster_rows_of(runs:), fn(entry) {
+      let scene = { entry.1 }.scene
+      { entry.1 }.answer == answer.NoTargetInReach
+      && scene.creature_alive
+      && !scene.creature_fighting
+    })
   assert rows != [] as "some Caster-kind abilities answer no target"
   let tables = client_tables.shared()
   list.each(rows, fn(entry) {

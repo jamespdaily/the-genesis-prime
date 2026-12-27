@@ -6,7 +6,9 @@
 //// a line of it to the client: it holds the server to what it answered then, so a change of
 //// answer is seen, and does not say that an answer is right.
 
+import bots/spell_sweep/answer
 import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/order
@@ -62,10 +64,8 @@ const sample_word = "sample"
 
 /// The column of a yes-or-no field: its word, else `-`.
 fn flag_word(set set: Bool, word word: String) -> String {
-  case set {
-    True -> word
-    False -> "-"
-  }
+  use <- bool.guard(set, word)
+  "-"
 }
 
 /// The yes or no a column holds, or `Error(Nil)` for anything else.
@@ -114,26 +114,68 @@ pub fn parse(text text: String) -> Result(List(Line), BadLine) {
 /// a fall (a failure).
 pub const unplanned_word = "unplanned"
 
-/// How far a result word goes: a spell the plans leave out is -1, a refusal, no answer or a
-/// press with no go is 0, a press that reached nothing 1, one that reached the caster or made
-/// a unit 2, one that reached the foe or the ally 3, and one that reached both 4. Two words
-/// of one rank are different reaches, so neither stands for the other.
+/// How far an answer word goes (`answer.word`, the first go's): a spell the plans leave out is
+/// -1, a refusal or no answer is 0, a press that found no target 1, a cast or an effect 2.
 pub fn rank(result result: String) -> Int {
   case result {
     word if word == unplanned_word -> -1
-    "foe+ally" -> 4
-    "foe" | "ally" -> 3
-    "self" | "summon" -> 2
-    "nothing" -> 1
+    "cast" | "effect" -> 2
+    "no target" -> 1
     _ -> 0
   }
 }
 
-/// A run held to the baseline. A spell whose result is not the baseline's and not a strict rise
-/// in rank fails, naming its class, its Spell4 id and both results: a lower rank is worse, and
-/// another word of the same rank (a refusal that became another refusal or silence) is a change
-/// a player would meet. A strict rise is a note that says to re-baseline. A spell the baseline
-/// or the run lacks fails, and so does a run that seated fewer than the six classes.
+/// How one word of a line stands against the baseline's.
+type Change {
+  Same
+  Better
+  Differs
+  Worse
+}
+
+fn by_rank(was was: Int, now now: Int) -> Change {
+  case int.compare(now, was) {
+    order.Lt -> Worse
+    order.Eq -> Differs
+    order.Gt -> Better
+  }
+}
+
+fn first_go_change(was was: String, now now: String) -> Change {
+  use <- bool.guard(was == now, Same)
+  by_rank(was: rank(was), now: rank(now))
+}
+
+/// Between two reaches, one that lacks a part the baseline's holds is worse, whatever it has
+/// gained. Else a reach is above a word that is none.
+fn result_change(was was: String, now now: String) -> Change {
+  use <- bool.guard(was == now, Same)
+  case answer.parts_of(was), answer.parts_of(now) {
+    Ok(held), Ok(reached) ->
+      case list.all(held, list.contains(reached, _)) {
+        True -> Better
+        False -> Worse
+      }
+    _, _ -> by_rank(was: result_rank(was), now: result_rank(now))
+  }
+}
+
+/// A result word that is no reach ranks as an unplanned line or 0, "nothing" 1 and any reach 2.
+fn result_rank(word word: String) -> Int {
+  case answer.parts_of(word) {
+    Ok([]) -> 1
+    Ok([_, ..]) -> 2
+    Error(Nil) -> int.min(rank(word), 0)
+  }
+}
+
+/// A run held to the baseline. A line's first go and its result are each judged, and a spell
+/// fails, naming its class, its Spell4 id and both lines' words, when either is worse or is
+/// another word of the same rank (a refusal that became another refusal or silence), which a
+/// player would meet; else a rise of either is a note that says to re-baseline. A press made
+/// again after a refusal for Actuators is a note, and fails until the baseline says so. A spell
+/// the baseline or the run lacks fails, and so does a run that seated fewer than the six
+/// classes.
 pub fn compare(baseline baseline: List(Line), run run: Run) -> Verdict {
   let seated = list.filter(classes, list.contains(run.seated, _))
   let not_seated = case list.length(seated) == list.length(classes) {
@@ -167,20 +209,52 @@ fn lacks(line line: Line, why why: String) -> String {
 }
 
 fn judge(was was: Line, now now: Line) -> Verdict {
+  let words = judge_words(was:, now:)
+  let again = judge_again(was:, now:)
+  Verdict(
+    failures: list.append(words.failures, again.failures),
+    notes: list.append(words.notes, again.notes),
+  )
+}
+
+fn judge_words(was was: Line, now now: Line) -> Verdict {
+  let changes = [
+    first_go_change(was: was.first_go, now: now.first_go),
+    result_change(was: was.result, now: now.result),
+  ]
+  let held = fn(line: Line) { line.first_go <> ", " <> line.result }
   let named = fn(what) {
     lacks(
       now,
-      what <> " (baseline: " <> was.result <> ", run: " <> now.result <> ")",
+      what <> " (baseline: " <> held(was) <> "; run: " <> held(now) <> ")",
     )
   }
-  case was.result == now.result {
-    True -> Verdict([], [])
-    False ->
-      case int.compare(rank(now.result), rank(was.result)) {
-        order.Lt -> Verdict([named("it does worse")], [])
-        order.Eq -> Verdict([named("it answers differently")], [])
-        order.Gt ->
-          Verdict([], [named("it does better, re-baseline to " <> now.result)])
-      }
+  let has = list.contains(changes, _)
+  case has(Worse), has(Differs), has(Better) {
+    True, _, _ -> Verdict([named("it does worse")], [])
+    False, True, _ -> Verdict([named("it answers differently")], [])
+    False, False, True ->
+      Verdict([], [named("it does better, re-baseline to " <> held(now))])
+    False, False, False -> Verdict([], [])
+  }
+}
+
+fn judge_again(was was: Line, now now: Line) -> Verdict {
+  let pressed_again = lacks(now, "pressed again after a refusal for Actuators")
+  case was.pressed_again, now.pressed_again {
+    False, False -> Verdict([], [])
+    True, True -> Verdict([], [pressed_again])
+    False, True ->
+      Verdict(
+        [
+          lacks(
+            now,
+            "it is pressed again for Actuators, which the baseline does not name",
+          ),
+        ],
+        [pressed_again],
+      )
+    True, False ->
+      Verdict([], [lacks(now, "it is not pressed again now, re-baseline")])
   }
 }

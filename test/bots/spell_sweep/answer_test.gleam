@@ -187,7 +187,7 @@ const ally = 0x3002
 
 const creature = 0x2001
 
-const scene = answer.Units(caster: player, ally: Some(ally), foes: [creature])
+const scene = answer.Units(caster: player, ally: Some(ally), foe: creature)
 
 /// The cast id of a child of the press's cast, and its Spell4.
 const child_cast_id = 8
@@ -245,7 +245,6 @@ fn word_of(
       units: scene,
       client_cast_id:,
       spell4_id: spell,
-      sent_ms:,
       seen:,
       summoned:,
     )
