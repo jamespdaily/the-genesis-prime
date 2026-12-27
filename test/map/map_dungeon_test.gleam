@@ -1189,6 +1189,9 @@ const iris_doors = [
   #(36, 46_269_688_927_220),
 ]
 
+/// The spawns of the ten cargo crates.
+const cargo_crates = [21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+
 /// The spawns of the eight ambushers.
 const ambushers = [1, 2, 3, 4, 5, 6, 7, 8]
 
@@ -1224,8 +1227,9 @@ fn wing_creature(
 }
 
 /// A copy of Fragment Zero with its goals' creatures, objects and doors, started, nobody in
-/// it. Spawn 9, the boss of 4423, stands by the start, so that it can be slain early.
-fn fragment_zero_state() -> State {
+/// it, and a cargo crate at each of the spawns `crates`. Spawn 9, the boss of 4423, stands by
+/// the start, so that it can be slain early.
+fn fragment_zero_state(crates crates: List(Int)) -> State {
   let state =
     map_support.in_map_with_objects(
       map: fragment_zero_copy,
@@ -1256,16 +1260,27 @@ fn fragment_zero_state() -> State {
           faction_id: 219,
           base_faction_id: 219,
         ),
-        ..list.map(iris_doors, fn(door) {
-          StaticObject(
-            ..spawn_support.door(
-              number: door.0,
-              creature_id: 65_769,
-              place: in_wing(hall_48682),
-            ),
-            world_object_id: door.1,
-          )
-        })
+        ..list.append(
+          list.map(crates, fn(number) {
+            StaticObject(
+              ..spawn_support.holoring(number:, place: in_wing(hall_48682)),
+              unit_type: static_object.Collectible,
+              creature_id: Creature2Id(67_965),
+              faction_id: 219,
+              base_faction_id: 219,
+            )
+          }),
+          list.map(iris_doors, fn(door) {
+            StaticObject(
+              ..spawn_support.door(
+                number: door.0,
+                creature_id: 65_769,
+                place: in_wing(hall_48682),
+              ),
+              world_object_id: door.1,
+            )
+          }),
+        )
       ],
     )
   spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started)).0
@@ -1312,9 +1327,9 @@ type Walked {
   )
 }
 
-fn walked_to_the_first_talk() -> Walked {
+fn walked_to_the_first_talk(crates crates: List(Int)) -> Walked {
   let #(state, joined, readied) =
-    boards(fragment_zero_state(), 6000, 1, in_wing(start_48725))
+    boards(fragment_zero_state(crates:), 6000, 1, in_wing(start_48725))
   assert list.filter(
       list.append(starts_at(joined), starts_at(readied)),
       list.contains([16, 17, 18, ..ambushers], _),
@@ -1347,7 +1362,7 @@ fn walked_to_the_first_talk() -> Walked {
 
 pub fn a_talk_told_after_its_player_left_counts_test() -> Nil {
   use <- owned_test.run(60_000)
-  let state = walked_to_the_first_talk().state
+  let state = walked_to_the_first_talk(crates: []).state
   let from = map_support.unit(state:, connection: 1)
   let #(hugo, _) = spawns.creature_of(state:, spawn: 17)
   let #(state, _) = spawns.leave(state:, at_ms: 6800, connection: 1)
@@ -1385,7 +1400,7 @@ pub fn a_talk_told_after_its_player_left_counts_test() -> Nil {
 
 pub fn held_creatures_appear_with_their_goals_and_a_reset_copy_has_its_doors_shut_test() -> Nil {
   use <- owned_test.run(60_000)
-  let walked = walked_to_the_first_talk()
+  let walked = walked_to_the_first_talk(crates: [])
   assert starts_at(walked.ambushed) == ambushers
   assert counted_of(walked.last_ambusher, walked.state, 1, 4425) == [8]
   assert counted_of(walked.lab, walked.state, 1, 4423) == [1]
@@ -1418,4 +1433,90 @@ pub fn held_creatures_appear_with_their_goals_and_a_reset_copy_has_its_doors_shu
     )
   let #(_, joined, _) = boards(state, 9300, 1, in_wing(hall_48682))
   assert stands_created(joined) == list.repeat(#(65_769, Ok(3)), 6)
+}
+
+/// The unit ids of the static objects a step creates for the player `connection`, by spawn.
+fn object_units(
+  taken: QuietServiceStep(map_message.Outgoing),
+  state: State,
+  connection: Int,
+) -> List(#(Int, Int)) {
+  list.key_filter(
+    spawns.sends(taken),
+    step.Unit(map_support.unit(state:, connection:)),
+  )
+  |> list.flat_map(fn(message) {
+    case message {
+      map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
+        list.map(units, fn(unit) {
+          let SpawnId(number) = unit.0
+          #(number, static_object.unit_id(created: unit.1))
+        })
+      _ -> []
+    }
+  })
+}
+
+/// The unit ids a step tells the player `connection` it no longer sees.
+fn unseen_by(
+  taken: QuietServiceStep(map_message.Outgoing),
+  state: State,
+  connection: Int,
+) -> List(Int) {
+  list.key_filter(
+    spawns.sends(taken),
+    step.Unit(map_support.unit(state:, connection:)),
+  )
+  |> list.flat_map(fn(message) {
+    case message {
+      map_message.Noticed(notice: map_message.ObjectsUnseen(unit_ids:)) ->
+        unit_ids
+      _ -> []
+    }
+  })
+}
+
+pub fn a_counted_crate_leaves_every_players_sight_until_a_new_copy_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = walked_to_the_first_talk(crates: cargo_crates).state
+  let from = map_support.unit(state:, connection: 1)
+  let #(state, joined, readied) = boards(state, 8000, 2, in_wing(hall_48682))
+  let shown =
+    list.append(object_units(joined, state, 2), object_units(readied, state, 2))
+  let assert Ok(second_crate) = list.key_find(shown, 21)
+
+  let #(state, taken) = use_told(state, from, 21)
+  assert counted_of(taken, state, 2, 4431) == [1]
+  assert unseen_by(taken, state, 2) == [second_crate]
+  assert list.length(unseen_by(taken, state, 1)) == 1
+    as "the player who used it no longer sees it"
+
+  // The event ends, and the crate stays out of sight; the next one stands.
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 2)
+  let #(state, _) = talk_told(state, from, 17)
+  let #(state, _) = walks(state, rest_48683)
+  let #(state, last) = talk_told(state, from, 18)
+  assert counted_of(last, state, 1, 4642) == [1]
+  let #(state, joined, readied) = boards(state, 9100, 2, in_wing(hall_48682))
+  let seen =
+    list.append(objects_seen(joined, state, 2), objects_seen(readied, state, 2))
+  assert !list.contains(seen, 21)
+  assert list.contains(seen, 22)
+
+  // A new copy has it again.
+  let #(state, _) = spawns.leave(state:, at_ms: 9200, connection: 1)
+  let #(state, _) = spawns.leave(state:, at_ms: 9200, connection: 2)
+  let #(state, _) =
+    spawns.feed(
+      state:,
+      at_ms: 9300,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy(unless_made_since_unix_ms: None),
+      )),
+    )
+  let #(state, joined, readied) = boards(state, 9400, 1, in_wing(hall_48682))
+  let seen =
+    list.append(objects_seen(joined, state, 1), objects_seen(readied, state, 1))
+  assert list.contains(seen, 21)
 }
