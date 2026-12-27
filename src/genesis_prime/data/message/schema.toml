@@ -6560,6 +6560,156 @@ fields = [
 ]
 
 [[message]]
+id = 0x0397
+name = "account_friend_invite_by_email"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x397"
+summary = "the client invites the account registered to this email to be an account friend, after it has checked the email against text rule 21 and the note against text rule 22"
+fields = [
+  { name = "email", kind = "wide_text", evidence = "opcode.0x397", named_by = "opcode.0x397" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x397", named_by = "opcode.0x397" },
+]
+
+[[message]]
+id = 0x0398
+name = "account_friend_invite_by_friend"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x398"
+summary = "the client invites a character friend it holds to be an account friend (AccountAddByUpgrade), after it has checked the note against text rule 22"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x398", named_by = "opcode.0x398" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x398", named_by = "opcode.0x398" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x398", named_by = "opcode.0x398" },
+]
+
+[[message]]
+id = 0x03A1
+name = "account_friend_invite_answer"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3a1"
+summary = "the client answers an account friend invite by its id: the bit is 1 to accept"
+fields = [
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3a1", named_by = "opcode.0x3a1" },
+  { name = "accept", kind = "unsigned", bits = 1, evidence = "opcode.0x3a1", named_by = "opcode.0x3a1" },
+]
+
+[[message]]
+id = 0x03A2
+name = "account_friend_invite_seen"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3a2"
+summary = "the player has seen an account friend invite; the client marks it itself and sends it once"
+fields = [
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3a2", named_by = "opcode.0x3a2" },
+]
+
+[[message]]
+id = 0x03AF
+name = "account_friend_remove"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3af"
+summary = "the client removes an account friend by its friendship id"
+fields = [
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3af", named_by = "opcode.0x3af" },
+]
+
+[[message]]
+id = 0x039F
+name = "account_friend_invites_received"
+direction = "server_to_client"
+evidence = "opcode.0x39f"
+summary = "the account friend invites that wait: the client keeps each invite it does not hold already and raises FriendshipAccountInvitesRecieved"
+fields = [
+  { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x39f", named_by = "opcode.0x39f" },
+  { name = "invites", kind = "array", count_bits = 32, element = "account_friend_invite", evidence = "opcode.0x39f", named_by = "opcode.0x39f" },
+]
+
+[[record]]
+name = "account_friend_invite"
+evidence = "opcode.0x39f"
+summary = "one invite of the 0x039F list: its id, its type, the inviter's display name and note, the days until it expires and whether it was seen"
+fields = [
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "opcode.0x39f", named_by = "opcode.0x39f" },
+  { name = "invite_type", kind = "unsigned", bits = 2, evidence = "opcode.0x39f", open = "What do the values of the invite type (Lua strInviteType) mean? The client hands the number to the UI and no .lua file of the client holds the text InviteType; the server sends 0." },
+  { name = "inviter_name", kind = "wide_text", evidence = "opcode.0x39f", named_by = "opcode.0x39f" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x39f", named_by = "opcode.0x39f" },
+  { name = "days_until_expiry", kind = "float32", evidence = "opcode.0x39f", named_by = "opcode.0x39f" },
+  { name = "seen", kind = "unsigned", bits = 32, evidence = "opcode.0x39f.seen", named_by = "opcode.0x39f.seen" },
+]
+
+[[message]]
+id = 0x03A0
+name = "account_friend_invite_removed"
+direction = "server_to_client"
+evidence = "opcode.0x3a0"
+summary = "an account friend invite is gone: the client raises FriendshipAccountInviteRemoved and deletes it; an unknown id changes nothing"
+fields = [
+  { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3a0", named_by = "opcode.0x3a0" },
+  { name = "invite_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3a0", named_by = "opcode.0x3a0" },
+]
+
+[[message]]
+id = 0x03A3
+name = "account_friends_received"
+direction = "server_to_client"
+evidence = "opcode.0x3a3"
+summary = "the account friends the client does not hold: it keeps each account it does not hold already and raises FriendshipAccountFriendsRecieved"
+fields = [
+  { name = "friends", kind = "array", count_bits = 32, element = "account_friend", evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+]
+
+[[record]]
+name = "account_friend"
+evidence = "opcode.0x3a3"
+summary = "one account of the 0x03A3 list: the account, the friendship's id, the public note, the days since it was last online (0.0 for none), the private note, the display name, the presence and the characters that are online"
+fields = [
+  { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "public_note", kind = "wide_text", evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "days_since_online", kind = "float32", evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "private_note", kind = "wide_text", evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "display_name", kind = "wide_text", evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "presence", kind = "unsigned", bits = 3, evidence = "opcode.0x3a3", named_by = "lua.FriendshipLib.AccountPresenceState", values_type = "FriendshipPresence", values = [ { value = 0, name = "available", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 1, name = "away", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 2, name = "busy", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 3, name = "invisible", evidence = "lua.FriendshipLib.AccountPresenceState" } ] },
+  { name = "characters", kind = "array", count_bits = 32, element = "account_friend_character", evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+]
+
+[[record]]
+name = "account_friend_character"
+evidence = "opcode.0x3a3"
+summary = "one online character of an account friend"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "class_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "race_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "path_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "world_zone_id", kind = "unsigned", bits = 15, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+  { name = "faction_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3a3", named_by = "opcode.0x3a3" },
+]
+
+[[message]]
+id = 0x03B0
+name = "account_friend_removed"
+direction = "server_to_client"
+evidence = "opcode.0x3b0"
+summary = "an account friend is gone: the client raises FriendshipAccountFriendRemoved and deletes it"
+fields = [
+  { name = "friendship_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3b0", named_by = "opcode.0x3b0" },
+]
+
+[[message]]
 id = 0x0512
 name = "neighbour_invite_request"
 direction = "client_to_server"

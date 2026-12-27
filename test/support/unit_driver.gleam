@@ -212,9 +212,10 @@ fn hosted(
   }
 }
 
-/// The entry's one store ask, the read of the character's due mail, answered with no mail, which
-/// sends nothing: the driver has no store, and the shell takes no input while an ask is out. A test
-/// that answers the ask itself says so with `hold_the_inbox_ask`.
+/// The entry's two store asks, the read of the character's due mail and then the read of the
+/// account's friends, answered with none, which sends nothing: the driver has no store, and the
+/// shell takes no input while an ask is out. A test that answers them itself says so with
+/// `hold_the_inbox_ask`.
 fn inbox_answered(
   run run: Run,
   taken taken: ConnectionStep(Request),
@@ -224,11 +225,12 @@ fn inbox_answered(
     when: result.is_ok(recall_dynamic("the inbox is left to the test")),
     return: run,
   )
-  case inbox_answer(taken:) {
+  case entry_read_answer(taken:) {
     Some(event) -> {
       let #(state, answered) =
         game_connection.step(run.state, Input(now:, event:))
       host_stepped(run: Run(..run, state:, ask: None), taken: answered)
+      |> inbox_answered(taken: answered, now:)
     }
     None -> run
   }
@@ -271,37 +273,61 @@ fn save_answer(
   }
 }
 
-/// The event that answers the entry's read of the character's due mail with no mail, when `taken`
-/// ends in that ask.
-pub fn inbox_answer(
+/// The event that answers one of the entry's reads with none, when `taken` ends in that ask:
+/// the read of the character's due mail or the read of the account's friends and invites.
+pub fn entry_read_answer(
   taken taken: ConnectionStep(Request),
 ) -> Option(Event(ConnectionEvent(Message, Answer))) {
   case taken {
-    EffectsThenAsk(
-      ask: step.Ask(
-        request: connection_exchange.AskStore(store.Mail(store.SettleMail(..))),
-        ..,
-      ) as ask,
-      ..,
-    ) ->
-      Some(
-        OwnEvent(step.Answered(
-          ask: ask.ask,
-          outcome: step.Answer(
-            connection_exchange.FromStore(
-              store.ForMail(
-                store.DueMail(
-                  mails: [],
-                  gone: [],
-                  next_in_ms: None,
-                  destroyed: [],
-                ),
+    EffectsThenAsk(ask:, ..) -> {
+      let answered = fn(answer) {
+        Some(
+          OwnEvent(step.Answered(
+            ask: ask.ask,
+            outcome: step.Answer(connection_exchange.FromStore(answer)),
+          )),
+        )
+      }
+      case ask.request {
+        connection_exchange.AskStore(store.Mail(store.SettleMail(..))) ->
+          answered(
+            store.ForMail(
+              store.DueMail(
+                mails: [],
+                gone: [],
+                next_in_ms: None,
+                destroyed: [],
               ),
             ),
-          ),
-        )),
-      )
-    EffectsThenAsk(..) | Effects(..) -> None
+          )
+        connection_exchange.AskStore(store.AccountFriends(
+          store.LoadAccountFriends(..),
+        )) ->
+          answered(
+            store.ForAccountFriends(
+              store.AccountFriendsListed(friends: [], invites: []),
+            ),
+          )
+        _ -> None
+      }
+    }
+    Effects(..) -> None
+  }
+}
+
+/// The connection once each of the entry's reads that `taken` ends in is answered with none:
+/// for a test that steps the connection by hand.
+pub fn entry_reads_answered(
+  state state: game_connection.State,
+  taken taken: ConnectionStep(Request),
+  now now: Now,
+) -> game_connection.State {
+  case entry_read_answer(taken:) {
+    Some(event) -> {
+      let #(state, taken) = game_connection.step(state, Input(now:, event:))
+      entry_reads_answered(state:, taken:, now:)
+    }
+    None -> state
   }
 }
 

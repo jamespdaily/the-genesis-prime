@@ -29881,6 +29881,147 @@ proof = "Listing read (query disassemble): 0x14059c2dd test byte ptr [rbx+0x10],
 grade = "sure"
 name = "GetAvailableProperties"
 
+["opcode.0x397"]
+statement = "Message 0x397, client to world server: invite the account registered to this email as an account friend, after text rules 21 and 22. Body in wire order: an email (wide text), a note (wide text)."
+proof = "Writer 0x14007e4b0 run by scripts/message_layout.py draft 0x397. Sender 0x1405ded30: 0x1405dedf7 mov edx, 0x397."
+grade = "sure"
+
+["opcode.0x398"]
+statement = "Message 0x398, client to world server: invite a held character friend to be an account friend (AccountAddByUpgrade), after text rule 22; wrapper value 0x0b. Body in wire order: realm (14 bits), character id (64 bits), a note (wide text)."
+proof = "Writer 0x140086850 run by scripts/message_layout.py draft 0x398. Sender 0x1405dee20: 0x1405def05 mov edx, 0x398."
+grade = "sure"
+
+["opcode.0x39d"]
+statement = "Message 0x39d, client to world server: set the private note on an account friend, after text rule 19. Body in wire order: friendship id (64 bits), a 32-bit value (2 from SetFriendPrivateData), a wide text."
+proof = "Writer 0x14009bc00 run by scripts/message_layout.py draft 0x39d. Sender 0x1405df990: 0x1405dfa78 mov edx, 0x39d. FriendshipLib.SetFriendPrivateData 0x14070ef80 passes 2 as the second word."
+grade = "sure"
+
+["opcode.0x3a1"]
+statement = "Message 0x3a1, client to world server: answer an account friend invite; the bit is 1 to accept. Body in wire order: invite id (64 bits), one bit."
+proof = "Writer 0x140082c10 run by scripts/message_layout.py draft 0x3a1. Sender 0x1405df0e0: 0x1405df17d mov edx, 0x3a1. FriendsList.lua 2159 (true) and 2169 (false)."
+grade = "sure"
+
+["opcode.0x3a2"]
+statement = "Message 0x3a2, client to world server: the player has seen an account friend invite. Body in wire order: invite id (64 bits)."
+proof = "Writer 0x14007d840 run by scripts/message_layout.py draft 0x3a2. Sender 0x1405df020: 0x1405df0a9 mov edx, 0x3a2."
+grade = "sure"
+
+["opcode.0x3af"]
+statement = "Message 0x3af, client to world server: remove an account friend. Body in wire order: friendship id (64 bits)."
+proof = "Writer 0x14007d840 run by scripts/message_layout.py draft 0x3af. Sender 0x1405def50: 0x1405deff4 mov edx, 0x3af."
+grade = "sure"
+
+["opcode.0x399"]
+statement = "Message 0x399, world server to client: an account friend's characters came online: the account id (32 bits), the presence (3 bits), a 32-bit count and that many characters. Each character: name (wide text), realm (14 bits), character id (64 bits), class (14 bits), race (14 bits), path (32 bits), level (32 bits), zone (15 bits), faction (14 bits)."
+proof = "Handler 0x1405e1080: finds the account by id, stores the presence, adds or updates the characters (0x1405dcbe0), raises FriendshipAccountDataUpdate; Lua names from 0x1405dbd60. The client's own reader through scripts/client_oracle.py check 0x399 0700000009000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-26): ACCEPTED whole, 322 bits read; the same bytes cut by one byte are REFUSED. 0x1405e10f5 mov dword ptr [rbx+0x40], eax."
+grade = "sure"
+
+["opcode.0x39a"]
+statement = "Message 0x39a, world server to client: one of an account friend's characters went offline: account id (32 bits), realm (14 bits), character id (64 bits)."
+proof = "Handler 0x1405e1140: drops that character (0x1405dcd60), raises FriendshipAccountDataUpdate. The client's own reader through scripts/client_oracle.py check 0x39a 070000000100c2814101c1804000 (2026-12-26): ACCEPTED whole, 110 bits read; the same bytes cut by one byte are REFUSED. 0x1405e11b1 call 0x1405dcd60."
+grade = "sure"
+
+["opcode.0x39f"]
+statement = "Message 0x39f, world server to client: the account friend invites: a 32-bit value the handler does not read, a 32-bit count, and per invite: invite id (64 bits), type (2 bits, Lua strInviteType), the inviter's display name (wide text), the note (wide text), days until expiry (32-bit float) and a 32-bit word behind bIsNew."
+proof = "Handler 0x1405e1c10 with constructor 0x1405dd0c0; Lua names from 0x1405dd250. The client's own reader through scripts/client_oracle.py check 0x39f 07000000010000000807060504030201113801b401102001a401000080030100000000 (2026-12-26): ACCEPTED whole, 274 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3a0"]
+statement = "Message 0x3a0, world server to client: an account friend invite is gone: a 32-bit value the handler does not read, the invite id (64 bits)."
+proof = "Handler 0x1405e1f20: raises FriendshipAccountInviteRemoved and deletes the invite; an unknown id changes nothing. The client's own reader through scripts/client_oracle.py check 0x3a0 070000000807060504030201 (2026-12-26): ACCEPTED whole, 96 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1fd8 call 0x1405dde60."
+grade = "sure"
+
+["opcode.0x3a3"]
+statement = "Message 0x3a3, world server to client: the account friends list: a 32-bit count, and per account: account id (32 bits), friendship id (64 bits), public note (wide text), days since last online (32-bit float; 0.0 for none), private note (wide text), display name (wide text), presence (3 bits), a 32-bit count and that many characters. Each character: name (wide text), realm (14 bits), character id (64 bits), class (14 bits), race (14 bits), path (32 bits), level (32 bits), zone (15 bits), faction (14 bits)."
+proof = "Handler 0x1405e0bd0 with constructor 0x1405dc130 (text 1 to strPublicNote, text 2 to strPrivateNote, text 3 to strCharacterName); Lua names from 0x1405dc440. The client's own reader through scripts/client_oracle.py check 0x3a3 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-26): ACCEPTED whole, 618 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3a4"]
+statement = "Message 0x3a4, world server to client: the zones of account friends' characters: a 16-bit count, per entry friendship id (64 bits), realm (14 bits), character id (64 bits), zone (15 bits)."
+proof = "Handler 0x1405e1b40 with 0x1405dce30, which raises FriendshipAccountDataUpdate on a change. The client's own reader through scripts/client_oracle.py check 0x3a4 010008070605040302010100c2814101c18040800100 (2026-12-26): ACCEPTED whole, 173 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3ae"]
+statement = "Message 0x3ae, world server to client: the private note of an account friend: friendship id (64 bits), note (wide text)."
+proof = "Handler 0x1405e1940 with 0x1405dca60. The client's own reader through scripts/client_oracle.py check 0x3ae 0807060504030201044e006d00 (2026-12-26): ACCEPTED whole, 104 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3b0"]
+statement = "Message 0x3b0, world server to client: an account friend is removed: friendship id (64 bits)."
+proof = "Handler 0x1405e0f80: raises FriendshipAccountFriendRemoved and deletes it. The client's own reader through scripts/client_oracle.py check 0x3b0 0807060504030201 (2026-12-26): ACCEPTED whole, 64 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1051 call 0x1405dc3a0."
+grade = "sure"
+
+["opcode.0x3b1"]
+statement = "Message 0x3b1, world server to client: an account friend's last-online time: account id (32 bits), days (32-bit float; 0.0 clears it, shown online)."
+proof = "Handler 0x1405e1860. The client's own reader through scripts/client_oracle.py check 0x3b1 07000000000080bf (2026-12-26): ACCEPTED whole, 64 bits read; the same bytes cut by one byte are REFUSED. 0x1405e18d5 ucomiss against 0.0."
+grade = "sure"
+
+["opcode.0x3b2"]
+statement = "Message 0x3b2, world server to client: an account friend's character gained a level: account id (32 bits), realm (14 bits), character id (64 bits), level (8 bits)."
+proof = "Handler 0x1405e1a00: stores the level and raises FriendshipAccountCharacterLevelUpdate. The client's own reader through scripts/client_oracle.py check 0x3b2 070000000100c2814101c18040800c (2026-12-26): ACCEPTED whole, 118 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1af6 mov dword ptr [rax+0x24], ecx."
+grade = "sure"
+
+["opcode.0x39f.adds"]
+statement = "Message 0x39f only adds account friend invites: an invite whose id the client holds is passed over, every other one is added, and FriendshipAccountInvitesRecieved is raised. The first 32-bit value of 0x39f and of 0x3a0 is never read by the client. So a new invite is one 0x39f with one entry, and an invite is taken away by 0x3a0 alone."
+proof = "Handler 0x1405e1c10: 0x1405e1ca5 cmp dword ptr [r14+0x4], r13d reads the count behind the first word, which no instruction of the handler reads; 0x1405e1d12 add rbx, 0x18 and 0x1405e1d16 jnz 0x1405e1e9f walk the held ids and pass a held one over. Handler 0x1405e1f20 of 0x3a0 reads only the invite id."
+grade = "sure"
+
+["opcode.0x39f.seen"]
+statement = "Bit 0 of an invite's last word in 0x39f says that the player has seen it: bIsNew is true while the bit is clear. AccountInviteMarkSeen sends 0x3a2 only while the bit is clear and sets the bit itself, so the server answers 0x3a2 with nothing."
+proof = "0x1405dd250: 0x1405dd39e mov ebp, dword ptr [r14+0x30]; 0x1405dd3a2 not ebp; 0x1405dd3a4 and ebp, 0x1. Sender 0x1405df020: 0x1405df09d test al, 0x1; 0x1405df0a1 or eax, 0x1; 0x1405df0a9 mov edx, 0x3a2."
+grade = "sure"
+
+["opcode.0x39f.expiry"]
+statement = "The days until expiry of an account friend invite in 0x39f are positive for a time to come. The UI is given at least 0.000001 days, so an invite whose time has passed still stays in the client's list until 0x3a0 removes it."
+proof = "0x1405dd250: 0x1405dd4b6 maxss xmm7, dword ptr [0x140b79cc0], the constant there being the 32-bit float 1e-6."
+grade = "sure"
+
+["opcode.0x3a3.adds"]
+statement = "Message 0x3a3 only adds account friends: an account id the client holds is passed over and not changed, every other one is added, and FriendshipAccountFriendsRecieved is raised. So a new account friend is one 0x3a3 with one entry, and a held one is changed only by the messages for its parts."
+proof = "Handler 0x1405e0bd0: 0x1405e0ccf call qword ptr [rdi+0x20] compares the account id; 0x1405e0ce1 add rbx, 0x18 and 0x1405e0ce5 jnz 0x1405e0ee7 pass a held one over; 0x1405e0d1b call 0x1405dc130 builds a new one; 0x1405e0f3c call RaiseUiEvent."
+grade = "sure"
+
+["0x1405dcee0.offline"]
+statement = "A last-online value other than 0.0 for an account friend, in 0x3b1 or in 0x3a3, takes the friend offline by itself: the client drops the friend's characters and sets its presence to 3. The value 0.0 clears the time, which the UI shows as online. Message 0x399 does not change the time, so a friend comes online by 0x3b1 with 0.0 and then 0x399."
+proof = "0x1405dcee0: 0x1405dcf72 mov qword ptr [rsi+0x70], 0x0 empties the characters; 0x1405dcf86 mov dword ptr [rsi+0x40], 0x3 sets the presence. ContextMenuPlayer.lua 227 (fLastOnline == 0 is online). Handler 0x1405e1080 of 0x399 writes the presence (0x1405e10f5 mov dword ptr [rbx+0x40], eax) and the characters only."
+grade = "sure"
+
+["0x1403e0b60.rule_21_and_22"]
+statement = "Text rule 21 (the email of an account friend invite) has the flag 0x10: it refuses a space, an empty text and a line break. Text rule 22 (the note of an account friend invite) has the flag 0x80: an empty note is allowed, a line break is not. Their lengths are in 0x1403e0b60.account_rules."
+proof = "InitTextRules 0x1403e0b60: 0x1403e1007 mov dword ptr [0x140c89928], 0x10 (rule 21 = 0x140c89730 + 21 x 0x18); 0x1403e1027 mov dword ptr [0x140c89940], 0x80 (rule 22 = 0x140c89730 + 22 x 0x18). Flag meanings: CheckTextRule 0x1403e1170."
+grade = "sure"
+
+["0x1405dd5a0.lists_lifetime"]
+statement = "The client's friend lists (character friends of 0x3be, friend invites of 0x3ba, account friends of 0x3a3, account friend invites of 0x39f) live in the friends manager, which is part of the game object. The manager is made with every list empty, once for each message 0xad taken at character select, whichever character enters. So after a camp to character select the next entry starts with no friend and no invite, and the server must send the lists again."
+proof = "Manager constructor 0x1405dd5a0: 0x1405dd5aa xor edi, edi; 0x1405dd663 mov qword ptr [rbx+0x258], rdi (character friends, filled by 0x1405dfab0), 0x1405dd66a [rbx+0x260] (friend invites, filled by 0x1405e05d0), 0x1405dd671 [rbx+0x268], 0x1405dd678 [rbx+0x270] (suggested friends), 0x1405dd67f [rbx+0x278] (account friends, filled by 0x1405e0bd0), 0x1405dd686 [rbx+0x280] (account friend invites, filled by 0x1405e1c10). Callers by refs_to, one each: 0x1403e1c1f in the game constructor 0x1403e1400; 0x1400343bc in StartWorldSession 0x140034330, after 0x1400343a8 mov ecx, 0x8020 and the allocation 0x1400343ad; 0x140022510 in HandleMessage00AD 0x140022480; 0x140020ff2 in HandleCharacterSelectMessage 0x140020ea0. None of these calls is behind a test for an existing game object (saved C 0x140034330.c, hash 8eb22adb6de47956)."
+grade = "sure"
+
+["0x1405dd5a0.lists_map_change"]
+statement = "A map change (message 0xad in the world) keeps the client's friend lists: character friends, friend invites, account friends and account friend invites. It makes no new game object and deletes no entry. An entry leaves a list only by its own removal message (0x3c3 for a character friend, 0x3bb for a friend invite, 0x3b0 for an account friend, 0x3a0 for an account friend invite), or when the game object ends."
+proof = "HandleMessage00ADInWorld 0x1403b6de0 puts the same game object behind the new loading screen: 0x1403b71d8 mov qword ptr [rbx+0x60], rdi. The functions that delete an entry, with all their callers by refs_to: 0x1405ddd80 (character friend) from 0x1405e0585 in 0x1405e04b0; 0x1405dded0 (friend invite) from 0x1405e09b1 in 0x1405e08f0; 0x1405dc3a0 (account friend) from 0x1405e1051 in 0x1405e0f80; 0x1405dde60 (account friend invite) from 0x1405e1fd8 in 0x1405e1f20; the other callers are in the manager's end 0x1405dd7c0, itself called only at 0x1403e5394 in the game destructor 0x1403e3350. The four handlers are called only from HandleWorldMessage 0x1403ec6a0 (0x1403f08ff, 0x1403f0983, 0x1403f0a35, 0x1403f0a09). call_paths.py 0x1403b6de0 --to those functions, 0x1405dd5a0, 0x1403e3350 and 0x1403e1400 --depth 6: no path, 1,515 functions walked. LoadWorld's one call on the manager, 0x1403e7a2b call 0x1405df340, only restarts the away timer and may set the own status back from away (saved C 0x1405df340.c, 0x1405df430.c, 0x1405df560.c)."
+grade = "fairly sure"
+gap = "The walk does not follow a call through a register or a class table, and a deletion written inline outside the friends code (0x1405da000 to 0x1405e3fff was searched) would not be seen. A sitting that changes map with a friend in the window, with no list sent again, settles it."
+
+["vector.opcode.0x39f.body"]
+statement = "Message 0x39f's body read by the client: account 7 and one invite (invite id 0x0102030405060708, type 1, name \"Nm\", note \"Hi\", 7.0 days left, seen 0) is the bytes 07000000010000000807060504030201113801b401102001a401000080030100000000 (35 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x39f 07000000010000000807060504030201113801b401102001a401000080030100000000 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x39f. HandleWorldMessage: 0x1403f09f3 call 0x1405e1c10."
+grade = "sure"
+
+["vector.opcode.0x3a0.body"]
+statement = "Message 0x3a0's body read by the client: account 7 and invite id 0x0102030405060708 is the bytes 070000000807060504030201 (12 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3a0 070000000807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3a0. HandleWorldMessage: 0x1403f0a09 call 0x1405e1f20."
+grade = "sure"
+
+["vector.opcode.0x3a3.body"]
+statement = "Message 0x3a3's body read by the client: one friend (account 7, friendship id 0x0102030405060708, public note \"Pub\", -1.0 days since online, private note \"Priv\", name \"Nm\", presence 0) with one character (name \"A B\", realm 1, character id 0x0102030405060708, class 1, race 2, path 3, level 50, zone 6, faction 167) is the bytes 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (78 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3a3 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3a3. HandleWorldMessage: 0x1403f0a1f call 0x1405e0bd0."
+grade = "sure"
+
+["vector.opcode.0x3b0.body"]
+statement = "Message 0x3b0's body read by the client: friendship id 0x0102030405060708 is the bytes 0807060504030201 (8 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3b0 0807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b0. HandleWorldMessage: 0x1403f0a35 call 0x1405e0f80."
+grade = "sure"
+
 # The pet bar commands an Engineer's bots
 
 ["opcode.0x73"]

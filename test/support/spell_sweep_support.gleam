@@ -1,9 +1,10 @@
 //// The spell sweep on a whole server: a level 50 character of a class stands at the marker
 //// ring on a server and a driven clock of its own, and the sweep (`bots/spell_sweep`) presses
-//// each ability of its bag. A run of the six classes is made once for each faction and kept
-//// for the run's other tests.
+//// each ability of its bag. A run of the six classes is made once for each faction and stand
+//// and kept for the run's other tests.
 
 import bots/game_client
+import bots/group_bot
 import bots/sitting_bot/ability.{Known}
 import bots/spell_sweep
 import bots/spell_sweep/crash
@@ -13,6 +14,8 @@ import bots/spell_sweep/gate
 import bots/spell_sweep/plan
 import bots/spell_sweep/tier_pass
 import genesis_prime/character/ability/ability_points
+import genesis_prime/data/message/group_invited
+import genesis_prime/data/message/group_join
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{
@@ -41,6 +44,20 @@ import support/fixture_tables
 import support/game_wire_support
 import support/login_support
 import support/planted_table
+
+/// Where a class's character stands and with whom.
+pub type Stand {
+  /// 2 m from the creature, grouped with a second character of its class and faction that
+  /// stands beside it: each ability has a foe and an ally in reach.
+  Near
+  /// 12 m from the creature, alone.
+  Far
+}
+
+/// How far from the creature each stand puts the character, in metres.
+const near_standoff = 2.0
+
+const far_standoff = 12.0
 
 /// The level the sweep's characters are made at: the bag then holds every ability of the class.
 pub const level = 50
@@ -124,6 +141,7 @@ pub fn run_class(
   class_id class_id: Int,
   faction_id faction_id: Int,
   tiers tiers: Bool,
+  stand stand: Stand,
 ) -> ClassRun {
   let tables = client_tables.shared()
   let watch = crash.start()
@@ -137,15 +155,61 @@ pub fn run_class(
       tutorial: False,
       numbers: function.identity,
     )
-  let #(game, frames, have, character) =
-    game_wire_support.a_player_of_a_faction_at_the_marker_ring(
+  let seated = fn(number, character_name) {
+    game_wire_support.a_numbered_player_standing_off(
       started:,
+      number:,
+      character_name:,
       class_id:,
       faction_id:,
       sixth: 0,
       level:,
       saved_experience: None,
+      standoff: case stand {
+        Near -> near_standoff
+        Far -> far_standoff
+      },
     )
+  }
+  let #(game, frames, have, character) = seated(1, "Zed Qu")
+  let #(frames, have, mate) = case stand {
+    Far -> #(frames, have, None)
+    Near -> {
+      let #(ally, ally_entry, ally_have, ally_character) = seated(2, "Ann Qu")
+      group_bot.invite(game:, name: "Ann Qu", realm_name: "")
+      let #(invited, ally_have) =
+        group_bot.await(
+          game: ally,
+          have: ally_have,
+          message_id: group_invited.message_id,
+          decode: group_invited.decode,
+        )
+      group_bot.accept(game: ally, invite_id: invited.invite_id)
+      // The sweeper's frames up to its group are part of its entry, so none that places a
+      // unit is lost.
+      let #(joined, have) =
+        game_client.read_until(game:, have:, found: fn(frames) {
+          list.any(frames, fn(frame) {
+            frame.message_id == group_join.message_id
+          })
+        })
+      #(
+        list.append(frames, joined),
+        have,
+        Some(#(
+          ally,
+          spell_sweep.Mate(
+            unit_id: game_client.unit_create_player_in(frames: ally_entry).unit_id,
+            character_id: ally_character,
+            read: fn(have) {
+              game_wire_support.read_settled(time:, game: ally, have:)
+            },
+            have: ally_have,
+          ),
+        )),
+      )
+    }
+  }
   let expected = expectations(class_id:, faction_id:)
   let creature = game_wire_support.the_target_at_slot_0(frames:).unit_id
   let passes = case tiers {
@@ -162,6 +226,10 @@ pub fn run_class(
         read: fn(have) { game_wire_support.read_settled(time:, game:, have:) },
         advance: fn(ms) { driven_time.advance(time:, ms:) },
         crashes: fn() { crash.lines(watch:) },
+        mate: case mate {
+          Some(#(_, found)) -> Some(found)
+          None -> None
+        },
       ),
       have:,
       abilities: expected,
@@ -169,6 +237,10 @@ pub fn run_class(
     )
   crash.stop(watch:)
   game_client.close(game:)
+  case mate {
+    Some(#(ally, _)) -> game_client.close(game: ally)
+    None -> Nil
+  }
   login_support.stop(started)
   ClassRun(
     class_id:,
@@ -218,38 +290,50 @@ fn tier_passes(
   })
 }
 
-/// The six classes' sweeps at the faction, each ability pressed at tier 1, made once for the
-/// run.
-pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
-  database_support.once("spell_sweep_run_" <> int.to_string(faction_id), fn() {
-    // The run is made once and shared by the tests, so the first to ask would give its name
-    // and salt to the dice of every sweep: the sweep's answers are held to a baseline and
-    // must not depend on either. The name is not chosen from any line's answer.
-    fixed_seed.under(name: "spell sweep run", run: fn() {
-      list.map(gate.classes, fn(class_id) {
-        run_class(class_id:, faction_id:, tiers: False)
-      })
+/// The six classes' sweeps at the faction and stand, one after another.
+fn six_classes(
+  faction_id faction_id: Int,
+  tiers tiers: Bool,
+  stand stand: Stand,
+) -> List(ClassRun) {
+  // A run that tests share would take the name and salt of the dice from the first test to
+  // ask: the sweep's answers are held to a baseline and must not depend on either. The name
+  // is not chosen from any line's answer, and the tier-1 presses of every run use it.
+  fixed_seed.under(name: "spell sweep run", run: fn() {
+    list.map(gate.classes, fn(class_id) {
+      run_class(class_id:, faction_id:, tiers:, stand:)
     })
   })
 }
 
-/// The six classes' sweeps at the faction with the tiers 2 to 9 bought and pressed after the
-/// tier-1 presses, and how long they took on the real clock, in milliseconds: the run is made
-/// once, so the time is that run's, however many tests read it.
+/// The six classes' sweeps at the faction, each ability pressed at tier 1, made once for the
+/// run.
+pub fn run_of(faction_id faction_id: Int) -> List(ClassRun) {
+  database_support.once("spell_sweep_run_" <> int.to_string(faction_id), fn() {
+    six_classes(faction_id:, tiers: False, stand: Far)
+  })
+}
+
+/// The six classes' sweeps at the faction, stood near, with the tiers 2 to 9 bought and
+/// pressed after the tier-1 presses, and how long they took on the real clock, in
+/// milliseconds: the run is made once, so the time is that run's, however many tests read it.
 pub fn tiered_run_of(faction_id faction_id: Int) -> #(List(ClassRun), Int) {
   database_support.once(
     "spell_sweep_tiered_run_" <> int.to_string(faction_id),
     fn() {
-      // The seed's name is the plain run's (`run_of`): the tier-1 presses are the same.
       spell_sweep.timed(fn() {
-        fixed_seed.under(name: "spell sweep run", run: fn() {
-          list.map(gate.classes, fn(class_id) {
-            run_class(class_id:, faction_id:, tiers: True)
-          })
-        })
+        six_classes(faction_id:, tiers: True, stand: Near)
       })
     },
   )
+}
+
+/// The same sweeps stood far, where an area that does not reach the creature has a reason
+/// (`why_no_target`). One nightly test reads it, so it is made by that test and not kept. It
+/// runs beside other tests, so a row's crash lines may be another test's: read the answers and
+/// the scenes alone.
+pub fn far_tiered_run_of(faction_id faction_id: Int) -> List(ClassRun) {
+  six_classes(faction_id:, tiers: True, stand: Far)
 }
 
 /// The run as the gate reads it: the classes it seated and a line for each ability.
@@ -280,24 +364,13 @@ pub fn part_failures(
 ) -> List(String) {
   let plan = plan.of_tables(client_tables.shared())
   let rows = list.flat_map(runs, fn(run) { run.sweep.rows })
-  let named = fn(row: spell_sweep.Row) {
-    "class "
-    <> int.to_string(row.expected.class_id)
-    <> " spell "
-    <> int.to_string(row.expected.spell4_id)
-    <> " tier "
-    <> int.to_string(row.tier)
-    <> ": "
-  }
   list.flatten([
     gate.compare(baseline:, run: gate_run(runs:)).failures,
-    list.map(spell_sweep.flags(rows:, planned: planned_in(plan:)), fn(flagged) {
-      named(flagged.0) <> flag.describe(flag: flagged.1)
-    }),
+    flag_lines(rows:),
     list.filter_map(rows, fn(row) {
       case plan.status(plan:, row: row.expected, tier: row.tier) {
         plan.Unlisted ->
-          Ok(named(row) <> "the plans neither hold it nor list it unplanned")
+          Ok(row_name(row) <> "the plans neither hold it nor list it unplanned")
         _ -> Error(Nil)
       }
     }),
@@ -314,6 +387,24 @@ pub fn part_failures(
       }
     }),
   ])
+}
+
+/// Each flag of the rows (`spell_sweep.flags`) as a line that names its row.
+pub fn flag_lines(rows rows: List(spell_sweep.Row)) -> List(String) {
+  let plan = plan.of_tables(client_tables.shared())
+  list.map(spell_sweep.flags(rows:, planned: planned_in(plan:)), fn(flagged) {
+    row_name(flagged.0) <> flag.describe(flag: flagged.1)
+  })
+}
+
+fn row_name(row: spell_sweep.Row) -> String {
+  "class "
+  <> int.to_string(row.expected.class_id)
+  <> " spell "
+  <> int.to_string(row.expected.spell4_id)
+  <> " tier "
+  <> int.to_string(row.tier)
+  <> ": "
 }
 
 /// The creature of the ring the sweep presses at: the creature Creature2 73492 that stands at

@@ -4,4 +4,4 @@
 -- it is, so a run beside another, or after one, finds the same account.
 insert into account (login_name, srp_salt, srp_verifier, game_account_id)
 values ($1, $2, $3, $4::text::uuid)
-on conflict (login_name) do nothing;
+on conflict do nothing;

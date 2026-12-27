@@ -17,6 +17,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/target_mechanic
 import gleam/float
 import gleam/list
+import gleam/option.{None}
 import support/scripted_sweep_support
 import support/tutorial_bot_support
 import tools/owned_test
@@ -38,6 +39,7 @@ fn swept(abilities abilities: List(Expected)) -> #(List(Frame), Int) {
         read: scripted_sweep_support.confirming(peer:, answering: fn(_) { Nil }),
         advance: fn(_) { Nil },
         crashes: fn() { [] },
+        mate: None,
       ),
       have: <<>>,
       abilities:,

@@ -63,16 +63,16 @@ fn in_the_world() -> #(game_connection.State, UnitAddress) {
   #(game_connection_support.in_world(), game_connection_support.own_address())
 }
 
-/// The state after the entry's read of the character's due mail is answered with no mail: the
-/// shell takes no input while that ask is out, and these tests step the connection by hand.
+/// The state after the entry's reads, of the due mail and of the account's friends, are answered
+/// with none: the shell takes no input while an ask is out, and these tests step the connection
+/// by hand.
 fn the_inbox_answered(
   state state: game_connection.State,
   taken taken: step.ConnectionStep(exchange.Request),
 ) -> game_connection.State {
-  let assert Some(event) = unit_driver.inbox_answer(taken:)
+  let assert Some(_) = unit_driver.entry_read_answer(taken:)
     as "the entry ends in the read of the inbox"
-  let #(answered, _) = game_connection.step(state, Input(now: now(), event:))
-  answered
+  unit_driver.entry_reads_answered(state:, taken:, now: now())
 }
 
 /// The connection's step on the unit's message `message`, at the time `stamp`.
