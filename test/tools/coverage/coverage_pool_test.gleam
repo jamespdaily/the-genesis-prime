@@ -10,7 +10,7 @@
 ////   Xenobreeder 36884 in world 426 with its drop list (0072), and the 96 rows of World 1336 (0102) and its 11 doors (0107),
 ////   and the exit pad of a plot in World 1229 (0103).
 //// - A count that grows with the migrations' spawns or the committed quests is not written here: the route
-////   line's total is counted in the planted database, and the virtual-item line is read up to its count.
+////   line's total is counted in the planted database, and the loot and virtual-item lines are read up to a count.
 
 import envoy
 import genesis_prime
@@ -50,9 +50,9 @@ fn sections(spawns spawns: Int) -> List(Section) {
     Section(
       name: "loot",
       needs: "The loot coverage needs the play database: ",
-      // 6 of the 9 are Infestation's kinds (migration 0138), which have no list; the other
-      // dungeons' are no solo creatures, so the measure leaves them out.
-      reads: "Loot: 2 of 9 fighting creatures have a drop list, 7 have none",
+      // The 2 are creature 73465 (planted) and the Xenobreeder 36884 (0072). The count of
+      // fighting creatures after them grows with each dungeon's solo kinds, so it is not read.
+      reads: "Loot: 2 of ",
       run: fn(pool, tables) { loot.report(tables:, pool:) },
     ),
     Section(
