@@ -4038,3 +4038,6 @@ PublicEventObjective	228	Infestation vent checklist objective	game_connection_ac
 PublicEventObjective	230	Infestation supplies objective	prerequisite_event_goal_test
 PublicEventObjective	1007	Infestation hull breach objective	prerequisite_event_goal_test
 PublicEventObjective	4698	Infestation objective that closes the supplies	prerequisite_event_goal_test
+TradeskillSchematic2	3516	a Runecrafting recipe (tradeskill 22, tier 1, flags 1): 1 of Item2 78240 from 2 of the sign 78089 and 1 of the fragment 78096	craft_spell_test, character_craft_rule_test, game_wire_craft_test
+TradeskillSchematic2	4140	a fusion rune recipe of Runecrafting: 1 of Item2 81177 from 24 of the sign 78095 and 12 of the fragment 78103	character_craft_rule_test
+Creature2	49962	Runecrafting Station, activationFlags 0x400000, faction 219	interaction_station_test, game_wire_craft_test

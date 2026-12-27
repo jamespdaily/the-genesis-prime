@@ -23,6 +23,7 @@
 ////   with flags bit 0 and a tier at most the new one), and tells the client no 0x085F for them.
 ////   TradeskillSchematic2 row 374 is tradeskill 17 tier 1 with flags 1.
 
+import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
@@ -33,6 +34,8 @@ import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Ends, Log, StopsWaiting, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/experience
+import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/quest_objective_progress.{
@@ -847,4 +850,94 @@ pub fn a_quest_accepted_with_two_tradeskills_held_is_achieved_at_once_test() -> 
     },
   )
     as "the client is told 2 of 2"
+}
+
+/// The tradeskill saves the outs ask the store for.
+fn tradeskill_saves(outs outs: List(Out)) -> List(store.TradeskillsRequest) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      Ask(request: store.Tradeskills(request), ..) -> Ok(request)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// A gain that raises the character to `level`.
+fn rise(level level: Int) -> character_message.Message {
+  character_message.Credited(
+    credited: experience.Credited(
+      progress: experience.Progress(
+        experience: 3000,
+        level:,
+        rest_experience: 0,
+      ),
+      effects: [experience.LevelRose(level:)],
+    ),
+  )
+}
+
+/// The state after the gain that raises it to `level`, the unit's copies applied, and what the
+/// end of that input does.
+fn risen(
+  state state: State,
+  rules rules: Rules,
+  level level: Int,
+) -> #(State, List(Out)) {
+  let #(state, outs) = driver.steps(state:, rules:, messages: [rise(level:)])
+  let #(state, _) = driver.applied_each(state:, rules:, outs:)
+  driver.steps(state:, rules:, messages: [loot.end_of_input()])
+}
+
+/// The client says Runecrafting is learned by itself at level 15 (LevelUpUnlock 131, text
+/// 451472) and tells a tradeskill only by 0x860 after the login (`opcode.0x860`).
+pub fn a_level_up_to_15_gives_runecrafting_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(player, rules) = driver.a_medic_at(level: 14)
+  let cooking = learning.held_active(2, 0)
+  let runecrafting = learning.held_active(22, 0)
+  let state = State(..player.character, tradeskills: [cooking])
+  let #(asking, asked) = risen(state:, rules:, level: 15)
+  assert tradeskill_saves(outs: asked)
+    == [
+      store.SaveTradeskills(
+        account_id: rules.account_id,
+        character_id: asking.character_id,
+        session_epoch: asking.saves.session_epoch,
+        changes: [runecrafting],
+      ),
+    ]
+    as "the level-up asks the store to save Runecrafting"
+  let #(saved, answered) =
+    driver.steps(state: asking, rules:, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(ForTradeskills(TradeskillsSaved)),
+      ),
+    ])
+  let #(saved, released) =
+    driver.applied_each(state: saved, rules:, outs: answered)
+  let outs = list.append(answered, released)
+  assert by_id(saved.tradeskills) == [cooking, runecrafting]
+    as "the character holds it"
+  let learned =
+    list.flat_map(outs, fn(out) {
+      case out {
+        ToLink(link_message.Frames(frames:)) ->
+          told(list.filter(frames, fn(sent) { sent.message_id == frame_0x860 }))
+        _ -> []
+      }
+    })
+  assert learned == [#(22, 0, 1)] as "the client is told in one 0x860"
+  assert list.any(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(change: copy.TradeskillsChanged(tiers:), ..)) ->
+        dict.get(tiers, 22) == Ok(1)
+      _ -> False
+    }
+  })
+    as "the unit's copy holds the tier"
+  let #(_, again) =
+    driver.steps(state: saved, rules:, messages: [loot.end_of_input()])
+  assert tradeskill_saves(outs: again) == [] as "it is stored once"
+  let #(_, later) = risen(state: saved, rules:, level: 16)
+  assert tradeskill_saves(outs: later) == [] as "15 to 16 gives nothing"
 }

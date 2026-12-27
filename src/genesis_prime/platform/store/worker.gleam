@@ -6321,8 +6321,9 @@ fn with_hobby(
         active: row.active,
       )
     })
-  case loaded, hobby.lacked(held:) {
-    [character], [_, ..] as lacked -> {
+  case loaded {
+    [character] -> {
+      let lacked = hobby.lacked(held:, level: character.level)
       use _ <- result.try(sql.save_character_tradeskills(
         connection,
         character_id,
@@ -6337,7 +6338,7 @@ fn with_hobby(
         |> list.sort(fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) }),
       )
     }
-    _, _ -> Ok(held)
+    _ -> Ok(held)
   }
 }
 

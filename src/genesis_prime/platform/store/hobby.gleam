@@ -8,8 +8,14 @@ import gleam/list
 /// The Tradeskill row of Cooking.
 pub const cooking = 2
 
+/// The Tradeskill row of Runecrafting.
+pub const runecrafting = 22
+
 /// The entries that a character holding `held` lacks and is given.
-pub fn lacked(held held: List(HeldTradeskill)) -> List(HeldTradeskill) {
+pub fn lacked(
+  held held: List(HeldTradeskill),
+  level _level: Int,
+) -> List(HeldTradeskill) {
   case list.any(held, fn(entry) { entry.tradeskill_id == cooking }) {
     True -> []
     False -> [

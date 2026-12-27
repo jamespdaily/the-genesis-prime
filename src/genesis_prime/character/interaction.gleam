@@ -205,6 +205,8 @@ pub type OpenWindow {
   Trainer(opened: tradeskill_trainer.Opened)
   /// The crafting station's window is open on this unit.
   Station(unit_id: Int)
+  /// The engraving station window is open on this unit, which runes are made at.
+  EngravingStation(unit_id: Int)
   /// The bank window is open on this unit.
   Banker(unit_id: Int)
   /// The realm bank window is open on this unit.
@@ -233,6 +235,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     Some(Vendor(opened:)) -> Some(opened)
     Some(Trainer(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
@@ -250,6 +253,7 @@ pub fn trainer_of(
     Some(Trainer(opened:)) -> Some(opened)
     Some(Vendor(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
@@ -374,6 +378,10 @@ pub const trainer_kind = 43
 
 /// The kind of a request to open a crafting station's window (`0x140479560.station_kind`).
 pub const station_kind = 44
+
+/// The kind of a request to open an engraving station's window
+/// (`0x140479560.engraving_kind`).
+pub const engraving_kind = 79
 
 /// The kind of a request to open the character's bank (`Creature2.activationFlags.bank`).
 pub const bank_kind = 66
@@ -767,6 +775,7 @@ fn market_held(
     | Some(Vendor(..))
     | Some(Trainer(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..)) -> False
@@ -1164,6 +1173,7 @@ pub fn station_held(
       |> result.map(fn(_) { Nil })
       |> result.map_error(StationChanged(unit_id:, refused: _))
     Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Vendor(..))
     | Some(Trainer(..))
     | Some(Banker(..))
@@ -1189,6 +1199,7 @@ pub fn bank_held(
     Some(Vendor(..))
     | Some(Trainer(..))
     | Some(Station(..))
+    | Some(EngravingStation(..))
     | Some(Registrar(..))
     | Some(Broker(..))
     | Some(Auctioneer(..))
