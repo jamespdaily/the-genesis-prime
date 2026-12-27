@@ -1046,7 +1046,9 @@ pub fn a_held_spawn_appears_when_its_goal_opens_test() -> Nil {
   let #(state, back) = walks(state, 6700, 1, aboard(-34.5, 69.1))
   assert list.filter(objects_seen(back, state, 1), list.contains(breaches, _))
     == breaches
-  // The parasites start for those who see them when their step opens.
+  // The parasites start for those who see them when their step opens. The other player
+  // comes to the Medical Bay too, whose goal needs everyone.
+  let #(state, _) = walks(state, 6800, 2, aboard(-34.5, 69.1))
   let #(state, opened) = uses(state, [21])
   assert starts_at(opened) == [boss, lumbering]
   // Slain, the boss counts and stays dead.
@@ -1087,5 +1089,6 @@ pub fn a_reset_retires_a_live_held_creature_test() -> Nil {
     spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(boss_life))
   assert starts_at(ended) == []
   let #(_, joined, _) = boards(state, 9300, 1, deck())
-  assert starts_at(joined) == [panel] as "and held again with the others"
+  // The panel's creature still runs, so only a parasite no longer held would start.
+  assert starts_at(joined) == [] as "the boss is held again"
 }
