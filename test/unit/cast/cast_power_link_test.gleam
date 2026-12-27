@@ -390,7 +390,7 @@ fn starts_since(world world: World, before before: World) -> Int {
 // ---- the gates of a ticking Proxy ----
 
 pub fn a_ticking_proxys_apply_gate_is_read_at_the_go_and_its_own_gate_at_each_tick_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let gate_ids = fn(gates) {
