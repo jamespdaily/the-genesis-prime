@@ -419,6 +419,23 @@ fn completed(book book: Book, challenge_id challenge_id: Int) -> Int {
   dict.get(book.completions, challenge_id) |> result.unwrap(0)
 }
 
+/// The book with one more completion of the challenge counted.
+fn with_completion(book book: Book, challenge_id challenge_id: Int) -> Book {
+  let completions = completed(book:, challenge_id:) + 1
+  Book(
+    ..book,
+    completions: dict.insert(book.completions, challenge_id, completions),
+  )
+}
+
+/// How many times a challenge of `after` completed that `before` did not count: a count that
+/// fell, as a new stay's book starts, is none.
+pub fn completed_since(before before: Book, after after: Book) -> Int {
+  dict.fold(after.completions, 0, fn(sum, challenge_id, count) {
+    sum + int.max(0, count - completed(book: before, challenge_id:))
+  })
+}
+
 /// The player entered a zone (the client's report, or the entry): the client's list becomes the
 /// zone's challenges. A list the client held is cleared first (kind 13 on id 0, a row the table
 /// does not have), and the challenge the player had started ends with kind 5 when the zone is
@@ -583,15 +600,22 @@ fn ended(
   active active: Active,
   kind kind: Int,
 ) -> Step {
-  let completions = completed(book:, challenge_id: row.id)
-  let #(shown, tiers) = case kind == kind_abandoned {
-    True -> #(Idle(completions:), 0)
-    False -> #(
-      Ended(count: active.count, tiers: active.tiers, completions:),
-      active.tiers,
-    )
+  let tiers = case kind == kind_abandoned {
+    True -> 0
+    False -> active.tiers
   }
+  // An end by time or by leaving the area after a tier is a completion: the client says so of
+  // both (`challenge.ended_after_tier`).
   let book = Book(..book, active: None)
+  let book = case tiers > 0 {
+    True -> with_completion(book:, challenge_id: row.id)
+    False -> book
+  }
+  let completions = completed(book:, challenge_id: row.id)
+  let shown = case kind == kind_abandoned {
+    True -> Idle(completions:)
+    False -> Ended(count: active.count, tiers:, completions:)
+  }
   let #(book, reward, unsent) = rewarded(tables:, book:, owner:, row:, tiers:)
   Step(
     book:,
@@ -666,13 +690,9 @@ fn counted(
       ])
     }
     True -> {
-      let completions = completions + 1
       let book =
-        Book(
-          ..book,
-          active: None,
-          completions: dict.insert(book.completions, row.id, completions),
-        )
+        with_completion(book: Book(..book, active: None), challenge_id: row.id)
+      let completions = completed(book:, challenge_id: row.id)
       let #(book, reward, unsent) =
         rewarded(tables:, book:, owner:, row:, tiers:)
       Step(

@@ -31,6 +31,7 @@ import genesis_prime/character/daily_login
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/info/info as character_info
@@ -59,6 +60,7 @@ import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/plot_exit
+import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/seat
@@ -195,6 +197,7 @@ pub fn registry() -> List(Entry) {
     friendship.gaps(),
     friend_status.gaps(),
     group.gaps(),
+    finder.gaps(),
     guild.gaps(),
     mail.gaps(),
     commodity.gaps(),
@@ -212,6 +215,7 @@ pub fn registry() -> List(Entry) {
     wear.gaps(),
     world_entry.gaps(),
     plot_exit.gaps(),
+    visit.gaps(),
     casting.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),

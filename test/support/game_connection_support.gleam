@@ -1026,6 +1026,22 @@ pub fn joining_in_copy(
   character character: store.Character,
   copy copy: Option(Int),
 ) -> #(game_connection.State, ConnectionStep(Request)) {
+  joining_in_copy_holding(
+    in_character_select:,
+    character:,
+    copy:,
+    residence: None,
+  )
+}
+
+/// `joining_in_copy` for a character that holds `residence`. The copy of a saved place in the
+/// Skyplot is the visited residence's id.
+pub fn joining_in_copy_holding(
+  in_character_select in_character_select: game_connection.State,
+  character character: store.Character,
+  copy copy: Option(Int),
+  residence residence: Option(store.HeldResidence),
+) -> #(game_connection.State, ConnectionStep(Request)) {
   joining_holding_rested(
     in_character_select:,
     character:,
@@ -1038,7 +1054,7 @@ pub fn joining_in_copy(
     reputations: [],
     friendships: [],
     account_currencies: [],
-    residence: None,
+    residence:,
     rest_experience: 0,
     seconds_away: 0,
     return_place: None,

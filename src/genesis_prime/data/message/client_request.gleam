@@ -96,6 +96,7 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -143,6 +144,7 @@ import genesis_prime/data/message/guild_operation_request.{
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
 import genesis_prime/data/message/housing_plug_asked.{type HousingPlugAsked}
+import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
 import genesis_prime/data/message/impact_severity.{type ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{type InnateIndexChosen}
 import genesis_prime/data/message/input_key_set.{type InputKeySet}
@@ -225,7 +227,6 @@ import genesis_prime/data/message/supply_satchel_move_out.{
   type SupplySatchelMoveOut,
 }
 import genesis_prime/data/message/take_loot.{type TakeLoot}
-import genesis_prime/data/message/take_me_home_request.{type TakeMeHomeRequest}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/title_show_request.{type TitleShowRequest}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
@@ -262,7 +263,9 @@ pub type ClientRequest {
   FriendWindow(asked: FriendWindowAsked)
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
+  HousingVisit(asked: HousingVisitAsked)
   Instance(asked: InstanceAsked)
+  Finder(asked: FinderAsked)
   ItemStore(asked: ItemStoreAsked)
   Ping(message: Ping)
   Pong(message: Pong)
@@ -379,7 +382,6 @@ pub type ClientRequest {
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
   CharacterInfoRequest(message: CharacterInfoRequest)
-  TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
   AccountItemTakeRequest(message: AccountItemTakeRequest)
@@ -466,6 +468,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       HousingDecor(housing_decor_asked.HousingDecorCrateAll(message:))
     client_message.HousingDecorPropReport(message:) ->
       HousingDecor(housing_decor_asked.HousingDecorPropReport(message:))
+    client_message.VisitHomeRequest(message:) ->
+      HousingVisit(housing_visit_asked.VisitHomeRequest(message:))
+    client_message.TakeMeHomeRequest(message:) ->
+      HousingVisit(housing_visit_asked.TakeMeHomeRequest(message:))
     client_message.GroupInstanceGoto(message:) ->
       Instance(instance_asked.GroupInstanceGoto(message:))
     client_message.PendingRemovalLeave(message:) ->
@@ -474,6 +480,20 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Instance(instance_asked.SavedInstancesRequest(message:))
     client_message.SavedInstancesResetRequest(message:) ->
       Instance(instance_asked.SavedInstancesResetRequest(message:))
+    client_message.FinderQueue(message:) ->
+      Finder(finder_asked.FinderQueue(message:))
+    client_message.FinderQueueAsGroup(message:) ->
+      Finder(finder_asked.FinderQueueAsGroup(message:))
+    client_message.FinderLeaveAllQueues(message:) ->
+      Finder(finder_asked.FinderLeaveAllQueues(message:))
+    client_message.FinderLeaveQueue(message:) ->
+      Finder(finder_asked.FinderLeaveQueue(message:))
+    client_message.FinderReadyAnswer(message:) ->
+      Finder(finder_asked.FinderReadyAnswer(message:))
+    client_message.FinderLeaveMatch(message:) ->
+      Finder(finder_asked.FinderLeaveMatch(message:))
+    client_message.FinderTeleport(message:) ->
+      Finder(finder_asked.FinderTeleport(message:))
     client_message.StoreCatalogRequest(message:) ->
       ItemStore(item_store_asked.StoreCatalogRequest(message:))
     client_message.StorePurchase(message:) ->
@@ -627,7 +647,6 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       RewardRotationRequest(message:)
     client_message.CharacterInfoRequest(message:) ->
       CharacterInfoRequest(message:)
-    client_message.TakeMeHomeRequest(message:) -> TakeMeHomeRequest(message:)
     client_message.TakeLoot(message:) -> TakeLoot(message:)
     client_message.LootVacuum(message:) -> LootVacuum(message:)
     client_message.AccountItemTakeRequest(message:) ->

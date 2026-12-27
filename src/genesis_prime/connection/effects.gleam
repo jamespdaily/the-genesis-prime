@@ -65,6 +65,8 @@ pub fn from_entry(effect: world_entry.Effect) -> Decided {
       Asks(request: AskGame(AskMap(map:, message:)))
     world_entry.AskCopy(map:, message:) ->
       Asks(request: AskGame(AskRunning(map:, message:)))
+    world_entry.AskHome(request:) ->
+      Asks(request: AskStore(store.Homes(request)))
     world_entry.Warn(text:) -> Warning(text:)
   }
 }

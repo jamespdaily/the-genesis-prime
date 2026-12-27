@@ -445,13 +445,14 @@ pub fn a_challenge_ended_after_a_tier_by_time_or_by_leaving_shows_a_success_and_
             record.tiers_achieved,
             record.current_count,
             record.last_reward_tier,
+            record.completion_count,
           )
-          == #(0, tiers, kills, tiers - 1)
+          == #(0, tiers, kills, tiers - 1, 1)
           as {
             name
             <> ": the record shows the tiers reached, so the client plays the completed sound and names the tier at index "
             <> int.to_string(tiers - 1)
-            <> " (0x14048e2b0 cases 4 and 5)"
+            <> " (0x14048e2b0 cases 4 and 5), and counts one completion"
           }
         assert list.take(events_of(outs:), 1) == [#(challenge, kind, 0)]
         assert list.take(challenge_frames(outs:), 3)

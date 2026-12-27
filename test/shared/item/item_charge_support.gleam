@@ -207,6 +207,7 @@ fn requested(effect: world_entry.Effect) -> Result(WorldRequest, Nil) {
     world_entry.Send(..)
     | world_entry.AskMap(..)
     | world_entry.AskCopy(..)
+    | world_entry.AskHome(..)
     | world_entry.Warn(..) -> Error(Nil)
   }
 }

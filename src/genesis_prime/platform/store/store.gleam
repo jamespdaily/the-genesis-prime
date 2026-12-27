@@ -815,7 +815,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -838,6 +838,7 @@ pub type Request {
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
+  Homes(request: HomeRequest)
   Decor(request: DecorRequest)
   Guilds(request: GuildsRequest)
   Market(request: MarketRequest)
@@ -1563,6 +1564,48 @@ pub type ResidenceRequest {
   )
 }
 
+/// The reads of a home that is not the asker's to write, each in no transaction and with no lock,
+/// so the owner is not touched. All are answered by `ForHomes`.
+pub type HomeRequest {
+  /// Whose home `by` names, and whether its owner ignores the character `reader`. Answered
+  /// `HomeFound`, `NoHome` or `NoOwner`.
+  FindHome(by: HomeBy, reader: CharacterId)
+  /// The home of the residence `residence_id` with these placed decor of it. A decor in the
+  /// crate is the owner's alone and is never read. Answered `HomeRead`, or `NoOwner` when no
+  /// character holds the residence.
+  ReadHome(residence_id: Int, reader: CharacterId, rows: HomeRows)
+}
+
+/// How a home is named: by its owner's name, folded (`character_name.fold`), by its owner's
+/// character id, or by its residence id.
+pub type HomeBy {
+  ByName(folded: String)
+  ByCharacter(character_id: CharacterId)
+  ByResidence(residence_id: Int)
+}
+
+/// Which of a home's placed decor a read takes.
+pub type HomeRows {
+  EveryRow
+  OnlyRows(decor_ids: List(Int))
+}
+
+/// A home another character may visit: its residence, with its house plug, and its owner.
+pub type Home {
+  Home(residence: HeldResidence, owner: CharacterId, owner_name: String)
+}
+
+/// What the store answers a `HomeRequest`.
+pub type HomeAnswer {
+  /// `ignored` is whether the owner holds an ignore entry for the reader.
+  HomeFound(home: Home, ignored: Bool)
+  HomeRead(home: Home, ignored: Bool, decor: List(HeldDecor))
+  /// The character exists and holds no residence.
+  NoHome(owner_name: String)
+  /// No character has the name or the id, or holds the residence.
+  NoOwner
+}
+
 /// What the player's decor and house ask the store. Each request is one transaction on the
 /// character's row lock that changes rows only while the character's `session_epoch` is still
 /// `session_epoch`, and changes everything it names or nothing. All are answered by `ForDecor`.
@@ -1907,8 +1950,8 @@ pub type BindRequest {
 
 /// What the player's learned crafting recipes ask the store.
 pub type SchematicsRequest {
-  /// Stores that the character has learned the recipe `tradeskill_schematic2_id` (a
-  /// TradeskillSchematic2 id): one statement, in the transaction that holds the character's
+  /// Stores that the character has learned the recipes `tradeskill_schematic2_ids`
+  /// (TradeskillSchematic2 ids): one statement, in the transaction that holds the character's
   /// row lock, that changes the rows only while the character's `session_epoch` is still
   /// `session_epoch`, the one the login was told. Storing a recipe the character holds
   /// changes nothing, so a retry is safe. Answered by `ForSchematics`.
@@ -1916,7 +1959,7 @@ pub type SchematicsRequest {
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
-    tradeskill_schematic2_id: Int,
+    tradeskill_schematic2_ids: List(Int),
   )
 }
 
@@ -2617,6 +2660,7 @@ pub type Answer {
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
+  ForHomes(answer: HomeAnswer)
   ForDecor(answer: DecorAnswer)
   ForGuilds(answer: GuildsAnswer)
   ForMarket(answer: MarketAnswer)
@@ -2910,12 +2954,10 @@ pub type BindAnswer {
 
 /// What the store answers a `LearnSchematic`.
 pub type SchematicsAnswer {
-  /// The recipe is stored: the character's `session_epoch` was the request's and it held
-  /// none of that recipe.
-  Added
-  /// The character's `session_epoch` was the request's and the recipe was already stored,
-  /// by an earlier learn whose answer was not seen.
-  AlreadyStored
+  /// The character's `session_epoch` was the request's and every recipe of the request is
+  /// stored. `added` holds the ids this request stored: one the character already held, by an
+  /// earlier learn whose answer was not seen, is not among them.
+  Learned(added: List(Int))
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
   NotHeld

@@ -13,7 +13,7 @@
 //// unit ─ Forwarded(seq, intent, facts) ─▶ character          (the client's intent, after the unit read the facts)
 //// unit ─ Spend(from, ref, item_guid, facts) ─▶ character ─ Ask(SpendItem | DeleteItem) ─▶ Copy(Items, answered: ref)
 //// unit ─ MemberReport(from, values) ─▶ character ─ Report ─▶ groups service
-//// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Added ─▶ 0x085F
+//// unit ─ Learn(from, schematic) ─▶ character ─ Ask(LearnSchematic) ─ Learned ─▶ 0x085F
 //// timer ─ Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer | ChallengeTimer), Expiring(facts) ─▶ character
 //// character ─ ReportNow(request) ─▶ unit ─ Reported(from, request, report) ─▶ character
 //// unit ─ Camped(from, report) | MapEnded(from, report) | UnitEnded(from) ─▶ character
@@ -246,6 +246,12 @@ pub type Message {
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
   HeldChanged(facts: unit_facts.Facts)
+  /// The player is moved into the copy `copy` of its group finder's match, with the unit's
+  /// `facts`: a dead player is not moved, and one between two maps stays owed the move.
+  MatchMoved(copy: MapId, facts: unit_facts.Facts)
+  /// The visit's timer fired (`VisitDue` of `Trigger`): the changes gathered are read from the
+  /// store (`visit`), the unit's place and health kept for the answer.
+  VisitReading(facts: unit_facts.Facts)
   /// A development command's `!quest N done`: unless the log holds quest `quest_id` finished
   /// (a Completed entry of the current period) the entry is made Completed at now, the client is
   /// told state 3, the quest deadline timer moves with the log, what that opens is counted
@@ -534,6 +540,10 @@ pub type MoveKind {
   /// The Holocrypt's move or a development command's: sent again as it was, the player dead or
   /// alive.
   Ordered
+  /// The way to the player's own plot, which ends a visit; sent again as `Ordered` is.
+  ToHome
+  /// The way to another player's plot; sent again as `Ordered` is, to the same home.
+  ToVisit(home: store.Home)
 }
 
 /// What the character itself starts that reads the unit's facts, each taken as the input of that
@@ -549,6 +559,11 @@ pub type Trigger {
   QuestFinished(quest_id: Int)
   /// What the player holds changed in a way a development command decides (`HeldChanged`).
   HeldChange
+  /// The move into the copy `copy` of the player's match (`MatchMoved`).
+  MatchMove(copy: MapId)
+  /// The home the player visits is due to be read, for which the unit's place and health are
+  /// read: a read that finds nothing to show sends the player home.
+  VisitDue
   /// A development command's `!go` to `destination`: the character gives the host the facts the
   /// unit read (`Goes`), which the command's checks read (genesis_prime/character/chat/dev_command).
   Went(destination: dev_command.Destination)
@@ -556,4 +571,7 @@ pub type Trigger {
   /// frames the character writes the one system line `text`, then counts what the new place
   /// opens (`HeldChanged`).
   Placed(text: String)
+  /// The player used the emote at the unit: the character reads what the unit is, and owes what
+  /// the emote at it earns.
+  EmoteAt(emote_id: Int, target_unit_id: Int)
 }

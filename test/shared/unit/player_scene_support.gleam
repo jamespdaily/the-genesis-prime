@@ -732,6 +732,7 @@ fn told_name(told told: map_message.Told) -> String {
         map_message.StandProp(..) -> "TellStandProp"
         map_message.RemoveProp(..) -> "TellRemoveProp"
         map_message.StandPlugs(..) -> "TellStandPlugs"
+        map_message.PlotChanged(..) -> "TellPlotChanged"
       }
     map_message.Ready(..) -> "TellReady"
     map_message.StealthChanged(..) -> "TellStealthChanged"
@@ -1046,6 +1047,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Chat(..)
     | store.KeySets(..)
     | store.Residence(..)
+    | store.Homes(..)
     | store.Info(..)
     | store.Guilds(..)
     | store.GridCraft(..)
