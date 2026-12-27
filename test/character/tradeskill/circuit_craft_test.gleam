@@ -33,6 +33,7 @@ import gleam/int
 import gleam/list
 import support/client_tables
 import support/fixture_tables
+import support/whole_data
 import tools/owned_test
 import unitest
 
@@ -162,9 +163,9 @@ pub fn the_elements_are_drawn_evenly_over_all_six_test() -> Nil {
 }
 
 pub fn every_circuit_recipe_has_leading_sockets_of_six_elements_and_a_fail_item_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
   let recipes =
     tradeskill_schematic2.all(tables)

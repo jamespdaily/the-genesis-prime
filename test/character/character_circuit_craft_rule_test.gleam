@@ -47,6 +47,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/grid_point
 import genesis_prime/platform/store/store.{type CurrentCraft, CurrentCraft}
 import genesis_prime/shared/spell/craft_spell
+import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/float
@@ -335,7 +336,7 @@ fn the_ask(outs outs: List(Out)) -> store.GridCraftRequest {
   request
 }
 
-fn facts(bench bench: Bench) {
+fn facts(bench bench: Bench) -> Facts {
   facts_support.at(picture: bench.picture, now_ms: 2000)
 }
 

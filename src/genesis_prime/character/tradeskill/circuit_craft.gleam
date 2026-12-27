@@ -178,10 +178,8 @@ pub fn sockets(
 
 /// A charge of the client's 0x84f, which holds it in 32 bits, signed.
 pub fn signed(word word: Int) -> Int {
-  case word < 0x8000_0000 {
-    True -> word
-    False -> word - 0x1_0000_0000
-  }
+  use <- bool.guard(when: word < 0x8000_0000, return: word)
+  word - 0x1_0000_0000
 }
 
 /// The bytes of entropy the elements of `sockets` take: a word for each socket.
@@ -678,7 +676,10 @@ pub fn rolled(
   judged judged: Judged,
   entropy entropy: BitArray,
 ) -> #(Bool, craft.Crafted) {
-  let assert [word, ..] = random.words(entropy) as "a roll takes a word"
+  let word = case random.words(entropy) {
+    [word, ..] -> word
+    [] -> panic as "a roll takes a word"
+  }
   case random.fraction(word) <. judged.figures.chance {
     True -> #(False, judged.failure)
     False -> #(True, judged.success)

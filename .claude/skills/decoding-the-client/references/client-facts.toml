@@ -28884,6 +28884,7 @@ proof = "0x1405a1fea to 0x1405a2043 fill the message's fields (record opcode.0x8
 grade = "sure"
 
 ["0x14059d660"]
+name = "ReadCraftingWindow"
 statement = "Reads the crafting window's table (the split, the core, and a property and a charge for each socket) into the values of the preview and of the finish 0x84f. Each socket's byte is its property plus 1, and a socket with no property yet counts as property 0, so its byte is 1. Property 0 is not one a socket takes, so the item's build fails, the window shows no values and the craft is not valid: the stock client never finishes a craft with an unset socket."
 proof = "0x14059d9f0, 0x14059d9f7 and 0x14059d9fe set the five properties to 0; 0x14059ddf3 call 0x1400fb720 reads eProperty and 0x14059ddfa js leaves the 0 when it is missing; 0x14059de79 movzx, 0x14059de7c inc al, 0x14059de7e mov byte ptr [r14], al. The build: 0x14040e7c1 call 0x14040f120 (may an item take the property) and 0x14040e7e5 mov ebp, 0x50 (the failure). BuildCraftingPreview 0x1405918a0 clears the built item on it, and 0x140592380 then answers 0 at its first test. Crafting.lua lines 486 to 490 fill every socket's table with no property at the start."
 grade = "sure"
@@ -28894,26 +28895,31 @@ proof = "0x1405e684b mov rax, [rdx + 0x8] and 0x1405e6867 to 0x1405e68b0 split t
 grade = "sure"
 
 ["0x140591d80"]
+name = "CraftingMismatchShare"
 statement = "The share of a socket's points a circuit craft adds as a penalty when the chosen property is not of the socket's element: GameFormula 1246 datafloat0 (0.25) less the talent reduction, and at least datafloat03 (0.05)."
 proof = "0x140591d9f mov ecx, 0x4de (GameFormula 1246), 0x140591db8 movss xmm7, [rax + 0x18], 0x140591dfe movss xmm6, [rax + 0x24]; the subtraction and the larger of the two in the saved C 0x140591d80 (73a2c399c3faf4ef). Row 1246: 0.25, 0.3, 0.8, 0.05, 5.0."
 grade = "sure"
 
 ["0x140592020"]
+name = "CraftingUsedPoints"
 statement = "The points a circuit craft uses: the sum of the five entries' points after their charge, plus, for each crafting socket whose property is not of the socket's element, those points times the mismatch share of 0x140591d80. It is only reached when every socket holds a property an item may take (record 0x14059d660)."
 proof = "0x1405920d8 addss (the points), 0x1405920d0 cmp (a kind 4 entry only), 0x1405920e3 call 0x140591cd0 (the element test, which calls 0x14040f160 at 0x140591d65), 0x1405920ec movss, 0x1405920f4 mulss, 0x1405920f8 addss, 0x140592102 cmp edi, 0x5."
 grade = "sure"
 
 ["0x140591f30"]
+name = "CraftingHighestFailureChance"
 statement = "The highest failure chance a circuit craft may have: the smaller of GameFormula 1246 datafloat02 (0.8) and datafloat01 (0.3) plus the talent bonus, times 1 less the talent's failure reduction. It is kept twice, with and without the risk reduction of the player's entitlements (0x1405e6480)."
 proof = "0x140591f4f mov ecx, 0x4de, 0x140591f68 movss xmm7, [rax + 0x1c], 0x140591fae movss xmm6, [rax + 0x20], 0x140591fcd addss, 0x140591ff0 minss, 0x140591ff9 mulss, 0x140591ffd mulss, 0x140592001 and 0x140592009 the two stores. Client text: 'Base Max Chance to Fail ($1n%) * Bonus Reduction in Overcharge Risk ($2n%) = Current Max Chance to Fail ($3n%)'."
 grade = "sure"
 
 ["0x140592140"]
+name = "CraftingFailureChance"
 statement = "The failure chance of a circuit craft: (used points / full budget scale - 1) x GameFormula 1246 datafloat04 (5.0) x the core factor x 1 less the talent's failure reduction, held between 0 and 1, then times 1 less the risk reduction of 0x1405e6480. The full scale is the item's budget curve times its slot modifier, not the sum of the ItemBudget shares. The core factor is 1 for a power core below quality 3 (GameFormula 1247 dataint0), else 1 - 0.05 x (quality - 2). A universal recipe has chance 0 while the ratio is below GameFormula 1253 datafloat0 (1.1); no other recipe has that allowance. With neither a core nor a universal recipe the chance is 1."
 proof = "0x1405921b4 cmp [rdi + 0x158], eax (the core's quality), 0x1405921de mov ecx, 0x4df, 0x14059221b mulss, 0x140592223 subss; 0x140592240 mov ecx, 0x4de with 0x140592259 movss xmm5, [rax + 0x28]; 0x14059228c divss, 0x140592294 subss, 0x1405922a2 mulss, 0x1405922b0 minss, 0x1405922b4 maxss, 0x1405922c0 mulss; 0x1405922e4 cmp dword ptr [rbx + 0x198], 0x0 (universal) before 0x140592324 mov ecx, 0x4e5 and 0x140592354 comiss. The divisor is the word SetItemPowerLevelAndBudgetScale writes at 0x14040d0f5."
 grade = "sure"
 
 ["0x140592380"]
+name = "CraftingInputsInRange"
 statement = "Tells whether a circuit craft's inputs are in range. It answers no when the item could not be built (an unset socket). Else: a power core is chosen or the recipe is universal, each crafting socket's charge times the charge step lies within the charge limit, and the split lies between 0 and 1."
 proof = "0x1405923a6 and 0x1405923af cmp (core, universal), 0x1405923e0 cmp ..., 0x4 (kind 4), 0x14059241e imul, 0x140592429 jg, 0x140592430 jl, 0x14059246f jb, 0x14059247c ja."
 grade = "sure"
@@ -28930,26 +28936,19 @@ proof = "0x1405a11f9 mov edx, 0x16 and 0x1405a11fe call 0x1405e6140 (kind 22), 0
 grade = "sure"
 
 ["0x1405e6480"]
+name = "OverchargeRiskReduction"
 statement = "The overcharge risk reduction of the player: 1 percent for each count of Entitlement 39 (at most 10), plus GameFormula 1316 datafloat0 (0.15) when Entitlement 22 is held, held between 0 and 1."
 proof = "Two calls of GetTotalEntitlementCount: 0x1405e64ce and 0x1405e6505 (after 0x1405e64e3 mov edx, 0x16); 0x1405e64f0 mulss (0.01), 0x1405e64fb minss, 0x1405e6500 maxss, 0x1405e653e mov ecx, 0x524, 0x1405e6557 movss xmm7, [rax + 0x18], 0x1405e656e addss, 0x1405e6581 minss, 0x1405e6592 maxss. Client text '15% Overcharge Risk Reduction'. Rows `table_rows -- Entitlement 22 39` (maxCount 1 and 10)."
 grade = "sure"
 
 ["0x14059c630"]
+name = "GetAvailablePowerCores"
 statement = "GetAvailablePowerCores: the power cores the window offers for a recipe. A core is an item of Item2Category 143, held in the bags, the bank, the shared realm bank or the supply satchel, whose power level is at most the output item's requiredItemLevel and whose equipped slot flags are 0 or share a flag with the output's."
 proof = "Held items: 0x14059c72d lea rcx, [rbx + 0xb8], 0x14059c74a lea rcx, [rbx + 0xd0] and 0x14059c75b lea rcx, [rbx + 0xe8], each before a call of 0x1403d6710, collect three arrays of the held items, which FindHeldItemAt 0x1403ac780 gives for the locations 1 (0x1403ac79e), 2 (0x1403ac7b8) and 10 (0x1403ac7ce). The tests: 0x14059c7a2 cmp dword ptr [rax + 0x148], 0x8f, 0x14059c7ae mov eax, [rbp + 0x164] with 0x14059c7b4 cmp dword ptr [rcx + 0x160], eax, 0x14059c7bc mov eax, [rcx + 0x180] with 0x14059c7c6 test. The satchel repeats the three tests at 0x14059c8ab, 0x14059c8c1 and 0x14059c8d3 over 0x200 materials (0x14059c867 cmp eax, 0x200)."
 grade = "sure"
 
 ["0x14040f160"]
+name = "MayTakeProperty"
 statement = "Tells whether a unit property can go into a socket of a crafting group mask: its UnitProperty2.flags hold 0x4 and 0x200, and its itemCraftingGroupFlagBitMask shares a bit with the mask. A mask that holds 0x40 (Fusion) counts as every group."
 proof = "0x14040f168 test cl, 0x40 with 0x14040f16b mov eax, 0x7f and 0x14040f172 cmovne ebx, eax; 0x14040f182 test dl, 0x4; 0x14040f187 bt edx, 0x9; 0x14040f18d test dword ptr [rax + 0x30], ebx. Rows `table_rows -- UnitProperty2`: exactly ten hold both flags (5, 29, 32, 33, 34, 37, 47, 56, 57, 58)."
-grade = "sure"
-
-["TradeskillSchematic2.circuit.counts"]
-statement = "666 of the 2,867 TradeskillSchematic2 rows make an item with a crafting socket: 432 normal circuit recipes (108 each of tradeskills 1, 12, 14 and 21), 189 universal ones (flags 4, tier 0: 49, 42, 49 and 49) and 45 of tradeskill 16. The 621 of the four circuit tradeskills each give one item and name 81889 as the item of a failure. Of the 432, 120 are learned at their tier (flags 1), 240 are named by TradeskillAchievementReward and 72 (tier 6) by Spell4Effects of type 38."
-proof = "`table_rows` dumps of TradeskillSchematic2, Item2, ItemStat, TradeskillAchievementReward and Spell4Effects (effectType 38, 1,171 rows), joined by item2IdOutput and itemStatId."
-grade = "sure"
-
-["Item2.crafting_vendor_prices"]
-statement = "The client prices the circuit parts and the weak power cores as vendor goods in credits: the parts 81866 to 81885 and the catalysts 84010 to 84014 at 100, 500, 2,500, 12,500 and 62,500 copper by tier, and the cores 84106 to 84110 at 10, 50, 250, 1,250 and 6,250. The other 30 power cores name no currency. The transducers 85143 to 85145 cost 300, 800 and 2,400 of currency 4."
-proof = "Columns currencyTypeId0 and currencyAmount0 of `table_rows -- Item2`. Client text: 'If desperate, you can find Weak Power Cores from a vendor.'"
 grade = "sure"

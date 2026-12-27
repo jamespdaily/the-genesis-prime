@@ -17,7 +17,6 @@ import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import support/character_tables
-import support/client_tables
 import support/content_support
 import support/database_support
 import support/retail_drops_support.{Coin, Sold} as support
@@ -83,11 +82,9 @@ fn source_of(database database: String, creature creature: Int) -> String {
 }
 
 pub fn every_part_and_weak_core_is_sold_at_the_clients_price_test() -> Nil {
-  use <- owned_test.run(120_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
-  let tables = client_tables.shared()
+  let tables = character_tables.shared()
   let goods = list.flatten([parts(), catalysts(), cores()])
   list.each(vendbots, fn(creature) {
     assert stock(database:, creature:) == placed(goods:)
@@ -144,7 +141,8 @@ fn imported(database database: String) -> Nil {
 }
 
 pub fn the_vendor_import_and_the_circuit_vendors_work_in_either_order_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let both = ["1:12044:retail_record", ..placed(goods: cores())]
   // Ours, then the import twice.

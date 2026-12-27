@@ -275,7 +275,7 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
     ))
     as "the 0x0182 encodes"
   game_client.send_world(game:, message_id: item_move.message_id, body: wear)
-  let _ = read_settled(time:, game:, have:)
+  let #(_, _) = read_settled(time:, game:, have:)
   assert craft_store_support.pairs(
       pool:,
       character:,
