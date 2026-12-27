@@ -71,6 +71,22 @@ pub fn a_made_crafted_item_is_stored_with_its_values_test() -> Nil {
   assert held.item_guid == made.item_guid
 }
 
+pub fn an_item_with_no_maker_is_saved_and_loaded_with_its_core_and_charges_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = db.cast()
+  let assert [made] = craft(cast:, maker: 0)
+  assert made.words == words(maker: 0) as "the craft's answer"
+  let held =
+    stack_store_support.loaded_at(
+      cast:,
+      character_id: cast.mine,
+      location: bags,
+      bag_index: 0,
+    )
+  assert held.words == words(maker: 0)
+    as "the next login: the core and the charges, and no maker"
+}
+
 pub fn a_crafted_item_keeps_its_values_through_every_move_test() -> Nil {
   use <- owned_test.run(60_000)
   let cast = db.cast()

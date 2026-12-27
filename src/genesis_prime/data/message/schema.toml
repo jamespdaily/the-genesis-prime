@@ -5282,6 +5282,29 @@ fields = [
   { name = "replaced_id", kind = "unsigned", bits = 32, evidence = "opcode.0x857", named_by = "opcode.0x857" },
 ]
 
+[[record]]
+name = "tradeskill_bonus_entry"
+evidence = "opcode.0x84c"
+summary = "one bonus of the 0x084C list: the bonus kind (TradeskillBonus.tradeskillBonusEnum), its three filters (the tradeskill, an output item type or an element, a material item type; 0 matches any) and its value as a float and as a whole number"
+fields = [
+  { name = "bonus_kind", kind = "unsigned", bits = 32, evidence = "opcode.0x84c", named_by = "0x1405e57f0" },
+  { name = "object_id_primary", kind = "unsigned", bits = 32, evidence = "opcode.0x84c", named_by = "opcode.0x84c" },
+  { name = "object_id_secondary", kind = "unsigned", bits = 32, evidence = "opcode.0x84c", named_by = "opcode.0x84c" },
+  { name = "object_id_tertiary", kind = "unsigned", bits = 32, evidence = "opcode.0x84c", named_by = "opcode.0x84c" },
+  { name = "value", kind = "float32", evidence = "opcode.0x84c", named_by = "0x1405e57f0" },
+  { name = "value_int", kind = "unsigned", bits = 32, evidence = "opcode.0x84c", named_by = "0x1405e57f0" },
+]
+
+[[message]]
+id = 0x084C
+name = "tradeskill_bonus_list"
+direction = "server_to_client"
+evidence = "opcode.0x84c"
+summary = "the player's whole list of tradeskill bonuses, which replaces the list the client held, so an empty one removes every bonus; a world session starts with none (0x1405e4ba0)"
+fields = [
+  { name = "bonuses", kind = "array", count_bits = 32, element = "tradeskill_bonus_entry", evidence = "opcode.0x84c", named_by = "opcode.0x84c" },
+]
+
 [[message]]
 id = 0x084E
 name = "tradeskill_talent_pick"

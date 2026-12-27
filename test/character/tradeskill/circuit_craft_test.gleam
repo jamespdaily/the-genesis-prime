@@ -17,6 +17,7 @@
 //// - Item2 84107 is a power core of level 18 and quality 2, 82641 of level 10 and quality 3.
 
 import character/character_loot_support
+import character/craft_bench
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/tradeskill/circuit_craft
@@ -84,6 +85,7 @@ fn figures(
       press: press(core:, charges:),
       socket_groups: groups,
       entitlements:,
+      values: craft_bench.untalented(fixture_tables.shared()),
     )
     as "the window shows figures for these inputs"
   figures
@@ -149,7 +151,11 @@ pub fn the_elements_are_drawn_evenly_over_all_six_test() -> Nil {
   assert circuit_craft.draw_bytes(sockets:) == 8 as "one word for each socket"
   list.each([1, 2, 3, 4, 5, 6], fn(group) {
     let #(low, high) = words_of(group:)
-    assert circuit_craft.elements(sockets:, entropy: <<low:32, high:32>>)
+    assert circuit_craft.elements(
+        sockets:,
+        drawable: [1, 2, 3, 4, 5, 6],
+        entropy: <<low:32, high:32>>,
+      )
       == group + group * 8
       as "a sixth of the words give each element"
   })

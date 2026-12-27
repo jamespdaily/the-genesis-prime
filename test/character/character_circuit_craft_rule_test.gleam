@@ -22,6 +22,7 @@
 ////   are 133 and 130, 82647 is 145.
 
 import character/character_loot_support as loot
+import character/craft_bench
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
@@ -41,8 +42,9 @@ import genesis_prime/data/message/tradeskill_circuit_finish.{
 }
 import genesis_prime/data/message/tradeskill_craft_result
 import genesis_prime/data/message/tradeskill_current_craft
+import genesis_prime/data/message/tradeskill_grid_craft.{TradeskillGridCraft}
 import genesis_prime/data/message/tradeskill_update
-import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/id.{Item2Id, TradeskillId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/grid_point
 import genesis_prime/platform/store/store.{type CurrentCraft, CurrentCraft}
@@ -201,6 +203,7 @@ type Setup {
     banked: List(#(Int, Int)),
     credits: Int,
     craft: Option(CurrentCraft),
+    picks: List(store.HeldTalent),
   )
 }
 
@@ -228,6 +231,7 @@ fn setup() -> Setup {
     banked: [],
     credits: 5000,
     craft: None,
+    picks: [],
   )
 }
 
@@ -281,6 +285,7 @@ fn bench_on(setup setup: Setup, tables tables: table_store.Tables) -> Bench {
       ..player.character,
       items: list.flatten([kept, planted, banked]),
       tradeskills: setup.tradeskills,
+      talent_picks: setup.picks,
       schematics: set.from_list(setup.schematics),
       materials: setup.satchel,
       currencies: currency.with_amount(
@@ -304,12 +309,7 @@ fn step(
   bench bench: Bench,
   message message: character_message.Message,
 ) -> #(State, List(Out)) {
-  character_rule.step(
-    state:,
-    rules: bench.rules,
-    now: world_entry_support.now(),
-    message:,
-  )
+  rule_step(state:, rules: bench.rules, message:)
 }
 
 /// The rule's step on the store's answer, then on the unit's `Applied` of each copy it sent.
@@ -671,6 +671,7 @@ pub fn a_roll_below_the_chance_fails_and_a_roll_at_it_passes_test() -> Nil {
       press:,
       socket_groups: air_fire,
       entitlements: dict.new(),
+      values: craft_bench.untalented(character_tables.shared()),
     )
     as "the window shows figures"
   let boundary = float.round(shown.chance *. 4_294_967_296.0)
@@ -719,9 +720,7 @@ pub fn a_roll_below_the_chance_fails_and_a_roll_at_it_passes_test() -> Nil {
             charges: [1, 0, 0, 0, 0],
             charge_step: 32,
             split: 0,
-            crafter_character_id: store.character_id_number(
-              bench.state.character_id,
-            ),
+            crafter_character_id: 0,
           ))
         _ -> None
       }
@@ -912,4 +911,311 @@ pub fn each_finish_message_takes_only_its_own_kind_of_recipe_test() -> Nil {
     after:,
     outs:,
   )
+}
+
+/// The Weaponsmith bonuses the talent tests pick, each in a tier that offers it: kinds 8 and 13
+/// (359), kind 1 (303), kind 3 (309), kind 9 (306), kind 21 (308), kind 6 for the material item
+/// types 521 and 540 (305), and kind 12 for Fire (310), Earth (311) and Life (312).
+const field_damping = 303
+
+const material_saving = 305
+
+const finer_clicks = 306
+
+const finer_split = 308
+
+const more_charge = 309
+
+const no_fire = 310
+
+const no_earth = 311
+
+const no_life = 312
+
+const marked = 359
+
+/// The picks of these bonuses in the tradeskill, each in a tier of its own.
+fn picked(
+  tradeskill tradeskill: Int,
+  bonuses bonuses: List(Int),
+) -> List(store.HeldTalent) {
+  list.index_map(bonuses, fn(bonus_id, tier) {
+    store.HeldTalent(tradeskill, tier, bonus_id)
+  })
+}
+
+/// What the item of a finish with these picks and this press is made with.
+fn made_with(
+  picks picks: List(store.HeldTalent),
+  press press: TradeskillCircuitFinish,
+) -> store.Crafted {
+  let bench = bench(Setup(..crafting(), picks:))
+  let #(_, outs) = finished(bench:, press:, word: passing_roll)
+  let assert store.FinishCircuit(placed: [placed], ..) = the_ask(outs:)
+    as "the finish is asked"
+  let assert [stack] = placed.make as "one new stack"
+  let assert Some(made) = stack.words.crafted
+    as "it keeps what it was made with"
+  made
+}
+
+pub fn a_finish_is_judged_with_the_talents_held_at_the_finish_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let five = charged([5, -5, 0, 0, 0])
+  let one = charged([1, -1, 0, 0, 0])
+  let second_step = TradeskillCircuitFinish(..press(), split_step: 2)
+  assert made_with(
+      picks: picked(tradeskill: 1, bonuses: [more_charge]),
+      press: five,
+    ).charges
+    == [5, -5, 0, 0, 0]
+    as "a charge of 160 passes a limit of 160"
+  assert made_with(
+      picks: picked(tradeskill: 1, bonuses: [finer_clicks]),
+      press: one,
+    ).charge_step
+    == 16
+    as "the finer click is stored on the item"
+  assert made_with(
+      picks: picked(tradeskill: 1, bonuses: [finer_split]),
+      press: second_step,
+    ).split
+    == 255
+    as "the second step of two is all to Support"
+  assert made_with(picks: [], press: one).charge_step == 32 as "no talent"
+  // The same presses after a reset took the talent: refused, and nothing is taken.
+  list.each(
+    [
+      #("a charge past 128", more_charge, five),
+      #("a split step of 2", finer_split, second_step),
+    ],
+    fn(row) {
+      let #(why, bonus_id, press) = row
+      let bench =
+        bench(
+          Setup(..crafting(), picks: picked(tradeskill: 1, bonuses: [bonus_id])),
+        )
+      let #(running, _) = began(state: bench.state, bench:, press:)
+      let reset = State(..running, talent_picks: [])
+      let #(after, outs) = landed(state: reset, bench:)
+      assert path_unlock_support.asked(outs:) == []
+        && !list.any(outs, loot.is_draw)
+        as { why <> ": nothing is asked or drawn" }
+      assert frames(outs:) == [held] as { why <> ": the craft is told again" }
+      assert after.materials == bench.state.materials
+        && after.grid_craft.current == bench.state.grid_craft.current
+        as { why <> ": nothing is taken" }
+    },
+  )
+}
+
+/// The element groups a start with these picks draws over sixty words spread over all of a
+/// word's values, each once.
+fn elements_drawn(picks picks: List(Int)) -> List(Int) {
+  let bench =
+    bench(Setup(..setup(), picks: picked(tradeskill: 1, bonuses: picks)))
+  let #(drawing, _) = started(bench:, schematic: recipe, count: 1)
+  int.range(from: 0, to: 60, with: [], run: fn(drawn, step_number) {
+    let word = step_number * 4_294_967_296 / 60
+    let #(_, outs) =
+      step(state: drawing, bench:, message: loot.drawn(<<word:32, word:32>>))
+    let assert store.StartCraft(socket_groups:, ..) = the_ask(outs:)
+      as "the start is asked"
+    [socket_groups % 8, socket_groups / 8 % 8, ..drawn]
+  })
+  |> list.unique
+  |> list.sort(int.compare)
+}
+
+pub fn a_blocked_element_is_never_drawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert elements_drawn(picks: []) == [1, 2, 3, 4, 5, 6] as "no talent"
+  assert elements_drawn(picks: [no_fire]) == [1, 2, 3, 5, 6] as "no Fire"
+  assert elements_drawn(picks: [no_fire, no_earth, no_life]) == [1, 2, 5]
+    as "one on each of three tiers"
+}
+
+pub fn only_the_mark_talent_names_the_maker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let mine = store.character_id_number(bench(crafting()).state.character_id)
+  let rows = [
+    #("no talent", [], 0),
+    #(
+      "a talent with no mark",
+      picked(tradeskill: 1, bonuses: [field_damping]),
+      0,
+    ),
+    #("a mark talent", picked(tradeskill: 1, bonuses: [marked]), mine),
+    #("another tradeskill's mark", picked(tradeskill: 12, bonuses: [marked]), 0),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, picks, maker) = row
+    assert made_with(picks:, press: press()).crafter_character_id == maker
+      as why
+  })
+}
+
+/// Recipe 2987 (tradeskill 16, tier 2) makes the satchel material 14775 (material 17, item type
+/// 214) from 14782 x9 (material 12, item type 202) and 14775 x1; bonus 268 takes 4 of an item
+/// type 202 for that output.
+const refining = 2987
+
+const tailored = 268
+
+/// Cooking's recipe 32 makes a dish from 14283 x4 (item type 269) and 3908 x2 (item type 221);
+/// bonuses 168 and 165 take 1 of each.
+const dish = 32
+
+/// A Technologist who knows the refining recipe, holds 5 of its metal and these talents.
+fn refiner(picks picks: List(store.HeldTalent)) -> craft_bench.Bench {
+  let bench =
+    craft_bench.bench(
+      setup: craft_bench.Setup(
+        ..craft_bench.setup(),
+        tradeskills: [
+          store.HeldTradeskill(tradeskill_id: 16, experience: 450, active: True),
+        ],
+        schematics: [refining],
+        satchel: [material(12, 5), material(17, 1)],
+      ),
+      tables: character_tables.shared(),
+    )
+  craft_bench.Bench(..bench, state: State(..bench.state, talent_picks: picks))
+}
+
+fn rule_step(
+  state state: State,
+  rules rules: Rules,
+  message message: character_message.Message,
+) -> #(State, List(Out)) {
+  character_rule.step(state:, rules:, now: world_entry_support.now(), message:)
+}
+
+/// What the refining craft of `bench` takes of the metal: the changes the store is asked for, or
+/// none when the craft is refused.
+fn metal_taken(
+  bench bench: craft_bench.Bench,
+  state state: State,
+) -> List(store.MaterialChange) {
+  let #(_, outs) =
+    rule_step(
+      state:,
+      rules: bench.rules,
+      message: craft_bench.craft_message(bench:, schematic: refining, count: 1),
+    )
+  case path_unlock_support.asked(outs:) {
+    [store.Items(store.CraftItem(satchel:, ..))] ->
+      list.filter(satchel, fn(change) { change.material_id == 12 })
+    _ -> []
+  }
+}
+
+pub fn a_material_talent_lowers_what_a_craft_takes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A plain craft: 9 of the metal less 4.
+  let picks = [store.HeldTalent(16, 5, tailored)]
+  let plain = refiner(picks:)
+  assert metal_taken(bench: plain, state: plain.state)
+    == [store.MaterialChange(material_id: 12, held: 5, after: 0)]
+    as "a plain craft takes 5"
+  let none = refiner(picks: [])
+  assert metal_taken(bench: none, state: none.state) == []
+    as "and 9 with no talent, which the satchel lacks"
+  // A reset during the cast: the materials are taken with the talents held when they are taken.
+  let vouchers =
+    State(
+      ..plain.state,
+      currencies: currency.with_amount(
+        currencies: plain.state.currencies,
+        currency_type_id: 4,
+        total: 20_000,
+      ),
+    )
+  let #(asking, _) =
+    rule_step(
+      state: vouchers,
+      rules: plain.rules,
+      message: character_message.Forwarded(
+        seq: 3,
+        intent: intent_character.Talent(
+          asked: intent_character.TalentReset(TradeskillId(16)),
+        ),
+        facts: facts_support.none(),
+      ),
+    )
+  let #(reset, _) =
+    rule_step(
+      state: asking,
+      rules: plain.rules,
+      message: character_message.Answered(
+        character_ask.Answered(
+          store.ForTalents(store.TalentsReset(amount: 10_000)),
+        ),
+      ),
+    )
+  assert reset.talent_picks == [] as "the reset is taken"
+  assert metal_taken(bench: plain, state: reset) == []
+    as "short after it, so nothing is taken"
+  // A grid start: one less of each material.
+  let cook =
+    craft_bench.bench(
+      setup: craft_bench.Setup(
+        ..craft_bench.setup(),
+        tradeskills: [
+          store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
+        ],
+        schematics: [dish],
+        bags: [#(14_283, 3), #(3908, 1)],
+      ),
+      tables: character_tables.shared(),
+    )
+  let state =
+    State(
+      ..cook.state,
+      talent_picks: picked(tradeskill: 2, bonuses: [168, 165]),
+    )
+  let #(_, outs) =
+    rule_step(
+      state:,
+      rules: cook.rules,
+      message: character_message.Forwarded(
+        seq: 3,
+        intent: intent_character.GridCraft(
+          asked: grid_craft.Starts(press: TradeskillGridCraft(
+            client_cast_id: 0,
+            station_unit_id: trainers.unit,
+            schematic_id: dish,
+            count: 1,
+            catalyst_item2_id: 0,
+          )),
+        ),
+        facts: facts_support.at(picture: cook.picture, now_ms: 1000),
+      ),
+    )
+  let assert store.StartCraft(taken:, ..) = the_ask(outs:) as "a grid start"
+  assert list.map(taken, fn(stack) { stack.sold_count }) == [3, 1]
+    as "one less of each"
+  // A circuit start: 2 of the second material less 1, and none when the talents take more.
+  let start_takes = fn(picks) {
+    let bench = bench(Setup(..setup(), picks:))
+    let #(drawing, _) = started(bench:, schematic: recipe, count: 1)
+    let #(_, outs) =
+      step(state: drawing, bench:, message: loot.drawn(<<0:32, 0:32>>))
+    let assert store.StartCraft(satchel_out:, ..) = the_ask(outs:)
+      as "a circuit start"
+    list.map(satchel_out, fn(change) {
+      #(change.material_id, change.held - change.after)
+    })
+  }
+  assert start_takes([]) == [#(first_material, 4), #(second_material, 2)]
+    as "no talent"
+  assert start_takes(picked(tradeskill: 1, bonuses: [material_saving]))
+    == [#(first_material, 4), #(second_material, 1)]
+    as "one talent"
+  assert start_takes(picked(
+      tradeskill: 1,
+      bonuses: list.repeat(material_saving, 3),
+    ))
+    == [#(first_material, 4)]
+    as "a reduction above the cost makes the material free"
 }

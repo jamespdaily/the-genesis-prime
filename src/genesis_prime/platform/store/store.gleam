@@ -210,7 +210,7 @@ pub type Refund {
 /// value for each of the five ItemStat entries: the UnitProperty2 id the player chose, 0 on an
 /// entry that is no crafting socket, and the clicks of the socket's charge. `charge_step` is
 /// what one click of charge was worth when the item was made, `split` the Assault and Support
-/// byte, and `crafter_character_id` the maker.
+/// byte, and `crafter_character_id` the maker, 0 for an item that names none.
 pub type Crafted {
   Crafted(
     core_item2_id: Item2Id,
