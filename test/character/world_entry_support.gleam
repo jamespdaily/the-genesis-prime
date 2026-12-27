@@ -1512,50 +1512,25 @@ pub fn entry_with_status(
   status status: store.OwnStatus,
 ) -> Played {
   let #(_, loaded) =
-    loaded_after_rest(
-      own_status: status,
+    loaded_after_pools(
       tables:,
       character:,
-      items: novice_items(character:),
-      currencies: [],
-      reputations: [],
-      unset: [],
-      saved_health: None,
-      saved_experience: None,
-      quests: [],
-      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
-      schematics: [],
-      visibility: dict.new(),
-      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
-      reward_tracks: [],
-      bind_point_id: 0,
-      account_currencies: [],
-      tradeskills: [],
-      achievements: [],
-      titles: [],
-      materials: [],
-      friendships: [],
-      taxi_nodes: [],
-      generic_unlocks: [],
-      account_items: [],
-      account_entitlements: [],
-      residence: None,
-      decor: [],
       rest_experience: 0,
       path_experience: character_support.no_path_experience,
+      taxi_nodes: [],
+      account_items: [],
+      account_currencies: [],
+      account_entitlements: [],
+      own_status: status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
-      current_craft: None,
-      hidden_centres: [],
-      return_place: None,
-      copy: None,
     )
   played_in(joined_after_the_load(tables:, character:, loaded:))
 }
 
 /// `loaded_after_rest` for a character with its novice items and nothing else stored, holding
-/// this rested pool, these path experiences and taxi nodes, and these inventory entries and
-/// currency totals of its account.
+/// this rested pool, these path experiences and taxi nodes, these inventory entries and
+/// currency totals of its account, and this own status.
 fn loaded_after_pools(
   tables tables: table_store.Tables,
   character character: Character,
@@ -1565,11 +1540,12 @@ fn loaded_after_pools(
   account_items account_items: List(store.HeldAccountItem),
   account_currencies account_currencies: List(store.HeldAccountCurrency),
   account_entitlements account_entitlements: List(store.HeldAccountEntitlement),
+  own_status own_status: store.OwnStatus,
   saved_at_unix_ms saved_at_unix_ms: Int,
   now now: Now,
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
-    own_status: store.no_own_status,
+    own_status:,
     tables:,
     character:,
     items: novice_items(character:),
@@ -1625,6 +1601,7 @@ pub fn entry_with_path_experience(
       account_items: [],
       account_currencies: [],
       account_entitlements: [],
+      own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1650,6 +1627,7 @@ pub fn entry_with_taxi_nodes(
       account_items: [],
       account_currencies: [],
       account_entitlements: [],
+      own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -1710,6 +1688,7 @@ pub fn entry_with_account_items(
       account_items:,
       account_currencies:,
       account_entitlements:,
+      own_status: store.no_own_status,
       saved_at_unix_ms: saved_at_entry(),
       now: now(),
     )
@@ -2088,6 +2067,7 @@ pub fn pool_on_entry(
       account_items: [],
       account_currencies: [],
       account_entitlements: [],
+      own_status: store.no_own_status,
       saved_at_unix_ms:,
       now:,
     )

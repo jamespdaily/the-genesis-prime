@@ -76,6 +76,11 @@ const reply_units = 499
 
 const note_units = 128
 
+/// The client's text rule 18 takes a display name of 3 to 32 letters and digits.
+const name_least = 3
+
+const name_most = 32
+
 /// Bit 1 of the character's flags: friend requests are blocked (`opcode.0xfe`).
 const requests_blocked_bit = 2
 
@@ -263,7 +268,9 @@ fn name_asked(
   account_id account_id: Int,
 ) -> #(State, List(Effect)) {
   let social = state.stored.social
-  case text_rule.display_name_fits(name), social.display_name == Some(name) {
+  let fits =
+    text_rule.letters_and_digits_fit(name:, least: name_least, most: name_most)
+  case fits, social.display_name == Some(name) {
     False, _ -> #(state, [refused_with(text: name, result: invalid_name)])
     True, True -> #(state, [name_sent(name:, account_id:)])
     True, False -> #(state, [

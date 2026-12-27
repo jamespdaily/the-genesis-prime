@@ -70,13 +70,6 @@ pub fn own_status_message_vectors_test() -> Nil {
   )
 }
 
-fn a_text() -> qcheck.Generator(String) {
-  qcheck.generic_string(
-    qcheck.alphanumeric_ascii_codepoint(),
-    qcheck.bounded_int(from: 0, to: 150),
-  )
-}
-
 fn texts_body(texts: List(String)) -> BitArray {
   message_support.packed(list.flat_map(texts, message_support.basic_text_bits))
 }
@@ -93,17 +86,21 @@ pub fn own_status_messages_round_trip_test() -> Nil {
       decode: account_set_presence.decode,
     )
   })
-  qcheck.run(config, qcheck.tuple2(a_text(), a_text()), fn(drawn) {
-    let #(away_reply, busy_reply) = drawn
-    message_support.assert_codec(
-      name: "0x3b7",
-      body: texts_body([away_reply, busy_reply]),
-      value: AccountSetAutoReplies(away_reply:, busy_reply:),
-      encode: account_set_auto_replies.encode,
-      decode: account_set_auto_replies.decode,
-    )
-  })
-  qcheck.run(config, a_text(), fn(text) {
+  qcheck.run(
+    config,
+    qcheck.tuple2(message_support.short_text(), message_support.short_text()),
+    fn(drawn) {
+      let #(away_reply, busy_reply) = drawn
+      message_support.assert_codec(
+        name: "0x3b7",
+        body: texts_body([away_reply, busy_reply]),
+        value: AccountSetAutoReplies(away_reply:, busy_reply:),
+        encode: account_set_auto_replies.encode,
+        decode: account_set_auto_replies.decode,
+      )
+    },
+  )
+  qcheck.run(config, message_support.short_text(), fn(text) {
     message_support.assert_codec(
       name: "0x39b",
       body: texts_body([text]),

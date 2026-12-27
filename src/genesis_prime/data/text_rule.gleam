@@ -58,13 +58,18 @@ pub fn character_name_fits(name: String) -> Bool {
   })
 }
 
-/// A display name (text rule 18): 3 to 32 of the text rules' letters and the digits, with no
-/// space (`0x1403e0b60.account_rules`, `0x1403e1170`).
-pub fn display_name_fits(name: String) -> Bool {
+/// Whether `name` is `least` to `most` of the text rules' letters and the digits, with no space:
+/// the client's flags 0x30, as its text rules 10 and 18 have them
+/// (`0x1403e0b60.account_rules`, `0x1403e1170`).
+pub fn letters_and_digits_fit(
+  name name: String,
+  least least: Int,
+  most most: Int,
+) -> Bool {
   let characters = string.to_graphemes(name)
   let count = list.length(characters)
-  count >= 3
-  && count <= 32
+  count >= least
+  && count <= most
   && list.all(characters, fn(character) {
     ascii.is_digit(character) || ascii.is_text_rule_letter(character)
   })

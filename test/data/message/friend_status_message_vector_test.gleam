@@ -68,13 +68,6 @@ fn an_identity() -> qcheck.Generator(group_identity.GroupIdentity) {
   )
 }
 
-fn a_text() -> qcheck.Generator(String) {
-  qcheck.generic_string(
-    qcheck.alphanumeric_ascii_codepoint(),
-    qcheck.bounded_int(from: 0, to: 150),
-  )
-}
-
 pub fn friend_status_messages_round_trip_test() -> Nil {
   use <- owned_test.run(60_000)
   qcheck.run(
@@ -107,7 +100,11 @@ pub fn friend_status_messages_round_trip_test() -> Nil {
   )
   qcheck.run(
     qcheck.default_config() |> qcheck.with_test_count(200),
-    qcheck.tuple3(a_text(), a_text(), a_text()),
+    qcheck.tuple3(
+      message_support.short_text(),
+      message_support.short_text(),
+      message_support.short_text(),
+    ),
     fn(drawn) {
       let #(name, realm_name, note) = drawn
       let body =
