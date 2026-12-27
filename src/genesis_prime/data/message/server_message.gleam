@@ -115,11 +115,13 @@ import genesis_prime/data/message/finder_match_ready.{type FinderMatchReady}
 import genesis_prime/data/message/finder_member_accepted.{
   type FinderMemberAccepted,
 }
+import genesis_prime/data/message/finder_member_roles.{type FinderMemberRoles}
 import genesis_prime/data/message/finder_queue_joined.{type FinderQueueJoined}
 import genesis_prime/data/message/finder_ready_check_off.{
   type FinderReadyCheckOff,
 }
 import genesis_prime/data/message/finder_result.{type FinderResult}
+import genesis_prime/data/message/finder_role_check.{type FinderRoleCheck}
 import genesis_prime/data/message/finder_state.{type FinderState}
 import genesis_prime/data/message/friendship_added.{type FriendshipAdded}
 import genesis_prime/data/message/friendship_invite_removed.{
@@ -670,6 +672,8 @@ pub type ServerMessage {
   PublicEventObjective(message: PublicEventObjective)
   PublicEventEnd(message: PublicEventEnd)
   UnitPublicEvents(message: UnitPublicEvents)
+  FinderRoleCheck(message: FinderRoleCheck)
+  FinderMemberRoles(message: FinderMemberRoles)
   FinderQueueJoined(message: FinderQueueJoined)
   FinderResult(message: FinderResult)
   FinderState(message: FinderState)
@@ -1447,6 +1451,10 @@ pub fn decode(
     0x00D6 -> decoded(body, message_id, public_event_end.decode, PublicEventEnd)
     0x08BB ->
       decoded(body, message_id, unit_public_events.decode, UnitPublicEvents)
+    0x05F1 ->
+      decoded(body, message_id, finder_role_check.decode, FinderRoleCheck)
+    0x0600 ->
+      decoded(body, message_id, finder_member_roles.decode, FinderMemberRoles)
     0x05DF ->
       decoded(body, message_id, finder_queue_joined.decode, FinderQueueJoined)
     0x05E1 -> decoded(body, message_id, finder_result.decode, FinderResult)
@@ -1764,6 +1772,8 @@ pub fn name(message: ServerMessage) -> String {
     PublicEventObjective(..) -> "public_event_objective"
     PublicEventEnd(..) -> "public_event_end"
     UnitPublicEvents(..) -> "unit_public_events"
+    FinderRoleCheck(..) -> "finder_role_check"
+    FinderMemberRoles(..) -> "finder_member_roles"
     FinderQueueJoined(..) -> "finder_queue_joined"
     FinderResult(..) -> "finder_result"
     FinderState(..) -> "finder_state"

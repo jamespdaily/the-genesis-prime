@@ -20,10 +20,10 @@
 ////   41148 and 40772) casts its activate spell 1817 for 2,000 ms and holds no teleport
 ////   effect (`Creature2.40771`, `Creature2.40770`); Infestation's (`Creature2.22806`) casts
 ////   spell 29644. The server moves the player when the cast finishes.
-//// - **The group finder** queues for a dungeon by its MatchingGameMap row
-////   (`MatchingGameMap.kel_voreth`): Kel Voreth's alone is named, not Stormtalon's Lair's,
-////   the Sanctuary's, Skullcano's or Infestation's, as a queue of several maps and the
-////   choice of one are not built (genesis_prime/character/group/finder).
+//// - **The group finder** queues for each dungeon by its MatchingGameMap row
+////   (`MatchingGameMap.dungeons`). It has no queue for Infestation: the rows of World 1232 are
+////   74, 81 and 117, whose match types are 8, 15 and 11, and it queues for match type 1,
+////   Dungeon, alone (genesis_prime/character/group/finder).
 //// - **Starts:** WorldLocation2 40297, 17697, 17870 and 49654 are another server's values,
 ////   marked guesses. 34428 is this project's marked guess.
 //// - **Return places:** WorldLocation2 24997, 12676, 32913, 45623, 16585 and 28998, beside
@@ -63,6 +63,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -105,7 +106,8 @@ pub type Dungeon {
     entry: Entry,
     /// The height below which a player is moved to the start, for a dungeon with a pit.
     fall_height: Option(Float),
-    /// The MatchingGameMap row the group finder queues for it by, of a dungeon it queues for.
+    /// The MatchingGameMap row the group finder queues for it by, `None` for an expedition,
+    /// which the finder has no queue for.
     finder_map_id: Option(Int),
   )
 }
@@ -148,7 +150,7 @@ const dungeons: List(Dungeon) = [
       Some(public_event.Circle(x: 5592.87, z: -1783.6, radius: 2.5)),
     ),
     fall_height: None,
-    finder_map_id: None,
+    finder_map_id: Some(10),
   ),
   Dungeon(
     world_id: 1271,
@@ -160,7 +162,7 @@ const dungeons: List(Dungeon) = [
       Some(public_event.Circle(x: 549.6, z: -3801.0, radius: 4.0)),
     ),
     fall_height: Some(-900.0),
-    finder_map_id: None,
+    finder_map_id: Some(12),
   ),
   Dungeon(
     world_id: 1263,
@@ -169,7 +171,7 @@ const dungeons: List(Dungeon) = [
     start_location_id: 17_870,
     entry: Clicked(reach: 9.0),
     fall_height: None,
-    finder_map_id: None,
+    finder_map_id: Some(8),
   ),
   Dungeon(
     world_id: 1232,
@@ -210,6 +212,15 @@ pub fn by_world(world_id world_id: Int) -> Result(Dungeon, Nil) {
 /// The dungeon the group finder queues for by this MatchingGameMap row.
 pub fn by_finder_map(map_id map_id: Int) -> Result(Dungeon, Nil) {
   list.find(dungeons, fn(dungeon) { dungeon.finder_map_id == Some(map_id) })
+}
+
+/// The MatchingGameMap rows the group finder queues for, lowest first.
+pub fn finder_maps() -> List(Int) {
+  dungeons
+  |> list.filter_map(fn(dungeon) {
+    option.to_result(dungeon.finder_map_id, Nil)
+  })
+  |> list.sort(int.compare)
 }
 
 /// The dungeon the portal of this Creature2 row leads into.
@@ -357,15 +368,10 @@ pub fn requirements() -> List(table_store.Requirement) {
       to_table: "MatchingGameMap",
       missing: fn(tables) {
         list.filter_map(dungeons, fn(dungeon) {
-          case dungeon.finder_map_id {
-            Some(map_id) ->
-              case
-                matching_game_map.get(tables:, id: MatchingGameMapId(map_id))
-              {
-                Ok(row) if row.world_id == dungeon.world_id -> Error(Nil)
-                Ok(_) | Error(Nil) -> Ok(map_id)
-              }
-            None -> Error(Nil)
+          use map_id <- result.try(option.to_result(dungeon.finder_map_id, Nil))
+          case matching_game_map.get(tables:, id: MatchingGameMapId(map_id)) {
+            Ok(row) if row.world_id == dungeon.world_id -> Error(Nil)
+            Ok(_) | Error(Nil) -> Ok(map_id)
           }
         })
       },
