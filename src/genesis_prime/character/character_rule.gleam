@@ -66,6 +66,8 @@
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
 ////        put in the holder and sent to the client (a loot notify and a pickup unit)
+////   a step that raised the level past a hobby's (`store/hobby`: Runecrafting at 15) ─▶ owed, and
+////        at the end of the input: Ask(Tradeskilling), its answer: one 0x0860 and the unit's tiers
 ////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
 ////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request: the next
 ////        place save holds the wear (genesis_prime/character/item/wear)

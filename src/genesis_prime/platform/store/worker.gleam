@@ -6303,8 +6303,8 @@ fn list_account_currencies(
   |> result.map(list.map(_, item_rows.held_account_currency))
 }
 
-/// The tradeskills a load hands on, in id order: the stored ones and the hobby the character
-/// lacks (`hobby.lacked`), which is stored here, in the load's transaction, under the epoch the
+/// The tradeskills a load hands on, in id order: the stored ones and the hobbies the character
+/// lacks for its level (`hobby.lacked`), which are stored here, in the load's transaction, under the epoch the
 /// load raised.
 fn with_hobby(
   connection connection: pog.Connection,

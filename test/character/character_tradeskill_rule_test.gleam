@@ -65,6 +65,7 @@ import gleam/option.{None, Some}
 import gleam/set
 import support/character_rule_driver_support as driver
 import support/facts_support
+import support/path_unlock_support
 import support/quest_request_support
 import support/quest_support
 import support/tradeskill_learn_support as learning
@@ -861,11 +862,11 @@ pub fn a_quest_accepted_with_two_tradeskills_held_is_achieved_at_once_test() -> 
 }
 
 /// The tradeskill saves the outs ask the store for.
-fn tradeskill_saves(outs outs: List(Out)) -> List(store.TradeskillsRequest) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      Ask(request: store.Tradeskills(request), ..) -> Ok(request)
-      _ -> Error(Nil)
+fn tradeskill_saves(outs outs: List(Out)) -> List(store.Request) {
+  list.filter(path_unlock_support.asked(outs:), fn(request) {
+    case request {
+      store.Tradeskills(_) -> True
+      _ -> False
     }
   })
 }
@@ -907,11 +908,13 @@ pub fn a_level_up_to_15_gives_runecrafting_once_test() -> Nil {
   let #(asking, asked) = risen(state:, rules:, level: 15)
   assert tradeskill_saves(outs: asked)
     == [
-      store.SaveTradeskills(
-        account_id: rules.account_id,
-        character_id: asking.character_id,
-        session_epoch: asking.saves.session_epoch,
-        changes: [runecrafting],
+      store.Tradeskills(
+        store.SaveTradeskills(
+          account_id: rules.account_id,
+          character_id: asking.character_id,
+          session_epoch: asking.saves.session_epoch,
+          changes: [runecrafting],
+        ),
       ),
     ]
     as "the level-up asks the store to save Runecrafting"
