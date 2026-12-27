@@ -27,6 +27,7 @@ import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/rune_effects
 import genesis_prime/shared/item/rune_fit
 import genesis_prime/shared/item/sent_words
 import genesis_prime/shared/player/departures
@@ -93,6 +94,9 @@ import gleam/list
 /// - GameFormula row 1024, the lowest power level with rune slots, and the ItemQuality row of
 ///   each armor and weapon (genesis_prime/shared/item/sent_words).
 /// - No rune of the tables has two properties (genesis_prime/shared/item/rune_fit).
+/// - The ItemSet row of each ItemRuneInstance that names one, the ItemSetBonus row of each
+///   bonus a set names, and the Spell4 and UnitProperty2 rows each bonus names
+///   (genesis_prime/shared/item/rune_effects).
 /// - GameFormula row 1229, the step, limit and unit of a circuit craft's charges
 ///   (genesis_prime/shared/tradeskill/circuit).
 /// - The PublicEventObjective rows a dungeon's event record names, each a row of its event
@@ -132,6 +136,7 @@ pub fn all() -> List(store.Requirement) {
     rapid_transport.requirements(),
     sent_words.requirements(),
     rune_fit.requirements(),
+    rune_effects.requirements(),
     circuit.requirements(),
   ])
 }

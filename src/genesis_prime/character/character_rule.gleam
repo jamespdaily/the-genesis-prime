@@ -329,7 +329,7 @@ import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
-  type Item2Id, type TradeskillId, CurrencyTypeId, Item2Id, Quest2Id,
+  type Item2Id, type TradeskillId, CurrencyTypeId, Faction2Id, Item2Id, Quest2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/periodic_quest_group
@@ -1706,7 +1706,7 @@ fn taken(
     character_message.MapChange(from:, move:) ->
       case from == state.unit {
         False -> dropped(state:, what: "a map change")
-        True -> move_taken(state:, move:)
+        True -> move_taken(state:, move: way_out(state:, rules:, move:))
       }
     character_message.Fired(trigger:) -> fired(state:, trigger:)
     character_message.Faced(from:, probe:, facts:) ->
@@ -1811,6 +1811,34 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
     }
     None -> #(state, released)
   }
+}
+
+/// The unit's move, with the entrance of the match's copy the player stands in replaced by
+/// where the player stood before the match. Every way out of a dungeon asks for a move to
+/// that entrance (`dungeon.return_place`); a move to any other place goes where it asks. The
+/// way out is told by its place alone, so a dungeon the finder queues needs one entrance for
+/// each faction, as all of them have: of several, the unit may name another than this reads.
+fn way_out(
+  state state: State,
+  rules rules: Rules,
+  move move: character_message.Move,
+) -> character_message.Move {
+  let back = {
+    use map <- result.try(option.to_result(state.group.stands, Nil))
+    use back <- result.try(group.way_back_from(group: state.group, map:))
+    use built <- result.try(dungeon.by_world(world_id: map.world_id))
+    use entrance <- result.try(dungeon.return_place(
+      tables: rules.tables,
+      dungeon: built,
+      faction: Faction2Id(state.loaded.faction_id),
+      kept: state.saves.return_place,
+    ))
+    case move.place == entrance {
+      True -> Ok(back.place)
+      False -> Error(Nil)
+    }
+  }
+  character_message.Move(..move, place: result.unwrap(back, move.place))
 }
 
 /// A move the unit asked for: a paused character hands it back whole to the unit, which sends
@@ -5096,6 +5124,7 @@ fn synced_to(
   }
   case state.paused, state.leaving, start {
     False, None, Ok(place) -> {
+      let state = way_back_held(state:, rules:, facts:, copy:)
       let #(state, departed) =
         group_decided(state:, decided: group.syncs(group: state.group, copy:))
       let #(state, moved) =
@@ -5376,6 +5405,30 @@ fn match_moved(
       }
     }
   }
+}
+
+/// This project's own choice, which no client row names: a player moved into `copy` from the
+/// open world comes out where it stood, one moved on from its match's copy where it stood
+/// before that, and one from any other dungeon or a plot at the entrance.
+fn way_back_held(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  copy copy: MapId,
+) -> State {
+  let world_id = start_place.world_id(facts.place)
+  let way_back = case
+    dungeon.is_dungeon(tables: rules.tables, world_id:)
+    || residence_map.on_a_plot(place: facts.place)
+  {
+    True ->
+      option.to_result(state.group.stands, Nil)
+      |> result.try(fn(map) { group.way_back_from(group: state.group, map:) })
+      |> result.map(fn(back) { group.WayBack(..back, copy:) })
+      |> option.from_result
+    False -> Some(group.WayBack(copy:, place: facts.place))
+  }
+  State(..state, group: group.State(..state.group, way_back:))
 }
 
 /// What the guild feature reads of this character.

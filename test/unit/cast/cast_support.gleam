@@ -3795,6 +3795,19 @@ pub fn slowing_change() -> unit_properties.Modifier {
   )
 }
 
+/// The cast id of each 0x7ff the effects write for the Spell4, in order.
+pub fn started_cast_ids(
+  effects effects: List(Effect),
+  spell4_id spell4_id: Int,
+) -> List(Int) {
+  list.filter_map(started_in(effects:), fn(start) {
+    case start.spell4_id == spell4_id {
+      True -> Ok(start.cast_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
 /// The number of 0x7ff the effects write for the Spell4.
 pub fn started_count(
   effects effects: List(Effect),
