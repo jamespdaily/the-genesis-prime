@@ -421,20 +421,19 @@ pub fn finder_asked(
   }
   let #(state, ask, effects) =
     finder.asked(state: group.finder, player:, up:, asked:)
+  // The card kept for the finder is the one the character has now.
+  let group = case group.service {
+    Up(watch:, me:, ..) ->
+      State(
+        ..group,
+        service: Up(watch:, me:, connection:, card: card(me.realm_id)),
+      )
+    Down(..) | Unwatched -> group
+  }
   // The service is asked first: a player leaving its match is moved out after.
   let told = case ask {
     None -> []
-    Some(ask) ->
-      case group.service {
-        Up(watch:, me:, ..) -> [
-          tell_groups(
-            watch:,
-            connection:,
-            command: groups_rule.Finds(card: card(me.realm_id), ask:),
-          ),
-        ]
-        Down(..) | Unwatched -> []
-      }
+    Some(ask) -> asked_of_finder(group, ask)
   }
   #(
     State(..group, finder: state),

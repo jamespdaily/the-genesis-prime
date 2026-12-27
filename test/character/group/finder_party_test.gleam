@@ -76,14 +76,6 @@ fn queued_for(scene: Scene, number: Int, maps: List(Int), role: Int) -> Scene {
   scenes.press(scene, number, scenes.maps_queue(maps, role))
 }
 
-fn accepted(scene: Scene, numbers: List(Int)) -> Scene {
-  list.fold(numbers, scene, scenes.accept)
-}
-
-fn all_are(scene: Scene, numbers: List(Int), held: finder_rule.Held) -> Bool {
-  list.all(numbers, fn(number) { scenes.held(scene, number) == held })
-}
-
 fn frame_ids(scene: Scene, number: Int) -> List(Int) {
   list.map(scenes.frames(scene, number), fn(frame) { frame.message_id })
 }
@@ -133,25 +125,25 @@ pub fn only_a_leader_queues_a_party_that_is_whole_and_free_test() -> Nil {
   let checking = scenes.press(base, 1, press)
   assert scenes.finds(checking, 1) == scenes.role_check_frames(leads: True)
   assert scenes.finds(checking, 2) == scenes.role_check_frames(leads: False)
-  assert all_are(checking, [1, 2], InRoleCheck)
+  assert scenes.all_held(checking, [1, 2], InRoleCheck)
   refused("a second press during the role check", checking, 1, [result(8, 3)])
   let solo = scenes.queue(scenes.cleared(checking), 2)
   assert scenes.finds(solo, 2) == [result(14, 4)]
     as "a member's solo queue during a role check keeps its window"
 
   let queued = checking |> roles([#(1, 4), #(2, 4)])
-  assert all_are(queued, [1, 2], InQueue)
+  assert scenes.all_held(queued, [1, 2], InQueue)
   refused("queued already", queued, 1, [result(8, 1)])
   let solo = scenes.queue(scenes.cleared(queued), 2)
   assert scenes.finds(solo, 2) == [result(14, 1)] as "a member's solo queue"
 
   let check = scenes.after(queued, wait_ms)
-  assert all_are(check, [1, 2], InCheck)
+  assert scenes.all_held(check, [1, 2], InCheck)
   refused("in a ready check", check, 1, [result(8, 5)])
 
   // The leader left its match; a member is still in its own.
   let matched =
-    check |> accepted([1, 2]) |> scenes.press(1, scenes.leave_match())
+    check |> scenes.accept_all([1, 2]) |> scenes.press(1, scenes.leave_match())
   assert scenes.held(matched, 1) == Nowhere
   assert scenes.held(matched, 2) == Matched(alone: False, stays: True)
   refused("a member matched", matched, 1, [result(8, 0)])
@@ -195,25 +187,26 @@ pub fn every_member_answers_the_role_check_test() -> Nil {
       scenes.member_roles_frame(2, 2),
       ..joined(4)
     ]
-  assert all_are(all, [1, 2, 3], InQueue)
+  assert scenes.all_held(all, [1, 2, 3], InQueue)
 
   let fails = fn(why, scene: Scene) {
     list.each([1, 2, 3], fn(number) {
       assert #(why, number, scenes.finds(scene, number))
         == #(why, number, over(6))
     })
-    assert #(why, all_are(scene, [1, 2, 3], Nowhere)) == #(why, True)
+    assert #(why, scenes.all_held(scene, [1, 2, 3], Nowhere)) == #(why, True)
   }
   fails("one declines", scenes.press(asked, 2, scenes.role_answer(0, 0)))
   let before = scenes.after(asked, role_ms - 1)
-  assert all_are(before, [1, 2, 3], InRoleCheck)
+  assert scenes.all_held(before, [1, 2, 3], InRoleCheck)
   fails("30 s pass", scenes.after(before, 1))
 
   let nothing = fn(why, scene: Scene) {
     list.each([1, 2, 3], fn(number) {
       assert #(why, number, scenes.finds(scene, number)) == #(why, number, [])
     })
-    assert #(why, all_are(scene, [1, 2, 3], InRoleCheck)) == #(why, True)
+    assert #(why, scenes.all_held(scene, [1, 2, 3], InRoleCheck))
+      == #(why, True)
   }
   // Player 2 is of a class that heals or does damage (`opcode.0x5b2`).
   nothing("a role outside the class", scenes.takes(asked, 2, 1))
@@ -310,7 +303,8 @@ pub fn a_party_change_ends_the_role_check_and_the_partys_queue_test() -> Nil {
           assert #(why, number, scenes.finds(after, number))
             == #(why, number, over(start.1))
         })
-        assert #(why, all_are(after, [1, 2, 3], Nowhere)) == #(why, True)
+        assert #(why, scenes.all_held(after, [1, 2, 3], Nowhere))
+          == #(why, True)
       })
     },
   )
@@ -328,9 +322,10 @@ pub fn a_party_change_ends_the_role_check_and_the_partys_queue_test() -> Nil {
       )
     assert scenes.finds(promoted, 1) == [] && scenes.finds(promoted, 2) == []
       as "a lead that passes changes nothing"
-    assert all_are(promoted, [1, 2, 3], start.1)
+    assert scenes.all_held(promoted, [1, 2, 3], start.1)
     let left = scenes.press(promoted, 2, scenes.leave_queues())
-    assert all_are(left, [1, 2, 3], Nowhere) as "the new leader leaves it"
+    assert scenes.all_held(left, [1, 2, 3], Nowhere)
+      as "the new leader leaves it"
   })
 }
 
@@ -348,7 +343,7 @@ pub fn a_party_is_queued_only_for_maps_every_member_may_play_test() -> Nil {
     assert #(why, scenes.finds(after, 1))
       == #(why, list.append(scenes.role_check_frames(leads: True), over(2)))
     assert #(why, scenes.finds(after, 2)) == #(why, over(2))
-    assert #(why, all_are(after, [1, 2], Nowhere)) == #(why, True)
+    assert #(why, scenes.all_held(after, [1, 2], Nowhere)) == #(why, True)
   }
   too_low("Skullcano at level 30", at(40, 30), scenes.party_queue([8], 4))
   too_low("one of two maps", at(40, 30), scenes.party_queue([11, 8], 4))
@@ -389,7 +384,7 @@ pub fn a_party_is_queued_only_for_maps_every_member_may_play_test() -> Nil {
       ),
     )
   assert list.contains(scenes.finds(none, 1), result(2, 0))
-    && all_are(none, [1, 2], Nowhere)
+    && scenes.all_held(none, [1, 2], Nowhere)
     as "no map every member may play"
 }
 
@@ -404,7 +399,7 @@ pub fn a_team_takes_a_party_whole_test() -> Nil {
     |> queued_for(3, [11], 4)
     |> queued_for(4, [11], 4)
     |> queued_for(5, [11], 4)
-  assert all_are(two_and_three, [1, 2, 3, 4, 5], InCheck)
+  assert scenes.all_held(two_and_three, [1, 2, 3, 4, 5], InCheck)
     as "a party of two and three alone"
   list.each([1, 2, 3, 4, 5], fn(number) {
     assert list.contains(
@@ -417,24 +412,24 @@ pub fn a_team_takes_a_party_whole_test() -> Nil {
     scenes.new(5)
     |> party_queued([11], [#(1, 1), #(2, 2), #(3, 4)])
     |> party_queued([11], [#(4, 4), #(5, 4)])
-  assert all_are(three_and_two, [1, 2, 3, 4, 5], InCheck) as "3 and 2"
+  assert scenes.all_held(three_and_two, [1, 2, 3, 4, 5], InCheck) as "3 and 2"
 
   let two_and_four =
     scenes.new(6)
     |> party_queued([11], [#(1, 1), #(2, 2)])
     |> scenes.after(1000)
     |> party_queued([11], [#(3, 4), #(4, 4), #(5, 4), #(6, 4)])
-  assert all_are(two_and_four, [1, 2, 3, 4, 5, 6], InQueue)
+  assert scenes.all_held(two_and_four, [1, 2, 3, 4, 5, 6], InQueue)
     as "a party of 4 is not split for a team of 2"
   let first = scenes.after(two_and_four, wait_ms - 1000)
-  assert all_are(first, [1, 2], InCheck)
-    && all_are(first, [3, 4, 5, 6], InQueue)
-  assert all_are(scenes.after(first, 1000), [3, 4, 5, 6], InCheck)
+  assert scenes.all_held(first, [1, 2], InCheck)
+    && scenes.all_held(first, [3, 4, 5, 6], InQueue)
+  assert scenes.all_held(scenes.after(first, 1000), [3, 4, 5, 6], InCheck)
 
   let five =
     scenes.new(5)
     |> party_queued([11], [#(1, 4), #(2, 4), #(3, 4), #(4, 4), #(5, 4)])
-  assert all_are(five, [1, 2, 3, 4, 5], InCheck)
+  assert scenes.all_held(five, [1, 2, 3, 4, 5], InCheck)
     as "a full party starts at once, with no tank and no healer"
 
   let shared =
@@ -446,7 +441,7 @@ pub fn a_team_takes_a_party_whole_test() -> Nil {
     |> queued_for(3, [8, 11], 4)
     |> queued_for(4, [11], 4)
     |> queued_for(5, [11], 4)
-    |> accepted([1, 2, 3, 4, 5])
+    |> scenes.accept_all([1, 2, 3, 4, 5])
   list.each([1, 2, 3, 4, 5], fn(number) {
     assert started_maps(shared, number) == [11] as "the map all share"
   })
@@ -457,7 +452,7 @@ pub fn a_team_takes_a_party_whole_test() -> Nil {
     |> scenes.after(1000)
     |> queued_for(2, [11], 4)
     |> scenes.after(wait_ms - 1000)
-    |> accepted([1, 2])
+    |> scenes.accept_all([1, 2])
   assert started_maps(most, 1) == [11] && started_maps(most, 2) == [11]
     as "the map that gives the most players"
 
@@ -485,7 +480,7 @@ pub fn a_team_takes_a_party_whole_test() -> Nil {
     |> queued_for(3, [10], 4)
     |> scenes.refuse(2)
   let later = scenes.after(refused, wait_ms)
-  assert all_are(later, [1, 3], InCheck)
+  assert scenes.all_held(later, [1, 3], InCheck)
   assert scenes.held(scenes.after(refused, wait_ms - 1), 1) == InQueue
     as "an entry put back waits anew"
 
@@ -498,8 +493,8 @@ pub fn a_team_takes_a_party_whole_test() -> Nil {
       fn(scene, number) { queued_for(scene, number, [11], 4) },
     )
   let due = scenes.after(many, wait_ms - 1000)
-  assert all_are(due, [1, 2, 3, 4, 5], InCheck)
-    && all_are(due, [6, 7, 8, 9, 10], InQueue)
+  assert scenes.all_held(due, [1, 2, 3, 4, 5], InCheck)
+    && scenes.all_held(due, [6, 7, 8, 9, 10], InQueue)
 }
 
 // ---- the match of a party ----
@@ -524,7 +519,7 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
     |> queued_for(4, [11], 4)
     |> queued_for(5, [11], 4)
   let group = scenes.group_id(one_party, 1)
-  let formed = accepted(scenes.cleared(one_party), everybody)
+  let formed = scenes.accept_all(scenes.cleared(one_party), everybody)
   list.each(everybody, fn(number) {
     assert scenes.group_id(formed, number) == group as "the party's own number"
   })
@@ -536,7 +531,7 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
     |> party_queued([11], [#(4, 4), #(5, 4)])
     |> party_queued([11], [#(1, 1), #(2, 2), #(3, 4)])
   let larger = scenes.group_id(two, 1)
-  let merged = accepted(scenes.cleared(two), everybody)
+  let merged = scenes.accept_all(scenes.cleared(two), everybody)
   list.each(everybody, fn(number) {
     assert scenes.group_id(merged, number) == larger
   })
@@ -559,7 +554,7 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
     |> party_queued([11], [#(3, 4), #(4, 4)])
     |> party_queued([11], [#(1, 1), #(2, 2)])
   let earlier = scenes.group_id(tied, 3)
-  let tied = tied |> queued_for(5, [11], 4) |> accepted(everybody)
+  let tied = tied |> queued_for(5, [11], 4) |> scenes.accept_all(everybody)
   assert scenes.group_id(tied, 1) == earlier as "on a tie the earlier queued"
   matched_as("two parties of a size", tied, [3, 4])
 
@@ -567,7 +562,7 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
   let whole =
     scenes.new(5)
     |> party_queued([11], [#(1, 4), #(2, 4), #(3, 4), #(4, 4), #(5, 4)])
-    |> accepted(everybody)
+    |> scenes.accept_all(everybody)
   matched_as("one party of five", whole, everybody)
   let away = scenes.disconnect(whole, 1)
   assert scenes.held(away, 1) == Matched(alone: False, stays: True)
@@ -599,7 +594,7 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
     again
     |> scenes.cleared
     |> scenes.press(1, scenes.party_queue([11], 4))
-  assert all_are(again, [1, 2], InRoleCheck) as "the party queues again"
+  assert scenes.all_held(again, [1, 2], InRoleCheck) as "the party queues again"
 }
 
 pub fn a_refused_ready_check_takes_the_whole_party_out_test() -> Nil {
@@ -610,12 +605,16 @@ pub fn a_refused_ready_check_takes_the_whole_party_out_test() -> Nil {
     |> queued_for(3, [11], 4)
     |> scenes.after(wait_ms)
     |> scenes.cleared
-  assert all_are(check, [1, 2, 3], InCheck)
+  assert scenes.all_held(check, [1, 2, 3], InCheck)
   let out = fn(why, scene, party_told, other_told) {
     assert #(why, scenes.finds(scene, 1), scenes.finds(scene, 2))
       == #(why, party_told, party_told)
     assert #(why, scenes.finds(scene, 3)) == #(why, other_told)
-    assert #(why, all_are(scene, [1, 2], Nowhere), scenes.held(scene, 3))
+    assert #(
+        why,
+        scenes.all_held(scene, [1, 2], Nowhere),
+        scenes.held(scene, 3),
+      )
       == #(why, True, InQueue)
   }
   out(
@@ -624,7 +623,7 @@ pub fn a_refused_ready_check_takes_the_whole_party_out_test() -> Nil {
     scenes.dropped_frames(12),
     scenes.cancelled_frames(),
   )
-  let silent = check |> accepted([1, 3]) |> scenes.after(ready_ms)
+  let silent = check |> scenes.accept_all([1, 3]) |> scenes.after(ready_ms)
   let accepts = [scenes.accepted_frame(), scenes.accepted_frame()]
   assert scenes.finds(silent, 1)
     == list.append(accepts, scenes.dropped_frames(12))
@@ -633,7 +632,8 @@ pub fn a_refused_ready_check_takes_the_whole_party_out_test() -> Nil {
   assert scenes.finds(silent, 3)
     == list.append(accepts, scenes.cancelled_frames())
     as "one member is silent"
-  assert all_are(silent, [1, 2], Nowhere) && scenes.held(silent, 3) == InQueue
+  assert scenes.all_held(silent, [1, 2], Nowhere)
+    && scenes.held(silent, 3) == InQueue
 
   let away = scenes.disconnect(check, 2)
   assert scenes.finds(away, 1) == scenes.dropped_frames(11)
@@ -689,13 +689,15 @@ pub fn only_the_leader_leaves_a_partys_queue_test() -> Nil {
           let by_member = scenes.press(scene, 2, asked)
           assert #(why, held, scenes.finds(by_member, 1)) == #(why, held, [])
           assert #(why, held, scenes.finds(by_member, 2)) == #(why, held, [])
-          assert #(why, all_are(by_member, [1, 2], held)) == #(why, True)
+          assert #(why, scenes.all_held(by_member, [1, 2], held))
+            == #(why, True)
           assert #(why, held, only_logged(scene, 2, finder_rule.LeaveQueue))
             == #(why, held, True)
           let by_leader = scenes.press(scene, 1, asked)
           assert #(why, held, scenes.finds(by_leader, 1)) == #(why, held, told)
           assert #(why, held, scenes.finds(by_leader, 2)) == #(why, held, told)
-          assert #(why, all_are(by_leader, [1, 2], Nowhere)) == #(why, True)
+          assert #(why, scenes.all_held(by_leader, [1, 2], Nowhere))
+            == #(why, True)
         },
       )
     },
@@ -713,7 +715,7 @@ pub fn the_average_wait_is_of_the_last_matches_test() -> Nil {
     |> queued_for(2, [11], 4)
     |> scenes.after(wait_ms - gap)
     |> scenes.after(late)
-    |> accepted([1, 2])
+    |> scenes.accept_all([1, 2])
     |> scenes.press(1, scenes.leave_match())
   }
   // The average player 3 is told as it queues.
@@ -739,14 +741,14 @@ pub fn the_average_wait_is_of_the_last_matches_test() -> Nil {
     |> queued_for(1, [11], 4)
     |> scenes.after(wait_ms)
     |> scenes.after(5000)
-    |> accepted([1])
+    |> scenes.accept_all([1])
   told("a match of one entry is not counted", alone, 45_000)
   let one_party =
     fresh
     |> party_queued([11], [#(1, 4), #(2, 4)])
     |> scenes.after(wait_ms)
     |> scenes.after(5000)
-    |> accepted([1, 2])
+    |> scenes.accept_all([1, 2])
   told("nor a party alone", one_party, 45_000)
 
   let first = match(fresh, 40_000, 0)

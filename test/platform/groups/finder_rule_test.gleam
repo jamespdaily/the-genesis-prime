@@ -32,17 +32,13 @@ fn queued(scene: Scene, numbers: List(Int)) -> Scene {
   list.fold(numbers, scene, scenes.queue)
 }
 
-fn accepted(scene: Scene, numbers: List(Int)) -> Scene {
-  list.fold(numbers, scene, scenes.accept)
-}
-
 /// Whether each of the players is in a ready check.
 fn checked(scene: Scene, numbers: List(Int)) -> Bool {
-  list.all(numbers, fn(number) { scenes.held(scene, number) == InCheck })
+  scenes.all_held(scene, numbers, InCheck)
 }
 
 fn waiting(scene: Scene, numbers: List(Int)) -> Bool {
-  list.all(numbers, fn(number) { scenes.held(scene, number) == InQueue })
+  scenes.all_held(scene, numbers, InQueue)
 }
 
 fn last(frames: List(Frame), count: Int) -> List(Frame) {
@@ -268,7 +264,7 @@ pub fn a_queued_player_who_joins_a_party_leaves_the_queue_test() -> Nil {
     fresh
     |> queued([1])
     |> scenes.after(wait_ms)
-    |> accepted([1])
+    |> scenes.accept_all([1])
     |> scenes.arrive(1, scenes.own_copy(1))
     |> scenes.cleared
   assert scenes.held(alone, 1) == Matched(alone: True, stays: False)
@@ -288,7 +284,7 @@ pub fn a_queued_player_who_joins_a_party_leaves_the_queue_test() -> Nil {
     fresh
     |> queued([1, 2])
     |> scenes.after(wait_ms)
-    |> accepted([1, 2])
+    |> scenes.accept_all([1, 2])
     |> scenes.cleared
   let joined = scenes.invite(pair, 1, 3)
   assert scenes.group_id(joined, 3) == scenes.group_id(joined, 1)
@@ -305,7 +301,7 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
     fresh
     |> queued([1, 2, 3])
     |> scenes.after(wait_ms)
-    |> accepted([1, 2, 3])
+    |> scenes.accept_all([1, 2, 3])
     |> scenes.cleared
   let group = groups_rule.GroupId(scenes.group_id(three, 1))
   list.each([1, 2, 3], fn(number) {
@@ -357,7 +353,7 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
     fresh
     |> queued([1, 2])
     |> scenes.after(wait_ms)
-    |> accepted([1, 2])
+    |> scenes.accept_all([1, 2])
     |> scenes.cleared
   let small = groups_rule.GroupId(scenes.group_id(pair, 1))
   out(

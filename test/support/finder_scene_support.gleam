@@ -442,6 +442,20 @@ pub fn held(scene: Scene, number: Int) -> finder_rule.Held {
   groups_rule.finder_place(state: scene.service, identity: groups.id(number))
 }
 
+/// Whether the finder holds each of the players in this place.
+pub fn all_held(
+  scene: Scene,
+  numbers: List(Int),
+  place: finder_rule.Held,
+) -> Bool {
+  list.all(numbers, fn(number) { held(scene, number) == place })
+}
+
+/// Each of the players accepts its ready check, in this order.
+pub fn accept_all(scene: Scene, numbers: List(Int)) -> Scene {
+  list.fold(numbers, scene, accept)
+}
+
 /// `ms` pass: every timer due by then fires, in the order due.
 pub fn after(scene: Scene, ms: Int) -> Scene {
   let until = scene.now_ms + ms
