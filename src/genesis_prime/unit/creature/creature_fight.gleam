@@ -627,7 +627,8 @@ pub type Threat {
 /// time, `round_attack`, so a property change between gos works the strike out again), what
 /// the cast fixed when it started, how far it has got, the gos it has reached whose 0x7f4 is
 /// not written yet, and the units the go of each phase selected, on which a later go of that
-/// phase and the children of the go fall.
+/// phase and the children of the go fall. `hold_dropped`: the child that held the creature was
+/// lost while the round was open, so no `Hold` follows its close (`ticking_again`).
 pub type Round {
   Round(
     cast_id: Int,
@@ -637,6 +638,7 @@ pub type Round {
     stage: Stage,
     go_rounds: List(GoRound),
     selected: Dict(Int, List(UnitAddress)),
+    hold_dropped: Bool,
   )
 }
 
@@ -2712,6 +2714,7 @@ fn strikes(
       stage: Striking,
       go_rounds: [entry],
       selected: dict.new(),
+      hold_dropped: False,
     )
   #(
     State(
@@ -3096,6 +3099,7 @@ fn cast_opened(
       stage: Charging(ends:, go: 0, started_ms: now_ms),
       go_rounds: [],
       selected: dict.new(),
+      hold_dropped: False,
     )
   #(round, [
     ToViewers(
@@ -3947,8 +3951,8 @@ fn with_sightings(
 
 /// The one starter of the attack tick after a round of a charged attack: when the round of
 /// `round` closes and the creature still fights, the next tick starts after the attack's hold
-/// when it has one (`Charged.hold_ms`, standing in the `Hold` until the tick), else after the
-/// attack interval (`next_tick`). The attack tick of an attack with no cast time starts at its
+/// when it has one (`Charged.hold_ms`, standing in the `Hold` until the tick), else, and for
+/// a round with `hold_dropped`, after the attack interval (`next_tick`). The attack tick of an attack with no cast time starts at its
 /// strike (`attacks`), and a creature that left the fight has none, so no round has two ticks.
 /// It reads the round's own attack (`attack_named`), not `fighter.attack`: an instant attack
 /// and a charged special can alternate.
@@ -3961,7 +3965,7 @@ fn ticking_again(
   case state.status, attack_named(fighter:, spell4_id: round.spell4_id).cast {
     Fighting(..), Charged(hold_ms:, ..)
     | Fighting(..), TargetAlone(hold_ms:, ..)
-      if hold_ms > 0
+      if hold_ms > 0 && !round.hold_dropped
     ->
       tick_after(
         state:,
@@ -4702,7 +4706,8 @@ fn held(
 /// go order with what was struck so far (the viewers' connections forget a cast at its 0x7f9,
 /// so a go listed after it would be lost), then 0x7f9 of result 11 and 0x7fe of its cast. The
 /// attack's broken charge starts the next attack tick, and so does the loss of the child that
-/// held the creature after its attack's round closed, which ends the hold after that round. A
+/// held the creature after its attack's round closed, which ends the hold after that round;
+/// one lost while that round still awaits an answer leaves it no hold (`hold_dropped`). A
 /// turn on itself stops (`turn_stopped`).
 /// One `ChargeInterrupted` names the first
 /// broken cast. A round whose gos are all reached is as it was.
@@ -4738,7 +4743,10 @@ fn charge_broken(
         })
       let left = case main_broken {
         True -> None
-        False -> main
+        False ->
+          option.map(main, fn(round) {
+            Round(..round, hold_dropped: round.hold_dropped || held_by_a_child)
+          })
       }
       let state =
         State(
