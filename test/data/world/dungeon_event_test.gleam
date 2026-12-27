@@ -481,6 +481,11 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
   )
 }
 
+/// The entity types of a stored creature and of a static object a player uses.
+const creature_entity = 0
+
+const static_entity = 10
+
 fn by_world_and_prop(first: #(Int, Int), second: #(Int, Int)) -> order.Order {
   order.break_tie(
     int.compare(first.0, second.0),
@@ -488,8 +493,9 @@ fn by_world_and_prop(first: #(Int, Int), second: #(Int, Int)) -> order.Order {
   )
 }
 
-/// Each step of each built dungeon can be finished by the creatures the world stores, so the
-/// event runs: a dungeon's dead do not come back (genesis_prime/map/public_event `new`).
+/// Each step of each built dungeon can be finished by the creatures and objects the world
+/// stores, so the event runs: a dungeon's dead do not come back (genesis_prime/map/public_event
+/// `new`).
 pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -500,7 +506,8 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   list.each(built, fn(world_id) {
     let units =
       list.filter(rows, fn(row) {
-        row.world_id == world_id && row.entity_type == 0
+        row.world_id == world_id
+        && list.contains([creature_entity, static_entity], row.entity_type)
       })
       |> list.map(fn(row) {
         let assert Ok(creature) =

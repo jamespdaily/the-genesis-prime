@@ -20,7 +20,8 @@
 ////   Instance to the return place in World 22, `WorldLocation2 24997`. The reset:
 ////   genesis_prime/map/dungeon_copy.
 //// - Infestation, World 1232: the shuttle is Creature2 22988, the world database's spawn
-////   15477 in World 51, area 984; its spell is instant. `opcode.0x132`: an objective's new
+////   15477 in World 51, area 984. Its spell (Spell4Base 16198) and the exit portal's (16098) are
+////   of castMethod 5, so each waits for the client's 0x805 (`opcode.0x805`). `opcode.0x132`: an objective's new
 ////   status (`opcode.0x135` its number needed). Its main objectives are 1005, 228, 1007,
 ////   1438, 230, 229 and 1500; the doors are Creature2 22494, the panel 22662, the vents
 ////   22493, the breaches 36844, the supplies 22489, the parasites 22669 and 26833, the exit
@@ -32,6 +33,9 @@ import bots/fight_bot
 import bots/game_client.{type Game}
 import bots/group_bot
 import bots/quest_bot
+import genesis_prime/data/message/client_side_interaction_result.{
+  ClientSideInteractionResult,
+}
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/group_invited
 import genesis_prime/data/message/group_join
@@ -42,11 +46,13 @@ import genesis_prime/data/message/instance_settings_closed.{
   InstanceSettingsClosed,
 }
 import genesis_prime/data/message/instance_settings_show
+import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/message/public_event_end
 import genesis_prime/data/message/public_event_objective
 import genesis_prime/data/message/public_event_objective_status
+import genesis_prime/data/message/spell_cast_confirmed.{type SpellCastConfirmed}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_portal
@@ -140,6 +146,26 @@ fn dialog_in(
   shown
 }
 
+/// The client's Yes to the interaction of its one cast that the server confirmed.
+fn say_yes(
+  game game: Game,
+  confirmed confirmed: List(SpellCastConfirmed),
+  spell4_base spell4_base: Int,
+) -> Nil {
+  let assert [confirmed] = confirmed as "the server takes the press"
+  let assert Ok(answer) =
+    client_side_interaction_result.encode(ClientSideInteractionResult(
+      cast_id: confirmed.server_cast_id,
+      result: interaction_result.Succeeded,
+      spell4_base_id_plus_one: spell4_base + 1,
+    ))
+  game_client.send_world(
+    game:,
+    message_id: client_side_interaction_result.message_id,
+    body: answer,
+  )
+}
+
 /// Chooses normal in the dialog of the portal `unit_id` and closes it.
 fn choose_normal(game game: Game, unit_id unit_id: Int) -> Nil {
   let assert Ok(chosen) =
@@ -209,6 +235,30 @@ fn saved_at(
   world_zone_id world_zone_id: Int,
   position position: #(Float, Float, Float),
 ) -> #(Game, Int, List(Frame), BitArray) {
+  let #(game, character) =
+    placed_at(
+      started:,
+      number:,
+      name:,
+      level:,
+      world_id:,
+      world_zone_id:,
+      position:,
+    )
+  let #(entry, have) = entered(time:, game:, character:)
+  #(game, character, entry, have)
+}
+
+/// A new player of the level, saved at the place, that has not yet entered.
+fn placed_at(
+  started started: login_support.Started,
+  number number: Int,
+  name name: String,
+  level level: Int,
+  world_id world_id: Int,
+  world_zone_id world_zone_id: Int,
+  position position: #(Float, Float, Float),
+) -> #(Game, Int) {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
     game_wire_support.new_player_at_level(
@@ -225,8 +275,7 @@ fn saved_at(
     world_zone_id:,
     position:,
   )
-  let #(entry, have) = entered(time:, game:, character:)
-  #(game, character, entry, have)
+  #(game, character)
 }
 
 /// Waits until the map of the character's own copy holds no player, from which it counts the
@@ -982,12 +1031,16 @@ fn door_at(walker: Walker, x: Float, z: Float) -> Int {
   unit_id
 }
 
-/// Kills each creature shown of this Creature2 id that still stands, one after another.
+/// Kills each creature shown of this Creature2 id that still lives, one after another. A dead
+/// one stands until its body is removed, the boss's for longer than the walk to the next place.
 fn kill_all(walker: Walker, creature_id: Int) -> Walker {
   list.fold(shown_of(walker, creature_id), walker, fn(walker, unit) {
     let #(unit_id, #(x, y, z)) = unit
     case
       list.contains(game_wire_support.destroyed_units(walker.frames), unit_id)
+      || list.any(game_client.health_in(frames: walker.frames), fn(health) {
+        health.0 == unit_id && health.1 == 0
+      })
     {
       True -> walker
       False -> {
@@ -1020,9 +1073,8 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
   let started =
     game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
   // Level 50, so the walk's fights are short.
-  let #(game, _, entry, have) =
-    saved_at(
-      time:,
+  let #(game, character) =
+    placed_at(
       started:,
       number: 1,
       name: "Zed Qu",
@@ -1031,6 +1083,12 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
       world_zone_id: 984,
       position: #(5826.0, -861.45, -2291.7),
     )
+  // An Exile (Faction2 167), whose shuttle this is: the return place goes by faction.
+  let assert Ok(_) =
+    pog.query("update character set faction_id = 167 where character_id = $1")
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pog.named_connection(started.settings.pool.pool_name))
+  let #(entry, have) = entered(time:, game:, character:)
   let assert [shuttle] =
     list.filter_map(
       game_wire_support.of_id(entry, unit_create_portal.message_id),
@@ -1046,7 +1104,7 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
       client_cast_id: 1,
       unit_id: shuttle.unit_id,
     )
-  assert cast.confirmed != [] as "the click casts the shuttle's spell"
+  say_yes(game:, confirmed: cast.confirmed, spell4_base: 16_198)
   driven_time.advance(time:, ms: 100)
   let #(finished, have) = read_settled(time:, game:, have:)
   let shown =
@@ -1170,8 +1228,8 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
       client_cast_id: walker.casts + 1,
       unit_id: exit.0,
     )
-  assert cast.confirmed != [] as "the exit's use is taken"
-  driven_time.advance(time:, ms: 4000)
+  say_yes(game:, confirmed: cast.confirmed, spell4_base: 16_098)
+  driven_time.advance(time:, ms: 100)
   let #(outside, _) = changed_to(world_id: 51, time:, game:, have:)
   let own = game_client.unit_create_player_in(frames: outside)
   let back = quest_plan_support.place_of(location_id: 16_585)
