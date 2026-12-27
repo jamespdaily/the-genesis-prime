@@ -20,6 +20,11 @@
 //// - **A worn item's runes** add their own properties to the item's, each rune that fits
 ////   its slot (`rune_fit.fitting`); an item that gives nothing gives nothing of its runes,
 ////   and a rune that is not read is listed in `unread` under its own Item2.
+//// - **Its runes' spells and set bonuses** follow its runes (`rune_effects`): a broken item
+////   and an item that gives nothing give none, which is the server's guess. A set spell two
+////   items or sets give stands once, at the higher level.
+//// - **A set's property bonus** is applied where the worn stats are summed (`bases`,
+////   `max_health`): its offset is added, then its factor multiplied.
 //// - **The equip spells** are those the worn items' specials name, each with its item, in the
 ////   order the items are worn (bag index), an exact repeat listed once. No other rule decides
 ////   between items that name one spell: the 19 spells several items name are each named by
@@ -59,8 +64,11 @@ import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/item_property.{
   type ItemProperties, type ItemPropertyError, Shield,
 }
+import genesis_prime/shared/item/rune_effects
 import genesis_prime/shared/item/rune_fit
-import genesis_prime/shared/item/worn_gear.{EquipSpell, Gear}
+import genesis_prime/shared/item/worn_gear.{
+  type SetSpell, EquipSpell, Gear, SetSpell,
+}
 import genesis_prime/shared/item/worn_visual
 import genesis_prime/shared/spell/equip_spell
 import genesis_prime/shared/unit/unit_properties
@@ -97,7 +105,7 @@ pub fn of_items(
     list.filter(worn, fn(item) { !durability.is_broken(tables:, item:) })
   let #(read, unread_runes) =
     list.map(working, fn(item) {
-      let #(runes, unread) = rune_properties(tables:, item:, level:)
+      let #(fitting, runes, unread) = rune_properties(tables:, item:, level:)
       let result =
         item_property.of_item(
           tables:,
@@ -107,10 +115,12 @@ pub fn of_items(
           level:,
         )
         |> result.try(fn(own) { item_property.sum(items: [own, ..runes]) })
-      #(#(item, result), unread)
+      #(#(item, fitting, result), unread)
     })
     |> list.unzip
-  let #(given, unread) = keep_one_shield(read:)
+  let #(given, given_runes, unread) = keep_one_shield(read:)
+  let effects =
+    list.map(given_runes, fn(runes) { rune_effects.of_item(tables:, runes:) })
   let unread = list.append(unread, list.flatten(unread_runes))
   let assert Ok(properties) = item_property.sum(items: given)
     as "at most one shield is kept, so the items sum"
@@ -135,6 +145,11 @@ pub fn of_items(
       |> option.to_result(Nil)
     })
     |> list.unique
+  let rune_spells =
+    list.flat_map(effects, fn(item) { item.rune_spells }) |> list.unique
+  let set_spells =
+    once_each(spells: list.flat_map(effects, fn(item) { item.set_spells }))
+  let set_changes = list.flat_map(effects, fn(item) { item.set_changes })
   Gear(
     properties:,
     visuals:,
@@ -142,22 +157,37 @@ pub fn of_items(
     unread:,
     undrawn:,
     equip_spells:,
-    rune_spells: [],
-    set_spells: [],
-    set_changes: [],
+    rune_spells:,
+    set_spells:,
+    set_changes:,
   )
 }
 
-/// What each rune that fits `item` gives, in slot order, and each rune that is not read
-/// with its reason: the properties of the rune's own row, whatever item holds it
+/// Each set spell once, at the highest level a set gives it, where it is first given.
+fn once_each(spells spells: List(SetSpell)) -> List(SetSpell) {
+  list.map(spells, fn(spell) {
+    let level =
+      list.fold(spells, spell.level, fn(level, other) {
+        case other.spell4_id == spell.spell4_id {
+          True -> int.max(level, other.level)
+          False -> level
+        }
+      })
+    SetSpell(..spell, level:)
+  })
+  |> list.unique
+}
+
+/// The runes that fit `item` in slot order, what each of them gives, and each rune that is
+/// not read with its reason: the properties of the rune's own row, whatever item holds it
 /// (`0x14040cba0`).
 fn rune_properties(
   tables tables: table_store.Tables,
   item item: HeldItem,
   level level: Int,
-) -> #(List(ItemProperties), List(#(Item2Id, ItemPropertyError))) {
+) -> #(List(Int), List(ItemProperties), List(#(Item2Id, ItemPropertyError))) {
   case rune_fit.fitting(tables:, item:) {
-    Error(error) -> #([], [#(item.item2_id, error)])
+    Error(error) -> #([], [], [#(item.item2_id, error)])
     Ok(runes) -> {
       let #(given, unread) =
         list.map(runes, fn(rune_id) {
@@ -171,39 +201,43 @@ fn rune_properties(
           |> result.map_error(fn(error) { #(Item2Id(rune_id), error) })
         })
         |> result.partition
-      #(list.reverse(given), list.reverse(unread))
+      #(runes, list.reverse(given), list.reverse(unread))
     }
   }
 }
 
-/// What each worn item gives, and each that gives nothing with its reason: an item the
-/// reader refuses, and a second shield, whose properties would share the first's.
+/// What each worn item gives, the runes of each item that gives something, and each that
+/// gives nothing with its reason: an item the reader refuses, and a second shield, whose
+/// properties would share the first's.
 fn keep_one_shield(
-  read read: List(#(HeldItem, Result(ItemProperties, ItemPropertyError))),
-) -> #(List(ItemProperties), List(#(Item2Id, ItemPropertyError))) {
-  let #(given, unread, _) =
-    list.fold(read, #([], [], False), fn(so_far, pair) {
-      let #(given, unread, has_shield) = so_far
-      let #(item, result) = pair
+  read read: List(
+    #(HeldItem, List(Int), Result(ItemProperties, ItemPropertyError)),
+  ),
+) -> #(
+  List(ItemProperties),
+  List(List(Int)),
+  List(#(Item2Id, ItemPropertyError)),
+) {
+  let #(kept, unread, _) =
+    list.fold(read, #([], [], False), fn(so_far, one) {
+      let #(kept, unread, has_shield) = so_far
+      let #(item, runes, result) = one
       case result {
-        Error(error) -> #(
-          given,
-          [#(item.item2_id, error), ..unread],
-          has_shield,
-        )
+        Error(error) -> #(kept, [#(item.item2_id, error), ..unread], has_shield)
         Ok(properties) ->
           case properties.shield, has_shield {
             Some(_), True -> #(
-              given,
+              kept,
               [#(item.item2_id, item_property.TwoShields), ..unread],
               has_shield,
             )
-            Some(_), False -> #([properties, ..given], unread, True)
-            None, _ -> #([properties, ..given], unread, has_shield)
+            Some(_), False -> #([#(properties, runes), ..kept], unread, True)
+            None, _ -> #([#(properties, runes), ..kept], unread, has_shield)
           }
       }
     })
-  #(list.reverse(given), list.reverse(unread))
+  let #(given, runes) = list.reverse(kept) |> list.unzip
+  #(given, runes, list.reverse(unread))
 }
 
 /// Why a player's maximum health cannot be worked out.
@@ -228,8 +262,9 @@ pub fn describe(error error: HealthError) -> String {
 }
 
 /// A player's maximum health at `level` with this gear: the Base Health of
-/// CreatureLevel's row of the level plus the gear's, rounded. `NoCreatureLevel` when the
-/// table has no row for the level.
+/// CreatureLevel's row of the level plus the gear's, changed by the set bonuses of property
+/// 7 (`with_set_changes`), rounded once. `NoCreatureLevel` when the table has no row for the
+/// level.
 pub fn max_health(
   tables tables: table_store.Tables,
   gear gear: Gear,
@@ -237,9 +272,27 @@ pub fn max_health(
 ) -> Result(Int, HealthError) {
   creature_level.get(tables:, id: CreatureLevelId(level))
   |> result.map(fn(row) {
-    float.round(row.unit_property_value07 +. gear.properties.base_health)
+    float.round(with_set_changes(
+      gear:,
+      property: unit_properties.base_health,
+      value: row.unit_property_value07 +. gear.properties.base_health,
+    ))
   })
   |> result.replace_error(NoCreatureLevel(level:))
+}
+
+/// `value` as the set bonuses of `property` leave it: their offsets added, then their
+/// factors multiplied.
+fn with_set_changes(
+  gear gear: Gear,
+  property property: UnitProperty2Id,
+  value value: Float,
+) -> Float {
+  let changes =
+    list.filter(gear.set_changes, fn(change) { change.property == property })
+  let added =
+    list.fold(changes, value, fn(sum, change) { sum +. change.offset })
+  list.fold(changes, added, fn(product, change) { product *. change.factor })
 }
 
 /// The base of each property the gear sets at `level`: 7, 35, 36 and 42, and the four
@@ -248,7 +301,9 @@ pub fn max_health(
 /// id order, at its default plus what the worn items give; BaseFocusPool (5) also holds
 /// `focus_pool`, the base pool of the player's class in points (0 for a class that holds
 /// no Focus), so taking a worn item off returns it to that base, then the 26 base combat
-/// properties (`player_combat_bases`).
+/// properties (`player_combat_bases`), then each property a set bonus may change that none
+/// of these holds, at its default; every base but 7, which `max_health` has changed, is as
+/// the set bonuses leave it (`with_set_changes`).
 /// `NoCreatureLevel` when the table has no Base Health row for the level, `NoBaseCombatRow` when it has no row 101.
 pub fn bases(
   tables tables: table_store.Tables,
@@ -301,7 +356,25 @@ pub fn bases(
         },
       )
     })
-  list.flatten([fixed, budget, combat])
+  let held = list.flatten([fixed, budget, combat])
+  let set_only =
+    list.filter_map(rune_effects.bonus_properties(tables:), fn(property_id) {
+      case list.key_find(held, property_id) {
+        Ok(_) -> Error(Nil)
+        Error(Nil) -> Ok(#(property_id, default_of(defaults:, id: property_id)))
+      }
+    })
+  list.append(held, set_only)
+  |> list.map(fn(base) {
+    let #(property_id, value) = base
+    case property_id == unit_properties.base_health {
+      True -> base
+      False -> #(
+        property_id,
+        with_set_changes(gear:, property: property_id, value:),
+      )
+    }
+  })
 }
 
 /// The 26 UnitProperty2 ids of a player's base combat properties: BaseAvoidChance,
@@ -387,7 +460,7 @@ fn default_of(
   id id: UnitProperty2Id,
 ) -> Float {
   let assert Ok(default) = list.key_find(defaults, id)
-    as "the load checks that UnitProperty2 has the shield properties' rows"
+    as "the load checks that UnitProperty2 has the rows of the shield and set bonus properties"
   default
 }
 
@@ -397,6 +470,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Player base combat properties",
       missing: "a player's 26 base combat properties are CreatureLevel row 101's values with no archetype, difficulty or tier factor, which is the server's guess: the client gives a creature those factors and a player none, and no retail record of a player's base chances was found; ids 100 and above other than the 26 stay at their UnitProperty2 defaults for a player",
+    ),
+    gap.Entry(
+      area: "Rune set bonuses",
+      missing: "two factors on one property, from the same set in two items or from two sets, are multiplied, which is the server's guess: the client shows each bonus and has no rule that joins them",
     ),
   ]
 }

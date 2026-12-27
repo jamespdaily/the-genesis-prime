@@ -184,11 +184,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item properties",
-      missing: "the spells of the runes in an item and the bonuses of a rune set: a rune gives its own item's properties and nothing else",
-    ),
-    gap.Entry(
-      area: "Item properties",
-      missing: "the properties of the runes in a PvP item, which gives none of its own either, and of every PvP rune, which only a PvP item takes",
+      missing: "the properties, spells and set bonuses of the runes in a PvP item, which gives none of its own either, and of every PvP rune, which only a PvP item takes",
     ),
     gap.Entry(
       area: "Item properties",

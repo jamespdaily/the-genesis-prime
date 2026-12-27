@@ -1,11 +1,12 @@
-//// The spells that stand on a player: for each equip spell root of the client's items and each
-//// AMP spell, whether the plans hold it, and when not, or when its tree holds a row no cast
+//// The spells that stand on a player: for each equip spell root of the client's items, runes and
+//// rune sets and each AMP spell, whether the plans hold it, and when not, or when its tree holds a row no cast
 //// plays, why. The measure asks the plans themselves (`spell_plan.standing_plans`,
 //// `spell_plan.standing_unplanned`, `spell_plan.amp_plans`, `spell_plan.unplanned_amps`,
 //// `effect_row_read.first_unplayed`), so it cannot disagree with them.
 ////
 //// ```
-//// Item2 (takes a slot) ─▶ ItemSpecial.spell4IdOnEquip ─┐
+//// Item2 (takes a slot, or a rune) ─▶ spell4IdOnEquip ───┐
+//// ItemSetBonus (a set names it) ─▶ spell4Id ─────────────┤
 //// EldanAugmentation (playable class) ─▶ spell4IdAugment ─┴▶ planned, every row played
 ////                                                         ─▶ planned, stands only in part: the first row no cast plays
 ////                                                         ─▶ left out: the error that names what the server does not build
@@ -30,7 +31,7 @@ import gleam/string
 
 /// Where a standing spell comes from.
 pub type Source {
-  /// The equip spell of a worn item.
+  /// The equip spell of a worn item or of a rune in it, or the spell of a rune set's bonus.
   WornItems
   /// The spell of an AMP a player holds.
   PickedAmps
@@ -117,7 +118,8 @@ pub fn render(report report: Report) -> String {
     list.flatten([
       [
         case report.source {
-          WornItems -> "Standing spells of worn items: "
+          WornItems ->
+            "Standing spells of worn items, their runes and rune sets: "
           PickedAmps -> "Standing spells of picked AMPs: "
         }
         <> int.to_string(report.roots)
@@ -132,7 +134,7 @@ pub fn render(report report: Report) -> String {
         <> int.to_string(list.length(report.left_out))
         <> case report.source {
           WornItems ->
-            " are left out, so a worn item with one puts nothing on its wearer:"
+            " are left out, so a worn item, rune or set bonus with one puts nothing on its wearer:"
           PickedAmps ->
             " are left out, so a player who picks the AMP has no spell stand for it:"
         },
@@ -158,7 +160,7 @@ pub fn report_of(tables tables: store.Tables) -> String {
   case measure(tables:) {
     Ok(report) -> render(report:) <> "\n" <> amps
     Error(error) ->
-      "Standing spells of worn items: not listed, "
+      "Standing spells of worn items, their runes and rune sets: not listed, "
       <> spell_plan.describe(error:)
       <> "\n"
       <> amps

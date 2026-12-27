@@ -1321,21 +1321,76 @@ pub fn standing_wanted(
   }
 }
 
-/// The spells the worn items' equip spells put on the player, in worn order, each as its
-/// plan from `equip_plans` (`spell_plan.standing_plans`) with the item it is worn from, and the
-/// Spell4 ids of those the plans leave out, which the cast rule logs once
+/// The spells the worn items put on the player, each as its plan from `equip_plans`
+/// (`spell_plan.standing_plans`): the equip spells of the items in worn order, then those of
+/// their runes, each with the item or rune it is from, then the set bonus spells, each at its
+/// set's level. Also the Spell4 ids of those the plans leave out, which the cast rule logs once
 /// (`cast.standing_unbuilt`).
 pub fn worn_wanted(
   gear gear: gear.Gear,
   tables tables: table_store.Tables,
   equip_plans equip_plans: dict.Dict(Int, spell_plan.Spell),
 ) -> #(List(cast_state.Standing), List(Int)) {
-  wanted_from(
-    sources: gear.equip_spells,
-    plans: equip_plans,
-    spell4_id_of: fn(worn) { worn.spell4_id },
-    from: fn(worn) { worn_pressed_from(tables:, item2_id: worn.item2_id) },
-  )
+  let #(equipped, equipped_left_out) =
+    wanted_from(
+      sources: list.append(gear.equip_spells, gear.rune_spells),
+      plans: equip_plans,
+      spell4_id_of: fn(worn) { worn.spell4_id },
+      from: fn(worn) { worn_pressed_from(tables:, item2_id: worn.item2_id) },
+    )
+  let #(sets, sets_left_out) =
+    wanted_from(
+      sources: gear.set_spells,
+      plans: equip_plans,
+      spell4_id_of: fn(set) { set.spell4_id },
+      from: fn(set) {
+        Some(cast_state.Item(
+          item_level: set.level,
+          passed_in: passed_in_value.of_level(tables:, level: set.level),
+        ))
+      },
+    )
+  #(list.append(equipped, sets), list.append(equipped_left_out, sets_left_out))
+}
+
+/// `standing` with one spell left in each stack group that a rune or set spell of `gear` is in:
+/// the highest `stackPriority`, and at equal priority the first listed. The pick is made of
+/// the spells the plans hold, so a higher tier they lack leaves the lower one, and over every
+/// source, so no two of them push each other off at each gear change. A group with no rune or
+/// set spell is left as it is. Every rune and set spell's group holds one stack on a unit
+/// (`Spell4StackGroup.stackCap`).
+fn one_per_rune_group(
+  standing standing: List(cast_state.Standing),
+  gear gear: gear.Gear,
+  equip_plans equip_plans: dict.Dict(Int, spell_plan.Spell),
+) -> List(cast_state.Standing) {
+  let groups =
+    list.append(
+      list.map(gear.rune_spells, fn(rune) { rune.spell4_id }),
+      list.map(gear.set_spells, fn(set) { set.spell4_id }),
+    )
+    |> list.filter_map(dict.get(equip_plans, _))
+    |> list.map(fn(spell) { spell.stack.group_id })
+    |> list.filter(fn(group_id) { group_id != 0 })
+    |> list.unique
+  list.fold(groups, standing, fn(standing, group_id) {
+    let in_group = fn(one: cast_state.Standing) {
+      one.spell.stack.group_id == group_id
+    }
+    case
+      list.filter(standing, in_group)
+      |> list.reduce(fn(best, next) {
+        case next.spell.stack.priority > best.spell.stack.priority {
+          True -> next
+          False -> best
+        }
+      })
+    {
+      Ok(winner) ->
+        list.filter(standing, fn(one) { !in_group(one) || one == winner })
+      Error(Nil) -> standing
+    }
+  })
 }
 
 /// The spells the AMPs of the active set put on the player, in AMP id order, each as its plan
@@ -1407,8 +1462,8 @@ fn worn_pressed_from(
 }
 
 /// What the player's standing casts should be: the spells in the order they start, the
-/// warnings the innate passive's lookup gives, and the Spell4 ids of the worn items' and the
-/// AMPs' spells the plans leave out.
+/// warnings the innate passive's lookup gives, and the Spell4 ids of the spells of the worn
+/// items, their runes and sets, and the AMPs that the plans leave out.
 pub type Wanted {
   Wanted(
     standing: List(cast_state.Standing),
@@ -1418,24 +1473,26 @@ pub type Wanted {
 }
 
 /// The player's standing casts: the innate passive first, then the spells of the worn items,
-/// then the spells of the AMPs the active set holds in AMP id order (`standing_wanted`,
-/// `worn_wanted`, `amp_wanted`).
+/// their runes and their rune sets, then the spells of the AMPs the active set holds in AMP
+/// id order (`standing_wanted`, `worn_wanted`, `amp_wanted`), with one spell in each stack
+/// group of a rune or set spell (`one_per_rune_group`).
 pub fn wanted_of(
   entered entered: unit_state.State,
   tables tables: table_store.Tables,
   plans plans: spell_plan.Plans,
 ) -> Wanted {
   let #(innate, warnings) = standing_wanted(entered:, plans:)
+  let equip_plans = spell_plan.standing_plans(tables)
   let #(worn, worn_left_out) =
-    worn_wanted(
-      gear: entered.copies.gear,
-      tables:,
-      equip_plans: spell_plan.standing_plans(tables),
-    )
+    worn_wanted(gear: entered.copies.gear, tables:, equip_plans:)
   let #(amps, amps_left_out) =
     amp_wanted(entered:, tables:, amp_plans: spell_plan.amp_plans(tables))
   Wanted(
-    standing: list.flatten([innate, worn, amps]),
+    standing: one_per_rune_group(
+      standing: list.flatten([innate, worn, amps]),
+      gear: entered.copies.gear,
+      equip_plans:,
+    ),
     warnings:,
     left_out: list.append(worn_left_out, amps_left_out),
   )
