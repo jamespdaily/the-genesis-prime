@@ -112,126 +112,15 @@ pub fn every_costed_channeled_row_plans_its_costs_test() -> Nil {
         spell_plan.UnreadRequirement(spell4_id: 31_404, requirement_type: 3),
       ),
       #(
-        38_863,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 38_863,
-          effect_id: 84_122,
-          gos: 6,
-        ),
-      ),
-      #(
-        41_953,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 41_953,
-          effect_id: 94_581,
-          gos: 3,
-        ),
-      ),
-      #(
         48_669,
         spell_plan.UnreadRequirement(spell4_id: 48_669, requirement_type: 3),
       ),
-      #(
-        52_155,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_155,
-          effect_id: 123_163,
-          gos: 3,
-        ),
-      ),
-      #(
-        52_156,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_156,
-          effect_id: 123_169,
-          gos: 3,
-        ),
-      ),
-      #(
-        52_157,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_157,
-          effect_id: 123_175,
-          gos: 3,
-        ),
-      ),
-      #(
-        52_158,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_158,
-          effect_id: 123_181,
-          gos: 3,
-        ),
-      ),
-      #(
-        52_159,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_159,
-          effect_id: 123_187,
-          gos: 3,
-        ),
-      ),
-      #(
-        52_160,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_160,
-          effect_id: 123_193,
-          gos: 3,
-        ),
-      ),
-      #(
-        52_161,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_161,
-          effect_id: 123_199,
-          gos: 3,
-        ),
-      ),
-      #(
-        52_162,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_162,
-          effect_id: 123_205,
-          gos: 3,
-        ),
-      ),
-      #(
-        52_163,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 52_163,
-          effect_id: 123_211,
-          gos: 3,
-        ),
-      ),
-      #(
-        60_119,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 60_119,
-          effect_id: 145_107,
-          gos: 3,
-        ),
-      ),
-      #(
-        63_316,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 63_316,
-          effect_id: 158_904,
-          gos: 7,
-        ),
-      ),
-      #(
-        70_922,
-        spell_plan.ProxyOnEachAllyAtSeveralGos(
-          spell4_id: 70_922,
-          effect_id: 181_484,
-          gos: 3,
-        ),
-      ),
     ]
-    as "7.3: the 16 rows that do not plan, each by its error: a vital requirement of type 3 and Proxies that start a child on each ally at several gos; any other row that stops planning is a coverage loss"
-  // 123 with Spell4 35689, whose gain of vital 9 is read.
-  assert list.length(planned) == 123
-    as "7.3: the other 123 rows plan, and each holds its costs as the next check reads them"
+    as "7.3: the 2 rows that do not plan, each by its error, a vital requirement of type 3; any other row that stops planning is a coverage loss"
+  // 137 with Spell4 35689, whose gain of vital 9 is read, and the 14 rows whose Proxy acts
+  // on the allies of its area at several gos.
+  assert list.length(planned) == 137
+    as "7.3: the other 137 rows plan, and each holds its costs as the next check reads them"
   list.each(planned, fn(entry) {
     assert list.map({ entry.1 }.costs, kind_of)
       == list.map(costs(entry.0), expected_kind)
