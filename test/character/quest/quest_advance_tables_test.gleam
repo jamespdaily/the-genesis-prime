@@ -216,11 +216,11 @@ pub fn no_activate_spell_is_refused_for_a_type_42_row_and_the_use_rule_counts_th
   assert dict.to_list(counts)
     |> list.sort(fn(a, b) { string.compare(a.0, b.0) })
     == [
-      #("every creature", 59),
-      #("no creature", 36),
+      #("every creature", 60),
+      #("no creature", 35),
       #("some creatures", 17),
     ]
-    as "a regression pin of what `objective.counts` answers on the client's rows, not a count made apart from it: the use of every creature that holds the spell counts the row's objective for 59 rows, of some creatures for 17 and of none for 36, so a count above 1 would finish early if both counted"
+    as "a regression pin of what `objective.counts` answers on the client's rows, not a count made apart from it: the use of every creature that holds the spell counts the row's objective for 60 rows, of some creatures for 17 and of none for 35, so a count above 1 would finish early if both counted, which `quest_advance` prevents by skipping the row. Row 212735 (Spell4 76226, quest 9757's objective 18709, count 10) is one of the 60: its type 12 objective names no creature, and a use counts its reward pane (TargetGroup 12979, Creature2 67621, the one creature that holds the spell), as the client counts it (`0x140550c50`)"
   Nil
 }
 
