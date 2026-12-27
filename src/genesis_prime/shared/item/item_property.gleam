@@ -192,6 +192,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Item properties",
+      missing: "the refusal of a unique rune worn in two slots when stats are built (0x14056af20): each gives its properties",
+    ),
+    gap.Entry(
+      area: "Item properties",
       missing: "a rune slot added to an item, cleared or rolled again",
     ),
     gap.Entry(

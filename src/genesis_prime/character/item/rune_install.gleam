@@ -6,13 +6,14 @@
 ////              └─▶ Refusal ─▶ 0x085D
 //// ```
 ////
-//// The client sends the whole list of the item's slots (`0x14059d250`). A request is
-//// taken whole or refused whole, and the codes are `CodeEnumTradeskillResult`.
+//// The client's sender sends a list of the item's slots that may be shorter than them
+//// (`0x14059d250`). A request is taken whole or refused whole, and the codes are
+//// `CodeEnumTradeskillResult`.
 ////
 //// - The item is armor or a weapon with slots, worn or in the bags. Any other is
 ////   InvalidItem; refusing one in the bank is this project's guess.
-//// - The list holds one entry for each slot, else InvalidSlot (bezgelor's rule). The
-////   client's own sender would let it be shorter.
+//// - A list longer than the slots is InvalidSlot. A slot past the end of the list is read
+////   as 0, no rune asked for it, and judged as a 0 in the list is.
 //// - An entry equal to the rune its slot holds changes nothing. Any other entry for a
 ////   filled slot, 0 included, is RuneExists, and so is a list with no new rune (both
 ////   guesses but for a changed rune, which the client refuses too).
@@ -88,14 +89,15 @@ pub fn plan(
   let slots = list.length(types)
   use <- bool.guard(when: slots == 0, return: Error(Refused(InvalidItem)))
   use <- bool.guard(
-    when: list.length(ids) != slots,
+    when: list.length(ids) > slots,
     return: Error(Refused(InvalidSlot)),
   )
+  let asked = list.append(ids, list.repeat(0, slots - list.length(ids)))
   let held = case host.words.runes {
     Some(runes) -> runes.rune_item_ids
     option.None -> list.repeat(0, slots)
   }
-  use new <- result.try(new_runes(held:, asked: ids, types:))
+  use new <- result.try(new_runes(held:, asked:, types:))
   use judged <- result.try(
     list.try_fold(new, held, fn(filled, rune) {
       let #(slot, slot_type, rune_id) = rune

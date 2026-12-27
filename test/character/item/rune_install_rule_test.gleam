@@ -263,8 +263,17 @@ pub fn a_list_that_changes_a_filled_slot_is_refused_test() -> Nil {
     )
   let items = [host, rune_support.in_bag(guid: 61, item2_id: 78_240, index: 0)]
   let is = fn(ids, code) { refused(items:, guid: 60, ids:, code:) }
-  assert is([], InvalidSlot) && is([78_240, 78_240, 0, 0], InvalidSlot)
-    as "the list is shorter than the slots"
+  let #(state, rules) = entered(items:)
+  let #(_, outs) =
+    driver.steps(state:, rules:, messages: [
+      installs(guid: 60, ids: [78_240, 78_240]),
+    ])
+  let assert Ok(store.Items(store.ChangeItemRunes(runes:, ..))) = asked(outs:)
+    as "a list shorter than the slots asks the store"
+  assert runes.rune_item_ids == [78_240, 78_240, 0, 0, 0]
+    as "a slot past the end of the list asks for no rune"
+  assert is([], RuneExists) && is([0], RuneExists)
+    as "a filled slot with no entry is emptied, as one given 0"
   assert is([78_240, 0, 0, 0, 0, 0], InvalidSlot) as "it is longer"
   assert is([78_320, 0, 0, 0, 0], RuneExists) as "a filled slot is changed"
   assert is([0, 78_240, 0, 0, 0], RuneExists) as "a filled slot is emptied"

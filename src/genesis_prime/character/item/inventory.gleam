@@ -988,7 +988,8 @@ fn closed(place: ItemPlace, open open: Option(bank.Kind)) -> Bool {
 /// the item at the destination is of the same Item2, or holds a unique rune that
 /// a worn item other than the one at the destination holds. Only a rune that fits
 /// its slot counts (`rune_fit.fitting`). `other` is the item held at the
-/// destination.
+/// destination. Not built: a unique rune worn in two slots still gives its stats, where the
+/// client gives it none (0x14056af20).
 fn unique_at(
   items items: List(HeldItem),
   tables tables: table_store.Tables,

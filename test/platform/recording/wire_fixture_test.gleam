@@ -105,6 +105,10 @@ fn insert_rows(pool: pog.Connection) -> Nil {
     pool,
     "insert into crafted_item (item_guid, core_item2_id, property_ids, charges, charge_step, split, crafter_character_id) values (11, 84107, '{32,5,0,0,0}', '{1,-4,0,0,0}', 32, 255, 2)",
   )
+  run(
+    pool,
+    "insert into item_runes (item_guid, slot_word, rune_item_ids) values (7, 2229634, '{78320,0}')",
+  )
 }
 
 /// Every column the fixture keeps, as one text for each row, so two databases
@@ -130,7 +134,12 @@ fn rows(pool: pog.Connection) -> List(String) {
       pool,
       "select concat_ws('|', item_guid, core_item2_id, property_ids::text, charges::text, charge_step, split, crafter_character_id) from crafted_item order by item_guid",
     )
-  list.flatten([accounts, characters, items, crafted])
+  let runes =
+    query_texts(
+      pool,
+      "select concat_ws('|', item_guid, slot_word, rune_item_ids::text) from item_runes order by item_guid",
+    )
+  list.flatten([accounts, characters, items, crafted, runes])
 }
 
 fn query_texts(pool: pog.Connection, sql: String) -> List(String) {
@@ -168,8 +177,9 @@ pub fn the_rows_of_the_named_accounts_written_and_applied_to_a_new_database_are_
       "12|2|81344|0|1|1",
       "20|6|81346|0|16|1",
       "11|84107|{32,5,0,0,0}|{1,-4,0,0,0}|32|255|2",
+      "7|2229634|{78320,0}",
     ]
-    as "every account and character with its id, its bytes, the numbers that fence a save, the way it faces, its look, its rename mark, its saved health and experience (none stays NULL), its bind point (0 when it never bound), its rested pool and its experience on each of the four paths, and every held item with its own guid, character, item, place and stack, and what the crafted one keeps, as inserted"
+    as "every account and character with its id, its bytes, the numbers that fence a save, the way it faces, its look, its rename mark, its saved health and experience (none stays NULL), its bind point (0 when it never bound), its rested pool and its experience on each of the four paths, and every held item with its own guid, character, item, place and stack, and what the crafted one and the filled one keep, as inserted"
   assert rows(source) == rows(target)
     as "and the same as the database the fixture was written from"
 }
@@ -191,6 +201,7 @@ pub fn the_fixtures_columns_are_the_tables_columns_but_the_time_of_creation_test
       "character",
       "character_item",
       "crafted_item",
+      "item_runes",
       "character_currency",
       "character_quest",
       "character_action_slot",
@@ -377,6 +388,7 @@ pub fn the_fixture_holds_only_the_named_accounts_and_their_characters_test() -> 
       "11|1|8534|0|15|2",
       "12|2|81344|0|1|1",
       "11|84107|{32,5,0,0,0}|{1,-4,0,0,0}|32|255|2",
+      "7|2229634|{78320,0}",
     ]
     as "the named account, both its characters and their items, and no other account's character or item"
 }
