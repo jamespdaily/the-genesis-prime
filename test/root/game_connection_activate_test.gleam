@@ -205,13 +205,15 @@ pub fn activate_frame_reaches_the_cast_rule_test() -> Nil {
 
 /// The Departures Terminal (Creature2 73605) as unit `nearby`, 3.0 east of the player.
 fn terminal() -> #(SpawnId, Created) {
-  object_to_the_east(creature_id: 73_605, east: 3.0)
+  object_to_the_east(creature_id: 73_605, east: 3.0, checklist_index: 0)
 }
 
-/// An object of this creature as unit `nearby`, this far east of the player.
+/// An object of this creature as unit `nearby`, this far east of the player,
+/// whose 0x262 carries this checklist index.
 fn object_to_the_east(
   creature_id creature_id: Int,
   east east: Float,
+  checklist_index checklist_index: Int,
 ) -> #(SpawnId, Created) {
   spawn_support.seen(
     object: StaticObject(
@@ -221,6 +223,7 @@ fn object_to_the_east(
       ),
       creature_id: Creature2Id(creature_id),
       display_info_id: mollusk_display,
+      checklist_index:,
     ),
     unit_id: nearby,
   )
@@ -255,7 +258,7 @@ fn terminal_clicked_and_answered(
 /// and 8848 whose activate spell 51348 (castMethod 5) holds a Fluff row (Spell4Effects
 /// 121560, 6,500 ms) on the used unit beside its Activate row 120899.
 fn fluff_object() -> #(SpawnId, Created) {
-  object_to_the_east(creature_id: 50_989, east: 1.0)
+  object_to_the_east(creature_id: 50_989, east: 1.0, checklist_index: 0)
 }
 
 /// The player in the world sees the object, right-clicks it, and the client answers the
@@ -821,18 +824,7 @@ const vents_bit = 2
 
 /// Infestation's vent (Creature2 22493) as unit `nearby`, 3.0 east of the player.
 fn vent() -> #(SpawnId, Created) {
-  spawn_support.seen(
-    object: StaticObject(
-      ..spawn_support.holoring(
-        number: nearby,
-        place: departures_support.east_of_the_player(east: 3.0),
-      ),
-      creature_id: Creature2Id(22_493),
-      display_info_id: mollusk_display,
-      checklist_index: vents_bit,
-    ),
-    unit_id: nearby,
-  )
+  object_to_the_east(creature_id: 22_493, east: 3.0, checklist_index: vents_bit)
 }
 
 /// The goal 228 as the map tells it: open or not, with this count word.
@@ -856,19 +848,6 @@ fn map_told(
   ).0
 }
 
-/// The ids of the frames a right-click of the vent writes, and the state it leaves.
-fn vent_pressed(
-  state state: game_connection.State,
-  client_cast_id client_cast_id: Int,
-) -> #(game_connection.State, List(Int)) {
-  let #(state, taken) =
-    connection_support.read(
-      state:,
-      bytes: right_click_bytes(client_cast_id:, unit_id: nearby),
-    )
-  #(state, connection_support.written_ids(taken))
-}
-
 pub fn a_press_on_an_events_object_goes_ahead_while_its_goal_is_open_test() -> Nil {
   use <- owned_test.run(60_000)
   let first = fn(event) { event }
@@ -880,18 +859,19 @@ pub fn a_press_on_an_events_object_goes_ahead_while_its_goal_is_open_test() -> N
       vents(status: Active, count:),
     ])
   }
+  let written_by_a_press = fn(state) {
+    connection_support.written_ids(pressed(state:, unit_id: nearby, at: 0))
+  }
   let state =
     map_told(
       state: connection_support.in_world(),
       notice: ObjectsSeen(units: [vent()]),
       place: first,
     )
-  let #(state, written) = vent_pressed(state:, client_cast_id: 1)
-  assert written == refused_start
+  assert written_by_a_press(state) == refused_start
     as "before the event's news the goal is inactive: the press is declined"
   let state = news(state, join(0), first)
-  let #(state, written) = vent_pressed(state:, client_cast_id: 2)
-  assert written == confirmed_start
+  assert written_by_a_press(state) == confirmed_start
     as "goal 228 is open and the vent's bit is clear: the cast starts"
   let state =
     news(
@@ -902,8 +882,7 @@ pub fn a_press_on_an_events_object_goes_ahead_while_its_goal_is_open_test() -> N
       )),
       first,
     )
-  let #(state, written) = vent_pressed(state:, client_cast_id: 3)
-  assert written == refused_start
+  assert written_by_a_press(state) == refused_start
     as "the goal counts the vent's bit: the press is declined"
   let state = news(state, join(0), first)
   let state =
@@ -918,8 +897,7 @@ pub fn a_press_on_an_events_object_goes_ahead_while_its_goal_is_open_test() -> N
       )),
       first,
     )
-  let #(state, written) = vent_pressed(state:, client_cast_id: 4)
-  assert written == refused_start
+  assert written_by_a_press(state) == refused_start
     as "after the event's end the goal is inactive: the press is declined"
   // A new unit, after a camp and the entry again, is told of no goal the old one held.
   let state = news(state, join(0), first)
@@ -931,11 +909,9 @@ pub fn a_press_on_an_events_object_goes_ahead_while_its_goal_is_open_test() -> N
   let second = connection_support.in_second_unit
   let state =
     map_told(state:, notice: ObjectsSeen(units: [vent()]), place: second)
-  let #(state, written) = vent_pressed(state:, client_cast_id: 5)
-  assert written == refused_start
+  assert written_by_a_press(state) == refused_start
     as "the unit of the next stay holds no goal until it is told Joined"
   let state = news(state, join(0), second)
-  let #(_, written) = vent_pressed(state:, client_cast_id: 6)
-  assert written == confirmed_start
+  assert written_by_a_press(state) == confirmed_start
     as "told Joined, the new unit takes the press"
 }
