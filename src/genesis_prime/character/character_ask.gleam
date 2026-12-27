@@ -101,7 +101,8 @@
 ////                                                (the write may have committed; no frame, the next
 ////                                                login loads the row and the bags the store holds)
 //// TakingAccountItem, GivingAccountItem an answer of the account inventory ─▶ ReadTakingAccountItem, ReadGivingAccountItem
-////             (taken or added, the entry gone, not saved, refused)
+//// BuyingOffer, ListingPurchases        an answer of the account inventory ─▶ ReadBuyingOffer, ReadListingPurchases
+////             (taken, added or bought, the entry gone, too dear, not saved, refused, listed)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the next
@@ -416,6 +417,11 @@ pub type Kind {
   /// A new entry of the account's inventory the store is asked to save. The entry and its
   /// frames wait for the store's answer.
   GivingAccountItem
+  /// A purchase of the item store the store is asked to make, paid in the currency. The
+  /// entries, the total and the result wait for the store's answer.
+  BuyingOffer(seq: Int, account_currency_type_id: Int)
+  /// The account's purchase history the store is asked to list.
+  ListingPurchases(seq: Int)
   /// The use of the item `item` for its generic unlock: the store is asked to save the item's
   /// `spend` together with the account's `entries`. The frames, the items and the account's
   /// entries wait for the store's answer.
@@ -709,6 +715,12 @@ pub type Reading {
   )
   /// The answer of the account inventory to a new entry.
   ReadGivingAccountItem(answer: store.AccountItemsAnswer)
+  ReadBuyingOffer(
+    seq: Int,
+    account_currency_type_id: Int,
+    answer: store.AccountItemsAnswer,
+  )
+  ReadListingPurchases(seq: Int, answer: store.AccountItemsAnswer)
   /// The answer of the items to the use of an item for its generic unlock.
   ReadUnlockingGeneric(
     item: HeldItem,
@@ -940,6 +952,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
     | GivingAccountItem
+    | BuyingOffer(..)
+    | ListingPurchases(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -1016,6 +1030,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
     | GivingAccountItem
+    | BuyingOffer(..)
+    | ListingPurchases(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -1103,6 +1119,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
     | GivingAccountItem
+    | BuyingOffer(..)
+    | ListingPurchases(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -1382,6 +1400,12 @@ fn expects(kind kind: Kind) -> Expects {
       })
     GivingAccountItem ->
       ExpectsAccountItems(fn(answer) { ReadGivingAccountItem(answer:) })
+    BuyingOffer(seq:, account_currency_type_id:) ->
+      ExpectsAccountItems(fn(answer) {
+        ReadBuyingOffer(seq:, account_currency_type_id:, answer:)
+      })
+    ListingPurchases(seq:) ->
+      ExpectsAccountItems(fn(answer) { ReadListingPurchases(seq:, answer:) })
     UnlockingGeneric(item:, spend:, entries:) ->
       ExpectsItems(fn(answer) {
         ReadUnlockingGeneric(item:, spend:, entries:, answer:)
@@ -1602,6 +1626,8 @@ fn what(kind kind: Kind) -> String {
     ClaimingRewardTrack(..) -> "the claim of a reward track milestone"
     TakingAccountItem(..) -> "the take of an account inventory entry"
     GivingAccountItem -> "a new entry of the account inventory"
+    BuyingOffer(..) -> "a purchase of a store offer"
+    ListingPurchases(..) -> "a read of the purchase history"
     UnlockingGeneric(item:, ..) ->
       "the generic unlock of the item " <> int.to_string(item.item_guid)
     OpeningBag(bag:, ..) ->
@@ -1688,6 +1714,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | ClaimingRewardTrack(..)
     | TakingAccountItem(..)
     | GivingAccountItem
+    | BuyingOffer(..)
+    | ListingPurchases(..)
     | UnlockingGeneric(..)
     | OpeningBag(..)
     | Crafting(..)
@@ -1825,6 +1853,9 @@ fn not_asked(kind kind: Kind) -> Next {
     TakingAccountItem(..) ->
       asked_for(kind:, asked: "a take of an account item")
     GivingAccountItem -> asked_for(kind:, asked: "a new account item")
+    BuyingOffer(..) -> asked_for(kind:, asked: "a purchase of a store offer")
+    ListingPurchases(..) ->
+      asked_for(kind:, asked: "a read of the purchase history")
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")

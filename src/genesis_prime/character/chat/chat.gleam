@@ -13,7 +13,7 @@
 //// 0x1c3 (party) ─▶ SaysToParty ─▶ the group feature ─▶ groups service ─▶ 0x1c2 or 0x1d3
 //// 0x1c3 (guild, officer) ─▶ SaysToGuild ─▶ the guild feature ─▶ 0x1c2 or 0x1d3, and
 ////   Tell GuildChannel(guild) ─▶ 0x1c8 to each other member whose view shows it
-//// entry ─▶ 0x1da, 4 x 0x1bc, JoinGroup; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
+//// entry ─▶ JoinGroup, 0x1da, 4 x 0x1bc; 0xF2/0x63A ─▶ move or leave; camp ─▶ leave
 //// 0x1d4 ─▶ Watch + TellWatched on the folded name ─▶ 0x1c8, Heard ─▶ 0x1c2; else 0x1d9
 //// ```
 ////
@@ -356,14 +356,14 @@ pub fn next_whisper(chat chat: Chat) -> Int {
 }
 
 /// What the entry burst adds once 0x61 is written: the player joins
-/// `CharacterNamed(its folded name)`, 0x1da names the zone channel after the top
-/// zone of the place's zone `world_zone_id`, 0x1bc gives the client the zone
-/// channel and the player joins `ZoneChannel(its run, that top zone)`; then 0x1bc
-/// gives the ZonePvP, Trade and Nexus channels and the player joins
-/// `RealmChannel` (`chat_channel.joined`). A place zone that is 0 or that the
-/// table holds no row for leaves the player in no zone: 0x1da with 0, every 0x1bc
-/// still written, no zone group, and the `UnknownZone` effect for a zone with no
-/// row.
+/// `CharacterNamed(its folded name)`, `ZoneChannel(its run, the top zone)` for the top
+/// zone of the place's zone `world_zone_id`, and `RealmChannel`; then 0x1da names the
+/// zone channel after that top zone, and 0x1bc gives the client the Zone, ZonePvP,
+/// Trade and Nexus channels (`chat_channel.joined`). The groups come first, for a line
+/// said on a channel reaches only who is in its group at that moment. A place zone
+/// that is 0 or that the table holds no row for leaves the player in no zone: 0x1da
+/// with 0, every 0x1bc still written, no zone group, and the `UnknownZone` effect for a
+/// zone with no row.
 pub fn entered_world(
   chat chat: Chat,
   world_zone_id world_zone_id: Int,
@@ -376,15 +376,11 @@ pub fn entered_world(
     list.flatten([
       [JoinGroup(address: step.CharacterNamed(folded_name: folded(chat)))],
       warning,
-      [
-        Send(zone_named_frame(zone)),
-        Send(joined_frame(chat_channel.Zone)),
-        ..join_zone(chat:, zone:)
-      ],
-      list.map(other_joins(), fn(channel_type) {
+      join_zone(chat:, zone:),
+      [JoinGroup(address: realm_group()), Send(zone_named_frame(zone))],
+      list.map(chat_channel.joined(), fn(channel_type) {
         Send(joined_frame(channel_type))
       }),
-      [JoinGroup(address: realm_group())],
     ]),
   )
 }
@@ -430,13 +426,6 @@ fn zone_group(chat chat: Chat, zone zone: Zone) -> Result(Address, Nil) {
 /// at its camp: a line on Nexus is told to it (a server choice).
 fn realm_group() -> Address {
   step.RealmChannel(channel_type: chat_channel.id(chat_channel.Nexus))
-}
-
-/// The joined channels after Zone, whose group the player joins with its zone's.
-fn other_joins() -> List(ChannelType) {
-  list.filter(chat_channel.joined(), fn(channel_type) {
-    channel_type != chat_channel.Zone
-  })
 }
 
 fn join_zone(chat chat: Chat, zone zone: Zone) -> List(Effect) {
