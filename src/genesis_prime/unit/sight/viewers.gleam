@@ -292,10 +292,9 @@ fn map_answered(
 }
 
 /// The news of the player's bots for one new viewer, after the player's own: each bot as it
-/// is created where it is now, then what is left of the path it runs.
+/// was made, at where it is now, then what is left of the path it runs.
 fn bot_news(
   entered entered: unit_state.State,
-  unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> List(unit_news.PeerNews) {
   let now_ms = now.monotonic_ms
@@ -303,35 +302,25 @@ fn bot_news(
   |> list.flat_map(fn(running) {
     let unit_id = running.summon.unit_id
     let path = running.bot.path
-    case
-      summoned_unit.pet_of(
-        tables: unit_settings.tables,
-        summon: running.summon,
-        owner_unit_id: entered.unit_id,
-        level: unit_state.level_of(entered:),
-        faction_id: entered.unit.tail.faction_id,
+    let pet =
+      unit_news.Pet(
+        ..running.pet,
         place: creature_path.place_at(path:, now_ms:),
       )
-    {
-      // A bot the owner was written has its pet: it was made by the same call.
-      Error(summoned_unit.NoCreatureRow)
-      | Error(summoned_unit.NoHealthAtLevel)
-      | Error(summoned_unit.NoDisplay) -> []
-      Ok(pet) -> [
-        unit_news.PeerNews(unit_id:, news: unit_news.PetAppeared(pet:)),
-        ..case creature_path.rest_of(path:, now_ms:) {
-          creature_path.Standing(..) -> []
-          creature_path.Running(..) as rest
-          | creature_path.Timed(..) as rest
-          | creature_path.Routed(..) as rest -> [
-            unit_news.PeerNews(
-              unit_id:,
-              news: unit_news.CreatureMoved(path: rest),
-            ),
-          ]
-        }
-      ]
-    }
+    [
+      unit_news.PeerNews(unit_id:, news: unit_news.PetAppeared(pet:)),
+      ..case creature_path.rest_of(path:, now_ms:) {
+        creature_path.Standing(..) -> []
+        creature_path.Running(..) as rest
+        | creature_path.Timed(..) as rest
+        | creature_path.Routed(..) as rest -> [
+          unit_news.PeerNews(
+            unit_id:,
+            news: unit_news.CreatureMoved(path: rest),
+          ),
+        ]
+      }
+    ]
   })
 }
 
@@ -413,7 +402,7 @@ pub fn map_sent(
                   ]
                   False -> []
                 },
-                bot_news(entered:, unit_settings:, now:),
+                bot_news(entered:, now:),
               )
             ],
           ),

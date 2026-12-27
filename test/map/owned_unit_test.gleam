@@ -4,12 +4,14 @@
 //// sends their removal itself (`0x1403d9590`).
 
 import genesis_prime/data/message/unit_create_pet
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{OwnEvent, Told, WatchId}
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/summon
+import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/unit/cast/state as cast_state
@@ -132,18 +134,42 @@ fn owner_first(world: scene.Scene, connection: Int, bot_id: Int) -> Bool {
   list.filter(creates, list.contains(wanted, _)) == wanted
 }
 
-/// The owners the pet creates of a connection name.
-fn pet_owners(world: scene.Scene, connection: Int) -> List(Int) {
+/// The pet creates a connection was written.
+fn pets(
+  world: scene.Scene,
+  connection: Int,
+) -> List(unit_create_pet.UnitCreatePet) {
   list.filter_map(scene.frames_of(world, connection), fn(frame) {
     case frame.message_id {
       0x262 ->
         case unit_create_pet.decode(frame.body) {
-          Ok(pet) -> Ok(pet.owner_unit_id)
+          Ok(pet) -> Ok(pet)
           Error(_) -> Error(Nil)
         }
       _ -> Error(Nil)
     }
   })
+}
+
+/// The owners the pet creates of a connection name.
+fn pet_owners(world: scene.Scene, connection: Int) -> List(Int) {
+  list.map(pets(world, connection), fn(pet) { pet.owner_unit_id })
+}
+
+/// The scene with the Engineer at the level `new_level`.
+fn at_level(world: scene.Scene, new_level: Int) -> scene.Scene {
+  let assert Ok(unit) = dict.get(world.units, 1) as "the Engineer's unit"
+  let tail =
+    unit_fields.with_stat(
+      tail: unit.unit.tail,
+      stat: unit_fields.integer_stat(
+        stat_id: unit_fields.level_stat,
+        value: new_level,
+      ),
+    )
+  let changed =
+    unit_state.State(..unit, unit: UnitCreatePlayer(..unit.unit, tail:))
+  scene.Scene(..world, units: dict.insert(world.units, 1, changed))
 }
 
 pub fn a_viewer_gets_the_bot_after_its_owner_and_its_removal_at_its_end_test() -> Nil {
@@ -185,6 +211,23 @@ pub fn a_later_viewer_and_one_awaiting_a_snapshot_each_get_owner_then_bot_once_t
     assert owner_first(done, 2, first)
     assert scene.check(scene: done, connection: 2) == Ok(Nil)
   })
+}
+
+pub fn a_viewer_that_arrives_after_a_level_gets_the_bot_its_owner_got_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let world =
+    summons(engineer_alone(), base: artillery, id: 1)
+    |> at_level(30)
+    |> watcher_enters(at: 0.0)
+    |> scene.settle
+  let assert [owned] = pets(world, 1) as "the owner is created its bot once"
+  let assert [seen] = pets(world, 2) as "and so is the viewer"
+  assert unit_fields.stat(tail: seen.tail, stat_id: unit_fields.level_stat)
+    == Ok(level)
+    as "the owner's level at the summon"
+  assert seen.tail.stats == owned.tail.stats as "the same health"
+  assert seen.tail.properties == owned.tail.properties
+    as "and the same most health"
 }
 
 pub fn a_viewer_who_leaves_the_owners_sight_loses_the_bot_test() -> Nil {

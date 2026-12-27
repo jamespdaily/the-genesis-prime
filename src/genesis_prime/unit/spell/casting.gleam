@@ -2492,11 +2492,7 @@ fn bot_made(
       #(
         unit_state.State(
           ..entered,
-          summoned: summoned_unit.added(
-            state: entered.summoned,
-            summon:,
-            place:,
-          ),
+          summoned: summoned_unit.added(state: entered.summoned, summon:, pet:),
         ),
         list.append(list.map(frames, out.Write), [
           unit_tell.owned(

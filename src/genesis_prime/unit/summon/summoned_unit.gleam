@@ -27,9 +27,10 @@ import genesis_prime/unit/summon/bot_step
 import gleam/list
 import gleam/result
 
-/// One bot that is out: its summon, its step and the slot its timer is kept in.
+/// One bot that is out: its summon, the pet it was made as, whose level and health it keeps,
+/// its step and the slot its timer is kept in.
 pub type Running {
-  Running(summon: Summon, bot: bot_step.Bot, slot: Int)
+  Running(summon: Summon, pet: Pet, bot: bot_step.Bot, slot: Int)
 }
 
 /// The bots that are out, how many casts the unit's bots have made, which the next cast id
@@ -59,17 +60,14 @@ pub fn bots(state state: State) -> List(Running) {
   state.bots
 }
 
-/// The state with the bot of `summon`, which stands at `place`.
-pub fn added(
-  state state: State,
-  summon summon: Summon,
-  place place: Place,
-) -> State {
+/// The state with the bot of `summon`, made as `pet`, which stands at the pet's place.
+pub fn added(state state: State, summon summon: Summon, pet pet: Pet) -> State {
   let slot = case list.any(state.bots, fn(one) { one.slot == 0 }) {
     False -> 0
     True -> 1
   }
-  let running = Running(summon:, bot: bot_step.new(place:), slot:)
+  let running =
+    Running(summon:, pet:, bot: bot_step.new(place: pet.place), slot:)
   State(..state, bots: list.append(state.bots, [running]))
 }
 
@@ -94,14 +92,6 @@ pub fn timer(running running: Running) -> TimerId {
 /// Whether the timer is one a bot waits on.
 pub fn owns(timer timer: TimerId) -> Bool {
   timer == TimerId(first_timer) || timer == TimerId(first_timer + 1)
-}
-
-/// The bot whose timer `wanted` is, and none for a timer of no bot that is out.
-pub fn timer_bot(
-  state state: State,
-  timer wanted: TimerId,
-) -> Result(Running, Nil) {
-  list.find(state.bots, fn(one) { timer(running: one) == wanted })
 }
 
 /// The state with this bot's step replaced.
