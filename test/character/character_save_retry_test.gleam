@@ -743,9 +743,20 @@ pub fn a_unit_that_fails_with_an_ends_pull_out_answers_the_pull_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(player, rules) = driver.a_player_with(quests: [])
   let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
+  // A death's wear that no save holds yet.
+  let worn =
+    character.State(..player.character, items: [
+      durability_support.item(
+        guid: 1,
+        item2_id: 13_154,
+        location: 0,
+        bag_index: 0,
+        lost: 3,
+      ),
+    ])
   let then = after_save.Leaving(notice: None)
   let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
+    driver.steps_at(state: worn, rules:, ms: 1000, messages: [
       character_message.Save(then:),
     ])
   let #(saving, outs) =
@@ -759,6 +770,8 @@ pub fn a_unit_that_fails_with_an_ends_pull_out_answers_the_pull_test() -> Nil {
     ])
   let assert store.Move(store.SavePlace(place:, ..)) = asked_request(outs:)
   assert place == player.unit.entered_at
+  assert wear_of(request: asked_request(outs:)) == [#(1, 3)]
+    as "the wear is saved with the place"
   assert saving.asking == Some(character_ask.SavingPlace(then:))
     as "the first end's own notice stands"
   assert list.contains(
