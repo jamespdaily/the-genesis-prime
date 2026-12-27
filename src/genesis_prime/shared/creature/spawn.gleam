@@ -391,8 +391,10 @@ pub fn routed_world_spawns(
 /// The spawns that go with a used object, for each spawn of the world, creature or
 /// static object, whose creature a type 12 objective of the tables names (`objective_kind.UseCreature`,
 /// the objective's data): the spawns of the same world at the same x and z, within
-/// 0.01 m, whose own creature no type 12 objective names, in spawn id order. y is
-/// not compared, since a captive stands up to 1.3 m off its trap. A spawn with no
+/// 0.01 m, whose own creature no type 12 objective names and gives or receives no
+/// quest (`creature_quest.gives_or_receives_quest`: a quest is turned in to a
+/// creature that stands), in spawn id order. y is not compared, since a captive
+/// stands up to 1.3 m off its trap. A spawn with no
 /// such neighbour has no entry. The world's spawns hold creatures and static
 /// objects both, so a captive may be either.
 pub fn captives(
@@ -408,6 +410,9 @@ pub fn captives(
     |> set.from_list
   let is_named = fn(creature_id: Creature2Id) {
     set.contains(named, creature_id.value)
+  }
+  let is_quest_person = fn(creature_id) {
+    creature_quest.gives_or_receives_quest(row_of_spawned(tables:, creature_id:))
   }
   let keys = list.append(dict.keys(world.by_id), dict.keys(world.objects))
   list.fold(keys, dict.new(), fn(found, id) {
@@ -428,6 +433,7 @@ pub fn captives(
             float.absolute_value(other_x -. trap_x) <=. captive_range
             && float.absolute_value(other_z -. trap_z) <=. captive_range
             && !is_named(creature_id)
+            && !is_quest_person(creature_id)
           _, _ -> False
         }
       })
@@ -1411,8 +1417,7 @@ pub fn prop_object(
 ) -> Result(StaticObject, SpawnError) {
   let catalog = checks.catalog
   use creature <- result.try(valid_creature(catalog:, creature_id:))
-  let number =
-    creation_type.unit_type(creation_type.kind_of(creature.creation_type_enum))
+  let number = paired_unit_type(creature:)
   use unit_type <- result.try(case number {
     0 -> Ok(static_object.Creature)
     _ ->
@@ -1439,6 +1444,21 @@ pub fn prop_object(
     )),
     visibility: None,
   )
+}
+
+/// The unit type a creature the server places by the client's data stands as: its
+/// CreationTypeEnum, but 18 (BindPoint) is unit type 19 and 20 (SimpleCollidable) is unit
+/// type 32, which the world database stores as it does (`creation_type.unit_type`).
+pub fn paired_unit_type(creature creature: Creature2) -> Int {
+  creation_type.unit_type(creation_type.kind_of(creature.creation_type_enum))
+}
+
+/// The creature ids of the spawns that start in a selection, its static objects apart.
+pub fn started_creatures(selection selection: Selection) -> Set(Int) {
+  dict.values(selection.worlds)
+  |> list.flat_map(fn(world) { dict.values(world.by_id) })
+  |> list.map(fn(started) { started.creature_id.value })
+  |> set.from_list
 }
 
 /// The row of a creature standing at a place, of the unit type its

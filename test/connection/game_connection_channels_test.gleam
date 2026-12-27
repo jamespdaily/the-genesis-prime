@@ -44,9 +44,7 @@ const channels_watch = WatchId(70)
 
 const join_id = chat_channel_join_request.message_id
 
-const channel_frames = [
-  0x01B5, 0x01B7, 0x01BB, 0x01BC, 0x01BF, 0x01C0, 0x01D3,
-]
+const channel_frames = [0x01B5, 0x01B7, 0x01BB, 0x01BC, 0x01BF, 0x01C0, 0x01D3]
 
 pub fn a_channel_request_cut_short_ends_the_connection_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -307,30 +305,7 @@ pub fn a_refused_transfer_leaves_the_channel_groups_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, _) = join(holding([channel(10, "Ten")]), "Alpha")
   let #(state, _) = support.killed(support.watched_by(state:, viewers: [2]))
-  let #(state, chosen) = support.read(state:, bytes: support.holocrypt())
-  let #(state, left) =
-    support.answer(
-      state:,
-      taken: chosen,
-      outcome: step.Answer(
-        connection_exchange.FromGame(unit_exchange.FromMap(map_message.Left)),
-      ),
-    )
-  let #(state, refused) =
-    support.answer(
-      state:,
-      taken: left,
-      outcome: step.Answer(
-        connection_exchange.FromGame(
-          unit_exchange.FromMap(
-            map_message.NotJoined(reason: map_message.NoLoadout(
-              class_id: 1,
-              faction_id: 166,
-            )),
-          ),
-        ),
-      ),
-    )
+  let #(state, refused) = support.holocrypt_refused(dead: state)
   let effects = rule_support.effects_of(refused)
   assert list.contains(
     effects,

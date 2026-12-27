@@ -450,7 +450,8 @@ pub fn every_other_end_with_the_player_in_the_world_saves_first_test() -> Nil {
     #(
       game_connection_support.feed(
         game_connection_support.in_world(),
-        OwnEvent(TimerFired(TimerId(999))),
+        // No family of the unit and no timer of the connection has this id.
+        OwnEvent(TimerFired(TimerId(99))),
       ),
       "a timer the rule did not start",
     ),
@@ -578,6 +579,8 @@ pub fn the_save_timer_is_cancelled_while_the_connection_claims_again_and_started
       OwnEffect(CancelTimer(TimerId(23))),
       OwnEffect(CancelTimer(TimerId(25))),
       OwnEffect(CancelTimer(TimerId(27))),
+      OwnEffect(CancelTimer(TimerId(28))),
+      OwnEffect(CancelTimer(TimerId(30))),
     ]
     as "the save timer is cancelled with the claim's wait, so no save fires while the claim is out; a firing already queued is dropped by the shell; the save retry's timer is not a stay timer, so the character's rule cancels it (a periodic wait) or keeps it (an end's wait), and none runs here"
   let #(state, taken) =

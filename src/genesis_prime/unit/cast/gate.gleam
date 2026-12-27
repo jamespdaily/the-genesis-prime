@@ -117,6 +117,8 @@ fn effect_rolls_needed(
               spell_plan.OnEachOtherStruck ->
                 list.length(other_hit_units(struck:, primary_target:))
               spell_plan.OnEachAlly -> list.length(hit_players(struck:))
+              spell_plan.OnEachAllyAndPrimaryTarget ->
+                list.length(hit_players(struck:)) + 1
             },
           )
           + int.sum(list.map(lifted_gains(proxy:), gain_rolls_needed))
@@ -284,7 +286,7 @@ fn units_reached(
     aim:,
     caster:,
     primary_target:,
-    area: hit_units(struck:),
+    area: area_units(struck:, caster:),
   ))
 }
 
@@ -364,7 +366,8 @@ pub fn proxies_with_targets(
 
 /// Whether a Proxy has a unit to start a child on: one aimed at the caster always has, one
 /// aimed at each struck unit when the round has a Hit unit, one aimed at each other struck
-/// unit when `other_hit_units` names one, one aimed at each ally when it has a Hit player, and
+/// unit when `other_hit_units` names one, one aimed at each ally when it has a Hit player or
+/// counts the caster, one aimed at each ally and the primary target always, and
 /// a periodic one is armed whether or not the round hit anything, since its
 /// units are found at each tick (a field's own go strikes nobody).
 fn starts_a_child(
@@ -373,13 +376,18 @@ fn starts_a_child(
   struck struck: List(Struck),
 ) -> Bool {
   case proxy.target, proxy.period {
-    spell_plan.OnCaster, _ | spell_plan.OnPrimaryTarget, _ -> True
+    spell_plan.OnCaster, _
+    | spell_plan.OnPrimaryTarget, _
+    | spell_plan.OnEachAllyAndPrimaryTarget, _
+    -> True
     spell_plan.OnEachStruck, Some(_) | spell_plan.OnEachOtherStruck, Some(_) ->
       True
     spell_plan.OnEachStruck, None -> hit_units(struck:) != []
     spell_plan.OnEachOtherStruck, None ->
       other_hit_units(struck:, primary_target:) != []
-    spell_plan.OnEachAlly, _ -> hit_players(struck:) != []
+    spell_plan.OnEachAlly, Some(_) -> True
+    spell_plan.OnEachAlly, None ->
+      hit_players(struck:) != [] || caster_counted(struck:)
   }
 }
 
@@ -393,7 +401,7 @@ fn lifted_gains(proxy proxy: Proxy) -> List(spell_plan.Gain) {
 }
 
 /// The units an effect aims at (`Spell4Effects.targetFlags`): each unit the aim's bits name
-/// (the caster, the primary target, the units the round hit), once each, in that order
+/// (the caster, the primary target, the units of the area), once each, in that order
 /// (`spell_plan.units_aimed_at`).
 fn units_aimed_at(
   aim aim: spell_plan.Aim,
@@ -405,7 +413,7 @@ fn units_aimed_at(
     aim:,
     caster: caster.unit_id,
     primary_target:,
-    area: hit_units(struck:),
+    area: area_units(struck:, caster: caster.unit_id),
   )
 }
 
@@ -429,10 +437,10 @@ pub fn rows_with_units(
 ///   the plan refuses the row where that part would be the unit a Proxy's child is started on
 ///   (`spell_plan.not_on_a_struck_unit`).
 /// - An absorb lands on the caster, and a property modifier aimed at struck units
-///   (`StruckChange`) on a creature the go hit, and on the caster when the press named the
-///   caster: a `StruckChange` aim names the caster only through the primary target, which a
-///   press at oneself makes the caster (Phantasmal Armor's modifier rows, Spell4Effects
-///   130474 and 203798 to 203801).
+///   (`StruckChange`) on a creature the go hit, and on the caster when the aim names it
+///   through the primary target, which a press at oneself makes the caster (Phantasmal
+///   Armor's modifier rows, Spell4Effects 130474 and 203798 to 203801), or through the area
+///   of a spell that counts it (Defense Grid's row 129039).
 /// - An absorb, an Interrupt Armor row (a `PropertyChange` with `armor` set) or a
 ///   `StruckChange` row whose aim names the primary target also lands on the player the press
 ///   named when that is another player in the caster's sight, at once and with an end of its
@@ -467,7 +475,14 @@ pub fn modifier_applies(
     )
     == Lands
   let on_the_caster =
-    press_target == Some(caster.unit_id) && unit_id == caster.unit_id
+    unit_id == caster.unit_id
+    && {
+      press_target == Some(caster.unit_id)
+      || {
+        spell_plan.reaches_area(aim: spell_plan.modifier_aim(modifier: row))
+        && caster_counted(struck:)
+      }
+    }
   case row.change {
     spell_plan.StruckChange(..) ->
       result.is_ok(creature_hit(struck:, unit_id:))
@@ -624,7 +639,7 @@ fn proc_hold(
 /// Whether a Proc row is held by `unit_id`, one of the units its holder names (`proc_aim`):
 /// the caster for its own row, and for a row held by the primary target the player the press
 /// named, or the caster in a press at oneself; for a row held by the area's allies each player
-/// the round hit. A player is held only when the caster sees it and the row has an end after the
+/// the round hit, and the caster when the area counted it. A player is held only when the caster sees it and the row has an end after the
 /// go (`player_hold`). No creature holds a proc.
 pub fn proc_applies(
   row row: spell_plan.ProcRow,
@@ -635,24 +650,25 @@ pub fn proc_applies(
   aura_ends_ms aura_ends_ms: Option(Int),
   go_ms go_ms: Int,
 ) -> Bool {
+  let lands = fn() {
+    proc_hold(
+      row:,
+      unit_id:,
+      caster:,
+      struck:,
+      press_target:,
+      aura_ends_ms:,
+      go_ms:,
+    )
+    == Lands
+  }
   case row.holder {
     spell_plan.HeldByCaster -> unit_id == caster.unit_id
-    spell_plan.HeldByPrimaryTarget | spell_plan.HeldByAreaAllies ->
-      proc_hold(
-        row:,
-        unit_id:,
-        caster:,
-        struck:,
-        press_target:,
-        aura_ends_ms:,
-        go_ms:,
-      )
-      == Lands
-      || {
-        row.holder == spell_plan.HeldByPrimaryTarget
-        && press_target == Some(caster.unit_id)
-        && unit_id == caster.unit_id
-      }
+    spell_plan.HeldByPrimaryTarget ->
+      lands()
+      || { unit_id == caster.unit_id && press_target == Some(caster.unit_id) }
+    spell_plan.HeldByAreaAllies ->
+      lands() || { unit_id == caster.unit_id && caster_counted(struck:) }
   }
 }
 
@@ -1282,7 +1298,7 @@ pub fn clears_current(
 }
 
 /// The units a round Hit, in the round's order; a deflect is none of them, and neither is the
-/// caster the area took as a candidate of a heal (`caster_took`), which is no unit struck.
+/// caster the area counted (`caster_counted`), which is no unit struck.
 pub fn hit_units(struck struck: List(Struck)) -> List(Int) {
   list.filter_map(struck, fn(one) {
     case one {
@@ -1292,6 +1308,37 @@ pub fn hit_units(struck struck: List(Struck)) -> List(Int) {
       Deflected(..) -> Error(Nil)
     }
   })
+}
+
+/// Whether the go's area counted the caster among its units (`spell_area.counts_caster`):
+/// the round holds its place (`cast_state.HitCaster`).
+pub fn caster_counted(struck struck: List(Struck)) -> Bool {
+  list.any(struck, fn(one) {
+    case one {
+      Hit(unit: HitCaster(..), ..) -> True
+      Hit(..) | Immune(..) | Deflected(..) -> False
+    }
+  })
+}
+
+/// The round without the caster's place in it.
+pub fn without_the_caster(struck struck: List(Struck)) -> List(Struck) {
+  list.filter(struck, fn(one) {
+    case one {
+      Hit(unit: HitCaster(..), ..) -> False
+      Hit(..) | Immune(..) | Deflected(..) -> True
+    }
+  })
+}
+
+/// The units of the go's area that a row aimed at the area reaches: the units the round hit,
+/// then the caster when the area counted it. A heal row takes the caster from the strike
+/// instead (`caster_took`).
+fn area_units(struck struck: List(Struck), caster caster: Int) -> List(Int) {
+  case caster_counted(struck:) {
+    True -> list.append(hit_units(struck:), [caster])
+    False -> hit_units(struck:)
+  }
 }
 
 /// The units a go passes a bolt that bounces on to (`spell_plan.OnEachOtherStruck`): each

@@ -81,6 +81,8 @@ import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/level_differential_attribute
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loot_pinata_info
+import genesis_prime/data/table/matching_game_map
+import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_explorer_activate
 import genesis_prime/data/table/path_level
@@ -129,6 +131,7 @@ import genesis_prime/data/table/spell_level
 import genesis_prime/data/table/spell_phase
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
+import genesis_prime/data/table/store_display_info
 import genesis_prime/data/table/target_group
 import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/taxi_route
@@ -310,6 +313,8 @@ import genesis_prime/root/table_loader/requirement
 /// - InputAction: the actions a key set may bind (genesis_prime/character/keys/keys).
 /// - WorldZone: the top zone of each zone (genesis_prime/shared/player/top_zone).
 /// - GuildStandardPart: the parts a new guild's standard may name (genesis_prime/character/guild/founding).
+/// - MatchingGameMap and MatchingGameType: the dungeon, match type and level range of each map
+///   the group finder's queue names (genesis_prime/character/group/finder).
 pub fn entries() -> List(store.Entry) {
   [
     account_currency_type.entry(),
@@ -386,6 +391,8 @@ pub fn entries() -> List(store.Entry) {
     item_stat.entry(),
     level_differential_attribute.entry(),
     loot_pinata_info.entry(),
+    matching_game_map.entry(),
+    matching_game_type.entry(),
     path_episode.entry(),
     path_explorer_activate.entry(),
     path_level.entry(),
@@ -461,12 +468,16 @@ pub fn entries() -> List(store.Entry) {
 /// - Spline2 and Spline2Node: the splines the route book is built from, read once at the load
 ///   (genesis_prime/shared/creature/creature_route_book); the book is what play reads, so the
 ///   380,576 node rows are not held for the life of the VM.
+/// - StoreDisplayInfo: the display an item store tile names, which the load checks
+///   (genesis_prime/character/item_store/store_catalog). Kept apart so that a recording's
+///   table digest does not change.
 pub fn content_entries() -> List(store.Entry) {
   [
     creature2_outfit_info.entry(),
     spline2.entry(),
     spline2_node.entry(),
     tutorial.entry(),
+    store_display_info.entry(),
   ]
 }
 

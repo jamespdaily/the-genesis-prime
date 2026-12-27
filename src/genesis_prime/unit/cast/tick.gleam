@@ -51,13 +51,13 @@ import genesis_prime/unit/cast/state.{
   type TargetVerdict, type TickAsked, type TickKey, type Ticking, type TickingOn,
   type Verdict, Accept, Broadcast, CancelTimer, Caster, CasterChangeStarts,
   CasterSide, ChargeLevel, ChargeStep, CooldownModifierEnds,
-  CooldownModifierStarts, Deflected, FindProxyTickUnits, Finish, ForcedMoveStart,
-  Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer, Immune, Lingering,
-  Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd,
-  ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd,
-  Send, StartChild, StartHeld, Starts, State, StateEnd, StrikeWithBlow,
-  TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike, TickingOn,
-  UnitSide, WindowEnd,
+  CooldownModifierStarts, Deflected, FieldLook, FindProxyTickUnits, Finish,
+  ForcedMoveStart, Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer,
+  Immune, Lingering, Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt,
+  PlayerChangeEnd, ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld,
+  RestrictionEnd, Send, StartChild, StartHeld, Starts, State, StateEnd,
+  StrikeWithBlow, TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike,
+  TickingOn, UnitSide, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_state
 import gleam/bool
@@ -309,6 +309,7 @@ fn tick_timers_cancelled(
         && matching(cast_state.tick_key(unit_id:, effect_id:))
       Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)
@@ -695,7 +696,8 @@ fn proxy_row_landed(
     )
     spell_plan.OnEachStruck
     | spell_plan.OnEachOtherStruck
-    | spell_plan.OnEachAlly ->
+    | spell_plan.OnEachAlly
+    | spell_plan.OnEachAllyAndPrimaryTarget ->
       case proxy_tick_refusal(cast:, caster:, holder:, proxy:) {
         Some(logs) -> #(cast_state.with_tick(row:, tick:), caster, logs, None)
         None -> #(
@@ -1018,7 +1020,8 @@ pub fn proxies_ticking(
               )
             spell_plan.OnEachStruck
             | spell_plan.OnEachOtherStruck
-            | spell_plan.OnEachAlly -> primary_target
+            | spell_plan.OnEachAlly
+            | spell_plan.OnEachAllyAndPrimaryTarget -> primary_target
           },
           life: 0,
           effect_id: proxy.effect_id,
@@ -1205,15 +1208,16 @@ pub fn ticks_all_dropped(
 }
 
 /// What the end of some of a cast's nodes writes: the 0x7fe of a lingering cast left with
-/// none, else 0x811 for the units whose node ended, with the cast destroyed on the client
+/// none that is no field, else 0x811 for the units whose node ended, with the cast destroyed on the client
 /// when it has no node left and its method is not one the client keeps.
 pub fn nodes_ended_frames(
   cast_id cast_id: Int,
   holder holder: Holder,
   ended ended: List(#(Int, lasting.Node)),
   kept kept: List(#(Int, lasting.Node)),
+  field field: Bool,
 ) -> List(Effect) {
-  case holder.phase == cast_state.LastGoGone && kept == [] {
+  case holder.phase == cast_state.LastGoGone && kept == [] && !field {
     True -> finished_effects(cast_id:)
     False ->
       targets_removed_effects(
@@ -1226,7 +1230,7 @@ pub fn nodes_ended_frames(
 }
 
 /// Whether a node's life is over at the time: it ended, or it never had one.
-fn life_over(life life: lasting.Life, now_ms now_ms: Int) -> Bool {
+pub fn life_over(life life: lasting.Life, now_ms now_ms: Int) -> Bool {
   case life {
     lasting.EndsAt(ms:) -> ms <= now_ms
     lasting.NoLife -> True
@@ -1309,6 +1313,7 @@ pub fn cancel_nodes_end(
       NodesEnd(cast_id: waiting) -> waiting == cast_id
       Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | StateEnd(..)
       | ModifierStart(..)
@@ -1365,6 +1370,7 @@ pub fn left(cast cast: State) -> #(State, List(Effect)) {
       procs: dict.new(),
       standing: dict.new(),
       on_units: dict.new(),
+      fields: dict.new(),
       restrictions: dict.new(),
     ),
     list.append(
@@ -1467,6 +1473,7 @@ fn pending_heals(
       | ProcDue(..)
       | Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)
@@ -1503,6 +1510,7 @@ pub fn pending_heals_cancelled(
       | ProcDue(..)
       | Go(..)
       | Finish(..)
+      | FieldLook(..)
       | StartChild(..)
       | NodesEnd(..)
       | StateEnd(..)
@@ -2047,11 +2055,15 @@ pub fn target_gate(
     spell_plan.GatedOnTarget(prerequisite: target)
     | spell_plan.GatedOnCasterAndTarget(target:, ..) -> {
       let gate_subject = case proxy.target, primary_target == caster.unit_id {
-        spell_plan.OnCaster, _ | spell_plan.OnPrimaryTarget, True -> subject
+        spell_plan.OnCaster, _
+        | spell_plan.OnPrimaryTarget, True
+        | spell_plan.OnEachAllyAndPrimaryTarget, True
+        -> subject
         spell_plan.OnPrimaryTarget, False
         | spell_plan.OnEachStruck, _
         | spell_plan.OnEachOtherStruck, _
         | spell_plan.OnEachAlly, _
+        | spell_plan.OnEachAllyAndPrimaryTarget, False
         ->
           struck_subject(
             cast:,

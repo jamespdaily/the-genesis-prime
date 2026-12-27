@@ -8,11 +8,15 @@
 //// - A periodic save's wait is replaced by any new save, which takes the next number
 ////   (`character.next_save`) and cancels the timer of the wait first, as a started timer id that
 ////   is running ends the connection (`StartsSaveRetry`).
+//// - A camp's save that got no answer is asked again as a periodic one is, five asks in all, and
+////   the player is held in the stay: only an end replaces it (the step's failure table).
 
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/disconnect_reason
+import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
@@ -86,17 +90,16 @@ fn unavailable() -> character_message.Message {
   ))
 }
 
-/// A periodic save of the player's place that got no answer at `ms`: the state the character is
-/// in while the wait runs, the request it asked and the outs of the answer.
-fn periodic_wait(
+/// The save `started` begins at `ms`, its pull answered by the unit's report: the state with the
+/// ask out and the request asked.
+fn saving_after(
   player player: driver.Player,
   rules rules: Rules,
   at ms: Int,
-) -> #(State, store.Request, List(Out)) {
+  started started: character_message.Message,
+) -> #(State, store.Request) {
   let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, ms:, messages: [
-      character_message.Timer(timer: character_message.SaveTimer),
-    ])
+    driver.steps_at(state: player.character, rules:, ms:, messages: [started])
   let assert Some(character.Pulling(request:, ..)) = pulling.pulling
   let #(saving, outs) =
     driver.steps_at(state: pulling, rules:, ms:, messages: [
@@ -106,10 +109,35 @@ fn periodic_wait(
         report: the_report(player:, revision: 1),
       ),
     ])
-  let asked = asked_request(outs:)
+  #(saving, asked_request(outs:))
+}
+
+/// The save `started` begins at `ms` and that got no answer: the state the character is in while
+/// the wait runs, the request it asked and the outs of the answer.
+fn wait_after(
+  player player: driver.Player,
+  rules rules: Rules,
+  at ms: Int,
+  started started: character_message.Message,
+) -> #(State, store.Request, List(Out)) {
+  let #(saving, asked) = saving_after(player:, rules:, at: ms, started:)
   let #(waiting, outs) =
     driver.steps_at(state: saving, rules:, ms:, messages: [unavailable()])
   #(waiting, asked, outs)
+}
+
+/// A periodic save of the player's place that got no answer at `ms`.
+fn periodic_wait(
+  player player: driver.Player,
+  rules rules: Rules,
+  at ms: Int,
+) -> #(State, store.Request, List(Out)) {
+  wait_after(
+    player:,
+    rules:,
+    at: ms,
+    started: character_message.Timer(timer: character_message.SaveTimer),
+  )
 }
 
 /// An end's save that got no answer at 1000 ms, with the unit still alive: the pull answered, the
@@ -119,22 +147,13 @@ fn end_wait(
   rules rules: Rules,
 ) -> #(State, Rules, store.Request) {
   let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
-  let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
-      character_message.Save(then: after_save.Leaving(notice: None)),
-    ])
-  let assert Some(character.Pulling(request:, ..)) = pulling.pulling
-  let #(saving, outs) =
-    driver.steps_at(state: pulling, rules:, ms: 1000, messages: [
-      character_message.Reported(
-        from: player.unit.address,
-        request:,
-        report: the_report(player:, revision: 1),
-      ),
-    ])
-  let asked = asked_request(outs:)
-  let #(waiting, outs) =
-    driver.steps_at(state: saving, rules:, ms: 1000, messages: [unavailable()])
+  let #(waiting, asked, outs) =
+    wait_after(
+      player:,
+      rules:,
+      at: 1000,
+      started: character_message.Save(then: after_save.Leaving(notice: None)),
+    )
   assert starts_a_wait(outs:)
     && !list.any(outs, fn(out) {
       case out {
@@ -372,4 +391,223 @@ pub fn an_ask_of_another_kind_that_fails_in_the_end_retry_wait_ends_nothing_and_
     assert asked_request(outs: fired) == request
       as { name <> ": the retry asks the end's request again" }
   })
+}
+
+/// A camp's save that got no answer at 1000 ms.
+fn camp_wait(
+  player player: driver.Player,
+  rules rules: Rules,
+) -> #(State, store.Request, List(Out)) {
+  wait_after(
+    player:,
+    rules:,
+    at: 1000,
+    started: character_message.Save(then: after_save.Camped),
+  )
+}
+
+fn leaves_the_map(outs outs: List(Out)) -> Bool {
+  list.any(outs, fn(out) {
+    case out {
+      character_rule.AskMap(..) -> True
+      _ -> False
+    }
+  })
+}
+
+fn warns_of_the_place(outs outs: List(Out)) -> Bool {
+  list.any(driver.warnings(outs:), fn(line) {
+    string.contains(line, "the place was not saved")
+  })
+}
+
+fn the_save_landed() -> character_message.Message {
+  character_message.Answered(
+    outcome: character_ask.Answered(answer: store.ForMove(store.PlaceSaved)),
+  )
+}
+
+pub fn a_camp_save_with_no_answer_is_asked_again_and_the_leave_follows_its_answer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  list.each(driver.no_answers(), fn(row) {
+    let #(name, outcome) = row
+    let #(saving, request) =
+      saving_after(
+        player:,
+        rules:,
+        at: 1000,
+        started: character_message.Save(then: after_save.Camped),
+      )
+    let #(waiting, outs) =
+      driver.steps_at(state: saving, rules:, ms: 1000, messages: [
+        character_message.Answered(outcome:),
+      ])
+    assert starts_a_wait(outs:) && !leaves_the_map(outs:)
+      as { name <> ": the camp waits to ask again and does not leave yet" }
+    let #(again, outs) =
+      driver.steps_at(state: waiting, rules:, ms: 2000, messages: [
+        character_message.SaveRetry,
+      ])
+    assert asked_request(outs:) == request
+      as { name <> ": the same request, with the same epoch and number" }
+    let #(_, outs) =
+      driver.steps_at(state: again, rules:, ms: 2000, messages: [
+        the_save_landed(),
+      ])
+    assert leaves_the_map(outs:) as { name <> ": the leave follows the answer" }
+  })
+  // The fifth ask with no answer gives the save up: a warning, and the camp goes on.
+  let #(waiting, request, _) = camp_wait(player:, rules:)
+  let last =
+    list.fold([2, 3, 4, 5], waiting, fn(waiting, ask) {
+      let #(again, outs) =
+        driver.steps_at(state: waiting, rules:, ms: ask * 1000, messages: [
+          character_message.SaveRetry,
+        ])
+      assert asked_request(outs:) == request as "each ask is the same request"
+      let #(after, outs) =
+        driver.steps_at(state: again, rules:, ms: ask * 1000, messages: [
+          unavailable(),
+        ])
+      case ask {
+        5 -> {
+          assert warns_of_the_place(outs:)
+            as "the fifth unanswered ask warns that the place was not saved"
+          assert leaves_the_map(outs:) && !starts_a_wait(outs:)
+            as "and the camp goes on"
+        }
+        _ -> {
+          assert starts_a_wait(outs:) && !leaves_the_map(outs:)
+            as "an ask short of the fifth waits"
+        }
+      }
+      after
+    })
+  assert last.retry == None as "nothing waits after the fifth ask"
+}
+
+pub fn a_camp_save_that_waits_is_replaced_only_by_an_end_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let #(waiting, request, _) = camp_wait(player:, rules:)
+  let unit = player.unit.address
+  let report = the_report(player:, revision: 2)
+  let rows = [
+    #(
+      "a periodic save tick already on its way",
+      character_message.Timer(timer: character_message.SaveTimer),
+    ),
+    #(
+      "the unit's map is lost",
+      character_message.MapLost(from: unit, carried: the_carried(), report:),
+    ),
+    #(
+      "the unit's last message",
+      character_message.UnitEnded(
+        from: unit,
+        carried: the_carried(),
+        report: Some(report),
+      ),
+    ),
+    #("the link is lost", character_message.Pause),
+    #(
+      "a move of the unit's own",
+      character_message.MapChange(
+        from: unit,
+        move: character_message.Move(
+          place: player.unit.entered_at,
+          health: Some(100),
+          told: None,
+          kind: character_message.Ordered,
+        ),
+      ),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, message) = row
+    let #(after, outs) =
+      driver.steps_at(state: waiting, rules:, ms: 1500, messages: [message])
+    assert asks(outs:) == [] && pulls(outs:) == []
+      as { name <> ": no new save is made" }
+    assert !leaves_the_map(outs:)
+      && !list.any(outs, fn(out) {
+        case out {
+          character_rule.Joins(..) | character_rule.SaveDone(..) -> True
+          _ -> False
+        }
+      })
+      as { name <> ": no rejoin or leave" }
+    // A tick the rule is given starts its timer again, as any tick does: the leave cancels the
+    // stay's timers when the unit is gone, so it runs no further than the camp.
+    assert list.contains(outs, character_rule.StartsSaveTimer)
+      == {
+        message == character_message.Timer(timer: character_message.SaveTimer)
+      }
+      as { name <> ": only the save tick starts its timer" }
+    assert !cancels_the_wait(outs:) && after.retry == waiting.retry
+      as { name <> ": the camp's wait stays" }
+    let #(again, outs) =
+      driver.steps_at(state: after, rules:, ms: 2000, messages: [
+        character_message.SaveRetry,
+      ])
+    assert asked_request(outs:) == request
+      as { name <> ": the camp's request is the one asked again" }
+    let #(_, outs) =
+      driver.steps_at(state: again, rules:, ms: 2000, messages: [
+        the_save_landed(),
+      ])
+    assert leaves_the_map(outs:) as { name <> ": and the leave still follows" }
+  })
+  // A logout or a server stop is an end, and its save supersedes the camp's.
+  let #(ending, outs) =
+    driver.steps_at(state: waiting, rules:, ms: 1500, messages: [
+      character_message.Save(then: after_save.Leaving(notice: None)),
+    ])
+  assert cancels_the_wait(outs:) && ending.retry == None
+    as "an end drops the camp's wait"
+  let assert [_] = pulls(outs:) as "and pulls the report for its own save"
+  // The timer fires while another ask is out: the wait starts again.
+  let #(busy, outs) =
+    driver.steps_at(
+      state: with_another_ask_out(state: waiting),
+      rules:,
+      ms: 2000,
+      messages: [character_message.SaveRetry],
+    )
+  assert asks(outs:) == []
+    && starts_a_wait(outs:)
+    && busy.retry == waiting.retry
+    as "a retry that finds another ask out waits again"
+}
+
+/// The end's pull is out when the unit fails: the unit stopped before it took the pull, so its
+/// failure's report is the one saved, for the end that began first.
+pub fn a_unit_that_fails_with_an_ends_pull_out_answers_the_pull_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
+  let then = after_save.Leaving(notice: None)
+  let #(pulling, _) =
+    driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
+      character_message.Save(then:),
+    ])
+  let #(saving, outs) =
+    driver.steps_at(state: pulling, rules:, ms: 1000, messages: [
+      character_message.UnitFailed(
+        from: player.unit.address,
+        text: "the unit failed",
+        notice: Some(disconnect_reason.LostUserServer),
+        report: the_report(player:, revision: 5),
+      ),
+    ])
+  let assert store.Move(store.SavePlace(place:, ..)) = asked_request(outs:)
+  assert place == player.unit.entered_at
+  assert saving.asking == Some(character_ask.SavingPlace(then:))
+    as "the first end's own notice stands"
+  assert list.contains(
+    outs,
+    character_rule.Log(level: step.LogError, text: "the unit failed"),
+  )
+    as "the failure is still an error in the log"
 }

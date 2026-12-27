@@ -13,7 +13,7 @@
 1	32353	refused 151	-
 1	57248	effect	-
 1	38787	refused 51	-
-1	54475	refused 285	-
+1	54475	effect	-
 1	32358	cast	-
 1	32129	refused 151	-
 1	32320	cast	-
@@ -53,7 +53,7 @@
 1	57654	cast	-
 1	58460	no target	-
 1	49992	refused 151	-
-1	57685	refused 285	-
+1	57685	cast	-
 1	57270	effect	-
 1	49520	cast	-
 1	57703	unplanned	-
@@ -90,7 +90,7 @@
 1	57653	cast	-
 1	49510	cast	-
 1	58459	no target	-
-1	57684	refused 285	-
+1	57684	effect	-
 1	57269	effect	-
 1	49384	cast	-
 1	57702	unplanned	-
@@ -123,7 +123,7 @@
 1	49789	effect	-
 1	57652	cast	-
 1	58458	no target	-
-1	57683	refused 285	-
+1	57683	effect	-
 1	50159	refused 151	-
 1	57268	effect	-
 1	57701	unplanned	-
@@ -142,7 +142,7 @@
 1	49549	effect	-
 1	48044	no target	-
 1	58457	no target	-
-1	57682	refused 285	-
+1	57682	effect	-
 1	57267	effect	-
 1	57700	unplanned	-
 1	48045	no target	-
@@ -169,7 +169,7 @@
 1	49787	effect	-
 1	57648	cast	-
 1	58456	no target	-
-1	57681	refused 285	-
+1	57681	effect	-
 1	57266	effect	-
 1	49988	refused 151	-
 1	57699	unplanned	-
@@ -193,7 +193,7 @@
 1	49786	effect	-
 1	57647	cast	-
 1	58455	no target	-
-1	57680	refused 285	-
+1	57680	effect	-
 1	57265	effect	-
 1	57698	refused 51	-
 1	58022	no target	-
@@ -217,7 +217,7 @@
 1	49785	effect	-
 1	57646	cast	-
 1	58454	no target	-
-1	57679	refused 285	-
+1	57679	effect	-
 1	57264	effect	-
 1	57697	refused 51	-
 1	58020	no target	-
@@ -233,7 +233,7 @@
 1	49784	effect	-
 1	57645	cast	-
 1	58453	no target	-
-1	57678	refused 285	-
+1	57678	effect	-
 1	57263	effect	-
 1	57696	refused 51	-
 1	58019	no target	-
@@ -756,7 +756,7 @@
 4	41603	no target	-
 4	41539	cast	-
 4	41533	no target	-
-4	41398	unplanned	-
+4	41398	cast	-
 4	42241	effect	-
 4	52427	cast	-
 4	60002	effect	-
@@ -767,7 +767,7 @@
 4	60169	no target	-
 4	60346	cast	-
 4	59999	effect	-
-4	60453	unplanned	-
+4	60453	cast	-
 4	52489	effect	-
 4	60007	cast	-
 4	52300	cast	-
@@ -778,7 +778,7 @@
 4	60342	effect	-
 4	52390	effect	-
 4	52462	no target	-
-4	60450	unplanned	-
+4	60450	cast	-
 4	60103	no target	-
 4	60093	effect	-
 4	52481	effect	-
@@ -806,7 +806,7 @@
 4	60168	no target	-
 4	52423	cast	-
 4	60345	effect	-
-4	60452	unplanned	-
+4	60452	cast	-
 4	52488	effect	-
 4	59998	effect	-
 4	52299	cast	-
@@ -828,7 +828,7 @@
 4	59888	no target	-
 4	59984	cast	-
 4	60118	cast	-
-4	60441	unplanned	-
+4	60441	cast	-
 4	70764	no target	-
 4	70962	no target	-
 4	70982	refused 151	-
@@ -840,7 +840,7 @@
 4	60008	cast	-
 4	60167	no target	-
 4	60344	effect	-
-4	60451	unplanned	-
+4	60451	cast	-
 4	52420	cast	-
 4	52482	effect	-
 4	52298	cast	-
@@ -891,7 +891,7 @@
 4	59809	refused 151	-
 4	60164	no target	-
 4	60336	effect	-
-4	60438	unplanned	-
+4	60438	cast	-
 4	60423	no target	-
 4	52495	cast	-
 4	52385	effect	-
@@ -912,7 +912,7 @@
 4	59806	refused 151	-
 4	70979	refused 151	-
 4	78101	cast	-
-4	60440	unplanned	-
+4	60440	cast	-
 4	52479	effect	-
 4	52295	cast	-
 4	59808	refused 151	-
@@ -937,7 +937,7 @@
 4	60004	cast	-
 4	60163	no target	-
 4	60335	effect	-
-4	60439	unplanned	-
+4	60439	cast	-
 4	52478	effect	-
 4	52294	cast	-
 4	59807	refused 151	-

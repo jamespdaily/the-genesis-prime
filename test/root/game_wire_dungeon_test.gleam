@@ -146,15 +146,6 @@ fn stands_at_the_return_place(frames: List(Frame)) -> Bool {
   )
 }
 
-/// The character ids of the players the frames create.
-fn players_in(frames: List(Frame)) -> List(Int) {
-  // Creatures are created by the same message, so each frame is read alone.
-  list.filter_map(frames, fn(frame) {
-    game_client.player_created_in(frames: [frame])
-  })
-  |> list.map(fn(player) { player.character_id })
-}
-
 /// A level 22 player saved 6 m from the entrance, in the world.
 fn at_the_entrance(
   time time: driven_time.Time,
@@ -689,9 +680,12 @@ pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil
   let #(second_entry, second_have) =
     walk_in(time:, game: second, have: second_have, existing: 0)
   let #(seen, first_have) = read_settled(time:, game: first, have: first_have)
-  assert list.contains(players_in(second_entry), first_character)
+  assert list.contains(
+    game_wire_support.players_in(second_entry),
+    first_character,
+  )
     as "the second member sees the first in the copy"
-  assert list.contains(players_in(seen), second_character)
+  assert list.contains(game_wire_support.players_in(seen), second_character)
     as "and the first sees the second"
 
   group_bot.leave(game: first, group_id: joined.group.group_id, disband: 0)

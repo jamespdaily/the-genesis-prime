@@ -925,13 +925,19 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
       health: Some(90),
     )
   let answered = fn(outcome) { character_message.Answered(outcome:) }
+  // A save with no answer is asked again, five asks in all (`save_retry.periodic_tries`), and
+  // the camp leaves once the fifth has none either.
+  let unanswered = answered(character_ask.NoAnswerInTime)
+  let asked_again = [character_message.SaveRetry, unanswered]
   list.each(
     [
-      #(
-        "the store answered",
-        character_ask.Answered(answer: ForMove(answer: PlaceSaved)),
-      ),
-      #("the store gave no answer", character_ask.NoAnswerInTime),
+      #("the store answered", [
+        answered(character_ask.Answered(answer: ForMove(answer: PlaceSaved))),
+      ]),
+      #("the store gave no answer", [
+        unanswered,
+        ..list.flatten(list.repeat(asked_again, 4))
+      ]),
     ],
     fn(save) {
       let #(camping, _) =
@@ -944,7 +950,7 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
           character_message.Reported(from: unit, request:, report:),
         ])
       let #(leaving, outs) =
-        driver.steps(state: saving, rules:, messages: [answered(save.1)])
+        driver.steps(state: saving, rules:, messages: save.1)
       let assert [AskMap(message: map_message.Leave(..), ..)] =
         list.filter(outs, fn(out) {
           case out {
@@ -958,8 +964,11 @@ pub fn a_camp_whose_save_got_no_answer_still_leaves_the_map_and_ends_in_0x594_wi
           answered(character_ask.Mapped(answer: map_message.Left)),
           driver.unit_ended(unit),
         ])
+      // The stay's timers are cancelled as the unit is gone, for a claim made again while the
+      // camp waited starts them again.
       assert outs
         == [
+          character_rule.CancelsStayTimers,
           ToLink(
             link_message.ToSelect(frames: [
               frame.Frame(message_id: 0x0594, body: <<1>>),
