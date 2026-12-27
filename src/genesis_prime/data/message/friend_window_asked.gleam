@@ -4,6 +4,21 @@
 //// What the client asks of the feature `friend_window`: one variant for each
 //// message whose entry in `schema.toml` names the feature.
 
+import genesis_prime/data/message/account_friend_invite_answer.{
+  type AccountFriendInviteAnswer,
+}
+import genesis_prime/data/message/account_friend_invite_by_email.{
+  type AccountFriendInviteByEmail,
+}
+import genesis_prime/data/message/account_friend_invite_by_friend.{
+  type AccountFriendInviteByFriend,
+}
+import genesis_prime/data/message/account_friend_invite_seen.{
+  type AccountFriendInviteSeen,
+}
+import genesis_prime/data/message/account_friend_remove.{
+  type AccountFriendRemove,
+}
 import genesis_prime/data/message/account_set_auto_replies.{
   type AccountSetAutoReplies,
 }
@@ -63,6 +78,22 @@ pub type FriendWindowAsked {
   /// 0x03B7: the client sets the two automatic replies, each after text rule 7:
   /// the away text and the busy text.
   AccountSetAutoReplies(message: AccountSetAutoReplies)
+  /// 0x0397: the client invites the account registered to this email to be an
+  /// account friend, after it has checked the email against text rule 21 and
+  /// the note against text rule 22.
+  AccountFriendInviteByEmail(message: AccountFriendInviteByEmail)
+  /// 0x0398: the client invites a character friend it holds to be an account
+  /// friend (AccountAddByUpgrade), after it has checked the note against text
+  /// rule 22.
+  AccountFriendInviteByFriend(message: AccountFriendInviteByFriend)
+  /// 0x03A1: the client answers an account friend invite by its id: the bit is
+  /// 1 to accept.
+  AccountFriendInviteAnswer(message: AccountFriendInviteAnswer)
+  /// 0x03A2: the player has seen an account friend invite; the client marks it
+  /// itself and sends it once.
+  AccountFriendInviteSeen(message: AccountFriendInviteSeen)
+  /// 0x03AF: the client removes an account friend by its friendship id.
+  AccountFriendRemove(message: AccountFriendRemove)
   /// 0x0512: the client invites a character to be the player's neighbour, named
   /// by an identity or by a name; a sender fills one of the two.
   NeighbourInviteRequest(message: NeighbourInviteRequest)

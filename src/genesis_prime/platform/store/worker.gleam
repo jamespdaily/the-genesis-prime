@@ -672,6 +672,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Friendships(request:) ->
       friendships(pool, request)
       |> result.map(ForFriendships)
+    store.AccountFriends(request:) ->
+      account_friends(pool, request)
+      |> result.map(store.ForAccountFriends)
     store.Neighbours(request:) ->
       neighbours(pool, request)
       |> result.map(store.ForNeighbours)
@@ -1823,6 +1826,15 @@ fn accept_answer(
         ),
       )
   }
+}
+
+/// Runs one of the requests of the account's friends.
+fn account_friends(
+  pool: Pool,
+  request: store.AccountFriendsRequest,
+) -> Result(store.AccountFriendsAnswer, Nil) {
+  let _ = #(pool, request)
+  Error(Nil)
 }
 
 /// Runs one of the player's neighbour links' requests. An accept and an evict take the row

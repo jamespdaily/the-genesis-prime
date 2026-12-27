@@ -1053,6 +1053,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Chat(..)
     | store.KeySets(..)
     | store.OwnStatusWrite(..)
+    | store.AccountFriends(..)
     | store.Residence(..)
     | store.Homes(..)
     | store.Info(..)

@@ -316,6 +316,7 @@ pub fn through_the_store(
     | store.Chat(..)
     | store.KeySets(..)
     | store.OwnStatusWrite(..)
+    | store.AccountFriends(..)
     | store.Login(..)
     | store.Select(..)
     | store.World(..)

@@ -24,6 +24,7 @@ import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
+import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/own_status
@@ -244,6 +245,9 @@ pub type State {
     bind_point_id: Int,
     /// The mail the client was listed, with its goods, as the store listed it and the takes and
     /// deletes since have left it; a map change keeps it (genesis_prime/character/mail/mail).
+    /// What the client was told of the account's friends and invites; a map change keeps it
+    /// (genesis_prime/character/friendship/account_friends).
+    account_friends: account_friends.State,
     mail: mail.State,
     /// The timer of the player's commodity orders (genesis_prime/character/market/commodity).
     market: commodity.State,

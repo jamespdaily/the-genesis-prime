@@ -9,6 +9,21 @@
 //// message has is reported as unknown.
 
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
+import genesis_prime/data/message/account_friend_invite_answer.{
+  type AccountFriendInviteAnswer,
+}
+import genesis_prime/data/message/account_friend_invite_by_email.{
+  type AccountFriendInviteByEmail,
+}
+import genesis_prime/data/message/account_friend_invite_by_friend.{
+  type AccountFriendInviteByFriend,
+}
+import genesis_prime/data/message/account_friend_invite_seen.{
+  type AccountFriendInviteSeen,
+}
+import genesis_prime/data/message/account_friend_remove.{
+  type AccountFriendRemove,
+}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
@@ -530,6 +545,11 @@ pub type ClientMessage {
   HousingDecorCrateAll(message: HousingDecorCrateAll)
   HousingDecorPropReport(message: HousingDecorPropReport)
   VisitHomeRequest(message: VisitHomeRequest)
+  AccountFriendInviteByEmail(message: AccountFriendInviteByEmail)
+  AccountFriendInviteByFriend(message: AccountFriendInviteByFriend)
+  AccountFriendInviteAnswer(message: AccountFriendInviteAnswer)
+  AccountFriendInviteSeen(message: AccountFriendInviteSeen)
+  AccountFriendRemove(message: AccountFriendRemove)
   NeighbourInviteRequest(message: NeighbourInviteRequest)
   NeighbourInviteAnswer(message: NeighbourInviteAnswer)
   NeighbourEvictRequest(message: NeighbourEvictRequest)
@@ -1100,6 +1120,41 @@ pub fn decode(
       )
     0x0531 ->
       decoded(body, message_id, visit_home_request.decode, VisitHomeRequest)
+    0x0397 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_by_email.decode,
+        AccountFriendInviteByEmail,
+      )
+    0x0398 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_by_friend.decode,
+        AccountFriendInviteByFriend,
+      )
+    0x03A1 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_answer.decode,
+        AccountFriendInviteAnswer,
+      )
+    0x03A2 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_seen.decode,
+        AccountFriendInviteSeen,
+      )
+    0x03AF ->
+      decoded(
+        body,
+        message_id,
+        account_friend_remove.decode,
+        AccountFriendRemove,
+      )
     0x0512 ->
       decoded(
         body,
@@ -1522,6 +1577,15 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     HousingDecorPropReport(message:) ->
       housing_decor_prop_report.encode(message)
     VisitHomeRequest(message:) -> visit_home_request.encode(message)
+    AccountFriendInviteByEmail(message:) ->
+      account_friend_invite_by_email.encode(message)
+    AccountFriendInviteByFriend(message:) ->
+      account_friend_invite_by_friend.encode(message)
+    AccountFriendInviteAnswer(message:) ->
+      account_friend_invite_answer.encode(message)
+    AccountFriendInviteSeen(message:) ->
+      account_friend_invite_seen.encode(message)
+    AccountFriendRemove(message:) -> account_friend_remove.encode(message)
     NeighbourInviteRequest(message:) -> neighbour_invite_request.encode(message)
     NeighbourInviteAnswer(message:) -> neighbour_invite_answer.encode(message)
     NeighbourEvictRequest(message:) -> neighbour_evict_request.encode(message)
@@ -1752,6 +1816,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
     VisitHomeRequest(..) -> visit_home_request.message_id
+    AccountFriendInviteByEmail(..) -> account_friend_invite_by_email.message_id
+    AccountFriendInviteByFriend(..) -> account_friend_invite_by_friend.message_id
+    AccountFriendInviteAnswer(..) -> account_friend_invite_answer.message_id
+    AccountFriendInviteSeen(..) -> account_friend_invite_seen.message_id
+    AccountFriendRemove(..) -> account_friend_remove.message_id
     NeighbourInviteRequest(..) -> neighbour_invite_request.message_id
     NeighbourInviteAnswer(..) -> neighbour_invite_answer.message_id
     NeighbourEvictRequest(..) -> neighbour_evict_request.message_id
@@ -1974,6 +2043,11 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | HousingDecorCrateAll(..)
     | HousingDecorPropReport(..)
     | VisitHomeRequest(..)
+    | AccountFriendInviteByEmail(..)
+    | AccountFriendInviteByFriend(..)
+    | AccountFriendInviteAnswer(..)
+    | AccountFriendInviteSeen(..)
+    | AccountFriendRemove(..)
     | NeighbourInviteRequest(..)
     | NeighbourInviteAnswer(..)
     | NeighbourEvictRequest(..)
@@ -2196,6 +2270,11 @@ pub fn name(message: ClientMessage) -> String {
     HousingDecorCrateAll(..) -> "housing_decor_crate_all"
     HousingDecorPropReport(..) -> "housing_decor_prop_report"
     VisitHomeRequest(..) -> "visit_home_request"
+    AccountFriendInviteByEmail(..) -> "account_friend_invite_by_email"
+    AccountFriendInviteByFriend(..) -> "account_friend_invite_by_friend"
+    AccountFriendInviteAnswer(..) -> "account_friend_invite_answer"
+    AccountFriendInviteSeen(..) -> "account_friend_invite_seen"
+    AccountFriendRemove(..) -> "account_friend_remove"
     NeighbourInviteRequest(..) -> "neighbour_invite_request"
     NeighbourInviteAnswer(..) -> "neighbour_invite_answer"
     NeighbourEvictRequest(..) -> "neighbour_evict_request"

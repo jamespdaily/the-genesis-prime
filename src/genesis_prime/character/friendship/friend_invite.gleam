@@ -28,7 +28,6 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/friendship/friend_tell
-import genesis_prime/shared/friendship/neighbour_tell
 import gleam/int
 import gleam/list
 
@@ -51,7 +50,7 @@ pub const id_bound = 1_000_000_000
 /// (`character/chat/chat`), which the host takes as the chat's.
 pub const first_watch = 1_000_000_000
 
-/// The watch of one tell of the neighbour links, released as soon as it is sent.
+/// The watch of one tell that awaits no answer, released as soon as it is sent.
 const neighbour_watch = WatchId(81)
 
 /// An invite the character holds, as its player sees it in the friends window.
@@ -255,7 +254,9 @@ fn named(tell tell: friend_tell.Tell) -> Result(#(Int, Int, Int), Nil) {
         sender: friend_tell.Sender(character_id: inviter, ..),
         ..,
       ) -> Ok(#(inviter, watch, invitee))
-    friend_tell.Neighbour(..) | friend_tell.HomeChanged(..) -> Error(Nil)
+    friend_tell.Neighbour(..)
+    | friend_tell.HomeChanged(..)
+    | friend_tell.AccountFriendsChanged -> Error(Nil)
   }
 }
 
@@ -269,7 +270,8 @@ fn described(tell tell: friend_tell.Tell) -> String {
       <> int.to_string(inviter)
       <> ", invitee "
       <> int.to_string(invitee)
-    Error(Nil) -> "a tell of a neighbour link or of a home"
+    Error(Nil) ->
+      "a tell of a neighbour link, of a home or of the account's friends"
   }
 }
 
@@ -345,6 +347,7 @@ pub fn sender_told(
     Ok(_), friend_tell.Invite(..)
     | Ok(_), friend_tell.Neighbour(..)
     | Ok(_), friend_tell.HomeChanged(..)
+    | Ok(_), friend_tell.AccountFriendsChanged
     | Error(Nil), _
     ->
       Decided(invites:, friendships:, effects: [
@@ -436,7 +439,8 @@ pub fn invitee_told(
     | friend_tell.Refused(..)
     | friend_tell.Accepted(..)
     | friend_tell.Neighbour(..)
-    | friend_tell.HomeChanged(..) -> #(invites, [
+    | friend_tell.HomeChanged(..)
+    | friend_tell.AccountFriendsChanged -> #(invites, [
       Log(
         level: LogWarning,
         text: "a reply to a friend invite reached the invited side: "
@@ -783,18 +787,19 @@ pub fn watch_ended(
   }
 }
 
-/// What tells the character this name is the name of a tell of the neighbour links: a watch of
-/// the name, the tell, and the watch released.
+/// What tells the character this name a tell that awaits no answer (of the neighbour links or of
+/// the account's friends): a watch of the name, the tell, and the watch released. A name nobody
+/// plays is dropped with the watch.
 pub fn neighbour_told(
   name name: String,
-  tell tell: neighbour_tell.Tell,
+  tell tell: friend_tell.Tell,
 ) -> List(ShellEffect) {
   [
     Watch(
       watch: neighbour_watch,
       target: step.CharacterNamed(folded_name: character_name.fold(name:)),
     ),
-    TellWatched(watch: neighbour_watch, tell: friend_tell.Neighbour(tell:)),
+    TellWatched(watch: neighbour_watch, tell:),
     Unwatch(watch: neighbour_watch),
   ]
 }
@@ -817,10 +822,15 @@ pub fn offline(tell tell: friend_tell.Tell) -> List(ShellEffect) {
     friend_tell.Held(..)
     | friend_tell.Refused(..)
     | friend_tell.Accepted(..)
-    | friend_tell.HomeChanged(..) -> []
+    | friend_tell.HomeChanged(..)
+    | friend_tell.AccountFriendsChanged -> []
     friend_tell.Neighbour(tell:) ->
       case neighbour_invite.not_here(tell:) {
-        Ok(reply) -> neighbour_told(name: tell.from.name, tell: reply)
+        Ok(reply) ->
+          neighbour_told(
+            name: tell.from.name,
+            tell: friend_tell.Neighbour(tell: reply),
+          )
         Error(Nil) -> []
       }
   }

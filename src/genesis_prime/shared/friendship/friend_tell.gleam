@@ -1,6 +1,7 @@
 //// What one game connection tells another about a friend invite or a home, with no answer
 //// awaited (genesis_prime/platform/step/step `Tell`): the invite to the player named, the three
-//// replies it gets, the tells of the neighbour links and a home's change of who may enter. The
+//// replies it gets, the tells of the neighbour links, a home's change of who may enter and a change
+//// of an account's friends. The
 //// invite is held by the invited player's connection, so the two connections never wait on each
 //// other. The connection rule (genesis_prime/connection/connection)
 //// sends and takes them; the invite rule (genesis_prime/character/friendship/friend_invite) decides
@@ -59,4 +60,7 @@ pub type Tell {
   /// Who may enter the home `residence_id` may have changed, told by its owner's connection to
   /// those of the players who visit it (`step.HomeVisitors`).
   HomeChanged(residence_id: Int)
+  /// The account's friends or invites may have changed, told to each character of the account by
+  /// the process that wrote the change: it names nothing, so the receiver reads its list again.
+  AccountFriendsChanged
 }

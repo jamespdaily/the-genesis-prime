@@ -176,6 +176,15 @@ pub fn carded(state state: State, card card: CharacterInfo) -> State {
   )
 }
 
+/// The name of the friend or neighbour `character_id` as its row was last read, empty when no
+/// row is held.
+pub fn named(state state: State, character_id character_id: Int) -> String {
+  case watched_of(state:, character_id:).card {
+    Some(card) -> card.name
+    None -> ""
+  }
+}
+
 /// The character ids of the friends the held list has.
 fn friend_ids(held held: List(HeldFriendship)) -> List(Int) {
   friendship.others(held:, such_as: friendship.is_friend)

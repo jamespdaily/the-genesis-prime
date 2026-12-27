@@ -186,6 +186,7 @@ import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/experience
+import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
@@ -2353,6 +2354,7 @@ pub fn joined(
               visiting:,
               home_asked: home_asked_at(entry:),
               bind_point_id:,
+              account_friends: account_friends.NotRead,
               mail: mail.NotListed,
               market:,
               auction:,

@@ -329,10 +329,10 @@ pub fn friendship_rule_types_the_server_does_not_handle_are_logged_test() -> Nil
       int.range(from: 0, to: 16, with: [], run: fn(numbers, number) {
         [number, ..numbers]
       }),
-      fn(number) { number != 0 && number != 1 && number != 3 },
+      fn(number) { number != 0 && number != 1 && number != 3 && number != 8 },
     )
-  assert list.length(unhandled) == 13
-    as "the 4-bit type holds 16 values and the server handles three: the invite, the ignore and the rival"
+  assert list.length(unhandled) == 12
+    as "the 4-bit type holds 16 values and the server handles four: the friend invite, the ignore, the rival and the account friend invite"
   // The type gate runs first: a note the rule refuses, a realm that is not this one and a name of
   // 31 units are still only logged.
   let variants = [
