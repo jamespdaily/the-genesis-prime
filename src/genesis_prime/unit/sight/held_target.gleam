@@ -29,7 +29,9 @@ import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/unit/life/player_life.{type LifeEvent}
-import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
+import genesis_prime/unit/sight/shown.{
+  ShownCreature, ShownObject, ShownPet, ShownPlayer,
+}
 import gleam/bool
 import gleam/dict
 import gleam/int
@@ -74,7 +76,8 @@ pub fn chosen(
       case list.contains(own_units, unit_id), dict.get(picture, unit_id) {
         True, _ -> Ok(Some(unit_id))
         False, Error(Nil) -> Ok(None)
-        False, Ok(ShownPlayer(..)) -> Ok(Some(unit_id))
+        False, Ok(ShownPlayer(..)) | False, Ok(ShownPet(..)) ->
+          Ok(Some(unit_id))
         False, Ok(ShownCreature(creature_id:, ..))
         | False, Ok(ShownObject(creature_id:, ..))
         ->

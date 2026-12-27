@@ -46,10 +46,10 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/table/cc_state_additional_data
 import genesis_prime/data/table/id.{
   type Creature2Id, type ItemSlotId, type Spell4BaseId, type Spell4EffectsId,
-  type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, ItemDisplayId,
-  PrerequisiteId, Spell4AoeTargetConstraintsId, Spell4BaseId, Spell4ConditionsId,
-  Spell4EffectsId, Spell4GroupListId, Spell4Id, Spell4StackGroupId,
-  Spell4TargetAngleId, SpellCoolDownId, UnitProperty2Id,
+  type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, Creature2Id,
+  ItemDisplayId, PrerequisiteId, Spell4AoeTargetConstraintsId, Spell4BaseId,
+  Spell4ConditionsId, Spell4EffectsId, Spell4GroupListId, Spell4Id,
+  Spell4StackGroupId, Spell4TargetAngleId, SpellCoolDownId, UnitProperty2Id,
 }
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_display
@@ -1446,11 +1446,150 @@ pub type SummonClass {
   SummonRefused(why: LeftOutReason)
 }
 
-/// The class of a row of a summoned unit, and none for a row of another type.
+/// The class of a row of a summoned unit (types 21, 36, 98 and 137), and none for a row of
+/// another type: the first of the refusals that holds, else covered by the summon rule
+/// (genesis_prime/shared/spell/summon). A type 36 row is a mount, whatever else it holds.
 pub fn summon_class(
-  effect _effect: spell4_effects.Spell4Effects,
+  effect effect: spell4_effects.Spell4Effects,
 ) -> Result(SummonClass, Nil) {
-  Error(Nil)
+  case effect.effect_type {
+    36 -> Ok(SummonRefused(why: SummonMountNotRead))
+    21 | 98 | 137 -> Ok(unit_summon_class(effect:))
+    _ -> Error(Nil)
+  }
+}
+
+fn unit_summon_class(
+  effect effect: spell4_effects.Spell4Effects,
+) -> SummonClass {
+  let refusals = [
+    #(effect.target_flags != 1, SummonAimedPastCaster),
+    #(
+      effect.duration_time == 0 && !stands_until_removed(effect),
+      SummonWithoutLife,
+    ),
+    #(
+      effect.prerequisite_id_caster_persistence != 0
+        || effect.prerequisite_id_target_persistence != 0,
+      SummonUnderPersistence,
+    ),
+    #(effect.prerequisite_id_target_apply != 0, SummonGatedOnTarget),
+    #(effect.tick_time != 0, SummonTicks),
+  ]
+  case list.key_find(refusals, True) {
+    Ok(why) -> SummonRefused(why:)
+    Error(Nil) -> SummonCovered
+  }
+}
+
+fn stands_until_removed(effect: spell4_effects.Spell4Effects) -> Bool {
+  spell_effect.has_flag(flags: effect.flags, bit: 2)
+}
+
+/// Whether a covered type 98 row makes a bot: behind the faction prerequisite 30100 or
+/// 30101, until removed and at its go. Every other covered row is left out until its build.
+fn makes_a_bot(effect effect: spell4_effects.Spell4Effects) -> Bool {
+  effect.effect_type == 98
+  && {
+    effect.prerequisite_id_caster_apply == 30_100
+    || effect.prerequisite_id_caster_apply == 30_101
+  }
+  && stands_until_removed(effect)
+  && effect.delay_time == 0
+}
+
+/// What the plan makes of a row of a summoned unit: its class's name when it is refused,
+/// the bot it makes, or else `SummonNotYetBuilt`.
+fn summon_reading(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+  class class: SummonClass,
+) -> Result(RowReading, PlanError) {
+  case class, makes_a_bot(effect:) {
+    SummonRefused(why:), _ -> Ok(LeftOut(why:))
+    SummonCovered, False -> Ok(LeftOut(why: SummonNotYetBuilt))
+    SummonCovered, True -> {
+      use condition <- result.try(applied_condition_of(
+        tables:,
+        effect:,
+        reach: OnlyTheCaster,
+      ))
+      let creature_id = effect.data_bits00
+      use attack <- result.map(bot_attack_of(
+        tables:,
+        sources:,
+        spell4_id:,
+        creature_id:,
+      ))
+      Applied(
+        read_as(
+          SummonEffect(summon: BotSummon(
+            effect_id: Spell4EffectsId(effect.id),
+            phase_flags: effect.phase_flags,
+            condition:,
+            tag: tag_of(effect:),
+            creature_id: Creature2Id(creature_id),
+            attack:,
+          )),
+        ),
+      )
+    }
+  }
+}
+
+/// The attack of the bot `creature_id` that the summon spell `spell4_id` makes: the spell of
+/// the attack's Spell4Base at the summon's own tier (record `Spell4.engineer_bot_attacks`),
+/// its one damage row, cast time and range. None for the Bruiserbot, whose blow is not built,
+/// and for a creature that is no bot. That the bot casts the spell that carries its name,
+/// at the summon's tier, is this project's guess: only the names tie them. The time from one
+/// cast's start to the next is the one the summon's tooltip names (LocalizedText 390382,
+/// 390920 and 390229), which no column holds: a guess too.
+fn bot_attack_of(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  creature_id creature_id: Int,
+) -> Result(Option(BotAttack), PlanError) {
+  let found = case creature_id {
+    // The Artillerybot's two creatures, Exile and Dominion, then the Repairbot's and the
+    // Diminisherbot's.
+    42_683 | 59_846 -> Some(#(20_491, 2000))
+    42_682 | 59_845 -> Some(#(32_801, 3000))
+    42_684 | 59_847 -> Some(#(20_399, 2000))
+    _ -> None
+  }
+  case found {
+    None -> Ok(None)
+    Some(#(base, period_ms)) -> {
+      use summon <- result.try(spell4_row_of(tables:, id: Spell4Id(spell4_id)))
+      use attack_id <- result.try(
+        case rows_of_tier(tables:, base:, tier: summon.tier_index) {
+          [id] -> Ok(Spell4Id(id))
+          [] | [_, _, ..] -> Error(NoRow(table: "Spell4", id: base))
+        },
+      )
+      use attack <- result.try(spell4_row_of(tables:, id: attack_id))
+      use damage <- result.map(
+        list.find(effects_of(sources:, spell4_id: attack_id.value), fn(row) {
+          effect_kind.kind_of(effect_type: row.effect_type)
+          == effect_kind.Damage
+        })
+        |> result.replace_error(NoRow(
+          table: "Spell4Effects",
+          id: attack_id.value,
+        )),
+      )
+      Some(BotAttack(
+        spell4_id: attack_id,
+        damage_effect_id: Spell4EffectsId(damage.id),
+        period_ms:,
+        cast_ms: attack.cast_time,
+        range: attack.target_max_range,
+      ))
+    }
+  }
 }
 
 /// The payload of an effect of kind `SummonEffect`, and nothing for one of another kind.
@@ -4296,7 +4435,7 @@ pub fn proxy_named(
 ) -> Int {
   case proxy_names_a_base(effect:), effect.data_bits00 {
     True, base ->
-      case tier_1_rows_of(tables:, base:) {
+      case rows_of_tier(tables:, base:, tier: 1) {
         [first, ..] -> first
         [] -> 0
       }
@@ -4309,14 +4448,16 @@ pub fn proxy_named(
   }
 }
 
-/// The ids of the Spell4 rows of tierIndex 1 of a Spell4Base, lowest first.
-fn tier_1_rows_of(
+/// The ids of the Spell4 rows of one tierIndex of a Spell4Base, lowest first. It reads any
+/// base; `spell_tier` holds only the bases of the ability book, which a bot's attack is not.
+fn rows_of_tier(
   tables tables: table_store.Tables,
   base base: Int,
+  tier tier: Int,
 ) -> List(Int) {
   spell4.all(tables)
   |> list.filter(fn(row) {
-    row.spell4_base_id_base_spell == base && row.tier_index == 1
+    row.spell4_base_id_base_spell == base && row.tier_index == tier
   })
   |> list.map(fn(row) { row.id })
   |> list.sort(int.compare)
@@ -4333,7 +4474,7 @@ fn proxy_child_of(
   case proxy_names_a_base(effect:) {
     False -> Ok(proxy_named(tables:, effect:))
     True ->
-      case tier_1_rows_of(tables:, base: effect.data_bits00) {
+      case rows_of_tier(tables:, base: effect.data_bits00, tier: 1) {
         [only] -> Ok(only)
         [] ->
           Error(ProxyBaseHasNoTier1(
@@ -4739,6 +4880,7 @@ fn spell_of(
         ],
         [effect_kind.Despawn],
         [effect_kind.UnitState],
+        [effect_kind.SummonPet],
       ],
       fn(kinds) { rows_read(readings:, kinds:) },
     ),
@@ -6839,10 +6981,14 @@ fn kind_reading(
       use <- when_reached(reaches:)
       charge_change_reading(tables:, effect:)
     }
-    effect_kind.Immunity
-    | effect_kind.SummonPet
-    | effect_kind.GiveSchematic
-    | effect_kind.Unread(..) -> Ok(LeftOut(why: TypeNotRead))
+    effect_kind.SummonPet | effect_kind.Unread(..) ->
+      case summon_class(effect:) {
+        Ok(class) ->
+          summon_reading(tables:, sources:, spell4_id:, effect:, class:)
+        Error(Nil) -> Ok(LeftOut(why: TypeNotRead))
+      }
+    effect_kind.Immunity | effect_kind.GiveSchematic ->
+      Ok(LeftOut(why: TypeNotRead))
   }
 }
 

@@ -64,6 +64,7 @@ import genesis_prime/unit/stage.{type Stage, Entering}
 import genesis_prime/unit/start.{
   type Identity, type UnitStart, ArrivesFromPlay, ArrivesFromWorld,
 }
+import genesis_prime/unit/summon/summoned_unit
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -171,6 +172,8 @@ pub type State {
     /// What the unit last told its group, and whether more waits
     /// (genesis_prime/unit/player/group_report).
     group_report: group_report.State,
+    /// The bots out and their steps (genesis_prime/unit/summon/summoned_unit).
+    summoned: summoned_unit.State,
     /// Whether the character holds a bind point: the start's, and true from the character's
     /// `BindHeld` on. The cast reads it, since the Recall frame's button is shown, and so the
     /// Recall Ability item pressed, only with one (`lua.RecallFrame.RefreshDefaultCommand`).
@@ -266,6 +269,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     visits: 0,
     held_move: None,
     group_report: group_report.new(),
+    summoned: summoned_unit.new(),
     bind_held: start.bind_held,
     combat_log: combat_log_options.none,
     stage: Entering(held: [], life: []),

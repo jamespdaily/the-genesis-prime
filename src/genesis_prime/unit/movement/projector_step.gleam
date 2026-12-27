@@ -33,6 +33,7 @@ import genesis_prime/unit/movement/portal
 import genesis_prime/unit/movement/projector
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/summon/summoned_unit
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
@@ -77,7 +78,11 @@ pub fn placed_at(
     in_world_move.begin(entered:, place:, echo_value:, now:)
   let #(placed, walked) =
     portal.walked(
-      entered: unit_state.State(..placed, move_seq: echo_value),
+      entered: unit_state.State(
+        ..placed,
+        move_seq: echo_value,
+        summoned: summoned_unit.jumped(placed.summoned),
+      ),
       tables: unit_settings.tables,
       from: movement.place(state: entered.movement),
       to: place,

@@ -296,7 +296,7 @@ summary = "creates a unit of type 24, a player's pet, in the world: the Creature
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140096fa0", named_by = "opcode.0x262" },
   { name = "unit_type", kind = "constant", bits = 6, value = 24, evidence = "0x140096fa0", named_by = "opcode.0x262" },
-  { name = "creature_id", kind = "unsigned", bits = 17, evidence = "0x140096b50", named_by = "opcode.0x262.pet" },
+  { name = "creature_id", kind = "unsigned", bits = 18, evidence = "0x140096b50", named_by = "opcode.0x262.pet" },
   { name = "owner_unit_id", kind = "unsigned", bits = 32, evidence = "0x140096b50", named_by = "opcode.0x262.pet" },
   { name = "unread_4", kind = "unsigned", bits = 15, evidence = "0x140096b50", named_by = "opcode.0x262.pet", safe_by = "opcode.0x262.pet" },
   { name = "name", kind = "wide_text", evidence = "0x140096b50", named_by = "opcode.0x262.pet" },
@@ -311,7 +311,7 @@ evidence = "opcode.0x68"
 summary = "a pet of the player: the pet's unit id, the Spell4 id of the summon spell that made it, the stances it may take and the one it has"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14008cdf0", named_by = "opcode.0x68" },
-  { name = "spell4_id", kind = "unsigned", bits = 17, evidence = "0x14008cdf0", named_by = "opcode.0x68" },
+  { name = "spell4_id", kind = "unsigned", bits = 18, evidence = "0x14008cdf0", named_by = "opcode.0x68" },
   { name = "valid_stances", kind = "unsigned", bits = 5, evidence = "0x14008cdf0", named_by = "opcode.0x68" },
   { name = "stance", kind = "unsigned", bits = 5, evidence = "0x14008cdf0", named_by = "opcode.0x68" },
 ]
@@ -323,7 +323,7 @@ direction = "server_to_client"
 evidence = "opcode.0x77f"
 summary = "a pet of the player is gone: the client drops it from the player's pets"
 fields = [
-  { name = "unit_id", kind = "unsigned", bits = 31, evidence = "0x1403c09b0", named_by = "opcode.0x77f" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x1403c09b0", named_by = "opcode.0x77f" },
 ]
 
 [[record]]

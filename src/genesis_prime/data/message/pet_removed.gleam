@@ -23,14 +23,14 @@ pub type PetRemoved {
 /// written.
 pub fn encode(message: PetRemoved) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("unit_id", message.unit_id, 31)
+  |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(PetRemoved, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 31))
+  use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(PetRemoved(unit_id:))
 }

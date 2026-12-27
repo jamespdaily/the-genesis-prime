@@ -52,13 +52,19 @@ fn pet() -> unit_news.Pet {
 pub fn the_owner_is_told_the_unit_and_then_the_pet_test() -> Nil {
   use <- owned_test.run(5000)
   let assert [Frame(create_id, create_body), Frame(added_id, added_body)] =
-    summoned_unit.made_frames(summon: summon(), pet: pet())
+    summoned_unit.made_frames(
+      summon: summon(),
+      pet: pet(),
+      server_time_ms: 90_000,
+    )
     as "the create, then 0x68: PetSpawned lists only pets whose unit exists"
   assert #(create_id, added_id) == #(0x262, 0x68)
   let assert Ok(create) = unit_create_pet.decode(create_body)
   assert create.unit_id == bot_unit_id
   assert create.owner_unit_id == owner_unit_id
   assert create.creature_id == 42_683
+  assert create.tail.server_time_estimate_start == 90_000
+    as "the client takes a sample of the server's time from each create"
   assert list.contains(
     create.tail.stats,
     unit_fields.integer_stat(stat_id: unit_fields.health_stat, value: 512),

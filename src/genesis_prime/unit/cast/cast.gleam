@@ -91,6 +91,7 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
+import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/bind_faction
 import genesis_prime/shared/unit/unit_casts
@@ -132,11 +133,12 @@ import genesis_prime/unit/cast/state.{
   Recall, Refuse, RepeatHeld, Resolution, ResourceMoved, RestrictionEnd, Send,
   Shortcut, ShortcutCast, Stage, Standing, StandingKey, StartChild, StartHeld,
   Started, StartedMoving, Starts, State, StateEnd, StealthChanged, Strike,
-  TargetModifierStart, Threshold, Tick, UnbuiltItemSpell, UnbuiltShortcut,
-  UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer, UnknownCancel,
-  UnknownRecallAction, UnknownTransportNode, UnreadItemPrerequisite,
-  UnreadLinkPrerequisite, UnreadPrerequisite, UnreadShortcutPick, UsedUnit,
-  UsedUnitDespawns, WindowEnd, WithCast, WithNothing, WithUse, WrongAnswerSpell,
+  SummonGone, SummonMade, TargetModifierStart, Threshold, Tick, UnbuiltItemSpell,
+  UnbuiltShortcut, UnbuiltSpell, UnbuiltStandingSpell, UnknownAnswer,
+  UnknownCancel, UnknownRecallAction, UnknownTransportNode,
+  UnreadItemPrerequisite, UnreadLinkPrerequisite, UnreadPrerequisite,
+  UnreadShortcutPick, UsedUnit, UsedUnitDespawns, WindowEnd, WithCast,
+  WithNothing, WithUse, WrongAnswerSpell,
 } as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/cast/tool_press
@@ -5124,7 +5126,10 @@ pub fn died(
       holder: None,
     ),
   ])
-  all_ended(cast:, now:)
+  let #(cast, unsummoned) =
+    summon_stepped(cast:, input: summon.OwnerDied, now_ms: now.monotonic_ms)
+  let #(cast, ended) = all_ended(cast:, now:)
+  #(cast, list.append(unsummoned, ended))
 }
 
 /// The caster left combat: the combat flag of its life (genesis_prime/unit/life/player_life
@@ -5150,10 +5155,21 @@ pub fn combat_left(
 pub fn action_set_changed(
   cast cast: State,
   caster _caster: Caster,
-  bases _bases: Set(Spell4BaseId),
-  now _now: Now,
+  bases bases: Set(Spell4BaseId),
+  now now: Now,
 ) -> #(State, List(Effect)) {
-  #(cast, [])
+  use <- settled(cast:, fired: False, own: [])
+  summon_stepped(
+    cast:,
+    input: summon.ActionSetChanged(bases:),
+    now_ms: now.monotonic_ms,
+  )
+}
+
+/// The caster leaves its map: every summon ends, with its limiter.
+pub fn owner_left(cast cast: State, now now: Now) -> #(State, List(Effect)) {
+  use <- settled(cast:, fired: False, own: [])
+  summon_stepped(cast:, input: summon.OwnerLeft, now_ms: now.monotonic_ms)
 }
 
 /// The end of an input in the world: each live or lingering cast whose spell's
@@ -5187,8 +5203,9 @@ pub fn persisted(
 ) -> #(State, List(Effect)) {
   use <- settled(cast:, fired: False, own: [])
   let now_ms = now.monotonic_ms
+  let #(cast, unlimited) = limiters_reconciled(cast:, now_ms:)
   let #(cast, ended) =
-    persistence_ended(cast:, caster:, now_ms:, place_of:, done: [])
+    persistence_ended(cast:, caster:, now_ms:, place_of:, done: unlimited)
   let #(cast, effects) =
     released(taken: #(cast, ended), caster:, now_ms:)
     |> continued(caster:, now_ms:)
@@ -6707,8 +6724,20 @@ fn go(
           longer_of_delay_and_duration: spell.longer_of_delay_and_duration,
           now_ms:,
         )
+      let #(cast, summoned, summoning, rolls_left) =
+        summons_applied(
+          cast:,
+          caster:,
+          cast_id:,
+          live:,
+          phase:,
+          subject:,
+          rolls: aimed.rolls_left,
+          now_ms:,
+        )
+      let before_children = cast_ids(cast:)
       let #(cast, children, _) =
-        list.fold(starting, #(cast, [], aimed.rolls_left), fn(so_far, proxy) {
+        list.fold(starting, #(cast, [], rolls_left), fn(so_far, proxy) {
           let #(cast, effects, rolls) = so_far
           let aim = proxy_aim(proxy:, caster:, live:, struck:)
           let #(cast, more, rolls) =
@@ -6740,6 +6769,24 @@ fn go(
             )
           #(cast, list.append(effects, more), rolls)
         })
+      // The limiter of a bot is the child this go started.
+      let #(cast, limiting) = case summoning {
+        False -> #(cast, [])
+        True ->
+          set.difference(cast_ids(cast:), before_children)
+          |> set.to_list
+          |> list.sort(int.compare)
+          |> list.fold(#(cast, []), fn(so_far, limiter) {
+            let #(cast, done) = so_far
+            let #(cast, more) =
+              summon_stepped(
+                cast:,
+                input: summon.LimiterStarted(cast_id:, limiter:),
+                now_ms:,
+              )
+            #(cast, list.append(done, more))
+          })
+      }
       let #(cast, fielded) = case
         spell_plan.is_field(spell:) && live.gone == 1,
         spell_plan.aura_ends_ms(spell:, started_ms: live.started_ms)
@@ -6882,7 +6929,9 @@ fn go(
           gate_logs,
           lasting_logs,
           aimed.reach_logs,
+          summoned,
           children,
+          limiting,
           fielded,
           stealth,
           finished,
@@ -6897,6 +6946,108 @@ fn go(
       )
     }
   }
+}
+
+/// The bot rows of this go whose caster gates pass, each given to the summon rule: what it
+/// decided, and whether a row passed, which makes the child this go starts its limiter.
+fn summons_applied(
+  cast cast: State,
+  caster caster: Caster,
+  cast_id cast_id: Int,
+  live live: Live,
+  phase phase: Int,
+  subject subject: prerequisite.Subject,
+  rolls rolls: List(Int),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect), Bool, List(Int)) {
+  let spell = live.spell
+  let rows =
+    spell_effect.in_phase(spell.effects, phase:, spent: live.spent)
+    |> list.filter_map(fn(effect) { spell_plan.as_summon(kind: effect.kind) })
+  let #(passing, logs, rolls) =
+    cast_gate.gated(
+      rows:,
+      gates: fn(row: spell_plan.BotSummon) {
+        cast_gate.caster_gates(condition: row.condition)
+      },
+      what: fn(row) {
+        "the bot of Spell4Effects " <> int.to_string(row.effect_id.value)
+      },
+      outcome: "no bot is made",
+      subject:,
+      rolls:,
+    )
+  let #(cast, made) =
+    list.fold(passing, #(cast, logs), fn(so_far, row) {
+      let #(cast, done) = so_far
+      let #(cast, more) =
+        summon_stepped(
+          cast:,
+          input: summon.Summoned(
+            owner: caster.unit_id,
+            key: summon.Key(cast_id:, effect_id: row.effect_id, phase:),
+            spell4_id: spell.spell4_id,
+            spell4_base: spell.spell4_base_id,
+            bot: summon.Bot(creature_id: row.creature_id, attack: row.attack),
+            alive: !caster.dead,
+          ),
+          now_ms:,
+        )
+      #(cast, list.append(done, more))
+    })
+  #(cast, made, passing != [], rolls)
+}
+
+/// The ids of the casts the state holds, live or lingering.
+fn cast_ids(cast cast: State) -> Set(Int) {
+  set.from_list(list.append(dict.keys(cast.casts), dict.keys(cast.lingering)))
+}
+
+/// One input to the summon rule, carried out: a summon made or gone is told to the unit,
+/// and a limiter it ends is a cast that ends early.
+fn summon_stepped(
+  cast cast: State,
+  input input: summon.Input,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(summons, effects) = summon.step(cast.summons, input)
+  list.fold(effects, #(State(..cast, summons:), []), fn(so_far, effect) {
+    let #(cast, done) = so_far
+    let #(cast, more) = case effect {
+      summon.Made(summon:) -> #(cast, [SummonMade(summon:)])
+      summon.Gone(summon:) -> #(cast, [SummonGone(summon:)])
+      summon.EndCast(cast_id:) ->
+        cast_ended_by_id(cast:, cast_id:, now_ms:)
+        |> result.unwrap(#(cast, []))
+    }
+    #(cast, list.append(done, more))
+  })
+}
+
+/// Each summon whose limiter's cast is over ends: the owner took the buff off, or a row
+/// removed it.
+fn limiters_reconciled(
+  cast cast: State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let held = cast_ids(cast:)
+  summon.summons(cast.summons)
+  |> list.filter_map(fn(one) {
+    case one.limiter {
+      Some(limiter) ->
+        case set.contains(held, limiter) {
+          True -> Error(Nil)
+          False -> Ok(limiter)
+        }
+      None -> Error(Nil)
+    }
+  })
+  |> list.fold(#(cast, []), fn(so_far, limiter) {
+    let #(cast, done) = so_far
+    let #(cast, more) =
+      summon_stepped(cast:, input: summon.LimiterEnded(limiter:), now_ms:)
+    #(cast, list.append(done, more))
+  })
 }
 
 /// What a go does to the caster's stealth, after the go's other effects: each Stealth row

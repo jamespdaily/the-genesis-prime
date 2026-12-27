@@ -316,6 +316,19 @@ pub type Selection {
 pub type Asked {
   ForGo(asked: GoAsked)
   ForTick(asked: TickAsked)
+  ForBot(asked: BotAsked)
+}
+
+/// The one blow of a bot's cast: the cast, the bot that made it, where it stood and the
+/// creature it strikes.
+pub type BotAsked {
+  BotAsked(
+    cast_id: Int,
+    bot_unit_id: Int,
+    place: start_place.Place,
+    unit_id: Int,
+    life: Int,
+  )
 }
 
 /// What the rule asks the connection to do, in order.
@@ -358,6 +371,9 @@ pub type Effect {
   /// A tick's round closed: the connection answers the cast rule with `cast.ticked`.
   /// `None` when the unit refused or never answered.
   Ticked(asked: TickAsked, struck: Option(Struck))
+  /// A bot's round closed: the connection writes the go of its cast and the cast's end.
+  /// `None` when the creature refused or never answered.
+  BotWent(asked: BotAsked, struck: Option(Struck))
   /// A news of a unit of a round that closed, held until now: the connection takes it
   /// as it would have when it came.
   Released(unit_id: Int, news: News)
@@ -946,8 +962,10 @@ fn of_the_party(
         group_id: attacker.group_id,
         state:,
       )
-    Ok(shown.ShownCreature(..)) | Ok(shown.ShownObject(..)) | Error(Nil) ->
-      False
+    Ok(shown.ShownCreature(..))
+    | Ok(shown.ShownObject(..))
+    | Ok(shown.ShownPet(..))
+    | Error(Nil) -> False
   }
 }
 
@@ -1880,6 +1898,57 @@ pub fn begin_tick(
   opened(strike:, asked: ForTick(asked:), places: [place], tells:, now:)
 }
 
+/// A bot's cast begins its round of one creature, keyed by the bot's own cast id
+/// (`strike_tell.AtBot`): the strike is the owner's, with the owner's level and ratings in
+/// the offence, so its threat, its kill and its damage are the owner's. It closes as a
+/// tick's does, its deadline 1 second on.
+pub fn begin_bot(
+  strike strike: State,
+  asked asked: BotAsked,
+  blow blow: spell_area.DamageEffect,
+  attacker attacker: Attacker,
+  formulas formulas: Formulas,
+  entropy entropy: BitArray,
+  now now: Now,
+) -> #(State, List(Effect)) {
+  let key =
+    strike_tell.Key(
+      cast_id: asked.cast_id,
+      occasion: strike_tell.AtBot,
+      unit_id: asked.unit_id,
+    )
+  let #(place, tells) = case rolls_at(entropy:, index: 0) {
+    Ok(rolls) -> #(
+      Waiting(
+        unit_id: asked.unit_id,
+        awaits: AwaitedCreature(life: asked.life, ticking: [], stack: NoStack),
+      ),
+      [
+        TellStrike(
+          unit_id: asked.unit_id,
+          life: asked.life,
+          tell: tell_of(
+            key:,
+            attacker:,
+            rolls:,
+            offence: offence_of(blows: [blow], attacker:, formulas:),
+            controls: [],
+            gates: [],
+            stack: None,
+          ),
+        ),
+      ],
+    )
+    Error(Nil) -> #(LeftOut(unit_id: asked.unit_id, lodging_life: None), [
+      no_seed_bytes,
+    ])
+  }
+  opened(strike:, asked: ForBot(asked:), places: [place], tells:, now:)
+}
+
+/// The entropy `begin_bot` reads: one creature's rolls.
+pub const bot_entropy_needed = bytes_per_unit
+
 /// The crowd-control states each selected unit is told: each row of the phase to the
 /// units that pass its gates and its aim names (`reached`: the primary target, the units
 /// the area selected, or both: a primary target outside the area is told only by a row
@@ -2159,10 +2228,13 @@ fn is_round_of(round round: Round, key key: strike_tell.Key) -> Bool {
       && asked.go == go
       && asked.tick == tick
       && asked.unit_id == key.unit_id
+    ForBot(..), strike_tell.AtBot -> True
     ForGo(..), strike_tell.AtTick(..)
     | ForTick(..), strike_tell.AtGo(..)
     | ForGo(..), strike_tell.AtBot
     | ForTick(..), strike_tell.AtBot
+    | ForBot(..), strike_tell.AtGo(..)
+    | ForBot(..), strike_tell.AtTick(..)
     -> False
   }
 }
@@ -2172,6 +2244,7 @@ fn cast_id_of(asked: Asked) -> Int {
   case asked {
     ForGo(asked:) -> asked.cast_id
     ForTick(asked:) -> asked.cast_id
+    ForBot(asked:) -> asked.cast_id
   }
 }
 
@@ -2518,6 +2591,8 @@ pub fn round_closed(round round: Round) -> Effect {
       )
     ForTick(asked:) ->
       Ticked(asked:, struck: list.first(struck) |> option.from_result)
+    ForBot(asked:) ->
+      BotWent(asked:, struck: list.first(struck) |> option.from_result)
   }
 }
 

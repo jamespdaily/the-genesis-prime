@@ -24,7 +24,7 @@ pub type PetAdded {
 pub fn encode(message: PetAdded) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
-  |> bit_stream.write_unsigned("spell4_id", message.spell4_id, 17)
+  |> bit_stream.write_unsigned("spell4_id", message.spell4_id, 18)
   |> bit_stream.write_unsigned("valid_stances", message.valid_stances, 5)
   |> bit_stream.write_unsigned("stance", message.stance, 5)
   |> bit_stream.finish
@@ -34,7 +34,7 @@ pub fn encode(message: PetAdded) -> Result(BitArray, EncodeError) {
 pub fn decode(body: BitArray) -> Result(PetAdded, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(spell4_id, reader) <- result.try(bit_stream.read_unsigned(reader, 17))
+  use #(spell4_id, reader) <- result.try(bit_stream.read_unsigned(reader, 18))
   use #(valid_stances, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   use #(stance, reader) <- result.try(bit_stream.read_unsigned(reader, 5))
   use Nil <- result.try(bit_stream.finish_reading(reader))

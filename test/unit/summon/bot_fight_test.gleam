@@ -237,7 +237,8 @@ pub fn a_bots_blow_does_its_rows_damage_with_its_owners_level_and_power_test() -
       blow.damage
     }
     let high = damage(fight(level: 50, base:, prepare: unchanged))
-    let low = damage(fight(level: 10, base:, prepare: unchanged))
+    // Level 25: the Diminisherbot's button unlocks at 22.
+    let low = damage(fight(level: 25, base:, prepare: unchanged))
     assert high != low as "the owner's level"
     let strong = damage(fight(level: 50, base:, prepare: armed_more))
     assert strong != high as "the owner's Assault Power"

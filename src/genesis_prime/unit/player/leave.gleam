@@ -36,6 +36,9 @@ pub fn left(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
+  // Each bot ends first, with its limiter.
+  let #(entered, unsummoned) =
+    connection_casting.owner_left(entered:, unit_settings:, now:)
   let #(left, ended) = cast_tick.left(cast: entered.cast)
   let #(compared, told) =
     connection_casting.creatures_settled(
@@ -44,6 +47,7 @@ pub fn left(
   #(
     unit_state.State(..entered, cast: compared),
     list.flatten([
+      unsummoned,
       connection_casting.cast_effects(
         entered:,
         unit_settings:,

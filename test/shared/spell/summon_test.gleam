@@ -22,9 +22,9 @@ import support/spell_tables
 import tools/owned_test
 import unit/cast/cast_support as support
 
-const exile = 166
+const exile = 167
 
-const dominion = 167
+const dominion = 166
 
 const artillery = 27_002
 
@@ -64,7 +64,7 @@ fn press(
   bag bag: Int,
   at ms: Int,
 ) -> #(cast_state.State, List(cast_state.Effect)) {
-  support.press_by(
+  support.press_as(
     plans:,
     state:,
     caster: engineer(faction: exile),
@@ -103,7 +103,7 @@ pub fn a_bot_row_whose_faction_prerequisite_holds_starts_one_summon_test() -> Ni
   list.each([#(exile, 42_683, 97_661), #(dominion, 59_846, 178_149)], fn(row) {
     let #(faction, creature, effect) = row
     let #(_, effects) =
-      support.press_by(
+      support.press_as(
         plans: plans(artillery_spell: 42_814),
         state: cast_state.new(),
         caster: engineer(faction:),
@@ -126,7 +126,8 @@ pub fn a_second_press_of_the_same_bot_ends_the_first_and_leaves_one_stack_test()
   let assert [old] = made(first)
   assert stacks(state) == 1
   let #(state, second) = press(state:, plans:, bag: 0, at: 5000)
-  assert gone(second) == [old] as "the first summon ends"
+  assert list.map(gone(second), fn(ended) { ended.unit_id }) == [old.unit_id]
+    as "the first summon ends"
   let assert [new] = made(second)
   assert new.unit_id != old.unit_id as "a unit id is not given twice"
   assert stacks(state) == 1 as "Spell4 56487 has one stack for the one bot"

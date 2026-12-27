@@ -7,12 +7,14 @@ import genesis_prime/data/message/unit_create_pet
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{OwnEvent, Told, WatchId}
+import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news.{PeerNews}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange
+import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -100,6 +102,17 @@ fn summons(world: scene.Scene, base base: Int, id id: Int) -> scene.Scene {
   |> scene.settle
 }
 
+/// The scene with the Engineer's cooldowns over: every delivery of a scene reads the same
+/// monotonic time, so a bot button's cooldown of 1 s never ends in one.
+fn cooled(world: scene.Scene) -> scene.Scene {
+  let assert Ok(unit) = dict.get(world.units, 1) as "the Engineer's unit"
+  let cast = cast_state.State(..unit.cast, cooldowns: cooldown.new())
+  scene.Scene(
+    ..world,
+    units: dict.insert(world.units, 1, unit_state.State(..unit, cast:)),
+  )
+}
+
 /// What a connection was written that names the unit, as opcodes.
 fn written(world: scene.Scene, connection: Int, unit_id: Int) -> List(String) {
   scene.written_for(scene: world, connection:, unit_id:)
@@ -143,8 +156,7 @@ pub fn a_viewer_gets_the_bot_after_its_owner_and_its_removal_at_its_end_test() -
   // The same bot again ends the first (a guess, after bezgelor).
   let again =
     world
-    |> scene.fire_timers(within_ms: 3000)
-    |> scene.settle
+    |> cooled
     |> summons(base: artillery, id: 2)
   assert written(again, 2, first) == ["0x262", "0x355"]
   assert written(again, 2, bot(again, 1)) == ["0x262"]

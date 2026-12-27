@@ -25,7 +25,10 @@ import genesis_prime/data/table/id.{
   type Creature2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id,
 }
 import genesis_prime/shared/spell/spell_plan.{type BotAttack}
-import gleam/option.{type Option}
+import genesis_prime/shared/unit/unit_id_range
+import gleam/bool
+import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 
 /// Which summon: the cast, the Spell4Effects row that made it and the phase of the go.
@@ -105,12 +108,88 @@ pub fn summons(state state: State) -> List(Summon) {
   state.summons
 }
 
+/// The most summons out at once: the stacks Spell4StackGroup 1189 lets the limiter 56487
+/// hold. The rule keeps the limit itself, since Artillerybot tier 4's own caster check
+/// (Prerequisite 15375) passes with two out.
+const limit = 2
+
 /// Whether no further summon fits, so every bot press is refused.
-pub fn full(state _state: State) -> Bool {
-  False
+pub fn full(state state: State) -> Bool {
+  list.length(state.summons) >= limit
 }
 
 /// The state after one input, and what the holder carries out.
-pub fn step(state state: State, input _input: Input) -> #(State, List(Effect)) {
-  #(state, [])
+pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
+  case input {
+    Summoned(owner:, key:, spell4_id:, spell4_base:, bot:, alive:) -> {
+      use <- bool.guard(
+        when: !alive
+          || full(state:)
+          || list.any(state.summons, fn(one) { one.key == key }),
+        return: #(state, []),
+      )
+      // The same bot again ends the one that is out: a guess, after bezgelor.
+      let #(state, replaced) =
+        ending(state:, which: fn(one) { one.spell4_base == spell4_base })
+      let made =
+        Summon(
+          key:,
+          unit_id: unit_id_range.bot_unit_id(owner:, count: state.made),
+          spell4_id:,
+          spell4_base:,
+          bot:,
+          limiter: None,
+        )
+      #(
+        State(summons: list.append(state.summons, [made]), made: state.made + 1),
+        list.append(replaced, [Made(made)]),
+      )
+    }
+    LimiterStarted(cast_id:, limiter:) -> {
+      let waits = fn(one: Summon) {
+        one.key.cast_id == cast_id && one.limiter == None
+      }
+      case list.any(state.summons, waits) {
+        False -> #(state, [EndCast(limiter)])
+        True -> #(
+          State(
+            ..state,
+            summons: list.map(state.summons, fn(one) {
+              case waits(one) {
+                True -> Summon(..one, limiter: Some(limiter))
+                False -> one
+              }
+            }),
+          ),
+          [],
+        )
+      }
+    }
+    LimiterEnded(limiter:) -> {
+      let #(ended, kept) =
+        list.partition(state.summons, fn(one) { one.limiter == Some(limiter) })
+      #(State(..state, summons: kept), list.map(ended, Gone))
+    }
+    Ended(key:) -> ending(state:, which: fn(one) { one.key == key })
+    OwnerDied | OwnerLeft -> ending(state:, which: fn(_) { True })
+    ActionSetChanged(bases:) ->
+      ending(state:, which: fn(one) { !set.contains(bases, one.spell4_base) })
+  }
+}
+
+/// Each summon `which` holds for ends the one way there is: it is forgotten, its unit is
+/// taken away and its limiter's cast is ended.
+fn ending(
+  state state: State,
+  which which: fn(Summon) -> Bool,
+) -> #(State, List(Effect)) {
+  let #(ended, kept) = list.partition(state.summons, which)
+  let effects =
+    list.flat_map(ended, fn(one) {
+      case one.limiter {
+        Some(limiter) -> [Gone(one), EndCast(limiter)]
+        None -> [Gone(one)]
+      }
+    })
+  #(State(..state, summons: kept), effects)
 }

@@ -40,7 +40,7 @@ pub fn encode(message: UnitCreatePet) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
   |> bit_stream.write_constant("unit_type", 24, 6)
-  |> bit_stream.write_unsigned("creature_id", message.creature_id, 17)
+  |> bit_stream.write_unsigned("creature_id", message.creature_id, 18)
   |> bit_stream.write_unsigned("owner_unit_id", message.owner_unit_id, 32)
   |> bit_stream.write_unsigned("unread_4", message.unread_4, 15)
   |> bit_stream.write_wide_text("name", message.name)
@@ -53,7 +53,7 @@ pub fn decode(body: BitArray) -> Result(UnitCreatePet, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use reader <- result.try(bit_stream.read_constant(reader, "unit_type", 6, 24))
-  use #(creature_id, reader) <- result.try(bit_stream.read_unsigned(reader, 17))
+  use #(creature_id, reader) <- result.try(bit_stream.read_unsigned(reader, 18))
   use #(owner_unit_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     32,

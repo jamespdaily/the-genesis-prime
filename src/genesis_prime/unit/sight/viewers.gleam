@@ -225,10 +225,12 @@ import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/public_event/frame as public_event_frame
 import genesis_prime/shared/public_event/news as public_event_news
+import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/move_stamp
+import genesis_prime/shared/unit/pet_unit
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_frame
@@ -249,11 +251,14 @@ import genesis_prime/unit/sight/held_changes
 import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
-import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
+import genesis_prime/unit/sight/shown.{
+  ShownCreature, ShownObject, ShownPet, ShownPlayer,
+}
 import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/spell/client_casts
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/summon/summoned_unit
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
@@ -283,6 +288,48 @@ fn map_answered(
     },
     event: character_message.MapAnswered(answer:),
   ))
+}
+
+/// The news of the player's bots for one new viewer, after the player's own: each bot as it
+/// is created where it is now, then what is left of the path it runs.
+fn bot_news(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> List(unit_news.PeerNews) {
+  let now_ms = now.monotonic_ms
+  summoned_unit.bots(state: entered.summoned)
+  |> list.flat_map(fn(running) {
+    let unit_id = running.summon.unit_id
+    let path = running.bot.path
+    case
+      summoned_unit.pet_of(
+        tables: unit_settings.tables,
+        summon: running.summon,
+        owner_unit_id: entered.unit_id,
+        level: unit_state.level_of(entered:),
+        faction_id: entered.unit.tail.faction_id,
+        place: creature_path.place_at(path:, now_ms:),
+      )
+    {
+      // A bot the owner was written has its pet: it was made by the same call.
+      Error(_) -> []
+      Ok(pet) -> [
+        unit_news.PeerNews(unit_id:, news: unit_news.PetAppeared(pet:)),
+        ..case creature_path.rest_of(path:, now_ms:) {
+          creature_path.Standing(..) -> []
+          creature_path.Running(..) as rest
+          | creature_path.Timed(..) as rest
+          | creature_path.Routed(..) as rest -> [
+            unit_news.PeerNews(
+              unit_id:,
+              news: unit_news.CreatureMoved(path: rest),
+            ),
+          ]
+        }
+      ]
+    }
+  })
 }
 
 /// What the map sent to the player's unit (`unit_sent`): who sees its player
@@ -325,15 +372,18 @@ pub fn map_sent(
                   generation:,
                 ),
               ),
-              ..case player_life.in_combat(life: entered.life) {
-                True -> [
-                  unit_news.PeerNews(
-                    unit_id: entered.unit_id,
-                    news: unit_news.CombatState(in_combat: True),
-                  ),
-                ]
-                False -> []
-              }
+              ..list.append(
+                case player_life.in_combat(life: entered.life) {
+                  True -> [
+                    unit_news.PeerNews(
+                      unit_id: entered.unit_id,
+                      news: unit_news.CombatState(in_combat: True),
+                    ),
+                  ]
+                  False -> []
+                },
+                bot_news(entered:, unit_settings:, now:),
+              )
             ],
           ),
         ),
@@ -623,6 +673,7 @@ pub fn viewer_takes(
   let creates_or_removes = case news.news {
     unit_news.Appeared(..)
     | unit_news.CreatureAppeared(..)
+    | unit_news.PetAppeared(..)
     | unit_news.Removed -> True
     unit_news.CastStarted(..)
     | unit_news.CastWent(..)
@@ -662,8 +713,7 @@ pub fn viewer_takes(
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)
     | unit_news.HeldCastEnded(..)
-    | unit_news.HeldCastStarted(..)
-    | unit_news.PetAppeared(..) -> False
+    | unit_news.HeldCastStarted(..) -> False
   }
   use <- bool.guard(
     when: creates_or_removes && names_own_unit(entered:, unit_id:),
@@ -1213,8 +1263,30 @@ pub fn viewer_takes(
         [],
       )
     }
-    // A bot's create is not written yet.
-    unit_news.PetAppeared(..) -> #(entered, [])
+    unit_news.PetAppeared(pet:) -> {
+      use <- bool.guard(when: shown, return: #(entered, []))
+      #(
+        unit_state.with_shown_unit_changed(
+          entered:,
+          unit_id:,
+          change: dict.insert(
+            _,
+            unit_id,
+            ShownPet(path: creature_path.Standing(at: pet.place)),
+          ),
+        ),
+        [
+          out.Write(pet_unit.create_frame(
+            unit_id:,
+            pet:,
+            server_time_ms: server_clock.server_time(
+              origin_ms: entered.clock_origin_ms,
+              monotonic_ms: now.monotonic_ms,
+            ),
+          )),
+        ],
+      )
+    }
     unit_news.UnitStateEnded(number:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
       #(

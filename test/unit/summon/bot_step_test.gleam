@@ -253,6 +253,8 @@ pub fn a_bot_whose_target_is_gone_goes_back_to_its_owner_test() -> Nil {
   assert runs(first) == [] as "it stands to fire, though its owner is far"
   let #(_, after) = step(bot:, attack:, owner:, target: Error(Nil), at: 500)
   assert struck(after) == [] as "a cast at a target that is gone does not go"
+  assert list.contains(after, bot_step.Cancelled(900))
+    as "the open cast is ended, else the client keeps it"
   let assert [path] = runs(after)
   assert creature_path.distance(from: creature_path.end(path), to: owner)
     <=. 2.51

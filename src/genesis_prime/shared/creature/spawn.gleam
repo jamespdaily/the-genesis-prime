@@ -1631,17 +1631,7 @@ fn catalog(
       healths: dict.new(),
       tables:,
       captures: captures_of(tables:, rows:),
-      overrides: list.fold(
-        creature2_override_properties.all(tables),
-        dict.new(),
-        fn(found, override) {
-          dict.insert(
-            found,
-            #(override.creature2_id, override.unit_property_index),
-            override.unit_property_value,
-          )
-        },
-      ),
+      overrides: overrides(tables:),
       display_groups: list.fold(
         creature2_display_group_entry.all(tables),
         dict.new(),
@@ -1660,13 +1650,7 @@ fn catalog(
       ),
       factions: faction_level.build(tables:),
       worlds: set.from_list(list.map(world.all(tables), fn(row) { row.id })),
-      property_rows: list.fold(
-        unit_property2.all(tables),
-        dict.new(),
-        fn(found, row) {
-          dict.insert(found, row.id, #(row.default_value, row.flags))
-        },
-      ),
+      property_rows: property_rows(tables:),
       run_stopped_by: crowd_control.stopping_mask(tables:),
       special_plans: special_plans(tables:, kinds:),
       kill_named: combatant.kill_named(tables:, kills:),
@@ -2482,19 +2466,21 @@ const creature_scaling_formula = 712
 /// (property 7) then adds Stamina's (`with_stamina`). A creature whose level, tier or
 /// archetype has no row, or an id with no UnitProperty2 row, fails the load.
 fn bases_of(
-  catalog catalog: Catalog,
+  tables tables: table_store.Tables,
+  overrides overrides: Dict(#(Int, Int), Float),
+  property_rows property_rows: Dict(Int, #(Float, Int)),
   row row: Creature2,
   level level: Int,
 ) -> Result(Bases, SpawnError) {
   let creature_id = Creature2Id(row.id)
   let missing = fn(table, id) { NoPropertyRow(creature_id:, table:, id:) }
   use own <- result.try(
-    creature_level.get(catalog.tables, CreatureLevelId(level))
+    creature_level.get(tables, CreatureLevelId(level))
     |> result.replace_error(missing("CreatureLevel", level)),
   )
   use last <- result.try(
     creature_level.get(
-      catalog.tables,
+      tables,
       CreatureLevelId(unit_properties.high_property_creature_level),
     )
     |> result.replace_error(missing(
@@ -2503,12 +2489,12 @@ fn bases_of(
     )),
   )
   use tier <- result.try(
-    creature2_tier.get(catalog.tables, Creature2TierId(row.creature2_tier_id))
+    creature2_tier.get(tables, Creature2TierId(row.creature2_tier_id))
     |> result.replace_error(missing("Creature2Tier", row.creature2_tier_id)),
   )
   use arche <- result.try(
     creature2_arche_type.get(
-      catalog.tables,
+      tables,
       Creature2ArcheTypeId(row.creature2_arche_type_id),
     )
     |> result.replace_error(missing(
@@ -2517,7 +2503,7 @@ fn bases_of(
     )),
   )
   use difficulty <- result.try(
-    difficulty_of(catalog:, row:)
+    difficulty_of(tables:, row:)
     |> result.replace_error(missing("Creature2Difficulty", health_difficulty)),
   )
   list.zip(
@@ -2534,10 +2520,10 @@ fn bases_of(
   |> list.try_map(fn(entry) {
     let #(index, #(value, #(archetype, #(difficulty, tier)))) = entry
     use #(default, flags) <- result.map(
-      dict.get(catalog.property_rows, index)
+      dict.get(property_rows, index)
       |> result.replace_error(missing("UnitProperty2", index)),
     )
-    let base = case dict.get(catalog.overrides, #(row.id, index)) {
+    let base = case dict.get(overrides, #(row.id, index)) {
       Ok(override) -> override
       Error(Nil) ->
         case int.bitwise_and(flags, 1) {
@@ -2567,11 +2553,11 @@ const health_difficulty = 1
 /// difficulty 0 (`0x1404585c0`, `Creature2.creature2DifficultyId`); its captured healths
 /// fit row 1's, so properties 7 and 40 take those. `Error` when row 1 is missing.
 fn difficulty_of(
-  catalog catalog: Catalog,
+  tables tables: table_store.Tables,
   row row: Creature2,
 ) -> Result(List(Float), Nil) {
   let multipliers = fn(id) {
-    creature2_difficulty.get(catalog.tables, Creature2DifficultyId(id))
+    creature2_difficulty.get(tables, Creature2DifficultyId(id))
     |> result.map(creature_columns.difficulty_multipliers)
   }
   let none = list.repeat(1.0, 200)
@@ -3180,7 +3166,13 @@ fn load_checks(
     case dict.get(shared, key) {
       Ok(worked) -> Ok(#(worked, shared))
       Error(Nil) -> {
-        use bases <- result.try(bases_of(catalog:, row: creature, level:))
+        use bases <- result.try(bases_of(
+          tables: catalog.tables,
+          overrides: catalog.overrides,
+          property_rows: catalog.property_rows,
+          row: creature,
+          level:,
+        ))
         combat_of(
           catalog:,
           formulas:,
@@ -3518,10 +3510,62 @@ fn base_health(
   row row: Creature2,
   level level: Int,
 ) -> Result(Int, SpawnError) {
-  use bases <- result.map(bases_of(catalog:, row:, level:))
+  use bases <- result.map(bases_of(
+    tables: catalog.tables,
+    overrides: catalog.overrides,
+    property_rows: catalog.property_rows,
+    row:,
+    level:,
+  ))
+  health_in(bases:)
+}
+
+/// Base Health of the bases, truncated.
+fn health_in(bases bases: Bases) -> Int {
   let assert Ok(health) = list.key_find(bases, unit_properties.base_health)
     as "bases_of builds every UnitProperty2 id 0 to 199"
   float.truncate(health)
+}
+
+/// The formula's health of a creature of the row at `level`, for a unit no spawn made: a
+/// bot stands at its owner's level.
+pub fn health_at(
+  tables tables: table_store.Tables,
+  row row: Creature2,
+  level level: Int,
+) -> Result(Int, SpawnError) {
+  use bases <- result.map(bases_of(
+    tables:,
+    overrides: overrides(tables:),
+    property_rows: property_rows(tables:),
+    row:,
+    level:,
+  ))
+  health_in(bases:)
+}
+
+/// Each creature's own values of the properties, by creature id and property id.
+fn overrides(tables tables: table_store.Tables) -> Dict(#(Int, Int), Float) {
+  list.fold(
+    creature2_override_properties.all(tables),
+    dict.new(),
+    fn(found, override) {
+      dict.insert(
+        found,
+        #(override.creature2_id, override.unit_property_index),
+        override.unit_property_value,
+      )
+    },
+  )
+}
+
+/// The default and the flags of each UnitProperty2 row, by id.
+fn property_rows(
+  tables tables: table_store.Tables,
+) -> Dict(Int, #(Float, Int)) {
+  list.fold(unit_property2.all(tables), dict.new(), fn(found, row) {
+    dict.insert(found, row.id, #(row.default_value, row.flags))
+  })
 }
 
 /// One line of the coverage of a world, for the log at start and for the coverage

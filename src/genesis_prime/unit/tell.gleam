@@ -30,6 +30,19 @@ pub fn broadcast(
   ))
 }
 
+/// The tell of `news` about the unit `unit_id`, a bot of this player, which the map relays
+/// as the player's own news and keeps the bot by (genesis_prime/map/map `OwnedNews`).
+pub fn owned(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  news news: unit_news.News,
+) -> Out {
+  to_the_map(told: map_message.OwnedNews(
+    from: entered.address,
+    news: unit_news.PeerNews(unit_id:, news:),
+  ))
+}
+
 /// The tell of `landing` for the unit `to`: what the player's cast lands on that player, or its
 /// answer to one. The map admits it by the kind's checks and relays it to `to`
 /// (genesis_prime/map/map `TellLanding`).
