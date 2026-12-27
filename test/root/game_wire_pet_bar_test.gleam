@@ -104,10 +104,9 @@ pub fn a_player_orders_a_bot_and_dismisses_it_test() -> Nil {
   assert list.any(went, fn(sent) {
     case sent {
       Frame(0x638, body) ->
-        case unit_movement.decode(body) {
-          Ok(moved) -> moved.unit_id == bot
-          Error(_) -> False
-        }
+        unit_movement.decode(body)
+        |> result.map(fn(moved) { moved.unit_id == bot })
+        |> result.unwrap(False)
       _ -> False
     }
   })
