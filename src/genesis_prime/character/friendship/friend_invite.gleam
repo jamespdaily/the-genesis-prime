@@ -357,9 +357,9 @@ fn without_held(invites invites: Invites, id id: Int) -> Invites {
 }
 
 /// What an invite sent to this character leaves: a refusal for a sender the character ignores,
-/// for a character that blocks friend requests,
-/// for a full list of invites (unless the invite replaces one held) or for an id at its bound, else the invite held, shown, timed and
-/// told held. An invite of the same sender held already is closed first, as the new one replaces it.
+/// for a character that blocks friend requests, for a full list of invites (unless the invite
+/// replaces one held) or for an id at its bound, else the invite held, shown, timed and told
+/// held. An invite of the same sender held already is closed first, as the new one replaces it.
 pub fn invitee_told(
   invites invites: Invites,
   friendships friendships: List(store.HeldFriendship),

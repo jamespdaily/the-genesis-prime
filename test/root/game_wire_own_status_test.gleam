@@ -22,15 +22,12 @@ import genesis_prime/data/message/friendship_status
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{AccountId}
 import gleam/list
-import pog
-import support/connection_rule_support as support
 import support/driven_time
 import support/game_wire_support.{
-  connected_as, create_request, created_result, in_select, new_player, send_play,
-  start,
+  connected_again, create_request, created_result, in_select, new_player,
+  send_play, start,
 }
 import support/login_support
-import support/path_unlock_support
 import tools/owned_test
 
 const reply = "Later"
@@ -142,17 +139,7 @@ pub fn whole_server_a_busy_player_answers_a_whisper_and_stays_busy_test() -> Nil
   assert status_in(burst).presence == Busy
     as "opcode.0x3a6: the account is still busy"
   let whisperer =
-    connected_as(
-      started:,
-      port:,
-      account: AccountId(path_unlock_support.account_of(
-        pool: pog.named_connection(started.settings.pool.pool_name),
-        character: whisperer_id,
-      )),
-      login_name: "player2",
-      game_account_id: support.guid_of(0x22),
-      key: support.guid_of(2),
-    )
+    connected_again(started:, port:, number: 2, character_id: whisperer_id)
   let #(_, whisperer_have) = plays(game: whisperer, character_id: whisperer_id)
   let _answered_again =
     whispers_and_is_answered(

@@ -203,21 +203,18 @@ fn presence_asked(
       let state = State(..state, presence:)
       #(state, [presence_sent(state:, account_id:), ..kept(state:)])
     }
-    Other(number) -> {
-      let confirmed = presence_sent(state:, account_id:)
-      case number == not_told_yet {
-        True -> #(state, [confirmed])
-        False -> #(state, [
-          Log(
-            level: LogWarning,
-            text: "the client asked for the presence state "
-              <> int.to_string(number)
-              <> ", which its own code never sets",
-          ),
-          confirmed,
-        ])
-      }
-    }
+    Other(number) if number == not_told_yet -> #(state, [
+      presence_sent(state:, account_id:),
+    ])
+    Other(number) -> #(state, [
+      Log(
+        level: LogWarning,
+        text: "the client asked for the presence state "
+          <> int.to_string(number)
+          <> ", which its own code never sets",
+      ),
+      presence_sent(state:, account_id:),
+    ])
   }
 }
 

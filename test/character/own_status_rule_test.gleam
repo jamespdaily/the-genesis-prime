@@ -19,7 +19,7 @@
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_rule.{Invited, Log}
+import genesis_prime/character/character_rule.{Invited}
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/own_status
 import genesis_prime/character/message as character_message
@@ -32,7 +32,6 @@ import genesis_prime/data/message/friendship_status.{FriendshipStatus}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
-import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/friendship/friend_tell
@@ -48,7 +47,7 @@ import tools/owned_test
 
 pub fn a_state_is_echoed_as_asked_and_saved_only_when_it_lasts_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = support.a_player()
+  let #(state, rules) = friendship_support.a_player()
   let stored = fn(presence, busy_reply) {
     store.AccountSocial(..support.social(), presence:, busy_reply:)
   }
@@ -94,10 +93,11 @@ pub fn a_state_is_echoed_as_asked_and_saved_only_when_it_lasts_test() -> Nil {
       ..
     ] = outs
       as { what <> ": settled before any ask" }
-    assert support.written(outs) == [support.presence_frame(rules, echoed)]
+    assert friendship_support.written(outs)
+      == [support.presence_frame(rules, echoed)]
       as { what <> ": the state is echoed once" }
     assert support.kept(outs) == saved as { what <> ": what is saved" }
-    assert list.any(outs, is_warning) == logged as { what <> ": the log" }
+    assert { driver.warnings(outs:) != [] } == logged as { what <> ": the log" }
     assert account_presence.message_id == 0x3AA
     assert after.status.presence
       == case echoed {
@@ -110,23 +110,16 @@ pub fn a_state_is_echoed_as_asked_and_saved_only_when_it_lasts_test() -> Nil {
   })
 }
 
-fn is_warning(out: character_rule.Out) -> Bool {
-  case out {
-    Log(level: LogWarning, ..) -> True
-    _ -> False
-  }
-}
-
 pub fn replies_are_saved_only_while_busy_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = support.a_player()
+  let #(state, rules) = friendship_support.a_player()
   let entered =
     support.holding(state:, now: Available, stored: support.social())
   let typed = support.replies(away: "Gone", busy: "Later")
 
   // While available the texts are held and nothing is written.
   let #(held, outs) = support.asked(state: entered, rules:, asked: typed)
-  assert support.saves(outs) == [] && support.written(outs) == []
+  assert support.saves(outs) == [] && friendship_support.written(outs) == []
   assert held.status.away_reply == Some("Gone")
     && held.status.busy_reply == Some("Later")
 
@@ -145,7 +138,7 @@ pub fn replies_are_saved_only_while_busy_test() -> Nil {
       asked: support.replies(away: "Gone", busy: "Back soon"),
     )
   assert support.kept(outs) == [#(Busy, Some("Back soon"))]
-  assert support.written(outs) == []
+  assert friendship_support.written(outs) == []
   let #(changed, _) =
     support.answered(state: changed, rules:, answer: store.OwnStatusSaved)
   let #(_, outs) =
@@ -179,7 +172,7 @@ pub fn replies_are_saved_only_while_busy_test() -> Nil {
 
 pub fn each_text_follows_its_client_rule_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = support.a_player()
+  let #(state, rules) = friendship_support.a_player()
   let state =
     support.holding(
       state:,
@@ -210,7 +203,7 @@ pub fn each_text_follows_its_client_rule_test() -> Nil {
     |> list.each(fn(asked) {
       let #(after, outs) = support.asked(state:, rules:, asked:)
       assert is_settled(outs) as what
-      assert support.written(outs)
+      assert friendship_support.written(outs)
         == case fits {
           True -> []
           False -> [support.refusal_frame(text, 37)]
@@ -245,7 +238,8 @@ pub fn each_text_follows_its_client_rule_test() -> Nil {
       }
       False -> {
         assert support.saves(outs) == [] as what
-        assert support.written(outs) == [support.refusal_frame(name, 33)]
+        assert friendship_support.written(outs)
+          == [support.refusal_frame(name, 33)]
           as what
       }
     }
@@ -270,7 +264,8 @@ pub fn each_text_follows_its_client_rule_test() -> Nil {
       }
       False -> {
         assert support.saves(outs) == [] as what
-        assert support.written(outs) == [support.refusal_frame(note, 33)]
+        assert friendship_support.written(outs)
+          == [support.refusal_frame(note, 33)]
           as what
       }
     }
@@ -287,7 +282,7 @@ fn is_settled(outs: List(character_rule.Out)) -> Bool {
 
 pub fn a_saved_value_is_told_and_a_refused_save_puts_the_old_one_back_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = support.a_player()
+  let #(state, rules) = friendship_support.a_player()
   let old =
     store.AccountSocial(
       display_name: Some("Old"),
@@ -332,18 +327,19 @@ pub fn a_saved_value_is_told_and_a_refused_save_puts_the_old_one_back_test() -> 
       let #(after, outs) = support.answered(state: asking, rules:, answer:)
       case answer {
         store.OwnStatusSaved -> {
-          assert support.written(outs) == told as case_
+          assert friendship_support.written(outs) == told as case_
           assert after.status.stored != state.status.stored as case_
         }
         store.DisplayNameTaken if what == "name" -> {
-          assert support.written(outs) == [support.refusal_frame("Newname", 39)]
+          assert friendship_support.written(outs)
+            == [support.refusal_frame("Newname", 39)]
             as case_
           assert after.status.stored == state.status.stored as case_
         }
         _ -> {
-          assert support.written(outs) == back as case_
+          assert friendship_support.written(outs) == back as case_
           assert after.status.stored == state.status.stored as case_
-          assert list.any(outs, is_warning) as case_
+          assert driver.warnings(outs:) != [] as case_
         }
       }
       // A refused save of the state leaves the state of this play as asked.
@@ -373,7 +369,7 @@ pub fn a_saved_value_is_told_and_a_refused_save_puts_the_old_one_back_test() -> 
   |> list.each(fn(row) {
     let #(what, asked, told) = row
     let #(_, outs) = support.asked(state:, rules:, asked:)
-    assert support.written(outs) == told as what
+    assert friendship_support.written(outs) == told as what
     assert support.saves(outs) == [] as what
   })
 
@@ -526,7 +522,7 @@ pub fn a_play_starts_with_the_stored_status_test() -> Nil {
 
 pub fn a_blocked_player_refuses_a_friend_request_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, rules) = support.a_player()
+  let #(state, rules) = friendship_support.a_player()
   let own = friendship_support.own_number(state:)
   let blocked = fn(state: character.State) {
     character.State(

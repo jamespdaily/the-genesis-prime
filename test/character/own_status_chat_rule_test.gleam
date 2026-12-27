@@ -9,7 +9,7 @@
 ////   target ignores gets none (a marked guess).
 
 import genesis_prime/character/character
-import genesis_prime/character/character_rule.{type Out}
+import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/own_status
 import genesis_prime/character/message as character_message
@@ -52,16 +52,6 @@ fn whisper(text: String) -> chat_tell.Tell {
   )
 }
 
-/// The tells to other connections among the outs.
-fn tells(outs: List(Out)) -> List(chat_tell.Tell) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      character_rule.Chatted(effect: chat.Tell(tell:, ..)) -> Ok(tell)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 /// A character in the world with this presence, both replies typed.
 fn target(presence: FriendshipPresence) -> #(character.State, _) {
   let #(state, rules, _) = driver.a_chatter()
@@ -76,7 +66,8 @@ fn replied(
 ) -> Option(chat_tell.AutoReply) {
   let #(_, outs) =
     driver.steps(state:, rules:, messages: [character_message.Told(tell:)])
-  let assert [chat_tell.Heard(whisper: 1, name: "Ab Cd", reply:)] = tells(outs)
+  let assert [#(_, chat_tell.Heard(whisper: 1, name: "Ab Cd", reply:))] =
+    chat_support.tells_of(driver.seen(outs).chatted)
     as "the whisper is heard once"
   reply
 }
@@ -143,7 +134,7 @@ pub fn an_away_or_busy_player_answers_a_whisper_by_itself_test() -> Nil {
         reply: Some(reply),
       )),
     ])
-  assert tells(outs) == []
+  assert chat_support.tells_of(driver.seen(outs).chatted) == []
   let assert [accepted, line] = driver.link_frames(outs:)
   assert accepted.message_id == chat_line_accepted.message_id
   assert line.message_id == chat_line.message_id

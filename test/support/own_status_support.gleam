@@ -38,12 +38,6 @@ import genesis_prime/platform/store/store
 import gleam/list
 import gleam/option.{type Option, Some}
 import support/facts_support
-import support/friendship_support
-
-/// The player and its rules.
-pub fn a_player() -> #(State, Rules) {
-  friendship_support.a_player()
-}
 
 /// The number of the account the rules serve.
 pub fn account(rules: Rules) -> Int {
@@ -150,11 +144,6 @@ pub fn saves(outs: List(Out)) -> List(store.OwnStatusRequest) {
       _ -> Error(Nil)
     }
   })
-}
-
-/// The frames the outs write.
-pub fn written(outs: List(Out)) -> List(Frame) {
-  friendship_support.written(outs:)
 }
 
 /// The row each save of the account writes, as its presence and busy reply.

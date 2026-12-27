@@ -26,18 +26,14 @@ import genesis_prime/data/message/friendship_note_changed.{FriendshipNoteChanged
 import genesis_prime/data/message/friendship_result.{
   type FriendshipResult, FriendshipResult,
 }
-import genesis_prime/platform/store/store.{AccountId}
 import gleam/list
-import pog
-import support/connection_rule_support as support
 import support/driven_time
 import support/friendship_support
 import support/game_wire_support.{
-  connected_as, create_request, created_result, in_select, new_player, send_play,
-  start,
+  connected_again, create_request, created_result, in_select, new_player,
+  send_play, start,
 }
 import support/login_support
-import support/path_unlock_support
 import tools/owned_test
 
 /// The note the invite carries.
@@ -173,17 +169,7 @@ pub fn whole_server_friend_bots_invite_accept_note_test() -> Nil {
   assert listed == [FriendshipEntry(..sender_entry, note: entry_note)]
     as "the 0x03BE of the next login holds the entry with the note"
   let invitee =
-    connected_as(
-      started:,
-      port:,
-      account: AccountId(path_unlock_support.account_of(
-        pool: pog.named_connection(started.settings.pool.pool_name),
-        character: invitee_id,
-      )),
-      login_name: "player2",
-      game_account_id: support.guid_of(0x22),
-      key: support.guid_of(2),
-    )
+    connected_again(started:, port:, number: 2, character_id: invitee_id)
   let #(invitee_listed, _) = plays(game: invitee, character_id: invitee_id)
   assert invitee_listed == [invitee_entry]
     as "the 0x03BE of the invited character's next login holds the entry the accept showed it"
