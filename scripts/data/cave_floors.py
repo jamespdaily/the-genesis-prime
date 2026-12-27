@@ -13,7 +13,7 @@ file it stands on, and whether the walk reaches it ('yes' or 'no'). A creature w
 height and the file.
 
 The floors are those `dungeon_scan.py` gives, among the props near the arrival place (`dungeon_scan.props_near`),
-less those with an underside within HEADROOM above. The ground is not read: a cave lies under it. A model's top
+less those with an underside within dungeon_scan.HEADROOM above. The ground is not read: a cave lies under it. A model's top
 (.m3) is a creature's floor only up to PROP_TOP above a surface of a room (.i3) at that place. A creature's floor is,
 of those at its x and z that the walk reaches, the one nearest its stored height, and with none reached the nearest
 of all.
@@ -21,7 +21,7 @@ of all.
 The walk goes from the highest floor under the arrival place, no farther than FAR, by moves of one STEP east,
 south or both. It takes a neighbour's floor when that is no more than JUMP higher or lower and no triangle crosses
 the line between the two at CHEST above them. It is a line and has no width, so it passes a gap too narrow for a
-body. STEP, FAR, HEADROOM, CHEST and PROP_TOP are marked guesses, and so is JUMP as the deepest drop.
+body. STEP, FAR, CHEST and PROP_TOP are marked guesses, and so is JUMP as the deepest drop.
 
 The script refuses a file it cannot read and an arrival place with no floor under it, naming it, and writes no
 list.
@@ -50,7 +50,6 @@ HEADER = "event\tunit\tx\tz\tfloor\tmodel\treached\n"
 STEP = 0.75  # the length of one move of the walk east or south; at 1.5 it misses narrow ways
 JUMP = 2.5  # UnitProperty2 row 129 (JumpHeight), its defaultValue; that it counts world units is a guess
 FAR = 230.0  # how far from the arrival place the walk goes
-HEADROOM = 2.0  # the room a body needs over its floor
 CHEST = 1.5  # the height over two floors at which the way between them is tried
 PROP_TOP = 3.0  # how far over a room's surface a model's top is still a floor
 BIN = 4.0  # the side of the squares the triangles are sorted into
@@ -148,7 +147,9 @@ class Cave:
             self.known[x, z] = [
                 (height, model)
                 for height, model in dungeon_scan.standable(surfaces)
-                if not any(height + dungeon_scan.SHEET <= under < height + HEADROOM for under in undersides)
+                if not any(
+                    height + dungeon_scan.SHEET <= under < height + dungeon_scan.HEADROOM for under in undersides
+                )
             ]
         return self.known[x, z]
 
