@@ -39,6 +39,7 @@ import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 
 /// The speed a bot runs at, in metres a second, before the owner's MoveSpeedMultiplier: the
 /// client's land speed of a unit with no display (`0x1405b4780`). A guess, without the
@@ -274,6 +275,7 @@ fn carried(
           bot_unit_id: unit_id,
           place:,
           heal: shield.heal,
+          area_effects: shield.area_effects,
         )
       #(entered, list.append(announced, gone))
     }
@@ -350,7 +352,7 @@ fn child_started(
 }
 
 /// A channel's pulse: its go names the creatures of the area around the bot, with no effect
-/// info, and a child cast on each strikes it. The client counts the channel's gos before its
+/// info, and marks each as chosen by the area; a child cast on each strikes it. The client counts the channel's gos before its
 /// 0x7fe (`cast.channel_sequence`), so the go is sent though the area holds nobody.
 fn swept(
   entered entered: unit_state.State,
@@ -372,6 +374,8 @@ fn swept(
       cast_id:,
       phase:,
       place:,
+      area_effects: set.new(),
+      in_area: list.map(foes, fn(foe) { foe.0 }),
       struck: [],
       listed: list.map(foes, fn(foe) { #(foe.0, []) }),
     )

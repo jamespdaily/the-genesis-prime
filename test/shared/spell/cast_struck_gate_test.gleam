@@ -124,6 +124,7 @@ fn went_effects(
       heal_rolls: [],
       node_left_out: dict.new(),
       stack_lodged: [],
+      in_area: [],
     )
   effects
 }
@@ -537,6 +538,7 @@ fn primary_target_go(
       heal_rolls: [],
       node_left_out: dict.new(),
       stack_lodged: [],
+      in_area: [],
     )
   let assert [asked] = support.goes_asked(effects: started)
     as "the parent's go starts the child, which asks for its own go"

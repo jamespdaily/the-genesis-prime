@@ -48,6 +48,7 @@ import support/map_spawn_support
 import support/shown_creature_support
 import support/unit_driver
 import tools/owned_test
+import unit/cast/cast_support
 
 const artillery = #(27_002, 68_333)
 
@@ -615,6 +616,93 @@ pub fn a_channel_blow_lands_at_each_pulse_and_the_cast_ends_with_its_channel_tes
   assert list.map(blows(over.steps), fn(blow) { blow.0 }) == [40, 41, 40, 41]
 }
 
+/// Each go of the casts the frames write, in order, as each unit it names with its target
+/// flags.
+fn flags_of(
+  frames frames: List(Frame),
+  cast_ids cast_ids: List(Int),
+) -> List(List(#(Int, Int))) {
+  list.filter_map(connection_support.gos_in(frames), fn(go) {
+    case list.contains(cast_ids, go.cast_id) {
+      True -> Ok(cast_support.go_flags(go))
+      False -> Error(Nil)
+    }
+  })
+}
+
+/// The run after each blow it has struck is answered at `ms` with `effect` landing.
+fn landing(run run: Run, effect effect: Int, ms ms: Int) -> Run {
+  list.fold(blows(run.steps), run, fn(run, blow) {
+    let #(state, taken) =
+      connection_support.at(
+        state: run.state,
+        ms:,
+        event: connection_support.answered(
+          key: { blow.1 }.key,
+          outcome: strike_tell.Landed(
+            descriptions: [cast_support.landed_blow(effect)],
+            controls: [],
+            armor_removed: 0,
+            gates_passed: [],
+            stack: None,
+          ),
+        ),
+      )
+    stepped(run, state, taken, ms)
+  })
+}
+
+pub fn a_bots_go_marks_the_foes_its_area_chose_and_none_at_its_target_alone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The Bruiserbot: the pulse's one area row is a Proxy (Spell4 35503), so its go lists no
+  // effect on the foes it chose; the damage row of its child (49907) and of the
+  // Artillerybot's shot (34521) is at the target alone (targetFlags 2).
+  let #(owner, _, pressed) =
+    summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others: [
+      Other(unit_id: 41, ahead: 1.0, fights: True),
+    ])
+  let pulsed =
+    landing(
+      run: firing(run: pressed, until_ms: 1250),
+      effect: bruiser.1,
+      ms: 1250,
+    )
+  let written = frames(pulsed.steps)
+  let assert [channel] = channels(written)
+  assert flags_of(frames: written, cast_ids: [channel])
+    == [[#(40, 4), #(41, 4)]]
+    as "the pulse's go marks the foes its area chose"
+  let bot = unit_id_range.bot_unit_id(owner:, count: 0)
+  let children =
+    list.filter_map(connection_support.starts_in(written), fn(start) {
+      case start.caster_unit_id == bot && start.cast_id != channel {
+        True -> Ok(start.cast_id)
+        False -> Error(Nil)
+      }
+    })
+  assert flags_of(frames: written, cast_ids: children)
+    == [[#(40, 0)], [#(41, 0)]]
+    as "each child's go strikes its one target alone"
+  let #(_, pressed) = summoned(level: 50, base: artillery.0, prepare: unchanged)
+  let shot =
+    landing(
+      run: firing(run: pressed, until_ms: 1500),
+      effect: artillery.1,
+      ms: 1500,
+    )
+  let written = frames(shot.steps)
+  let assert [cast] =
+    list.filter_map(connection_support.starts_in(written), fn(start) {
+      case start.spell4_id == 34_521 {
+        True -> Ok(start.cast_id)
+        False -> Error(Nil)
+      }
+    })
+    as "one shot by 1,500 ms"
+  assert flags_of(frames: written, cast_ids: [cast]) == [[#(40, 0)]]
+    as "a shot's row is at its target alone"
+}
+
 pub fn a_blow_strikes_the_five_nearest_foes_within_three_metres_of_the_bot_test() -> Nil {
   use <- owned_test.run(60_000)
   let near = fn(unit_id, ahead) { Other(unit_id:, ahead:, fights: True) }
@@ -764,6 +852,8 @@ pub fn the_repairbots_shield_reaches_its_owner_test() -> Nil {
   assert go.cast_id == child.cast_id
   let assert [target] = go.targets
   assert target.unit_id == owner
+  assert target.flags == 4
+    as "Spell4Effects 179675 has targetFlags 4: the area of the shield's spell"
   let assert [effect] = target.effects
   assert effect.spell4_effects_id == 179_675
   let assert spell_effect_result.Damage(shown) = effect.result

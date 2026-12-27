@@ -276,7 +276,14 @@ pub fn each_repairbot_tier_restores_shield_after_its_shot_test() -> Nil {
       assert attack.cast_ms == 500
       let assert spell_plan.Shot(
         damage_effect_id:,
-        shields: [spell_plan.BotShield(after_ms: 250, spell4_id: shield, heal:)],
+        shields: [
+          spell_plan.BotShield(
+            after_ms: 250,
+            spell4_id: shield,
+            heal:,
+            area_effects: _,
+          ),
+        ],
       ) = attack.blow
       assert damage_effect_id == Spell4EffectsId(damage.id)
       assert shield == Spell4Id(child)
