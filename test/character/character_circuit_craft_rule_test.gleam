@@ -30,6 +30,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/item_added
@@ -46,6 +47,9 @@ import genesis_prime/data/world/grid_point
 import genesis_prime/platform/store/store.{type CurrentCraft, CurrentCraft}
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/unit/sight/shown
+import gleam/dict
+import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
@@ -641,11 +645,23 @@ pub fn the_core_is_taken_from_every_place_the_window_offers_it_test() -> Nil {
 
 pub fn a_roll_below_the_chance_fails_and_a_roll_at_it_passes_test() -> Nil {
   use <- owned_test.run(60_000)
-  // One click on one socket: 0.15625, which is 671,088,640 of the 2^32 words.
+  // One click on one socket: 0.15625. The word of the chance itself passes, and the one below
+  // it fails.
   let press = charged([1, 0, 0, 0, 0])
+  let assert Ok(shown) =
+    circuit_craft.figures(
+      tables: character_tables.shared(),
+      output_item2_id: output_item,
+      press:,
+      socket_groups: air_fire,
+      entitlements: dict.new(),
+    )
+    as "the window shows figures"
+  let boundary = float.round(shown.chance *. 4_294_967_296.0)
+  assert int.absolute_value(boundary - 671_088_640) < 10_000
   let rows = [
-    #("at the chance", 671_088_640, output_item, 290, 1),
-    #("below it", 671_088_639, fail_item, 274, 0),
+    #("at the chance", boundary, output_item, 290, 1),
+    #("below it", boundary - 1, fail_item, 274, 0),
   ]
   list.each(rows, fn(row) {
     let #(name, word, item2, experience_after, pass) = row
@@ -687,7 +703,9 @@ pub fn a_roll_below_the_chance_fails_and_a_roll_at_it_passes_test() -> Nil {
             charges: [1, 0, 0, 0, 0],
             charge_step: 32,
             split: 0,
-            crafter_character_id: store.character_id_number(bench.state.character_id),
+            crafter_character_id: store.character_id_number(
+              bench.state.character_id,
+            ),
           ))
         _ -> None
       }
@@ -727,6 +745,7 @@ pub fn a_broken_circuit_cast_keeps_the_craft_the_core_and_the_credits_test() -> 
   use <- owned_test.run(60_000)
   let bench = bench(crafting())
   let #(running, _) = began(state: bench.state, bench:, press: press())
+  assert running.grid_craft.finishing != None as "the cast is pinned"
   let #(broken, outs) =
     step(
       state: running,
@@ -743,6 +762,14 @@ pub fn a_broken_circuit_cast_keeps_the_craft_the_core_and_the_credits_test() -> 
     && after.items == bench.state.items
     && after.currencies == bench.state.currencies
     && after.grid_craft.current == bench.state.grid_craft.current
+  let #(_, outs) =
+    finished(
+      bench: Bench(..bench, state: after),
+      press: press(),
+      word: passing_roll,
+    )
+  let assert store.FinishCircuit(..) = the_ask(outs:)
+    as "a second cast finishes the craft kept"
 }
 
 pub fn a_circuit_lands_only_on_what_its_cast_began_with_test() -> Nil {
