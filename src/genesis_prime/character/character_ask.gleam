@@ -257,6 +257,7 @@ import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
+import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldItem, type MoveAnswer, ActionSetRefused, ExperienceRefused,
@@ -272,11 +273,12 @@ import gleam/bool
 import gleam/int
 import gleam/option.{type Option, None, Some}
 
-/// Who asked for a reset: the dialog of the visit `visit`, or the command `/resetinstances`,
-/// forwarded as `seq`.
+/// Who asked for a reset: the dialog of the visit `visit`, the command `/resetinstances`,
+/// forwarded as `seq`, or the start of a group finder's match of one, whose copy is `copy`.
 pub type ResetAsker {
   ByDialog(visit: Int)
   ByCommand(seq: Int)
+  ByMatch(copy: MapId)
 }
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that

@@ -96,6 +96,7 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -262,6 +263,7 @@ pub type ClientRequest {
   HousingDecor(asked: HousingDecorAsked)
   HousingVisit(asked: HousingVisitAsked)
   Instance(asked: InstanceAsked)
+  Finder(asked: FinderAsked)
   ItemStore(asked: ItemStoreAsked)
   Ping(message: Ping)
   Pong(message: Pong)
@@ -474,6 +476,20 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Instance(instance_asked.SavedInstancesRequest(message:))
     client_message.SavedInstancesResetRequest(message:) ->
       Instance(instance_asked.SavedInstancesResetRequest(message:))
+    client_message.FinderQueue(message:) ->
+      Finder(finder_asked.FinderQueue(message:))
+    client_message.FinderQueueAsGroup(message:) ->
+      Finder(finder_asked.FinderQueueAsGroup(message:))
+    client_message.FinderLeaveAllQueues(message:) ->
+      Finder(finder_asked.FinderLeaveAllQueues(message:))
+    client_message.FinderLeaveQueue(message:) ->
+      Finder(finder_asked.FinderLeaveQueue(message:))
+    client_message.FinderReadyAnswer(message:) ->
+      Finder(finder_asked.FinderReadyAnswer(message:))
+    client_message.FinderLeaveMatch(message:) ->
+      Finder(finder_asked.FinderLeaveMatch(message:))
+    client_message.FinderTeleport(message:) ->
+      Finder(finder_asked.FinderTeleport(message:))
     client_message.StoreCatalogRequest(message:) ->
       ItemStore(item_store_asked.StoreCatalogRequest(message:))
     client_message.StorePurchase(message:) ->
