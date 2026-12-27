@@ -2510,7 +2510,15 @@ fn bot_made(
         ]),
       )
     }
-    Error(why) -> #(entered, [out.Log(level: LogError, text: why)])
+    Error(why) -> #(entered, [
+      out.Log(
+        level: LogError,
+        text: "no bot of Creature2 "
+          <> int.to_string(summon.bot.creature_id.value)
+          <> " is made: "
+          <> summoned_unit.pet_error_text(why),
+      ),
+    ])
   }
 }
 

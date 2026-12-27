@@ -164,7 +164,7 @@ pub fn a_viewer_gets_the_bot_after_its_owner_and_its_removal_at_its_end_test() -
 }
 
 pub fn a_later_viewer_and_one_awaiting_a_snapshot_each_get_owner_then_bot_once_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let later =
     summons(engineer_alone(), base: artillery, id: 1)
     |> watcher_enters(at: 0.0)
@@ -185,6 +185,25 @@ pub fn a_later_viewer_and_one_awaiting_a_snapshot_each_get_owner_then_bot_once_t
     assert owner_first(done, 2, first)
     assert scene.check(scene: done, connection: 2) == Ok(Nil)
   })
+}
+
+pub fn a_viewer_who_leaves_the_owners_sight_loses_the_bot_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let world = summons(watched(), base: artillery, id: 1)
+  let first = bot(world, 0)
+  assert written(world, 2, first) == ["0x262"]
+  let gone =
+    world
+    |> scene.tells_the_map_it_moved(
+      connection: 2,
+      place: scene.at(10_000.0),
+      seq: 1,
+    )
+    |> scene.settle
+  assert written(gone, 2, first) == ["0x262", "0x355"]
+  assert list.last(written(gone, 2, unit_of(gone, 1))) == Ok("0x355")
+    as "the owner left the viewer's sight too"
+  assert scene.check(scene: gone, connection: 2) == Ok(Nil)
 }
 
 pub fn a_viewer_that_arrives_mid_run_sees_the_bot_on_its_path_test() -> Nil {
@@ -330,7 +349,7 @@ fn map_told(world: scene.Scene, event: scene.Input) -> scene.Scene {
 }
 
 pub fn viewers_get_one_removal_for_each_bot_however_its_owner_goes_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let world =
     watched()
     |> summons(base: artillery, id: 1)

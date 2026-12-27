@@ -139,6 +139,22 @@ pub fn jump_taken(state state: State) -> #(State, Bool) {
   #(State(..state, jumped: False), state.jumped)
 }
 
+/// Why the create of a bot's unit cannot be made from its creature's rows.
+pub type PetError {
+  NoCreatureRow
+  NoHealthAtLevel
+  NoDisplay
+}
+
+/// The row a bot's create lacks, for its log line.
+pub fn pet_error_text(error error: PetError) -> String {
+  case error {
+    NoCreatureRow -> "Creature2 holds no row of it"
+    NoHealthAtLevel -> "it has no health at this level"
+    NoDisplay -> "its display group holds no display"
+  }
+}
+
 /// The bot of `summon` as its create needs it, at `place`, at its owner's level: its
 /// creature's own health at that level and the first display of its creature's group. It
 /// takes its owner's faction, a guess.
@@ -149,22 +165,22 @@ pub fn pet_of(
   level level: Int,
   faction_id faction_id: Int,
   place place: Place,
-) -> Result(Pet, String) {
+) -> Result(Pet, PetError) {
   let creature_id = summon.bot.creature_id
   use row <- result.try(
     creature2.get(tables, creature_id)
-    |> result.replace_error("Creature2 holds no row of the bot's creature"),
+    |> result.replace_error(NoCreatureRow),
   )
   use health <- result.try(
     spawn.health_at(tables:, row:, level:)
-    |> result.replace_error("the bot's creature has no health at this level"),
+    |> result.replace_error(NoHealthAtLevel),
   )
   use display_info_id <- result.map(
     spawn.first_display(
       looks: spawn.looks(tables:),
       group: row.creature2_display_group_id,
     )
-    |> result.replace_error("the bot's creature has no display"),
+    |> result.replace_error(NoDisplay),
   )
   Pet(
     owner_unit_id:,

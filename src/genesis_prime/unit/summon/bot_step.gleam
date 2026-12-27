@@ -198,8 +198,12 @@ fn followed(bot bot: Bot, seen seen: Seen) -> #(Bot, List(Effect)) {
         | creature_path.Timed(..)
         | creature_path.Routed(..) -> []
       }
-      let points = list.flatten([[here], ahead, bot.trail])
-      let #(via, to) = cut_short(points:, by: stop_short)
+      let #(via, to) =
+        cut_short(
+          first: here,
+          rest: list.append(ahead, bot.trail),
+          by: stop_short,
+        )
       run(bot: Bot(..bot, trail: []), from: here, via:, to:, seen:)
     }
   }
@@ -301,7 +305,7 @@ fn run(
   to to: Place,
   seen seen: Seen,
 ) -> #(Bot, List(Effect)) {
-  let assert Ok(path) =
+  let path = case
     creature_path.through(
       from:,
       via:,
@@ -309,20 +313,25 @@ fn run(
       speed: seen.speed,
       now_ms: seen.now_ms,
     )
-    as "a trail and the path ahead of it are under the most a kind 4 holds"
+  {
+    Ok(path) -> path
+    // More places than a kind 4 holds, which the trail's cap stays under: straight there.
+    Error(creature_path.TooManyPoints(..)) ->
+      creature_path.straight(from:, to:, speed: seen.speed, now_ms: seen.now_ms)
+  }
   #(Bot(..bot, path:), [
     Ran(path),
     Wait(creature_path.arrives_ms(path, seen.now_ms) - seen.now_ms),
   ])
 }
 
-/// The places between the first and the end of the way through `points`, and that end: the
-/// way's own point `by` metres short of its last.
+/// The places between `first` and the end of the way from it through `rest`, and that end:
+/// the way's own point `by` metres short of its last.
 fn cut_short(
-  points points: List(Place),
+  first first: Place,
+  rest rest: List(Place),
   by by: Float,
 ) -> #(List(Place), Place) {
-  let assert [first, ..rest] = points as "the way starts where the bot is"
   cut_back(backwards: list.reverse(rest), first:, by:)
 }
 

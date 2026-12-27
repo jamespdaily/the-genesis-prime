@@ -36,6 +36,7 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import map/map_support
 import shared/creature/spawn_support
 import support/connection_rule_support as support
@@ -227,7 +228,7 @@ fn armed_more(unit: unit_state.State) -> unit_state.State {
 }
 
 pub fn a_bots_blow_does_its_rows_damage_with_its_owners_level_and_power_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each([artillery, repair, diminisher], fn(row) {
     let #(base, effect) = row
     let damage = fn(fought) {
@@ -246,7 +247,7 @@ pub fn a_bots_blow_does_its_rows_damage_with_its_owners_level_and_power_test() -
 }
 
 pub fn the_blow_is_shown_as_the_bots_and_its_threat_is_the_owners_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let fought = fight(level: 50, base: artillery.0, prepare: unchanged)
   let tell = first_blow(fought)
   let assert strike_tell.PlayerStriker(unit_id: striker, ..) = tell.striker
@@ -268,9 +269,9 @@ pub fn the_blow_is_shown_as_the_bots_and_its_threat_is_the_owners_test() -> Nil 
   assert cast.primary_target_unit_id == foe_unit
   assert list.any(frames(fought), fn(frame) {
     frame.message_id == spell_go.message_id
-    && case spell_go.decode(frame.body) {
-      Ok(go) -> go.cast_id == cast.cast_id
-      Error(_) -> False
+    && {
+      spell_go.decode(frame.body) |> result.map(fn(go) { go.cast_id })
+      == Ok(cast.cast_id)
     }
   })
     as "its 0x7f4 is of the bot's cast"
@@ -317,7 +318,7 @@ fn creature_step(
 }
 
 pub fn a_kill_by_a_bot_counts_for_its_owner_and_their_party_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let fought = fight(level: 50, base: artillery.0, prepare: unchanged)
   let tell = first_blow(fought)
   let lethal =
@@ -356,7 +357,7 @@ pub fn a_kill_by_a_bot_counts_for_its_owner_and_their_party_test() -> Nil {
 }
 
 pub fn a_blow_with_no_answer_closes_and_the_next_attack_starts_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let fought = fight(level: 50, base: artillery.0, prepare: unchanged)
   let casts = list.map(blows(fought), fn(strike) { { strike.1 }.key.cast_id })
   assert list.length(list.unique(casts)) >= 2

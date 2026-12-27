@@ -16444,12 +16444,14 @@ grade = "sure"
 ["Spell4Effects.effectType.98.dataBits03"]
 statement = "On the Bruiserbot's SummonPet rows, dataBits03 is the time between the bot's attacks, in milliseconds: the tooltip of each of its nine summon spells prints that column of the spell's own row as the attack's period ('physical damage twice every $(eff=97895.data03MS)s'), and the value is 2000. The other three bots' summon rows hold 1500 (Artillerybot, Diminisherbot) and 3000 (Repairbot), the same in every tier and in both rows of each summon; their tooltips do not use the column, and say 'every 2s', 'every 2s' and 'every 3s' as plain text."
 proof = "Texts (`client_files.py text`) 392827 and 491362, 491363, 491364, 491369 to 491373, the action bar tooltips of Spell4 42894 and 56310 to 56317, name data03MS of rows 97895, 134340, 134344, 134348, 134353, 134356, 134359, 134362 and 134365, each a type 98 row of the same spell. Plain texts: 390382, 575528 and 491336 to 491343 (Artillerybot), 390920, 490776 to 490778 and 490816 to 490820 (Diminisherbot), 390229, 490356 to 490358 and 490360 to 490364 (Repairbot). Rows: `gleam run -m tools/table_rows -- Spell4Effects effectType=98`: the 74 rows of the 37 spells whose dataBits00 is 42682 to 42685 or 59845 to 59848."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the table rows and the tooltips' text; no client code that reads the column was read."
 
 ["Spell4.engineer_bot_attacks"]
 statement = "The client's own descriptions name each Engineer bot's attack spells, tiers 1 to 9, and each spell holds the one Damage row that the bot's summon tooltip of the same tier names. Artillerybot 'Auto Attack': 34521 and 56257 to 56264 (range 30). Repairbot 'Auto Attack': 49983 and 55830 to 55837 (range 25). Diminisherbot 'Auto Attack': 34429 and 56029 to 56036 (range 6). These 27 have castTime 500. Bruiserbot 'Crush - damage': 49907 and 56326 to 56333; the tier 1 spell is cast by the Proxy row 71392 of 35503, 'Crush - Auto Attack - Tier 1'. Each Damage row has targetFlags 2."
 proof = "`gleam run -m tools/table_rows -- Spell4 34521 49983 34429 49907 35503` and the tiers' IDs (description 'Engineer - Pet - Artillery Bot - Auto Attack - Tier 1' and so on, targetMaxRange, castTime), and `-- Spell4Effects` 68333, 134262 to 134269 (Artillerybot), 119023, 133264 to 133271 (Repairbot), 68022, 133748 to 133755 (Diminisherbot), 118531, 134376 to 134383 (Bruiserbot): effectType 8, targetFlags 2, column spellId. The tooltips are the texts of Spell4Effects.effectType.98.dataBits03. Row 71392: effectType 26, spellId 35503, dataBits00 49907."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the table rows and descriptions; no client code that ties a bot to its attack spells was read."
 
 ["Spell4.85474"]
 statement = "Spell 85474 'Turret Immune' (base 60621): the tutorial Sim-Turret's damage immunity. One effect, 224666, SpellEffectImmunity to Damage until removed. Its caster prerequisite 41738 (type 15, comparison 2, value 85474) refuses it while the turret already has it. Tooltip 748852: 'This turret is protected from damage unless it is interrupted while charging.'"

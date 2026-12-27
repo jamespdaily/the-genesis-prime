@@ -313,7 +313,9 @@ fn bot_news(
       )
     {
       // A bot the owner was written has its pet: it was made by the same call.
-      Error(_) -> []
+      Error(summoned_unit.NoCreatureRow)
+      | Error(summoned_unit.NoHealthAtLevel)
+      | Error(summoned_unit.NoDisplay) -> []
       Ok(pet) -> [
         unit_news.PeerNews(unit_id:, news: unit_news.PetAppeared(pet:)),
         ..case creature_path.rest_of(path:, now_ms:) {
