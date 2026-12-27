@@ -1,5 +1,5 @@
-//// The dungeons: which worlds are one, and each built dungeon's entrance, exit,
-//// start and the place its exit returns a player to.
+//// The dungeons and built expeditions: which worlds keep a copy, and each built one's
+//// entrances, exit, start and the places it returns a player to.
 ////
 //// ```
 //// entrance creature ─▶ by_entrance ─▶ start          (unit/movement/portal)
@@ -8,26 +8,30 @@
 //// place in the pit  ─▶ fall_landing ─▶ start         (unit/movement/movement_step)
 //// ```
 ////
-//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind).
-////   Which copy of it a character enters is genesis_prime/character/residence/residence_map's.
+//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind),
+////   or a world with a record here, as the expedition Infestation is (World type 1, which
+////   179 worlds have, most of them quest worlds). Each keeps a copy for a group; which copy
+////   a character enters is genesis_prime/character/residence/residence_map's.
 //// - **Built:** the Ruins of Kel Voreth (World 1336), Stormtalon's Lair (382), the
-////   Sanctuary of the Swordmaiden (1271) and Skullcano (1263), and no other. Each entrance
-////   is a portal outside (genesis_prime/unit/movement/portal): walked into, but for
-////   Skullcano's boat, which is clicked (`Creature2.32444`). Each exit (Creature2 40771,
-////   40770, 41148 and 40772) casts its activate spell 1817 for 2,000 ms and holds no
-////   teleport effect (`Creature2.40771`, `Creature2.40770`), so the server moves the player
-////   when the cast finishes.
+////   Sanctuary of the Swordmaiden (1271), Skullcano (1263) and Infestation (1232), and no
+////   other. Each entrance is a portal outside (genesis_prime/unit/movement/portal): walked
+////   into, but for Skullcano's boat (`Creature2.32444`) and Infestation's two shuttles
+////   (`Creature2.22988`), which are clicked. Each dungeon's exit (Creature2 40771, 40770,
+////   41148 and 40772) casts its activate spell 1817 for 2,000 ms and holds no teleport
+////   effect (`Creature2.40771`, `Creature2.40770`); Infestation's (`Creature2.22806`) casts
+////   spell 29644. The server moves the player when the cast finishes.
 //// - **The group finder** queues for a dungeon by its MatchingGameMap row
 ////   (`MatchingGameMap.kel_voreth`): Kel Voreth's alone is named, not Stormtalon's Lair's,
-////   the Sanctuary's or Skullcano's, as a queue of several maps and the choice of one are
-////   not built (genesis_prime/character/group/finder).
-//// - **Starts:** WorldLocation2 40297, 17697 and 17870 are another server's values, marked
-////   guesses. 34428 is this project's marked guess.
-//// - **Return places:** WorldLocation2 24997, 12676, 32913 and 45623, beside each entrance
-////   and outside it: this project's marked guesses, because no column names a row's
-////   purpose.
-//// - **The boat's dialog** is taken up to 9.0 between the two bodies' edges, for Enter and
-////   for the end of the visit: the range 6.0 of interaction kind 36 (`0x140c48b70`) and the
+////   the Sanctuary's, Skullcano's or Infestation's, as a queue of several maps and the
+////   choice of one are not built (genesis_prime/character/group/finder).
+//// - **Starts:** WorldLocation2 40297, 17697, 17870 and 49654 are another server's values,
+////   marked guesses. 34428 is this project's marked guess.
+//// - **Return places:** WorldLocation2 24997, 12676, 32913, 45623, 16585 and 28998, beside
+////   each entrance and outside it: this project's marked guesses, because no column names a
+////   row's purpose. Infestation has one for each faction, beside that faction's shuttle;
+////   wherever the place is asked for, it is that of the player's faction.
+//// - **A clicked entrance's dialog** is taken up to 9.0 between the two bodies' edges, for
+////   Enter and for the end of the visit: the range 6.0 of interaction kind 36 (`0x140c48b70`) and the
 ////   3.0 an interaction adds (`0x1403add00`), beyond which the client ends it
 ////   (`0x1403e85d0.interaction_check`). Its click is held to its spell's range, as any
 ////   activate cast is.
@@ -51,7 +55,7 @@ import genesis_prime/data/kind/world_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type Faction2Id, type PublicEventObjectiveId, Creature2Id,
-  MatchingGameMapId, PublicEventObjectiveId, WorldId,
+  Faction2Id, MatchingGameMapId, PublicEventObjectiveId, WorldId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
@@ -124,7 +128,7 @@ const pads = [
   Pad(25_368, 18_120, after: Some(PublicEventObjectiveId(323))),
 ]
 
-/// The built dungeons (the module doc).
+/// The built dungeons and expeditions (the module doc).
 const dungeons: List(Dungeon) = [
   Dungeon(
     world_id: 1336,
@@ -167,14 +171,27 @@ const dungeons: List(Dungeon) = [
     fall_height: None,
     finder_map_id: None,
   ),
+  Dungeon(
+    world_id: 1232,
+    entrances: [
+      Entrance(22_988, 16_585, faction: Some(Faction2Id(167))),
+      Entrance(36_831, 28_998, faction: Some(Faction2Id(166))),
+    ],
+    exit_creature_id: 22_806,
+    start_location_id: 49_654,
+    entry: Clicked(reach: 9.0),
+    fall_height: None,
+    finder_map_id: None,
+  ),
 ]
 
-/// Whether the world is a dungeon.
+/// Whether the world keeps a copy for a group: a dungeon, or a built expedition.
 pub fn is_dungeon(
   tables tables: table_store.Tables,
   world_id world_id: Int,
 ) -> Bool {
-  case world.get(tables:, id: WorldId(world_id)) {
+  result.is_ok(by_world(world_id:))
+  || case world.get(tables:, id: WorldId(world_id)) {
     Ok(row) -> world_kind.kind_of(row.type_) == world_kind.Dungeon
     Error(Nil) -> False
   }
@@ -227,9 +244,16 @@ pub fn start(
 pub fn return_place(
   tables tables: table_store.Tables,
   dungeon dungeon: Dungeon,
-  faction _faction: Faction2Id,
+  faction faction: Faction2Id,
 ) -> Result(Place, Nil) {
-  use entrance <- result.try(list.first(dungeon.entrances))
+  use entrance <- result.try(
+    list.find(dungeon.entrances, fn(entrance) {
+      case entrance.faction {
+        Some(own) -> own == faction
+        None -> True
+      }
+    }),
+  )
   start_place.place_of_row(tables:, location_id: entrance.return_location_id)
 }
 

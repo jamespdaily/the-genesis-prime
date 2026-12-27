@@ -21,11 +21,12 @@
 ////   at the same heights (genesis_prime/data/world/dungeon). The
 ////   origin is the middle of a tall vortex, and the floor a player walks in on lies about
 ////   23 m below it.
-//// - **A clicked entrance** (Skullcano's boat) asks for no walk. Its click is held to its
+//// - **A clicked entrance** (Skullcano's boat, Infestation's shuttles) asks for no walk. Its click is held to its
 ////   spell's range as any activate cast, 3.0 edge to edge (`opcode.0x97.range`). Its Enter
 ////   is taken, and its visit goes on, within the entrance's reach, the 9.0 the client holds
 ////   the dialog to (genesis_prime/data/world/dungeon). Below the boat's level of 32 the
-////   client offers no use of it (`prerequisiteIdAnimState` 19502). The client can close the
+////   client offers no use of it (`prerequisiteIdAnimState` 19502), and below 17 none of a
+////   shuttle (5564, `Creature2.22988`). The client can close the
 ////   dialog without a word, so an open visit alone bars nothing. The client's 0x07EA of
 ////   kind 0x24, sent for a portal of type 1 (`0x1403b9720`), is left unanswered.
 //// - **A visit** is one stay inside, or one click. An answer for another visit, or for a

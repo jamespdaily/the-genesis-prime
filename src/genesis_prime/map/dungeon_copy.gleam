@@ -14,8 +14,8 @@
 //// made new                        ─▶ nothing stays dead
 //// ```
 ////
-//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/world/dungeon
-////   `is_dungeon`).
+//// - **A dungeon**, here, is a World row of the dungeon kind or a built expedition
+////   (genesis_prime/data/world/dungeon `is_dungeon`).
 //// - **What is killed stays dead** until the reset: bezgelor's own choice for an instance, a
 ////   marked guess.
 //// - **The reset** after 10 minutes with no player inside is bezgelor's time, a marked
