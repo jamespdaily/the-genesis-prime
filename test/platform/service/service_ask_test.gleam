@@ -1085,6 +1085,11 @@ pub fn a_service_whose_start_step_asks_finishes_starting_before_the_ask_is_made_
   assert open_wait.received(from: calls, what: "the ask's request")
     == OfGate(gate_rule.Await(1))
     as "the ask was made after the start returned"
+  // The service reports the ask before it sends it, and monitors the gate once it has sent it.
+  let assert Ok(gate_pid) = process.named(gate) as "the gate runs"
+  event_wait.until("the service waits for the gate", fn() {
+    list.contains(mailbox_support.monitored(pid_of(service)), gate_pid)
+  })
   assert ask_support.open_key(gate, 1) == 1
     as "the gate held the ask the started service made"
   let assert #(
@@ -1095,7 +1100,6 @@ pub fn a_service_whose_start_step_asks_finishes_starting_before_the_ask_is_made_
     _,
   ) = service_ask_support.took(from: observed)
     as "the outcome is the first input after Started"
-  let _call = pid_of(service)
   let _reason = ask_support.stop_tree(tree)
   Nil
 }
