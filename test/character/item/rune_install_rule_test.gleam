@@ -17,7 +17,7 @@
 import character/world_entry_support
 import genesis_prime/character/character.{State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/inventory
 import genesis_prime/character/message as character_message
@@ -46,6 +46,7 @@ import support/crafted_support
 import support/facts_support
 import support/fixture_tables
 import support/mail_support
+import support/path_unlock_support
 import support/rune_support
 import tools/owned_test
 
@@ -108,12 +109,7 @@ fn saved() -> character_message.Message {
 
 /// The request the outs ask the store, `Error` when they ask none.
 fn asked(outs outs: List(Out)) -> Result(store.Request, Nil) {
-  list.find_map(outs, fn(out) {
-    case out {
-      Ask(request:, ..) -> Ok(request)
-      _ -> Error(Nil)
-    }
-  })
+  list.first(path_unlock_support.asked(outs:))
 }
 
 /// The frames of the answers among those the outs write.

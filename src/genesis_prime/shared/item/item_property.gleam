@@ -532,7 +532,7 @@ type Rows {
 }
 
 /// The item's own Item2 row; a missing one is `NoRow`.
-fn item_row(
+pub fn item_row(
   tables tables: table_store.Tables,
   item2_id item2_id: Int,
 ) -> Result(item2.Item2, ItemPropertyError) {

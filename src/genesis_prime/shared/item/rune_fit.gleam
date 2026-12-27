@@ -19,7 +19,7 @@
 //// - **A rune that no longer fits**, as after a table change, stays in its slot and counts
 ////   for nothing, and so does a second copy of a rune of a set (`0x14040cba0`).
 
-import genesis_prime/data/table/id.{Item2Id, UnitProperty2Id}
+import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/item_special
@@ -152,13 +152,19 @@ pub fn fitting(
   case item.words.runes {
     None -> Ok([])
     Some(runes) -> {
-      use host <- result.try(row(tables:, item2_id: item.item2_id.value))
+      use host <- result.try(item_property.item_row(
+        tables:,
+        item2_id: item.item2_id.value,
+      ))
       let types = sent_words.rune_types(word: runes.slot_word)
       list.zip(types, runes.rune_item_ids)
       |> list.filter(fn(slot) { slot.1 != 0 })
       |> list.try_fold([], fn(held, slot) {
         let #(slot_type, rune_id) = slot
-        use rune <- result.try(row(tables:, item2_id: rune_id))
+        use rune <- result.try(item_property.item_row(
+          tables:,
+          item2_id: rune_id,
+        ))
         use fits <- result.map(fits(
           tables:,
           rune:,
@@ -175,14 +181,6 @@ pub fn fitting(
       |> result.map(list.reverse)
     }
   }
-}
-
-fn row(
-  tables tables: table_store.Tables,
-  item2_id item2_id: Int,
-) -> Result(Item2, ItemPropertyError) {
-  item2.get(tables:, id: Item2Id(item2_id))
-  |> result.replace_error(item_property.NoRow(table: "Item2", id: item2_id))
 }
 
 /// The load's check that no rune of the tables has two properties.
