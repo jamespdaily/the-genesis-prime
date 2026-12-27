@@ -3,9 +3,25 @@
 //// character's rule asks the store, carries the effects out, tells the characters of the other
 //// account and reads the list again.
 ////
-//// What the client was told is held by friendship id and invite id, so a read sends only what
-//// differs from it. The client passes over an account friend it holds, so a new nickname or
-//// public note reaches it at the next login.
+//// ```
+//// 0x0397, 0x0398, add by name ─▶ asked ─▶ Settled(effects)      a refusal, no ask
+//// 0x03A1, 0x03A2, 0x03AF      ─▶       └▶ Writes(request, sent) ─ the store writes ─▶ written
+////   written ─▶ Done: the result or what is gone (0x03C4, 0x03A0, 0x03B0), the names to tell,
+////              and whether the list is read again
+//// entry, a tell, an own write ─ the store reads ─▶ listed ─▶ gone: 0x03B0, 0x03A0
+////                                                        └▶ then new: 0x03A3, 0x039F
+//// ```
+////
+//// - What the client was told is held by friendship id and invite id, so a read sends only what
+////   differs from it. The client passes over an account friend it holds (`opcode.0x3a3.adds`), so
+////   what is gone goes first, and a new nickname or public note reaches it at the next login.
+//// - A map change keeps what is held (`0x1405dd5a0.lists_map_change`); an entry from character
+////   select starts with nothing held (`0x1405dd5a0.lists_lifetime`).
+//// - An email is 5 to 250 units with no space, and the note beside it at most 128
+////   (`0x1403e0b60.account_rules`, `0x1403e0b60.rule_21_and_22`).
+//// - An invite by email never tells whether an account has the address (`invite_result`), and no
+////   ask kind or log line holds the address (`Sent`).
+//// - A friend is shown offline by a time of last play other than 0 (`0x1405dcee0.offline`).
 
 import genesis_prime/character/character_name
 import genesis_prime/character/friendship/friend_invite
@@ -169,6 +185,7 @@ pub fn gaps() -> List(gap.Entry) {
       "a friend who hides or plays reads as last online a short time ago, since the last save of a character in the world is less than a minute old",
       "ten accounts working together can fill a player's waiting invites by email and then read 16 by the player's character name, which ties the email to the name",
       "a new nickname or public note reaches a friend at the friend's next login only, as the client passes over a friend it holds",
+      "a read of the list that fails at the entry: the player sees no account friends and no reason, until the next map change, tell, own accept, decline or removal, or login",
       "the private note of an account friend (0x039D) and the account whisper",
       "the client's word filter, which the server does not apply to the note of an invite",
       "the report of an account friend invite (report source 9), which is logged as unhandled",

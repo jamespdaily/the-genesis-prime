@@ -35,9 +35,11 @@
 ////   character row lock, one wait for each of its channels' row locks, its guild's row lock,
 ////   then the delete's own rows: the count of its channels and three; a founding's character
 ////   row lock, then its guild's name behind another transaction's uncommitted insert of the
-////   same name: two); and a server stop shortens the asker's bound after the ask was made,
-////   which the worker does not learn, so a worker behind a held row can be ended by the stop
-////   before its limit, and its backend waits as before, on a node that is stopping.
+////   same name: two; a write of the account's friends, its character's row lock, then the locks
+////   of the two accounts in one statement: two); and a server stop shortens the asker's bound
+////   after the ask was made, which the worker does not learn, so a worker behind a held row can
+////   be ended by the stop before its limit, and its backend waits as before, on a node that is
+////   stopping.
 //// - **Failures.** `unit_of_work.attempt` maps pog's `ConnectionUnavailable`,
 ////   `QueryTimeout`, Postgres's 57014 (a cancelled statement, as the unit's limit does) and a pool not running to
 ////   `Unavailable`; a refused
