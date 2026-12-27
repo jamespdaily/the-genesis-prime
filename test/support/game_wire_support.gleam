@@ -1922,6 +1922,17 @@ pub fn read_settled(
   #(list.append(first, second), have)
 }
 
+/// The player's frames once the driven clock has moved past one friends' round, 5 seconds.
+pub fn after_a_round(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+) -> #(List(Frame), BitArray) {
+  driven_time.wait_until_quiet(time)
+  driven_time.advance(time:, ms: 5000)
+  read_settled(time:, game:, have:)
+}
+
 /// The settled read (`read_settled`), failing when the frame `found` looks for is not among
 /// the frames it read: the participants are quiet and no input waits for them, so nothing
 /// more can happen before the clock moves, and the panic names `what`. It has no deadline of
@@ -1969,11 +1980,19 @@ pub const without_the_interrupters_recharge = [
 ]
 
 /// Runs the body on the client's rows with Paralytic Surge's recharge taken off
-/// (`without_paralytic_surges_recharge`): the fight presses it four times in a row.
+/// (`without_paralytic_surges_recharge`): the fight presses it four times in a row. The tables
+/// are stored for the run (`fixture_tables.stored_changes`).
 pub fn on_rows_without_paralytic_surges_recharge(
   body body: fn(table_store.Tables) -> a,
 ) -> a {
-  fixture_tables.changes(edits: [without_paralytic_surges_recharge], body:)
+  body(
+    fixture_tables.stored_changes(
+      name: "without_paralytic_surges_recharge",
+      edits: [
+        without_paralytic_surges_recharge,
+      ],
+    ),
+  )
 }
 
 /// Whether the frames hold the 0x7fe of the cast.

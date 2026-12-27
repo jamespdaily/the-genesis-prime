@@ -781,11 +781,11 @@ pub fn friendship_rule_invite_to_an_ignoring_character_test() -> Nil {
           watch:,
           inviter: sender_number,
           invitee: own,
-          result: 2,
+          result: 4,
         ),
       ),
     ]
-    as "the sender is told result 2, a marked guess: the client cannot see another player's list"
+    as "the sender is told result 4, player offline, a marked guess: the sender must not learn that the player is online"
   assert invites_support.written_ids(outs:) == []
     && done.invites == state.invites
     as "nothing is shown at the invitee and nothing is held"

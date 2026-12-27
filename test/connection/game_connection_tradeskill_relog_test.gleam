@@ -69,9 +69,9 @@ pub fn a_learned_tradeskill_is_in_the_login_list_after_a_relog_test() -> Nil {
       tradeskill_id: 1,
       experience: 0,
       active: 1,
-      field_4: 0,
-      field_5: 0,
-      field_6: <<0:size(320)>>,
+      property_proficiency_mask: 0,
+      talent_points: 0,
+      talent_bonus_ids: <<0:size(320)>>,
     )
     as "the client is told tradeskill 1, no experience, active"
   // The relog: the next login's load gives the row back, and the play sends it in a 0x856.

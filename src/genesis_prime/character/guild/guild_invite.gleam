@@ -139,6 +139,9 @@ pub fn invited(
       character_name.fold(name:) != character_name.fold(name: invitee.name),
       Some(guild_result.UnknownCharacter),
     )
+    // Ahead of every other reason, and as for a name no connection holds: the inviter must not
+    // learn that a player who ignores it is in the world (the server's choice).
+    use <- bool.guard(invitee.ignores, Some(guild_result.UnknownCharacter))
     use <- bool.guard(
       invitee.in_guild,
       Some(guild_result.CharacterCannotJoinMoreGuilds),
@@ -147,7 +150,6 @@ pub fn invited(
       option.is_some(invites.held),
       Some(guild_result.CharacterAlreadyHasAGuildInvite),
     )
-    use <- bool.guard(invitee.ignores, Some(guild_result.InviteDeclined))
     // A view that is not settled may yet name a guild. No faction is tested: a guild takes
     // players of both (the client's one sender of an invite tests none, `0x14057e7b0`).
     use <- bool.guard(!invitee.settled, Some(guild_result.UnableToProcess))

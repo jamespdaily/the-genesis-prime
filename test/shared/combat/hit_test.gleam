@@ -392,6 +392,37 @@ pub fn a_blow_is_taken_by_the_absorb_then_the_shields_share_of_the_rest_then_hea
   assert mitigated.damage.health_damage_with_overkill == 15
 }
 
+pub fn a_shield_never_takes_more_than_the_blow_test() -> Nil {
+  use <- owned_test.run(5000)
+  // ShieldMitigationMax passes 1 under a Medic's Barrier: its child 41369 adds 1.0 to a
+  // shield's 0.625. The whole blow is then the shield's, and no more: a blow of 19 would else
+  // take round(19 x 1.625) = 31 of the shield and tell -12 of health damage, which the
+  // client's field cannot hold.
+  let barrier = Defence(..shielded, shield_mitigation_max: 1.625)
+  list.each(
+    [
+      #("the shield holds more than the blow", 100, 19, 0, 100, 81),
+      #("the shield holds the blow exactly", 19, 19, 0, 100, 0),
+      #("the shield holds less: health takes the rest", 10, 10, 9, 91, 0),
+    ],
+    fn(row) {
+      let #(name, held, by_shield, to_health, health_left, shield_left) = row
+      let assert Landed(descriptions: [description], health:, shield:, ..) =
+        hit.apply(
+          target: vitals(health: 100, shield: held),
+          absorbs: [],
+          offence: strike_of(damages: [19]),
+          defence: barrier,
+          rolls: no_luck,
+        )
+        as name
+      assert description.damage.shield_absorbed == by_shield as name
+      assert description.damage.health_damage_with_overkill == to_health as name
+      assert health == health_left && shield == shield_left as name
+    },
+  )
+}
+
 pub fn a_blow_of_a_type_outside_the_mask_passes_the_absorb_test() -> Nil {
   use <- owned_test.run(5000)
   let blow_of = fn(damage_type, mask) {

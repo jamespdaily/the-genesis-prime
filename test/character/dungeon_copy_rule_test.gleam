@@ -41,19 +41,14 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/groups/groups_rule.{type Identity, GroupId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/unit_facts.{type Facts}
-import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
-import genesis_prime/unit/movement/movement
-import genesis_prime/unit/out
 import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import root/unit_take_support
 import support/character_rule_driver_support as driver
 import support/dungeon_scene_support.{type Scene}
 import support/groups_rule_support as groups
-import support/place_support
 import support/portal_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -281,6 +276,7 @@ fn entrance_asked(scene: Scene) -> character_message.Message {
     from: scene.state.unit,
     visit: 4,
     world_id: 1336,
+    return_location_id: None,
   )
 }
 
@@ -484,7 +480,11 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     assert copy_asks(outs) == asked(1232)
       as "the built expedition, which keeps a copy too"
     assert lines(outs) == 0
-    let #(_, outs) = dungeon_scene_support.steps(fifth, [answer])
+    let #(sixth, outs) = dungeon_scene_support.steps(fifth, [answer])
+    assert copy_asks(outs) == asked(3180)
+      as "the second built expedition, asked last"
+    assert lines(outs) == 0
+    let #(_, outs) = dungeon_scene_support.steps(sixth, [answer])
     assert list.map(driver.settled_frames(outs), fn(frame) { frame.message_id })
       == [chat_line.message_id]
       as "one system line, and neither 0x154 nor 0x155"
@@ -583,39 +583,15 @@ pub fn a_request_for_saved_raids_lists_none_test() -> Nil {
 fn unit_moved_out(
   dead dead: Bool,
 ) -> #(List(#(Place, Option(Int))), player_life.State) {
-  let deep =
-    place_support.at(
-      world_id: 1336,
-      world_zone_id: 1662,
-      x: 400.0,
-      y: -870.0,
-      z: 300.0,
-    )
-  let unit = unit_take_support.entered_as(class_id: 4, level: 22)
   let unit =
-    unit_state.State(
-      ..unit,
-      entered_at: deep,
-      movement: movement.entered(place: deep),
-      life: case dead {
-        True -> player_life_support.dead()
-        False -> unit.life
-      },
+    dungeon_scene_support.unit_at(
+      place: dungeon_scene_support.deep_inside(),
+      dead:,
     )
-  let #(after, outs) =
-    unit_take_support.take(
-      state: unit,
-      input: unit_input.FromCharacter(unit_message.MovedOut(
-        from: unit.character,
-      )),
-    )
+  let #(after, outs) = dungeon_scene_support.moved_out(unit)
   let moves =
-    list.filter_map(outs, fn(written) {
-      case written {
-        out.ToCharacter(character_message.MapChange(move:, ..)) ->
-          Ok(#(move.place, move.health))
-        _ -> Error(Nil)
-      }
+    list.map(dungeon_scene_support.moves_asked(outs:), fn(move) {
+      #(move.place, move.health)
     })
   #(moves, player_life.state(after.life))
 }

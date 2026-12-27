@@ -171,6 +171,8 @@ import genesis_prime/data/message/tradeskill_craft_abandon
 import genesis_prime/data/message/tradeskill_grid_craft
 import genesis_prime/data/message/tradeskill_grid_finish
 import genesis_prime/data/message/tradeskill_learn as tradeskill_learn_message
+import genesis_prime/data/message/tradeskill_talent_pick
+import genesis_prime/data/message/tradeskill_talent_reset
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_sale as vendor_sale_message
@@ -297,6 +299,9 @@ pub type Feature {
   /// The player's learn of a tradeskill from the open trainer window, 0x0857
   /// (genesis_prime/character/tradeskill/tradeskill_trainer).
   TradeskillLearn
+  /// A pick or a reset of crafting talents, 0x084E or 0x0858
+  /// (genesis_prime/character/tradeskill/talents).
+  TradeskillTalent
   /// The client's request for a character's name, faction, class, path, level and online
   /// state, 0x0597 (genesis_prime/character/info/info).
   Info
@@ -1053,6 +1058,22 @@ const table = [
     tradeskill_learn_message.message_id,
     InsideWorldMessage,
     TradeskillLearn,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_talent_pick.message_id,
+    InsideWorldMessage,
+    TradeskillTalent,
+    Character,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_talent_reset.message_id,
+    InsideWorldMessage,
+    TradeskillTalent,
     Character,
     [],
     [AtWorld],

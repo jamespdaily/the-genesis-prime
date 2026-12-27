@@ -15,6 +15,7 @@ import genesis_prime/unit/exchange
 import genesis_prime/unit/out
 import genesis_prime/unit/tell as unit_tell
 import gleam/list
+import gleam/option.{None}
 import gleam/set
 import map/map_support
 import support/map_player_support
@@ -64,7 +65,10 @@ pub fn no_request_that_is_not_a_map_tell_becomes_one_test() -> Nil {
         message: map_message.Leave(unit:),
       )),
     ),
-    #("an ask of the registry", AskGame(exchange.AskPresence(folded_name: "a"))),
+    #(
+      "an ask of the registry",
+      AskGame(exchange.AskPresence(folded_name: "a", read_as: None)),
+    ),
     #(
       "a chat tell",
       AskGame(exchange.TellChat(tell: chat_tell.NotHeard(whisper: 1))),

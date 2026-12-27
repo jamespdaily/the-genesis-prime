@@ -294,6 +294,18 @@ const character_tradeskill_id_is_positive = "character_tradeskill_id_is_positive
 const character_tradeskill_experience_in_range =
   "character_tradeskill_experience_in_range"
 
+/// The checks of the character_tradeskill_talent table (migration 0149): a tradeskill's id and a
+/// bonus id are above 0 and a tier index is below 10. A change that a check refuses answers
+/// `TalentsRefused` with the check's name.
+const character_tradeskill_talent_tradeskill_is_positive =
+  "character_tradeskill_talent_tradeskill_is_positive"
+
+const character_tradeskill_talent_tier_is_one_of_ten =
+  "character_tradeskill_talent_tier_is_one_of_ten"
+
+const character_tradeskill_talent_bonus_is_positive =
+  "character_tradeskill_talent_bonus_is_positive"
+
 /// The checks of the character_achievement table (migration 0073): an achievement's id is above
 /// 0, each of its two words is one 32-bit word and its completion time is not negative. A save
 /// that a check refuses answers `AchievementsRefused` with the check's name.
@@ -412,6 +424,9 @@ pub fn mapped_constraints() -> List(String) {
     character_taxi_node_id_fits_14_bits,
     character_tradeskill_id_is_positive,
     character_tradeskill_experience_in_range,
+    character_tradeskill_talent_tradeskill_is_positive,
+    character_tradeskill_talent_tier_is_one_of_ten,
+    character_tradeskill_talent_bonus_is_positive,
     character_achievement_id_is_positive,
     character_achievement_word_a_in_range,
     character_achievement_word_b_in_range,
@@ -636,6 +651,9 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
+    store.Talents(request:) ->
+      talents(pool, request)
+      |> result.map(store.ForTalents)
     store.GridCraft(request:) ->
       grid_craft(pool, request)
       |> result.map(store.ForGridCraft)
@@ -812,6 +830,97 @@ fn tradeskills(
     },
     refused: TradeskillsRefused,
   )
+}
+
+/// Runs a change of the player's picked talents. A pick is one transaction under the character's
+/// row lock (save_character_talent.sql). A reset is one too (reset_character_talents.sql, then
+/// set_currency.sql): unless the statement removes exactly the picks priced, which are all the
+/// tradeskill has, and the amount held is the one the price was taken from, it rolls back
+/// (`TalentsNotReset`). A character another login holds is `TalentsNotHeld`, a refusal of a
+/// check `TalentsRefused`, and `Error(Nil)` the database being away.
+fn talents(
+  pool: Pool,
+  request: store.TalentsRequest,
+) -> Result(store.TalentsAnswer, Nil) {
+  case request {
+    store.PickTalent(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      pick:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      let attempted =
+        locked(pool:, account_id:, character_id:, statement: fn(connection) {
+          sql.save_character_talent(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            pick.tradeskill_id,
+            pick.tier_index,
+            pick.bonus_id,
+          )
+        })
+      one_row_answer(
+        attempted,
+        answer: fn(row) {
+          case row {
+            sql.SaveCharacterTalentRow(held: 0, ..) -> store.TalentsNotHeld
+            sql.SaveCharacterTalentRow(stored: 1, ..) -> store.TalentPicked
+            sql.SaveCharacterTalentRow(same: 1, ..) -> store.TalentAlreadyPicked
+            sql.SaveCharacterTalentRow(..) -> store.TalentTierTaken
+          }
+        },
+        refused: store.TalentsRefused,
+      )
+    }
+    store.ResetTalents(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      tradeskill_id:,
+      picks:,
+      price:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      let session_epoch = store.session_epoch_number(session_epoch)
+      let priced = list.length(picks)
+      use connection <- unit_of_work.on_character_lock(
+        pool:,
+        account_id:,
+        character_id:,
+        not_held: store.TalentsNotReset,
+        refused: store.TalentsRefused,
+      )
+      use counted <- result.try(
+        unit_of_work.changed(sql.reset_character_talents(
+          connection,
+          character_id,
+          account_id,
+          session_epoch,
+          tradeskill_id,
+          list.map(picks, fn(pick) { pick.tier_index }),
+          list.map(picks, fn(pick) { pick.bonus_id }),
+        )),
+      )
+      use <- bool.guard(counted.held == 0, Ok(store.TalentsNotHeld))
+      use <- bool.guard(
+        counted.stored != priced || counted.removed != priced,
+        Error(Unchanged),
+      )
+      use _ <- result.try(
+        set_currencies(
+          connection:,
+          account_id:,
+          character_id:,
+          session_epoch:,
+          currencies: [price],
+        ),
+      )
+      Ok(store.TalentsReset(amount: price.after))
+    }
+  }
 }
 
 /// Runs one save of a grid craft: one transaction under the character's row lock, which rolls
@@ -3977,6 +4086,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       bag:,
       bag_after:,
       placed:,
+      satchel:,
     ) ->
       open_bag(
         pool:,
@@ -3986,6 +4096,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         bag:,
         bag_after:,
         placed:,
+        satchel:,
       )
     store.CraftItem(
       account_id:,
@@ -5460,7 +5571,8 @@ fn change_path(
   }
 }
 
-/// An opened loot bag: open_bag.sql, answered with `ItemMade` and the guid of the stack it made
+/// An opened loot bag or salvaged gear: change_supply_satchel.sql when the satchel takes what it
+/// gives, then open_bag.sql, both or neither, answered with `ItemMade` and the guid of the stack it made
 /// when `placed.make` holds one and `ItemsSaved` when it holds none; a taken place that broke
 /// the table's unique key is `SaveRefused`.
 fn open_bag(
@@ -5471,12 +5583,13 @@ fn open_bag(
   bag bag: HeldItem,
   bag_after bag_after: Int,
   placed placed: store.Placed,
+  satchel satchel: Option(store.MaterialChange),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = placed.item2_id
   let columns = stack_columns(placed: [placed])
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+  let opened = fn(connection) {
     sql.open_bag(
       connection,
       character_id,
@@ -5499,7 +5612,28 @@ fn open_bag(
       columns.made_words.item_flags,
       columns.made_words.expires_at_unix_ms,
     )
-  })
+  }
+  case satchel {
+    None -> locked(pool:, account_id:, character_id:, statement: opened)
+    Some(change) ->
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          sql.change_supply_satchel(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            change.material_id,
+            change.held,
+            change.after,
+          )
+        },
+        then: opened,
+      )
+  }
   |> items_answer(saved: fn(rows) {
     case rows {
       [row] ->
@@ -6863,6 +6997,11 @@ fn load_character(
         loaded: loaded.rows,
         stored: tradeskill_rows.rows,
       ))
+      use talent_rows <- result.try(
+        of_the_loaded(characters: loaded.rows, read: fn() {
+          sql.load_character_talents(connection, character_id)
+        }),
+      )
       use hidden_centre_rows <- result.try(
         of_the_loaded(characters: loaded.rows, read: fn() {
           sql.load_hidden_centres(connection, character_id)
@@ -6965,6 +7104,7 @@ fn load_character(
             taxi_nodes: taxi_node_rows.rows,
             reward_tracks: reward_track_rows.rows,
             tradeskills: held_tradeskills,
+            talents: talent_rows.rows,
             hidden_centres: hidden_centre_rows.rows,
             current_crafts: current_craft_rows.rows,
             achievements: achievement_rows.rows,
@@ -7004,6 +7144,7 @@ fn load_character(
         taxi_nodes: taxi_node_rows,
         reward_tracks: reward_track_rows,
         tradeskills: held_tradeskills,
+        talents: talent_rows,
         hidden_centres: hidden_centre_rows,
         current_crafts: current_craft_rows,
         achievements: achievement_rows,
@@ -7143,6 +7284,13 @@ fn load_character(
             )
           }),
         tradeskills: held_tradeskills,
+        talent_picks: list.map(talent_rows, fn(row) {
+          store.HeldTalent(
+            tradeskill_id: row.tradeskill_id,
+            tier_index: row.tier_index,
+            bonus_id: row.bonus_id,
+          )
+        }),
         achievements: list.map(achievement_rows, fn(row) {
           store.HeldAchievement(
             achievement_id: row.achievement_id,
@@ -7237,7 +7385,7 @@ fn load_character(
 }
 
 /// The one row a load's transaction gives: the character whose epoch the
-/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, achievements, ignored and rival entries, residence and the account's currency totals, inventory entries and entitlements.
+/// update raised, with its items, quest log, currencies, standings, action slots, ability tiers, AMPs, learned recipes, reward tracks, tradeskills, talents, achievements, ignored and rival entries, residence and the account's currency totals, inventory entries and entitlements.
 type LoadRow {
   LoadedRow(
     row: sql.LoadCharacterRow,
@@ -7253,6 +7401,7 @@ type LoadRow {
     taxi_nodes: List(sql.LoadCharacterTaxiNodesRow),
     reward_tracks: List(sql.LoadCharacterRewardTracksRow),
     tradeskills: List(store.HeldTradeskill),
+    talents: List(sql.LoadCharacterTalentsRow),
     hidden_centres: List(sql.LoadHiddenCentresRow),
     current_crafts: List(sql.LoadCurrentCraftRow),
     achievements: List(sql.LoadCharacterAchievementsRow),
