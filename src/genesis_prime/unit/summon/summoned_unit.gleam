@@ -13,6 +13,7 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/pet_added.{PetAdded}
 import genesis_prime/data/message/pet_removed.{PetRemoved}
 import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -20,17 +21,39 @@ import genesis_prime/platform/step/step.{type TimerId, TimerId}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/summon.{type Key, type Summon}
 import genesis_prime/shared/unit/pet_unit
+import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news.{type Pet, Pet}
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/summon/bot_step
+import genesis_prime/unit/summon/pet_order
 import gleam/list
+import gleam/option.{type Option, None}
 import gleam/result
+import gleam/set.{type Set}
 
 /// One bot that is out: its summon, the pet it was made as, whose level and health it keeps,
-/// its step and the slot its timer is kept in.
+/// its step, the slot its timer is kept in, its orders and whether its next step first stops
+/// it where it is.
 pub type Running {
-  Running(summon: Summon, pet: Pet, bot: bot_step.Bot, slot: Int)
+  Running(
+    summon: Summon,
+    pet: Pet,
+    bot: bot_step.Bot,
+    slot: Int,
+    orders: pet_order.Orders,
+    halt: Bool,
+  )
+}
+
+/// What a button of a pet bar does.
+pub type Button {
+  AttackButton
+  StopButton
+  DismissAllButton
+  DismissButton
+  GoToButton(spell4_id: Spell4Id)
 }
 
 /// The bots that are out, how many casts the unit's bots have made, which the next cast id
@@ -67,7 +90,14 @@ pub fn added(state state: State, summon summon: Summon, pet pet: Pet) -> State {
     True -> 1
   }
   let running =
-    Running(summon:, pet:, bot: bot_step.new(place: pet.place), slot:)
+    Running(
+      summon:,
+      pet:,
+      bot: bot_step.new(place: pet.place),
+      slot:,
+      orders: pet_order.new(),
+      halt: False,
+    )
   State(..state, bots: list.append(state.bots, [running]))
 }
 
@@ -182,8 +212,89 @@ pub fn pet_of(
   )
 }
 
+/// The button of the set the server puts on the bar, in this slot.
+pub fn button(
+  tables _tables: table_store.Tables,
+  bar _bar: Int,
+  slot _slot: Int,
+) -> Result(Button, Nil) {
+  Error(Nil)
+}
+
+/// The command of a press of a pet command button (0x73).
+pub fn command(
+  state _state: State,
+  tables _tables: table_store.Tables,
+  bar _bar: Int,
+  slot _slot: Int,
+) -> Result(Button, Nil) {
+  Error(Nil)
+}
+
+/// The bot a press of its own button dismisses (0x68a).
+pub fn own_dismiss(
+  state _state: State,
+  tables _tables: table_store.Tables,
+  bar _bar: Int,
+  slot _slot: Int,
+) -> Result(Int, Nil) {
+  Error(Nil)
+}
+
+/// The spell of a press of a button that places it on the ground (0x96).
+pub fn go_to_spell(
+  state _state: State,
+  tables _tables: table_store.Tables,
+  bar _bar: Int,
+  slot _slot: Int,
+) -> Result(Spell4Id, Nil) {
+  Error(Nil)
+}
+
+/// The creatures the owner may attack.
+pub fn foes(
+  picture _picture: shown.Picture,
+  faction _faction: PlayerFaction,
+  owner_unit_id _owner_unit_id: Int,
+  fighters _fighters: List(#(Int, Int)),
+  strikers _strikers: Set(Int),
+  now_ms _now_ms: Int,
+) -> List(pet_order.Foe) {
+  []
+}
+
+/// The owner pressed Attack with `held` as its target.
+pub fn attack_pressed(
+  state state: State,
+  held _held: Option(Int),
+  foes _foes: List(pet_order.Foe),
+) -> State {
+  state
+}
+
+/// The owner pressed Stop with `held` as its target.
+pub fn stop_pressed(state state: State, held _held: Option(Int)) -> State {
+  state
+}
+
+/// The owner placed Go To at `point`.
+pub fn go_to(state state: State, point _point: Place) -> State {
+  state
+}
+
+/// The owner picked a stance for the pet `unit_id`, or for all of them for 0.
+pub fn stance_picked(
+  state state: State,
+  unit_id _unit_id: Int,
+  bits _bits: Int,
+  now_ms _now_ms: Int,
+) -> #(State, List(Frame), Option(String)) {
+  #(state, [], None)
+}
+
 /// What the owner's client is told when a bot appears: the unit and then the pet.
 pub fn made_frames(
+  state _state: State,
   summon summon: Summon,
   pet pet: Pet,
   server_time_ms server_time_ms: Int,
@@ -205,7 +316,7 @@ pub fn made_frames(
 }
 
 /// What the owner's client is told when a bot goes: the pet and then the unit.
-pub fn gone_frames(summon summon: Summon) -> List(Frame) {
+pub fn gone_frames(state _state: State, summon summon: Summon) -> List(Frame) {
   let removed =
     bit_stream.must(PetRemoved(unit_id: summon.unit_id), pet_removed.encode)
   [

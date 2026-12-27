@@ -4292,3 +4292,6 @@ Item2	78240	a plain Fire rune	rune_install_rule_test, gear_rune_test
 Spell4	35503	Bruiserbot attack tier 1	bot_fight_test
 Spell4	49907	Bruiserbot attack damage child tier 1	bot_fight_test
 SpellLevel	1228	Engineer Bruiserbot ability at level 12	bot_fight_test
+ActionBarShortcutSet	299	the Engineer pet bar: attack, stop, dismiss all and Go To Location	pet_bar_test, game_wire_pet_bar_test
+ActionBarShortcutSet	499	the bar of one pet: its dismiss	pet_bar_test
+Spell4	41693	Go To Location, the pet bar slot 3 spell	cast_go_to_test

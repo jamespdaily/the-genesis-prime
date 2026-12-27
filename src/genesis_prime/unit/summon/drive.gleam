@@ -80,7 +80,7 @@ fn bot_settled(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   running running: Running,
-  target target: Result(bot_step.Target, Nil),
+  target target: Option(bot_step.Target),
   jumped jumped: Bool,
 ) -> #(unit_state.State, List(Out)) {
   let owner = movement.place(entered.movement)
@@ -98,6 +98,7 @@ fn bot_settled(
             property: unit_properties.move_speed_multiplier,
           ),
           target:,
+          spot: None,
           cast_id: next_cast_id(entered:),
           now_ms: now.monotonic_ms,
         ),
@@ -116,32 +117,27 @@ fn bot_settled(
   })
 }
 
-/// The owner's held target as a bot reads it.
+/// The owner's held target as a bot reads it: a creature that fights the owner.
 fn target_of(
   entered entered: unit_state.State,
   now_ms now_ms: Int,
-) -> Result(bot_step.Target, Nil) {
-  case entered.held_target {
-    None -> Error(Nil)
-    Some(unit_id) ->
-      case dict.get(entered.shown, unit_id) {
-        Ok(shown.ShownCreature(path:, life:, alive:, hit_radius:, ..)) ->
-          Ok(bot_step.Creature(
+) -> Option(bot_step.Target) {
+  use unit_id <- option.then(entered.held_target)
+  case dict.get(entered.shown, unit_id) {
+    Ok(shown.ShownCreature(path:, life:, alive: True, hit_radius:, ..)) ->
+      case
+        list.contains(player_life.fighters(life: entered.life), #(unit_id, life))
+      {
+        True ->
+          Some(bot_step.Target(
             unit_id:,
             life:,
             place: creature_path.place_at(path:, now_ms:),
             hit_radius:,
-            alive:,
-            fighting: list.contains(player_life.fighters(life: entered.life), #(
-              unit_id,
-              life,
-            )),
           ))
-        Ok(shown.ShownPlayer(..))
-        | Ok(shown.ShownObject(..))
-        | Ok(shown.ShownPet(..)) -> Ok(bot_step.NotACreature(unit_id:))
-        Error(Nil) -> Error(Nil)
+        False -> None
       }
+    Ok(_) | Error(Nil) -> None
   }
 }
 

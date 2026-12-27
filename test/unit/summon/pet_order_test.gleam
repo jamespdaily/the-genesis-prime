@@ -1,0 +1,681 @@
+//// What one bot attacks and where it goes under its owner's orders
+//// (genesis_prime/unit/summon/pet_order). The stances are the client's texts 563859 (Assist),
+//// 563861 (Stay), 563863 (Passive), 563865 (Defensive) and 563867 (Aggressive), and the
+//// commands its texts 229250 (Attack), 232141 (Stop) and 368986 (Go To Location). The 30 m
+//// and 15 m of the picks, and what the texts leave open, are after bezgelor.
+
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/creature/creature_combat.{Attackable}
+import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/unit/player_faction
+import genesis_prime/unit/life/player_life
+import genesis_prime/unit/sight/shown
+import genesis_prime/unit/summon/bot_step.{CastStarted, Placed, Ran}
+import genesis_prime/unit/summon/pet_order.{
+  Aggressive, Assist, AttackPressed, Defensive, GoToPressed, OrderTargetGone,
+  Ordered, Orders, OwnerJumped, Passive, Sight, StancePicked, Stay, StopPressed,
+  TargetChanged, There, ToOwner, ToSpot,
+}
+import genesis_prime/unit/summon/summoned_unit
+import gleam/dict
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/set
+import shared/creature/spawn_support
+import support/pet_support.{
+  artillery, attack_of, first_bot, foe, here, in_stance, orders_of, picked,
+  picked_from,
+}
+import support/player_state_support
+import support/shown_creature_support
+import tools/owned_test
+import unit/life/player_life_support
+
+pub fn what_a_bot_attacks_is_the_first_line_that_holds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let spot = here(0.0, 0.0)
+  let ordered =
+    Orders(..in_stance(Passive), attack: Some(Ordered(unit_id: 60, life: 1)))
+  let held = foe(50, 10.0, True, True)
+  let other = foe(60, 20.0, False, False)
+  let seen =
+    Sight(owner: spot, jumped: False, held: Some(50), foes: [
+      held,
+      other,
+    ])
+  let jumped = Sight(..seen, jumped: True)
+  list.each(
+    [
+      #("the owner jumped and the bot holds no spot", ordered, jumped, None),
+      #(
+        "a held bot keeps its order through a jump",
+        Orders(..ordered, spot: Some(spot)),
+        jumped,
+        Some(60),
+      ),
+      #("an Attack order, whatever the stance", ordered, seen, Some(60)),
+      #(
+        "an order whose creature is not there in that life",
+        Orders(..in_stance(Assist), attack: Some(Ordered(60, 2))),
+        seen,
+        Some(50),
+      ),
+      #("Stay", in_stance(Stay), seen, None),
+      #("Passive", in_stance(Passive), seen, None),
+      #(
+        "on its way to its spot",
+        Orders(..in_stance(Assist), spot: Some(spot), way: ToSpot),
+        seen,
+        None,
+      ),
+      #(
+        "on its way back to its owner",
+        Orders(..in_stance(Assist), way: ToOwner),
+        seen,
+        None,
+      ),
+      #("by its stance", in_stance(Assist), seen, Some(50)),
+      #(
+        "never the left target",
+        Orders(..in_stance(Assist), left: Some(50)),
+        Sight(..seen, foes: [held]),
+        None,
+      ),
+    ],
+    fn(row) {
+      let #(name, orders, sight, expected) = row
+      assert picked_from(orders:, sight:, casting_at: None) == expected as name
+    },
+  )
+}
+
+pub fn each_stance_picks_the_bots_target_as_its_text_says_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let t_fighting = [foe(50, 40.0, True, False), foe(51, 2.0, True, True)]
+  let t_idle_other_fighting = [
+    foe(50, 5.0, False, False),
+    foe(51, 40.0, True, False),
+  ]
+  let no_t_fighting = [foe(51, 25.0, True, False)]
+  let only_idle = [foe(50, 5.0, False, False), foe(52, 3.0, False, False)]
+  list.each(
+    [
+      #("Assist: T in combat", Assist, Some(50), t_fighting, Some(50)),
+      #(
+        "Assist: another in combat, at any distance",
+        Assist,
+        Some(50),
+        t_idle_other_fighting,
+        Some(51),
+      ),
+      #("Assist: no T", Assist, None, no_t_fighting, Some(51)),
+      #("Assist: only idle", Assist, Some(50), only_idle, None),
+      #("Stay: T in combat", Stay, Some(50), t_fighting, None),
+      #("Stay: another in combat", Stay, Some(50), t_idle_other_fighting, None),
+      #("Stay: only idle", Stay, Some(50), only_idle, None),
+      #("Passive: T in combat", Passive, Some(50), t_fighting, None),
+      #(
+        "Passive: another in combat",
+        Passive,
+        Some(50),
+        t_idle_other_fighting,
+        None,
+      ),
+      #("Passive: only idle", Passive, Some(50), only_idle, None),
+      #(
+        "Defensive: T once it has struck",
+        Defensive,
+        Some(50),
+        [foe(50, 40.0, True, True), foe(51, 2.0, True, True)],
+        Some(50),
+      ),
+      #(
+        "Defensive: T in combat that has not struck",
+        Defensive,
+        Some(50),
+        [foe(50, 5.0, True, False), foe(51, 20.0, True, True)],
+        Some(51),
+      ),
+      #(
+        "Defensive: the nearest that has struck",
+        Defensive,
+        Some(50),
+        [
+          foe(50, 5.0, False, False),
+          foe(51, 25.0, True, True),
+          foe(53, 28.0, True, True),
+        ],
+        Some(51),
+      ),
+      #(
+        "Defensive: struck from beyond 30 m",
+        Defensive,
+        None,
+        [foe(51, 31.0, True, True)],
+        None,
+      ),
+      #("Defensive: only idle", Defensive, Some(50), only_idle, None),
+      #(
+        "Aggressive: T in combat at any distance",
+        Aggressive,
+        Some(50),
+        t_fighting,
+        Some(50),
+      ),
+      #(
+        "Aggressive: T idle within 15 m",
+        Aggressive,
+        Some(50),
+        [foe(50, 14.0, False, False), foe(51, 2.0, True, False)],
+        Some(50),
+      ),
+      #(
+        "Aggressive: T idle beyond 15 m, an idle foe within",
+        Aggressive,
+        Some(50),
+        [foe(50, 20.0, False, False), foe(52, 10.0, False, False)],
+        Some(52),
+      ),
+      #(
+        "Aggressive: the nearest idle foe",
+        Aggressive,
+        None,
+        [foe(52, 12.0, False, False), foe(53, 8.0, False, False)],
+        Some(53),
+      ),
+      #(
+        "Aggressive: an attacker 20 m away and nothing nearer",
+        Aggressive,
+        None,
+        [foe(51, 20.0, True, True)],
+        Some(51),
+      ),
+      #(
+        "Aggressive: a fighter at 20 m that has not struck",
+        Aggressive,
+        None,
+        [foe(51, 20.0, True, False)],
+        None,
+      ),
+      #(
+        "Aggressive: the nearer of the near and the one that struck",
+        Aggressive,
+        None,
+        [foe(51, 25.0, True, True), foe(52, 12.0, False, False)],
+        Some(52),
+      ),
+      #(
+        "Aggressive: idle beyond 15 m",
+        Aggressive,
+        Some(50),
+        [foe(50, 16.0, False, False)],
+        None,
+      ),
+    ],
+    fn(row) {
+      let #(name, stance, held, foes, expected) = row
+      assert picked(orders: in_stance(stance), held:, foes:) == expected as name
+    },
+  )
+}
+
+pub fn defensive_takes_only_what_has_struck_the_owner_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The creature 7 is the Beast `player_life_support` strikes with.
+  let picks = fn(life) {
+    let creature =
+      foe(
+        7,
+        5.0,
+        list.any(player_life.fighters(life:), fn(one) { one.0 == 7 }),
+        set.contains(player_life.strikers(life:), 7),
+      )
+    picked(orders: in_stance(Defensive), held: None, foes: [creature])
+  }
+  let engaged = fn(life) {
+    player_life.threatened(life:, unit_id: 7, creature_life: 3, gone: set.new()).0
+  }
+  let struck_by = fn(life, defence) {
+    player_life_support.struck_with(
+      life:,
+      defence:,
+      offence: spawn_support.beast_attack().offence,
+      states: [],
+      cast_id: 1,
+    ).0
+  }
+  let fought =
+    engaged(player_life.new(
+      health: 736,
+      shield: 450,
+      regeneration: player_life_support.regeneration,
+    ))
+  assert picks(fought) == None as "in combat and not struck yet"
+  let struck = struck_by(fought, player_life_support.defence())
+  assert picks(struck) == Some(7) as "it has struck"
+  let again = engaged(player_life.released(life: struck, unit_id: 7).0)
+  assert picks(again) == None as "released and engaged again"
+  let deflected =
+    struck_by(
+      fought,
+      hit.Defence(..player_life_support.defence(), deflect_chance: 1.0),
+    )
+  assert player_life.health(life: deflected) == 736 as "the blow is deflected"
+  assert picks(deflected) == Some(7) as "a deflected blow counts"
+}
+
+pub fn each_event_leaves_the_bots_orders_as_the_table_says_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let spot = here(5.0, 0.0)
+  let point = here(9.0, 0.0)
+  let at = here(1.0, 1.0)
+  let start =
+    Orders(
+      stance: Assist,
+      attack: Some(Ordered(60, 1)),
+      spot: Some(spot),
+      left: Some(55),
+      way: ToSpot,
+    )
+  let picked_stance = fn(stance) { StancePicked(stance:, here: at) }
+  list.each(
+    [
+      #(
+        "Attack pressed",
+        AttackPressed(Ordered(61, 1)),
+        Orders(..start, attack: Some(Ordered(61, 1)), left: None, way: There),
+      ),
+      #(
+        "Stop pressed",
+        StopPressed(Some(50)),
+        Orders(..start, attack: None, spot: None, left: Some(50), way: ToOwner),
+      ),
+      #(
+        "Stop pressed with no target",
+        StopPressed(None),
+        Orders(..start, attack: None, spot: None, left: None, way: ToOwner),
+      ),
+      #(
+        "Go To pressed",
+        GoToPressed(point),
+        Orders(..start, attack: None, spot: Some(point), way: ToSpot),
+      ),
+      #(
+        "Stay picked",
+        picked_stance(Stay),
+        Orders(..start, stance: Stay, attack: None, spot: Some(at), way: There),
+      ),
+      #(
+        "Passive picked",
+        picked_stance(Passive),
+        Orders(..start, stance: Passive, attack: None, spot: None, way: There),
+      ),
+      #(
+        "Assist picked",
+        picked_stance(Assist),
+        Orders(..start, spot: None, way: There),
+      ),
+      #(
+        "Defensive picked",
+        picked_stance(Defensive),
+        Orders(..start, stance: Defensive, spot: None, way: There),
+      ),
+      #(
+        "Aggressive picked",
+        picked_stance(Aggressive),
+        Orders(..start, stance: Aggressive, spot: None, way: There),
+      ),
+      #(
+        "the order's target dies or leaves sight",
+        OrderTargetGone,
+        Orders(..start, attack: None),
+      ),
+      #(
+        "the owner picks another target",
+        TargetChanged(Some(99)),
+        Orders(..start, left: None),
+      ),
+      #(
+        "the owner picks none",
+        TargetChanged(None),
+        Orders(..start, left: None),
+      ),
+      #("the owner holds the left target", TargetChanged(Some(55)), start),
+      #("the owner jumps", OwnerJumped(at), start),
+    ],
+    fn(row) {
+      let #(name, event, expected) = row
+      assert pet_order.after(orders: start, event:) == expected as name
+    },
+  )
+  // A return ends at a jump: a Stay bot holds where it is placed.
+  let returning = Orders(..in_stance(Stay), way: ToOwner)
+  assert pet_order.after(orders: returning, event: OwnerJumped(at))
+    == Orders(..returning, spot: Some(at), way: There)
+}
+
+pub fn an_open_cast_keeps_its_target_and_nearest_is_asked_between_casts_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let held = foe(50, 40.0, False, False)
+  let at = fn(first, second) {
+    [held, foe(51, first, True, False), foe(52, second, True, False)]
+  }
+  list.each(
+    [
+      #("the nearest with no cast open", at(5.0, 8.0), None, Some(51)),
+      #("the open cast keeps its target", at(5.0, 8.0), Some(52), Some(52)),
+      #("its target is gone", at(5.0, 8.0), Some(53), Some(51)),
+      #("they swap places, a cast open", at(8.0, 5.0), Some(51), Some(51)),
+      #("they swap places, between casts", at(8.0, 5.0), None, Some(52)),
+      #("a tie goes to the lower unit id", at(-5.0, 5.0), None, Some(51)),
+      #("a tie under an open cast", at(-5.0, 5.0), Some(52), Some(52)),
+    ],
+    fn(row) {
+      let #(name, foes, casting_at, expected) = row
+      let sight =
+        Sight(owner: here(0.0, 0.0), jumped: False, held: Some(50), foes:)
+      assert picked_from(orders: in_stance(Assist), sight:, casting_at:)
+        == expected
+        as name
+    },
+  )
+}
+
+/// The bot of `state` in the stance of these bits.
+fn in_bits(state: summoned_unit.State, bits: Int) -> summoned_unit.State {
+  summoned_unit.stance_picked(state:, unit_id: first_bot, bits:, now_ms: 0).0
+}
+
+pub fn attack_sends_the_bots_at_the_held_target_before_it_fights_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let foes = [foe(50, 10.0, False, False)]
+  list.each([#("Assist", 0x01), #("Stay", 0x02), #("Passive", 0x04)], fn(row) {
+    let #(name, bits) = row
+    let state =
+      summoned_unit.attack_pressed(
+        state: in_bits(pet_support.one_bot(), bits),
+        held: Some(50),
+        foes:,
+      )
+    assert picked(orders: orders_of(state, first_bot), held: Some(50), foes:)
+      == Some(50)
+      as name
+  })
+}
+
+/// A picture of one unit 50.
+fn showing(shown: shown.Shown) -> shown.Picture {
+  dict.from_list([#(50, shown)])
+}
+
+pub fn attack_with_nothing_the_owner_may_attack_changes_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let assert shown.ShownCreature(..) as creature =
+    shown_creature_support.a_creature(
+      at: here(3.0, 0.0),
+      face: None,
+      faced_yaw: None,
+    )
+  let friendly = Attackable(exile: False, dominion: False)
+  list.each(
+    [
+      #("nothing held", showing(creature), None, False),
+      #(
+        "a player",
+        showing(shown.ShownPlayer(state: player_state_support.a_player())),
+        Some(50),
+        False,
+      ),
+      #(
+        "a dead creature",
+        showing(shown.ShownCreature(..creature, alive: False)),
+        Some(50),
+        False,
+      ),
+      #(
+        "a Friendly creature",
+        showing(shown.ShownCreature(..creature, attackable: friendly)),
+        Some(50),
+        False,
+      ),
+      #(
+        "a gathering node",
+        showing(shown.ShownCreature(..creature, area_pickable: False)),
+        Some(50),
+        False,
+      ),
+      #("a creature it may attack", showing(creature), Some(50), True),
+    ],
+    fn(row) {
+      let #(name, picture, held, ordered) = row
+      let foes =
+        summoned_unit.foes(
+          picture:,
+          faction: player_faction.Exile,
+          owner_unit_id: pet_support.owner_unit_id,
+          fighters: [],
+          strikers: set.new(),
+          now_ms: 0,
+        )
+      let before = pet_support.one_bot()
+      let after = summoned_unit.attack_pressed(state: before, held:, foes:)
+      let expected = case ordered {
+        True -> Some(Ordered(50, creature.life))
+        False -> None
+      }
+      assert orders_of(after, first_bot).attack == expected as name
+    },
+  )
+}
+
+/// One turn of a bot with the Artillerybot's attack, which its owner sees from `owner`.
+fn turn(
+  orders orders: pet_order.Orders,
+  bot bot: bot_step.Bot,
+  owner owner: Place,
+  held held: Option(Int),
+  foes foes: List(pet_order.Foe),
+  halt halt: Bool,
+  at now_ms: Int,
+) -> #(pet_order.Orders, bot_step.Bot, List(bot_step.Effect)) {
+  pet_order.turn(
+    orders:,
+    bot:,
+    attack: attack_of(artillery),
+    halt:,
+    sight: Sight(owner:, jumped: False, held:, foes:),
+    speed: 8.0,
+    cast_id: 900,
+    now_ms:,
+  )
+}
+
+fn cast_at(effects: List(bot_step.Effect)) -> List(Option(Int)) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      CastStarted(target:, ..) -> Ok(target)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn run_ends(effects: List(bot_step.Effect)) -> List(Place) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Ran(path:) -> Ok(creature_path.end(path))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn placed(effects: List(bot_step.Effect)) -> List(Place) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Placed(place:) -> Ok(place)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The orders of a bot in the stance whose owner pressed Stop with the unit 50 held, and
+/// whether it is to halt.
+fn stopped_in(bits: Int) -> #(pet_order.Orders, Bool) {
+  let state =
+    summoned_unit.stop_pressed(
+      state: in_bits(pet_support.one_bot(), bits),
+      held: Some(50),
+    )
+  let assert Ok(running) = summoned_unit.bot(state:, unit_id: first_bot)
+  #(running.orders, running.halt)
+}
+
+pub fn stop_returns_the_bots_and_leaves_the_held_target_alone_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let owner = here(0.0, 0.0)
+  let near = [foe(50, 5.0, True, True)]
+  let #(orders, halt) = stopped_in(0x10)
+  let #(_, _, effects) =
+    turn(
+      orders:,
+      bot: bot_step.new(place: owner),
+      owner:,
+      held: Some(50),
+      foes: near,
+      halt:,
+      at: 10_000,
+    )
+  assert cast_at(effects) == [] as "Aggressive with that target in range"
+  // The bot is 20 m out when Stop is pressed, with another creature near its owner.
+  let foes = [foe(50, 5.0, True, True), foe(52, 3.0, False, False)]
+  let #(orders, bot, sent) =
+    turn(
+      orders:,
+      bot: bot_step.new(place: here(20.0, 0.0)),
+      owner:,
+      held: Some(50),
+      foes:,
+      halt:,
+      at: 10_000,
+    )
+  assert cast_at(sent) == [] as "nothing on its way back"
+  let assert [end] = run_ends(sent) as "it runs to its owner"
+  assert creature_path.distance(from: end, to: owner) <=. 5.0
+  let #(_, _, arrived) =
+    turn(orders:, bot:, owner:, held: Some(50), foes:, halt: False, at: 20_000)
+  assert cast_at(arrived) == [Some(52)] as "it picks again once arrived"
+  let #(orders, halt) = stopped_in(0x02)
+  let #(orders, bot, _) =
+    turn(
+      orders:,
+      bot: bot_step.new(place: here(20.0, 0.0)),
+      owner:,
+      held: Some(50),
+      foes: near,
+      halt:,
+      at: 10_000,
+    )
+  let #(orders, bot, _) =
+    turn(
+      orders:,
+      bot:,
+      owner:,
+      held: Some(50),
+      foes: near,
+      halt: False,
+      at: 20_000,
+    )
+  let assert Some(spot) = orders.spot
+    as "a Stay bot takes a spot where it arrives"
+  assert creature_path.distance(from: spot, to: owner) <=. 5.0
+  let #(_, _, after) =
+    turn(
+      orders:,
+      bot:,
+      owner: here(30.0, 0.0),
+      held: Some(50),
+      foes: near,
+      halt: False,
+      at: 21_000,
+    )
+  assert run_ends(after) == [] && placed(after) == [] as "it stays there"
+}
+
+pub fn a_held_bot_picks_only_what_it_reaches_from_its_spot_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let spot = here(0.0, 0.0)
+  let foes = [foe(50, 20.0, True, True)]
+  let seen = Sight(owner: spot, jumped: False, held: Some(50), foes:)
+  list.each(
+    [
+      #("Assist, within reach", Assist, 30.0, Some(50)),
+      #("Assist, out of reach", Assist, 6.0, None),
+      #("Aggressive, out of reach", Aggressive, 6.0, None),
+    ],
+    fn(row) {
+      let #(name, stance, reach, expected) = row
+      let orders = Orders(..in_stance(stance), spot: Some(spot))
+      let found =
+        pet_order.pick(
+          orders:,
+          sight: seen,
+          here: spot,
+          casting_at: None,
+          reach: fn(_) { reach },
+        )
+      assert option.map(found, fn(target) { target.unit_id }) == expected
+        as name
+    },
+  )
+  // An Attack order takes the bot off its spot, and it comes back.
+  let orders =
+    Orders(..in_stance(Assist), spot: Some(spot), attack: Some(Ordered(60, 1)))
+  let #(orders, bot, out) =
+    turn(
+      orders:,
+      bot: bot_step.new(place: spot),
+      owner: spot,
+      held: None,
+      foes: [foe(60, 50.0, False, False)],
+      halt: False,
+      at: 10_000,
+    )
+  let assert [end] = run_ends(out) as "it runs at the ordered creature"
+  assert creature_path.distance(from: end, to: spot) >. 10.0
+  let #(_, _, back) =
+    turn(
+      orders:,
+      bot:,
+      owner: spot,
+      held: None,
+      foes: [],
+      halt: False,
+      at: 20_000,
+    )
+  assert run_ends(back) == [spot] as "the order is gone and it returns"
+}
+
+pub fn a_bot_keeps_its_spot_however_far_its_owner_goes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let spot = here(0.0, 0.0)
+  let held = Orders(..in_stance(Assist), spot: Some(spot))
+  let far = here(100.0, 0.0)
+  let seen = fn(orders, jumped) {
+    let #(_, _, effects) =
+      pet_order.turn(
+        orders:,
+        bot: bot_step.new(place: spot),
+        attack: attack_of(artillery),
+        halt: False,
+        sight: Sight(owner: far, jumped:, held: None, foes: []),
+        speed: 8.0,
+        cast_id: 900,
+        now_ms: 10_000,
+      )
+    #(run_ends(effects), placed(effects))
+  }
+  assert seen(held, False) == #([], []) as "walked away"
+  assert seen(held, True) == #([], []) as "jumped"
+  assert seen(pet_order.new(), True) == #([], [far])
+    as "a bot with no spot is placed beside"
+}

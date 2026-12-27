@@ -18,6 +18,7 @@ import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
 import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bar_shortcut.{type CastBarShortcut}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
@@ -47,6 +48,9 @@ import genesis_prime/data/message/instance_settings_chosen.{
 }
 import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
+import genesis_prime/data/message/pet_button_pressed.{type PetButtonPressed}
+import genesis_prime/data/message/pet_command_pressed.{type PetCommandPressed}
+import genesis_prime/data/message/pet_stance_chosen.{type PetStanceChosen}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/rapid_transport_request.{
   type RapidTransportRequest,
@@ -98,6 +102,14 @@ pub type Intent {
   CircuitFinishing(press: TradeskillCircuitFinish)
   /// 0x009D, the press of the button a cast-a-spell objective gave the player.
   ShortcutPressed(press: CastObjectiveAbility)
+  /// 0x0096, the press of a button of a bar that places its spell on the ground.
+  BarShortcutPressed(press: CastBarShortcut)
+  /// 0x068E, the choice of a pet's stance.
+  PetStancePicked(choice: PetStanceChosen)
+  /// 0x0073, the press of a pet command button.
+  PetCommanded(press: PetCommandPressed)
+  /// 0x068A, the press of one pet's own command button.
+  PetButtonUsed(press: PetButtonPressed)
   /// 0x00B3, the use of a unit whose creature has no activate spell.
   UnitActivated(activation: ClientActivateUnit)
   /// 0x0185, the client's change of the player's target: the unit id, 0 for none.

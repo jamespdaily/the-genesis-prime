@@ -24,29 +24,20 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
-/// The unit the owner holds as its target, as far as a bot reads it.
+/// The creature a bot is to attack.
 pub type Target {
-  /// A creature of the life `life`. `fighting` is True when it fights the owner already
-  /// (`player_life.fighters`).
-  Creature(
-    unit_id: Int,
-    life: Int,
-    place: Place,
-    hit_radius: Float,
-    alive: Bool,
-    fighting: Bool,
-  )
-  /// Any other unit, a player's among them, which a bot never attacks.
-  NotACreature(unit_id: Int)
+  Target(unit_id: Int, life: Int, place: Place, hit_radius: Float)
 }
 
-/// What a bot sees at one step: its owner's place and speed, the owner's target, the id its
-/// next cast takes and the time on the monotonic clock in milliseconds.
+/// What a bot sees at one step: its owner's place and speed, the creature picked for it, the
+/// spot it holds, the id its next cast takes and the time on the monotonic clock in
+/// milliseconds.
 pub type Seen {
   Seen(
     owner: Place,
     speed: Float,
-    target: Result(Target, Nil),
+    target: Option(Target),
+    spot: Option(Place),
     cast_id: Int,
     now_ms: Int,
   )
@@ -162,16 +153,7 @@ pub fn step(
 ) -> #(Bot, List(Effect)) {
   let bot = Bot(..bot, trail: kept_trail(bot:, seen:))
   let #(bot, effects, wake) = case attack, seen.target {
-    Some(attack),
-      Ok(Creature(
-        unit_id:,
-        life:,
-        place:,
-        hit_radius:,
-        alive: True,
-        fighting: True,
-      ))
-    ->
+    Some(attack), Some(Target(unit_id:, life:, place:, hit_radius:)) ->
       attacking(
         bot:,
         attack:,
@@ -181,7 +163,7 @@ pub fn step(
         place:,
         reach: reach_of(attack:, hit_radius:),
       )
-    Some(_), Ok(_) | Some(_), Error(Nil) | None, _ -> following(bot:, seen:)
+    Some(_), None | None, _ -> following(bot:, seen:)
   }
   let #(due, owed) =
     list.partition(bot.owed, fn(one) { one.at_ms <= seen.now_ms })

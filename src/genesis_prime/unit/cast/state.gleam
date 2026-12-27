@@ -1103,6 +1103,9 @@ pub type PressedFrom {
   /// point (`RecallBind`): its last go raises `Completed` with the action, and the cast counts
   /// no objective.
   Recall(action: RecallAction)
+  /// The pet bar's Go To, placed at `spot`: its last go raises `Completed`, which sends the
+  /// bots there, and the cast counts no objective.
+  GoTo(spot: Place)
   /// A press of the Escape House button, which presses the Escape House item's bag slot
   /// (`0x14077faa0`): its last go raises `Completed`, which places the player at its plot's
   /// arrival place, and the cast counts no objective.
@@ -1137,6 +1140,7 @@ pub fn passed_in_of(live live: Live) -> Option(Float) {
     | Some(Craft(..))
     | Some(GridFinish(..))
     | Some(RapidTransport(..))
+    | Some(GoTo(..))
     | None -> None
   }
 }
@@ -1163,6 +1167,7 @@ pub fn handed_down(live live: Live) -> Option(PressedFrom) {
     | Some(Craft(..))
     | Some(GridFinish(..))
     | Some(RapidTransport(..))
+    | Some(GoTo(..))
     | None -> None
   }
 }

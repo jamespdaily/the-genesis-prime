@@ -572,6 +572,10 @@ fn intended(
         now:,
         press:,
       )
+    intent_unit.BarShortcutPressed(..)
+    | intent_unit.PetStancePicked(..)
+    | intent_unit.PetCommanded(..)
+    | intent_unit.PetButtonUsed(..) -> #(state, [])
     intent_unit.UnitActivated(activation:) ->
       connection_casting.activate_unit_message(
         entered: state,

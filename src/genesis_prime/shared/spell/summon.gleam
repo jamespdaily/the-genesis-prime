@@ -76,6 +76,8 @@ pub type Input {
   /// The cast `limiter` has ended by the cast rule: the owner removed the buff, or a row
   /// took it off.
   LimiterEnded(limiter: Int)
+  /// The owner dismissed these units from its pet bar.
+  Dismissed(unit_ids: List(Int))
   /// The owner died: every summon ends.
   OwnerDied
   /// The owner leaves the map: every summon ends.
@@ -161,6 +163,7 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
         list.partition(state.summons, fn(one) { one.limiter == Some(limiter) })
       #(State(..state, summons: kept), list.map(ended, Gone))
     }
+    Dismissed(..) -> #(state, [])
     OwnerDied | OwnerLeft -> ending(state:, which: fn(_) { True })
     ActionSetChanged(bases:) ->
       ending(state:, which: fn(one) { !set.contains(bases, one.spell4_base) })

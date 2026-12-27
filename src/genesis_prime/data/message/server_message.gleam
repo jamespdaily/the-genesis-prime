@@ -291,6 +291,7 @@ import genesis_prime/data/message/pending_removal_start.{
 }
 import genesis_prime/data/message/pet_added.{type PetAdded}
 import genesis_prime/data/message/pet_removed.{type PetRemoved}
+import genesis_prime/data/message/pet_stance_changed.{type PetStanceChanged}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -505,6 +506,7 @@ pub type ServerMessage {
   ChatChannelJoined(message: ChatChannelJoined)
   ChatZoneNamed(message: ChatZoneNamed)
   WhoResponse(message: WhoResponse)
+  PetStanceChanged(message: PetStanceChanged)
   QuestSpellShortcut(message: QuestSpellShortcut)
   ItemAdded(message: ItemAdded)
   ItemCountChanged(message: ItemCountChanged)
@@ -962,6 +964,8 @@ pub fn decode(
       decoded(body, message_id, chat_channel_joined.decode, ChatChannelJoined)
     0x01DA -> decoded(body, message_id, chat_zone_named.decode, ChatZoneNamed)
     0x095A -> decoded(body, message_id, who_response.decode, WhoResponse)
+    0x068F ->
+      decoded(body, message_id, pet_stance_changed.decode, PetStanceChanged)
     0x0176 ->
       decoded(body, message_id, quest_spell_shortcut.decode, QuestSpellShortcut)
     0x0111 -> decoded(body, message_id, item_added.decode, ItemAdded)
@@ -1682,6 +1686,7 @@ pub fn name(message: ServerMessage) -> String {
     ChatChannelJoined(..) -> "chat_channel_joined"
     ChatZoneNamed(..) -> "chat_zone_named"
     WhoResponse(..) -> "who_response"
+    PetStanceChanged(..) -> "pet_stance_changed"
     QuestSpellShortcut(..) -> "quest_spell_shortcut"
     ItemAdded(..) -> "item_added"
     ItemCountChanged(..) -> "item_count_changed"

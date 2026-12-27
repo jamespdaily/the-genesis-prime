@@ -46,6 +46,7 @@ import genesis_prime/data/message/cancel_cast.{type CancelCast, CancelCast}
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_activate
+import genesis_prime/data/message/cast_bar_shortcut
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/cast_result
@@ -124,8 +125,8 @@ import genesis_prime/unit/cast/state.{
   ClientCast, Completed, CooldownEnds, CooldownKept, CooldownModifierEnds,
   CooldownModifierStarts, Craft, Deflected, Described, Escape, Field, FieldAsked,
   FieldLook, FindFieldUnits, Finish, FinishTold, ForcedMoveStart, Frames,
-  GateFails, Go, GoAsked, GridFinish, Healing, Held, HeldKey, HeldProc, Hit,
-  HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune, Item,
+  GateFails, Go, GoAsked, GoTo, GridFinish, Healing, Held, HeldKey, HeldProc,
+  Hit, HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune, Item,
   ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
   ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
   NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
@@ -5241,6 +5242,18 @@ pub fn action_set_changed(
   )
 }
 
+/// The caster's 0x96, a press of a button of the pet bar that places its spell on the
+/// ground.
+pub fn go_to(
+  cast cast: State,
+  press _press: cast_bar_shortcut.CastBarShortcut,
+  spell _spell: Result(Spell, Nil),
+  caster _caster: Caster,
+  now _now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  Ok(#(cast, []))
+}
+
 /// The caster leaves its map: every summon ends, with its limiter.
 pub fn owner_left(cast cast: State, now now: Now) -> #(State, List(Effect)) {
   use <- settled(cast:, fired: False, own: [])
@@ -5951,6 +5964,7 @@ fn start(
         | Some(Craft(..))
         | Some(GridFinish(..))
         | Some(RapidTransport(..))
+        | Some(GoTo(..))
         | None -> 0
       },
     )
@@ -6010,7 +6024,8 @@ fn start(
         | Shortcut(from: Escape, ..)
         | Shortcut(from: Craft(..), ..)
         | Shortcut(from: GridFinish(..), ..)
-        | Shortcut(from: RapidTransport(..), ..) -> WithNothing
+        | Shortcut(from: RapidTransport(..), ..)
+        | Shortcut(from: GoTo(..), ..) -> WithNothing
         Child(counted_with:, ..) -> counted_with
         Base(..) | Stage(..) | Passive(..) -> WithNothing
       },
@@ -6987,12 +7002,14 @@ fn go(
         | Some(Craft(..) as from), True
         | Some(GridFinish(..) as from), True
         | Some(RapidTransport(..) as from), True
+        | Some(GoTo(..) as from), True
         -> [Completed(from:)]
         Some(Recall(..)), False
         | Some(Escape), False
         | Some(Craft(..)), False
         | Some(GridFinish(..)), False
         | Some(RapidTransport(..)), False
+        | Some(GoTo(..)), False
         | Some(QuestButton), _
         | Some(Item(..)), _
         | None, _
@@ -8851,6 +8868,7 @@ fn finish_steps(
     | Some(Recall(..)), _
     | Some(Escape), _
     | Some(RapidTransport(..)), _
+    | Some(GoTo(..)), _
     | Some(Item(..)), _
     | None, _
     -> []

@@ -1594,6 +1594,11 @@ pub fn fighters(life life: Life) -> List(#(Int, Int)) {
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }
 
+/// The creatures that have sent the player a blow in the fight it is in.
+pub fn strikers(life _life: Life) -> Set(Int) {
+  set.new()
+}
+
 /// The player's health.
 pub fn health(life life: Life) -> Int {
   life.health

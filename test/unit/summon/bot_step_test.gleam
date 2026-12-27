@@ -8,8 +8,8 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/spell_plan.{type BotAttack}
 import genesis_prime/unit/summon/bot_step.{
-  type Effect, type Target, CastStarted, Creature, NotACreature, Placed, Ran,
-  Seen, Shielded, Struck, Swept, Wait,
+  type Effect, type Target, CastStarted, Placed, Ran, Seen, Shielded, Struck,
+  Swept, Target, Wait,
 }
 import gleam/float
 import gleam/list
@@ -40,7 +40,7 @@ fn attack_of(spell4_id: Int) -> Option(BotAttack) {
   bot.attack
 }
 
-/// A creature that fights the owner, at this place.
+/// A creature picked for the bot, at this place.
 fn foe(at place: Place) -> Target {
   sized_foe(at: place, hit_radius: 0.5)
 }
@@ -49,7 +49,7 @@ fn step(
   bot bot: bot_step.Bot,
   attack attack: Option(BotAttack),
   owner owner: Place,
-  target target: Result(Target, Nil),
+  target target: Option(Target),
   at now_ms: Int,
 ) -> #(bot_step.Bot, List(Effect)) {
   step_at(bot:, attack:, owner:, target:, speed: 8.0, at: now_ms)
@@ -60,14 +60,14 @@ fn step_at(
   bot bot: bot_step.Bot,
   attack attack: Option(BotAttack),
   owner owner: Place,
-  target target: Result(Target, Nil),
+  target target: Option(Target),
   speed speed: Float,
   at now_ms: Int,
 ) -> #(bot_step.Bot, List(Effect)) {
   bot_step.step(
     bot:,
     attack:,
-    seen: Seen(owner:, speed:, target:, cast_id: 900, now_ms:),
+    seen: Seen(owner:, speed:, target:, spot: None, cast_id: 900, now_ms:),
   )
 }
 
@@ -106,9 +106,9 @@ pub fn a_bot_runs_its_owners_trail_and_stops_short_test() -> Nil {
   use <- owned_test.run(5000)
   let bot = bot_step.new(place: here(0.0, 0.0))
   let #(bot, _) =
-    step(bot:, attack: None, owner: here(4.0, 0.0), target: Error(Nil), at: 0)
+    step(bot:, attack: None, owner: here(4.0, 0.0), target: None, at: 0)
   let #(_, effects) =
-    step(bot:, attack: None, owner: here(4.0, 4.0), target: Error(Nil), at: 100)
+    step(bot:, attack: None, owner: here(4.0, 4.0), target: None, at: 100)
   let assert [path] = runs(effects) as "the owner is beyond 5 m"
   let end = creature_path.end(path)
   assert near(start_place.x(end), 4.0) && near(start_place.z(end), 1.5)
@@ -122,12 +122,12 @@ pub fn a_bot_whose_owner_stays_near_sends_no_path_test() -> Nil {
   use <- owned_test.run(5000)
   let bot = bot_step.new(place: here(0.0, 0.0))
   let #(bot, first) =
-    step(bot:, attack: None, owner: here(4.9, 0.0), target: Error(Nil), at: 0)
+    step(bot:, attack: None, owner: here(4.9, 0.0), target: None, at: 0)
   let #(_, second) =
-    step(bot:, attack: None, owner: here(0.0, 4.9), target: Error(Nil), at: 500)
+    step(bot:, attack: None, owner: here(0.0, 4.9), target: None, at: 500)
   assert runs(list.append(first, second)) == []
   let #(_, far) =
-    step(bot:, attack: None, owner: here(9.0, 0.0), target: Error(Nil), at: 900)
+    step(bot:, attack: None, owner: here(9.0, 0.0), target: None, at: 900)
   assert list.length(runs(far)) == 1 as "past 5 m it does run"
 }
 
@@ -146,48 +146,10 @@ pub fn a_bot_too_far_behind_or_whose_owner_jumped_is_placed_beside_them_test() -
     assert creature_path.distance(from: place, to: owner) <=. 2.51
   }
   let #(_, far) =
-    step(bot:, attack: None, owner: here(41.0, 0.0), target: Error(Nil), at: 0)
+    step(bot:, attack: None, owner: here(41.0, 0.0), target: None, at: 0)
   beside(far, here(41.0, 0.0))
   let #(_, jumped) = bot_step.beside(bot:, owner: here(10.0, 0.0))
   beside(jumped, here(10.0, 0.0))
-}
-
-pub fn a_bot_attacks_only_the_held_target_that_already_fights_its_owner_test() -> Nil {
-  use <- owned_test.run(10_000)
-  let attack = attack_of(artillery)
-  let creature = fn(alive, fighting) {
-    Creature(
-      unit_id: 50,
-      life: 1,
-      place: here(3.0, 0.0),
-      hit_radius: 0.5,
-      alive:,
-      fighting:,
-    )
-  }
-  list.each(
-    [
-      #("no target", Error(Nil), []),
-      #("a player", Ok(NotACreature(unit_id: 50)), []),
-      #("a dead creature", Ok(creature(False, True)), []),
-      #("a creature not in fighters", Ok(creature(True, False)), []),
-      #("a creature that fights the owner", Ok(creature(True, True)), [
-        #(900, Some(50)),
-      ]),
-    ],
-    fn(row) {
-      let #(name, target, expected) = row
-      let #(_, effects) =
-        step(
-          bot: bot_step.new(place: here(0.0, 0.0)),
-          attack:,
-          owner: here(1.0, 0.0),
-          target:,
-          at: 10_000,
-        )
-      assert started(effects) == expected as name
-    },
-  )
 }
 
 pub fn a_bot_out_of_range_closes_in_first_test() -> Nil {
@@ -199,7 +161,7 @@ pub fn a_bot_out_of_range_closes_in_first_test() -> Nil {
       bot:,
       attack: attack_of(diminisher),
       owner: here(1.0, 0.0),
-      target: Ok(foe(at:)),
+      target: Some(foe(at:)),
       at: 10_000,
     )
   assert started(short) == [] as "Spell4 34429 reaches 6 m"
@@ -210,7 +172,7 @@ pub fn a_bot_out_of_range_closes_in_first_test() -> Nil {
       bot:,
       attack: attack_of(artillery),
       owner: here(1.0, 0.0),
-      target: Ok(foe(at:)),
+      target: Some(foe(at:)),
       at: 10_000,
     )
   assert started(long) == [#(900, Some(50))]
@@ -224,7 +186,7 @@ pub fn a_bot_attacks_at_the_period_its_tooltip_names_test() -> Nil {
     let #(spell4_id, period) = row
     let attack = attack_of(spell4_id)
     let owner = here(1.0, 0.0)
-    let target = Ok(foe(at: here(2.0, 0.0)))
+    let target = Some(foe(at: here(2.0, 0.0)))
     let bot = bot_step.new(place: here(0.0, 0.0))
     let #(bot, first) = step(bot:, attack:, owner:, target:, at: 10_000)
     assert started(first) == [#(900, Some(50))]
@@ -247,10 +209,10 @@ pub fn a_bot_whose_target_is_gone_goes_back_to_its_owner_test() -> Nil {
   let owner = here(20.0, 0.0)
   let bot = bot_step.new(place: here(0.0, 0.0))
   let #(bot, first) =
-    step(bot:, attack:, owner:, target: Ok(foe(at: here(3.0, 0.0))), at: 0)
+    step(bot:, attack:, owner:, target: Some(foe(at: here(3.0, 0.0))), at: 0)
   assert started(first) == [#(900, Some(50))]
   assert runs(first) == [] as "it stands to fire, though its owner is far"
-  let #(_, after) = step(bot:, attack:, owner:, target: Error(Nil), at: 500)
+  let #(_, after) = step(bot:, attack:, owner:, target: None, at: 500)
   assert struck(after) == [] as "a cast at a target that is gone does not go"
   assert list.contains(after, bot_step.Ended(900))
     as "the open cast is ended, else the client keeps it"
@@ -266,23 +228,23 @@ pub fn a_bot_that_does_not_run_is_stopped_and_not_woken_test() -> Nil {
   }
   let bot = bot_step.new(place: here(0.0, 0.0))
   let #(running, _) =
-    step(bot:, attack: None, owner: here(10.0, 0.0), target: Error(Nil), at: 0)
+    step(bot:, attack: None, owner: here(10.0, 0.0), target: None, at: 0)
   list.each(
     [
-      #("following", still(bot, None, here(10.0, 0.0), Error(Nil), 100), []),
+      #("following", still(bot, None, here(10.0, 0.0), None, 100), []),
       #(
         "closing in",
         still(
           bot,
           attack_of(diminisher),
           here(1.0, 0.0),
-          Ok(foe(at: here(20.0, 0.0))),
+          Some(foe(at: here(20.0, 0.0))),
           100,
         ),
         [],
       ),
       // Its viewers still run it along the path it was sent: 8 m/s for 500 ms.
-      #("running", still(running, None, here(0.0, 20.0), Error(Nil), 500), [
+      #("running", still(running, None, here(0.0, 20.0), None, 500), [
         Placed(here(4.0, 0.0)),
       ]),
     ],
@@ -316,14 +278,7 @@ pub fn a_bot_sent_at_a_target_of_no_size_attacks_when_it_arrives_test() -> Nil {
         let #(spell4_id, at) = row
         let attack = attack_of(spell4_id)
         let target =
-          Ok(Creature(
-            unit_id: 50,
-            life: 1,
-            place: at,
-            hit_radius: 0.0,
-            alive: True,
-            fighting: True,
-          ))
+          Some(Target(unit_id: 50, life: 1, place: at, hit_radius: 0.0))
         let #(bot, sent) =
           step(
             bot: bot_step.new(place: origin),
@@ -347,16 +302,14 @@ pub fn a_bot_sent_at_a_target_of_no_size_attacks_when_it_arrives_test() -> Nil {
   assert short == [] as "each of these bots casts when it arrives"
 }
 
-/// A creature that fights the owner, at this place, of this hit radius.
+/// A creature picked for the bot, at this place, of this hit radius.
 fn sized_foe(at place: Place, hit_radius hit_radius: Float) -> Target {
-  Creature(
-    unit_id: 50,
-    life: 1,
-    place:,
-    hit_radius:,
-    alive: True,
-    fighting: True,
-  )
+  Target(unit_id: 50, life: 1, place:, hit_radius:)
+}
+
+/// Another creature picked for the bot.
+fn another() -> Target {
+  Target(unit_id: 51, life: 1, place: here(2.0, 0.0), hit_radius: 0.5)
 }
 
 fn pulses(effects: List(Effect)) -> List(#(Int, Int)) {
@@ -390,7 +343,7 @@ fn waits(effects: List(Effect)) -> List(Int) {
 fn at_target(
   bot bot: bot_step.Bot,
   attack attack: Option(BotAttack),
-  target target: Result(Target, Nil),
+  target target: Option(Target),
   at now_ms: Int,
 ) -> #(bot_step.Bot, List(Effect)) {
   step(bot:, attack:, owner: here(1.0, 0.0), target:, at: now_ms)
@@ -404,7 +357,7 @@ fn casting_at_10_000(spell4_id: Int) -> #(bot_step.Bot, Option(BotAttack)) {
     at_target(
       bot: bot_step.new(place: here(0.0, 0.0)),
       attack:,
-      target: Ok(foe(at: here(2.0, 0.0))),
+      target: Some(foe(at: here(2.0, 0.0))),
       at: 10_000,
     )
   assert list.length(started(effects)) == 1
@@ -418,7 +371,7 @@ pub fn a_bruiserbot_closes_to_its_areas_radius_test() -> Nil {
   list.each([#(0.5, 3.4), #(2.0, 4.0)], fn(row) {
     let #(hit_radius, x) = row
     let at = here(x, 0.0)
-    let target = Ok(sized_foe(at:, hit_radius:))
+    let target = Some(sized_foe(at:, hit_radius:))
     let #(bot, sent) =
       at_target(
         bot: bot_step.new(place: here(0.0, 0.0)),
@@ -445,8 +398,8 @@ pub fn a_target_gone_between_pulses_ends_the_channel_with_no_second_blow_test() 
   use <- owned_test.run(10_000)
   list.each(
     [
-      #("the target is gone", Error(Nil)),
-      #("the owner holds another unit", Ok(NotACreature(unit_id: 51))),
+      #("the target is gone", None),
+      #("another creature is picked", Some(another())),
     ],
     fn(row) {
       let #(name, gone) = row
@@ -455,7 +408,7 @@ pub fn a_target_gone_between_pulses_ends_the_channel_with_no_second_blow_test() 
         at_target(
           bot:,
           attack:,
-          target: Ok(foe(at: here(2.0, 0.0))),
+          target: Some(foe(at: here(2.0, 0.0))),
           at: 10_250,
         )
       assert pulses(first) == [#(900, 0)] as name
@@ -470,7 +423,7 @@ pub fn a_target_gone_between_pulses_ends_the_channel_with_no_second_blow_test() 
 pub fn a_jump_between_the_two_pulses_finishes_the_cast_with_no_second_blow_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(bot, attack) = casting_at_10_000(bruiser)
-  let target = Ok(foe(at: here(2.0, 0.0)))
+  let target = Some(foe(at: here(2.0, 0.0)))
   let #(bot, first) = at_target(bot:, attack:, target:, at: 10_250)
   assert pulses(first) == [#(900, 0)]
   let #(bot, jumped) = bot_step.beside(bot:, owner: here(1.0, 0.0))
@@ -481,7 +434,7 @@ pub fn a_jump_between_the_two_pulses_finishes_the_cast_with_no_second_blow_test(
 
 pub fn a_late_step_carries_out_every_blow_whose_time_has_passed_test() -> Nil {
   use <- owned_test.run(10_000)
-  let target = Ok(foe(at: here(2.0, 0.0)))
+  let target = Some(foe(at: here(2.0, 0.0)))
   let #(bot, attack) = casting_at_10_000(bruiser)
   let #(_, both) = at_target(bot:, attack:, target:, at: 11_100)
   assert pulses(both) == [#(900, 0), #(900, 1)]
@@ -497,7 +450,7 @@ pub fn a_late_step_carries_out_every_blow_whose_time_has_passed_test() -> Nil {
 
 pub fn a_step_waits_for_the_earliest_thing_still_due_test() -> Nil {
   use <- owned_test.run(10_000)
-  let target = Ok(foe(at: here(2.0, 0.0)))
+  let target = Some(foe(at: here(2.0, 0.0)))
   let #(bot, attack) = casting_at_10_000(bruiser)
   let #(bot, first) = at_target(bot:, attack:, target:, at: 10_250)
   assert waits(first) == [750] as "the next pulse"
@@ -516,13 +469,11 @@ pub fn a_step_waits_for_the_earliest_thing_still_due_test() -> Nil {
       let #(bot, attack) = casting_at_10_000(repair)
       let #(bot, shot) = at_target(bot:, attack:, target:, at: 10_500)
       assert waits(shot) == [250] as name
-      let #(bot, after) =
-        step(bot:, attack:, owner:, target: Error(Nil), at: 10_600)
+      let #(bot, after) = step(bot:, attack:, owner:, target: None, at: 10_600)
       assert list.length(runs(after)) == sent as name
       assert waits(after) == [150] as name
       // The shield is given: a bot still running waits for its arrival.
-      let #(_, given) =
-        step(bot:, attack:, owner:, target: Error(Nil), at: 10_750)
+      let #(_, given) = step(bot:, attack:, owner:, target: None, at: 10_750)
       assert list.length(waits(given)) == sent as name
     },
   )
@@ -530,12 +481,12 @@ pub fn a_step_waits_for_the_earliest_thing_still_due_test() -> Nil {
 
 pub fn an_owed_shield_outlives_the_target_of_its_shot_test() -> Nil {
   use <- owned_test.run(10_000)
-  let alive = Ok(foe(at: here(2.0, 0.0)))
+  let alive = Some(foe(at: here(2.0, 0.0)))
   list.each(
     [
-      #("the shot killed it", 10_500, Error(Nil), 1),
-      #("the owner holds another unit", 10_500, Ok(NotACreature(51)), 1),
-      #("the cast was dropped before its shot", 10_300, Error(Nil), 0),
+      #("the shot killed it", 10_500, None, 1),
+      #("another creature is picked", 10_500, Some(another()), 1),
+      #("the cast was dropped before its shot", 10_300, None, 0),
     ],
     fn(row) {
       let #(name, changed_ms, changed, given) = row
@@ -557,7 +508,7 @@ fn walked(
   owner owner: Place,
   at now_ms: Int,
 ) -> #(bot_step.Bot, List(Effect)) {
-  step_at(bot:, attack: None, owner:, target: Error(Nil), speed:, at: now_ms)
+  step_at(bot:, attack: None, owner:, target: None, speed:, at: now_ms)
 }
 
 /// The milliseconds the one path of the effects takes from `now_ms`.

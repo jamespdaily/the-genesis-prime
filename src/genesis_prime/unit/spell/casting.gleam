@@ -1598,6 +1598,7 @@ fn completed(
         ),
       ),
     ])
+    cast_state.GoTo(..) -> #(entered, [])
     cast_state.QuestButton | cast_state.Item(..) -> #(entered, [])
   }
 }
@@ -2515,8 +2516,10 @@ fn bot_made(
     )
   {
     Ok(pet) -> {
+      let summoned = summoned_unit.added(state: entered.summoned, summon:, pet:)
       let frames =
         summoned_unit.made_frames(
+          state: summoned,
           summon:,
           pet:,
           server_time_ms: server_clock.server_time(
@@ -2525,10 +2528,7 @@ fn bot_made(
           ),
         )
       #(
-        unit_state.State(
-          ..entered,
-          summoned: summoned_unit.added(state: entered.summoned, summon:, pet:),
-        ),
+        unit_state.State(..entered, summoned:),
         list.append(list.map(frames, out.Write), [
           unit_tell.owned(
             entered:,
@@ -2575,7 +2575,10 @@ fn bot_gone(
           ]
           bot_step.Idle(..) -> []
         },
-        list.map(summoned_unit.gone_frames(summon:), out.Write),
+        list.map(
+          summoned_unit.gone_frames(state: entered.summoned, summon:),
+          out.Write,
+        ),
         [
           unit_tell.owned(
             entered:,
