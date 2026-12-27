@@ -498,15 +498,15 @@ pub type Kind {
   /// `spend` together with the account's `entries`. The frames, the items and the account's
   /// entries wait for the store's answer.
   UnlockingGeneric(item: HeldItem, spend: item_charge.Spend, entries: List(Int))
-  /// The opening of the loot bag `bag`, or the salvage of the gear `bag`: the store is asked to
-  /// remove it (or lower its stack to `bag_after`) and give the item `yield`, to the satchel as
+  /// The opening of the loot bag `bag`, or the salvage of the item `bag`: the store is asked to
+  /// remove it (or lower its stack to `bag_after`) and give the items `yields`, to the satchel as
   /// `satchel` and to the bags as `placed`. The frames, the items and the satchel wait for the
   /// store's answer.
   OpeningBag(
     bag: HeldItem,
     bag_after: Int,
-    yield: Int,
-    placed: store.Placed,
+    yields: List(Int),
+    placed: List(store.Placed),
     satchel: List(store.MaterialChange),
   )
   /// The craft `crafted`: the store is asked to take its materials, make its item and add its
@@ -866,8 +866,8 @@ pub type Reading {
   ReadOpeningBag(
     bag: HeldItem,
     bag_after: Int,
-    yield: Int,
-    placed: store.Placed,
+    yields: List(Int),
+    placed: List(store.Placed),
     satchel: List(store.MaterialChange),
     answer: store.ItemsAnswer,
   )
@@ -1671,9 +1671,9 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadUnlockingGeneric(item:, spend:, entries:, answer:)
       })
-    OpeningBag(bag:, bag_after:, yield:, placed:, satchel:) ->
+    OpeningBag(bag:, bag_after:, yields:, placed:, satchel:) ->
       ExpectsItems(fn(answer) {
-        ReadOpeningBag(bag:, bag_after:, yield:, placed:, satchel:, answer:)
+        ReadOpeningBag(bag:, bag_after:, yields:, placed:, satchel:, answer:)
       })
     Crafting(crafted:, facts:) ->
       ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })

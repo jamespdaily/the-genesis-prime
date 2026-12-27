@@ -19,6 +19,12 @@
 ////   (`linked_uses`).
 //// - **Only the pane's creatures.** A pane that lists no creature (a faction or race test)
 ////   names no holder, so it gives nothing.
+//// - **A dye crate gives the collection, not the dye.** Creature2 53310 (quest 9083) and 53449
+////   (quest 9102) are linked to an objective that collects Item2 34058, and give the damaged
+////   collection 34057, which the player salvages into it (`salvage_yield.quest_yield`). Each
+////   crate's Prerequisite (23462, 24235) holds a type 14 condition of comparison 2 on 34057, and
+////   the quests' texts (497558, 500255) say to salvage it. So a crate gives one only while the
+////   player holds none, and it is never remembered or released: the client offers it again.
 //// - **One item for each event and item.** Two open objectives for one item take the
 ////   shortage once, and the shortage of an objective is its count less what the bags and the loot holder hold.
 //// - **The objective must be open and its quest Accepted.** A quest Achieved (state 2) has
@@ -31,7 +37,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{type Creature2Id, type Item2Id}
+import genesis_prime/data/table/id.{type Creature2Id, type Item2Id, Item2Id}
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item2_family
 import genesis_prime/data/table/loader/store as table_store
@@ -39,6 +45,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
+import genesis_prime/shared/item/salvage_yield
 import genesis_prime/shared/quest/objective_event.{type Event, Killed, Used}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -57,6 +64,9 @@ pub type Source {
   Pane(group: Int)
   NoCreature
 }
+
+/// The dye crates, each with the item it gives in place of its objective's.
+const crate_collections = [#(53_310, 34_057), #(53_449, 34_057)]
 
 /// The state number of an Accepted quest (`quest_view.state`).
 const accepted = 1
@@ -102,21 +112,35 @@ pub fn owed(
         )
       })
       |> items_of
-    Used(target:, unit:, by_item: False, ..) ->
-      linked_uses(view:, tables:, target:, spawn: unit.spawn_id)
-      |> list.filter(fn(found) {
-        held(tables:, items:, materials:, holding:, item: found.3)
-        < { found.2 }.count
-      })
-      |> items_of
+    Used(target:, unit:, by_item: False, ..) -> {
+      let short =
+        linked_uses(view:, tables:, target:, spawn: unit.spawn_id)
+        |> list.filter(fn(found) {
+          held(tables:, items:, materials:, holding:, item: found.3)
+          < { found.2 }.count
+        })
+        |> items_of
+      case collection_of(target.creature_id), short {
+        Error(Nil), _ -> short
+        Ok(_), [] -> []
+        // `short`, asked at the grant, gives none while one is held or owed.
+        Ok(collection), _ -> [collection]
+      }
+    }
     Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
     | objective_event.Cast(..) -> []
   }
 }
 
+/// The item the creature gives in place of its objective's, for a dye crate.
+pub fn collection_of(creature_id: Creature2Id) -> Result(Item2Id, Nil) {
+  list.key_find(crate_collections, creature_id.value) |> result.map(Item2Id)
+}
+
 /// Whether an open collect objective still needs this item: one of an Accepted quest, with
-/// fewer held than its count.
+/// fewer held than its count. A dye crate's collection is needed while an item it salvages into
+/// is, and no collection is held.
 pub fn short(
   view view: QuestView,
   tables tables: table_store.Tables,
@@ -125,9 +149,18 @@ pub fn short(
   holding holding: Holder,
   item item: Item2Id,
 ) -> Bool {
-  list.any(shortages(view:, tables:, items:, materials:, holding:), fn(found) {
-    found.3 == item
-  })
+  let shortages = shortages(view:, tables:, items:, materials:, holding:)
+  let needed = fn(wanted) {
+    list.any(shortages, fn(found) { { found.3 }.value == wanted })
+  }
+  case list.any(crate_collections, fn(crate) { crate.1 == item.value }) {
+    False -> needed(item.value)
+    True ->
+      held(tables:, items:, materials:, holding:, item:) == 0
+      && salvage_yield.quest_yield(item.value)
+      |> result.unwrap([])
+      |> list.any(needed)
+  }
 }
 
 /// The Item2Family of the client's "Quest Item" items (localized text 190358).
@@ -286,7 +319,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Collect objectives",
-      missing: "an item for an objective that no creature is linked to and no reward pane lists a creature of: no client table names a holder, so a salvage result, another quest's reward, a creature only a retail record names or no source at all gives it to no one (the coverage measure counts each)",
+      missing: "an item for an objective that no creature is linked to and no reward pane lists a creature of: no client table names a holder, so another quest's reward, a creature only a retail record names or no source at all gives it to no one (the coverage measure counts each). A salvage result comes from the quest item the player salvages",
     ),
   ]
 }

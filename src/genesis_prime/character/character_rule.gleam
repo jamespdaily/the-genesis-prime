@@ -214,6 +214,7 @@ import genesis_prime/character/public_event_pay
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/objective.{type ScriptRows}
+import genesis_prime/character/quest/pushed_item
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_advance
 import genesis_prime/character/quest/quest_log
@@ -1265,7 +1266,7 @@ fn taken(
         choice_index:,
       )
     character_message.ItemSalvageRequested(request:) ->
-      loot_bag_requested(state:, rules:, request:)
+      loot_bag_requested(state:, rules:, now:, request:)
     character_message.GenericUnlockRequested(request:) ->
       generic_unlock_requested(state:, rules:, request:)
     character_message.ChallengeChosen(challenge_id:, choice:) ->
@@ -2545,7 +2546,7 @@ fn read_store(
     character_ask.ReadOpeningBag(
       bag:,
       bag_after:,
-      yield:,
+      yields:,
       placed:,
       satchel:,
       answer:,
@@ -2556,7 +2557,7 @@ fn read_store(
         now:,
         bag:,
         bag_after:,
-        yield:,
+        yields:,
         placed:,
         satchel:,
         answer:,
@@ -8938,6 +8939,111 @@ fn quest_asked(
       now_ms: now.monotonic_ms,
       logged: state.logged,
     )
+  let #(gift_logs, gift) = pushed_at_accept(state:, rules:, now:, taken:)
+  case gift {
+    Some(Ok(vendor_purchase.Refused(effects:, logged:))) -> {
+      let #(logs, frames) = trade_effects(effects:)
+      intent_settled(
+        state: State(..state, logged:),
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    Some(taking) -> {
+      let #(state, answered) =
+        quest_taken(state:, rules:, now:, seq:, facts:, taken:)
+      let #(state, asked) =
+        purchase_decided(
+          state:,
+          rules:,
+          facts:,
+          seq: None,
+          before: [],
+          taken: taking,
+        )
+      #(state, list.append(answered, asked))
+    }
+    None -> {
+      let #(state, answered) =
+        quest_taken(state:, rules:, now:, seq:, facts:, taken:)
+      #(state, list.append(gift_logs, answered))
+    }
+  }
+}
+
+/// The purchase of the item the quest `taken` accepts pushes: none for a message that accepts
+/// no quest or a quest that owes nothing, with the log line of an item the tables cannot give.
+/// The purchase carries the reasons logged so far, those of `taken` among them.
+fn pushed_at_accept(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  taken taken: quest.Taken,
+) -> #(List(Out), Option(Result(vendor_purchase.Taken, vendor_trade.Refusal))) {
+  // The accept read the quest's row, so only a message that accepts nothing finds none.
+  let accepted =
+    list.find_map(taken.effects, fn(effect) {
+      case effect {
+        quest.SendState(quest_id:, state: 1, ..) ->
+          quest2.get(tables: rules.tables, id: Quest2Id(quest_id))
+          |> result.map(fn(row) { #(quest_id, row) })
+        quest.SendState(..) | quest.Log(..) -> Error(Nil)
+      }
+    })
+  case accepted {
+    Error(Nil) -> #([], None)
+    Ok(#(quest_id, row)) ->
+      case
+        pushed_item.owed(
+          quest: row,
+          tables: rules.tables,
+          items: state.items,
+          materials: state.materials,
+        )
+      {
+        pushed_item.Nothing -> #([], None)
+        pushed_item.NoItem(item2_id:) -> #(
+          [
+            Log(
+              level: LogWarning,
+              text: "quest "
+                <> int.to_string(quest_id)
+                <> " is accepted without the item "
+                <> int.to_string(item2_id.value)
+                <> " it pushes, which the tables do not give",
+            ),
+          ],
+          None,
+        )
+        pushed_item.Item(item2_id:, count:) -> #(
+          [],
+          Some(vendor_purchase.pushed(
+            item2_id:,
+            count:,
+            materials: state.materials,
+            items: state.items,
+            currencies: state.currencies,
+            tables: rules.tables,
+            now_unix_ms: step.unix_milliseconds(now:),
+            logged: taken.logged,
+          )),
+        )
+      }
+  }
+}
+
+/// The log `taken` leaves and the answer to the quest message that made it.
+fn quest_taken(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  taken taken: quest.Taken,
+) -> #(State, List(Out)) {
   let first =
     Told(
       frames: [],
@@ -16653,10 +16759,12 @@ fn report_save(
 /// The client's salvage request for an item (0x015E), decided by `loot_bag.decide`. A request
 /// the client's sender never makes, and an item with nothing to give, are logged and answered
 /// with nothing; one the client's own check refuses is answered with the item error; a bag with a
-/// record, and gear, asks the host for the roll that picks what it gives.
+/// record, and gear, asks the host for the roll that picks what it gives; a quest item's yield
+/// is fixed, so the store is asked at once.
 fn loot_bag_requested(
   state state: State,
   rules rules: Rules,
+  now now: Now,
   request request: ItemSalvageRequest,
 ) -> #(State, List(Out)) {
   let place = request.place
@@ -16703,6 +16811,15 @@ fn loot_bag_requested(
           inventory.failed(guid: item.item_guid, code:),
         ]),
       )
+    loot_bag.Gives(bag:, yields:) ->
+      bag_given(
+        state:,
+        rules:,
+        now:,
+        bag:,
+        wanted: list.map(yields, fn(yield) { #(Item2Id(yield), 1) }),
+        satchel: [],
+      )
     loot_bag.Opens(bag:, drops:) ->
       draws_or(
         state:,
@@ -16714,12 +16831,8 @@ fn loot_bag_requested(
 }
 
 /// The host drew the roll of an opening or a salvage: the item it gives is picked among
-/// `drops`, and the store is asked to remove the bag or the gear (or lower its stack) and give
-/// one of the item together. A crafting material goes to the supply satchel first, and
-/// what the satchel does not take goes to the bags. The bag is taken out of the bags first, so
-/// one that was the last of its stack frees its slot for the yield; a yield no place holds is
-/// refused with Item_InventoryFull, the bag kept. The growth of the bag's own stack (a bag that
-/// yields itself) is in `bag_after`.
+/// `drops`. A crafting material goes to the supply satchel first, and what the satchel does not
+/// take goes to the bags.
 fn bag_drawn(
   state state: State,
   rules rules: Rules,
@@ -16736,6 +16849,29 @@ fn bag_drawn(
       item2_id: Item2Id(yield),
       count: 1,
     )
+  bag_given(
+    state:,
+    rules:,
+    now:,
+    bag:,
+    wanted: [#(Item2Id(yield), routed.returned)],
+    satchel: routed.changes,
+  )
+}
+
+/// The store is asked to remove the bag or the salvaged item (or lower its stack) and give
+/// each item of `wanted`, with its amount for the bags, and the satchel's changes, all together.
+/// The bag is taken out of the bags first, so one that was the last of its stack frees its slot
+/// for what it gives; when any of it has no place the whole is refused with Item_InventoryFull,
+/// the bag kept. The growth of the bag's own stack (a bag that yields itself) is in `bag_after`.
+fn bag_given(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  bag bag: HeldItem,
+  wanted wanted: List(#(Item2Id, Int)),
+  satchel satchel: List(store.MaterialChange),
+) -> #(State, List(Out)) {
   let lowered =
     bag_taken(items: state.items, bag:, bag_after: bag.stack_count - 1)
   case inventory.size(items: lowered, tables: rules.tables) {
@@ -16750,17 +16886,15 @@ fn bag_drawn(
     ])
     Ok(size) ->
       case
-        item_placement.place(
+        item_placement.place_all(
           tables: rules.tables,
           items: lowered,
           size:,
-          item2_id: Item2Id(yield),
-          amount: routed.returned,
-          item_flags: 0,
+          wanted:,
           unix_ms: step.unix_milliseconds(now:),
         )
       {
-        Error(item_placement.NoRoom) ->
+        Error(#(_, item_placement.NoRoom)) ->
           event_outs(
             state:,
             told: Told(..quiet, frames: [
@@ -16770,27 +16904,34 @@ fn bag_drawn(
               ),
             ]),
           )
-        Error(item_placement.Unread(text:)) -> #(state, [
+        Error(#(item2_id, item_placement.Unread(text:))) -> #(state, [
           Log(
             level: LogError,
             text: "the opening of the item "
               <> int.to_string(bag.item_guid)
               <> " gives the item "
-              <> int.to_string(yield)
+              <> int.to_string(item2_id.value)
               <> ", which the tables do not read: "
               <> text,
           ),
         ])
-        Ok(#(placed, _)) -> {
-          let #(bag_after, grow) = case
-            list.partition(placed.grow, fn(growth) {
-              growth.item_guid == bag.item_guid
-            })
-          {
-            #([own, ..], rest) -> #(own.new_count, rest)
-            #([], rest) -> #(bag.stack_count - 1, rest)
+        Ok(placed) -> {
+          let own = fn(growth: store.StackGrowth) {
+            growth.item_guid == bag.item_guid
           }
-          let placed = store.Placed(..placed, grow:)
+          let bag_after = case
+            list.flat_map(placed, fn(one) { one.grow }) |> list.find(own)
+          {
+            Ok(growth) -> growth.new_count
+            Error(Nil) -> bag.stack_count - 1
+          }
+          let placed =
+            list.map(placed, fn(one) {
+              store.Placed(
+                ..one,
+                grow: list.filter(one.grow, fn(growth) { !own(growth) }),
+              )
+            })
           asks_store(
             state:,
             request: store.Items(store.OpenBag(
@@ -16800,14 +16941,14 @@ fn bag_drawn(
               bag:,
               bag_after:,
               placed:,
-              satchel: option.from_result(list.first(routed.changes)),
+              satchel: option.from_result(list.first(satchel)),
             )),
             kind: character_ask.OpeningBag(
               bag:,
               bag_after:,
-              yield:,
+              yields: list.map(wanted, fn(want) { { want.0 }.value }),
               placed:,
-              satchel: routed.changes,
+              satchel:,
             ),
           )
         }
@@ -16845,69 +16986,47 @@ fn loot_bag_answered(
   now now: Now,
   bag bag: HeldItem,
   bag_after bag_after: Int,
-  yield yield: Int,
-  placed placed: store.Placed,
+  yields yields: List(Int),
+  placed placed: List(store.Placed),
   satchel satchel: List(store.MaterialChange),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  case answer, placed.make {
-    store.ItemMade(item_guid:), [stack] ->
+  case answer {
+    store.StacksMade(made:) ->
       bag_saved(
         state:,
         rules:,
         now:,
         bag:,
         bag_after:,
-        placed:,
+        grow: list.flat_map(placed, fn(one) { one.grow }),
         satchel:,
-        made: [
-          store.HeldItem(
-            item_guid:,
-            item2_id: placed.item2_id,
-            location: stack.location,
-            bag_index: stack.bag_index,
-            stack_count: stack.stack_count,
-            words: stack.words,
-          ),
-        ],
+        made:,
       )
-    store.ItemsSaved, [] ->
-      bag_saved(
-        state:,
-        rules:,
-        now:,
-        bag:,
-        bag_after:,
-        placed:,
-        satchel:,
-        made: [],
-      )
-    store.ItemsNotSaved, _ ->
+    store.ItemsNotSaved ->
       bag_not_saved(
         state:,
         bag:,
-        yield:,
+        yields:,
         why: "a later login holds the character, or the bags or the satchel are not as held",
       )
-    store.SaveRefused(constraint:), _ ->
+    store.SaveRefused(constraint:) ->
       bag_not_saved(
         state:,
         bag:,
-        yield:,
+        yields:,
         why: "the store refused it by the constraint " <> constraint,
       )
-    store.ItemMade(..), _
-    | store.StacksMade(..), _
-    | store.ItemsSaved, _
-    | store.Bought(..), _
-    | store.Sold(..), _
-    | store.TurnedIn(..), _
-    | store.DailyLoginClaimed(..), _
-    | store.RewardTrackClaimed(..), _
-    | store.RewardTrackAlreadyClaimed(..), _
-    | store.DailyLoginAlreadyClaimed(..), _
-    | store.CurrencySet(..), _
-    ->
+    store.ItemMade(..)
+    | store.ItemsSaved
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
       items_answer_ends(
         state:,
         named: "the opening of the item " <> int.to_string(bag.item_guid),
@@ -16923,7 +17042,7 @@ fn loot_bag_answered(
 fn bag_not_saved(
   state state: State,
   bag bag: HeldItem,
-  yield yield: Int,
+  yields yields: List(Int),
   why why: String,
 ) -> #(State, List(Out)) {
   let #(state, told) =
@@ -16939,7 +17058,7 @@ fn bag_not_saved(
       text: "the opening of the item "
         <> int.to_string(bag.item_guid)
         <> " that gives the item "
-        <> int.to_string(yield)
+        <> string.join(list.map(yields, int.to_string), with: " and ")
         <> " was not saved, so the bag is kept: "
         <> why,
     ),
@@ -16955,17 +17074,14 @@ fn bag_saved(
   now now: Now,
   bag bag: HeldItem,
   bag_after bag_after: Int,
-  placed placed: store.Placed,
+  grow grow: List(store.StackGrowth),
   satchel satchel: List(store.MaterialChange),
   made made: List(HeldItem),
 ) -> #(State, List(Out)) {
   let before = state.items
   let items =
     list.append(
-      inventory.grown(
-        items: bag_taken(items: before, bag:, bag_after:),
-        grow: placed.grow,
-      ),
+      inventory.grown(items: bag_taken(items: before, bag:, bag_after:), grow:),
       made,
     )
   let state =
@@ -17004,7 +17120,7 @@ fn bag_saved(
       character_frame.supply_satchel_frames(changes: satchel),
       item_frame.grown_then_made_frames(
         tables: rules.tables,
-        grow: placed.grow,
+        grow:,
         made:,
         now_unix_ms: unix_ms,
         reason:,

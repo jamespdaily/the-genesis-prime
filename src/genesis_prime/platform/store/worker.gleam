@@ -5862,10 +5862,10 @@ fn change_path(
   }
 }
 
-/// An opened loot bag or salvaged gear: change_supply_satchel.sql when the satchel takes what it
-/// gives, then open_bag.sql, both or neither, answered with `ItemMade` and the guid of the stack it made
-/// when `placed.make` holds one and `ItemsSaved` when it holds none; a taken place that broke
-/// the table's unique key is `SaveRefused`.
+/// An opened loot bag or salvaged item: change_supply_satchel.sql when the satchel takes what it
+/// gives, then open_bag.sql, both or neither, answered with `StacksMade` and the stacks it made
+/// (none when `placed` makes none) in the order of `placed`; a taken place that broke the
+/// table's unique key is `SaveRefused`.
 fn open_bag(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -5873,13 +5873,12 @@ fn open_bag(
   session_epoch session_epoch: store.SessionEpoch,
   bag bag: HeldItem,
   bag_after bag_after: Int,
-  placed placed: store.Placed,
+  placed placed: List(store.Placed),
   satchel satchel: Option(store.MaterialChange),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
-  let Item2Id(item2) = placed.item2_id
-  let columns = stack_columns(placed: [placed])
+  let columns = stack_columns(placed:)
   let opened = fn(connection) {
     sql.open_bag(
       connection,
@@ -5891,10 +5890,11 @@ fn open_bag(
       bag.bag_index,
       bag.stack_count,
       bag_after,
-      item2,
       columns.grown_guids,
+      columns.grown_item2_ids,
       columns.grown_held_counts,
       columns.grown_new_counts,
+      columns.made_item2_ids,
       columns.made_locations,
       columns.made_bag_indexes,
       columns.made_stack_counts,
@@ -5926,15 +5926,22 @@ fn open_bag(
       )
   }
   |> items_answer(saved: fn(rows) {
-    case rows {
-      [row] ->
-        case row.item_guid {
-          Some(item_guid) -> ItemMade(item_guid:)
-          None -> ItemsSaved
-        }
-      _ ->
-        panic as "the statement makes at most one stack: the rule gives one item"
-    }
+    store.StacksMade(
+      made: list.filter_map(rows, fn(row) {
+        item_rows.made_item(
+          item_guid: row.item_guid,
+          item2_id: row.item2_id,
+          location: row.location,
+          bag_index: row.bag_index,
+          stack_count: row.stack_count,
+          random_stats: row.random_stats,
+          charges: row.charges,
+          item_flags: row.item_flags,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+          crafted: None,
+        )
+      }),
+    )
   })
 }
 

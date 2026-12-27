@@ -56,6 +56,7 @@ import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/pushed_item
 import genesis_prime/character/quest/quest
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/rotation_essence_reward
@@ -289,6 +290,7 @@ pub fn registry() -> List(Entry) {
     kill_objective.gaps(),
     held_objective.gaps(),
     collect_source.gaps(),
+    pushed_item.gaps(),
     virtual_pane.gaps(),
     class_resource.gaps(),
     dash.gaps(),

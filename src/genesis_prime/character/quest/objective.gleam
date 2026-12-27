@@ -417,8 +417,9 @@ pub fn advance(
 /// item once for each object, as a type 5 use counts once, and the object is released after
 /// it. A collect objective in `reused` (`objective_units.reused`) has fewer creatures than its
 /// count, so its object is neither remembered nor released: it gives its item at each use, as
-/// a type 5 objective in `reused` counts again. A collect objective takes no progress from a
-/// use, so it sends none (`quest_log.use_remembered`).
+/// a type 5 objective in `reused` counts again. A dye crate (`collect_source.collection_of`) is
+/// never remembered either. A collect objective takes no progress from a use, so it sends none
+/// (`quest_log.use_remembered`).
 fn collect_uses_remembered(
   advanced advanced: Advanced,
   tables tables: table_store.Tables,
@@ -438,6 +439,7 @@ fn collect_uses_remembered(
         |> list.filter(fn(found) {
           let #(_, _, objective, _) = found
           !set.contains(reused, objective.objective_id)
+          && result.is_error(collect_source.collection_of(target.creature_id))
         })
       let log =
         list.fold(linked, advanced.log, fn(log, found) {
