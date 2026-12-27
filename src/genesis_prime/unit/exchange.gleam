@@ -39,6 +39,7 @@ import genesis_prime/shared/trade/trade_tell
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
 import genesis_prime/unit/message.{type HostTold}
+import gleam/option.{type Option}
 
 /// What a connection rule asks, by the process asked: the platform's asks and the game's
 /// (`GameAsk`).
@@ -66,12 +67,15 @@ pub type GameAsk {
   AskRunning(map: MapId, message: map_message.Message)
   /// Ask the registry whether a connection holds the folded character name
   /// (genesis_prime/platform/socket/registry `find_named`): the character's lookup of another
-  /// character's online state. The directory answers it at once, with no process asked.
-  AskPresence(folded_name: String)
+  /// character's online state. With `read_as`, the who table's row is read first as the asker is
+  /// shown it, so that a player who hides from the asker reads offline
+  /// (genesis_prime/character/friendship/friend_status `presence_online`). The directory answers
+  /// it at once, with no process asked.
+  AskPresence(folded_name: String, read_as: Option(ReadAs))
   /// Ask for the who table's rows of the friends `character_ids`
   /// (genesis_prime/platform/who_table `look_up`): the character's read of its friends' status.
   /// The directory answers it at once, in the asker's own process.
-  AskFriends(character_ids: List(Int))
+  AskFriends(asker: Int, character_ids: List(Int))
   /// What a `Tell` effect sends the run of a map: one of the map's tells (genesis_prime/map/message
   /// `Told`), which holds no join, leave, summon or look, so no ask can be built from it. The map
   /// admits it by its own checks and relays it in the order the unit told it. Never asked: the
@@ -164,10 +168,16 @@ pub type PlayerTell {
   Event(event: PlayerEvent)
 }
 
+/// Who asks about whom, for a presence lookup that reads the who table's row first: the row of
+/// the character `target` as the character `asker` is shown it.
+pub type ReadAs {
+  ReadAs(asker: Int, target: Int)
+}
+
 /// What comes back from an ask of the game's part, by the process asked.
 pub type GameAnswer {
   FromMap(answer: map_message.Outgoing)
-  /// The registry's answer to an `AskPresence`: whether a connection holds the name now.
+  /// The answer to an `AskPresence`: whether the asker is to see the player online now.
   FromPresence(online: Bool)
   /// The who table's answer to an `AskFriends`, or `Error(Nil)` when there was no table.
   FromFriends(found: Result(LookedUp(who.WhoPlayer), Nil))

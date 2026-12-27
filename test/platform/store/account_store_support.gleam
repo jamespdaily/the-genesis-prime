@@ -698,6 +698,28 @@ pub fn tradeskills_of(
   returned.rows
 }
 
+/// The talent rows the character holds, by tradeskill id and tier index, read straight from the
+/// database.
+pub fn talents_of(
+  pool pool: pog.Connection,
+  character_id character_id: Int,
+) -> List(store.HeldTalent) {
+  let assert Ok(returned) =
+    pog.query(
+      "select tradeskill_id, tier_index, bonus_id from character_tradeskill_talent where character_id = $1 order by 1, 2",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.returning({
+      use tradeskill_id <- decode.field(0, decode.int)
+      use tier_index <- decode.field(1, decode.int)
+      use bonus_id <- decode.field(2, decode.int)
+      decode.success(store.HeldTalent(tradeskill_id:, tier_index:, bonus_id:))
+    })
+    |> pog.execute(pool)
+    as "the talent rows were read"
+  returned.rows
+}
+
 /// Cooking at no experience, the entry a load stores for a character that lacks it.
 pub const cooking = HeldTradeskill(tradeskill_id: 2, experience: 0, active: True)
 

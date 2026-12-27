@@ -356,6 +356,12 @@ import genesis_prime/data/message/tradeskill_grid_finish.{
   type TradeskillGridFinish,
 }
 import genesis_prime/data/message/tradeskill_learn.{type TradeskillLearn}
+import genesis_prime/data/message/tradeskill_talent_pick.{
+  type TradeskillTalentPick,
+}
+import genesis_prime/data/message/tradeskill_talent_reset.{
+  type TradeskillTalentReset,
+}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{type VendorPurchase}
 import genesis_prime/data/message/vendor_repair.{type VendorRepair}
@@ -493,6 +499,8 @@ pub type ClientMessage {
   TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
   TradeskillLearn(message: TradeskillLearn)
+  TradeskillTalentPick(message: TradeskillTalentPick)
+  TradeskillTalentReset(message: TradeskillTalentReset)
   ChallengeChoice(message: ChallengeChoice)
   FriendshipAddRequest(message: FriendshipAddRequest)
   FriendshipRemoveByIdentity(message: FriendshipRemoveByIdentity)
@@ -926,6 +934,20 @@ pub fn decode(
       decoded(body, message_id, tradeskill_craft.decode, TradeskillCraft)
     0x0857 ->
       decoded(body, message_id, tradeskill_learn.decode, TradeskillLearn)
+    0x084E ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_talent_pick.decode,
+        TradeskillTalentPick,
+      )
+    0x0858 ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_talent_reset.decode,
+        TradeskillTalentReset,
+      )
     0x00C5 ->
       decoded(body, message_id, challenge_choice.decode, ChallengeChoice)
     0x03B4 ->
@@ -1459,6 +1481,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     TradeskillGridCraft(message:) -> tradeskill_grid_craft.encode(message)
     TradeskillCraft(message:) -> tradeskill_craft.encode(message)
     TradeskillLearn(message:) -> tradeskill_learn.encode(message)
+    TradeskillTalentPick(message:) -> tradeskill_talent_pick.encode(message)
+    TradeskillTalentReset(message:) -> tradeskill_talent_reset.encode(message)
     ChallengeChoice(message:) -> challenge_choice.encode(message)
     FriendshipAddRequest(message:) -> friendship_add_request.encode(message)
     FriendshipRemoveByIdentity(message:) ->
@@ -1697,6 +1721,8 @@ pub fn message_id(message: ClientMessage) -> Int {
     TradeskillGridCraft(..) -> tradeskill_grid_craft.message_id
     TradeskillCraft(..) -> tradeskill_craft.message_id
     TradeskillLearn(..) -> tradeskill_learn.message_id
+    TradeskillTalentPick(..) -> tradeskill_talent_pick.message_id
+    TradeskillTalentReset(..) -> tradeskill_talent_reset.message_id
     ChallengeChoice(..) -> challenge_choice.message_id
     FriendshipAddRequest(..) -> friendship_add_request.message_id
     FriendshipRemoveByIdentity(..) -> friendship_remove_by_identity.message_id
@@ -1917,6 +1943,8 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | TradeskillGridCraft(..)
     | TradeskillCraft(..)
     | TradeskillLearn(..)
+    | TradeskillTalentPick(..)
+    | TradeskillTalentReset(..)
     | ChallengeChoice(..)
     | FriendshipAddRequest(..)
     | FriendshipRemoveByIdentity(..)
@@ -2137,6 +2165,8 @@ pub fn name(message: ClientMessage) -> String {
     TradeskillGridCraft(..) -> "tradeskill_grid_craft"
     TradeskillCraft(..) -> "tradeskill_craft"
     TradeskillLearn(..) -> "tradeskill_learn"
+    TradeskillTalentPick(..) -> "tradeskill_talent_pick"
+    TradeskillTalentReset(..) -> "tradeskill_talent_reset"
     ChallengeChoice(..) -> "challenge_choice"
     FriendshipAddRequest(..) -> "friendship_add_request"
     FriendshipRemoveByIdentity(..) -> "friendship_remove_by_identity"

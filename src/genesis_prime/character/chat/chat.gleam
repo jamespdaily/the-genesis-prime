@@ -50,6 +50,9 @@
 ////   client's chat window); invisible is written 0, and a party line carries none.
 //// - An away or busy player answers a whisper with a text by itself: the text travels back with
 ////   `Heard`, never as a whisper, so two busy players cannot answer each other without end.
+//// - A player who ignores the sender, or is invisible, answers a whisper `NotHeard`, so the
+////   sender reads 0x1d9 as for a player who is not there (`opcode.0x1d9.text`, marked guesses;
+////   the character's rule decides it before this module).
 //// - No timer: every whisper path ends in `Heard`, `NotHeard` or `WatchEnded`.
 //// - The client sends the 0x597 that asks for a name from its friends list, for each friend
 ////   entry it is sent (`opcode.0x597`), and not from a chat line (`chat.name_lookup`); the

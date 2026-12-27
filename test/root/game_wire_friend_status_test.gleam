@@ -18,14 +18,12 @@ import genesis_prime/data/message/friendship_online_changed.{
 }
 import genesis_prime/data/message/group_identity.{GroupIdentity}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/who_table
 import gleam/list
 import gleam/result
 import platform/store/account_store_support
 import pog
 import support/character_info_support as info_support
 import support/driven_time
-import support/event_wait
 import support/game_wire_support
 import support/login_support
 import support/who_support
@@ -40,29 +38,18 @@ fn await_row(
   character_id character_id: Int,
   holds holds: fn(Result(#(Int, Int), Nil)) -> Bool,
 ) -> Nil {
-  event_wait.until(what, fn() {
-    case who_support.rows(started.settings.who.table) {
-      Error(who_table.TableGone) -> False
-      Ok(rows) ->
-        holds(
-          list.find(rows, fn(row) { row.character_id == character_id })
-          |> result.map(fn(row) {
-            #(row.player.level, row.player.world_zone_id)
-          }),
-        )
-    }
-  })
-}
-
-/// The player's frames once the clock has moved past one round.
-fn after_a_round(
-  time time: driven_time.Time,
-  game game: game_client.Game,
-  have have: BitArray,
-) -> #(List(Frame), BitArray) {
-  driven_time.wait_until_quiet(time)
-  driven_time.advance(time:, ms: 5000)
-  game_wire_support.read_settled(time:, game:, have:)
+  who_support.await_row(
+    table: started.settings.who.table,
+    what:,
+    character_id:,
+    holds: fn(row) {
+      holds(
+        result.map(row, fn(row) {
+          #(row.player.level, row.player.world_zone_id)
+        }),
+      )
+    },
+  )
 }
 
 fn status_in(frames: List(Frame)) -> List(FriendshipOnlineChanged) {
@@ -138,7 +125,8 @@ pub fn game_wire_friend_status_test() -> Nil {
     character_id: friend_id,
     holds: result.is_ok,
   )
-  let #(frames, have) = after_a_round(time:, game: asker, have:)
+  let #(frames, have) =
+    game_wire_support.after_a_round(time:, game: asker, have:)
   let assert [came] = status_in(frames)
   assert came.character_id == friend_id
   assert info_support.days(word: came.last_online_days) == 0.0
@@ -193,7 +181,8 @@ pub fn game_wire_friend_status_test() -> Nil {
     character_id: friend_id,
     holds: fn(row) { result.map(row, fn(row) { row.0 }) == Ok(10) },
   )
-  let #(frames, have) = after_a_round(time:, game: asker, have:)
+  let #(frames, have) =
+    game_wire_support.after_a_round(time:, game: asker, have:)
   let assert [grew] =
     bot_frames.decoded(
       frames,
@@ -210,7 +199,7 @@ pub fn game_wire_friend_status_test() -> Nil {
     character_id: friend_id,
     holds: result.is_error,
   )
-  let #(frames, _) = after_a_round(time:, game: asker, have:)
+  let #(frames, _) = game_wire_support.after_a_round(time:, game: asker, have:)
   let assert [went] = status_in(frames)
   assert went.character_id == friend_id
   assert info_support.days(word: went.last_online_days) <. 0.0

@@ -222,6 +222,8 @@ import genesis_prime/data/message/tradeskill_craft_abandon.{
 import genesis_prime/data/message/tradeskill_grid_craft.{TradeskillGridCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{TradeskillGridFinish}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
+import genesis_prime/data/message/tradeskill_talent_pick.{TradeskillTalentPick}
+import genesis_prime/data/message/tradeskill_talent_reset.{TradeskillTalentReset}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale}
@@ -774,6 +776,20 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
       )),
     ),
     #(
+      0x084E,
+      client_message.TradeskillTalentPick(message: TradeskillTalentPick(
+        tradeskill_id: 1,
+        tier_index: 2,
+        bonus_id: 303,
+      )),
+    ),
+    #(
+      0x0858,
+      client_message.TradeskillTalentReset(message: TradeskillTalentReset(
+        tradeskill_id: 1,
+      )),
+    ),
+    #(
       0x00BB,
       client_message.VendorBuyback(message: VendorBuyback(buyback_id: 5)),
     ),
@@ -948,15 +964,17 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(
       0x084F,
-      client_message.TradeskillCircuitFinish(message: TradeskillCircuitFinish(
-        client_cast_id: 0x8000280B,
-        station_unit_id: 0x12346,
-        schematic_id: 5617,
-        property_word: 0x0100000000002321,
-        core_item2_id: 84_107,
-        split_step: 1,
-        charges: [1, 0xFFFFFFFF, 0, 0, 0],
-      )),
+      client_message.TradeskillCircuitFinish(
+        message: TradeskillCircuitFinish(
+          client_cast_id: 0x8000280B,
+          station_unit_id: 0x12346,
+          schematic_id: 5617,
+          property_word: 0x0100000000002321,
+          core_item2_id: 84_107,
+          split_step: 1,
+          charges: [1, 0xFFFFFFFF, 0, 0, 0],
+        ),
+      ),
     ),
     #(
       0x084D,

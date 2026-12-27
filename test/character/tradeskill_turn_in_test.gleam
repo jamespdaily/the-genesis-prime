@@ -33,7 +33,6 @@ import gleam/set
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
-import support/planted_table.{Integer}
 import support/recipe_rows_support.{Recipe}
 import support/tradeskill_learn_support
 import tools/owned_test
@@ -43,14 +42,6 @@ const message_0x035c = 0x035C
 
 /// The reputation frame (`opcode.0x1a5`) a turn-in sends before it.
 const message_0x01a5 = 0x01A5
-
-/// The changes that give quest 7415 two fixed tradeskill rows, with Dorian receiving it.
-fn two_rows() -> List(#(String, Int, List(#(String, planted_table.Cell)))) {
-  [
-    quest_turn_in_support.receiving(7415),
-    #("Quest2Reward", 2471, [#("quest2Id", Integer(7415))]),
-  ]
-}
 
 /// A turn-in the character asked the store to save: the state that waits for the answer, the rules,
 /// the turn-in and the tradeskill entries its request carries.
@@ -116,7 +107,9 @@ fn asked(
 
 pub fn a_saved_turn_in_sets_the_tradeskill_book_and_sends_one_0x860_per_changed_entry_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- quest_turn_in_support.with_changes(changes: two_rows())
+  use tables <- quest_turn_in_support.with_changes(
+    changes: quest_turn_in_support.two_tradeskill_rows(),
+  )
   let book = [
     tradeskill_learn_support.held_active(1, 100),
     tradeskill_learn_support.held_active(12, 7),
@@ -164,7 +157,9 @@ pub fn a_saved_turn_in_sets_the_tradeskill_book_and_sends_one_0x860_per_changed_
 
 pub fn a_turn_in_the_store_did_not_save_changes_no_tradeskill_entry_test() -> Nil {
   use <- owned_test.run(60_000)
-  use tables <- quest_turn_in_support.with_changes(changes: two_rows())
+  use tables <- quest_turn_in_support.with_changes(
+    changes: quest_turn_in_support.two_tradeskill_rows(),
+  )
   let book = [
     tradeskill_learn_support.held_active(1, 100),
     tradeskill_learn_support.held_active(17, 30),
@@ -242,7 +237,7 @@ pub fn a_quest_reward_tier_raise_adds_the_new_tiers_recipes_and_a_later_learn_of
       Recipe(tradeskill: 1, tier: 2, flags: 1),
       Recipe(tradeskill: 1, tier: 2, flags: 0),
     ],
-    changes: two_rows(),
+    changes: quest_turn_in_support.two_tradeskill_rows(),
   )
   let assert [own, manual] = added
   let book = [

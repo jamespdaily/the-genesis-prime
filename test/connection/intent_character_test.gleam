@@ -167,6 +167,8 @@ import genesis_prime/data/message/tradeskill_craft_abandon.{
 }
 import genesis_prime/data/message/tradeskill_grid_craft.{TradeskillGridCraft}
 import genesis_prime/data/message/tradeskill_learn.{TradeskillLearn}
+import genesis_prime/data/message/tradeskill_talent_pick.{TradeskillTalentPick}
+import genesis_prime/data/message/tradeskill_talent_reset.{TradeskillTalentReset}
 import genesis_prime/data/message/vendor_buyback.{VendorBuyback}
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as vendor_sale_message
@@ -621,6 +623,30 @@ fn rows() -> List(Row) {
       character.Sale(vendor_sale.JunkAsked(VendorSellJunk)),
       NothingToCut,
       "0x0167, sell junk: the body is empty",
+    ),
+    Row(
+      0x084E,
+      bit_stream.must(
+        TradeskillTalentPick(tradeskill_id: 1, tier_index: 2, bonus_id: 303),
+        tradeskill_talent_pick.encode,
+      ),
+      character.Talent(character.TalentPick(
+        tradeskill_id: TradeskillId(1),
+        tier_index: 2,
+        bonus_id: 303,
+      )),
+      Refused,
+      "0x084E, pick a talent of tradeskill 1",
+    ),
+    Row(
+      0x0858,
+      bit_stream.must(
+        TradeskillTalentReset(tradeskill_id: 1),
+        tradeskill_talent_reset.encode,
+      ),
+      character.Talent(character.TalentReset(tradeskill_id: TradeskillId(1))),
+      Refused,
+      "0x0858, reset the talents of tradeskill 1",
     ),
     Row(
       0x0857,

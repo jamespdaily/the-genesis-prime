@@ -508,7 +508,11 @@ pub fn holding(
   state state: State,
   entries entries: List(store.HeldFriendship),
 ) -> State {
-  character.State(..state, friendships: entries)
+  character.State(
+    ..state,
+    friendships: entries,
+    ignored: friendship.ignored(held: entries),
+  )
 }
 
 /// A medic of level 3 holding no entries, and the rules it runs under.

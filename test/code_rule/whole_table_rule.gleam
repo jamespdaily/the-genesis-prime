@@ -93,6 +93,11 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "reads every table the unlock rows use, at each level 1 to 50 (checks the tables)",
     ),
     NamedCheck(
+      path: "test/character/tradeskill/talents_test.gleam",
+      test_name: "every_talent_point_row_belongs_to_one_tradeskill_test",
+      reason: "puts each TradeskillAchievementReward row that gives a talent point under one tradeskill's achievement category, and counts the rows and each tradeskill's points (checks the tables)",
+    ),
+    NamedCheck(
       path: "test/character/item/equip_digit_test.gleam",
       test_name: "a_slotted_row_with_no_slot_flags_has_digit_0_test",
       reason: "counts the Item2 rows that are slotted and carry no slot flags (55) over the whole table",

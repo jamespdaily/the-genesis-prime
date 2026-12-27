@@ -25,11 +25,11 @@ import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/store/store.{HeldTradeskill}
 import gleam/bit_array
 import gleam/list
-import gleam/option.{None, Some}
-import gleam/string
+import gleam/option.{None}
 import qcheck
 import support/committed_schema
 import support/message_support
+import support/tradeskill_learn_support
 import tools/owned_test
 
 const largest_32_bit_value = 4_294_967_295
@@ -70,26 +70,24 @@ pub fn tradeskill_update_0x860_round_trips_test() -> Nil {
       tradeskill_id: 1,
       experience: 300,
       active: 1,
-      field_4: 0,
-      field_5: 0,
-      field_6: zero_words,
+      property_proficiency_mask: 0,
+      talent_points: 0,
+      talent_bonus_ids: zero_words,
     )),
     encode: tradeskill_update.encode,
     decode: tradeskill_update.decode,
   )
   // The book writes the frame through the codec: an active entry says 1, an inactive one 0.
-  assert tradeskill_book.frame(entry: HeldTradeskill(
-      tradeskill_id: 1,
-      experience: 300,
-      active: True,
-    ))
+  assert tradeskill_book.frame(
+      entry: HeldTradeskill(tradeskill_id: 1, experience: 300, active: True),
+      talents: tradeskill_learn_support.no_talents(),
+    )
     == Frame(message_id: 0x0860, body:)
     as "the book's frame for an active entry is the hand-worked body"
-  assert tradeskill_book.frame(entry: HeldTradeskill(
-      tradeskill_id: 13,
-      experience: 700,
-      active: False,
-    ))
+  assert tradeskill_book.frame(
+      entry: HeldTradeskill(tradeskill_id: 13, experience: 700, active: False),
+      talents: tradeskill_learn_support.no_talents(),
+    )
     == Frame(
       message_id: 0x0860,
       body: body_of(id: 13, experience: 700, active: 0),
@@ -104,17 +102,15 @@ pub fn tradeskill_update_0x860_round_trips_test() -> Nil {
   let assert [record] =
     list.filter(schema.records, fn(record) { record.name == "profession_entry" })
     as "the schema holds the profession entry record once"
-  let open_fields = list.drop(record.fields, 3)
-  assert list.map(open_fields, fn(field) { field.name })
-    == ["field_4", "field_5", "field_6"]
-    as "words 4 and 5 and the ten raw words are the fields after the three the client's code uses"
-  list.each(open_fields, fn(field) {
-    let assert Some(question) = field.open
-      as { field.name <> " is marked open in the schema" }
-    assert string.contains(question, "The server writes")
-      as { field.name <> "'s question says what the server writes meanwhile" }
-    assert field.safe_by == None
-      as { field.name <> " names no fact that shows its value is safe" }
+  let named_fields = list.drop(record.fields, 3)
+  assert list.map(named_fields, fn(field) { field.name })
+    == ["property_proficiency_mask", "talent_points", "talent_bonus_ids"]
+    as "words 4 and 5 and the ten raw words are named for what the client's code reads in them"
+  list.each(named_fields, fn(field) {
+    assert field.open == None
+      as {
+        field.name <> " is settled by the client's reader, so it asks nothing"
+      }
   })
   let word = fn() { qcheck.bounded_int(from: 0, to: largest_32_bit_value) }
   use #(tradeskill_id, experience, active) <- qcheck.given(qcheck.tuple3(
@@ -129,9 +125,9 @@ pub fn tradeskill_update_0x860_round_trips_test() -> Nil {
       tradeskill_id:,
       experience:,
       active:,
-      field_4: 0,
-      field_5: 0,
-      field_6: zero_words,
+      property_proficiency_mask: 0,
+      talent_points: 0,
+      talent_bonus_ids: zero_words,
     )),
     encode: tradeskill_update.encode,
     decode: tradeskill_update.decode,

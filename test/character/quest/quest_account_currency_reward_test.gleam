@@ -57,6 +57,7 @@ import support/client_tables
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/planted_table.{Float, Integer}
+import support/tradeskill_learn_support
 import support/vendor_support
 import tools/coverage/gaps
 import tools/coverage_support
@@ -203,6 +204,8 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
           )
         }),
       ),
+      tradeskills: [],
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: 0,
         made: [],
@@ -243,6 +246,8 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
       account_currencies: account_currency.from_held(held: [
         HeldAccountCurrency(account_currency_type_id: 6, amount: 3),
       ]),
+      tradeskills: [],
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
       now_unix_ms: 0,
     )
@@ -276,6 +281,8 @@ fn frames_after_saving(
       items: [],
       currencies: support.held_currencies(scene:),
       account_currencies: account_currency.from_held(held: held_totals(held)),
+      tradeskills: [],
+      talents: tradeskill_learn_support.no_talents(),
       answer: store.TurnedIn(
         credits: turn_in.credits_after,
         made: [],

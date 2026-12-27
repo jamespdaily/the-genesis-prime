@@ -136,6 +136,7 @@ import genesis_prime/character/quest/quest_tradeskill_reward
 import genesis_prime/character/quest/rotation_essence_reward
 import genesis_prime/character/reputation_standing.{type Standings}
 import genesis_prime/character/reward/contract_track
+import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{
   type Effect, Log, Refuse, Send,
@@ -1323,6 +1324,8 @@ pub fn answered(
   items items: List(HeldItem),
   currencies currencies: Currencies,
   account_currencies account_currencies: AccountCurrencies,
+  tradeskills tradeskills: List(store.HeldTradeskill),
+  talents after: tradeskill_book.Talents,
   answer answer: ItemsAnswer,
   now_unix_ms now_unix_ms: Int,
 ) -> Answered {
@@ -1384,7 +1387,17 @@ pub fn answered(
               }),
             )
             |> list.append(reputation_standing.frames(gains: turn_in.gains))
-            |> list.append(list.map(turn_in.tradeskills, tradeskill_book.frame))
+            |> list.append(
+              talents.owed(
+                book: tradeskills,
+                changes: turn_in.tradeskills,
+                achieved: turn_in.achievements,
+                tables:,
+              )
+              |> list.map(fn(entry) {
+                tradeskill_book.frame(entry:, talents: after)
+              }),
+            )
             |> list.append(case turn_in.source {
               OfQuest(quest_id:) -> [
                 quest_log.quest_state_frame(

@@ -41,6 +41,13 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the book stays;
 ////                                                the next login loads what the table holds)
+//// ChangingTalents an answer of the talents ─▶ ReadChangingTalents   (TalentPicked,
+////                                        TalentAlreadyPicked, TalentTierTaken, TalentsReset, TalentsNotReset,
+////                                        TalentsNotHeld, TalentsRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads what the store holds)
 //// SavingAchievements an answer of the achievements ─▶ ReadSavingAchievements   (AchievementsSaved,
 ////                                        AchievementsAlreadyStored, AchievementsNotHeld, AchievementsRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -282,6 +289,7 @@ import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_repair
@@ -445,6 +453,10 @@ pub type Kind {
     facts: unit_facts.Facts,
     seq: Option(Int),
   )
+  /// The pick or the reset of a tradeskill's talents the store is asked to make, for the
+  /// client's intent `seq`: the frames, the picks and the currency wait for the store's answer,
+  /// and so does the intent, so a second request is judged against what this answer leaves.
+  ChangingTalents(request: store.TalentsRequest, seq: Int)
   /// The unlock of a path the store is asked to make (`unlock`: the mask and the Service Token
   /// total, from what the character holds to what it holds after), for the client's intent
   /// `seq`: the frames and the character's mask and snapshot wait for the store's answer, and so
@@ -798,6 +810,12 @@ pub type Reading {
     seq: Option(Int),
     answer: store.TradeskillsAnswer,
   )
+  /// The answer of a change of the picked talents.
+  ReadChangingTalents(
+    request: store.TalentsRequest,
+    seq: Int,
+    answer: store.TalentsAnswer,
+  )
   /// The answer of the items to an unlock of a path.
   ReadUnlocking(unlock: path_window.Unlock, seq: Int, answer: store.ItemsAnswer)
   /// The answer of the items to a claim of the daily login days.
@@ -1090,6 +1108,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Learning(..)
     | LearningReward(..)
     | Tradeskilling(..)
+    | ChangingTalents(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
@@ -1177,6 +1196,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Learning(..)
     | LearningReward(..)
     | Tradeskilling(..)
+    | ChangingTalents(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
@@ -1275,6 +1295,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Learning(..)
     | LearningReward(..)
     | Tradeskilling(..)
+    | ChangingTalents(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
@@ -1375,6 +1396,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForTradeskills(answer:), ExpectsTradeskills(read:) ->
           ReadStore(reading: read(answer))
+        store.ForTalents(answer:), ExpectsTalents(read:) ->
+          ReadStore(reading: read(answer))
         store.ForGridCraft(answer:), ExpectsGridCraft(read:) ->
           ReadStore(reading: read(answer))
         store.ForTaxiNodes(answer:), ExpectsTaxiNodes(read:) ->
@@ -1427,6 +1450,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForMove(..), _
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
+        | store.ForTalents(..), _
         | store.ForGridCraft(..), _
         | store.ForTaxiNodes(..), _
         | store.ForBind(..), _
@@ -1485,6 +1509,7 @@ type Expects {
   ExpectsSchematics(read: fn(store.SchematicsAnswer) -> Reading)
   ExpectsTradeskills(read: fn(store.TradeskillsAnswer) -> Reading)
   ExpectsGridCraft(read: fn(store.GridCraftAnswer) -> Reading)
+  ExpectsTalents(read: fn(store.TalentsAnswer) -> Reading)
   ExpectsTaxiNodes(read: fn(store.TaxiNodesAnswer) -> Reading)
   ExpectsBind(read: fn(store.BindAnswer) -> Reading)
   ExpectsInfo(read: fn(store.InfoAnswer) -> Reading)
@@ -1578,6 +1603,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsTradeskills(fn(answer) {
         ReadTradeskilling(changes:, facts:, seq:, answer:)
       })
+    ChangingTalents(request:, seq:) ->
+      ExpectsTalents(fn(answer) { ReadChangingTalents(request:, seq:, answer:) })
     Unlocking(unlock:, seq:) ->
       ExpectsItems(fn(answer) { ReadUnlocking(unlock:, seq:, answer:) })
     ClaimingDailyLogin(placed:) ->
@@ -1821,6 +1848,7 @@ fn what(kind kind: Kind) -> String {
       "the learn of "
       <> schematic_book.named(recipes: schematic_book.ids(messages:))
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
+    ChangingTalents(request:, ..) -> talents.save_named(request:)
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       achievement_book.save_named(changes:)
     SavingPathMissions(missions:, ..) -> path_mission.save_named(missions:)
@@ -1938,6 +1966,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Spending(..)
     | Learning(..)
     | Tradeskilling(..)
+    | ChangingTalents(..)
     | Unlocking(..)
     | ClaimingDailyLogin(..)
     | ClaimingRewardTrack(..)
@@ -2038,6 +2067,7 @@ fn without_answer(
     | ExpectsMove(..)
     | ExpectsSchematics(..)
     | ExpectsTradeskills(..)
+    | ExpectsTalents(..)
     | ExpectsTaxiNodes(..)
     | ExpectsBind(..)
     | ExpectsInfo(..)
@@ -2095,6 +2125,7 @@ fn not_asked(kind kind: Kind) -> Next {
     Spending(..) -> asked_for(kind:, asked: "a spend")
     Learning(..) | LearningReward(..) -> asked_for(kind:, asked: "a learn")
     Tradeskilling(..) -> asked_for(kind:, asked: "a tradeskill save")
+    ChangingTalents(..) -> asked_for(kind:, asked: "a talent change")
     Unlocking(..) -> asked_for(kind:, asked: "a path unlock")
     ClaimingDailyLogin(..) -> asked_for(kind:, asked: "a daily login claim")
     ClaimingRewardTrack(..) -> asked_for(kind:, asked: "a reward track claim")

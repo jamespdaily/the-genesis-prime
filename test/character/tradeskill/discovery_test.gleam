@@ -43,6 +43,7 @@ import gleam_community/maths
 import qcheck
 import support/character_tables
 import support/client_tables
+import support/tradeskill_learn_support
 import tools/owned_test
 import unitest
 
@@ -87,6 +88,7 @@ pub fn a_known_hidden_variant_is_told_with_its_centre_test() -> Nil {
       learned: set.from_list([201, 204, 273]),
       tables:,
       places: stored,
+      talents: tradeskill_learn_support.no_talents(),
     )
   let assert [listing] = world_entry_support.professions_lists(frames:)
     as "one 0x856"

@@ -698,6 +698,9 @@ const owners = [
   #(InsideWorldMessage, 0x035E, Character, []),
   // The learn of a tradeskill reads no unit fact: the character holds the trainer window.
   #(InsideWorldMessage, 0x0857, Character, []),
+  // A talent pick or reset reads no unit fact: the client needs no station.
+  #(InsideWorldMessage, 0x084E, Character, []),
+  #(InsideWorldMessage, 0x0858, Character, []),
   // The request for a character's info reads no unit fact: the character's table and the
   // directory answer it.
   #(InsideWorldMessage, 0x0597, Character, []),
