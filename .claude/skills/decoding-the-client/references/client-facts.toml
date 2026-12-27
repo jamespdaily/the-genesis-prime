@@ -29968,3 +29968,87 @@ name = "TradeskillBonusSetValue"
 statement = "Message 0x84c's body read by the client. Two entries: kind 6, filters 1, 365 and 214, value 1.0, whole value 7; and kind 12, filters 21, 4 and 0, value 0.0, whole value 0; are the 416 bits 02000000 06000000 01000000 6d010000 d6000000 0000803f 07000000 0c000000 15000000 04000000 00000000 00000000 00000000 (52 bytes). No entries are the 32 bits 00000000 (4 bytes). The reader takes both back whole."
 proof = "The client's own reader 0x1400a3ba0 run through scripts/client_oracle.py check 0x84c on these bytes (2026-12-27): both results 'ACCEPTED whole', bits_read 416 of 416 and 32 of 32. The bytes are the values packed in the reader's order and widths (record opcode.0x84c); test/data/message/tradeskill_bonus_list_message_test.gleam asserts them. The reader reads seven words of 32 bits, so it cannot tell the fields apart: what each means is record 0x1405e57f0's."
 grade = "sure"
+
+["opcode.0x262.mount"]
+statement = "Message 0x262's data for unit type 7 (Mount), in wire order: a Creature2 id (18 bits), a UnitVehicle id (14 bits), the owner's unit id (32 bits), a seat count (3 bits) and that many seats, each a seat type (2 bits), a seat position (3 bits) and the passenger's unit id (32 bits). The client keeps the owner and the UnitVehicle row, and seats each passenger whose unit it already holds, with its weapon put away. A passenger it does not hold yet is not seated, so a rider must be created before a mount that names it. The mount needs stat 0 (health) above 0, or it is created dead."
+proof = "Reader 0x140096850 (saved C 8eb22adb6de47956): ReadBits32 0x12, 0xe, 0x20, 3, then 0x1400966e0 for each seat (ReadBits32 2, 3, 0x20). InitUnitFromCreate 0x140456960 (b94a1e3e5c2b3902) case 7: the owner and the UnitVehicle row (looked up through 0x140248240) kept, each seat's passenger found by FindUnit, then its vehicle, seat type and position set. The dead test there has the mask 0x1042ce5d12, whose bit 7 is clear, as bit 24 is (record opcode.0x262.pet)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. What a seat count above the vehicle's own seats does is not read."
+
+["0x140096850"]
+statement = "Reads the type data of message 0x262 for unit type 7 (Mount): the creature, the UnitVehicle, the owner, and up to seven seats."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 0x12, 0xe, 0x20, 3, then 0x1400966e0 per seat. The fields are in opcode.0x262.mount."
+grade = "sure"
+name = "ReadUnitCreateMount"
+
+["0x1400966e0"]
+statement = "Reads one seat of a vehicle or mount: the seat type (2 bits: 0 pilot, 1 passenger, 2 gunner), the seat position (3 bits) and the passenger's unit id (32 bits)."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 2, 3, 0x20."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "ReadVehicleSeat"
+
+["opcode.0x86f"]
+statement = "Message 0x86f, world server to client: a unit takes a seat. Body: the vehicle's or mount's unit id (32 bits), the seat type (2 bits), the seat position (3 bits), the passenger's unit id (32 bits). The client adds the seat to the vehicle, puts the passenger's weapon away, and sets the passenger's vehicle and seat. For the player's own unit it raises the UI event Mount with 1."
+proof = "Reader 0x140097990 (8eb22adb6de47956): ReadBits32 0x20 then 0x1400966e0. HandleWorldMessage's case 0x1403ed5d4 calls 0x14047b820 (73a2c399c3faf4ef)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x140097990"]
+statement = "Reads message 0x86f: the vehicle's unit id and one seat."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 0x20, then 0x1400966e0."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "ReadMessage086FBody"
+
+["0x14047b820"]
+statement = "Seats a passenger in a vehicle or mount when message 0x86f names both: the seat is added unless held, the passenger's weapon is put away, its vehicle and seat are set, and Mount is raised with 1 for the player's own unit."
+proof = "Saved C 73a2c399c3faf4ef, called from the case for message 0x86f at 0x1403ed5d4."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "HandleMessage086F"
+
+["opcode.0x8c7"]
+statement = "Message 0x8c7, world server to client: a passenger leaves its seat. Body: the vehicle's unit id and the passenger's unit id (32 bits each). The passenger's vehicle becomes none and its seat type 3. For the player's own unit the client raises Mount with 0 and writes the combat log's dismount line itself, so the server need not send that line to the rider."
+proof = "Reader 0x14007a040 ReadTwoUint32Body (8eb22adb6de47956). HandleWorldMessage's case 0x1403ed5f9 calls 0x14047b9b0 (8eb22adb6de47956), which raises CombatLogMount for the player's own unit, and 0x14047bac0 (2580df99bb1ce2aa), which takes the passenger off."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14047b9b0"]
+statement = "Handles message 0x8c7: takes the seat off the vehicle and, for the player's own unit, writes the combat log's dismount line."
+proof = "Saved C 8eb22adb6de47956, called from the case at 0x1403ed5f9."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "HandleMessage08C7"
+
+["0x14047bac0"]
+statement = "Takes a passenger off its vehicle or mount: no vehicle, seat type 3, and Mount raised with 0 for the player's own unit."
+proof = "Saved C 2580df99bb1ce2aa, called from the case at 0x1403ed5f9."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "ClearUnitVehicleSeat"
+
+["opcode.0x1af"]
+statement = "Message 0x1af, client to world server: the player asks to leave its mount or vehicle. It has no body. The client sends it for the Dismount key and the Dismount button; for a press of the mount spell it already rides, in which case it casts nothing; before it retries an action that riding refused (a cast, an item use, the default attack, a bind, crafting, sitting); when the ride ends up swimming, in a zone that forbids mounts, or without room around the rider."
+proof = "Sender 0x14039e400 RequestLeaveVehicle (b94a1e3e5c2b3902). Callers: CastAbilityBagSpell 0x14039a040, UpdatePlayerMovement 0x1403a25c0 (saved C line 2492), 0x1403a6590, 0x14039e4d0, the Dismount key 0x14077eff0 and the Lua method 0x1406f73c0 (all b94a1e3e5c2b3902)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The movement state that UpdatePlayerMovement tests is taken as swimming by its place in the code, not named by it."
+
+["0x14039e4d0"]
+statement = "Runs when the player's own unit boards or leaves a vehicle. On boarding a mount that is no hoverboard it tests the room around the rider and asks to leave when the ride does not fit. On leaving it retries the action that riding had refused."
+proof = "Saved C b94a1e3e5c2b3902: the room test and SendWorldMessage 0x1af through RequestLeaveVehicle 0x14039e400; with no vehicle, the kept press (kinds 0, 2 to 8 and 10) is run."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+name = "OnPlayerVehicleChanged"
+
+["Spell4Effects.effectType.36"]
+statement = "SummonMount: the caster gets a mount and rides it. dataBits00 is the mount's Creature2 row, dataBits01 its UnitVehicle row, dataBits03 the creature the collection window previews (hoverboards only) and dataBits04 the ItemDisplay of the board (hoverboards only). 348 rows, one per spell; 10 of the spells have no Spell4 row, so 338 can be cast. Of the 348, 345 aim at the caster alone, 334 hold flags 2 (until removed) and 347 have no duration. 327 end by prerequisite 29564 (not under spell group 343)."
+proof = "Enum name: bytes at 0x140c34140. `table_rows -- Spell4Effects effectType=36`. Columns: GetMountList 0x140766e20 (cabfc399c345589f) reads dataBits00, 03 and 04; CastAbilityBagSpell 0x14039a040 compares dataBits00 with the ridden mount's creature. dataBits01 names a UnitVehicle row on 342 rows and 0 on 6."
+grade = "fairly sure"
+gap = "dataBits02 is 1 on 9 rows and 0 on the rest, and nothing read says what it means."
+
+["ItemSlot.mount_slots"]
+statement = "The model slots of a ride: 65 Mount, 66 MountFront, 67 MountBack, 68 MountLeft and 69 MountRight. They are slots for message 0x262's item visuals and message 0x933; no item is worn in them."
+proof = "`table_rows -- ItemSlot`: the EnumName of rows 65 to 69; their equippedSlotFlags are 0."
+grade = "fairly sure"
+gap = "Which unit wears each slot, the mount or its rider, is not read."

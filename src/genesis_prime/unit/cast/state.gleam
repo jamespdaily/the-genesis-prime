@@ -49,6 +49,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
@@ -1561,6 +1562,8 @@ pub type State {
     charges: ability_charges.Book,
     /// The units the caster's casts summoned that are out.
     summons: summon.State,
+    /// The mount the caster rides (genesis_prime/shared/spell/ride).
+    ride: ride.State,
   )
 }
 
@@ -1617,6 +1620,7 @@ pub fn new() -> State {
     creature_told: dict.new(),
     charges: ability_charges.new(),
     summons: summon.new(),
+    ride: ride.new(),
   )
 }
 

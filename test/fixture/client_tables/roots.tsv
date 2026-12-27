@@ -4308,3 +4308,4 @@ Item2	32896	first part the prototype salvages into	character_loot_bag_rule_test,
 Item2	32897	second part the prototype salvages into	character_loot_bag_rule_test, game_wire_pushed_item_test
 Creature2	22691	giver of quest 9035	pushed_item_test, game_wire_pushed_item_test
 Creature2	52678	receiver of quest 9035	game_wire_pushed_item_test
+Spell4	2823	ground mount summon, a SummonMount row	ride_step_test

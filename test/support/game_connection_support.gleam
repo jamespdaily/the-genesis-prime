@@ -3863,6 +3863,39 @@ pub fn moves_told(taken: ConnectionStep(Request)) -> List(Int) {
   })
 }
 
+/// The places of the moves a step tells the map, in order.
+pub fn places_told(taken: ConnectionStep(Request)) -> List(Place) {
+  list.filter_map(told_the_map(taken), fn(effect) {
+    case effect {
+      OwnEffect(step.Tell(
+        request: AskGame(exchange.TellMap(told: map_message.Moved(place:, ..))),
+        ..,
+      )) -> Ok(place)
+      OwnEffect(_) | Watch(..) | step.Log(..) | step.Stop | Unwatch(..) ->
+        Error(Nil)
+    }
+  })
+}
+
+/// The places of the player a step tells the creatures that fight it, in order.
+pub fn targets_told(taken: ConnectionStep(Request)) -> List(Place) {
+  list.filter_map(creature_tells(taken), fn(told) {
+    case told {
+      #(_, _, map_message.TargetMoved(place:, ..)) -> Ok(place)
+      #(_, _, map_message.Strike(..))
+      | #(_, _, map_message.StrikeAnswered(..))
+      | #(_, _, map_message.ModifierStarts(..))
+      | #(_, _, map_message.ModifierEnds(..))
+      | #(_, _, map_message.Thrown(..))
+      | #(_, _, map_message.Despawn(..))
+      | #(_, _, map_message.UnitStates(..))
+      | #(_, _, map_message.CastViewSet(..))
+      | #(_, _, map_message.CastViewEnds(..))
+      | #(_, _, map_message.ControlsEnd(..)) -> Error(Nil)
+    }
+  })
+}
+
 pub fn a_move(x: Float) -> BitArray {
   moves_message([game_client.position_command(x:, y: 2.5, z: 3.5)])
 }
@@ -4136,6 +4169,14 @@ pub fn a_killing_strike() -> Event(ConnectionEvent(Message, Answer)) {
 pub fn a_strike_dealing(
   damage damage: Int,
 ) -> Event(ConnectionEvent(Message, Answer)) {
+  a_strike_carrying(damage:, controls: [])
+}
+
+/// The same, carrying these crowd-control states.
+pub fn a_strike_carrying(
+  damage damage: Int,
+  controls controls: List(strike_tell.ControlTell),
+) -> Event(ConnectionEvent(Message, Answer)) {
   let offence = spawn_support.beast_attack().offence
   foe(
     strike_tell.Attacks(tell: strike_tell.Strike(
@@ -4147,7 +4188,7 @@ pub fn a_strike_dealing(
       from: fighter(),
       striker: spawn_support.beast_striker(),
       offence: spawn_support.dealing(offence:, damage:),
-      controls: [],
+      controls:,
       gates: [],
       stack: None,
     )),

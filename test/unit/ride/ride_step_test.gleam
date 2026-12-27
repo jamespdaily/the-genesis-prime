@@ -1,0 +1,314 @@
+//// A ride on a running game connection: the tutorial's hoverboard from the projector's use to
+//// its end. Expected values come from these places:
+//// - `opcode.0x262.mount`, `opcode.0x86f`, `opcode.0x636`, `opcode.0x638`: boarding is the
+////   mount's create, the seat, the control of the mount and the rider put on it (a Platform of
+////   the mount at position and rotation 0). `opcode.0x8c7`, `opcode.0x355`: leaving. That order
+////   is bezgelor's.
+//// - `opcode.0x635`: the client gives the value of a 0x636 back, so a 0x637 before it comes
+////   from before the placement. `0x14057a630`: the client's 0x637 then gives the mount's place.
+//// - Spell4Effects 224965: Creature2 58424, UnitVehicle 411, ItemDisplay 8581. `ItemSlot`
+////   row 65 holds the board a hoverboard shows on its rider.
+//// - Spell4 56476 (Daze) takes a player off a mount; that one hit does not is this server's
+////   guess.
+
+import character/world_entry_support
+import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/float32
+import genesis_prime/data/message/item_visual
+import genesis_prime/data/message/movement_platform.{MovementPlatform}
+import genesis_prime/data/message/movement_rotation.{MovementRotation}
+import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_item_visuals_changed
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_stat_value
+import genesis_prime/data/message/vehicle_seat_left.{VehicleSeatLeft}
+import genesis_prime/data/message/vehicle_seat_taken
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/ride
+import genesis_prime/shared/unit/unit_fields
+import genesis_prime/shared/unit/unit_id_range
+import genesis_prime/unit/out
+import genesis_prime/unit/ride/ride_step
+import gleam/list
+import root/unit_take_support
+import shared/spell/crowd_control_support
+import support/game_connection_support as connection_support
+import support/ride_support
+import tools/owned_test
+
+fn ids(frames: List(Frame)) -> List(Int) {
+  list.map(frames, fn(frame) { frame.message_id })
+}
+
+/// The units the frames' 0x355s take away.
+fn destroyed(frames: List(Frame)) -> List(Int) {
+  connection_support.decoded(
+    frames,
+    unit_destroyed.message_id,
+    unit_destroyed.decode,
+  )
+  |> list.map(fn(gone) { gone.unit_id })
+}
+
+/// The board (ItemSlot 65) each 0x933 of the frames gives the rider.
+fn boards(frames: List(Frame)) -> List(Int) {
+  connection_support.decoded(
+    frames,
+    unit_item_visuals_changed.message_id,
+    unit_item_visuals_changed.decode,
+  )
+  |> list.filter(fn(changed) { changed.unit_id == ride_support.rider })
+  |> list.flat_map(fn(changed) { changed.item_visuals })
+  |> list.filter(fn(visual: item_visual.ItemVisual) { visual.slot == 65 })
+  |> list.map(fn(visual) { visual.display_id })
+}
+
+fn position(x x: Int, y y: Int, z z: Int) {
+  relayed_movement.Position(UnitPositionCommand(x:, y:, z:, blends: 0))
+}
+
+pub fn a_ride_begins_with_the_mount_then_the_seat_then_the_control_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(_, frames) = ride_support.boarded()
+  let assert [mount] = ride_support.mounts(frames:) as "one mount is created"
+  assert mount.creature_id == ride_support.hoverboard
+  assert mount.vehicle_id == 411
+    as "Spell4Effects 224965's dataBits01 is the UnitVehicle"
+  assert mount.owner_unit_id == ride_support.rider && mount.seats == []
+  assert unit_id_range.bot_owner(mount.unit_id) == Error(Nil)
+  assert list.any(mount.tail.stats, fn(stat) {
+    stat.stat_id == unit_fields.health_stat
+    && case stat.value {
+      unit_stat_value.Integer(health) -> health.value > 0
+      unit_stat_value.Float(_) -> False
+    }
+  })
+    as "opcode.0x262.mount: a mount with no health is created dead"
+  let assert [seat] =
+    connection_support.decoded(
+      frames,
+      vehicle_seat_taken.message_id,
+      vehicle_seat_taken.decode,
+    )
+  assert seat.vehicle_unit_id == mount.unit_id
+    && seat.seat.passenger_unit_id == ride_support.rider
+    && seat.seat.seat_type == 0
+  let assert [#(controlled, _)] = ride_support.controls(frames:)
+  assert controlled == mount.unit_id
+    as "opcode.0x636: the client moves the mount"
+  let assert [placed] =
+    ride_support.movements_of(frames:, unit_id: ride_support.rider)
+  assert placed.commands
+    == [
+      relayed_movement.Platform(MovementPlatform(unit_id: mount.unit_id)),
+      position(x: 0, y: 0, z: 0),
+      relayed_movement.Rotation(MovementRotation(
+        yaw: 0,
+        pitch: 0,
+        roll: 0,
+        blends: 0,
+      )),
+    ]
+  let boarding =
+    list.filter(ids(frames), fn(id) {
+      id == 0x0262 || id == 0x086F || id == 0x0636 || id == 0x0638
+    })
+  assert boarding == [0x0262, 0x086F, 0x0636, 0x0638]
+}
+
+pub fn a_ride_ends_with_the_rider_at_the_mounts_place_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, frames) = ride_support.boarded()
+  let assert [mount] = ride_support.mounts(frames:) as "one mount is created"
+  let assert [#(_, value)] = ride_support.controls(frames:)
+  let #(state, _) = ride_support.echo_back(state:, value:)
+  let #(state, _) = ride_support.ride_to_the_course(state:)
+  let #(_, left) = ride_support.leave(state:)
+  let frames = connection_support.written(taken: left)
+  assert list.filter(ids(frames), fn(id) {
+      id == 0x0638 || id == 0x08C7 || id == 0x0636 || id == 0x0355
+    })
+    == [0x0638, 0x08C7, 0x0636, 0x0355]
+  let assert [placed] =
+    ride_support.movements_of(frames:, unit_id: ride_support.rider)
+  let assert [
+    relayed_movement.Platform(MovementPlatform(unit_id: 0)),
+    relayed_movement.Position(at),
+    relayed_movement.Rotation(_),
+  ] = placed.commands
+  assert at == connection_support.placed_at(frames:)
+  assert at
+    == UnitPositionCommand(
+      x: float32.to_bits(ride_support.course_x),
+      y: float32.to_bits(ride_support.course_y),
+      z: float32.to_bits(ride_support.course_z),
+      blends: 0,
+    )
+    as "the mount's last place"
+  assert connection_support.decoded(
+      frames,
+      vehicle_seat_left.message_id,
+      vehicle_seat_left.decode,
+    )
+    == [
+      VehicleSeatLeft(
+        vehicle_unit_id: mount.unit_id,
+        passenger_unit_id: ride_support.rider,
+      ),
+    ]
+  let assert [#(controlled, _)] = ride_support.controls(frames:)
+  assert controlled == ride_support.rider
+  assert destroyed(frames) == [mount.unit_id]
+}
+
+pub fn a_move_sent_before_the_client_took_the_mount_is_dropped_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, frames) = ride_support.boarded()
+  let assert [_] = ride_support.mounts(frames:) as "one mount is created"
+  let assert [#(_, value)] = ride_support.controls(frames:)
+  let #(state, early) = ride_support.ride_to_the_course(state:)
+  assert connection_support.moves_told(early) == []
+  let #(state, _) = ride_support.echo_back(state:, value:)
+  let #(_, moved) = ride_support.ride_to_the_course(state:)
+  assert list.length(connection_support.moves_told(moved)) == 1
+}
+
+pub fn a_riders_move_is_the_players_place_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, frames) = ride_support.boarded()
+  let assert [_] = ride_support.mounts(frames:) as "one mount is created"
+  let assert [#(_, value)] = ride_support.controls(frames:)
+  let #(state, _) = ride_support.echo_back(state:, value:)
+  let #(state, _) =
+    connection_support.feed(
+      state:,
+      event: connection_support.foe(strike_tell.Threatened(unit_id: 7, life: 3)),
+    )
+  let #(_, moved) = ride_support.ride_to_the_course(state:)
+  let course = #(
+    ride_support.course_x,
+    ride_support.course_y,
+    ride_support.course_z,
+  )
+  let at = fn(place) {
+    #(start_place.x(place), start_place.y(place), start_place.z(place))
+  }
+  assert list.map(connection_support.places_told(moved), at) == [course]
+    as "the map is told the mount's place as the player's"
+  assert list.map(connection_support.targets_told(moved), at) == [course]
+    as "and so is a creature that fights the player"
+}
+
+pub fn a_hoverboard_shows_its_board_on_the_rider_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, frames) = ride_support.boarded()
+  assert boards(frames) == [8581] as "Spell4Effects 224965's dataBits04"
+  let assert [#(_, value)] = ride_support.controls(frames:)
+  let #(state, _) = ride_support.echo_back(state:, value:)
+  let #(_, left) = ride_support.leave(state:)
+  assert boards(connection_support.written(taken: left)) == [0]
+    as "opcode.0x933.empty_display: display 0 empties the slot"
+  // A ground mount (Spell4Effects 4742, Creature2 8725) has no board.
+  let #(_, outs) =
+    ride_step.boarded(
+      entered: unit_take_support.entered(),
+      unit_settings: unit_take_support.the_unit_settings(),
+      now: world_entry_support.now(),
+      ride: ride.Ride(
+        key: ride.Key(cast_id: 1, effect_id: Spell4EffectsId(4742)),
+        mount: ride.Mount(
+          creature_id: Creature2Id(8725),
+          vehicle_id: 1,
+          board_display_id: 0,
+        ),
+        unit_id: unit_id_range.mount_unit_id(rider: 9, count: 0),
+      ),
+    )
+  let frames = out.frames(outs:)
+  assert list.contains(ids(frames), 0x0262) as "the ground mount is created"
+  assert !list.contains(ids(frames), unit_item_visuals_changed.message_id)
+}
+
+pub fn a_hit_leaves_the_rider_on_the_mount_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fought = fn() {
+    let #(state, frames) = ride_support.boarded()
+    let assert [mount] = ride_support.mounts(frames:) as "one mount is created"
+    let #(state, _) =
+      connection_support.feed(
+        state:,
+        event: connection_support.foe(strike_tell.Threatened(
+          unit_id: 7,
+          life: 3,
+        )),
+      )
+    #(state, mount.unit_id)
+  }
+  let #(state, mount) = fought()
+  let #(_, hit) =
+    connection_support.feed(
+      state:,
+      event: connection_support.a_strike_dealing(damage: 12),
+    )
+  assert destroyed(connection_support.written(taken: hit)) == []
+    as "one hit does not throw the rider off"
+  list.each([crowd_control_state.Knockdown, crowd_control_state.Daze], fn(held) {
+    let #(state, mount) = fought()
+    let #(_, hit) =
+      connection_support.feed(
+        state:,
+        event: connection_support.a_strike_carrying(damage: 12, controls: [
+          crowd_control_support.holding(
+            state: held,
+            duration_ms: 3000,
+            instance_id: 1,
+          ),
+        ]),
+      )
+    assert destroyed(connection_support.written(taken: hit)) == [mount]
+  })
+  assert mount != 0
+}
+
+pub fn the_death_of_a_rider_ends_the_ride_first_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, frames) = ride_support.boarded()
+  let assert [mount] = ride_support.mounts(frames:) as "one mount is created"
+  let #(_, dead) = connection_support.killed(state)
+  let frames = connection_support.written(taken: dead)
+  let order =
+    list.filter_map(frames, fn(frame) {
+      case ride_support.controls(frames: [frame]), destroyed([frame]) {
+        [#(unit, _)], _ -> Ok(#("control", unit))
+        _, [unit] -> Ok(#("destroyed", unit))
+        _, _ -> Error(Nil)
+      }
+    })
+  assert order
+    == [
+      #("control", ride_support.rider),
+      #("destroyed", mount.unit_id),
+      #("control", unit_id_range.ghost_unit_id(ride_support.rider)),
+    ]
+}
+
+pub fn a_leave_that_crosses_the_boardings_echo_keeps_the_fence_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, frames) = ride_support.boarded()
+  let assert [_] = ride_support.mounts(frames:) as "one mount is created"
+  let assert [#(_, boarding)] = ride_support.controls(frames:)
+  let #(state, left) = ride_support.leave(state:)
+  let assert [#(_, leaving)] =
+    ride_support.controls(frames: connection_support.written(taken: left))
+  assert leaving != boarding
+  let #(state, _) = ride_support.echo_back(state:, value: boarding)
+  let #(state, early) = ride_support.ride_to_the_course(state:)
+  assert connection_support.moves_told(early) == []
+  let #(state, _) = ride_support.echo_back(state:, value: leaving)
+  let #(_, moved) = ride_support.ride_to_the_course(state:)
+  assert list.length(connection_support.moves_told(moved)) == 1
+}

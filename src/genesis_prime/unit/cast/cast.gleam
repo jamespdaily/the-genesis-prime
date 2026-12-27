@@ -91,6 +91,7 @@ import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Plans, type Proxy, type Spell}
 import genesis_prime/shared/spell/summon
@@ -5251,6 +5252,17 @@ pub fn action_set_changed(
   now now: Now,
 ) -> #(State, List(Effect)) {
   summons_told(cast:, input: summon.ActionSetChanged(bases:), now:)
+}
+
+/// One input of the ride rule that comes from outside a cast: what it ends, and the casts
+/// that end with it.
+pub fn ride_stepped(
+  cast cast: State,
+  input _input: ride.Input,
+  caster _caster: Caster,
+  now _now: Now,
+) -> #(State, List(Effect)) {
+  #(cast, [])
 }
 
 /// The caster dismissed these summoned units from its pet bar: each ends, with its limiter.

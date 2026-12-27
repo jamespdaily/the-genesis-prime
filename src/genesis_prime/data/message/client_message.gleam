@@ -229,6 +229,7 @@ import genesis_prime/data/message/item_move.{type ItemMove}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_split.{type ItemSplit}
 import genesis_prime/data/message/item_use.{type ItemUse}
+import genesis_prime/data/message/leave_ride_request.{type LeaveRideRequest}
 import genesis_prime/data/message/login_request.{type LoginRequest}
 import genesis_prime/data/message/loot_vacuum.{type LootVacuum}
 import genesis_prime/data/message/mail_delete.{type MailDelete}
@@ -390,6 +391,7 @@ pub type ClientMessage {
   RealmSelectStart(message: RealmSelectStart)
   ClientWrapper(message: ClientWrapper)
   WorldMessage(message: WorldMessage)
+  LeaveRideRequest(message: LeaveRideRequest)
   CreateCharacter(message: CreateCharacter)
   CreateCharacterCarrier(message: CreateCharacterCarrier)
   BagItemToBank(message: BagItemToBank)
@@ -634,6 +636,8 @@ pub fn decode(
       decoded(body, message_id, realm_select_start.decode, RealmSelectStart)
     0x0244 -> decoded(body, message_id, client_wrapper.decode, ClientWrapper)
     0x038C -> decoded(body, message_id, world_message.decode, WorldMessage)
+    0x01AF ->
+      decoded(body, message_id, leave_ride_request.decode, LeaveRideRequest)
     0x025B ->
       decoded(body, message_id, create_character.decode, CreateCharacter)
     0x025C ->
@@ -1372,6 +1376,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     RealmSelectStart(message:) -> realm_select_start.encode(message)
     ClientWrapper(message:) -> client_wrapper.encode(message)
     WorldMessage(message:) -> world_message.encode(message)
+    LeaveRideRequest(message:) -> leave_ride_request.encode(message)
     CreateCharacter(message:) -> create_character.encode(message)
     CreateCharacterCarrier(message:) -> create_character_carrier.encode(message)
     BagItemToBank(message:) -> bag_item_to_bank.encode(message)
@@ -1628,6 +1633,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     RealmSelectStart(..) -> realm_select_start.message_id
     ClientWrapper(..) -> client_wrapper.message_id
     WorldMessage(..) -> world_message.message_id
+    LeaveRideRequest(..) -> leave_ride_request.message_id
     CreateCharacter(..) -> create_character.message_id
     CreateCharacterCarrier(..) -> create_character_carrier.message_id
     BagItemToBank(..) -> bag_item_to_bank.message_id
@@ -1855,6 +1861,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | GameHelloReply(..)
     | CharacterSelectStart(..)
     | RealmSelectStart(..)
+    | LeaveRideRequest(..)
     | CreateCharacter(..)
     | BagItemToBank(..)
     | PlayCharacter(..)
@@ -2080,6 +2087,7 @@ pub fn name(message: ClientMessage) -> String {
     RealmSelectStart(..) -> "realm_select_start"
     ClientWrapper(..) -> "client_wrapper"
     WorldMessage(..) -> "world_message"
+    LeaveRideRequest(..) -> "leave_ride_request"
     CreateCharacter(..) -> "create_character"
     CreateCharacterCarrier(..) -> "create_character_carrier"
     BagItemToBank(..) -> "bag_item_to_bank"

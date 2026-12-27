@@ -519,6 +519,8 @@ pub type Spell {
     weapon: WeaponSlot,
     /// Whether the caster must be alive or dead to cast it.
     caster_death: CasterDeath,
+    /// The bits of the caster condition row the press reads beside death (`ConditionBits`).
+    caster_bits: ConditionBits,
     /// Whether the target must be alive or dead: bit 0 of the target condition row
     /// (`Spell4.spell4ConditionsIdTarget`).
     target_death: CasterDeath,
@@ -1490,6 +1492,38 @@ pub type BotSummon {
     creature_id: Creature2Id,
     attack: Option(BotAttack),
   )
+}
+
+/// A SummonMount row (`Spell4Effects.effectType.36`) aimed at the caster: the ride the cast
+/// holds on it while its node lasts.
+pub type MountRow {
+  MountRow(
+    effect_id: Spell4EffectsId,
+    phase_flags: Int,
+    condition: Condition,
+    tag: spend.Tag,
+    /// dataBits00.
+    creature_id: Creature2Id,
+    /// dataBits01, else the creature's own unitVehicleId (a guess: the client's stand-in is
+    /// not read).
+    vehicle_id: Int,
+    /// dataBits04, the ItemDisplay of a hoverboard's board; 0 for none.
+    board_display_id: Int,
+    row: lasting.LastingRow,
+    /// The row's prerequisiteIdTargetPersistence: the ride's own end condition.
+    persistence: Option(Prerequisite),
+  )
+}
+
+/// The payload of a SummonMount row, and nothing for a payload of another kind.
+pub fn as_mount(kind _kind: Kind) -> Result(MountRow, Nil) {
+  Error(Nil)
+}
+
+/// The mask and value of a spell's caster Spell4Conditions row, 0 and 0 for none
+/// (`Spell4.spell4ConditionsIdCaster`).
+pub type ConditionBits {
+  ConditionBits(mask: Int, value: Int)
 }
 
 /// Where the summon rule puts a row of a summoned unit (types 21, 36, 98 and 137).
@@ -5314,6 +5348,7 @@ fn spell_of(
       channel_max_time_ms: row.channel_max_time,
       weapon: weapon_of(base.weapon_slot),
       caster_death:,
+      caster_bits: ConditionBits(mask: 0, value: 0),
       target_death:,
       caster_cc_mask:,
       target_cc_mask:,

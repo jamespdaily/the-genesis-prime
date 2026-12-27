@@ -63,3 +63,8 @@ pub fn bot_owner(unit_id unit_id: Int) -> Result(Int, Nil) {
 fn of_owner(owner owner: Int, count count: Int) -> Int {
   bot_id_first + owner * ids_per_owner + count % ids_per_owner
 }
+
+/// The unit id of the `count`th mount of the rider whose unit is `rider`.
+pub fn mount_unit_id(rider _rider: Int, count _count: Int) -> Int {
+  0
+}

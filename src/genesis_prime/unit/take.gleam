@@ -579,6 +579,7 @@ fn intended(
         now:,
         press:,
       )
+    intent_unit.RideLeaveAsked -> #(state, [])
     intent_unit.PetStancePicked(choice:) ->
       drive.stance_chosen(entered: state, now:, choice:)
     intent_unit.PetCommanded(press:) ->
