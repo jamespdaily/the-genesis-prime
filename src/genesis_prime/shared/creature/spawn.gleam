@@ -19,7 +19,8 @@
 ////   is not 0 (a captured 0 is not the health, by the rule below), and either
 ////   whose Creature2 row gives or receives a quest, or
 ////   that is not Friendly to both player factions and whose Creature2 row has no
-////   portal link, or whose row names a taxi node and has no portal link; a row with no stats is kept. The
+////   portal link, or whose row names a taxi node or that sells (a stored vendor row) and has no
+////   portal link; a row with no stats is kept. The
 ////   client marks a creature's quest kinds from its own Creature2 row
 ////   (`0x140479560.quest_kinds`, `0x1405a8d40`), so a quest creature stands
 ////   whatever else it links to. The client lets a player attack a Hostile or a
@@ -503,8 +504,8 @@ pub type Selection {
 
 /// Why a NonPlayer row does not start.
 pub type LeftOut {
-  /// Friendly to both player factions, and the creature gives and receives no quest and
-  /// has no link to an objective.
+  /// Friendly to both player factions, and the creature gives and receives no quest,
+  /// has no link to an objective, no taxi node and sells nothing.
   FriendlyToBoth
   /// The creature's row has an instance portal link and no quest.
   ServiceLink
@@ -524,7 +525,7 @@ pub const service_link_gap =
 /// Friendly to both. The run counts them (`station_rows`): the client's Creature2 rows each by
 /// its own faction, and the stored spawn rows of station creatures by entity type.
 pub const station_gap =
-  "a station creature that no player faction may attack and that gives or receives no quest is left out as Friendly to both when its row is spawned as a NonPlayer, as any creature is; a static object of a station creature stands whatever its faction"
+  "a station creature that no player faction may attack and that sells nothing and gives or receives no quest is left out as Friendly to both when its row is spawned as a NonPlayer, as any creature is; a static object of a station creature stands whatever its faction"
 
 /// What one world has of the client's tables' spawns, the coverage measure: how
 /// many start, how many NonPlayer rows are left out and why, how many static
@@ -940,7 +941,7 @@ pub fn plan_routed(
   let #(cache, candidates, refusals, unseen) =
     list.fold(rows, #(dict.new(), [], [], dict.new()), fn(so_far, row) {
       let #(cache, candidates, refusals, unseen) = so_far
-      case light_row(catalog:, kinds:, factions:, row:) {
+      case light_row(catalog:, kinds:, factions:, vendor_creatures:, row:) {
         Left -> so_far
         Barred(refusal) -> #(
           cache,
@@ -1022,6 +1023,7 @@ fn light_row(
   catalog catalog: Catalog,
   kinds kinds: Kinds,
   factions factions: Factions,
+  vendor_creatures vendor_creatures: Set(Creature2Id),
   row row: Row,
 ) -> Light {
   case
@@ -1052,7 +1054,16 @@ fn light_row(
                 health:,
                 health_source:,
               )
-            NonPlayer | Turret -> left_out_for(attackable:, creature:, health:)
+            NonPlayer | Turret ->
+              left_out_for(
+                attackable:,
+                creature:,
+                vendor: set.contains(
+                  vendor_creatures,
+                  Creature2Id(row.creature_id),
+                ),
+                health:,
+              )
           }
           case left {
             Ok(_) -> Left
@@ -1843,7 +1854,8 @@ pub fn station_rows(tables tables: table_store.Tables) -> StationRows {
           unit: row.faction_id,
         ),
       )
-    left_out_for(attackable:, creature: row, health: 1) == Ok(FriendlyToBoth)
+    left_out_for(attackable:, creature: row, vendor: False, health: 1)
+    == Ok(FriendlyToBoth)
   }
   StationRows(
     named: list.length(named),
@@ -2677,7 +2689,8 @@ pub fn reach_of(
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
-/// `combatant.fights_on_sight`) and no quest, no objective link and no taxi node, a portal link and no quest,
+/// `combatant.fights_on_sight`) and no quest, no objective link, no taxi node and no stored vendor row
+/// (a player only opens the window of one that sells, as of a flight master), a portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
@@ -2699,6 +2712,7 @@ fn left_out_of(
       left_out_for(
         attackable: checked.spawn.combat.attackable,
         creature: checked.creature,
+        vendor: checked.spawn.vendor,
         health: checked.spawn.health,
       )
   }
@@ -2723,13 +2737,15 @@ fn node_left_out(
   }
 }
 
-/// `left_out_of` for the values it reads: whom the creature may be attacked by, its row and its health.
+/// `left_out_of` for the values it reads: whom the creature may be attacked by, its row, whether it
+/// sells (a stored vendor row names it) and its health.
 fn left_out_for(
   attackable attackable: Attackable,
   creature creature: Creature2,
+  vendor vendor: Bool,
   health health: Int,
 ) -> Result(LeftOut, Nil) {
-  let row_without_taxi_node = creature.taxi_node_id == 0
+  let row_without_service = creature.taxi_node_id == 0 && !vendor
   case
     attackable.exile || attackable.dominion,
     creature_quest.gives_or_receives_quest(creature),
@@ -2737,7 +2753,7 @@ fn left_out_for(
     health == 0,
     objective_link.has_link(row: creature)
   {
-    False, False, _, _, False if row_without_taxi_node -> Ok(FriendlyToBoth)
+    False, False, _, _, False if row_without_service -> Ok(FriendlyToBoth)
     _, False, True, _, _ -> Ok(ServiceLink)
     _, _, _, True, _ -> Ok(Dead)
     _, _, _, False, _ -> Error(Nil)

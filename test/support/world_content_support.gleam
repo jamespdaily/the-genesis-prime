@@ -16,17 +16,20 @@ import envoy
 import genesis_prime
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/content/manifest.{type Manifest}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/platform/digest
 import genesis_prime/root/content/content
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/spawn
 import gleam/erlang/process
 import gleam/int
 import gleam/io
+import gleam/list
 import gleam/option.{Some}
-import gleam/set
+import gleam/set.{type Set}
 import shared/creature/spawn_support
 import simplifile
 import support/client_tables
@@ -78,8 +81,21 @@ pub fn stored_rows() -> List(spawn.Row) {
   })
 }
 
-/// The selection over these stored rows with the client's tables and the kill objectives, the
-/// boss given faction 233: the spawns the load keeps and the left-out counts it logs.
+/// The creatures the migrations' vendor rows make sell, read once for the run from the database
+/// the world content imported its rows into.
+fn vendor_creatures() -> Set(Creature2Id) {
+  let database = world_content().database
+  database_support.once("world_content_vendor_creatures", fn() {
+    let assert Ok(rows) =
+      content_vendor.vendor_rows(content_support.connect(database:))
+      as "the vendor rows read"
+    set.from_list(list.map(rows, fn(row) { Creature2Id(row.creature_id) }))
+  })
+}
+
+/// The selection over these stored rows with the client's tables, the kill objectives and the
+/// stored vendors, the boss given faction 233: the spawns the load keeps and the left-out counts
+/// it logs.
 pub fn selected(
   tables tables: store.Tables,
   rows rows: List(spawn.Row),
@@ -90,7 +106,7 @@ pub fn selected(
     tables:,
     formulas: rating.formulas(tables:),
     kinds: spawn_support.kinds(),
-    vendor_creatures: set.new(),
+    vendor_creatures: vendor_creatures(),
     factions: spawn_support.the_boss_is_given_233(tables:),
   )
 }
