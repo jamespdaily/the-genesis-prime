@@ -4946,18 +4946,19 @@ fn entrance_asked(
     dropped(state:, what: "an entrance's question")
   })
   // A clicked transport's place is kept, to return the player to it. A dialog closed without
-  // entering leaves it, and the next click or recall replaces it.
-  let state = case return_location_id {
-    None -> state
-    Some(location_id) -> {
-      let assert Ok(place) =
-        start_place.place_of_row(tables: rules.tables, location_id:)
-        as "the load requires each return row of a dungeon"
+  // entering leaves it, and the next click or recall replaces it. An entrance walked into names
+  // no row, and the load refuses a dungeon whose return row is missing (dungeon.requirements).
+  let kept =
+    return_location_id
+    |> option.to_result(Nil)
+    |> result.try(start_place.place_of_row(tables: rules.tables, location_id: _))
+  let state = case kept {
+    Ok(place) ->
       State(
         ..state,
         saves: character.Saves(..state.saves, return_place: Some(place)),
       )
-    }
+    Error(Nil) -> state
   }
   let kind = character_ask.Visiting(visit:)
   #(State(..state, asking: Some(kind)), [

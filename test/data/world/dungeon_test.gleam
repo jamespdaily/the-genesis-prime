@@ -234,7 +234,8 @@ pub fn a_built_expedition_keeps_a_copy_and_no_other_world_of_its_type_does_test(
       row.type_ == infestation.type_ && remembers(row.id)
     })
     |> list.map(fn(row) { row.id })
-  assert keeping == [1232]
-    as "of its type only the built expedition keeps a copy"
+  // Fragment Zero (3180) is the second built expedition of this type.
+  assert keeping == [1232, 3180]
+    as "of its type only the built expeditions keep a copy"
   assert dungeon.is_dungeon(tables:, world_id: 1232)
 }

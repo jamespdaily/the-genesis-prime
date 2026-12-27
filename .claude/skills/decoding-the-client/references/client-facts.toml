@@ -29489,7 +29489,8 @@ grade = "sure"
 ["Creature2.68961"]
 statement = "The four transports to Fragment Zero (Creature2 68961, 69012, 69029 and 69030) are instance portal units (CreationTypeEnum 14) of faction 219, each with an InstancePortal of type 1 for levels 6 to 9 (183, 184, 186 and 187 in that order). 69012 has activate spell 78150 and the other three 78151, with no cast time of their own and an activate range of 1.0. Spell4 78150 reaches 8.0 and 78151 reaches 1.0, and each spell's one effect is of type 7 (Activate). The name of each is 'Transport to Fragment Zero'."
 proof = "`gleam run -m tools/table_rows -- Creature2 68961 69012 69029 69030`, `-- InstancePortal 183 184 186 187`, `-- Spell4 78150 78151`, `-- Spell4Effects spellId=78150` and `spellId=78151`; client_files.py text 640515 640932."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the table and text rows alone: no client instruction that reads them was traced for this record."
 
 ["Creature2.68961.click"]
 statement = "Who is offered a transport to Fragment Zero (Creature2 68961, 69012, 69029, 69030) or the transport back (69013): every player of level 6 or more, with no upper limit. Below level 6 the client offers no click. The gate is the creature's prerequisiteIdAnimState 36572, level at least 6; no other prerequisite column of the creature, its portal or its spell is set. The player must be within 1.0 of the transport, edge to edge, and within 3.0 of the transport back: the creature's own range is used, not the spell's 8.0."
@@ -29500,12 +29501,14 @@ gap = "Not tried on a live client."
 ["Creature2.69013"]
 statement = "'Transport from Fragment Zero' (Creature2 69013) is an instance portal unit (CreationTypeEnum 14) of faction 219 with InstancePortal 185, type 3, levels 6 to 50, and activate spell 78154, whose Spell4 row gives range 8.0 (the click is offered at the creature's own range) and whose one effect is of type 17 (Fluff)."
 proof = "`gleam run -m tools/table_rows -- Creature2 69013`, `-- InstancePortal 185`, `-- Spell4 78154`, `-- Spell4Effects spellId=78154`; client_files.py text 641031."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the table and text rows alone: no client instruction that reads them was traced for this record."
 
 ["Creature2.65769"]
 statement = "The iris door (Creature2 65769) is a door unit (CreationTypeEnum 4) of faction 219 with display group 26647, uiFlags 175 and no activate spell."
 proof = "`gleam run -m tools/table_rows -- Creature2 65769`."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the table row alone: no client instruction that reads it was traced for this record."
 
 ["Creature2.68886"]
 statement = "Captain Hugo's two talk units of Fragment Zero, Creature2 68886 (step 'a way out') and 68854 (event end), give and receive no quest, have no vendor, trainer or crafting column, no activate spell, no prerequisite and no interaction flag. Each offers the talk click only while its talk goal is open: 68886 by objective 4641 (TargetGroup 12471) and 68854 by 4642 (TargetGroup 12458). So a 0x357 for either shows nothing and the client ends the talk at once. Their faction 466 is friendly to both player factions, so the click is not refused as hostile."
@@ -29516,7 +29519,8 @@ gap = "Not run live. The disposition is worked out from the rows and the level b
 ["PublicEvent.680"]
 statement = "Event 680 'They Came from Fragment Zero!' is in World 3180, WorldZone 4618, event type 19, with 38 PublicEventObjective rows, all of team 1 and all with medal points 0. Objective 4690 is its one timed row (failure time 1,800,000 ms). The talk rows are 4641 (TargetGroup 12471, Creature2 68886) and 4642 (TargetGroup 12458, Creature2 68854, flags 0x10)."
 proof = "`gleam run -m tools/table_rows -- PublicEvent 680`, `-- PublicEventObjective publicEventId=680`, `-- TargetGroup 12471 12458`."
-grade = "sure"
+grade = "fairly sure"
+gap = "Read from the table rows alone: no client instruction that reads them was traced for this record."
 
 ["World.3180.iris_doors"]
 statement = "Each of Fragment Zero's three wings has two PRP_Door_IrisEldanMicro_000 props, and each wing's airlock place lies between its two. Incubation Complex: active prop ids 16071773869041 at (9696, -769, -6097) and 16316587004913 at (9665, -769, -6100), with WorldLocation2 48711 between. Biomatics Chamber: 52694960002010 at (10103, -774, -6118) and 52798039217114 at (10133, -782, -6118), with 48712 between. Life-Overseer's Creche: 46372768142324 at (9834, -782, -6301) and 46269688927220 at (9828, -782, -6332), with 48713 between. A seventh such prop of the world stands far from the three wings. Round each of these doors stands a second prop, PRP_Door_IrisEldanMicro_001, a frame with one collision shape, whose threshold is drawn from both sides."

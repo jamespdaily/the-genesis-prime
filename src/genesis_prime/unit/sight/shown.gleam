@@ -53,11 +53,11 @@
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{type Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/data/world/target_group.{type Unit, Unit}
+import genesis_prime/data/world/target_group.{type Unit}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/combat/area.{
   type Candidate, type Point, type Pose, Candidate,
@@ -67,6 +67,7 @@ import genesis_prime/shared/creature/creature_combat.{
 }
 import genesis_prime/shared/creature/creature_path.{type Path}
 import genesis_prime/shared/creature/creature_turn.{type Face}
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/prerequisite.{
   type FirstUnit, NonPlayer, OtherPlayer, TheChecker,
 }
@@ -192,18 +193,7 @@ pub fn target_of(
     | ShownCreature(creature_id:, faction_id:, checklist_index:, ..) ->
       creature2.get(tables, creature_id)
       |> result.map(fn(row) {
-        #(
-          Unit(
-            creature_id:,
-            faction_id: Faction2Id(faction_id),
-            unit_race_id: creature2.unit_race_id(row),
-            // A shown unit keeps no creature set, so it carries 0 and no TargetGroup of
-            // type 9 holds it: a use or talk that waits on a type 9 group is not served
-            // (genesis_prime/shared/creature/creature_set).
-            set_id: 0,
-          ),
-          checklist_index,
-        )
+        #(spawn.shown_unit(creature: row, faction_id:), checklist_index)
       })
   }
 }
@@ -263,19 +253,17 @@ fn fact_of(
       ..,
     ) ->
       Ok(
-        Object(
-          Talkable(
-            creature_id:,
-            faction_id:,
-            checklist_index:,
-            place:,
-            hit_radius:,
-            alive: True,
-            hostile_to:,
-            held: [],
-            event_talk: False,
-          ),
-        ),
+        Object(Talkable(
+          creature_id:,
+          faction_id:,
+          checklist_index:,
+          place:,
+          hit_radius:,
+          alive: True,
+          hostile_to:,
+          held: [],
+          event_talk: False,
+        )),
       )
     ShownCreature(
       creature_id:,
@@ -743,8 +731,7 @@ pub fn with_face(
       let faced_yaw = case face {
         creature_turn.Fixed(facing:)
         | creature_turn.Home(facing:)
-        | creature_turn.Spinning(from: facing, ..) ->
-          Some(facing.yaw)
+        | creature_turn.Spinning(from: facing, ..) -> Some(facing.yaw)
         creature_turn.Unit(..) | creature_turn.Point(..) -> creature.faced_yaw
       }
       dict.insert(

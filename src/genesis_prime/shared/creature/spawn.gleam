@@ -120,6 +120,7 @@ import genesis_prime/data/table/unit_property2
 import genesis_prime/data/table/world
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/spawn_id.{
   type LoadedSpawns, type SpawnId, LoadedSpawns, SpawnId,
 }
@@ -641,6 +642,8 @@ type Catalog {
     run_stopped_by: Int,
     special_plans: Dict(SpecialKey, Result(SpecialPlan, PlanError)),
     kill_named: Set(Int),
+    /// The Creature2 rows the dungeons' events need to stand (`dungeon_event.standing_creatures`).
+    event_named: Set(Int),
     /// The captured healths of the rows the load was given (`captures_of`).
     captures: Dict(#(Int, Int), #(Int, Int)),
     /// The formula's health of each creature and level of those rows (`healths_of`).
@@ -764,7 +767,7 @@ fn judge_row(
         Error(error) -> #(shared, Refused(refusal_of(row:, error:)))
         Ok(#(checked, shared)) -> #(
           shared,
-          case left_out_of(tables: catalog.tables, checked:) {
+          case left_out_of(catalog:, checked:) {
             Ok(reason) -> Excluded(row:, reason:)
             Error(Nil) -> Started(checked:)
           },
@@ -1079,6 +1082,7 @@ fn light_row(
                   vendor_creatures,
                   Creature2Id(row.creature_id),
                 ),
+                named: set.contains(catalog.event_named, row.creature_id),
                 health:,
               )
           }
@@ -1436,7 +1440,7 @@ pub fn summoned(
     )
     |> result.map_error(FailsTheChecks),
   )
-  case left_out_of(tables: catalog.tables, checked:) {
+  case left_out_of(catalog:, checked:) {
     Ok(reason) -> Error(WouldNotStart(creature_id:, reason:))
     // A summon is a development one, outside the load's index of visibility
     // prerequisites, so it is shown to every player.
@@ -1690,6 +1694,7 @@ fn catalog(
   let lookups =
     Catalog(
       healths: dict.new(),
+      event_named: dungeon_event.standing_creatures(tables:),
       tables:,
       captures: captures_of(tables:, rows:),
       overrides: overrides(rows: creature2_override_properties.all(tables)),
@@ -1936,7 +1941,14 @@ pub fn station_rows(tables tables: table_store.Tables) -> StationRows {
           unit: row.faction_id,
         ),
       )
-    left_out_for(attackable:, creature: row, vendor: False, health: 1)
+    left_out_for(
+      attackable:,
+      creature: row,
+      vendor: False,
+      // A dungeon's event names no station.
+      named: False,
+      health: 1,
+    )
     == Ok(FriendlyToBoth)
   }
   StationRows(
@@ -2956,17 +2968,19 @@ pub fn reach_of(
 /// The reason a row that passed the load checks does not start, or `Error(Nil)`
 /// for a row that does, in the order of the decode: Friendly to both
 /// player factions (no player may attack it, which a creature that fights on sight is not,
-/// `combatant.fights_on_sight`) and no quest, no objective link, no taxi node and no stored vendor row
-/// (a server choice, as for a flight master: a player clicks one that sells and never fights it), a portal link and no quest,
+/// `combatant.fights_on_sight`) and no quest, no objective link, no taxi node, no stored vendor row
+/// and no dungeon's event that needs it (a server choice, as for a flight master: a player clicks
+/// one that sells and never fights it), a portal link and no quest,
 /// health 0. A creature that gives or receives a quest passes the first and second, and
 /// one with an objective link passes the first: the client marks
 /// its quest kinds from its own Creature2 row (`0x1405a8d40`), and a Friendly
 /// giver is no target (`0x1403ad540`). A creature with no faction (0) is Neutral
 /// to both player factions and starts like any other (`0x14045a950.faction_zero`).
 fn left_out_of(
-  tables tables: table_store.Tables,
+  catalog catalog: Catalog,
   checked checked: Checked,
 ) -> Result(LeftOut, Nil) {
+  let tables = catalog.tables
   case checked.spawn.unit_type {
     Harvest ->
       node_left_out(
@@ -2980,6 +2994,7 @@ fn left_out_of(
         attackable: checked.spawn.combat.attackable,
         creature: checked.creature,
         vendor: checked.spawn.vendor,
+        named: set.contains(catalog.event_named, checked.creature.id),
         health: checked.spawn.health,
       )
   }
@@ -3005,14 +3020,16 @@ fn node_left_out(
 }
 
 /// `left_out_of` for the values it reads: whom the creature may be attacked by, its row, whether it
-/// sells (a stored vendor row names it) and its health.
+/// sells (a stored vendor row names it), whether a dungeon's event needs it to stand and its
+/// health.
 fn left_out_for(
   attackable attackable: Attackable,
   creature creature: Creature2,
   vendor vendor: Bool,
+  named named: Bool,
   health health: Int,
 ) -> Result(LeftOut, Nil) {
-  let row_without_service = creature.taxi_node_id == 0 && !vendor
+  let row_without_service = creature.taxi_node_id == 0 && !vendor && !named
   case
     attackable.exile || attackable.dominion,
     creature_quest.gives_or_receives_quest(creature),
@@ -3742,6 +3759,21 @@ pub fn row_of_spawned(
   let assert Ok(row) = creature2.get(tables, creature_id)
     as "a spawned unit's Creature2 row is in the tables its spawn was loaded from"
   row
+}
+
+/// The unit a shown creature or object is to a TargetGroup. A shown unit keeps no creature set,
+/// so it carries 0 and no TargetGroup of type 9 holds it: a use or talk that waits on a type 9
+/// group is not served (genesis_prime/shared/creature/creature_set).
+pub fn shown_unit(
+  creature creature: Creature2,
+  faction_id faction_id: Int,
+) -> target_group.Unit {
+  target_group.Unit(
+    creature_id: Creature2Id(creature.id),
+    faction_id: Faction2Id(faction_id),
+    unit_race_id: creature2.unit_race_id(creature),
+    set_id: 0,
+  )
 }
 
 /// The creature's row, when the client would load it (`0x140485790`).

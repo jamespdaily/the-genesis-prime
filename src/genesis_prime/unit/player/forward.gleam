@@ -15,7 +15,6 @@
 ////   plot with the square of its props.
 
 import genesis_prime/character/intent/character as intent_character
-import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/housing_decor_asked
 import genesis_prime/data/table/loader/store as table_store
@@ -23,6 +22,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/out.{type Out}
@@ -81,8 +81,15 @@ fn talk_marked(
     })
   // Most intents are taken with no talk goal open, so no unit is read.
   use <- bool.guard(when: groups == [], return: facts)
-  let marked = fn(talkable) {
-    let unit = interaction.target_of(tables:, talkable:)
+  let marked = fn(talkable: unit_facts.Talkable) {
+    let unit =
+      spawn.shown_unit(
+        creature: spawn.row_of_spawned(
+          tables:,
+          creature_id: talkable.creature_id,
+        ),
+        faction_id: talkable.faction_id,
+      )
     unit_facts.Talkable(
       ..talkable,
       event_talk: list.any(groups, target_group.holds(_, unit)),

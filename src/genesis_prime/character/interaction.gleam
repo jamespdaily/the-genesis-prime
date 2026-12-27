@@ -146,11 +146,11 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
 import genesis_prime/data/table/creature2.{type Creature2}
-import genesis_prime/data/table/id.{type Creature2Id, Faction2Id, TradeskillId}
+import genesis_prime/data/table/id.{type Creature2Id, TradeskillId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/data/world/target_group.{type Unit, Unit}
+import genesis_prime/data/world/target_group.{type Unit}
 import genesis_prime/platform/step/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{type HeldTradeskill}
 import genesis_prime/shared/combat/area
@@ -883,23 +883,6 @@ fn dialog_effects(unit_id unit_id: Int, talked talked: Talked) -> List(Effect) {
   list.flatten([[OpenDialog(unit_id:)], counted, told])
 }
 
-/// The unit a talkable unit is to a TargetGroup. It is read from a shown unit, which keeps no
-/// creature set, so it carries 0 and no TargetGroup of type 9 holds it
-/// (genesis_prime/shared/creature/creature_set). The unit's Creature2 row is in the tables (the
-/// load fails otherwise), so a missing one crashes.
-pub fn target_of(
-  tables tables: table_store.Tables,
-  talkable talkable: unit_facts.Talkable,
-) -> Unit {
-  let row = spawn.row_of_spawned(tables:, creature_id: talkable.creature_id)
-  Unit(
-    creature_id: talkable.creature_id,
-    faction_id: Faction2Id(talkable.faction_id),
-    unit_race_id: creature2.unit_race_id(row),
-    set_id: 0,
-  )
-}
-
 /// The unit whose dialog the player may open: the unit is a shown creature or static
 /// object that is alive, not Hostile to the player and within reach, and either one an
 /// open objective names (`talk_targets`, whatever its row gives), or one whose row gives
@@ -927,7 +910,8 @@ fn talked_to(
         let unit_facts.Talkable(creature_id:, checklist_index:, event_talk:, ..) =
           talkable
         let row = spawn.row_of_spawned(tables:, creature_id:)
-        let unit = target_of(tables:, talkable:)
+        let unit =
+          spawn.shown_unit(creature: row, faction_id: talkable.faction_id)
         let target = talk_targets(unit, checklist_index)
         use <- bool.guard(
           when: !target

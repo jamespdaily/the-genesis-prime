@@ -72,6 +72,7 @@ import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_fields
+import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process
@@ -1033,13 +1034,27 @@ fn door_at(walker: Walker, creature_id: Int, x: Float, z: Float) -> Int {
   unit_id
 }
 
+/// Whether the last the player heard of the unit's picture is its end: a unit that left sight and
+/// was shown again is in the picture.
+fn out_of_picture(walker: Walker, unit_id: Int) -> Bool {
+  list.fold(walker.frames, False, fn(out, frame) {
+    use <- bool.lazy_guard(when: frame.message_id != 0x0262, return: fn() {
+      out || list.contains(game_wire_support.destroyed_units([frame]), unit_id)
+    })
+    case creature_shown(frame.body) {
+      Ok(#(shown, _)) if shown == unit_id -> False
+      _ -> out
+    }
+  })
+}
+
 /// Kills each creature shown of this Creature2 id that still lives, one after another. A dead
 /// one stands until its body is removed, the boss's for longer than the walk to the next place.
 fn kill_all(walker: Walker, creature_id: Int) -> Walker {
   list.fold(shown_of(walker, creature_id), walker, fn(walker, unit) {
     let #(unit_id, #(x, y, z)) = unit
     case
-      list.contains(game_wire_support.destroyed_units(walker.frames), unit_id)
+      out_of_picture(walker, unit_id)
       || list.any(game_client.health_in(frames: walker.frames), fn(health) {
         health.0 == unit_id && health.1 == 0
       })
@@ -1401,7 +1416,8 @@ pub fn fragment_zero_is_walked_from_a_transport_to_its_exit_on_the_wire_test() -
   let walker = walk_to(walker, 10_121.3, -776.5, -6117.8)
   let walker = walk_to(walker, 10_474.8, -841.8, -6171.1)
   assert list.contains(succeeded(walker), 4420)
-  let walker = walk_to(walker, 10_467.0, -842.0, -6148.1) |> kill_all(69_088)
+  let walker = walk_to(walker, 10_467.0, -842.0, -6148.1)
+  let walker = kill_all(walker, 69_088)
   let assert [gear] = shown_of(walker, 67_931)
   let walker = use_unit(walker, gear)
   assert list.contains(succeeded(walker), 4417)

@@ -501,7 +501,7 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
   // and 2,576 are put on it, none on a prop or over a unit. The rows captured at a health of 0, which start at
   // full, are 215: 12 far above, 13 far below, 1 over a unit and 189 put on the ground; two of the other rows
   // stand over one of them. The vendbots are 19: 4 far above, 1 on a prop and 14 put on the ground. The rows beside
-  // these and the dungeons' of migrations 0126, 0129 and 0138 are 42,577, which count 5,418, 3,486, 185 and 33,031.
+  // these and the dungeons' of migrations 0126, 0129, 0138 and 0147 are 42,577, which count 5,418, 3,486, 185 and 33,031.
   // The Sanctuary's ground has no hole, so a creature under it stands in rock, where no player meets it.
   let buried =
     list.zip(real.started, standings)
@@ -514,12 +514,12 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
     })
   assert buried == []
     as "no creature of the Sanctuary of the Swordmaiden stands under its ground"
-  assert list.length(standings) == 46_236
-    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450, the Coldburrow Xenobreeder's, which migration 0072 writes, the 95 creatures of World 1336, which migration 0102 writes, Darkwitch Gurka of the same world, which migration 0115 writes, the 30 on a prop that start because a talk, use or choice step beyond the training world names their creature, the 3,166 harvest nodes the server serves, the 156 creatures of Stormtalon's Lair and the Sanctuary of the Swordmaiden, which migration 0126 writes, the 83 creatures of Skullcano, which migration 0129 writes, the 20 of Infestation, which migration 0138 writes, the 19 vendbots, which start because they sell, and the 215 rows captured at a health of 0"
+  assert list.length(standings) == 46_657
+    as "the stored creature rows the load starts (the placed creatures of the objectives are not rows): the world database's 42,450, the Coldburrow Xenobreeder's, which migration 0072 writes, the 95 creatures of World 1336, which migration 0102 writes, Darkwitch Gurka of the same world, which migration 0115 writes, the 30 on a prop that start because a talk, use or choice step beyond the training world names their creature, the 3,166 harvest nodes the server serves, the 156 creatures of Stormtalon's Lair and the Sanctuary of the Swordmaiden, which migration 0126 writes, the 83 creatures of Skullcano, which migration 0129 writes, the 20 of Infestation, which migration 0138 writes, the 421 creatures of Fragment Zero, which migration 0147 writes, the 19 vendbots, which start because they sell, and the 215 rows captured at a health of 0"
   assert count(spawn_ground.FarAbove) == 5632
     as "creatures more than 2 above their ground, with 4 of World 1336: two of Creature2 32547 and one of 32618 on a structure (migration 0102), the 50991 at (256.51, -891.9, 289.23), 192 harvest nodes, 6 on a prop's floor in the Sanctuary of the Swordmaiden, 4 vendbots, and 12 rows captured at a health of 0"
-  assert count(spawn_ground.FarBelow) == 3913
-    as "creatures more than 2 below their ground: the world database's 3,485 and the Xenobreeder, whose stored height (-713.39, the cavern's) is 320 below the hill the ground file reads, 394 harvest nodes, 13 rows captured at a health of 0, and 20 of Skullcano (World 1263) on the floor of its boss room or its cave, under the mountain"
+  assert count(spawn_ground.FarBelow) == 4144
+    as "creatures more than 2 below their ground: the world database's 3,485 and the Xenobreeder, whose stored height (-713.39, the cavern's) is 320 below the hill the ground file reads, 394 harvest nodes, 13 rows captured at a health of 0, 20 of Skullcano (World 1263) on the floor of its boss room or its cave, under the mountain, and 231 of Fragment Zero (World 3180) on the floors of its wings, under the surface the ground file reads"
   assert count(spawn_ground.NoGroundHere) == 240
     as "creatures with no ground under them, 4 of them harvest nodes the 31 of Stormtalon's Lair and the 20 of Infestation, whose ship is all props"
   assert list.count(real.started, fn(started) {
@@ -537,6 +537,6 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
         _ -> False
       }
     })
-    == 35_992
-    as "creatures within 2 of their ground that are put on it, 2,576 of them harvest nodes, 14 vendbots and 189 captured at a health of 0"
+    == 36_182
+    as "creatures within 2 of their ground that are put on it, 2,576 of them harvest nodes, 14 vendbots, 189 captured at a health of 0 and 190 of Fragment Zero"
 }

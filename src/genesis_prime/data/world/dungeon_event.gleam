@@ -10,7 +10,13 @@
 //// ```
 ////
 //// - **Records:** Kel Voreth's (PublicEvent 161), Stormtalon's Lair's (145), the
-////   Sanctuary of the Swordmaiden's (166), Skullcano's (148) and Infestation's (95).
+////   Sanctuary of the Swordmaiden's (166), Skullcano's (148), Infestation's (95) and
+////   Fragment Zero's (680).
+//// - **Fragment Zero's** order of steps is bezgelor's guess. That 4421 and 4420 are done at
+////   Jo's and Syrus's own spots (WorldLocation2 48716 and 48726), not at their rows' places,
+////   that 4447 is done at 48683, and which airlock door opens after which goal are this
+////   project's guesses. 4641 and 4642 are talks, done as uses of the unit. The friendly
+////   Skeech (Creature2 67991) stands for the event though no goal names it.
 //// - **The orders** are retail guides' and another server's (bezgelor). No row gives one:
 ////   no objective has a parent or a display order. The goals' texts agree: 445 says the
 ////   Blood Pit is fought through first, 313 "gain access to the summoning area".
@@ -71,6 +77,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// `publicEventObjectiveTypeEnum` 4, ActivateTargetGroupChecklist: a goal of uses whose
 /// tracker reads a mask of the used units' checklist indexes (`0x14007b2d0`).
@@ -138,6 +145,8 @@ pub type DungeonEvent {
     held: List(PublicEventObjectiveId),
     /// The rows that are not run.
     unrun: List(PublicEventObjectiveId),
+    /// Creatures that stand for the event though no goal names them.
+    bystanders: List(Creature2Id),
     /// A door with no record here is never sent a stand state.
     doors: List(Door),
     /// What this dungeon's event does not do, beside what every record lacks (`gaps`).
@@ -199,6 +208,7 @@ const kel_voreth =
       PublicEventObjectiveId(5178),
       PublicEventObjectiveId(5344),
     ],
+    bystanders: [],
     gaps: [
       "nothing holds Kel Voreth's Grond until the Blood Pit is done, so he can be killed first, and his kill then counts when his step opens",
       "the walls around Drokk and Trogun (Creature2 34155) stand open in their fights, since a boss fight casts spells and shuts no door",
@@ -312,6 +322,7 @@ const stormtalons_lair =
       PublicEventObjectiveId(5177),
       PublicEventObjectiveId(5343),
     ],
+    bystanders: [],
     gaps: [
       "Stormtalon's Lair places no Overseer Drift-Catcher, who stands behind the Launch Pads where no walk reaches, and of its other minibosses only Arcanist Breeze-Binder",
       "4 of the 31 places of Stormtalon's Lair where retail players saw creatures hold none, since the walk that placed them, on a grid of 2 m, found no floor there",
@@ -396,6 +407,7 @@ const swordmaiden =
       PublicEventObjectiveId(5180),
       PublicEventObjectiveId(5346),
     ],
+    bystanders: [],
     gaps: [
       "the Torine Spirit-Relics and Selene's ritual are not built in the Sanctuary of the Swordmaiden, so she stands ready from the start behind the temple's shut door",
       "the client's files give no walk from the Sanctuary's wings to its temple, so three teleport pads, this project's guess, carry a player there, and there is no pad back: a player who left a wing unfinished has to jump into the pit, which leads to the start",
@@ -462,6 +474,7 @@ const skullcano =
       PublicEventObjectiveId(5179),
       PublicEventObjectiveId(5345),
     ],
+    bystanders: [],
     gaps: [
       "the ride of Skullcano's lift (Creature2 25365) is not shown, and there is no way down from the upper part",
       "where the console of Skullcano's lift stands is this project's guess, as is that it moves its user only after Octog's death",
@@ -527,6 +540,7 @@ const infestation =
       PublicEventObjectiveId(4699),
       PublicEventObjectiveId(4698),
     ],
+    bystanders: [],
     gaps: [
       "Infestation's optional goals to heal the shiphands (231), rescue them (1006) and tag the cargo (4699), and its Veteran goal (4698), are not run",
       "the fumes of Infestation's vents, its quake, its dark, the lines spoken and the vent that lets a creature out are not shown, and a vent looks the same before and after it is closed",
@@ -540,9 +554,145 @@ const infestation =
     ],
   )
 
+const fragment_zero =
+  DungeonEvent(
+    name: "Fragment Zero",
+    event_id: PublicEventId(680),
+    steps: [
+      [Arrived(PublicEventObjectiveId(4397), place: None)],
+      [Arrived(PublicEventObjectiveId(4422), place: None)],
+      [
+        Named(
+          PublicEventObjectiveId(4425),
+          creatures: [Creature2Id(67_999), Creature2Id(68_000)],
+        ),
+      ],
+      [Arrived(PublicEventObjectiveId(4426), place: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4421),
+          place: Some(WorldLocation2Id(48_716)),
+        ),
+      ],
+      [
+        Counted(PublicEventObjectiveId(4423)),
+        Counted(PublicEventObjectiveId(4449)),
+        Counted(PublicEventObjectiveId(4450)),
+        Used(PublicEventObjectiveId(4424)),
+      ],
+      [Arrived(PublicEventObjectiveId(4427), place: None)],
+      [Arrived(PublicEventObjectiveId(4429), place: None)],
+      [
+        Arrived(
+          PublicEventObjectiveId(4420),
+          place: Some(WorldLocation2Id(48_726)),
+        ),
+      ],
+      [
+        Counted(PublicEventObjectiveId(4417)),
+        Used(PublicEventObjectiveId(4432)),
+      ],
+      [Arrived(PublicEventObjectiveId(4418), place: None)],
+      [Arrived(PublicEventObjectiveId(4430), place: None)],
+      [Arrived(PublicEventObjectiveId(4443), place: None)],
+      [Counted(PublicEventObjectiveId(4444))],
+      [Used(PublicEventObjectiveId(4445))],
+      [Arrived(PublicEventObjectiveId(4446), place: None)],
+      [Used(PublicEventObjectiveId(4641))],
+      [
+        Arrived(
+          PublicEventObjectiveId(4447),
+          place: Some(WorldLocation2Id(48_683)),
+        ),
+      ],
+      [Used(PublicEventObjectiveId(4642))],
+    ],
+    timer: TimerBonus(PublicEventObjectiveId(4690), within_ms: 1_800_000),
+    medals: None,
+    held: [
+      PublicEventObjectiveId(4425),
+      PublicEventObjectiveId(4445),
+      PublicEventObjectiveId(4641),
+      PublicEventObjectiveId(4642),
+    ],
+    doors: [
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 16_071_773_869_041,
+        opens: AfterGoals([PublicEventObjectiveId(4425)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 16_316_587_004_913,
+        opens: AfterGoals([PublicEventObjectiveId(4426)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 52_694_960_002_010,
+        opens: AfterGoals([PublicEventObjectiveId(4427)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 52_798_039_217_114,
+        opens: AfterGoals([PublicEventObjectiveId(4429)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 46_372_768_142_324,
+        opens: AfterGoals([PublicEventObjectiveId(4418)]),
+      ),
+      PropDoor(
+        Creature2Id(65_769),
+        prop: 46_269_688_927_220,
+        opens: AfterGoals([PublicEventObjectiveId(4430)]),
+      ),
+    ],
+    unrun: [
+      PublicEventObjectiveId(4416),
+      PublicEventObjectiveId(4431),
+      PublicEventObjectiveId(4448),
+      PublicEventObjectiveId(4454),
+      PublicEventObjectiveId(4455),
+      PublicEventObjectiveId(4584),
+      PublicEventObjectiveId(4585),
+      PublicEventObjectiveId(4586),
+      PublicEventObjectiveId(4632),
+      PublicEventObjectiveId(4635),
+      PublicEventObjectiveId(4655),
+      PublicEventObjectiveId(4684),
+      PublicEventObjectiveId(4686),
+      PublicEventObjectiveId(4693),
+    ],
+    bystanders: [Creature2Id(67_991)],
+    gaps: [
+      "Captain Hugo does not run back to the ship: he is not escorted or ambushed, the wait before it (4655) is not run, and \"Get back to the ship\" (4447) is done when every player stands there, a stand-in",
+      "Fragment Zero's optional goals are not run: 4416, 4431, 4448, 4454, 4455, 4584, 4585, 4586, 4632, 4635, 4684, 4686 and 4693",
+      "Fragment Zero has no low gravity, space helmet, bone trap, security beam, egg, hologram or objective ring",
+      "Fragment Zero's friendly Skeech does not walk, and Captain Hugo stays where he was found after the next step",
+      "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
+      "the ambushers of Fragment Zero are not marked as targets",
+      "Quest2 10126, the expedition's quest, does not complete at the event's success",
+      "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
+      "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
+      "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",
+      "the first and the eighteenth step of Fragment Zero show no number of players waited for, since the client reads no needed count for their types",
+      "one player who stands still elsewhere holds up each goal of Fragment Zero that waits for all",
+      "the creatures of Fragment Zero's wings chase in straight lines",
+      "that a player can walk Fragment Zero from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
+      "a player of Fragment Zero whose kept return place a house recall replaced is returned to its faction's first transport",
+    ],
+  )
+
 /// The events of the dungeons and expeditions the server runs.
 pub fn all() -> List(DungeonEvent) {
-  [kel_voreth, stormtalons_lair, swordmaiden, skullcano, infestation]
+  [
+    kel_voreth,
+    stormtalons_lair,
+    swordmaiden,
+    skullcano,
+    infestation,
+    fragment_zero,
+  ]
 }
 
 /// The record of the event, `Error(Nil)` for an event that has none.
@@ -558,15 +708,15 @@ pub fn medals(event_id: PublicEventId) -> Medals {
   |> option.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
 }
 
-/// The WorldLocation2 row of an arrival goal's circle: its objective row's, else the
-/// record's `place`, and row 0, which no table holds, for a goal with neither.
+/// The WorldLocation2 row of an arrival goal's circle: the record's `place`, else its
+/// objective row's, and row 0, which no table holds, for a goal with neither.
 pub fn arrival_location(
   row row: public_event_objective.PublicEventObjective,
   place place: Option(WorldLocation2Id),
 ) -> WorldLocation2Id {
-  case row.world_location2_id, place {
-    0, Some(place) -> place
-    id, _ -> WorldLocation2Id(id)
+  case place {
+    Some(place) -> place
+    None -> WorldLocation2Id(row.world_location2_id)
   }
 }
 
@@ -649,6 +799,27 @@ pub fn goal_creatures(
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
     Used(..) | Arrived(..) -> []
   })
+}
+
+/// The Creature2 ids the records need to stand whatever their own rows give: those the
+/// TargetGroups of their goals of uses and talks list, and their bystanders.
+pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
+  list.flat_map(all(), fn(record) {
+    let used =
+      list.flat_map(goals(record), fn(goal) {
+        case goal {
+          Used(objective:) ->
+            public_event_objective.get(tables:, id: objective)
+            |> result.map(fn(row) {
+              target_group.listed_creatures(tables:, group: row.object_id)
+            })
+            |> result.unwrap([])
+          Counted(..) | Named(..) | Arrived(..) -> []
+        }
+      })
+    list.append(used, list.map(record.bystanders, fn(id) { id.value }))
+  })
+  |> set.from_list
 }
 
 /// The creatures of the record's named goals and doors.

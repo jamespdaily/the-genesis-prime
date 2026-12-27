@@ -37,17 +37,18 @@
 //// ```
 //// goal            what counts                                    the client is told
 //// kill, script    the units the copy holds as dead (`Dead`)      the count, or the number left
-//// use, types 3, 4 the stored units used while it was open        the count, or a mask of their
-////                 (`UsedUnit`), each once                        checklist indexes (type 4)
-//// arrive, type 6  the players standing in its circle             the count and the number needed
+//// use, types 3, 4 the stored units used or talked to while it    the count, or a mask of their
+//// and 17          was open (`UsedUnit`), each once               checklist indexes (type 4)
+//// arrive, types   the players standing in its circle             the count and the number needed
+//// 5, 6, 9 and 25
 //// ```
 ////
 //// A kill made before its step opens counts when the step opens (this project's own guess); a
 //// use made before it does not. An arrival goal needs its row's count of players, and every
 //// participant where the row's count is 0 (bezgelor's rules, as is the circle of at least
-//// 5); it is judged again when a player crosses the circle's edge, joins or leaves. A door
-//// stands open once every goal that opens it has succeeded, or once the unit that opens it
-//// was used.
+//// 5), but one of types 5 and 9 needs one player (`0x1405f7a10`); it is judged again when a
+//// player crosses the circle's edge, joins or leaves. A door stands open once every goal that
+//// opens it has succeeded, or once the unit that opens it was used.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
@@ -552,6 +553,13 @@ fn goal(
       })
     }
     dungeon_event.Arrived(place:, ..) -> {
+      // The client reads no needed count for these types (`0x1405f7a10`), and their rows' count
+      // is 0: one participant does the goal. A volume of count 0 needs every one.
+      let one_does = case objective.objective_type {
+        OtherObjective(type_number:) ->
+          list.contains(one_participant_types, type_number)
+        KillTargetGroup(..) | KillOwnUnits | Exterminate | TimedWin -> False
+      }
       let location =
         dungeon_event.arrival_location(
           row: table_row(tables, objective.id),
@@ -559,14 +567,17 @@ fn goal(
         )
       let spot = public_event.anchor(tables:, place: location)
       Goal(
-        objective:,
+        objective: case one_does {
+          True -> at_least_one
+          False -> objective
+        },
         by: Stand(
           circle: public_event.Circle(
             x: spot.x,
             z: spot.z,
             radius: float.max(spot.radius, least_arrival_radius),
           ),
-          all: objective.needed == 0,
+          all: objective.needed == 0 && !one_does,
         ),
         shows: CountOfTotal,
       )
@@ -2096,27 +2107,28 @@ fn mask(indexes: List(Int)) -> Int {
   int.bitwise_or(mask, int.bitwise_shift_left(1, index))
 }
 
-/// The `publicEventObjectiveTypeEnum` values the rule runs: 3, 4, 6, 9 and 25 only as a
-/// step or the timer bonus of a dungeon's record.
+/// The arrival goals one participant does: 5, Script, and 9.
+const one_participant_types = [5, 9]
+
+/// The `publicEventObjectiveTypeEnum` values the rule runs: 3, 4, 5, 6, 9, 17 and 25 only as
+/// a step or the timer bonus of a dungeon's record.
 pub fn handled_types() -> List(Int) {
-  [0, 1, 3, 4, 6, 8, 9, 13, 14, 15, 20, 25]
+  [0, 1, 3, 4, 5, 6, 8, 9, 13, 14, 15, 17, 20, 25]
 }
 
 /// The kinds of objective the rule does not run, each with the name the client registers for
 /// it and why it is not run.
 pub fn unrun_types() -> List(#(Int, String, String)) {
-  let talk = "a player's talk counts for no event"
+  let talk = "a player's talk ticks no checklist of an event"
   let place = "a place or zone a player stands in counts for no event"
   let scripted = "a script of the server's counts it, and none is written"
   [
     #(2, "CollectItem", "an item gathered counts for no event"),
-    #(5, "Script", scripted),
     #(7, "InteractDepot", "a player's use of a depot counts for no event"),
     #(10, "KillOtherTeam", "a match of two teams is not run"),
     #(11, "ControlPointDefend", place),
     #(12, "DefendObjectiveUnits", "no creature is defended"),
     #(16, "KillClusterEventObjectiveUnit", "no record uses it"),
-    #(17, "TalkTo", talk),
     #(18, "TalkToChecklist", talk),
     #(19, "Turnstile", place),
     #(21, "ResourcePool", scripted),
@@ -2141,7 +2153,7 @@ pub fn gaps() -> List(gap.Entry) {
     list.append(
       [
         "an open-world event runs only with a record of its start and creatures, so every other event never starts",
-        "an open-world event's objective of type 3, 4 or 6, a use or a place a player stands in, is not run",
+        "an open-world event's objective of type 3, 4, 5, 6 or 17, a use, a talk or a place a player stands in, is not run",
         "of the events of dungeons, raids, shiphands, expeditions and other non-open-world types, only those of the built dungeons and expeditions start",
         "a sub-event of a parent event, a live event's event and an objective with a parent are not run",
         "what a timed win's end starts, such as a new wave, is not run",

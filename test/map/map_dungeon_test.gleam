@@ -460,21 +460,29 @@ fn doors_copy() -> State {
 }
 
 /// Each door a step creates for a player: the door's creature, the unit id it is told
-/// under and its stat 12, ordered by the creature.
+/// under and its stat 12, ordered by the creature. Fragment Zero's copy also holds Syrus,
+/// Creature2 67931, an object with a checklist index and no door.
 fn doors_created(
   taken: QuietServiceStep(map_message.Outgoing),
 ) -> List(#(Int, Int, Result(Int, Nil))) {
   list.flat_map(spawns.sends(taken), fn(sent) {
     case sent.1 {
       map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
-        list.map(units, fn(unit) {
-          let assert static_object.CreatedDoor(message) = unit.1
-            as "every object of the copy is a door"
-          #(
-            message.creature_id,
-            message.unit_id,
-            unit_fields.stat(tail: message.tail, stat_id: 12),
-          )
+        list.filter_map(units, fn(unit) {
+          case unit.1 {
+            static_object.CreatedWithChecklist(message)
+              if message.creature_id == 67_931
+            -> Error(Nil)
+            created -> {
+              let assert static_object.CreatedDoor(message) = created
+                as "every other object of the copy is a door"
+              Ok(#(
+                message.creature_id,
+                message.unit_id,
+                unit_fields.stat(tail: message.tail, stat_id: 12),
+              ))
+            }
+          }
         })
       _ -> []
     }

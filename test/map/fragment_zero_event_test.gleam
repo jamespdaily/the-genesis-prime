@@ -234,8 +234,10 @@ pub fn a_talk_counts_once_for_its_goal_while_the_goal_is_open_test() -> Nil {
     run(state, list.flatten(list.take(list.drop(steps(), 15), 1)))
   assert told_of(news, 1, 4641) == [news_of.Told(4641, Active, 0, 0, 1, 0)]
 
-  // Two players talk at once: each is told once.
-  let #(state, first) = run(after(16, [1, 2]), [talk])
+  // Two players talk at once: each is told once. The second joins here, since `steps` moves
+  // one player and several of the steps before need every one.
+  let both = run(after(16, [1]), [loaded(2, start)]).0
+  let #(state, first) = run(both, [talk])
   let #(_, second) = run(state, [talk])
   assert told_of(first, 1, 4641) == [done]
   assert told_of(first, 2, 4641) == [done]

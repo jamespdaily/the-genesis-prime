@@ -4227,3 +4227,13 @@ TargetGroup	12266	Fragment Zero target group	fragment_zero_event_test
 TargetGroup	12267	Fragment Zero target group	fragment_zero_event_test
 TargetGroup	12471	Fragment Zero target group	fragment_zero_event_test
 TargetGroup	12458	Fragment Zero target group	fragment_zero_event_test
+Creature2	67516	Fragment Zero B-819 Brawler	dungeon_event.requirements, map_dungeon_test
+Creature2	67518	Fragment Zero F-628 Fighter	dungeon_event.requirements, map_dungeon_test
+Creature2	67519	Fragment Zero Z-537 Berserker	dungeon_event.requirements, map_dungeon_test
+Creature2	67520	Fragment Zero S-346 Shaman	dungeon_event.requirements, map_dungeon_test
+Creature2	67551	Fragment Zero W-672 Crawler	dungeon_event.requirements, map_dungeon_test
+Creature2	67553	Fragment Zero C-249 Creeper	dungeon_event.requirements, map_dungeon_test
+Creature2	69134	Fragment Zero W-671 Hatchling	dungeon_event.requirements, map_dungeon_test
+Creature2	68883	Fragment Zero K-486 Striker	dungeon_event.requirements, map_dungeon_test
+Creature2	67894	Fragment Zero Overseer's Probe	dungeon_event.requirements, map_dungeon_test
+Creature2	67895	Fragment Zero Overseer's Detector	dungeon_event.requirements, map_dungeon_test
