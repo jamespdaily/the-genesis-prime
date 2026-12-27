@@ -29845,3 +29845,85 @@ statement = "The Lua list of the properties a crafting socket may take, for a ci
 proof = "Listing read (query disassemble): 0x14059c2dd test byte ptr [rbx+0x10], 0x4 (a circuit tradeskill); per property 0x14059c434 test edx, edx (mask 0 passes), 0x14059c440 and ecx, edx / 0x14059c442 cmp ecx, edx (every bit held); 0x14059c449 test ecx, ecx and 0x14059c44d test dword ptr [rdi+0x180], ecx (the slot flags). Offsets 44 and 52 are profiencyFlagEnum and equippedSlotFlags in `table_rows -- UnitProperty2 --columns`; both are 0 in all 200 rows of `table_rows -- UnitProperty2`."
 grade = "sure"
 name = "GetAvailableProperties"
+
+["opcode.0x84c"]
+statement = "Message 0x84c, world server to client: the player's whole list of tradeskill bonuses. Body: a 32-bit count, then per entry the bonus kind (TradeskillBonus.tradeskillBonusEnum, 32 bits), three filters of 32 bits each (the tradeskill id, an output item type, a material item type or a direction), a 32-bit float value and a 32-bit whole value. The client first clears all 66 kinds, then applies each entry with a kind below 66 and ignores the others, so an empty list removes every bonus. An entry whose three filters are all 0 changes the kind's own base value; any other is kept under its filters, and two with the same filters combine by the kind's operation. Such a base value counts only when the client asks with no filter at all, which the circuit preview never does (record 0x14079e410)."
+proof = "Reader 0x1400a3ba0: 0x1400a3be2 call ReadBits32 of 0x20 (the count), 0x1400a3bf6 shl rdx, 0x3 (24 bytes each), 0x1400a3c32 call 0x1400a3af0 per entry. 0x1400a3af0: ReadBits32 of 0x20 at 0x1400a3b1e, 0x1400a3b34, 0x1400a3b4a, 0x1400a3b60, 0x1400a3b70 call ReadFloat, 0x1400a3b86 call ReadBits32. The client's own reader (scripts/client_oracle.py check 0x84c) accepts whole a count of 0 (4 bytes) and a count of 2 with two entries (52 bytes), and refuses a count of 2 with one entry. The dispatch case 0x1403ec983 calls 0x1405e57f0 (scripts/client_trace.py 0x84c), whose record names the instructions that use each word. No recording holds an 0x84c; the meaning of each word is settled by that use and by the lookup 0x14079e410."
+grade = "sure"
+
+["opcode.0x84b"]
+statement = "Message 0x84b holds one tradeskill bonus in the layout of an 0x84c entry. The client registers a reader for it, but its handler for world messages has no case for the id, answers 'not handled', and the message is dropped. A server has no use for it."
+proof = "RegisterMessages 0x14006c290 gives id 0x84b the reader 0x1400a3af0 (scripts/client_oracle.py check 0x84b accepts 24 bytes whole). HandleWorldMessage 0x1403ec6a0: 0x1403ec6eb lea eax, [rbx-0x61], 0x1403ec719 jmp rcx through the table at 0x1403f1344, whose entry for 0x84b (0x1403f32ec) is the default 0x1403f12d2, which ends at 0x1403f131b mov ebx, 0x1 (not handled). None of the other handlers named in record 0x140014f10 tests the id: 0x140003fb0, 0x140452670 and 0x14044b630 take ids from 0x966 up; the compares of 0x140020ea0, 0x1400370d0, 0x140045a70 and 0x1404d60f0 (saved C) hold no 0x84b."
+grade = "fairly sure"
+gap = "That these are all the handlers rests on the class-table scan of record 0x140014f10: a handler of another shape would be missed. Sending an 0x84b to a live client and finding 'Unhandled network message' in its log would settle it."
+
+["0x1405e57f0"]
+statement = "Applies message 0x84c: clears the 66 bonus kinds (base 1 for a kind that multiplies, else 0), then applies each entry as record opcode.0x84c says."
+proof = "Listing read (query disassemble): clear: 0x1405e5813 lea r9d, [rbx+0x42] (66 kinds), 0x1405e581a cmp dword ptr [rax], 0x3 (1.0 for a kind that multiplies, else 0), 0x1405e5833 mov (the filtered entries emptied). The clear runs before 0x1405e583c cmp dword ptr [rdx], ebx (the count), so an empty list clears too. Entries: 0x1405e585d cmp edx, 0x42 / 0x1405e5860 jnc (kind ignored); 0x1405e5881, 0x1405e5886 and 0x1405e588b test the three filters; all 0: 0x1405e58a2 mulss, 0x1405e58ae addss, 0x1405e58ba mov (whole value), 0x1405e58c0 mov 1 (flag); else 0x1405e58da call 0x14079e250. That function: same three filters at 0x14079e284, 0x14079e289 and 0x14079e28f cmp; then 0x14079e3ad mulss, 0x14079e3cc addss, 0x14079e3e9 mov, 0x14079e3fc mov 1; else a new entry."
+grade = "sure"
+name = "ApplyTradeskillBonuses"
+
+["0x14079e860"]
+statement = "The operation of each tradeskill bonus kind: kinds 4, 7 and 63 keep a whole value; kinds 5, 10, 14 to 20, 22 and 65 multiply float values; kinds 12, 13 and 25 are flags; every other kind adds float values."
+proof = "Listing read (query disassemble): 0x14079e862 cmp ecx, 0x40 on the kind less 1, 0x14079e883 jmp rcx; results 0x14079e885 mov eax, 0x3 (multiply), 0x14079e88b mov eax, 0x1 (set), 0x14079e891 xor eax, eax (flag), 0x14079e894 mov eax, 0x2 (add). Bytes at 0x14079e89c (five targets) and 0x14079e8b0 (one byte per kind from 1 to 65) give the kinds named."
+grade = "sure"
+name = "TradeskillBonusOperation"
+
+["0x14079e410"]
+statement = "Sums or multiplies the float values of one bonus kind for up to three asked filters: an entry counts when each asked filter that is not 0 equals the entry's filter or the entry's filter is 0. The kind's own base value counts only when all three asked filters are 0. For a flag kind (12, 13, 25) or a whole-value kind (4, 7, 63) it always gives 1, whatever entries are held; those kinds have lookups of their own (a flag: record 0x14079e7c0)."
+proof = "Listing read (query disassemble): 0x14079e41b cmp r11d, 0x2 (start 0), 0x14079e421 movss 1.0, 0x14079e429 cmp r11d, 0x3 / 0x14079e42d jnz to the return (a flag or whole-value kind). Base value: 0x14079e442, 0x14079e446 and 0x14079e44b test the three asked filters. One entry: 0x14079e5d0 test (asked 0), 0x14079e5d7 test (entry 0), 0x14079e5db cmp (equal), the same at 0x14079e5e0 and 0x14079e5f1; 0x14079e60d mulss or 0x14079e613 addss. The loop at 0x14079e490 does the same four entries at a time."
+grade = "sure"
+name = "SumTradeskillBonus"
+
+["0x1405e6300"]
+statement = "The whole-number value of one bonus kind for a tradeskill, an output item type and a material item type: the value 0x14079e410 gives, plus 0.00001, cut to a whole number. So two picks of 12.5 give 25 and one gives 12. The client keeps a second set of bonuses beside the first, but nothing fills it, so it changes no value."
+proof = "Listing read (query disassemble): 0x1405e6316 cmp rdi, 0x42 (66 or more gives 0); 0x1405e640b call 0x14079e410, 0x1405e6415 addss, 0x1405e641d cvttss2si (cut). Bytes at 0x140c4cca8 and at 0x140c4a7e8 are both the float 0.00001. Second set: 0x1405e6329 cmp dword ptr [rcx+0x220], 0x0 is its switch. The saved C of the functions given this object writes the switch only as 0 (0x1405e48c0, 0x1405e65f0, 0x1405e6690), and the second set never gets an entry: the one caller of the function that adds entries (0x14079e250) is 0x1405e58da, on the first set. An empty second set adds 0 (0x1405e63ee addss) or multiplies by 1 (0x1405e63ce mulss)."
+grade = "sure"
+name = "TradeskillBonusWhole"
+
+["0x1405a3e60"]
+statement = "The talent values of a circuit craft's preview, asked for the recipe's tradeskill and the output item's Item2Type: the finer charge step count (kind 9), the failure reduction (kind 8, times 0.01), the entitlement risk reduction, the mismatch reduction (kind 1, times 0.01), the split granularity (kind 21), the charge limit steps (kind 3) and the added highest chance (kind 2, times 0.01). A universal recipe takes fixed values in their place: 2 finer steps, mismatch reduction 0.75, granularity 3, 4 charge limit steps, and no failure reduction, risk reduction or added chance."
+proof = "Listing read (query disassemble): seven values in order, each asked with material type 0: 0x1405a3e82 lea edx, 0x9; 0x1405a3e97 lea edx, 0x8 and 0x1405a3eb9 mulss 0.01; 0x1405a3ec7 call 0x1405e6480 (risk); 0x1405a3ecc lea edx, 0x1 and 0x1405a3f01 mulss; 0x1405a3ee7 lea edx, 0x15; 0x1405a3f14 lea edx, 0x3; 0x1405a3f2d lea edx, 0x2 and 0x1405a3f64 mulss. Bytes at 0x140b79d3c are 0.01. Callers: 0x14059b6a6 mov r8d (the recipe's tradeSkillId) and 0x14059b69f mov r9d (the output item's Item2Type) before 0x14059b6b1 call, and 0x14059b0da call the same; a universal recipe goes to 0x140591490 instead (0x14059b698, 0x14059b0c1). 0x140591490: 0x1405914ff mov ecx, 0x52c (GameFormula 1324) for the step count, mismatch, split and charge steps, and 0 for the rest. Row `table_rows -- GameFormula 1324`: 2, 75, 3, 4."
+grade = "sure"
+name = "ReadCircuitTalents"
+
+["0x1405918a0"]
+statement = "Builds a circuit craft's preview. One click of charge is GameFormula 1229 dataint0 (32) halved once for each finer-step count, at least 1; the Assault and Support split has 2 to the power of the split granularity steps; the charge limit is 0x140591e40's."
+proof = "Listing read (query disassemble): 0x1405918c2 mov ecx, 0x4cd (GameFormula 1229), 0x140591904 shr edx, cl (dataint0 by the finer-step count), 0x14059190e cmovg (at least 1), 0x14059191c shl eax, cl (1 by the granularity), 0x1405918ad call 0x140591e40 (limit), then calls at 0x140591960 (0x140591d80), 0x140591970 (0x140591f30), 0x140591ba3 (0x140592140) and 0x140591bab (0x140592380). Row `table_rows -- GameFormula 1229`: dataint0 32."
+grade = "sure"
+name = "BuildCircuitPreview"
+
+["0x140591e40"]
+statement = "The charge limit of a circuit craft: GameFormula 1229 dataint01 (128) plus dataint02 (32) for each charge limit step, at most dataint03 (512)."
+proof = "Listing read (query disassemble): 0x140591e61, 0x140591e9d and 0x140591ed9 mov ecx, 0x4cd; 0x140591e7a mov edi (dataint01), 0x140591eb6 mov esi (dataint02), 0x140591ef2 mov ebx (dataint03); 0x140591f0e imul ecx, esi, 0x140591f16 add ecx, edi, 0x140591f18 cmp with 0x140591f1a cmovc (the smaller). Row `table_rows -- GameFormula 1229`: 128, 32, 512."
+grade = "sure"
+name = "CircuitChargeLimit"
+
+["0x14079e7c0"]
+statement = "Whether a flag bonus kind holds for a tradeskill and an output item type: true when an entry matches both, a filter of 0 on either side matching all. The client asks it only for kind 25. It never asks for kinds 12 and 13, so what those two do (an element never drawn, the maker's mark) is the server's work alone."
+proof = "Listing read (query disassemble): 0x14079e7c4 cmp dword ptr [rcx], 0x0 (only a flag kind), 0x14079e7e2 cmp (the base flag, asked with no filter), 0x14079e80e test / 0x14079e813 cmp (tradeskill), 0x14079e826 test / 0x14079e82b cmp (output type), 0x14079e834 cmp (the entry's flag), 0x14079e852 mov eax, 0x1. Its one caller, 0x14051bac0, asks for kind 25. The callers of 0x1405e6300 and 0x1405e6140 (grep of the saved C) ask for kinds 1, 2, 3, 6, 8, 9, 10, 17, 20, 21, 22, 26 and 27."
+grade = "sure"
+name = "HasTradeskillBonusFlag"
+
+["0x1405e5b90"]
+statement = "The client's check that the player holds a recipe's materials. A held kind 7 bonus first puts another item in a material's place (record 0x14079e710). The need for each material is its cost less the kind 6 bonus (asked for the tradeskill, the output item type and the material's item type), but not below a floor that is 0 for every tradeskill. So a bonus as large as the cost makes the material free."
+proof = "Listing read (query disassemble): 0x1405e5cfe mov edx (tradeSkillId), 0x1405e5cf6 mov r8d (the output's Item2Type) and 0x1405e5cb0 mov r9d (the material's Item2 id), 0x1405e5d06 call 0x14079e710 on kind 7, 0x1405e5d16 cmovz (the recipe's own material when it answers 0). 0x1405e5d3f mov edx, 0x6 with 0x1405e5d3b mov r8d (tradeSkillId), 0x1405e5d33 mov r9d (the output's Item2Type) and 0x1405e5d2d mov eax (the material's Item2Type), 0x1405e5d4b call 0x1405e6300; 0x1405e5d57 test byte ptr [rax+0x10], 0x4 (circuit), 0x1405e5d66 and 0x1405e5da3 mov ecx, 0x4e9 (GameFormula 1257, dataint0 for circuit, dataint01 for others); 0x1405e5dd9 cmovc, 0x1405e5ddf cmp, 0x1405e5de3 sub edi, ebp; 0x1405e5df3 mov edx, 0x406 and 0x1405e5e04 cmp (the count held). Row `table_rows -- GameFormula 1257`: both are 0. `table_rows -- TradeskillBonus`: no row holds kind 7."
+grade = "sure"
+name = "HasSchematicMaterials"
+
+["0x1405e4ba0"]
+statement = "Makes the player's two sets of tradeskill bonuses with no bonus in them. It runs when the game object is made, once for each world session, so every world session starts with no bonus and a server need not send an empty 0x84c at login."
+proof = "Listing read (query disassemble): two loops of 66 kinds (0x1405e4c31 cmp edi, 0x42 and 0x1405e4c9c cmp ebx, 0x42), 0x1405e4bfa cmp and 0x1405e4c64 cmp against 3 (base 1.0 for a kind that multiplies, 0 for the others), no entries. Called by 0x1405e48c0, whose one caller is the game object's constructor (0x1403e17ba call 0x1405e48c0). 0x140034330 makes a game object for each world session (0x1400343bc call the constructor, 0x1400343d3 call 0x1403e7ea0)."
+grade = "sure"
+name = "InitTradeskillBonuses"
+
+["0x14079e710"]
+statement = "The whole value of a bonus kind that sets one: the first entry that matches the three asked filters, else 0. The client asks it only for kind 7, with the material's Item2 id as the third filter: the answer is the item that takes that material's place. No TradeskillBonus row holds kind 7, so no material is replaced today."
+proof = "Listing read (query disassemble): 0x14079e712 cmp dword ptr [rcx], 0x1 (only a whole-value kind); 0x14079e731 mov eax (the base value, only when all three asked filters are 0); entry tests 0x14079e761 cmp, 0x14079e779 cmp and 0x14079e791 cmp, each passed by a 0 on either side; 0x14079e7b8 mov eax (the first matching entry's whole value). Callers in the saved C: 0x1405e5b90, 0x1405e6430 and 0x140599010, all with the kind 7 object. 0x1405e5cb0 mov r9d passes the material's Item2 id. `table_rows -- TradeskillBonus`: no row holds kind 7."
+grade = "sure"
+name = "TradeskillBonusSetValue"
+
+["vector.opcode.0x84c.body"]
+statement = "Message 0x84c's body read by the client. Two entries: kind 6, filters 1, 365 and 214, value 1.0, whole value 7; and kind 12, filters 21, 4 and 0, value 0.0, whole value 0; are the 416 bits 02000000 06000000 01000000 6d010000 d6000000 0000803f 07000000 0c000000 15000000 04000000 00000000 00000000 00000000 (52 bytes). No entries are the 32 bits 00000000 (4 bytes). The reader takes both back whole."
+proof = "The client's own reader 0x1400a3ba0 run through scripts/client_oracle.py check 0x84c on these bytes (2026-12-27): both results 'ACCEPTED whole', bits_read 416 of 416 and 32 of 32. The bytes are the values packed in the reader's order and widths (record opcode.0x84c); test/data/message/tradeskill_bonus_list_message_test.gleam asserts them. The reader reads seven words of 32 bits, so it cannot tell the fields apart: what each means is record 0x1405e57f0's."
+grade = "sure"

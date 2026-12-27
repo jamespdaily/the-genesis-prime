@@ -53,6 +53,7 @@ import gleam/option.{type Option, Some}
 import gleam/result
 import gleam/string
 import support/achievement_support.{type Listed, AddedCreature, Listed, Slot}
+import support/character_tables
 import support/client_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -2651,9 +2652,15 @@ pub fn a_type_44_slot_names_a_tradeskill_schematic_and_types_5_and_6_are_unchang
       achievement_support.listing(id: 20_003, quests: [900_001]),
     ],
   )
+  // The fixture's own type 44 rows, which a talent's bonus names, list schematics too.
+  let held =
+    achievement_earn.indexed(
+      tables: character_tables.shared(),
+      kind: achievement_earn.Schematic,
+    )
   assert achievement_earn.indexed(tables:, kind: achievement_earn.Schematic)
-    == [named_recipe, second_recipe]
-    as "the index names the two schematics of the added type 44 row, in ascending order"
+    == list.sort([named_recipe, second_recipe, ..held], int.compare)
+    as "the index gains the two schematics of the added type 44 row, in ascending order"
   assert achievement_earn.slots_of(
       tables:,
       subject: achievement_earn.Schematic(named_recipe),
