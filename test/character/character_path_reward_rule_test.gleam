@@ -9,7 +9,6 @@
 import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/path_reward
@@ -144,39 +143,62 @@ pub fn a_reward_lost_before_its_save_is_owed_at_the_next_play_test() -> Nil {
   )
 }
 
-pub fn a_refused_claim_changes_nothing_test() -> Nil {
-  use <- owned_test.run(60_000)
+/// A Soldier whose claim of reward 32 waits for the store's answer.
+fn a_claim_out() -> #(State, Rules) {
   let #(player, rules) =
     driver.a_player_in(tables: character_tables.shared(), level: 4, quests: [])
-  let state = a_soldier(player:, paid: [])
-  let #(asking, outs) = completing(state:, rules:)
+  let #(asking, outs) = completing(state: a_soldier(player:, paid: []), rules:)
   assert claimed(outs:) == [32] as "the claim is asked"
+  #(asking, rules)
+}
+
+pub fn a_claim_that_may_have_filled_a_slot_unseen_ends_the_connection_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(asking, rules) = a_claim_out()
   list.each(
     [
-      #("not held", driver.path_missions_answer(store.PathMissionsNotHeld)),
       #(
-        "refused",
-        driver.path_missions_answer(store.PathMissionsRefused(
-          constraint: "character_path_reward_id_in_range",
-        )),
+        "a later login, or a stack not as held",
+        driver.path_missions_answer(store.PathMissionsNotHeld),
       ),
-      #("store unavailable", character_ask.Answered(answer: store.Unavailable)),
-      #("no answer in time", character_ask.NoAnswerInTime),
+      #(
+        "the ledger held the row already",
+        driver.path_missions_answer(store.PathMissionsAlreadyStored),
+      ),
+      ..driver.no_answers()
     ],
     fn(row) {
       let #(when, outcome) = row
       let #(after, outs) = driver.answered(state: asking, rules:, outcome:)
-      assert driver.link_frames(outs:) == [] as { when <> ": nothing is told" }
-      assert !driver.ends(outs:) as { when <> ": play goes on" }
-      assert list.length(driver.logs(outs:)) == 1
-        as { when <> ": one log line" }
-      assert after.items == asking.items as { when <> ": no item" }
-      assert after.path_rewards.paid == set.new()
-        as { when <> ": nothing held as paid" }
-      assert claimed(outs: completing(state: after, rules:).1) == []
-        as { when <> ": owed again at the next login, not asked in a loop" }
+      assert driver.ends(outs:)
+        as {
+          when
+          <> ": the bags held may lack the item, so the next login loads them"
+        }
+      assert driver.all_frames(outs:) == [] as { when <> ": nothing is told" }
+      assert after.items == asking.items as { when <> ": no item is held" }
     },
   )
+}
+
+pub fn a_refused_claim_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(asking, rules) = a_claim_out()
+  let #(after, outs) =
+    driver.answered(
+      state: asking,
+      rules:,
+      outcome: driver.path_missions_answer(store.PathMissionsRefused(
+        constraint: "character_path_reward_id_in_range",
+      )),
+    )
+  assert driver.link_frames(outs:) == [] as "nothing is told"
+  assert !driver.ends(outs:) as "play goes on"
+  assert list.length(driver.logs(outs:)) == 1 as "one log line"
+  assert after.items == asking.items as "no item"
+  assert after.path_rewards.paid == set.new() as "nothing held as paid"
+  assert claimed(outs: completing(state: after, rules:).1) == []
+    as "owed again at the next login, not asked in a loop"
   // The paid answer joins the item and tells it, and the row is held as paid.
   let #(after, outs) =
     driver.answered(

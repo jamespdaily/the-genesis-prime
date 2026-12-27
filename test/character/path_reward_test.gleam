@@ -15,9 +15,14 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
 import genesis_prime/character/path_reward.{type Due, Due, ItemReward}
 import genesis_prime/character/quest/quest
-import genesis_prime/data/table/id.{Item2Id, PathSettlerSheriffId}
+import genesis_prime/data/table/id.{
+  Item2Id, PathLevelId, PathMissionId, PathSettlerSheriffId,
+}
 import genesis_prime/data/table/item2
-import genesis_prime/data/table/path_reward as path_reward_table
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_level
+import genesis_prime/data/table/path_mission
+import genesis_prime/data/table/path_reward.{type PathReward} as path_reward_table
 import genesis_prime/data/table/path_settler_sheriff
 import genesis_prime/platform/store/store.{
   type HeldPathMission, type PathExperience, HeldPathMission, HeldTitle,
@@ -37,6 +42,9 @@ import unitest
 const dominion = 166
 
 const exile = 167
+
+/// PathLevel's highest pathXP: level 30 of each path.
+const highest_total = 49_470
 
 fn experience(soldier soldier: Int, explorer explorer: Int) -> PathExperience {
   PathExperience(soldier:, settler: 0, scientist: 0, explorer:)
@@ -182,33 +190,103 @@ pub fn a_titled_bounty_owes_its_title_test() -> Nil {
   assert due(none, [2120], [], [119]) == nothing() as "and once"
 }
 
+/// How a PathReward row is paid, by its columns. One is never earned when the client's tables
+/// lack its level, mission or episode, or hold no mission of its episode (episode 230 of row 309).
+type Payment {
+  Pays
+  NeverEarned
+  SpellOnly
+  ScanBotOnly
+  QuestOnly
+  Empty
+}
+
+fn payment(tables tables: table_store.Tables, row row: PathReward) -> Payment {
+  let earned = case row.path_reward_type_enum {
+    0 -> result.is_ok(path_level.get(tables:, id: PathLevelId(row.object_id)))
+    1 ->
+      result.is_ok(path_mission.get(tables:, id: PathMissionId(row.object_id)))
+    _ ->
+      list.any(path_mission.all(tables), fn(mission) {
+        mission.path_episode_id == row.object_id
+      })
+  }
+  let given = [
+    #(row.item2_id + row.character_title_id, Pays),
+    #(row.spell4_id, SpellOnly),
+    #(row.quest2_id, QuestOnly),
+    #(row.path_scientist_scan_bot_profile_id, ScanBotOnly),
+  ]
+  case list.find(given, fn(column) { column.0 != 0 }), earned {
+    Error(Nil), _ -> Empty
+    Ok(_), False -> NeverEarned
+    Ok(#(_, payment)), True -> payment
+  }
+}
+
+/// What a character of the side is owed once every path is at its highest level and every
+/// mission is completed, with every prerequisite met and nothing given yet.
+fn everything(tables tables: table_store.Tables, faction faction: Int) -> Due {
+  path_reward.due(
+    tables:,
+    experience: PathExperience(
+      soldier: highest_total,
+      settler: highest_total,
+      scientist: highest_total,
+      explorer: highest_total,
+    ),
+    rows: done(list.map(path_mission.all(tables), fn(row) { row.id })),
+    faction:,
+    paid: set.new(),
+    owned: [],
+    holds: fn(_) { True },
+  )
+}
+
 pub fn every_reward_row_is_paid_or_named_a_gap_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let rows = path_reward_table.all(tables)
   assert list.length(rows) == 302 as "PathReward's rows"
-  let count = fn(wanted: fn(path_reward.Payment) -> Bool) {
-    list.count(rows, fn(row) { wanted(path_reward.payment(tables:, row:)) })
+  let paying = fn(wanted) {
+    list.filter(rows, fn(row) { payment(tables:, row:) == wanted })
   }
-  assert count(fn(payment) {
-      case payment {
-        path_reward.Pays(..) -> True
-        _ -> False
+  let count = fn(wanted) { list.length(paying(wanted)) }
+  assert count(Pays) == 237 as "rows that give an item or a title"
+  assert count(SpellOnly) == 25 as "rows that give a spell alone"
+  assert count(NeverEarned) == 26 as "rows no character can earn"
+  assert count(Empty) == 9 as "rows that give nothing"
+  assert count(ScanBotOnly) == 4 as "rows that give a scanbot profile alone"
+  assert count(QuestOnly) == 1 as "rows that give a quest alone"
+  // The rule pays each paying row to a side, and no other row.
+  let owed = [
+    everything(tables:, faction: exile),
+    everything(tables:, faction: dominion),
+  ]
+  let items =
+    list.flat_map(owed, fn(due) { due.items })
+    |> set.from_list
+  let titles =
+    list.flat_map(owed, fn(due) { due.titles })
+    |> set.from_list
+  let given =
+    list.filter_map(paying(Pays), fn(row) {
+      case row.item2_id {
+        0 -> Error(Nil)
+        item2_id -> Ok(ItemReward(path_reward_id: row.id, item2_id:))
       }
     })
-    == 238
-    as "rows that give an item or a title"
-  assert count(fn(payment) { payment == path_reward.SpellOnly }) == 25
-    as "rows that give a spell alone"
-  assert count(fn(payment) { payment == path_reward.NamesNoRow }) == 25
-    as "rows whose level, mission or episode the client's tables lack"
-  assert count(fn(payment) { payment == path_reward.Empty }) == 9
-    as "rows that give nothing"
-  assert count(fn(payment) { payment == path_reward.ScanBotOnly }) == 4
-    as "rows that give a scanbot profile alone"
-  assert count(fn(payment) { payment == path_reward.QuestOnly }) == 1
-    as "rows that give a quest alone"
+  assert items == set.from_list(given) as "each row that gives an item"
+  let named =
+    list.map(paying(Pays), fn(row) { row.character_title_id })
+    |> list.append(
+      list.map(path_settler_sheriff.all(tables), fn(row) {
+        row.character_title_id_reward
+      }),
+    )
+    |> list.filter(fn(title_id) { title_id != 0 })
+  assert titles == set.from_list(named) as "each title of a row or of a bounty"
 }
 
 pub fn every_reward_item_fits_an_empty_bag_test() -> Nil {
@@ -227,16 +305,14 @@ pub fn every_reward_item_fits_an_empty_bag_test() -> Nil {
     |> list.unique
   assert list.length(items) == 194 as "the items PathReward names"
   let paid =
-    rows
-    |> list.filter_map(fn(row) {
-      case path_reward.payment(tables:, row:) {
-        path_reward.Pays(item: Ok(item)) -> Ok(item)
-        _ -> Error(Nil)
-      }
-    })
+    list.append(
+      everything(tables:, faction: exile).items,
+      everything(tables:, faction: dominion).items,
+    )
+    |> list.map(fn(reward) { reward.item2_id })
     |> list.unique
-  assert list.length(paid) == 177
-    as "the items of the rows that are paid: the other 17 are named only by rows whose level, mission or episode the client's tables lack"
+  assert list.length(paid) == 176
+    as "the items of the rows that are paid: the other 18 are named only by rows no character can earn"
   let assert Ok(size) = inventory.size(items: [], tables:)
     as "a character with no bag has its satchel"
   list.each(items, fn(item) {

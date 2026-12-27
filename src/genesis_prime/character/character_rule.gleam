@@ -8100,8 +8100,8 @@ fn path_episode_entered(
 }
 
 /// The bounties of the episodes held judged against the quests done, the progress queued with
-/// the kills' and uses'. It is judged when a quest is completed, when an episode is entered and
-/// at an entry, so a quest done before its episode counts.
+/// the kills' and uses'. It is judged when a quest is completed, when an episode is entered, when
+/// the path is changed and at an entry, so a quest done before its episode counts.
 fn bounties_judged(state state: State, rules rules: Rules) -> State {
   let book =
     path_mission.bounties(
@@ -8600,9 +8600,10 @@ fn path_rewards_kept(
 }
 
 /// The store answered the claim of a path reward's item. Paid: the item joins the bags and the
-/// client is told it, and the next owed one is looked for. A row the ledger held already is paid
-/// by an earlier claim. A claim a later login holds the character against, or one the database
-/// refused, changes nothing and is owed again at the next play.
+/// client is told it, and the next owed one is looked for. A ledger that held the row already
+/// has an item the bags held here lack, and a claim not held means a later login or a stack not
+/// as held, so both end the connection and the next play loads the bags anew. A claim the
+/// database refused changed nothing: play goes on and it is owed again at the next play.
 fn path_reward_answered(
   state state: State,
   rules rules: Rules,
@@ -8612,16 +8613,16 @@ fn path_reward_answered(
   answer answer: store.PathMissionsAnswer,
 ) -> #(State, List(Out)) {
   let named = "the claim of path reward " <> int.to_string(path_reward_id)
-  let paid = fn() {
-    State(
-      ..state,
-      path_rewards: path_reward.paid(owing: state.path_rewards, path_reward_id:),
-    )
-  }
   case answer {
     store.PathRewardPaid(made:) ->
       claim_saved(
-        state: paid(),
+        state: State(
+          ..state,
+          path_rewards: path_reward.paid(
+            owing: state.path_rewards,
+            path_reward_id:,
+          ),
+        ),
         now:,
         seq: None,
         grow:,
@@ -8634,14 +8635,19 @@ fn path_reward_answered(
           reason: path_reward_reason,
         ),
       )
-    store.PathMissionsAlreadyStored -> #(paid(), [
-      already_stored_log(
-        named:,
-        earlier: "an earlier claim whose answer was not seen made the item",
+    store.PathMissionsAlreadyStored -> #(state, [
+      Ends(
+        level: LogWarning,
+        text: named
+          <> ": an earlier claim made the item, and the bags held here lack it",
       ),
     ])
     store.PathMissionsNotHeld -> #(state, [
-      not_held_log(named:, holder: "a later login"),
+      Ends(
+        level: LogWarning,
+        text: named
+          <> ": a later login holds the character, or a stack is not as the server held it",
+      ),
     ])
     store.PathMissionsRefused(constraint:) -> #(state, [
       refused_log(named:, constraint:, undone: "given"),
@@ -11894,16 +11900,19 @@ fn change_answered(
       )
     let #(copied, out, wait) =
       copy_sent(
-        state: State(
-          ..state,
-          loaded: store.Character(..state.loaded, path: change.path_after),
-          path_book: path_mission.Book(
-            ..state.path_book,
-            held: paths.held,
-            current: path_log.current_episode(paths:),
+        state: bounties_judged(
+          rules:,
+          state: State(
+            ..state,
+            loaded: store.Character(..state.loaded, path: change.path_after),
+            path_book: path_mission.Book(
+              ..state.path_book,
+              held: paths.held,
+              current: path_log.current_episode(paths:),
+            ),
+            path_changed_at: Some(change.changed_at_after),
+            account_currencies:,
           ),
-          path_changed_at: Some(change.changed_at_after),
-          account_currencies:,
         ),
         change: PathChanged(path: change.path_after),
         before: [],

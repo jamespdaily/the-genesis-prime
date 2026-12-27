@@ -336,7 +336,7 @@ pub fn placed(
 
 /// The book with the bounties' progress added to the rows it owes: bit `n` of a mission's word
 /// is set when the quest in column `n` of its PathSettlerSheriff row is done, and the mission
-/// is completed when every column that names a quest is.
+/// is completed when every column that names a quest is. Only the Settler's path has bounties.
 pub fn bounties(
   tables tables: table_store.Tables,
   path path: Int,
@@ -344,6 +344,10 @@ pub fn bounties(
   book book: Book,
   quest_done quest_done: fn(Int) -> Bool,
 ) -> Book {
+  use <- bool.guard(
+    when: path_kind.kind_of(number: path) != path_kind.Settler,
+    return: book,
+  )
   let rows = by_mission(pending(book:))
   let changes =
     of_path(tables:, path:, faction:, book:)

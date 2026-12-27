@@ -27,7 +27,9 @@ import gleam/set
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
+import support/path_change_support
 import support/path_unlock_support
+import support/place_support
 import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
@@ -130,6 +132,33 @@ pub fn a_place_is_told_only_once_saved_test() -> Nil {
     as "0x6BB, then 0x1AA"
 }
 
+pub fn a_place_claimed_twice_is_logged_once_and_saved_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _, rules) = a_character(path: 3, held: [9], quests: [])
+  let #(asking, _) =
+    driver.steps(state:, rules:, messages: [
+      claim(mission: 35, location: 8912),
+      loot.end_of_input(),
+    ])
+  let #(saved, _) =
+    driver.answered(
+      state: asking,
+      rules:,
+      outcome: driver.path_missions_answer(store.PathMissionsSaved),
+    )
+  let #(again, outs) =
+    driver.steps(state: saved, rules:, messages: [
+      claim(mission: 35, location: 8912),
+    ])
+  assert path_unlock_support.settled(outs:) == [#(1, [])]
+    as "the message is settled, so the client's next one is taken, and nothing is told"
+  assert list.length(driver.warnings(outs:)) == 1 as "one log line"
+  assert again.path_book == saved.path_book as "nothing is owed or changed"
+  let #(_, outs) =
+    driver.steps(state: again, rules:, messages: [loot.end_of_input()])
+  assert path_unlock_support.asked(outs:) == [] as "and nothing is saved"
+}
+
 pub fn two_places_before_an_answer_keep_both_bits_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, _, rules) = a_character(path: 3, held: [9], quests: [])
@@ -193,4 +222,39 @@ pub fn a_bounty_done_before_the_episode_counts_at_entry_test() -> Nil {
     ),
   )
     as "the episode's entry judges its bounties against the quests already done"
+}
+
+pub fn a_bounty_done_before_a_change_of_path_counts_at_the_change_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, _, rules) =
+    a_character(path: 3, held: [], quests: [
+      quest_support.completed(quest_id: 3889, at: 1),
+    ])
+  // The character holds the Explorer path (3) and the Settler path (1).
+  let #(asking, _) =
+    path_change_support.requested(
+      state: State(..state, unlocked_paths: 0b1010, path_changed_at: None),
+      rules:,
+      now: path_change_support.after(later_ms: 0),
+      seq: 1,
+      path: 1,
+      pays: False,
+      in_combat: False,
+      place: place_support.at(
+        world_id: 51,
+        world_zone_id: 13,
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+      ),
+    )
+  let #(changed, _) =
+    path_unlock_support.answered(
+      state: asking,
+      rules:,
+      answer: store.ItemsSaved,
+    )
+  assert changed.loaded.path == 1 as "the change is saved"
+  assert changed.path_book.owed == [row(mission: 2120)]
+    as "the new path's episode judges its bounties against the quests already done"
 }

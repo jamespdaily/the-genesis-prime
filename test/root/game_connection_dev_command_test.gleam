@@ -39,7 +39,7 @@ import genesis_prime/data/message/path_experience
 import genesis_prime/data/message/unit_position_command.{
   type UnitPositionCommand, UnitPositionCommand,
 }
-import genesis_prime/data/table/id.{AccountCurrencyTypeId}
+import genesis_prime/data/table/id.{AccountCurrencyTypeId, Item2Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
@@ -60,6 +60,7 @@ import shared/player/departures_support
 import support/character_tables
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
+import support/item_builder
 import support/place_support
 import support/quest_support
 import tools/owned_test
@@ -199,13 +200,31 @@ pub fn pathxp_writes_the_chat_echo_then_the_new_total_in_0x1aa_test() -> Nil {
     as "opcode.0x1aa: the new total, not the gain: 0 held plus 270"
   assert support.system_lines(first) == ["path experience 270, path level 4"]
     as "the line the design answers a gain with: the new total and the level it reaches (PathLevel row 99: level 4 from 270)"
-  // Level 3 gives an item, which the character asks the store for before it takes the next
-  // line; the store is away.
-  let #(state, _) =
+  // Level 3 gives an item and level 2 a title, which the character asks the store for before
+  // it takes the next line.
+  let #(state, paid) =
     support.answer(
       state:,
       taken: first,
-      outcome: step.Answer(FromStore(store.Unavailable)),
+      outcome: step.Answer(
+        FromStore(
+          store.ForPathMissions(
+            store.PathRewardPaid(made: [
+              store.HeldItem(
+                ..item_builder.held_item(),
+                item_guid: 9001,
+                item2_id: Item2Id(12_889),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    )
+  let #(state, _) =
+    support.answer(
+      state:,
+      taken: paid,
+      outcome: step.Answer(FromStore(store.ForTitles(store.TitleSaved))),
     )
   let #(_, second) = dev_support.said(state:, text: "!pathxp 270")
   assert path_totals_written(taken: second) == [540]

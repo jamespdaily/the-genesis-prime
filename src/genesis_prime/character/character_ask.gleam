@@ -56,7 +56,9 @@
 //// ClaimingPathReward an answer of the path missions ─▶ ReadClaimingPathReward   (PathRewardPaid,
 ////                                        PathMissionsAlreadyStored, PathMissionsNotHeld, PathMissionsRefused)
 ////             unavailable, not running, ended, no answer in time
-////                                     ─▶ OwedAgain   the next play works it out again
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed, and the bags held
+////                                                would lack its item; the next login loads both)
 //// SavingTaxiNode an answer of the taxi nodes ─▶ ReadSavingTaxiNode   (TaxiNodeSaved, TaxiNodeAlreadyStored,
 ////                                        TaxiNodeNotHeld, TaxiNodeRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -1669,14 +1671,14 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
 }
 
 /// Whether the ask is a save of the server's own that a play works out again from what is stored:
-/// the judging of the saved state, a reward recipe, the title of an achievement and the item of a
-/// path reward.
+/// the judging of the saved state, a reward recipe and the title of an achievement or of a path
+/// reward. The item of a path reward is not one: a claim that committed unseen fills a bag slot
+/// the character would go on holding as empty.
 fn owed_at_a_play(kind kind: Kind) -> Bool {
   case kind {
     JudgingAchievements(..)
     | LearningReward(..)
-    | SavingTitle(source: ByAchievement(..), ..)
-    | ClaimingPathReward(..) -> True
+    | SavingTitle(source: ByAchievement(..), ..) -> True
     TurningIn(..)
     | ResettingAmps(..)
     | SavingPlace(..)
@@ -1703,6 +1705,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Changing(..)
     | SavingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTaxiNode(..)
     | SavingTitle(..)
     | RevokingTitle(..)

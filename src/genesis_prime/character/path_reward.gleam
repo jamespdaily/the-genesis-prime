@@ -21,14 +21,11 @@ import genesis_prime/character/title_grant
 import genesis_prime/data/gap
 import genesis_prime/data/kind/path_mission_kind
 import genesis_prime/data/kind/path_reward_kind
-import genesis_prime/data/table/id.{
-  Item2Id, PathEpisodeId, PathLevelId, PathMissionId, PathSettlerSheriffId,
-}
+import genesis_prime/data/table/id.{Item2Id, PathMissionId, PathSettlerSheriffId}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
-import genesis_prime/data/table/path_reward.{type PathReward}
+import genesis_prime/data/table/path_reward
 import genesis_prime/data/table/path_settler_sheriff
 import genesis_prime/platform/store/store.{
   type HeldItem, type HeldPathMission, type HeldTitle, type PathExperience,
@@ -60,16 +57,6 @@ pub type Waiting {
 /// The item rows already given, what is left to work out, and whether the full bags were told.
 pub type Owing {
   Owing(paid: Set(Int), waiting: Waiting, told_full: Bool)
-}
-
-/// How a row is paid.
-pub type Payment {
-  Pays(item: Result(Int, Nil))
-  NamesNoRow
-  SpellOnly
-  ScanBotOnly
-  QuestOnly
-  Empty
 }
 
 /// The state of a character whose item rows `paid` are given, with all the rest to look at.
@@ -266,50 +253,6 @@ fn bounty_titles(
     )
     |> result.map(fn(sheriff) { sheriff.character_title_id_reward })
   })
-}
-
-/// How the row is paid, or why it is not.
-pub fn payment(
-  tables tables: table_store.Tables,
-  row row: PathReward,
-) -> Payment {
-  let given = fn(value) {
-    case value {
-      0 -> Error(Nil)
-      _ -> Ok(value)
-    }
-  }
-  let item = given(row.item2_id)
-  let title = given(row.character_title_id)
-  let empty =
-    row.item2_id == 0
-    && row.character_title_id == 0
-    && row.spell4_id == 0
-    && row.quest2_id == 0
-    && row.path_scientist_scan_bot_profile_id == 0
-  use <- bool.guard(when: empty, return: Empty)
-  use <- bool.guard(when: !names_a_row(tables:, row:), return: NamesNoRow)
-  case item, title {
-    Error(Nil), Error(Nil) ->
-      case row.spell4_id > 0, row.quest2_id > 0 {
-        True, _ -> SpellOnly
-        False, True -> QuestOnly
-        False, False -> ScanBotOnly
-      }
-    _, _ -> Pays(item:)
-  }
-}
-
-fn names_a_row(tables tables: table_store.Tables, row row: PathReward) -> Bool {
-  case path_reward_kind.of_reward(row) {
-    path_reward_kind.LevelReached ->
-      result.is_ok(path_level.get(tables:, id: PathLevelId(row.object_id)))
-    path_reward_kind.MissionCompleted ->
-      result.is_ok(path_mission.get(tables:, id: PathMissionId(row.object_id)))
-    path_reward_kind.EpisodeFinished ->
-      result.is_ok(path_episode.get(tables:, id: PathEpisodeId(row.object_id)))
-    path_reward_kind.Unread(_) -> False
-  }
 }
 
 /// What a path reward gives in the client that the server does not.
