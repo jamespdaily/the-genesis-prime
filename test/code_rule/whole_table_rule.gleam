@@ -464,11 +464,6 @@ pub fn named_data_checks() -> List(NamedCheck) {
     ),
     NamedCheck(
       path: "test/shared/spell/spell_plan_later_test.gleam",
-      test_name: "no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test",
-      reason: "reads every Proxy row of the planned trees",
-    ),
-    NamedCheck(
-      path: "test/shared/spell/spell_plan_later_test.gleam",
       test_name: "every_non_heal_row_aimed_at_the_area_of_an_ally_finding_spell_in_the_planned_trees_is_a_modifier_read_for_allies_or_a_lasting_row_with_no_life_test",
       reason: "reads every non-heal row aimed at an ally-finding area in the planned trees",
     ),
