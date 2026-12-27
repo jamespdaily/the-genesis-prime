@@ -224,6 +224,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     ),
     cooldown_groups: [],
     dropped_controls: [],
+    area_effects: set.new(),
     stealth_change: spell_plan.EndsStealthAtEachGo,
     alternate: None,
     press_proxies: [],
@@ -3470,6 +3471,7 @@ pub fn creature_cast_went(
     cast_id:,
     phase: 0,
     place:,
+    area_effects: set.new(),
     struck:,
   ))
 }

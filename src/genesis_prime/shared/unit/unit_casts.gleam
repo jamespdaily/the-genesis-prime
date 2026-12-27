@@ -86,6 +86,7 @@ import gleam/int
 import gleam/list
 import gleam/pair
 import gleam/result
+import gleam/set
 
 /// The most entries the list's 9-bit count holds.
 const most_entries = 511
@@ -312,6 +313,7 @@ fn target_of_view(
     unit_id: target.unit_id,
     instance_count: target.count,
     combat_result: combat_result.Hit,
+    area_effects: set.new(),
     effects: list.index_map(target.effects, fn(held, effect_index) {
       target_info.effect(
         effect_id: held.effect_id.value,

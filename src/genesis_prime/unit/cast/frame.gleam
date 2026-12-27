@@ -66,6 +66,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// 0x07F9 for a cast of `unit_id` that failed with `result`, the bit 0 (`opcode.0x7f9`).
 pub fn failed_frame(
@@ -412,6 +413,7 @@ pub fn go_message(
   cast_id cast_id: Int,
   phase phase: Int,
   place place: Place,
+  area_effects area_effects: Set(Int),
   struck struck: List(Struck),
   listed listed: List(#(Int, List(Listed))),
 ) -> SpellGo {
@@ -439,6 +441,7 @@ pub fn go_message(
           unit_id: hit.0,
           descriptions: hit.1,
           listed: list.key_find(listed, hit.0) |> result.unwrap([]),
+          area_effects:,
         )
       }),
     initial_positions: [],
@@ -597,6 +600,7 @@ pub fn creature_went(
   cast_id cast_id: Int,
   phase phase: Int,
   place place: Place,
+  area_effects area_effects: Set(Int),
   struck struck: List(Struck),
 ) -> SpellGo {
   let listed =
@@ -612,7 +616,7 @@ pub fn creature_went(
         Deflected(..) -> Error(Nil)
       }
     })
-  go_message(cast_id:, phase:, place:, struck:, listed:)
+  go_message(cast_id:, phase:, place:, area_effects:, struck:, listed:)
 }
 
 /// 0x7f4 for the one go, phase 0, of a creature's cast that applies effects to one unit, as the
@@ -634,6 +638,7 @@ pub fn creature_applied(
       unit_id: target_unit_id,
       instance_count: 1,
       combat_result: combat_result.Hit,
+      area_effects: set.new(),
       effects: list.map(effects, fn(effect) {
         target_info.effect(
           effect_id: effect.effect_id,
@@ -807,6 +812,7 @@ fn struck_target(
   unit_id unit_id: Int,
   descriptions descriptions: List(hit.Description),
   listed listed: List(Listed),
+  area_effects area_effects: Set(Int),
 ) -> SpellTargetInfo {
   let holds_until_removed =
     list.any(listed, fn(effect) { effect.until_removed })
@@ -818,6 +824,7 @@ fn struck_target(
   target_info.target(
     index:,
     unit_id:,
+    area_effects:,
     instance_count: 1,
     combat_result: case
       list.any(descriptions, hit.is_critical)

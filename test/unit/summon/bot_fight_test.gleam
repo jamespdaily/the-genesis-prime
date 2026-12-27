@@ -764,6 +764,8 @@ pub fn the_repairbots_shield_reaches_its_owner_test() -> Nil {
   assert go.cast_id == child.cast_id
   let assert [target] = go.targets
   assert target.unit_id == owner
+  assert target.flags == 4
+    as "Spell4Effects 179675 has targetFlags 4: the area of the shield's spell"
   let assert [effect] = target.effects
   assert effect.spell4_effects_id == 179_675
   let assert spell_effect_result.Damage(shown) = effect.result

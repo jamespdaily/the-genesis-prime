@@ -586,6 +586,9 @@ pub type Spell {
     /// sit behind an apply prerequisite the plan cannot read.
     /// The rest of the spell plans without them, and the cast logs each.
     dropped_controls: List(Spell4EffectsId),
+    /// The ids of the spell's rows aimed at the area (`area_effects`): a unit a go lists
+    /// one of them on is marked as struck by it (`target_info.target`).
+    area_effects: Set(Int),
     /// The target apply prerequisites of rows aimed only at units past the caster whose
     /// conditions all read the struck creature's own state and the casts its ledger holds,
     /// which the creature checks when the strike reaches it (`StruckGate`, `prerequisite.checked_by_creature`). Every
@@ -1451,7 +1454,12 @@ pub type BotAttack {
 pub type BotBlow {
   /// The one damage row of the cast's spell lands on its target as the cast ends, and each
   /// shield comes after it.
-  Shot(damage_effect_id: Spell4EffectsId, shields: List(BotShield))
+  Shot(
+    damage_effect_id: Spell4EffectsId,
+    /// The damage row's id when it aims at the area (`area_effects`).
+    area_effects: Set(Int),
+    shields: List(BotShield),
+  )
   /// A channel that pulses at each of `pulses_ms` after the cast's start: the child spell
   /// `spell4_id` is cast on each creature the area row `row` selects around the bot, and
   /// strikes its damage row.
@@ -1460,6 +1468,8 @@ pub type BotBlow {
     row: area.Row,
     spell4_id: Spell4Id,
     damage_effect_id: Spell4EffectsId,
+    /// The child's damage row's id when it aims at the area (`area_effects`).
+    area_effects: Set(Int),
   )
 }
 
@@ -1694,7 +1704,11 @@ fn shot_attack_of(
     period_ms:,
     cast_ms: attack.cast_time,
     range: attack.target_max_range,
-    blow: Shot(damage_effect_id: Spell4EffectsId(damage.id), shields:),
+    blow: Shot(
+      damage_effect_id: Spell4EffectsId(damage.id),
+      area_effects: set.new(),
+      shields:,
+    ),
   )
 }
 
@@ -1753,6 +1767,7 @@ fn area_attack_of(
       row:,
       spell4_id: Spell4Id(child),
       damage_effect_id: Spell4EffectsId(damage.id),
+      area_effects: set.new(),
     ),
   )
 }
@@ -5312,6 +5327,7 @@ fn spell_of(
       groups:,
       stack:,
       dropped_controls: dropped_controls_of(readings:),
+      area_effects: set.new(),
       struck_gates:,
       cooldown_groups:,
       stealth_change:,

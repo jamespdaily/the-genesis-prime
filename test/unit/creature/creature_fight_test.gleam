@@ -4611,6 +4611,8 @@ pub fn the_struck_go_and_finish_follow_the_answers_test() -> Nil {
   let assert [CastWent(go:), CastFinished(cast_id:)] = news_to(answered, 2)
   let assert [target] = go.targets
   let assert [effect] = target.effects
+  assert target.flags == 4
+    as "Spell4Effects 224644 has targetFlags 4: the area struck player 2"
   assert target.unit_id == 20
     && effect.spell4_effects_id == 224_644
     && go.cast_id == cast_id_sent(opened, 2)

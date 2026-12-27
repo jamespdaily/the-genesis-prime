@@ -225,6 +225,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// The one strike timer of a connection: the connection's own timers are below the
 /// cast rule's, which start at 1000 (genesis_prime/unit/cast/state `first_timer`).
@@ -328,6 +329,8 @@ pub type BotAsked {
     place: start_place.Place,
     unit_id: Int,
     life: Int,
+    /// The area set of the blow's spell (`spell_plan.BotBlow`), for the go.
+    area_effects: Set(Int),
   )
 }
 

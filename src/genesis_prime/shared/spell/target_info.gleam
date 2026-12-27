@@ -15,6 +15,7 @@ import genesis_prime/data/message/spell_target_info.{
 }
 import gleam/int
 import gleam/list
+import gleam/set.{type Set}
 
 /// One unit's target info: its place in the list, target flags 0
 /// (`opcode.0x7f4.target_info`), the cast's count on it and the combat result.
@@ -24,6 +25,7 @@ pub fn target(
   instance_count instance_count: Int,
   combat_result combat_result: CombatResult,
   effects effects: List(SpellEffectInfo),
+  area_effects _area_effects: Set(Int),
 ) -> SpellTargetInfo {
   SpellTargetInfo(
     unit_id:,

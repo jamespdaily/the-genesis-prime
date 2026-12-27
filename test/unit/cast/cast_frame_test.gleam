@@ -12,6 +12,10 @@
 ////   (`table_rows -- Spell4Effects 74798`, `-- Spell4Effects 135368`).
 
 import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_damage_description.{
+  type SpellDamageDescription, SpellDamageDescription,
+}
 import genesis_prime/data/message/spell_go.{SpellGo}
 import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_target_info.{
@@ -21,6 +25,7 @@ import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/spell4_telegraph
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
@@ -29,7 +34,9 @@ import genesis_prime/unit/cast/state as cast_state
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/result
+import gleam/set
 import gleam/string
 import support/client_tables
 import support/spell_tables
@@ -343,4 +350,148 @@ pub fn no_spell_has_more_than_85_effect_rows_or_81_telegraph_rows_test() -> Nil 
     as "Spell4Telegraph: no Spell4 has more than 81 rows, the rows of spell4Id 0 left out (Spell4 holds no row 0, so no cast draws them)"
   assert 2 * telegraphs <= 255
     as "the started frame's telegraph positions, one for each drawn row on the caster and one on the target (`telegraph_entries.opening_of`), stay within an 8-bit count"
+}
+
+// Spell4Effects ids of the planted go: one row aimed at the area, one at the caster or the
+// primary target.
+const area_row = 100
+
+const primary_row = 200
+
+pub fn a_unit_struck_by_an_area_row_has_target_flag_4_test() -> Nil {
+  use <- owned_test.run(5000)
+  // `opcode.0x7f4.target_flags`: the client plays a cast's each-target visuals only on a
+  // unit whose target flags have 4.
+  let blow = fn(effect_id) {
+    hit.Description(
+      spell4_effects_id: effect_id,
+      delay_ms: 0,
+      damage: blow_damage(),
+    )
+  }
+  let listed = fn(effect_id) {
+    cast_state.listed_without_row(
+      effect_id: Spell4EffectsId(effect_id),
+      delay_ms: 0,
+      damage: None,
+    )
+  }
+  let struck = fn(unit_id, rows) {
+    support.hit_with(
+      unit_id:,
+      unit: support.first_life,
+      descriptions: list.map(rows, blow),
+      controls: [],
+      ticking: [],
+    )
+  }
+  let immune =
+    cast_state.Immune(
+      unit_id: 40,
+      unit: support.first_life,
+      controls: [],
+      armor_removed: 0,
+      ticking: [],
+    )
+  list.each(
+    [
+      #("struck by an area row", [struck(40, [area_row])], [], [#(40, 4)]),
+      #("struck by a primary row only", [struck(40, [primary_row])], [], [
+        #(40, 0),
+      ]),
+      #("struck by both", [struck(40, [primary_row, area_row])], [], [#(40, 4)]),
+      #(
+        "an area row that only lists a state",
+        [struck(40, [])],
+        [#(40, [listed(area_row)])],
+        [#(40, 4)],
+      ),
+      #(
+        "the caster by its own row, beside a struck unit",
+        [struck(40, [area_row])],
+        [#(7, [listed(primary_row)])],
+        [#(40, 4), #(7, 0)],
+      ),
+      #(
+        "a deflected unit has no entry",
+        [cast_state.Deflected(unit_id: 41), struck(40, [area_row])],
+        [],
+        [#(40, 4)],
+      ),
+      #(
+        "an immune unit an area row lists an effect on",
+        [immune],
+        [#(40, [listed(area_row)])],
+        [#(40, 4)],
+      ),
+      #(
+        "an immune unit the go lists nothing on has no row to be marked by",
+        [immune],
+        [],
+        [#(40, 0)],
+      ),
+    ],
+    fn(row) {
+      let #(name, struck, listed, expected) = row
+      let go =
+        cast_frame.go_message(
+          cast_id: 1,
+          phase: 0,
+          place: support.caster().place,
+          area_effects: set.from_list([area_row]),
+          struck:,
+          listed:,
+        )
+      assert list.map(go.targets, fn(target) { #(target.unit_id, target.flags) })
+        == expected
+        as name
+    },
+  )
+}
+
+/// A blow of 10 that hits.
+fn blow_damage() -> SpellDamageDescription {
+  SpellDamageDescription(
+    raw_damage: 10,
+    scaled_raw_damage: 10,
+    absorbed: 0,
+    shield_absorbed: 0,
+    health_damage_with_overkill: 10,
+    overkill: 0,
+    glance: 0,
+    killed: 0,
+    combat_result: combat_result.Hit,
+    damage_type: damage_type.Physical,
+    hits: [],
+  )
+}
+
+pub fn the_area_effects_of_a_spell_are_those_whose_target_flags_have_4_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  list.each(
+    [
+      #("Kick: a control row and a damage row at the area", 58_591, [
+        140_382, 140_383,
+      ]),
+      #("Zap: a damage row and a control row at the area", 41_438, [
+        125_182, 125_183,
+      ]),
+      #("the Artillerybot's shot: its damage row at the target alone", 34_521, []),
+      #("Crush's Proxy spell: both rows of targetFlags 6", 42_297, [
+        95_949, 95_950,
+      ]),
+    ],
+    fn(row) {
+      let #(name, spell4_id, expected) = row
+      let assert Ok(spell) =
+        spell_plan.spell_alone(tables:, sources:, spell4_id:, chain: [])
+        as name
+      assert list.sort(set.to_list(spell.area_effects), int.compare) == expected
+        as name
+    },
+  )
 }

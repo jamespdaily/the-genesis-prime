@@ -1909,6 +1909,7 @@ fn round_news(
               cast_id:,
               phase: go.phase,
               place:,
+              area_effects: attack.area_effects,
               struck: [],
             ),
           )
@@ -2957,7 +2958,7 @@ fn settled(
 ) -> #(State, List(Effect), List(Effect)) {
   let #(ready, waiting) =
     list.split_while(round.go_rounds, fn(entry) { entry.awaiting == Complete })
-  let written = list.flat_map(ready, written_entry(round:, entry: _))
+  let written = list.flat_map(ready, written_entry(fighter:, round:, entry: _))
   case round.stage, waiting {
     Striking, [] -> {
       let assert Fighting(round: main, children:, ..) as fighting = state.status
@@ -2995,7 +2996,11 @@ fn settled(
 
 /// The go of `entry` written to the viewers: its 0x7f4 naming the units struck, and the
 /// 0x7fb when one was deflected.
-fn written_entry(round round: Round, entry entry: GoRound) -> List(Effect) {
+fn written_entry(
+  fighter fighter: Fighter,
+  round round: Round,
+  entry entry: GoRound,
+) -> List(Effect) {
   let cast_id = round.cast_id
   let missed = case cast_frame.creature_missed(cast_id:, struck: entry.struck) {
     Some(missed) -> [ToViewers(unit_news.CastMissed(missed:))]
@@ -3007,6 +3012,7 @@ fn written_entry(round round: Round, entry entry: GoRound) -> List(Effect) {
         cast_id:,
         phase: entry.phase,
         place: entry.place,
+        area_effects: round_attack(fighter:, round:).area_effects,
         struck: entry.struck,
       )),
     ),
@@ -4118,12 +4124,16 @@ fn turned_to_face(
 /// Every open round and waiting child ends at the leash: every timer a round waits on is
 /// cancelled, every entry reached is written in go order with what was struck so far, then its
 /// cast finishes (0x7fe); each waiting child's timer is cancelled and it is never cast.
-fn rounds_ended(state state: State) -> #(State, List(Effect)) {
+fn rounds_ended(
+  state state: State,
+  fighter fighter: Fighter,
+) -> #(State, List(Effect)) {
   case state.status {
     Fighting(waiting:, ..) as fighting -> {
       let ended =
         list.flat_map(open_rounds(state:), fn(round) {
           closed_round(
+            fighter:,
             round:,
             ending: unit_news.CastFinished(cast_id: round.cast_id),
           )
@@ -4147,21 +4157,25 @@ fn waiting_cancelled(waiting waiting: List(Waiting)) -> List(Effect) {
 /// A round closed before its time: its timers are cancelled, every entry it reached is written,
 /// and its viewers are told `ending`.
 fn closed_round(
+  fighter fighter: Fighter,
   round round: Round,
   ending ending: unit_news.News,
 ) -> List(Effect) {
   list.flatten([
     cancels_of(round:),
     unlisted_of(entries: round.go_rounds, closing: GoWritten),
-    written_all(round:),
+    written_all(fighter:, round:),
     [ToViewers(ending)],
   ])
 }
 
 /// Every entry the round reached and has not written, written in go order with what was
 /// struck so far.
-fn written_all(round round: Round) -> List(Effect) {
-  list.flat_map(round.go_rounds, written_entry(round:, entry: _))
+fn written_all(
+  fighter fighter: Fighter,
+  round round: Round,
+) -> List(Effect) {
+  list.flat_map(round.go_rounds, written_entry(fighter:, round:, entry: _))
 }
 
 /// The timers the round waits on, to cancel when it ends first: the pending `CastEnds`, then the
@@ -4488,7 +4502,7 @@ fn leash(
     Fighting(threat:, ..) -> unit_address.sorted_entries(threat)
     Resting | Returning(..) -> []
   }
-  let #(state, closed) = rounds_ended(state:)
+  let #(state, closed) = rounds_ended(state:, fighter:)
   let #(state, walked) = case cannot_move(fighter:) {
     True -> #(State(..state, status: Resting), [])
     False -> {
@@ -4768,7 +4782,7 @@ fn charge_broken(
       let ended =
         list.flat_map(broken, fn(round) {
           let ending = unit_news.CastInterrupted(cast_id: round.cast_id)
-          closed_round(round:, ending:)
+          closed_round(fighter:, round:, ending:)
         })
       let interrupted = case broken {
         [first, ..] -> [

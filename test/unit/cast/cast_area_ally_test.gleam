@@ -13,11 +13,17 @@
 //// is unit 7 and the allies are players 40 to 43. Every press is at 1000, and a field lasts
 //// 10 000 ms.
 
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
+import genesis_prime/data/message/spell_damage_description.{
+  SpellDamageDescription,
+}
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/heal_parts
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
@@ -30,6 +36,7 @@ import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tick as cast_tick
@@ -44,6 +51,7 @@ import gleam/order
 import gleam/result
 import gleam/set
 import support/ally_press_support as ally_press
+import support/channel_support
 import support/client_tables
 import support/place_support
 import support/player_state_support
@@ -1703,5 +1711,218 @@ fn attacker(sight sight: List(Int), group_id group_id: Int) -> strike.Attacker {
     players_in_sight: dict.filter(caster().players_in_sight, fn(unit_id, _) {
       list.contains(sight, unit_id)
     }),
+  )
+}
+
+/// Each go of the cast the effects write, as each unit it names with its target flags.
+fn flags_of(
+  effects effects: List(Effect),
+  cast_id cast_id: Int,
+) -> List(List(#(Int, Int))) {
+  list.filter_map(support.goes_in(effects:), fn(go) {
+    case go.cast_id == cast_id {
+      True -> Ok(go_flags(go))
+      False -> Error(Nil)
+    }
+  })
+}
+
+fn go_flags(go go: spell_go.SpellGo) -> List(#(Int, Int)) {
+  list.map(go.targets, fn(target) { #(target.unit_id, target.flags) })
+}
+
+/// The spell with the buff's row as its one row aimed at the area.
+fn marked(spell spell: Spell) -> Spell {
+  Spell(..spell, area_effects: set.from_list([buff]))
+}
+
+/// Creature 10 struck by the area row, with the damage that landed.
+fn blown() -> List(cast_state.Struck) {
+  [
+    support.hit_with(
+      unit_id: 10,
+      unit: support.first_life,
+      descriptions: [
+        hit.Description(
+          spell4_effects_id: buff,
+          delay_ms: 0,
+          damage: SpellDamageDescription(
+            raw_damage: 10,
+            scaled_raw_damage: 10,
+            absorbed: 0,
+            shield_absorbed: 0,
+            health_damage_with_overkill: 10,
+            overkill: 0,
+            glance: 0,
+            killed: 0,
+            combat_result: combat_result.Hit,
+            damage_type: damage_type.Physical,
+            hits: [],
+          ),
+        ),
+      ],
+      controls: [],
+      ticking: [],
+    ),
+  ]
+}
+
+/// An ability of base 3 with the buff at the area as its one effect row.
+fn area_cast() -> Spell {
+  marked(
+    support.with_effects(
+      spell: support.child(spell4_id: 250_100, base: 3),
+      kinds: [area_buff()],
+    ),
+  )
+}
+
+fn players_go() -> List(List(#(Int, Int))) {
+  let #(_, cast_id, effects) =
+    cast_at(
+      state: cast_state.new(),
+      spell: area_cast(),
+      struck: blown(),
+      at: 1000,
+    )
+  flags_of(effects:, cast_id:)
+}
+
+fn channel_pulses() -> List(List(#(Int, Int))) {
+  let spell =
+    Spell(
+      ..area_cast(),
+      method: spell_plan.Channeled,
+      channel: Some(spell_plan.Channel(
+        initial_delay_ms: 0,
+        max_time_ms: 1000,
+        pulse_time_ms: 500,
+      )),
+    )
+  let scene = channel_support.channel_scene(spell:, class_id: 3, holding: 100.0)
+  let run =
+    channel_support.run_channel(
+      channel_support.Scene(..scene, struck: blown()),
+    )
+  list.map(support.goes_in(effects: channel_support.effects(run:)), go_flags)
+}
+
+fn field_newcomers() -> List(List(#(Int, Int))) {
+  let #(state, cast_id, _) =
+    cast_at(
+      state: cast_state.new(),
+      spell: marked(grid()),
+      struck: found([40]),
+      at: 1000,
+    )
+  let #(_, effects) =
+    look(
+      state:,
+      cast_id:,
+      caster: caster(),
+      inside: [40, 41],
+      places: 10,
+      at: 4000,
+    )
+  flags_of(effects:, cast_id:)
+}
+
+fn child_cast() -> List(List(#(Int, Int))) {
+  let child = Spell(..area_cast(), spell4_base_id: Spell4BaseId(4))
+  let parent =
+    casting(
+      parent: support.child(spell4_id: 250_003, base: 3),
+      child:,
+      target: spell_plan.OnCaster,
+    )
+  let #(state, pressed) =
+    support.pressed_raw_in(
+      plans: support.with_spells(plans: support.plans(), spells: [parent]),
+      state: cast_state.new(),
+      caster: caster(),
+      bag_index: bag_of(parent),
+      target: 0,
+      at: 1000,
+    )
+  let #(_, went) =
+    gone(state:, effects: pressed, spell: child, struck: blown(), at: 1000)
+  list.map(support.goes_in(effects: list.append(pressed, went)), go_flags)
+}
+
+pub fn each_kind_of_go_marks_the_units_its_area_struck_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let area = set.from_list([buff])
+  let place = support.caster().place
+  let creature_go = fn(struck) {
+    go_flags(cast_frame.creature_went(
+      cast_id: 1,
+      phase: 0,
+      place:,
+      area_effects: area,
+      struck:,
+    ))
+  }
+  // A bot's channel pulse: its own go lists the foes with no effect, and the child cast on
+  // each foe strikes it (`connection_casting.bot_strikes`), whose go is a creature's.
+  let bot_pulse =
+    go_flags(
+      cast_frame.go_message(
+        cast_id: 1,
+        phase: 0,
+        place:,
+        area_effects: set.new(),
+        struck: [],
+        listed: [#(10, [])],
+      ),
+    )
+  // A create's entry: a player who arrives late is not shown the wound animation again.
+  let create =
+    unit_casts.targets_of(
+      view: unit_casts.CastView(
+        caster_unit_id: me,
+        cast_id: 1,
+        spell4_id: Spell4Id(250_100),
+        primary_target: 40,
+        gone: True,
+        current: False,
+        targets: [
+          unit_casts.ViewTarget(unit_id: 40, count: 1, effects: [
+            unit_casts.HeldEffect(
+              effect_id: Spell4EffectsId(buff),
+              starts_ms: 0,
+              ends: unit_casts.UntilRemoved,
+            ),
+          ]),
+        ],
+      ),
+      now_ms: 1000,
+    )
+    |> list.map(fn(target) { #(target.unit_id, target.flags) })
+  list.each(
+    [
+      #("a player's go", players_go(), [[#(10, 4)]]),
+      #("a creature's go", [creature_go(blown())], [[#(10, 4)]]),
+      #("a channel's pulses", channel_pulses(), [
+        [#(10, 4)],
+        [#(10, 4)],
+        [#(10, 4)],
+      ]),
+      #("a field's newcomers", field_newcomers(), [[#(41, 4)]]),
+      #("a child cast, after its parent's go", child_cast(), [[], [#(10, 4)]]),
+      #("a bot's pulse and its child's go", [bot_pulse, creature_go(blown())], [
+        [#(10, 0)],
+        [#(10, 4)],
+      ]),
+      #("a cast in a unit create", [create], [[#(40, 0)]]),
+    ],
+    fn(row) {
+      let #(name, told, expected) = row
+      // The field's first go is the cast's; a newcomer's is the later one.
+      let told = case name {
+        "a field's newcomers" -> list.drop(told, list.length(told) - 1)
+        _ -> told
+      }
+      assert told == expected as name
+    },
   )
 }

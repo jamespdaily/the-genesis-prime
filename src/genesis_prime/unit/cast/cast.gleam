@@ -6705,6 +6705,7 @@ fn go(
           cast_id:,
           phase:,
           place: place_of(placed: live.placed, caster:),
+          area_effects: spell.area_effects,
           struck: struck_listed(struck:, listed: aimed.units, node_left_out:),
           listed: aimed.units,
         )
@@ -9131,6 +9132,7 @@ fn field_given(
               cast_id:,
               phase: field.phase,
               place: place_of(placed: live.placed, caster:),
+              area_effects: spell.area_effects,
               struck: struck_listed(
                 struck:,
                 listed: aimed.units,

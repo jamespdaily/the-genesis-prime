@@ -2677,9 +2677,14 @@ pub fn bot_shields(
           damage: Some(cast_heal.heal_description(healed:)),
         )
       let go =
-        cast_frame.go_message(cast_id:, phase: 0, place:, struck: [], listed: [
-          #(entered.unit_id, [listed]),
-        ])
+        cast_frame.go_message(
+          cast_id:,
+          phase: 0,
+          place:,
+          area_effects: set.new(),
+          struck: [],
+          listed: [#(entered.unit_id, [listed])],
+        )
       let went =
         bot_told(
           entered:,
@@ -2768,7 +2773,13 @@ fn bot_went(
   )
   let struck = option.values([struck])
   let went =
-    cast_frame.creature_went(cast_id:, phase: 0, place: asked.place, struck:)
+    cast_frame.creature_went(
+      cast_id:,
+      phase: 0,
+      place: asked.place,
+      area_effects: asked.area_effects,
+      struck:,
+    )
   // Each message of the go as the owner is written it and as the map is told it.
   let messages =
     list.flatten([
