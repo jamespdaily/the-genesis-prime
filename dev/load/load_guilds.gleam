@@ -39,7 +39,6 @@ import bots/guild_bot
 import bots/login_client.{type Ports}
 import genesis_prime
 import genesis_prime/character/guild/founding
-import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_operation
@@ -373,20 +372,8 @@ pub fn main() -> Nil {
 }
 
 fn with_dev_commands(settings: Settings) -> Settings {
-  let settings = load_run.on_free_ports(settings)
-  let game = settings.game
-  server.Settings(
-    ..settings,
-    game: server.Served(..game, settings: fn() {
-      connection_state.Settings(
-        ..game.settings(),
-        game: game_settings.GameSettings(
-          ..game.settings().game,
-          dev_commands: True,
-        ),
-      )
-    }),
-  )
+  use game <- load_run.with_game_settings(settings)
+  game_settings.GameSettings(..game, dev_commands: True)
 }
 
 fn is_mover(player: Int) -> Bool {

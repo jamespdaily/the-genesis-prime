@@ -10,7 +10,6 @@
 //// 0x4B1 {31, 1000} ──▶ BankLog ──▶ 0x489
 //// ```
 
-import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_bank_state.{
   type GuildBankState, GuildBankState,
@@ -54,9 +53,9 @@ pub fn funds(
   guild_id guild_id: Int,
   money money: Int,
 ) -> Frame {
-  sent(
-    guild_funds.message_id,
-    GuildFunds(
+  frame.of(
+    message_id: guild_funds.message_id,
+    message: GuildFunds(
       realm_id:,
       guild_id:,
       influence: 0,
@@ -64,7 +63,7 @@ pub fn funds(
       money:,
       war_coins: 0,
     ),
-    guild_funds.encode,
+    encode: guild_funds.encode,
   )
 }
 
@@ -74,10 +73,10 @@ pub fn own_use(
   guild_id guild_id: Int,
   use_ own_use: store.BankUse,
 ) -> Frame {
-  sent(
-    guild_own_bank_state.message_id,
-    GuildOwnBankState(realm_id:, guild_id:, bank_state: state(own_use)),
-    guild_own_bank_state.encode,
+  frame.of(
+    message_id: guild_own_bank_state.message_id,
+    message: GuildOwnBankState(realm_id:, guild_id:, bank_state: state(own_use)),
+    encode: guild_own_bank_state.encode,
   )
 }
 
@@ -107,17 +106,9 @@ pub fn log(
         ),
       )
     })
-  sent(
-    guild_log.message_id,
-    GuildLog(realm_id:, guild_id:, bank_log: 1, entries:),
-    guild_log.encode,
+  frame.of(
+    message_id: guild_log.message_id,
+    message: GuildLog(realm_id:, guild_id:, bank_log: 1, entries:),
+    encode: guild_log.encode,
   )
-}
-
-fn sent(
-  message_id: Int,
-  message: a,
-  encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
-) -> Frame {
-  frame.of(message_id:, message:, encode:)
 }

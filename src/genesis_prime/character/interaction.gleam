@@ -792,37 +792,6 @@ pub fn registrar_held(
   )
 }
 
-/// Whether a guild bank's window is held and its unit still passes the click's check.
-pub fn guild_banker_held(
-  window window: Option(OpenWindow),
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-) -> Bool {
-  case window {
-    Some(GuildBanker(unit_id:)) ->
-      flagged_held(
-        window:,
-        kind: guild_bank_kind,
-        unit_id:,
-        player:,
-        facts:,
-        tables:,
-      )
-    None
-    | Some(Vendor(..))
-    | Some(Trainer(..))
-    | Some(Station(..))
-    | Some(EngravingStation(..))
-    | Some(Banker(..))
-    | Some(RealmBanker(..))
-    | Some(Registrar(..))
-    | Some(Broker(..))
-    | Some(Auctioneer(..))
-    | Some(Converter(..)) -> False
-  }
-}
-
 /// Whether the window held is the one a click of `kind` opens on the unit, and the unit still
 /// passes that click's check.
 fn flagged_held(
@@ -848,7 +817,7 @@ pub fn broker_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  market_held(window:, kind: commodity_kind, player:, facts:, tables:)
+  unit_window_held(window:, kind: commodity_kind, player:, facts:, tables:)
 }
 
 /// Whether the auctioneer's window is held and its unit still passes the click's check.
@@ -858,11 +827,23 @@ pub fn auctioneer_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
-  market_held(window:, kind: auction_kind, player:, facts:, tables:)
+  unit_window_held(window:, kind: auction_kind, player:, facts:, tables:)
 }
 
-/// Whether the window held is a market's of `kind`, and its unit still passes the click's check.
-fn market_held(
+/// Whether a guild bank's window is held and its unit still passes the click's check.
+pub fn guild_banker_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  unit_window_held(window:, kind: guild_bank_kind, player:, facts:, tables:)
+}
+
+/// Whether the window held is the one a click of `kind` opens on the unit it holds, for a
+/// request that names no unit (a market's, a guild bank's), and that unit still passes the
+/// click's check.
+fn unit_window_held(
   window window: Option(OpenWindow),
   kind kind: Int,
   player player: interaction_player.Player,
@@ -870,7 +851,9 @@ fn market_held(
   tables tables: table_store.Tables,
 ) -> Bool {
   case window {
-    Some(Broker(unit_id:)) | Some(Auctioneer(unit_id:)) ->
+    Some(Broker(unit_id:))
+    | Some(Auctioneer(unit_id:))
+    | Some(GuildBanker(unit_id:)) ->
       flagged_held(window:, kind:, unit_id:, player:, facts:, tables:)
     None
     | Some(Vendor(..))
@@ -880,7 +863,6 @@ fn market_held(
     | Some(Banker(..))
     | Some(RealmBanker(..))
     | Some(Registrar(..))
-    | Some(GuildBanker(..))
     | Some(Converter(..)) -> False
   }
 }

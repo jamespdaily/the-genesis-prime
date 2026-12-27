@@ -485,7 +485,17 @@ fn told(
         Ok(presence) if presence.connection == connection ->
           case command {
             Roster(guild:, sent_ms:) ->
-              roster(state:, character:, presence:, guild:, sent_ms:, now:)
+              read_asked(
+                state:,
+                character:,
+                presence:,
+                guild:,
+                sent_ms:,
+                now:,
+                ends: RosterRequest,
+                request: store.ReadGuildRoster(guild),
+                asking: ReadingRoster(character:, guild:),
+              )
             Absent -> {
               let #(state, effects) = offline(state:, character:, now:)
               done(#(state, [Unwatch(presence.watch), ..effects]))
@@ -504,7 +514,17 @@ fn told(
               )
             Enter(..) -> panic as "an entry is taken from any connection"
             BankLog(guild:, sent_ms:) ->
-              log_asked(state:, character:, presence:, guild:, sent_ms:, now:)
+              read_asked(
+                state:,
+                character:,
+                presence:,
+                guild:,
+                sent_ms:,
+                now:,
+                ends: LogRequest,
+                request: store.ReadGuildBankLog(guild, store.guild_money_log),
+                asking: ReadingLog(character:, guild:),
+              )
             BankMoney(..) -> panic as "a bank move is asked, never told"
           }
         _ -> done(dropped(state))
@@ -668,7 +688,7 @@ fn answered(
         state,
         list.append(
           send(state, character, BankLogRead(guild:, entries:)),
-          send(state, character, log_done(guild, None)),
+          send(state, character, request_done(LogRequest, guild, None)),
         ),
       ))
     ReadingLog(character:, guild:), _ ->
@@ -678,7 +698,7 @@ fn answered(
           ..send(
             state,
             character,
-            log_done(guild, Some(guild_result.UnableToProcess)),
+            request_done(LogRequest, guild, Some(guild_result.UnableToProcess)),
           )
         ]),
       )
@@ -692,7 +712,11 @@ fn answered(
           ..send(
             state,
             character,
-            roster_done(guild, Some(guild_result.UnableToProcess)),
+            request_done(
+              RosterRequest,
+              guild,
+              Some(guild_result.UnableToProcess),
+            ),
           )
         ]),
       )
@@ -990,40 +1014,6 @@ fn money_answered(
         guild:,
         first: [reply(Unknown)],
         asking: Settling,
-        now:,
-      )
-  }
-}
-
-fn log_done(guild: GuildId, result: Option(GuildResult)) -> Delivery {
-  Done(ends: LogRequest, guild:, name: "", result:, rank_index: 0)
-}
-
-/// Reads the money log in the service's turn, so no line whose news went out before is missed.
-fn log_asked(
-  state state: State,
-  character character: CharacterId,
-  presence presence: Presence,
-  guild guild: GuildId,
-  sent_ms sent_ms: Int,
-  now now: Now,
-) -> #(State, ServiceStep(store.Request, Addressed)) {
-  let refuse = fn(code) {
-    done(#(state, send(state, character, log_done(guild, Some(code)))))
-  }
-  let late = now.monotonic_ms - sent_ms > state.settings.request_ms
-  case
-    late || state.retrying != None,
-    own_guild(state, character, presence, guild)
-  {
-    True, _ -> refuse(guild_result.UnableToProcess)
-    False, Error(refusal) -> refuse(refusal)
-    False, Ok(Nil) ->
-      ask(
-        state:,
-        effects: [],
-        request: store.ReadGuildBankLog(guild, store.guild_money_log),
-        asking: ReadingLog(character:, guild:),
         now:,
       )
   }
@@ -1447,16 +1437,22 @@ fn in_world(state: State, row: GuildMemberRow) -> Member {
   Member(row: GuildMemberRow(..row, level:), last_online_days: 0.0)
 }
 
-fn roster(
+/// A read of the guild for the member who asks it, the roster or the money log, asked of the
+/// store in the service's turn, so no line or record whose news went out before is missed. A
+/// request that `ends` refuses is told why.
+fn read_asked(
   state state: State,
   character character: CharacterId,
   presence presence: Presence,
   guild guild: GuildId,
   sent_ms sent_ms: Int,
   now now: Now,
+  ends ends: Request,
+  request request: store.GuildsRequest,
+  asking asking: Asking,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   let refuse = fn(code) {
-    done(#(state, send(state, character, roster_done(guild, Some(code)))))
+    done(#(state, send(state, character, request_done(ends, guild, Some(code)))))
   }
   let late = now.monotonic_ms - sent_ms > state.settings.request_ms
   case
@@ -1465,14 +1461,7 @@ fn roster(
   {
     True, _ -> refuse(guild_result.UnableToProcess)
     False, Error(refusal) -> refuse(refusal)
-    False, Ok(Nil) ->
-      ask(
-        state:,
-        effects: [],
-        request: store.ReadGuildRoster(guild),
-        asking: ReadingRoster(character:, guild:),
-        now:,
-      )
+    False, Ok(Nil) -> ask(state:, effects: [], request:, asking:, now:)
   }
 }
 
@@ -1510,11 +1499,20 @@ fn roster_read(
     )
   })
   |> list.flatten
-  |> list.append(send(state, character, roster_done(guild, None)))
+  |> list.append(send(
+    state,
+    character,
+    request_done(RosterRequest, guild, None),
+  ))
 }
 
-fn roster_done(guild: GuildId, result: Option(GuildResult)) -> Delivery {
-  Done(ends: RosterRequest, guild:, name: "", result:, rank_index: 0)
+/// The end of a roster or a money log request, refused with `result` when there is one.
+fn request_done(
+  ends: Request,
+  guild: GuildId,
+  result: Option(GuildResult),
+) -> Delivery {
+  Done(ends:, guild:, name: "", result:, rank_index: 0)
 }
 
 /// A connection that crashed leaves its character offline to the others; a stopping server
