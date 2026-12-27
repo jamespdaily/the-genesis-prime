@@ -19,6 +19,7 @@
 ////   that judges them the other way (`support/live_words`), so no number of words is held.
 
 import genesis_prime/data/content/refusal
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/shared/creature/creature_faction
@@ -29,7 +30,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
-import gleam/set
+import gleam/set.{type Set}
 import gleam/string
 import shared/combat/rating_support
 import shared/creature/spawn_support
@@ -70,6 +71,7 @@ fn creature(
 fn single_pass(
   tables tables: table_store.Tables,
   kinds kinds: Kinds,
+  vendor_creatures vendor_creatures: Set(Creature2Id),
   rows rows: List(Row),
 ) -> Selection {
   spawn.select_routed(
@@ -80,7 +82,7 @@ fn single_pass(
     kinds:,
     factions: creature_faction.none(),
     sets: creature_set.none(),
-    vendor_creatures: set.new(),
+    vendor_creatures:,
     bound_of: spawn.no_bound,
     grounds: dict.new(),
   )
@@ -90,6 +92,7 @@ fn single_pass(
 fn world_by_world(
   tables tables: table_store.Tables,
   kinds kinds: Kinds,
+  vendor_creatures vendor_creatures: Set(Creature2Id),
   rows rows: List(Row),
 ) -> Selection {
   let plan =
@@ -101,7 +104,7 @@ fn world_by_world(
       kinds:,
       factions: creature_faction.none(),
       sets: creature_set.none(),
-      vendor_creatures: set.new(),
+      vendor_creatures:,
       bound_of: spawn.no_bound,
       grounds: dict.new(),
     )
@@ -195,7 +198,13 @@ pub fn a_selection_by_world_equals_the_single_pass_on_three_worlds_test() -> Nil
     // Level 99 is outside the creature's range: started, and listed.
     Row(..beast(8, 22), level: Some(99.0)),
   ]
-  let single = single_pass(tables:, kinds: spawn_support.kinds(), rows:)
+  let single =
+    single_pass(
+      tables:,
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.new(),
+      rows:,
+    )
   assert single.refusals == [] as "every row passes the checks"
   assert list.map(worlds, fn(world) { list.length(started_in(single, world)) })
     == [2, 2, 2]
@@ -204,7 +213,13 @@ pub fn a_selection_by_world_equals_the_single_pass_on_three_worlds_test() -> Nil
     && list.length(single.out_of_range_levels) == 1
     && dict.size(single.visibility) == 3
     as "each world has a coverage and a visibility index, and one level is out of range"
-  let by_world = world_by_world(tables:, kinds: spawn_support.kinds(), rows:)
+  let by_world =
+    world_by_world(
+      tables:,
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.new(),
+      rows:,
+    )
   assert by_world.worlds == single.worlds
     as "each world's term is the single pass's, with an empty term for every other world of the World table"
   assert refused(by_world) == refused(single) as "the same refusals"
@@ -229,10 +244,22 @@ pub fn a_checklist_objectives_targets_in_three_worlds_hold_distinct_indexes_in_s
     creature(tables:, number: 12, creature_id: 73_500, world: 51),
     creature(tables:, number: 13, creature_id: 73_500, world: 22),
   ]
-  let single = single_pass(tables:, kinds: spawn_support.kinds(), rows:)
+  let single =
+    single_pass(
+      tables:,
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.new(),
+      rows:,
+    )
   assert indexes_of(single) == [#(10, 0), #(11, 1), #(12, 2), #(13, 3)]
     as "the single pass: distinct indexes in spawn order"
-  let by_world = world_by_world(tables:, kinds: spawn_support.kinds(), rows:)
+  let by_world =
+    world_by_world(
+      tables:,
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.new(),
+      rows:,
+    )
   assert indexes_of(by_world) == indexes_of(single)
     as "the world-by-world selection gives the same indexes: world 22, judged first, does not take 0 for its spawn 13"
   assert by_world.worlds == single.worlds as "and the same terms"
@@ -260,15 +287,57 @@ pub fn an_objective_of_more_than_32_targets_split_across_worlds_takes_the_single
         _ -> 22
       })
     })
-  let single = single_pass(tables:, kinds: spawn_support.kinds(), rows:)
+  let single =
+    single_pass(
+      tables:,
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.new(),
+      rows:,
+    )
   let found = list.map(indexes_of(single), fn(entry) { entry.1 })
   assert set.from_list(found) == set.from_list(numbers(0, 31))
     as "the single pass: the forty spawns use every index from 0 to 31 and none above"
   assert list.take(found, 32) == numbers(0, 31)
     as "the first 32 hold 32 distinct indexes"
-  let by_world = world_by_world(tables:, kinds: spawn_support.kinds(), rows:)
+  let by_world =
+    world_by_world(
+      tables:,
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.new(),
+      rows:,
+    )
   assert indexes_of(by_world) == indexes_of(single)
     as "each of the forty takes the index the single pass gives it, the last eight included"
+}
+
+pub fn a_creature_that_sells_starts_though_it_is_friendly_to_both_factions_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Faction 219 is level 10 to the parent of both player factions (Faction2Relationship 726),
+  // so no player may attack a creature of it: the faction of the Protostar vendbots (Creature2
+  // 35997, 36130, 36131 and 36133). With no quest and no objective link such a creature is left
+  // out, unless a stored vendor row makes it sell: then it starts, in both passes, with a
+  // checklist index of its own.
+  let tables = character_tables.content_tables()
+  let friendly = fn(number, world) {
+    Row(
+      ..creature(tables:, number:, creature_id: 73_500, world:),
+      faction_id: 219,
+      base_faction_id: 219,
+    )
+  }
+  let rows = [friendly(10, 51), friendly(11, 3460)]
+  let kinds = spawn_support.kinds()
+  let silent = single_pass(tables:, kinds:, vendor_creatures: set.new(), rows:)
+  assert indexes_of(silent) == []
+    as "a creature friendly to both that sells nothing does not start"
+  let vendor_creatures = set.from_list([Creature2Id(73_500)])
+  let single = single_pass(tables:, kinds:, vendor_creatures:, rows:)
+  assert indexes_of(single) == [#(10, 0), #(11, 1)]
+    as "the same creature starts when it sells"
+  let by_world = world_by_world(tables:, kinds:, vendor_creatures:, rows:)
+  assert indexes_of(by_world) == indexes_of(single)
+    as "and the world-by-world selection starts it with the same indexes"
+  assert by_world.worlds == single.worlds as "and the same terms"
 }
 
 pub fn spawns_of_one_creature_in_two_worlds_hold_equal_combat_values_test() -> Nil {
@@ -278,8 +347,20 @@ pub fn spawns_of_one_creature_in_two_worlds_hold_equal_combat_values_test() -> N
   // two spawns hold the same values.
   let tables = character_tables.content_tables()
   let rows = [beast(1, 51), beast(2, 3460)]
-  let by_world = world_by_world(tables:, kinds: spawn_support.kinds(), rows:)
-  let single = single_pass(tables:, kinds: spawn_support.kinds(), rows:)
+  let by_world =
+    world_by_world(
+      tables:,
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.new(),
+      rows:,
+    )
+  let single =
+    single_pass(
+      tables:,
+      kinds: spawn_support.kinds(),
+      vendor_creatures: set.new(),
+      rows:,
+    )
   let spawn_in = fn(selection: Selection, world, number) {
     let assert Ok(spawns) = dict.get(selection.worlds, world)
       as "the world has spawns"
@@ -318,10 +399,11 @@ pub fn refusals_in_worlds_one_and_three_are_both_listed_test() -> Nil {
       display_info_id: 1,
     ),
   ]
-  let single = single_pass(tables:, kinds:, rows:)
+  let single = single_pass(tables:, kinds:, vendor_creatures: set.new(), rows:)
   assert list.length(single.refusals) == 2
     as "the single pass refuses spawns 1 and 3"
-  let by_world = world_by_world(tables:, kinds:, rows:)
+  let by_world =
+    world_by_world(tables:, kinds:, vendor_creatures: set.new(), rows:)
   assert refused(by_world) == refused(single)
     as "the world-by-world selection lists both, whichever judging finds each"
   assert list.length(by_world.refusals) == 2 as "each once"
@@ -374,13 +456,16 @@ fn started_by_world() -> Int {
 
 /// How many spawns the single pass starts of the same rows, all held at once.
 fn started_at_once() -> Int {
+  let rows = generated_rows()
   let selection =
     single_pass(
       tables: character_tables.content_tables(),
       kinds: spawn_support.kinds(),
-      rows: generated_rows(),
+      vendor_creatures: set.new(),
+      rows:,
     )
-    |> live_words.held
+  // The rows are held with the spawns, as the plan holds them beside each world's.
+  let #(_rows, selection) = live_words.held(#(rows, selection))
   list.fold(dict.values(selection.worlds), 0, fn(count, spawns) {
     count + dict.size(spawns.by_id)
   })
@@ -389,9 +474,10 @@ fn started_at_once() -> Int {
 pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // 18,000 rows in nine worlds. Judged one world at a time the process holds the rows, the
-  // plan and one world's data, 0.97 million words at most; judged at once it holds every
-  // world's, 1.95 million, twice as much. The 1.5 asked for is a guess of this
-  // project, about as far from 2 as from 1, where the worlds' data would pile up. On the
+  // plan and one world's data, 0.68 million words at most; judged at once it holds the rows and
+  // every world's data, 1.26 million, 1.85 times as much. With every world's judging kept, the
+  // fault this guards against, the first is 0.86 million and the ratio 1.46 (tried by hand).
+  // The 1.65 asked for lies midway, a guess of this project. On the
   // play data the same direction is measured by hand (world 51 alone held 575 MiB of main
   // heap at its judged mark against 991 MiB for all rows).
   //
@@ -405,7 +491,7 @@ pub fn judging_the_worlds_one_at_a_time_holds_less_than_judging_all_rows_at_once
   assert #(by_world, at_once)
     == #(memory_worlds * rows_each, memory_worlds * rows_each)
     as "both start every row"
-  assert held_at_once * 2 >= held_by_world * 3
+  assert held_at_once * 100 >= held_by_world * 165
     as {
       "judged one world at a time the process holds one world's data and not all nine: "
       <> int.to_string(held_by_world)

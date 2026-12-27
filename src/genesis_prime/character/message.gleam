@@ -222,8 +222,9 @@ pub type Message {
   /// the player asked the station unit `station` to make the TradeskillSchematic2 id
   /// `schematic` `count` times. The character judges the whole craft against the window it
   /// holds, the recipes it knows, its tiers, its satchel, its bags and the unit's `facts`, and
-  /// takes the materials and gives the item or refuses with nothing taken. A craft of a unit
-  /// that is not the attached one is dropped.
+  /// takes the materials and gives the item or refuses with nothing taken. A circuit craft's
+  /// start has no cast and comes the same way at its press. A craft of a unit that is not the
+  /// attached one is dropped.
   Craft(
     from: UnitAddress,
     station: Int,
@@ -231,7 +232,7 @@ pub type Message {
     count: Int,
     facts: unit_facts.Facts,
   )
-  /// What happened to the grid finish cast of the attached unit, with the facts of that
+  /// What happened to the grid or circuit finish cast of the attached unit, with the facts of that
   /// moment. One of a unit that is not the attached one is dropped.
   GridFinish(
     from: UnitAddress,
@@ -498,6 +499,8 @@ pub type Timer {
   MailTimer
   /// The next moment one of the player's commodity orders runs out.
   MarketTimer
+  /// The next moment one of the player's item auctions, sold or led, runs out.
+  AuctionTimer
   /// The next UTC midnight, the start of the next login day.
   DailyLoginTimer
   /// The invite numbered `invite` has waited out its time

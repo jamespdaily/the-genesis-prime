@@ -20,8 +20,8 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, PayingFare, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -53,6 +53,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed: the place save
 ////                                                lowers no path total)
+//// ClaimingPathReward an answer of the path missions ─▶ ReadClaimingPathReward   (PathRewardPaid,
+////                                        PathMissionsAlreadyStored, PathMissionsNotHeld, PathMissionsRefused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed, and the bags held
+////                                                would lack its item; the next login loads both)
 //// SavingTaxiNode an answer of the taxi nodes ─▶ ReadSavingTaxiNode   (TaxiNodeSaved, TaxiNodeAlreadyStored,
 ////                                        TaxiNodeNotHeld, TaxiNodeRefused)
 ////             unavailable, not running, ended, no answer in time
@@ -184,6 +190,12 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a save may have committed; the client sends a set
 ////                                                only to the server and asks for it again at entry)
+//// SavingOwnStatus an answer of the save   ─▶ ReadOwnStatusSaved   (saved, name taken, not held,
+////                                                           refused)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the save may have committed; the next login shows
+////                                                what the store holds)
 //// Decorating  an answer of the decor    ─▶ ReadDecor   (DecorSaved, DecorNotSaved, DecorRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -234,10 +246,12 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/guild/founding
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
@@ -250,6 +264,7 @@ import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -299,8 +314,8 @@ pub type AfterLeave {
 pub type TitleSource {
   /// The dev command `!title`: its answer writes the system line "title N granted".
   ByDevCommand
-  /// An earned achievement: its answer sends only the 0x18A, and `then` are the titles of the same
-  /// earn that wait for their asks, in order.
+  /// An earned achievement, or a path reward the character is owed: its answer sends only the
+  /// 0x18A, and `then` are the titles owed with it that wait for their asks, in order.
   ByAchievement(then: List(Int))
 }
 
@@ -344,6 +359,8 @@ pub type Kind {
   )
   /// A sale the store is asked to save, for the client's intent `seq`.
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
+  /// A repair the store is asked to save, for the client's intent `seq`.
+  Repairing(repair: vendor_repair.Repair, facts: unit_facts.Facts, seq: Int)
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
   /// The take of the held cash of loot id `loot_id`: the store is asked to set the currency
@@ -431,7 +448,7 @@ pub type Kind {
   /// The craft `crafted`: the store is asked to take its materials, make its item and add its
   /// experience. The frames and the state wait for the store's answer.
   Crafting(crafted: craft.Crafted, facts: unit_facts.Facts)
-  /// One of the four saves of a grid craft: the frames and the state wait for the store's
+  /// One of the saves of a grid or a circuit craft: the frames and the state wait for the store's
   /// answer.
   GridCrafting(save: grid_craft.Save)
   /// What a broken harvest node gives: the store is asked to add its materials, stacks and
@@ -460,6 +477,9 @@ pub type Kind {
     path_experience: store.PathExperience,
     total: Option(Int),
   )
+  /// The item of the PathReward row `path_reward_id` the store is asked to give, with the stacks
+  /// it raises.
+  ClaimingPathReward(path_reward_id: Int, grow: List(store.StackGrowth))
   /// The flight path node `node_id` (a TaxiNode id) the store is asked to save as unlocked, for
   /// the client's intent `seq` (a click on the node's creature): the character's set and the one
   /// 0x0186 wait for the store's answer, and so does the intent, so a second click is judged
@@ -531,6 +551,10 @@ pub type Kind {
   /// character's orders (`commodity.Asking`); `intent` is the client's request and the facts it
   /// came with, none for the expiry timer's.
   Marketing(asking: commodity.Asking, intent: Option(#(Int, unit_facts.Facts)))
+  /// The store is asked for a post, a bid, a cancel, a search or a settlement of the
+  /// character's auctions (`auction.Asking`); `intent` is the client's request and the facts it
+  /// came with, none for the end timer's.
+  Auctioning(asking: auction.Asking, intent: Option(#(Int, unit_facts.Facts)))
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
@@ -556,6 +580,8 @@ pub type Kind {
   Swapping(invite: InviteRef, attempt: Int, swap: store.TradeSwap)
   /// The store is asked to keep the kind of key set the client chose (3 or 4).
   SavingKeySetKind(kind: Int)
+  /// The store is asked to save a value of the player's own status.
+  SavingOwnStatus(write: own_status.Write)
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
@@ -644,6 +670,13 @@ pub type Reading {
   /// The answer of the items to a sale.
   ReadSelling(
     sale: vendor_sale.Sale,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a repair.
+  ReadRepairing(
+    repair: vendor_repair.Repair,
     facts: unit_facts.Facts,
     seq: Int,
     answer: store.ItemsAnswer,
@@ -760,6 +793,12 @@ pub type Reading {
     total: Option(Int),
     answer: store.PathMissionsAnswer,
   )
+  /// The answer of a path reward's claim.
+  ReadClaimingPathReward(
+    path_reward_id: Int,
+    grow: List(store.StackGrowth),
+    answer: store.PathMissionsAnswer,
+  )
   /// The answer of a saved taxi node.
   ReadSavingTaxiNode(node_id: Int, seq: Int, answer: store.TaxiNodesAnswer)
   /// The answer of a saved title.
@@ -814,6 +853,12 @@ pub type Reading {
   ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// The answer of an auction house ask.
+  ReadAuction(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.AuctionAnswer,
+  )
   /// The answer to whose home was pressed for, `None` when the store gave none.
   ReadHomeFound(
     by: store.HomeBy,
@@ -855,6 +900,7 @@ pub type Reading {
   ReadKeySetSaved(answer: store.KeySetsAnswer)
   /// The answer of the save of the kind of key set the client chose.
   ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
+  ReadOwnStatusSaved(write: own_status.Write, answer: store.OwnStatusAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The answer of a saved residence, with who asked for it.
@@ -913,6 +959,13 @@ pub type Next {
     intent: Option(#(Int, unit_facts.Facts)),
     text: String,
   )
+  /// An auction search or settlement got no answer: the player plays on, a search is answered
+  /// with nothing and the timer asks a settlement again.
+  AuctionUnanswered(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
+  )
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -930,6 +983,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -953,6 +1007,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingAchievements(..)
     | JudgingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
@@ -975,12 +1030,14 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
     | LoadingKeySet(..)
     | SavingKeySet
     | SavingKeySetKind(..)
+    | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
@@ -1007,6 +1064,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1030,6 +1088,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingAchievements(..)
     | JudgingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
@@ -1046,12 +1105,14 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
     | LoadingKeySet(..)
     | SavingKeySet
     | SavingKeySetKind(..)
+    | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
@@ -1095,6 +1156,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1118,6 +1180,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingAchievements(..)
     | JudgingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTitle(..)
     | SavingTaxiNode(..)
     | RevokingTitle(..)
@@ -1134,12 +1197,14 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
     | LoadingKeySet(..)
     | SavingKeySet
     | SavingKeySetKind(..)
+    | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
@@ -1219,11 +1284,15 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForSupport(answer:), ExpectsSupport(read:) ->
           ReadStore(reading: read(answer))
+        store.ForOwnStatus(answer:), ExpectsOwnStatus(read:) ->
+          ReadStore(reading: read(answer))
         store.ForKeySets(answer:), ExpectsKeySets(read:) ->
           ReadStore(reading: read(answer))
         store.ForGuilds(answer:), ExpectsGuilds(read:) ->
           ReadStore(reading: read(answer))
         store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
+          ReadStore(reading: read(answer))
+        store.ForAuctionHouse(answer:), ExpectsAuction(read:, ..) ->
           ReadStore(reading: read(answer))
         store.ForHomes(answer:), ExpectsHome(read:) ->
           ReadStore(reading: read(Some(answer)))
@@ -1236,6 +1305,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForMail(..), _
         | store.ForSupport(..), _
         | store.ForKeySets(..), _
+        | store.ForOwnStatus(..), _
         | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
@@ -1250,6 +1320,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForDecor(..), _
         | store.ForGuilds(..), _
         | store.ForMarket(..), _
+        | store.ForAuctionHouse(..), _
         | store.ForAchievements(..), _
         | store.ForPathMissions(..), _
         | store.ForTitles(..), _
@@ -1311,9 +1382,15 @@ type Expects {
     intent: Option(#(Int, unit_facts.Facts)),
     read: fn(store.MarketAnswer) -> Reading,
   )
+  ExpectsAuction(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    read: fn(store.AuctionAnswer) -> Reading,
+  )
   ExpectsHome(read: fn(Option(store.HomeAnswer)) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
+  ExpectsOwnStatus(read: fn(store.OwnStatusAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
   ExpectsGuilds(read: fn(store.GuildsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
@@ -1345,6 +1422,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadBuying(purchase:, facts:, seq:, answer:) })
     Selling(sale:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
+    Repairing(repair:, facts:, seq:) ->
+      ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
     TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
@@ -1433,6 +1512,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsMarket(asking:, intent:, read: fn(answer) {
         ReadMarket(asking:, intent:, answer:)
       })
+    Auctioning(asking:, intent:) ->
+      ExpectsAuction(asking:, intent:, read: fn(answer) {
+        ReadAuction(asking:, intent:, answer:)
+      })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     FindingReportedPlayer(facts:, own_realm:) ->
       ExpectsFriendships(fn(answer) {
@@ -1450,6 +1533,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsSwap(fn(answer) { ReadSwap(invite:, attempt:, swap:, answer:) })
     SavingKeySetKind(kind:) ->
       ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
+    SavingOwnStatus(write:) ->
+      ExpectsOwnStatus(fn(answer) { ReadOwnStatusSaved(write:, answer:) })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling(asker:) ->
@@ -1468,6 +1553,10 @@ fn expects(kind kind: Kind) -> Expects {
     SavingPathMissions(missions:, path_experience:, total:) ->
       ExpectsPathMissions(fn(answer) {
         ReadSavingPathMissions(missions:, path_experience:, total:, answer:)
+      })
+    ClaimingPathReward(path_reward_id:, grow:) ->
+      ExpectsPathMissions(fn(answer) {
+        ReadClaimingPathReward(path_reward_id:, grow:, answer:)
       })
     SavingTaxiNode(node_id:, seq:) ->
       ExpectsTaxiNodes(fn(answer) {
@@ -1580,6 +1669,7 @@ fn what(kind kind: Kind) -> String {
     MovingSatchel(moving:, ..) -> satchel_move.not_done(change: moving.change)
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
+    Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
@@ -1596,6 +1686,8 @@ fn what(kind kind: Kind) -> String {
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       achievement_book.save_named(changes:)
     SavingPathMissions(missions:, ..) -> path_mission.save_named(missions:)
+    ClaimingPathReward(path_reward_id:, ..) ->
+      "the claim of path reward " <> int.to_string(path_reward_id)
     SavingTaxiNode(node_id:, ..) ->
       "the save of the taxi node " <> int.to_string(node_id)
     SavingTitle(title_id:, ..) ->
@@ -1639,6 +1731,7 @@ fn what(kind kind: Kind) -> String {
     TakingMail(..) -> "a take from a mail"
     DeletingMail(..) -> "the removal of mails"
     Marketing(..) -> "a commodity exchange request"
+    Auctioning(..) -> "an auction house request"
     SavingReport -> "the save of a bug report or a suggestion"
     FindingReportedPlayer(..) -> "the find of the character a report names"
     SavingPlayerReport(..) -> "the save of a report about a player"
@@ -1648,6 +1741,7 @@ fn what(kind kind: Kind) -> String {
     Swapping(..) -> "the swap of a trade"
     SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
+    SavingOwnStatus(..) -> "the save of the player's own status"
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
     Decorating(save:) -> decor.save_named(save:)
@@ -1674,7 +1768,9 @@ pub fn unsaved_line(saved saved: Saved, reason reason: String) -> String {
 }
 
 /// Whether the ask is a save of the server's own that a play works out again from what is stored:
-/// the judging of the saved state, a reward recipe and the title of an achievement.
+/// the judging of the saved state, a reward recipe and the title of an achievement or of a path
+/// reward. The item of a path reward is not one: a claim that committed unseen fills a bag slot
+/// the character would go on holding as empty.
 fn owed_at_a_play(kind kind: Kind) -> Bool {
   case kind {
     JudgingAchievements(..)
@@ -1686,6 +1782,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
+    | Repairing(..)
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
@@ -1708,6 +1805,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Changing(..)
     | SavingAchievements(..)
     | SavingPathMissions(..)
+    | ClaimingPathReward(..)
     | SavingTaxiNode(..)
     | SavingTitle(..)
     | RevokingTitle(..)
@@ -1735,12 +1833,14 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Readying
     | Swapping(..)
     | SavingKeySetKind(..)
+    | SavingOwnStatus(..)
     | Accepting(..)
     | Settling(..)
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
     | Marketing(..)
+    | Auctioning(..)
     | Visiting(..)
     | Resetting(..) -> False
   }
@@ -1773,6 +1873,14 @@ fn without_answer(
         False -> MarketUnanswered(asking:, intent:, text:)
       }
     }
+    // As the exchange's: a post, a bid and a cancel may have committed.
+    ExpectsAuction(asking:, intent:, ..) -> {
+      let text = what(kind:) <> ": " <> why
+      case auction.changes(asking:) {
+        True -> Lost(text:)
+        False -> AuctionUnanswered(asking:, intent:, text:)
+      }
+    }
     ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
@@ -1790,6 +1898,7 @@ fn without_answer(
     | ExpectsMail(..)
     | ExpectsSupport(..)
     | ExpectsKeySets(..)
+    | ExpectsOwnStatus(..)
     | ExpectsAccountItems(..)
     | ExpectsGuilds(..)
     | ExpectsNone -> {
@@ -1821,6 +1930,7 @@ fn not_asked(kind kind: Kind) -> Next {
     MovingSatchel(..) -> asked_for(kind:, asked: "a move of crafting material")
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
+    Repairing(..) -> asked_for(kind:, asked: "a repair")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
     PayingFare(for: Flight(..), ..) ->
@@ -1842,12 +1952,13 @@ fn not_asked(kind kind: Kind) -> Next {
     UnlockingGeneric(..) -> asked_for(kind:, asked: "a generic unlock")
     OpeningBag(..) -> asked_for(kind:, asked: "the opening of a loot bag")
     Crafting(..) -> asked_for(kind:, asked: "a craft")
-    GridCrafting(..) -> asked_for(kind:, asked: "a grid craft")
+    GridCrafting(..) -> asked_for(kind:, asked: "a grid or a circuit craft")
     Gathering(..) -> asked_for(kind:, asked: "a gather")
     Changing(..) -> asked_for(kind:, asked: "a path change")
     SavingAchievements(..) | JudgingAchievements(..) ->
       asked_for(kind:, asked: "an achievement save")
     SavingPathMissions(..) -> asked_for(kind:, asked: "a path mission save")
+    ClaimingPathReward(..) -> asked_for(kind:, asked: "a path reward claim")
     SavingTaxiNode(..) -> asked_for(kind:, asked: "a taxi node save")
     SavingTitle(..) -> asked_for(kind:, asked: "a title save")
     RevokingTitle(..) -> asked_for(kind:, asked: "a title revoke")
@@ -1865,6 +1976,7 @@ fn not_asked(kind kind: Kind) -> Next {
     TakingMail(..) -> asked_for(kind:, asked: "a take from a mail")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
     Marketing(..) -> asked_for(kind:, asked: "a commodity exchange request")
+    Auctioning(..) -> asked_for(kind:, asked: "an auction house request")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
     FindingReportedPlayer(..) ->
       asked_for(kind:, asked: "a find of the character a report names")
@@ -1877,6 +1989,8 @@ fn not_asked(kind kind: Kind) -> Next {
     SavingKeySetKind(..) ->
       asked_for(kind:, asked: "a save of the kind of key set")
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
+    SavingOwnStatus(..) ->
+      asked_for(kind:, asked: "a save of the player's own status")
     Settling(..) -> asked_for(kind:, asked: "a settle")
     Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
     FindingHome(..) -> asked_for(kind:, asked: "a find of a home")

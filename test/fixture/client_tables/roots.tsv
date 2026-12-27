@@ -1609,6 +1609,8 @@ Spell4	49166	Ignite (Spell4Base 20718) tier 8	spell_tier_test, limited_action_se
 Spell4	49167	Ignite (Spell4Base 20718) tier 9	spell_tier_test, limited_action_set_test, game_connection_limited_action_set_test
 Item2	38020	(a worn item with equip spell 62538, whose root holds eight UnitPropertyModifier rows; no level, class, race, prerequisite or proficiency)	game_connection_inventory_test
 Item2	13272	(a worn item of power level 10 with equip spell 30116)	world_entry_innate_test
+Item2	6411	(armor of power level 99 with an equip spell, not a proxy)	gear_test
+Item2	12585	(a weapon that does not bind on pickup, so it may be offered)	vendor_repair_rule_test
 Item2	42059	(a level-scaled worn item, flags bit 3, power level -1, equip spell 69687)	world_entry_innate_test
 Item2	36382	(a level-scaled worn item, flags bit 3, power level 50, equip spell 58657)	world_entry_innate_test
 Spell4	51979	Medic Paralytic Surge, tier 2	held_tier_test, game_wire_ability_test
@@ -3496,6 +3498,7 @@ Achievement	5743	prerequisite 36569 wants it	decor_rule_test
 Achievement	5744	prerequisite 36568 wants it	decor_rule_test
 TradeskillSchematic2	201	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 45, radius 0.5)	character_grid_craft_rule_test, discovery_test
 TradeskillSchematic2	204	a hidden variant of the Cooking grid base 32 (flags 2, distance 2 to 2.5, angle 180, radius 0.5)	character_grid_craft_rule_test, discovery_test
+Item2	12314	(armor of power level 60 priced 2000 of currency 5, so its repair is priced from its computed credit price)	vendor_repair_test
 Achievement	1471	craft 3 of Item2 14838 (type 35); reward row 162 names it	achievement_event_test, game_wire_craft_test
 Achievement	1844	use Creature2 30056 (type 15)	achievement_event_test
 Achievement	1132	use the Secret Stash Creature2 23111 (type 82)	achievement_event_test
@@ -3838,6 +3841,21 @@ WorldZone	1959	the zone of a pad above a hidden cave	cave_pads_test
 Item2	81404	a crafted weapon: two crafting sockets, level 20, support share -0.5	crafted_item_test
 Item2	81620	a crafted heavy chest piece: two crafting sockets, level 20, support share -1	crafted_item_test
 Item2	84107	a power core of level 18 that asks level 15	crafted_item_test
+Creature2	45058	the auctioneer of world 51	auction_rule_test
+Creature2	40537	an auctioneer	auction_table_test
+Creature2	41799	an auctioneer	auction_table_test
+Creature2	41800	an auctioneer	auction_table_test
+Creature2	41801	an auctioneer	auction_table_test
+Creature2	41802	an auctioneer	auction_table_test
+Creature2	45059	an auctioneer	auction_table_test
+Creature2	48538	an auctioneer	auction_table_test
+Creature2	48539	an auctioneer	auction_table_test
+Creature2	58580	an auctioneer	auction_table_test
+Creature2	59288	an auctioneer	auction_table_test
+Creature2	59290	an auctioneer	auction_table_test
+Creature2	59452	an auctioneer	auction_table_test
+Creature2	71191	an auctioneer	auction_table_test
+Item2	15049	joined type, category and family flags without 0x80, so no auction	auction_table_test
 StoreDisplayInfo	159	a store tile with a display of its own	item_store
 AccountItem	28	a thing of a made-up store offer	item_store
 AccountItem	726	a thing of a made-up store offer	item_store
@@ -3848,6 +3866,92 @@ AccountItem	22	a thing of a made-up store offer	item_store
 AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
+PathMission	35	scout of Northern Wilds	path_place_test
+PathMission	36	scout of Northern Wilds	path_place_test
+PathMission	2203	vista of three places	path_place_test
+PathMission	1824	cache of three places	path_place_test
+PathMission	2117	cache of Algoroc	character_path_place_rule_test
+PathMission	2120	bounty of one quest	character_path_place_rule_test
+PathMission	2165	bounty of two quests	character_path_place_rule_test
+PathMission	1076	scout with a prerequisite	character_path_place_rule_test
+PathSettlerSheriff	9	sheriff row of mission 2120	path_mission_test
+PathSettlerSheriff	15	sheriff row of mission 2165	path_mission_test
+PathReward	32	soldier level 3 item	path_reward_test
+PathReward	122	explorer level 3 item	path_reward_test
+PathReward	374	soldier level 2 Exile title	path_reward_test
+PathReward	375	soldier level 2 Dominion title	path_reward_test
+PathReward	398	explorer level 2 Exile title	path_reward_test
+PathReward	399	explorer level 2 Dominion title	path_reward_test
+PathReward	322	episode 9 item	path_reward_test
+PathReward	12	mission reward	path_reward_test
+PathMission	158	episode 9 third mission	path_reward_test
+WorldLocation2	42396	vista node	path_place_test
+TradeskillSchematic2	5617	Weaponsmith circuit recipe of tier 2: two sockets, output Item2 81404, fail item 81889	circuit_craft_test, character_circuit_craft_rule_test, cast_craft_test
+Item2	81281	a crafted weapon of one socket, the output of a planted tier 1 circuit recipe	game_wire_circuit_craft_test
+TradeskillSchematic2	6391	a universal circuit recipe of the Weaponsmith (flags 4)	character_circuit_craft_rule_test
+Item2	81866	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81867	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81868	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81869	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81870	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81871	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81872	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81873	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81874	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81875	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81876	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81877	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81878	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81879	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81880	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81881	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81882	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81883	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81884	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81885	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84010	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84011	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84012	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84013	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84014	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84106	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84108	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84109	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84110	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	35997	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36130	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36131	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36133	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36411	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36428	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36430	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36432	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36452	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36454	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36466	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36467	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36469	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Spell4	42814	Artillerybot summon tier 1	summon_test
+Spell4	71000	the second Artillerybot summon tier 1	summon_rows_test
+Spell4	56251	Artillerybot summon tier 4	summon_test
+Spell4	42894	Bruiserbot summon tier 1	bot_step_test
+Spell4	42810	Repairbot summon tier 1	summon_test
+Spell4	42833	Diminisherbot summon tier 1	summon_test
+Spell4	56487	the bots' limiter	summon_test
+Spell4	34521	Artillerybot attack tier 1	bot_fight_test
+Spell4	49983	Repairbot attack tier 1	bot_fight_test
+Spell4	34429	Diminisherbot attack tier 1	bot_fight_test
+Creature2	42682	Repairbot	summon_test
+Creature2	42683	Artillerybot	summon_test
+Creature2	42684	Diminisherbot	summon_test
+Creature2	42685	Bruiserbot	summon_test
+Creature2	59845	Repairbot of the Dominion	summon_test
+Creature2	59846	Artillerybot of the Dominion	summon_test
+Creature2	59847	Diminisherbot of the Dominion	summon_test
+Creature2	59848	Bruiserbot of the Dominion	summon_test
+SpellLevel	1229	Engineer Diminisherbot, level 22 (class 2)	bot_fight_test, owned_unit_test
+SpellLevel	1230	Engineer Artillerybot, level 4 (class 2)	bot_fight_test, owned_unit_test
+Spell4	56259	Artillerybot attack tier 4	summon_test
 Creature2	32444	Skullcano entrance boat	dungeon_test, portal_test
 Creature2	40772	Skullcano exit portal	dungeon_test
 Creature2	25368	Skullcano lift console	portal_test
@@ -3927,3 +4031,10 @@ Spell4	38461	Skullcano boss kit	boss_ability_test, and every content load over a
 Spell4	39491	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Spell4	39493	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test
+Creature2	22493	Infestation vent, offered by Prerequisite 7393	prerequisite_event_goal_test, game_connection_activate_test
+Creature2	36844	Infestation hull breach, offered by Prerequisite 14337	prerequisite_event_goal_test
+Creature2	22489	Infestation medical supplies, offered by Prerequisite 7404	prerequisite_event_goal_test
+PublicEventObjective	228	Infestation vent checklist objective	game_connection_activate_test
+PublicEventObjective	230	Infestation supplies objective	prerequisite_event_goal_test
+PublicEventObjective	1007	Infestation hull breach objective	prerequisite_event_goal_test
+PublicEventObjective	4698	Infestation objective that closes the supplies	prerequisite_event_goal_test

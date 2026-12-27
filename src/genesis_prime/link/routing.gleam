@@ -77,7 +77,6 @@ import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/combat_log_flag
 import genesis_prime/data/message/combat_log_kinds
 import genesis_prime/data/message/create_character_carrier
-import genesis_prime/data/message/credd_exchange_request
 import genesis_prime/data/message/daily_login_rewards_request
 import genesis_prime/data/message/dash
 import genesis_prime/data/message/dash_press
@@ -132,8 +131,8 @@ import genesis_prime/data/message/mail_take_credits
 import genesis_prime/data/message/mail_take_item
 import genesis_prime/data/message/move_speed_setting
 import genesis_prime/data/message/network_report
-import genesis_prime/data/message/own_auctions_request
 import genesis_prime/data/message/path_change_request
+import genesis_prime/data/message/path_place_request
 import genesis_prime/data/message/path_unlock_request
 import genesis_prime/data/message/play_character
 import genesis_prime/data/message/player_movement
@@ -166,6 +165,7 @@ import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
 import genesis_prime/data/message/tradeskill_additive_add
+import genesis_prime/data/message/tradeskill_circuit_finish
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_craft_abandon
 import genesis_prime/data/message/tradeskill_grid_craft
@@ -232,7 +232,8 @@ pub type Feature {
   Craft
   /// A grid craft at a station: its start, 0x0851, an additive, 0x084A, its abandon, 0x084D
   /// (genesis_prime/character/tradeskill/grid_craft), and its finish, 0x0850, the client's cast
-  /// of the craft spell (genesis_prime/unit/cast/cast `grid_finish`).
+  /// of the craft spell (genesis_prime/unit/cast/cast `grid_finish`); and a circuit craft's
+  /// finish, 0x084F, the same cast (`circuit_finish`).
   GridCraft
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).
@@ -329,6 +330,9 @@ pub type Feature {
   /// The client's request to change the active path in the path window, 0x06B2
   /// (genesis_prime/character/path_window).
   PathChange
+  /// The client's claim of a place of a path mission, 0x00F3
+  /// (genesis_prime/character/path_mission).
+  PathPlace
   /// The client's take of an entry of the account inventory, 0x0839
   /// (genesis_prime/character/account_inventory).
   AccountItemTake
@@ -363,6 +367,8 @@ pub type Feature {
   /// The player trade's messages, which the message schema names
   /// (genesis_prime/character/trade/trade).
   Trade
+  /// The repair at the open vendor (genesis_prime/character/vendor/vendor_repair).
+  Repair
   /// The messages of a dungeon's copy, which the message schema names
   /// (genesis_prime/character/instance).
   Instance
@@ -372,6 +378,9 @@ pub type Feature {
   /// The commodity exchange's messages, which the message schema names
   /// (genesis_prime/character/market/commodity).
   Market
+  /// The auction house's messages, which the message schema names
+  /// (genesis_prime/character/market/auction).
+  Auction
   /// The messages of the friends window that read the unit's facts first, which the message
   /// schema names: the zones of friends and a note set by name
   /// (genesis_prime/character/friendship).
@@ -637,6 +646,14 @@ const table = [
     [AtWorld],
   ),
   Row(
+    tradeskill_circuit_finish.message_id,
+    InsideWorldMessage,
+    GridCraft,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
     tradeskill_grid_finish.message_id,
     InsideWorldMessage,
     GridCraft,
@@ -844,6 +861,14 @@ const table = [
     [AtWorld],
   ),
   Row(
+    path_place_request.message_id,
+    InsideWorldMessage,
+    PathPlace,
+    CharacterAfterUnit,
+    [LifeFact, PlaceFact],
+    [AtWorld],
+  ),
+  Row(
     account_item_take_request.message_id,
     InsideWorldMessage,
     AccountItemTake,
@@ -856,7 +881,7 @@ const table = [
     InsideWorldMessage,
     Interaction,
     CharacterAfterUnit,
-    [PictureFact, PlaceFact],
+    [PictureFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -976,7 +1001,7 @@ const table = [
     InsideWorldMessage,
     VendorPurchase,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -984,7 +1009,7 @@ const table = [
     InsideWorldMessage,
     VendorBuyback,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -992,7 +1017,7 @@ const table = [
     InsideWorldMessage,
     VendorSale,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -1000,7 +1025,7 @@ const table = [
     InsideWorldMessage,
     VendorSellJunk,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -1294,22 +1319,6 @@ const table = [
     [AtWorld],
   ),
   Row(
-    own_auctions_request.message_id,
-    InsideWorldMessage,
-    Dropped,
-    Link,
-    [],
-    [AtWorld],
-  ),
-  Row(
-    credd_exchange_request.message_id,
-    InsideWorldMessage,
-    Dropped,
-    Link,
-    [],
-    [AtWorld],
-  ),
-  Row(
     input_key_set_request.message_id,
     InsideWorldMessage,
     Keys,
@@ -1553,12 +1562,14 @@ fn rows() -> List(Row) {
 fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade
+    client_route.Repair -> Repair
     client_route.HousingDecor -> HousingDecor
     client_route.HousingPlug -> HousingPlug
     client_route.HousingVisit -> HousingVisit
     client_route.Instance -> Instance
     client_route.Finder -> Finder
     client_route.Market -> Market
+    client_route.Auction -> Auction
     client_route.FriendWindow -> FriendWindow
     client_route.ItemStore -> ItemStore
   }

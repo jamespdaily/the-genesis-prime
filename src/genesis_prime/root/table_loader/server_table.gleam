@@ -85,8 +85,12 @@ import genesis_prime/data/table/matching_game_map
 import genesis_prime/data/table/matching_game_type
 import genesis_prime/data/table/path_episode
 import genesis_prime/data/table/path_explorer_activate
+import genesis_prime/data/table/path_explorer_area
+import genesis_prime/data/table/path_explorer_node
 import genesis_prime/data/table/path_level
 import genesis_prime/data/table/path_mission
+import genesis_prime/data/table/path_reward
+import genesis_prime/data/table/path_settler_sheriff
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/path_soldier_assassinate
 import genesis_prime/data/table/path_soldier_swat
@@ -175,8 +179,7 @@ import genesis_prime/root/table_loader/requirement
 /// - Faction2 and Faction2Relationship: which creatures a player can attack
 ///   (genesis_prime/shared/creature/spawn) and which receivers of a quest are Hostile to a
 ///   player's faction (genesis_prime/shared/unit/faction_level, genesis_prime/character/quest/communicator).
-/// - CurrencyType: the cap of a currency other than credits and Renown
-///   (genesis_prime/character/item/currency).
+/// - CurrencyType: the cap of each currency (genesis_prime/character/item/currency).
 /// - AccountCurrencyType: the account currencies a quest reward of type 7 may add to
 ///   (genesis_prime/character/quest/quest_account_currency_reward).
 /// - Achievement: the achievement ids a character's saved rows may name, which the 0xAE list at world
@@ -265,6 +268,10 @@ import genesis_prime/root/table_loader/requirement
 ///   what a path mission's kills and uses count
 ///   (genesis_prime/data/world/path_mission_target).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
+/// - PathExplorerArea and PathExplorerNode, with WorldLocation2: the places of the Explorer's and
+///   Settler's missions and their numbers (genesis_prime/character/path_place).
+/// - PathReward and PathSettlerSheriff: what a path level, mission or episode gives, and the quests
+///   and title of a bounty (genesis_prime/character/path_reward).
 /// - PublicEvent and PublicEventObjective, with TargetGroup and WorldLocation2: the public
 ///   events of a map's world (genesis_prime/data/world/public_event).
 /// - PathSoldierActivate: whether a type 28 objective is a checklist, which a
@@ -396,8 +403,12 @@ pub fn entries() -> List(store.Entry) {
     matching_game_type.entry(),
     path_episode.entry(),
     path_explorer_activate.entry(),
+    path_explorer_area.entry(),
+    path_explorer_node.entry(),
     path_level.entry(),
     path_mission.entry(),
+    path_reward.entry(),
+    path_settler_sheriff.entry(),
     path_soldier_activate.entry(),
     path_soldier_assassinate.entry(),
     path_soldier_swat.entry(),

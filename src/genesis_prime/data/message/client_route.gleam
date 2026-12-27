@@ -6,8 +6,10 @@
 
 /// A feature that takes messages.
 pub type Feature {
+  Auction
   Market
   Trade
+  Repair
   FriendWindow
   HousingPlug
   HousingDecor
@@ -38,10 +40,16 @@ pub type Route {
 /// The messages the character takes after its unit, which arrive inside 0x038C
 /// with the player in the world, in the schema's order.
 pub const after_unit = [
+  Route(0x03ED, Auction, []),
   Route(0x03EC, Market, []),
+  Route(0x0269, Auction, []),
   Route(0x0093, Market, []),
   Route(0x03E6, Market, []),
   Route(0x06DA, Market, [PictureFact, PlaceFact]),
+  Route(0x0094, Auction, []),
+  Route(0x055E, Auction, [PictureFact, PlaceFact]),
+  Route(0x06DC, Auction, [PictureFact, PlaceFact]),
+  Route(0x07DC, Auction, []),
   Route(0x018D, Trade, []),
   Route(0x0190, Trade, []),
   Route(0x0194, Trade, []),
@@ -50,8 +58,15 @@ pub const after_unit = [
   Route(0x018C, Trade, []),
   Route(0x0191, Trade, []),
   Route(0x0192, Trade, [PictureFact, PlaceFact, LifeFact]),
+  Route(0x014C, Repair, [PictureFact, LifeFact, PlaceFact]),
   Route(0x03BF, FriendWindow, []),
   Route(0x03C8, FriendWindow, []),
+  Route(0x00B8, FriendWindow, []),
+  Route(0x039B, FriendWindow, []),
+  Route(0x039E, FriendWindow, []),
+  Route(0x03A7, FriendWindow, []),
+  Route(0x03AC, FriendWindow, []),
+  Route(0x03B7, FriendWindow, []),
   Route(0x0525, HousingPlug, []),
   Route(0x052F, HousingPlug, [LifeFact, PlaceFact]),
   Route(0x0510, HousingPlug, [PlaceFact]),

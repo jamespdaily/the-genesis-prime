@@ -28,6 +28,11 @@
 ////                                   commodity exchange flag, within reach and not Hostile: the
 ////                                   broker's window is held on the unit and nothing is written
 ////                                ─▶ any other: a log line, nothing written
+//// 0x7EA {unit, 76}               ─▶ a shown, alive creature or static object whose row holds the
+////                                   auction house flag, within reach and not Hostile: the
+////                                   auctioneer's window is held on the unit and nothing is
+////                                   written (the client opens its own)
+////                                ─▶ any other: a log line, nothing written
 //// 0x7EA {unit, 68}               ─▶ nothing: the client opens its mail window itself
 //// 0x7EA {0, 0x65}                ─▶ nothing: the client's own end of an interaction
 //// 0x356 {}                       ─▶ nothing: the client shows a dialog with more than one response
@@ -68,9 +73,10 @@
 ////   not a creature, a creature with no stock or a dead one is 16, a distance over the reach is
 ////   17, and a creature Hostile to the player is 62. The client sends none of these, so each
 ////   is answered as the client would be: 0x106 with the code, then a 0x90b that opens and
-////   refuses, which ends the interaction (`opcode.0x90b`), and the log line says why. The
-////   control states (60 and 61) and the combat checks are left to the client, so the server
-////   opens the window for a vendor whose player is stunned. The window opens with the stock and the player's buyback list.
+////   refuses, which ends the interaction (`opcode.0x90b`), and the log line says why. A
+////   player under a crowd control state that takes actions away is 60 and a unit under one
+////   61, checked after 59 (`CCStates.flags`). The combat checks are left to the client. The
+////   window opens with the stock and the player's buyback list.
 //// - **The vendor window ends with any 0x07EA but the one that opens a vendor**: the
 ////   client sets its interaction kind and closes the previous interaction's window before
 ////   it sends any 0x07EA, its own end (unit 0, kind 0x65) among them, and it sends 0x00BE only
@@ -102,9 +108,13 @@
 ////   is spawned as a creature or as a static object.
 //// - **A commodity broker's click** (kind 75) is answered with nothing: the client opens its own
 ////   window inside the click (`0x1403a71f0`), and marks a unit so when its Creature2
-////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.commodity`). A post is taken
+////   activationFlags hold bit 0x20000 (`Creature2.activationFlags.market`). A post is taken
 ////   only while the window is held and its unit passes the same check (`broker_held`); a
 ////   cancel, the prices and the player's own orders need no window.
+//// - **An auctioneer's click** (kind 76) is as the broker's: the client opens its own window and
+////   marks a unit so when its Creature2 activationFlags hold bit 0x40000
+////   (`Creature2.activationFlags.market`). A post and a bid are taken only while the window is
+////   held (`auctioneer_held`); a cancel, a search and the player's own auctions need no window.
 //// - **A flight path creature's click** (kinds 45 to 48) opens no window. The client sends the one
 ////   kind it marks the creature with for this player (`taxi_unlock.chosen`), so a request of
 ////   another kind, of a creature with no node or of a node the client keeps out of its taxi graph
@@ -125,6 +135,7 @@ import genesis_prime/character/taxi_unlock
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendor, type Vendors}
 import genesis_prime/data/gap
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/dialog_responses_shown.{
   type DialogResponsesShown,
 }
@@ -141,6 +152,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/bool
@@ -201,6 +213,8 @@ pub type OpenWindow {
   Registrar(unit_id: Int)
   /// The commodity exchange window is open on this broker.
   Broker(unit_id: Int)
+  /// The auction house window is open on this auctioneer.
+  Auctioneer(unit_id: Int)
 }
 
 /// What a message does to the window the player has open.
@@ -223,6 +237,7 @@ pub fn vendor_of(window window: Option(OpenWindow)) -> Option(vendor.Opened) {
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
 }
@@ -239,6 +254,7 @@ pub fn trainer_of(
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
 }
@@ -294,6 +310,7 @@ type Declined {
   NotABanker(unit_id: Int, creature_id: Creature2Id, kind: bank.Kind)
   NotARegistrar(unit_id: Int, creature_id: Creature2Id)
   NotABroker(unit_id: Int, creature_id: Creature2Id)
+  NotAnAuctioneer(unit_id: Int, creature_id: Creature2Id)
   BelowStationLevel(unit_id: Int, level: Int)
   NoStationTradeskill(unit_id: Int, creature_id: Creature2Id, station: Int)
   NotAFlightPath(unit_id: Int, creature_id: Creature2Id)
@@ -314,6 +331,8 @@ pub type VendorRefusal {
 /// The check a vendor request breaks, in the order of the client's
 /// CheckInteractionTarget (`opcode.0x7ea`).
 pub type VendorReason {
+  PlayerUnderControl
+  VendorUnderControl
   VendorNotShown
   VendorNotACreature
   VendorNoStock
@@ -333,6 +352,8 @@ pub type ReachCheck {
 /// The words a reason is logged under, one key for each reason.
 pub fn reason_key(reason reason: VendorReason) -> String {
   case reason {
+    PlayerUnderControl -> "player under control"
+    VendorUnderControl -> "vendor under control"
     VendorNotShown -> "not shown"
     VendorNotACreature -> "not a creature"
     VendorNoStock -> "no stock"
@@ -377,6 +398,12 @@ pub const commodity_kind = 75
 /// The Creature2 activationFlags bit of a commodity broker (`Creature2.activationFlags.market`).
 const commodity_flag = 0x20000
 
+/// The kind of a request to open the auction house's window.
+pub const auction_kind = 76
+
+/// The Creature2 activationFlags bit of an auctioneer (`Creature2.activationFlags.market`).
+const auction_flag = 0x40000
+
 /// The Creature2 activationFlags bit of a banker (`Creature2.activationFlags.bank`).
 pub const bank_flag = 0x1
 
@@ -402,6 +429,12 @@ const vendor_too_far = 17
 
 /// Vendor_Vendor_Disposition, the client's code for a vendor Hostile to the player.
 const vendor_disposition = 62
+
+/// Vendor_Buyer_NoActionCC.
+const vendor_buyer_no_action = 60
+
+/// Vendor_Vendor_NoActionCC.
+const vendor_no_action = 61
 
 /// The Tradeskill flags of a crafting profession: bit 4 (circuit board) or bit 8 (coordinate)
 /// (`0x1403a0e80`).
@@ -452,13 +485,12 @@ pub fn take(
           }
         kind, _ if kind == vendor_kind ->
           case
-            vendor_opened(
+            vendor_clicked(
               unit_id: request.unit_id,
               player:,
               facts:,
               tables:,
               vendors:,
-              reach: CheckReach,
             )
           {
             Ok(opened) ->
@@ -560,6 +592,14 @@ pub fn take(
             tables:,
             logged:,
           )
+        kind, _ if kind == auction_kind ->
+          flagged_taken(
+            window: auctioneer_window(unit_id: request.unit_id),
+            player:,
+            facts:,
+            tables:,
+            logged:,
+          )
         kind, 0 if kind == end -> Taken(effects: [], window: Closes, logged:)
         kind, _ -> declined_with(declined: KindNotTaken(kind:), logged:)
       }
@@ -567,7 +607,7 @@ pub fn take(
 }
 
 /// A window a unit opens for one bit of its Creature2 row's activationFlags: a bank, the guild
-/// registrar's and the commodity broker's.
+/// registrar's, the commodity broker's and the auctioneer's.
 type FlaggedWindow {
   FlaggedWindow(
     unit_id: Int,
@@ -609,10 +649,20 @@ fn registrar_window(unit_id unit_id: Int) -> FlaggedWindow {
 fn broker_window(unit_id unit_id: Int) -> FlaggedWindow {
   FlaggedWindow(
     unit_id:,
-    click: BrokerClick,
+    click: MarketClick,
     flag: commodity_flag,
     refusal: NotABroker(unit_id:, creature_id: _),
     opened: Broker(unit_id:),
+  )
+}
+
+fn auctioneer_window(unit_id unit_id: Int) -> FlaggedWindow {
+  FlaggedWindow(
+    unit_id:,
+    click: MarketClick,
+    flag: auction_flag,
+    refusal: NotAnAuctioneer(unit_id:, creature_id: _),
+    opened: Auctioneer(unit_id:),
   )
 }
 
@@ -685,14 +735,34 @@ pub fn broker_held(
   facts facts: Facts,
   tables tables: table_store.Tables,
 ) -> Bool {
+  market_held(window:, of: broker_window, player:, facts:, tables:)
+}
+
+/// Whether the auctioneer's window is held and its unit still passes the click's check.
+pub fn auctioneer_held(
+  window window: Option(OpenWindow),
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
+  market_held(window:, of: auctioneer_window, player:, facts:, tables:)
+}
+
+/// Whether the window held is the one `of` opens on its unit, and the unit still passes the
+/// click's check.
+fn market_held(
+  window window: Option(OpenWindow),
+  of of: fn(Int) -> FlaggedWindow,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Bool {
   case window {
-    Some(Broker(unit_id:)) ->
-      result.is_ok(flagged_checked(
-        window: broker_window(unit_id:),
-        player:,
-        facts:,
-        tables:,
-      ))
+    Some(Broker(unit_id:)) | Some(Auctioneer(unit_id:)) -> {
+      let wanted = of(unit_id)
+      window == Some(wanted.opened)
+      && result.is_ok(flagged_checked(window: wanted, player:, facts:, tables:))
+    }
     None
     | Some(Vendor(..))
     | Some(Trainer(..))
@@ -868,7 +938,7 @@ pub type Click {
   /// A banker or realm banker, a creature or a static object.
   BankClick
   RegistrarClick
-  BrokerClick
+  MarketClick
 }
 
 /// Why the shared check refuses a click, or the refusal of the kind's own row check.
@@ -912,7 +982,7 @@ pub fn click_check(
     | unit_facts.Object(talkable:), ChairClick
     | unit_facts.Object(talkable:), BankClick
     | unit_facts.Object(talkable:), RegistrarClick
-    | unit_facts.Object(talkable:), BrokerClick
+    | unit_facts.Object(talkable:), MarketClick
     -> Ok(talkable)
     unit_facts.Object(..), VendorClick | unit_facts.AnotherPlayer(..), _ ->
       Error(ClickNotACreature)
@@ -960,7 +1030,7 @@ pub fn click_check(
     | ChairClick
     | BankClick
     | RegistrarClick
-    | BrokerClick -> {
+    | MarketClick -> {
       use _ <- result.try(alive())
       use _ <- result.try(not_hostile())
       use found <- result.try(row())
@@ -1100,6 +1170,7 @@ pub fn station_held(
     | Some(RealmBanker(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> Error(NoStationWindow(unit_id:))
   }
 }
@@ -1120,6 +1191,7 @@ pub fn bank_held(
     | Some(Station(..))
     | Some(Registrar(..))
     | Some(Broker(..))
+    | Some(Auctioneer(..))
     | None -> None
   }
   use #(unit_id, kind) <- option.then(held)
@@ -1291,6 +1363,85 @@ pub fn vendor_opened(
   })
 }
 
+/// The vendor's window a right-click opens: `vendor_opened` with the reach, after the two
+/// control states the client's CheckInteractionTarget asks of a unit it holds, the player's
+/// (60) then the unit's (61) (`opcode.0x7ea`). A unit that is not in the picture is 59
+/// before either.
+fn vendor_clicked(
+  unit_id unit_id: Int,
+  player player: interaction_player.Player,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+  vendors vendors: Vendors,
+) -> Result(Vendor, VendorRefusal) {
+  use _ <- result.try(case dict.has_key(facts.units, unit_id) {
+    False -> Ok(Nil)
+    True ->
+      player_has_actions(unit_id:, facts:, tables:)
+      |> result.try(fn(_) { vendor_has_actions(unit_id:, facts:, tables:) })
+  })
+  vendor_opened(unit_id:, player:, facts:, tables:, vendors:, reach: CheckReach)
+}
+
+/// The refusal 60 of a request to the vendor `unit_id` while the player holds a crowd
+/// control state that takes its actions away (`0x1403d3a60`, `CCStates.flags`).
+pub fn player_has_actions(
+  unit_id unit_id: Int,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, VendorRefusal) {
+  without_action_states(held: facts.control.held_states, tables:)
+  |> result.map_error(fn(state) {
+    VendorRefusal(
+      unit_id:,
+      code: vendor_buyer_no_action,
+      reason: PlayerUnderControl,
+      why: "while the player holds crowd control state "
+        <> int.to_string(crowd_control_state.to_value(state))
+        <> ", which takes its actions away",
+    )
+  })
+}
+
+/// The refusal 61 of a request to the vendor `unit_id` while that unit holds such a state.
+pub fn vendor_has_actions(
+  unit_id unit_id: Int,
+  facts facts: Facts,
+  tables tables: table_store.Tables,
+) -> Result(Nil, VendorRefusal) {
+  let held = case dict.get(facts.units, unit_id) {
+    Ok(unit_facts.Creature(talkable:)) -> talkable.held
+    Ok(unit_facts.Object(..)) | Ok(unit_facts.AnotherPlayer(..)) | Error(Nil) -> []
+  }
+  without_action_states(held:, tables:)
+  |> result.map_error(fn(state) {
+    VendorRefusal(
+      unit_id:,
+      code: vendor_no_action,
+      reason: VendorUnderControl,
+      why: "a unit that holds crowd control state "
+        <> int.to_string(crowd_control_state.to_value(state))
+        <> ", which takes its actions away",
+    )
+  })
+}
+
+/// `Ok` when none of `held` takes actions away, else the first that does.
+fn without_action_states(
+  held held: List(CrowdControlState),
+  tables tables: table_store.Tables,
+) -> Result(Nil, CrowdControlState) {
+  case
+    crowd_control.first_masked(
+      mask: crowd_control.no_action_mask(tables:),
+      held:,
+    )
+  {
+    Ok(state) -> Error(state)
+    Error(Nil) -> Ok(Nil)
+  }
+}
+
 /// The answer to a vendor request the client would have refused: the log line, then the
 /// client's code and the refusing window. One warning for each reason, a debug line after.
 fn vendor_refused_with(
@@ -1366,6 +1517,7 @@ fn reason_of(declined declined: Declined) -> String {
     NotABanker(..) -> "not a banker"
     NotARegistrar(..) -> "not a guild registrar"
     NotABroker(..) -> "not a commodity broker"
+    NotAnAuctioneer(..) -> "not an auctioneer"
     BelowTrainerLevel(..) -> "below trainer level"
     NotAStation(..) -> "not a station"
     BelowStationLevel(..) -> "below station level"
@@ -1467,34 +1619,17 @@ fn describe(declined declined: Declined) -> String {
       <> int.to_string(station)
       <> ", but the player holds no active crafting tradeskill that fits it: the client marks no such unit with kind 44"
     NotARegistrar(unit_id:, creature_id:) ->
-      "0x07EA kind "
-      <> int.to_string(registrar_kind)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit 0x100"
+      unflagged(kind: registrar_kind, unit_id:, creature_id:, bit: "0x100")
     NotABroker(unit_id:, creature_id:) ->
-      "0x07EA kind "
-      <> int.to_string(commodity_kind)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit 0x20000"
+      unflagged(kind: commodity_kind, unit_id:, creature_id:, bit: "0x20000")
+    NotAnAuctioneer(unit_id:, creature_id:) ->
+      unflagged(kind: auction_kind, unit_id:, creature_id:, bit: "0x40000")
     NotABanker(unit_id:, creature_id:, kind:) -> {
       let #(sent, flag) = case kind {
         bank.CharacterBank -> #(bank_kind, "0x1")
         bank.RealmBank -> #(realm_bank_kind, "0x10000000")
       }
-      "0x07EA kind "
-      <> int.to_string(sent)
-      <> " names unit "
-      <> int.to_string(unit_id)
-      <> ", whose Creature2 row "
-      <> int.to_string(creature_id.value)
-      <> " has no activationFlags bit "
-      <> flag
+      unflagged(kind: sent, unit_id:, creature_id:, bit: flag)
       <> ": the client marks no such unit with that kind"
     }
     NotAFlightPath(unit_id:, creature_id:) ->
@@ -1562,10 +1697,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Vendor window",
-      missing: "the refusal of a vendor's request for a player in a control state (60, 61): the server opens the window for a stunned player",
-    ),
-    gap.Entry(
-      area: "Vendor window",
       missing: "the refusal of a vendor's request for a player in combat: the server opens the window for a player in combat",
     ),
     gap.Entry(
@@ -1585,4 +1716,21 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "the item location 5 (96 slots, 0x1403faa60) has no name and no step builds it",
     ),
   ]
+}
+
+/// What is logged of a click whose creature's row lacks the activationFlags bit its kind asks.
+fn unflagged(
+  kind kind: Int,
+  unit_id unit_id: Int,
+  creature_id creature_id: Creature2Id,
+  bit bit: String,
+) -> String {
+  "0x07EA kind "
+  <> int.to_string(kind)
+  <> " names unit "
+  <> int.to_string(unit_id)
+  <> ", whose Creature2 row "
+  <> int.to_string(creature_id.value)
+  <> " has no activationFlags bit "
+  <> bit
 }

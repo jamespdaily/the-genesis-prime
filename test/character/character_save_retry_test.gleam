@@ -11,11 +11,14 @@
 //// - A camp's save that got no answer is asked again as a periodic one is, five asks in all, and
 ////   the player is held in the stay: only an end replaces it (the step's failure table).
 
+import character/event_pay_support as pay
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/data/message/disconnect_reason
+import genesis_prime/data/world/event_medal.{Gold, Speed}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/ability_charges
@@ -29,6 +32,8 @@ import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import support/character_rule_driver_support as driver
+import support/durability_support
+import support/facts_support
 import support/quest_support
 import tools/owned_test
 
@@ -393,6 +398,157 @@ pub fn an_ask_of_another_kind_that_fails_in_the_end_retry_wait_ends_nothing_and_
   })
 }
 
+// ---- a repair and a death's wear while a save waits ----
+
+/// The character once the store answered the repair it was asked: one item, from a loss to
+/// none.
+fn repair_answered(
+  state state: State,
+  rules rules: Rules,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let repair =
+    vendor_repair.Repair(held: 100, cost: 1, repaired: [
+      store.DurabilityChange(item_guid: 1, lost: 0),
+    ])
+  let asking =
+    character.State(
+      ..state,
+      asking: Some(character_ask.Repairing(
+        repair:,
+        facts: facts_support.none(),
+        seq: 1,
+      )),
+    )
+  driver.steps_at(state: asking, rules:, ms: 2000, messages: [
+    character_message.Answered(
+      outcome: character_ask.Answered(answer: store.ForItems(answer:)),
+    ),
+  ])
+}
+
+/// The wear a place save holds, as each item's points lost by guid.
+fn wear_of(request request: store.Request) -> List(#(Int, Int)) {
+  let assert store.Move(store.SavePlace(wear:, ..)) = request as "a place save"
+  list.map(wear, fn(worn) { #(worn.item_guid, worn.lost) })
+}
+
+/// The store ends a save's statement before the asker stops waiting for it
+/// (`platform/store/unit_of_work`), so a save asked again is the last word on an item's loss:
+/// with the losses of its first asking it would undo a repair paid for in the wait, or lose a
+/// death met in it.
+pub fn a_save_asked_again_holds_the_wear_the_character_has_now_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = driver.a_player_with(quests: [])
+  // An armor of 25 points at the most, 3 of them lost.
+  let player =
+    driver.Player(
+      ..player,
+      character: character.State(..player.character, items: [
+        durability_support.item(
+          guid: 1,
+          item2_id: 13_154,
+          location: 0,
+          bag_index: 0,
+          lost: 3,
+        ),
+      ]),
+    )
+  let repaired = fn(state, rules) {
+    repair_answered(state:, rules:, answer: store.ItemsSaved).0
+  }
+  let not_repaired = fn(state, rules) {
+    repair_answered(state:, rules:, answer: store.ItemsNotSaved).0
+  }
+  let died = fn(state, rules) {
+    let #(state, outs) =
+      driver.steps_at(state:, rules:, ms: 2000, messages: [
+        character_message.Event(
+          from: player.unit.address,
+          facts: facts_support.none(),
+          event: character_message.Died,
+        ),
+      ])
+    assert asks(outs:) == [] as "a death asks the store nothing"
+    state
+  }
+  let #(periodic, first, _) = periodic_wait(player:, rules:, at: 1000)
+  let #(ending, ending_rules, last) = end_wait(player:, rules:)
+  let #(camping, camped, _) = camp_wait(player:, rules:)
+  list.each(
+    [
+      #("a periodic save", periodic, rules, first),
+      #("a camp's save", camping, rules, camped),
+      #("an end's save", ending, ending_rules, last),
+    ],
+    fn(save) {
+      let #(which, waiting, rules, asked) = save
+      assert wear_of(request: asked) == [#(1, 3)] as which
+      list.each(
+        [
+          #("nothing", fn(state, _) { state }, [#(1, 3)]),
+          #("a repair", repaired, [#(1, 0)]),
+          #("a repair that was not saved", not_repaired, [#(1, 3)]),
+          #("a death", died, [#(1, 4)]),
+        ],
+        fn(row) {
+          let #(what, happens, wear) = row
+          let why = which <> " asked again after " <> what
+          let #(_, outs) =
+            driver.steps_at(
+              state: happens(waiting, rules),
+              rules:,
+              ms: 3000,
+              messages: [character_message.SaveRetry],
+            )
+          let again = asked_request(outs:)
+          assert wear_of(request: again) == wear as why
+          let assert store.Move(store.SavePlace(..) as first) = asked
+          let assert store.Move(store.SavePlace(..) as second) = again
+          assert store.SavePlace(..second, wear: first.wear) == first
+            as { why <> ": all else is the save first asked, its number too" }
+        },
+      )
+    },
+  )
+}
+
+/// A turn-in saves the place under a higher number, so the save that waits then writes nothing
+/// (`save_place.sql`): a camp leaves with that answer, and the turn-in's own save is the last
+/// that can write what a death took before it.
+pub fn a_turn_in_paid_while_a_camps_save_waits_holds_the_wear_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) = pay.a_player(level: 10)
+  // An armor of 25 points at the most, 3 of them lost before the camp.
+  let player =
+    driver.Player(
+      ..player,
+      character: character.State(..player.character, items: [
+        durability_support.item(
+          guid: 1,
+          item2_id: 13_154,
+          location: 0,
+          bag_index: 0,
+          lost: 3,
+        ),
+      ]),
+    )
+  let #(waiting, _, _) = camp_wait(player:, rules:)
+  let #(died, _) =
+    driver.steps_at(state: waiting, rules:, ms: 1500, messages: [
+      character_message.Event(
+        from: player.unit.address,
+        facts: facts_support.none(),
+        event: character_message.Died,
+      ),
+    ])
+  let #(_, request) =
+    pay.paid(state: died, rules:, unit: player.unit, kind: Speed, tier: Gold)
+  let assert store.TurnInQuest(wear:, ..) = request as "the pay is a turn-in"
+  assert wear == [store.DurabilityChange(item_guid: 1, lost: 4)]
+    as "the 3 points lost before the camp and the 1 the death took in its wait"
+}
+
 /// A camp's save that got no answer at 1000 ms.
 fn camp_wait(
   player player: driver.Player,
@@ -587,9 +743,20 @@ pub fn a_unit_that_fails_with_an_ends_pull_out_answers_the_pull_test() -> Nil {
   use <- owned_test.run(20_000)
   let #(player, rules) = driver.a_player_with(quests: [])
   let rules = character_rule.Rules(..rules, ending_by_ms: Some(ends_by_ms))
+  // A death's wear that no save holds yet.
+  let worn =
+    character.State(..player.character, items: [
+      durability_support.item(
+        guid: 1,
+        item2_id: 13_154,
+        location: 0,
+        bag_index: 0,
+        lost: 3,
+      ),
+    ])
   let then = after_save.Leaving(notice: None)
   let #(pulling, _) =
-    driver.steps_at(state: player.character, rules:, ms: 1000, messages: [
+    driver.steps_at(state: worn, rules:, ms: 1000, messages: [
       character_message.Save(then:),
     ])
   let #(saving, outs) =
@@ -603,6 +770,8 @@ pub fn a_unit_that_fails_with_an_ends_pull_out_answers_the_pull_test() -> Nil {
     ])
   let assert store.Move(store.SavePlace(place:, ..)) = asked_request(outs:)
   assert place == player.unit.entered_at
+  assert wear_of(request: asked_request(outs:)) == [#(1, 3)]
+    as "the wear is saved with the place"
   assert saving.asking == Some(character_ask.SavingPlace(then:))
     as "the first end's own notice stands"
   assert list.contains(

@@ -60,7 +60,6 @@ pub type Effect {
 pub type Invitee {
   Invitee(
     name: String,
-    faction_id: Int,
     /// Its view names a guild.
     in_guild: Bool,
     /// Its view holds what the guilds service holds.
@@ -96,7 +95,6 @@ pub fn start(
   inviter_name inviter_name: String,
   guild guild: GuildId,
   guild_name guild_name: String,
-  faction_id faction_id: Int,
   name name: String,
 ) -> #(Invites, List(Effect)) {
   let watch = first_watch + invites.next_number
@@ -108,7 +106,6 @@ pub fn start(
       inviter_name:,
       guild:,
       guild_name:,
-      faction_id:,
     )
   #(
     Invites(
@@ -151,12 +148,9 @@ pub fn invited(
       Some(guild_result.CharacterAlreadyHasAGuildInvite),
     )
     use <- bool.guard(invitee.ignores, Some(guild_result.InviteDeclined))
-    // A guild takes members of its inviter's faction only, a guess the server makes, and a
-    // view that is not settled may yet name a guild.
-    use <- bool.guard(
-      invitee.faction_id != invitation.faction_id || !invitee.settled,
-      Some(guild_result.UnableToProcess),
-    )
+    // A view that is not settled may yet name a guild. No faction is tested: a guild takes
+    // players of both (the client's one sender of an invite tests none, `0x14057e7b0`).
+    use <- bool.guard(!invitee.settled, Some(guild_result.UnableToProcess))
     None
   }
   case refusal {

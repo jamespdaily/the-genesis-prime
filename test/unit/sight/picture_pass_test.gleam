@@ -44,7 +44,9 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/readiness
 import genesis_prime/unit/sight/facers
-import genesis_prime/unit/sight/shown.{ShownCreature, ShownObject, ShownPlayer}
+import genesis_prime/unit/sight/shown.{
+  ShownCreature, ShownObject, ShownPet, ShownPlayer,
+}
 import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings}
@@ -309,7 +311,8 @@ fn old_with_resolved(
           Ok(pose) -> ShownCreature(..creature, faced_yaw: Some(pose.yaw))
           Error(Nil) -> unit
         }
-      ShownCreature(..) | ShownPlayer(..) | ShownObject(..) -> unit
+      ShownCreature(..) | ShownPlayer(..) | ShownObject(..) | ShownPet(..) ->
+        unit
     }
   })
 }
@@ -1134,7 +1137,8 @@ fn reads_held_yaw(
         Ok(pose) -> pose.yaw == 99.0
         Error(Nil) -> False
       }
-    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Error(Nil) -> False
+    Ok(ShownPlayer(..)) | Ok(ShownObject(..)) | Ok(ShownPet(..)) | Error(Nil) ->
+      False
   }
 }
 

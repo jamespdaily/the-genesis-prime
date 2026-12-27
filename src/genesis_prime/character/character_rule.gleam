@@ -26,7 +26,7 @@
 ////           ToUnit(Copy(Quests)) when the view or the buttons changed, ToUnit(Release(unit))
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | SatchelMove | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
-////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Granting);
+////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Repairing | Granting);
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -66,6 +66,9 @@
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
 ////        put in the holder and sent to the client (a loot notify and a pickup unit)
+////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
+////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request: the next
+////        place save holds the wear (genesis_prime/character/item/wear)
 ////   Timer(SaveTimer | QuestResetTimer | QuestDeadlineTimer | LootHolderTimer), Save(then)
 ////        ─▶ ToUnit(ReportNow(request)); Reported(from, request, report) ─▶ Ask(SavingPlace)
 ////   Camped, MapEnded, UnitEnded, ReportLate ─▶ the save rows
@@ -160,6 +163,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
@@ -176,6 +180,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
+import genesis_prime/character/item/wear
 import genesis_prime/character/item/wearer
 import genesis_prime/character/item_store/item_store
 import genesis_prime/character/item_store/store_catalog
@@ -184,10 +189,12 @@ import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
 import genesis_prime/character/path_mission
+import genesis_prime/character/path_reward
 import genesis_prime/character/path_window
 import genesis_prime/character/public_event_pay
 import genesis_prime/character/quest/collect_source
@@ -219,6 +226,7 @@ import genesis_prime/character/support/report
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/gather
@@ -229,6 +237,7 @@ import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
 import genesis_prime/character/vendor/vendor.{type Vendors}
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
 import genesis_prime/character/who_list
@@ -238,6 +247,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
@@ -274,15 +284,21 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
+import genesis_prime/data/message/repair_asked
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
+import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/currency_type
 import genesis_prime/data/table/id.{
@@ -307,7 +323,9 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
-import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
+import genesis_prime/platform/store/store.{
+  type AccountId, type HeldItem, AccountId,
+}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
@@ -454,6 +472,8 @@ pub type Deadline {
   OfMail
   /// The next moment one of the player's commodity orders runs out.
   OfMarket
+  /// The next moment an item auction the player sells or leads runs out.
+  OfAuction
   /// The read of the visited home, gathering its owner's changes (`visit`).
   OfVisit
 }
@@ -1276,12 +1296,39 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
+    // A whisper's target answers it by itself while away or busy, unless it ignores the sender.
+    character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
+      let reply = case
+        list.contains(ignored_characters(state:), speaker.character_id)
+      {
+        True -> None
+        False -> own_status.reply(state: state.status)
+      }
+      let #(chat, effects) =
+        chat.told_answering(chat: state.chat, tell:, reply:)
+      chat_decided(state:, chat:, effects:)
+    }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
     character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
       let #(market, effects) =
         commodity.told(state: state.market, order:, filled:)
-      market_told(state: State(..state, market:), seq: None, effects:)
+      market_told(
+        state: State(..state, market:),
+        timer: OfMarket,
+        seq: None,
+        effects:,
+      )
+    }
+    character_message.Told(tell: chat_tell.Auctioned(push:, auction: sent)) -> {
+      let #(auction, effects) =
+        auction.told(state: state.auction, push:, auction: sent)
+      market_told(
+        state: State(..state, auction:),
+        timer: OfAuction,
+        seq: None,
+        effects:,
+      )
     }
     character_message.Told(tell:) -> {
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
@@ -1525,19 +1572,13 @@ fn taken(
       }
     character_message.Pause -> {
       // The pause cancelled the round's timer.
-      let state = State(..state, friends: friend_status.left(state.friends))
-      case state.retry, state.asking {
+      let paused =
+        State(..state, paused: True, friends: friend_status.left(state.friends))
+      case state.asking {
         // A periodic save waiting to be asked again is dropped with the stay: its claim begins
-        // a new one. An end's is kept, for its notice waits for it, and a camp's, for the player
-        // leaves after it.
-        Some(_), None ->
-          case save_held(state:) {
-            True -> #(State(..state, paused: True), [])
-            False -> #(State(..state, paused: True, retry: None), [
-              CancelsSaveRetry,
-            ])
-          }
-        Some(_), Some(_) | None, _ -> #(State(..state, paused: True), [])
+        // a new one.
+        None -> periodic_retry_dropped(state: paused)
+        Some(_) -> #(paused, [])
       }
     }
     character_message.Resume -> {
@@ -1855,14 +1896,10 @@ fn left_behind(
     trade_decided(state:, decided: trade.left(trade: state.trade))
   // A periodic save's wait ends with the stay (its timer is not a stay timer, for an end's wait
   // must outlast a pause and a lost map); an end's or a camp's wait goes on.
-  let #(retry, cancelled_wait) = case state.retry, save_held(state:) {
-    Some(_), False -> #(None, [CancelsSaveRetry])
-    Some(_), True | None, _ -> #(state.retry, [])
-  }
+  let #(state, cancelled_wait) = periodic_retry_dropped(state:)
   #(
     State(
       ..state,
-      retry:,
       loot_holder: loot_holder.cleared(holder: state.loot_holder),
       props: decor_prop.Away,
       friends: friend_status.left(state.friends),
@@ -2000,6 +2037,8 @@ fn answered(
         character_ask.OwedAgain(text:) -> owed_again(state:, text:)
         character_ask.MarketUnanswered(asking:, intent:, text:) ->
           market_unanswered(state:, now:, asking:, intent:, text:)
+        character_ask.AuctionUnanswered(asking:, intent:, text:) ->
+          auction_unanswered(state:, now:, asking:, intent:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.ExpiryUnanswered(text:) -> #(state, [
@@ -2132,6 +2171,8 @@ fn read_store(
       buy_answered(state:, rules:, now:, purchase:, facts:, seq:, answer:)
     character_ask.ReadSelling(sale:, facts:, seq:, answer:) ->
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
+    character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
+      repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
     character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
     character_ask.ReadTakingCash(
@@ -2262,6 +2303,15 @@ fn read_store(
       change_answered(state:, rules:, change:, seq:, place:, answer:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievements_answered(state:, rules:, now:, changes:, answer:)
+    character_ask.ReadClaimingPathReward(path_reward_id:, grow:, answer:) ->
+      path_reward_answered(
+        state:,
+        rules:,
+        now:,
+        path_reward_id:,
+        grow:,
+        answer:,
+      )
     character_ask.ReadSavingPathMissions(
       missions:,
       path_experience:,
@@ -2297,6 +2347,8 @@ fn read_store(
       mail_deleted(state:, mail_ids:, seq:, answer:)
     character_ask.ReadMarket(asking:, intent:, answer:) ->
       market_answered(state:, rules:, now:, asking:, intent:, answer:)
+    character_ask.ReadAuction(asking:, intent:, answer:) ->
+      auction_answered(state:, rules:, now:, asking:, intent:, answer:)
     character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
       swap_answered(state:, rules:, now:, invite:, attempt:, swap:, answer:)
     character_ask.ReadReportSaved(answer:) ->
@@ -2319,6 +2371,8 @@ fn read_store(
       keys_told(state:, effects: keys.saved(answer:))
     character_ask.ReadKeySetKindSaved(kind:, answer:) ->
       key_set_kind_saved(state:, kind:, answer:)
+    character_ask.ReadOwnStatusSaved(write:, answer:) ->
+      own_status_saved(state:, rules:, write:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadDecor(save:, answer:) ->
@@ -2443,8 +2497,9 @@ fn friends_read(
 }
 
 /// What the client asks of the friends window beyond the entries' adds and removals: the zones
-/// of friends (0x3BF), read from the who table, and a note set by name (0x3C8). The unit
-/// forwards both, and each is settled first, for an ask ends the step.
+/// of friends (0x3BF), read from the who table, a note set by name (0x3C8), and the six requests
+/// of the player's own status (`own_status`). The unit forwards each, and each is settled first,
+/// for an ask ends the step.
 fn friend_window_asked(
   state state: State,
   rules rules: Rules,
@@ -2474,8 +2529,91 @@ fn friend_window_asked(
         asked: friendship.SetsNoteByName(message:),
         own_realm: rules.realm_id,
       )
+    friend_window_asked.AccountSetPresence(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsPresence(message:))
+    friend_window_asked.AccountSetAutoReplies(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsReplies(message:))
+    friend_window_asked.AccountSetDisplayName(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsDisplayName(message:),
+      )
+    friend_window_asked.AccountSetPublicNote(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsPublicNote(message:),
+      )
+    friend_window_asked.AccountSetIgnoreStrangers(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsIgnoreStrangers(message:),
+      )
+    friend_window_asked.FriendshipSetLock(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
   }
   #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
+}
+
+/// One of the client's requests about the player's own status: the rule's answer and what it
+/// saves. The chat takes the state held, for the mark on the player's lines.
+fn own_status_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: own_status.Asked,
+) -> #(State, List(Out)) {
+  let AccountId(account_id) = rules.account_id
+  let #(status, effects) =
+    own_status.asked(state: state.status, asked:, account_id:)
+  let chat = chat.presence_set(chat: state.chat, presence: status.presence)
+  own_status_decided(state: State(..state, status:, chat:), rules:, effects:)
+}
+
+/// The log lines, the frames and the save of the own status rule's effects, in that order.
+fn own_status_decided(
+  state state: State,
+  rules rules: Rules,
+  effects effects: List(own_status.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, writes) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        own_status.Log(level:, text:) -> AsLine(level:, text:)
+        own_status.Send(frame:) -> AsFrame(frame:)
+        own_status.Save(write:) -> AsCarried(write)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  let #(state, asked) = case writes {
+    [] -> #(state, [])
+    [write, ..] ->
+      asks_store(
+        state:,
+        request: own_status.request(
+          write:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.SavingOwnStatus(write:),
+      )
+  }
+  #(state, list.flatten([logs, written, asked]))
+}
+
+/// The store's answer to the save of a value of the player's own status.
+fn own_status_saved(
+  state state: State,
+  rules rules: Rules,
+  write write: own_status.Write,
+  answer answer: store.OwnStatusAnswer,
+) -> #(State, List(Out)) {
+  let AccountId(account_id) = rules.account_id
+  let #(status, effects) =
+    own_status.saved(state: state.status, write:, answer:, account_id:)
+  own_status_decided(state: State(..state, status:), rules:, effects:)
 }
 
 /// The client's request for the rotation of `content_type`: the frame of the rotation it is
@@ -2990,7 +3128,8 @@ fn market_asked(
 ) -> #(State, List(Out)) {
   let player = market_player(state:, rules:, facts: Some(facts))
   case commodity.asked(asked:, player:, tables: rules.tables) {
-    commodity.Settled(effects:) -> market_told(state:, seq: Some(seq), effects:)
+    commodity.Settled(effects:) ->
+      market_told(state:, timer: OfMarket, seq: Some(seq), effects:)
     commodity.Ask(request:, asking:) ->
       asks_store(
         state:,
@@ -3050,50 +3189,73 @@ fn market_answered(
         text: "a commodity ask was answered with none it asks for",
       ),
     ])
-    Ok(left) -> {
-      let state =
-        State(..state, market: left.state, materials: left.held.materials)
-      let seq = option.map(intent, fn(intent) { intent.0 })
-      let #(state, outs) = case intent {
-        Some(#(_, facts)) if left.held != held -> {
-          let #(logs, frames, carried) = market_parts(effects: left.effects)
-          let held_before = state.items
-          let #(state, outs) =
-            items_left(
-              state:,
-              rules:,
-              now:,
-              facts:,
-              seq:,
-              left: ItemsLeft(
-                logs:,
-                frames:,
-                items: left.held.items,
-                currencies: currency.with_amount(
-                  currencies: state.currencies,
-                  currency_type_id: currency.credits_type,
-                  total: left.held.credits,
-                ),
-                buyback: state.buyback,
-                spend_answered: None,
-                timer: fn(after) {
-                  items_timer(before: held_before, after:, now:)
-                },
-              ),
-            )
-          #(state, list.append(outs, carried))
-        }
-        _ -> market_told(state:, seq:, effects: left.effects)
-      }
-      let #(state, listed) = case
-        list.contains(left.effects, commodity.ListMail)
-      {
-        True -> mail_waiting(state:, rules:)
-        False -> #(state, [])
-      }
-      #(state, list.append(outs, listed))
-    }
+    Ok(left) ->
+      market_left(
+        state: State(
+          ..state,
+          market: left.state,
+          materials: left.held.materials,
+        ),
+        rules:,
+        now:,
+        intent:,
+        changed: case left.held == held {
+          True -> None
+          False -> Some(#(left.held.items, left.held.credits))
+        },
+        timer: OfMarket,
+        effects: left.effects,
+      )
   }
+}
+
+/// A market's answer carried out, `state` already holding what the market itself keeps: the
+/// items and the credits it `changed` are taken as any item change is, and the letters made for
+/// the player have its mail listed again.
+fn market_left(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  changed changed: Option(#(List(store.HeldItem), Int)),
+  timer timer: Deadline,
+  effects effects: List(commodity.Effect),
+) -> #(State, List(Out)) {
+  let seq = option.map(intent, fn(intent) { intent.0 })
+  let #(state, outs) = case intent, changed {
+    Some(#(_, facts)), Some(#(items, credits)) -> {
+      let #(logs, frames, carried) = market_parts(effects:, timer:)
+      let held_before = state.items
+      let #(state, outs) =
+        items_left(
+          state:,
+          rules:,
+          now:,
+          facts:,
+          seq:,
+          left: ItemsLeft(
+            logs:,
+            frames:,
+            items:,
+            currencies: currency.with_amount(
+              currencies: state.currencies,
+              currency_type_id: currency.credits_type,
+              total: credits,
+            ),
+            buyback: state.buyback,
+            spend_answered: None,
+            timer: fn(after) { items_timer(before: held_before, after:, now:) },
+          ),
+        )
+      #(state, list.append(outs, carried))
+    }
+    _, _ -> market_told(state:, timer:, seq:, effects:)
+  }
+  let #(state, listed) = case list.contains(effects, commodity.ListMail) {
+    True -> mail_waiting(state:, rules:)
+    False -> #(state, [])
+  }
+  #(state, list.append(outs, listed))
 }
 
 /// A read or a settlement that got no answer: the intent is settled with nothing.
@@ -3113,19 +3275,21 @@ fn market_unanswered(
     )
   market_told(
     state: State(..state, market:),
+    timer: OfMarket,
     seq: option.map(intent, fn(intent) { intent.0 }),
     effects:,
   )
 }
 
-/// The commodity rule's effects carried out, settling the client's intent `seq` when they
-/// answer one.
+/// A market rule's effects carried out, settling the client's intent `seq` when they answer
+/// one; its timer is `timer`.
 fn market_told(
   state state: State,
+  timer timer: Deadline,
   seq seq: Option(Int),
   effects effects: List(commodity.Effect),
 ) -> #(State, List(Out)) {
-  let #(logs, frames, carried) = market_parts(effects:)
+  let #(logs, frames, carried) = market_parts(effects:, timer:)
   let #(state, outs) = case seq {
     Some(seq) ->
       intent_settled(
@@ -3144,21 +3308,173 @@ fn market_told(
   #(state, list.append(outs, carried))
 }
 
-/// The log lines, the frames and what the connection carries out of the commodity rule's
-/// effects, each in order.
+/// The log lines, the frames and what the connection carries out of a market rule's effects,
+/// each in order.
 fn market_parts(
   effects effects: List(commodity.Effect),
+  timer timer: Deadline,
 ) -> #(List(Out), List(Frame), List(Out)) {
   sorted(effects:, by: fn(effect) {
     case effect {
       commodity.Log(level:, text:) -> AsLine(level:, text:)
       commodity.Send(frame:) -> AsFrame(frame:)
       commodity.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
-      commodity.Timer(move:) ->
-        AsCarried(carried: MovesDeadline(timer: OfMarket, move:))
+      commodity.Timer(move:) -> AsCarried(carried: MovesDeadline(timer:, move:))
       commodity.ListMail -> AsNothing
     }
   })
+}
+
+// ---- the auction house ----
+
+/// What the auction rule reads of the player now: the auctioneer's window is held only for a
+/// request that came with the unit's facts.
+fn auction_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: Option(unit_facts.Facts),
+) -> auction.Player {
+  let system = reward_property.hybrid_system
+  let tier = reward_property.signature_tier
+  auction.Player(
+    character_id: state.character_id,
+    account_id: rules.account_id,
+    session_epoch: state.saves.session_epoch,
+    credits: currency.credits(currencies: state.currencies),
+    items: state.items,
+    offered: trade.offered(trade: state.trade, items: state.items),
+    allowed: allowances_of(state:, rules:),
+    listing_limit: reward_property.auction_listing_limit(
+      tables: rules.tables,
+      system:,
+      tier:,
+    ),
+    bid_limit: reward_property.auction_bid_limit(
+      tables: rules.tables,
+      system:,
+      tier:,
+    ),
+    auctioneer: case facts {
+      None -> False
+      Some(facts) ->
+        interaction.auctioneer_held(
+          window: state.window,
+          player: standing_of(state:, place: facts.place),
+          facts:,
+          tables: rules.tables,
+        )
+    },
+  )
+}
+
+/// The client's auction request: what needs no store is answered at once, any other asks the
+/// store, and the intent stays unsettled until the answer.
+fn auction_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: AuctionAsked,
+) -> #(State, List(Out)) {
+  let player = auction_player(state:, rules:, facts: Some(facts))
+  case auction.asked(asked:, player:, tables: rules.tables) {
+    auction.Settled(effects:) ->
+      market_told(state:, timer: OfAuction, seq: Some(seq), effects:)
+    auction.Ask(request:, asking:) ->
+      asks_store(
+        state:,
+        request: store.AuctionHouse(request:),
+        kind: character_ask.Auctioning(asking:, intent: Some(#(seq, facts))),
+      )
+  }
+}
+
+/// The end timer: the auctions are settled (`auction.due`).
+fn auction_due(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  let #(auction, request, asking) =
+    auction.due(
+      state: state.auction,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      tables: rules.tables,
+    )
+  asks_store(
+    state: State(..state, auction:),
+    request: store.AuctionHouse(request:),
+    kind: character_ask.Auctioning(asking:, intent: None),
+  )
+}
+
+/// The store's answer to an auction ask (`auction.answered`), carried out as the exchange's.
+fn auction_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  asking asking: auction.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  answer answer: store.AuctionAnswer,
+) -> #(State, List(Out)) {
+  let held =
+    auction.Held(
+      items: state.items,
+      credits: currency.credits(currencies: state.currencies),
+    )
+  case
+    auction.answered(
+      asking:,
+      character_id: state.character_id,
+      state: state.auction,
+      held:,
+      tables: rules.tables,
+      now_ms: now.monotonic_ms,
+      answer:,
+    )
+  {
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "an auction ask was answered with none it asks for",
+      ),
+    ])
+    Ok(left) ->
+      market_left(
+        state: State(..state, auction: left.state),
+        rules:,
+        now:,
+        intent:,
+        changed: case left.held == held {
+          True -> None
+          False -> Some(#(left.held.items, left.held.credits))
+        },
+        timer: OfAuction,
+        effects: left.effects,
+      )
+  }
+}
+
+/// A search or a settlement that got no answer: the intent is settled with what the rule
+/// answers without the store.
+fn auction_unanswered(
+  state state: State,
+  now now: Now,
+  asking asking: auction.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  text text: String,
+) -> #(State, List(Out)) {
+  let #(auction, effects) =
+    auction.unanswered(
+      asking:,
+      state: state.auction,
+      text:,
+      now_ms: now.monotonic_ms,
+    )
+  market_told(
+    state: State(..state, auction:),
+    timer: OfAuction,
+    seq: option.map(intent, fn(intent) { intent.0 }),
+    effects:,
+  )
 }
 
 /// The log lines, the frames and the chat effects of the mail rule's effects, each in order.
@@ -3526,6 +3842,7 @@ fn friend_told(
         friend_invite.invitee_told(
           invites: state.invites,
           friendships: state.friendships,
+          blocked: state.status.stored.friend_requests_blocked,
           tell:,
         )
       invite_decided(state:, invites:, effects:)
@@ -3665,6 +3982,7 @@ fn read_map(
     | character_ask.MovingSatchel(..)
     | character_ask.Buying(..)
     | character_ask.Selling(..)
+    | character_ask.Repairing(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
     | character_ask.PayingFare(..)
@@ -3688,6 +4006,7 @@ fn read_map(
     | character_ask.SavingAchievements(..)
     | character_ask.JudgingAchievements(..)
     | character_ask.SavingPathMissions(..)
+    | character_ask.ClaimingPathReward(..)
     | character_ask.SavingTitle(..)
     | character_ask.SavingTaxiNode(..)
     | character_ask.RevokingTitle(..)
@@ -3705,12 +4024,14 @@ fn read_map(
     | character_ask.TakingMail(..)
     | character_ask.DeletingMail(..)
     | character_ask.Marketing(..)
+    | character_ask.Auctioning(..)
     | character_ask.SavingReport
     | character_ask.FindingReportedPlayer(..)
     | character_ask.SavingPlayerReport(..)
     | character_ask.LoadingKeySet(..)
     | character_ask.SavingKeySet
     | character_ask.SavingKeySetKind(..)
+    | character_ask.SavingOwnStatus(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
     | character_ask.Decorating(..)
@@ -3921,6 +4242,15 @@ fn end_save_held(state state: State) -> Bool {
   }
 }
 
+/// A periodic save waiting to be asked again is dropped with its timer; an end's is kept, for
+/// its notice waits for it, and a camp's, for the player leaves after it.
+fn periodic_retry_dropped(state state: State) -> #(State, List(Out)) {
+  case state.retry, save_held(state:) {
+    Some(_), False -> #(State(..state, retry: None), [CancelsSaveRetry])
+    Some(_), True | None, _ -> #(state, [])
+  }
+}
+
 /// Whether an end's or a camp's save is held: it outlasts a pause, a lost map and the stay's end.
 fn save_held(state state: State) -> Bool {
   end_save_held(state:) || character.camp_held(state.retry)
@@ -3951,6 +4281,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
+    | character_ask.AuctionUnanswered(..)
     | character_ask.ExpiryUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
@@ -3989,6 +4320,7 @@ fn ended_without_a_save(
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
+    | character_ask.AuctionUnanswered(..)
     | character_ask.ExpiryUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
@@ -4497,7 +4829,6 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
     connection: rules.connection,
     character_id: state.character_id,
     name: state.loaded.name,
-    faction_id: state.loaded.faction_id,
     account_id: rules.account_id,
     session_epoch: state.saves.session_epoch,
     level: state.loaded.level,
@@ -5061,6 +5392,7 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     | chat_tell.Heard(..)
     | chat_tell.MailWaiting
     | chat_tell.OrderFilled(..)
+    | chat_tell.Auctioned(..)
     | chat_tell.NotHeard(..) -> []
   }
 }
@@ -5214,6 +5546,8 @@ fn forwarded(
       path_unlock_asked(state:, rules:, seq:, facts:, path: request.path)
     intent_character.PathChange(request:) ->
       path_change_asked(state:, rules:, now:, seq:, facts:, request:)
+    intent_character.PathPlace(request:) ->
+      path_place_claimed(state:, rules:, seq:, facts:, request:)
     intent_character.AccountItemTake(request:) ->
       account_item_take_requested(
         state:,
@@ -5227,10 +5561,14 @@ fn forwarded(
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Market(asked:) ->
       market_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Auction(asked:) ->
+      auction_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.ItemStore(asked:) ->
       item_store_asked(state:, rules:, now:, seq:, asked:)
     intent_character.Decor(asked:) ->
       decor_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Repair(asked: repair_asked.VendorRepair(message:)) ->
+      repair_taken(state:, rules:, seq:, facts:, repair: message)
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->
@@ -7023,11 +7361,14 @@ fn event_taken(
     // Marked guess: the client's own behaviour for a dead sitter is not checked, and the
     // server stands the player up on death.
     // A claim the map has not answered is dropped with it: its answer gives the chair back.
-    character_message.Died ->
-      case seat.stood_by_death(seated: state.seat) {
+    character_message.Died -> {
+      let #(state, stands) = case seat.stood_by_death(seated: state.seat) {
         Some(frame) -> stood(state:, frame:)
         None -> #(State(..state, claiming: None), [])
       }
+      let #(state, worn) = worn_by_death(state:, rules:, now:, facts:)
+      #(state, list.append(stands, worn))
+    }
     character_message.EventEnded(event_id:, won: True, reward:) -> #(
       State(
         ..state,
@@ -7309,7 +7650,7 @@ fn quest_done(
           after: quest_log.next_deadline(log:),
           now_ms: now.monotonic_ms,
         )
-      let state = State(..state, quests: log)
+      let state = bounties_judged(state: State(..state, quests: log), rules:)
       let #(state, told) =
         writing(state:, frames: [
           quest_log.quest_state_frame(quest_id:, state: 3, objective_id: 0),
@@ -7848,13 +8189,14 @@ fn event_paid(
   )
 }
 
-/// The titles the character is owed (`State.titles_owed`: those the load found missing and those
-/// a turn-in's achievements name), taken after the quests: the first is asked of the store as an
-/// earn's title is, with the same epoch fence, and the others follow its answers. The server's
-/// choice: the title is repaired at the next play, not saved in the transaction of the
-/// achievement, so that a title lost between the two saves (a lost answer, a crash, a logout) is
-/// granted when its achievement is next loaded. A title the character owns by then, or whose row
-/// is gone, is skipped; when none is asked the input goes on to the reward recipes.
+/// The titles the character is owed (`State.titles_owed`: those the load found missing, those
+/// a turn-in's achievements name and those the path's rewards give), taken after the quests:
+/// the first is asked of the store as an earn's title is, with the same epoch fence, and the
+/// others follow its answers. The server's choice: the title is repaired at the next play,
+/// not saved in the transaction of the achievement, so that a title lost between the two saves
+/// (a lost answer, a crash, a logout) is granted when its achievement is next loaded. A title
+/// the character owns by then, or whose row is gone, is skipped; when none is asked the input
+/// goes on to the reward recipes.
 fn titles_reconciled(
   state state: State,
   rules rules: Rules,
@@ -8296,9 +8638,85 @@ fn path_episode_entered(
       current: option.or(named, state.path_book.current),
     )
   writing(
-    state: State(..state, path_book: book),
+    state: bounties_judged(state: State(..state, path_book: book), rules:),
     frames: path_log.zone_frames(paths: told),
   )
+}
+
+/// The bounties of the episodes held judged against the quests done, the progress queued with
+/// the kills' and uses'. It is judged when a quest is completed, when an episode is entered, when
+/// the path is changed and at an entry, so a quest done before its episode counts.
+fn bounties_judged(state state: State, rules rules: Rules) -> State {
+  let book =
+    path_mission.bounties(
+      tables: rules.tables,
+      path: state.loaded.path,
+      faction: state.loaded.faction_id,
+      book: state.path_book,
+      quest_done: quest_log.is_completed(log: state.quests, quest_id: _),
+    )
+  State(..state, path_book: book)
+}
+
+/// The client's 0xF3: a claim of a place of a vista, a staking claim's scout or a cache.
+/// `path_mission.placed` checks it against the place the unit reports, and a claim that passes
+/// is queued with the path's other progress and saved at the end of the input; one refused is
+/// logged and answered with nothing, as the client changes no progress of its own.
+fn path_place_claimed(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: PathPlaceRequest,
+) -> #(State, List(Out)) {
+  let asker = asker_of(state:, rules:, place: facts.place)
+  case
+    path_mission.placed(
+      tables: rules.tables,
+      path: state.loaded.path,
+      faction: state.loaded.faction_id,
+      book: state.path_book,
+      claim: path_mission.Claim(
+        mission_id: request.path_mission_id,
+        node: request.node,
+      ),
+      stand: facts.place,
+      dead: facts.life.dead,
+      prerequisite_holds: prerequisite_held(rules:, asker:),
+    )
+  {
+    Ok(path_book) ->
+      intent_settled(
+        state: State(..state, path_book:),
+        seq:,
+        before: [],
+        frames: [],
+        told: quiet,
+        copied: [],
+      )
+    Error(refusal) ->
+      intent_dropped(
+        state:,
+        seq:,
+        text: "the claim of place "
+          <> int.to_string(request.node)
+          <> " of path mission "
+          <> int.to_string(request.path_mission_id)
+          <> " is refused: "
+          <> path_mission.refusal_text(refusal:),
+      )
+  }
+}
+
+/// Whether a Prerequisite row holds for the asker, for the path's missions and rewards.
+fn prerequisite_held(
+  rules rules: Rules,
+  asker asker: quest.Asker,
+) -> fn(Int) -> Bool {
+  fn(prerequisite_id) {
+    quest.prerequisite_holds(tables: rules.tables, prerequisite_id:, asker:)
+    == Ok(Nil)
+  }
 }
 
 /// The kills and uses counted toward the path missions, their changed rows queued for the end
@@ -8508,7 +8926,7 @@ fn path_missions_started(
   let state =
     State(..state, path_book: path_mission.Book(..state.path_book, owed: []))
   case missions {
-    [] -> loot_started(state:, rules:, now:, facts:)
+    [] -> path_rewards_started(state:, rules:, now:, facts:)
     _ -> {
       let #(path_experience, total) = case
         path_gain.add(
@@ -8567,6 +8985,10 @@ fn path_missions_answered(
             rows: path_mission.applied(rows: book.rows, changes: missions),
           ),
           path_experience:,
+          path_rewards: case path_mission.completions(changes: missions) {
+            0 -> state.path_rewards
+            _ -> path_reward.to_look(owing: state.path_rewards)
+          },
         ),
         frames: list.append(
           list.map(missions, fn(row) {
@@ -8581,6 +9003,8 @@ fn path_missions_answered(
     #(state, list.append(logs, written))
   }
   case answer {
+    store.PathRewardPaid(..) ->
+      panic as "a save of path missions is not answered as a paid reward"
     store.PathMissionsSaved -> told([])
     store.PathMissionsAlreadyStored ->
       told([
@@ -8595,6 +9019,185 @@ fn path_missions_answered(
     store.PathMissionsRefused(constraint:) -> #(state, [
       refused_log(named:, constraint:, undone: "saved"),
     ])
+  }
+}
+
+/// The reason a path reward's item is shown for (Item.CodeEnumItemUpdateReason 11,
+/// PathReward).
+const path_reward_reason = 11
+
+/// What the path owes the character, worked out when there is a reason (`path_reward.looks`),
+/// after the path mission save and before the drops: the titles are queued with the others, and
+/// the first item that has room is asked of the store. One item is asked at a time, and its
+/// answer looks again. When no owed item has room the client is told the bags are full, once,
+/// and the items are tried again when what the character holds changes.
+fn path_rewards_started(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  use <- bool.lazy_guard(
+    when: !path_reward.looks(owing: state.path_rewards, items: state.items),
+    return: fn() { loot_started(state:, rules:, now:, facts:) },
+  )
+  let due =
+    path_reward.due(
+      tables: rules.tables,
+      experience: state.path_experience,
+      rows: state.path_book.rows,
+      faction: state.loaded.faction_id,
+      paid: state.path_rewards.paid,
+      owned: state.titles,
+      holds: prerequisite_held(
+        rules:,
+        asker: asker_of(state:, rules:, place: facts.place),
+      ),
+    )
+  let titles_owed = list.unique(list.append(state.titles_owed, due.titles))
+  let state =
+    State(
+      ..state,
+      titles_owed:,
+      path_rewards: path_reward.looked(owing: state.path_rewards),
+    )
+  use <- bool.lazy_guard(when: due.items == [], return: fn() {
+    loot_started(state:, rules:, now:, facts:)
+  })
+  case inventory.size(items: state.items, tables: rules.tables) {
+    Error(why) -> bags_not_read(state:, named: "the path's rewards", why:)
+    Ok(size) ->
+      case
+        path_reward.first_fit(
+          tables: rules.tables,
+          rewards: due.items,
+          items: state.items,
+          size:,
+          unix_ms: step.unix_milliseconds(now:),
+        )
+      {
+        Ok(#(reward, placed)) ->
+          asks_store(
+            state: State(
+              ..state,
+              path_rewards: path_reward.offered(owing: state.path_rewards),
+            ),
+            request: store.PathMissions(store.ClaimPathReward(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              path_reward_id: reward.path_reward_id,
+              placed:,
+            )),
+            kind: character_ask.ClaimingPathReward(
+              path_reward_id: reward.path_reward_id,
+              grow: placed.grow,
+            ),
+          )
+        Error(failures) ->
+          path_rewards_kept(state:, rules:, now:, facts:, failures:)
+      }
+  }
+}
+
+/// No owed item could be placed: an item the tables do not read is logged as an error, and
+/// full bags are remembered with what they hold and told once.
+fn path_rewards_kept(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  failures failures: List(#(path_reward.ItemReward, item_placement.Failure)),
+) -> #(State, List(Out)) {
+  let unread =
+    list.filter_map(failures, fn(one) {
+      case one.1 {
+        item_placement.Unread(text:) ->
+          Ok(Log(
+            level: LogError,
+            text: "path reward "
+              <> int.to_string({ one.0 }.path_reward_id)
+              <> ": the item is not read: "
+              <> text,
+          ))
+        item_placement.NoRoom -> Error(Nil)
+      }
+    })
+  let full = list.any(failures, fn(one) { one.1 == item_placement.NoRoom })
+  let #(state, told) = case full {
+    False -> #(state, [])
+    True -> {
+      let #(path_rewards, untold) =
+        path_reward.full(owing: state.path_rewards, items: state.items)
+      let kept = State(..state, path_rewards:)
+      case untold {
+        False -> #(kept, [])
+        True ->
+          writing(state: kept, frames: [
+            character_frame.generic_error_frame(code: inventory.inventory_full),
+          ])
+      }
+    }
+  }
+  let #(state, started) = loot_started(state:, rules:, now:, facts:)
+  #(state, list.flatten([unread, told, started]))
+}
+
+/// The store answered the claim of a path reward's item. Paid: the item joins the bags and the
+/// client is told it, and the next owed one is looked for. A ledger that held the row already
+/// has an item the bags held here lack, and a claim not held means a later login or a stack not
+/// as held, so both end the connection and the next play loads the bags anew. A claim the
+/// database refused changed nothing: play goes on and it is owed again at the next play.
+fn path_reward_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  path_reward_id path_reward_id: Int,
+  grow grow: List(store.StackGrowth),
+  answer answer: store.PathMissionsAnswer,
+) -> #(State, List(Out)) {
+  let named = "the claim of path reward " <> int.to_string(path_reward_id)
+  case answer {
+    store.PathRewardPaid(made:) ->
+      claim_saved(
+        state: State(
+          ..state,
+          path_rewards: path_reward.paid(
+            owing: state.path_rewards,
+            path_reward_id:,
+          ),
+        ),
+        now:,
+        seq: None,
+        grow:,
+        made:,
+        frames: item_frame.placed_frames(
+          tables: rules.tables,
+          made:,
+          grow:,
+          now_unix_ms: step.unix_milliseconds(now:),
+          reason: path_reward_reason,
+        ),
+      )
+    store.PathMissionsAlreadyStored -> #(state, [
+      Ends(
+        level: LogWarning,
+        text: named
+          <> ": an earlier claim made the item, and the bags held here lack it",
+      ),
+    ])
+    store.PathMissionsNotHeld -> #(state, [
+      Ends(
+        level: LogWarning,
+        text: named
+          <> ": a later login holds the character, or a stack is not as the server held it",
+      ),
+    ])
+    store.PathMissionsRefused(constraint:) -> #(state, [
+      refused_log(named:, constraint:, undone: "given"),
+    ])
+    store.PathMissionsSaved ->
+      panic as "a path reward's claim is not answered as a save of path missions"
   }
 }
 
@@ -9190,6 +9793,29 @@ fn drawn(
         entropy:,
       )
     Some(character.Rolling(
+      waiting: character.WaitingCircuitStart(starting:, facts:),
+      ..,
+    )) ->
+      circuit_start_drawn(
+        state: State(..state, rolling: None),
+        rules:,
+        starting:,
+        facts:,
+        entropy:,
+      )
+    Some(character.Rolling(
+      waiting: character.WaitingCircuitRoll(judged:, held:, facts:),
+      ..,
+    )) ->
+      circuit_rolled(
+        state: State(..state, rolling: None),
+        rules:,
+        judged:,
+        held:,
+        facts:,
+        entropy:,
+      )
+    Some(character.Rolling(
       waiting: character.WaitingGather(gathered:, facts:),
       ..,
     )) ->
@@ -9465,6 +10091,7 @@ fn ask_turn_in(
       path_experience: state.path_experience,
       quests: quest_log.rows(log: turn_in.log, now_ms: now.monotonic_ms),
       action_sets: limited_action_set.rows(saved: state.action_sets),
+      wear: wear.to_save(tables: rules.tables, items: state.items),
     )
   let kind = character_ask.TurningIn(turn_in:, facts:, seq:)
   let #(logs, logged) = achievements_unread(state:, earned:)
@@ -9708,6 +10335,8 @@ fn turn_in_answered(
             list.map(titled.grants, fn(source) { source.title_id }),
           )),
         )
+      // A quest the turn-in completed may be a column of a bounty.
+      let state = bounties_judged(state:, rules:)
       let #(state, items_out, items_wait) = case
         items != held_before || joined
       {
@@ -10248,6 +10877,108 @@ fn sold(
         kind: character_ask.Selling(sale:, facts:, seq:),
       )
     Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// The client's 0x14C: a refusal is answered at once, an accepted repair asks the store. An
+/// item offered in a trade is repaired as any other, and its offer is then taken back
+/// (`items_left`).
+fn repair_taken(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  repair repair: VendorRepair,
+) -> #(State, List(Out)) {
+  case
+    vendor_repair.take(
+      repair:,
+      items: state.items,
+      currencies: state.currencies,
+      opened: interaction.vendor_of(window: state.window),
+      life: facts.life,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+      vendors: rules.quests.vendors,
+      logged: state.logged,
+    )
+  {
+    Ok(vendor_repair.Refused(effects:, logged:)) -> {
+      let #(logs, frames) = trade_effects(effects:)
+      intent_settled(
+        state: State(..state, logged:),
+        seq:,
+        before: logs,
+        frames:,
+        told: quiet,
+        copied: [],
+      )
+    }
+    Ok(vendor_repair.Asks(repair:, logged:)) ->
+      asks_store(
+        // The repair writes losses a place save holds, so no later save repeats the last one.
+        state: State(
+          ..state,
+          logged:,
+          saves: character.forget_acknowledged(saves: state.saves),
+        ),
+        request: vendor_repair.request(
+          repair:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.Repairing(repair:, facts:, seq:),
+      )
+    Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
+  }
+}
+
+/// The player died: each worn item that holds durability loses a share of it at once, the
+/// client is told and the unit is given the items and, when one broke, its gear
+/// (`items_left`). The store is asked nothing, so a death never waits for it: the next place
+/// save writes the wear, and a move of the item before that writes it with the place
+/// (`store.ItemMove`). Nothing worn with durability left does nothing.
+fn worn_by_death(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let percent = rules.numbers.gear_death_loss_percent
+  case wear.taken(tables: rules.tables, items: state.items, percent:) {
+    [] -> #(state, [])
+    worn -> {
+      let held_before = state.items
+      let #(items, effects) =
+        wear.death(
+          tables: rules.tables,
+          items: held_before,
+          worn:,
+          amount: int.to_float(percent) /. 100.0,
+          unit_id: facts.own_unit_id,
+        )
+      let #(logs, frames) = trade_effects(effects:)
+      items_left(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq: None,
+        left: ItemsLeft(
+          logs:,
+          frames:,
+          items:,
+          currencies: state.currencies,
+          buyback: state.buyback,
+          spend_answered: None,
+          timer: fn(held) {
+            items_timer(before: held_before, after: held, now:)
+          },
+        ),
+      )
+    }
   }
 }
 
@@ -11567,14 +12298,7 @@ fn placed_item(
   then then: fn(store.Placed) -> #(State, List(Out)),
 ) -> #(State, List(Out)) {
   case inventory.size(items: state.items, tables: rules.tables) {
-    Error(why) -> #(state, [
-      Ends(
-        level: LogError,
-        text: named
-          <> ", whose bags are not read: "
-          <> inventory.describe(refusal: why),
-      ),
-    ])
+    Error(why) -> bags_not_read(state:, named:, why:)
     Ok(size) ->
       case
         item_placement.place(
@@ -11617,6 +12341,22 @@ fn placed_item(
         Ok(#(placed, _)) -> then(placed)
       }
   }
+}
+
+/// Bags the server cannot read end the connection, as the daily login's claim does.
+fn bags_not_read(
+  state state: State,
+  named named: String,
+  why why: inventory.Refusal,
+) -> #(State, List(Out)) {
+  #(state, [
+    Ends(
+      level: LogError,
+      text: named
+        <> ", whose bags are not read: "
+        <> inventory.describe(refusal: why),
+    ),
+  ])
 }
 
 /// The tracks held with the row of its track put first in place of the one held.
@@ -11837,16 +12577,19 @@ fn change_answered(
       )
     let #(copied, out, wait) =
       copy_sent(
-        state: State(
-          ..state,
-          loaded: store.Character(..state.loaded, path: change.path_after),
-          path_book: path_mission.Book(
-            ..state.path_book,
-            held: paths.held,
-            current: path_log.current_episode(paths:),
+        state: bounties_judged(
+          rules:,
+          state: State(
+            ..state,
+            loaded: store.Character(..state.loaded, path: change.path_after),
+            path_book: path_mission.Book(
+              ..state.path_book,
+              held: paths.held,
+              current: path_log.current_episode(paths:),
+            ),
+            path_changed_at: Some(change.changed_at_after),
+            account_currencies:,
           ),
-          path_changed_at: Some(change.changed_at_after),
-          account_currencies:,
         ),
         change: PathChanged(path: change.path_after),
         before: [],
@@ -12492,8 +13235,9 @@ fn path_gain_chosen(
           <> nothing_said(reason:, path:, amount:),
         ),
       ])
-    path_gain.Added(path_experience:, total:) ->
-      writing(State(..state, path_experience:), [
+    path_gain.Added(path_experience:, total:) -> {
+      let path_rewards = path_reward.to_look(owing: state.path_rewards)
+      writing(State(..state, path_experience:, path_rewards:), [
         character_frame.path_experience_frame(total:),
         chat.system_line_frame(
           text: "path experience "
@@ -12506,6 +13250,7 @@ fn path_gain_chosen(
           )),
         ),
       ])
+    }
   }
 }
 
@@ -13333,6 +14078,44 @@ fn sale_answered(
   )
 }
 
+/// The store answered a repair.
+fn repair_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  repair repair: vendor_repair.Repair,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let #(items, currencies, effects) =
+    vendor_repair.answered(
+      tables: rules.tables,
+      repair:,
+      items: state.items,
+      currencies: state.currencies,
+      answer:,
+    )
+  let #(logs, frames) = trade_effects(effects:)
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs:,
+      frames:,
+      items:,
+      currencies:,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
 /// The store answered the currency total a development command set, a character's or an
 /// account's: the total the answer holds, the client's frames and one system line; or the
 /// failure logged and one system line with nothing changed. Any other answer is none a
@@ -13500,6 +14283,7 @@ fn timer_fired(
   case timer {
     character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.MarketTimer -> market_due(state:, rules:)
+    character_message.AuctionTimer -> auction_due(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
@@ -14192,9 +14976,9 @@ fn saved_or_skipped(
 }
 
 /// The save retry timer fired: when `state.retry` still holds the request, and an end has time
-/// left, the same request is asked again (`Ask` with the same epoch and save sequence); an end
-/// with no time left gives up (`save_retry.decide`); a firing after the retry was cancelled or
-/// superseded asks nothing.
+/// left, the same request is asked again (`Ask` with the same epoch and save sequence), with
+/// the wear the items have now; an end with no time left gives up (`save_retry.decide`); a
+/// firing after the retry was cancelled or superseded asks nothing.
 fn retry_due(
   state state: State,
   rules rules: Rules,
@@ -14219,9 +15003,17 @@ fn retry_due(
         | after_save.Rejoining(..), _
         -> {
           let kind = character_ask.SavingPlace(then:)
+          // The wear is the one the items have now: with the losses of its first asking the save
+          // would undo a repair paid for in the wait, or lose a death met in it.
+          let request =
+            store.SavePlace(
+              ..request,
+              wear: wear.to_save(tables: rules.tables, items: state.items),
+            )
           #(
             State(
               ..state,
+              saves: character.asking_save(saves: state.saves, request:),
               retry: Some(character.Retry(
                 request:,
                 then:,
@@ -14230,7 +15022,7 @@ fn retry_due(
               )),
               asking: Some(kind),
             ),
-            [Ask(request:, kind:)],
+            [Ask(request: store.Move(request:), kind:)],
           )
         }
       }
@@ -14291,7 +15083,7 @@ fn ask_report_save(
       pulling: None,
       asking: Some(kind),
       retry: Some(character.Retry(
-        request: store.Move(request: save),
+        request: save,
         then:,
         tries: 1,
         saved: character_ask.NotSaved,
@@ -14327,6 +15119,7 @@ fn report_save(
     quests: quest_log.rows(log: state.quests, now_ms: now.monotonic_ms),
     action_sets: limited_action_set.rows(saved: state.action_sets),
     daily_login: state.daily_login,
+    wear: wear.to_save(tables: rules.tables, items: state.items),
   )
 }
 
@@ -14661,10 +15454,12 @@ fn places_of(state state: State) -> discovery.Places {
   )
 }
 
-/// The craft the unit's cast raised at its last go: `craft.decide` judges it over what the
-/// character holds. One that makes nothing is logged and the client is told 0x853 pass 0 (it
-/// keeps a craft pending until that arrives); one it accepts asks the store for the materials,
-/// the item and the experience together, and the frames and the state wait for the answer.
+/// The craft the unit's cast raised. One of a recipe of a circuit tradeskill that is no plain
+/// one is the start of a circuit craft, raised at its press; every other is a plain craft at its
+/// last go, which `craft.decide` judges over what the character holds. One that makes nothing is
+/// logged and the client is told 0x853 pass 0 (it keeps a craft pending until that arrives); one
+/// it accepts asks the store for the materials, the item and the experience together, and the
+/// frames and the state wait for the answer.
 fn craft_taken(
   state state: State,
   rules rules: Rules,
@@ -14674,6 +15469,19 @@ fn craft_taken(
   count count: Int,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
+  let circuit =
+    craft.schematic_row(tables: rules.tables, schematic_id: schematic)
+    |> result.map(fn(row) {
+      !craft_spell.is_plain(schematic: row)
+      && craft_spell.is_of_a_circuit_tradeskill(
+        tables: rules.tables,
+        schematic: row,
+      )
+    })
+    |> result.unwrap(False)
+  use <- bool.lazy_guard(when: circuit, return: fn() {
+    circuit_started(state:, rules:, station:, schematic:, count:, facts:)
+  })
   let decided =
     craft.decide(
       window: state.window,
@@ -14713,6 +15521,226 @@ fn craft_taken(
         kind: character_ask.Crafting(crafted:, facts:),
       )
   }
+}
+
+/// The start of a circuit craft: a refusal is told as 0x854 with the craft held, since the
+/// client is busy from its press until a 0x854 or a 0x853 comes; a start the rule accepts draws
+/// the element of each socket.
+fn circuit_started(
+  state state: State,
+  rules rules: Rules,
+  station station: Int,
+  schematic schematic: Int,
+  count count: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case
+    circuit_craft.start(
+      at: grid_at(state:, rules:, station:, facts:),
+      current: state.grid_craft.current,
+      schematic_id: schematic,
+      count:,
+      book: state.tradeskills,
+      known: state.schematics,
+      materials: state.materials,
+      items: state.items,
+    )
+  {
+    Error(why) ->
+      grid_unfinished(
+        state:,
+        what: "the start of a circuit craft of " <> craft.named(schematic),
+        why: circuit_craft.refusal_text(why),
+      )
+    Ok(starting) ->
+      draws_or(
+        state:,
+        count: circuit_craft.draw_bytes(sockets: starting.sockets),
+        waiting: character.WaitingCircuitStart(starting:, facts:),
+        otherwise: fn(state) { #(state, []) },
+      )
+  }
+}
+
+/// The host drew the elements: the store is asked for the materials and the craft.
+fn circuit_start_drawn(
+  state state: State,
+  rules rules: Rules,
+  starting starting: circuit_craft.Starting,
+  facts facts: unit_facts.Facts,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let start =
+    grid_craft.Start(
+      ..starting.start,
+      socket_groups: circuit_craft.elements(sockets: starting.sockets, entropy:),
+    )
+  craft_start_asked(state:, rules:, start:, facts:, seq: None)
+}
+
+/// The store is asked for the materials and the craft of `start`.
+fn craft_start_asked(
+  state state: State,
+  rules rules: Rules,
+  start start: grid_craft.Start,
+  facts facts: unit_facts.Facts,
+  seq seq: Option(Int),
+) -> #(State, List(Out)) {
+  grid_saves(
+    state:,
+    save: grid_craft.SavingStart(start:, facts:, seq:),
+    request: store.StartCraft(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      tradeskill_id: start.tradeskill_id,
+      experience: start.experience,
+      tradeskill_schematic2_id: start.schematic_id,
+      craft_count: start.count,
+      socket_groups: start.socket_groups,
+      taken: start.taken,
+      satchel_out: start.satchel,
+    ),
+  )
+}
+
+/// Whether the finish `press` of the craft held may be made at the station.
+fn circuit_judged(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  held held: store.CurrentCraft,
+  press press: TradeskillCircuitFinish,
+  station station: Int,
+  facts facts: unit_facts.Facts,
+) -> Result(circuit_craft.Judged, circuit_craft.Refusal) {
+  circuit_craft.judge(
+    at: grid_at(state:, rules:, station:, facts:),
+    craft: held,
+    press:,
+    book: state.tradeskills,
+    materials: state.materials,
+    items: state.items,
+    currencies: state.currencies,
+    entitlements: entitlement_counts(state, rules),
+    logged: state.logged,
+    now_unix_ms: step.unix_milliseconds(now:),
+    crafter_character_id: store.character_id_number(state.character_id),
+  )
+}
+
+/// The finish cast of a circuit craft began: the craft held is pinned to it when the whole
+/// finish may be made.
+fn circuit_began(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  client_cast_id client_cast_id: Int,
+  press press: TradeskillCircuitFinish,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let what =
+    "the finish cast of the circuit craft of "
+    <> craft.named(press.schematic_id)
+  case
+    grid_craft.began(
+      state: state.grid_craft,
+      client_cast_id:,
+      schematic_id: press.schematic_id,
+      circuit: Some(press),
+    )
+  {
+    Ok(grid_craft.State(current: Some(held), ..) as grid) ->
+      case
+        circuit_judged(
+          state:,
+          rules:,
+          now:,
+          held:,
+          press:,
+          station: press.station_unit_id,
+          facts:,
+        )
+      {
+        Ok(_) -> #(State(..state, grid_craft: grid), [])
+        Error(why) ->
+          grid_unfinished(state:, what:, why: circuit_craft.refusal_text(why))
+      }
+    Ok(grid_craft.State(current: None, ..)) | Error(Nil) ->
+      grid_unfinished(
+        state:,
+        what:,
+        why: "the character holds no circuit craft of it",
+      )
+  }
+}
+
+/// The finish cast of the circuit craft `held` landed: the finish is judged again over what the
+/// character holds now, and then rolled.
+fn circuit_landed(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  held held: store.CurrentCraft,
+  press press: TradeskillCircuitFinish,
+  station station: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case circuit_judged(state:, rules:, now:, held:, press:, station:, facts:) {
+    Error(why) ->
+      grid_unfinished(
+        state:,
+        what: "the finish of the circuit craft of "
+          <> craft.named(held.tradeskill_schematic2_id),
+        why: circuit_craft.refusal_text(why),
+      )
+    Ok(judged) ->
+      draws_or(
+        state:,
+        count: random.word_bytes,
+        waiting: character.WaitingCircuitRoll(judged:, held:, facts:),
+        otherwise: fn(state) { #(state, []) },
+      )
+  }
+}
+
+/// The host drew the roll: the store is asked once for the end of the craft, the core, the
+/// credits, the item or the fail item and the experience.
+fn circuit_rolled(
+  state state: State,
+  rules rules: Rules,
+  judged judged: circuit_craft.Judged,
+  held held: store.CurrentCraft,
+  facts facts: unit_facts.Facts,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let #(outcome, crafted) = circuit_craft.rolled(judged:, entropy:)
+  let credits = currency.credits(currencies: state.currencies)
+  let credits_after = credits - judged.figures.cost
+  grid_saves(
+    state: State(..state, logged: crafted.logged),
+    save: grid_craft.SavingCircuit(
+      crafted:,
+      outcome:,
+      credits_after:,
+      craft: held,
+      facts:,
+    ),
+    request: store.FinishCircuit(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      craft_id: held.craft_id,
+      credits_held: credits,
+      credits_after:,
+      tradeskill_id: crafted.tradeskill_id,
+      experience: crafted.entry.experience,
+      experience_after: crafted.experience_after,
+      taken: crafted.taken,
+      satchel: crafted.satchel,
+      placed: [crafted.placed],
+    ),
+  )
 }
 
 /// A craft that made nothing: the log says why and the client is told 0x853 pass 0.
@@ -14757,7 +15785,7 @@ fn craft_answered(
         crafted:,
         facts:,
         made:,
-        hint: craft_spell.NoHint,
+        outcome: craft_spell.Passed(craft_spell.NoHint),
         before_result: [],
       )
     store.ItemsNotSaved ->
@@ -14801,7 +15829,7 @@ fn craft_saved(
   crafted crafted: craft.Crafted,
   facts facts: unit_facts.Facts,
   made made: List(HeldItem),
-  hint hint: craft_spell.Hint,
+  outcome outcome: craft_spell.Outcome,
   before_result before_result: List(Frame),
 ) -> #(State, List(Out)) {
   let held_before = state.items
@@ -14849,12 +15877,21 @@ fn craft_saved(
       experience_told,
       before_result,
       [
-        craft_spell.passed_frame(
-          schematic_id: crafted.schematic_id,
-          item2_id: placed.item2_id.value,
-          experience: crafted.experience_after - crafted.entry.experience,
-          hint:,
-        ),
+        case outcome {
+          craft_spell.Passed(hint:) ->
+            craft_spell.passed_frame(
+              schematic_id: crafted.schematic_id,
+              item2_id: placed.item2_id.value,
+              experience: crafted.experience_after - crafted.entry.experience,
+              hint:,
+            )
+          craft_spell.Failed ->
+            craft_spell.failed_item_frame(
+              schematic_id: crafted.schematic_id,
+              item2_id: placed.item2_id.value,
+              experience: crafted.experience_after - crafted.entry.experience,
+            )
+        },
       ],
     ])
   earned_left(
@@ -14987,21 +16024,7 @@ fn grid_asked(
             why: grid_craft.refusal_text(why),
           )
         Ok(start) ->
-          grid_saves(
-            state:,
-            save: grid_craft.SavingStart(start:, facts:, seq:),
-            request: store.StartCraft(
-              account_id: rules.account_id,
-              character_id: state.character_id,
-              session_epoch: state.saves.session_epoch,
-              tradeskill_id: start.tradeskill_id,
-              experience: start.experience,
-              tradeskill_schematic2_id: start.schematic_id,
-              craft_count: start.count,
-              taken: start.taken,
-              satchel_out: start.satchel,
-            ),
-          )
+          craft_start_asked(state:, rules:, start:, facts:, seq: Some(seq))
       }
     grid_craft.Adds(press:) ->
       case
@@ -15097,8 +16120,8 @@ fn grid_unchanged(
   )
 }
 
-/// A grid finish that makes nothing: the craft stays, and the client is told of it as after
-/// any other refusal.
+/// A grid finish, or a circuit craft's start or finish, that makes nothing: a craft held stays,
+/// and the client is told of it as after any other refusal.
 fn grid_unfinished(
   state state: State,
   what what: String,
@@ -15174,6 +16197,7 @@ fn grid_finish_told(
           state: state.grid_craft,
           client_cast_id:,
           schematic_id: tradeskill_schematic2_id,
+          circuit: None,
         )
       {
         Ok(grid) -> #(State(..state, grid_craft: grid), [])
@@ -15185,24 +16209,40 @@ fn grid_finish_told(
             why: "the character holds no grid craft of it",
           )
       }
+    craft_spell.BeganCircuit(press:) ->
+      circuit_began(state:, rules:, now:, client_cast_id:, press:, facts:)
     craft_spell.Broke -> #(unpinned, [])
     craft_spell.Landed(station_unit_id:) ->
       case grid_craft.pinned(state: state.grid_craft, client_cast_id:) {
         Error(Nil) -> #(unpinned, [
           grid_nothing_line(
-            what: "a grid finish cast that landed",
-            why: "no grid craft held is pinned to it",
+            what: "a grid or circuit finish cast that landed",
+            why: "no craft held is pinned to it",
           ),
         ])
+        // `pinned` found the pin, so it is this cast's.
         Ok(held) ->
-          grid_finished(
-            state: unpinned,
-            rules:,
-            now:,
-            held:,
-            station: station_unit_id,
-            facts:,
-          )
+          case state.grid_craft.finishing {
+            Some(grid_craft.Finishing(circuit: Some(press), ..)) ->
+              circuit_landed(
+                state: unpinned,
+                rules:,
+                now:,
+                held:,
+                press:,
+                station: station_unit_id,
+                facts:,
+              )
+            Some(grid_craft.Finishing(circuit: None, ..)) | None ->
+              grid_finished(
+                state: unpinned,
+                rules:,
+                now:,
+                held:,
+                station: station_unit_id,
+                facts:,
+              )
+          }
       }
   }
 }
@@ -15290,6 +16330,19 @@ fn grid_answered(
       )
     store.CraftStarted(craft_id:), grid_craft.SavingStart(start:, facts:, seq:)
     -> grid_started(state:, rules:, now:, start:, facts:, seq:, craft_id:)
+    store.CraftFinished(made:),
+      grid_craft.SavingCircuit(crafted:, outcome:, credits_after:, facts:, ..)
+    ->
+      circuit_crafted(
+        state: ended,
+        rules:,
+        now:,
+        crafted:,
+        outcome:,
+        credits_after:,
+        facts:,
+        made:,
+      )
     store.AdditiveAdded, grid_craft.SavingAdditive(craft:, credits_after:, seq:)
     -> grid_added(state:, craft:, credits_after:, seq:)
     store.CraftFinished(made:), grid_craft.SavingFinish(finished:, facts:, ..)
@@ -15346,10 +16399,48 @@ fn grid_crafted(
       crafted:,
       facts:,
       made:,
-      hint:,
+      outcome: craft_spell.Passed(hint),
       before_result: learned,
     )
   #(state, list.append(logs, outs))
+}
+
+/// The saved finish of a circuit craft: the credits leave, and then what any saved craft does,
+/// its 0x853 passed or not.
+fn circuit_crafted(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  crafted crafted: craft.Crafted,
+  outcome outcome: craft_spell.Outcome,
+  credits_after credits_after: Int,
+  facts facts: unit_facts.Facts,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      currencies: currency.with_amount(
+        currencies: state.currencies,
+        currency_type_id: currency.credits_type,
+        total: credits_after,
+      ),
+    )
+  craft_saved(
+    state:,
+    rules:,
+    now:,
+    crafted:,
+    facts:,
+    made:,
+    outcome:,
+    before_result: [
+      currency.changed_frame(
+        currency_type_id: currency.credits_type,
+        total: credits_after,
+      ),
+    ],
+  )
 }
 
 fn grid_not_saved(
@@ -15359,11 +16450,13 @@ fn grid_not_saved(
 ) -> #(State, List(Out)) {
   let what = grid_craft.save_text(save)
   case save {
-    grid_craft.SavingStart(seq:, ..)
+    grid_craft.SavingStart(seq: Some(seq), ..)
     | grid_craft.SavingAdditive(seq:, ..)
     | grid_craft.SavingAbandon(seq:, ..) ->
       grid_unchanged(state:, seq:, what:, why:)
-    grid_craft.SavingFinish(..) -> grid_unfinished(state:, what:, why:)
+    grid_craft.SavingStart(seq: None, ..)
+    | grid_craft.SavingFinish(..)
+    | grid_craft.SavingCircuit(..) -> grid_unfinished(state:, what:, why:)
   }
 }
 
@@ -15375,7 +16468,7 @@ fn grid_started(
   now now: Now,
   start start: grid_craft.Start,
   facts facts: unit_facts.Facts,
-  seq seq: Int,
+  seq seq: Option(Int),
   craft_id craft_id: Int,
 ) -> #(State, List(Out)) {
   let held_before = state.items
@@ -15386,6 +16479,7 @@ fn grid_started(
       craft_count: start.count,
       additive_count: 0,
       marker: grid_point.origin,
+      socket_groups: start.socket_groups,
     ))
   let state =
     State(
@@ -15401,7 +16495,7 @@ fn grid_started(
     rules:,
     now:,
     facts:,
-    seq: Some(seq),
+    seq:,
     left: ItemsLeft(
       logs: [],
       frames: list.flatten([

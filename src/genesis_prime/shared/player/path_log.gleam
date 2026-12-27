@@ -343,7 +343,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Path log at entry",
-      missing: "the object key of a repeated mission (0x14056da50): the rule compares the raw objectId, where the client maps it through PathSettlerInfrastructure for type 21 and PathExplorerArea for type 27, tables the server does not load",
+      missing: "the object key of a repeated mission (0x14056da50): the rule compares the raw objectId, where the client maps it through PathSettlerInfrastructure for type 21, which the server does not load, and PathExplorerArea for type 27, which the rule does not read",
     ),
   ]
 }

@@ -2,8 +2,11 @@
 //// stored ones, and the one sum of the two that 0x0968, the cap of a take and prerequisite type
 //// 273 read.
 ////
-//// - **Given** are BaseCharacterSlots (12), what raises the client's own 2 slots to the server's
-////   `character_slots`, and SharedRealmBankUnlock (74), without which the client's realm bank
+//// - **Given** are what makes every account a full one, not a trial one:
+////   BaseCharacterProgressionCaps (10), BaseCurrencyCaps (14) and EconomyParticipation (15),
+////   which the client's own AccountItems give to the account (`AccountItem.trial_entitlements`);
+////   BaseCharacterSlots (12), what raises the client's own 2 slots to the server's
+////   `character_slots`; and SharedRealmBankUnlock (74), without which the client's realm bank
 ////   has no slot (`player.realm_bank_capacity`).
 //// - **Stored** are what a take from the account inventory gives
 ////   (`account.account_entitlement`).
@@ -20,6 +23,14 @@ import gleam/int
 import gleam/list
 import gleam/result
 
+/// Entitlement 10, `BaseCharacterProgressionCaps`: with it the level and the path level the
+/// client says are unlocked are the game's highest (`0x140705830`, `0x1406f0a40`).
+pub const base_character_progression_caps_id = 10
+
+/// Entitlement 14, `BaseCurrencyCaps`: with it credits and Renown have no trial cap
+/// (`GetCurrencyCap.entitlement_14`).
+pub const base_currency_caps_id = 14
+
 /// Entitlement 12, the character slots over the client's own 2.
 pub const base_character_slots_id = 12
 
@@ -34,6 +45,8 @@ pub const economy_participation_id = 15
 /// The counts every account is given on a server of `character_slots`, by Entitlement id.
 pub fn given(character_slots character_slots: Int) -> Dict(Int, Int) {
   dict.from_list([
+    #(base_character_progression_caps_id, 1),
+    #(base_currency_caps_id, 1),
     #(
       base_character_slots_id,
       character_slots - game_settings.client_base_character_slots,

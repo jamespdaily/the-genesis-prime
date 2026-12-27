@@ -38,6 +38,7 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -51,6 +52,7 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
+import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
@@ -186,6 +188,9 @@ pub type Caster {
     /// for a row with none and a base with no row): the tier the player holds decides it, as
     /// it does for the client (`ability_charges.at_tier`).
     charges_of: fn(Spell4BaseId) -> Option(ability_charges.Charges),
+    /// The goals of the public events the player is told of, which the prerequisite types 118
+    /// and 119 read.
+    goals: goals.Goals,
   )
 }
 
@@ -391,6 +396,10 @@ pub type Effect {
   /// player's quest objectives (genesis_prime/character/quest/quest_advance), skipping each one the cast's
   /// own use or cast (`with`) counts, which is raised before this effect in the same go.
   QuestAdvanced(advances: List(objective_advance.Advance), with: AdvanceWith)
+  /// A summon of the caster is out (genesis_prime/shared/spell/summon).
+  SummonMade(summon: summon.Summon)
+  /// A summon of the caster is over.
+  SummonGone(summon: summon.Summon)
 }
 
 /// The use or cast a QuestAdvanceObjective row was applied with, which counts the objectives
@@ -611,6 +620,23 @@ pub fn held_spell_on_player(
           if held_source == source && address.unit_id == unit_id
         -> Ok(spell4_id)
         HeldOnPlayer(..) | HeldOnCreature(..) -> Error(Nil)
+      }
+    })
+  })
+}
+
+/// Whether a cast holds a change of the spell `spell4_id` on the player `unit_id`.
+pub fn holds_spell_on_player(
+  cast cast: State,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+) -> Bool {
+  list.any(dict.values(cast.on_units), fn(held) {
+    list.any(held, fn(on) {
+      case on {
+        HeldOnPlayer(address:, spell4_id: held_spell, ..) ->
+          address.unit_id == unit_id && held_spell == spell4_id
+        HeldOnCreature(..) -> False
       }
     })
   })
@@ -1083,10 +1109,11 @@ pub type PressedFrom {
   Escape
   /// A press of Craft at a station (`opcode.0x852`): its last go raises `Completed` with the
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
-  /// before its last go tells the client the result 0x853 with pass 0.
+  /// before its last go tells the client the result 0x853 with pass 0. A circuit craft's start
+  /// has no cast and raises the same `Completed` at once.
   Craft(station_unit_id: Int, schematic_id: Int, count: Int)
-  /// A finish of a grid craft (`opcode.0x850`): the cast's events are told to the character,
-  /// which holds the craft.
+  /// A finish of a grid craft (`opcode.0x850`) or of a circuit craft (`opcode.0x84f`): the
+  /// cast's events are told to the character, which holds the craft.
   GridFinish(client_cast_id: Int, station_unit_id: Int)
   /// A press of a rapid transport to a taxi node (`opcode.0x141`): its last go raises
   /// `Completed` with the ride, and the cast counts no objective. `client_cast_id` and
@@ -1299,8 +1326,8 @@ pub type Lingering {
   )
 }
 
-/// A field the caster holds (genesis_prime/unit/cast/field), kept by its cast id until the
-/// aura ends or the cast does, whether the cast is live or lingering.
+/// A field the caster holds (genesis_prime/unit/cast/field), kept by its cast id until its
+/// aura, if it has an end, or the cast ends, whether the cast is live or lingering.
 pub type Field {
   Field(
     /// The cast as it went: what a unit that comes in later is given its rows from.
@@ -1310,8 +1337,8 @@ pub type Field {
     /// The pose the primary target stood in at the go, none for the caster or for a unit the
     /// picture did not show: an area fixed at its target stays there.
     primary_pose: Option(area.Pose),
-    /// The monotonic time the aura ends.
-    ends_ms: Int,
+    /// The monotonic time the aura ends; none for a cast that never runs out.
+    ends_ms: Option(Int),
     /// Whether the caster holds the followed rows now.
     holds_caster: Bool,
   )
@@ -1524,6 +1551,8 @@ pub type State {
     /// that run (genesis_prime/shared/combat/ability_charges). Held charges are not saved:
     /// a player who enters holds the most of each.
     charges: ability_charges.Book,
+    /// The units the caster's casts summoned that are out.
+    summons: summon.State,
   )
 }
 
@@ -1579,6 +1608,7 @@ pub fn new() -> State {
     press_watermark: None,
     creature_told: dict.new(),
     charges: ability_charges.new(),
+    summons: summon.new(),
   )
 }
 
@@ -1619,6 +1649,11 @@ pub fn press_recorded(
 /// is told by 0x8f5 and 0x262's create flag 16, and a type 116 prerequisite reads it.
 pub fn stealthed(cast cast: State) -> Bool {
   !dict.is_empty(cast.stealth)
+}
+
+/// The units the caster's casts summoned that are out.
+pub fn summons(cast cast: State) -> summon.State {
+  cast.summons
 }
 
 /// Whether the timer is one of this rule's, for the connection to hand it to
@@ -2283,7 +2318,9 @@ pub fn without_cancels(
       | Completed(..)
       | FinishTold(..)
       | ShortcutCast(..)
-      | QuestAdvanced(..) -> True
+      | QuestAdvanced(..)
+      | SummonMade(..)
+      | SummonGone(..) -> True
     }
   })
 }

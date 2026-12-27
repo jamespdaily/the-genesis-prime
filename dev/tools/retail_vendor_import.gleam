@@ -251,7 +251,7 @@ pub fn report(
   let counts = retail_creature_vendor.counts(outcomes: done.outcomes)
   let pages = done.pages
   let left_out =
-    counts.one_currency
+    counts.currency_type_15
     + counts.two_currencies
     + counts.record_priced_otherwise
     + counts.no_buy_lot
@@ -290,7 +290,10 @@ pub fn report(
           <> int.to_string(counts.stocked + counts.deprecated + left_out),
         line("stocked by the load", counts.stocked),
         line("deprecated item (written, not stocked)", counts.deprecated),
-        line("left out, the client row names a currency", counts.one_currency),
+        line(
+          "left out, the client reads currency type 15",
+          counts.currency_type_15,
+        ),
         line(
           "left out, the client row names two currencies",
           counts.two_currencies,

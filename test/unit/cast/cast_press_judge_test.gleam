@@ -4,6 +4,8 @@
 ////   (`CheckCastPlayerTargetFaction`, in `CheckCastUnitTargetRange`), with the fact file's
 ////   `Spell4TargetMechanics.flags` and `Spell4ValidTargets.targetBitmask`: the mechanics flag
 ////   n is the value 1 << n, the valid-target bit n likewise.
+//// - `GetUnitDispositionTo` `0x14045a950`: a member of the caster's group is Friendly whatever
+////   its faction, unless the caster is PvP flagged.
 //// - `opcode.0x9d.target_checks`, `0x1403b0880` (286, 255, 256) and `0x1403b2240` (the
 ////   conditions, the crowd-control conditions `0x1403b2c40`, the type test 102, the cast group
 ////   89, then the range 104, 105, 183, edge to edge): the order of the checks.
@@ -780,11 +782,41 @@ pub fn the_faction_tests_of_a_press_at_another_player_follow_the_clients_branche
         None,
       ),
       Faction(
-        "Hostile sharing a group with flag 3 only: 99 at the second pass",
+        "Hostile sharing a group with flag 3 only: passes, as a Friendly target does",
         Hostile,
         True,
         False,
         False,
+        8,
+        0,
+        None,
+      ),
+      Faction(
+        "Hostile sharing a group with valid-target bit 1 only: passes",
+        Hostile,
+        True,
+        False,
+        False,
+        0,
+        2,
+        None,
+      ),
+      Faction(
+        "Hostile sharing a group with flag 3, target flagged, caster not: 323",
+        Hostile,
+        True,
+        True,
+        False,
+        8,
+        0,
+        Some(#(SecondPass, 323)),
+      ),
+      Faction(
+        "Hostile sharing a group with flag 3 only, caster flagged: 99 at the second pass",
+        Hostile,
+        True,
+        False,
+        True,
         8,
         0,
         Some(#(SecondPass, 99)),

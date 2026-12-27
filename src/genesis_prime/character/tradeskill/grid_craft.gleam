@@ -1,6 +1,7 @@
 //// A grid craft at a station: a recipe of a tradeskill whose finish depends on where a marker
 //// lies on a grid. A pure decision; the character rule asks the store for each change as one
-//// transaction and tells the client when it is saved.
+//// transaction and tells the client when it is saved. The craft held, its pin, its frame and its
+//// abandon are a circuit craft's too (`circuit_craft`): a craft with `socket_groups` is one.
 ////
 //// ```
 //// 0x851 start ────▶ materials out, craft in ───────────────▶ 0x854 (marker at 0, 0)
@@ -35,6 +36,9 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd,
 }
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_current_craft.{
   TradeskillCurrentCraft,
 }
@@ -54,7 +58,9 @@ import genesis_prime/platform/store/store.{
   type CurrentCraft, type HeldItem, type HeldMaterial, type HeldTradeskill,
   CurrentCraft,
 }
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/craft_spell
+import genesis_prime/shared/tradeskill/circuit
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import gleam/dict
@@ -75,10 +81,15 @@ pub type State {
   State(current: Option(CurrentCraft), finishing: Option(Finishing))
 }
 
-/// The craft a finish cast began on. A new unit's character holds none: the cast went with the
-/// unit it ran in, and the craft stays.
+/// The craft a finish cast began on, and the finish of a circuit craft as the client sent it.
+/// A new unit's character holds none: the cast went with the unit it ran in, and the craft stays.
 pub type Finishing {
-  Finishing(client_cast_id: Int, craft_id: Int, additive_count: Int)
+  Finishing(
+    client_cast_id: Int,
+    craft_id: Int,
+    additive_count: Int,
+    circuit: Option(TradeskillCircuitFinish),
+  )
 }
 
 /// What the client asked of its grid craft.
@@ -111,6 +122,8 @@ pub type Start {
     count: Int,
     taken: List(store.SoldStack),
     satchel: List(store.MaterialChange),
+    /// The element groups of a circuit craft's sockets, 0 for a grid craft.
+    socket_groups: Int,
   )
 }
 
@@ -119,20 +132,30 @@ pub type Addition {
   Addition(craft: CurrentCraft, additive: TradeskillAdditive, price: Int)
 }
 
-/// One of the four saves, with what its answer needs.
+/// One of the saves, with what its answer needs.
 pub type Save {
-  SavingStart(start: Start, facts: Facts, seq: Int)
+  /// The start of a grid craft, which settles the client's 0x851, or of a circuit craft, which
+  /// the cast raised and settles nothing.
+  SavingStart(start: Start, facts: Facts, seq: Option(Int))
   /// `craft` as the store holds it once the additive is saved.
   SavingAdditive(craft: CurrentCraft, credits_after: Int, seq: Int)
   SavingFinish(finished: Finished, craft: CurrentCraft, facts: Facts)
   SavingAbandon(craft: CurrentCraft, seq: Int)
+  /// The finish of the circuit craft `craft`, whether it passed or not.
+  SavingCircuit(
+    crafted: craft.Crafted,
+    outcome: craft_spell.Outcome,
+    credits_after: Int,
+    craft: CurrentCraft,
+    facts: Facts,
+  )
 }
 
 /// The words for a save.
 pub fn save_text(save: Save) -> String {
   case save {
     SavingStart(start:, ..) ->
-      "the start of a grid craft of " <> craft.named(start.schematic_id)
+      "the start of a craft of " <> craft.named(start.schematic_id)
     SavingAdditive(craft: held, ..) ->
       "the additive to the grid craft of "
       <> craft.named(held.tradeskill_schematic2_id)
@@ -140,7 +163,10 @@ pub fn save_text(save: Save) -> String {
       "the finish of the grid craft of "
       <> craft.named(held.tradeskill_schematic2_id)
     SavingAbandon(craft: held, ..) ->
-      "the abandon of the grid craft of "
+      "the abandon of the craft of "
+      <> craft.named(held.tradeskill_schematic2_id)
+    SavingCircuit(craft: held, ..) ->
+      "the finish of the circuit craft of "
       <> craft.named(held.tradeskill_schematic2_id)
   }
 }
@@ -154,6 +180,8 @@ pub type Refusal {
   IsVariant(schematic_id: Int)
   IsPlain(schematic_id: Int)
   NotGrid(schematic_id: Int)
+  Socketed(schematic_id: Int)
+  Output(why: item_property.ItemPropertyError)
   NoCraft
   FinishRunning
   NotAnAdditive(item2_id: Int)
@@ -169,13 +197,17 @@ pub fn refusal_text(refusal: Refusal) -> String {
   case refusal {
     Shared(why:) -> craft.refusal_text(why)
     Catalyst -> "a catalyst is named, and no catalyst is built"
-    CraftHeld -> "the character holds a grid craft already"
+    CraftHeld -> "the character holds a craft already"
     IsVariant(schematic_id:) ->
       craft.named(schematic_id) <> " is a variant, which a finish makes"
     IsPlain(schematic_id:) -> craft.named(schematic_id) <> " is a plain recipe"
     NotGrid(schematic_id:) ->
       craft.named(schematic_id)
       <> " is of a tradeskill with no grid, a circuit or a rune craft"
+    Socketed(schematic_id:) ->
+      craft.named(schematic_id)
+      <> "'s output has a crafting socket, and no such grid craft is built"
+    Output(why:) -> item_property.describe(error: why)
     NoCraft -> "the character holds no grid craft"
     FinishRunning -> "the craft's finish cast runs"
     NotAnAdditive(item2_id:) -> item(item2_id) <> " is no additive"
@@ -200,11 +232,14 @@ pub fn refusal_text(refusal: Refusal) -> String {
   }
 }
 
-fn item(item2_id: Int) -> String {
+/// The words that name an item in the log of a grid or a circuit craft.
+pub fn item(item2_id: Int) -> String {
   "the item " <> int.to_string(item2_id)
 }
 
-fn station_held(at at: At) -> Result(Nil, Refusal) {
+/// `craft.station_held` of the station a craft's request names, for the grid and the circuit
+/// craft.
+pub fn station_held(at at: At) -> Result(Nil, craft.Refusal) {
   craft.station_held(
     window: at.window,
     station: at.station,
@@ -212,7 +247,6 @@ fn station_held(at at: At) -> Result(Nil, Refusal) {
     facts: at.facts,
     tables: at.tables,
   )
-  |> result.map_error(Shared)
 }
 
 fn schematic_row(
@@ -236,7 +270,7 @@ pub fn start(
   let schematic_id = press.schematic_id
   use <- craft.require(press.catalyst_item2_id == 0, Catalyst)
   use <- craft.require(option.is_none(current), CraftHeld)
-  use _ <- result.try(station_held(at:))
+  use _ <- result.try(station_held(at:) |> result.map_error(Shared))
   use schematic <- result.try(schematic_row(tables:, schematic_id:))
   use <- craft.require(
     schematic.tradeskill_schematic2_id_parent == 0,
@@ -279,6 +313,14 @@ pub fn start(
       )),
     ),
   )
+  use sockets <- result.try(
+    item_property.crafting_sockets_of(
+      tables:,
+      item2_id: schematic.item2_id_output,
+    )
+    |> result.map_error(Output),
+  )
+  use <- craft.require(!list.contains(sockets, True), Socketed(schematic_id:))
   Ok(Start(
     schematic_id:,
     tradeskill_id: schematic.trade_skill_id,
@@ -286,6 +328,7 @@ pub fn start(
     count: press.count,
     taken: paid.taken,
     satchel: paid.satchel,
+    socket_groups: 0,
   ))
 }
 
@@ -301,7 +344,11 @@ pub fn addition(
   use <- craft.require(press.catalyst_item2_id == 0, Catalyst)
   use <- craft.require(option.is_none(state.finishing), FinishRunning)
   use held <- result.try(option.to_result(state.current, NoCraft))
-  use _ <- result.try(station_held(at:))
+  use <- craft.require(
+    held.socket_groups == 0,
+    NotGrid(held.tradeskill_schematic2_id),
+  )
+  use _ <- result.try(station_held(at:) |> result.map_error(Shared))
   use schematic <- result.try(schematic_row(
     tables:,
     schematic_id: held.tradeskill_schematic2_id,
@@ -441,7 +488,7 @@ pub fn finish(
   distances distances: discovery.HintDistances,
 ) -> Result(Finished, Refusal) {
   let tables = at.tables
-  use _ <- result.try(station_held(at:))
+  use _ <- result.try(station_held(at:) |> result.map_error(Shared))
   use base <- result.try(schematic_row(
     tables:,
     schematic_id: held.tradeskill_schematic2_id,
@@ -522,15 +569,21 @@ pub fn finish(
   ))
 }
 
-/// The finish cast `client_cast_id` of the recipe `schematic_id` began: the craft held is pinned
-/// to it, `Error(Nil)` when the character holds no craft of that recipe.
+/// The finish cast `client_cast_id` of the recipe `schematic_id` began, `circuit` the finish of
+/// a circuit craft: the craft held is pinned to it, `Error(Nil)` when the character holds no
+/// craft of that recipe and of that kind.
 pub fn began(
   state state: State,
   client_cast_id client_cast_id: Int,
   schematic_id schematic_id: Int,
+  circuit circuit: Option(TradeskillCircuitFinish),
 ) -> Result(State, Nil) {
+  let is_circuit = option.is_some(circuit)
   case state.current {
-    Some(held) if held.tradeskill_schematic2_id == schematic_id ->
+    Some(held)
+      if held.tradeskill_schematic2_id == schematic_id
+      && { held.socket_groups != 0 } == is_circuit
+    ->
       Ok(
         State(
           ..state,
@@ -538,6 +591,7 @@ pub fn began(
             client_cast_id:,
             craft_id: held.craft_id,
             additive_count: held.additive_count,
+            circuit:,
           )),
         ),
       )
@@ -574,18 +628,28 @@ pub fn unpinned(
 }
 
 /// The 0x854 that tells the client the craft it holds, schematic 0 for none: it rebuilds the
-/// window (`opcode.0x854`). The two circuit words and the catalysts are 0, as none is built,
-/// and the three multipliers 1.0, as no bonus is applied.
+/// window (`opcode.0x854`). The rune word holds a circuit craft's elements; the first circuit
+/// word pins no property, the catalysts are 0, as none is built, and the three multipliers 1.0,
+/// as no bonus is applied.
 pub fn frame(current current: Option(CurrentCraft)) -> Frame {
-  let #(schematic_id, craft_count, additive_count, marker) = case current {
+  let #(schematic_id, craft_count, additive_count, marker, socket_groups) = case
+    current
+  {
     Some(CurrentCraft(
       tradeskill_schematic2_id:,
       craft_count:,
       additive_count:,
       marker:,
+      socket_groups:,
       ..,
-    )) -> #(tradeskill_schematic2_id, craft_count, additive_count, marker)
-    None -> #(0, 0, 0, grid_point.origin)
+    )) -> #(
+      tradeskill_schematic2_id,
+      craft_count,
+      additive_count,
+      marker,
+      socket_groups,
+    )
+    None -> #(0, 0, 0, grid_point.origin, 0)
   }
   let one = float32.to_bits(value: 1.0)
   Frame(
@@ -594,7 +658,7 @@ pub fn frame(current current: Option(CurrentCraft)) -> Frame {
       TradeskillCurrentCraft(
         schematic_id:,
         circuit_stat_word: 0,
-        circuit_rune_word: 0,
+        circuit_rune_word: circuit.rune_word(socket_groups:),
         craft_count:,
         additive_count:,
         catalyst_count: 0,

@@ -722,6 +722,8 @@ fn told_name(told told: map_message.Told) -> String {
     map_message.PlayerBroadcast(news:, ..) ->
       "TellBroadcast " <> unit_news_name(news: news.news)
     map_message.PlayerSnapshot(..) -> "TellSnapshot"
+    map_message.OwnedNews(news:, ..) ->
+      "TellOwnedNews " <> unit_news_name(news: news.news)
     map_message.TellLanding(..) -> "TellLanding"
     map_message.FromCharacter(told:) ->
       case told {
@@ -1046,13 +1048,15 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Support(..)
     | store.Chat(..)
     | store.KeySets(..)
+    | store.OwnStatusWrite(..)
     | store.Residence(..)
     | store.Homes(..)
     | store.Info(..)
     | store.Guilds(..)
     | store.GridCraft(..)
     | store.Decor(..)
-    | store.Market(..) ->
+    | store.Market(..)
+    | store.AuctionHouse(..) ->
       panic as "the scene answers the store's save of a camp and no other ask"
   }
 }

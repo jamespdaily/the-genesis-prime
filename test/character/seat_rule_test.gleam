@@ -100,6 +100,13 @@ fn player() -> #(driver.Player, Rules) {
   driver.a_medic_at(level: 10)
 }
 
+/// `player` holding nothing, so its death wears no gear and tells the unit of no items.
+fn player_without_gear() -> #(driver.Player, Rules) {
+  let #(entered, rules) = player()
+  let character = character.State(..entered.character, items: [])
+  #(driver.Player(..entered, character:), rules)
+}
+
 /// The facts of a picture with the chair as an object `gap` from the player's edge.
 fn facts_with_the_chair(gap gap: Float) -> unit_facts.Facts {
   facts_support.at(
@@ -538,7 +545,7 @@ pub fn seat_death_stands_test() -> Nil {
 
 pub fn death_emits_release_chair_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = player()
+  let #(entered, rules) = player_without_gear()
   let died =
     character_message.Event(
       from: entered.unit.address,
@@ -894,7 +901,7 @@ pub fn claimed_notice_writes_sit_frame_and_sets_seat_test() -> Nil {
 
 pub fn died_clears_claiming_and_a_late_claimed_notice_sends_release_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(entered, rules) = player()
+  let #(entered, rules) = player_without_gear()
   let #(claiming, _) =
     step(state: entered.character, rules:, message: sit_in_range())
   let #(dead, outs) =

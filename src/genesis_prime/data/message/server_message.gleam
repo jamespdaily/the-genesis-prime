@@ -17,6 +17,7 @@ import genesis_prime/data/message/account_currency_list.{
   type AccountCurrencyList,
 }
 import genesis_prime/data/message/account_currency_set.{type AccountCurrencySet}
+import genesis_prime/data/message/account_display_name.{type AccountDisplayName}
 import genesis_prime/data/message/account_entitlement_changed.{
   type AccountEntitlementChanged,
 }
@@ -27,6 +28,11 @@ import genesis_prime/data/message/account_item_removed.{type AccountItemRemoved}
 import genesis_prime/data/message/account_operation_result.{
   type AccountOperationResult,
 }
+import genesis_prime/data/message/account_presence.{type AccountPresence}
+import genesis_prime/data/message/account_privacy_flags.{
+  type AccountPrivacyFlags,
+}
+import genesis_prime/data/message/account_public_note.{type AccountPublicNote}
 import genesis_prime/data/message/achievement_list.{type AchievementList}
 import genesis_prime/data/message/achievement_update.{type AchievementUpdate}
 import genesis_prime/data/message/action_bar_shortcuts.{type ActionBarShortcuts}
@@ -49,6 +55,7 @@ import genesis_prime/data/message/challenge_share_expired.{
   type ChallengeShareExpired,
 }
 import genesis_prime/data/message/challenge_shared.{type ChallengeShared}
+import genesis_prime/data/message/character_flags.{type CharacterFlags}
 import genesis_prime/data/message/character_info_full_answer.{
   type CharacterInfoFullAnswer,
 }
@@ -91,6 +98,7 @@ import genesis_prime/data/message/communicator_message.{type CommunicatorMessage
 import genesis_prime/data/message/create_character_result.{
   type CreateCharacterResult,
 }
+import genesis_prime/data/message/credd_exchange_info.{type CreddExchangeInfo}
 import genesis_prime/data/message/currency_changed.{type CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{type CurrencyGained}
 import genesis_prime/data/message/daily_login_update.{type DailyLoginUpdate}
@@ -217,8 +225,29 @@ import genesis_prime/data/message/instance_settings_show.{
 }
 import genesis_prime/data/message/item_action_failed.{type ItemActionFailed}
 import genesis_prime/data/message/item_added.{type ItemAdded}
+import genesis_prime/data/message/item_auction_bid_posted.{
+  type ItemAuctionBidPosted,
+}
+import genesis_prime/data/message/item_auction_bid_result.{
+  type ItemAuctionBidResult,
+}
+import genesis_prime/data/message/item_auction_cancel_result.{
+  type ItemAuctionCancelResult,
+}
+import genesis_prime/data/message/item_auction_expired.{type ItemAuctionExpired}
+import genesis_prime/data/message/item_auction_outbid.{type ItemAuctionOutbid}
+import genesis_prime/data/message/item_auction_post_result.{
+  type ItemAuctionPostResult,
+}
+import genesis_prime/data/message/item_auction_search_results.{
+  type ItemAuctionSearchResults,
+}
+import genesis_prime/data/message/item_auction_won.{type ItemAuctionWon}
 import genesis_prime/data/message/item_charges_changed.{type ItemChargesChanged}
 import genesis_prime/data/message/item_count_changed.{type ItemCountChanged}
+import genesis_prime/data/message/item_durability_changed.{
+  type ItemDurabilityChanged,
+}
 import genesis_prime/data/message/item_flags_changed.{type ItemFlagsChanged}
 import genesis_prime/data/message/item_moved.{type ItemMoved}
 import genesis_prime/data/message/item_removed.{type ItemRemoved}
@@ -238,6 +267,7 @@ import genesis_prime/data/message/movement_send_interval.{
   type MovementSendInterval,
 }
 import genesis_prime/data/message/own_commodity_orders.{type OwnCommodityOrders}
+import genesis_prime/data/message/owned_item_auctions.{type OwnedItemAuctions}
 import genesis_prime/data/message/owned_title_update.{type OwnedTitleUpdate}
 import genesis_prime/data/message/owned_titles.{type OwnedTitles}
 import genesis_prime/data/message/path_change_result.{type PathChangeResult}
@@ -255,6 +285,8 @@ import genesis_prime/data/message/pending_removal_cancel.{
 import genesis_prime/data/message/pending_removal_start.{
   type PendingRemovalStart,
 }
+import genesis_prime/data/message/pet_added.{type PetAdded}
+import genesis_prime/data/message/pet_removed.{type PetRemoved}
 import genesis_prime/data/message/play_character_refused.{
   type PlayCharacterRefused,
 }
@@ -365,6 +397,7 @@ import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
 import genesis_prime/data/message/unit_create_mailbox.{type UnitCreateMailbox}
+import genesis_prime/data/message/unit_create_pet.{type UnitCreatePet}
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
@@ -398,6 +431,7 @@ import genesis_prime/data/message/unit_tether_anchor.{type UnitTetherAnchor}
 import genesis_prime/data/message/unit_threat.{type UnitThreat}
 import genesis_prime/data/message/unit_title.{type UnitTitle}
 import genesis_prime/data/message/vendor_items.{type VendorItems}
+import genesis_prime/data/message/vendor_repair_done.{type VendorRepairDone}
 import genesis_prime/data/message/whisper_failed.{type WhisperFailed}
 import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/world_loading_screen_shown.{
@@ -419,6 +453,9 @@ pub type ServerMessage {
   CharacterList(message: CharacterList)
   PremiumTier(message: PremiumTier)
   AccountEntitlements(message: AccountEntitlements)
+  UnitCreatePet(message: UnitCreatePet)
+  PetAdded(message: PetAdded)
+  PetRemoved(message: PetRemoved)
   AccountCurrencyList(message: AccountCurrencyList)
   AccountCurrencySet(message: AccountCurrencySet)
   CreateCharacterResult(message: CreateCharacterResult)
@@ -528,6 +565,16 @@ pub type ServerMessage {
   CommodityInfo(message: CommodityInfo)
   OwnCommodityOrders(message: OwnCommodityOrders)
   CommodityOrderResult(message: CommodityOrderResult)
+  ItemAuctionSearchResults(message: ItemAuctionSearchResults)
+  OwnedItemAuctions(message: OwnedItemAuctions)
+  ItemAuctionPostResult(message: ItemAuctionPostResult)
+  ItemAuctionBidResult(message: ItemAuctionBidResult)
+  ItemAuctionCancelResult(message: ItemAuctionCancelResult)
+  ItemAuctionBidPosted(message: ItemAuctionBidPosted)
+  ItemAuctionExpired(message: ItemAuctionExpired)
+  ItemAuctionOutbid(message: ItemAuctionOutbid)
+  ItemAuctionWon(message: ItemAuctionWon)
+  CreddExchangeInfo(message: CreddExchangeInfo)
   TradeItemAdded(message: TradeItemAdded)
   TradeItemRemoved(message: TradeItemRemoved)
   TradeMoneyChanged(message: TradeMoneyChanged)
@@ -541,6 +588,8 @@ pub type ServerMessage {
   GenericError(message: GenericError)
   RewardProperties(message: RewardProperties)
   BuybackRemoved(message: BuybackRemoved)
+  VendorRepairDone(message: VendorRepairDone)
+  ItemDurabilityChanged(message: ItemDurabilityChanged)
   CurrencyChanged(message: CurrencyChanged)
   ReputationChanged(message: ReputationChanged)
   CurrencyGained(message: CurrencyGained)
@@ -565,6 +614,11 @@ pub type ServerMessage {
   FriendshipNoteChanged(message: FriendshipNoteChanged)
   FriendshipInvitesReceived(message: FriendshipInvitesReceived)
   FriendshipInviteRemoved(message: FriendshipInviteRemoved)
+  CharacterFlags(message: CharacterFlags)
+  AccountDisplayName(message: AccountDisplayName)
+  AccountPrivacyFlags(message: AccountPrivacyFlags)
+  AccountPresence(message: AccountPresence)
+  AccountPublicNote(message: AccountPublicNote)
   FriendshipLocations(message: FriendshipLocations)
   FriendshipLevelChanged(message: FriendshipLevelChanged)
   FriendshipOnlineChanged(message: FriendshipOnlineChanged)
@@ -715,6 +769,53 @@ pub fn decode(
         account_entitlements.decode,
         AccountEntitlements,
       )
+    0x0262 ->
+      decoded(body, message_id, unit_create_pet.decode, UnitCreatePet)
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_player.decode, UnitCreatePlayer)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_creature.decode,
+          UnitCreateCreature,
+        )
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_door.decode, UnitCreateDoor)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_bind_point.decode,
+          UnitCreateBindPoint,
+        )
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_portal.decode, UnitCreatePortal)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_ghost.decode, UnitCreateGhost)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_pinata.decode, UnitCreatePinata)
+      })
+      |> result.lazy_or(fn() {
+        decoded(body, message_id, unit_create_static.decode, UnitCreateStatic)
+      })
+    0x0068 -> decoded(body, message_id, pet_added.decode, PetAdded)
+    0x077F -> decoded(body, message_id, pet_removed.decode, PetRemoved)
     0x0966 ->
       decoded(
         body,
@@ -757,48 +858,6 @@ pub fn decode(
     0x0179 -> decoded(body, message_id, server_tutorial.decode, ServerTutorial)
     0x036A ->
       decoded(body, message_id, disconnect_notice.decode, DisconnectNotice)
-    0x0262 ->
-      decoded(body, message_id, unit_create_player.decode, UnitCreatePlayer)
-      |> result.lazy_or(fn() {
-        decoded(
-          body,
-          message_id,
-          unit_create_creature.decode,
-          UnitCreateCreature,
-        )
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_door.decode, UnitCreateDoor)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_mailbox.decode, UnitCreateMailbox)
-      })
-      |> result.lazy_or(fn() {
-        decoded(
-          body,
-          message_id,
-          unit_create_bind_point.decode,
-          UnitCreateBindPoint,
-        )
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_portal.decode, UnitCreatePortal)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_ghost.decode, UnitCreateGhost)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_pinata.decode, UnitCreatePinata)
-      })
-      |> result.lazy_or(fn() {
-        decoded(body, message_id, unit_create_static.decode, UnitCreateStatic)
-      })
     0x019B -> decoded(body, message_id, unit_is_player.decode, UnitIsPlayer)
     0x025E ->
       decoded(
@@ -1042,6 +1101,50 @@ pub fn decode(
         commodity_order_result.decode,
         CommodityOrderResult,
       )
+    0x0563 ->
+      decoded(
+        body,
+        message_id,
+        item_auction_search_results.decode,
+        ItemAuctionSearchResults,
+      )
+    0x064D ->
+      decoded(body, message_id, owned_item_auctions.decode, OwnedItemAuctions)
+    0x06DD ->
+      decoded(
+        body,
+        message_id,
+        item_auction_post_result.decode,
+        ItemAuctionPostResult,
+      )
+    0x0560 ->
+      decoded(
+        body,
+        message_id,
+        item_auction_bid_result.decode,
+        ItemAuctionBidResult,
+      )
+    0x0565 ->
+      decoded(
+        body,
+        message_id,
+        item_auction_cancel_result.decode,
+        ItemAuctionCancelResult,
+      )
+    0x055F ->
+      decoded(
+        body,
+        message_id,
+        item_auction_bid_posted.decode,
+        ItemAuctionBidPosted,
+      )
+    0x0561 ->
+      decoded(body, message_id, item_auction_expired.decode, ItemAuctionExpired)
+    0x0562 ->
+      decoded(body, message_id, item_auction_outbid.decode, ItemAuctionOutbid)
+    0x0564 -> decoded(body, message_id, item_auction_won.decode, ItemAuctionWon)
+    0x026A ->
+      decoded(body, message_id, credd_exchange_info.decode, CreddExchangeInfo)
     0x018E -> decoded(body, message_id, trade_item_added.decode, TradeItemAdded)
     0x0195 ->
       decoded(body, message_id, trade_item_removed.decode, TradeItemRemoved)
@@ -1058,6 +1161,15 @@ pub fn decode(
     0x092C ->
       decoded(body, message_id, reward_properties.decode, RewardProperties)
     0x00BD -> decoded(body, message_id, buyback_removed.decode, BuybackRemoved)
+    0x014D ->
+      decoded(body, message_id, vendor_repair_done.decode, VendorRepairDone)
+    0x01A7 ->
+      decoded(
+        body,
+        message_id,
+        item_durability_changed.decode,
+        ItemDurabilityChanged,
+      )
     0x0919 ->
       decoded(body, message_id, currency_changed.decode, CurrencyChanged)
     0x01A5 ->
@@ -1137,6 +1249,20 @@ pub fn decode(
         friendship_invite_removed.decode,
         FriendshipInviteRemoved,
       )
+    0x00FE -> decoded(body, message_id, character_flags.decode, CharacterFlags)
+    0x039C ->
+      decoded(body, message_id, account_display_name.decode, AccountDisplayName)
+    0x03A5 ->
+      decoded(
+        body,
+        message_id,
+        account_privacy_flags.decode,
+        AccountPrivacyFlags,
+      )
+    0x03AA ->
+      decoded(body, message_id, account_presence.decode, AccountPresence)
+    0x03AD ->
+      decoded(body, message_id, account_public_note.decode, AccountPublicNote)
     0x03C0 ->
       decoded(
         body,
@@ -1489,6 +1615,9 @@ pub fn name(message: ServerMessage) -> String {
     CharacterList(..) -> "character_list"
     PremiumTier(..) -> "premium_tier"
     AccountEntitlements(..) -> "account_entitlements"
+    UnitCreatePet(..) -> "unit_create_pet"
+    PetAdded(..) -> "pet_added"
+    PetRemoved(..) -> "pet_removed"
     AccountCurrencyList(..) -> "account_currency_list"
     AccountCurrencySet(..) -> "account_currency_set"
     CreateCharacterResult(..) -> "create_character_result"
@@ -1598,6 +1727,16 @@ pub fn name(message: ServerMessage) -> String {
     CommodityInfo(..) -> "commodity_info"
     OwnCommodityOrders(..) -> "own_commodity_orders"
     CommodityOrderResult(..) -> "commodity_order_result"
+    ItemAuctionSearchResults(..) -> "item_auction_search_results"
+    OwnedItemAuctions(..) -> "owned_item_auctions"
+    ItemAuctionPostResult(..) -> "item_auction_post_result"
+    ItemAuctionBidResult(..) -> "item_auction_bid_result"
+    ItemAuctionCancelResult(..) -> "item_auction_cancel_result"
+    ItemAuctionBidPosted(..) -> "item_auction_bid_posted"
+    ItemAuctionExpired(..) -> "item_auction_expired"
+    ItemAuctionOutbid(..) -> "item_auction_outbid"
+    ItemAuctionWon(..) -> "item_auction_won"
+    CreddExchangeInfo(..) -> "credd_exchange_info"
     TradeItemAdded(..) -> "trade_item_added"
     TradeItemRemoved(..) -> "trade_item_removed"
     TradeMoneyChanged(..) -> "trade_money_changed"
@@ -1611,6 +1750,8 @@ pub fn name(message: ServerMessage) -> String {
     GenericError(..) -> "generic_error"
     RewardProperties(..) -> "reward_properties"
     BuybackRemoved(..) -> "buyback_removed"
+    VendorRepairDone(..) -> "vendor_repair_done"
+    ItemDurabilityChanged(..) -> "item_durability_changed"
     CurrencyChanged(..) -> "currency_changed"
     ReputationChanged(..) -> "reputation_changed"
     CurrencyGained(..) -> "currency_gained"
@@ -1635,6 +1776,11 @@ pub fn name(message: ServerMessage) -> String {
     FriendshipNoteChanged(..) -> "friendship_note_changed"
     FriendshipInvitesReceived(..) -> "friendship_invites_received"
     FriendshipInviteRemoved(..) -> "friendship_invite_removed"
+    CharacterFlags(..) -> "character_flags"
+    AccountDisplayName(..) -> "account_display_name"
+    AccountPrivacyFlags(..) -> "account_privacy_flags"
+    AccountPresence(..) -> "account_presence"
+    AccountPublicNote(..) -> "account_public_note"
     FriendshipLocations(..) -> "friendship_locations"
     FriendshipLevelChanged(..) -> "friendship_level_changed"
     FriendshipOnlineChanged(..) -> "friendship_online_changed"

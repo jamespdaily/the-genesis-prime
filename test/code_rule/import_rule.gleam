@@ -549,6 +549,10 @@ pub const character_id_makers = [
     "reads the owners of the order rows",
   ),
   #(
+    "src/genesis_prime/platform/store/auction_requests.gleam",
+    "reads the sellers and bidders of the auction rows",
+  ),
+  #(
     "src/genesis_prime/link/character_select.gleam",
     "the client's pick and a delete, rename or play names a character by its number on the wire",
   ),
@@ -620,6 +624,7 @@ pub const unit_fact_features = [
     0x0831,
     0x0852,
     0x0850,
+    0x084F,
     0x0141,
     0x009D,
     0x00B3,
@@ -640,6 +645,7 @@ pub const unit_fact_features = [
   #("character/item/satchel_move", [0x012A, 0x0184]),
   #("character/vendor/vendor_purchase", [0x00BE, 0x00BB]),
   #("character/vendor/vendor_sale", [0x0166, 0x0167]),
+  #("character/vendor/vendor_repair", [0x014C]),
   #("character/loot_take", [0x014F, 0x01AD]),
   #("character/tradeskill/tradeskill_trainer", [0x0857]),
   #("character/tradeskill/grid_craft", [0x0851, 0x084A, 0x084D]),
@@ -659,6 +665,7 @@ pub const unit_fact_features = [
   #("character/support/report", [0x0830, 0x0833, 0x06C5]),
   #("character/keys/keys", [0x0570, 0x056F, 0x0571]),
   #("character/path_window", [0x06BD, 0x06B2]),
+  #("character/path_mission", [0x00F3]),
   #("character/daily_login", [0x078F]),
   #("character/title_grant", [0x078E]),
   #("character/reward/reward_rotation", [0x07CC]),
@@ -691,6 +698,7 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
     #("character/residence/house", messages_of(client_route.HousingPlug)),
     #("character/residence/visit", messages_of(client_route.HousingVisit)),
     #("character/market/commodity", messages_of(client_route.Market)),
+    #("character/market/auction", messages_of(client_route.Auction)),
     #(
       "character/friendship/friend_status",
       messages_of(client_route.FriendWindow),

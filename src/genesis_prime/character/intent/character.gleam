@@ -28,6 +28,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -54,9 +55,11 @@ import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
+import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -124,8 +127,12 @@ pub type Intent {
   GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
   /// One of the player trade's messages.
   Trade(asked: TradeAsked)
+  /// 0x014C, the repair at the open vendor.
+  Repair(asked: RepairAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
+  /// One of the auction house's messages.
+  Auction(asked: AuctionAsked)
   /// The item store's catalog request, purchases and history request.
   ItemStore(asked: ItemStoreAsked)
   /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.
@@ -163,6 +170,8 @@ pub type Intent {
   /// 0x06B2, the change of the active path in the path window (the path is the message's 3 bits,
   /// and the flag is 1 when the player pays to skip the cooldown).
   PathChange(request: PathChangeRequest)
+  /// 0x00F3, the claim of a place of a path mission.
+  PathPlace(request: PathPlaceRequest)
   /// 0x0839, the take of one entry of the account inventory (the entry's id is the message's).
   AccountItemTake(request: AccountItemTakeRequest)
   /// 0x07CC, the request for the reward rotation of one content type (0 to 6).

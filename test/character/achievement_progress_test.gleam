@@ -28,6 +28,7 @@ import genesis_prime/character/group/group
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
+import genesis_prime/character/path_reward
 import genesis_prime/data/message/decor_entry.{type DecorEntry}
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/group_remove_reason
@@ -36,6 +37,7 @@ import genesis_prime/data/message/housing_decor_item_use.{HousingDecorItemUse}
 import genesis_prime/data/message/housing_decor_update.{HousingDecorUpdate}
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_reward as path_reward_table
 import genesis_prime/data/table/xp_per_level
 import genesis_prime/data/world/event_medal.{Gold, Speed}
 import genesis_prime/platform/address/map_id
@@ -353,6 +355,10 @@ pub fn a_path_total_counts_each_mission_once_and_only_for_its_path_test() -> Nil
         held: set.from_list([253]),
         current: None,
         owed: [],
+      ),
+      // Every reward is paid: a claim would go to the store before the saves this test answers.
+      path_rewards: path_reward.starting(
+        paid: list.map(path_reward_table.all(tables), fn(row) { row.id }),
       ),
     )
   let of = [4618, 4619, 4388]

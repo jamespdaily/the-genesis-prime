@@ -312,7 +312,7 @@ pub type Status {
 /// Status   NotPlaying | InWorld(holder, character, unit) | Waiting(holder, on)
 /// Waiting  Asked(character, unit) the character holds the player and has an ask out:
 ///                                 `character.asking` is its kind (TurningIn, SavingPlace,
-///                                 MovingItem, MovingSatchel, Buying, Selling, Granting, Spending, Summoning,
+///                                 MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, Spending, Summoning,
 ///                                 LeavingMap), and `character_ask.end_saves` says whether an end
 ///                                 of the connection saves the place meanwhile
 ///          Looking(character, unit, what)
@@ -325,6 +325,8 @@ pub type Status {
 ///          Entering(entry, from)  no player is held yet, or the old one is gone: world entry's
 ///                                 own state waits for the store (`character_ask.Loading`) or
 ///                                 the map (`character_ask.Joining`)
+///          Refused                the map refused a move's join: the character's last save is
+///                                 out, and character select follows its answer
 /// ```
 pub type Waiting {
   /// The character's ask is out (`character.asking`).
@@ -333,6 +335,9 @@ pub type Waiting {
   Looking(character: character.State, unit: unit_handle.Unit, what: Lookup)
   /// World entry's ask is out: a play's load, fill and join, or a map change's join.
   Entering(entry: world_entry.State, from: EntryFrom)
+  /// The place save of a character whose map refused the join of a move is out
+  /// (`world_entry.refused_save`).
+  Refused
 }
 
 /// What a wait in `Looking` is for.
@@ -428,9 +433,12 @@ pub const market_timer = TimerId(27)
 /// after `market_timer`.
 pub const friend_round_timer = TimerId(28)
 
+/// The timer that fires when the next auction the player sells or leads runs out, while the
+/// player is in the world (genesis_prime/character/market/auction).
+pub const auction_timer = TimerId(29)
+
 /// The timer that reads the home the player visits: at the stay's start, and 500 ms after its
-/// owner's first change since the last read (genesis_prime/character/residence/visit). 29 is
-/// left free for the auction house.
+/// owner's first change since the last read (genesis_prime/character/residence/visit).
 pub const visit_timer = TimerId(30)
 
 /// The first timer number of the report deadlines. A cast family's range (`cast_state.owns`, every
@@ -538,6 +546,7 @@ const stay_timers = [
   mail_timer,
   market_timer,
   friend_round_timer,
+  auction_timer,
   visit_timer,
 ]
 
@@ -550,6 +559,7 @@ pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
     character_rule.OfChallenge -> challenge_timer
     character_rule.OfMail -> mail_timer
     character_rule.OfMarket -> market_timer
+    character_rule.OfAuction -> auction_timer
     character_rule.OfVisit -> visit_timer
   }
 }
@@ -565,6 +575,7 @@ pub fn deadline_of(
     _ if timer == challenge_timer -> Ok(character_rule.OfChallenge)
     _ if timer == mail_timer -> Ok(character_rule.OfMail)
     _ if timer == market_timer -> Ok(character_rule.OfMarket)
+    _ if timer == auction_timer -> Ok(character_rule.OfAuction)
     _ if timer == visit_timer -> Ok(character_rule.OfVisit)
     _ -> Error(Nil)
   }
@@ -820,7 +831,8 @@ fn with_held(
       let #(character, unit) = change(character, unit)
       Waiting(holder:, on: Looking(character:, unit:, what:))
     }
-    NotPlaying | Waiting(on: Entering(..), ..) -> session.status
+    NotPlaying | Waiting(on: Entering(..), ..) | Waiting(on: Refused, ..) ->
+      session.status
   }
   Session(..session, status:)
 }
@@ -1357,7 +1369,8 @@ pub fn holds_a_player(
       }
     Waiting(holder:, on: Looking(character:, unit:, ..)) ->
       Some(#(holder, character, unit))
-    NotPlaying | Waiting(on: Entering(..), ..) -> None
+    NotPlaying | Waiting(on: Entering(..), ..) | Waiting(on: Refused, ..) ->
+      None
   }
 }
 
@@ -1453,7 +1466,8 @@ fn held_by(
     | Waiting(holder:, on: Asked(character:, unit:))
     | Waiting(holder:, on: Looking(character:, unit:, ..)) ->
       Some(#(holder, character, unit))
-    NotPlaying | Waiting(on: Entering(..), ..) -> None
+    NotPlaying | Waiting(on: Entering(..), ..) | Waiting(on: Refused, ..) ->
+      None
   }
 }
 

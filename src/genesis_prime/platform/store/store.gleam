@@ -2,6 +2,9 @@
 //// ask in a worker of its own (genesis_prime/platform/store/worker); these types are
 //// the ask's contract, so a rule can hold them.
 
+import genesis_prime/data/message/friendship_presence.{
+  type FriendshipPresence, Available,
+}
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type HousingDecorInfoId,
@@ -10,6 +13,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
+import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
 import gleam/bool
 import gleam/list
@@ -157,7 +161,9 @@ pub type Character {
 /// (`Item2.expirationTimeMinutes` after the item was made, genesis_prime/shared/item/item_expiry):
 /// `None` for an item that does not, the source's for a split and the earlier of the two for
 /// a merge. `refund` is the refund a vendor buy gave the stack (`Refund`), `None` for a stack
-/// no buy made. A stack made, held, sold and bought back carries the same record at each step.
+/// no buy made. `durability_lost` is the points of durability the item has lost, 0 for a whole
+/// item and for one that holds no durability (genesis_prime/shared/item/durability). A stack
+/// made, held, sold and bought back carries the same record at each step.
 /// `crafted` is what a crafted item keeps (`None` for any other); its `random_stats` is 0,
 /// since the word the client is sent is worked out from `crafted`.
 pub type ItemWords {
@@ -167,8 +173,15 @@ pub type ItemWords {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    durability_lost: Int,
     crafted: Option(Crafted),
   )
+}
+
+/// The points of durability one held item has lost after a death's wear or a repair, or as a
+/// place save holds it.
+pub type DurabilityChange {
+  DurabilityChange(item_guid: Int, lost: Int)
 }
 
 /// The refund of a stack bought from a vendor: the moment its window ends, in Unix milliseconds
@@ -204,6 +217,7 @@ pub const plain_words =
     item_flags: 0,
     expires_at_unix_ms: None,
     refund: None,
+    durability_lost: 0,
     crafted: None,
   )
 
@@ -241,6 +255,7 @@ pub type UnsetItem {
     item_flags: Int,
     expires_at_unix_ms: Option(Int),
     refund: Option(Refund),
+    durability_lost: Int,
     crafted: Option(Crafted),
   )
 }
@@ -260,6 +275,7 @@ pub fn filled(unset unset: UnsetItem, charges charges: Int) -> HeldItem {
       item_flags: unset.item_flags,
       expires_at_unix_ms: unset.expires_at_unix_ms,
       refund: unset.refund,
+      durability_lost: unset.durability_lost,
       crafted: unset.crafted,
     ),
   )
@@ -554,9 +570,12 @@ pub type MaterialChange {
   MaterialChange(material_id: Int, held: Int, after: Int)
 }
 
-/// The grid craft a character has started and not yet finished or abandoned
-/// (`character_current_craft`): `craft_id` names this one start and no other, `craft_count` how
-/// many times the recipe is made at the finish.
+/// The craft a character has started and not yet finished or abandoned
+/// (`character_current_craft`), a grid craft or a circuit craft, as the client holds one of
+/// either: `craft_id` names this one start and no other, `craft_count` how many times the recipe
+/// is made at the finish. `socket_groups` holds the element the server drew for each of the
+/// five ItemStat entries of a circuit craft's output, three bits each from entry 0 up, and 0
+/// for a grid craft.
 pub type CurrentCraft {
   CurrentCraft(
     craft_id: Int,
@@ -564,6 +583,7 @@ pub type CurrentCraft {
     craft_count: Int,
     additive_count: Int,
     marker: GridPoint,
+    socket_groups: Int,
   )
 }
 
@@ -823,6 +843,8 @@ pub type Request {
   Mail(request: MailRequest)
   Support(request: SupportRequest)
   KeySets(request: KeySetsRequest)
+  /// The player's own status, saved.
+  OwnStatusWrite(request: OwnStatusRequest)
   Chat(request: ChatRequest)
   Info(request: InfoRequest)
   Residence(request: ResidenceRequest)
@@ -830,6 +852,7 @@ pub type Request {
   Decor(request: DecorRequest)
   Guilds(request: GuildsRequest)
   Market(request: MarketRequest)
+  AuctionHouse(request: AuctionRequest)
 }
 
 /// A commodity order as the store holds it.
@@ -939,6 +962,197 @@ pub type MarketAnswer {
   MarketNotHeld
   /// A check or a key refused a row, so nothing was stored.
   MarketRefused(constraint: String)
+}
+
+/// What the auction house asks the store. Each write is one transaction on the asking
+/// character's row lock (genesis_prime/platform/store/auction_requests).
+pub type AuctionRequest {
+  /// A new auction of a held stack (`NewAuction`). Answered by `ForAuctionHouse` with
+  /// `AuctionPosted`, `AuctionRefused`, `AuctionNotHeld` or `AuctionConstraintRefused`.
+  PostAuction(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    listing: NewAuction,
+  )
+  /// A bid, or a buyout when `bid` is the auction's buyout. `credits_held` is what the
+  /// character's purse holds, `bid_limit` the most auctions it leads and `rake_percent` the
+  /// broker's cut. Answered with `AuctionBidTaken`, `AuctionRefused` or `AuctionNotHeld`.
+  BidOnAuction(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    auction_id: Int,
+    bid: Int,
+    credits_held: Int,
+    bid_limit: Int,
+    rake_percent: Int,
+  )
+  /// The seller takes an auction with no bid back. Answered with `AuctionCancelled`,
+  /// `AuctionRefused` or `AuctionNotHeld`.
+  CancelAuction(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    auction_id: Int,
+  )
+  /// Ends the auctions the character sells or leads whose time is over, and lists the ones
+  /// left. Answered with `AuctionsSettled` or `AuctionNotHeld`.
+  SettleAuctions(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    rake_percent: Int,
+  )
+  /// One page of the auctions that match. Answered with `AuctionsFound`.
+  SearchAuctions(search: AuctionSearch)
+}
+
+/// A stack to be listed for auction: the stack as the login holds it, the prices, the listing
+/// cost, the purse it is paid from, the most auctions the character lists, how long it lasts
+/// and what a search reads of the item.
+pub type NewAuction {
+  NewAuction(
+    item: HeldItem,
+    min_bid: Int,
+    buyout: Int,
+    fee: Int,
+    credits_held: Int,
+    listing_limit: Int,
+    lifetime_seconds: Int,
+    facts: AuctionFacts,
+  )
+}
+
+/// What a search reads of an auctioned item, worked out from the tables when it is posted.
+/// `rune_types` holds the type of each rune slot, 1 to 7, and `properties` each UnitProperty2
+/// id the item gives with its value.
+pub type AuctionFacts {
+  AuctionFacts(
+    family: Int,
+    category: Int,
+    item_type: Int,
+    quality: Int,
+    item_level: Int,
+    race_mask: Int,
+    class_mask: Int,
+    faction_id: Int,
+    required_level: Int,
+    proficiency_mask: Int,
+    rune_types: List(Int),
+    properties: List(#(Int, Float)),
+  )
+}
+
+/// Which items a search looks among.
+pub type AuctionSelect {
+  ByFamily(family: Int)
+  ByCategory(category: Int)
+  ByType(item_type: Int)
+  ByItems(item2_ids: List(Int))
+}
+
+/// What a search's page is ordered by.
+pub type AuctionOrder {
+  /// The larger of the minimum bid and the current bid.
+  ByMinBid
+  /// The buyout, the auctions with none last in both directions.
+  ByBuyout
+  ByTimeLeft
+  /// The item's value of a UnitProperty2, 0 for one it does not give.
+  ByProperty(property_id: Int)
+}
+
+/// Who an item must be usable by: ids of 0 are not asked, and `proficiencies` is the mask of
+/// the asked class, 0 for no class.
+pub type Wearable {
+  Wearable(
+    race_id: Int,
+    class_id: Int,
+    faction_id: Int,
+    level: Int,
+    proficiencies: Int,
+  )
+}
+
+/// A search of the auctions with time left. Each list and bound narrows it; `buyout_max` 0
+/// asks none.
+pub type AuctionSearch {
+  AuctionSearch(
+    select: AuctionSelect,
+    property_least: List(#(Int, Float)),
+    property_most: List(#(Int, Float)),
+    level_min: Int,
+    level_max: Int,
+    quality_min: Int,
+    quality_max: Int,
+    rune_slots: List(#(Int, Int)),
+    buyout_max: Int,
+    wearable: Wearable,
+    order: AuctionOrder,
+    reverse: Bool,
+    page: Int,
+  )
+}
+
+/// A character an auction names, for the message and the tell it gets.
+pub type Party {
+  Party(character_id: CharacterId, name: String)
+}
+
+/// The number of the party's character, 0 for no one.
+pub fn party_number(party party: Option(Party)) -> Int {
+  case party {
+    Some(party) -> character_id_number(party.character_id)
+    None -> 0
+  }
+}
+
+/// An auction as the store holds it: its seller and its leader (each `None` when there is none
+/// or it was deleted), its prices with a `buyout` of 0 for none, the milliseconds left (0 or
+/// less for one that ran out) and the item.
+pub type ItemAuction {
+  ItemAuction(
+    auction_id: Int,
+    seller: Option(Party),
+    bidder: Option(Party),
+    min_bid: Int,
+    buyout: Int,
+    current_bid: Int,
+    ends_in_ms: Int,
+    item: MailedItem,
+  )
+}
+
+/// What the store answers an `AuctionRequest`. `next_end_in_ms` is how long until the first
+/// auction the character sells or leads runs out.
+pub type AuctionAnswer {
+  AuctionPosted(auction: ItemAuction, credits: Int, next_end_in_ms: Option(Int))
+  /// A bid that stands, `bought` when it was the buyout. `outbid` is the leader it took the
+  /// lead from, `auction` the auction as it stands after; a bought one holds the price paid
+  /// and no leader, since the asker is its buyer and its row is gone.
+  AuctionBidTaken(
+    auction: ItemAuction,
+    credits: Int,
+    bought: Bool,
+    outbid: Option(Party),
+    next_end_in_ms: Option(Int),
+  )
+  AuctionCancelled(auction: ItemAuction, next_end_in_ms: Option(Int))
+  /// `ended` are the auctions this settlement ended, `auctions` those the character still
+  /// sells or leads.
+  AuctionsSettled(
+    ended: List(ItemAuction),
+    auctions: List(ItemAuction),
+    next_end_in_ms: Option(Int),
+  )
+  AuctionsFound(total: Int, auctions: List(ItemAuction))
+  /// Nothing changed; `auction` is the one asked for, when there is one.
+  AuctionRefused(refusal: auction.Refusal, auction: Option(ItemAuction))
+  /// A later login holds the character, or the purse or the stack is not as held.
+  AuctionNotHeld
+  /// A check or a key refused a row, so nothing was stored.
+  AuctionConstraintRefused(constraint: String)
 }
 
 /// What the guilds service and a founder's connection ask the store.
@@ -1173,6 +1387,58 @@ pub type KeySetsRequest {
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     kind: Int,
+  )
+}
+
+/// The part of the player's own status the account holds: the row of `account.account_social`,
+/// whose absence is `no_own_status`.
+pub type AccountSocial {
+  AccountSocial(
+    display_name: Option(String),
+    public_note: String,
+    presence: FriendshipPresence,
+    ignores_strangers: Bool,
+    /// Held only while the saved presence is busy.
+    busy_reply: Option(String),
+  )
+}
+
+/// The player's own status as the store holds it: the account's row and the character's block
+/// of friend requests.
+pub type OwnStatus {
+  OwnStatus(social: AccountSocial, friend_requests_blocked: Bool)
+}
+
+/// The status of an account with no row, on a character that blocks nothing.
+pub const no_own_status =
+  OwnStatus(
+    social: AccountSocial(
+      display_name: None,
+      public_note: "",
+      presence: Available,
+      ignores_strangers: False,
+      busy_reply: None,
+    ),
+    friend_requests_blocked: False,
+  )
+
+/// What the player's own status asks the store to save. Each takes the character's row lock and
+/// changes nothing unless the character is at the login `session_epoch` and of the account.
+/// Answered by `ForOwnStatus`.
+pub type OwnStatusRequest {
+  /// The account's whole row replaced.
+  SaveAccountSocial(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    social: AccountSocial,
+  )
+  /// The character's block of friend requests.
+  SaveFriendRequestsBlocked(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    blocked: Bool,
   )
 }
 
@@ -1461,11 +1727,12 @@ pub type ChatMember {
 }
 
 /// What a mail row is: one a character wrote, the price of a cash on delivery, or a letter of
-/// the commodity exchange.
+/// the commodity exchange or of the auction house.
 pub type MailKind {
   Written
   Payment
   Exchange(letter: order_book.LetterKind)
+  Auctioned(letter: auction.LetterKind)
 }
 
 /// What a mail is, from its `character_mail.kind`.
@@ -1479,7 +1746,12 @@ pub fn mail_kind(number number: Int) -> MailKind {
     5 -> Exchange(letter: order_book.Sold)
     6 -> Exchange(letter: order_book.SellCancelled)
     7 -> Exchange(letter: order_book.SellExpired)
-    _ -> panic as "the mail's kind check allows 0 to 7"
+    8 -> Auctioned(letter: auction.Sold)
+    9 -> Auctioned(letter: auction.Won)
+    10 -> Auctioned(letter: auction.Outbid)
+    11 -> Auctioned(letter: auction.Expired)
+    12 -> Auctioned(letter: auction.Cancelled)
+    _ -> panic as "the mail's kind check allows 0 to 12"
   }
 }
 
@@ -1492,6 +1764,17 @@ pub fn letter_kind_number(kind kind: order_book.LetterKind) -> Int {
     order_book.Sold -> 5
     order_book.SellCancelled -> 6
     order_book.SellExpired -> 7
+  }
+}
+
+/// The `character_mail.kind` of a letter of the auction house (migration 0119).
+pub fn auction_letter_number(kind kind: auction.LetterKind) -> Int {
+  case kind {
+    auction.Sold -> 8
+    auction.Won -> 9
+    auction.Outbid -> 10
+    auction.Expired -> 11
+    auction.Cancelled -> 12
   }
 }
 
@@ -1784,7 +2067,7 @@ pub type TradeskillsRequest {
   )
 }
 
-/// What a grid craft asks the store. Each request is one transaction that takes the character's
+/// What a grid or a circuit craft asks the store. Each request is one transaction that takes the character's
 /// row lock first and changes everything it names or nothing: only while the character's
 /// `session_epoch` is still `session_epoch`, the one the login was told, and only while every row
 /// it names is as it is held. A request about a craft names its `craft_id` and the additive count
@@ -1804,6 +2087,7 @@ pub type GridCraftRequest {
     experience: Int,
     tradeskill_schematic2_id: Int,
     craft_count: Int,
+    socket_groups: Int,
     taken: List(SoldStack),
     satchel_out: List(MaterialChange),
   )
@@ -1838,6 +2122,24 @@ pub type GridCraftRequest {
     placed: List(Placed),
     centres: List(HiddenCentre),
     found: Option(Int),
+  )
+  /// The end of a circuit craft: the craft `craft_id` goes, the credits go from `credits_held`
+  /// to `credits_after`, the power core leaves as `taken` (bags, bank or realm bank) or
+  /// `satchel` says, and `placed`, the item or the scrap, and the experience come as
+  /// `CraftItem` gives them. Answered by `CraftFinished`.
+  FinishCircuit(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    craft_id: Int,
+    credits_held: Int,
+    credits_after: Int,
+    tradeskill_id: Int,
+    experience: Int,
+    experience_after: Int,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+    placed: List(Placed),
   )
   /// The craft goes and nothing comes back. Answered by `CraftAbandoned`.
   AbandonCraft(
@@ -1878,6 +2180,14 @@ pub type PathMissionsRequest {
     session_epoch: SessionEpoch,
     missions: List(HeldPathMission),
     path_experience: PathExperience,
+  )
+  /// Gives the character the item of the PathReward row `path_reward_id`.
+  ClaimPathReward(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    path_reward_id: Int,
+    placed: Placed,
   )
 }
 
@@ -2142,7 +2452,10 @@ pub type MoveRequest {
   /// statement under the same fence; a value the table refuses, below 0 or above
   /// 2,147,483,647, is `PlaceRefused` with the check's name, and nothing of the save is
   /// written. A total below the stored one leaves the stored one: `SavePathMissions` writes
-  /// the totals too, and a place save made before it may arrive after it.
+  /// the totals too, and a place save made before it may arrive after it. `wear` is the points
+  /// of durability lost of each item worn or in the bags that holds durability: the same
+  /// statement writes the rows that differ, under the same fence, and touches no item at
+  /// another location.
   SavePlace(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2162,6 +2475,7 @@ pub type MoveRequest {
     quests: List(QuestRow),
     action_sets: ActionSets,
     daily_login: HeldDailyLogin,
+    wear: List(DurabilityChange),
   )
 }
 
@@ -2177,10 +2491,17 @@ pub type ItemPlace {
 }
 
 /// One item's move: the item `item_guid`, held at `from`, goes to `to`, and the bits
-/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). A swap
-/// is two moves, each item to the other's place.
+/// `flags_set` are set in its flags byte (0 sets none; a move never clears a bit). The row is
+/// given `durability_lost`, the loss the character holds, which a death since the last place
+/// save has raised above the row's. A swap is two moves, each item to the other's place.
 pub type ItemMove {
-  ItemMove(item_guid: Int, from: ItemPlace, to: ItemPlace, flags_set: Int)
+  ItemMove(
+    item_guid: Int,
+    from: ItemPlace,
+    to: ItemPlace,
+    flags_set: Int,
+    durability_lost: Int,
+  )
 }
 
 /// What the player's items ask the store. Each request changes the character's
@@ -2255,6 +2576,19 @@ pub type ItemsRequest {
     item2_id: Item2Id,
     grow: List(StackGrowth),
     make: List(NewStack),
+  )
+  /// Repairs items for `cost` of the currency `currency_type_id`, all or none: one statement
+  /// that takes the cost while the purse holds `held` and sets each item of `repaired`, worn or
+  /// in the bags, to its `lost`, whatever loss its row holds, since the row may still wait for
+  /// a place save. Answered by `ItemsSaved`.
+  RepairItems(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    currency_type_id: Int,
+    held: Int,
+    cost: Int,
+    repaired: List(DurabilityChange),
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
@@ -2398,8 +2732,8 @@ pub type ItemsRequest {
     after: Int,
   )
   /// A quest turned in, all or none: the place, experience, rested pool, path experience,
-  /// level, quest rows and action
-  /// sets saved as `SavePlace` saves them (the quest log then holds the quest Completed, and
+  /// level, quest rows, action sets and wear saved as `SavePlace` saves them (the quest log
+  /// then holds the quest Completed, and
   /// the action sets are the whole held list, as a place save's), and then
   /// the credits set to `credits_after` only while the character holds exactly
   /// `credits_held` of them (a missing row reads as 0) and each stack of `placed` raised and
@@ -2440,6 +2774,7 @@ pub type ItemsRequest {
     tradeskills: List(HeldTradeskill),
     achievements: List(HeldAchievement),
     track_points: Option(RewardTrackPoints),
+    wear: List(DurabilityChange),
   )
   /// The daily login rewards claimed, all or none, in one transaction that holds the character's
   /// row lock: only while the login is the character's current one and the account's
@@ -2659,6 +2994,7 @@ pub type Answer {
   ForMail(answer: MailAnswer)
   ForSupport(answer: SupportAnswer)
   ForKeySets(answer: KeySetsAnswer)
+  ForOwnStatus(answer: OwnStatusAnswer)
   ForChat(answer: ChatAnswer)
   ForInfo(answer: InfoAnswer)
   ForResidence(answer: ResidenceAnswer)
@@ -2666,6 +3002,7 @@ pub type Answer {
   ForDecor(answer: DecorAnswer)
   ForGuilds(answer: GuildsAnswer)
   ForMarket(answer: MarketAnswer)
+  ForAuctionHouse(answer: AuctionAnswer)
 }
 
 /// What the store answers a `MailRequest`.
@@ -2719,6 +3056,16 @@ pub type DecorAnswer {
   DecorNotSaved
   /// The database refused the write for the constraint of this name, so nothing was stored.
   DecorRefused(constraint: String)
+}
+
+/// The answer to a save of the player's own status.
+pub type OwnStatusAnswer {
+  OwnStatusSaved
+  /// Another account holds the display name, without regard to case.
+  DisplayNameTaken
+  /// Another login holds the character, or it is not the account's: nothing changed.
+  OwnStatusNotHeld
+  OwnStatusRefused(constraint: String)
 }
 
 /// What the store answers a key bindings request.
@@ -2899,21 +3246,22 @@ pub type AchievementsAnswer {
   AchievementsRefused(constraint: String)
 }
 
-/// What the store answers a `SavePathMissions`.
+/// What the store answers a `SavePathMissions` or a `ClaimPathReward`.
 pub type PathMissionsAnswer {
   /// The rows and the totals are stored: the character's `session_epoch` was the request's and at
   /// least one row or total differed from what was held.
   PathMissionsSaved
+  /// The reward row and its item are stored: the stacks made.
+  PathRewardPaid(made: List(HeldItem))
   /// The character's `session_epoch` was the request's and everything already held its values, by
-  /// an earlier save whose answer was not seen.
+  /// an earlier save whose answer was not seen; for a claim, the ledger held the reward already.
   PathMissionsAlreadyStored
   /// Nothing was stored: a later login raised the character's `session_epoch` past the request's,
-  /// or the account has no such character.
+  /// the account has no such character, or a claim's stack is no longer as held.
   PathMissionsNotHeld
-  /// The database refused a row for the check constraint of this name
-  /// (`character_path_mission_id_in_range`, `character_path_mission_objective_word_in_range` or
-  /// `character_path_mission_state_word_in_range`), which no row of the rule's breaks: a bug of
-  /// the server's, so nothing was stored.
+  /// The database refused a row for the constraint of this name, such as
+  /// `character_path_mission_id_in_range` or a claim's taken place, which nothing of the rule's
+  /// breaks: a bug of the server's, so nothing was stored.
   PathMissionsRefused(constraint: String)
 }
 
@@ -3056,12 +3404,15 @@ pub type WorldAnswer {
     hidden_centres: List(HiddenCentre),
     achievements: List(HeldAchievement),
     path_missions: List(HeldPathMission),
+    /// The PathReward rows whose items the character has been given.
+    path_rewards: List(Int),
     titles: List(HeldTitle),
     materials: List(HeldMaterial),
     daily_login: HeldDailyLogin,
     generic_unlocks: List(Int),
     account_items: List(HeldAccountItem),
     account_entitlements: List(HeldAccountEntitlement),
+    own_status: OwnStatus,
     friendships: List(HeldFriendship),
     friend_cards: List(CharacterInfo),
     residence: Option(HeldResidence),

@@ -31,6 +31,7 @@ import genesis_prime/character/daily_login
 import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
@@ -39,11 +40,14 @@ import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/random_stat
 import genesis_prime/character/item/satchel_move
+import genesis_prime/character/item/wear
 import genesis_prime/character/item_store/item_store
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
+import genesis_prime/character/path_reward
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
@@ -67,10 +71,10 @@ import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
-import genesis_prime/character/vendor/item_price
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/world_entry
@@ -180,7 +184,6 @@ pub fn registry() -> List(Entry) {
     objective.gaps(),
     prerequisite.gaps(),
     item_property.gaps(),
-    item_price.gaps(),
     reward_property.gaps(),
     item_use.gaps(),
     account_inventory.gaps(),
@@ -198,11 +201,13 @@ pub fn registry() -> List(Entry) {
     character_info.gaps(),
     friendship.gaps(),
     friend_status.gaps(),
+    own_status.gaps(),
     group.gaps(),
     finder.gaps(),
     guild.gaps(),
     mail.gaps(),
     commodity.gaps(),
+    auction.gaps(),
     item_store.gaps(),
     store_catalog.gaps(),
     store_catalog_begin.gaps(),
@@ -215,6 +220,7 @@ pub fn registry() -> List(Entry) {
     hello_reply.gaps(),
     dropped.gaps(),
     vendor_sale.gaps(),
+    wear.gaps(),
     world_entry.gaps(),
     plot_exit.gaps(),
     visit.gaps(),
@@ -226,10 +232,12 @@ pub fn registry() -> List(Entry) {
     tradeskill_book.gaps(),
     craft.gaps(),
     grid_craft.gaps(),
+    circuit_craft.gaps(),
     gather.gaps(),
     achievement_book.gaps(),
     title_grant.gaps(),
     path_log.gaps(),
+    path_reward.gaps(),
     spell_plan.gaps(),
     spell_area.gaps(),
     spell_effect.gaps(),

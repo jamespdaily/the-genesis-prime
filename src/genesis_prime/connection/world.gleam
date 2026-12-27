@@ -87,6 +87,7 @@ import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
@@ -102,7 +103,7 @@ import genesis_prime/connection/entry as connection_entry
 import genesis_prime/connection/state.{
   type EntryFrom, type Lookup, type Session, type Status, Asked, Entering,
   FriendRows, FromCharacterSelect, FromInWorld, InWorld, Looking, NotPlaying,
-  Presence, Session, Waiting,
+  Presence, Refused, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -113,7 +114,7 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/client_connection
 import genesis_prime/platform/hand_off.{type Holder}
 import genesis_prime/platform/socket/exchange.{
-  Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
+  AskStore, Continue, Done, FromGame, FromHandOff, FromSessions, FromStore,
 } as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
@@ -127,6 +128,7 @@ import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/after_save.{
   Camped, Leaving, Playing, Rejoining,
 }
+import genesis_prime/shared/player/save_retry
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
@@ -161,6 +163,7 @@ fn outside_the_world(
         | option.Some(character_ask.MovingSatchel(..))
         | option.Some(character_ask.Buying(..))
         | option.Some(character_ask.Selling(..))
+        | option.Some(character_ask.Repairing(..))
         | option.Some(character_ask.Granting(..))
         | option.Some(character_ask.TakingCash(..))
         | option.Some(character_ask.PayingFare(..))
@@ -187,6 +190,7 @@ fn outside_the_world(
         | option.Some(character_ask.SavingAchievements(..))
         | option.Some(character_ask.JudgingAchievements(..))
         | option.Some(character_ask.SavingPathMissions(..))
+        | option.Some(character_ask.ClaimingPathReward(..))
         | option.Some(character_ask.SavingTitle(..))
         | option.Some(character_ask.SavingTaxiNode(..))
         | option.Some(character_ask.RevokingTitle(..))
@@ -204,12 +208,14 @@ fn outside_the_world(
         | option.Some(character_ask.TakingMail(..))
         | option.Some(character_ask.DeletingMail(..))
         | option.Some(character_ask.Marketing(..))
+        | option.Some(character_ask.Auctioning(..))
         | option.Some(character_ask.SavingReport)
         | option.Some(character_ask.FindingReportedPlayer(..))
         | option.Some(character_ask.SavingPlayerReport(..))
         | option.Some(character_ask.LoadingKeySet(..))
         | option.Some(character_ask.SavingKeySet)
         | option.Some(character_ask.SavingKeySetKind(..))
+        | option.Some(character_ask.SavingOwnStatus(..))
         | option.Some(character_ask.Accepting(..))
         | option.Some(character_ask.Settling(..))
         | option.Some(character_ask.Readying)
@@ -229,6 +235,7 @@ fn outside_the_world(
     InWorld(..)
     | NotPlaying
     | Waiting(on: Entering(..), ..)
+    | Waiting(on: Refused, ..)
     | Waiting(on: Looking(..), ..) ->
       connection_state.end_for(
         session:,
@@ -403,6 +410,8 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.MailTimer)
     character_rule.OfMarket ->
       character_message.Timer(timer: character_message.MarketTimer)
+    character_rule.OfAuction ->
+      character_message.Timer(timer: character_message.AuctionTimer)
     character_rule.OfVisit ->
       character_message.Fired(trigger: character_message.VisitDue)
   })
@@ -441,6 +450,10 @@ fn stay_timers_started(
         deadline_timer.StartDeadlineTimer(after_ms:),
       )
     }),
+    list.map(
+      auction.timer_started(state: character.auction, now_ms: now.monotonic_ms),
+      connection_effects.MovesDeadlineTimer(character_rule.OfAuction, _),
+    ),
     list.map(
       deadline_timer.moved(
         before: option.None,
@@ -1114,11 +1127,31 @@ pub fn entry_answered(
                   character_id:,
                   connection: client_connection.connection(session.link),
                 ))
-              in_character_select(session:, written: [
+              let written = [
                 connection_state.log(session:, level: LogWarning, text: warning),
                 unlisted,
                 ..list.flatten([left, unguilded, unchannelled, uninvited])
-              ])
+              ]
+              case
+                world_entry.refused_save(
+                  entry:,
+                  account_id: holder.account_id,
+                  tables: session.settings.tables,
+                  now:,
+                )
+              {
+                Ok(save) ->
+                  connection_state.ask(
+                    session: Session(
+                      ..session,
+                      status: Waiting(holder:, on: Refused),
+                    ),
+                    now:,
+                    request: AskStore(store.Move(save)),
+                    before: written,
+                  )
+                Error(Nil) -> in_character_select(session:, written:)
+              }
             }
           }
         Error(Nil) -> entry_unasked(session, now)
@@ -1140,8 +1173,10 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForFriendships(..)))
     | step.Answer(FromStore(store.ForMail(..)))
     | step.Answer(FromStore(store.ForMarket(..)))
+    | step.Answer(FromStore(store.ForAuctionHouse(..)))
     | step.Answer(FromStore(store.ForSupport(..)))
     | step.Answer(FromStore(store.ForKeySets(..)))
+    | step.Answer(FromStore(store.ForOwnStatus(..)))
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
@@ -1316,10 +1351,54 @@ fn entry_not_answered(
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
+    | character_ask.AuctionUnanswered(..)
     | character_ask.SaveUnanswered(..)
     | character_ask.ExpiryUnanswered(..)
     | character_ask.Lost(..) ->
       panic as "world entry's ask has no other ending in the table"
+  }
+}
+
+/// The save of a character whose map refused its join ended: character select follows, whatever
+/// the answer is, with a warning when the save got none, for it is asked once. A server that is
+/// stopping goes on with nothing.
+pub fn refused_save_answered(
+  session session: Session,
+  now now: Now,
+  outcome outcome: Outcome(Answer),
+) -> exchange.Handled(Session) {
+  let unsaved = fn(saved, outcome) {
+    in_character_select(session:, written: [
+      connection_state.log(
+        session:,
+        level: LogWarning,
+        text: character_ask.unsaved_line(
+          saved:,
+          reason: save_retry.reason(outcome:),
+        ),
+      ),
+    ])
+  }
+  case outcome {
+    step.StoppedWaiting -> connection_state.stopped(session, now)
+    step.Answer(FromStore(store.ForMove(answer))) ->
+      in_character_select(
+        session:,
+        written: list.map(character_ask.saved(answer:), fn(line) {
+          case line {
+            character_ask.Fault(text:) ->
+              connection_state.log(session:, level: step.LogError, text:)
+            character_ask.Note(text:) ->
+              connection_state.log(session:, level: step.LogInfo, text:)
+          }
+        }),
+      )
+    step.Answer(_) -> unsaved(character_ask.NotSaved, save_retry.Unavailable)
+    step.NotRunning -> unsaved(character_ask.NotSaved, save_retry.NotRunning)
+    step.EndedBeforeAnswer ->
+      unsaved(character_ask.MaybeSaved, save_retry.EndedBeforeAnswer)
+    step.NoAnswerInTime ->
+      unsaved(character_ask.MaybeSaved, save_retry.NoAnswerInTime)
   }
 }
 

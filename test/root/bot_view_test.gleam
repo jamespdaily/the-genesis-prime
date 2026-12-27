@@ -14,10 +14,14 @@ import bots/game_client
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_mode.{MovementMode}
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/unit_create_pet.{UnitCreatePet}
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_frame
 import gleam/dict
 import gleam/list
@@ -132,6 +136,7 @@ pub fn the_bot_takes_a_static_objects_0x262_as_an_object_and_not_a_creature_test
         | Ok(game_client.CreatureCreated(..))
         | Ok(game_client.PickupCreated(..))
         | Ok(game_client.HarvestCreated(..))
+        | Ok(game_client.PetCreated(..))
         | Error(Nil) -> Error(Nil)
       }
     })
@@ -152,4 +157,35 @@ pub fn the_bot_takes_a_static_objects_0x262_as_an_object_and_not_a_creature_test
       #(0x2003, #(-131.5, -875.25, 333.5)),
     ])
     as "the client holds each object at its kind 2 position (0x1404586e0)"
+}
+
+pub fn the_bot_places_an_engineers_bot_where_its_0x262_does_and_reads_it_alive_or_dead_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A create's tail is the same for every type, so a player's serves here.
+  let assert Ok(player) =
+    unit_create_player.decode(created(unit_id: 9, x: 1.0).body)
+  let made = fn(health) {
+    let assert Ok(body) =
+      unit_create_pet.encode(UnitCreatePet(
+        unit_id: 0x4000_0401,
+        creature_id: 42_683,
+        owner_unit_id: 9,
+        unread_4: 0,
+        name: "",
+        tail: UnitCreateTail(..player.tail, stats: [
+          unit_fields.integer_stat(
+            stat_id: unit_fields.health_stat,
+            value: health,
+          ),
+        ]),
+      ))
+    Frame(message_id: 0x0262, body:)
+  }
+  assert game_client.observe(others: dict.new(), frame: made(120))
+    == dict.from_list([#(0x4000_0401, #(1.0, 2.0, 3.0))])
+  assert game_client.creatures_created_in(frames: [made(120)]) == []
+  // Type 24 is created dead when its health is 0 (0x140457bc5).
+  assert game_client.life_created_in(frame: made(120))
+    == Ok(#(0x4000_0401, False))
+  assert game_client.life_created_in(frame: made(0)) == Ok(#(0x4000_0401, True))
 }

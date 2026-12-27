@@ -3433,6 +3433,21 @@ statement = "Message 0x162's body read by the client: the 3-bit value 5 is the b
 proof = "Ghidra's p-code emulator (scratch script outside the repository): ReadBits3Body 0x14007fdc0 with a zeroed 4-byte record. Rerun on the fixed emulator (the query process's emulate request, 2026-10-27), each function run whole on planted streams, records and record space outside the stack with calls followed: the same bytes, values, bit counts and failures."
 grade = "sure"
 
+["vector.opcode.0x14d.body"]
+statement = "Message 0x14d's body read by the client: no bytes; the reader succeeds and reads nothing."
+proof = "client_oracle.py check 0x14d with no bytes: ACCEPTED whole, 0 bits read. test/data/message/durability_message_vector_test.gleam reads the same bytes. The reader is ReadEmptyBody: 0x14007d8e0 xor eax, eax and 0x14007d8ed ret, with no read call."
+grade = "sure"
+
+["vector.opcode.0x1a7.body"]
+statement = "Message 0x1a7's body read by the client: the item guid 0x1122334455667788 and the float 0.96 (0x3F75C28F) are the 96 bits 88776655443322118fc2753f (12 bytes)."
+proof = "client_oracle.py check 0x1a7 88776655443322118fc2753f: ACCEPTED whole, 96 bits read. test/data/message/durability_message_vector_test.gleam reads the same bytes. The reader reads a 64-bit value and then a float: 0x14008efa8 call ReadUint64."
+grade = "sure"
+
+["vector.opcode.0x247.durability_loss"]
+statement = "Message 0x247's body for a durability loss read by the client: the log type 29, the unit 77 and the float 0.05 are the 70 bits 5d130000403333530f (9 bytes)."
+proof = "client_oracle.py check 0x247 5d130000403333530f: ACCEPTED whole, 70 bits read, 2 padding bits. test/data/message/durability_message_vector_test.gleam reads the same bytes. The type 29 reader reads the unit in 32 bits: 0x14009c9b5 mov r8d, 0x20."
+grade = "sure"
+
 ["vector.opcode.0x19b.body"]
 statement = "Message 0x19b's body read by the client: unit id 0x1001 and 0x2002 are the 64 bits 0110000002200000."
 proof = "Ghidra's p-code emulator (scratch script outside the repository): ReadTwoUint32Body 0x14007a040 with a zeroed 8-byte record. Rerun on the fixed emulator (the query process's emulate request, 2026-10-27), each function run whole on planted streams, records and record space outside the stack with calls followed: the same bytes, values, bit counts and failures."
@@ -3550,10 +3565,27 @@ grade = "fairly sure"
 gap = "The enum's registration call and its other entries are not read; that this entry belongs to CodeEnumRewardProperty rests on the one 'CharacterSlots' text and GetBaseCharacterSlots's 29."
 
 ["AccountItemLib.CodeEnumEntitlement"]
-statement = "The Lua enum of account entitlements holds BaseCharacterSlots = 12: each one the account holds is one more character slot (Entitlement row 12, maxCount 12). Its other entries are not read here."
-proof = "Bytes at 0x140c32950: f83cab4001000000 0c000000 (the pointer to the UTF-16 text 'BaseCharacterSlots' at 0x140ab3cf8, value 12). CharacterSelect.lua lines 345-347 add AccountItemLib.GetAccountEntitlement(AccountItemLib.CodeEnumEntitlement.BaseCharacterSlots).nCount to the slots. Entitlement.tbl row 12: maxCount 12, localizedTextIdName 731103."
+statement = "The client's own names of the entitlements a trial account lacks: BaseCharacterProgressionCaps = 10, BaseCurrencyCaps = 14, EconomyParticipation = 15, GuildsAccess = 16, FullSocialParticipation = 17, CREDDUsage = 18, InGameCSAccess = 19, GameLogin = 20. Others of the enum are BaseCharacterSlots = 12 (one more character slot for each), Signature = 22 and FullGuildsAccess = 38."
+proof = "Pre-game enum table, a name pointer and a value for each entry: bytes at 0x140c32940 (value 0x0a, BaseCharacterProgressionCaps), 0x140c32950 (0x0c, BaseCharacterSlots), 0x140c32960 (0x0e, BaseCurrencyCaps), 0x140c32970 (0x0f), 0x140c32980 (0x10), 0x140c32990 (0x11), 0x140c329a0 (0x12), 0x140c329b0 (0x13), 0x140c329c0 (0x14, GameLogin), 0x140c32a80 (0x26, FullGuildsAccess). In-world registration 0x1404e7f60: 0x1404e8320 lea rdx, 'BaseCharacterProgressionCaps' with 0x1404e8333 mov rcx, 0x4024000000000000 (10.0); 0x1404e83c6 lea rdx, 'BaseCurrencyCaps' with 0x1404e83d9 mov rcx, 0x402c000000000000 (14.0); 0x1404e8419 and 0x1404e842c (15.0); 0x1404e846c and 0x1404e847f (16.0); 0x1404e84bf and 0x1404e84d2 (17.0); 0x1404e8512 and 0x1404e8525 (18.0); 0x1404e8565 and 0x1404e8578 (19.0); 0x1404e85b8 and 0x1404e85cb (Signature, 22.0); 0x1404e8757 and 0x1404e876a (38.0)."
 grade = "fairly sure"
-gap = "The enum's registration call and its other entries are not read."
+gap = "That a trial account is what lacks 10 and 14 to 20 is read from their names, from the trial numbers behind 10 and 14 (GameFormula.trial_caps) and from the text the Lua shows without 15 ('This feature is disabled for trial accounts'); the client holds no list of a trial account's entitlements. GameLogin 20 is only in the pre-game table."
+
+["AccountItem.trial_entitlements"]
+statement = "The client's own table gives the entitlements a trial account lacks to the account, not to a character: AccountItem 26 gives one of entitlement 10, AccountItem 33 one of entitlement 14 and AccountItem 34 one of entitlement 15, each with entitlementScopeEnum 2, which the client counts in the account's list."
+proof = "`gleam run -m tools/table_rows -- AccountItem entitlementId=10`, `... entitlementId=14` and `... entitlementId=15`: rows 26, 33 and 34, entitlementCount 1, entitlementScopeEnum 2. The scope's reader: 0x1404e2bee cmp dword ptr [r12 + 0x14], 0x2, then the account's list at 0x1404e2c07 mov rdx, qword ptr [rcx + 0xa0]; else 0x1404e2c5c call 0x1403d2140."
+grade = "sure"
+
+["Entitlement.trial_readers"]
+statement = "What the client asks of the entitlements a trial account lacks. 10: only GetUnlockedLevelCap and GetUnlockedPathLevelCap. 14: only GetCurrencyCap. 15: only Lua, which refuses to start a trade and to open the commodity and CREDD windows. 16 (GuildsAccess): only RewardPropertyPremiumModifier row 76, which adds to the most value of reward property 23, a property the Signature tier gives by itself (row 80). 17, 18, 19 and 20: no reader. The mail, friend and neighbor texts about trial accounts are shown only for a result the server sends."
+proof = "All 31 calls of 0x1403d2140 (query refs_to), with the id each passes: 0x1403b5a86 mov edx, 0xe; 0x14070585a mov edx, 0xa; 0x1406f0ab1 mov edx, 0xa; the others pass 21, 22, 32, 36, 39, 49, 74, 75, or an id from a message, a Lua argument, an AccountItem row or a Prerequisite row. The 10 other functions that read the account's list themselves (search of the saved C for the list's length word), and the 3 callers of the list lookup 0x1400068f0, look for 49, 73, an id from a row or a Lua argument, or walk the whole list. Table users: `gleam run -m tools/table_rows -- Prerequisite` (type 273 names none of 10 and 14 to 20 in 32,131 rows), `-- CharacterCreation` (61 and 62 only), `-- AccountItem` (entitlementIdPurchase 63 only), `-- RewardPropertyPremiumModifier`. Lua: grep of CodeEnumEntitlement in the extracted UI folder (trading.lua 350, MarketplaceCommodity.lua 117, MarketplaceCREDD.lua 179); Mail.lua 478, FriendsList.lua 160 and HousingAlerts.lua 48 map a result number to the text."
+grade = "fairly sure"
+gap = "The ids of the other calls and the readers of the account's list are read from the saved C. A reader that takes the list through a pointer kept elsewhere would not show."
+
+["GameLib.GetUnlockedLevelCap.users"]
+statement = "No window of the stock UI asks GetUnlockedLevelCap, GetUnlockedPathLevelCap, GetPathLevelCap or CurrencyCap, so a player without entitlement 10 sees no level 20 anywhere in it; only an addon would. MatchMaker, the one window that asks a level cap, calls GetLevelCap, which is 50 for every account."
+proof = "Bytes at 0x140b43558 ('GetUnlockedLevelCap'), 0x140b40040, 0x140b40058 and 0x140b42778 name the four. grep -rla of the four names in the 16,286 files of the extracted UI folder: only LuaDocData/data.xml (the documentation list, lines 5189, 5190, 5200, 5779 and 5780). GetLevelCap: MatchMaker.lua lines 1502, 1783, 1983 and 4124."
+grade = "fairly sure"
+gap = "Read from the extracted files, not seen in the running client; a name built at run time would not show."
 
 ["AccountItemLib.CodeEnumAccountCurrency"]
 statement = "The Lua enum of account currencies: 1 CREDD, 2 RealmTransfer, 3 NameChange, 4 Essence, 5 MysticShiny, 6 Omnibits, 7 NCoins, 8 Loyalty, 9 ServiceToken, 11 Protobucks, 12 GiantPoints, 13 PromotionToken, 14 PromissoryNote, 15 RedEssence, 16 BlueEssence, 17 GreenEssence, 18 PurpleEssence (17 entries, no 10). The client keeps one 64-bit amount per id below 19; the path unlock and change checks read id 9, ServiceToken."
@@ -7062,10 +7094,10 @@ gap = "Read from Ghidra's decompile."
 name = "LuaUnitGetDispositionTo"
 
 ["0x14045a950"]
-statement = "A unit's disposition toward another unit (Hostile 0, Neutral 1, Friendly 2). Pets and other owned units answer as their owning player. In order: a missing other unit is Neutral; the player and its duel opponent are Hostile to each other while a duel is on; when the other unit holds this unit on its threat list with a non-zero threat, Hostile; a unit with no faction is Neutral; the player toward a unit the cast registry names Friendly; otherwise the faction's level toward the other's faction (FactionDispositionFromLevel). So a creature that the server has given the player as a threat entry (message 0x908 or 0x90a) shows hostile to the player whatever their factions."
-proof = "Decompiled: FindUnit of the other id; owner lookups for units not of type 20 or 23 (the unit's owner id, kept from creation); the duel test on game 0x6ee4 == 3 and 0x6ee0; the other unit's map at 0x148 (header at 0x150) searched for this unit's id, its value at node 0x24 non-zero returns 0; the PvP-flag branch; no faction returns 1; the cast registry 0x140c65b70 slot 0x48 returns 2; else the faction object's slot 0x30 with the other's faction id. The map is the threat map SetUnitThreat 0x14045bdc0 writes."
+statement = "A unit's disposition toward another unit (Hostile 0, Neutral 1, Friendly 2). Pets and other owned units answer as their owning player. In order: a missing other unit is Neutral; the player and its duel opponent are Hostile to each other while a duel is on; when the other unit holds this unit on its threat list with a non-zero threat, Hostile; a player that is PvP flagged, asking for itself or a unit it owns, reads the faction alone; a unit with no faction is Neutral; the player toward a member of its own group is Friendly; otherwise the faction's level toward the other's faction (FactionDispositionFromLevel). So a creature that the server has given the player as a threat entry (message 0x908 or 0x90a) shows hostile to the player whatever their factions."
+proof = "Decompiled: FindUnit of the other id; owner lookups for units not of type 20 or 23 (the unit's owner id, kept from creation); the duel test on game 0x6ee4 == 3 and 0x6ee0; the other unit's map at 0x148 (header at 0x150) searched for this unit's id, its value at node 0x24 non-zero returns 0; the PvP-flag branch; no faction returns 1; the cast registry 0x140c65b70 slot 0x48 (UnitsShareGroup 0x140561e60, as 0x1403ad540 names it), asked only when the unit is the player itself, returns 2; else the faction object's slot 0x30 with the other's faction id. The map is the threat map SetUnitThreat 0x14045bdc0 writes."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile; what the cast registry's friendly test is, and the PvP branch, are not read."
+gap = "Read from Ghidra's decompile, with no instruction addresses."
 name = "GetUnitDispositionTo"
 
 ["0x140787760"]
@@ -11458,7 +11490,7 @@ gap = "The body is read from the decompile; whether a subclass overrides slot 0x
 statement = "Prerequisite type 123 ('Public event objective requirement not met', text 175872): the count of public event objective objectId (a PublicEventObjective id) compared with value: 1 equal, 2 not equal, 3 greater than, 4 at least, 5 less than, 6 at most, unsigned. The count is the objective's raw count while its event is active; an objective the client does not hold, or whose event is not active, counts 0. With no public event manager the check fails. The units are not read. Rows: 184 conditions in 130 Prerequisite rows; slot 0 on 127, slot 1 on 32, slot 2 on 25; comparison 1 on 86, 4 on 86, 5 on 7, 3 on 3, 6 on 2; 55 distinct objectIds, all PublicEventObjective ids (2620, 2621 and 2622 on 25 each; 1851 and 5125 on 8 each); 37 distinct values (1 on 42, 2 on 33, 0 on 30). 13 conditions sit in OR rows. Row texts include 'No Bug Bombs available' (508312) and 'No Medical Grenades available' (508310). Through type 11 links they reach 35 Spell4 rows: prerequisiteIdCasterCast on 29, prerequisiteIdRunner00 on 6."
 proof = "Case 0x7b of the prerequisite switch 0x1404a2100 (jump table 0x1404a4848 entry 123 - 1) calls slot 0x568 of the prerequisite class 0x140b67740 with the comparison, value and objectId; bytes at 0x140b67ca8 give 0x1404a09d0 (saved C 6ba38d868f75acff): no manager at 0x140c65980 returns 0; 0x1404a0a15 call qword ptr [rax+0x40] (0x140498bd0: the objective, then its event); the event's slot 0x68 must be nonzero; 0x1404a0a47 call qword ptr [rax+0x98] gives the objective's count, else 0; 0x1404a0a6b jmp to ComparePrerequisiteValue 0x1404a2090. The objective lookup is 0x140498af0, as in type 118's 0x1404a0590. Lua PublicEventObjective:GetCount 0x14068e110 (name from table 0x140c5cc80) returns the same count slot for plain objectives. Counts: `gleam run -m tools/table_rows -- Prerequisite`, `-- PublicEventObjective` and the Spell4 dump, joined by a scratch script."
 grade = "fairly sure"
-gap = "As for type 118: the public event messages that fill the manager and the meaning of the event's slot 0x68 are not read. Lua scales the count of objectives with flag 0x4000 and of some objective types; this check reads the raw count, and whether that matters for any row is not read."
+gap = "Lua scales the count of objectives with flag 0x4000 and of some objective types; this check reads the raw count, and whether that matters for any row is not read."
 
 ["Prerequisite.prerequisiteTypeId.235"]
 statement = "Prerequisite type 235: the player's bonus ability tier points (message 0x25e's 32-bit value after the bonus AMP power) compared with the condition's value. The check's first unit must be a player (unit type 20) or a ghost (23), else it fails. Its 2 rows use comparison 5 (less than) with value 7: 'Maximum Ability Tier points reached'."
@@ -12153,10 +12185,9 @@ grade = "fairly sure"
 gap = "Read from the saved C and the Vendor addon; not seen live."
 
 ["opcode.0x14d"]
-statement = "Message 0x14d (333), game server to client: repair done. Empty body; it raises an event. Repair (client message 0x14c, three 64-bit values) is outside this system's scope."
-proof = "Registration in 0x14006c290 (saved C): 0x14d with record size 0; 0x14c 24 bytes."
-grade = "guess"
-gap = "The raised event's name and 0x14c's three values are not read."
+statement = "Message 0x14d (333), game server to client: no body. The client raises the UI event RepairItemCompleted with no arguments, and no file of the stock UI registers for that event."
+proof = "0x140072520 mov edx, 0x14d with the reader 0x14007d8e0, which reads nothing; client_oracle.py check 0x14d with an empty body: accepted whole. 0x1403ed29a lea rdx, [0x140afec98]; Bytes at 0x140afec98 are the text 'RepairItemCompleted'; 0x1403ed293 loads the argument text, Bytes at 0x1409d0d86: 0000 (empty); 0x1403ed2a1 call RaiseUiEvent. A search of every .lua and .xml file under client-files/UI finds the name only in LuaDocData/data.xml line 99, marked Deprecated."
+grade = "sure"
 
 ["opcode.0x919"]
 statement = "Message 0x919 (2329), game server to client: a currency or player value change. Body: a 5-bit kind, a 64-bit value, two 32-bit values. Kinds 0 to 21 set currency type kind+1 to the value (credits are kind 0) and raise PlayerCurrencyChanged; the client keeps only types 1 to 14, so kinds 14 to 21 are logged and dropped. Kind 22 sets the player's item proficiencies (the same word the player state message sets). Kinds 23 to 28 are combat momentum (Impulse 23, KillingPerformance 24, KillChain 25, Evade 26, Interrupt 27, CCBreak 28): the first 32-bit value is looked up and CombatMomentum and a combat log line are raised. Kind 29 sets a timer: the value and an end time of now plus value milliseconds. Kind 30 sets the money trade limit and raises MoneyTradeLimitChanged. Kind 31 is an error. The value is a new total, not a change."
@@ -12165,18 +12196,23 @@ grade = "fairly sure"
 gap = "Read from the saved C. What kind 29's timer is, and the second 32-bit value of the combat momentum kinds, are not read."
 
 ["0x1403b5730"]
-statement = "Sets one of the player's currencies. Types 1 to 14 only: another type is logged and nothing is stored or raised. At or above the type's cap (when the CurrencyType row exists) it prints the cap notice (text 431795) in chat. It always raises PlayerCurrencyChanged (throttled)."
-proof = "Saved C: if (0xd < type-1) ReportError and return; stores value at game+0x15f0 + 8*type; if value >= GetCurrencyCap 0x1403b59f0(type) and 0x1401fa4a0(type) != 0, 0x140003890 shows text 0x69eb3 on channel 0x1a; RaiseThrottledUiEvent on GameMgr+0x1020."
-grade = "fairly sure"
-gap = "Read from the saved C. Whether the stored value is clamped to the cap is as read: it is not."
 name = "SetCurrency"
+statement = "Sets one of the player's currencies to the amount given, for types 1 to 14; another type is reported as an error and nothing is stored. The amount is stored as given, with no clamp. When it is at or above the type's cap (GetCurrencyCap, compared signed) and the CurrencyType row exists, the chat shows text 433843, 'You have reached the cap for %s and can no longer earn more!', with the currency's name. It then raises PlayerCurrencyChanged."
+proof = "0x1403b574f cmp eax, 0xd and 0x1403b5752 ja 0x1403b593f (types 1 to 14); 0x1403b575a mov qword ptr [rcx + rbx*0x8 + 0x15f0], r8 (stored before the cap is asked); 0x1403b5762 call 0x1403b59f0; 0x1403b5767 cmp rdi, rax and 0x1403b576a jl 0x1403b591c (below the cap: no notice); 0x1403b5777 call 0x1401fa4a0 and 0x1403b5782 jz 0x1403b5917 (no row: no notice); 0x1403b5790 mov edx, 0x69eb3 (433843) and 0x1403b57a2 call GetLocalizedText. `client_files.py text 433843`."
+grade = "fairly sure"
+gap = "The print on the chat channel (0x140003890, channel 0x1a) and the raise of PlayerCurrencyChanged after it are read from the saved C. The world entry's message 0x25e writes the amounts without this function, so it shows no notice (record 0x1403b5f80)."
 
 ["0x1403b59f0"]
-statement = "A currency's cap: the CurrencyType row's capAmount, or no cap when it is 0 or there is no row. Without account flag 14 (an entitlement check), credits are capped at GameFormula 1115 dataint0 (500000) and Renown at GameFormula 1116 dataint0 (5000)."
-proof = "Saved C: row = 0x1401fa4a0(type); cap = row+0x20 or i64 max; when FUN_1403d2140(game, 0xe) == 0: type 1 -> GameFormula 1115 dataint0 (default 500000), type 2 -> GameFormula 1116 dataint0 (default 5000). GameFormula rows read by table_rows: 1115 dataint0 500000, 1116 dataint0 5000."
-grade = "fairly sure"
-gap = "What flag 14 of FUN_1403d2140 is (likely the signature entitlement) is not read; the server should treat the player as having it or send credits below 500000."
 name = "GetCurrencyCap"
+statement = "The most the client says a player holds of a currency type. While the player's count of entitlement 14 (account plus character) is 0, credits (type 1) answer GameFormula 1115's dataint0 and Renown (type 2) GameFormula 1116's. In every other case the answer is the CurrencyType row's capAmount, or 9223372036854775807 when that is 0 or the row is missing. It is asked in two places: when a currency is set (SetCurrency) and by the Lua function GameLib.CurrencyCap."
+proof = "0x1403b59fe call 0x1401fa4a0 (the CurrencyType row); 0x1403b5a08 mov rdi, qword ptr [rax + 0x20] (capAmount); 0x1403b5a0c test rdi, rdi; 0x1403b5a11 mov rdi, 0x7fffffffffffffff; 0x1403b5a28 mov ecx, 0x45b (1115) and 0x1403b5a42 mov eax, 0x7a120 (500000 with no row); 0x1403b5a5a mov ecx, 0x45c (1116) and 0x1403b5a74 mov eax, 0x1388 (5000 with no row); 0x1403b5a86 mov edx, 0xe and 0x1403b5a8b call 0x1403d2140; 0x1403b5a92 jnz 0x1403b5ac0 (a count above 0: the row's cap); 0x1403b5a94 dec ebx and 0x1403b5a98 dec ebx pick types 1 and 2; 0x1403b5ac0 mov rax, rdi. References to 0x1403b59f0: calls at 0x1403b5762 and 0x1406f7aae only."
+grade = "sure"
+
+["0x1406f7a40"]
+name = "LuaCurrencyCap"
+statement = "The Lua function GameLib.CurrencyCap(type): the cap GetCurrencyCap gives for that currency type, as a Money object of the type."
+proof = "Bytes at 0x140b729a0: 7827b44001000000 407a6f4001000000 (the name pointer 0x140b42778 and this function); bytes at 0x140b42778: 43757272656e637943617000 ('CurrencyCap'). 0x1406f7aa8 cvttsd2si esi, qword ptr [rdx] (the type); 0x1406f7aae call 0x1403b59f0; 0x1406f7add mov qword ptr [rax], rbx (the cap) and 0x1406f7ae0 mov qword ptr [rax + 0x8], rcx (the type); 0x1406f7af1 lea rdx, 'Game.Money'."
+grade = "sure"
 
 ["0x1401fa4a0"]
 statement = "Looks up a CurrencyType row by id."
@@ -14278,6 +14314,12 @@ proof = "BuildItemPrices with rows from `table_rows -- Item2 <the 22 ids> 74201`
 grade = "fairly sure"
 gap = "Not run in the emulator or live; a live open of the vendor (Unit GetVendorItems tPriceInfo) settles it. The proxy flags 0x10004 come from item_property's proxy rule (0x1404445d0.proxy) applied to 12078's Item2.flags 0x4000, not from 12078's own category, family and type rows; the shown sell price 0 rests on that rule. If FUN_140444550 refuses 12078's stand-in row, the item is dropped. Retail Jabbithole gives 104 for 14838, not 67."
 
+["vendor.circuit_goods_prices"]
+statement = "With price slot kind 0 and buy multiplier 1.0, the client shows these credit prices (buy/sell): 81866 81867 81868 81869 84010 100/1; 81870 81871 81872 81873 84011 500/5; 81874 81875 81876 81877 84012 2500/12; 81878 81879 81880 81881 84013 12500/21; 81882 81883 81884 81885 84014 62500/33; 84106 10/1; 84107 50/9; 84108 250/22; 84109 1250/40; 84110 6250/64."
+proof = "BuildItemPrices 0x14040d160 worked in f32 by a script over the rows from `table_rows -- Item2 <the 30 ids>`, Item2Type 521 to 524, 527 and 528, Item2Category 109 and 143, Item2Family 27, GameFormula 1078 and 1026. The buy: each row holds currencyTypeId0 1 (credits), currencyTypeId1 0 and the price in currencyAmount0. The sell: each row's four SellToVendor columns are 0, so it is 0x14040bfb0 of the computed buy price (quality 2, powerLevel 8 to 50, multiplier 0.006 or 0.0125), not of the price shown; the joined flags are 0x80e4, which hold 0x20, so it is not cleared. The same arithmetic gives all 22 prices of vendor.start_zone_prices."
+grade = "fairly sure"
+gap = "Not run in the emulator or live; a live open of the vendor (Unit GetVendorItems tPriceInfo) settles it. The sell prices rest on the arguments 0x14040bfb0 is assumed to take (its record's gap)."
+
 ["interaction.kind_49_vendor"]
 statement = "Entry 49 of the interaction kind table (the vendor): active 0, allowed on a dead unit 0, allowed toward a hostile unit 0, walks to the unit first 1, range 6.0, text id 166841, name Vendor, handler 0x14039d5a0 (the shared sender of the unit's own kind). So a dead unit or a unit Hostile to the player never offers the vendor click."
 proof = "Bytes at 0x140c48f18 (entry 49 = 0x140c48150 + 0x48 * 49), 72 bytes read with query.py ask bytes: 31000000 | 00000000 | 00010101 | 00010000 | 0000c040 (6.0) | 7059b040 01000000 | 4859b040 01000000 | 2859b040 01000000 | b98b0200 (0x28bb9 = 166841) 00000000 | 805db040 01000000 (the name) | a0d53940 01000000 (0x14039d5a0, the handler at entry offset 0x40). Offsets 4, 5 and 6 are the active, dead and hostile flags of PickInteractionKind 0x14047a060's loop (record there)."
@@ -14308,8 +14350,8 @@ grade = "sure"
 gap = ""
 
 ["0x1404445d0.proxy"]
-statement = "An item whose own Item2.flags hold 0x4000 is a proxy. FillItemInfo takes most of its fields (quality, levels, budget, stats, flags, bindFlags, charges, support power) from the Item2 row named by GameFormula 1214's dataint0 (74201), keeps the proxy's own Item2Type, Item2Category and Item2Family ids and its own maxStackCount, and takes itemSpecialId00 (so the item has no spell: Item2 74201's is 0), prerequisiteId, quest2IdActivation and genericUnlockSetId from that row too, and sets its flags to that row's flags with 0x4000 added. It sets the joined type, category and family flags to the constant 0x10004 in place of their OR, and leaves the equipped slot flags at 0. So a proxy is never a bag (0x100 is clear, so its bag size is 0), stacks (0x4 is set), and fits no equipped slot: moving it to any equipped index, a bag slot among them, is refused with Item_NotValidforSlot (31). An item whose own Item2 row cannot be read, or whose proxy row FUN_140444550 refuses, is not built (0x80004005)."
-proof = "Instructions of 0x1404445d0: 0x140444672 call 0x1402096e0 (own row, r13); 0x14044467d add rax, 0x7c; 0x140444681 test dword [rax], 0x4000 (own Item2.flags, offset 124); 0x14044469b mov ecx, 0x4be and the call of 0x140200220 (GameFormula by id, as the record of 0x140029834 reads it) give the id cached at 0x140c7cdf0 from the row's word at +4 (dataint0); 0x14044475a mov ecx, [0x140c7cdf0] then 0x140444760 call 0x1402096e0 (rbx = the proxy row). 0x1404448bb mov eax, [rbx+0x7c]; 0x1404448c4 test [own+0x7c], 0x4000; 0x1404448cc bts eax, 0xe; 0x1404448d0 mov [rdi+0x14c], eax. 0x1404448e2 test [own+0x7c], 0x4000; 0x1404448ea mov eax, 0x10004; 0x1404448fe mov [rdi+0x154], eax. 0x1404449ba mov qword [rdi+0x17c], r14 (0, both the item slot and the equipped slot flags); 0x1404449c1 test [own+0x7c], 0x4000; je 0x140444c4a (the only path that writes [rdi+0x180], at 0x140444c75 and 0x140444c7e); the proxy path writes only [rdi+0x17c] (0x140444a0f). 0x140444884 maxStackCount from r13, the own row. CheckItemEquipSlot 0x1403b11b0: 0x1403b1200 test dword [rbx+0x154], 0x100 (bag); 0x1403b127f shl edx, cl (1 << bag index, modulo 17 for locations 8 and 9); 0x1403b1281 test [rbx+0x180], edx; je 0x1403b12e8 mov eax, 0x1f. Rows: `gleam run -m tools/table_rows -- GameFormula 1214` (dataint0 74201); `-- Item2 74201` (family 25, category 94, type 499, flags 257, maxStackCount 1)."
+statement = "An item whose own Item2.flags hold 0x4000 is a proxy. FillItemInfo takes most of its fields (quality, requiredLevel, requiredItemLevel, budget, stats, flags, bindFlags, charges, support power) from the Item2 row named by GameFormula 1214's dataint0 (74201), keeps the proxy's own powerLevel, Item2Type, Item2Category and Item2Family ids and its own maxStackCount, and takes itemSpecialId00 (so the item has no spell: Item2 74201's is 0), prerequisiteId, quest2IdActivation and genericUnlockSetId from that row too, and sets its flags to that row's flags with 0x4000 added. It sets the joined type, category and family flags to the constant 0x10004 in place of their OR, and leaves the equipped slot flags at 0. So a proxy is never a bag (0x100 is clear, so its bag size is 0), stacks (0x4 is set), and fits no equipped slot: moving it to any equipped index, a bag slot among them, is refused with Item_NotValidforSlot (31). An item whose own Item2 row cannot be read, or whose proxy row FUN_140444550 refuses, is not built (0x80004005)."
+proof = "Instructions of 0x1404445d0: 0x140444672 call 0x1402096e0 (own row, r13); 0x14044467d add rax, 0x7c; 0x140444681 test dword [rax], 0x4000 (own Item2.flags, offset 124); 0x14044469b mov ecx, 0x4be and the call of 0x140200220 (GameFormula by id, as the record of 0x140029834 reads it) give the id cached at 0x140c7cdf0 from the row's word at +4 (dataint0); 0x14044475a mov ecx, [0x140c7cdf0] then 0x140444760 call 0x1402096e0 (rbx = the proxy row). 0x1404448bb mov eax, [rbx+0x7c]; 0x1404448c4 test [own+0x7c], 0x4000; 0x1404448cc bts eax, 0xe; 0x1404448d0 mov [rdi+0x14c], eax. 0x1404448e2 test [own+0x7c], 0x4000; 0x1404448ea mov eax, 0x10004; 0x1404448fe mov [rdi+0x154], eax. 0x1404449ba mov qword [rdi+0x17c], r14 (0, both the item slot and the equipped slot flags); 0x1404449c1 test [own+0x7c], 0x4000; je 0x140444c4a (the only path that writes [rdi+0x180], at 0x140444c75 and 0x140444c7e); the proxy path writes only [rdi+0x17c] (0x140444a0f). 0x140444884 maxStackCount from r13, the own row. 0x1404447f6 mov eax, [r13+0x3c] and 0x1404447fa mov [rdi+0x160], eax (powerLevel, offset 60, from the own row), with 0x1404447ce [rbx+0x10] (quality), 0x1404447dd [rbx+0x40] (requiredLevel) and 0x140444800 [rbx+0x44] (requiredItemLevel) from the proxy row. CheckItemEquipSlot 0x1403b11b0: 0x1403b1200 test dword [rbx+0x154], 0x100 (bag); 0x1403b127f shl edx, cl (1 << bag index, modulo 17 for locations 8 and 9); 0x1403b1281 test [rbx+0x180], edx; je 0x1403b12e8 mov eax, 0x1f. Rows: `gleam run -m tools/table_rows -- GameFormula 1214` (dataint0 74201); `-- Item2 74201` (family 25, category 94, type 499, flags 257, maxStackCount 1)."
 grade = "fairly sure"
 gap = "What FUN_140444550 checks of the proxy row before the item is built is not read; it decides only whether a proxy item is built at all, not its bag size or slot flags."
 
@@ -14713,10 +14755,9 @@ grade = "fairly sure"
 gap = "Read from the saved C. The count assumes the proxy rule of item_property for Item2 flags 0x4000."
 
 ["0x14041bcc0.formula"]
-statement = "The sell price Item GetSellPrice shows, per price slot of the item (two slots): an amount of 0 shows nothing; for a credits slot (currency type 1) on an item whose first flag word is 0, max(0, trunc(f32(amount) * vendor sell multiplier) - repair cost), where the repair cost is 0 at full durability; any other slot shows its amount unchanged. The amount is the Item2 record's sell price (two slots, each an amount and a currency type)."
-proof = "Saved C 0x14041bcc0.c (e9b6b6af37d00314): fVar11 = vendor unit +0x36e0 (the sell multiplier of 0x90b) when game+0x6644 == 0x31, else 1.0; plVar9 = record+0x58; slot 1: lVar8 = plVar9[0] > 0, plVar9[1] == 1 and item+0x10 == 0 -> FUN_1403b54a0(1, ..., durability item+0x84) subtracted from (i64)(f32 amount * mult), floored at 0; slot 2 the same on plVar9[3], plVar9[4]. FUN_1403b54a0 (8eb22adb6de47956) returns 0 unless the item's current durability differs from its maximum (FUN_1403b5400 vs FUN_1403b5360)."
-grade = "fairly sure"
-gap = "What the item's first flag word is, and FUN_1403b5400 and FUN_1403b5360 (max and current durability) are not read; the server sends durability 1.0 and no item has lost any."
+statement = "The sell price Item GetSellPrice shows, for each of the item's two price slots: an amount of 0 shows nothing; a credits slot (currency type 1) shows max(0, trunc(f32(amount) x the open vendor's sell multiplier) - repair cost), where the multiplier is 1.0 with no vendor open and the repair cost is 0 at full durability; any other slot shows its amount unchanged. The amounts are the item's built sell price, or a held item's own price record when its flags bit 3 is clear and that record holds an amount. An item object from GetBuybackItems shows its amounts unchanged, credits too. A held item that fails the client's sale check shows no price."
+proof = "0x14041bd14 call CheckItemSellable; 0x14041bd97 cmp (kind 0x31); 0x14041bdc8 movss (the multiplier); 0x14041bdd0 lea (the built sell price); 0x14041bdd9 to 0x14041bdf9 (the item's own record); 0x14041be0e jle; 0x14041be27 cmp ecx, 0x1; 0x14041be34 cmp dword ptr [rax+0x10] (the object's mark); 0x14041be43 call 0x1403b54a0; 0x14041be55 mulss; 0x14041be74 cvttss2si; 0x14041be7c sub; 0x14041be7f cmovs; the second slot at 0x14041be9a to 0x14041bf14. The mark: 0x14040fb00 mov sets it to 0 in the object's constructor, and 0x14065bbdd mov dword ptr [rbp+0x870], 0x1 in GetBuybackItems 0x14065b2b0 is the only other value found in the 1,500 listing lines after each of the constructor's 45 call sites; 0x140410333 and 0x140410340 copy it."
+grade = "sure"
 
 ["lua.Item.CodeEnumItem2Category.Junk"]
 statement = "Item.CodeEnumItem2Category.Junk is 94: the Item2Category the Vendor addon counts for its Sell Junk button. 1,616 Item2 rows are in category 94, and 1,613 of them pass the sellable rule (0x14040d160.sell_cleared)."
@@ -14749,10 +14790,14 @@ grade = "fairly sure"
 gap = "Read from the Lua source, which names no client code address; not seen live."
 
 ["GetCurrencyCap.entitlement_14"]
-statement = "The server's player holds no entitlement 14, so the client caps credits at 500000 (GameFormula 1115): the server sends only entitlement 12 (base character slots). Entitlement row 14 has maxCount 1, flags 3 and no name text."
-proof = "GetCurrencyCap 0x1403b59f0.c (e9b6b6af37d00314): FUN_1403d2140(game, 0xe) == 0 -> type 1 returns GameFormula 0x45b dataint0 (500000 when the row is missing). FUN_1403d2140 (8eb22adb6de47956) sums the counts of entitlement 14 in game+0x7f58 and in the account list, capped at the Entitlement row's maxCount. genesis_prime/link/character_select.gleam on main sends AccountEntitlements with one HeldEntitlement, base_character_slots_entitlement_id = 12. `table_rows -- Entitlement 14`."
-grade = "fairly sure"
-gap = "What entitlement 14 grants beyond the cap is not read; the client prints the cap notice (text 431795) at or above the cap and does not clamp (record 0x1403b5730)."
+statement = "Entitlement 14 (BaseCurrencyCaps) lifts the trial account's two currency caps. Without it credits are capped at 500,000 copper and Renown at 5,000. With a count of 1 both take their CurrencyType row's capAmount, which is 0 for both, so neither has a cap: the client's number is then 9223372036854775807. The rows that keep a cap are Prestige 12,000, Shade's Eve 5,000, Winterfest 5,000 and Triploons 200."
+proof = "0x1403b5a8b call 0x1403d2140 with 0x1403b5a86 mov edx, 0xe, and 0x1403b5a11 mov rdi, 0x7fffffffffffffff (record 0x1403b59f0). `gleam run -m tools/table_rows -- GameFormula 1115 1116` (dataint0 500000 and 5000); `gleam run -m tools/table_rows -- CurrencyType` (capAmount: rows 1, 2, 3, 4, 7 and 11 to 14 are 0; 5 is 12000; 6 and 9 are 5000; 10 is 200); `gleam run -m tools/table_rows -- Entitlement 14` (maxCount 1, flags 3)."
+grade = "sure"
+
+["GameFormula.trial_caps"]
+statement = "The caps of a trial account and of a full one, in dataint0: character level 20 (row 1098) against 50 (row 145); path level 12 (row 1114) against the 30 levels of each path in PathLevel; credits 500,000 copper (row 1115) and Renown 5,000 (row 1116) against no cap."
+proof = "`gleam run -m tools/table_rows -- GameFormula 145 1098 1114 1115 1116`; readers 0x14070585f call 0x1403d2140 (rows 1098 and 145), 0x1406f0ab6 call 0x1403d2140 (row 1114) and 0x1403b5a8b call 0x1403d2140 (rows 1115 and 1116). `gleam run -m tools/table_rows -- PathLevel` (pathLevel 1 to 30)."
+grade = "sure"
 
 ["item.bags_sellable"]
 statement = "All 142 bag rows of Item2 (joined flags holding 0x100: Item2Family 5, Item2Category 88, Item2Type 134) pass the sellable rule (0x14040d160.sell_cleared): category or type adds flag 0x20, and family 5 alone holds only 0x100. So a bag in the bags sells; only a worn bag is refused, with 25 (0x1403d6a10)."
@@ -15656,10 +15701,9 @@ grade = "sure"
 
 ["0x1405917b0"]
 name = "BuildCraftingMultipliers"
-statement = "When a power core is chosen or the second selector is set, it clamps the socket count to 5 and fills each socket's multiplier with CraftingChargeToMultiplier(charge). It also sets a byte to clamp(power / 2^shift, 0, 1) * 255. These become the builder's multiplier count and floats for the crafting preview. This is the client's only producer of multipliers found."
-proof = "Saved C 0x1405917b0 and 0x1405918a0 (builder 0x40=+0x188, 0x44=+0x198, 0x48=+0x17c, 0x50=&+0x1b8, 0x58=+0x18c). Crafting.lua sends nChargeDelta per socket through CraftingLib.GetPreviewInfo, read by 0x14059d660 (strings arStats, nChargeDelta, itemPowerCore). Offsets: power core +0x188, second selector +0x198, socket count +0x17c, multipliers +0x1b8[i], byte +0x192, power +0x178, shift +0x1ac."
-grade = "fairly sure"
-gap = "Not read: any other client path that produces multipliers; the live crafting window was not run."
+statement = "Works out a circuit craft's five stat multipliers from the charges and the byte of its Assault and Support split. The split is the step divided by 2 to the power of the split granularity, held between 0 and 1, times 255 plus 0.5, cut to a whole number. It does nothing unless a power core is chosen or the recipe is universal."
+proof = "0x1405917b6 and 0x1405917c2 (core or universal); 0x14059180d call 0x140591bd0 in a loop; 0x140591853 shl eax, cl, 0x14059185a divss, 0x140591861 minss 1.0, 0x140591869 maxss, 0x14059186d mulss, 0x140591875 addss, 0x14059187d cvttss2si, 0x14059188a mov byte ptr [rdi + 0x192], dl."
+grade = "sure"
 
 ["0x14040d5d0"]
 name = "ApplyItemPropertyFlags"
@@ -15682,16 +15726,15 @@ grade = "fairly sure"
 gap = "Not run on the live client; no stock Lua reads these fields, so no effect on the client was found."
 
 ["ItemStat.itemStatData.kind4"]
-statement = "GUESS: for kind 4, itemStatData (63, 64, 127) is a crafting-group mask (CodeEnumItemCraftingGroupFlag) for the socket, read by CraftingLib.GetAvailableProperties. No display code reads it: the property comes from the item's choice byte."
-proof = "0x14040e6d0 (8eb22adb6de47956) uses itemStatData only for kind 2; Crafting.lua BuildPropertySelection uses eCraftingGroup masks from GetAvailableProperties."
-grade = "guess"
-gap = "Settle by finding GetAvailableProperties's C (from the 'eCraftingGroup'/'arProperties' strings near 0x1405a0660) and checking that it reads ItemStat +0x18..+0x28 for kind 4."
+statement = "For an ItemStat entry of kind 4 (a crafting socket) itemStatData is a mask of crafting groups. All 666 recipes whose output has such an entry hold 63 there, the six elements Air, Water, Earth, Fire, Logic and Life."
+proof = "Rows: `table_rows -- ItemStat` joined to TradeskillSchematic2.item2IdOutput: (63), (63, 63) and (63, 63, 63) in 108, 324 and 234 recipes. The mask bits are those of UnitProperty2.itemCraftingGroupFlagBitMask, which 0x14040f160 tests."
+grade = "fairly sure"
+gap = "No client code that reads the column for kind 4 was found. GetAvailableProperties 0x14059c210, which the older record named, does not read it: it asks for every group with the fixed mask 0x7f (0x14059c34e). If the reading is wrong, a socket could show an element that retail never gave it; the craft still works."
 
 ["Item2.record_0x164"]
-statement = "GUESS: the item record's power-core maximum level / installed minimum item level is Item2.requiredItemLevel."
-proof = "Item2 column offsets: powerLevel 60, requiredLevel 64, requiredItemLevel 68; the record's +0x160 is the power level read by SetItemPowerLevelAndBudgetScale. The record offset is +0x164."
-grade = "guess"
-gap = "Settle by reading FillItemInfo's store to record+0x164 and matching the Item2 column offset it loads."
+statement = "Item2.requiredItemLevel is the highest power level a power core may have for a circuit craft of the item. The window shows it as nPowerCoreMaximumLevel."
+proof = "FillItemInfo 0x1404445d0 (saved C line 133) copies row word 0x11 (offset 68, requiredItemLevel) into the output's record word at 0x164, which GetAvailablePowerCores compares with a core's power level (0x160): 0x14059c7ae mov eax, [rbp + 0x164] with 0x14059c7b4 cmp dword ptr [rcx + 0x160], eax. Rows: in the 666 recipes with a crafting socket it equals the item's own powerLevel or is 0."
+grade = "sure"
 
 ["opcode.0x25e.random_stats"]
 statement = "Each held item in 0x25e is a full shared item record, the same as 0x111's: the random-stat word (schema held_items[].item.field_8), the 18-bit category-143 id (field_23) and the multiplier list (list_a) reach the held item, and the stats are then built by BuildHeldItemProperties, the same as for 0x111. A server that rolls stats must send the same word here as in 0x111."
@@ -15733,11 +15776,10 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile. That +0x10 holds the same guid the client sent in 0x18d is read from the client comparing them, not from a recording. The server chooses the entry id; the client only needs it unique among the trade's entries."
 
 ["0x140099c90"]
-statement = "Reads one auction item record: seven u64, the 18-bit item id, a u32, the 18-bit category-143 id, a 3-bit multiplier count and that many 32-bit floats, the random-stat word (u64), rune slots (u32), the 4+3x10 value (u64) and a u32. Used by the readers of 0x565, 0x64d, 0x560, 0x6dd and 0x563. The Lua ItemAuction builder 0x1406a1530 builds properties from the word, the counted multipliers, the 18-bit id, the rune slots and the 4+3x10 value."
-proof = "Saved C 0x140099c90.c (8eb22adb6de47956). Callers registered in 0x14006c290 (ad8f7cc3426fd648): 0x565 via 0x14009b0f0 (line 825), 0x64d via 0x14009af30 (line 819; handler 0x14042b770 raises OwnedItemAuctions), 0x560 and 0x6dd via 0x14009b1a0, 0x563 via 0x14009aff0. 0x1406a1530 (49fd5a78aaad3411) reads object +0x40, +0x48, +0x4c, +0x50, +0x58, +0x60, +0x68 (the record's offsets plus 8), then BuildItemProperties. Record offsets: u64s +0 to +0x30, item id +0x38, u32 +0x3c, category id +0x40, count +0x44, floats pointer +0x48, word +0x50, rune slots +0x58, value +0x60, u32 +0x68."
-grade = "fairly sure"
 name = "ReadAuctionItemRecord"
-gap = "The copy from record to auction object was not traced; the plus-8 match is by layout. The seven u64 and the two u32 are not named."
+statement = "Reads one auction item record, in this order: auction id (64 bits), the seller's character id (64), minimum bid (64), buyout (64), current bid (64), top bidder's character id (64), seconds left (64), item id (18 bits), stack count (32), the id of the item whose power level sets the budget (18), a 3-bit multiplier count and that many 32-bit floats, the random-stat word (64), rune slots (32), the rune value (64) and a last 32-bit word. Used by the readers of 0x565, 0x64d, 0x560, 0x6dd and 0x563."
+proof = "Seven calls of ReadUint64: 0x140099cca call, 0x140099cde call, 0x140099cf2 call, 0x140099d06 call, 0x140099d1a call, 0x140099d2e call, 0x140099d42 call; 0x140099d53 mov r8d, 0x12; 0x140099d6d mov r8d, 0x20; 0x140099d87 mov r8d, 0x12; 0x140099da1 mov r8d, 0x3; 0x140099dee call ReadBytesAsBits; 0x140099dfe call ReadUint64; 0x140099e0b mov r8d, 0x20; 0x140099e24 call ReadUint64; 0x140099e31 mov r8d, 0x20. Callers 0x14009afc1, 0x14009b0b1, 0x14009b0eb, 0x14009b115 and 0x14009b1ee. The Lua object holds the record one 64-bit word on (0x1406a0620). Names by the object's methods: 0x1406a02d5 cmp (__eq); 0x1406a2002 cmp (IsOwned); 0x1406a1b21 mov (GetMinBid); 0x1406a1c21 mov (GetBuyoutPrice); 0x1406a1d21 mov (GetCurrentBid); 0x1406a2082 cmp (IsTopBidder); 0x1406a1f53 mov (GetTimeRemainingEnum); 0x1406a1a91 movd (GetCount). GetItem 0x1406a1530 reads the item id (0x1406a1599 mov), the rune slots (0x1406a15fa mov), the rune value (0x1406a16ef mov), the random-stat word (0x1406a173f mov), the second item id (0x1406a1890 mov) and the multipliers (0x1406a1894 movzx, 0x1406a1899 mov)."
+grade = "sure"
 
 ["chat_format_item_record.random_stats"]
 statement = "In chat_format_item_record (chat format type 8, and each item record of 0x1c2): field_4 (u64) is the random-stat word, field_5 the rune slots, field_6 the 4+3x10 value, field_8 the item level, field_10 the 18-bit category-143 id, list_a the counted multipliers and list_b list B. BuildChatItemLink builds properties when any of these is nonzero. The client never makes a type 8 format itself: ParseChatText makes item links only as type 9 (GUID) or type 4 (item id), so the server must replace each type 9 by a type 8 record carrying the item's word when it sends 0x1c8 and 0x1c2."
@@ -16440,10 +16482,21 @@ grade = "fairly sure"
 gap = "A test of the type through a table or a value other than 0x4f (a range check, a bit mask over effect types) would be missed by the grep; and no live run has shown an immune creature's frame. The meaning of dataBits00 as an effect type rests on the enum name and the spell's tooltip 748852 'This turret is protected from damage unless it is interrupted while charging.'"
 
 ["Spell4Effects.effectType.98"]
-statement = "Effect type 98, SummonPet: dataBits00 names the Creature2 row of the creature the effect makes for its caster (the Q9396 Probebot: Spell4 73125's row 189689 names Creature2 63677 'Eldan Probebot Pet - Q9396 - Scientist Daily - Levian Bay PCP - ARY', for 3,600,000 ms). The client gives the type no class: a go that names it builds the default effect object, whose apply does nothing, so the creature is the server's to make and the client shows it only through the spawn the server sends."
-proof = "Enum at 0x140c34140 (16-byte entries, UTF-16 name pointer and u32 value): 98 = SummonPet, read with client_pe.py over the entries. Effect object switch 0x140718120 (saved C, hash e9b6b6af37d00314) lines 23-256: the cases are 3, 4, 8, 0xc, 0x21, 0x8a, 10, 0x76, 0x12, 0x24, 0x37, 0x38, 0x40, 0x49, 0x4b, 0x4c, 0x52, 0x5a, 0x5f, 99, 0x6c, 0x8e; 0x62 (98) falls to the default. Rows: `gleam run -m tools/table_rows -- Spell4Effects effectType=98` (152 rows in 106 spells, targetFlags 1 on 144 and 2 on 8, dataBits00 never 0 and in every row the ID of a Creature2 row, `-- Creature2 63677`)."
+statement = "Effect type 98 is SummonPet. dataBits00 names a Creature2 row in each of its 152 rows (106 spells): targetFlags is 1 on 144 rows and 2 on 8. An example is Spell4 73125's row 189689, which names Creature2 63677 'Eldan Probebot Pet - Q9396 - Scientist Daily - Levian Bay PCP - ARY'. The effect object the client builds for the type is the default one, whose apply and end do nothing."
+proof = "Enum at 0x140c34140 (16-byte entries, UTF-16 name pointer and u32 value): 98 = SummonPet, read with client_pe.py over the entries. Effect object switch 0x140718120 (saved C, hash e9b6b6af37d00314): the cases are 3, 4, 8, 0xc, 0x21, 0x8a, 10, 0x76, 0x12, 0x24, 0x37, 0x38, 0x40, 0x49, 0x4b, 0x4c, 0x52, 0x5a, 0x5f, 99, 0x6c, 0x8e; 98 falls to the default, which runs 0x1405d65a0 and so sets the class 0x140b6e240. Bytes at 0x140b6e240: the class's second, third and ninth slots (0x140b6e248, 0x140b6e250 and 0x140b6e280) hold 0x140001b70, which only returns. Rows: `gleam run -m tools/table_rows -- Spell4Effects effectType=98`, dataBits00 tested against every ID of `-- Creature2`."
+grade = "sure"
+
+["Spell4Effects.effectType.98.dataBits03"]
+statement = "On the Bruiserbot's SummonPet rows, dataBits03 is the time between the bot's attacks, in milliseconds: the tooltip of each of its nine summon spells prints that column of the spell's own row as the attack's period ('physical damage twice every $(eff=97895.data03MS)s'), and the value is 2000. The other three bots' summon rows hold 1500 (Artillerybot, Diminisherbot) and 3000 (Repairbot), the same in every tier and in both rows of each summon; their tooltips do not use the column, and say 'every 2s', 'every 2s' and 'every 3s' as plain text."
+proof = "Texts (`client_files.py text`) 392827 and 491362, 491363, 491364, 491369 to 491373, the action bar tooltips of Spell4 42894 and 56310 to 56317, name data03MS of rows 97895, 134340, 134344, 134348, 134353, 134356, 134359, 134362 and 134365, each a type 98 row of the same spell. Plain texts: 390382, 575528 and 491336 to 491343 (Artillerybot), 390920, 490776 to 490778 and 490816 to 490820 (Diminisherbot), 390229, 490356 to 490358 and 490360 to 490364 (Repairbot). Rows: `gleam run -m tools/table_rows -- Spell4Effects effectType=98`: the 74 rows of the 37 spells whose dataBits00 is 42682 to 42685 or 59845 to 59848."
 grade = "fairly sure"
-gap = "The grep for other tests of the type was not run for 0x62, so a client path that reads a type 98 row through a table or a bit mask is not excluded. Whether a Proc or a modifier in the same spell belongs to the summoned unit is read from the two spells that hold a Proc beside the summon (Spell4 73125 and 76365, each a spell named 'Summon ...' whose only other row is the Proc); no client code or text says it. What dataBits01, dataBits08 and dataBits09 mean is not read."
+gap = "Read from the table rows and the tooltips' text; no client code that reads the column was read."
+
+["Spell4.engineer_bot_attacks"]
+statement = "The client's own descriptions name each Engineer bot's attack spells, tiers 1 to 9, and each spell holds the one Damage row that the bot's summon tooltip of the same tier names. Artillerybot 'Auto Attack': 34521 and 56257 to 56264 (range 30). Repairbot 'Auto Attack': 49983 and 55830 to 55837 (range 25). Diminisherbot 'Auto Attack': 34429 and 56029 to 56036 (range 6). These 27 have castTime 500. Bruiserbot 'Crush - damage': 49907 and 56326 to 56333; the tier 1 spell is cast by the Proxy row 71392 of 35503, 'Crush - Auto Attack - Tier 1'. Each Damage row has targetFlags 2."
+proof = "`gleam run -m tools/table_rows -- Spell4 34521 49983 34429 49907 35503` and the tiers' IDs (description 'Engineer - Pet - Artillery Bot - Auto Attack - Tier 1' and so on, targetMaxRange, castTime), and `-- Spell4Effects` 68333, 134262 to 134269 (Artillerybot), 119023, 133264 to 133271 (Repairbot), 68022, 133748 to 133755 (Diminisherbot), 118531, 134376 to 134383 (Bruiserbot): effectType 8, targetFlags 2, column spellId. The tooltips are the texts of Spell4Effects.effectType.98.dataBits03. Row 71392: effectType 26, spellId 35503, dataBits00 49907."
+grade = "fairly sure"
+gap = "Read from the table rows and descriptions; no client code that ties a bot to its attack spells was read."
 
 ["Spell4.85474"]
 statement = "Spell 85474 'Turret Immune' (base 60621): the tutorial Sim-Turret's damage immunity. One effect, 224666, SpellEffectImmunity to Damage until removed. Its caster prerequisite 41738 (type 15, comparison 2, value 85474) refuses it while the turret already has it. Tooltip 748852: 'This turret is protected from damage unless it is interrupted while charging.'"
@@ -16875,10 +16928,25 @@ gap = "Read from the decompile. The game-mode branches of 0x140479560 (lines 98 
 
 
 ["Prerequisite.prerequisiteTypeId.118"]
-statement = "Prerequisite type 118 ('Public event objective requirement not met', text 175855): the status of public event objective objectId (a PublicEventObjective id) compared with value: comparison 1 equal, 2 different, any other fails. Status values: 0 Inactive, 1 Active, 2 Succeeded, 3 Failed. An objective the client does not hold has status 0, and a missing manager gives false. The units are not read. Rows: 2,422 conditions in 2,065 rows; comparison 1 on 2,139, 2 on 283; value 1 on 1,689, 2 on 658, 0 on 43, 3 on 32. Users: Creature2 AnimState 619, GossipEntry 319, Creature2 Visibility 253, Creature2 Priority00 250, Spell4 CasterPersistence 104, Spell4 CasterCast 93, Creature2 ActivateSpell00 81, Quest2 51, Spell4Effects target apply 49, caster apply 34."
-proof = "Saved C 0x1404a0590.c (hash 8eb22adb6de47956): the manager DAT_140c65980 (vtable 0x140b67420, made by 0x140496660), slot 0x40 = 0x140498bd0 -> slot 0x30 = 0x140498af0 (map at +0x10 keyed 0, event map at +0x70 keyed by objective id, node +0x28); the status is objective slot +0x38 when slot +0x68 is nonzero, else 0. The Lua registration 0x14068c2c0 pushes Inactive 0, Active 1, Succeeded 2, Failed 3; Lua GetStatus 0x14068dd50 (name from table 0x140c5cc80) returns slot +0x38. Counts: Prerequisite and user table dumps (scratch pq.py, users.py); 2,392 of 2,418 nonzero objectIds are PublicEventObjective ids. The server holds no public event, so every objective is Inactive: the tests an_objective_condition_reads_every_objective_as_inactive_test and casts_behind_type_47_or_an_inactive_objective_are_refused_test."
-grade = "fairly sure"
-gap = "The public event messages that fill the manager are not decoded and the meaning of slot +0x68 is not read. The server's public event state waits for the issue 'Public events and challenges work on the real client'."
+statement = "Prerequisite type 118 ('Public event objective requirement not met', text 175855): the status of public event objective objectId compared with value: comparison 1 equal, 2 different, any other fails. Status values: 0 Inactive, 1 Active, 2 Succeeded, 3 Failed. An objective the client does not hold, or whose event is not joined, has status 0, also when it was Succeeded before the event ended. With no public event manager the check fails. The units are not read. Rows: 2,422 conditions in 2,065 rows; comparison 1 on 2,139, 2 on 283; value 1 on 1,689, 2 on 658, 0 on 43, 3 on 32. Users: Creature2 AnimState 619, GossipEntry 319, Creature2 Visibility 253, Creature2 Priority00 250, Spell4 CasterPersistence 104, Spell4 CasterCast 93, Creature2 ActivateSpell00 81, Quest2 51, Spell4Effects target apply 49, caster apply 34."
+proof = "Saved C 0x1404a0590.c: the manager DAT_140c65980 (vtable 0x140b67420, made by 0x140496660), slot 0x40 = 0x140498bd0 gives the objective's event, whose slot 0x68 (0x14038c790) returns its word 0x18: the join 0x1405f2ae0 sets it to 1 and the reset sets it to 0 (0x1405f4df0). When it is not 0, slot 0x30 gives the objective, whose slot 0x38 is the status. The Lua registration 0x14068c2c0 pushes Inactive 0, Active 1, Succeeded 2, Failed 3; Lua GetStatus 0x14068dd50 returns slot 0x38. Counts: Prerequisite and user table dumps."
+grade = "sure"
+
+["Prerequisite.prerequisiteTypeId.119"]
+statement = "Prerequisite type 119: whether a creature's bit is counted by public event objective objectId. The creature is the first unit when it is not a player (unit type 0x14 or 0x17), else the second unit when that is not one. With no such creature, comparison 2 passes and any other fails. Otherwise the bit is counted when the objective's event is joined, the client holds the objective, the creature's checklist index (word 0x35f8) is 0 or more, and the objective's count word has bit (index and 31) set. The word is read as bits for an objective of any type. Comparison 1 passes when the bit is counted, 2 when it is not, any other fails. The value is not read. With no public event manager the check fails. Rows: 122 conditions in 122 Prerequisite rows, comparison 2 on 102 and 1 on 20; 100 name an objective of type 4, 7 of type 3, 7 of type 5, 1 of type 20, and 7 name no row."
+proof = "Saved C 0x1404a2100.c case 0x77 calls slot 0x548 of the prerequisite class 0x140b67740 with both units, the comparison and the objectId: 0x1404a0650 (saved C 8eb22adb6de47956). Its bytes at the index test: mov edx, [rsi+0x35f8]; test edx, edx; js; mov rax, [rax]; call [rax+0x90]. The four objective tables 0x140b6e670, 0x140b6eb10, 0x140b6ed20 and 0x140b6ef30 all hold 0x1405f6b70 at slot 0x90: 1 << (index & 0x1f) & the word at 0x18, the word slot 0x98 (0x1405f76f0) counts the bits of for types 4 and 18. The table start is fixed by slot 0x1c8, 0x1405f1820, which the join 0x1405f2ae0 calls with the notification mode. Counts: table_rows Prerequisite and PublicEventObjective, joined by a scratch script."
+grade = "sure"
+
+["0x1405f4df0"]
+statement = "When the client forgets a public event. An event's reset (slot 0xb8, 0x1405f27c0) marks it not joined and sets the client's refresh word (0x6f98 of the object at 0x140c65898) to 1. It runs for the event a 0x113 names, for the event a 0x112 joins, before its goals are taken (one already joined is refused before the reset, 0x1405f2ae0), and for every event at each 0xad in the world. The join, the leave and the objective update 0x132 set the refresh word too. The event manager itself is made at the client's start."
+proof = "Saved C. 0x1405f27c0 calls 0x1405f8340, whose param_1[3] = 0 clears word 0x18, and sets 0x6f98 = 1. Calls of slot 0xb8: 0x1405f2e90 line 70 (0x113), 0x1405f2ae0 line 23 (0x112), 0x1405f4df0 line 46, in a loop over the manager's events; 0x1403b6de0 (0xad in the world) calls 0x1405f4df0. Refresh word = 1: 0x1405f2ae0 line 119, 0x1405f2e90 line 72, 0x1405f3520 line 48 (0x132). 0x140496660, which makes the manager, is called by the start 0x14000b690."
+grade = "sure"
+name = "ResetPublicEvents"
+
+["Prerequisite.7393"]
+statement = "What the use objects of World 1232 ask before the client offers them (Creature2.prerequisiteIdAnimState; every condition must pass). 22493 'Vent', row 7393: type 119 comparison 2 on objective 228, and type 118, 228 equal to 1. 36844 'Hull Breach', row 14337: the same two on objective 1007. 22489 'Medical Supplies', row 7404: type 118, 230 equal to 1, and type 118, 4698 different from 1. The spells 42366, 42384 and 1817 have one effect each, of type 7."
+proof = "table_rows Prerequisite 7393 14337 7404 (flags 0); Creature2 22493 36844 22489; Spell4Effects spellId=42366, 42384, 1817 (rows 96191, 96275, 2821). A creature whose offer prerequisite fails offers nothing: 0x140479706 cmpl $0x1, 0x1900(%rbx), in 0x140479560 (0x140479560.anim_state_exit). The offer over these rows: test/shared/quest/prerequisite_event_goal_test.gleam."
+grade = "sure"
 
 ["Prerequisite.prerequisiteTypeId.47"]
 statement = "Prerequisite type 47 ('You cannot do that right now', text 97969) always fails on the client whatever the comparison. Rows: 1,788 conditions; comparison 2 on 941, 1 on 847; objectId 0 on 1,650; value 1,315 distinct numbers 2-29,808 that match no client table by meaning. Users: Spell4Effects target apply 202, Spell4 CasterCast 122, Spell4Effects caster apply 118, GossipEntry 43, Spell4 TargetCast 41, AoeTarget 23. The server fails it in a cast, an effect or a gossip entry, and leaves a creature it gates by visibility shown."
@@ -17947,7 +18015,7 @@ grade = "fairly sure"
 gap = "Not run."
 
 ["opcode.0x247.durability_loss"]
-statement = "Combat log type 29 (CombatLogDurabilityLoss) of message 0x247. Body after the 6-bit type: unitCaster (32), nAmount (a float). The client shows: CombatLog_DurabilityLoss. Server: LATER: durability loss is not built."
+statement = "Combat log type 29 (CombatLogDurabilityLoss) of message 0x247. Body after the 6-bit type: unitCaster (32), nAmount (a float). The client shows: CombatLog_DurabilityLoss. Server: sends one for each death that took durability, with the share of its most durability that a death takes from an item (0.05) as the float."
 proof = "Reader table 0x140c1e870 entry 29 = 0x14009c990 (saved C 8eb22adb6de47956). HandleCombatLog 0x1403c3190.c (df371531eea3daad) case 29: filter 0x1403c2ee0, then raiser 0x140610850 ('CombatLogDurabilityLoss' with the named fields). Line keys from UI/CombatLog/CombatLog.lua's handler."
 grade = "fairly sure"
 gap = "Not run."
@@ -19992,7 +20060,7 @@ name = "ReadFriendshipResult"
 statement = "Message 0x3a6 (934), world server to client: the player's own account status. Body in wire order: a wide text (the public note), a wide text (the display name), the presence state (3 bits) and the ignore-stranger-invites flag (1 bit). The client keeps the two texts, the state and the flag and raises FriendshipAccountPersonalStatusUpdate. FriendshipLib.GetPersonalStatus() returns the display name as strDisplayName, the note as strPublicNote and the state as nPresenceState. A status never sent does not leave a nil for Lua: the client's text converter (0x14018f28c) hands Lua a text of no characters, so FriendsList.lua line 1326, which formats strDisplayName when the Add Friend button is pressed, cannot fail for an unset name; what raised the add-on error the player met on 2026-12-02 is open (its text was not captured)."
 proof = "Registered in 0x14006c290 line 866 (saved C hash 8eb22adb6de47956): id 0x3a6, record 24 bytes, reader 0x14009c7a0 (ReadWideText into the record's first word, ReadWideText into its second, ReadBits32 3, ReadBits32 1). The jump table of HandleWorldMessage (0x1403f1344, index id minus 0x61) gives the case 0x1403f0aaf: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405e16c0. Handler 0x1405e16c0 (saved C hash 2580df99bb1ce2aa): copies the first text to the manager's word at +0x298 and the second to +0x2a0, stores the 3-bit value at +0x290 and +0x2f0 and the flag at +0x2a8, and raises 'FriendshipAccountPersonalStatusUpdate'. GetPersonalStatus 0x1405e2d90 (saved C): pushes nPresenceState from +0x2f0, strDisplayName from +0x2a0, then strPublicNote from +0x298, so the second text is the display name. Emulator: vector.opcode.0x3a6.body."
 grade = "fairly sure"
-gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting with the add-on error capture, or the error dialog's copied text, records it. Whether the client refuses a blank display name when a player adds a friend is not read: the server sends a blank one for now. Review of 2026-12-03: the earlier claim that an unset status raises the error at FriendsList.lua:1326 was wrong."
+gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting with the add-on error capture, or the error dialog's copied text, records it. Whether the client refuses a blank display name when a player adds a friend is not read: the server sends a blank one for an account that set none. Review of 2026-12-03: the earlier claim that an unset status raises the error at FriendsList.lua:1326 was wrong."
 
 ["vector.opcode.0x3a6.body"]
 statement = "Message 0x3a6's body read by the client: the note 'Hi', the display name 'Jo', presence 2 and the ignore flag 1 are the 84 bits 04 48 00 69 00 04 4a 00 6f 00 0a (11 bytes), which the reader takes back as those two texts (the first at the record's first word), the 3-bit value 2 and the flag 1, with success."
@@ -24383,16 +24451,14 @@ grade = "fairly sure"
 gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked (decompiled.py check needs env.sh)."
 
 ["opcode.0x55e"]
-statement = "Message 0x55e, client to world server: bid on an item auction or buy it out (AuctionBuyOrderSubmit). Body: the 18-bit item id, the auction id (u64), then the bid (u64). The client sends nothing when the auction's owner is the player. After sending, the window raises ItemAuctionBuyOrderSubmitted. The answer is message 0x560."
-proof = "Registration in 0x14006c290: 0x18-byte record, writer FUN_140099e90. Sender 0x1406a0740: returns 0 when auction record word 8 equals app word 0x16a0 (the player's character id); else SendWorldMessage 0x55e with the item id, auction id and its second argument. Caller 0x14051a0e0 raises \"ItemAuctionBuyOrderSubmitted\". The 0x560 handler raises ItemAuctionBidResult (case 0x1403f0d55)."
-grade = "fairly sure"
-gap = "Read from saved C (8eb22adb6de47956) whose freshness was not checked. That the third field is the bid amount rests on it being the sender's own argument; the caller's source of it was not traced. Which window control reaches 0x14051a0e0 was not traced."
+statement = "Message 0x55e, client to world server: bid on an item auction or buy it out. Body: the 18-bit item id, the auction id (u64), the bid (u64). Buy Now sends the auction's own buyout as the bid, so a bid equal to the buyout is the purchase. The client sends nothing when the auction's owner is the player. The answer is message 0x560."
+proof = "0x14051a0e0: 0x14051a0f2 cmp dword ptr [rbx+0x30], 0 then 0x14051a0f8 mov rdx, [rcx+0x20] (the auction object's buyout, the same word GetBuyoutPrice 0x1406a1be0 returns) or 0x14051a0fe mov rdx, [rbx+0x10] (the typed amount); 0x14051a102 call 0x1406a0740. 0x1406a0740: 0x1406a0752 cmp qword ptr [rcx+0x10], r8 returns when the owner is the player; 0x1406a0775 mov eax, [rcx+0x40] (item id), 0x1406a0786 mov rax, [rcx+8] (auction id), 0x1406a0778 mov [rsp+0x30], rdx (bid); 0x1406a077d mov edx, 0x55e. MarketplaceAuction.lua lines 1031 and 1040 set the buy action with true for Buy Now and with the typed bid for Bid."
+grade = "sure"
 
 ["opcode.0x6dc"]
-statement = "Message 0x6dc, client to world server: post an item for auction (AuctionSellOrderSubmit). Body: three u64 values copied from the auction being built: its fields at 0x40, 0x10 and 0x28 of the Lua object. After sending, the client raises ItemAuctionSellOrderSubmitted. The answer is message 0x6dd."
-proof = "Registration in 0x14006c290: 0x18-byte record, writer FUN_140088e60 (three u64). Sender 0x140519a00 (13906f95d07bb7f9): calls FindHeldItemByGuid, copies object words 0x40, 0x10 and 0x28, SendWorldMessage 0x6dc, then raises \"ItemAuctionSellOrderSubmitted\". The 0x6dd handler raises PostItemAuctionResult (case 0x1403f0d36)."
-grade = "guess"
-gap = "Which values the three words hold is not read. A lead: the item guid (FindHeldItemByGuid is called on it), the minimum bid and the buyout. Read the object's builder to settle the order before the schema names the fields."
+statement = "Message 0x6dc, client to world server: post an item for auction. Body: three u64 values, in this order: the item's guid, the minimum bid, the buyout (0 for none). The client builds it only for an auctionable item that is not damaged, with a minimum bid in credits of at least 1 and a buyout that is 0 or at least the minimum bid. The answer is message 0x6dd."
+proof = "Sender 0x140519a00 (method slot 1 of the table at 0x140b6b280, which 0x140526610 gives the sell confirm action): 0x140519a4e mov rax, [rbx+0x40] into the first word, 0x140519a5c mov rax, [rbx+0x10] into the second, 0x140519a65 mov rax, [rbx+0x28] into the third; 0x140519a52 mov edx, 0x6dc. Data setter 0x140519ec0 (slot 3 of the same table): 0x14051a06f mov [rbp+0x10] takes the first Money (refused below 1: 'must be greater than zero'), 0x14051a082 mov [rbp+0x28] takes the second (0, or not below the first: 'must be greater than bid'), 0x14051a0a6 mov [rbp+0x40] takes the item's guid; 0x140519f94 call 0x140569f10 and 0x140519fba call 0x14041fb40 refuse the item first. MarketplaceAuction.lua line 1266 passes (item, bid price, buyout price)."
+grade = "sure"
 
 ["opcode.0x7dc"]
 statement = "Message 0x7dc, client to world server: search the item auctions (AuctionsByFilterRequest). Body: item family id (14 bits), category id (14 bits), type id (14 bits); a u32 count and that many u32 item ids; a u32 count and that many filters (each a 3-bit MarketplaceLib.ItemAuctionFilterData kind, then a kind-specific body); a u32 of flags (bit 1 reverse sort, bits 2 and 4 from the sixth and seventh Lua arguments); a 3-bit MarketplaceLib.AuctionSort; an 8-bit sort property (used with sort 3, Property); the page (u32). Exactly one of family, category, type or the item list is set, by the Lua functions RequestItemAuctionsByFamily, ByCategory, ByType and ByItems. The answer is message 0x563."
@@ -24492,16 +24558,14 @@ grade = "fairly sure"
 gap = "The saved C was not checked for freshness (decompiled.py check needs env.sh). The rake and tax are only shown to the UI here; whether the client computes a charge from them was not searched."
 
 ["GameFormula.1056"]
-statement = "GameFormula 1056 gives the auction time-remaining bands: dataint0 300, dataint01 1800, dataint02 7200, dataint03 43200. ItemAuction:GetTimeRemainingEnum returns the first band index (0 to 3) whose value is at least the auction's remaining time (auction record word 0x30), else 4."
-proof = "GetTimeRemainingEnum 0x1406a1e80 (73a2c399c3faf4ef, name from its Lua pair): FindGameFormulaRow(0x420) words 4, 8, 0xc, 0x10 (defaults 300, 0x708, 0x1c20, 0xa8c0) into the table at 0x140c8b000; a loop of 4 compares object word 0x38 (record word 0x30) with each; default 4. Row: `gleam run -m tools/table_rows -- GameFormula 1056` (2026-12-17)."
-grade = "fairly sure"
-gap = "The unit of the remaining time in the auction record is not read; the bands match seconds (5 minutes to 12 hours). The saved C was not checked for freshness."
+statement = "GameFormula 1056 gives the auction time-remaining bands in seconds: dataint0 300, dataint01 1800, dataint02 7200, dataint03 43200. ItemAuction:GetTimeRemainingEnum returns the first band (0 to 3) whose value is at least the auction's remaining seconds, else 4."
+proof = "GetTimeRemainingEnum: 0x1406a1ec5 mov ecx, 0x420 then 0x1406a1ed0 call FindGameFormulaRow (four reads); 0x1406a1f53 mov rdx, [rdi+0x38] compared with each band. That the value is seconds: 0x1406a1e3e imul rdx, rdx, 0x989680 in GetExpirationTime (0x1406a0620). Row: `gleam run -m tools/table_rows -- GameFormula 1056`."
+grade = "sure"
 
 ["GameFormula.1049"]
-statement = "GameFormula 1049 sets the auction listing cost: the client's MarketplaceLib.GetItemAuctionCost(item) is the larger of the item's value times datafloat0 (0.25) and dataint0 (100 copper), times the stack count (at least 1). It answers the Lua error 'item is not auctionable' for an item that cannot be auctioned."
-proof = "0x1403e01c0 (73a2c399c3faf4ef): FindGameFormulaRow(0x419) word 4 (default 100) and float 0x18; returns max((long)(item word 0x58 x float), minimum) x count. Caller 0x140760820, Lua pair GetItemAuctionCost: count from item word 0x78, 1 when 0. Row: `gleam run -m tools/table_rows -- GameFormula 1049` (2026-12-17): dataint0 100, datafloat0 0.25."
-grade = "fairly sure"
-gap = "Which item value word 0x58 holds is not read (a lead: the vendor sell price). Whether the server charges this cost on 0x6dc is not in the client. The saved C was not checked for freshness."
+statement = "GameFormula 1049 sets the auction listing cost the client shows (Lua GetItemAuctionCost): the larger of the item's first sell-price amount times datafloat0 (0.25), cut to a whole number, and dataint0 (100 copper), times the stack count (at least 1). The amount is taken whatever its currency, and is 0 for an item that has no sell price."
+proof = "0x1403e01dc mov ecx, 0x419; 0x1403e0230 movss xmm1, [rax+0x18]; 0x1403e026a cvtsi2ss xmm0, qword ptr [rdi+0x58]; 0x1403e0270 mulss; 0x1403e0274 cvttss2si; 0x1403e0279 cmp; 0x1403e027c cmovl; 0x1403e0280 imul. Caller 0x140760820: 0x1407608dc mov (the stack count), 0x1407608df mov edx, 0x1 with 0x1407608e6 cmovnz, 0x1407608f7 lea rcx, [rbx+0x20], the same block GetSellPrice takes its sell slots from (0x140417cbb lea rax, [r8+0x20]). The first sell amount is stored at 0x14040d2cd or 0x14040d2fa and cleared at 0x14040d38b. Bytes at 0x140b76070: a pointer to the name, then 0x140760820. Row: table_rows GameFormula 1049, dataint0 100, datafloat0 0.25."
+grade = "sure"
 
 ["RewardPropertyPremiumModifier.market_limits"]
 statement = "The client's rows for the market limits: CommodityOrders (15), AuctionBids (16) and AuctionListings (17), each an integer property. Under the Hybrid system: 3 at tier 0 only (rows 41, 46, 50) and 30 at tier 1 (rows 44, 49, 53); entitlement rows add to the 'most' value only (15: Entitlements 25 and 42; 16 and 17: Entitlements 23 and 43; maxCount 150 and 10). Under the VIP system: 15 from tier 0 up (rows 45, 56, 57). MarketplaceLib.GetMaxCommodityOrders, GetMaxBids and GetMaxAuctions return the value, 0 when unset."
@@ -26054,10 +26118,28 @@ grade = "sure"
 
 ["0x1403d2140"]
 name = "GetTotalEntitlementCount"
-statement = "The count of one entitlement the player holds in the world: the character's own count (message 0x918) plus the account's count (messages 0x968 and 0x973), cut to Entitlement.maxCount. A maxCount of 0, or no Entitlement row, cuts nothing."
-proof = "Disassembled: 0x1403d2151 call 0x1401fe020 (the Entitlement row), 0x1403d215b reads its word at +4 (maxCount), 0x1403d21e9 lea ecx, [r9 + r10] (the sum), 0x1403d21ed cmp, 0x1403d21f0 cmovc (the cut). Saved C 0x1403d2140.c (8eb22adb6de47956): the character's list is at the game object's +0x7f58 with its length at +0x7f60, the account's at +0x98 and +0xa0 of the account object that SetAccountEntitlement 0x1400062c0 fills."
+statement = "The count of one entitlement the player holds in the world: the character's own count (messages 0x25e and 0x918) plus the account's count (messages 0x968 and 0x973), cut to Entitlement.maxCount. A maxCount of 0, or no Entitlement row, cuts nothing. Either list alone is enough."
+proof = "0x1403d2151 call 0x1401fe020 (the Entitlement row); 0x1403d215b mov r8d, dword ptr [rax + 0x4] (maxCount), 0x1403d215f test r8d, r8d and 0x1403d2164 or r8d, 0xffffffff (no cut); the character's list: 0x1403d2168 mov rdx, qword ptr [rdi + 0x7f60], 0x1403d217a mov r10, qword ptr [rdi + 0x7f58], 0x1403d2185 cmp dword ptr [rcx], ebx, 0x1403d21d5 mov r10d (its count); the account's: 0x1403d2198 mov rax, qword ptr [0x140c635f0], 0x1403d219f mov rcx, qword ptr [rax + 0x15d0], 0x1403d21a9 and 0x1403d21b5 (length and list), 0x1403d21c0 cmp dword ptr [rcx], ebx, 0x1403d21df mov r9d (its count); 0x1403d21e9 lea ecx, [r9 + r10*0x1]; 0x1403d21ed cmp ecx, r8d; 0x1403d21f0 cmovc r8d, ecx."
+grade = "sure"
+
+["0x140705830"]
+name = "LuaGetUnlockedLevelCap"
+statement = "The Lua function GameLib.GetUnlockedLevelCap(): the highest character level the account allows. It is GameFormula 145's dataint0 (50) when the player holds entitlement 10, and GameFormula 1098's (20) when not; 1 when the row is missing, nil outside the world."
+proof = "Bytes at 0x140b733a0: a pointer to the text at 0x140b43558 ('GetUnlockedLevelCap') and 0x140705830. 0x14070585a mov edx, 0xa and 0x14070585f call 0x1403d2140; 0x140705864 mov ecx, 0x44a (1098); 0x140705869 mov edx, 0x91 (145); 0x14070586e test eax, eax and 0x140705870 cmovnz ecx, edx; 0x140705873 call FindGameFormulaRow; 0x14070587d mov ecx, dword ptr [rax + 0x4]; 0x140705882 mov ecx, 0x1. `gleam run -m tools/table_rows -- GameFormula 145 1098`."
+grade = "sure"
+
+["0x1407057e0"]
+name = "LuaGetLevelCap"
+statement = "The Lua function GameLib.GetLevelCap(): the game's highest character level, GameFormula 145's dataint0 (50), for every account. It asks no entitlement."
+proof = "Bytes at 0x140b73390: a pointer to the text at 0x140b43570 ('GetLevelCap') and 0x1407057e0. 0x1407057e9 mov ecx, 0x91 (145); 0x1407057ee call FindGameFormulaRow; 0x1407057f8 mov edx, dword ptr [rax + 0x4]; 0x1407057fd mov edx, 0x32 (50 with no row). `gleam run -m tools/table_rows -- GameFormula 145`."
+grade = "sure"
+
+["0x1406f0a40"]
+name = "LuaGetUnlockedPathLevelCap"
+statement = "The Lua function PlayerPathLib.GetUnlockedPathLevelCap(path): the highest path level the account allows, for the path given or the player's own. Without entitlement 10 it is GameFormula 1114's dataint0 (12); with it, the number of levels the path has (30). GetPathLevelCap (0x1406f09a0) gives the second number and asks no entitlement."
+proof = "Bytes at 0x140b72320: a pointer to the text at 0x140b40040 ('GetUnlockedPathLevelCap') and 0x1406f0a40. 0x1406f0ab1 mov edx, 0xa and 0x1406f0ab6 call 0x1403d2140; 0x1406f0abd jz 0x1406f0ac8; 0x1406f0ac1 call 0x140491e30 (held); 0x1406f0ac8 mov ecx, 0x45a (1114) and 0x1406f0acd call FindGameFormulaRow (not held). `gleam run -m tools/table_rows -- GameFormula 1114` (12); `gleam run -m tools/table_rows -- PathLevel` (levels 1 to 30 for each of the 4 paths)."
 grade = "fairly sure"
-gap = "The two walks over the lists are read from the saved C only."
+gap = "That 0x140491e30 answers the number of the path's levels is read from the saved C of 0x140491d60, which searches the path's level list and takes the same word as the list's length; what fills the list was not read."
 
 ["0x1404e4ea0"]
 name = "LuaGetEntitlementCount"
@@ -26975,6 +27057,12 @@ grade = "sure"
 statement = "Text rule 17 is GameLib.CodeEnumUserText.GuildInfoMessage: flags 0xc0 (empty text allowed, line breaks allowed), 0 to 400 UTF-16 units. The client checks it only in the guild info window, and the Return key there sends the text without the check, so the server must check it."
 proof = "InitTextRules 0x1403e0b60: 0x1403e0e53 mov dword ptr [0x140c898c8], 0xc0; 0x1403e0e64 mov qword ptr [0x140c898d8], 0x191 (rule 17 = 0x140c89730 + 17 x 0x18). GuildInfo.lua line 324 (the confirm button), line 291 (OnEditInfoEditBoxReturn sends without it)."
 grade = "sure"
+
+["0x14057e7b0"]
+statement = "Sends a guild invite: message 0x4b1 with operation 8, the guild's identity and the typed name. It tests nothing, and no caller tests the invited player's faction. Its callers are the Lua method Guild:Invite, which the guild, circle, community, war party and arena team windows share, and four typed commands: one for the guild (type 1), one for the war party (type 3), one for the community (type 7) and one for a circle found by its chat channel's name. The two of the guild and the war party test only that the player is in one and that a name was typed."
+proof = "The whole listing has no compare and no jump: 0x14057e7fd mov dword ptr [rsp + local_10],0x8 (the operation), 0x14057e807 mov qword ptr [r11 + local_18],rdx (the name), 0x14057e80f mov edx,0x4b1, 0x14057e818 call SendWorldMessageKind0B. Callers, every saved C file that names it: Lua 0x140696c00 (0x140696c30 call 0x1405845f0 finds the guild, 0x140696c3b jz leaves when it is gone, 0x140696c64 call 0x14057e7b0); 0x1405851e0 (0x140585204 cmp dword ptr [rax + 0x10],0x1, 0x140585254 test rax,-0x2 the empty name, 0x140585268 jmp 0x14057e7b0); 0x14058bf00 (0x14058bf24 cmp dword ptr [rax + 0x10],0x3, 0x14058bf88 jmp 0x14057e7b0); 0x14058f0c0 (0x14058f0f7 cmp dword ptr [rax + 0x10],0x7, 0x14058f14a jmp 0x14057e7b0); 0x140589380 (0x1405893a9 call SplitWhisperTarget, 0x140589454 call 0x140580040, 0x140589479 call 0x14057e7b0; its other calls are the channel table's two, GetLocalizedText, the print and four frees). Windows: GuildRoster.lua 713, CirclesMain.lua 650, CommunitiesMain.lua 623, ArenaTeam.lua 237 and 248."
+grade = "sure"
+name = "SendGuildInvite"
 
 ["0x140583a20"]
 name = "HandleGuildInvite"
@@ -28120,6 +28208,79 @@ grade = "fairly sure"
 gap = "The callers were searched in the saved C only. A live map change with a custom channel held, then a line typed with /1, settles it."
 name = "FreeChatObject"
 
+["opcode.0x14c"]
+statement = "Message 0x14c (332), client to game server: repair at the open vendor. Body: an item guid (64 bits; 0 from the repair-all actions), a guild id (64 bits; 0 when the player pays) and a limit (64 bits). The limit is 0 for one item. For a repair of all from the player's money it is the money held, and the client sends it only when the summed cost is strictly below that. For a repair of all paid by a guild it is the bank repair limit of the player's own rank less the guild money spent on repairs today, and 0 when nothing is left; no cost is compared. The client sends the message only while its vendor interaction (kind 0x31) is open on a unit that is a repair vendor."
+proof = "Registration 0x14007053f mov edx, 0x14c; writer 0x140088e60: message_layout.py draft 0x14c gives 64, 64 and 64 bits. The only senders in a listing of the whole client: 0x1403c29c3, 0x1403c2b3a and 0x14050d02c mov edx, 0x14c. Interaction kind: 0x1403c2a34 cmp, 0x14050cf61 cmp and 0x14069c739 cmp (in the only caller of 0x1403c28f0), each with 0x31. Repair-vendor word: 0x1403c2a5a cmp, 0x1403c291c cmp, 0x14050cf93 cmp. All: 0x1403c2b19 mov (guid 0), 0x1403c2b2d mov rax, [r14] (the guild id), 0x1403c2bd0 mov rcx, [r15+0x15f8] (money held), 0x1403c2bdc cmp, 0x1403c2be7 jc. Guild limit: 0x1403c2adb movsxd (the rank), 0x1403c2b03 mov rdx, [rdx+0x20] (the word GetRanks gives as monBankRepairLimit, 0x140697672 and 0x1406978de), 0x1403c2afc mov rax, [r14+0x268] (the word GetBankMoneyRepairToday gives, 0x140698dc9), 0x1403c2b07 cmp, 0x1403c2b0f sub. One item: limit 0 at 0x1403c29d0 and 0x14050d03d, guid at 0x1403c29aa and 0x14050d024."
+grade = "sure"
+
+["opcode.0x1a7"]
+statement = "Message 0x1a7 (423), game server to client: a held item's durability. Body: the item's guid (64 bits), then a 32-bit float, the fraction of the item's most durability."
+proof = "Registration 0x140072cc8 mov edx, 0x1a7 with 0x140072caa lea rcx, [0x14008ef80] (reader); 0x14008efa8 call ReadUint64; 0x14008efb8 call ReadFloat. Handler 0x1403ef780 call 0x1403b9690. client_oracle.py check 0x1a7: 88776655443322110000003f (12 bytes) accepted whole, the same less its last byte refused. The float is the fraction: 0x1403b5400 gives the most durability and record 0x140569f10 multiplies the two."
+grade = "sure"
+
+["0x1403b9690"]
+name = "HandleItemDurability"
+statement = "Applies message 0x1a7: finds the held item by guid and does nothing when the player holds none with it. Else it stores the new durability fraction and raises ItemDurabilityUpdate with the item and its current durability before the change."
+proof = "0x1403b96a7 call FindHeldItemByGuid; 0x1403b96b2 jz (not held); 0x1403b96b7 movss (the old fraction); 0x1403b96c3 mov [rax+0x84], ecx (the new one); 0x1403b96e8 call 0x1403b5360 (current durability from the old fraction); 0x1403b96f4 lea (the text 'ItemDurabilityUpdate'); 0x1403b9705 call RaiseUiEvent."
+grade = "sure"
+
+["0x1403b5400"]
+name = "ItemMaxDurability"
+statement = "An item's most durability: for Item2Family 1 (armor) or 2 (weapon) the item's power level plus GameFormula 559 dataint01 (20); 0 for any other item. The power level is Item2.powerLevel, or the level sent with the item when Item2.flags bit 20 is set and that level is not 0."
+proof = "0x1403b5416 movl 0x140(%rdx) (the family); 0x1403b541c decl; 0x1403b541e cmpl $0x1; 0x1403b544a movl $0x22f (row 559); 0x1403b5463 movl 0x8(%rax) (dataint01); 0x1403b546c movl 0x4(%rbx) (the power level); 0x1403b546f addl. The power level word is stored at 0x14040d091 mov [rdx+0x4] and 0x14040d096 (record 0x14040d060). Row: table_rows GameFormula 559, dataint01 = 20."
+grade = "sure"
+
+["0x1403b54a0"]
+name = "ItemRepairCost"
+statement = "An item's repair cost: 0 when it has no most durability or its current durability equals its most; else trunc(f x ((most - current) / most) x value + 0.5) in single precision, where f is GameFormula 559 datafloat03 (0.25) and value is the vendor buy price the client computes for the item. No vendor multiplier is applied, and the value is the computed price whatever currency the item's row names."
+proof = "0x1403b54c4 test (no most durability); 0x1403b551a cvtsi2ss (most - current); 0x1403b551f cvtsi2ss (most); 0x1403b5524 divss; 0x1403b552a movl $0x22f; 0x1403b5543 movss 0x24(%rax) (datafloat03); 0x1403b556a mulss; 0x1403b5570 cvtsi2ssq 0x88 (the value); 0x1403b5579 mulss; 0x1403b5585 addss 0x140b79e48 (Bytes at 0x140b79e48: 0000003f, 0.5); 0x1403b55a8 cvttss2si. The value: 0x14040d275 call ItemVendorBuyPrice, 0x14040d27c mov [rbx+0x88], rax, reached from both currency branches of BuildItemPrices. Run in the emulator, not on a running client: the client's own code gave the expected cost in all 18 cases tried, from row 559 and the computed buy prices 525, 281, 105000 and 168750. No repair cost has been compared on screen."
+grade = "sure"
+
+["0x140569f10"]
+name = "IsItemDamaged"
+statement = "Answers whether a held item has lost durability: its durability fraction is not 1.0 (within 84 units of the last place) and the current durability it gives, maximum times fraction rounded and at least 1, or 0 for a fraction of 0, is below the maximum. An item with no maximum durability is not damaged. The repair senders and the auction post action both use it."
+proof = "0x140569f1a movss xmm0, [rcx+0x84]; Bytes at 0x140b79ed0: 0000803f (1.0); 0x140569f5b cmp eax, 0x54; 0x140569f7a call 0x1403b5400 (maximum durability); 0x140569ffe addss xmm0 with Bytes at 0x140b79e48: 0000003f (0.5); 0x14056a015 cmp eax, esi then setc. Called at 0x140519f94 (auction post), 0x14041cc98 (IsAuctionable), 0x1403c2b96 and 0x1406f8f05 (repair)."
+grade = "sure"
+
+["0x1406f8e80"]
+name = "LuaGetRepairAllCost"
+statement = "Lua GetRepairAllCost: the sum of the repair cost of every damaged item in four of the player's item places: 0 (equipped), 1 (inventory), 8 and 9. Places 2, 5 and 10 are not counted. The sum is given as a 32-bit number."
+proof = "The containers: 0x1406f8ea5 lea rcx, [rbx+0xa0], 0x1406f8ebd lea rcx, [rbx+0xb8], 0x1406f8ece lea rcx, [rbx+0x118], 0x1406f8edf lea rcx, [rbx+0x130], which FindHeldItemAt 0x1403ac780 gives for places 0, 1, 8 and 9 (0x1403ac78c, 0x1403ac7a6, 0x1403ac802, 0x1403ac81b). 0x1406f8f05 call 0x140569f10 (damaged); 0x1406f8f2f call 0x1403b54a0 (cost); 0x1406f8f34 add; 0x1406f8f46 mov eax, esi (32 bits). Bytes at 0x140b72c00: a pointer to the name, then 0x1406f8e80."
+grade = "sure"
+
+["0x1403c2a20"]
+name = "SendRepairAll"
+statement = "Sends a repair of all (message 0x14c, guid 0), with a guild or without. Without one it sums the repair cost of the damaged items in the four places GetRepairAllCost counts, sends only when the sum is strictly below the money held, and sends that money as the limit. It sends even when nothing is damaged, as long as the player holds any money. With a guild it compares no cost."
+proof = "0x1403c2a34 cmp (interaction kind 0x31); 0x1403c2a5a cmp (repair-vendor word); 0x1403c2a7a lea, 0x1403c2a98 lea, 0x1403c2aa9 lea and 0x1403c2aba lea (the four places); 0x1403c2ad2 test and 0x1403c2ad5 jz (no guild); 0x1403c2b96 call 0x140569f10; 0x1403c2bd0 mov rcx, [r15+0x15f8] (money held); 0x1403c2bdc cmp; 0x1403c2be7 jc (sends); 0x1403c2b19 mov (guid 0); 0x1403c2b3a mov edx, 0x14c."
+grade = "sure"
+
+["0x1403c28f0"]
+name = "SendGuildRepairItem"
+statement = "Sends a repair of one held item (message 0x14c with the item's guid, limit 0) when the vendor unit is a repair vendor and the item is damaged. Its only caller is the guild's Lua RepairItemVendor, which first checks that a vendor interaction is open and always passes a guild; with none it would also need the cost to be strictly below the money held."
+proof = "0x1403c291c cmp (repair-vendor word); 0x1403c2953 call 0x140569f10; 0x1403c298e cmp and 0x1403c2991 jnc (cost against money, no guild only); 0x1403c29aa (the guid); 0x1403c29c3 mov edx, 0x14c; 0x1403c29d0 (limit 0). The caller 0x14069c6d0: 0x14069c739 cmp (kind 0x31), 0x14069c74a call 0x1403c28f0; its Lua name RepairItemVendor is set at 0x1406963cb and 0x1406963d9."
+grade = "sure"
+
+["0x14050cf00"]
+name = "LuaRepairItemVendor"
+statement = "Lua RepairItemVendor(place): with a vendor interaction open on a repair vendor, sends message 0x14c with the item's guid, guild 0 and limit 0 when the held item at the place is damaged and its repair cost is strictly below the money held. The argument's low byte is the index and the next byte the location."
+proof = "0x14050cf61 cmp (kind 0x31); 0x14050cf93 cmp (repair-vendor word); 0x14050cfcc call 0x140569f10; 0x14050cffe call 0x1403b54a0; 0x14050d003 cmp and 0x14050d00b jnc; 0x14050d024 (the guid); 0x14050d02c mov edx, 0x14c; 0x14050d034 and 0x14050d03d (guild 0, limit 0). Bytes at 0x140c59b90: a pointer to the name, then 0x14050cf00."
+grade = "sure"
+
+["0x14050ce90"]
+name = "LuaIsRepairVendor"
+statement = "Lua IsRepairVendor(unit): true for every unit the client built from message 0x262, and false when there is no such unit. Nothing in the message decides it."
+proof = "0x14050cec8 cmp (the unit's repair-vendor word). A listing of the whole client has two stores to that word: 0x140454e7b mov (the constructor, 0) and 0x140457871 mov dword ptr [rdi+0x36d8], 0x1 in InitUnitFromCreate 0x140456960, where the only jumps past it go to the function's failure exits (0x140457fa7 to 0x140458057). Bytes at 0x140c59b80: a pointer to the name, then 0x14050ce90."
+grade = "sure"
+
+["0x140672150.unique"]
+statement = "The tooltip's unique count (nCount) for an item whose bindFlags hold bit 0: 1 when the joined type, category and family flags hold 0x100 (Item2Family 5, Bag, has it), else the item record's stack word, and no count when that word is 0. The stack word is Item2.maxStackCount, cut to 1 when both it and maxCharges are above 1, or when the joined flags hold neither 0x4 nor 0x100 (a proxy item, Item2.flags 0x4000, is not cut that way)."
+proof = "0x1406722ad test byte ptr [rax+0x150], 0x1; 0x1406722ba test dword ptr [rax+0x154], 0x100; 0x1406722f1 mov ebp, 0x1; 0x1406722f8 mov ebp, [rax+0x1a0]; 0x1406722c6 and 0x1406722cc (no count for 0). FillItemInfo: 0x140444884 mov eax, [r13+0x50] (maxStackCount) and 0x140444888 (the store); cut to 1 at 0x140444a27, 0x140444a3c and 0x140444a45 (charges) and at 0x140444a5f and 0x140444a74 (flags). Row: table_rows Item2Family 5, flags hold 0x100."
+grade = "sure"
+
+["0x14040d160.buy_slots"]
+statement = "An item's buy price: with both Item2 currency type columns 0, one slot of the computed price in credits and a second slot of 0; else the row's two slots, each its amount and currency type. A row whose flags hold 0x200 has its first slot's type replaced by 15, with the row's currency kept beside it."
+proof = "0x14040d1b3 cmp and 0x14040d1bb cmp (the two type columns); 0x14040d1ca call ItemVendorBuyPrice, 0x14040d1ea, 0x14040d1ee and 0x14040d1f6 (one slot, the second 0); 0x14040d211 to 0x14040d249 (the row's slots); 0x14040d253 test (0x200), 0x14040d25c (the kept currency), 0x14040d25f mov (15)."
+grade = "sure"
 ["lua.PublicEventTracker.OnPublicEventEnd"]
 statement = "The tracker keeps a finished row for a public event when the reason is CompleteSuccess (1) or CompleteFailure (2) and the event is no sub-event (type 11). The reason is the end reason of message 0xd6 or the leave reason of message 0x113: one handler serves both. Reason 1 draws the won text in green, reason 2 the failed text in red; any other reason only removes the event's row. At most 7 finished rows stay. A click on a finished row removes it, and for a world event (type 0), won or failed, first raises GenericEvent_OpenEventStatsZombie with the stats of message 0xd6. A row made by message 0x113 has no stats."
 proof = "UI/PubliceventTracker/PublicEventTracker.lua 213-214 (PublicEventEnd and PublicEventLeave both call OnPublicEventEnd), 860-877 (the two reasons), 824-836 (the two texts), 13 and 347-353 (7 rows), 967-985 (the click). The reason given to Lua is message 0xd6's second value: 0x14042d8f7 mov eax, dword ptr [r15 + 4]; 0x14042d91d mov dword ptr [rsp + 0x20], eax; 0x14042d921 call RaiseUiEvent, with the format 'NiT' at 0x1409ed244 (event, number, table). Message 0x113: saved C 0x1405f2e90.c, RaiseUiEvent of PublicEventLeave with the message's second value and no table. Numbers: saved C 0x140687d40.c, the double 1.0 (0x3ff0000000000000) before PublicEventParticipantRemoveReason_CompleteSuccess and 2.0 (0x4000000000000000) before _CompleteFailure."
@@ -28619,6 +28780,42 @@ proof = "0x14039d736 mov rdx, qword ptr [rcx+0x16f8] (the linked object), 0x1403
 grade = "sure"
 name = "UseHouseDoor"
 
+["0x14009a620"]
+name = "WriteAuctionFilter"
+statement = "Writes one filter of message 0x7dc: the 3-bit kind, then a body by kind. 0 property minimum and 1 property maximum: an 8-bit property id and a 32-bit float. 2 level: u32 minimum, u32 maximum. 3 quality: 4 bits minimum, 4 bits maximum. 4 rune slot: a 5-bit rune type and a u32 count. 5 buyout maximum: u64. 6 equippable by: race 14 bits, class 14 bits, faction 14 bits, level u32."
+proof = "Bytes at 0x140c1e9e0 (7 pointers, kinds 0 to 6): 0x14009a250, 0x14009a250, 0x14007ec70, 0x14009a310, 0x14009a4a0, 0x14007d840, 0x14007c3d0. 0x14009a6c6 mov r8d, 0x3 writes the kind; 0x14009a6ff call [r8+rax*8]. 0x14009a2e6 mov r8d, 0x8 then 0x14009a300 call WriteFloatBits; 0x14007ed0b mov r8d, 0x20 and 0x14007edb5 mov r8d, 0x20; 0x14009a3bd mov r8d, 0x4 and 0x14009a475 mov r8d, 0x4; 0x14009a54d mov r8d, 0x5 and 0x14009a5f7 mov r8d, 0x20; 0x14007d8c6 mov r8d, 0x40; 0x14007c47e mov r8d, 0xe, 0x14007c52a mov r8d, 0xe, 0x14007c5d3 mov r8d, 0xe, 0x14007c5f1 call WriteUintBits (32 bits, set at 0x14007c5e8 mov r8d, 0x20)."
+grade = "sure"
+
+["0x14075f140"]
+name = "ReadAuctionFilterFromLua"
+statement = "Builds one auction search filter from its Lua table; nType is 0 to 6 and any other is an error. 0 and 1, a property (eProperty at most 196) with fMin or fMax. 2, level: needs nMin or nMax; a missing one is 0 or 2147483647, a negative one becomes 0. 3, quality: needs nMin or nMax; a missing one is 0 or 7, and both are held to 0 to 7. For 2 and 3 nMin above nMax is an error. 4, rune slot: eMicrochipType at most 17, nMin 1 when missing and at most 8. 5, buyout: monMax above 0. 6, equippable: nLevel, eClass, eRace, eFaction; a missing key is 0, but with none of the four it takes the player's own level, class, race and faction, and a class, race or faction that is not 0 must have a row."
+proof = "0x14075f1c7 cmp ecx, 0x6; 0x14075f2fe cmp edi, 0xc4 and 0x14075f433 cmp edi, 0xc4. Level: 0x14075f497 mov r15d, edi, 0x14075f49a mov r14d, 0x7fffffff, 0x14075f56a test, 0x14075f598 cmp, 0x14075f5c0 cmovs, 0x14075f5c7 cmovs. Quality: 0x14075f5da mov r13d, 0x7, 0x14075f6be test, 0x14075f6e9 cmp, 0x14075f710 mov, 0x14075f718 cmovg, 0x14075f728 cmovg. Rune slot: 0x14075f7dd cmp r14d, 0x11, 0x14075f875 mov edi, 0x1, 0x14075f87a mov eax, 0x8, 0x14075f885 cmova. Buyout: 0x14075f9ec test, 0x14075f9ef jg. Equippable: 0x14075fc19 cmp to 0x14075fc2a jns (none of the four), 0x14075fc3c mov r13d, [rax+0x38] (level), 0x14075fc4a mov r12d, [rax+0xdc] (class), 0x14075fc5e mov r15d, [rax+0xd8] (race), 0x14075fc6d mov rcx, [rcx+0x1bf0] and 0x14075fc7c call [rax+0x18] (the id of the player's faction), then the row checks 0x14075fc8f, 0x14075fcbf and 0x14075fcef. The key names are the texts each read loads."
+grade = "sure"
+
+["0x1406198c0"]
+name = "ItemRowIsAuctionable"
+statement = "An item row can be auctioned when its bind flags do not hold 0x8, its Item2 flags hold neither 0x40 nor 0x80, its expirationTimeMinutes is 0, and its joined type, category and family flags hold 0x80 and neither 0x8000 nor 0x10000. The post action and the listing cost ask the same rule through 0x14041fb40."
+proof = "0x1406198c0 test byte ptr [rdx+0x150], 0x8; 0x1406198c9 test byte ptr [rdx+0x14c], 0xc0; 0x1406198d2 cmp dword ptr [rdx+0x1a8], 0; 0x1406198e3 and eax, 0x80; 0x1406198ea bt ecx, 0xf; 0x1406198f0 bt ecx, 0x10. 0x14041fb40 test byte ptr [rcx+0x150], 0x8 and the same five tests; its callers are 0x140519ec0 and 0x140760820 (GetItemAuctionCost). The column of each word is the loaded item record's, as in BuildItemPrices 0x14040d160. Over the 72,106 Item2 rows, leaving out proxy rows (Item2 flags 0x4000) and joining the flags as item_property does, 27,091 pass; a further 1,257 pass all but the 0x8000 test, the commodities."
+grade = "sure"
+
+["0x14041cc50"]
+name = "ItemIsAuctionableLua"
+statement = "The Lua item method IsAuctionable. For a held item it answers false when the item is damaged or may not be traded: the player has no Trading reward property, the item is worn at slot 17 to 20, its own flags hold bit 7, it is soulbound, or its record's material word is not 0 and the player lacks reward property 12. Then, held or not, it applies the row rule: bind flags without 0x8, Item2 flags without 0x40 and 0x80, no expiration time, joined flags with 0x80 and without 0x8000 and 0x10000. It does not look at charges."
+proof = "Bytes at 0x140c58ef0: a pointer to the text 'IsAuctionable' (0x140af9060) and 0x14041cc50. 0x14041cc8e call [rax+0x60] and 0x14041cc98 call 0x140569f10 (damaged). The held item's constructor sets the class table (0x140569a71 lea rax, [0x140b6c7b0]); Bytes at 0x140b6c810 hold 0x14056b030, which passes a partner of 0 to 0x14056a2b0 (0x14056b04a call [rax+0x68]). There: 0x14056a2d2 call HasTradingRewardProperty; 0x14056a2df cmp and 0x14056a2eb cmp eax, 0x3 (worn, 17 to 20); 0x14056a2fa test cl, cl (bit 7); 0x14056a322 call 0x14056a3f0 (soulbound: 0x14056a422 and eax, 0x1), after which 0x14056a32f call 0x140569a20 refuses every row that is not bound on pickup (0x140569a20 test, 0x140569a27 jz); 0x14056a395 cmp and 0x14056a39e call 0x1403a69b0 (0x1403a69f5 cmp eax, 0xc). The row rule: 0x14041ccc2 test byte ptr [rax+0x150], 0x8; 0x14041cccb test byte ptr [rax+0x14c], 0xc0; 0x14041ccd4 cmp dword ptr [rax+0x1a8], 0; 0x14041cce4 and eax, 0x80; 0x14041cceb bt ecx, 0xf; 0x14041ccf1 bt ecx, 0x10."
+grade = "sure"
+
+["0x1406a0620"]
+name = "ConstructItemAuction"
+statement = "Builds the Lua ItemAuction object from one auction record: it copies the record and stores the time the object was built. GetExpirationTime answers, for the player's own auction only, that time plus the record's seventh u64 as seconds. So the seventh u64 is the whole seconds the auction has left."
+proof = "0x1406a064b mov rax, [rdx+0x10] and its neighbours copy the record to the object after its first word; 0x1406a06be call GetSystemTimeAsFileTime, stored by 0x1406a06ce mov [rdi+0x88]. GetExpirationTime 0x1406a1de0: 0x1406a1e16 cmp qword ptr [r8+0x10], rdx (own auction), 0x1406a1e37 mov rdx, [r8+0x38], 0x1406a1e3e imul rdx, rdx, 0x989680 (10,000,000), 0x1406a1e45 add rdx, [r8+0x88]. Only caller 0x140433750."
+grade = "sure"
+
+["0x14075e7d0"]
+name = "SearchMarketplaceItems"
+statement = "The client's own search of item names behind two Lua functions, SearchAuctionableItems and SearchCommodityItems. It returns at most GameFormula 1095 dataint0 items (50; also 50 when the row is missing) and a second value, true when more matched. The number limits this local list, not the auctions a server search finds."
+proof = "0x14075f0b7 lea (the text 'SearchAuctionableItems') and 0x14075f0be jmp 0x14075e7d0; 0x14075f097 lea (the text 'SearchCommodityItems') and 0x14075f09e jmp 0x14075e7d0; no other call or jump goes there. 0x14075ebb8 mov ecx, 0x447 (1095), 0x14075ebcd mov, 0x14075ebd2 mov eax, 0x32, 0x14075ebd7 mov (the kept limit); 0x14075ee17 cmp and 0x14075ee21 jg (stops); 0x14075efec cmp and 0x14075eff3 setg (the second value). The only other use of row 1095 in a listing of the whole client is 0x14076133a, which fills the Lua constant kAuctionSearchMaxResults. Row: table_rows GameFormula 1095, dataint0 50."
+grade = "sure"
+
 # The group finder
 
 ["opcode.0x5ef"]
@@ -28890,4 +29087,260 @@ grade = "sure"
 name = "RegisterWorldObject"
 statement = "Registers a model placed in the world under its 64-bit id and WorldSocket id, when its part of the map is loaded. When a unit that names that pair already exists, the unit is given the model now; so the server may create the unit of a decor's prop or of a house door before the client has loaded the model. When the model is there first, the unit gets it on its own arrival. The models of decor and of house doors both come this way. A model with id 0 is not registered."
 proof = "Pair: 0x1403675ff cmp qword ptr [rdi + 0x58], 0x0 (id 0: skipped); 0x14036761f call 0x14036fd60 looks the pair up; found: 0x140367644 mov r15d, dword ptr [rsp + 0x20] (the unit id held there), 0x1403676af mov dword ptr [rdi + 0x68], r15d, 0x140367706 call rax (the callback of record 0x14043e900); not found: 0x140367749 call 0x14036fcb0 files the model with unit 0. The other order is 0x140369aa0: 0x140369cb3 call rax, or the unit is filed with no model at 0x140369d30. The way of a decor's model: 0x1404c46fe call qword ptr [r10 + 0xc8], and of a door's: 0x1405b2792 call qword ptr [r10 + 0xc8], both on the client's world. Slot 0xc8 of the world's class table 0x140b65830 is 0x140368a40 (slot 0x140 is 0x140369aa0): 0x140368ab0 call 0x140376c10 keeps the pair (0x140376c4c mov qword ptr [rbx + 0x58], rax; 0x140376c59 mov qword ptr [rbx + 0x60], rax) and puts the model in the world's list (0x140376cec mov qword ptr [rcx], rbx). It is spread over its map cells by 0x140378110 (0x1403783e2 call 0x14038f600), and registered at 0x14038f686 call 0x1403675c0 when the cell is loaded, or at 0x14038f8f8 call 0x1403675c0 when the cell loads later (0x14037c9a5 call 0x14038f890). Those two calls are the only ones."
+grade = "sure"
+
+["opcode.0xf3"]
+statement = "Message 0xf3 (243), client to game server: the player claims a place of a path mission. Body: the PathMission id (15 bits), then the node's number inside its area (32 bits). The client sends it for mission types 3, 15 and 27 and changes no progress of its own."
+proof = "Writer 0x14007b050: 0x14007b0fd mov r8d, 0xf and 0x14007b106 call, 0x14007b1a7 mov r8d, 0x20 and 0x14007b1b0 call. message_layout.py draft 0xf3: 15 and 32 bits. Sender 0x14056fbe0: 0x14056fd96 call to slot 1 of the mission's class table 0x140b6c950 (the row's id), 0x14056fda7 mov (the node number 0x14077cce0 gave), 0x14056fdaa mov edx, 0xf3. The other sender is 0x1405700f0."
+grade = "sure"
+
+["vector.opcode.0xf3.body"]
+statement = "Message 0xf3's body as the client's writer makes it: mission 35, node 0 is 230000000000; mission 36, node 1 is 248000000000; mission 2117, node 0x01020304 is 450882018100; mission 0x7fff, node 0xffffffff is ffffffffff7f (47 bits each)."
+proof = "message_layout.py's Writing run of the writer 0x14007b050 on a record holding the mission at offset 0 and the node at offset 4: hresult 0, events of 15 and 32 bits."
+grade = "sure"
+
+["0x14056fbe0"]
+name = "ExplorerPathAction"
+statement = "The Explorer's path key. It walks the current episode's missions that are not completed. For types 3, 15 and 27 it takes the nearest unclaimed node and sends message 0xf3 when the player is close: the straight distance, height included, is under the square of the WorldLocation2 radius and one minus distance over radius is at least 0.75, so within a quarter of the radius. For type 18 with a tracker running it sends message 0xf9. When neither was sent it looks at the dig clues of hunts and casts the search spell through 0x14039bf20."
+proof = "0x14056fd33 COMISS XMM2,XMM1 (squared distance against the radius to the fourth); 0x14056fd3c COMISS against 0x140b79cc4 (1e-5); 0x14056fd51 DIVSS XMM1,XMM4; 0x14056fd55 SUBSS XMM0,XMM1; 0x14056fd59 COMISS XMM0 with 0x140c4b1e8; 0x14056fd60 JC skips the send. Bytes at 0x140c4b1e8: 0000403f, 0.75; bytes at 0x140b79ed0: 0000803f, 1.0. The type mask 0x8008008 is in the saved C 0x14056fbe0.c (hash 8eb22adb6de47956)."
+grade = "sure"
+
+["0x1405700f0"]
+name = "SettlerPathAction"
+statement = "The Settler's path key. It walks the current episode's missions as the Explorer's does, for the same three mission types, with the same distance test, and sends message 0xf3. It sends nothing else."
+proof = "0x1405701ac CALL 0x14077cce0; 0x140570211 COMISS XMM2,XMM1; 0x14057022e DIVSS XMM1,XMM4; 0x140570232 SUBSS XMM0,XMM1; 0x140570236 COMISS XMM0 with 0x140c4b1e8; 0x14057023d JNC to the send. Bytes at 0x140c4b1e8: 0000403f, 0.75. Saved C 0x1405700f0.c (hash 8eb22adb6de47956) line 64: the one SendWorldMessage, 0xf3."
+grade = "sure"
+
+["PathMission.areaNodes"]
+statement = "For PathMission types 3, 15 and 27, objectId is a PathExplorerArea id, and the area's places are the PathExplorerNode rows that name it, each at its WorldLocation2. 149 of the 150 such missions have at least one place, 562 places in all; mission 1183 (area 156) has none."
+proof = "test/character/path_mission_tables_test.gleam, every_place_mission_completes_at_its_nodes_test, walks the client's whole PathMission, PathExplorerNode and WorldLocation2 tables. The client's own join of the rows is 0x140720ea7 mov (each node row's area id) in 0x140720cc0."
+grade = "sure"
+
+["0x14077cce0"]
+name = "NearestUnclaimedNode"
+statement = "Gives the node of a path mission of type 3, 15 or 27 that the player is nearest to, counting distance less the place's radius, among the area's nodes whose bit of the mission's first progress word is not set, and the node's number. The bit is the node's number modulo 32. None for another mission type."
+proof = "0x14077cd01 mov edx, 0x8008008 and 0x14077cd06 bt (types 3, 15, 27); 0x14077cd17 call 0x140721ef0 (the area by the mission's objectId); 0x14077cd8a mov (the node's number); 0x14077cd8d call [rax+0x50], which Bytes at 0x140b6c9a0 (path mission class table 0x140b6c950, set at 0x14056da93) give as 0x140575ae0: 0x140575aea shl, 0x140575aec and eax, [r8+0x1c], the word 0x140575a80 returns as the first progress word; 0x14077cd90 test; 0x14077cdde sqrtss; 0x14077cde2 subss (the radius); 0x14077cde7 comiss and 0x14077cdea jnc (the smallest is kept); 0x14077cdfa mov (the number out). Bytes at 0x140b7a1f0: ffff7f7f (the starting bound, the largest float)."
+grade = "sure"
+
+["0x140720cc0"]
+name = "LoadExplorerPathTables"
+statement = "Loads the Explorer's path tables. Each PathExplorerNode row, in table order, joins its PathExplorerArea only when that area exists, its WorldLocation2 row exists and the radius there is above 1e-5. The node's number is how many nodes the area held before it, so a skipped row takes no number."
+proof = "0x140720ea7 mov edx, [rsi+0x4] (the area id); 0x140720eec jz (no area); 0x140720f3c jz (no WorldLocation2 row); 0x140720f3e movss with Bytes at 0x140b79cc4: acc52737 (1e-5), 0x140720f46 comiss and 0x140720f4a jnc (the radius); 0x140720f52 mov r12d, [r14+0x18] (the area's count), 0x140720f69 mov [rax+0x8], r12d (the number), 0x140720f78 call (the insertion, after it); 0x140720f80 inc (the row index)."
+grade = "sure"
+
+["0x140398470"]
+name = "PathActionKey"
+statement = "What the path key does. Nothing with no path record, with no player unit or for a dead player. Else it acts only when one of these holds: the unit's movement state flags hold 0x100, its movement mode is 1, or the unit whose id the player's unit keeps in its word 0xc0 is a Mount (type 7) or a Vehicle (type 3). Then it acts by the current path: Soldier casts a server-given ability shortcut of kind 0, Settler runs 0x1405700f0, Scientist 0x140571200 and Explorer 0x14056fbe0."
+proof = "0x140398476 cmp (path record); 0x14039848b test (player unit); 0x140398490 cmp (dead); 0x140398499 test dword ptr [rax+0x1070], 0x100 and 0x1403984a3 jnz; 0x1403984a5 cmp dword ptr [rax+0x1088], 0x1 and 0x1403984ac jz; 0x1403984b1 call 0x14039e0a0 (0x14039e0ad mov, 0x14039e0c4 cmp with 7) and 0x1403984bd call 0x14039e060 (0x14039e084 cmp with 3); 0x1403984c4 jz (does nothing); 0x1403984cb jmp 0x14056f9f0. There 0x14056f9fd mov (the current path, record PlayerPathLib.PlayerPathType), 0x14056fa41 mov edx, 0x1 (the mask of shortcut kinds, kind 0 only) with 0x14056fa46 call CastObjectiveAbilityKey, 0x14056fa29 call 0x1405700f0, 0x14056fa22 call 0x140571200, 0x14056fa10 call 0x14056fbe0. The type names: record 0x140649e20."
+grade = "sure"
+
+["opcode.0x84f"]
+statement = "Message 0x84f, client to world server: the player finishes a circuit craft. Body, 373 bits in order: the client's cast id (32), the station unit id (32), the TradeskillSchematic2 id (32), the property word (64: byte i holds the chosen property of ItemStat entry i plus 1; a socket the player left unset is sent as 1, which is property 0; an entry past the item's last budget share is 0; byte 6 is always 0; the top byte is the version, 1), the power core's Item2 id (18, 0 for none), the step of the Assault and Support split (32), a count (3 bits, always 5) and that many charges, 32 bits each and signed. The client sends it right after it starts its own cast of the craft spell."
+proof = "Writer 0x1400a5d70: 0x1400a5d80 call 0x1400a5b50 (three words: 0x1400a5beb, 0x1400a5c84 and 0x1400a5d2e mov r8d, 0x20), 0x1400a5e17 mov r8d, 0x40, 0x1400a5ec3 mov r8d, 0x12, 0x1400a5edb call 0x1400a72a0 (32 bits), 0x1400a5ee8 mov r8d, 0x3, 0x1400a5f09 call 0x1403360d0 (the array). Second proof, the sender 0x1405a1ee0: 0x1405a1ffb mov byte ptr [rsp + 0x40], 0x5 (the count), 0x1405a2000 the core, 0x1405a201c the split, 0x1405a2009 to 0x1405a2043 build the word from the version, a zero byte and six bytes. 0x1405a1ff3 stores the station."
+grade = "sure"
+
+["0x1405a1ee0"]
+name = "SendCircuitCraft"
+statement = "Builds and sends the finish of a circuit craft (0x84f) through SendCompleteCraft, with the property choices, the power core, the split step and the five charges that the crafting window gave to CompleteCraft."
+proof = "0x1405a1fea to 0x1405a2043 fill the message's fields (record opcode.0x84f); 0x1405a204c call 0x1405a3ca0 reads the craft spell id."
+grade = "sure"
+
+["0x14059d660"]
+name = "ReadCraftingWindow"
+statement = "Reads the crafting window's table (the split, the core, and a property and a charge for each socket) into the values of the preview and of the finish 0x84f. Each socket's byte is its property plus 1, and a socket with no property yet counts as property 0, so its byte is 1. Property 0 is not one a socket takes, so the item's build fails, the window shows no values and the craft is not valid: the stock client never finishes a craft with an unset socket."
+proof = "0x14059d9f0, 0x14059d9f7 and 0x14059d9fe set the five properties to 0; 0x14059ddf3 call 0x1400fb720 reads eProperty and 0x14059ddfa js leaves the 0 when it is missing; 0x14059de79 movzx, 0x14059de7c inc al, 0x14059de7e mov byte ptr [r14], al. The build: 0x14040e7c1 call 0x14040f120 (may an item take the property) and 0x14040e7e5 mov ebp, 0x50 (the failure). BuildCraftingPreview 0x1405918a0 clears the built item on it, and 0x140592380 then answers 0 at its first test. Crafting.lua lines 486 to 490 fill every socket's table with no property at the start."
+grade = "sure"
+
+["opcode.0x854.circuit_words"]
+statement = "The two circuit words of message 0x854. The property word may pin a starting property for each ItemStat entry (byte i, property id plus 1); 0 pins none. The other word holds a version in its low byte and then, from bit 8, one 3-bit crafting group for each of the five entries: 1 Air, 2 Water, 3 Earth, 4 Fire, 5 Logic, 6 Life, 7 Fusion, 0 none. The client turns group g into the mask with bit g - 1 set. A word of 0 counts as version 1 with no groups."
+proof = "0x1405e684b mov rax, [rdx + 0x8] and 0x1405e6867 to 0x1405e68b0 split the first word into bytes; 0x1405e68b6 mov r9d, [rdx + 0x10], 0x1405e68e2 movzx eax, r9b (version), 0x1405e6905 shr r9d, 0x3 and 0x1405e6909 and ecx, 0x7 in a loop of five, 0x1405e690e dec ecx with 0x1405e6915 shl eax, cl (the mask); 0x1405e68bf to 0x1405e68e0 the word 0. Second proof: CraftingLib's window table names the masks (eCraftingGroup, Crafting.lua) and UnitProperty2.itemCraftingGroupFlagBitMask holds single bits 1 to 0x20."
+grade = "sure"
+
+["0x140591d80"]
+name = "CraftingMismatchShare"
+statement = "The share of a socket's points a circuit craft adds as a penalty when the chosen property is not of the socket's element: GameFormula 1246 datafloat0 (0.25) less the talent reduction, and at least datafloat03 (0.05)."
+proof = "0x140591d9f mov ecx, 0x4de (GameFormula 1246), 0x140591db8 movss xmm7, [rax + 0x18], 0x140591dfe movss xmm6, [rax + 0x24]; the subtraction and the larger of the two in the saved C 0x140591d80 (73a2c399c3faf4ef). Row 1246: 0.25, 0.3, 0.8, 0.05, 5.0."
+grade = "sure"
+
+["0x140592020"]
+name = "CraftingUsedPoints"
+statement = "The points a circuit craft uses: the sum of the five entries' points after their charge, plus, for each crafting socket whose property is not of the socket's element, those points times the mismatch share of 0x140591d80. It is only reached when every socket holds a property an item may take (record 0x14059d660)."
+proof = "0x1405920d8 addss (the points), 0x1405920d0 cmp (a kind 4 entry only), 0x1405920e3 call 0x140591cd0 (the element test, which calls 0x14040f160 at 0x140591d65), 0x1405920ec movss, 0x1405920f4 mulss, 0x1405920f8 addss, 0x140592102 cmp edi, 0x5."
+grade = "sure"
+
+["0x140591f30"]
+name = "CraftingHighestFailureChance"
+statement = "The highest failure chance a circuit craft may have: the smaller of GameFormula 1246 datafloat02 (0.8) and datafloat01 (0.3) plus the talent bonus, times 1 less the talent's failure reduction. It is kept twice, with and without the risk reduction of the player's entitlements (0x1405e6480)."
+proof = "0x140591f4f mov ecx, 0x4de, 0x140591f68 movss xmm7, [rax + 0x1c], 0x140591fae movss xmm6, [rax + 0x20], 0x140591fcd addss, 0x140591ff0 minss, 0x140591ff9 mulss, 0x140591ffd mulss, 0x140592001 and 0x140592009 the two stores. Client text: 'Base Max Chance to Fail ($1n%) * Bonus Reduction in Overcharge Risk ($2n%) = Current Max Chance to Fail ($3n%)'."
+grade = "sure"
+
+["0x140592140"]
+name = "CraftingFailureChance"
+statement = "The failure chance of a circuit craft: (used points / full budget scale - 1) x GameFormula 1246 datafloat04 (5.0) x the core factor x 1 less the talent's failure reduction, held between 0 and 1, then times 1 less the risk reduction of 0x1405e6480. The full scale is the item's budget curve times its slot modifier, not the sum of the ItemBudget shares. The core factor is 1 for a power core below quality 3 (GameFormula 1247 dataint0), else 1 - 0.05 x (quality - 2). A universal recipe has chance 0 while the ratio is below GameFormula 1253 datafloat0 (1.1); no other recipe has that allowance. With neither a core nor a universal recipe the chance is 1."
+proof = "0x1405921b4 cmp [rdi + 0x158], eax (the core's quality), 0x1405921de mov ecx, 0x4df, 0x14059221b mulss, 0x140592223 subss; 0x140592240 mov ecx, 0x4de with 0x140592259 movss xmm5, [rax + 0x28]; 0x14059228c divss, 0x140592294 subss, 0x1405922a2 mulss, 0x1405922b0 minss, 0x1405922b4 maxss, 0x1405922c0 mulss; 0x1405922e4 cmp dword ptr [rbx + 0x198], 0x0 (universal) before 0x140592324 mov ecx, 0x4e5 and 0x140592354 comiss. The divisor is the word SetItemPowerLevelAndBudgetScale writes at 0x14040d0f5."
+grade = "sure"
+
+["0x140592380"]
+name = "CraftingInputsInRange"
+statement = "Tells whether a circuit craft's inputs are in range. It answers no when the item could not be built (an unset socket). Else: a power core is chosen or the recipe is universal, each crafting socket's charge times the charge step lies within the charge limit, and the split lies between 0 and 1."
+proof = "0x1405923a6 and 0x1405923af cmp (core, universal), 0x1405923e0 cmp ..., 0x4 (kind 4), 0x14059241e imul, 0x140592429 jg, 0x140592430 jl, 0x14059246f jb, 0x14059247c ja."
+grade = "sure"
+
+["0x1405a0660"]
+name = "PushCraftPreview"
+statement = "Fills the crafting window's preview of a circuit craft: the stats, the failure chance and the highest chance allowed with and without risk reduction, the credit cost, and whether the craft is valid. A craft is valid when its inputs are in range (0x140592380) and its chance is not above the highest allowed; a universal recipe allows no chance at all."
+proof = "0x1405a156a test byte ptr [rax + 0x20], 0x4 picks the universal branch: there 0x1405a15fb comiss xmm7, dword ptr [r14 + 0x374] (0 against the chance) with 0x1405a1603 jae. Other recipes: 0x1405a169d movss xmm0, dword ptr [r14 + 0x35c] (the highest chance) and 0x1405a16a6 comiss xmm0, dword ptr [r14 + 0x374] with 0x1405a16ae cmovb. Both sides hold the risk reduction: 0x140592001 and 0x1405922da store them. The words without it are printed at 0x1405a14d0 and 0x1405a1652."
+grade = "sure"
+
+["0x1405a0660.cost"]
+statement = "The credits a circuit craft costs: the vendor buy price the client works out for the item at the power core's level and quality of the item, times the talent factor of kind 22 (1.0 with none), times GameFormula 1257 datafloat0 (0.125), cut to a whole copper. The window shows it as monCraftingCost on the craft button."
+proof = "0x1405a11f9 mov edx, 0x16 and 0x1405a11fe call 0x1405e6140 (kind 22), 0x1405a1206 call 0x1405a3be0 (GameFormula 0x4e9), 0x1405a1214 mulss, 0x1405a121c cvtsi2ss xmm1, qword ptr [rax + 0x88] (the price BuildItemPrices 0x14040d160 stores from ItemVendorBuyPrice), 0x1405a1225 mulss, 0x1405a1229 cvttss2si."
+grade = "sure"
+
+["0x1405e6480"]
+name = "OverchargeRiskReduction"
+statement = "The overcharge risk reduction of the player: 1 percent for each count of Entitlement 39 (at most 10), plus GameFormula 1316 datafloat0 (0.15) when Entitlement 22 is held, held between 0 and 1."
+proof = "Two calls of GetTotalEntitlementCount: 0x1405e64ce and 0x1405e6505 (after 0x1405e64e3 mov edx, 0x16); 0x1405e64f0 mulss (0.01), 0x1405e64fb minss, 0x1405e6500 maxss, 0x1405e653e mov ecx, 0x524, 0x1405e6557 movss xmm7, [rax + 0x18], 0x1405e656e addss, 0x1405e6581 minss, 0x1405e6592 maxss. Client text '15% Overcharge Risk Reduction'. Rows `table_rows -- Entitlement 22 39` (maxCount 1 and 10)."
+grade = "sure"
+
+["0x14059c630"]
+name = "GetAvailablePowerCores"
+statement = "GetAvailablePowerCores: the power cores the window offers for a recipe. A core is an item of Item2Category 143, held in the bags, the bank, the shared realm bank or the supply satchel, whose power level is at most the output item's requiredItemLevel and whose equipped slot flags are 0 or share a flag with the output's."
+proof = "Held items: 0x14059c72d lea rcx, [rbx + 0xb8], 0x14059c74a lea rcx, [rbx + 0xd0] and 0x14059c75b lea rcx, [rbx + 0xe8], each before a call of 0x1403d6710, collect three arrays of the held items, which FindHeldItemAt 0x1403ac780 gives for the locations 1 (0x1403ac79e), 2 (0x1403ac7b8) and 10 (0x1403ac7ce). The tests: 0x14059c7a2 cmp dword ptr [rax + 0x148], 0x8f, 0x14059c7ae mov eax, [rbp + 0x164] with 0x14059c7b4 cmp dword ptr [rcx + 0x160], eax, 0x14059c7bc mov eax, [rcx + 0x180] with 0x14059c7c6 test. The satchel repeats the three tests at 0x14059c8ab, 0x14059c8c1 and 0x14059c8d3 over 0x200 materials (0x14059c867 cmp eax, 0x200)."
+grade = "sure"
+
+["0x14040f160"]
+name = "MayTakeProperty"
+statement = "Tells whether a unit property can go into a socket of a crafting group mask: its UnitProperty2.flags hold 0x4 and 0x200, and its itemCraftingGroupFlagBitMask shares a bit with the mask. A mask that holds 0x40 (Fusion) counts as every group."
+proof = "0x14040f168 test cl, 0x40 with 0x14040f16b mov eax, 0x7f and 0x14040f172 cmovne ebx, eax; 0x14040f182 test dl, 0x4; 0x14040f187 bt edx, 0x9; 0x14040f18d test dword ptr [rax + 0x30], ebx. Rows `table_rows -- UnitProperty2`: exactly ten hold both flags (5, 29, 32, 33, 34, 37, 47, 56, 57, 58)."
+grade = "sure"
+
+["opcode.0xb8"]
+statement = "Message 0xb8 (184), client to world server: the 'Allow friend requests' switch of the friends window (FriendshipLib.SetLock). Body: one bit, 1 to block."
+proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0xb8: one bit. FriendshipLib.SetLock 0x14070e010: 0x14070e04d mov edx, 0xb8, then SendWorldMessage. FriendsList.lua 1488-1490 passes the unchecked state as blocked."
+grade = "sure"
+
+["opcode.0xfe"]
+statement = "Message 0xfe (254), world server to client: the player's character flags, 32 bits, stored whole. The client raises CharacterFlagsUpdated; bit 1 is what FriendshipLib.IsLocked returns (friend requests blocked). Other bits belong to other switches, so the server sends the whole word."
+proof = "HandleWorldMessage case 0x1403ef871 (jump table 0x1403f1344 entry 254): 0x1403ef888 mov dword ptr [rsi+0x6328], eax, then RaiseUiEvent. IsLocked 0x14070dfe0: 0x14070dfeb mov edx, [rax+0x6328]; shr edx; and edx, 1. The client's own reader through scripts/client_oracle.py check 0xfe 02000000 (2026-12-26): ACCEPTED whole, 32 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x39b"]
+statement = "Message 0x39b, client to world server: set the player's account display name, after text rule 18. Body in wire order: the name (wide text)."
+proof = "Writer 0x14007ae80 run by scripts/message_layout.py draft 0x39b. Sender 0x1405df280: 0x1405df326 mov edx, 0x39b."
+grade = "sure"
+
+["opcode.0x39c"]
+statement = "Message 0x39c, world server to client: an account's display name: account id (32 bits), name (wide text). For the player's own account id it sets the personal status's strDisplayName, else the account friend's strCharacterName."
+proof = "Handler 0x1405e13a0. The client's own reader through scripts/client_oracle.py check 0x39c 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read; the same bytes cut by one byte are REFUSED. 0x1405e13b9 mov r8d, the player's own account id; 0x1405e143b mov stores the own display name."
+grade = "sure"
+
+["opcode.0x39e"]
+statement = "Message 0x39e, client to world server: ignore or take account friend requests of strangers. Body in wire order: one bit."
+proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0x39e. Sender 0x14070e5d0: 0x14070e641 mov edx, 0x39e."
+grade = "sure"
+
+["opcode.0x3a5"]
+statement = "Message 0x3a5, world server to client: the account's friendship privacy flags, 32 bits; bit 1 is bIgnoreStrangerInvites."
+proof = "Handler HandleWorldMessage case 0x1403f0ac5: 0x1403f0ad5 and eax, 2; 0x1403f0adf mov [rsi+0x6ae0], eax; raises FriendshipAccountPersonalStatusUpdate. The client's own reader through scripts/client_oracle.py check 0x3a5 02000000 (2026-12-26): ACCEPTED whole, 32 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3a7"]
+statement = "Message 0x3a7, client to world server: set the player's presence (FriendshipLib.AccountPresenceState); sent at most once in 800 ms (0x1405df720.timer). Body in wire order: the presence state (3 bits)."
+proof = "Writer 0x14007edf0 run by scripts/message_layout.py draft 0x3a7. Sender 0x1405df720: 0x1405df757 mov edx, 0x3a7. FriendsList.lua 1505-1508 and 1569."
+grade = "sure"
+
+["opcode.0x3aa"]
+statement = "Message 0x3aa, world server to client: an account's presence: account id (32 bits), state (3 bits, FriendshipLib.AccountPresenceState). For the player's own id it confirms the state 0x3a7 asked; else it sets the account friend's. What the own id's does is in 0x1405e1540."
+proof = "Handler 0x1405e1540. The client's own reader through scripts/client_oracle.py check 0x3aa 0700000003 (2026-12-26): ACCEPTED whole, 35 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1557 mov r8d, the own account id; 0x1405e15b8 mov stores the state the server holds."
+grade = "sure"
+
+["opcode.0x3ac"]
+statement = "Message 0x3ac, client to world server: set the player's public note, after text rule 20. Body in wire order: the note (wide text)."
+proof = "Writer 0x14007ae80 run by scripts/message_layout.py draft 0x3ac. Sender 0x1405df1b0: 0x1405df259 mov edx, 0x3ac."
+grade = "sure"
+
+["opcode.0x3ad"]
+statement = "Message 0x3ad, world server to client: an account's public note: account id (32 bits), note (wide text); the player's own or an account friend's."
+proof = "Handler 0x1405e1200 with 0x1405dcb20. The client's own reader through scripts/client_oracle.py check 0x3ad 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3b7"]
+statement = "Message 0x3b7, client to world server: set the auto responses, each after text rule 7; wrapper value 0x0b. Body in wire order: the away message (wide text), the busy message (wide text)."
+proof = "Writer 0x14007e4b0 run by scripts/message_layout.py draft 0x3b7. Sender 0x1405de2e0: 0x1405de486 mov edx, 0x3b7. FriendshipLib.SetAwayFromKeyboardMessage 0x14070e400 and SetDoNotDisturbMessage 0x14070e450."
+grade = "sure"
+
+["0x1403e0b60.account_rules"]
+statement = "Text bounds the client checks before it sends the account and auto response texts, in UTF-16 units: rule 7 (auto response) 1 to 499; rule 18 (display name) 3 to 32; rule 19 (private note) 0 to 64; rule 20 (public note) 0 to 128; rule 21 (email) 5 to 250; rule 22 (invite note) 0 to 128. Rule 7 has no flag: an empty auto response and a line break are refused. Rule 18 has the flags 0x30: a display name is letters and digits only, with no space. Rules 19 and 20 have the flag 0x80: an empty note is allowed, a line break is not."
+proof = "InitTextRules 0x1403e0b60, rule slot = 0x140c89730 + 0x18 x number, holding flags, least and bound (the bound includes the ending 0): 0x1403e0f09/0x1403e0f14 (1, 0x1f4); 0x1403e0fb9/0x1403e0fc4 (3, 0x21); slot 0x140c898f8 (0, 0x41); 0x1403e0ff5/0x1403e0ffc (0, 0x81); 0x1403e1011/0x1403e101c (5, 0xfb); 0x1403e1031/0x1403e1038 (0, 0x81). Numbers per GameLib.CodeEnumUserText; CheckTextRule requires the unit at bound minus 1 to be the ending 0 (0x1403e0b60.rule_12.units). Read at 0x1403e0f14 mov qword ptr (rule 7's bound), 0x1403e0fc4 mov qword ptr (rule 18's). Flags: 0x1403e0faf mov dword ptr [0x140c898e0], 0x30 (rule 18); 0x1403e0fcf mov dword ptr [0x140c898f8], 0x80 (rule 19); 0x1403e0feb mov dword ptr [0x140c89910], 0x80 (rule 20); rule 7's flag word at 0x140c897d8 is stored 0 (saved C line 158). Flag meanings: CheckTextRule 0x1403e1170."
+grade = "sure"
+
+["0x1405df560"]
+name = "SetOwnPresence"
+statement = "Sets the player's own presence state. An away reply that is empty becomes text 552510 ('Currently away from keyboard.') and an empty busy reply text 552512 ('Do not disturb.'). In the world, when a reply was filled in or is still owed, it sends both replies in 0x3b7 before the state, so in each play the server has both replies before the first change of state. It changes nothing while the own state is 4 (not yet told by the server) or is the state asked. It raises FriendshipAccountPersonalStatusUpdate, prints text 552503 (away) or 552505 (busy), starts the idle timer for state 0 (0x1405df430) and stops it for any other, and sends the state (0x1405df720)."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df58d mov edx, 0x86e3e; 0x1405df5d1 mov edx, 0x86e40; 0x1405df60b cmp dword ptr [r9+0x7b48], 0x7f; 0x1405df632 mov edx, 0x3b7 then 0x1405df65c call SendWorldMessageKind0B; 0x1405df676 cmp eax, 0x4; 0x1405df6aa mov edx, 0x86e37; 0x1405df6b6 mov edx, 0x86e39; 0x1405df6ea call 0x1405df430; 0x1405df700 call 0x1405df720. Texts by scripts/client_files.py."
+grade = "sure"
+
+["0x1405e1540"]
+name = "HandleAccountPresence"
+statement = "Handles 0x3aa. For the player's own account id (the one of opcode.0x58f.account_id) it keeps the state as the one the server holds, prints that the player is no longer away or busy (texts 552501 and 552502) when the state becomes 0, and takes it as the own state when that is still 4. When the own state then differs, it sends 0x3a7 again (0x1405df720). So a server that answers with another state than the last one asked is asked again every 800 ms, and one that never answers leaves the state unconfirmed. For another account it sets the account friend's state."
+proof = "Disassembly by the query process (2026-12-26): 0x1405e1557 mov r8d, dword ptr [rax+0x1668]; 0x1405e1578 mov edx, 0x86e35; 0x1405e1584 mov edx, 0x86e36; 0x1405e15ae cmp dword ptr [rdi+0x2f0], 0x4; 0x1405e15b8 mov dword ptr [rdi+0x290], eax (the server's); 0x1405e15c0 mov dword ptr [rdi+0x2f0], eax (the own, only after the test for 4); 0x1405e15cc cmp dword ptr [rdi+0x290], eax; 0x1405e1605 call 0x1405df720."
+grade = "sure"
+
+["0x1405dd5a0.start_state"]
+statement = "The friendship manager, made new for each play, starts with the own presence state and the state the server holds both 4 (not told yet), the ignore-stranger flag 0, both auto replies empty and a mark that they are still owed to the server. Message 0x3a6 replaces the states."
+proof = "Constructor 0x1405dd5a0 disassembled by the query process (2026-12-26): 0x1405dd693 mov dword ptr [rbx+0x290], 0x4; 0x1405dd731 mov dword ptr [rbx+0x2f0], 0x4; 0x1405dd76b mov dword ptr [rbx+0x340], 0x1; 0x1405dd6ab stores 0 at +0x2a8."
+grade = "sure"
+
+["0x1405df280"]
+name = "SendDisplayName"
+statement = "Sends the display name in 0x39b. It raises FriendshipResult 33 for a name text rule 18 refuses and 39 for one the word filter refuses, 30 within the send limit, and sends nothing before the server has told the own status."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df326 mov edx, 0x39b. 0x1405df29d mov edx, 0x12 then 0x1405df2a5 call CheckTextRule; 0x1405df2b1 mov dword ptr [rsp+0x20], 0x21; 0x1405df304 mov dword ptr [rsp+0x20], 0x27; 0x1405df311 cmp dword ptr [rdi+0x290], 0x4; the limit 0x1405df290 call 0x1405df7c0."
+grade = "sure"
+
+["0x1405df1b0"]
+name = "SendPublicNote"
+statement = "Sends the public note in 0x3ac. It raises FriendshipResult 33 (not 32, InvalidPublicNote) for a note text rule 20 refuses and 31 for one the word filter refuses, 30 within the send limit, and sends nothing before the server has told the own status."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df1cd mov edx, 0x14 then 0x1405df1d5 call CheckTextRule; 0x1405df1e1 mov dword ptr [rsp+0x20], 0x21; 0x1405df237 mov dword ptr [rsp+0x20], 0x1f; 0x1405df244 cmp dword ptr [rdi+0x290], 0x4; 0x1405df259 mov edx, 0x3ac."
+grade = "sure"
+
+["0x14070e5d0"]
+name = "SetIgnoreStrangerInvites"
+statement = "FriendshipLib's switch for stranger requests: it sends 0x39e only when the value differs from the one held, and holds the new value at once without waiting for the server. Message 0x3a5 replaces it, so the server needs to answer only to correct it."
+proof = "Disassembly by the query process (2026-12-26): 0x14070e641 mov edx, 0x39e; 0x14070e651 mov dword ptr [r14+0x6ae0], ebx, right after 0x14070e64a call SendGameMessageKind13."
+grade = "sure"
+
+["vector.opcode.0x3aa.body"]
+statement = "Message 0x3aa's body 07 00 00 00 02 is account 7 with state 2 (busy)."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3aa 0700000002 (2026-12-26): ACCEPTED whole, 35 bits read, 5 padding bits. Bytes: 07 00 00 00 02. Handler: 0x1405e1557 mov r8d, dword ptr [rax+0x1668] is compared with the first field."
+grade = "sure"
+
+["vector.opcode.0xfe.body"]
+statement = "Message 0xfe's body 02 00 00 00 is the flags word with friend requests blocked."
+proof = "The client's own reader through scripts/client_oracle.py check 0xfe 02000000 (2026-12-26): ACCEPTED whole, 32 bits read. Bytes: 02 00 00 00. Handler: 0x1403ef888 mov dword ptr [rsi+0x6328], eax."
+grade = "sure"
+
+["vector.opcode.0x39c.body"]
+statement = "Message 0x39c's body 07 00 00 00 04 4e 00 6d 00 is account 7 with the name 'Nm'."
+proof = "The client's own reader through scripts/client_oracle.py check 0x39c 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read. Bytes: 07 00 00 00 04 4e 00 6d 00. Handler: 0x1405e13b9 mov r8d, the own account id, is compared with the first field."
+grade = "sure"
+
+["vector.opcode.0x3ad.body"]
+statement = "Message 0x3ad's body 07 00 00 00 04 4e 00 6d 00 is account 7 with the note 'Nm'."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3ad 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read. Bytes: 07 00 00 00 04 4e 00 6d 00. Handler 0x1405e1200 with 0x1405dcb20."
+grade = "sure"
+
+["vector.opcode.0x3a5.body"]
+statement = "Message 0x3a5's body 02 00 00 00 is the flags with stranger requests ignored."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3a5 02000000 (2026-12-26): ACCEPTED whole, 32 bits read. Bytes: 02 00 00 00. Handler: 0x1403f0ad5 and eax, 0x2; 0x1403f0adf mov dword ptr [rsi+0x6ae0], eax."
+grade = "sure"
+
+["opcode.0xfe.start"]
+statement = "The character flags word of 0xfe is 0 in the game object, which each play makes new, so a play whose word is 0 needs no 0xfe."
+proof = "Constructor 0x1403e1400 disassembled by the query process (2026-12-26): 0x1403e2c13 mov dword ptr [rbx+0x6328], r15d, cleared by 0x1403e2601 xor r15d, r15d (saved C line 868 stores 0)."
+grade = "sure"
+
+["MatchingGameType.matchingGameTypeEnumFlags.both_factions"]
+statement = "Flag 0x80 of a MatchingGameType lets a group of both factions queue for it; without the flag the client refuses such a group with result 50 (CannotQueueCrossFaction), and it always refuses one for match type 2 (Adventure). No row of an adventure type (2, 12 and 13: 8 rows) or of World Story (9: 2 rows) has the flag. Every row of a dungeon type (1, 10 and 14: 9 rows) has it, and of the expedition types (8, 11 and 15: 13 rows) all but row 78."
+proof = "0x1405c3042 test byte ptr [r8 + 0x10],0x80 in CheckGroupMayQueue 0x1405c2fd0, whose result there is 0x1405c3060 mov eax,0x32 (the group's mixed-faction flag is read by 0x1405c3055 mov eax,dword ptr [rax + 0x8] and 0x1405c3058 shr eax,0x8); offset 16 is matchingGameTypeEnumFlags and offset 12 matchTypeEnum (`gleam run -m tools/table_rows -- MatchingGameType --columns`). Rows: `gleam run -m tools/table_rows -- MatchingGameType`, 69 rows. Of the types 1, 2 and 8 to 15, the rows without the flag: 8, 18, 44, 45, 47, 48 (type 2), 83 (type 12), 89 (type 13), 74, 75 (type 9), 78 (type 8)."
 grade = "sure"

@@ -14,6 +14,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/bag_item_to_bank.{type BagItemToBank}
 import genesis_prime/data/message/bug_report.{type BugReport}
 import genesis_prime/data/message/camp_finished.{type CampFinished}
@@ -81,9 +82,6 @@ import genesis_prime/data/message/combat_log_kinds.{type CombatLogKinds}
 import genesis_prime/data/message/create_character.{type CreateCharacter}
 import genesis_prime/data/message/create_character_carrier.{
   type CreateCharacterCarrier,
-}
-import genesis_prime/data/message/credd_exchange_request.{
-  type CreddExchangeRequest,
 }
 import genesis_prime/data/message/daily_login_rewards_request.{
   type DailyLoginRewardsRequest,
@@ -180,8 +178,8 @@ import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
 import genesis_prime/data/message/network_report.{type NetworkReport}
-import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
+import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
@@ -205,6 +203,7 @@ import genesis_prime/data/message/rapid_transport_request.{
 }
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
+import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/reward_rotation_request.{
   type RewardRotationRequest,
@@ -233,6 +232,9 @@ import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd,
 }
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_abandon.{
   type TradeskillCraftAbandon,
@@ -256,8 +258,10 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
 /// A message of the client, given to its feature.
 pub type ClientRequest {
+  Auction(asked: AuctionAsked)
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
+  Repair(asked: RepairAsked)
   FriendWindow(asked: FriendWindowAsked)
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
@@ -351,8 +355,6 @@ pub type ClientRequest {
   PreGameActivity(message: PreGameActivity)
   ClientOption(message: ClientOption)
   ScanbotRequest(message: ScanbotRequest)
-  OwnAuctionsRequest(message: OwnAuctionsRequest)
-  CreddExchangeRequest(message: CreddExchangeRequest)
   InputKeySetRequest(message: InputKeySetRequest)
   InputKeySet(message: InputKeySet)
   InputKeySetSelect(message: InputKeySetSelect)
@@ -364,6 +366,7 @@ pub type ClientRequest {
   VendorSellJunk(message: VendorSellJunk)
   TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
   TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillCircuitFinish(message: TradeskillCircuitFinish)
   TradeskillGridFinish(message: TradeskillGridFinish)
   TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
@@ -408,6 +411,7 @@ pub type ClientRequest {
   Suggestion(message: Suggestion)
   PlayerReport(message: PlayerReport)
   RandomRollRequest(message: RandomRollRequest)
+  PathPlaceRequest(message: PathPlaceRequest)
   FlightPurchaseRequest(message: FlightPurchaseRequest)
   RapidTransportRequest(message: RapidTransportRequest)
   ChairSitRequest(message: ChairSitRequest)
@@ -420,6 +424,18 @@ pub type ClientRequest {
 /// The message as its feature's.
 pub fn of(message: ClientMessage) -> ClientRequest {
   case message {
+    client_message.OwnAuctionsRequest(message:) ->
+      Auction(auction_asked.OwnAuctionsRequest(message:))
+    client_message.CreddExchangeRequest(message:) ->
+      Auction(auction_asked.CreddExchangeRequest(message:))
+    client_message.ItemAuctionCancel(message:) ->
+      Auction(auction_asked.ItemAuctionCancel(message:))
+    client_message.ItemAuctionBid(message:) ->
+      Auction(auction_asked.ItemAuctionBid(message:))
+    client_message.ItemAuctionPost(message:) ->
+      Auction(auction_asked.ItemAuctionPost(message:))
+    client_message.ItemAuctionSearch(message:) ->
+      Auction(auction_asked.ItemAuctionSearch(message:))
     client_message.OwnCommodityOrdersRequest(message:) ->
       Market(market_asked.OwnCommodityOrdersRequest(message:))
     client_message.CommodityOrderCancel(message:) ->
@@ -444,10 +460,24 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.VendorRepair(message:) ->
+      Repair(repair_asked.VendorRepair(message:))
     client_message.FriendshipLocationsRequest(message:) ->
       FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
     client_message.FriendshipSetNoteByName(message:) ->
       FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:))
+    client_message.FriendshipSetLock(message:) ->
+      FriendWindow(friend_window_asked.FriendshipSetLock(message:))
+    client_message.AccountSetDisplayName(message:) ->
+      FriendWindow(friend_window_asked.AccountSetDisplayName(message:))
+    client_message.AccountSetIgnoreStrangers(message:) ->
+      FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(message:))
+    client_message.AccountSetPresence(message:) ->
+      FriendWindow(friend_window_asked.AccountSetPresence(message:))
+    client_message.AccountSetPublicNote(message:) ->
+      FriendWindow(friend_window_asked.AccountSetPublicNote(message:))
+    client_message.AccountSetAutoReplies(message:) ->
+      FriendWindow(friend_window_asked.AccountSetAutoReplies(message:))
     client_message.HousingVendorListRequest(message:) ->
       HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
     client_message.HousingDoorUse(message:) ->
@@ -609,9 +639,6 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.PreGameActivity(message:) -> PreGameActivity(message:)
     client_message.ClientOption(message:) -> ClientOption(message:)
     client_message.ScanbotRequest(message:) -> ScanbotRequest(message:)
-    client_message.OwnAuctionsRequest(message:) -> OwnAuctionsRequest(message:)
-    client_message.CreddExchangeRequest(message:) ->
-      CreddExchangeRequest(message:)
     client_message.InputKeySetRequest(message:) -> InputKeySetRequest(message:)
     client_message.InputKeySet(message:) -> InputKeySet(message:)
     client_message.InputKeySetSelect(message:) -> InputKeySetSelect(message:)
@@ -626,6 +653,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       TradeskillAdditiveAdd(message:)
     client_message.TradeskillCraftAbandon(message:) ->
       TradeskillCraftAbandon(message:)
+    client_message.TradeskillCircuitFinish(message:) ->
+      TradeskillCircuitFinish(message:)
     client_message.TradeskillGridFinish(message:) ->
       TradeskillGridFinish(message:)
     client_message.TradeskillGridCraft(message:) ->
@@ -688,6 +717,7 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.Suggestion(message:) -> Suggestion(message:)
     client_message.PlayerReport(message:) -> PlayerReport(message:)
     client_message.RandomRollRequest(message:) -> RandomRollRequest(message:)
+    client_message.PathPlaceRequest(message:) -> PathPlaceRequest(message:)
     client_message.FlightPurchaseRequest(message:) ->
       FlightPurchaseRequest(message:)
     client_message.RapidTransportRequest(message:) ->

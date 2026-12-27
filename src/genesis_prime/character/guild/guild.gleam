@@ -78,7 +78,7 @@ import genesis_prime/platform/guilds/guilds_rule.{
   Notice, RanksChanged, Roster, RosterPart, RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/last_online
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
@@ -166,7 +166,6 @@ pub type Player {
     connection: ConnectionId,
     character_id: CharacterId,
     name: String,
-    faction_id: Int,
     account_id: AccountId,
     session_epoch: SessionEpoch,
     level: Int,
@@ -521,7 +520,6 @@ fn invite(
               inviter_name: player.name,
               guild: guild.guild_id,
               guild_name: guild.name,
-              faction_id: player.faction_id,
               name: request.name,
             ),
           )
@@ -1023,7 +1021,6 @@ pub fn told(
       let invitee =
         guild_invite.Invitee(
           name: player.name,
-          faction_id: player.faction_id,
           in_guild: option.is_some(state.guild),
           settled: state.settled,
           ignores: list.contains(
@@ -1114,7 +1111,7 @@ pub fn gaps() -> List(gap.Entry) {
     [
       "The guild operations of a vote, the nameplate, the member flags and recruitment (0x04B1) are answered UnableToProcess.",
       "Guild perks and their purchase (0x04BD, 0x04B6, 0x04BA) are not built; a guild has none.",
-      "The guild bank (0x04A1), its tab names and money, and influence (0x048D) are not built.",
+      "The guild bank (0x04A1), its tab names, its money and the repairs it pays (0x014C), and influence (0x048D) are not built.",
       "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",
       "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",
       "A guild's tax flag, its recruitment listing and classification (0x048B, 0x0480, 0x049F) are not built.",
@@ -1305,5 +1302,5 @@ fn sent(
   message: a,
   encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
 ) -> Effect {
-  Send(Frame(message_id:, body: bit_stream.must(message, encode)))
+  Send(frame.of(message_id:, message:, encode:))
 }

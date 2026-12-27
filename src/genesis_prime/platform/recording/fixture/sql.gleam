@@ -310,6 +310,7 @@ pub type CharactersOfAccountsNamedRow {
     return_rotation_pitch: Option(Float),
     return_rotation_roll: Option(Float),
     copy_instance: Option(Int),
+    friend_requests_blocked: Bool,
     last_saved_at_unix_ms: Int,
   )
 }
@@ -386,7 +387,8 @@ pub fn characters_of_accounts_named(
     use return_rotation_pitch <- decode.field(42, decode.optional(decode.float))
     use return_rotation_roll <- decode.field(43, decode.optional(decode.float))
     use copy_instance <- decode.field(44, decode.optional(decode.int))
-    use last_saved_at_unix_ms <- decode.field(45, decode.int)
+    use friend_requests_blocked <- decode.field(45, decode.bool)
+    use last_saved_at_unix_ms <- decode.field(46, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -433,6 +435,7 @@ pub fn characters_of_accounts_named(
       return_rotation_pitch:,
       return_rotation_roll:,
       copy_instance:,
+      friend_requests_blocked:,
       last_saved_at_unix_ms:,
     ))
   }
@@ -501,6 +504,7 @@ select
   return_rotation_pitch,
   return_rotation_roll,
   copy_instance,
+  friend_requests_blocked,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms
 from character
@@ -677,6 +681,7 @@ pub type ItemsOfCharactersOfAccountsNamedRow {
     refund_until_unix_ms: Option(Int),
     refund_unit_price: Option(Int),
     refund_currency_type_id: Option(Int),
+    durability_lost: Int,
   )
 }
 
@@ -686,7 +691,7 @@ pub type ItemsOfCharactersOfAccountsNamedRow {
 /// holds it, the item's id, its place, its stack count, its random-stat word and its
 /// charges (null for a row saved before the column existed), its flags byte and the Unix
 /// milliseconds it runs out (null for an item that does not), and the three columns of its
-/// refund (all null for a stack with no refund).
+/// refund (all null for a stack with no refund), and the points of durability it has lost.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -709,6 +714,7 @@ pub fn items_of_characters_of_accounts_named(
     use refund_until_unix_ms <- decode.field(10, decode.optional(decode.int))
     use refund_unit_price <- decode.field(11, decode.optional(decode.int))
     use refund_currency_type_id <- decode.field(12, decode.optional(decode.int))
+    use durability_lost <- decode.field(13, decode.int)
     decode.success(ItemsOfCharactersOfAccountsNamedRow(
       item_guid:,
       character_id:,
@@ -723,6 +729,7 @@ pub fn items_of_characters_of_accounts_named(
       refund_until_unix_ms:,
       refund_unit_price:,
       refund_currency_type_id:,
+      durability_lost:,
     ))
   }
 
@@ -732,7 +739,7 @@ pub fn items_of_characters_of_accounts_named(
 -- holds it, the item's id, its place, its stack count, its random-stat word and its
 -- charges (null for a row saved before the column existed), its flags byte and the Unix
 -- milliseconds it runs out (null for an item that does not), and the three columns of its
--- refund (all null for a stack with no refund).
+-- refund (all null for a stack with no refund), and the points of durability it has lost.
 select
   item_guid,
   character_id,
@@ -746,7 +753,8 @@ select
   expires_at_unix_ms,
   refund_until_unix_ms,
   refund_unit_price,
-  refund_currency_type_id
+  refund_currency_type_id,
+  durability_lost::int as durability_lost
 from character_item
 where character_id in (
   select character_id

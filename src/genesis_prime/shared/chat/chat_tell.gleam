@@ -15,11 +15,14 @@
 //// target conn  ── Heard | NotHeard ─────▶ the speaker's conn (Connection)
 //// ```
 
+import genesis_prime/data/message/auction_item.{type AuctionItem}
 import genesis_prime/data/message/chat_format.{type ChatFormat}
 import genesis_prime/data/message/commodity_order.{type CommodityOrder}
+import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/shared/chat/chat_channel.{type ChannelType}
+import gleam/option.{type Option}
 
 /// Who speaks, as a reader's 0x1c8 shows the speaker, and where: the run of the
 /// map the speaker is in, so a reader in another run or map drops the line
@@ -33,7 +36,15 @@ pub type Speaker {
     unit_id: Int,
     map: MapId,
     incarnation: Int,
+    /// The speaker's own presence state, which marks the speaker's lines.
+    presence: FriendshipPresence,
   )
+}
+
+/// The line an away or busy player answers a whisper with by itself: who it is from, as the
+/// target speaks, and the text in UTF-16 units.
+pub type AutoReply {
+  AutoReply(speaker: Speaker, text: List(Int))
 }
 
 /// A line as the speaker's client sent it and the rule accepted it: the channel
@@ -75,8 +86,8 @@ pub type Tell {
   /// speaker's connection, which they go to.
   Whisper(whisper: Int, speaker: Speaker, from: ConnectionId, line: Line)
   /// The whisper reached the target's client: `name` is the target's own name,
-  /// which the speaker's 0x1c2 shows.
-  Heard(whisper: Int, name: String)
+  /// which the speaker's 0x1c2 shows, and `reply` what the target answered by itself.
+  Heard(whisper: Int, name: String, reply: Option(AutoReply))
   /// The named connection holds no player in the world, so the whisper reached
   /// no one.
   NotHeard(whisper: Int)
@@ -88,4 +99,17 @@ pub type Tell {
   /// which stands as `order`, its count 0 when the trade took it whole
   /// (genesis_prime/character/market/commodity).
   OrderFilled(order: CommodityOrder, filled: Int)
+  /// What another player's bid or buyout does to an auction of the receiver's
+  /// (genesis_prime/character/market/auction).
+  Auctioned(push: AuctionPush, auction: AuctionItem)
+}
+
+/// What the receiver of an auction's tell learns of it.
+pub type AuctionPush {
+  /// Its auction has a higher bid.
+  BidPosted
+  /// Its bid is no longer the highest.
+  Outbid
+  /// Its auction is sold, or it has won one.
+  Won
 }

@@ -37,6 +37,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
+import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
@@ -72,12 +73,14 @@ import gleam/set.{type Set}
 /// The subject of the unit a press named, for the spell's TargetCast: what the caster's
 /// live casts hold on it (a live cast whose primary target it is, and the nodes it holds
 /// there), and the caster second. The unit is the creature of Creature2 row `creature_id`,
-/// the first unit a type 38 condition of the TargetCast compares.
+/// the first unit a type 38 condition of the TargetCast compares, and `checklist_index` the one
+/// its 0x262 carried, which types 94 and 119 read.
 pub fn target_subject_of(
   cast cast: State,
   caster caster: Caster,
   unit_id unit_id: Int,
   creature_id creature_id: Int,
+  checklist_index checklist_index: Int,
   in_combat in_combat: Bool,
   dead dead: Bool,
   cc_states cc_states: List(Int),
@@ -94,12 +97,14 @@ pub fn target_subject_of(
     dead:,
     cc_states:,
     checker: caster.checker,
+    goals: caster.goals,
   )
+  |> prerequisite.counting(checklist_index:)
 }
 
 /// What the caster's casts hold on the unit `unit_id`: a live cast whose primary target it
 /// is, and the nodes the caster's casts hold there, each with the caster as its caster.
-fn held_by_caster_on(
+pub fn held_by_caster_on(
   cast cast: State,
   caster caster: Caster,
   unit_id unit_id: Int,
@@ -191,6 +196,13 @@ pub fn cast_conditions(
     spell_plan.CastGate(prerequisite: gate) -> Some(gate)
     spell_plan.RequirementWaiver(..) | spell_plan.NoCasterCast -> None
   }
+  // The client refuses a bot press at its two stacks by the spell's own caster check;
+  // Artillerybot tier 4's check (Prerequisite 15375) passes there, so the server refuses
+  // every bot press with no room for the bot.
+  use <- bool.guard(
+    when: summon.full(cast.summons) && summons_a_bot(spell:),
+    return: Refuse(result: cast_result.PrereqCasterCast),
+  )
   use <- bool.guard(
     when: option.is_none(caster_gate) && option.is_none(spell.target_cast),
     return: Accept(paid:),
@@ -216,6 +228,13 @@ pub fn cast_conditions(
         None -> Accept(paid:)
       }
   }
+}
+
+/// Whether a row of the spell makes a bot.
+fn summons_a_bot(spell spell: Spell) -> Bool {
+  list.any(spell.effects, fn(effect) {
+    result.is_ok(spell_plan.as_summon(kind: effect.kind))
+  })
 }
 
 /// The nodes of the cast set, wherever the cast is.
@@ -1634,6 +1653,7 @@ fn node_row_of(entry entry: Reached) -> Result(lasting.NodeEffect, Nil) {
     | spell_plan.DelayEffect(..), _
     | spell_plan.QuestAdvanceEffect(..), _
     | spell_plan.ChargeGiveEffect(..), _
+    | spell_plan.SummonEffect(..), _
     -> Error(Nil)
   }
 }
@@ -1906,6 +1926,7 @@ pub fn subject_of(
     seen: prerequisite.WholeUnit,
     checker: Some(caster.checker),
     first_unit: prerequisite.TheChecker,
+    goals: caster.goals,
   )
 }
 
@@ -1984,6 +2005,7 @@ pub fn struck_subject(
       caster_unit: caster.unit_id,
       under: held_by_caster_on(cast:, caster:, unit_id: primary_target),
       checker: caster.checker,
+      goals: caster.goals,
     )
   let struck = case dict.get(units, primary_target) {
     Ok(prerequisite.NonPlayer(..)) ->
