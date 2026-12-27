@@ -41,7 +41,7 @@ values
   ('client', 0, 26833, 1232, 1158, -0.33, -499.99, 35.1, 0, 0, 0, 27929, 0, 845, 845, 0, 0, null, null, false),
   ('retail_record', 0, 22669, 1232, 1158, 0, -499.99, 84, 0, 0, 0, 23036, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/lumbering-parasite-25', '20160410145034', true),
   ('retail_record', 0, 22669, 1232, 2262, -124, -510.2, 114, 0, 0, 0, 23036, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/lumbering-parasite-25', '20160410145034', true),
-  ('retail_record', 0, 22669, 1232, 2263, -67, -497.26, 139, 0, 0, 0, 23036, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/lumbering-parasite-25', '20160410145034', true),
+  ('retail_record', 0, 22669, 1232, 2262, -67, -497.26, 139, 0, 0, 0, 23036, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/lumbering-parasite-25', '20160410145034', true),
   ('retail_record', 0, 22669, 1232, 2264, 1, -497.19, 114, 0, 0, 0, 23036, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/lumbering-parasite-25', '20160410145034', true),
   ('retail_record', 0, 22669, 1232, 2262, -71, -497.2, 117, 0, 0, 0, 23036, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/lumbering-parasite-25', '20160410145034', true),
   ('retail_record', 0, 22669, 1232, 1172, -33, -522.62, 60, 0, 0, 0, 23036, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/lumbering-parasite-25', '20160410145034', true),

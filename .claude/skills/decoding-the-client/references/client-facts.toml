@@ -29078,6 +29078,7 @@ statement = "PublicEvent 95, 'Expedition: Infestation' (event type 19), is the e
 proof = "table_rows PublicEvent 95 and PublicEventObjective publicEventId=95 (12 rows); TargetGroup 12905 holds Creature2 69871, level 50."
 grade = "fairly sure"
 gap = "Read from the client's tables alone; what the client's code does with these rows is not read."
+
 ["opcode.0xb8"]
 statement = "Message 0xb8 (184), client to world server: the 'Allow friend requests' switch of the friends window (FriendshipLib.SetLock). Body: one bit, 1 to block."
 proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0xb8: one bit. FriendshipLib.SetLock 0x14070e010: 0x14070e04d mov edx, 0xb8, then SendWorldMessage. FriendsList.lua 1488-1490 passes the unchecked state as blocked."
