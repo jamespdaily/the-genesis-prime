@@ -233,7 +233,6 @@ import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/who_list
 import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_list
-import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/housing_basics.{HousingBasics}
@@ -285,6 +284,7 @@ import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/copy.{Revisions}
+import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/start.{
   type Arrival, type Placement, type UnitStart, ArrivesFromPlay,
@@ -3488,16 +3488,10 @@ fn housing_sent(
 /// The 0x016C that puts the housing bar on bar 7 (`ActionBarShortcutSet.1553.send`). Every
 /// used slot of the set is a game command, so the client ignores the value.
 fn housing_bar_frame() -> Frame {
-  Frame(
-    message_id: action_bar_shortcuts.message_id,
-    body: bit_stream.must(
-      ActionBarShortcuts(
-        bar: housing_bar,
-        shortcut_set_id: housing_shortcut_set,
-        value: 0,
-      ),
-      action_bar_shortcuts.encode,
-    ),
+  unit_frame.action_bar_frame(
+    bar: housing_bar,
+    shortcut_set_id: housing_shortcut_set,
+    value: 0,
   )
 }
 
