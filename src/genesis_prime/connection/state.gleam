@@ -436,9 +436,12 @@ pub const market_timer = TimerId(27)
 /// free one after `market_timer`.
 pub const friend_round_timer = TimerId(28)
 
+/// The timer that fires when the next auction the player sells or leads runs out, while the
+/// player is in the world (genesis_prime/character/market/auction).
+pub const auction_timer = TimerId(29)
+
 /// The timer that reads the home the player visits: at the stay's start, and 500 ms after its
-/// owner's first change since the last read (genesis_prime/character/residence/visit). 29 is
-/// left free for the auction house.
+/// owner's first change since the last read (genesis_prime/character/residence/visit).
 pub const visit_timer = TimerId(30)
 
 /// The wait of the invite to be neighbours the character holds
@@ -551,6 +554,7 @@ const stay_timers = [
   mail_timer,
   market_timer,
   friend_round_timer,
+  auction_timer,
   visit_timer,
 ]
 
@@ -563,6 +567,7 @@ pub fn timer_of(deadline deadline: character_rule.Deadline) -> TimerId {
     character_rule.OfChallenge -> challenge_timer
     character_rule.OfMail -> mail_timer
     character_rule.OfMarket -> market_timer
+    character_rule.OfAuction -> auction_timer
     character_rule.OfVisit -> visit_timer
     character_rule.OfNeighbourInvite -> neighbour_invite_timer
   }
@@ -579,6 +584,7 @@ pub fn deadline_of(
     _ if timer == challenge_timer -> Ok(character_rule.OfChallenge)
     _ if timer == mail_timer -> Ok(character_rule.OfMail)
     _ if timer == market_timer -> Ok(character_rule.OfMarket)
+    _ if timer == auction_timer -> Ok(character_rule.OfAuction)
     _ if timer == visit_timer -> Ok(character_rule.OfVisit)
     _ if timer == neighbour_invite_timer -> Ok(character_rule.OfNeighbourInvite)
     _ -> Error(Nil)

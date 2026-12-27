@@ -5,8 +5,7 @@
 ////   behaviour needs a server reply or state the engine lacks states it, with
 ////   its fact key (`measurement.status_of` gives `HandledWithGap`).
 //// - The client's records of each message: the reply it waits for or the state
-////   it lacks (`opcode.0x3ed` names reply 0x64D,
-////   `opcode.0x269` reply 0x26A, `opcode.0x18f` the trade begun by 0x192,
+////   it lacks (`opcode.0x18f` the trade begun by 0x192,
 ////   `opcode.0x180` the scanbot unit, `opcode.0x570` reply 0x56F, `opcode.0x12b`
 ////   the type 1 shared-challenge preference).
 //// - 0x0072 is an id the client sends that no row takes yet, so the measure
@@ -30,21 +29,18 @@ import tools/unhandled_ranking
 import tools/wire_replay_support as wire
 import unitest
 
-/// The eleven ids the reports and window requests take.
+/// The nine ids the reports and window requests take.
 const dropped_ids = [
-  0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x0241, 0x012B, 0x0180, 0x03ED, 0x0269,
-  0x0570,
+  0x023C, 0x0240, 0x023F, 0x023E, 0x023D, 0x0241, 0x012B, 0x0180, 0x0570,
 ]
 
 /// Each id taken with a stated gap: its fact key and words its reason holds.
 const partial_ids = [
-  #(0x03ED, "opcode.0x3ed", "0x64D"),
-  #(0x0269, "opcode.0x269", "0x26A"),
   #(0x0180, "opcode.0x180", "scanbot"),
   #(0x012B, "opcode.0x12b", "shared-challenge"),
 ]
 
-/// What the client sent, each recorded body of the eleven ids, as it sends it:
+/// What the client sent, each recorded body of the nine ids, as it sends it:
 /// 0x0241 on its own and the rest inside 0x038C.
 fn as_sent(recorded: Recorded) -> BitArray {
   let Recorded(message_id:, body:, ..) = recorded
