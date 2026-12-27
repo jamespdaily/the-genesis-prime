@@ -9836,7 +9836,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Summons",
-      missing: "a summon effect (type 98) is read by no rule, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; a summon in any other spell is dropped with its row left out and nothing else of the spell changes",
+      missing: "every summon row (Spell4Effects types 21, 36, 98 and 137) but the 74 bot rows of type 98 is unread, and a spell that holds one beside a Proc the caster holds is refused with its ability, since the Proc belongs to the summoned unit the server does not build: Spell4 73125 (the Q9396 Probebot, Proc 189684, summon 189689 of Creature2 63677), reached through the Probe Console's activate spell 73275, and Spell4 76365 (Proc 198006, summon 198007 of Creature2 67734), reached by no press; an unread summon in any other spell is dropped with its row left out and nothing else of the spell changes",
+    ),
+    gap.Entry(
+      area: "Summons",
+      missing: "a bot does part of its job: the Bruiserbot's blow is not built, nor the shield the Repairbot gives its owner; the button that summons a bot does not become its order while the bot is out (`Spell4.spell4IdPetSwitch`); a bot runs to its target in a straight line, which can cut through a hill; and a monster never attacks a bot",
     ),
     gap.Entry(
       area: "Proxy children",
