@@ -5,10 +5,9 @@
 ////   (Dialog.lua 376 to 406 shows it).
 //// - `CurrencyType`: the client's rows are 1 to 7 and 9 to 14, none for 8; 2 is Renown, 3 Elder
 ////   Gems, 4 Crafting Voucher, 5 Prestige, 6 Shade's Eve, 7 Glory, 9 Winterfest.
-//// - `GetCurrencyCap.entitlement_14` (`0x1403b59f0`): the cap of Renown is GameFormula 1116's
-////   dataint0 (5,000), of any other currency its CurrencyType `capAmount` (Prestige 12,000,
-////   Shade's Eve and Winterfest 5,000), where 0 is no cap. The client does not clamp a total
-////   (`0x1403b5730`), so the server does.
+//// - `GetCurrencyCap.entitlement_14` (`0x1403b59f0`): every character holds entitlement 14, so
+////   a currency's cap is its CurrencyType `capAmount` (Prestige 12,000, Shade's Eve 5,000,
+////   Winterfest 5,000), and Renown, whose `capAmount` is 0, has none.
 //// - `opcode.0x919`: the message sets the client's amount of the currency of kind type - 1 to a
 ////   total, and the client keeps types 1 to 14. `opcode.0xdd`: the message prints "You receive
 ////   X" for a gain (type, amount, signature amount 0 from the server) and changes no total.
@@ -98,7 +97,14 @@ pub fn a_currency_reward_stops_at_the_currency_cap_and_the_change_is_what_was_ga
   let tables = fixture_tables.shared()
   // The quest, the currency, the amount held, the total after and the amount gained.
   let cases = [
-    #(7980, 2, 4900, 5000, 100, "Renown stops at GameFormula 1116's 5000"),
+    #(
+      7980,
+      2,
+      4900,
+      5050,
+      150,
+      "Renown has capAmount 0: no cap, so it passes a trial account's 5000",
+    ),
     #(9855, 5, 11_900, 12_000, 100, "Prestige stops at its capAmount 12000"),
     #(
       7282,
@@ -165,11 +171,11 @@ pub fn rewards_of_one_currency_add_into_one_change_and_each_currency_keeps_its_r
     ]
     as "a currency keeps the place of its first row, and its later row adds into that change"
   assert changes(
-      [support.reward_row(3, 2, 3000), support.reward_row(3, 2, 3000)],
+      [support.reward_row(3, 5, 7000), support.reward_row(3, 5, 7000)],
       holding(amounts: []),
     )
-    == [CurrencyChange(currency_type_id: 2, held: 0, after: 5000)]
-    as "the rows add first and the cap applies to the sum: 6000 of Renown stops at 5000"
+    == [CurrencyChange(currency_type_id: 5, held: 0, after: 12_000)]
+    as "the rows add first and the cap applies to the sum: 14,000 of Prestige stops at 12,000"
   assert changes(
       [
         support.reward_row(3, 1, 50),
@@ -355,27 +361,31 @@ pub fn a_currency_whose_total_does_not_change_sends_no_frames_test() -> Nil {
   let tables = fixture_tables.shared()
   assert quest_currency_reward.rewarded(
       tables:,
-      given: [support.reward_row(3, 2, 150), support.reward_row(3, 5, 250)],
-      held: holding(amounts: [#(2, 5000)]),
+      given: [support.reward_row(3, 5, 250), support.reward_row(3, 2, 150)],
+      held: holding(amounts: [#(5, 12_000)]),
     )
     == Rewarded(
-      changes: [CurrencyChange(currency_type_id: 5, held: 0, after: 250)],
+      changes: [CurrencyChange(currency_type_id: 2, held: 0, after: 150)],
       left_out: [],
     )
-    as "Renown held at its cap of 5000 gives no change, and the Prestige beside it does"
-  // Quest 7980 for a character holding 5000 Renown: the turn-in asks for no change and sends
-  // no 0x919 or 0xDD (the credits did not change either).
-  use tables <- support.with_changes(changes: [support.receiving(7980)])
+    as "Prestige held at its cap of 12,000 gives no change, and the Renown beside it does"
+  // Quest 9855 for a character holding 12,000 Prestige: the turn-in asks for no change of it,
+  // and the only 0x919 and 0xDD are those of the quest's credits.
+  use tables <- support.with_changes(changes: [support.receiving(9855)])
   let scene =
-    support.Scene(..support.scene(quest_id: 7980), other_currencies: [
-      HeldCurrency(currency_type_id: 2, amount: 5000),
+    support.Scene(..support.scene(quest_id: 9855), other_currencies: [
+      HeldCurrency(currency_type_id: 5, amount: 12_000),
     ])
   let #(turn_in, _) = support.asked(scene:, tables:)
   assert turn_in.currencies == []
-    as "the turn-in holds no change for the capped Renown"
+    as "the turn-in holds no change for the capped Prestige"
   let #(frames, _) = after_saving(scene:, tables:)
-  assert list.map(frames, fn(frame) { frame.message_id }) == [0x035C]
-    as "opcode.0x919: nothing changes at the cap, so no 0x919 and no 0xDD: only the 0x35C"
+  let assert [total, gain, state] = frames
+    as "opcode.0x919: nothing changes at the cap, so one total and one gain, the credits', then the 0x35C"
+  let assert Ok(changed) = currency_changed.decode(total.body)
+  assert #(total.message_id, changed.kind) == #(0x0919, 0)
+    as "opcode.0x919: kind 0 is credits, so no total of Prestige is sent"
+  assert #(gain.message_id, state.message_id) == #(0x00DD, 0x035C)
 }
 
 /// What is wrong with a type 3 row of a currency but credits, taken from a character holding

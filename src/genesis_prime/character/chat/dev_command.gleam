@@ -490,11 +490,16 @@ fn checked_currency(
     when: amount > column_limit,
     return: Error(CurrencyAmountAboveColumn(amount:, highest: column_limit)),
   )
-  case currency.cap(tables:, currency_type_id: number) {
-    Some(cap) if amount > cap ->
-      Error(CurrencyAmountAboveCap(currency_type_id: number, amount:, cap:))
-    Some(_) | None -> Ok(command)
-  }
+  let cap = currency.cap(tables:, currency_type_id: number)
+  use <- bool.guard(
+    when: amount > cap,
+    return: Error(CurrencyAmountAboveCap(
+      currency_type_id: number,
+      amount:,
+      cap:,
+    )),
+  )
+  Ok(command)
 }
 
 /// The place `destination` names for a player facing `facing`: the position as

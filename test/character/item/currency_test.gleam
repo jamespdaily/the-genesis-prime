@@ -1,8 +1,8 @@
 //// What a character holds of a currency and the 0x919 that sets it (`genesis_prime/character/item/currency`).
 //// Expected values come from these places.
-//// - `0x1403b59f0`, `GetCurrencyCap.entitlement_14`: the cap of credits is GameFormula 1115's
-////   dataint0 (500,000), of Renown (type 2) GameFormula 1116's (5,000), of any other type its
-////   CurrencyType row's capAmount, where 0 is no cap.
+//// - `0x1403b59f0`, `GetCurrencyCap.entitlement_14`: every character holds entitlement 14, so
+////   the cap of a currency type is its CurrencyType row's capAmount, and where that is 0 or
+////   there is no row it is 9,223,372,036,854,775,807.
 //// - `opcode.0x919`: the message sets the client's amount of the currency of kind type - 1 to
 ////   the total; its two 32-bit fields are 0.
 //// - `opcode.0xdd`: the message prints "You receive X" for the amount in its second field, in
@@ -15,22 +15,54 @@ import genesis_prime/character/item/currency
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/currency_gained.{CurrencyGained}
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import qcheck
 import support/character_tables
 import tools/owned_test
 
-pub fn the_cap_of_credits_and_renown_is_their_game_formula_and_of_another_type_its_currency_type_row_test() -> Nil {
+/// The client's number for a currency with no cap (`0x1403b59f0`).
+const no_cap = 9_223_372_036_854_775_807
+
+pub fn the_cap_of_a_currency_is_its_row_or_the_clients_no_cap_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
-  assert currency.cap(tables:, currency_type_id: 1) == Some(500_000)
-    as "GetCurrencyCap.entitlement_14: credits are GameFormula 1115's dataint0, 500000"
-  assert currency.cap(tables:, currency_type_id: 2) == Some(5000)
-    as "GetCurrencyCap.entitlement_14: Renown is GameFormula 1116's dataint0, 5000"
-  assert currency.cap(tables:, currency_type_id: 6) == Some(5000)
-    as "0x1403b59f0: Shade's Eve (CurrencyType 6) is not credits or Renown, so its cap is its row's capAmount, 5000"
-  assert currency.cap(tables:, currency_type_id: 7) == None
-    as "0x1403b59f0: Glory (CurrencyType 7) has capAmount 0, which is no cap"
+  // Credits, Renown, Elder Gems and Glory have capAmount 0; type 8 has no CurrencyType row.
+  list.each([1, 2, 3, 7, 8], fn(currency_type_id) {
+    assert currency.cap(tables:, currency_type_id:) == no_cap
+      as "0x1403b59f0: a capAmount of 0, or no CurrencyType row, is 9223372036854775807"
+  })
+  // Prestige, Shade's Eve and Triploons.
+  list.each([#(5, 12_000), #(6, 5000), #(10, 200)], fn(row) {
+    let #(currency_type_id, cap) = row
+    assert currency.cap(tables:, currency_type_id:) == cap
+      as "0x1403b59f0: a row with a capAmount gives it"
+  })
+}
+
+pub fn a_gain_stops_at_the_cap_and_never_lowers_a_total_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A number near 0 or near the client's no-cap number, so a sum can pass any cap drawn.
+  let amount =
+    qcheck.from_generators(qcheck.bounded_int(from: 0, to: 1_000_000), [
+      qcheck.map(qcheck.bounded_int(from: 0, to: 1_000_000), fn(below) {
+        no_cap - below
+      }),
+    ])
+  use #(held, paid, cap) <- qcheck.given(qcheck.tuple3(amount, amount, amount))
+  let total = currency.added(held:, paid:, cap:)
+  assert total >= held as "a total is never lowered, even one above the cap"
+  assert total <= int.max(held, cap) as "a gain does not pass the cap"
+  case held + paid <= cap {
+    True -> {
+      assert total == held + paid as "a gain that fits is paid whole"
+    }
+    False -> {
+      assert total == int.max(held, cap)
+        as "a gain that does not fit stops at the cap"
+    }
+  }
 }
 
 pub fn a_0x919_for_a_currency_carries_kind_type_minus_1_and_the_new_total_test() -> Nil {
@@ -40,6 +72,11 @@ pub fn a_0x919_for_a_currency_carries_kind_type_minus_1_and_the_new_total_test()
   assert currency_changed.decode(frame.body)
     == Ok(CurrencyChanged(kind: 6, total: 160, field_3: 0, field_4: 0))
     as "opcode.0x919: Glory is currency type 7, so kind 6; the total is the new amount held, and both 32-bit fields are 0"
+  let above_32_bits =
+    currency.changed_frame(currency_type_id: 1, total: 5_000_000_000)
+  assert currency_changed.decode(above_32_bits.body)
+    == Ok(CurrencyChanged(kind: 0, total: 5_000_000_000, field_3: 0, field_4: 0))
+    as "opcode.0x919: the total is 64 bits, so credits above 32 bits are carried whole"
 }
 
 fn total_of(frame frame: Frame) -> currency_changed.CurrencyChanged {
@@ -82,7 +119,7 @@ pub fn no_gain_sends_the_total_alone_test() -> Nil {
   use <- owned_test.run(10_000)
   let assert [total] =
     currency.total_frames(currency_type_id: 1, before: 500_000, total: 500_000)
-    as "opcode.0xdd: an amount of 0 or less does nothing, so a total at the cap (GameFormula 1115) gives no 0xdd"
+    as "opcode.0xdd: an amount of 0 or less does nothing, so a total that did not rise gives no 0xdd"
   assert total_of(frame: total).total == 500_000
 }
 

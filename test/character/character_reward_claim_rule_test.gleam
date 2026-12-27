@@ -7,8 +7,8 @@
 //// - `opcode.0x7ce.answer`: the answer to a granted claim is the track's 0x7D5 with the same
 ////   points and the claimed bit set; the client has no refusal message to read.
 //// - The committed RewardTrackRewards row 69 (PvE track, final milestone, cost 5,000): three
-////   Item2 choices (90844, 90845, 72417), 2,500,000 credits of currency 1, which the cap of
-////   500,000 (GameFormula 1115) cuts short.
+////   Item2 choices (90844, 90845, 72417), 2,500,000 credits of currency 1, all of which a
+////   character gets (`GetCurrencyCap.entitlement_14`).
 //// - The reward item is told with the reason RewardTrack (39, `Item.CodeEnumItemUpdateReason`
 ////   read from the client's table at 0x140c33530).
 //// - A claim the bags have no room for is answered with the 0x106 code 27 and changes nothing: a
@@ -140,7 +140,7 @@ pub fn a_full_bag_refuses_the_claim_and_leaves_the_bit_clear_test() -> Nil {
         row:,
         reward: store.TrackItem(placed:),
         credits_held: 0,
-        credits_after: 500_000,
+        credits_after: 2_500_000,
         ..,
       )),
       ..,
@@ -185,7 +185,7 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
     #(
       RewardTrackClaimed(
         made:,
-        credits: 500_000,
+        credits: 2_500_000,
         row:,
         held_items: [],
         account_currencies: [],
@@ -201,7 +201,7 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
         ),
       ],
       [row],
-      500_000,
+      2_500_000,
       "a saved claim: the item, the credits, then the track's new state",
     ),
     #(
@@ -261,7 +261,7 @@ pub fn a_claim_is_answered_with_the_tracks_new_state_test() -> Nil {
       rules:,
       answer: RewardTrackClaimed(
         made:,
-        credits: 500_000,
+        credits: 2_500_000,
         row:,
         held_items: [],
         account_currencies: [],
@@ -318,7 +318,7 @@ pub fn a_second_claim_of_the_same_bit_in_one_stay_is_refused_test() -> Nil {
             stack_count: 1,
           ),
         ],
-        credits: 500_000,
+        credits: 2_500_000,
         row:,
         held_items: [],
         account_currencies: [],

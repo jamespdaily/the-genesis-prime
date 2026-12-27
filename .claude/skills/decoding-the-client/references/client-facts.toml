@@ -3565,10 +3565,27 @@ grade = "fairly sure"
 gap = "The enum's registration call and its other entries are not read; that this entry belongs to CodeEnumRewardProperty rests on the one 'CharacterSlots' text and GetBaseCharacterSlots's 29."
 
 ["AccountItemLib.CodeEnumEntitlement"]
-statement = "The Lua enum of account entitlements holds BaseCharacterSlots = 12: each one the account holds is one more character slot (Entitlement row 12, maxCount 12). Its other entries are not read here."
-proof = "Bytes at 0x140c32950: f83cab4001000000 0c000000 (the pointer to the UTF-16 text 'BaseCharacterSlots' at 0x140ab3cf8, value 12). CharacterSelect.lua lines 345-347 add AccountItemLib.GetAccountEntitlement(AccountItemLib.CodeEnumEntitlement.BaseCharacterSlots).nCount to the slots. Entitlement.tbl row 12: maxCount 12, localizedTextIdName 731103."
+statement = "The client's own names of the entitlements a trial account lacks: BaseCharacterProgressionCaps = 10, BaseCurrencyCaps = 14, EconomyParticipation = 15, GuildsAccess = 16, FullSocialParticipation = 17, CREDDUsage = 18, InGameCSAccess = 19, GameLogin = 20. Others of the enum are BaseCharacterSlots = 12 (one more character slot for each), Signature = 22 and FullGuildsAccess = 38."
+proof = "Pre-game enum table, a name pointer and a value for each entry: bytes at 0x140c32940 (value 0x0a, BaseCharacterProgressionCaps), 0x140c32950 (0x0c, BaseCharacterSlots), 0x140c32960 (0x0e, BaseCurrencyCaps), 0x140c32970 (0x0f), 0x140c32980 (0x10), 0x140c32990 (0x11), 0x140c329a0 (0x12), 0x140c329b0 (0x13), 0x140c329c0 (0x14, GameLogin), 0x140c32a80 (0x26, FullGuildsAccess). In-world registration 0x1404e7f60: 0x1404e8320 lea rdx, 'BaseCharacterProgressionCaps' with 0x1404e8333 mov rcx, 0x4024000000000000 (10.0); 0x1404e83c6 lea rdx, 'BaseCurrencyCaps' with 0x1404e83d9 mov rcx, 0x402c000000000000 (14.0); 0x1404e8419 and 0x1404e842c (15.0); 0x1404e846c and 0x1404e847f (16.0); 0x1404e84bf and 0x1404e84d2 (17.0); 0x1404e8512 and 0x1404e8525 (18.0); 0x1404e8565 and 0x1404e8578 (19.0); 0x1404e85b8 and 0x1404e85cb (Signature, 22.0); 0x1404e8757 and 0x1404e876a (38.0)."
 grade = "fairly sure"
-gap = "The enum's registration call and its other entries are not read."
+gap = "That a trial account is what lacks 10 and 14 to 20 is read from their names, from the trial numbers behind 10 and 14 (GameFormula.trial_caps) and from the text the Lua shows without 15 ('This feature is disabled for trial accounts'); the client holds no list of a trial account's entitlements. GameLogin 20 is only in the pre-game table."
+
+["AccountItem.trial_entitlements"]
+statement = "The client's own table gives the entitlements a trial account lacks to the account, not to a character: AccountItem 26 gives one of entitlement 10, AccountItem 33 one of entitlement 14 and AccountItem 34 one of entitlement 15, each with entitlementScopeEnum 2, which the client counts in the account's list."
+proof = "`gleam run -m tools/table_rows -- AccountItem entitlementId=10`, `... entitlementId=14` and `... entitlementId=15`: rows 26, 33 and 34, entitlementCount 1, entitlementScopeEnum 2. The scope's reader: 0x1404e2bee cmp dword ptr [r12 + 0x14], 0x2, then the account's list at 0x1404e2c07 mov rdx, qword ptr [rcx + 0xa0]; else 0x1404e2c5c call 0x1403d2140."
+grade = "sure"
+
+["Entitlement.trial_readers"]
+statement = "What the client asks of the entitlements a trial account lacks. 10: only GetUnlockedLevelCap and GetUnlockedPathLevelCap. 14: only GetCurrencyCap. 15: only Lua, which refuses to start a trade and to open the commodity and CREDD windows. 16 (GuildsAccess): only RewardPropertyPremiumModifier row 76, which adds to the most value of reward property 23, a property the Signature tier gives by itself (row 80). 17, 18, 19 and 20: no reader. The mail, friend and neighbor texts about trial accounts are shown only for a result the server sends."
+proof = "All 31 calls of 0x1403d2140 (query refs_to), with the id each passes: 0x1403b5a86 mov edx, 0xe; 0x14070585a mov edx, 0xa; 0x1406f0ab1 mov edx, 0xa; the others pass 21, 22, 32, 36, 39, 49, 74, 75, or an id from a message, a Lua argument, an AccountItem row or a Prerequisite row. The 10 other functions that read the account's list themselves (search of the saved C for the list's length word), and the 3 callers of the list lookup 0x1400068f0, look for 49, 73, an id from a row or a Lua argument, or walk the whole list. Table users: `gleam run -m tools/table_rows -- Prerequisite` (type 273 names none of 10 and 14 to 20 in 32,131 rows), `-- CharacterCreation` (61 and 62 only), `-- AccountItem` (entitlementIdPurchase 63 only), `-- RewardPropertyPremiumModifier`. Lua: grep of CodeEnumEntitlement in the extracted UI folder (trading.lua 350, MarketplaceCommodity.lua 117, MarketplaceCREDD.lua 179); Mail.lua 478, FriendsList.lua 160 and HousingAlerts.lua 48 map a result number to the text."
+grade = "fairly sure"
+gap = "The ids of the other calls and the readers of the account's list are read from the saved C. A reader that takes the list through a pointer kept elsewhere would not show."
+
+["GameLib.GetUnlockedLevelCap.users"]
+statement = "No window of the stock UI asks GetUnlockedLevelCap, GetUnlockedPathLevelCap, GetPathLevelCap or CurrencyCap, so a player without entitlement 10 sees no level 20 anywhere in it; only an addon would. MatchMaker, the one window that asks a level cap, calls GetLevelCap, which is 50 for every account."
+proof = "Bytes at 0x140b43558 ('GetUnlockedLevelCap'), 0x140b40040, 0x140b40058 and 0x140b42778 name the four. grep -rla of the four names in the 16,286 files of the extracted UI folder: only LuaDocData/data.xml (the documentation list, lines 5189, 5190, 5200, 5779 and 5780). GetLevelCap: MatchMaker.lua lines 1502, 1783, 1983 and 4124."
+grade = "fairly sure"
+gap = "Read from the extracted files, not seen in the running client; a name built at run time would not show."
 
 ["AccountItemLib.CodeEnumAccountCurrency"]
 statement = "The Lua enum of account currencies: 1 CREDD, 2 RealmTransfer, 3 NameChange, 4 Essence, 5 MysticShiny, 6 Omnibits, 7 NCoins, 8 Loyalty, 9 ServiceToken, 11 Protobucks, 12 GiantPoints, 13 PromotionToken, 14 PromissoryNote, 15 RedEssence, 16 BlueEssence, 17 GreenEssence, 18 PurpleEssence (17 entries, no 10). The client keeps one 64-bit amount per id below 19; the path unlock and change checks read id 9, ServiceToken."
@@ -12179,18 +12196,23 @@ grade = "fairly sure"
 gap = "Read from the saved C. What kind 29's timer is, and the second 32-bit value of the combat momentum kinds, are not read."
 
 ["0x1403b5730"]
-statement = "Sets one of the player's currencies. Types 1 to 14 only: another type is logged and nothing is stored or raised. At or above the type's cap (when the CurrencyType row exists) it prints the cap notice (text 431795) in chat. It always raises PlayerCurrencyChanged (throttled)."
-proof = "Saved C: if (0xd < type-1) ReportError and return; stores value at game+0x15f0 + 8*type; if value >= GetCurrencyCap 0x1403b59f0(type) and 0x1401fa4a0(type) != 0, 0x140003890 shows text 0x69eb3 on channel 0x1a; RaiseThrottledUiEvent on GameMgr+0x1020."
-grade = "fairly sure"
-gap = "Read from the saved C. Whether the stored value is clamped to the cap is as read: it is not."
 name = "SetCurrency"
+statement = "Sets one of the player's currencies to the amount given, for types 1 to 14; another type is reported as an error and nothing is stored. The amount is stored as given, with no clamp. When it is at or above the type's cap (GetCurrencyCap, compared signed) and the CurrencyType row exists, the chat shows text 433843, 'You have reached the cap for %s and can no longer earn more!', with the currency's name. It then raises PlayerCurrencyChanged."
+proof = "0x1403b574f cmp eax, 0xd and 0x1403b5752 ja 0x1403b593f (types 1 to 14); 0x1403b575a mov qword ptr [rcx + rbx*0x8 + 0x15f0], r8 (stored before the cap is asked); 0x1403b5762 call 0x1403b59f0; 0x1403b5767 cmp rdi, rax and 0x1403b576a jl 0x1403b591c (below the cap: no notice); 0x1403b5777 call 0x1401fa4a0 and 0x1403b5782 jz 0x1403b5917 (no row: no notice); 0x1403b5790 mov edx, 0x69eb3 (433843) and 0x1403b57a2 call GetLocalizedText. `client_files.py text 433843`."
+grade = "fairly sure"
+gap = "The print on the chat channel (0x140003890, channel 0x1a) and the raise of PlayerCurrencyChanged after it are read from the saved C. The world entry's message 0x25e writes the amounts without this function, so it shows no notice (record 0x1403b5f80)."
 
 ["0x1403b59f0"]
-statement = "A currency's cap: the CurrencyType row's capAmount, or no cap when it is 0 or there is no row. Without account flag 14 (an entitlement check), credits are capped at GameFormula 1115 dataint0 (500000) and Renown at GameFormula 1116 dataint0 (5000)."
-proof = "Saved C: row = 0x1401fa4a0(type); cap = row+0x20 or i64 max; when FUN_1403d2140(game, 0xe) == 0: type 1 -> GameFormula 1115 dataint0 (default 500000), type 2 -> GameFormula 1116 dataint0 (default 5000). GameFormula rows read by table_rows: 1115 dataint0 500000, 1116 dataint0 5000."
-grade = "fairly sure"
-gap = "What flag 14 of FUN_1403d2140 is (likely the signature entitlement) is not read; the server should treat the player as having it or send credits below 500000."
 name = "GetCurrencyCap"
+statement = "The most the client says a player holds of a currency type. While the player's count of entitlement 14 (account plus character) is 0, credits (type 1) answer GameFormula 1115's dataint0 and Renown (type 2) GameFormula 1116's. In every other case the answer is the CurrencyType row's capAmount, or 9223372036854775807 when that is 0 or the row is missing. It is asked in two places: when a currency is set (SetCurrency) and by the Lua function GameLib.CurrencyCap."
+proof = "0x1403b59fe call 0x1401fa4a0 (the CurrencyType row); 0x1403b5a08 mov rdi, qword ptr [rax + 0x20] (capAmount); 0x1403b5a0c test rdi, rdi; 0x1403b5a11 mov rdi, 0x7fffffffffffffff; 0x1403b5a28 mov ecx, 0x45b (1115) and 0x1403b5a42 mov eax, 0x7a120 (500000 with no row); 0x1403b5a5a mov ecx, 0x45c (1116) and 0x1403b5a74 mov eax, 0x1388 (5000 with no row); 0x1403b5a86 mov edx, 0xe and 0x1403b5a8b call 0x1403d2140; 0x1403b5a92 jnz 0x1403b5ac0 (a count above 0: the row's cap); 0x1403b5a94 dec ebx and 0x1403b5a98 dec ebx pick types 1 and 2; 0x1403b5ac0 mov rax, rdi. References to 0x1403b59f0: calls at 0x1403b5762 and 0x1406f7aae only."
+grade = "sure"
+
+["0x1406f7a40"]
+name = "LuaCurrencyCap"
+statement = "The Lua function GameLib.CurrencyCap(type): the cap GetCurrencyCap gives for that currency type, as a Money object of the type."
+proof = "Bytes at 0x140b729a0: 7827b44001000000 407a6f4001000000 (the name pointer 0x140b42778 and this function); bytes at 0x140b42778: 43757272656e637943617000 ('CurrencyCap'). 0x1406f7aa8 cvttsd2si esi, qword ptr [rdx] (the type); 0x1406f7aae call 0x1403b59f0; 0x1406f7add mov qword ptr [rax], rbx (the cap) and 0x1406f7ae0 mov qword ptr [rax + 0x8], rcx (the type); 0x1406f7af1 lea rdx, 'Game.Money'."
+grade = "sure"
 
 ["0x1401fa4a0"]
 statement = "Looks up a CurrencyType row by id."
@@ -14762,10 +14784,14 @@ grade = "fairly sure"
 gap = "Read from the Lua source, which names no client code address; not seen live."
 
 ["GetCurrencyCap.entitlement_14"]
-statement = "The server's player holds no entitlement 14, so the client caps credits at 500000 (GameFormula 1115): the server sends only entitlement 12 (base character slots). Entitlement row 14 has maxCount 1, flags 3 and no name text."
-proof = "GetCurrencyCap 0x1403b59f0.c (e9b6b6af37d00314): FUN_1403d2140(game, 0xe) == 0 -> type 1 returns GameFormula 0x45b dataint0 (500000 when the row is missing). FUN_1403d2140 (8eb22adb6de47956) sums the counts of entitlement 14 in game+0x7f58 and in the account list, capped at the Entitlement row's maxCount. genesis_prime/link/character_select.gleam on main sends AccountEntitlements with one HeldEntitlement, base_character_slots_entitlement_id = 12. `table_rows -- Entitlement 14`."
-grade = "fairly sure"
-gap = "What entitlement 14 grants beyond the cap is not read; the client prints the cap notice (text 431795) at or above the cap and does not clamp (record 0x1403b5730)."
+statement = "Entitlement 14 (BaseCurrencyCaps) lifts the trial account's two currency caps. Without it credits are capped at 500,000 copper and Renown at 5,000. With a count of 1 both take their CurrencyType row's capAmount, which is 0 for both, so neither has a cap: the client's number is then 9223372036854775807. The rows that keep a cap are Prestige 12,000, Shade's Eve 5,000, Winterfest 5,000 and Triploons 200."
+proof = "0x1403b5a8b call 0x1403d2140 with 0x1403b5a86 mov edx, 0xe, and 0x1403b5a11 mov rdi, 0x7fffffffffffffff (record 0x1403b59f0). `gleam run -m tools/table_rows -- GameFormula 1115 1116` (dataint0 500000 and 5000); `gleam run -m tools/table_rows -- CurrencyType` (capAmount: rows 1, 2, 3, 4, 7 and 11 to 14 are 0; 5 is 12000; 6 and 9 are 5000; 10 is 200); `gleam run -m tools/table_rows -- Entitlement 14` (maxCount 1, flags 3)."
+grade = "sure"
+
+["GameFormula.trial_caps"]
+statement = "The caps of a trial account and of a full one, in dataint0: character level 20 (row 1098) against 50 (row 145); path level 12 (row 1114) against the 30 levels of each path in PathLevel; credits 500,000 copper (row 1115) and Renown 5,000 (row 1116) against no cap."
+proof = "`gleam run -m tools/table_rows -- GameFormula 145 1098 1114 1115 1116`; readers 0x14070585f call 0x1403d2140 (rows 1098 and 145), 0x1406f0ab6 call 0x1403d2140 (row 1114) and 0x1403b5a8b call 0x1403d2140 (rows 1115 and 1116). `gleam run -m tools/table_rows -- PathLevel` (pathLevel 1 to 30)."
+grade = "sure"
 
 ["item.bags_sellable"]
 statement = "All 142 bag rows of Item2 (joined flags holding 0x100: Item2Family 5, Item2Category 88, Item2Type 134) pass the sellable rule (0x14040d160.sell_cleared): category or type adds flag 0x20, and family 5 alone holds only 0x100. So a bag in the bags sells; only a worn bag is refused, with 25 (0x1403d6a10)."
@@ -26082,10 +26108,28 @@ grade = "sure"
 
 ["0x1403d2140"]
 name = "GetTotalEntitlementCount"
-statement = "The count of one entitlement the player holds in the world: the character's own count (message 0x918) plus the account's count (messages 0x968 and 0x973), cut to Entitlement.maxCount. A maxCount of 0, or no Entitlement row, cuts nothing."
-proof = "Disassembled: 0x1403d2151 call 0x1401fe020 (the Entitlement row), 0x1403d215b reads its word at +4 (maxCount), 0x1403d21e9 lea ecx, [r9 + r10] (the sum), 0x1403d21ed cmp, 0x1403d21f0 cmovc (the cut). Saved C 0x1403d2140.c (8eb22adb6de47956): the character's list is at the game object's +0x7f58 with its length at +0x7f60, the account's at +0x98 and +0xa0 of the account object that SetAccountEntitlement 0x1400062c0 fills."
+statement = "The count of one entitlement the player holds in the world: the character's own count (messages 0x25e and 0x918) plus the account's count (messages 0x968 and 0x973), cut to Entitlement.maxCount. A maxCount of 0, or no Entitlement row, cuts nothing. Either list alone is enough."
+proof = "0x1403d2151 call 0x1401fe020 (the Entitlement row); 0x1403d215b mov r8d, dword ptr [rax + 0x4] (maxCount), 0x1403d215f test r8d, r8d and 0x1403d2164 or r8d, 0xffffffff (no cut); the character's list: 0x1403d2168 mov rdx, qword ptr [rdi + 0x7f60], 0x1403d217a mov r10, qword ptr [rdi + 0x7f58], 0x1403d2185 cmp dword ptr [rcx], ebx, 0x1403d21d5 mov r10d (its count); the account's: 0x1403d2198 mov rax, qword ptr [0x140c635f0], 0x1403d219f mov rcx, qword ptr [rax + 0x15d0], 0x1403d21a9 and 0x1403d21b5 (length and list), 0x1403d21c0 cmp dword ptr [rcx], ebx, 0x1403d21df mov r9d (its count); 0x1403d21e9 lea ecx, [r9 + r10*0x1]; 0x1403d21ed cmp ecx, r8d; 0x1403d21f0 cmovc r8d, ecx."
+grade = "sure"
+
+["0x140705830"]
+name = "LuaGetUnlockedLevelCap"
+statement = "The Lua function GameLib.GetUnlockedLevelCap(): the highest character level the account allows. It is GameFormula 145's dataint0 (50) when the player holds entitlement 10, and GameFormula 1098's (20) when not; 1 when the row is missing, nil outside the world."
+proof = "Bytes at 0x140b733a0: a pointer to the text at 0x140b43558 ('GetUnlockedLevelCap') and 0x140705830. 0x14070585a mov edx, 0xa and 0x14070585f call 0x1403d2140; 0x140705864 mov ecx, 0x44a (1098); 0x140705869 mov edx, 0x91 (145); 0x14070586e test eax, eax and 0x140705870 cmovnz ecx, edx; 0x140705873 call FindGameFormulaRow; 0x14070587d mov ecx, dword ptr [rax + 0x4]; 0x140705882 mov ecx, 0x1. `gleam run -m tools/table_rows -- GameFormula 145 1098`."
+grade = "sure"
+
+["0x1407057e0"]
+name = "LuaGetLevelCap"
+statement = "The Lua function GameLib.GetLevelCap(): the game's highest character level, GameFormula 145's dataint0 (50), for every account. It asks no entitlement."
+proof = "Bytes at 0x140b73390: a pointer to the text at 0x140b43570 ('GetLevelCap') and 0x1407057e0. 0x1407057e9 mov ecx, 0x91 (145); 0x1407057ee call FindGameFormulaRow; 0x1407057f8 mov edx, dword ptr [rax + 0x4]; 0x1407057fd mov edx, 0x32 (50 with no row). `gleam run -m tools/table_rows -- GameFormula 145`."
+grade = "sure"
+
+["0x1406f0a40"]
+name = "LuaGetUnlockedPathLevelCap"
+statement = "The Lua function PlayerPathLib.GetUnlockedPathLevelCap(path): the highest path level the account allows, for the path given or the player's own. Without entitlement 10 it is GameFormula 1114's dataint0 (12); with it, the number of levels the path has (30). GetPathLevelCap (0x1406f09a0) gives the second number and asks no entitlement."
+proof = "Bytes at 0x140b72320: a pointer to the text at 0x140b40040 ('GetUnlockedPathLevelCap') and 0x1406f0a40. 0x1406f0ab1 mov edx, 0xa and 0x1406f0ab6 call 0x1403d2140; 0x1406f0abd jz 0x1406f0ac8; 0x1406f0ac1 call 0x140491e30 (held); 0x1406f0ac8 mov ecx, 0x45a (1114) and 0x1406f0acd call FindGameFormulaRow (not held). `gleam run -m tools/table_rows -- GameFormula 1114` (12); `gleam run -m tools/table_rows -- PathLevel` (levels 1 to 30 for each of the 4 paths)."
 grade = "fairly sure"
-gap = "The two walks over the lists are read from the saved C only."
+gap = "That 0x140491e30 answers the number of the path's levels is read from the saved C of 0x140491d60, which searches the path's level list and takes the same word as the list's length; what fills the list was not read."
 
 ["0x1404e4ea0"]
 name = "LuaGetEntitlementCount"
