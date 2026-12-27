@@ -108,6 +108,26 @@ def files() -> dict[str, bytes]:
     }
 
 
+def structure_file(*meshes: dungeon_scan.Mesh, flags: list[int] | None = None) -> bytes:
+    """A structure file holding the meshes' triangles, with one `flags` value each: by default each is one a
+    player is stopped by (flags 0x2)."""
+    vertices: list[tuple[float, float, float]] = []
+    indices: list[int] = []
+    for more, order in meshes:
+        indices += [len(vertices) + index for index in order]
+        vertices += more
+    if flags is None:
+        flags = [dungeon_scan.SOLID] * (len(indices) // 3)
+    points = b"".join(struct.pack("<3f", *vertex) for vertex in vertices)
+    order = struct.pack("<%dI" % len(indices), *indices)
+    header = bytearray(0x1B0)
+    header[:4] = b"FEDS"
+    struct.pack_into(
+        "<8Q", header, 0x38, len(vertices), 0, 0, 0, len(indices), len(points), len(flags), len(points + order)
+    )
+    return bytes(header) + points + order + struct.pack("<%dH" % len(flags), *flags)
+
+
 class DungeonScan(unittest.TestCase):
     def test_the_scan_lists_every_prop_whose_model_can_open(self):
         text = dungeon_scan.listed(client_of(files()), {9: "Map\\Test"})
@@ -156,6 +176,15 @@ class DungeonScan(unittest.TestCase):
         ]:
             with self.subTest(name):
                 self.assertEqual(dungeon_scan.standable(surfaces), floors)
+
+    def test_a_structure_triangle_is_solid_only_with_flags_bit_2(self):
+        # The flags of one triangle each; the player's own movement meets bit 0x2 alone
+        # (`structure_file.collision_flags`).
+        flags = [0x1F, 0x200, 0x208, 0x10, 0x02, 0x08, 0x11F, 0x04]
+        vertices = [(float(n), 0.0, float(n % 3)) for n in range(3 * len(flags))]
+        data = structure_file((vertices, list(range(len(vertices)))), flags=flags)
+        _, indices = dungeon_scan.structure_mesh("art/cave.sector.i3", data)
+        self.assertEqual([indices[at] // 3 for at in range(0, len(indices), 3)], [0, 4, 6])
 
     def test_a_floor_under_a_ceiling_that_faces_up_is_found(self):
         def surface(height, up, model="room"):

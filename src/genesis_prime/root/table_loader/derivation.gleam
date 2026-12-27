@@ -32,6 +32,7 @@ import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout
+import genesis_prime/shared/item/salvage_yield
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/periodic_offers
@@ -92,6 +93,8 @@ import gleam/set.{type Set}
 ///   (genesis_prime/character/quest/quest_start_item).
 /// - The satchel materials: the TradeskillMaterial row each item is the satchel's item of
 ///   (genesis_prime/character/item/supply_satchel).
+/// - The salvage results: the items of each kind a salvage gives, by tier, whose missing
+///   TradeskillMaterial row or item fails the load (genesis_prime/shared/item/salvage_yield).
 /// - The pickup looks: the creature and display the client's chooser gives each loot, whose missing
 ///   Creature2DisplayGroupEntry or Creature2DisplayInfo row fails the load
 ///   (genesis_prime/shared/unit/pinata_look).
@@ -215,6 +218,7 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     collect_source.derivation(),
     quest_start_item.derivation(),
     supply_satchel.derivation(),
+    salvage_yield.derivation(),
     pinata_look.derivation(),
     passed_in_value.derivation(),
     tool_link.derivation(),

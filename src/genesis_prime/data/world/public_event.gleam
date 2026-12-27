@@ -230,6 +230,10 @@ fn objective(
   )
 }
 
+/// The PublicEventObjective type of a goal done by a talk to a unit of its TargetGroup
+/// (TalkTo, `0x1405f5860`).
+pub const talk_to_type = 17
+
 /// A kill objective that names no group (objectId 0) gets a tree that holds no unit. The client
 /// marks every unit for one (`PublicEventObjective.objectId.type_0`), which the server does not
 /// run (genesis_prime/map/public_event).

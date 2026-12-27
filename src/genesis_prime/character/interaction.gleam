@@ -77,6 +77,11 @@
 ////   and then `TalkedTo`, which the connection counts (genesis_prime/character/quest/objective); a
 ////   creature that also offers a quest opens one dialog. Its dead, Hostile and reach checks
 ////   are the same.
+//// - **A unit an open talk goal of the player's event holds** (`event_talk`, which its unit marks
+////   from the goals it is told of) is answered with the dialog and then `TellTalk`, whatever its
+////   row gives and with no quest to show. The dialog goes first: once the goal is closed the client
+////   ignores 0x0357 (`opcode.0x357.order`). With no response to show the client ends the talk at
+////   once (`opcode.0x357.no_response`).
 //// - **A vendor's request** (kind 0x31) is checked as the client's CheckInteractionTarget
 ////   checks it (`opcode.0x7ea`), in its order: a unit not in the picture is 59, a unit that is
 ////   not a creature, a creature with no stock or a dead one is 16, a distance over the reach is
@@ -162,11 +167,11 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
 import genesis_prime/data/table/creature2.{type Creature2}
-import genesis_prime/data/table/id.{type Creature2Id, Faction2Id, TradeskillId}
+import genesis_prime/data/table/id.{type Creature2Id, TradeskillId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/data/world/target_group.{type Unit, Unit}
+import genesis_prime/data/world/target_group.{type Unit}
 import genesis_prime/platform/step/step.{type LogLevel, LogDebug, LogWarning}
 import genesis_prime/platform/store/store.{type HeldTradeskill}
 import genesis_prime/shared/combat/area
@@ -203,6 +208,9 @@ pub type Effect {
   /// whose bit for the unit is clear): the connection counts the talk
   /// (genesis_prime/character/quest/objective), after the dialog is opened.
   TalkedTo(target: Unit, checklist_index: Int)
+  /// The player talked to a unit that an open talk goal of its event holds: the connection
+  /// tells its map, after the dialog is opened.
+  TellTalk(unit_id: Int)
   /// Write 0x090B with the vendor's stock, which opens its window, then 0x00BC with the
   /// player's buyback list, which the connection holds.
   OpenVendor(unit_id: Int, vendor: Vendor)
@@ -898,20 +906,26 @@ fn taxi_declined(
   }
 }
 
-/// The unit the player talked to, and whether an open objective counts the talk.
+/// The unit the player talked to, whether an open objective counts the talk, and whether an open
+/// talk goal of its event holds the unit.
 type Talked {
-  Talked(target: Unit, checklist_index: Int, counted: Bool)
+  Talked(target: Unit, checklist_index: Int, counted: Bool, event_talk: Bool)
 }
 
-/// The dialog's opening, and the talk's count when an open objective names the creature.
+/// The dialog's opening, then the talk's count when an open objective names the creature, then the
+/// tell of the map when an event's goal holds the unit.
 fn dialog_effects(unit_id unit_id: Int, talked talked: Talked) -> List(Effect) {
-  case talked.counted {
+  let counted = case talked.counted {
     True -> [
-      OpenDialog(unit_id:),
       TalkedTo(target: talked.target, checklist_index: talked.checklist_index),
     ]
-    False -> [OpenDialog(unit_id:)]
+    False -> []
   }
+  let told = case talked.event_talk {
+    True -> [TellTalk(unit_id:)]
+    False -> []
+  }
+  list.flatten([[OpenDialog(unit_id:)], counted, told])
 }
 
 /// The unit whose dialog the player may open: the unit is a shown creature or static
@@ -938,30 +952,29 @@ fn talked_to(
       tables:,
       reach: CheckReach,
       own: fn(talkable) {
-        let unit_facts.Talkable(creature_id:, faction_id:, checklist_index:, ..) =
+        let unit_facts.Talkable(creature_id:, checklist_index:, event_talk:, ..) =
           talkable
         let row = spawn.row_of_spawned(tables:, creature_id:)
         let unit =
-          Unit(
-            creature_id:,
-            faction_id: Faction2Id(faction_id),
-            unit_race_id: creature2.unit_race_id(row),
-            // A talk target is read from a shown unit, which keeps no creature set, so it
-            // carries 0 and no TargetGroup of type 9 holds it
-            // (genesis_prime/shared/creature/creature_set).
-            set_id: 0,
-          )
+          spawn.shown_unit(creature: row, faction_id: talkable.faction_id)
         let target = talk_targets(unit, checklist_index)
         use <- bool.guard(
-          when: !target && !creature_quest.gives_or_receives_quest(row),
+          when: !target
+            && !event_talk
+            && !creature_quest.gives_or_receives_quest(row),
           return: Error(NoQuest(unit_id:, creature_id:)),
         )
-        Ok(#(Talked(target: unit, checklist_index:, counted: target), row))
+        let talked =
+          Talked(target: unit, checklist_index:, counted: target, event_talk:)
+        Ok(#(talked, row))
       },
     )
     |> result.map_error(declined_by(refused: _, unit_id:)),
   )
-  use <- bool.guard(when: talked.counted, return: Ok(talked))
+  use <- bool.guard(
+    when: talked.counted || talked.event_talk,
+    return: Ok(talked),
+  )
   let creature_id = talkable.creature_id
   case offers(row) {
     Offered -> Ok(talked)

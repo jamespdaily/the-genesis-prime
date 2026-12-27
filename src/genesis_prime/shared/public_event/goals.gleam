@@ -14,7 +14,7 @@
 ////   one stay on a map, so the next unit holds none.
 
 import genesis_prime/data/message/public_event_objective_status.{
-  type PublicEventObjectiveStatus, Inactive,
+  type PublicEventObjectiveStatus, Active, Inactive,
 }
 import genesis_prime/data/table/id.{
   type PublicEventId, type PublicEventObjectiveId, PublicEventObjectiveId,
@@ -85,6 +85,14 @@ fn with_goal(
     objective.id,
     Goal(status: objective.status, count: objective.count),
   )
+}
+
+/// The goals held that are open.
+pub fn open(goals goals: Goals) -> List(PublicEventObjectiveId) {
+  dict.values(goals.events)
+  |> list.flat_map(fn(held) {
+    dict.filter(held, fn(_, goal) { goal.status == Active }) |> dict.keys
+  })
 }
 
 fn forgotten(goals goals: Goals, event_id event_id: PublicEventId) -> Goals {

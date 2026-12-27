@@ -8,8 +8,8 @@
 ////   its receivers (questIdReceive00 to 24) and the creatures of each kill (QuestObjective
 ////   types 2, 8 and 16), talk (3) and use (12) objective
 ////
-//// giver ─▶ a giver has a stored row, in any world ─▶ no outcome
-//// need  ─▶ a creature of it has a stored row, or a client circle places one, in any world ─▶ none
+//// giver ─▶ a giver has a stored row outside the built dungeons and expeditions ─▶ no outcome
+//// need  ─▶ a creature of it has such a row, or a client circle places one, in any world ─▶ none
 //// entry ─▶ no zone of the quest's chain has a name                ─▶ NoZoneName
 ////       ─▶ no zone of the chain, nearest first, has a plain page of a creature's name
 ////          whose first location is on a map named as the zone     ─▶ NoPageOnTheMap
@@ -50,6 +50,7 @@ import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
+import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -293,8 +294,16 @@ fn is_among(creatures creatures: Set(Int), quest quest: Quest) -> Bool {
   list.any(quest.creatures, set.contains(creatures, _))
 }
 
+/// The creatures with a stored row outside the built dungeons and expeditions. A row inside one
+/// serves no quest out in the world: its player is not there yet, so the creature still stands
+/// outside (Freight Supervisor Lola, Creature2 71762, inside Fragment Zero and at its
+/// transports).
 fn stored_creature_ids(inputs inputs: Inputs) -> Set(Int) {
-  set.from_list(list.map(inputs.stored, fn(stored) { stored.creature_id }))
+  let built = dungeon.worlds()
+  inputs.stored
+  |> list.filter(fn(row) { !list.contains(built, row.world_id) })
+  |> list.map(fn(row) { row.creature_id })
+  |> set.from_list
 }
 
 /// The quests whose giver no stored row serves, in quest id order.

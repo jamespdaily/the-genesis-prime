@@ -167,9 +167,9 @@ class Cave:
 class Walk:
     """Where a walk from the arrival place gets: the floors it reaches at each point of its grid."""
 
-    def __init__(self, cave: Cave, arrival: Point):
+    def __init__(self, cave: Cave, arrival: Point, step: float = STEP, far: float = FAR):
         """Raises Refused for an arrival place with no floor under it."""
-        self.cave = cave
+        self.cave, self.step, self.far = cave, step, far
         self.x, height, self.z = arrival
         under = [floor for floor, _ in cave.floors(self.x, self.z) if floor <= height]
         if not under:
@@ -188,12 +188,12 @@ class Walk:
                         todo.append((*place, other))
 
     def _point(self, i: int, j: int, floor: float) -> Point:
-        return self.x + i * STEP, floor, self.z + j * STEP
+        return self.x + i * self.step, floor, self.z + j * self.step
 
     def _around(self, i: int, j: int) -> list[tuple[int, int]]:
-        """The grid's places at (i, j) and one move from it, no farther than FAR from the arrival place."""
+        """The grid's places at (i, j) and one move from it, no farther than `far` from the arrival place."""
         places = itertools.product(range(i - 1, i + 2), range(j - 1, j + 2))
-        return [place for place in places if math.hypot(*place) * STEP <= FAR]
+        return [place for place in places if math.hypot(*place) * self.step <= self.far]
 
     def _passes(self, here: Point, there: Point) -> bool:
         """Whether a body gets from one floor to the other in one move."""
@@ -202,7 +202,7 @@ class Walk:
 
     def reaches(self, x: float, y: float, z: float) -> bool:
         """Whether one move from a reached floor gets to the floor at (x, y, z)."""
-        nearest = round((x - self.x) / STEP), round((z - self.z) / STEP)
+        nearest = round((x - self.x) / self.step), round((z - self.z) / self.step)
         return any(
             self._passes(self._point(*place, floor), (x, y, z))
             for place in self._around(*nearest)
@@ -210,18 +210,29 @@ class Walk:
         )
 
 
-def floor_of(cave: Cave, walk: Walk, x: float, y: float, z: float) -> tuple[float, str, bool] | None:
-    """The floor of a creature at (x, y, z) (the module doc) as height, file and whether the walk reaches it."""
+def floor_of(
+    cave: Cave, walk: Walk, x: float, y: float, z: float, over_rooms: bool = True
+) -> tuple[float, str, bool] | None:
+    """The floor of a creature at (x, y, z) (the module doc) as height, file and whether the walk reaches it.
+    `over_rooms` takes a model's top only when it lies up to PROP_TOP above a room's surface."""
     rooms = [surface.height for surface in cave.surfaces(x, z) if surface.up and surface.model.endswith(".i3")]
     found = [
         (not walk.reaches(x, height, z), abs(height - y), height, model)
         for height, model in cave.floors(x, z)
-        if not model.endswith(".m3") or any(0 <= height - room <= PROP_TOP for room in rooms)
+        if not (over_rooms and model.endswith(".m3")) or any(0 <= height - room <= PROP_TOP for room in rooms)
     ]
     if not found:
         return None
     unreached, _, height, model = min(found)
     return height, model, not unreached
+
+
+def floor_columns(found: tuple[float, str, bool] | None) -> tuple[str, str, str]:
+    """A floor's height, file and reach as the list writes them."""
+    if not found:
+        return "none", "none", "no"
+    height, model, reached = found
+    return "%.2f" % height, model.rsplit("/", 1)[-1], "yes" if reached else "no"
 
 
 def listed(client: dungeon_scan.Client, creatures: list[Creature], assets: dict[int, str]) -> str:
@@ -233,52 +244,62 @@ def listed(client: dungeon_scan.Client, creatures: list[Creature], assets: dict[
         cave = Cave(dungeon_scan.Scene(client, asset, dungeon_scan.props_near(client, asset, arrival)))
         walk = Walk(cave, arrival)
         for creature in units:
-            found = floor_of(cave, walk, creature.x, creature.y, creature.z)
-            floor = ("none", "none", "no")
-            if found:
-                height, model, reached = found
-                floor = ("%.2f" % height, model.rsplit("/", 1)[-1], "yes" if reached else "no")
+            floor = floor_columns(floor_of(cave, walk, creature.x, creature.y, creature.z))
             rows.append("%d\t%d\t%.4f\t%.4f\t%s\t%s\t%s\n" % (event, creature.unit, creature.x, creature.z, *floor))
     return HEADER + "".join(rows)
+
+
+def arrival_places(env, wanted: set[int]) -> dict[int, Point]:
+    """The places of the WorldLocation2 rows `wanted`; raises Refused for a row the table lacks."""
+    table = terrain_extract.table_bytes(env, "WorldLocation2")
+    columns = {"ID": 3, "position0": 4, "position1": 4, "position2": 4}
+    places = {
+        row["ID"]: (row["position0"], row["position1"], row["position2"])
+        for row in terrain_extract.table_rows(table, "WorldLocation2.tbl", columns)
+        if row["ID"] in wanted
+    }
+    absent = sorted(wanted - set(places))
+    if absent:
+        raise Refused("WorldLocation2.tbl has no row %s" % absent)
+    return places  # type: ignore[return-value]
 
 
 def stored_creatures(env, database: str) -> list[Creature]:
     """The caves' creatures as the database places them, each with its cave's arrival place (WorldLocation2)."""
     rows = terrain_extract.query_rows(database, ARRIVALS, "the caves' creatures")
-    wanted = {int(row[3]) for row in rows}
-    table = terrain_extract.table_bytes(env, "WorldLocation2")
-    columns = {"ID": 3, "position0": 4, "position1": 4, "position2": 4}
-    arrivals = {
-        row["ID"]: (row["position0"], row["position1"], row["position2"])
-        for row in terrain_extract.table_rows(table, "WorldLocation2.tbl", columns)
-        if row["ID"] in wanted
-    }
-    absent = sorted(wanted - set(arrivals))
-    if absent:
-        raise Refused("WorldLocation2.tbl has no row %s" % absent)
+    arrivals = arrival_places(env, {int(row[3]) for row in rows})
     return [
         Creature(int(event), int(unit), int(world), arrivals[int(arrival)], float(x), float(y), float(z))  # type: ignore[arg-type]
         for event, unit, world, arrival, x, y, z in rows
     ]
 
 
-def main(arguments: list[str]) -> int:
+def command(arguments: list[str], usage: str | None, text_of, to: Path) -> int:
+    """Writes to `to` the list `text_of` makes from the one argument, a database's name, and the client's files."""
     if len(arguments) != 1 or arguments[0] in ("-h", "--help"):
-        print(__doc__)
+        print(usage)
         return 2
     if "WILDSTAR_CLIENT_EXE" not in os.environ:
         print("WILDSTAR_CLIENT_EXE is not set: add it to env.sh (GENESIS_HOME/env.sh), as ./setup-check says")
         return 1
     try:
-        creatures = stored_creatures(os.environ, arguments[0])
-        client, assets = dungeon_scan.client_of(os.environ)
-        text = listed(client, creatures, assets)
+        text = text_of(arguments[0])
     except (Refused, extract_tables.Corrupt) as refused:
         print("refused: %s" % refused)
         return 1
-    LIST.write_text(text)
-    print("wrote %d creatures to %s" % (text.count("\n") - 1, LIST))
+    to.write_text(text)
+    print("wrote %d creatures to %s" % (text.count("\n") - 1, to))
     return 0
+
+
+def made(database: str) -> str:
+    creatures = stored_creatures(os.environ, database)
+    client, assets = dungeon_scan.client_of(os.environ)
+    return listed(client, creatures, assets)
+
+
+def main(arguments: list[str]) -> int:
+    return command(arguments, __doc__, made, LIST)
 
 
 if __name__ == "__main__":

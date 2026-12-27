@@ -16,6 +16,12 @@
 ////   the exit 22806 (InstancePortal 8). WorldLocation2 49654 (another server's), the start;
 ////   33170, the exit's place, and 16585 and 28998, the return places (this project's
 ////   guesses).
+//// - Fragment Zero (World 3180, World type 1): the transports 68961 and 69029 (InstancePortals
+////   183 and 186, in World 22, Dominion) and 69012 and 69030 (184 and 187, in World 51,
+////   Exile), and the transport back 69013 (185). WorldLocation2 48725 (bezgelor's, from
+////   NexusForever's world data), the start; 49362, 49361, 49337 and 49363, the return rows,
+////   each beside its transport. The exit stands at a retail record's place, on the client's
+////   floor there. A faction's first transport is Deradune's or Algoroc's, a guess.
 //// - `Faction2` 167 is the Exiles', 166 the Dominion's.
 
 import genesis_prime/data/table/creature2
@@ -56,7 +62,8 @@ type Way {
   )
 }
 
-/// One dungeon's line: its world, its entrances, its exit with its portal and place, and the
+/// One dungeon's line: its world, its entrances, the ones a faction's players are returned
+/// to first before its others, its exit with its portal and place, and the
 /// row of its start.
 type Line {
   Line(
@@ -105,6 +112,17 @@ fn lines() -> List(Line) {
       ],
       #(22_806, 8, AtRow(33_170)),
       49_654,
+    ),
+    Line(
+      3180,
+      [
+        Way(68_961, 183, 22, 49_362, Some(dominion)),
+        Way(69_029, 186, 22, 49_361, Some(dominion)),
+        Way(69_012, 184, 51, 49_337, Some(exile)),
+        Way(69_030, 187, 51, 49_363, Some(exile)),
+      ],
+      #(69_013, 185, At(9861.0, -760.32, -5810.0)),
+      48_725,
     ),
   ]
 }
@@ -157,9 +175,9 @@ pub fn each_built_dungeon_names_its_entrance_exit_start_and_return_place_test() 
     )
     let assert Ok(start) = dungeon.start(tables:, dungeon: built) as why
     assert start_place.world_id(start) == line.world_id as why
-    // Each faction goes back beside its own entrance.
+    // With no place kept, each faction goes back beside the first of its own entrances.
     list.each([exile, dominion], fn(faction) {
-      let assert [way] =
+      let assert [way, ..] =
         list.filter(line.entrances, fn(way) {
           way.faction == None || way.faction == Some(faction)
         })
@@ -169,6 +187,7 @@ pub fn each_built_dungeon_names_its_entrance_exit_start_and_return_place_test() 
           tables:,
           dungeon: built,
           faction: Faction2Id(faction),
+          kept: None,
         )
         as why
       assert start_place.world_id(back) == way.world_id as why
@@ -215,7 +234,8 @@ pub fn a_built_expedition_keeps_a_copy_and_no_other_world_of_its_type_does_test(
       row.type_ == infestation.type_ && remembers(row.id)
     })
     |> list.map(fn(row) { row.id })
-  assert keeping == [1232]
-    as "of its type only the built expedition keeps a copy"
+  // Fragment Zero (3180) is the second built expedition of this type.
+  assert keeping == [1232, 3180]
+    as "of its type only the built expeditions keep a copy"
   assert dungeon.is_dungeon(tables:, world_id: 1232)
 }

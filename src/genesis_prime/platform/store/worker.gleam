@@ -3977,6 +3977,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       bag:,
       bag_after:,
       placed:,
+      satchel:,
     ) ->
       open_bag(
         pool:,
@@ -3986,6 +3987,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         bag:,
         bag_after:,
         placed:,
+        satchel:,
       )
     store.CraftItem(
       account_id:,
@@ -5460,7 +5462,8 @@ fn change_path(
   }
 }
 
-/// An opened loot bag: open_bag.sql, answered with `ItemMade` and the guid of the stack it made
+/// An opened loot bag or salvaged gear: change_supply_satchel.sql when the satchel takes what it
+/// gives, then open_bag.sql, both or neither, answered with `ItemMade` and the guid of the stack it made
 /// when `placed.make` holds one and `ItemsSaved` when it holds none; a taken place that broke
 /// the table's unique key is `SaveRefused`.
 fn open_bag(
@@ -5471,12 +5474,13 @@ fn open_bag(
   bag bag: HeldItem,
   bag_after bag_after: Int,
   placed placed: store.Placed,
+  satchel satchel: Option(store.MaterialChange),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let Item2Id(item2) = placed.item2_id
   let columns = stack_columns(placed: [placed])
-  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+  let opened = fn(connection) {
     sql.open_bag(
       connection,
       character_id,
@@ -5499,7 +5503,28 @@ fn open_bag(
       columns.made_words.item_flags,
       columns.made_words.expires_at_unix_ms,
     )
-  })
+  }
+  case satchel {
+    None -> locked(pool:, account_id:, character_id:, statement: opened)
+    Some(change) ->
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          sql.change_supply_satchel(
+            connection,
+            character_id,
+            account_id,
+            store.session_epoch_number(session_epoch),
+            change.material_id,
+            change.held,
+            change.after,
+          )
+        },
+        then: opened,
+      )
+  }
   |> items_answer(saved: fn(rows) {
     case rows {
       [row] ->

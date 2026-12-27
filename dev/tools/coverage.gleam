@@ -87,7 +87,8 @@
 ////
 //// It ends with the row for loot (tools/coverage/loot), followed by the row for loot bags
 //// (tools/coverage/loot_bag: how many of the items the client salvages on a right-click have a
-//// recorded content, how many need a key and how many only a Salvage row allows): how many of the play database's
+//// recorded content, how many need a key, how many only a Salvage row allows and are salvaged, and
+//// what of salvage is missing): how many of the play database's
 //// fighting creatures with a solo rank have a drop list and how many have none, then the
 //// gaps the lists leave, the row for routes (tools/coverage/route): how many of the play
 //// database's spawns have a route, how many of those walk, and the gaps the walking leaves,
