@@ -3965,3 +3965,14 @@ WorldLocation2	32912	Infestation breach	dungeon.requirements, map_dungeon_test
 WorldLocation2	16349	Infestation medical supplies	dungeon.requirements, map_dungeon_test
 WorldLocation2	16461	Infestation control panel	dungeon.requirements, map_dungeon_test
 WorldLocation2	49446	Infestation boss	dungeon.requirements, map_dungeon_test
+PublicEventObjective	229	Infestation objective	expedition_event_test
+PublicEventObjective	231	Infestation objective	expedition_event_test
+PublicEventObjective	1005	Infestation objective	expedition_event_test
+PublicEventObjective	1006	Infestation objective	expedition_event_test
+PublicEventObjective	1438	Infestation objective	expedition_event_test
+PublicEventObjective	1500	Infestation objective	expedition_event_test
+PublicEventObjective	4699	Infestation objective	expedition_event_test
+PublicEventObjective	4703	Infestation objective	expedition_event_test
+TargetGroup	2323	Infestation medical supplies of objective 230	expedition_event_test
+TargetGroup	2324	Infestation vents of objective 228	expedition_event_test
+TargetGroup	4516	Infestation breaches of objective 1007	expedition_event_test
