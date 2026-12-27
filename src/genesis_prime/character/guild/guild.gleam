@@ -77,6 +77,7 @@ import genesis_prime/platform/guilds/guilds_rule.{
   Enter, FromCharacter, InfoChanged, MemberChanged, MemberGone, MessageChanged,
   Notice, RanksChanged, Roster, RosterPart, RosterRequest, Standing, Unsettled,
 }
+import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
@@ -870,7 +871,8 @@ fn standing(
   }
   #(
     State(..state, guild:, settled: True, listed: True),
-    list.flatten([channel, shows, frames]),
+    // The unit writes the nameplate for the player too, after the frame that gives the guild.
+    list.flatten([channel, frames, shows]),
   )
 }
 
@@ -1210,7 +1212,7 @@ fn data(
     pvp_rating: 0,
     field_42: <<0:size(64)>>,
     creation_date_days: float32.to_bits(
-      guilds_rule.days_ago(int.max(now_unix_ms - guild.created_ms, 0)),
+      last_online.days_ago(int.max(now_unix_ms - guild.created_ms, 0)),
     ),
   )
 }

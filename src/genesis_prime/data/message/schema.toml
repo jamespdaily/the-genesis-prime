@@ -5214,6 +5214,68 @@ fields = [
 ]
 
 [[message]]
+id = 0x03BF
+name = "friendship_locations_request"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3bf"
+summary = "the client asks for the zones of friends: the identities of the character friends, then the account friendship ids of the account friends; the friends window sends it for the listed friends it shows online"
+fields = [
+  { name = "identities", kind = "array", count_bits = 8, element = "group_identity", evidence = "opcode.0x3bf", named_by = "opcode.0x3bf" },
+  { name = "account_friendship_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x3bf", named_by = "opcode.0x3bf" },
+]
+
+[[message]]
+id = 0x03C8
+name = "friendship_set_note_by_name"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3c8"
+summary = "the client sets the note of a friend it names, which /friendNote sends; the client has checked the note against text rule 12 before it sends, and raises result 10 itself when it fails"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x3c8", named_by = "opcode.0x3c8" },
+  { name = "realm_name", kind = "wide_text", evidence = "opcode.0x3c8", named_by = "opcode.0x3c8" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3c8", named_by = "opcode.0x3c8" },
+]
+
+[[message]]
+id = 0x03C0
+name = "friendship_locations"
+direction = "server_to_client"
+evidence = "opcode.0x3c0"
+summary = "the zones of friends, the answer to 0x3bf: a count, that many friendship ids, then as many zone ids; the client keeps each held entry's zone and raises FriendshipLocation"
+fields = [
+  { name = "friendship_ids", kind = "array", count_bits = 8, element = "unsigned", element_bits = 64, evidence = "opcode.0x3c0", named_by = "opcode.0x3c0" },
+  { name = "world_zone_ids", kind = "array", counted_by = "friendship_ids", element = "unsigned", element_bits = 32, evidence = "opcode.0x3c0", named_by = "opcode.0x3c0" },
+]
+
+[[message]]
+id = 0x03C6
+name = "friendship_level_changed"
+direction = "server_to_client"
+evidence = "opcode.0x3c6"
+summary = "a friend's level changed: the client keeps it on the held entry of that identity and raises FriendshipUpdate; an identity it does not hold changes nothing"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3c6", named_by = "opcode.0x3c6" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3c6", named_by = "opcode.0x3c6" },
+  { name = "level", kind = "unsigned", bits = 32, evidence = "opcode.0x3c6", named_by = "opcode.0x3c6" },
+]
+
+[[message]]
+id = 0x03CA
+name = "friendship_online_changed"
+direction = "server_to_client"
+evidence = "opcode.0x3ca"
+summary = "a friend came online or went offline: the client marks the held entry of that identity and asks a fresh 0x597, whose answer says which; an identity it does not hold changes nothing"
+fields = [
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x3ca", named_by = "opcode.0x3ca" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x3ca", named_by = "opcode.0x3ca" },
+  { name = "last_online_days", kind = "float32", evidence = "opcode.0x3ca", named_by = "opcode.0x3ca" },
+]
+
+[[message]]
 id = 0x018B
 name = "owned_titles"
 direction = "server_to_client"
@@ -5282,7 +5344,7 @@ fields = [
 [[record]]
 name = "group_identity"
 evidence = "0x1400852f0"
-summary = "one character as a list of a group message names it: a realm id and a character id"
+summary = "one character as a list of a message names it: a realm id and a character id"
 fields = [
   { name = "realm_id", kind = "unsigned", bits = 14, evidence = "0x1400852f0", named_by = "0x1400852f0" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "0x1400852f0", named_by = "0x1400852f0" },
@@ -5810,6 +5872,25 @@ fields = [
 ]
 
 [[message]]
+id = 0x0531
+name = "visit_home_request"
+direction = "client_to_server"
+feature = "housing_visit"
+process = "character_after_unit"
+reads = ["life", "place"]
+evidence = "opcode.0x531"
+summary = "asks to visit a home: a 64-bit value every sender leaves 0, then four targets of which a sender fills one, a character identity, a character name, a community identity and a community name (opcode.0x531)"
+fields = [
+  { name = "unused", kind = "unsigned", bits = 64, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "character_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "character_name", kind = "wide_text", evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "community_realm", kind = "unsigned", bits = 14, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "community_id", kind = "unsigned", bits = 64, evidence = "opcode.0x531", named_by = "opcode.0x531" },
+  { name = "community_name", kind = "wide_text", evidence = "opcode.0x531", named_by = "opcode.0x531" },
+]
+
+[[message]]
 id = 0x0536
 name = "housing_result"
 direction = "server_to_client"
@@ -5826,6 +5907,9 @@ fields = [
 id = 0x052E
 name = "take_me_home_request"
 direction = "client_to_server"
+feature = "housing_visit"
+process = "character_after_unit"
+reads = ["life", "place"]
 evidence = "opcode.0x52e"
 summary = "the client's take-me-home request, with an empty body: HousingLib.RequestTakeMeHome sends it, only when the player unit exists and has unit type 20, from the Teleport Home button of the Remodel panel; the client has no case for a reply and waits for none, the move is all the server's (opcode.0x52e)"
 fields = []
@@ -7483,6 +7567,226 @@ fields = [
 ]
 
 [[message]]
+id = 0x05EF
+name = "finder_queue"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5ef"
+summary = "the group finder's queue of a player alone: one match type and every map ticked in it"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "matching_game_map_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
+  { name = "matching_game_type_id", kind = "unsigned", bits = 14, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
+  { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
+  { name = "roles", kind = "unsigned", bits = 32, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
+  { name = "prime_level", kind = "unsigned", bits = 32, evidence = "opcode.0x5ef", named_by = "opcode.0x5ef" },
+]
+
+[[message]]
+id = 0x05F3
+name = "finder_queue_as_group"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5f3"
+summary = "the group finder's queue of a group, which its leader sends"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "matching_game_map_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
+  { name = "matching_game_type_id", kind = "unsigned", bits = 14, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
+  { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
+  { name = "roles", kind = "unsigned", bits = 32, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
+  { name = "prime_level", kind = "unsigned", bits = 32, evidence = "opcode.0x5f3", named_by = "opcode.0x5f3" },
+]
+
+[[message]]
+id = 0x05B4
+name = "finder_leave_all_queues"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5b4"
+summary = "the player leaves every queue; an empty body"
+fields = []
+
+[[message]]
+id = 0x05B5
+name = "finder_leave_queue"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5b5"
+summary = "the player leaves the queue of one match type"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5b5", named_by = "opcode.0x5b5", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+]
+
+[[message]]
+id = 0x05C8
+name = "finder_ready_answer"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5c8"
+summary = "the answer to the match-ready window"
+fields = [
+  { name = "accepted", kind = "unsigned", bits = 1, evidence = "opcode.0x5c8", named_by = "opcode.0x5c8" },
+]
+
+[[message]]
+id = 0x05DA
+name = "finder_leave_match"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x5da"
+summary = "the match panel's Leave Group: the player leaves its match; an empty body"
+fields = []
+
+[[message]]
+id = 0x0606
+name = "finder_teleport"
+direction = "client_to_server"
+feature = "finder"
+process = "character_after_unit"
+reads = ["life"]
+evidence = "opcode.0x606"
+summary = "the match panel's Teleport to Instance: take me into my match; an empty body"
+fields = []
+
+[[message]]
+id = 0x05DF
+name = "finder_queue_joined"
+direction = "server_to_client"
+evidence = "opcode.0x5df"
+summary = "the player is in a queue of the group finder"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5df", named_by = "opcode.0x5df", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "matching_game_map_ids", kind = "array", count_bits = 32, element = "unsigned", element_bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+  { name = "matching_game_type_id", kind = "unsigned", bits = 14, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+  { name = "queue_flags", kind = "unsigned", bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+  { name = "queued_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5df", named_by = "opcode.0x5df", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "as_group", kind = "unsigned", bits = 1, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+  { name = "time_in_queue_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+  { name = "average_wait_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+  { name = "roles", kind = "unsigned", bits = 32, evidence = "opcode.0x5df", named_by = "opcode.0x5df" },
+]
+
+[[message]]
+id = 0x05E1
+name = "finder_result"
+direction = "server_to_client"
+evidence = "opcode.0x5e1"
+summary = "a result of the group finder, whose text the client prints, with the player's status"
+fields = [
+  { name = "result", kind = "unsigned", bits = 6, evidence = "opcode.0x5e1", named_by = "opcode.0x5e1", values_type = "MatchQueueResult", values = [ { value = 1, name = "in_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 2, name = "level", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 4, name = "type_mismatch", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 6, name = "role", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 9, name = "invalid_game", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 11, name = "left", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 12, name = "declined", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 14, name = "unable_to_queue", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 15, name = "removed_by_server", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 21, name = "not_queued", evidence = "MatchMakingLib.MatchQueueResult" }, { value = 23, name = "not_waiting_to_accept", evidence = "MatchMakingLib.MatchQueueResult" } ] },
+  { name = "status", kind = "unsigned", bits = 4, evidence = "opcode.0x5e1", named_by = "opcode.0x5e1" },
+]
+
+[[message]]
+id = 0x05E3
+name = "finder_state"
+direction = "server_to_client"
+evidence = "opcode.0x5e3"
+summary = "the player's state in the group finder: its status, its match and the match types it is queued for"
+fields = [
+  { name = "status", kind = "unsigned", bits = 4, evidence = "opcode.0x5e3", named_by = "opcode.0x5e3" },
+  { name = "joined_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5e3", named_by = "opcode.0x5e3", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "ready_match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5e3", named_by = "opcode.0x5e3", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "queued_battleground", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_dungeon", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_adventure", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_arena", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_warplot", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_rated_battleground", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_open_arena", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_event", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_shiphand", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_world_story", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_prime_level_dungeon", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_prime_level_expedition", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_prime_level_adventure", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_scaled_prime_level_adventure", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_scaled_prime_level_dungeon", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+  { name = "queued_scaled_prime_level_expedition", kind = "unsigned", bits = 1, evidence = "opcode.0x5e3", named_by = "MatchMakingLib.MatchType" },
+]
+
+[[message]]
+id = 0x05CA
+name = "finder_match_ready"
+direction = "server_to_client"
+evidence = "opcode.0x5ca"
+summary = "a match is ready: the client opens the ready window for the time of GameFormula 618"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5ca", named_by = "opcode.0x5ca", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+  { name = "allies_waiting", kind = "unsigned", bits = 32, evidence = "opcode.0x5ca", named_by = "opcode.0x5ca" },
+  { name = "enemies_waiting", kind = "unsigned", bits = 32, evidence = "opcode.0x5ca", named_by = "opcode.0x5ca" },
+]
+
+[[message]]
+id = 0x05CC
+name = "finder_member_accepted"
+direction = "server_to_client"
+evidence = "opcode.0x5cc"
+summary = "one player of a ready match accepted"
+fields = [
+  { name = "ally", kind = "unsigned", bits = 1, evidence = "opcode.0x5cc", named_by = "opcode.0x5cc" },
+]
+
+[[message]]
+id = 0x05BC
+name = "finder_ready_check_off"
+direction = "server_to_client"
+evidence = "opcode.0x5bc"
+summary = "the ready match is off and the player is back in the queue; an empty body"
+fields = []
+
+[[message]]
+id = 0x05C6
+name = "finder_match_joined"
+direction = "server_to_client"
+evidence = "opcode.0x5c6"
+summary = "the player joined a match"
+fields = [
+  { name = "matching_game_map_id", kind = "unsigned", bits = 14, evidence = "opcode.0x5c6", named_by = "opcode.0x5c6" },
+]
+
+[[message]]
+id = 0x05BF
+name = "finder_match_entered"
+direction = "server_to_client"
+evidence = "opcode.0x5bf"
+summary = "the player is inside its match"
+fields = [
+  { name = "matching_game_map_id", kind = "unsigned", bits = 32, evidence = "opcode.0x5bf", named_by = "opcode.0x5bf" },
+]
+
+[[message]]
+id = 0x05C0
+name = "finder_match_exited"
+direction = "server_to_client"
+evidence = "opcode.0x5c0"
+summary = "the player is outside its match, which goes on; an empty body"
+fields = []
+
+[[message]]
+id = 0x05DC
+name = "finder_match_left"
+direction = "server_to_client"
+evidence = "opcode.0x5dc"
+summary = "the player left its match"
+fields = [
+  { name = "match_type", kind = "unsigned", bits = 5, evidence = "opcode.0x5dc", named_by = "opcode.0x5dc", values_type = "MatchType", values = [ { value = 1, name = "dungeon", evidence = "MatchMakingLib.MatchType" }, { value = 3, name = "arena", evidence = "MatchMakingLib.MatchType" }, { value = 4, name = "warplot", evidence = "MatchMakingLib.MatchType" }, { value = 6, name = "open_arena", evidence = "MatchMakingLib.MatchType" }, { value = 16, name = "no_match_type", evidence = "opcode.0x5e3" } ] },
+]
+
+[[message]]
 id = 0x082D
 name = "store_catalog_request"
 direction = "client_to_server"
@@ -7588,6 +7892,53 @@ summary = "the result of a store purchase: whether it succeeded and an error num
 fields = [
   { name = "succeeded", kind = "unsigned", bits = 1, evidence = "opcode.0x98c", named_by = "opcode.0x98c" },
   { name = "error", kind = "unsigned", bits = 5, evidence = "opcode.0x98c", named_by = "opcode.0x98c", values_type = "StoreErrorCode", values = [ { value = 0, name = "catalog_unavailable", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 1, name = "store_disabled", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 2, name = "invalid_offer", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 3, name = "invalid_price", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 4, name = "generic_fail", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 5, name = "purchase_pending", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 6, name = "payment_general", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 7, name = "payment_card_expired", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 8, name = "payment_card_declined", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 9, name = "payment_billing_address", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 10, name = "payment_insufficient_funds", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 11, name = "payment_method_not_found", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 12, name = "payment_no_saved_method", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 13, name = "payment_min_amount", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 14, name = "payment_provider", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 15, name = "payment_fraud", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 16, name = "purchase_velocity_limit", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 17, name = "missing_item_entitlement", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 18, name = "ineligible_gift_recipient", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 19, name = "cannot_use_offer", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 20, name = "missing_entitlement", evidence = "StorefrontLib.CodeEnumStoreError" }, { value = 21, name = "cannot_gift_offer", evidence = "StorefrontLib.CodeEnumStoreError" } ] },
+]
+
+[[message]]
+id = 0x082E
+name = "store_history_request"
+direction = "client_to_server"
+feature = "item_store"
+process = "character_after_unit"
+evidence = "opcode.0x82e"
+summary = "the client asks for the account's purchase history, each time the store's History opens"
+fields = []
+
+[[message]]
+id = 0x0989
+name = "store_catalog_outdated"
+direction = "server_to_client"
+evidence = "opcode.0x989"
+summary = "the store's catalog is out of date, with an empty body: an open store window asks for it again"
+fields = []
+
+[[message]]
+id = 0x098E
+name = "store_purchase_history"
+direction = "server_to_client"
+evidence = "opcode.0x98e"
+summary = "the account's purchase history: the client replaces the whole history it holds, and keeps the rows in the order sent"
+fields = [
+  { name = "purchases", kind = "array", count_bits = 32, element = "store_purchase_row", evidence = "opcode.0x98e", named_by = "opcode.0x98e" },
+]
+
+[[record]]
+name = "store_purchase_row"
+evidence = "0x1400a14c0"
+summary = "one purchase of the history: its id, when it was made, what was paid, the offer's name and whether it was refunded"
+gaps = [
+  { area = "Item store", missing = "no purchase is refunded and none is made for real money, so each history row is sent with no real currency, not refunded and quantity 1" },
+]
+fields = [
+  { name = "purchase_id", kind = "unsigned", bits = 64, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "purchased_at", kind = "unsigned", bits = 64, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "account_currency_type_id", kind = "unsigned", bits = 5, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "real_currency", kind = "unsigned", bits = 3, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "price", kind = "float32", evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "offer_name", kind = "wide_text", evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "refunded", kind = "unsigned", bits = 1, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "refunded_at", kind = "unsigned", bits = 64, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
+  { name = "quantity", kind = "unsigned", bits = 32, evidence = "0x1400a14c0", named_by = "0x1400a14c0" },
 ]
 
 [[record]]

@@ -30,7 +30,8 @@ pub fn frames(effects: List(Effect)) -> List(Frame) {
       | Shell(..)
       | group.Chats(..)
       | group.CopiesToUnit(..)
-      | group.MovesOut -> Error(Nil)
+      | group.MovesOut
+      | group.Enters(..) -> Error(Nil)
     }
   })
 }

@@ -21,6 +21,8 @@
 ////   total the client shows, so the true total follows the entries.
 //// - **A currency below 5** (C.R.E.D.D., Realm Transfer, Rename Token) is shown from the held
 ////   entries alone, so no total of one is sent and no take of one is built.
+//// - **A take and a purchase judge a grant the same way** (`allowed`): a take against what the
+////   account has, a purchase against the entries that wait in the inventory too.
 //// - **A multi-claim entry stays** after a take (`AccountItem.flags.multiRedeem`), so no 0x097C
 ////   is sent for it.
 
@@ -196,6 +198,8 @@ pub type Refusal {
   UnlockAlreadyHeld
   PastMaxCount(entitlement_id: Int)
   FortuneCoinsBlocked
+  /// An entry of the same AccountItem already waits, and a second one would give no more.
+  EntryWaits
 }
 
 /// The take of the entry `entry_id` of the entries the account holds, judged in turn: the entry,
@@ -236,28 +240,68 @@ pub fn take(
     )
     |> result.replace_error(PrerequisiteNotMet(row.prerequisite_id)),
   )
-  let unlock_held = case grant {
-    GrantsItem(item2_id:) ->
-      case generic_unlock.entries_of_item(tables:, item2_id:) {
-        Ok(entries) -> list.all(entries, list.contains(generic_unlocks, _))
-        Error(Nil) -> False
-      }
-    GrantsCurrency(..) | GrantsEntitlement(..) -> False
-  }
-  use <- bool.guard(when: unlock_held, return: Error(UnlockAlreadyHeld))
-  use Nil <- result.try(allowed_by_counts(grant:, counts:))
+  use Nil <- result.try(
+    allowed(tables:, row:, grant:, generic_unlocks:, counts:, waiting: []),
+  )
   Ok(Take(entry_id:, keeps_entry: daily_login.is_multi_claim(row:), grant:))
 }
 
+/// Whether an account can still take one `grant` of the row: it holds `generic_unlocks`, has
+/// `counts` of each entitlement (given plus stored), and the entries `waiting` in its
+/// inventory count as taken already. Refused are: an unlock it holds whole or that an entry of
+/// the same row waits for, an entry of a multi-claim row while one waits, an entitlement past
+/// its maxCount and Fortune Coins under entitlement 49 (`0x1404e34b0`).
+///
+/// The client counts a waiting entry for a multi-claim row only (`0x1404ed920`). Counting one
+/// for an unlock and an entitlement too is the server's choice, so that nobody pays for a thing
+/// that gives nothing: the store window leaves its buy button on there, and shows "purchase
+/// failed" for the refusal.
+pub fn allowed(
+  tables tables: table_store.Tables,
+  row row: AccountItem,
+  grant grant: Grant,
+  generic_unlocks generic_unlocks: List(Int),
+  counts counts: Dict(Int, Int),
+  waiting waiting: List(store.HeldAccountItem),
+) -> Result(Nil, Refusal) {
+  let same_waits = list.any(waiting, fn(one) { one.account_item_id == row.id })
+  let unlock = case grant {
+    GrantsItem(item2_id:) -> generic_unlock.entries_of_item(tables:, item2_id:)
+    GrantsCurrency(..) | GrantsEntitlement(..) -> Error(Nil)
+  }
+  case unlock {
+    Ok(entries) -> {
+      use <- bool.guard(
+        when: list.all(entries, list.contains(generic_unlocks, _)),
+        return: Error(UnlockAlreadyHeld),
+      )
+      use <- bool.guard(when: same_waits, return: Error(EntryWaits))
+      Ok(Nil)
+    }
+    Error(Nil) -> {
+      use <- bool.guard(
+        when: same_waits && daily_login.is_multi_claim(row:),
+        return: Error(EntryWaits),
+      )
+      allowed_by_counts(tables:, grant:, counts:, waiting:)
+    }
+  }
+}
+
 fn allowed_by_counts(
+  tables tables: table_store.Tables,
   grant grant: Grant,
   counts counts: Dict(Int, Int),
+  waiting waiting: List(store.HeldAccountItem),
 ) -> Result(Nil, Refusal) {
   let held = fn(id) { account_entitlement.count(counts:, id:) }
   case grant {
     GrantsEntitlement(entitlement_id:, count:, max_count:) -> {
       use <- bool.guard(
-        when: held(entitlement_id) + count > max_count,
+        when: held(entitlement_id)
+          + waiting_of(tables:, waiting:, entitlement_id:)
+          + count
+          > max_count,
         return: Error(PastMaxCount(entitlement_id:)),
       )
       Ok(Nil)
@@ -275,6 +319,25 @@ fn allowed_by_counts(
   }
 }
 
+/// What the waiting entries would add to the account's count of an entitlement.
+fn waiting_of(
+  tables tables: table_store.Tables,
+  waiting waiting: List(store.HeldAccountItem),
+  entitlement_id entitlement_id: Int,
+) -> Int {
+  list.fold(waiting, 0, fn(sum, one) {
+    let grant =
+      account_item.get(tables:, id: AccountItemId(one.account_item_id))
+      |> result.map(fn(row) { grant_of(tables:, row:) })
+    case grant {
+      Ok(Ok(GrantsEntitlement(entitlement_id: given, count:, ..)))
+        if given == entitlement_id
+      -> sum + count
+      _ -> sum
+    }
+  })
+}
+
 /// The result of 0x0970 that answers a refused take.
 pub fn result_code(refusal refusal: Refusal) -> Int {
   case refusal {
@@ -285,7 +348,8 @@ pub fn result_code(refusal refusal: Refusal) -> Int {
     RowNotInTables(..)
     | Refused(..)
     | UnlockAlreadyHeld
-    | FortuneCoinsBlocked -> daily_login.result_generic_fail
+    | FortuneCoinsBlocked
+    | EntryWaits -> daily_login.result_generic_fail
   }
 }
 
@@ -307,6 +371,7 @@ pub fn refusal_text(refusal refusal: Refusal) -> String {
     PastMaxCount(..) -> "the entitlement would pass its maxCount"
     FortuneCoinsBlocked ->
       "the account holds the entitlement that stops Fortune Coins"
+    EntryWaits -> "an entry of the same AccountItem waits in the inventory"
   }
 }
 

@@ -55,6 +55,8 @@ ItemSlot
 ItemStat
 LevelDifferentialAttribute
 LootPinataInfo
+MatchingGameMap
+MatchingGameType
 PathEpisode
 PathExplorerActivate
 PathLevel

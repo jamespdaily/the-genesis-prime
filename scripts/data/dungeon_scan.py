@@ -19,13 +19,13 @@ layout a prop places (the file '<layout>.<n>.dgn'), whose active prop id is (row
 (`layout_file.props`).
 
 The floors are the surfaces over the place that a body can stand on: of the area files' ground, of the structures
-and layouts the props place, and of each solid model prop's shape in its idle animation, a door's shut one. A prop
-whose row marks it passable (`0x1403757e0`) has none. A floor is no steeper than FLOOR_SLOPE allows and faces up; the
-next surface above it, if any, faces down, a ceiling. Under one that faces up, the ground too, the place is inside a
-solid body: rock, a slab or a stair. A surface that faces both ways at one height, a leaf or a cloth, bounds no body.
-Guess: a triangle's winding gives the way it faces, as it does for the ground and the floors under the client's own
-places in the built dungeons. Whether a walk reaches a floor is not told, and a prop whose row names another start
-animation is read in its idle one.
+and layouts the props place, and of each solid model prop's shape in its idle animation, a door's shut one. A
+building with the layout number NO_LAYOUT places no layout. A prop whose row marks it passable (`0x1403757e0`) has
+none. A floor is no steeper than FLOOR_SLOPE allows and faces up; the next surface above it, if any, faces down, a
+ceiling. Under one that faces up, the ground too, the place is inside a solid body: rock, a slab or a stair. A
+surface that faces both ways at one height, a leaf or a cloth, bounds no body. Guess: a triangle's winding gives the
+way it faces, as it does for the ground and the floors under the client's own places in the built dungeons. Whether
+a walk reaches a floor is not told, and a prop whose row names another start animation is read in its idle one.
 
 The script refuses a model, layout or structure it cannot read, naming it, and writes no list.
 """
@@ -67,6 +67,13 @@ STRUCTURE_DATA_AT = 0x1B0
 NOT_COLLIDING = 8  # a structure triangle's flags low byte the floors leave out, a marked guess
 FLOOR_SLOPE = 0.6  # the least share of a triangle's normal that points up for it to be a floor, a marked guess
 SHEET = 0.05  # two surfaces that face opposite ways within this height are one thin sheet, a marked guess
+NO_LAYOUT = 0xFFFFFFFF  # the layout number of a building that places no layout
+# How far around a place `props_near` looks, marked guesses: the area files within AREAS_NEAR, and of their props
+# those within PROPS_NEAR on the ground, a building (.dgn) within BUILDINGS_NEAR, and HEIGHT_NEAR in height.
+AREAS_NEAR = 250.0
+PROPS_NEAR = 250.0
+BUILDINGS_NEAR = 450.0
+HEIGHT_NEAR = 150.0
 
 
 class Transform(NamedTuple):
@@ -320,20 +327,54 @@ def structures_of(client: Client, model: str) -> list[str]:
     return sectors or paths
 
 
-def world_props(client: Client, asset: str) -> list[Prop]:
-    """Every prop of the world's area files and of the layouts they place, one per id."""
-    folder = asset.replace("\\", "/").lower() + "/"
-    areas = sorted(path for path in client.files if path.startswith(folder) and path.endswith(".area"))
+def _area_folder(asset: str) -> str:
+    return asset.replace("\\", "/").lower()
+
+
+def _placed_by_areas(client: Client, areas: list[str]) -> list[Prop]:
+    """The props of the area files, one per id."""
     found: dict[int, Prop] = {}
     for path, data in client.fetch(areas).items():
         for prop in area_props(path, data):
             found[prop.id] = prop
-    placing = [(prop, "%s.%d.dgn" % (prop.model[:-4], prop.layout)) for prop in found.values() if prop.model.endswith(".dgn")]
+    return list(found.values())
+
+
+def _with_layouts(client: Client, props: list[Prop]) -> list[Prop]:
+    """The props and those of the layouts they place, one per id."""
+    found = {prop.id: prop for prop in props}
+    placing = [
+        (prop, "%s.%d.dgn" % (prop.model[:-4], prop.layout))
+        for prop in props
+        if prop.model.endswith(".dgn") and prop.layout != NO_LAYOUT
+    ]
     layouts = client.fetch([layout for _, layout in placing])
     for prop, layout in placing:
         for inner in layout_props(layout, layouts[layout], prop):
             found[inner.id] = inner
     return list(found.values())
+
+
+def world_props(client: Client, asset: str) -> list[Prop]:
+    """Every prop of the world's area files and of the layouts they place, one per id."""
+    folder = _area_folder(asset) + "/"
+    areas = sorted(path for path in client.files if path.startswith(folder) and path.endswith(".area"))
+    return _with_layouts(client, _placed_by_areas(client, areas))
+
+
+def props_near(client: Client, asset: str, place: tuple[float, float, float]) -> list[Prop]:
+    """The props of the world's area files that stand near the place, and of the layouts those place."""
+    x, y, z = place
+    steps = (-AREAS_NEAR, 0.0, AREAS_NEAR)
+    cells = {terrain_extract.cell(x + east, z + south) for east in steps for south in steps}
+    areas = sorted(terrain_extract.area_path(_area_folder(asset), row, column) for row, column in cells)
+    near = []
+    for prop in _placed_by_areas(client, [path for path in areas if path in client.files]):
+        at_x, at_y, at_z = placed([(0.0, 0.0, 0.0)], prop.chain)[0]
+        reach = BUILDINGS_NEAR if prop.model.endswith(".dgn") else PROPS_NEAR
+        if math.hypot(at_x - x, at_z - z) < reach and abs(at_y - y) < HEIGHT_NEAR:
+            near.append(prop)
+    return _with_layouts(client, near)
 
 
 def shapes_by_model(client: Client, props: list[Prop]) -> dict[str, list[Mesh]]:
@@ -356,12 +397,14 @@ def listed(client: Client, assets: dict[int, str]) -> str:
 
 
 class Scene:
-    """What a floor can be on in one world: its props' colliding triangles, and its ground."""
+    """What a floor can be on in one world: its props' colliding triangles, and its ground. `props` limits it to
+    those props, every prop of the world when none are given."""
 
-    def __init__(self, client: Client, asset: str):
+    def __init__(self, client: Client, asset: str, props: list[Prop] | None = None):
         self.client = client
-        self.asset = asset.replace("\\", "/").lower()
-        props = world_props(client, asset)
+        self.asset = _area_folder(asset)
+        if props is None:
+            props = world_props(client, asset)
         shapes = shapes_by_model(client, props)
         self.meshes: list[tuple[str, Mesh, tuple[float, float, float, float]]] = []
         drawn = {model: structures_of(client, model) for model in {p.model for p in props if not p.model.endswith(".m3")}}

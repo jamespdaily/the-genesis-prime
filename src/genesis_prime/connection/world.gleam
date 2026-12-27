@@ -90,6 +90,7 @@ import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/residence/visit
 import genesis_prime/character/who_list
 import genesis_prime/character/world_entry
 import genesis_prime/connection/character as connection_character
@@ -99,9 +100,9 @@ import genesis_prime/connection/effects.{
 } as connection_effects
 import genesis_prime/connection/entry as connection_entry
 import genesis_prime/connection/state.{
-  type EntryFrom, type Session, type Status, Asked, Entering,
-  FromCharacterSelect, FromInWorld, InWorld, Looking, NotPlaying, Session,
-  Waiting,
+  type EntryFrom, type Lookup, type Session, type Status, Asked, Entering,
+  FriendRows, FromCharacterSelect, FromInWorld, InWorld, Looking, NotPlaying,
+  Presence, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -129,7 +130,7 @@ import genesis_prime/shared/player/after_save.{
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/unit/exchange.{
-  type Answer, type Request, FromMap, FromPresence, FromTrades,
+  type Answer, type Request, FromFriends, FromMap, FromPresence, FromTrades,
 }
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/start as unit_start
@@ -172,11 +173,15 @@ fn outside_the_world(
         | option.Some(character_ask.ClaimingRewardTrack(..))
         | option.Some(character_ask.TakingAccountItem(..))
         | option.Some(character_ask.GivingAccountItem)
+        | option.Some(character_ask.BuyingOffer(..))
+        | option.Some(character_ask.ListingPurchases(..))
         | option.Some(character_ask.UnlockingGeneric(..))
         | option.Some(character_ask.OpeningBag(..))
         | option.Some(character_ask.Crafting(..))
         | option.Some(character_ask.GridCrafting(..))
         | option.Some(character_ask.Decorating(..))
+        | option.Some(character_ask.FindingHome(..))
+        | option.Some(character_ask.ReadingHome(..))
         | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
@@ -398,6 +403,8 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.MailTimer)
     character_rule.OfMarket ->
       character_message.Timer(timer: character_message.MarketTimer)
+    character_rule.OfVisit ->
+      character_message.Fired(trigger: character_message.VisitDue)
   })
 }
 
@@ -428,6 +435,12 @@ fn stay_timers_started(
       commodity.timer_started(state: character.market, now_ms: now.monotonic_ms),
       connection_effects.MovesDeadlineTimer(character_rule.OfMarket, _),
     ),
+    list.map(visit.timer_started(visit: character.visiting), fn(after_ms) {
+      connection_effects.MovesDeadlineTimer(
+        character_rule.OfVisit,
+        deadline_timer.StartDeadlineTimer(after_ms:),
+      )
+    }),
     list.map(
       deadline_timer.moved(
         before: option.None,
@@ -817,7 +830,8 @@ pub fn leaving_to(
         place:,
         health:,
         told:,
-        kind: character_message.Ordered,
+        // A command's way to a place of the Skyplot is to the player's own plot.
+        kind: character_message.ToHome,
       ),
     ),
   )
@@ -841,46 +855,53 @@ pub fn ask_answered(
   )
 }
 
-/// The registry's answer of whether the character of `row` is online, for the lookup the player's
-/// character made (`Looking`): the character writes the 0x0599 for `realm` and the player is in
-/// the world again. An outcome that is not the registry's answer ends the connection, the place
-/// saved, as a lookup the store left unanswered does (genesis_prime/character/character_ask
-/// `Informing`): an error line for no answer, the server's stop for the server beginning to stop.
+/// The directory's answer to the read `what` names, for the character that asked (`Looking`):
+/// the registry's, whether the character of the row is online, or the who table's rows of the
+/// friends. The character takes it and the player is in the world again. An outcome that is not
+/// that answer ends the connection, the place saved, as a lookup the store left unanswered does
+/// (genesis_prime/character/character_ask `Informing`): an error line for no answer, the
+/// server's stop for the server beginning to stop.
 pub fn looked(
   session session: Session,
   now now: Now,
   holder holder: Holder,
-  row row: store.CharacterInfo,
-  realm realm: Int,
+  what what: Lookup,
   outcome outcome: Outcome(Answer),
 ) -> exchange.Handled(Session) {
-  case outcome {
-    step.Answer(FromGame(FromPresence(online:))) ->
+  case what, outcome {
+    Presence(row:, asked:), step.Answer(FromGame(FromPresence(online:))) ->
       in_world_again(
         holder:,
-        taken: connection_character.presence_step(
+        taken: connection_character.in_world_step(
           session:,
           now:,
-          row:,
-          realm:,
-          online:,
+          message: character_message.Presence(row:, asked:, online:),
         ),
       )
-    step.Answer(..) ->
+    FriendRows(reading:, ..), step.Answer(FromGame(FromFriends(found:))) ->
+      in_world_again(
+        holder:,
+        taken: connection_character.in_world_step(
+          session:,
+          now:,
+          message: character_message.FriendsRead(reading:, found:),
+        ),
+      )
+    _, step.Answer(..) ->
       connection_state.end_for(
         session:,
         now:,
-        text: "the registry's lookup was answered by another process",
+        text: "the directory's read was answered by another process",
       )
-    step.NotRunning | step.NoAnswerInTime | step.EndedBeforeAnswer ->
+    _, step.NotRunning | _, step.NoAnswerInTime | _, step.EndedBeforeAnswer ->
       connection_state.told(
         session:,
         now:,
         reason: LostUserServer,
         level: step.LogError,
-        text: client_connection.without_answer(who: "the registry", outcome:),
+        text: client_connection.without_answer(who: "the directory", outcome:),
       )
-    step.StoppedWaiting -> connection_state.stopped(session, now)
+    _, step.StoppedWaiting -> connection_state.stopped(session, now)
   }
 }
 
@@ -974,6 +995,12 @@ pub fn entry_answered(
     when: world_entry.awaiting(entry) == world_entry.AwaitingCopy,
     return: fn() {
       saved_copy_answered(session:, now:, holder:, entry:, from:, outcome:)
+    },
+  )
+  use <- bool.lazy_guard(
+    when: world_entry.awaiting(entry) == world_entry.AwaitingHome,
+    return: fn() {
+      saved_home_answered(session:, now:, holder:, entry:, from:, outcome:)
     },
   )
   case outcome {
@@ -1074,6 +1101,13 @@ pub fn entry_answered(
                   )
                 })
                 |> result.unwrap(#(session, []))
+              let #(session, uninvited) =
+                world_entry.invites_held(entry:)
+                |> result.map(connection_character.invites_left(
+                  session:,
+                  held: _,
+                ))
+                |> result.unwrap(#(session, []))
               // No map takes the player, so it is in the world no more.
               let unlisted =
                 connection_character.who_effect(effect: who_list.exit(
@@ -1083,7 +1117,7 @@ pub fn entry_answered(
               in_character_select(session:, written: [
                 connection_state.log(session:, level: LogWarning, text: warning),
                 unlisted,
-                ..list.flatten([left, unguilded, unchannelled])
+                ..list.flatten([left, unguilded, unchannelled, uninvited])
               ])
             }
           }
@@ -1111,11 +1145,13 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))
+    | step.Answer(FromStore(store.ForHomes(..)))
     | step.Answer(FromStore(store.ForDecor(..)))
     | step.Answer(FromStore(store.ForGuilds(..)))
     | step.Answer(FromHandOff(..))
     | step.Answer(FromSessions(..))
     | step.Answer(FromGame(FromPresence(..)))
+    | step.Answer(FromGame(FromFriends(..)))
     | step.Answer(FromGame(FromTrades(..)))
     | step.NotRunning
     | step.NoAnswerInTime
@@ -1203,6 +1239,35 @@ fn saved_copy_answered(
   }
 }
 
+/// The outcome of the ask of the home a saved place names: an ask with no answer sends the
+/// player where a home that is gone does. A server that is stopping goes on with nothing.
+fn saved_home_answered(
+  session session: Session,
+  now now: Now,
+  holder holder: Holder,
+  entry entry: world_entry.State,
+  from from: EntryFrom,
+  outcome outcome: Outcome(Answer),
+) -> exchange.Handled(Session) {
+  let answered = fn(answer) {
+    world_entry.home_answered(
+      entry,
+      answer:,
+      bind_places: session.settings.bind_places,
+    )
+    |> entry_taken_on(session:, now:, holder:, from:, loaded: _)
+  }
+  case outcome {
+    step.StoppedWaiting -> connection_state.stopped(session, now)
+    step.Answer(FromStore(store.ForHomes(answer))) ->
+      answered(option.Some(answer))
+    step.Answer(_)
+    | step.NotRunning
+    | step.NoAnswerInTime
+    | step.EndedBeforeAnswer -> answered(option.None)
+  }
+}
+
 /// An outcome of world entry's ask that is none of its own answers: the ask table says what
 /// it is (genesis_prime/character/character_ask `Loading` and `Joining`, by the ask that is out).
 fn entry_not_answered(
@@ -1216,6 +1281,8 @@ fn entry_not_answered(
     world_entry.AwaitingMap -> character_ask.Joining
     world_entry.AwaitingCopy ->
       panic as "the saved copy's answer is read before any other"
+    world_entry.AwaitingHome ->
+      panic as "the saved home's answer is read before any other"
   }
   case
     character_ask.next(
@@ -1366,6 +1433,7 @@ fn in_the_world(
   ])
   // Before any other step of the character, which would tell the row as a change.
   |> decided_by_character(now:, message: character_message.WhoEntered)
+  |> decided_by_character(now:, message: character_message.FriendsEntered)
   |> then_carried(
     now:,
     decided: list.flatten([

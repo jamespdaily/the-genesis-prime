@@ -328,11 +328,11 @@ pub fn a_house_go_of_a_living_owner_outside_their_instance_leaves_the_map_then_j
           place: world_entry_support.skyplot_place(),
           health: Some(health_now),
           told: None,
-          kind: character_message.Ordered,
+          kind: character_message.ToHome,
         ),
       )),
     ]
-    as "a paused owner hands the move back as an ordered one to the entry place"
+    as "a paused owner hands the move back, as a way home, to the entry place"
 }
 
 pub fn a_house_go_that_moves_nobody_says_why_by_its_cause_test() -> Nil {
