@@ -1117,3 +1117,48 @@ pub fn a_reset_retires_a_live_held_creature_test() -> Nil {
   // The panel's creature still runs, so only a parasite no longer held would start.
   assert starts_at(joined) == [] as "the boss is held again"
 }
+
+pub fn a_death_told_after_a_reset_counts_in_no_run_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let #(state, _) = at_the_parasites()
+  let #(boss_unit, boss_life) = spawns.creature_of(state:, spawn: boss)
+  let #(_, lumbering_life) = spawns.creature_of(state:, spawn: lumbering)
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(state, _) =
+    spawns.feed(
+      state:,
+      at_ms: 9100,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy(unless_made_since_unix_ms: None),
+      )),
+    )
+  // The boss died of a damage over time before it took the reset's Retire.
+  let #(state, _) =
+    spawns.slain(state:, at_ms: 9101, unit_id: boss_unit, life: boss_life)
+  let state =
+    list.fold([boss_life, lumbering_life], state, fn(state, life) {
+      spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(life)).0
+    })
+  let #(state, _, _) = boards(state, 9300, 1, deck())
+  let #(state, _) =
+    spawns.move_to(
+      state:,
+      at_ms: 9400,
+      connection: 1,
+      place: aboard(-0.2, 87.6),
+    )
+  let #(state, _) = uses(state, [1, 2, 3, ..breaches])
+  let #(state, _) =
+    spawns.move_to(
+      state:,
+      at_ms: 9500,
+      connection: 1,
+      place: aboard(-34.5, 69.1),
+    )
+  let #(state, opened) = uses(state, [21])
+  assert starts_at(opened) == [boss, lumbering]
+    as "the new run starts its own boss"
+  assert counted_of(opened, state, 1, 1500) == [0]
+    as "and counts no death of the run before"
+}

@@ -3076,7 +3076,9 @@ fn expired(
 /// A creature told it was killed: the spawn of that unit and life, in any state that runs
 /// one, is killed for a dungeon's copy, and the events are told the copy's dead in the same
 /// step. With no `KillShared` to follow (not `shared`), the event that uses the unit is told
-/// it was slain. A `Slain` of another life changes nothing.
+/// it was slain. A `Slain` of another life changes nothing, and neither does one of a spawn
+/// a goal holds back: no creature starts there before its goal opens, so that one is of the
+/// run before the copy was made new.
 fn killed(
   state state: State,
   unit_id unit_id: Int,
@@ -3086,6 +3088,10 @@ fn killed(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case running(state:, unit_id:, life:) {
     Ok(#(spawn, _)) -> {
+      use <- bool.guard(
+        when: held_back(state:, events: state.events, spawn:),
+        return: #(state, Effects([])),
+      )
       let state =
         State(..state, copy: dungeon_copy.killed(copy: state.copy, spawn:))
       let #(state, told) = dead_told(state:, now_ms:)
@@ -3795,9 +3801,9 @@ fn object_returned(
   #(state, Effects(effects))
 }
 
-/// Every player's objects decided again after `released_objects` changed: the
-/// static objects each sees from where it stands, without the released ones
-/// (`objects_decided_for_all`).
+/// Every player's objects decided again after `released_objects`, or which spawns the
+/// events hold back, changed: the static objects each sees from where it stands, without
+/// the released and the held ones (`objects_decided_for_all`).
 fn objects_redecided(
   state state: State,
   now_ms now_ms: Int,
@@ -3885,8 +3891,8 @@ fn gone_to_every_player(
   })
 }
 
-/// The spawn is dormant when it was killed in a dungeon's copy or no player sees it
-/// from where it stands, and otherwise a creature starts there with those players as its
+/// The spawn is dormant when it was killed in a dungeon's copy, a goal holds it back
+/// (`stays_away`) or no player sees it from where it stands, and otherwise a creature starts there with those players as its
 /// first viewers. A respawn passes the `ring` of the start, which the creature takes in one step; every
 /// other start passes none and sends the creature an `Approached` for each player of
 /// the ring after its start (`approaches_at_start`).
@@ -4146,8 +4152,8 @@ fn stored_in_sight(
 }
 
 /// Whether the player at `place` sees the static object: it is within sight, its
-/// visibility prerequisite is not in `hidden` (`shown`) and no use released it
-/// (`released_objects`).
+/// visibility prerequisite is not in `hidden` (`shown`), no use released it
+/// (`released_objects`) and no goal holds it back (`held_back`).
 fn object_in_sight(
   state state: State,
   id id: SpawnId,
