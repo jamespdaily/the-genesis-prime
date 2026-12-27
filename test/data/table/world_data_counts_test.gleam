@@ -37,6 +37,11 @@
 ////   (11,852, 13,756, 407, 702, 799 and 13,508 stored spawns in those worlds, the
 ////   faction-0 rows above not among them, the eight trainer rows among them) and
 ////   5,510 stay Friendly to both.
+//// - A creature that names a ResourceConversionGroup starts whatever its faction, a server
+////   choice (`spawn.left_out_of`): one stored row each of Creature2 69025, 69026 and 70419 is
+////   Friendly to both with no quest or link (world database spawns 70326, 20520 and 32196, in
+////   worlds 22, 51 and 1061), so 11,853, 13,757 and 13,509 stored spawns start there and 5,507
+////   stay Friendly to both.
 //// - Harvest nodes (entity type 5) start where the server serves them (`harvest_node.of_creature`) and the row
 ////   records a health above 0. A scratch Python script apart from the server's code, over `spawn.tsv`'s type 5
 ////   rows and the client's Creature2, TradeskillHarvestingInfo and TradeskillTier rows, counts 5,015 of them:
@@ -452,7 +457,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       // 41, 66, 9, 1, 11, 86 and 1 by world, the last term of each.
       // The 7, 8 and 4 stored rows of the vendbots (Creature2 35997, 36130, 36131 and 36133 of
       // faction 219, Friendly to both), which start because the migrations store them as vendors.
-      11_852
+      11_853
         + 7
         + 12
         + 214
@@ -465,7 +470,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + 1001
         // the rows captured at a health of 0
         + 41,
-      13_756
+      13_757
         + 8
         + 13
         + 180
@@ -481,7 +486,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       407 + 20 + placed_started_in(426) + stands_started_in(426) + 3 + 1 + 9,
       702 + placed_started_in(870) + stands_started_in(870) + 1,
       799 + placed_started_in(990) + stands_started_in(990) + 11,
-      13_508
+      13_509
         + 4
         + 5
         + 38
@@ -627,8 +632,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5458, 0, 0]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows and the 19 vendbot rows), no service link, and no row dead"
+    == [5455, 0, 0]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows), no service link, and no row dead"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -715,8 +720,8 @@ pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_te
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5458, 0, 0]
-    as "the rows left out in all worlds: no service link, the 5 taxi rows and the 19 vendbot rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
+    == [5455, 0, 0]
+    as "the rows left out in all worlds: no service link, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })

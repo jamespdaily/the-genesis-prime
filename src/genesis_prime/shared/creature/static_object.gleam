@@ -354,6 +354,7 @@ pub fn standing_at(
         | start_movement.MoveDefault(_)
         | start_movement.FaceUnit(_)
         | start_movement.FacePoint(_)
+        | start_movement.Spin(_)
         | start_movement.RotationDefault(_)
         | start_movement.StateFlags(_)
         | start_movement.StateDefault(_)

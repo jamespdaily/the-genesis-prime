@@ -28,6 +28,7 @@ import genesis_prime/character/character_name
 import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/id.{
   CharacterCustomizationLabelId, ClassId, Item2Id, RaceId,
 }
@@ -1216,6 +1217,7 @@ pub fn a_stored_character_with_world_0_loads_as_no_place_test() -> Nil {
       friendships: [],
       friend_cards: [],
       neighbours: [],
+      privacy: residence_privacy_level.Public,
       residence: None,
       decor: [],
       rest_experience: 0,
@@ -1357,6 +1359,7 @@ pub fn a_load_gives_the_accounts_character_with_its_saved_place_and_not_another_
       friendships: [],
       friend_cards: [],
       neighbours: [],
+      privacy: residence_privacy_level.Public,
       residence: None,
       decor: [],
       rest_experience: 0,
@@ -3097,6 +3100,7 @@ pub fn a_split_item_is_found_with_its_new_guid_after_load_test() -> Nil {
         refund: None,
         durability_lost: 0,
         crafted: None,
+        runes: None,
       ),
     )
     as "opcode.0x111.guid: the new row has the guid the store answered, the same Item2, the destination and the count"
@@ -4605,6 +4609,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
         store.NewStack(
@@ -4619,6 +4624,7 @@ pub fn a_buy_takes_the_credits_and_adds_the_items_in_one_statement_test() -> Nil
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ],
@@ -4731,6 +4737,7 @@ fn buy_one_stack(
           refund: None,
           durability_lost: 0,
           crafted: None,
+          runes: None,
         ),
       ),
     ],
@@ -4834,6 +4841,7 @@ pub fn a_buy_under_a_stale_epoch_changes_nothing_test() -> Nil {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ],
@@ -4873,6 +4881,7 @@ pub fn a_buy_with_too_few_credits_saved_changes_nothing_test() -> Nil {
         refund: None,
         durability_lost: 0,
         crafted: None,
+        runes: None,
       ),
     ),
   ]
@@ -5014,6 +5023,7 @@ pub fn a_buy_into_a_taken_place_changes_nothing_and_names_the_constraint_test() 
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ],
@@ -5069,6 +5079,7 @@ fn sold_with_no_word(
           refund: None,
           durability_lost: 0,
           crafted: None,
+          runes: None,
         ),
       )
     }),
@@ -5616,6 +5627,7 @@ pub fn a_buy_back_in_another_currency_takes_that_currency_in_one_statement_test(
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ],
@@ -5799,6 +5811,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ],
@@ -5816,6 +5829,7 @@ fn two_made(bag_index bag_index: Int) -> List(store.Placed) {
           refund: None,
           durability_lost: 0,
           crafted: None,
+          runes: None,
         ),
       ),
     ]),
@@ -5863,6 +5877,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
                 refund: None,
                 durability_lost: 0,
                 crafted: None,
+                runes: None,
               ),
             ),
           ],
@@ -5880,6 +5895,7 @@ pub fn turn_in_saves_quest_progress_and_rewards_together_test() -> Nil {
               refund: None,
               durability_lost: 0,
               crafted: None,
+              runes: None,
             ),
           ),
         ]),
@@ -6311,6 +6327,7 @@ fn rolled_stack(
       refund: None,
       durability_lost: 0,
       crafted: None,
+      runes: None,
     ),
   )
 }
@@ -6467,6 +6484,7 @@ pub fn a_sale_returns_the_sold_items_word_test() -> Nil {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ]),
@@ -6714,6 +6732,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ],
@@ -6747,6 +6766,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
                 refund: None,
                 durability_lost: 0,
                 crafted: None,
+                runes: None,
               ),
             ),
           ],
@@ -6795,6 +6815,7 @@ pub fn charges_survive_every_statement_test() -> Nil {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ]),
@@ -7398,6 +7419,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
         refund: None,
         durability_lost: 0,
         crafted: None,
+        runes: None,
       ),
     )
   }
@@ -7496,6 +7518,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
         store.SoldWord(
@@ -7508,6 +7531,7 @@ pub fn split_sale_and_purchase_rows_hold_their_flags_test() -> Nil {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ]),
@@ -7598,6 +7622,7 @@ fn timed_stack(
       refund: None,
       durability_lost: 0,
       crafted: None,
+      runes: None,
     ),
   )
 }
@@ -7844,6 +7869,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
         store.SoldWord(
@@ -7856,6 +7882,7 @@ pub fn an_item_moment_is_saved_only_for_the_row_and_epoch_held_test() -> Nil {
             refund: None,
             durability_lost: 0,
             crafted: None,
+            runes: None,
           ),
         ),
       ]),

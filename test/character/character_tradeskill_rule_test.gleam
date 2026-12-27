@@ -23,6 +23,7 @@
 ////   with flags bit 0 and a tier at most the new one), and tells the client no 0x085F for them.
 ////   TradeskillSchematic2 row 374 is tradeskill 17 tier 1 with flags 1.
 
+import character/character_loot_support as loot
 import character/world_entry_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{
@@ -33,6 +34,8 @@ import genesis_prime/character/character_rule.{
   type Out, type Rules, Ask, Ends, Log, StopsWaiting, ToLink, ToUnit,
 }
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/experience
+import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/quest_objective_progress.{
@@ -62,6 +65,7 @@ import gleam/option.{None, Some}
 import gleam/set
 import support/character_rule_driver_support as driver
 import support/facts_support
+import support/path_unlock_support
 import support/quest_request_support
 import support/quest_support
 import support/tradeskill_learn_support as learning
@@ -92,7 +96,7 @@ fn asking_for(
       session_epoch: state.saves.session_epoch,
       changes:,
     )),
-    kind: Tradeskilling(changes:, facts: facts_support.none(), seq:),
+    kind: Tradeskilling(changes:, facts: facts_support.none(), seq: Some(seq)),
   )
 }
 
@@ -222,7 +226,11 @@ pub fn a_learn_asks_the_store_only_when_the_rule_allows_it_test() -> Nil {
         }
         changes -> {
           assert after.asking
-            == Some(Tradeskilling(changes:, facts: facts_support.none(), seq:))
+            == Some(Tradeskilling(
+              changes:,
+              facts: facts_support.none(),
+              seq: Some(seq),
+            ))
             as { row.why <> ": the ask is held" }
           assert outs == [asking_for(state:, rules:, changes:, seq:)]
             as {
@@ -281,7 +289,11 @@ pub fn a_tradeskill_ask_resolves_by_outcome_test() -> Nil {
     State(
       ..player.character,
       tradeskills: book,
-      asking: Some(Tradeskilling(changes:, facts: facts_support.none(), seq:)),
+      asking: Some(Tradeskilling(
+        changes:,
+        facts: facts_support.none(),
+        seq: Some(seq),
+      )),
     )
   let ends = fn(why) {
     [
@@ -488,7 +500,7 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
   use <- owned_test.run(10_000)
   let changes = [learning.held_active(1, 0)]
   let tradeskilling =
-    Tradeskilling(changes:, facts: facts_support.none(), seq: 3)
+    Tradeskilling(changes:, facts: facts_support.none(), seq: Some(3))
   let not_its_own =
     character_ask.NotAsked(
       text: "the save of the tradeskills 1: the answer is none a tradeskill save asked for",
@@ -527,7 +539,7 @@ pub fn a_tradeskill_ask_meets_only_its_own_answer_test() -> Nil {
         == character_ask.ReadStore(reading: character_ask.ReadTradeskilling(
           changes:,
           facts: facts_support.none(),
-          seq: 3,
+          seq: Some(3),
           answer:,
         ))
         as "the tradeskill save reads the answer of the tradeskills"
@@ -681,7 +693,7 @@ pub fn the_unit_learns_the_tradeskill_tiers_its_character_holds_test() -> Nil {
           asking: Some(Tradeskilling(
             changes: [row.saved],
             facts: facts_support.none(),
-            seq:,
+            seq: Some(seq),
           )),
         )
       let #(_, outs) =
@@ -847,4 +859,106 @@ pub fn a_quest_accepted_with_two_tradeskills_held_is_achieved_at_once_test() -> 
     },
   )
     as "the client is told 2 of 2"
+}
+
+/// The tradeskill saves the outs ask the store for.
+fn tradeskill_saves(outs outs: List(Out)) -> List(store.Request) {
+  list.filter(path_unlock_support.asked(outs:), fn(request) {
+    case request {
+      store.Tradeskills(_) -> True
+      _ -> False
+    }
+  })
+}
+
+/// A gain that raises the character to `level`.
+fn rise(level level: Int) -> character_message.Message {
+  character_message.Credited(
+    credited: experience.Credited(
+      progress: experience.Progress(
+        experience: 3000,
+        level:,
+        rest_experience: 0,
+      ),
+      effects: [experience.LevelRose(level:)],
+    ),
+  )
+}
+
+/// The state after the gain that raises it to `level`, the unit's copies applied, and what the
+/// end of that input does: the connection fires it only while the state owes something.
+fn risen(
+  state state: State,
+  rules rules: Rules,
+  level level: Int,
+) -> #(State, List(Out)) {
+  let #(state, outs) = driver.steps(state:, rules:, messages: [rise(level:)])
+  let #(state, _) = driver.applied_each(state:, rules:, outs:)
+  case character.owes_completion(state:) {
+    True -> driver.steps(state:, rules:, messages: [loot.end_of_input()])
+    False -> #(state, [])
+  }
+}
+
+/// The client says Runecrafting is learned by itself at level 15 (LevelUpUnlock 131, text
+/// 451472) and tells a tradeskill only by 0x860 after the login (`opcode.0x860`).
+pub fn a_level_up_to_15_gives_runecrafting_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(player, rules) = driver.a_medic_at(level: 14)
+  let cooking = learning.held_active(2, 0)
+  let runecrafting = learning.held_active(22, 0)
+  let state = State(..player.character, tradeskills: [cooking])
+  let #(asking, asked) = risen(state:, rules:, level: 15)
+  assert tradeskill_saves(outs: asked)
+    == [
+      store.Tradeskills(
+        store.SaveTradeskills(
+          account_id: rules.account_id,
+          character_id: asking.character_id,
+          session_epoch: asking.saves.session_epoch,
+          changes: [runecrafting],
+        ),
+      ),
+    ]
+    as "the level-up asks the store to save Runecrafting"
+  // No answer: the next play's load gives it, so play goes on.
+  let #(_, unanswered) =
+    driver.steps(state: asking, rules:, messages: [
+      character_message.Answered(outcome: NoAnswerInTime),
+    ])
+  assert !driver.ends(outs: unanswered)
+    as "a level-up's save with no answer does not end the connection"
+  let #(saved, answered) =
+    driver.steps(state: asking, rules:, messages: [
+      character_message.Answered(
+        outcome: character_ask.Answered(ForTradeskills(TradeskillsSaved)),
+      ),
+    ])
+  let #(saved, released) =
+    driver.applied_each(state: saved, rules:, outs: answered)
+  let outs = list.append(answered, released)
+  assert by_id(saved.tradeskills) == [cooking, runecrafting]
+    as "the character holds it"
+  let learned =
+    list.flat_map(outs, fn(out) {
+      case out {
+        ToLink(link_message.Frames(frames:)) ->
+          told(list.filter(frames, fn(sent) { sent.message_id == frame_0x860 }))
+        _ -> []
+      }
+    })
+  assert learned == [#(22, 0, 1)] as "the client is told in one 0x860"
+  assert list.any(outs, fn(out) {
+    case out {
+      ToUnit(unit_message.Copy(change: copy.TradeskillsChanged(tiers:), ..)) ->
+        dict.get(tiers, 22) == Ok(1)
+      _ -> False
+    }
+  })
+    as "the unit's copy holds the tier"
+  let #(_, again) =
+    driver.steps(state: saved, rules:, messages: [loot.end_of_input()])
+  assert tradeskill_saves(outs: again) == [] as "it is stored once"
+  let #(_, later) = risen(state: saved, rules:, level: 16)
+  assert tradeskill_saves(outs: later) == [] as "15 to 16 gives nothing"
 }

@@ -4,12 +4,14 @@
 ////   with Spell4 37281 and 37282 and casts Buck 40118; Drokk (32536) strikes with 39183 and
 ////   39184 and casts Tether 39201 and Homing Barrage 39342; Trogun (32531) strikes with 38793
 ////   and 38794; Gurka (33049) casts Deadly Defilement 44304 and Arcane Bolt 51965.
-//// - The client's rows: Spell4 40118 has a castTime of 400; 42764 has an effect of type 17,
-////   which neither reading carries.
-//// - The kits of migration 0130 (its header names each guess): Skullcano's Thunderfoot
-////   (24475) strikes with the guessed 5649 and casts 36309, 36310 and 36437; Octog (24486)
-////   strikes with 36628 and 36650 and casts 41850; Mordechai (24489) strikes with
-////   38458 and 38459 and casts 38461, 39491 and 39493.
+//// - The client's rows: Spell4 40118 has a castTime of 400; 32828 has a damage row with a
+////   tickTime, which neither reading carries.
+//// - The kits of migration 0141, which replaces those of Grond, Drokk, Trogun and Gurka: the
+////   times are bezgelor's Normal times where it has them, else guesses (the migration names
+////   each).
+//// - The kits of migration 0142, which replaces those of 0130 for Skullcano (its header names
+////   each time's source): Thunderfoot (24475), Octog (24486), Mordechai (24489), Gruh'ar
+////   (24490) and Tugga (24493).
 //// - A creature_special row's refusals (`creature_special`), which a boss's special takes too.
 
 import genesis_prime/data/content/refusal.{Refusal, RowId}
@@ -18,6 +20,7 @@ import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/shared/creature/boss_ability.{type Row, Auto, Row, Special}
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special
 import gleam/list
@@ -79,7 +82,7 @@ pub fn a_boss_ability_row_the_load_cannot_take_refuses_the_start_test() -> Nil {
         999_999,
         "the client's Creature2 table has no creature 999999",
       ),
-      #([Row(..buck(), spell4_id: 42_764)], grond, "Spell4 42764"),
+      #([Row(..buck(), spell4_id: 32_828)], grond, "Spell4 32828"),
       #([buck(), Row(..buck(), order_index: 1)], grond, "listed twice"),
       #(
         [buck(), Row(..buck(), spell4_id: 39_342)],
@@ -131,20 +134,20 @@ pub fn a_creature_with_boss_abilities_attacks_with_them_alone_test() -> Nil {
       auto_attack_rows: [punch(grond), punch(gurka)],
     )
     as "the rows load"
-  let kit_special = fn(spell4_id, cooldown_ms, first_ms) {
+  let kit_special = fn(spell4_id, cooldown_ms, first_ms, casts) {
     creature_special.Ref(
       spell4_id:,
       cooldown_ms:,
       first_ms:,
       health_above: 0,
       health_at_most: 100,
-      reading: creature_attack.BossKit,
+      reading: creature_attack.BossKit(casts:),
     )
   }
   let boss = creature_kind.kind_of(kinds:, creature2_id: grond)
   assert #(boss.attack_spell4_id, boss.alternate_spell4_ids, boss.specials)
     == #(Spell4Id(37_281), [Spell4Id(37_282)], [
-      kit_special(40_118, 22_000, 9000),
+      kit_special(40_118, 22_000, 9000, [37_282, 37_281, 40_118]),
     ])
     as "the kit's autos and special, not the creature's other rows"
   let without_autos = creature_kind.kind_of(kinds:, creature2_id: gurka)
@@ -154,8 +157,8 @@ pub fn a_creature_with_boss_abilities_attacks_with_them_alone_test() -> Nil {
       without_autos.specials,
     )
     == #(Spell4Id(5649), [], [
-      kit_special(44_304, 17_500, 14_000),
-      kit_special(51_965, 6000, 3000),
+      kit_special(44_304, 17_500, 14_000, [51_965, 44_304]),
+      kit_special(51_965, 6000, 3000, [51_965, 44_304]),
     ])
     as "a kit with no auto keeps the default attack, not the creature's auto-attack row"
   let assert Error([Refusal(table: "creature_special", ..)]) =
@@ -206,15 +209,30 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       #(39_682, 0, 60_000, 0, 75),
     ]),
     #(24_475, [5649], [
+      #(36_283, 17_000, 30_000, 0, 100),
+      #(36_341, 8000, 17_000, 0, 100),
       #(36_309, 4000, 12_000, 0, 100),
       #(36_310, 8000, 12_000, 0, 100),
-      #(36_437, 20_000, 30_000, 0, 100),
     ]),
-    #(24_486, [36_628, 36_650], [#(41_850, 10_000, 20_000, 0, 100)]),
+    #(24_486, [36_628, 36_650], [
+      #(31_283, 12_000, 32_000, 0, 100),
+      #(41_443, 20_000, 26_000, 0, 100),
+      #(41_850, 10_000, 20_000, 0, 100),
+    ]),
     #(24_489, [38_458, 38_459], [
-      #(38_461, 8000, 15_000, 0, 100),
-      #(39_491, 20_000, 30_000, 0, 100),
+      #(39_481, 16_000, 30_000, 0, 100),
+      #(38_465, 22_000, 38_000, 0, 100),
       #(39_493, 30_000, 45_000, 0, 100),
+    ]),
+    #(24_490, [70_211, 70_210], [
+      #(70_217, 14_000, 26_000, 0, 100),
+      #(41_899, 9000, 22_000, 0, 100),
+      #(41_901, 6000, 22_000, 0, 100),
+    ]),
+    #(24_493, [5649], [
+      #(36_172, 7000, 24_000, 0, 75),
+      #(41_016, 9000, 26_000, 0, 100),
+      #(36_097, 3000, 4500, 75, 100),
     ]),
     #(28_600, [42_008], [
       #(42_116, 0, 30_000, 0, 75),
@@ -243,13 +261,23 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       #(42_675, 40_000, 60_000, 0, 100),
       #(42_494, 45_000, 45_000, 0, 100),
     ]),
-    #(32_531, [38_793, 38_794], []),
-    #(32_534, [37_281, 37_282], [#(40_118, 9000, 22_000, 0, 100)]),
+    #(32_531, [38_793, 38_794], [
+      #(52_512, 22_000, 33_000, 0, 100),
+      #(51_970, 12_000, 17_000, 0, 100),
+    ]),
+    #(32_534, [37_281, 37_282], [
+      #(37_315, 12_000, 30_000, 0, 100),
+      #(37_585, 64_000, 30_000, 0, 100),
+      #(40_118, 9000, 22_000, 0, 100),
+      #(40_117, 21_000, 34_000, 0, 100),
+    ]),
     #(32_536, [39_183, 39_184], [
       #(39_201, 12_000, 70_000, 50, 80),
+      #(59_041, 13_000, 25_000, 0, 80),
       #(39_342, 5000, 5000, 0, 100),
     ]),
     #(33_049, [5649], [
+      #(44_315, 60_000, 60_000, 0, 100),
       #(44_304, 14_000, 17_500, 0, 100),
       #(51_965, 3000, 6000, 0, 100),
     ]),
@@ -296,6 +324,18 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       )
     })
   assert found == kits as "each boss starts with its kit and nothing else"
+  list.each(spawned, fn(spawn) {
+    let listed =
+      list.map(spawn.combat.specials, fn(special) { special.attack.spell4_id })
+    let started =
+      list.flat_map(spawn.combat.specials, fn(special) {
+        creature_combat.gos_of(cast: special.attack.cast)
+        |> list.flat_map(fn(go) { go.starts })
+        |> list.map(fn(child) { child.attack.spell4_id })
+      })
+    assert !list.any(started, list.contains(listed, _))
+      as "no kit lists a spell another of its spells starts"
+  })
   assert boss_ability.creature_ids(rows:) == list.map(kits, fn(kit) { kit.0 })
     as "no committed row is of a creature left out of the kits"
 }

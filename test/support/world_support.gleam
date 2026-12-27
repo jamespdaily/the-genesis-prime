@@ -165,6 +165,7 @@ fn started(
               | step.ZoneChannel(..)
               | step.RealmChannel(..)
               | step.GuildChannel(..)
+              | step.HomeVisitors(..)
               | step.CustomChannel(..)
               | step.WhoIndex
               | step.WhoTable
@@ -257,6 +258,7 @@ fn locate(
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.GuildChannel(..)
+    | step.HomeVisitors(..)
     | step.CustomChannel(..)
     | step.WhoIndex
     | step.WhoTable

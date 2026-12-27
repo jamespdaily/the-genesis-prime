@@ -5,12 +5,12 @@
 //// unit's movement: the kinds of the per-frame batch the client's writer
 //// builds after the time command (1 platform, 2 position, 8 velocity, 11 move
 //// asked, 14 rotation, 24 state flags, 27 mode), which the server relays to
-//// the players who see a unit, every field named, and the ten a server that
+//// the players who see a unit, every field named, and the eleven a server that
 //// moves a unit writes itself, 0 (the time its later commands apply at), 3 (a
 //// timed path), 4 (a path), 5 (a walk along an authored spline, a patrol), 10,
 //// 13, 21 and 26 (the velocity, move, rotation and state that follow a path by
-//// default), 18 (face a unit) and 19 (face a point). Its variants are listed
-//// in `schema.toml` with the client's evidence, and the fact file's
+//// default), 18 (face a unit), 19 (face a point) and 20 (spin). Its variants
+//// are listed in `schema.toml` with the client's evidence, and the fact file's
 //// `opcode.0x637` names the union.
 
 import genesis_prime/data/message/bit_stream.{
@@ -20,6 +20,7 @@ import genesis_prime/data/message/movement_face_point.{type MovementFacePoint}
 import genesis_prime/data/message/movement_face_unit.{type MovementFaceUnit}
 import genesis_prime/data/message/movement_kind_10.{type MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{type MovementKind13}
+import genesis_prime/data/message/movement_kind_20.{type MovementKind20}
 import genesis_prime/data/message/movement_kind_21.{type MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{type MovementKind26}
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
@@ -65,10 +66,7 @@ import gleam/result
 /// (What makes the server send kind 17 (rotation along a chain of splines) in a
 /// message about a unit's movement? Candidate: a unit's rotation follows a
 /// chain of Spline2 splines, as a pair of kind 6 (a guess).) (layout so far in
-/// the fact file's `0x140c1f070`); 20 (What makes the server send kind 20
-/// (spin) in a message about a unit's movement? Candidate: a unit spins, as a
-/// whirlwind attack does.) (layout so far in the fact file's
-/// `movement_command.kind_20`); 22 (What makes the server send kind 22
+/// the fact file's `0x140c1f070`); 22 (What makes the server send kind 22
 /// (movement scale) in a message about a unit's movement? Candidate: a unit
 /// grows or shrinks.) (layout so far in the fact file's
 /// `movement_command.kind_22`); 23 (What makes the server send kind 23 (timed
@@ -125,6 +123,9 @@ pub type RelayedMovement {
   /// Kind 19, read by `movement_face_point`. The fact file's
   /// `movement_command.kind_19` names the kind.
   FacePoint(MovementFacePoint)
+  /// Kind 20, read by `movement_kind_20`. The fact file's
+  /// `movement_command.kind_20` names the kind.
+  Spin(MovementKind20)
   /// Kind 21, read by `movement_kind_21`. The fact file's
   /// `movement_command.kind_21` names the kind.
   RotationDefault(MovementKind21)
@@ -155,6 +156,7 @@ pub fn write(writer writer: Writer, record record: RelayedMovement) -> Writer {
     Rotation(variant) -> movement_rotation.write(writer, variant)
     FaceUnit(variant) -> movement_face_unit.write(writer, variant)
     FacePoint(variant) -> movement_face_point.write(writer, variant)
+    Spin(variant) -> movement_kind_20.write(writer, variant)
     RotationDefault(variant) -> movement_kind_21.write(writer, variant)
     StateFlags(variant) -> movement_state_flags.write(writer, variant)
     StateDefault(variant) -> movement_kind_26.write(writer, variant)
@@ -212,6 +214,7 @@ pub fn read(reader: Reader) -> Result(#(RelayedMovement, Reader), DecodeError) {
       reader
       |> movement_face_point.read
       |> result.map(pair.map_first(_, FacePoint))
+    20 -> reader |> movement_kind_20.read |> result.map(pair.map_first(_, Spin))
     21 ->
       reader
       |> movement_kind_21.read

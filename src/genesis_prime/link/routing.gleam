@@ -369,6 +369,11 @@ pub type Feature {
   Trade
   /// The repair at the open vendor (genesis_prime/character/vendor/vendor_repair).
   Repair
+  /// The requests that put runes into an item's slots
+  /// (genesis_prime/character/item/rune_install).
+  RuneSlots
+  /// A resource conversion (genesis_prime/character/item/conversion).
+  Conversion
   /// The messages of a dungeon's copy, which the message schema names
   /// (genesis_prime/character/instance).
   Instance
@@ -1563,6 +1568,8 @@ fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade
     client_route.Repair -> Repair
+    client_route.RuneSlots -> RuneSlots
+    client_route.Conversion -> Conversion
     client_route.HousingDecor -> HousingDecor
     client_route.HousingPlug -> HousingPlug
     client_route.HousingVisit -> HousingVisit

@@ -27,6 +27,9 @@
 ////   Forwarded(seq, Quest | QuestTurnedIn | Interaction, facts) ─▶ the quest, turn-in or talk rule
 ////   Forwarded(seq, Inventory | SatchelMove | Purchase | BuyBack | Sale, facts), Expiring(facts), ItemsGiven,
 ////   CurrencySet, AccountCurrencySet ─▶ refused: Settled; accepted: Ask(MovingItem | MovingSatchel | Buying | Selling | Repairing | Granting);
+////   Forwarded(seq, Conversion, facts) ─▶ refused: Settled; accepted: Ask(Converting), one save of
+////        every holding it takes and gives (genesis_prime/character/item/conversion); saved:
+////        Copy(Items, before: the conversion's frames); refused by the store: DbFailure
 ////        Answered(ItemsSaved ...) ─▶ Copy(Items, before: the answer's frames), the objectives
 ////        the items open, Copy(Gear) when the worn items give other gear, the expiry timer's moves
 ////   Spend(from, ref, item, facts, teaches) ─▶ Ask(Spending) (one store request: the spend and
@@ -66,6 +69,8 @@
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
 ////        put in the holder and sent to the client (a loot notify and a pickup unit)
+////   a step that raised the level past a hobby's (`store/hobby`: Runecrafting at 15) ─▶ owed, and
+////        at the end of the input: Ask(Tradeskilling), its answer: one 0x0860 and the unit's tiers
 ////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
 ////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request: the next
 ////        place save holds the wear (genesis_prime/character/item/wear)
@@ -174,10 +179,12 @@ import genesis_prime/character/info/info
 import genesis_prime/character/instance
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/interaction
+import genesis_prime/character/item/conversion
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
+import genesis_prime/character/item/rune_install
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/item/wear
@@ -214,6 +221,7 @@ import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/neighbour_invite
 import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
+import genesis_prime/character/residence/privacy
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/residence/visit
@@ -256,7 +264,9 @@ import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/code_enum_tradeskill_result
 import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
+import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/disconnect_reason.{
   type DisconnectReason, LostUserServer,
 }
@@ -295,6 +305,12 @@ import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/repair_asked
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
+import genesis_prime/data/message/resource_convert.{type ResourceConvert}
+import genesis_prime/data/message/rune_install_request.{type RuneInstallRequest}
+import genesis_prime/data/message/rune_slots_asked
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
@@ -328,6 +344,7 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
+import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
@@ -575,6 +592,8 @@ pub type Out {
   Invited(effect: friend_invite.ShellEffect)
   /// A watch, tell or retry timer of the group feature that the host carries out.
   Grouped(effect: group.ShellEffect)
+  /// A change of the group of a home's visitors, or a tell to it, that the host carries out.
+  Visitors(effect: visit.VisitorsEffect)
   /// A watch, unwatch, tell, channel change or retry timer of the guild feature that the host
   /// carries out.
   Guilded(effect: guild.ShellEffect)
@@ -628,6 +647,7 @@ pub fn step(
   }
   let after = items_gained(before: state.items, state: after, rules:)
   let after = progress_gained(before: state, state: after, rules:)
+  let after = hobbies_unlocked(before: state.loaded.level, state: after)
   let #(after, copied) =
     tiers_copied(before: state.tradeskills, state: after, rules:)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
@@ -641,6 +661,7 @@ pub fn step(
         connection: rules.connection,
       ),
     )
+  let #(after, reopened) = entry_rights_changed(before: state, state: after)
   // A changed friend or neighbour list drops what was held of a character that left it and
   // starts the rounds of a first one.
   let #(after, befriended) = friends_changed(before: state, state: after)
@@ -683,6 +704,7 @@ pub fn step(
     list.flatten([
       copied,
       told,
+      reopened,
       befriended,
       levelled,
       lapsed,
@@ -690,6 +712,19 @@ pub fn step(
       calls_after_quest_state(state: after, rules:, outs:),
     ]),
   )
+}
+
+/// The state that owes the hobbies a step's level-up unlocked (`hobby.lacked`): the end of the
+/// input asks the store for them (`hobbies_reconciled`), as an ask is not the unit's event's to
+/// make. Those the character lacked before the rise are the load's to give.
+fn hobbies_unlocked(before before: Int, state state: State) -> State {
+  use <- bool.guard(when: state.loaded.level == before, return: state)
+  let held = state.tradeskills
+  let lacked_before = hobby.lacked(held:, level: before)
+  let unlocked =
+    hobby.lacked(held:, level: state.loaded.level)
+    |> list.filter(fn(entry) { !list.contains(lacked_before, entry) })
+  State(..state, hobbies_owed: list.append(state.hobbies_owed, unlocked))
 }
 
 /// The unit's copy of the tradeskill tiers after a step that changed them: a tradeskill learned
@@ -709,6 +744,67 @@ fn tiers_copied(
   let #(state, out, _) =
     copy_sent(state:, change: TradeskillsChanged(tiers:), before: [])
   #(state, [out])
+}
+
+/// A step that changed who may enter the player's home (its level, its neighbour list or whom
+/// it ignores) tells those who visit that home. The same change may end a link by which the
+/// player itself visits another, so it reads that visit again too. The store holds the change by
+/// then.
+fn entry_rights_changed(
+  before before: State,
+  state state: State,
+) -> #(State, List(Out)) {
+  use <- bool.guard(
+    when: state.privacy == before.privacy
+      && state.neighbouring.neighbours == before.neighbouring.neighbours
+      && {
+      state.friendships == before.friendships
+      || ignored_characters(state:) == ignored_characters(state: before)
+    },
+    return: #(state, []),
+  )
+  let told = case state.residence {
+    Some(held) -> [
+      Visitors(effect: visit.TellsVisitors(residence_id: held.residence_id)),
+    ]
+    None -> []
+  }
+  let #(state, reads) = visit_changed(state:, change: nothing_placed)
+  #(state, list.append(told, reads))
+}
+
+/// A change of the visited home that moves no decor: only who may enter it.
+const nothing_placed =
+  map_answer.PlotChange(placed: [], gone: [], house: map_answer.SameHouse)
+
+/// The visited home changed (`visit.changed`): the timer that reads it again starts, unless one
+/// runs, or the player is on its way out, where the claim made again starts it.
+fn visit_changed(
+  state state: State,
+  change change: map_answer.PlotChange,
+) -> #(State, List(Out)) {
+  let #(visiting, start) = visit.changed(visit: state.visiting, change:)
+  let state = State(..state, visiting:)
+  case start, between_maps(state) || stay_held(state:) {
+    Some(after_ms), False -> #(state, [
+      MovesDeadline(
+        timer: OfVisit,
+        move: deadline_timer.StartDeadlineTimer(after_ms:),
+      ),
+    ])
+    Some(_), True | None, _ -> #(state, [])
+  }
+}
+
+/// `effect` for the group of those who visit the home `visiting` is of, none when it is of none.
+fn visitors_group(
+  visiting visiting: visit.Visit,
+  effect effect: fn(Int) -> visit.VisitorsEffect,
+) -> List(Out) {
+  case visit.stood_on(visit: visiting, own: None) {
+    Some(held) -> [Visitors(effect: effect(held.residence_id))]
+    None -> []
+  }
 }
 
 /// The friends' state after a step that changed the friend list or the neighbour list.
@@ -1644,6 +1740,9 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
       ),
       release:,
     )
+  let joined =
+    visitors_group(visiting: state.visiting, effect: visit.JoinsVisitors)
+  let released = list.append(joined, released)
   // A new unit shows no guild until it is told.
   case guild.nameplate(state.guild) {
     Some(shown) -> {
@@ -1894,8 +1993,6 @@ fn map_change_taken(
         | character_message.Landing -> state.saves.copy
       }
   }
-  let state =
-    State(..state, visiting:, saves: character.Saves(..state.saves, copy:))
   // A move to another world leaves the dungeon copy the player stands in, which closes the
   // countdown's window before the client changes world.
   let world_id = start_place.world_id(place)
@@ -1905,6 +2002,9 @@ fn map_change_taken(
     Some(_) | None -> #(state, [])
   }
   let #(state, left_behind) = left_behind(state:, unit_told: True)
+  // Held after the leave, which is of the old visit.
+  let state =
+    State(..state, visiting:, saves: character.Saves(..state.saves, copy:))
   let #(state, asked) =
     leave_asked(state:, then: character_ask.JoinAt(place:, health:, told:))
   #(state, list.flatten([departed, left_behind, asked]))
@@ -1933,6 +2033,7 @@ fn left_behind(
       friends: friend_status.left(state.friends),
     ),
     list.flatten([
+      visitors_group(visiting: state.visiting, effect: visit.LeavesVisitors),
       chat_outs,
       trade_outs,
       case unit_told {
@@ -2182,6 +2283,10 @@ fn read_store(
       home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
     character_ask.ReadHomeRead(rows:, facts:, answer:) ->
       home_read(state:, rules:, rows:, facts:, answer:)
+    character_ask.ReadPrivacySaved(level:, seq:, answer:) ->
+      privacy_saved(state:, level:, seq:, answer:)
+    character_ask.ReadHomesListed(seq:, answer:) ->
+      homes_listed(state:, rules:, seq:, answer:)
     character_ask.ReadNeighbourFound(by:, name:, answer:) ->
       neighbour_found(state:, by:, name:, answer:)
     character_ask.ReadNeighbouring(asked:, answer:) ->
@@ -2208,6 +2313,18 @@ fn read_store(
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
       repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
+    character_ask.ReadChangingRunes(install:, facts:, seq:, answer:) ->
+      runes_answered(state:, rules:, now:, install:, facts:, seq:, answer:)
+    character_ask.ReadConverting(converting:, facts:, seq:, answer:) ->
+      conversion_answered(
+        state:,
+        rules:,
+        now:,
+        converting:,
+        facts:,
+        seq:,
+        answer:,
+      )
     character_ask.ReadGranting(grant:, answer:) ->
       grant_answered(state:, rules:, grant:, answer:)
     character_ask.ReadTakingCash(
@@ -3927,6 +4044,13 @@ fn friend_told(
         )
       invite_decided(state: State(..state, friendships:), invites:, effects:)
     }
+    // Dropped by a player that does not visit that home.
+    friend_tell.HomeChanged(residence_id:) ->
+      case visit.stood_on(visit: state.visiting, own: None) {
+        Some(held) if held.residence_id == residence_id ->
+          visit_changed(state:, change: nothing_placed)
+        Some(_) | None -> #(state, [])
+      }
     friend_tell.Neighbour(tell:) -> {
       let neighbour_invite.Told(state: neighbouring, card:, effects:) =
         neighbour_invite.told(
@@ -4328,6 +4452,8 @@ fn read_map(
     | character_ask.Buying(..)
     | character_ask.Selling(..)
     | character_ask.Repairing(..)
+    | character_ask.ChangingRunes(..)
+    | character_ask.Converting(..)
     | character_ask.Granting(..)
     | character_ask.TakingCash(..)
     | character_ask.PayingFare(..)
@@ -4379,9 +4505,11 @@ fn read_map(
     | character_ask.SavingOwnStatus(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
+    | character_ask.SavingPrivacy(..)
     | character_ask.Decorating(..)
     | character_ask.FindingHome(..)
     | character_ask.ReadingHome(..)
+    | character_ask.ListingHomes(..)
     | character_ask.FindingNeighbour(..)
     | character_ask.Neighbouring(..)
     | character_ask.Readying
@@ -5916,10 +6044,16 @@ fn forwarded(
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Repair(asked: repair_asked.VendorRepair(message:)) ->
       repair_taken(state:, rules:, seq:, facts:, repair: message)
+    intent_character.Conversion(asked: conversion_asked.ResourceConvert(
+      message:,
+    )) -> conversion_taken(state:, rules:, now:, seq:, facts:, request: message)
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->
       visit_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.RuneSlots(asked: rune_slots_asked.RuneInstallRequest(
+      message:,
+    )) -> rune_fill_requested(state:, rules:, facts:, seq:, message:)
   }
 }
 
@@ -6205,12 +6339,113 @@ fn visit_asked(
         request: store.Homes(store.FindHome(by:, reader: state.character_id)),
         kind: character_ask.FindingHome(by:, name:, seq:, facts:),
       )
+    visit.Saves(level:) ->
+      asks_store(
+        state:,
+        request: store.Residence(store.SetPrivacy(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          level:,
+        )),
+        kind: character_ask.SavingPrivacy(level:, seq:),
+      )
+    visit.Lists ->
+      asks_store(
+        state:,
+        request: store.Homes(store.ListOpenHomes(
+          asker: state.character_id,
+          most: privacy.most_listed,
+          points: privacy.sample_points,
+        )),
+        kind: character_ask.ListingHomes(seq:),
+      )
+    visit.Unsaved(why:) ->
+      answered_intent(
+        state:,
+        seq:,
+        logged: [Log(level: LogInfo, text: why)],
+        frames: basics(state:),
+      )
     visit.Refused(..) as judged
     | visit.GoesHome as judged
     | visit.Stays(..) as judged
     | visit.Joins(..) as judged ->
       home_judged(state:, rules:, seq:, facts:, judged:)
   }
+}
+
+/// An intent answered with these frames, with nobody moved.
+fn answered_intent(
+  state state: State,
+  seq seq: Int,
+  logged logged: List(Out),
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  intent_settled(state:, seq:, before: logged, frames:, told: quiet, copied: [])
+}
+
+/// The 0x010E of the character's home, none for a character with no home.
+fn basics(state state: State) -> List(Frame) {
+  case state.residence {
+    Some(held) -> [
+      world_entry.housing_basics_frame(held, level: state.privacy),
+    ]
+    None -> []
+  }
+}
+
+/// The store's answer to the save of who may enter the player's home. The client changes
+/// nothing until the 0x010E that follows the save (`opcode.0x10e`).
+fn privacy_saved(
+  state state: State,
+  level level: ResidencePrivacyLevel,
+  seq seq: Int,
+  answer answer: store.ResidenceAnswer,
+) -> #(State, List(Out)) {
+  let unsaved = fn(log_level, text) {
+    let logged = [Log(level: log_level, text:)]
+    answered_intent(state:, seq:, logged:, frames: [])
+  }
+  case answer {
+    store.PrivacySaved -> {
+      let state = State(..state, privacy: level)
+      answered_intent(state:, seq:, logged: [], frames: basics(state:))
+    }
+    store.ResidenceNotHeld ->
+      unsaved(
+        LogWarning,
+        "a later login holds the character, so no privacy level was saved",
+      )
+    store.ResidenceRefused(constraint:) ->
+      unsaved(
+        LogError,
+        "a privacy level was refused by the constraint " <> constraint,
+      )
+    store.ResidenceSettled(..) | store.ResidenceAlreadySettled(..) ->
+      panic as "a privacy save was answered as a settle"
+  }
+}
+
+/// The store's answer to the ask of the random homes.
+fn homes_listed(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  answer answer: Option(store.HomeAnswer),
+) -> #(State, List(Out)) {
+  let frames = case answer {
+    Some(store.OpenHomes(homes:)) -> [
+      privacy.list_frame(homes:, realm_id: rules.realm_id),
+    ]
+    None -> []
+    Some(store.HomeFound(..))
+    | Some(store.HomeRead(..))
+    | Some(store.NoHome(..))
+    | Some(store.NoOwner) ->
+      panic as "the store answered the list of homes with another answer"
+  }
+  answered_intent(state:, seq:, logged: unanswered_logged(answer:), frames:)
 }
 
 /// The player as a visit is judged for it, its unit's facts beside.
@@ -6267,8 +6502,8 @@ fn home_judged(
   facts facts: unit_facts.Facts,
   judged judged: visit.Judged,
 ) -> #(State, List(Out)) {
-  let settled = fn(before, frames) {
-    intent_settled(state:, seq:, before:, frames:, told: quiet, copied: [])
+  let settled = fn(logged, frames) {
+    answered_intent(state:, seq:, logged:, frames:)
   }
   let goes = fn(kind) {
     let #(state, told) = settled([], [])
@@ -6283,8 +6518,8 @@ fn home_judged(
       settled([Log(level: LogInfo, text: "a visit moved nobody: " <> why)], [])
     visit.GoesHome -> goes(character_message.ToHome)
     visit.Joins(home:) -> goes(character_message.ToVisit(home:))
-    visit.Searches(..) ->
-      panic as "the store is asked before what it answers is judged"
+    visit.Searches(..) | visit.Saves(..) | visit.Unsaved(..) | visit.Lists ->
+      panic as "this judgement is acted on where the press is judged"
   }
 }
 
@@ -6299,11 +6534,16 @@ fn to_plots(
   ordered_to(state:, place:, health:, kind:)
 }
 
-/// The visit's timer fired: the store is asked for what the visit needs of the home.
+/// The visit's timer fired: the store is asked for what the visit needs of the home. A player
+/// on its way out is not judged, and what was to be read is kept.
 fn visit_due(
   state state: State,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
+  use <- bool.guard(
+    when: between_maps(state) || stay_held(state:),
+    return: #(state, []),
+  )
   let #(visiting, due) = visit.due(visit: state.visiting)
   let state = State(..state, visiting:)
   case due {
@@ -7734,19 +7974,7 @@ fn event_taken(
           State(..state, claiming: None),
           [],
         )
-        map_answer.PlotChanged(change:) -> {
-          let #(visiting, start) = visit.changed(visit: state.visiting, change:)
-          let moves = case start {
-            Some(after_ms) -> [
-              MovesDeadline(
-                timer: OfVisit,
-                move: deadline_timer.StartDeadlineTimer(after_ms:),
-              ),
-            ]
-            None -> []
-          }
-          #(State(..state, visiting:), moves)
-        }
+        map_answer.PlotChanged(change:) -> visit_changed(state:, change:)
         map_answer.PropStood(decor_id:, unit_id:) ->
           writing(
             state,
@@ -8497,7 +8725,7 @@ fn completing(
                 rules:,
                 asker: character_ask.HousingQuest,
               )
-            False -> titles_reconciled(state:, rules:, now:, facts:)
+            False -> hobbies_reconciled(state:, rules:, now:, facts:)
           }
       }
     _, _, _ -> #(state, [])
@@ -8534,6 +8762,28 @@ fn event_paid(
     facts:,
     seq: None,
   )
+}
+
+/// The hobbies a level-up gave (`State.hobbies_owed`), asked of the store in one save before
+/// the titles. They are taken off as they are asked: a save the store did not make is made again
+/// by the next play's load.
+fn hobbies_reconciled(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.hobbies_owed {
+    [] -> titles_reconciled(state:, rules:, now:, facts:)
+    changes ->
+      tradeskills_asked(
+        state: State(..state, hobbies_owed: []),
+        rules:,
+        changes:,
+        facts:,
+        seq: None,
+      )
+  }
 }
 
 /// The titles the character is owed (`State.titles_owed`: those the load found missing, those
@@ -9190,6 +9440,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | StartsFriendRound(..)
     | Invited(..)
     | Grouped(..)
+    | Visitors(..)
     | Guilded(..)
     | Channelled(..)
     | Traded(..)
@@ -10490,13 +10741,7 @@ fn achievements_earned(
     True -> [achievement_earn.LevelReached(level:)]
     False -> []
   }
-  let standings =
-    list.map(turn_in.gains, fn(gain) {
-      achievement_stands.standing_reached(
-        faction2_id: gain.faction2_id,
-        reputation: gain.after,
-      )
-    })
+  let standings = standings_reached(turn_in.gains)
   achievement_earn.earned_by(
     tables: rules.tables,
     held: state.achievements,
@@ -11287,6 +11532,97 @@ fn repair_taken(
   }
 }
 
+/// The client's 0x00D7: a refusal is logged, a full bag is told as Item_InventoryFull, and a
+/// conversion that passes is one save of the store. A stack offered in the open trade is not
+/// taken.
+fn conversion_taken(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  request request: ResourceConvert,
+) -> #(State, List(Out)) {
+  case
+    conversion.decide(
+      request:,
+      window: interaction.converter_held(
+        window: state.window,
+        player: standing_of(state:, place: facts.place),
+        facts:,
+        tables: rules.tables,
+      ),
+      holdings: conversion_holdings(state:),
+      tables: rules.tables,
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  {
+    Error(conversion.NoRoom(item_guid: Some(guid), ..) as refusal) ->
+      answered_intent(
+        state:,
+        seq:,
+        logged: [
+          Log(level: LogWarning, text: conversion.describe(refusal:)),
+        ],
+        frames: [inventory.failed(guid:, code: inventory.inventory_full)],
+      )
+    Error(refusal) ->
+      intent_dropped(state:, seq:, text: conversion.describe(refusal:))
+    Ok(converting) -> {
+      let state = State(..state, logged: converting.logged)
+      unless_offered(
+        state:,
+        guids: list.map(converting.taken, fn(stack) { stack.item_guid }),
+        refused: fn(guid) {
+          intent_refused(state:, seq:, frame: busy_frame(guid))
+        },
+        taken: fn() {
+          asks_store(
+            state:,
+            request: store.Items(store.ConvertResource(
+              account_id: rules.account_id,
+              character_id: state.character_id,
+              session_epoch: state.saves.session_epoch,
+              taken: converting.taken,
+              satchel: converting.satchel,
+              placed: converting.placed,
+              currencies: converting.currencies,
+              account_currencies: converting.account_currencies,
+              reputations: converting.reputations,
+            )),
+            kind: character_ask.Converting(converting:, facts:, seq:),
+          )
+        },
+      )
+    }
+  }
+}
+
+/// What the reputation gains reach, for the achievements.
+fn standings_reached(
+  gains: List(reputation_standing.Gain),
+) -> List(achievement_earn.Subject) {
+  list.map(gains, fn(gain) {
+    achievement_stands.standing_reached(
+      faction2_id: gain.faction2_id,
+      reputation: gain.after,
+    )
+  })
+}
+
+/// What the character holds that a conversion reads and changes.
+fn conversion_holdings(state state: State) -> conversion.Holdings {
+  conversion.Holdings(
+    items: state.items,
+    materials: state.materials,
+    currencies: state.currencies,
+    account_currencies: state.account_currencies,
+    standings: state.standings,
+    base_faction: state.loaded.faction_id,
+    logged: state.logged,
+  )
+}
+
 /// The player died: each worn item that holds durability loses a share of it at once, the
 /// client is told and the unit is given the items and, when one broke, its gear
 /// (`items_left`). The store is asked nothing, so a death never waits for it: the next place
@@ -11527,16 +11863,7 @@ fn tradeskill_taken(
         )
       {
         tradeskill_book.Learned(changes:, ..) ->
-          asks_store(
-            state:,
-            request: store.Tradeskills(store.SaveTradeskills(
-              account_id: rules.account_id,
-              character_id: state.character_id,
-              session_epoch: state.saves.session_epoch,
-              changes:,
-            )),
-            kind: character_ask.Tradeskilling(changes:, facts:, seq:),
-          )
+          tradeskills_asked(state:, rules:, changes:, facts:, seq: Some(seq))
         tradeskill_book.AlreadyActive ->
           intent_settled(
             state:,
@@ -11563,6 +11890,27 @@ fn tradeskill_taken(
   }
 }
 
+/// The ask of the store to save the entries `changes`, for the client's intent `seq` when a
+/// learn made them and for none when a level-up gave them.
+fn tradeskills_asked(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldTradeskill),
+  facts facts: unit_facts.Facts,
+  seq seq: Option(Int),
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.Tradeskills(store.SaveTradeskills(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      changes:,
+    )),
+    kind: character_ask.Tradeskilling(changes:, facts:, seq:),
+  )
+}
+
 /// A learn that is not taken: one log line (a warning the first time its key is met on the
 /// connection, a debug line after), and the intent settles at once with no frame.
 fn tradeskill_refused(
@@ -11585,7 +11933,8 @@ fn tradeskill_refused(
 
 /// The store answered a tradeskill save: entries stored, or already stored, are written to the
 /// book and told in one 0x0860 each, in the order of the changes, because the client holds only
-/// an entry this login told it; the frames ride in the settled intent, followed by what the new
+/// an entry this login told it; the frames ride in the settled intent, or are written when a
+/// level-up asked (no intent), followed by what the new
 /// book counts for the quests (the 0x361 and 0x35C of `settled_by`). A character another login
 /// holds, or an entry the database refused, changes nothing and tells nothing, and play goes on.
 fn tradeskill_answered(
@@ -11594,7 +11943,7 @@ fn tradeskill_answered(
   now now: Now,
   facts facts: unit_facts.Facts,
   changes changes: List(store.HeldTradeskill),
-  seq seq: Int,
+  seq seq: Option(Int),
   answer answer: store.TradeskillsAnswer,
 ) -> #(State, List(Out)) {
   let named = tradeskill_book.save_named(changes:)
@@ -11616,7 +11965,7 @@ fn tradeskill_answered(
     }
     let state = tiers_owed(state:, rules:, changes:)
     let #(state, settled) = settled_by(state:, rules:, now:, facts:)
-    intent_settled(
+    settled_or_written(
       state:,
       seq:,
       before: list.append(logs, copy),
@@ -11629,7 +11978,7 @@ fn tradeskill_answered(
     )
   }
   let nothing_told = fn(log) {
-    intent_settled(
+    settled_or_written(
       state:,
       seq:,
       before: [log],
@@ -11728,14 +12077,7 @@ fn intent_refused(
   seq seq: Int,
   frame frame: Frame,
 ) -> #(State, List(Out)) {
-  intent_settled(
-    state:,
-    seq:,
-    before: [],
-    frames: [frame],
-    told: quiet,
-    copied: [],
-  )
+  answered_intent(state:, seq:, logged: [], frames: [frame])
 }
 
 /// The client's 0x06BD for `path`, decided by `path_window.decide` against the combat fact the
@@ -13175,8 +13517,9 @@ fn home_answered(
     store.ResidenceSettled(residence:)
     | store.ResidenceAlreadySettled(residence:) ->
       writing(state: State(..state, residence: Some(residence)), frames: [
-        world_entry.housing_basics_frame(residence),
+        world_entry.housing_basics_frame(residence, level: state.privacy),
       ])
+    store.PrivacySaved -> panic as "a settle was answered as a privacy save"
     store.ResidenceNotHeld -> #(state, [
       Log(
         level: LogWarning,
@@ -13657,6 +14000,7 @@ fn settle_answered(
       writing(state: State(..state, residence: Some(residence)), frames: [
         chat.system_line_frame(text: held_line(residence, "was already settled")),
       ])
+    store.PrivacySaved -> panic as "a settle was answered as a privacy save"
     store.ResidenceNotHeld ->
       not_saved(Log(
         level: LogWarning,
@@ -13672,6 +14016,19 @@ fn settle_answered(
   }
 }
 
+/// Whether the player is paused, or camps or ends from the pull of its unit's report on: nothing
+/// is asked for it then.
+fn stay_held(state state: State) -> Bool {
+  let pulls_to_leave = case state.pulling {
+    Some(character.Pulling(then: after_save.Camped, ..))
+    | Some(character.Pulling(then: after_save.Leaving(..), ..)) -> True
+    Some(character.Pulling(then: after_save.Playing, ..))
+    | Some(character.Pulling(then: after_save.Rejoining(..), ..))
+    | None -> False
+  }
+  state.paused || pulls_to_leave || save_held(state:)
+}
+
 /// The item expiry timer fired: the first held item whose moment has come is deleted as the
 /// player's own delete is, with the reason Expired. A firing before the earliest moment, or
 /// after the item left, only starts the timer again. A paused player is asked nothing, as the
@@ -13684,17 +14041,7 @@ fn expiring(
   now now: Now,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
-  let pulls_to_leave = case state.pulling {
-    Some(character.Pulling(then: after_save.Camped, ..))
-    | Some(character.Pulling(then: after_save.Leaving(..), ..)) -> True
-    Some(character.Pulling(then: after_save.Playing, ..))
-    | Some(character.Pulling(then: after_save.Rejoining(..), ..))
-    | None -> False
-  }
-  use <- bool.guard(
-    when: state.paused || pulls_to_leave || save_held(state:),
-    return: #(state, []),
-  )
+  use <- bool.guard(when: stay_held(state:), return: #(state, []))
   case
     item_expiry.due(
       items: state.items,
@@ -14461,6 +14808,248 @@ fn repair_answered(
       frames:,
       items:,
       currencies:,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+    ),
+  )
+}
+
+/// 0x085B: the runes put into the slots of an item. A request the rule accepts is saved by
+/// the store before anything is told; any other is answered at once with its 0x085D and
+/// changes nothing. An item offered in the open trade is refused as busy.
+fn rune_fill_requested(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  message message: RuneInstallRequest,
+) -> #(State, List(Out)) {
+  use <- unless_offered(state:, guids: [message.item_guid], refused: fn(guid) {
+    intent_refused(state:, seq:, frame: busy_frame(guid))
+  })
+  case
+    rune_install.plan(
+      tables: rules.tables,
+      items: state.items,
+      offered: trade.offered(trade: state.trade, items: state.items),
+      wearer: wearer_of(state:, rules:, place: facts.place),
+      guid: message.item_guid,
+      ids: message.rune_item_ids,
+    )
+  {
+    Ok(install) ->
+      asks_store(
+        state:,
+        request: store.Items(store.ChangeItemRunes(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          item: install.item,
+          flags_set: install.flags_set,
+          runes: install.runes,
+          taken: install.taken,
+        )),
+        kind: character_ask.ChangingRunes(install:, facts:, seq:),
+      )
+    Error(rune_install.Refused(code:)) ->
+      intent_refused(
+        state:,
+        seq:,
+        frame: rune_install.result_frame(result: code),
+      )
+    Error(rune_install.Broken(item2_id:, error:)) -> #(state, [
+      Breaks(
+        text: "a rune fill cannot read the tables for Item2 "
+        <> int.to_string(item2_id.value)
+        <> ": "
+        <> equip_requirement.describe(error:),
+      ),
+    ])
+  }
+}
+
+/// The store answered the runes put into an item. Saved: the runes leave the bags, the item
+/// is soulbound and holds them, and the client is told in that order, then the result
+/// (`rune_install.installed`). A save the store did not make changes nothing and is told
+/// UnknownError. Any other answer ends the connection, the state kept.
+fn runes_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  install install: rune_install.Install,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let named =
+    "the runes put into item " <> int.to_string(install.item.item_guid)
+  let held_before = state.items
+  let left = fn(logs, frames, items) {
+    items_left(
+      state:,
+      rules:,
+      now:,
+      facts:,
+      seq: Some(seq),
+      left: ItemsLeft(
+        logs:,
+        frames:,
+        items:,
+        currencies: state.currencies,
+        buyback: state.buyback,
+        spend_answered: None,
+        timer: fn(held) { items_timer(before: held_before, after: held, now:) },
+      ),
+    )
+  }
+  let not_made = fn(level, why) {
+    left(
+      [Log(level:, text: named <> " changed nothing: " <> why)],
+      [
+        rune_install.result_frame(
+          result: code_enum_tradeskill_result.UnknownError,
+        ),
+      ],
+      state.items,
+    )
+  }
+  case answer {
+    store.ItemsSaved -> {
+      let #(items, frames) =
+        rune_install.installed(items: state.items, install:)
+      left([], frames, items)
+    }
+    store.ItemsNotSaved ->
+      not_made(
+        LogWarning,
+        "a later login holds the character, or the item or the runes are not as the server held them",
+      )
+    store.SaveRefused(constraint:) ->
+      not_made(
+        LogError,
+        "the store refused the change by the constraint " <> constraint,
+      )
+    store.CurrencySet(..)
+    | store.ItemMade(..)
+    | store.StacksMade(..)
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..) ->
+      items_answer_ends(
+        state:,
+        named:,
+        answer:,
+        held: "the item and the runes",
+        asked: "a rune fill",
+      )
+  }
+}
+
+/// The store answered a conversion's save. A save it did not make changes nothing: the client
+/// is told DbFailure of the stack taken, when an item was, and the log says why.
+fn conversion_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  converting converting: conversion.Converting,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: store.ItemsAnswer,
+) -> #(State, List(Out)) {
+  let not_saved = fn(why) {
+    answered_intent(
+      state:,
+      seq:,
+      logged: [
+        Log(
+          level: LogWarning,
+          text: "the conversion was not saved, so nothing changes: " <> why,
+        ),
+      ],
+      frames: case conversion.source_guid(converting:) {
+        Some(guid) -> [inventory.failed(guid:, code: inventory.db_failure)]
+        None -> []
+      },
+    )
+  }
+  case answer {
+    store.StacksMade(made:) ->
+      conversion_saved(state:, rules:, now:, converting:, facts:, seq:, made:)
+    store.ItemsNotSaved ->
+      not_saved(
+        "a later login holds the character, or what it takes and gives is not as held",
+      )
+    store.SaveRefused(constraint:) ->
+      not_saved("the store refused it by the constraint " <> constraint)
+    store.ItemMade(..)
+    | store.ItemsSaved
+    | store.Bought(..)
+    | store.Sold(..)
+    | store.TurnedIn(..)
+    | store.DailyLoginClaimed(..)
+    | store.RewardTrackClaimed(..)
+    | store.RewardTrackAlreadyClaimed(..)
+    | store.DailyLoginAlreadyClaimed(..)
+    | store.CurrencySet(..) ->
+      items_answer_ends(
+        state:,
+        named: "the conversion",
+        answer:,
+        held: "what it takes and gives",
+        asked: "a conversion",
+      )
+  }
+}
+
+/// The saved conversion: every holding changes together and the client is told.
+fn conversion_saved(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  converting converting: conversion.Converting,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let held_before = state.items
+  let after =
+    conversion.applied(
+      holdings: conversion_holdings(state:),
+      converting:,
+      made:,
+    )
+  let state =
+    achievements_owed_by(
+      state: State(
+        ..state,
+        materials: after.materials,
+        account_currencies: after.account_currencies,
+        standings: after.standings,
+      ),
+      rules:,
+      subjects: standings_reached(converting.gains),
+    )
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs: [],
+      frames: conversion.frames(
+        converting:,
+        made:,
+        tables: rules.tables,
+        now_unix_ms: step.unix_milliseconds(now:),
+      ),
+      items: after.items,
+      currencies: after.currencies,
       buyback: state.buyback,
       spend_answered: None,
       timer: fn(held) { items_timer(before: held_before, after: held, now:) },

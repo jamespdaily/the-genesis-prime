@@ -3454,6 +3454,7 @@ Creature2	71193	a commodity broker	commodity_table_test
 Creature2	33049	Darkwitch Gurka, which migration 0115 stands in the Ruins of Kel Voreth	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	37281	Grond's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	37282	Grond's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	40117	Grond's Headbutt (migration 0141)	boss_ability_test, and every content load over a migrated database
 Spell4	40118	Grond's Buck (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	39183	Drokk's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	39184	Drokk's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
@@ -4031,6 +4032,22 @@ Spell4	38461	Skullcano boss kit	boss_ability_test, and every content load over a
 Spell4	39491	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Spell4	39493	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test
+Spell4	37223	Grond's Mutilate	boss_child_cast_test
+Spell4	37315	Grond's Thrash	boss_child_cast_test
+Spell4	37585	Grond's Bellow	boss_child_cast_test
+Spell4	40109	Thrash's spin	boss_child_cast_test
+Spell4	48829	Thrash's sand blast	boss_child_cast_test
+Spell4	50232	Bellow's Subdue	boss_child_cast_test
+Spell4	59041	Drokk's Suppression Wave	boss_child_cast_test
+Spell4	52512	Trogun's Forgemaster's Call	boss_child_cast_test
+Spell4	51970	Trogun's Volcanic Strike	boss_child_cast_test
+Spell4	52507	a Volcanic Strike child of Fluff alone	boss_child_cast_test
+Spell4	58751	a Call child of a RavelSignal alone	boss_child_cast_test
+Spell4	58767	Flame Sphere Explosion	boss_child_cast_test
+Spell4	59762	a Call child behind a gate that always fails	boss_child_cast_test
+Spell4	44315	Gurka's Blinding Flash	boss_child_cast_test
+Spell4	51974	Blinding Flash's Blind	boss_child_cast_test
+Spell4	40117	Grond's Headbutt	boss_child_cast_test
 Quest2	4749	a reward choice offered by class	tutorial_bot_test
 Quest2	5596	a reward choice offered by class	tutorial_bot_test
 Quest2	8165	turned in untaken with a mention	tutorial_bot_test
@@ -4077,6 +4094,9 @@ PublicEventObjective	4698	Infestation objective that closes the supplies	prerequ
 Item2	13099	Nano Tech Parts, the scrap a salvage gives below item level 35	salvage_yield_test, character_loot_bag_rule_test
 Item2	15869	a decor item the salvage tests salvage (type 155, stack 99)	character_loot_bag_rule_test, trade_lock_test
 Item2	30562	a decor item of Item2 flags 0x101, which the client refuses to salvage	character_loot_bag_rule_test
+TradeskillSchematic2	3516	a Runecrafting recipe (tradeskill 22, tier 1, flags 1): 1 of Item2 78240 from 2 of the sign 78089 and 1 of the fragment 78096	craft_spell_test, character_craft_rule_test, game_wire_craft_test
+TradeskillSchematic2	4140	a fusion rune recipe of Runecrafting: 1 of Item2 81177 from 24 of the sign 78095 and 12 of the fragment 78103	character_craft_rule_test
+Creature2	49962	Runecrafting Station, activationFlags 0x400000, faction 219	interaction_station_test, game_wire_craft_test
 PublicEvent	95	Expedition: Infestation	dungeon_event_test
 World	1232	Infestation	dungeon_test, map_dungeon_test
 World	51	Exile capital continent, type 1, with no dungeon record	dungeon_test
@@ -4119,3 +4139,45 @@ PublicEventObjective	4703	Infestation objective	expedition_event_test
 TargetGroup	2323	Infestation medical supplies of objective 230	expedition_event_test
 TargetGroup	2324	Infestation vents of objective 228	expedition_event_test
 TargetGroup	4516	Infestation breaches of objective 1007	expedition_event_test
+Creature2	13546	Protostar vendor whose conversion group 11 takes Item2 6998 for faction 260 reputation	interaction_converter_test, conversion_test
+Creature2	69025	converter of group 29 (item to item), faction 363, Friendly to both player factions	conversion_test, spawn_test
+Creature2	70419	converter of group 30 (Protostar Promissory Note to reputation), faction 219	conversion_test, spawn_test
+Creature2	71753	converter of group 44, whose one row 60 turns an item into itself	conversion_test
+Item2	6998	source of ResourceConversion 18	conversion_test
+Item2	42569	source of ResourceConversion 44	conversion_test
+Item2	50719	target of ResourceConversion 44	conversion_test
+Item2	81325	source and target of ResourceConversion 60	conversion_test
+Faction2	260	target of ResourceConversion 18	conversion_test
+Faction2	1323	target of ResourceConversion 46	conversion_test
+Spell4	36283	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36341	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	31283	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41443	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	39481	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	38465	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36172	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41016	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36097	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	70210	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	70211	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	70217	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41899	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41901	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	63270	a child Tugga's Molten Rain names and no boss casts	boss_child_cast_test, coverage_test
+Spell4	41853	a child Gruh'ar's Debilitating Barrage names and no boss casts	boss_child_cast_test, coverage_test
+Spell4	63304	the spell of the effect Molten Rain's area gate asks for	boss_child_cast_test
+Item2	78247	an Air rune	rune_install_rule_test
+Item2	78242	a Water rune	rune_install_rule_test
+Item2	78244	an Earth rune	rune_install_rule_test
+Item2	78253	a Logic rune	rune_install_rule_test
+Item2	78250	a Life rune	rune_install_rule_test
+Item2	78597	an Air rune of a set	rune_install_rule_test
+Item2	78632	a Fire rune of a set	rune_install_rule_test
+Item2	81037	a second rune with a spell	rune_install_rule_test
+Item2	90720	a rune worn once	rune_install_rule_test
+Item2	90178	a chest host of item level 135	rune_install_rule_test
+Item2	90179	a leg host of item level 135	rune_install_rule_test
+Item2	84303	a PvP chest host of item level 70	rune_install_rule_test
+Item2	80966	a rune no PvP item takes	rune_install_rule_test
+Item2	11642	legs of item level 10	rune_install_rule_test, gear_rune_test
+Item2	78240	a plain Fire rune	rune_install_rule_test, gear_rune_test

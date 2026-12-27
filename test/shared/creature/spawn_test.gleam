@@ -817,6 +817,31 @@ pub fn a_linked_creature_friendly_to_both_factions_starts_test() -> Nil {
   assert left_out(selection:, reason: FriendlyToBoth) == 1
 }
 
+pub fn a_converter_friendly_to_both_factions_still_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Creature2 69025 (world database spawn 70326, faction 363) and 70419 (spawn 32196, faction
+  // 219) name a ResourceConversionGroup and no quest, vendor or taxi link, and both player
+  // factions are Friendly to them. The window such a creature opens is the only place its
+  // conversions are made (`Creature2.resourceConversionGroupId`); starting it is the server's
+  // choice, as for the other creatures that serve a player.
+  let converter = fn(number, creature_id, faction, display_info_id) {
+    spawn.Row(
+      ..spawn_support.beast_row(number:),
+      creature_id:,
+      display_info_id:,
+      faction_id: faction,
+      base_faction_id: faction,
+    )
+  }
+  let selection =
+    selected(rows: [
+      converter(1, 69_025, 363, 28_129),
+      converter(2, 70_419, 219, 32_830),
+    ])
+  assert started(selection) == [1, 2] as "both start"
+  assert left_out(selection:, reason: FriendlyToBoth) == 0
+}
+
 pub fn a_row_hostile_to_one_faction_and_friendly_to_the_other_starts_test() -> Nil {
   use <- owned_test.run(5000)
   // Faction2Relationship.factionLevel rows 2943 and 2944: faction 1441 is level 0
@@ -2410,30 +2435,48 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     as "Ice Breath is a charge"
   assert gos
     == [
-      creature_combat.Go(at_ms: 2600, strike: None, move: None),
+      creature_combat.Go(
+        at_ms: 2600,
+        strike: None,
+        move: None,
+        phase: 0,
+        turn: None,
+        starts: [],
+      ),
       creature_combat.Go(
         at_ms: 3000,
-        strike: Some(
-          creature_combat.GoStrike(
-            spell4_effects_ids: [132_757],
-            inside: area.InsideShapes([ice_breath_cone(turn: 10.0)]),
-            states: [],
-          ),
-        ),
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [132_757],
+          inside: area.InsideShapes([ice_breath_cone(turn: 10.0)]),
+          states: [],
+          faced: None,
+        )),
         move: None,
+        phase: 1,
+        turn: None,
+        starts: [],
       ),
       creature_combat.Go(
         at_ms: 3500,
-        strike: Some(
-          creature_combat.GoStrike(
-            spell4_effects_ids: [132_757],
-            inside: area.InsideShapes([ice_breath_cone(turn: -10.0)]),
-            states: [],
-          ),
-        ),
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [132_757],
+          inside: area.InsideShapes([ice_breath_cone(turn: -10.0)]),
+          states: [],
+          faced: None,
+        )),
         move: None,
+        phase: 2,
+        turn: None,
+        starts: [],
       ),
-      creature_combat.Go(at_ms: 3800, strike: None, move: None),
+      creature_combat.Go(
+        at_ms: 3800,
+        strike: None,
+        move: None,
+        phase: 3,
+        turn: None,
+        starts: [],
+      ),
     ]
     as "the blow of row 132757 at gos 1 and 2, each with its own cone, and no strike at gos 0 and 3"
   assert hold_ms == 500 as "Spell4Effects 132758 holds 500 ms"
@@ -2448,43 +2491,61 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     as "Spell4 45951 is a charge"
   assert other_gos
     == [
-      creature_combat.Go(at_ms: 200, strike: None, move: None),
+      creature_combat.Go(
+        at_ms: 200,
+        strike: None,
+        move: None,
+        phase: 0,
+        turn: None,
+        starts: [],
+      ),
       creature_combat.Go(
         at_ms: 1000,
-        strike: Some(
-          creature_combat.GoStrike(
-            spell4_effects_ids: [107_436],
-            inside: area.InsideShapes([
-              area.Placement(
-                shape: area.Box(width: 2.0, length: 4.0),
-                ahead: 4.0,
-                aside: 0.0,
-                turn_degrees: 0.0,
-              ),
-            ]),
-            states: [],
-          ),
-        ),
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [107_436],
+          inside: area.InsideShapes([
+            area.Placement(
+              shape: area.Box(width: 2.0, length: 4.0),
+              ahead: 4.0,
+              aside: 0.0,
+              turn_degrees: 0.0,
+            ),
+          ]),
+          states: [],
+          faced: None,
+        )),
         move: None,
+        phase: 1,
+        turn: None,
+        starts: [],
       ),
-      creature_combat.Go(at_ms: 1200, strike: None, move: None),
+      creature_combat.Go(
+        at_ms: 1200,
+        strike: None,
+        move: None,
+        phase: 2,
+        turn: None,
+        starts: [],
+      ),
       creature_combat.Go(
         at_ms: 1800,
-        strike: Some(
-          creature_combat.GoStrike(
-            spell4_effects_ids: [107_454],
-            inside: area.InsideShapes([
-              area.Placement(
-                shape: area.Circle(radius: 4.0),
-                ahead: 0.0,
-                aside: 0.0,
-                turn_degrees: 0.0,
-              ),
-            ]),
-            states: [],
-          ),
-        ),
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [107_454],
+          inside: area.InsideShapes([
+            area.Placement(
+              shape: area.Circle(radius: 4.0),
+              ahead: 0.0,
+              aside: 0.0,
+              turn_degrees: 0.0,
+            ),
+          ]),
+          states: [],
+          faced: None,
+        )),
         move: None,
+        phase: 3,
+        turn: None,
+        starts: [],
       ),
     ]
     as "Spell4Effects 107436 (phaseFlags 2) strikes go 1 inside row 4664's box and 107454 (phaseFlags 8) go 3 inside row 4665's circle"
@@ -2507,14 +2568,16 @@ pub fn a_special_charge_carries_each_gos_blows_and_hit_shapes_test() -> Nil {
     == [
       creature_combat.Go(
         at_ms: cast_ms,
-        strike: Some(
-          creature_combat.GoStrike(
-            spell4_effects_ids: [224_644],
-            inside: turret_inside,
-            states: [],
-          ),
-        ),
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [224_644],
+          inside: turret_inside,
+          states: [],
+          faced: None,
+        )),
         move: None,
+        phase: 0,
+        turn: None,
+        starts: [],
       ),
     ]
     as "one go at the cast time, with the attack's blow and the charge's own shape"
@@ -3092,8 +3155,12 @@ pub fn the_eldan_security_construct_loads_laser_bolt_with_its_circle_on_the_targ
             spell4_effects_ids: [133_289],
             states: [],
             inside: circle_of_4,
+            faced: None,
           )),
           move: None,
+          phase: 0,
+          turn: None,
+          starts: [],
         ),
       ]
       as "SpellPhase 11613 at 3000 and the damage row 133289 (phaseFlags 1, go 0)"

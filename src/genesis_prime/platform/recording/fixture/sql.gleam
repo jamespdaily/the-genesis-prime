@@ -660,6 +660,67 @@ order by character_id, currency_type_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `item_runes_of_accounts_named` query
+/// defined in `./src/genesis_prime/platform/recording/fixture/sql/item_runes_of_accounts_named.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type ItemRunesOfAccountsNamedRow {
+  ItemRunesOfAccountsNamedRow(
+    item_guid: Int,
+    slot_word: Int,
+    rune_item_ids: List(Int),
+  )
+}
+
+/// The item_runes rows of the items `items_of_characters_of_accounts_named.sql` lists, in the
+/// order of their guids, with every column: the runes a filled item keeps beside its row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn item_runes_of_accounts_named(
+  db: pog.Connection,
+  arg_1: List(String),
+) -> Result(pog.Returned(ItemRunesOfAccountsNamedRow), pog.QueryError) {
+  let decoder = {
+    use item_guid <- decode.field(0, decode.int)
+    use slot_word <- decode.field(1, decode.int)
+    use rune_item_ids <- decode.field(2, decode.list(decode.int))
+    decode.success(ItemRunesOfAccountsNamedRow(
+      item_guid:,
+      slot_word:,
+      rune_item_ids:,
+    ))
+  }
+
+  "-- The item_runes rows of the items `items_of_characters_of_accounts_named.sql` lists, in the
+-- order of their guids, with every column: the runes a filled item keeps beside its row.
+select
+  item_guid,
+  slot_word,
+  rune_item_ids
+from item_runes
+where item_guid in (
+  select item_guid
+  from character_item
+  where character_id in (
+    select character_id
+    from character
+    where account_id in (
+      select account_id from account where login_name = any($1)
+    )
+  )
+)
+order by item_guid;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.text(value) }, arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `items_of_characters_of_accounts_named` query
 /// defined in `./src/genesis_prime/platform/recording/fixture/sql/items_of_characters_of_accounts_named.sql`.
 ///

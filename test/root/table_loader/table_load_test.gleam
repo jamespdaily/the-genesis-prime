@@ -57,6 +57,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
+import gleam/set
 import root/ask_support
 import simplifile
 import support/already_there
@@ -360,6 +361,29 @@ pub fn a_content_table_key_written_twice_stops_the_load_test() -> Nil {
     as "a second write of a content table's key stops its caller with the key held: replacing a held value copies the whole of it into every holder"
   let kept: Int = store.content(key:, table: "T", id: 1)
   assert kept == 10 as "the first value stays under the key"
+}
+
+pub fn ids_that_share_a_value_read_it_and_an_id_never_put_stops_its_reader_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let key = owned_key.new_fixture_key()
+  store.put_content(key:, table: "T", id: 1, value: 10)
+  store.put_shared_content(
+    key:,
+    table: "T",
+    ids: set.from_list([2, 3]),
+    value: 0,
+  )
+  let read = fn(id) -> Int { store.content(key:, table: "T", id:) }
+  assert list.map([1, 2, 3], read) == [10, 0, 0]
+    as "id 1 has a value of its own, and 2 and 3 share one"
+  assert owned_key.terms_under(key) == 2 as "the shared value is one term"
+  let ended =
+    ask_support.ended_running(fn() {
+      let _never: Int = read(4)
+      Nil
+    })
+  assert ended != process.Normal
+    as "id 4 was put with no value, so its reader stops and never gets the shared one"
 }
 
 /// A content table value of `None` holds its key like any other value: Gleam's

@@ -61,7 +61,7 @@ import genesis_prime/data/message/item_moved.{ItemMoved}
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_split
 import genesis_prime/data/message/items_swapped.{ItemsSwapped}
-import genesis_prime/data/table/id.{type Item2Id}
+import genesis_prime/data/table/id.{type Item2Id, Item2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogError, LogWarning}
@@ -77,6 +77,7 @@ import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
 import genesis_prime/shared/item/reward_property.{type ItemAllowances}
+import genesis_prime/shared/item/rune_fit
 import genesis_prime/shared/unit/unit_facts.{type OwnLife}
 import gleam/bool
 import gleam/int
@@ -692,7 +693,7 @@ pub fn restacked(
 }
 
 /// The items with `change` made to the item of the guid.
-fn changed(
+pub fn changed(
   items items: List(HeldItem),
   guid guid: Int,
   with change: fn(HeldItem) -> HeldItem,
@@ -983,12 +984,12 @@ fn closed(place: ItemPlace, open open: Option(bank.Kind)) -> Bool {
 
 /// The unique check of one item going from a place to another, the client's
 /// first check of an item (0x1403ad100): Item_Unique when the item enters an
-/// equip-like place, is unique-equipped and an item of its Item2 is worn, unless
-/// the item at the destination is of the same Item2. `other` is the item held
-/// at the destination.
-///
-/// Not built: the client's loop that refuses an item whose runes are of a kind
-/// another worn item holds (rune-unique).
+/// equip-like place and is unique-equipped with an item of its Item2 worn, unless
+/// the item at the destination is of the same Item2, or holds a unique rune that
+/// a worn item other than the one at the destination holds. Of the runes of the item
+/// that moves, only one that fits its slot counts (`rune_fit.fitting`). `other` is the
+/// item held at the destination. Not built: a unique rune worn in two slots still gives its stats, where the
+/// client gives it none (0x14056af20).
 fn unique_at(
   items items: List(HeldItem),
   tables tables: table_store.Tables,
@@ -997,25 +998,69 @@ fn unique_at(
   to to: ItemPlace,
   other other: Result(HeldItem, Nil),
 ) -> Result(Nil, Stop) {
-  let entering = equip_like(to) && !equip_like(from)
+  use <- bool.guard(when: !equip_like(to) || equip_like(from), return: Ok(Nil))
+  let broken = fn(item2_id) { Broken(NoItemRow(item2_id:)) }
   let same_as_other = case other {
     Ok(held) -> held.item2_id == item.item2_id
     Error(Nil) -> False
   }
-  use unique_equipped <- result.try(case entering && !same_as_other {
-    True ->
+  use unique_equipped <- result.try(case same_as_other {
+    False ->
       item_property.is_unique_equipped(tables:, item2_id: item.item2_id.value)
-      |> result.replace_error(Broken(NoItemRow(item2_id: item.item2_id)))
-    False -> Ok(False)
+      |> result.replace_error(broken(item.item2_id))
+    True -> Ok(False)
   })
   let worn_already =
     list.any(items, fn(held) {
       held.location == equipped && held.item2_id == item.item2_id
     })
-  case unique_equipped && worn_already {
+  use <- bool.guard(
+    when: unique_equipped && worn_already,
+    return: Error(Code(item_unique)),
+  )
+  let but = case other {
+    Ok(held) -> [item.item_guid, held.item_guid]
+    Error(Nil) -> [item.item_guid]
+  }
+  use runes <- result.try(
+    rune_fit.fitting(tables:, item:)
+    |> result.replace_error(broken(item.item2_id)),
+  )
+  use unique <- result.try(
+    list.try_fold(runes, [], fn(unique, rune_id) {
+      use once <- result.map(
+        item_property.is_unique_equipped(tables:, item2_id: rune_id)
+        |> result.replace_error(broken(Item2Id(rune_id))),
+      )
+      case once {
+        True -> [rune_id, ..unique]
+        False -> unique
+      }
+    }),
+  )
+  let worn = worn_runes(items:, but:)
+  case list.any(unique, list.contains(worn, _)) {
     True -> Error(Code(item_unique))
     False -> Ok(Nil)
   }
+}
+
+/// The runes in the slots of the worn items but the items `but`, 0 for an empty slot, whether
+/// or not each fits its slot (`0x1403af9e0`).
+pub fn worn_runes(
+  items items: List(HeldItem),
+  but but: List(Int),
+) -> List(Int) {
+  list.flat_map(items, fn(held) {
+    case held.words.runes {
+      Some(runes) if held.location == equipped ->
+        case list.contains(but, held.item_guid) {
+          True -> []
+          False -> runes.rune_item_ids
+        }
+      Some(_) | None -> []
+    }
+  })
 }
 
 /// The slot fit and the requirements of one item going to an equipped place, in
@@ -1762,6 +1807,20 @@ pub fn drawn(
       }
     })
   #(list.reverse(taken), short)
+}
+
+/// What `wanted` of an Item2 takes from its stacks of the usable inventory (`in_bags`), lowest
+/// bag index first, and the count they are short of it.
+pub fn drawn_from_bags(
+  items items: List(HeldItem),
+  item2_id item2_id: Item2Id,
+  wanted wanted: Int,
+) -> #(List(store.SoldStack), Int) {
+  items
+  |> list.filter(fn(item) {
+    item.location == in_bags && item.item2_id == item2_id
+  })
+  |> drawn(wanted:)
 }
 
 /// The items with each stack of `taken` removed, or lowered by the part taken.

@@ -31,7 +31,8 @@
 ////   0x92, with no test (lua.ExitWindow.OnPlayerCampCancel).
 //// - **0xC0 with no camp running** is a message the client never sends: it
 ////   sends 0xC0 only while a camp the server started with 0x92 runs
-////   (opcode.0xc0). The rule ends the connection, as it does for a refused
+////   (opcode.0xc0), so a camp goes on in the player's next unit after a map
+////   change (below). The rule ends the connection, as it does for a refused
 ////   movement command.
 //// - **The server never cancels a camp.** The client cancels on nothing but
 ////   its exit window (Cancel, close, Escape, the signature buttons and every
@@ -40,10 +41,12 @@
 ////   them. A server cancel would also be a 0x92 with a countdown of 0 and the
 ////   cancel bit set, which the client always answers with a 0xBF 0
 ////   (lua.ExitWindow.OnPlayerCampCancel).
-//// - **The camp ends with the world.** It is kept in the player's world state
-////   (genesis_prime/unit/state `State`), so a camp that ends in
-////   character select leaves no camp behind, and a play after it starts with
-////   none, as the client's next world does (opcode.0x594.world_teardown).
+//// - **The camp ends with the client's world, not with a map.** The client
+////   holds one camp object for its whole world session (GetCamp) and updates
+////   it on every map (UpdateCamp), so a camp whose countdown runs as the
+////   player is moved ends on the next map: the unit leaves it to the next one
+////   (`unit_carried.Carried`). A play from character select starts with none,
+////   as the client's next world does (opcode.0x594.world_teardown).
 //// - **Nothing is stored.** A crash of the connection ends the camp with the
 ////   connection.
 
@@ -91,6 +94,17 @@ pub type Refusal {
 /// No camp: the state of a player who has just entered the world.
 pub fn none() -> Camp {
   Camp(running: False)
+}
+
+/// The camp of a unit that enters a map: `camping` says whether the player's last
+/// unit left one running.
+pub fn entering(camping camping: Bool) -> Camp {
+  Camp(running: camping)
+}
+
+/// Whether a camp is running, which the player's next unit starts with.
+pub fn is_running(camp camp: Camp) -> Bool {
+  camp.running
 }
 
 /// The client's 0xBF: `start` is its bit. A start makes a camp run and is

@@ -17339,10 +17339,10 @@ grade = "fairly sure"
 gap = "A grep for other writers of +0x80 in the saved C is by text; a writer that reaches an item another way would be missed."
 
 ["opcode.0x56d"]
-statement = "Message 0x56d (1389), game server to client: sets a held item's runes and rebuilds its properties. Body record: the item's guid (64 bits), a count of 32-bit rune values (up to 8), the list, and one 32-bit value. The client makes the item's property object if it has none, stores the count, the list and the value, and rebuilds the item's properties (BuildHeldItemProperties); on success it raises ItemModified, on failure it sets the count to 0. An unknown guid does nothing."
-proof = "HandleWorldMessage's jump table entry for 1389 is 0x1403eef96. 0x1403eefa0 call 0x1403acbb0 (FindHeldItemByGuid); 0x1403eefae movzx edx, byte ptr [rdi+0xc] (count); 0x1403eefb2 mov r9d, dword ptr [rdi+0x8]; 0x1403eefb6 mov r8, qword ptr [rdi+0x10] (list); 0x1403eefbd call 0x14056aba0. Saved C 0x14056aba0.c (cc54e920d5411539): allocates 0x138 bytes at 0x48 when empty; count at 0xb8, eight words at 0xbc cleared, memcpy count << 2, value at 0xdc, 1 at 0x124; BuildHeldItemProperties 0x14056a430 (its record names 0xb8, 0xbc, 0xdc as rune data); success RaiseUiEvent 'ItemModified', failure 0 at 0xb8."
+statement = "Message 0x56d (1389), game server to client: sets a held item's runes and rebuilds its properties. Body record: the item's guid (64 bits), the rune slot word (32 bits), a count (4 bits) and that many rune Item2 ids (32 bits each). The word is the same one an item message and message 0x56b carry. The client raises ItemModified, so an open rune window redraws. An unknown guid does nothing."
+proof = "HandleWorldMessage's jump table entry for 1389 is 0x1403eef96; 0x1403eefa0 call 0x1403acbb0; 0x1403eefbd call 0x14056aba0. Saved C 0x14056aba0.c: stores the count, clears eight words and copies the ids, stores the 32-bit value in the field the item's rune slot word lives in, rebuilds the properties with BuildHeldItemProperties 0x14056a430, and on success raises ItemModified. The reader 0x1400a3e40 gives the order and the 4-bit count."
 grade = "fairly sure"
-gap = "Which rune value is the count's limit in the reader, and what the value at 0xdc means (rune slot count or set), are not read; the reader for 0x56d in 0x14006c290 and the Runes UI's use of the item would settle them."
+gap = "No client vector. Whether the open window shows the new item at once is a live check."
 
 ["opcode.0x16b"]
 statement = "Message 0x16b (363), game server to client: sets or clears one action bar's shortcuts. Body record: the bar index, a count and a list of shortcuts. For bars 0, 7 and 8 the client first releases every held ability. A count of 0 clears the bar's 12 shortcuts (dropping the one the player's current cast uses). Otherwise a zero entry in the list fails the message; the client fills the bar and raises ShowActionBarShortcut."
@@ -25822,6 +25822,30 @@ proof = "Enum bytes at 0x140c34140 read with d1034/enum.py: value 20 'UnlockActi
 grade = "fairly sure"
 gap = "Read from the saved C, not run. Whether retail's server also checked anything beyond the spell's caster prerequisite (record Prerequisite.prerequisiteTypeId.239) before applying it is not in the client."
 
+["Spell4Effects.88833"]
+statement = "A forced move's dataBits08 turns the unit that casts it: Grond's Thrash (Spell4 37315) turns him one full turn over 5,500 ms from its go 1, and Mordechai's Vicious Barrage (38465) turns by -0.1 of a turn (36 degrees) over 500 ms at each of its gos 1, 2 and 3. The client's flight mover turns at dataBits08 x 2 pi over the flight time and writes movement command kind 20. That a server moving a creature turns it the same way, and by this amount, is this project's choice."
+proof = "tools/table_rows Spell4Effects 88833 86956 86958 86960: effectType 3, targetFlags 1, dataBits00 9, distances 0; 88833 dataBits03 5500, dataBits08 1065353216 (1.0), phaseFlags 2; the other three dataBits03 500, dataBits08 -1110651699 (-0.1), phaseFlags 2, 4, 8. The mover is 0x14039fff0 (it passes dataBits08 x 2 pi / t, and writes kind 20 when that rate is not 0 and no unit is faced); the client runs it only for a unit it controls (Spell4Effects.effectType.3); the command's sampler is 0x140782f40 (movement_command.kind_20)."
+grade = "fairly sure"
+gap = "The turn is the client's mover's for a unit it controls, not a creature the server moves. A retail recording of Thrash with Grond's 0x638 would show the command, its direction and its turn count."
+
+["Spell4Effects.102002"]
+statement = "Darkwitch Gurka's Blinding Flash (Spell4 44315) starts its blind (Spell4 51974) only on a struck player who faces her: the Proxy's target column names prerequisite 7295, the caster standing within the 90 degrees ahead of the struck player. The client tests no Proxy, so the server must."
+proof = "tools/table_rows Spell4Effects 102002: spellId 44315, effectType 26, targetFlags 4, dataBits00 51974, delayTime 300, prerequisiteIdTargetApply 7295. tools/table_rows Prerequisite 7295: type 108, comparison 1, objectId 1. tools/table_rows PositionalRequirement 1: angleCenter 0, angleRange 90, flags 0. The unit order (the struck unit is the check's first) is Spell4Effects.prerequisiteIdTargetApply; the arc is Prerequisite.prerequisiteTypeId.108."
+grade = "fairly sure"
+gap = "What the retail server judged the arc from is not in the client: which moment's facing, and whether the hit radius widens it. A retail recording of Blinding Flash on a player at the arc's edge would settle it."
+
+["Spell4Effects.102003"]
+statement = "Blinding Flash's Normal damage row (Spell4Effects 102003, Spell4 44315) strikes only a player who faces the caster: its target column names prerequisite 37813, which asks for a Normal world (type 143) and for the caster within the 90 degrees ahead of the struck player (type 108, PositionalRequirement 1). The blind's Proxy row 102002 asks the same arc by prerequisite 7295."
+proof = "tools/table_rows Spell4Effects 102003: spellId 44315, effectType 8, targetFlags 4, delayTime 300, prerequisiteIdTargetApply 37813. tools/table_rows Prerequisite 37813: flags 0 (all conditions), type 143 comparison 1 value 0, type 108 comparison 1 objectId 1. Row 186645 is the Veteran twin (14893). The unit order is Spell4Effects.prerequisiteIdTargetApply and the arc Prerequisite.prerequisiteTypeId.108."
+grade = "fairly sure"
+gap = "What the retail server judged the arc from is not in the client: which moment's facing, and whether the hit radius widens it. A retail recording of Blinding Flash on a player at the arc's edge would settle it."
+
+["Spell4Effects.143775"]
+statement = "Trogun's Volcanic Strike (Spell4 51970) and auto-attacks (38793, 38794) start the Flame Sphere Explosion (Spell4 58767) only while he is under a Flame Sphere Aura Buff (Spell4 60501 or 73000)."
+proof = "tools/table_rows Spell4Effects 143775: spellId 51970, effectType 26, targetFlags 1, dataBits00 58767, prerequisiteIdCasterApply 24106; rows 143768 (38793) and 143769 (38794) name the same child behind the same id. tools/table_rows Prerequisite 24106: flags 1, two type 15 conditions, values 60501 and 73000 (Prerequisite.prerequisiteTypeId.15). Spell4 60501 and 73000 are both '[KV] e449 - Forgemaster Trogun - Flame Sphere Aura Buff'."
+grade = "fairly sure"
+gap = "The gate is read from the tables alone, and the server casts no Flame Sphere Aura Buff, so the child is left out. A retail recording of a Volcanic Strike under the buff would show the explosion."
+
 ["Prerequisite.prerequisiteTypeId.239"]
 statement = "Prerequisite type 239 tests whether an action set is unlocked, the set index in the row's value (0 to 3). Comparison 1 passes when the set is unlocked (bit 0 of its 0x19d set value), comparison 2 when it is not; any other comparison fails. The unit must be a player. An index of 4 or more counts as not unlocked. Rows: 36091 to 36094 (sets 0 to 3, comparison 2) are the caster prerequisites of the four unlock spells; 28560, 28561, 28563, 28564 (sets 0 to 3, comparison 1) and 36727, 36728 (set 1 unlocked and set 2 not; set 2 unlocked and set 3 not) are used by no client table searched."
 proof = "EvaluatePrerequisiteCondition 0x1404a2100 (saved C, hash b94a1e3e5c2b3902) case 0xef calls slot 0xb8 of the prerequisite class 0x140b67740 (bytes at 0x140b677f8: 0x14049ca10). 0x14049ca10 (8eb22adb6de47956): unit kind 0x14 or 0x17 else false; value below 4 reads game 0x1448 + value x 4 bit 0; comparison 1 returns the bit, 2 its inverse, else false. Rows: `gleam run -m tools/table_rows -- Prerequisite 36091 36092 36093 36094 28560 28561 28563 28564 36727 36728`. Failure texts (`client_files.py text`): 635135 'Action Set already unlocked', 635136 to 635138 'Action Set 2/3/4 already unlocked', 555113 'You must unlock Action Set 1 first.', 555315, 555316, 643497, 643496. Users searched: AccountItem.prerequisiteId, Spell4.prerequisiteIdCasterCast, Item2.prerequisiteId, StoreDisplayInfo.prerequisiteId, LevelUpUnlock.prerequisiteId, and a grep of the saved C for each id."
@@ -27415,6 +27439,18 @@ statement = "Each pulse of a gathering tool on its own kind of node deals a shar
 proof = "`gleam run -m tools/table_rows -- Spell4Effects spellId=<id>` for the ten spells: effectType 8, parameterType00 7, parameterValue00 the share, dataBits00 1.0, dataBits01 0; the second row dataBits01 1 with no parameter; 82517 has three effectType 26 (Proxy) rows with dataBits00 the spell. `-- Prerequisite 29471 29472 29473 29474`: type 4, values 876, 996, 995, 994. Parameter type 7 is the target's maximum health (record 0x140565600)."
 grade = "fairly sure"
 gap = "The three spells of the Multi-Tool were not read. Whether armour or a damage multiplier changes the pulse on retail is not in the client."
+
+["Spell4.48829.prerequisiteIdAoeTarget"]
+statement = "Grond's Sand Blast (Spell4 48829) does not strike a unit under Thrash's spin (40109), its Veteran twin (63123) or an earlier Sand Blast (48829). A struck unit is under 40109 or 48829 for the 1,000 ms of that spell's Fluff row. The client's reader of the column was not traced: that the server applies it to the units an area strikes is this project's reading."
+proof = "tools/table_rows Spell4 48829: prerequisiteIdAoeTarget 30153. tools/table_rows Prerequisite 30153: flags 0, three type 15 conditions, comparison 2, values 40109, 63123, 48829. tools/table_rows Spell4Effects 181868 181867: effectType 17, targetFlags 4, durationTime 1000, in 40109 and 48829. A Fluff row keeps its spell on the unit for its lifetime (Spell4Effects.effectType.17); type 15 is Prerequisite.prerequisiteTypeId.15."
+grade = "fairly sure"
+gap = "The client's reader of Spell4.prerequisiteIdAoeTarget was not traced. A retail recording of Thrash with a player under the spin where the first Sand Blast lands would settle it."
+
+["Spell4.spell4CCConditionsIdTarget.creature_cast"]
+statement = "The target state mask of a creature's cast does not stop an area spell or a child from striking a player who holds a masked state. The client tests the mask for the local player's own press alone, and only against the one unit of the cast: a ground-placed cast (targeting kind 4) tests no unit, and for kinds 0 and 2 the unit is the caster. So the server reads it for no boss cast whose kind needs no unit, and for no child."
+proof = "CheckCastUnitTargetRange 0x1403b2240 (saved C, made under 449db29719070ab6) calls CheckSpellCCConditions on its one target unit; its caller 0x1403b0880 takes the point branch for kinds 4, 7 and 8 (the test `iVar5 == 4 || iVar5 - 7U < 2` on the spell record's word 0x7c) and reaches 0x1403b2240 in the other branch. That every chain to the check starts at the local player's press is cast.cc_state_lands; the kinds are Spell4TargetMechanics.targetType. Grond's 37281, 37282, 37315, 37585, 40109, 37223 and 50232 name a mask row (Spell4.spell4CCConditionsIdTarget 1); 50232 alone is kind 1, and it is a child."
+grade = "fairly sure"
+gap = "What the retail server did with the mask is not in the client. A retail recording of one of these casts landing on a player who holds a masked state would settle it."
 
 ["0x1405a20d0"]
 statement = "Builds the add-a-slot part (tAddInfo) of GetEngravingInfo's answer. It stops when the item's rune slot count is at or above its maximum. Otherwise it reads a byte of the item's 16-byte rune slot block without testing that the block is valid. For an item whose block is marked invalid it reads memory address 9 and the client crashes."
@@ -29479,3 +29515,146 @@ proof = "Saved C 0x1403d67d0.c (73a2c399c3faf4ef)."
 grade = "fairly sure"
 gap = "Read from the decompile, not run. The body of 0x1404aa7d0 is not re-read here."
 name = "CanSalvageItem"
+["opcode.0xc9"]
+statement = "Message 0xc9, client to world server: the player sets the privacy of its own home. The body is one 32-bit value, the level: 0 Public, 1 NeighborsOnly, 2 RoommatesOnly, 3 Private. It names no residence. Three places send it: Residence:SetResidencePrivacyLevel, which sends whatever number the script passes, with no test of ownership, range or world; and the slash commands /housePrivate (3) and /housePublic (0), which test nothing and so work anywhere. The client changes nothing itself: the level it shows is the one 0x10e brought. A community's privacy is another message (0x538)."
+proof = "Writer 0x14007d010 (32 bits; message_layout.py draft 0xc9). Senders, by a search of the saved C for every send call passing 0xc9 (three): 0x1406ad0b0.c (8eb22adb6de47956; the method table names it SetResidencePrivacyLevel) sends the Lua argument as it is (0x1406ad138 mov edx, 0xc9, 0x1406ad13d mov dword ptr [rsp + 0x48], eax); 0x1404ba1a0.c sends 3 (0x1404ba1b5 mov dword ptr [rsp + 0x40], 0x3) and 0x1404ba1d0.c sends 0 (0x1404ba1e5 mov dword ptr [rsp + 0x40], 0x0), both 8eb22adb6de47956, registered by 0x1404b49a0.c (73a2c399c3faf4ef) as slash commands under text ids 409783 'housePrivate' and 409789 'housePublic' (client_files.py text). The level numbers are the ResidencePrivacyLevel table of 0x140737da0.c and the radio buttons of UI/Housing/HousingRemodel.lua (OnPermissionsBtnChecked sends the selection minus 1). The community popup calls 0x1407376f0, which sends 0x538."
+grade = "sure"
+
+["opcode.0x52d"]
+statement = "Message 0x52d, client to world server: asks for the list of random homes, with an empty body. HousingLib.RequestRandomResidenceList sends it, only when the player's unit exists and is a player, at most once a second. The random list window asks when it opens, on its refresh button, and when its homes tab is chosen while its list is empty."
+proof = "0x140736410.c (8eb22adb6de47956): a limiter of one per 1,000 ms (0x14073648e cmp eax, dword ptr [rip + 0x68e880]), then the unit type test (0x1407364d3 cmp dword ptr [rax + 0x80], 0x14), then SendWorldMessageKind0B (0x1407364e3 mov edx, 0x52d). 0x14006c290.c (449db29719070ab6) line 899 registers 0x52d with SizeEmptyBody and WriteEmptyBody. UI/Housing/HousingRemodel.lua ShowRandomList, FillRandomResidenceList(true) from OnListIndividuals, and OnRefreshRandomVisitList."
+grade = "sure"
+
+["opcode.0x527"]
+statement = "Message 0x527, world server to client: random homes. A 32-bit count, then for each home the owner's identity (realm 14 bits, character id 64 bits), the owner's name (wide text) and the home's name (wide text). The client replaces its whole list with these and tells the window; a count of 0 empties it. The list's Lua entries are the position from 1 (nId), strCharacterName and strResidenceName. A visit of an entry sends 0x531 with the entry's identity as the character identity."
+proof = "Reader 0x14009ee20.c and entry reader 0x14009cf80.c (both 8eb22adb6de47956). Handler 0x1404baca0.c (2580df99bb1ce2aa) empties the list, appends every entry and raises HousingRandomResidenceListRecieved. HousingLib.GetRandomResidenceList 0x140733570: the key texts at 0x140b47220 'nId', 0x140b471f8 'strCharacterName' (entry's first text: 0x1407337ad mov r11, qword ptr [r15 + 0x10]) and 0x140b47438 'strResidenceName' (the second). Visit sender 0x140736630: 0x14073669f mov rax, qword ptr [rdx] and 0x1407366a7 mov rax, qword ptr [rdx + 0x8] copy the identity into 0x531; an nId outside the list raises HousingResult 3."
+grade = "sure"
+
+["vector.opcode.0x527.body"]
+statement = "Message 0x527's body for two homes of realm 1: character 43 'Bea Owner' with an unnamed home, and character 9 'Ox Lee' with a home named 'Hut'. Its bytes are 02000000 01c00a00 00000000 00808410 40194018 0008c013 c01d801b 4019801c 00400090 00000000 000000c0 f0048007 0002c004 50065006 60800450 07400700, which the reader takes whole."
+proof = "The client's own reader through scripts/client_oracle.py check 0x527 0200000001c00a000000000000808410401940180008c013c01d801b4019801c0040009000000000000000c0f00480070002c004500650066080045007400700 (2026-12-27): ACCEPTED whole, 508 bits read, 4 padding bits. Bytes: 02 00 00 00 01. Handler: 0x1407337ad mov r11, qword ptr [r15 + 0x10] reads the first text. A count of 0 (00000000) is also accepted whole."
+grade = "sure"
+
+["Achievement.type109"]
+statement = "Achievement type 109 is done once the player holds one neighbour. Its one row, 4887, has value 1 and objectId 0."
+proof = "gleam run -m tools/table_rows -- Achievement achievementTypeId=109 (one row, 4887, value 1, objectId 0); texts 537610 'Open House' and 537611 'You set a player as your neighbor'. ClassifyAchievementType 0x1406428d0 puts 109 in the class of 108, a friend added, whose number needed is the value column (record Achievement.plain_counts)."
+grade = "fairly sure"
+gap = "The client only shows the server's count. That both the inviter and the accepter earn it is read from the text and the mutual link, not from client code."
+["Creature2.activationFlags.engraving"]
+statement = "A creature whose Creature2 activationFlags hold bit 0x400000 is an engraving station. Three rows hold it: 49962 (name text 450895, Runecrafting Station), 63333 and 71681."
+proof = "`gleam run -m tools/table_rows -- Creature2`, filtered on activationFlags bit 0x400000. The chooser's test is in record 0x140479560.engraving_kind."
+grade = "fairly sure"
+gap = "Read from a table dump; a test holds row 49962, none reads rows 63333 and 71681."
+
+["0x140479560.engraving_kind"]
+statement = "The chooser marks interaction kind 79 (EngravingStation) for a unit whose creature's activationFlags hold bit 0x400000, with no level or tradeskill test there. The kind is not offered on a dead or a Hostile unit, has range 6.0 and uses the shared click handler. The client then opens its own engraving station window inside the click and sends message 0x7ea {unit, 79}; it waits for no answer."
+proof = "Saved C 0x140479560.c: the test of word 0x2c against 0x400000 sets the byte of entry 79. The entry's 24 first bytes, read with query.py ask bytes at entry 79 of the kind table, are kind 0x4f, active, dead and hostile 0, walk-to 1, range 0x40c00000 (6.0). SetInteraction (record 0x1403a71f0), case 0x4f, raises TradeskillEngravingStationOpen, and TradeskillEngravingStationClose when the interaction changes; CraftingResume.lua registers the open event."
+grade = "fairly sure"
+gap = "Not run live."
+
+["LevelUpUnlock.runecrafting"]
+statement = "Runecrafting is learned by itself at level 15: the client's Runecrafting tabs need LevelUpUnlock row 131, level 15, and its hobby text says the hobby is learned automatically at level 15."
+proof = "`gleam run -m tools/table_rows -- LevelUpUnlock 131` (level 15); `client_files.py text 451472`; Runecrafting.lua tests the unlock before it enables the two creation tabs."
+grade = "fairly sure"
+gap = "No client code grants the tradeskill: the server must. Read from the text and the table; not run live."
+["Spell4Effects.93025"]
+statement = "Bosun Octog's Scab Stab (Spell4 41443) knocks down every struck player in a Normal world: its damage, knockdown and move rows ask that the player not be under Harpoon Stun (Spell4 63298), and no Normal cast puts 63298 on anyone."
+proof = "tools/table_rows Spell4Effects 93024 93025 93026: spellId 41443, effectType 8, 4 and 3, prerequisiteIdTargetApply 26536. tools/table_rows Prerequisite 26536: type 15, comparison 2, value 63298. The one Proxy row that names 63298 asks for a Veteran world (Spell4Effects.158852)."
+grade = "fairly sure"
+gap = "That the client applies no row of a struck player behind this column by itself, and that no other source puts Harpoon Stun on a player in a Normal world, is read from the tables alone; a retail recording of a Scab Stab in a Normal Skullcano would show the knockdown."
+
+["Spell4Effects.158852"]
+statement = "Bosun Octog's Harpoon (Spell4 31283) starts Harpoon Stun (Spell4 63298) on each struck player only in a Veteran world: the Proxy's caster column names prerequisite 14893. No other Proxy row of the client names 63298, so in a Normal world Harpoon stuns nobody by a child cast."
+proof = "tools/table_rows Spell4Effects 158852: spellId 31283, effectType 26, targetFlags 4, dataBits00 63298, prerequisiteIdCasterApply 14893, prerequisiteIdTargetApply 1050. tools/table_rows Prerequisite 14893: type 143, comparison 1, value 1 (Veteran; Prerequisite.prerequisiteTypeId.143). Every Spell4Effects row of type 26 was searched for 63298 in dataBits00 and dataBits01: one, 158852."
+grade = "fairly sure"
+gap = "That no other Proxy row names Harpoon Stun (63298) was searched once over the client's table, and nothing re-reads it. A script is a second possible source of the stun, which these rows do not settle: Harpoon's Spell4 names ravelInstanceId 224808. A retail recording of a Harpoon in a Normal Skullcano would show no stun."
+
+# Rune slots
+
+["opcode.0x85b"]
+statement = "Message 0x85b (2139), client to game server: put runes into an item. Body: the item's guid (64 bits), a count (32 bits) and that many rune Item2 ids (32 bits each): the item's slots in order from the first, 0 for an empty slot; the sender lets the list be shorter than the slots, not longer (0x14059d250). It names no rune item's guid."
+proof = "Sender 0x14059d250 (saved C, hash 8eb22adb6de47956), CraftingLib.InstallRuneIntoSlot; Runecrafting.lua builds the list from GetRuneSlots and sets the one new entry. message_layout.py draft 2139 gives 64 bits, 32 bits and an array of 32-bit values."
+grade = "fairly sure"
+gap = "Read from the saved C and the layout oracle; no client vector."
+
+["opcode.0x85d"]
+statement = "Message 0x85d (2141), game server to client: the result of a rune slot request. Body: one result code of 4 bits (CodeEnumTradeskillResult). The client raises TradeSkillSigilResult (capital S in Skill), which only its chat log handles, by printing the result; no window waits for it."
+proof = "Registration in 0x14006c290.c: 0x85d, a 4-byte record, reader 0x140099110. Listing 0x14009911e: mov r8d, 4, then a jump to the bit reader 0x14006c090. HandleWorldMessage's case 0x1403ef326 loads the event name at 0x140afb958, read from the binary, and raises it with the code at 0x1403f1200. A grep of the client's UI Lua files for SigilResult finds only ChatLog.lua's registration and its handler."
+grade = "fairly sure"
+gap = "No client vector."
+
+["CodeEnumTradeskillResult"]
+statement = "The result codes of a rune request: Success 0, InsufficentFund 1, InvalidItem 2, InvalidSlot 3, MissingEngravingStation 4, Unlocked 5, UnknownError 6, RuneExists 7, MissingRune 8, DuplicateRune 9, AttemptFailed 10, RuneSlotLimit 11."
+proof = "The enum is registered for Lua in 0x1405a3000 (saved C, hash 73a2c399c3faf4ef)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+
+["0x14040f1b0"]
+statement = "Says whether a rune fits a slot of an item. It needs: a rune (Item2Family 33); neither rune nor item a proxy (Item2.flags 0x4000); the slot below the item's slot count; the rune's equippedSlotFlags 0 or sharing a bit with the item's; the rune's requiredItemLevel at most the item's power level; a PvP rune only in a PvP item; a rune with Item2.flags bit 11 (0x800) only in an item that is not PvP; and a crafting group mask that is not 0 and holds the slot type's bit. A Fusion slot takes any rune whose mask is not 0. PvP is the PvP bit of the item's built property block."
+proof = "Saved C 0x14040f1b0.c (hash 8eb22adb6de47956): the byte at rune record +0x28 (property block +0x20) & 1 needs the item block's +0x20 & 1; rune flags (+0x14c) bit 11 needs it clear. The bit's two writers: PrepareItemPropertyBuilder 0x14040c610 (45db9ea8bc8ed260) sets word 8 to 1 when Item2.flags & 0x8000, and AddItemProperty 0x14040e610 (737aa5af0120fae9) ORs 1 for property 0x30 or 0x31, UnitProperty2 48 PvP Power and 49 PvP Defense (texts 529409, 529411). BuildItemProperties 0x14040c310 fails a rune that holds both flags. Item2 rows of family 33 without 0x4000 (1,331): 96 hold 0x8000, 482 hold 0x800, none both, and none names property 48 or 49. The slot type's bit is 0x14040f2b0, the mask record 0x14040e460."
+grade = "fairly sure"
+gap = "Read from the saved C and the tables, not emulated."
+name = "RuneFitsSlot"
+
+["0x14040f2b0"]
+statement = "The crafting group bit of a rune slot type: Air 1 gives 1, Water 2 gives 2, Earth 3 gives 4, Fire 4 gives 8, Logic 5 gives 16, Life 6 gives 32, Fusion 7 gives 64, else 0."
+proof = "Saved C 0x14040f2b0.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "RuneSlotTypeGroupBit"
+
+["0x14040cba0"]
+statement = "Adds a held item's installed runes to its properties. It reads the counted slots only, skips a rune the builder's first method refuses, skips a second copy of a rune that has an item set, and adds each other rune's own property list times a factor that is 1.0 unless the player is mentored: the host's power level plays no part. Two copies of a rune with no set both count. It marks which slots applied and which of those hold a unique rune (bindFlags bit 1)."
+proof = "Saved C 0x14040cba0.c (hash cc54e920d5411539): an id joins the list of seen ids only when the rune record's +0x124 (property block +0x11c, the item set id SetRuneCraftingGroups 0x14040e460 stores) is not 0. Listing 0x14040cd79 to 0x14040cda2: LevelScaleItemBudget 0x14040f710 is called with the rune's curve level, the host builder's scaling words (builder +0x18) and family flag 1. In 0x14040f710 (73a2c399c3faf4ef) the factor starts at 1.0, the first block needs word 1 not 0 and not equal to word 0, and the second needs family flag 0. ItemLevelScalingWords 0x140445320 (73a2c399c3faf4ef) gives word 0 the player's level and word 1 the level override, or the player's level when that is 0."
+grade = "fairly sure"
+gap = "Read from the saved C and the listing. The factor for a mentored player is not worked out."
+name = "ApplySocketedRunes"
+
+["0x14056af20"]
+statement = "The fit test of a held item's runes, used when the item's properties are built: a unique rune (bindFlags bit 1) of a worn item is refused when the worn items hold it in two or more slots, and then the rune must pass the install check 0x14056afb0, which asks the equip requirements of the rune and of the item again."
+proof = "Saved C 0x14056af20.c (hash 8eb22adb6de47956). It is entry 0 of the method table 0x140b6c7a0 (read from the binary), which BuildHeldItemProperties 0x14056a430 gives its builder; the builder's +0x168 is the game and +0x170 is 1 for an item at location 0. ApplySocketedRunes 0x14040cba0 calls entry 0."
+grade = "fairly sure"
+gap = "Read from the saved C and the binary."
+name = "HeldRuneFitsSlot"
+
+["0x14059ccb0"]
+statement = "CraftingLib.GetValidRuneItems: the runes the rune window offers for one slot of an item. It walks one held item list, the bags, and offers a rune that passes the install check 0x14056afb0, except: a rune with an item set that the item already holds; a rune with an on-equip or on-activate spell when an installed rune has one, so an item takes one such rune; and, for a worn item, a unique rune a worn item already holds. A second copy of a rune with no set is offered. The tests compare Item2 ids, never names, so text 649016 ('You cannot have two runes of the same name in one piece of gear') is not what the client does."
+proof = "Saved C 0x14059ccb0.c (hash 8eb22adb6de47956) and the listing: 0x14059ceac tests the installed rune's +0x124 (item set) before its id joins the list; 0x14059cec6 and 0x14059cece test +0x11c and +0x120, the two spell fields BuildItemProperties 0x14040c310 fills from ItemSpecial; 0x14059cfa5 to 0x14059cfc0 skip a bag rune with either when one is installed. The list is game +0xb8; FileHeldItem 0x1403d2e10 files location 1 at +0x18 of the lists at game +0xa0. Runecrafting.lua BuildRuneSelection calls it and lists all it returns; OnAddConfirmYes sends the choice with no test of a copy. Text 649016 is LocalizedEnum 8732, Runecrafting_ShowTutorialPopupText, and 622573 (Can't equip duplicate runes) is 8231, Runecrafting_NoDuplicateRunes: a byte search of the UI files and of the exe finds neither name. Item2 rows of family 33 without 0x4000: 220 have an ItemSpecial, each with a spell on equip and none on activate."
+grade = "fairly sure"
+gap = "Read from the saved C and the listing. The sender 0x14059d250 repeats neither the set test nor the spell test."
+name = "GetValidRuneItems"
+
+["0x14059d250"]
+statement = "CraftingLib.InstallRuneIntoSlot: checks the runes and sends message 0x85b. The list may be shorter than the item's slot count but not longer. It judges each entry alone, up to eight new ones: an entry of 0, or one equal to the held rune, passes; a different rune on a filled slot is generic error 0x20, an unknown rune item 6, a rune that fails 0x14056afb0 0x70, and, for a worn item, a unique rune a worn item holds 0x1e. It does not test the item's location, whether the bags hold the rune, a second copy, combat, death or a station."
+proof = "Saved C 0x14059d250.c (hash 8eb22adb6de47956), read whole: the count is compared with the property block's +0x130, and the loop over eight entries skips an entry that is 0 or equal to the held one. Runecrafting.lua OnAddConfirmYes builds the list from every slot GetRuneSlots gives and changes one entry."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "InstallRuneIntoSlot"
+
+["0x14056aba0"]
+statement = "Stores the runes message 0x56d carries on a held item and rebuilds its properties. It copies count x 4 bytes into the item's eight rune words with no bound, so a count above 8 writes past them, into the fields after: a server must send at most 8."
+proof = "Saved C 0x14056aba0.c (hash cc54e920d5411539): the ids go to item +0xbc by memcpy of count << 2, and the slot word is at +0xdc, 32 bytes later. The slot word is stored after the copy, so it survives and the words past it do not. The reader 0x1400a3e40 takes a 4-bit count, up to 15."
+grade = "fairly sure"
+gap = "Read from the saved C; the overrun was not run."
+name = "SetHeldItemRunes"
+
+["0x14056afb0"]
+statement = "The install check of the client: the player must pass CheckEquipRequirements for the rune and for the item, and then the rune must fit the slot."
+proof = "Saved C 0x14056afb0.c (hash e9b6b6af37d00314) lines 11 to 13: CheckEquipRequirements twice, then 0x14040f1b0."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "CanInstallRune"
+
+["0x1403af9e0"]
+statement = "Counts how many rune slots of the items of a list hold one rune id, over each item's counted slots. The move check and the install sender use it to refuse a second copy of a unique rune among the worn items."
+proof = "Saved C 0x1403af9e0.c (hash 8eb22adb6de47956); called by the equip move check 0x1403ad100 and the install sender 0x14059d250."
+grade = "fairly sure"
+gap = "Read from the saved C. That the property byte the move check reads marks exactly the unique runes (bindFlags bit 1) rests on 0x14040cba0."
+name = "CountRuneInItems"
+
+["0x14040f320"]
+statement = "Turns a client rune type (7 Air to 13 Fusion) into the type a rune slot word stores (1 to 7); any other value gives 0."
+proof = "Saved C 0x14040f320.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "RuneTypeToSlotType"

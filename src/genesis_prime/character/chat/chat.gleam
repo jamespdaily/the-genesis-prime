@@ -916,11 +916,11 @@ fn linked(
 }
 
 /// The record of a held item a link carries (`ReadChatItemRecord` 0x140085790): the guid, the
-/// Item2 id, and the words, core, multipliers and maker as message 0x111 carries them
+/// Item2 id, and the words, core, multipliers, maker and runes as message 0x111 carries them
 /// (`genesis_prime/shared/item/sent_words`), so the link shows the item as the speaker's bag
 /// does. An item no one crafted has the maker 0, which `BuildChatItemLink` 0x1404112e0 reads as
-/// no name lookup. The 4 + 3x10-bit value, the level-scaling input and the rune list are what
-/// 0x111 sends for an item with none, and the client's code reads no use of fields 7 and 9
+/// no name lookup. The 4 + 3x10-bit value and the level-scaling input are what 0x111 sends for
+/// an item with none, and the client's code reads no use of fields 7 and 9
 /// (chat_format_item_record.random_stats).
 fn item_record(
   tables tables: table_store.Tables,
@@ -945,7 +945,7 @@ fn item_record(
     field_9: 0,
     budget_item_id: sent.core_item2_id,
     stat_multipliers: sent.multipliers,
-    socketed_rune_item_ids: [],
+    socketed_rune_item_ids: sent.rune_item_ids,
   )
 }
 

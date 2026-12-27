@@ -71,6 +71,7 @@ import genesis_prime/data/message/chat_channel_password_request.{
 }
 import genesis_prime/data/message/client_message
 import genesis_prime/data/message/client_route
+import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/daily_login_rewards_request.{
   DailyLoginRewardsRequest,
 }
@@ -138,6 +139,7 @@ import genesis_prime/data/message/quest_retry.{QuestRetry}
 import genesis_prime/data/message/quest_track.{QuestTrack}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{RandomRollRequest}
+import genesis_prime/data/message/resource_convert.{ResourceConvert}
 import genesis_prime/data/message/reward_rotation_request.{RewardRotationRequest}
 import genesis_prime/data/message/reward_track_claim_request.{
   RewardTrackClaimRequest,
@@ -1286,6 +1288,22 @@ fn rows() -> List(Row) {
       )),
       Refused,
       "0x01D0, the password of custom channel 77",
+    ),
+    Row(
+      0x00D7,
+      bit_stream.must(
+        ResourceConvert(conversion_id: 46, amount: 2, item_guid: 0),
+        resource_convert.encode,
+      ),
+      character.Conversion(
+        conversion_asked.ResourceConvert(ResourceConvert(
+          conversion_id: 46,
+          amount: 2,
+          item_guid: 0,
+        )),
+      ),
+      Refused,
+      "0x00D7, two turns of conversion 46",
     ),
   ]
 }

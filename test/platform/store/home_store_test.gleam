@@ -8,13 +8,14 @@
 //// - `priv/migrations/0005`: two names that differ only in case are one name.
 
 import genesis_prime/character/character_name
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/table/id.{HousingDecorInfoId}
 import genesis_prime/platform/store/store.{
   type HeldDecor, ByCharacter, ByName, ByResidence, Decor, DecorPosition,
-  DecorRotation, DecorSaved, EveryRow, FindHome, ForDecor, ForHomes,
-  ForResidence, FreeDecor, Home, HomeFound, HomeRead, Homes, HousedResidence,
-  NewDecor, NoHome, NoOwner, OnlyRows, Placement, ReadHome, ResidenceSettled,
-  SaveDecor, SaveHousePlug, SettleCharacter,
+  DecorRotation, DecorSaved, EveryRow, FindHome, ForDecor, ForResidence,
+  FreeDecor, Home, HomeFound, HomeRead, HousedResidence, NewDecor, NoHome,
+  NoOwner, OnlyRows, Placement, ReadHome, ResidenceSettled, SaveDecor,
+  SaveHousePlug, SettleCharacter,
 }
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Store}
@@ -24,13 +25,6 @@ import tools/owned_test
 const the_property = 35
 
 const house_plug = 296
-
-fn homes(store: Store, request: store.HomeRequest) -> store.HomeAnswer {
-  let assert ForHomes(answer) =
-    account_store_support.ask(store:, request: Homes(request))
-    as "a read of a home is answered for homes"
-  answer
-}
 
 fn decor(placed: Bool) -> store.NewDecor {
   NewDecor(
@@ -128,12 +122,22 @@ pub fn a_home_is_found_by_name_character_or_id_test() {
       owner:,
       owner_name: "Zed Qu",
     )
-  let find = fn(by) { homes(store, FindHome(by:, reader:)) }
+  let find = fn(by) {
+    account_store_support.homes(store, FindHome(by:, reader:))
+  }
   let by_name = ByName(folded: character_name.fold(name: "ZED qu"))
+  let found_as = fn(ignored) {
+    HomeFound(
+      home:,
+      ignored:,
+      level: residence_privacy_level.Public,
+      link: None,
+    )
+  }
 
-  assert find(by_name) == HomeFound(home:, ignored: False) as "another case"
-  assert find(ByCharacter(owner)) == HomeFound(home:, ignored: False)
-  assert find(ByResidence(residence_id)) == HomeFound(home:, ignored: False)
+  assert find(by_name) == found_as(False) as "another case"
+  assert find(ByCharacter(owner)) == found_as(False)
+  assert find(ByResidence(residence_id)) == found_as(False)
   assert find(ByName(folded: character_name.fold(name: "No One"))) == NoOwner
   assert find(ByCharacter(store.character_id(999_999))) == NoOwner
   assert find(ByResidence(residence_id + 100)) == NoOwner
@@ -141,16 +145,22 @@ pub fn a_home_is_found_by_name_character_or_id_test() {
 
   friendship(store, mine, theirs, 0)
   friendship(store, theirs, mine, 1)
-  assert find(by_name) == HomeFound(home:, ignored: False)
+  assert find(by_name) == found_as(False)
     as "a friend, and one the reader ignores, is not ignoring the reader"
   friendship(store, mine, theirs, 1)
-  assert find(by_name) == HomeFound(home:, ignored: True)
+  assert find(by_name) == found_as(True)
 
   let read = fn(residence_id, rows) {
-    homes(store, ReadHome(residence_id:, reader:, rows:))
+    account_store_support.homes(store, ReadHome(residence_id:, reader:, rows:))
   }
   let shown = fn(rows: List(HeldDecor)) {
-    HomeRead(home:, ignored: True, decor: rows)
+    HomeRead(
+      home:,
+      ignored: True,
+      level: residence_privacy_level.Public,
+      link: None,
+      decor: rows,
+    )
   }
   assert read(residence_id, EveryRow) == shown([standing])
     as "a crated decor stays out"

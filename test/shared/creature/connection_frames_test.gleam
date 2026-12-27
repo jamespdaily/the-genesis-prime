@@ -13,6 +13,7 @@ import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
 import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
 import genesis_prime/data/message/movement_kind_10.{MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{MovementKind13}
+import genesis_prime/data/message/movement_kind_20.{MovementKind20}
 import genesis_prime/data/message/movement_kind_21.{MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{MovementKind26}
 import genesis_prime/data/message/movement_kind_5.{MovementKind5}
@@ -257,6 +258,33 @@ pub fn a_fixed_face_frame_is_kind_0_then_kind_14_that_takes_the_facing_at_once_t
   })
 }
 
+pub fn a_spinning_face_frame_is_kind_0_then_kind_20_with_the_time_gone_as_its_offset_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Once round in 5,500 ms (`Spell4Effects.88833`), sent 300 ms after its start: 2 pi / 5.5 s is
+  // 1.1424 radians a second, 0x3C92 as a half float (`movement_command.kind_20`).
+  let movement =
+    faced(face: creature_turn.Spinning(
+      from: Facing(yaw: 1.5, pitch: 0.0, roll: 0.0),
+      turns: 1.0,
+      duration_ms: 5500,
+      started_ms: 700,
+    ))
+  assert movement.commands
+    == [
+      relayed_movement.Time(MovementTime(time: 400)),
+      relayed_movement.Spin(MovementKind20(
+        yaw: 0x3FC00000,
+        pitch: 0,
+        roll: 0,
+        duration_ms: 5500,
+        turn_rate: 0x3C92,
+        time_offset: 300,
+        blends: 0,
+      )),
+    ]
+    as "kind 0, then kind 20 from the facing at the turn's start"
+}
+
 pub fn a_creature_arriving_home_turns_to_its_spawn_facing_over_the_clients_blend_test() -> Nil {
   use <- owned_test.run(5000)
   // A home facing is written as kind 19 toward the point 1 m on along the facing from the
@@ -378,6 +406,7 @@ fn movement_states(
       | relayed_movement.SplineWalk(..)
       | relayed_movement.Velocity(..)
       | relayed_movement.Rotation(..)
+      | relayed_movement.Spin(..)
       | relayed_movement.FaceUnit(..)
       | relayed_movement.FacePoint(..)
       | relayed_movement.Mode(..) -> False
@@ -561,6 +590,7 @@ fn written_points(
             | relayed_movement.VelocityDefault(..)
             | relayed_movement.MoveDefault(..)
             | relayed_movement.Rotation(..)
+            | relayed_movement.Spin(..)
             | relayed_movement.RotationDefault(..)
             | relayed_movement.FaceUnit(..)
             | relayed_movement.FacePoint(..)

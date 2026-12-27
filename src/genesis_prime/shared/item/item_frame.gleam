@@ -37,6 +37,10 @@ pub const consume_charge = 1
 /// "You receive" toast.
 pub const salvage = 5
 
+/// The reason of the item frames of a resource conversion
+/// (`Item.CodeEnumItemUpdateReason` ResourceConversion).
+pub const resource_conversion = 12
+
 /// The reason of the frames that tell an item given by an account: 10 Script
 /// (`Item.CodeEnumItemUpdateReason`). A marked guess for a daily login claim and a take of the
 /// account inventory; the client's list of reasons has none for either.
@@ -156,7 +160,7 @@ pub fn item_added_frame(
           refund_cost_1_value_b: 0,
           budget_item_id: sent.core_item2_id,
           stat_multipliers: sent.multipliers,
-          socketed_rune_item_ids: [],
+          socketed_rune_item_ids: sent.rune_item_ids,
           field_27: 0,
         ),
         reason:,

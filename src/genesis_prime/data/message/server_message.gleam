@@ -251,6 +251,7 @@ import genesis_prime/data/message/item_durability_changed.{
 import genesis_prime/data/message/item_flags_changed.{type ItemFlagsChanged}
 import genesis_prime/data/message/item_moved.{type ItemMoved}
 import genesis_prime/data/message/item_removed.{type ItemRemoved}
+import genesis_prime/data/message/item_runes_changed.{type ItemRunesChanged}
 import genesis_prime/data/message/items_swapped.{type ItemsSwapped}
 import genesis_prime/data/message/leave_world.{type LeaveWorld}
 import genesis_prime/data/message/login_accepted.{type LoginAccepted}
@@ -315,6 +316,7 @@ import genesis_prime/data/message/quest_objective_progress.{
 import genesis_prime/data/message/quest_periodic_reset.{type QuestPeriodicReset}
 import genesis_prime/data/message/quest_spell_shortcut.{type QuestSpellShortcut}
 import genesis_prime/data/message/quest_state.{type QuestState}
+import genesis_prime/data/message/random_homes.{type RandomHomes}
 import genesis_prime/data/message/random_roll_result.{type RandomRollResult}
 import genesis_prime/data/message/realm_handoff.{type RealmHandoff}
 import genesis_prime/data/message/realm_list.{type RealmList}
@@ -330,6 +332,7 @@ import genesis_prime/data/message/reward_track_progress.{
 }
 import genesis_prime/data/message/reward_track_update.{type RewardTrackUpdate}
 import genesis_prime/data/message/reward_tracks_reload.{type RewardTracksReload}
+import genesis_prime/data/message/rune_result.{type RuneResult}
 import genesis_prime/data/message/saved_instances.{type SavedInstances}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
@@ -650,6 +653,7 @@ pub type ServerMessage {
   NeighbourList(message: NeighbourList)
   NeighbourInvited(message: NeighbourInvited)
   NeighbourChanged(message: NeighbourChanged)
+  RandomHomes(message: RandomHomes)
   LootNotify(message: LootNotify)
   LootRemove(message: LootRemove)
   LootTaken(message: LootTaken)
@@ -733,6 +737,8 @@ pub type ServerMessage {
   StorePurchaseResult(message: StorePurchaseResult)
   StoreCatalogOutdated(message: StoreCatalogOutdated)
   StorePurchaseHistory(message: StorePurchaseHistory)
+  ItemRunesChanged(message: ItemRunesChanged)
+  RuneResult(message: RuneResult)
 }
 
 /// Why a body is not a message the server sends.
@@ -1356,6 +1362,7 @@ pub fn decode(
       decoded(body, message_id, neighbour_invited.decode, NeighbourInvited)
     0x0519 ->
       decoded(body, message_id, neighbour_changed.decode, NeighbourChanged)
+    0x0527 -> decoded(body, message_id, random_homes.decode, RandomHomes)
     0x07F2 -> decoded(body, message_id, loot_notify.decode, LootNotify)
     0x08A1 -> decoded(body, message_id, loot_remove.decode, LootRemove)
     0x08A5 -> decoded(body, message_id, loot_taken.decode, LootTaken)
@@ -1607,6 +1614,9 @@ pub fn decode(
         store_purchase_history.decode,
         StorePurchaseHistory,
       )
+    0x056D ->
+      decoded(body, message_id, item_runes_changed.decode, ItemRunesChanged)
+    0x085D -> decoded(body, message_id, rune_result.decode, RuneResult)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1820,6 +1830,7 @@ pub fn name(message: ServerMessage) -> String {
     NeighbourList(..) -> "neighbour_list"
     NeighbourInvited(..) -> "neighbour_invited"
     NeighbourChanged(..) -> "neighbour_changed"
+    RandomHomes(..) -> "random_homes"
     LootNotify(..) -> "loot_notify"
     LootRemove(..) -> "loot_remove"
     LootTaken(..) -> "loot_taken"
@@ -1903,6 +1914,8 @@ pub fn name(message: ServerMessage) -> String {
     StorePurchaseResult(..) -> "store_purchase_result"
     StoreCatalogOutdated(..) -> "store_catalog_outdated"
     StorePurchaseHistory(..) -> "store_purchase_history"
+    ItemRunesChanged(..) -> "item_runes_changed"
+    RuneResult(..) -> "rune_result"
   }
 }
 

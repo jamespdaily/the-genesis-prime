@@ -50,6 +50,7 @@ import genesis_prime/character/last_message
 import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/neighbour_invite
 import genesis_prime/character/residence/neighbours
+import genesis_prime/character/residence/visit
 import genesis_prime/character/trade/trade
 import genesis_prime/character/who_list
 import genesis_prime/connection/chat as connection_chat
@@ -769,6 +770,14 @@ fn carried_out(
         now:,
         outs: rest,
         written: list.append(written, [invite_effect(effect:)]),
+      )
+    [character_rule.Visitors(effect:), ..rest] ->
+      carried_out(
+        session:,
+        original:,
+        now:,
+        outs: rest,
+        written: list.append(written, [visitors_effect(effect:)]),
       )
     [character_rule.Grouped(effect:), ..rest] ->
       carried_out(
@@ -1617,5 +1626,22 @@ fn invite_effect(
       ))
     friend_invite.CancelsTimer(invite:) ->
       OwnEffect(CancelTimer(timer: connection_state.invite_timer(invite:)))
+  }
+}
+
+/// What the host carries out for the group of a home's visitors.
+fn visitors_effect(
+  effect effect: visit.VisitorsEffect,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
+  case effect {
+    visit.JoinsVisitors(residence_id:) ->
+      OwnEffect(step.JoinGroup(address: step.HomeVisitors(residence_id)))
+    visit.LeavesVisitors(residence_id:) ->
+      OwnEffect(step.LeaveGroup(address: step.HomeVisitors(residence_id)))
+    visit.TellsVisitors(residence_id:) ->
+      OwnEffect(step.Tell(
+        to: step.HomeVisitors(residence_id),
+        request: AskGame(TellFriend(friend_tell.HomeChanged(residence_id:))),
+      ))
   }
 }

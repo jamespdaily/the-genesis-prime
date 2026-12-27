@@ -468,7 +468,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Tradeskills",
-      missing: "when a character gets a hobby: no client code or table read names it, so every character holds Cooking from level 1 (`store/hobby`), bezgelor's rule and a marked guess; the Farming at level 10 and the Runecrafting at level 15 of the same rule are not given",
+      missing: "when a character gets Cooking: no client code or table read names it, so every character holds it from level 1 (`store/hobby`), bezgelor's rule and a marked guess; the Farming at level 10 of the same rule is not given",
     ),
     gap.Entry(
       area: "Tradeskills",

@@ -193,6 +193,7 @@ fn locate(scope: Registry(Nil), address: Address) -> Result(Pid, Nil) {
     | step.ZoneChannel(..)
     | step.RealmChannel(..)
     | step.GuildChannel(..)
+    | step.HomeVisitors(..)
     | step.CustomChannel(..)
     | step.WhoIndex
     | step.WhoTable

@@ -153,6 +153,8 @@ fn item_auction(row: sql.LoadMarketAuctionsRow) -> store.ItemAuction {
           split: row.split,
           crafter_character_id: row.crafter_character_id,
         ),
+        // A filled item is bound, so it is never auctioned.
+        runes: None,
       ),
     ),
   )

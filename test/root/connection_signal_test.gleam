@@ -107,6 +107,7 @@ fn start_asking(
         | step.ZoneChannel(..)
         | step.RealmChannel(..)
         | step.GuildChannel(..)
+        | step.HomeVisitors(..)
         | step.CustomChannel(..)
         | step.WhoIndex
         | step.WhoTable
@@ -1110,6 +1111,7 @@ pub fn a_tell_to_a_connection_is_delivered_with_no_watch_and_one_that_is_gone_is
           | step.ZoneChannel(..)
           | step.RealmChannel(..)
           | step.GuildChannel(..)
+          | step.HomeVisitors(..)
           | step.CustomChannel(..)
           | step.WhoIndex
           | step.WhoTable
@@ -1452,6 +1454,7 @@ pub fn a_tell_through_a_watch_goes_through_that_watchs_target_only_and_one_throu
           | step.ZoneChannel(..)
           | step.RealmChannel(..)
           | step.GuildChannel(..)
+          | step.HomeVisitors(..)
           | step.CustomChannel(..)
           | step.WhoIndex
           | step.WhoTable
