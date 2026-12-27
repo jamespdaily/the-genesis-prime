@@ -129,6 +129,9 @@ const trail_spacing = 1.0
 /// The most places of the trail kept, the latest ones.
 const trail_most = 100
 
+/// How near its spot a bot counts as on it, in metres: the server's own choice.
+const spot_slack = 0.5
+
 /// How far inside its attack's range a closing bot aims, in metres, so that rounding does
 /// not leave it outside the range of a target of hit radius 0: the server's own choice.
 const inside_range = 0.1
@@ -143,9 +146,10 @@ pub fn new(place place: Place) -> Bot {
   )
 }
 
-/// One step of the bot, and what the owner's unit carries out for it. A bot attacks only
-/// the creature its owner holds as target and that fights the owner already, and follows
-/// its owner otherwise. The shields that are due are given whatever the bot does.
+/// One step of the bot, and what the owner's unit carries out for it. A bot attacks the
+/// creature picked for it (genesis_prime/unit/summon/pet_order); with none it goes to the
+/// spot it holds, and else follows its owner. The shields that are due are given whatever
+/// the bot does.
 pub fn step(
   bot bot: Bot,
   attack attack: Option(BotAttack),
@@ -161,9 +165,13 @@ pub fn step(
         unit_id:,
         life:,
         place:,
-        reach: reach_of(attack:, hit_radius:),
+        reach: reach(attack:, hit_radius:),
       )
-    Some(_), None | None, _ -> following(bot:, seen:)
+    Some(_), None | None, _ ->
+      case seen.spot {
+        Some(spot) -> holding(bot:, spot:, seen:)
+        None -> following(bot:, seen:)
+      }
   }
   let #(due, owed) =
     list.partition(bot.owed, fn(one) { one.at_ms <= seen.now_ms })
@@ -180,7 +188,7 @@ pub fn step(
 
 /// How near the target's point a bot casts from. An area around the bot selects by the
 /// point alone (`area.InsideRow`), so its reach adds no hit radius.
-fn reach_of(attack attack: BotAttack, hit_radius hit_radius: Float) -> Float {
+pub fn reach(attack attack: BotAttack, hit_radius hit_radius: Float) -> Float {
   case attack.blow {
     spell_plan.AreaPulses(..) -> attack.range
     spell_plan.Shot(..) -> attack.range +. hit_radius
@@ -195,6 +203,44 @@ pub fn beside(bot bot: Bot, owner owner: Place) -> #(Bot, List(Effect)) {
     Bot(..bot, path: creature_path.Standing(at: owner), trail: []),
     list.append(ended, [Placed(owner)]),
   )
+}
+
+/// Where the bot stands now.
+pub fn place(bot bot: Bot, now_ms now_ms: Int) -> Place {
+  creature_path.place_at(bot.path, now_ms)
+}
+
+/// Where the bot stands, when it runs no path.
+pub fn standing(bot bot: Bot, now_ms now_ms: Int) -> Result(Place, Nil) {
+  case arrival(bot:, now_ms:) {
+    Some(_) -> Error(Nil)
+    None -> Ok(place(bot:, now_ms:))
+  }
+}
+
+/// The unit the open cast is at.
+pub fn casting_at(bot bot: Bot) -> Option(Int) {
+  case bot.phase {
+    Casting(unit_id:, ..) -> Some(unit_id)
+    Idle(..) -> None
+  }
+}
+
+/// Whether a bot at `here` is at the spot it was sent to.
+pub fn on_spot(here here: Place, spot spot: Place) -> Bool {
+  creature_path.distance(from: here, to: spot) <=. spot_slack
+}
+
+/// Whether a bot at `here` is back at its owner, near enough that it does not follow.
+pub fn beside_owner(here here: Place, owner owner: Place) -> Bool {
+  creature_path.distance(from: here, to: owner) <=. follow_beyond
+}
+
+/// The bot with its actions stopped: an open cast ends and a run stops where it is.
+pub fn halted(bot bot: Bot, now_ms now_ms: Int) -> #(Bot, List(Effect)) {
+  let #(bot, ended) = dropped_cast(bot:)
+  let #(bot, stopped) = stopped(bot:, here: place(bot:, now_ms:), now_ms:)
+  #(bot, list.append(ended, stopped))
 }
 
 /// The trail with where the owner stands now. An owner near the bot needs no trail but the
@@ -229,6 +275,30 @@ fn following(
 ) -> #(Bot, List(Effect), Option(Int)) {
   let #(bot, ended) = dropped_cast(bot:)
   let #(bot, moved, wake) = followed(bot:, seen:)
+  #(bot, list.append(ended, moved), wake)
+}
+
+/// A bot that holds a spot and has nothing to attack: it runs straight to the spot, which
+/// can cut through a hill (a stated gap), and stays there however far its owner goes.
+fn holding(
+  bot bot: Bot,
+  spot spot: Place,
+  seen seen: Seen,
+) -> #(Bot, List(Effect), Option(Int)) {
+  let #(bot, ended) = dropped_cast(bot:)
+  let #(bot, moved, wake) = case
+    on_spot(here: creature_path.end(bot.path), spot:)
+  {
+    True -> #(bot, [], arrival(bot:, now_ms: seen.now_ms))
+    False ->
+      run(
+        bot:,
+        from: place(bot:, now_ms: seen.now_ms),
+        via: [],
+        to: spot,
+        seen:,
+      )
+  }
   #(bot, list.append(ended, moved), wake)
 }
 
