@@ -346,7 +346,11 @@ pub fn a_caster_that_leaves_takes_its_field_off_the_allies_test() -> Nil {
       as "opcode.0x7f4: the Medic that walks in is given the field's change"
     case way {
       Crashes -> {
+        // The settled read below waits for the clock's participants, not for a kill on its way.
+        let gone = process.monitor(pair.warrior_connection)
         process.kill(pair.warrior_connection)
+        let _reason =
+          ask_support.ended(watched: gone, what: "the Warrior's connection")
         Nil
       }
       Camps -> {
