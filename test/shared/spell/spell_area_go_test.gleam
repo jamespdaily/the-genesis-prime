@@ -244,3 +244,31 @@ pub fn a_hit_row_timed_from_a_go_is_refused_and_a_named_row_not_drawn_leaves_the
     ])
     as "go 1 still strikes with row 7956"
 }
+
+pub fn a_drawn_row_that_names_no_go_of_a_twin_strikes_at_its_own_go_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 51563: the twin 2066, a circle of 10, names go 0, and the drawn rings 2067, 2068,
+  // 2069, 2108 and 2154 the gos 1 to 5, each drawn until its own go.
+  let ring = fn(inner, outer) {
+    drawn([cone(inner:, outer:, degrees: 360.0, ahead: 0.0, turn: 0.0)])
+  }
+  let times_ms = [0, 1500, 3000, 4500, 6000, 7500]
+  let circle = drawn([placed(Circle(radius: 10.0), 0.0)])
+  let last = [
+    ring(19.0, 24.0),
+    ring(26.0, 31.0),
+    ring(33.0, 38.0),
+    ring(40.0, 45.0),
+  ]
+  assert shapes_by_go(fixture_tables.shared(), 51_563, times_ms)
+    == Ok([circle, ring(12.0, 17.0), ..last])
+  // A drawn row timed from a go (flag 0x2000) is never added, so it refuses nothing.
+  use tables <- fixture_tables.changed(
+    table: "TelegraphDamage",
+    id: 2067,
+    with: [
+      #("telegraphDamageFlags", Integer(1_060_864)),
+    ],
+  )
+  assert shapes_by_go(tables, 51_563, times_ms) == Ok([circle, None, ..last])
+}

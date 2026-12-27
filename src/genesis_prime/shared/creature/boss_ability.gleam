@@ -28,6 +28,15 @@ import gleam/list
 import gleam/result
 import gleam/set.{type Set}
 
+/// The auto-attacks of no cast time that strike every player in their drawn cone, not their
+/// target alone: Grond's Bite and Chomp.
+const cone_autos = [37_281, 37_282]
+
+/// Whether the auto-attack `spell4_id` strikes every player in its drawn cone.
+pub fn strikes_its_cone(spell4_id spell4_id: Int) -> Bool {
+  list.contains(cone_autos, spell4_id)
+}
+
 /// The table's name in a refusal.
 pub const table = "boss_ability"
 
@@ -56,7 +65,7 @@ pub fn refusals(
 ) -> List(#(Row, String)) {
   list.map_fold(rows, [], fn(before, row) {
     let refused =
-      refusal_of(row:, before:, kind_creature_ids:, tables:, sources:)
+      refusal_of(row:, rows:, before:, kind_creature_ids:, tables:, sources:)
       |> result.map(fn(rule) { #(row, rule) })
     #([row, ..before], refused)
   }).1
@@ -67,6 +76,7 @@ pub fn refusals(
 /// rows ahead of it.
 fn refusal_of(
   row row: Row,
+  rows rows: List(Row),
   before before: List(Row),
   kind_creature_ids kind_creature_ids: Set(Int),
   tables tables: table_store.Tables,
@@ -127,7 +137,7 @@ fn refusal_of(
             ),
             tables:,
             sources:,
-            reading: creature_attack.BossKit,
+            reading: reading_of(rows:, creature_id: row.creature_id),
           )
         }
       }
@@ -161,6 +171,21 @@ pub fn auto_attack_rows(
   })
 }
 
+/// How the load reads a spell of this creature's kit.
+pub fn reading_of(
+  rows rows: List(Row),
+  creature_id creature_id: Int,
+) -> creature_attack.Reading {
+  creature_attack.BossKit(
+    casts: list.filter_map(rows, fn(row) {
+      case row.creature_id == creature_id {
+        True -> Ok(row.spell4_id)
+        False -> Error(Nil)
+      }
+    }),
+  )
+}
+
 /// The specials of one creature's rows, in `order_index` order.
 pub fn specials_of(rows rows: List(Row)) -> List(creature_special.Ref) {
   rows
@@ -176,7 +201,7 @@ pub fn specials_of(rows rows: List(Row)) -> List(creature_special.Ref) {
           first_ms:,
           health_above:,
           health_at_most:,
-          reading: creature_attack.BossKit,
+          reading: reading_of(rows:, creature_id: row.creature_id),
         ))
       Auto -> Error(Nil)
     }
@@ -213,11 +238,31 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Boss fights",
-      missing: "a boss's cast goes without its RavelSignal, FacilityModification and SpellForceRemove rows and its state rows of no duration: Buck (Spell4 40118) removes no cast and knocks nobody back",
+      missing: "a boss's cast goes without its RavelSignal, FacilityModification and SpellForceRemove rows and its state rows of no duration: Buck (Spell4 40118) removes no cast, Volcanic Strike (Spell4 51970) shakes no camera, and Buck, Headbutt (Spell4 40117), Bellow (by its child, Spell4 50232) and Sand Blast (Spell4 48829) knock nobody back",
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "a boss casts no spell that needs a child cast, periodic damage, a summon or a target gate the server does not read, so Forgemaster Trogun has no special",
+      missing: "a boss casts no spell that needs periodic damage, a summon or a target gate the server does not read: Forgemaster's Call (Spell4 52512) summons no Flame Sphere, and Trogun casts no Flame Sphere Explosion (Spell4 58767), Exanite Shards (Spell4 51860) or Exanite Weapon (Spell4 52521); Drokk casts no Tracking Beacon (Spell4 39293), Suppression Field (Spell4 63131) or Lockdown (Spell4 63143); Grond casts no Scratch Itch (Spell4 58769)",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Grond casts no Mutilate (Spell4 37223): its telegraphs stand on two units, which no area the server reads serves",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "a boss's forced move on a player it strikes is left out: Thrash's spin (Spell4 40109) moves no one",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "a boss's cast names his current target as its target whatever its targeting kind, where the client picks the caster for kinds 0, 2, 6 and 7 (0x14055bdc0), so the circle of Bellow (Spell4 37585) and of Spell4 38458, 38459, 38461 and 42345 is drawn and strikes around the target and not around the boss",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "Gurka casts no second Arcane Bolt (Spell4 63505)",
+    ),
+    gap.Entry(
+      area: "Boss fights",
+      missing: "an ordinary creature's area prerequisite (Spell4.prerequisiteIdAoeTarget) is not read",
     ),
     gap.Entry(
       area: "Boss fights",
@@ -229,7 +274,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Boss fights",
-      missing: "Grond's two auto-attacks (Spell4 37281 and 37282) draw a cone of 18 m for 800 ms, and the server strikes his target alone as the cone appears: a player cannot step out of it, and another player in it is not hit",
+      missing: "Grond's two auto-attacks (Spell4 37281 and 37282) draw a cone of 18 m for 800 ms, and the server strikes as the cone appears: a player cannot step out of it",
     ),
     gap.Entry(
       area: "Boss fights",

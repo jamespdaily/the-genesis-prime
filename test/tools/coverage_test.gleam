@@ -2077,6 +2077,53 @@ pub fn the_measure_lists_a_boss_by_its_kit_and_not_by_a_guess_the_server_ignores
   )
 }
 
+pub fn the_measure_lists_each_child_a_kit_spell_starts_and_each_it_leaves_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  let tables = fixture_tables.shared()
+  let kit =
+    list.index_map(
+      [
+        #(32_534, 37_315),
+        #(32_534, 37_585),
+        #(32_531, 51_970),
+        #(32_531, 52_512),
+      ],
+      fn(spell, order_index) {
+        boss_ability.Row(
+          creature_id: spell.0,
+          spell4_id: spell.1,
+          slot: boss_ability.Special(
+            first_ms: 6000,
+            every_ms: 8000,
+            health_above: 0,
+            health_at_most: 100,
+          ),
+          order_index:,
+        )
+      },
+    )
+  let report =
+    boss_fight.report(
+      tables: with_stormtalons_map(tables:),
+      kits: kit,
+      spawns: [],
+    )
+  list.each(
+    [
+      "- Spell4 37315 starts Spell4 40109, 48829",
+      "- Spell4 37585 starts Spell4 50232",
+      // 52507 holds a Fluff row alone, and 58767 asks for a cast Trogun never makes.
+      "- Spell4 51970 starts no child of rows 129443, 143775",
+      // 58751 holds a RavelSignal alone, and 143633's gate fails.
+      "- Spell4 52512 starts no child of rows 141180, 143633",
+    ],
+    fn(line) {
+      assert string.contains(report, line) as line
+    },
+  )
+}
+
 /// `tables` with the two content tables the boss section takes its dungeons from, holding
 /// Stormtalon's Lair alone: MatchingGameMap 10, of World 382, and its MatchingGameType 7,
 /// whose matchTypeEnum 1 is a dungeon's.

@@ -57,8 +57,9 @@
 ////   inside a wall. The path here is the straight line or its arc; the fight puts the landing of
 ////   a creature that stands on the ground on the ground (genesis_prime/unit/creature/creature_fight).
 //// - **No turn rate and no PositionSwitch.** dataBits08 feeds the client's kind 20 timed turn,
-////   which is not decoded, so the creature does not spin; PositionSwitch has no data in the
-////   client and moves a player.
+////   which no throw sends, so a thrown creature does not spin (a boss's own turn in place is
+////   the fight's, genesis_prime/unit/creature/creature_fight); PositionSwitch has no data in
+////   the client and moves a player.
 ////
 //// What happens at each failure point of a throw:
 ////
@@ -485,7 +486,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Forced moves",
-      missing: "the turn rate of a forced move (dataBits08), which feeds the client's timed turn of kind 20 that the server does not decode, so a thrown creature does not spin",
+      missing: "the turn rate of a forced move (dataBits08), which feeds the client's timed turn of kind 20 that no throw sends, so a thrown creature does not spin",
     ),
     gap.Entry(
       area: "Forced moves",

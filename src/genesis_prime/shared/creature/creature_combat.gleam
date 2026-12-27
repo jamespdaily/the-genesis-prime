@@ -7,9 +7,11 @@ import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/shared/combat/area.{type Anchor, type Inside, type Row}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{type Defence, type Offence}
+import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/telegraph_entries.{type Draw}
 import gleam/float
+import gleam/list
 import gleam/option.{type Option}
 
 /// Whether a creature may be attacked by a player of each faction, from its
@@ -62,6 +64,14 @@ pub type Attack {
     /// CCStates flags hold the value 2, the states under which the client drops a unit's
     /// own movement (genesis_prime/shared/spell/crowd_control `stopping_mask`).
     run_stopped_by: Int,
+    /// Whether the client draws a cast bar for the cast.
+    cast_bar: Bool,
+    /// The Spell4s a player may not be under to be struck (`Spell4.prerequisiteIdAoeTarget`),
+    /// none for a cast that leaves no one out.
+    leaves_out: List(Spell4Id),
+    /// How long a player a go of the cast selects stays under its spell, in milliseconds (its
+    /// Fluff row's duration), 0 for none.
+    holds_ms: Int,
   )
 }
 
@@ -70,6 +80,9 @@ pub type Attack {
 pub type Cast {
   /// An auto-attack with a cast time of 0: it strikes its target at once.
   Instant
+  /// An auto-attack with a cast time of 0 that strikes at once every fighter inside its drawn
+  /// cone, along the facing toward its target.
+  InCone(area: Row, inside: Inside)
   /// A special, or an auto-attack with a cast time above 0: a charge, which strikes each
   /// fighter inside the area of each of its strike gos (`Go.strike`). `area` is the row that chooses the fighters, `inside` the union
   /// of the cast's shapes the reach is read from, and `anchor` where the area is centred
@@ -109,13 +122,75 @@ pub type Cast {
   TargetAlone(cast_ms: Int, gos: List(Go), hold_ms: Int)
 }
 
+/// The gos of a cast: none for a cast with no timeline (`Instant`, `InCone`).
+pub fn gos_of(cast cast: Cast) -> List(Go) {
+  case cast {
+    Charged(gos:, ..) | TargetAlone(gos:, ..) -> gos
+    Instant | InCone(..) -> []
+  }
+}
+
+/// The attack with each child its gos start replaced by what `change` makes of it.
+pub fn map_children(
+  attack attack: Attack,
+  change change: fn(Attack) -> Attack,
+) -> Attack {
+  let gos = fn(gos) {
+    list.map(gos, fn(go: Go) {
+      Go(
+        ..go,
+        starts: list.map(go.starts, fn(child) {
+          Child(..child, attack: change(child.attack))
+        }),
+      )
+    })
+  }
+  case attack.cast {
+    Charged(..) as cast ->
+      Attack(..attack, cast: Charged(..cast, gos: gos(cast.gos)))
+    TargetAlone(..) as cast ->
+      Attack(..attack, cast: TargetAlone(..cast, gos: gos(cast.gos)))
+    Instant | InCone(..) -> attack
+  }
+}
+
 /// One go of a cast (0x7f4), by the Spell4's phases (genesis_prime/shared/spell/spell_plan
-/// `go_times_ms`): when it goes, counted from the cast's start, and what it strikes. The go's
-/// index in `gos` is the phase its 0x7f4 carries. `move` is the forced move of the go on the
+/// `go_times_ms`): when it goes, counted from the cast's start, and what it strikes. Its 0x7f4
+/// carries `phase`: a go made of an earlier go's delayed states has that go's phase, so the
+/// phase is not always the go's index in `gos`. `move` is the forced move of the go on the
 /// creature itself: a type 3 row of the spell aimed at the caster alone (targetFlags 1) that
-/// names the go. A go with neither a `strike` nor a `move` is a go of the cast bar only.
+/// names the go. A go with no `strike`, `move`, `turn` or child is a go of the cast bar only.
 pub type Go {
-  Go(at_ms: Int, strike: Option(GoStrike), move: Option(forced_move.Move))
+  Go(
+    at_ms: Int,
+    /// The phase the go's 0x7f4 carries.
+    phase: Int,
+    strike: Option(GoStrike),
+    move: Option(forced_move.Move),
+    /// The turn the creature makes on itself from this go.
+    turn: Option(Turn),
+    /// The child casts the go starts.
+    starts: List(Child),
+  )
+}
+
+/// A turn of the creature on itself: how many times round, and over how long.
+pub type Turn {
+  Turn(turns: Float, duration_ms: Int)
+}
+
+/// A cast a go of another cast starts, of the same creature: how long after the go, on whom,
+/// and the cast.
+pub type Child {
+  Child(after_ms: Int, on: ChildOn, attack: Attack)
+}
+
+/// On whom a child is cast.
+pub type ChildOn {
+  /// One cast, on the creature.
+  OnBoss
+  /// One cast for each unit the go selects that passes `faced`.
+  OnEachStruck(faced: Option(Prerequisite))
 }
 
 /// What a go strikes: the Spell4Effects ids of the damage rows that name the go, whose
@@ -123,7 +198,13 @@ pub type Go {
 /// rows that name the go (`states`), and the shapes the fighters must stand inside at the go.
 /// A go whose only rows are state rows has a strike with no damage ids.
 pub type GoStrike {
-  GoStrike(spell4_effects_ids: List(Int), states: List(GoState), inside: Inside)
+  GoStrike(
+    spell4_effects_ids: List(Int),
+    states: List(GoState),
+    inside: Inside,
+    /// The prerequisite a struck unit must pass, judged for each at the go: a facing gate.
+    faced: Option(Prerequisite),
+  )
 }
 
 /// One state row a go puts on each unit it strikes: the row's Spell4Effects id and the row as
