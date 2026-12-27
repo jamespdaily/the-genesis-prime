@@ -5316,6 +5316,8 @@ fn go_to_pressed(
     Error(Nil), _ -> unknown(0)
     Ok(spell), Ok(point) if press.target_unit_id == 0 -> {
       let spot = press_target.placed_at(caster:, point:)
+      let role =
+        Shortcut(interaction: NoInteraction, aimed: None, from: GoTo(spot:))
       case
         press_checked(
           cast:,
@@ -5323,11 +5325,7 @@ fn go_to_pressed(
           now_ms:,
           client_cast_id:,
           spell:,
-          role: Shortcut(
-            interaction: NoInteraction,
-            aimed: None,
-            from: GoTo(spot:),
-          ),
+          role:,
           target_subject: None,
           level_refusal: None,
         )
@@ -5354,11 +5352,7 @@ fn go_to_pressed(
                   client_cast_id:,
                   spell:,
                   primary_target: caster.unit_id,
-                  role: Shortcut(
-                    interaction: NoInteraction,
-                    aimed: None,
-                    from: GoTo(spot:),
-                  ),
+                  role:,
                   paid:,
                   placed: Some(spot),
                   dropping: fn(cast) { #(cast, []) },

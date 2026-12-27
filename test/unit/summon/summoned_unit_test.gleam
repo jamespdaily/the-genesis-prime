@@ -10,7 +10,6 @@ import genesis_prime/data/message/pet_removed
 import genesis_prime/data/message/unit_create_pet
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_property.{UnitProperty}
-import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/unit/unit_fields
@@ -27,12 +26,7 @@ const owner_unit_id = 7
 
 fn pet() -> unit_news.Pet {
   unit_news.Pet(
-    owner_unit_id:,
-    creature_id: Creature2Id(42_683),
-    health: 512,
-    level: 50,
-    display_info_id: 31_000,
-    faction_id: 167,
+    ..pet_support.pet(),
     place: place_support.live_character_place(),
   )
 }
