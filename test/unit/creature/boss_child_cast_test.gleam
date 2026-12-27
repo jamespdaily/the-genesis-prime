@@ -1299,6 +1299,22 @@ pub fn a_gate_on_a_spell_no_normal_cast_puts_is_decided_at_load_test() -> Nil {
       prerequisite_id: 30_034,
     ))
     as "a boss that casts the effect's spell is not decided"
+  use lacking <- fixture_tables.changed(
+    table: "Prerequisite",
+    id: 30_034,
+    with: [#("objectId0", Integer(999_999_999))],
+  )
+  assert checked(
+      tables: lacking,
+      spell4_id: molten_rain,
+      reading: BossKit(casts: [molten_rain]),
+    )
+    == Error(creature_attack.NoHeldEffectRow(
+      spell4_id: molten_rain,
+      prerequisite_id: 30_034,
+      effect_id: 999_999_999,
+    ))
+    as "a gate on an effect the table lacks is not decided"
   use normal <- fixture_tables.changed(
     table: "Spell4Effects",
     id: 158_852,

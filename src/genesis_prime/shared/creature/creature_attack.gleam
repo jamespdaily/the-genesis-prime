@@ -218,6 +218,9 @@ pub type Unevaluated {
   /// The damage rows that name go `go` of a boss's cast do not share one facing gate, and a go
   /// holds one for all its blows (`creature_combat.GoStrike.faced`).
   GoOfSeveralGates(spell4_id: Int, go: Int)
+  /// A gate of a boss's spell asks whether a unit holds an effect (type 102) whose
+  /// Spell4Effects row the client's table lacks.
+  NoHeldEffectRow(spell4_id: Int, prerequisite_id: Int, effect_id: Int)
 }
 
 /// Why a boss's Proxy row is refused.
@@ -2029,6 +2032,14 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> " has area prerequisite "
       <> int.to_string(prerequisite_id)
       <> ", which the server does not read"
+    NoHeldEffectRow(spell4_id:, prerequisite_id:, effect_id:) ->
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " has a gate, prerequisite "
+      <> int.to_string(prerequisite_id)
+      <> ", on holding effect "
+      <> int.to_string(effect_id)
+      <> ", which the client's Spell4Effects table does not hold"
   }
 }
 
