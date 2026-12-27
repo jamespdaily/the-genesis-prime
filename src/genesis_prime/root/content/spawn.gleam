@@ -19,8 +19,8 @@
 //// ```
 ////
 //// - **The term** of a world is `WorldSpawns(by_id, objects, cells)`, put once for every
-////   row of the client's World table, empty for a world with no spawn that
-////   starts.
+////   row of the client's World table that has a spawn that starts; the rows with none
+////   share one empty term.
 //// - **The summon checks** are one term (id 0 of table `spawn_summon_checks`),
 ////   put with the worlds' terms, so a map answers a development summon and a
 ////   creature's start builds the same run-only spawn from them, with no table
@@ -240,21 +240,33 @@ const visibility_table = "spawn_visibility"
 /// Judges each world in turn and puts its term under the key before the next world is judged, so
 /// no more than one world's spawns are held at once; `judge` is given what the last call returned
 /// (`start` for the first) and gives the world's term, `None` for a world that has none, and what
-/// the next call is given. Returns what the last call returned.
+/// the next call is given. The worlds with no spawn share one term, put after the last world is
+/// judged. Returns what the last call returned.
 pub fn put_each(
   key key: Key,
   worlds worlds: List(Int),
   start start: so_far,
   judge judge: fn(Int, so_far) -> #(option.Option(WorldSpawns), so_far),
 ) -> so_far {
-  list.fold(worlds, start, fn(so_far, world_id) {
-    let #(spawns, so_far) = judge(world_id, so_far)
-    case spawns {
-      option.Some(spawns) -> put_world(key:, world_id:, spawns:)
-      option.None -> Nil
-    }
-    so_far
-  })
+  let none = spawn.no_spawns()
+  let #(so_far, empty) =
+    list.fold(worlds, #(start, set.new()), fn(folded, world_id) {
+      let #(so_far, empty) = folded
+      let #(spawns, so_far) = judge(world_id, so_far)
+      case spawns {
+        option.Some(spawns) if spawns == none -> #(
+          so_far,
+          set.insert(empty, world_id),
+        )
+        option.Some(spawns) -> {
+          put_world(key:, world_id:, spawns:)
+          #(so_far, empty)
+        }
+        option.None -> #(so_far, empty)
+      }
+    })
+  store.put_shared_content(key:, table:, ids: empty, value: none)
+  so_far
 }
 
 /// Writes the visibility prerequisites of the worlds under the key, once: a world
@@ -379,8 +391,8 @@ pub fn put_world(
 }
 
 /// The spawns that start in the world, as the load put them under the key. The
-/// load puts a term for every row of the client's World table, empty for a world
-/// with no spawn, so a world with no term is a bug and crashes the reader.
+/// load puts the spawns of every row of the client's World table, empty for a world
+/// with none, so a world the load did not put is a bug and crashes the reader.
 pub fn world(key key: Key, world_id world_id: Int) -> WorldSpawns {
   store.content(key:, table:, id: world_id)
 }
