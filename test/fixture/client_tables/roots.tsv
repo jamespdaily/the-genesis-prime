@@ -4133,3 +4133,20 @@ PublicEventObjective	4703	Infestation objective	expedition_event_test
 TargetGroup	2323	Infestation medical supplies of objective 230	expedition_event_test
 TargetGroup	2324	Infestation vents of objective 228	expedition_event_test
 TargetGroup	4516	Infestation breaches of objective 1007	expedition_event_test
+Spell4	36283	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36341	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	31283	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41443	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	39481	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	38465	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36172	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41016	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	36097	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	70210	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	70211	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	70217	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41899	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	41901	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
+Spell4	63270	a child Tugga's Molten Rain names and no boss casts	boss_child_cast_test, coverage_test
+Spell4	41853	a child Gruh'ar's Debilitating Barrage names and no boss casts	boss_child_cast_test, coverage_test
+Spell4	63304	the spell of the effect Molten Rain's area gate asks for	boss_child_cast_test

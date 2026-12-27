@@ -2088,6 +2088,8 @@ pub fn the_measure_lists_each_child_a_kit_spell_starts_and_each_it_leaves_out_te
         #(32_534, 37_585),
         #(32_531, 51_970),
         #(32_531, 52_512),
+        #(24_490, 70_217),
+        #(24_493, 41_016),
       ],
       fn(spell, order_index) {
         boss_ability.Row(
@@ -2117,6 +2119,10 @@ pub fn the_measure_lists_each_child_a_kit_spell_starts_and_each_it_leaves_out_te
       "- Spell4 51970 starts no child of rows 129443, 143775",
       // 58751 holds a RavelSignal alone, and 143633's gate fails.
       "- Spell4 52512 starts no child of rows 141180, 143633",
+      // 177813 names 41853 and 91712 names 63270, left out by name; 39283 holds a
+      // SpellForceRemove alone.
+      "- Spell4 70217 starts no child of rows 177813",
+      "- Spell4 41016 starts no child of rows 91712, 212731",
     ],
     fn(line) {
       assert string.contains(report, line) as line

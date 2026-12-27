@@ -1,5 +1,5 @@
-//// The child casts of Kel Voreth's bosses (Proxy rows, effect type 26), as the load takes them
-//// and the creature's fight casts them. Expected values are the client's rows, named where they
+//// The child casts of Kel Voreth's and Skullcano's bosses (Proxy rows, effect type 26), as the
+//// load takes them and the creature's fight casts them. Expected values are the client's rows, named where they
 //// are used; the times a boss first casts a spell are set by each test, so that the first attack
 //// tick, at 1500 ms, casts it.
 ////
@@ -25,6 +25,7 @@ import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_turn
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/creature/creature_fight
@@ -74,6 +75,42 @@ const forgemasters_call = 52_512
 const blinding_flash = 44_315
 
 const blind = 51_974
+
+const octog = 24_486
+
+const thunderfoot = 24_475
+
+const mordechai = 24_489
+
+const tugga = 24_493
+
+const gruhar = 24_490
+
+const pulverize = 36_283
+
+const tremor = 36_437
+
+const harpoon = 31_283
+
+const scab_stab = 41_443
+
+const pin = 39_481
+
+const big_bang = 39_491
+
+const barrage = 38_465
+
+const barrage_child = 38_461
+
+const molten_rain = 41_016
+
+/// The spell of effect 158929, which Molten Rain's area gate asks for.
+const area_gate_spell = 63_304
+
+const debilitating_barrage = 70_217
+
+/// The attack of a boss's kit with no auto-attack row.
+const punch = 5649
 
 const boss_unit = 7
 
@@ -1156,4 +1193,324 @@ pub fn drokks_wave_strikes_ring_by_ring_around_where_it_began_test() -> Nil {
       #(12_300, unit_of(6)),
     ]
     as "each ring strikes at its go, around where the wave began"
+}
+
+// ---------------------------------------------------------------- Skullcano
+
+/// The attack of the special `spell4_id` of the boss of these rows.
+fn special_of(
+  rows rows: List(Row),
+  spell4_id spell4_id: Int,
+) -> creature_combat.Attack {
+  let assert Ok(special) =
+    list.find(boss_of(rows:).combat.specials, fn(special) {
+      special.attack.spell4_id == Spell4Id(spell4_id)
+    })
+    as "the kit holds the special"
+  special.attack
+}
+
+/// The damage rows and the state rows the attack's gos strike with.
+fn struck_rows(
+  attack attack: creature_combat.Attack,
+) -> #(List(Int), List(Int)) {
+  let strikes =
+    list.filter_map(creature_combat.gos_of(cast: attack.cast), fn(go) {
+      option.to_result(go.strike, Nil)
+    })
+  #(
+    list.flat_map(strikes, fn(strike) { strike.spell4_effects_ids })
+      |> list.unique,
+    list.flat_map(strikes, fn(strike) {
+      list.map(strike.states, fn(state) { state.effect_id })
+    }),
+  )
+}
+
+pub fn a_delay_row_that_names_an_earlier_go_is_left_out_of_a_boss_cast_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // NpcExecutionDelay rows: 159276 names go 1 of Pulverize's five, 107977 gos 0 to 2 of
+  // Vicious Barrage's five and 212741 go 1 of Molten Rain's six.
+  list.each([pulverize, barrage, molten_rain], fn(spell4_id) {
+    assert checked(
+        tables: fixture_tables.shared(),
+        spell4_id:,
+        reading: BossKit(casts: [spell4_id]),
+      )
+      == Ok(Nil)
+  })
+  let stomp = special_attack(thunderfoot, pulverize)
+  let assert creature_combat.Charged(hold_ms: 0, ..) = stomp.cast
+    as "the row left out holds the boss for nothing"
+  assert starts_of(stomp) == [#(2250, 0, True, tremor)]
+    as "and its tremor is cast at go 3 (Spell4Effects 75905)"
+  // Pulverize without the rows an ordinary creature is refused for before its delays:
+  // RavelSignal 75644, the move of a struck player 75657 and the Proxy 75905.
+  use tables <- fixture_tables.changes(
+    edits: list.map([75_644, 75_657, 75_905], fn(id) {
+      #("Spell4Effects", id, [#("spellId", Integer(0))])
+    }),
+  )
+  assert checked(tables:, spell4_id: pulverize, reading: Ordinary)
+    == Error(creature_attack.DelayNamesAnotherGo(
+      spell4_effects_id: 159_276,
+      gos: [1],
+      last_go: 4,
+    ))
+    as "an ordinary creature still refuses it"
+}
+
+pub fn a_gate_on_a_spell_no_normal_cast_puts_is_decided_at_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // Prerequisite 26536, "not under Harpoon Stun (63298)": the one Proxy row that names it,
+  // Harpoon's 158852, asks for a Veteran world.
+  let octogs = BossKit(casts: [harpoon, scab_stab])
+  assert checked(tables:, spell4_id: scab_stab, reading: octogs) == Ok(Nil)
+  let stab =
+    special_of(
+      rows: [
+        kit_special(octog, harpoon, 0),
+        kit_special(octog, scab_stab, 1),
+      ],
+      spell4_id: scab_stab,
+    )
+  assert struck_rows(stab) == #([93_024], [93_025])
+    as "Scab Stab damages and knocks down"
+  // Prerequisite 30034, "holds no effect 158929", of Spell4 63304, which Tugga never casts.
+  let rain = special_attack(tugga, molten_rain)
+  assert rain.leaves_out == [] as "Molten Rain's area leaves no one out"
+  assert struck_rows(rain) == #([91_707], []) as "and Molten Rain strikes"
+  assert checked(
+      tables:,
+      spell4_id: molten_rain,
+      reading: BossKit(casts: [molten_rain, area_gate_spell]),
+    )
+    == Error(creature_attack.AreaGateNotRead(
+      spell4_id: molten_rain,
+      prerequisite_id: 30_034,
+    ))
+    as "a boss that casts the effect's spell is not decided"
+  use normal <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 158_852,
+    with: [#("prerequisiteIdCasterApply", Integer(0))],
+  )
+  assert checked(tables: normal, spell4_id: scab_stab, reading: octogs)
+    == Error(creature_attack.StateRowRefused(
+      spell4_effects_id: 93_025,
+      why: creature_attack.StateBehindPrerequisite(prerequisite_id: 26_536),
+    ))
+    as "a spell that a Normal cast puts refuses"
+}
+
+pub fn a_child_the_kit_names_is_left_out_of_its_parent_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 177813 names 41853 (property modifiers) and 91712 names 63270 (periodic damage), both
+  // left out by name; 212731 names 39283, which holds a SpellForceRemove alone.
+  list.each(
+    [
+      #(gruhar, debilitating_barrage, [177_813]),
+      #(tugga, molten_rain, [91_712, 212_731]),
+    ],
+    fn(case_) {
+      let #(creature_id, spell4_id, left) = case_
+      let tables = fixture_tables.shared()
+      assert creature_attack.proxies(
+          tables:,
+          sources: spell_plan.sources_of(tables:),
+          spell4_id:,
+          reading: BossKit(casts: [spell4_id]),
+        )
+        == Ok(#([], left))
+      assert starts_of(special_attack(creature_id, spell4_id)) == []
+    },
+  )
+}
+
+/// Mordechai's Pin and Vicious Barrage, both due as the fight starts, Pin first.
+fn mordechais_kit() -> List(Row) {
+  [kit_special(mordechai, pin, 0), kit_special(mordechai, barrage, 1)]
+}
+
+/// Each state `spell4_id` put on a player: its time, the unit, the row and how long it lasts.
+fn states_put(
+  fight: Fight,
+  spell4_id: Int,
+) -> List(#(Int, Int, Int, lasts.Lasts)) {
+  list.flat_map(fight.log, fn(logged) {
+    case logged.1 {
+      creature_fight.ToPlayer(told: strike_tell.Attacks(tell: strike), ..) ->
+        case strike.striker {
+          strike_tell.CreatureStriker(spell4_id: of, ..)
+            if of.value == spell4_id
+          ->
+            list.map(strike.controls, fn(control) {
+              #(
+                logged.0,
+                strike.key.unit_id,
+                control.effect_id,
+                control.row.lasts,
+              )
+            })
+          _ -> []
+        }
+      _ -> []
+    }
+  })
+}
+
+pub fn pins_stun_holds_until_big_bang_strikes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Pin (39481) is cast at 1500 ms. Its stun 159089 has delayTime 666 and durationTime 4000;
+  // Proxy 86533 casts Big Bang (castTime 3000) 1500 ms after its go.
+  let opened = fought(rows: mordechais_kit()) |> joined(2, at(3.0, -4.0))
+  let fight = run(opened, 6500)
+  assert cast_times(fight, pin) == [1500]
+  assert cast_times(fight, big_bang) == [3000]
+  let stun = lasts.of_row(until_removed: False, duration_ms: 4000)
+  assert list.filter(states_put(fight, pin), fn(state) { state.2 == 159_089 })
+    == [#(2166, unit_of(1), 159_089, stun)]
+    as "the stun lands 666 ms after the go and holds to 6166 ms"
+  assert struck(fight, big_bang) == [#(6000, unit_of(1)), #(6000, unit_of(2))]
+    as "Big Bang strikes while the pinned player is still stunned"
+  // The pinned player dies before Big Bang is cast.
+  let dying = run(opened, 2500)
+  let assert Ok(pinned) = dict.get(dying.players, 1) as "player 1"
+  let fight =
+    told(fight: dying, input: creature_fight.PlayerDied(by: pinned))
+    |> run(6500)
+  assert cast_times(fight, big_bang) == [3000]
+  assert struck(fight, big_bang) == [#(6000, unit_of(2))]
+    as "Big Bang strikes who is inside"
+}
+
+/// The times the boss set off along a path: a turn to face someone is a path of one point.
+fn walks(fight: Fight) -> List(Int) {
+  list.filter_map(news(fight), fn(said) {
+    case said.1 {
+      unit_news.CreatureMoved(path: creature_path.Timed(rest: [], ..)) ->
+        Error(Nil)
+      unit_news.CreatureMoved(..) -> Ok(said.0)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn mordechai_holds_still_from_pin_until_big_bang_goes_off_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Big Bang opens at 3000 ms and goes off at 6000 ms. Pin's own delay row 86662 (6500 ms)
+  // holds him too, so the second case names no go with it: Big Bang alone holds him.
+  use without_delay <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 86_662,
+    with: [#("phaseFlags", Integer(0))],
+  )
+  list.each(
+    [
+      character_tables.content_tables(),
+      character_tables.content_over(tables: without_delay),
+    ],
+    fn(tables) {
+      let started = fn(rows) {
+        fought_by(spawn: spawn_support.boss_started(tables:, rows:))
+      }
+      let near = started(mordechais_kit()) |> run(5999)
+      assert strikes(near, punch) == [] as "no punch"
+      assert cast_times(near, barrage) == [] as "and no other cast"
+      let opened = started([kit_special(mordechai, pin, 0)])
+      let opened =
+        Fight(
+          ..opened,
+          fighter: creature_fight.Fighter(..opened.fighter, still: False),
+        )
+      let away = run(opened, 3500) |> moved(1, at(0.0, -40.0)) |> run(5999)
+      assert walks(away) == [] as "no walk after a player who runs off"
+      assert walks(run(away, 12_000)) != [] as "he follows once it went off"
+    },
+  )
+}
+
+/// The state that held the boss ends.
+fn let_go(fight: Fight) -> Fight {
+  let fighter =
+    creature_fight.Fighter(
+      ..fight.fighter,
+      holds_a_state: False,
+      attack_refused: False,
+      turn_held: False,
+    )
+  told(fight: Fight(..fight, fighter:), input: creature_fight.ControlEnded)
+}
+
+pub fn a_stun_after_pin_closed_drops_or_breaks_big_bang_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Pin closed at 2166 ms; Big Bang waits until 3000 ms, then charges until 6000 ms.
+  list.each([2500, 3500], fn(stun_ms) {
+    let stunned = fought(rows: mordechais_kit()) |> run(stun_ms) |> controlled
+    let fight = run(stunned, stun_ms + 1000) |> let_go |> run(7000)
+    assert strikes(fight, big_bang) == [] as "no Big Bang lands"
+    case stun_ms < 3000 {
+      True -> {
+        assert casts(fight, big_bang) == [] as "the waiting Big Bang is dropped"
+      }
+      False -> {
+        let cast = one_cast(fight, big_bang)
+        assert interrupted(fight, cast.cast_id) == [stun_ms]
+          as "the charging Big Bang is broken"
+      }
+    }
+    assert cast_times(fight, barrage) == [stun_ms + 1500]
+      as "the boss acts again at his first tick after the stun"
+  })
+}
+
+pub fn vicious_barrage_strikes_along_four_facings_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 38465 casts 38461 at gos 0 to 3 (1500 ms apart) and turns by -0.1 of a turn in
+  // 500 ms at gos 1 to 3 (86956, 86958, 86960). TelegraphDamage 1716 is a bar along the
+  // facing. Players 2 to 5 stand 20 m out, one along each of the four facings.
+  let facing = fn(number) {
+    int.to_float(number) *. -36.0 *. maths.pi() /. 180.0
+  }
+  let numbers = [0, 1, 2, 3]
+  let opened =
+    list.fold(
+      numbers,
+      fought(rows: [kit_special(mordechai, barrage, 0)]),
+      fn(fight, number) {
+        joined(fight, number + 2, along(facing(number), 20.0))
+      },
+    )
+  let fight = run(opened, 12_000)
+  assert cast_times(fight, barrage_child) == [3000, 4500, 6000, 7500]
+  assert strikes(fight, barrage) == [] as "the parent's own rows strike no one"
+  list.index_map(casts(fight, barrage_child), fn(cast, number) {
+    assert float.loosely_equals(
+      yaw_of(cast.1),
+      with: facing(number),
+      tolerating: 0.001,
+    )
+      as "each child is cast 36 degrees on from the one before"
+    let opened_ms = cast.0
+    assert list.filter(struck(fight, barrage_child), fn(strike) {
+        strike.1 == unit_of(number + 2)
+      })
+      == list.map([750, 1000, 1250, 1500], fn(after) {
+        #(opened_ms + after, unit_of(number + 2))
+      })
+      as "and strikes along its own facing alone"
+  })
+  // He dies during the second turn.
+  let died =
+    run(opened, 4700)
+    |> told(input: creature_fight.Killed)
+    |> run(12_000)
+  assert cast_times(died, barrage_child) == [3000, 4500]
+  list.each(casts(died, barrage_child), fn(cast) {
+    assert list.length(finished(died, { cast.1 }.cast_id)) == 1
+  })
+  assert list.filter(struck(died, barrage_child), fn(strike) { strike.0 > 4700 })
+    == []
+    as "the turn and every child end"
 }
