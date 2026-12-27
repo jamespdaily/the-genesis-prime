@@ -280,15 +280,13 @@ pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_star
         ),
       ),
     ))
+  // A child's Proxy row names no go for an ordinary creature, and the wave has no damage row.
   assert checked(
       tables: fixture_tables.shared(),
       spell4_id: wave,
       reading: Ordinary,
     )
-    == Error(creature_attack.OtherEffectType(
-      spell4_effects_id: 141_686,
-      effect_type: 26,
-    ))
+    == Error(creature_attack.NoStrikePhase(spell4_id: wave))
     as "an ordinary creature's special starts no child"
 }
 
