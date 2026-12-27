@@ -1552,20 +1552,20 @@ fn zone_named_frame(world_zone_id: Int) -> Frame {
   Frame(message_id: chat_zone_named.message_id, body:)
 }
 
-pub fn the_entry_burst_names_the_channel_joins_it_and_joins_the_groups_in_order_test() -> Nil {
+pub fn the_entry_burst_joins_the_groups_before_the_client_reads_of_a_channel_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, effects) = in_zone(chat_support.speaker(), 6009)
   let assert [
     chat.JoinGroup(named),
+    chat.JoinGroup(zone),
+    chat.JoinGroup(realm),
     chat.Send(named_zone),
     chat.Send(joined),
-    chat.JoinGroup(zone),
     chat.Send(_),
     chat.Send(_),
     chat.Send(_),
-    chat.JoinGroup(realm),
   ] = effects
-    as "after 0x61: the name group, 0x1da, 0x1bc and the zone channel's group, then the three other channels' 0x1bc and the realm group"
+    as "after 0x61: the name group, the zone channel's and the realm's, for a line reaches only who is in its group, then 0x1da and the four 0x1bc"
   assert named == step.CharacterNamed("ab cd")
     as "the folded name (design: string.lowercase)"
   assert chat_zone_named.decode(named_zone.body)
@@ -1599,7 +1599,7 @@ pub fn the_entry_burst_gives_the_zone_channel_id_1_in_every_world_test() -> Nil 
   use <- owned_test.run(5000)
   let joined_id = fn(speaker) {
     let #(_, effects) = in_zone(speaker, 6009)
-    let assert [_, chat.Send(named), chat.Send(frame), _, ..] = effects
+    let assert [_, _, _, chat.Send(named), chat.Send(frame), ..] = effects
     assert named.message_id == chat_zone_named.message_id
       && frame.message_id == chat_channel_joined.message_id
       as "0x1da comes before 0x1bc"

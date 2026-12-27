@@ -175,6 +175,8 @@ fn outside_the_world(
         | option.Some(character_ask.ClaimingRewardTrack(..))
         | option.Some(character_ask.TakingAccountItem(..))
         | option.Some(character_ask.GivingAccountItem)
+        | option.Some(character_ask.BuyingOffer(..))
+        | option.Some(character_ask.ListingPurchases(..))
         | option.Some(character_ask.UnlockingGeneric(..))
         | option.Some(character_ask.OpeningBag(..))
         | option.Some(character_ask.Crafting(..))
