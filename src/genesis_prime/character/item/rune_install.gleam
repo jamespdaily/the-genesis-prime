@@ -24,6 +24,9 @@
 ////   a second rune of a set is DuplicateRune; a second rune with a spell is RuneExists
 ////   (the code is a guess); and a unique rune for a worn item that a worn item already
 ////   holds is DuplicateRune (`0x14059ccb0`).
+//// - A second copy of a rune with no set is taken: the client offers it (`0x14059ccb0`), sends
+////   it (`0x14059d250`) and counts both (`0x14040cba0`). Its text 649016 says that no two runes
+////   of an item have one name, and nothing in the client shows that text.
 //// - The runes come from the bags, the lowest bag index first; a stack offered in the
 ////   open trade is not taken from. Bags short of any is MissingRune.
 //// - The item becomes soulbound, as the client's window warns (`0x14059d250`).
