@@ -827,6 +827,18 @@ pub fn a_write_tells_every_character_of_the_other_account_test() -> Nil {
     )
   assert support.invites_gone(outs:) != []
   assert support.told_names(outs:) == []
+
+  // A write of a login that has moved on changed nothing: one line, and nothing else.
+  let #(_, outs) =
+    support.answered(
+      state: removing,
+      rules:,
+      answer: store.AccountFriendsNotHeld,
+    )
+  assert list.length(driver.warnings(outs:)) == 1
+  assert support.frames(outs:) == []
+  assert support.told_names(outs:) == []
+  assert support.requests(outs:) == []
 }
 
 pub fn a_tell_makes_the_account_read_its_list_again_test() -> Nil {
