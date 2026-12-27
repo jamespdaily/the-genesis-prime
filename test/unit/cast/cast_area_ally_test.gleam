@@ -1715,14 +1715,10 @@ fn flags_of(
 ) -> List(List(#(Int, Int))) {
   list.filter_map(support.goes_in(effects:), fn(go) {
     case go.cast_id == cast_id {
-      True -> Ok(go_flags(go))
+      True -> Ok(support.go_flags(go))
       False -> Error(Nil)
     }
   })
-}
-
-fn go_flags(go go: spell_go.SpellGo) -> List(#(Int, Int)) {
-  list.map(go.targets, fn(target) { #(target.unit_id, target.flags) })
 }
 
 /// The spell with the buff's row as its one row aimed at the area.
@@ -1778,7 +1774,10 @@ fn channel_pulses() -> List(List(#(Int, Int))) {
   let scene = channel_support.channel_scene(spell:, class_id: 3, holding: 100.0)
   let run =
     channel_support.run_channel(channel_support.Scene(..scene, struck: blown()))
-  list.map(support.goes_in(effects: channel_support.effects(run:)), go_flags)
+  list.map(
+    support.goes_in(effects: channel_support.effects(run:)),
+    support.go_flags,
+  )
 }
 
 fn field_newcomers() -> List(List(#(Int, Int))) {
@@ -1820,7 +1819,10 @@ fn child_cast() -> List(List(#(Int, Int))) {
     )
   let #(_, went) =
     gone(state:, effects: pressed, spell: child, struck: blown(), at: 1000)
-  list.map(support.goes_in(effects: list.append(pressed, went)), go_flags)
+  list.map(
+    support.goes_in(effects: list.append(pressed, went)),
+    support.go_flags,
+  )
 }
 
 pub fn each_kind_of_go_marks_the_units_its_area_struck_test() -> Nil {
@@ -1828,7 +1830,7 @@ pub fn each_kind_of_go_marks_the_units_its_area_struck_test() -> Nil {
   let area = set.from_list([buff])
   let place = support.caster().place
   let creature_go = fn(struck) {
-    go_flags(cast_frame.creature_went(
+    support.go_flags(cast_frame.creature_went(
       cast_id: 1,
       phase: 0,
       place:,

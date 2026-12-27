@@ -4583,7 +4583,8 @@ fn fire(
 }
 
 /// The round of a go closed with `struck`, the units it named in the order of its
-/// selection: the go's 0x7f4 with a target info for each (target flags 0), the
+/// selection: the go's 0x7f4 with a target info for each (`in_area` are the units its area
+/// chose, which it marks: `cast_frame.go_message`), the
 /// 0x7fb of the deflected ones, the spell's own cooldown at its first go, the
 /// Proxies of the phase (a Proxy aimed at each struck unit starts one child for each
 /// Hit unit and none for a deflect, and none for a Proxy whose gate against the
@@ -4636,7 +4637,7 @@ pub fn went(
   gates_passed gates_passed: Dict(Int, List(Int)),
   node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
   stack_lodged stack_lodged: List(#(Int, Int)),
-  in_area _in_area: List(Int),
+  in_area in_area: List(Int),
   poses poses: Dict(Int, area.Pose),
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
@@ -4671,6 +4672,7 @@ pub fn went(
       now_ms: now.monotonic_ms,
       cast_id:,
       phase:,
+      in_area:,
       struck:,
       gates_passed:,
       poses:,
@@ -4821,6 +4823,7 @@ fn went_asked(
           now_ms:,
           cast_id:,
           phase:,
+          in_area: [],
           struck: [],
           gates_passed: dict.new(),
           poses: dict.new(),
@@ -6553,6 +6556,7 @@ fn go(
   now_ms now_ms: Int,
   cast_id cast_id: Int,
   phase phase: Int,
+  in_area in_area: List(Int),
   struck struck: List(Struck),
   gates_passed gates_passed: Dict(Int, List(Int)),
   poses poses: Dict(Int, area.Pose),
@@ -6707,7 +6711,7 @@ fn go(
           phase:,
           place: place_of(placed: live.placed, caster:),
           area_effects: spell.area_effects,
-          in_area: [],
+          in_area:,
           struck: struck_listed(struck:, listed: aimed.units, node_left_out:),
           listed: aimed.units,
         )
@@ -9050,8 +9054,8 @@ pub fn field_looked(
 }
 
 /// The followed rows of the field start on the units that newly hold it, with a 0x7f4 of the
-/// same go that names them. Nothing else of the go happens again: no cost, cooldown, gain or
-/// child.
+/// same go that names them and marks each: the field's area chose them. Nothing else of the go
+/// happens again: no cost, cooldown, gain or child.
 fn field_given(
   cast cast: State,
   caster caster: fn() -> Caster,
@@ -9134,8 +9138,8 @@ fn field_given(
               cast_id:,
               phase: field.phase,
               place: place_of(placed: live.placed, caster:),
-              area_effects: spell.area_effects,
-              in_area: [],
+              area_effects: set.new(),
+              in_area: newcomers,
               struck: struck_listed(
                 struck:,
                 listed: aimed.units,
@@ -9243,16 +9247,12 @@ pub fn gaps() -> List(gap.Entry) {
       missing: "A cast whose persistence is that the caster holds a mount, the hoverboard's ride, ends in the input of its own go, because the server does not read a mount summon: the client is shown the ride's Ability Restriction and its end at once.",
     ),
     gap.Entry(
-      area: "Casting",
-      missing: "A go marks a unit as struck by the area only when it lists an area row on it (target flag 4), so a unit listed with no effect info is not marked: a channel pulse whose one area row is a Proxy, as the Bruiserbot's 35503, plays none of its each-target visuals on the foes it names.",
-    ),
-    gap.Entry(
       area: "Spells",
       missing: "347 Spell4 rows aimed at the primary target alone have only each-target visuals: no row marks the primary target, so none of those visuals plays on it.",
     ),
     gap.Entry(
       area: "Unit create",
-      missing: "A cast listed in a unit create marks no unit, so a viewer who arrives late misses a lasting visual filed for each target.",
+      missing: "Neither a cast listed in a unit create nor the go of a held cast marks a unit: a viewer who arrives late misses a lasting visual filed for each target, and one told of a held cast at its go, who sees the holder and not the caster, misses its each-target visuals.",
     ),
     gap.Entry(
       area: "Casting",

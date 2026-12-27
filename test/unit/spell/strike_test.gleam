@@ -4035,7 +4035,7 @@ fn round_closed_in_four_walks(round round: strike.Round) -> strike.Effect {
     strike.ForGo(asked:) ->
       strike.Went(
         asked:,
-        in_area: [],
+        in_area: round.in_area,
         struck:,
         gates_passed:,
         node_left_out:,
@@ -4043,8 +4043,12 @@ fn round_closed_in_four_walks(round round: strike.Round) -> strike.Effect {
       )
     strike.ForTick(asked:) ->
       strike.Ticked(asked:, struck: list.first(struck) |> option.from_result)
-    strike.ForBot(asked:) ->
-      strike.BotWent(asked:, struck: list.first(struck) |> option.from_result)
+    strike.ForBot(asked:, area_effects:) ->
+      strike.BotWent(
+        asked:,
+        area_effects:,
+        struck: list.first(struck) |> option.from_result,
+      )
   }
 }
 
@@ -4095,13 +4099,19 @@ pub fn settle_folds_the_places_in_one_walk_test() -> Nil {
     ),
   ]
   let go_round =
-    strike.Round(asked: strike.ForGo(asked: go), places:, deadline_ms: 2000)
+    strike.Round(
+      asked: strike.ForGo(asked: go),
+      in_area: [10],
+      places:,
+      deadline_ms: 2000,
+    )
   assert strike.round_closed(round: go_round)
     == round_closed_in_four_walks(round: go_round)
     as "a go's round tells what the four walks told"
   let tick_round =
     strike.Round(
       asked: strike.ForTick(asked: tick_asked(go: 0, tick: 1)),
+      in_area: [],
       places:,
       deadline_ms: 2000,
     )

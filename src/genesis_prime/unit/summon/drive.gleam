@@ -39,7 +39,7 @@ import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set.{type Set}
+import gleam/set
 
 /// The speed a bot runs at, in metres a second, before the owner's MoveSpeedMultiplier: the
 /// client's land speed of a unit with no display (`0x1405b4780`). A guess, without the
@@ -218,7 +218,6 @@ fn carried(
       damage_effect_id:,
       unit_id: target_unit_id,
       life:,
-      area_effects:,
     ) ->
       connection_casting.bot_strikes(
         entered:,
@@ -230,7 +229,6 @@ fn carried(
           place:,
           unit_id: target_unit_id,
           life:,
-          area_effects:,
         ),
         spell4_id:,
         damage_effect_id:,
@@ -242,7 +240,6 @@ fn carried(
       row:,
       spell4_id:,
       damage_effect_id:,
-      area_effects:,
     ) ->
       swept(
         entered:,
@@ -256,7 +253,6 @@ fn carried(
         row:,
         spell4_id:,
         damage_effect_id:,
-        area_effects:,
       )
     // The shield's spell is cast at its caster (`Spell4TargetMechanics.targetType` 2), and
     // its go lists the owner.
@@ -356,7 +352,7 @@ fn child_started(
 }
 
 /// A channel's pulse: its go names the creatures of the area around the bot, with no effect
-/// info, and a child cast on each strikes it. The client counts the channel's gos before its
+/// info, and marks each as chosen by the area; a child cast on each strikes it. The client counts the channel's gos before its
 /// 0x7fe (`cast.channel_sequence`), so the go is sent though the area holds nobody.
 fn swept(
   entered entered: unit_state.State,
@@ -370,7 +366,6 @@ fn swept(
   row row: area.Row,
   spell4_id spell4_id: Spell4Id,
   damage_effect_id damage_effect_id: Spell4EffectsId,
-  area_effects area_effects: Set(Int),
 ) -> #(unit_state.State, List(Out)) {
   let foes =
     foes_around(entered:, bot_unit_id:, place:, row:, now_ms: now.monotonic_ms)
@@ -380,7 +375,7 @@ fn swept(
       phase:,
       place:,
       area_effects: set.new(),
-      in_area: [],
+      in_area: list.map(foes, fn(foe) { foe.0 }),
       struck: [],
       listed: list.map(foes, fn(foe) { #(foe.0, []) }),
     )
@@ -414,7 +409,6 @@ fn swept(
           place:,
           unit_id:,
           life:,
-          area_effects:,
         ),
         spell4_id:,
         damage_effect_id:,

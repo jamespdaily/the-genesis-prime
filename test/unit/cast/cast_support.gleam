@@ -3124,6 +3124,11 @@ pub fn goes_in(effects effects: List(Effect)) -> List(spell_go.SpellGo) {
   decoded_in(effects:, message_id: spell_go.message_id, decode: spell_go.decode)
 }
 
+/// The units a go names, each with its target flags.
+pub fn go_flags(go go: spell_go.SpellGo) -> List(#(Int, Int)) {
+  list.map(go.targets, fn(target) { #(target.unit_id, target.flags) })
+}
+
 /// Each 0x7fc the effects write, decoded.
 pub fn refused_in(
   effects effects: List(Effect),

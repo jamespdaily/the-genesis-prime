@@ -22,7 +22,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set.{type Set}
 
 /// The unit the owner holds as its target, as far as a bot reads it.
 pub type Target {
@@ -102,7 +101,6 @@ pub type Effect {
     damage_effect_id: Spell4EffectsId,
     unit_id: Int,
     life: Int,
-    area_effects: Set(Int),
   )
   /// The pulse `phase` of the channel `cast_id` of the spell `parent` is due: the child spell
   /// `spell4_id` is cast on each creature `row` selects around the bot, and strikes its damage
@@ -114,7 +112,6 @@ pub type Effect {
     row: area.Row,
     spell4_id: Spell4Id,
     damage_effect_id: Spell4EffectsId,
-    area_effects: Set(Int),
   )
   /// The shield a shot of the spell `parent` owed is given to the owner.
   Shielded(parent: Spell4Id, shield: BotShield)
@@ -408,7 +405,7 @@ fn landed(
       let is_over = now_ms >= ends_ms
       let parent = attack.spell4_id
       case attack.blow {
-        spell_plan.Shot(damage_effect_id:, area_effects:, shields:) if is_over -> {
+        spell_plan.Shot(damage_effect_id:, shields:) if is_over -> {
           let owed =
             list.map(shields, fn(shield) {
               Owed(at_ms: ends_ms + shield.after_ms, parent:, shield:)
@@ -422,20 +419,13 @@ fn landed(
                 damage_effect_id:,
                 unit_id:,
                 life:,
-                area_effects:,
               ),
             ],
             Some(next_at_ms),
           )
         }
         spell_plan.Shot(..) -> #(bot, [], Some(ends_ms))
-        spell_plan.AreaPulses(
-          row:,
-          spell4_id:,
-          damage_effect_id:,
-          area_effects:,
-          ..,
-        ) -> {
+        spell_plan.AreaPulses(row:, spell4_id:, damage_effect_id:, ..) -> {
           let #(due, left) =
             list.split_while(left, fn(pulse) { pulse.1 <= now_ms })
           let pulses =
@@ -447,7 +437,6 @@ fn landed(
                 row:,
                 spell4_id:,
                 damage_effect_id:,
-                area_effects:,
               )
             })
           let open =

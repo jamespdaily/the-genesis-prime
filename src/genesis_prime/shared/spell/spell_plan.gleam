@@ -1454,12 +1454,7 @@ pub type BotAttack {
 pub type BotBlow {
   /// The one damage row of the cast's spell lands on its target as the cast ends, and each
   /// shield comes after it.
-  Shot(
-    damage_effect_id: Spell4EffectsId,
-    /// The damage row's id when it aims at the area (`area_effects`).
-    area_effects: Set(Int),
-    shields: List(BotShield),
-  )
+  Shot(damage_effect_id: Spell4EffectsId, shields: List(BotShield))
   /// A channel that pulses at each of `pulses_ms` after the cast's start: the child spell
   /// `spell4_id` is cast on each creature the area row `row` selects around the bot, and
   /// strikes its damage row.
@@ -1468,8 +1463,6 @@ pub type BotBlow {
     row: area.Row,
     spell4_id: Spell4Id,
     damage_effect_id: Spell4EffectsId,
-    /// The child's damage row's id when it aims at the area (`area_effects`).
-    area_effects: Set(Int),
   )
 }
 
@@ -1716,11 +1709,7 @@ fn shot_attack_of(
     period_ms:,
     cast_ms: attack.cast_time,
     range: attack.target_max_range,
-    blow: Shot(
-      damage_effect_id: Spell4EffectsId(damage.id),
-      area_effects: area_effects(effects: [damage]),
-      shields:,
-    ),
+    blow: Shot(damage_effect_id: Spell4EffectsId(damage.id), shields:),
   )
 }
 
@@ -1779,7 +1768,6 @@ fn area_attack_of(
       row:,
       spell4_id: Spell4Id(child),
       damage_effect_id: Spell4EffectsId(damage.id),
-      area_effects: area_effects(effects: [damage]),
     ),
   )
 }

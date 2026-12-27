@@ -624,8 +624,7 @@ fn flags_of(
 ) -> List(List(#(Int, Int))) {
   list.filter_map(connection_support.gos_in(frames), fn(go) {
     case list.contains(cast_ids, go.cast_id) {
-      True ->
-        Ok(list.map(go.targets, fn(target) { #(target.unit_id, target.flags) }))
+      True -> Ok(cast_support.go_flags(go))
       False -> Error(Nil)
     }
   })

@@ -404,8 +404,8 @@ pub fn started_message(
 }
 
 /// 0x7f4 for a go: a target info for each Hit unit in the order of the round, with
-/// the target flags of the rows it lists on the unit (`target_info.target`, `area_effects`
-/// being the area rows of the cast's spell), each with the damage that landed, no
+/// its target flags (`target_info.target`: `in_area` are the units the go's area chose and
+/// `area_effects` the area rows of the cast's spell), each with the damage that landed, no
 /// position and no missile (`opcode.0x7f4`, `spell.empty_lists`). A deflected unit has
 /// no info: the 0x7fb shows it.
 /// The destination is the cast's place, a placed cast's point: a guess of this project. The
@@ -415,7 +415,7 @@ pub fn go_message(
   phase phase: Int,
   place place: Place,
   area_effects area_effects: Set(Int),
-  in_area _in_area: List(Int),
+  in_area in_area: List(Int),
   struck struck: List(Struck),
   listed listed: List(#(Int, List(Listed))),
 ) -> SpellGo {
@@ -443,6 +443,7 @@ pub fn go_message(
           unit_id: hit.0,
           descriptions: hit.1,
           listed: list.key_find(listed, hit.0) |> result.unwrap([]),
+          in_area: list.contains(in_area, hit.0),
           area_effects:,
         )
       }),
@@ -598,6 +599,8 @@ pub fn creature_started(
 
 /// 0x7f4 for the go of a creature's cast with the phase `phase`, with the units its round
 /// struck (none for a go that strikes no one), as a player's go is written (`go_message`), each unit's states listed with the instance ids their tells gave.
+/// It passes no chosen ids, so it marks a unit by the area rows it lists there alone: a player
+/// a creature's area chose and the go lists nothing on is not marked.
 pub fn creature_went(
   cast_id cast_id: Int,
   phase phase: Int,
@@ -649,6 +652,7 @@ pub fn creature_applied(
       unit_id: target_unit_id,
       instance_count: 1,
       combat_result: combat_result.Hit,
+      in_area: False,
       area_effects: set.new(),
       effects: list.map(effects, fn(effect) {
         target_info.effect(
@@ -809,8 +813,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
   }
 }
 
-/// One struck unit's info in a go: its place in the list, target flags 0
-/// (`opcode.0x7f4.target_info`), the combat result of the strike (Critical when a blow or a
+/// One struck unit's info in a go: its place in the list, its target flags
+/// (`target_info.target`), the combat result of the strike (Critical when a blow or a
 /// listed heal is a critical, a server's choice for the heal), and an effect
 /// info for each landed blow with its damage description and delay. The instance
 /// count and the effects' instance ids number from 1 (kept by the client, no reader
@@ -823,6 +827,7 @@ fn struck_target(
   unit_id unit_id: Int,
   descriptions descriptions: List(hit.Description),
   listed listed: List(Listed),
+  in_area in_area: Bool,
   area_effects area_effects: Set(Int),
 ) -> SpellTargetInfo {
   let holds_until_removed =
@@ -835,6 +840,7 @@ fn struck_target(
   target_info.target(
     index:,
     unit_id:,
+    in_area:,
     area_effects:,
     instance_count: 1,
     combat_result: case

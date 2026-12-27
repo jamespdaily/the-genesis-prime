@@ -3,7 +3,8 @@
 //// (`cast_support`). Expected values come from these places.
 //// - The cast rule's doc comment: a go with damage asks for its targets and writes
 ////   nothing until the round closes; the closed round's go is a 0x7f4 with one target
-////   info for each Hit unit, target flags 0, then a 0x7fb of the deflected units
+////   info for each Hit unit, target flags 0 where no area chose the unit and no area row
+////   is listed on it, then a 0x7fb of the deflected units
 ////   (`opcode.0x7f4`, `opcode.0x7fb`); a cast the client ended while the round was open
 ////   has no go and writes nothing.
 //// - The cast id of the caster's first cast: 2^31 + unit id x 2^11 + 0 for unit 7
@@ -105,7 +106,7 @@ pub fn a_closed_round_writes_the_go_with_a_target_info_for_each_hit_unit_and_a_0
   let assert Ok(go) = spell_go.decode(go.body)
   assert list.map(go.targets, fn(target) { #(target.unit_id, target.flags) })
     == [#(10, 0)]
-    as "one target info for each Hit unit, target flags 0 (opcode.0x7f4.target_info)"
+    as "one target info for each Hit unit, target flags 0: the support names no unit as chosen by an area (opcode.0x7f4.target_flags)"
   assert missed.message_id == spell_missed.message_id
   let assert Ok(missed) = spell_missed.decode(missed.body)
   assert missed
