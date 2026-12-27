@@ -340,7 +340,7 @@ pub fn targeted_ability_without_target_refused_test() -> Nil {
   Nil
 }
 
-/// The abilities the plans leave out are exactly 7 of the 168 at level 50, and a press of
+/// The abilities the plans leave out are exactly 5 of the 168 at level 50, and a press of
 /// each is refused SpellUnknown (4).
 pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -378,8 +378,8 @@ pub fn unplanned_abilities_refused_unknown_spell_test() -> Nil {
     })
   assert !list.contains(left_out_ids, 39_246)
     as "Spell4 39246 False Retreat is planned: Spell4Thresholds 300 opens nothing under 39254, and its two hit rows, TelegraphDamage 10975 on the caster and 9465 on the target, centre alike on a press at the caster"
-  assert int.sum(counted) == 6
-    as "6 of the 168 abilities are left out of the plans"
+  assert int.sum(counted) == 5
+    as "5 of the 168 abilities are left out of the plans"
   Nil
 }
 
