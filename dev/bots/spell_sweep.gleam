@@ -276,7 +276,7 @@ fn pressed_in_order(
           row_with_its_resource(bot:, row: entry.1.0, tier: entry.1.1)
         // A line written while the bot waits for the creature to return belongs to the row
         // pressed next, which is this one: the wait comes just before its press.
-        #(Bot(..bot, crash: []), [
+        #(Bot(..ally_drained(bot:), crash: []), [
           #(entry.0, Row(..row, crash: bot.crash)),
           ..done
         ])
@@ -307,6 +307,15 @@ fn row_with_its_resource(
     answer.Refused(result:) if result == short_of_actuators ->
       row_of(bot: relogged(bot:), row:, tier:)
     _ -> #(bot, pressed)
+  }
+}
+
+/// The bot after it read what the server has written to its ally, so that connection never
+/// fills. Once a press is enough: the sweep judges none of it.
+fn ally_drained(bot bot: Bot) -> Bot {
+  case bot.seat.mate {
+    Some(mate) -> Bot(..bot, mate_have: mate.read(bot.mate_have).1)
+    None -> bot
   }
 }
 
@@ -946,11 +955,6 @@ fn read_now(bot bot: Bot) -> #(Bot, List(Timed)) {
 /// The frames the server has written to the bot now, and what the bot made of them.
 fn read_frames(bot bot: Bot) -> #(Bot, List(Frame), List(Timed)) {
   let #(frames, have) = bot.seat.read(bot.have)
-  // The ally's messages are read so its connection never fills; the sweep judges none of them.
-  let mate_have = case bot.seat.mate {
-    Some(mate) -> mate.read(bot.mate_have).1
-    None -> bot.mate_have
-  }
   let summoned =
     list.filter_map(frames, fn(frame) {
       case frame.message_id {
@@ -981,7 +985,6 @@ fn read_frames(bot bot: Bot) -> #(Bot, List(Frame), List(Timed)) {
     Bot(
       ..bot,
       have:,
-      mate_have:,
       grouped: grouped_after(grouped: bot.grouped, mate: bot.seat.mate, frames:),
       log: list.append(bot.log, timed),
       foes: list.unique(list.append(bot.foes, creatures_in(frames))),
