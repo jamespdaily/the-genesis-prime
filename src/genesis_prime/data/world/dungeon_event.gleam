@@ -1,15 +1,16 @@
-//// What no client row gives of a dungeon's public event: the order of its steps, which
-//// creature completes a script step, the time of its timer bonus, the points of its
-//// medals and which step opens each door. The map's event rule
+//// What no client row gives of the public event of a dungeon or a built expedition: the
+//// order of its steps, which creature completes a script step, the time of its timer bonus,
+//// the points of its medals and what opens each door. The map's event rule
 //// (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
 //// ```
 //// DungeonEvent ─▶ steps: [goals open at once] ─▶ next step when all are done
-////             └─▶ doors: creature ─▶ the goals of the step that opens it
+////             ├─▶ held: goals whose stored units appear only when the goal opens
+////             └─▶ doors: creature (and prop) ─▶ the goals, or the use, that open it
 //// ```
 ////
 //// - **Records:** Kel Voreth's (PublicEvent 161), Stormtalon's Lair's (145), the
-////   Sanctuary of the Swordmaiden's (166) and Skullcano's (148).
+////   Sanctuary of the Swordmaiden's (166), Skullcano's (148) and Infestation's (95).
 //// - **The orders** are retail guides' and another server's (bezgelor). No row gives one:
 ////   no objective has a parent or a display order. The goals' texts agree: 445 says the
 ////   Blood Pit is fought through first, 313 "gain access to the summoning area".
@@ -20,36 +21,50 @@
 ////   three bosses too. The server counts bezgelor's four pit creatures instead (a guess,
 ////   bezgelor's), since the row's own text says "You must fight your way through the Blood
 ////   Pit before you can progress": counted by the group, the bosses' deaths would finish it.
+//// - **Infestation's** steps are 1005 (reach the deck), 228 (close 3 vents), 1007 (seal 6
+////   breaches), 1438 (find the Medical Bay), 230 (medical supplies) and then 229 (kill 6
+////   parasites) with 1500 (the boss): bezgelor's order, a guess, made simpler. bezgelor
+////   opens the breaches when a player goes down into the Cargo Bay. 1438's row names no
+////   place; its circle is WorldLocation2 32902's, that the row gives it this use a guess.
+////   The breaches and the parasites are held until their step (guesses, bezgelor's).
 //// - **449** and **314** are script objectives. Creature2 32531 and 32533 are described
 ////   "e449 - Forgemaster Trogun - Normal / Veteran", so the death of either completes 449.
 ////   The death of Stormtalon (17163) completes 314.
 //// - **3202, 3201, 3204 and 3203** read "within 40 minutes", "within 40 minutes", the
-////   Sanctuary's 60 and Skullcano's 45. That the limit itself is too late is a guess;
-////   bezgelor still gives the bonus at exactly the limit.
+////   Sanctuary's 60 and Skullcano's 45; Infestation's 4703 is 18 minutes by its row's
+////   failure time. That the limit itself is too late is a guess; bezgelor still gives the
+////   bonus at exactly the limit.
 //// - **A row with a count of -1** (1695, 1692, 1700, 1989) never completes, so it is in no
 ////   list.
 //// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
 ////   finished: a guess of what a player should see.
-//// - **The doors** are stored units (migrations 0107, 0127 and 0129), each claiming a prop of the
-////   dungeon's area files. Which creature stands at which prop and which step opens it are
+//// - **The doors** are stored units (migrations 0107, 0127, 0129 and 0139), each claiming a
+////   prop of the dungeon's area files. Which creature stands at which prop and which step opens it are
 ////   bezgelor's in Kel Voreth. Stormtalon's Lair's four stone walls take the client's names
 ////   of their Creature2 rows ("e312 - Stone wall - Blade-Wind Door"). The Sanctuary's temple
 ////   door, and what stands open in the Lair and the Sanctuary, are this project's guesses. So
 ////   is which creature each of Skullcano's doors is and when it opens: the branch doors are
 ////   Creature2 32942, a cave door by its name, and the iris door 32943, "Mordechai Door".
-////   A door that no step opens stands open.
+////   A door that no step opens stands open. Infestation's three doors are all Creature2
+////   22494, so each rule names its prop, a guess by the creature's name: the airlock opens
+////   after 228 (bezgelor, from a retail tester), the hallway's after 1007 (bezgelor's
+////   guess), and the Medical Bay's at the use of the panel 22662, which the client offers
+////   every player (prerequisite 1050).
 //// - **The medals' points** are bezgelor's guess. With none, the client shows each medal
-////   as reached (DungeonMedals.lua, `nPoints >= nBronze`).
+////   as reached (DungeonMedals.lua, `nPoints >= nBronze`). Infestation's rows give no
+////   medal points.
 
 import genesis_prime/data/gap
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
   type WorldLocation2Id, Creature2Id, PublicEventId, PublicEventObjectiveId,
+  WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/target_group
 import gleam/int
 import gleam/list
@@ -105,7 +120,7 @@ pub type Opening {
 /// One dungeon's event.
 pub type DungeonEvent {
   DungeonEvent(
-    /// The dungeon, as the gaps name it.
+    /// The dungeon or expedition, as the gaps name it.
     name: String,
     event_id: PublicEventId,
     /// In order: each step opens when every one before it has succeeded, and all of its
@@ -191,27 +206,42 @@ const kel_voreth =
 
 /// Why the records' doors cannot be run.
 pub type DoorRefusal {
-  /// The creature has two rules: its units would stand by one of them and not the other.
+  /// The creature has two rules for one prop, or two that name none: a unit would stand
+  /// by one of them and not the other.
   TwoDoorRules(creature: Creature2Id)
   /// The creature has a rule that claims a prop beside one that claims none: the unit of
   /// that prop would stand by either.
   PropBesideNone(creature: Creature2Id)
 }
 
-/// Whether each door creature of the records has one rule.
+/// Whether no unit of the records' door creatures has two rules.
 pub fn door_refusal(records: List(DungeonEvent)) -> Result(Nil, DoorRefusal) {
   // A creature stands in more than one dungeon under one rule, as the boss walls do.
-  let creatures =
+  let rules =
     list.flat_map(records, fn(record) { record.doors })
     |> list.unique
-    |> list.map(fn(door) { door.creature })
-  let twice =
-    list.find(creatures, fn(creature) {
-      list.count(creatures, fn(other) { other == creature }) > 1
-    })
-  case twice {
-    Ok(creature) -> Error(TwoDoorRules(creature:))
-    Error(Nil) -> Ok(Nil)
+  list.try_each(rules, fn(rule) {
+    let others =
+      list.filter(rules, fn(other) {
+        other != rule && other.creature == rule.creature
+      })
+    let twice = list.any(others, fn(other) { prop_of(other) == prop_of(rule) })
+    let beside_none =
+      prop_of(rule) != None
+      && list.any(others, fn(other) { prop_of(other) == None })
+    case twice, beside_none {
+      True, _ -> Error(TwoDoorRules(creature: rule.creature))
+      False, True -> Error(PropBesideNone(creature: rule.creature))
+      False, False -> Ok(Nil)
+    }
+  })
+}
+
+/// The prop the rule claims, `None` for a rule of every unit of its creature.
+fn prop_of(door: Door) -> Option(Int) {
+  case door {
+    Door(..) -> None
+    PropDoor(prop:, ..) -> Some(prop)
   }
 }
 
@@ -219,7 +249,7 @@ pub fn door_refusal(records: List(DungeonEvent)) -> Result(Nil, DoorRefusal) {
 const doors_key: table_store.DerivedKey(Nil) =
   table_store.DerivedKey("DungeonDoorRules")
 
-/// Fails the load for records that give one creature two door rules.
+/// Fails the load for records whose door rules `door_refusal` refuses.
 pub fn derivation() -> table_store.Derivation {
   use _tables <- table_store.derivation(key: doors_key)
   door_refusal(all())
@@ -442,9 +472,72 @@ const skullcano =
     ],
   )
 
-/// The events of the dungeons the server runs.
+const infestation =
+  DungeonEvent(
+    name: "Infestation",
+    event_id: PublicEventId(95),
+    steps: [
+      [Arrived(PublicEventObjectiveId(1005), place: None)],
+      [Used(PublicEventObjectiveId(228))],
+      [Used(PublicEventObjectiveId(1007))],
+      [
+        Arrived(
+          PublicEventObjectiveId(1438),
+          place: Some(WorldLocation2Id(32_902)),
+        ),
+      ],
+      [Used(PublicEventObjectiveId(230))],
+      [
+        Named(PublicEventObjectiveId(229), creatures: [Creature2Id(22_669)]),
+        Named(PublicEventObjectiveId(1500), creatures: [Creature2Id(26_833)]),
+      ],
+    ],
+    timer: TimerBonus(PublicEventObjectiveId(4703), within_ms: 1_080_000),
+    medals: None,
+    held: [
+      PublicEventObjectiveId(1007),
+      PublicEventObjectiveId(229),
+      PublicEventObjectiveId(1500),
+    ],
+    doors: [
+      PropDoor(
+        Creature2Id(22_494),
+        prop: 1_070_889,
+        opens: AfterGoals([PublicEventObjectiveId(228)]),
+      ),
+      PropDoor(
+        Creature2Id(22_494),
+        prop: 2_209_465,
+        opens: AfterGoals([PublicEventObjectiveId(1007)]),
+      ),
+      PropDoor(
+        Creature2Id(22_494),
+        prop: 1_070_904,
+        opens: AfterUse(used: Creature2Id(22_662)),
+      ),
+    ],
+    unrun: [
+      PublicEventObjectiveId(231),
+      PublicEventObjectiveId(1006),
+      PublicEventObjectiveId(4699),
+      PublicEventObjectiveId(4698),
+    ],
+    gaps: [
+      "Infestation's optional goals to heal the shiphands (231), rescue them (1006) and tag the cargo (4699), and its Veteran goal (4698), are not run",
+      "the fumes of Infestation's vents, its quake, its dark, the lines spoken and the vent that lets a creature out are not shown, and a vent looks the same before and after it is closed",
+      "Infestation's six breaches all open at once, where retail players saw them open one after the other",
+      "the last door of Infestation does not shut behind the group",
+      "Infestation's boss strikes with the creatures' guessed attack",
+      "one player who stands still elsewhere holds up Infestation's Medical Bay goal for the whole group",
+      "the circle of an arrival goal of Infestation ignores height",
+      "the parasites of Infestation's last step (goals 229 and 1500) are not marked as targets",
+      "that a player can walk Infestation from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
+    ],
+  )
+
+/// The events of the dungeons and expeditions the server runs.
 pub fn all() -> List(DungeonEvent) {
-  [kel_voreth, stormtalons_lair, swordmaiden, skullcano]
+  [kel_voreth, stormtalons_lair, swordmaiden, skullcano, infestation]
 }
 
 /// The record of the event, `Error(Nil)` for an event that has none.
@@ -452,7 +545,7 @@ pub fn of_event(event_id: PublicEventId) -> Result(DungeonEvent, Nil) {
   list.find(all(), fn(record) { record.event_id == event_id })
 }
 
-/// The points of the event's medals, each 0 for an event with no record.
+/// The points of the event's medals, each 0 for an event with no record or no points.
 pub fn medals(event_id: PublicEventId) -> Medals {
   of_event(event_id)
   |> result.map(fn(record) { record.medals })
@@ -460,8 +553,35 @@ pub fn medals(event_id: PublicEventId) -> Medals {
   |> option.unwrap(Medals(bronze: 0, silver: 0, gold: 0))
 }
 
-/// Each row a record names must be an objective of its event, and each creature of a named
-/// goal or a door must be in the tables.
+/// The WorldLocation2 row of an arrival goal's circle: its objective row's, else the
+/// record's `place`, and row 0, which no table holds, for a goal with neither.
+pub fn arrival_location(
+  row row: public_event_objective.PublicEventObjective,
+  place place: Option(WorldLocation2Id),
+) -> WorldLocation2Id {
+  case row.world_location2_id {
+    0 -> option.unwrap(place, WorldLocation2Id(0))
+    id -> WorldLocation2Id(id)
+  }
+}
+
+/// The WorldLocation2 rows of the record's arrival circles, 0 for a goal with none.
+fn arrival_locations(
+  tables tables: table_store.Tables,
+  record record: DungeonEvent,
+) -> List(WorldLocation2Id) {
+  use goal <- list.filter_map(goals(record))
+  case goal {
+    Arrived(objective:, place:) ->
+      public_event_objective.get(tables:, id: objective)
+      |> result.map(arrival_location(row: _, place:))
+    Counted(..) | Named(..) | Used(..) -> Error(Nil)
+  }
+}
+
+/// Each row a record names must be an objective of its event, each creature of a named
+/// goal or a door, and of the use that opens one, must be in the tables, and so must each
+/// arrival goal's circle.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     table_store.Requirement(
@@ -486,6 +606,18 @@ pub fn requirements() -> List(table_store.Requirement) {
             Ok(row) -> row.public_event_id != record.event_id.value
             Error(Nil) -> True
           }
+        })
+        |> list.map(fn(id) { id.value })
+      },
+    ),
+    table_store.Requirement(
+      from_table: "dungeon events",
+      column: "WorldLocation2 id of an arrival goal",
+      to_table: "WorldLocation2",
+      missing: fn(tables) {
+        list.flat_map(all(), arrival_locations(tables:, record: _))
+        |> list.filter(fn(id) {
+          result.is_error(world_location2.get(tables:, id:))
         })
         |> list.map(fn(id) { id.value })
       },
@@ -523,7 +655,14 @@ fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
         Counted(..) | Used(..) | Arrived(..) -> []
       }
     }),
-    list.map(record.doors, fn(door) { door.creature }),
+    list.flat_map(record.doors, fn(door) {
+      case door {
+        PropDoor(creature:, opens: AfterUse(used:), ..) -> [creature, used]
+        PropDoor(creature:, opens: AfterGoals(_), ..) | Door(creature:, ..) -> [
+          creature,
+        ]
+      }
+    }),
   )
 }
 
@@ -539,19 +678,29 @@ fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
 /// What the dungeons' events do not do.
 pub fn gaps() -> List(gap.Entry) {
   list.flat_map(all(), fn(record) {
-    [
-      int.to_string(list.length(record.unrun))
+    let medals = case record.medals {
+      None -> []
+      Some(_) -> [
+        "the points of "
+          <> record.name
+          <> "'s medals are another server's guess",
+        // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`),
+        // not seen in the client.
+        "the medals button of the end window of "
+          <> record.name
+          <> "'s event opens a list with no goals, because the goals it lists are among those not run",
+      ]
+    }
+    list.flatten([
+      [
+        int.to_string(list.length(record.unrun))
         <> " goals of "
         <> record.name
         <> "'s event are not run, so its tracker shows none of them, which is a guess of what a player should see",
-      "the points of " <> record.name <> "'s medals are another server's guess",
-      // Read from the client's Lua (PublicEventStats.lua, `BuildDungeonMedalScreen`), not
-      // seen in the client.
-      "the medals button of the end window of "
-        <> record.name
-        <> "'s event opens a list with no goals, because the goals it lists are among those not run",
-      ..record.gaps
-    ]
+      ],
+      medals,
+      record.gaps,
+    ])
   })
   |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }
