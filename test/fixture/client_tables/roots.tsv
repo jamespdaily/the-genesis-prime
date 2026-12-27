@@ -3930,3 +3930,19 @@ Spell4	38461	Skullcano boss kit	boss_ability_test, and every content load over a
 Spell4	39491	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Spell4	39493	Skullcano boss kit	boss_ability_test, and every content load over a migrated database
 Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test
+Spell4	37223	Grond's Mutilate	boss_child_cast_test
+Spell4	37315	Grond's Thrash	boss_child_cast_test
+Spell4	37585	Grond's Bellow	boss_child_cast_test
+Spell4	40109	Thrash's spin	boss_child_cast_test
+Spell4	48829	Thrash's sand blast	boss_child_cast_test
+Spell4	50232	Bellow's Subdue	boss_child_cast_test
+Spell4	59041	Drokk's Suppression Wave	boss_child_cast_test
+Spell4	52512	Trogun's Forgemaster's Call	boss_child_cast_test
+Spell4	51970	Trogun's Volcanic Strike	boss_child_cast_test
+Spell4	52507	a Volcanic Strike child of Fluff alone	boss_child_cast_test
+Spell4	58751	a Call child of a RavelSignal alone	boss_child_cast_test
+Spell4	58767	Flame Sphere Explosion	boss_child_cast_test
+Spell4	59762	a Call child behind a gate that always fails	boss_child_cast_test
+Spell4	44315	Gurka's Blinding Flash	boss_child_cast_test
+Spell4	51974	Blinding Flash's Blind	boss_child_cast_test
+Spell4	40117	Grond's Headbutt	boss_child_cast_test

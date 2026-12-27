@@ -93,7 +93,7 @@ pub fn report(
         creature_attack.left_out(
           sources:,
           spell4_id:,
-          reading: creature_attack.BossKit,
+          reading: creature_attack.BossKit(casts: []),
         ),
       )
     })

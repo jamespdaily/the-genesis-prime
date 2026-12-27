@@ -90,8 +90,9 @@ const still_within_m = 0.001
 pub type Reading {
   /// An ordinary creature's special or auto-attack: every row is carried or refuses the spell.
   Ordinary
-  /// A spell of a boss's kit (genesis_prime/shared/creature/boss_ability).
-  BossKit
+  /// A spell of a boss's kit (genesis_prime/shared/creature/boss_ability), whose Spell4s are
+  /// `casts`.
+  BossKit(casts: List(Int))
 }
 
 /// Why a damage effect's caster prerequisite is not one the server evaluates.
@@ -193,6 +194,23 @@ pub type Unevaluated {
   /// A crowd-control state row (type 4), or a forced-move row (type 3), that a special's
   /// strike does not carry onto a player, for the reason `why`.
   StateRowRefused(spell4_effects_id: Int, why: StateRefusal)
+  /// A Proxy row (type 26) of a boss's cast that starts no child, for the reason `why`.
+  ProxyNotCast(spell4_effects_id: Int, why: ProxyRefusal)
+  /// The spell's area prerequisite (`Spell4.prerequisiteIdAoeTarget`) is one the server does
+  /// not read.
+  AreaGateNotRead(spell4_id: Int, prerequisite_id: Int)
+}
+
+/// Why a boss's Proxy row is refused.
+pub type ProxyRefusal {
+  /// The row holds a tickTime, so it starts its child every tick.
+  ProxyRepeats(tick_ms: Int)
+  /// The row's targetFlags is neither 1 (the caster) nor 4 (each struck unit).
+  ProxyTargetsNotRead(target_flags: Int)
+  /// The child holds a Proxy row of its own, row `spell4_effects_id`.
+  ChildStartsChild(spell4_effects_id: Int)
+  /// The load does not take the child `spell4_id`, for the reason `error`.
+  ChildNotTaken(spell4_id: Int, error: Unevaluated)
 }
 
 /// Why a state or forced-move row of a special is not carried onto a player: the decisions
@@ -631,7 +649,7 @@ pub fn cast_rows(
 /// state the client would hold until the server ended it.
 fn omitted(effect effect: Spell4Effects, reading reading: Reading) -> Bool {
   let kind = effect_kind.kind_of(effect.effect_type)
-  reading == BossKit
+  reading != Ordinary
   && {
     kind == effect_kind.RavelSignal
     || kind == effect_kind.ForceRemove
@@ -1408,6 +1426,37 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
       <> " is an NpcExecutionDelay row behind prerequisite "
       <> int.to_string(prerequisite_id)
       <> ", which no creature rule reads for a hold"
+    ProxyNotCast(spell4_effects_id:, why:) ->
+      "Spell4Effects "
+      <> int.to_string(spell4_effects_id)
+      <> " is a Proxy row that starts no child of a boss's cast: "
+      <> proxy_refusal_sentence(why:)
+    AreaGateNotRead(spell4_id:, prerequisite_id:) ->
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> " has area prerequisite "
+      <> int.to_string(prerequisite_id)
+      <> ", which the server does not read"
+  }
+}
+
+/// The reason a boss's Proxy row is refused, as a sentence.
+fn proxy_refusal_sentence(why why: ProxyRefusal) -> String {
+  case why {
+    ProxyRepeats(tick_ms:) ->
+      "its tickTime, " <> int.to_string(tick_ms) <> " ms, repeats the child"
+    ProxyTargetsNotRead(target_flags:) ->
+      "its targetFlags, "
+      <> int.to_string(target_flags)
+      <> ", is neither the caster nor each struck unit"
+    ChildStartsChild(spell4_effects_id:) ->
+      "its child starts a child of its own, by row "
+      <> int.to_string(spell4_effects_id)
+    ChildNotTaken(spell4_id:, error:) ->
+      "its child Spell4 "
+      <> int.to_string(spell4_id)
+      <> " is not taken: "
+      <> describe(unevaluated: error)
   }
 }
 

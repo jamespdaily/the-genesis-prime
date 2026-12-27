@@ -39,6 +39,9 @@ pub type Face {
   /// Facing the way its spawn does on arriving there, until a later rotation command; the
   /// client turns the creature to it over half a second instead of at once.
   Home(facing: Facing)
+  /// Turning on itself: `turns` times round from `from`, over `duration_ms` from
+  /// `started_ms`, on the map's monotonic clock.
+  Spinning(from: Facing, turns: Float, duration_ms: Int, started_ms: Int)
 }
 
 /// The facing of a unit at `from` that faces `target`, keeping `kept` when the target is on

@@ -797,6 +797,7 @@ fn path_defaults(face face: Option(Face)) -> List(RelayedMovement) {
     Some(creature_turn.Point(..))
     | Some(creature_turn.Fixed(..))
     | Some(creature_turn.Home(..))
+    | Some(creature_turn.Spinning(..))
     | None -> relayed_movement.RotationDefault(MovementKind21(blends: 1))
   }
   [
@@ -850,7 +851,7 @@ pub fn face_frame(
         y: start_place.y(place),
         z: start_place.z(place),
       )
-    creature_turn.Fixed(facing:) ->
+    creature_turn.Fixed(facing:) | creature_turn.Spinning(from: facing, ..) ->
       relayed_movement.Rotation(MovementRotation(
         yaw: float32.to_bits(facing.yaw),
         pitch: float32.to_bits(facing.pitch),

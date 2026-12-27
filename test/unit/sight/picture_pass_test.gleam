@@ -1645,8 +1645,10 @@ fn facing_the_viewer(face face: Face) -> Bool {
 fn facing_a_point(face face: Face) -> Bool {
   case face {
     creature_turn.Point(..) -> True
-    creature_turn.Unit(..) | creature_turn.Fixed(..) | creature_turn.Home(..) ->
-      False
+    creature_turn.Unit(..)
+    | creature_turn.Fixed(..)
+    | creature_turn.Home(..)
+    | creature_turn.Spinning(..) -> False
   }
 }
 

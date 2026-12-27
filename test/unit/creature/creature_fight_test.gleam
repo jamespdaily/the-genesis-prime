@@ -7155,19 +7155,53 @@ fn roar_with_gos_at_0_and_1_ms() -> creature_combat.Special {
       let assert creature_combat.Charged(inside:, ..) = cast
         as "Earthen Roar is a charge"
       let strike =
-        Some(
-          creature_combat.GoStrike(
-            spell4_effects_ids: [131_967],
-            inside:,
-            states: [],
-          ),
-        )
+        Some(creature_combat.GoStrike(
+          spell4_effects_ids: [131_967],
+          inside:,
+          states: [],
+          faced: None,
+        ))
       creature_combat.Charged(..cast, cast_ms: 0, gos: [
-        creature_combat.Go(at_ms: 0, strike: None, move: None),
-        creature_combat.Go(at_ms: 1, strike: None, move: None),
-        creature_combat.Go(at_ms: 200, strike:, move: None),
-        creature_combat.Go(at_ms: 700, strike:, move: None),
-        creature_combat.Go(at_ms: 1200, strike:, move: None),
+        creature_combat.Go(
+          at_ms: 0,
+          strike: None,
+          move: None,
+          phase: 0,
+          turn: None,
+          starts: [],
+        ),
+        creature_combat.Go(
+          at_ms: 1,
+          strike: None,
+          move: None,
+          phase: 1,
+          turn: None,
+          starts: [],
+        ),
+        creature_combat.Go(
+          at_ms: 200,
+          strike:,
+          move: None,
+          phase: 2,
+          turn: None,
+          starts: [],
+        ),
+        creature_combat.Go(
+          at_ms: 700,
+          strike:,
+          move: None,
+          phase: 3,
+          turn: None,
+          starts: [],
+        ),
+        creature_combat.Go(
+          at_ms: 1200,
+          strike:,
+          move: None,
+          phase: 4,
+          turn: None,
+          starts: [],
+        ),
       ])
     },
   )
@@ -7338,8 +7372,16 @@ pub fn the_sim_turrets_charge_has_one_go_that_strikes_test() -> Nil {
   let assert creature_combat.Charged(cast_ms:, gos:, hold_ms:, inside:, ..) =
     spawn.combat.attack.cast
   assert cast_ms == 8000 && hold_ms == 0 as "the cast time 8000, and no hold"
-  let assert [creature_combat.Go(at_ms: 8000, strike: Some(strike), move: None)] =
-    gos
+  let assert [
+    creature_combat.Go(
+      at_ms: 8000,
+      strike: Some(strike),
+      move: None,
+      phase: 0,
+      turn: None,
+      starts: [],
+    ),
+  ] = gos
     as "one go, at 8000 ms, that strikes"
   assert strike.inside == inside && strike.spell4_effects_ids == [224_644]
     as "with the charge's own shapes and its damage row, Spell4Effects 224644 (type 8, every phase)"
@@ -9946,10 +9988,17 @@ pub fn the_rounds_of_overlapping_hits_are_written_in_go_order_test() -> Nil {
                 ) = charged
                   as "Ice Breath has four gos"
                 creature_combat.Charged(..charged, gos: [
-                  creature_combat.Go(at_ms: 2000, strike: None, move: None),
-                  creature_combat.Go(..first, at_ms: 3000),
-                  creature_combat.Go(..second, at_ms: 4000),
-                  creature_combat.Go(..last, at_ms: 4500),
+                  creature_combat.Go(
+                    at_ms: 2000,
+                    strike: None,
+                    move: None,
+                    phase: 0,
+                    turn: None,
+                    starts: [],
+                  ),
+                  creature_combat.Go(..first, phase: 1, at_ms: 3000),
+                  creature_combat.Go(..second, phase: 2, at_ms: 4000),
+                  creature_combat.Go(..last, phase: 3, at_ms: 4500),
                 ])
               },
             )
@@ -10102,30 +10151,48 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
   use <- owned_test.run(5000)
   let ice_gos = fn(first, second) {
     ice_with_gos(gos: [
-      creature_combat.Go(at_ms: 2600, strike: None, move: None),
+      creature_combat.Go(
+        at_ms: 2600,
+        strike: None,
+        move: None,
+        phase: 0,
+        turn: None,
+        starts: [],
+      ),
       creature_combat.Go(
         at_ms: 3000,
-        strike: Some(
-          creature_combat.GoStrike(
-            spell4_effects_ids: [132_757],
-            inside: first,
-            states: [],
-          ),
-        ),
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [132_757],
+          inside: first,
+          states: [],
+          faced: None,
+        )),
         move: None,
+        phase: 1,
+        turn: None,
+        starts: [],
       ),
       creature_combat.Go(
         at_ms: 3500,
-        strike: Some(
-          creature_combat.GoStrike(
-            spell4_effects_ids: [132_757],
-            inside: second,
-            states: [],
-          ),
-        ),
+        strike: Some(creature_combat.GoStrike(
+          spell4_effects_ids: [132_757],
+          inside: second,
+          states: [],
+          faced: None,
+        )),
         move: None,
+        phase: 2,
+        turn: None,
+        starts: [],
       ),
-      creature_combat.Go(at_ms: 3800, strike: None, move: None),
+      creature_combat.Go(
+        at_ms: 3800,
+        strike: None,
+        move: None,
+        phase: 3,
+        turn: None,
+        starts: [],
+      ),
     ])
   }
   // Row (a): who stands inside each go's own shapes.
@@ -10175,29 +10242,47 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
         let assert creature_combat.Charged(..) = charged
           as "Ice Breath is a charge"
         creature_combat.Charged(..charged, cast_ms: 1800, gos: [
-          creature_combat.Go(at_ms: 200, strike: None, move: None),
+          creature_combat.Go(
+            at_ms: 200,
+            strike: None,
+            move: None,
+            phase: 0,
+            turn: None,
+            starts: [],
+          ),
           creature_combat.Go(
             at_ms: 1000,
-            strike: Some(
-              creature_combat.GoStrike(
-                spell4_effects_ids: [107_436],
-                inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
-                states: [],
-              ),
-            ),
+            strike: Some(creature_combat.GoStrike(
+              spell4_effects_ids: [107_436],
+              inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
+              states: [],
+              faced: None,
+            )),
             move: None,
+            phase: 1,
+            turn: None,
+            starts: [],
           ),
-          creature_combat.Go(at_ms: 1200, strike: None, move: None),
+          creature_combat.Go(
+            at_ms: 1200,
+            strike: None,
+            move: None,
+            phase: 2,
+            turn: None,
+            starts: [],
+          ),
           creature_combat.Go(
             at_ms: 1800,
-            strike: Some(
-              creature_combat.GoStrike(
-                spell4_effects_ids: [107_454],
-                inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
-                states: [],
-              ),
-            ),
+            strike: Some(creature_combat.GoStrike(
+              spell4_effects_ids: [107_454],
+              inside: spawn_support.ice_breath_cone(turn_degrees: 10.0),
+              states: [],
+              faced: None,
+            )),
             move: None,
+            phase: 3,
+            turn: None,
+            starts: [],
           ),
         ])
       },
@@ -10535,9 +10620,30 @@ pub fn a_stun_between_hits_of_a_guarded_creatures_cast_opens_it_once_after_the_c
   let #(turret, started) =
     guarded_turret_with(
       gos: [
-        creature_combat.Go(at_ms: 3000, strike: Some(strike), move: None),
-        creature_combat.Go(at_ms: 5000, strike: Some(strike), move: None),
-        creature_combat.Go(at_ms: 8000, strike: None, move: None),
+        creature_combat.Go(
+          at_ms: 3000,
+          strike: Some(strike),
+          move: None,
+          phase: 0,
+          turn: None,
+          starts: [],
+        ),
+        creature_combat.Go(
+          at_ms: 5000,
+          strike: Some(strike),
+          move: None,
+          phase: 1,
+          turn: None,
+          starts: [],
+        ),
+        creature_combat.Go(
+          at_ms: 8000,
+          strike: None,
+          move: None,
+          phase: 2,
+          turn: None,
+          starts: [],
+        ),
       ],
       viewers: [2],
     )
@@ -12783,7 +12889,7 @@ fn roar_with_two_striking_gos() -> creature_combat.Special {
       let assert creature_combat.Charged(gos: [_, second], ..) = cast
         as "Earthen Roar has two gos"
       creature_combat.Charged(..cast, gos: [
-        creature_combat.Go(..second, at_ms: 2500),
+        creature_combat.Go(..second, phase: 0, at_ms: 2500),
         second,
       ])
     },
@@ -12839,6 +12945,7 @@ fn aimed_strike(
     spell4_effects_ids: [137_743],
     states:,
     inside: area.InsideRow,
+    faced: None,
   ))
 }
 
@@ -12861,11 +12968,21 @@ fn aimed_special(
       cast: creature_combat.TargetAlone(
         cast_ms: 3000,
         gos: [
-          creature_combat.Go(at_ms: 2500, strike: None, move: None),
+          creature_combat.Go(
+            at_ms: 2500,
+            strike: None,
+            move: None,
+            phase: 0,
+            turn: None,
+            starts: [],
+          ),
           creature_combat.Go(
             at_ms: 3000,
             strike: aimed_strike(states:),
             move: None,
+            phase: 1,
+            turn: None,
+            starts: [],
           ),
         ],
         hold_ms: 1000,
@@ -12893,6 +13010,9 @@ fn aimed_at_once() -> creature_combat.Special {
             at_ms: 0,
             strike: aimed_strike(states: []),
             move: None,
+            phase: 0,
+            turn: None,
+            starts: [],
           ),
         ],
         hold_ms: 0,
@@ -13131,11 +13251,25 @@ fn move_go(
   at_ms at_ms: Int,
   move move: forced_move.Move,
 ) -> creature_combat.Go {
-  creature_combat.Go(at_ms:, strike: None, move: Some(move))
+  creature_combat.Go(
+    at_ms:,
+    strike: None,
+    move: Some(move),
+    phase: 0,
+    turn: None,
+    starts: [],
+  )
 }
 
 fn quiet_go(at_ms at_ms: Int) -> creature_combat.Go {
-  creature_combat.Go(at_ms:, strike: None, move: None)
+  creature_combat.Go(
+    at_ms:,
+    strike: None,
+    move: None,
+    phase: 0,
+    turn: None,
+    starts: [],
+  )
 }
 
 /// A go that strikes inside Earthen Roar's cone, 5.5 metres ahead.
@@ -13148,14 +13282,16 @@ fn roar_go(
     as "Earthen Roar is a charge"
   creature_combat.Go(
     at_ms:,
-    strike: Some(
-      creature_combat.GoStrike(
-        spell4_effects_ids: [131_967],
-        inside:,
-        states: [],
-      ),
-    ),
+    strike: Some(creature_combat.GoStrike(
+      spell4_effects_ids: [131_967],
+      inside:,
+      states: [],
+      faced: None,
+    )),
     move:,
+    phase: 0,
+    turn: None,
+    starts: [],
   )
 }
 
@@ -13171,7 +13307,9 @@ fn self_mover(gos gos: List(creature_combat.Go)) -> creature_combat.Special {
         ..cast,
         cast_ms: 0,
         anchor: area.FollowsCaster,
-        gos:,
+        gos: list.index_map(gos, fn(go, phase) {
+          creature_combat.Go(..go, phase:)
+        }),
       )
     },
   )

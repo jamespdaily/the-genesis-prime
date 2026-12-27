@@ -56,7 +56,7 @@ pub fn refusals(
 ) -> List(#(Row, String)) {
   list.map_fold(rows, [], fn(before, row) {
     let refused =
-      refusal_of(row:, before:, kind_creature_ids:, tables:, sources:)
+      refusal_of(row:, rows:, before:, kind_creature_ids:, tables:, sources:)
       |> result.map(fn(rule) { #(row, rule) })
     #([row, ..before], refused)
   }).1
@@ -67,6 +67,7 @@ pub fn refusals(
 /// rows ahead of it.
 fn refusal_of(
   row row: Row,
+  rows rows: List(Row),
   before before: List(Row),
   kind_creature_ids kind_creature_ids: Set(Int),
   tables tables: table_store.Tables,
@@ -127,7 +128,7 @@ fn refusal_of(
             ),
             tables:,
             sources:,
-            reading: creature_attack.BossKit,
+            reading: reading_of(rows:, creature_id: row.creature_id),
           )
         }
       }
@@ -161,6 +162,21 @@ pub fn auto_attack_rows(
   })
 }
 
+/// How the load reads a spell of this creature's kit.
+pub fn reading_of(
+  rows rows: List(Row),
+  creature_id creature_id: Int,
+) -> creature_attack.Reading {
+  creature_attack.BossKit(
+    casts: list.filter_map(rows, fn(row) {
+      case row.creature_id == creature_id {
+        True -> Ok(row.spell4_id)
+        False -> Error(Nil)
+      }
+    }),
+  )
+}
+
 /// The specials of one creature's rows, in `order_index` order.
 pub fn specials_of(rows rows: List(Row)) -> List(creature_special.Ref) {
   rows
@@ -176,7 +192,7 @@ pub fn specials_of(rows rows: List(Row)) -> List(creature_special.Ref) {
           first_ms:,
           health_above:,
           health_at_most:,
-          reading: creature_attack.BossKit,
+          reading: reading_of(rows:, creature_id: row.creature_id),
         ))
       Auto -> Error(Nil)
     }

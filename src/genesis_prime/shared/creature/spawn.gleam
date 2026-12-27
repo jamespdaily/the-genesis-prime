@@ -2231,7 +2231,7 @@ fn attack_of(
             )
           }
       }
-    creature_combat.Instant -> #(
+    creature_combat.Instant | creature_combat.InCone(..) -> #(
       spell.target_max_range +. hit_radius.of_creature(display:),
       False,
     )
@@ -2258,6 +2258,9 @@ fn attack_of(
       cast:,
       caster_cc_mask:,
       run_stopped_by: catalog.run_stopped_by,
+      cast_bar: False,
+      leaves_out: [],
+      holds_ms: 0,
     )
   Ok(#(attack, creature_scaling, attack_effects))
 }
@@ -2293,14 +2296,16 @@ fn timeline_of(
         [
           creature_combat.Go(
             at_ms: cast_ms,
-            strike: Some(
-              creature_combat.GoStrike(
-                spell4_effects_ids: list.map(applied, fn(row) { row.id }),
-                inside:,
-                states: [],
-              ),
-            ),
+            phase: 0,
+            strike: Some(creature_combat.GoStrike(
+              spell4_effects_ids: list.map(applied, fn(row) { row.id }),
+              inside:,
+              states: [],
+              faced: None,
+            )),
             move: None,
+            turn: None,
+            starts: [],
           ),
         ],
         0,
@@ -2341,8 +2346,11 @@ fn timeline_of(
           let #(#(at_ms, inside), #(states, move)) = go
           creature_combat.Go(
             at_ms:,
+            phase: index,
             strike: strike_of_go(applied:, states:, go: index, inside:),
             move:,
+            turn: None,
+            starts: [],
           )
         })
       #(gos, hold_ms)
@@ -2372,6 +2380,7 @@ fn strike_of_go(
         spell4_effects_ids: list.map(rows, fn(row) { row.id }),
         inside:,
         states:,
+        faced: None,
       ))
   }
 }

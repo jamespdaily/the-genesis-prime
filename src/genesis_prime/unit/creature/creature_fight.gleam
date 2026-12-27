@@ -468,7 +468,7 @@ import genesis_prime/shared/combat/strike_tell.{
   Released, Threatened,
 }
 import genesis_prime/shared/creature/creature_combat.{
-  type Attack, type Special, Charged, Instant, TargetAlone,
+  type Attack, type Special, Charged, InCone, Instant, TargetAlone,
 }
 import genesis_prime/shared/creature/creature_ground_path.{type Height}
 import genesis_prime/shared/creature/creature_path.{
@@ -1583,7 +1583,9 @@ fn facing_of(state state: State, here here: Place) -> Facing {
     return: start_place.facing(here),
   )
   case state.turn {
-    Fixed(facing:) | creature_turn.Home(facing:) -> facing
+    Fixed(facing:)
+    | creature_turn.Home(facing:)
+    | creature_turn.Spinning(from: facing, ..) -> facing
     creature_turn.Point(place:) ->
       creature_turn.toward(from: here, target: place, kept:)
     creature_turn.Unit(unit_id:) ->
@@ -1625,7 +1627,8 @@ fn wanted(
   case state.status {
     Resting ->
       case state.turn {
-        Fixed(..) | creature_turn.Home(..) -> state.turn
+        Fixed(..) | creature_turn.Home(..) | creature_turn.Spinning(..) ->
+          state.turn
         creature_turn.Unit(..) | creature_turn.Point(..) ->
           creature_turn.Home(facing: start_place.facing(fighter.home))
       }
@@ -1664,7 +1667,7 @@ fn round_fixes_the_turn(state state: State, fighter fighter: Fighter) -> Bool {
     Fighting(round: Some(Round(stage: Striking, spell4_id:, ..)), ..) ->
       case attack_named(fighter:, spell4_id:).cast {
         Charged(..) | TargetAlone(..) -> True
-        Instant -> False
+        Instant | InCone(..) -> False
       }
     Fighting(..) | Resting | Returning(..) -> False
   }
@@ -1714,7 +1717,7 @@ pub fn arrival_news(
     Resting | Returning(..) -> []
   }
   let turn = case state.turn {
-    Fixed(..) | creature_turn.Home(..) -> []
+    Fixed(..) | creature_turn.Home(..) | creature_turn.Spinning(..) -> []
     creature_turn.Unit(..) as face | creature_turn.Point(..) as face -> [
       unit_news.CreatureFaces(face:, at_ms: now_ms),
     ]
@@ -1755,7 +1758,7 @@ pub fn arrival_news(
             })
           ]
         }
-        Instant -> []
+        Instant | InCone(..) -> []
       }
     Fighting(..) | Resting | Returning(..) -> []
   }
@@ -2362,7 +2365,7 @@ fn attacks(
     Instant if fighter.attack_refused -> next_tick(state:, fighter:, effects: [])
     Charged(..) | TargetAlone(..) ->
       charges(state:, fighter:, attack:, sighting:, here:, now_ms:)
-    Instant -> {
+    Instant | InCone(..) -> {
       let #(state, struck) =
         strikes(state:, fighter:, attack:, target:, sighting:, here:)
       next_tick(
@@ -2806,7 +2809,8 @@ fn charges(
   let #(first, draws) = case attack.cast {
     Charged(gos: [first, ..], draws:, ..) -> #(first, draws)
     TargetAlone(gos: [first, ..], ..) -> #(first, [])
-    Charged(..) | TargetAlone(..) | Instant -> panic as "a charge has a go"
+    Charged(..) | TargetAlone(..) | Instant | InCone(..) ->
+      panic as "a charge has a go"
   }
   let #(state, turned) =
     turned_to_face(state:, fighter:, target: sighting, here:, now_ms:)
@@ -2916,7 +2920,7 @@ fn go_reached(
   let attack = attack_named(fighter:, spell4_id: round.spell4_id)
   let gos = case attack.cast {
     Charged(gos:, ..) | TargetAlone(gos:, ..) -> gos
-    Instant -> panic as "a charge is a round of a charged attack"
+    Instant | InCone(..) -> panic as "a charge is a round of a charged attack"
   }
   let assert Charging(go:, started_ms:, ..) = round.stage
     as "a go is reached only by a charging round"
@@ -3009,7 +3013,7 @@ fn go_strikes(
       }
     TargetAlone(..) ->
       cast_target_in_reach(state:, attack:, round:, threat:, viewers:, here:)
-    Instant -> panic as "a go is a go of a charged attack"
+    Instant | InCone(..) -> panic as "a go is a go of a charged attack"
   }
   case struck {
     [] -> #(state, no_strike(go:, place: here), [])
@@ -3381,7 +3385,11 @@ fn ticking_again(
       )
     Fighting(..), Charged(..) | Fighting(..), TargetAlone(..) ->
       next_tick(state:, fighter:, effects: [])
-    Fighting(..), Instant | Resting, _ | Returning(..), _ -> #(state, [])
+    Fighting(..), Instant
+    | Fighting(..), InCone(..)
+    | Resting, _
+    | Returning(..), _
+    -> #(state, [])
   }
 }
 
@@ -3577,7 +3585,7 @@ fn casting_or_holding(state state: State, fighter fighter: Fighter) -> Bool {
     Fighting(round: Some(Round(stage: Striking, spell4_id:, ..)), ..) ->
       case attack_named(fighter:, spell4_id:).cast {
         Charged(..) | TargetAlone(..) -> True
-        Instant -> False
+        Instant | InCone(..) -> False
       }
     Fighting(tick:, hold: Some(Hold(ends:, ..)), ..) -> ends == tick
     Fighting(..) | Resting | Returning(..) -> False
@@ -4075,7 +4083,11 @@ fn killed(
   // A creature that walked its route keeps the facing the walk showed: no turn news undoes it.
   let state = facing_kept_off_route(state:, now_ms:)
   let frozen = case cannot_move(fighter:), state.turn {
-    True, _ | False, Fixed(..) | False, creature_turn.Home(..) -> state.turn
+    True, _
+    | False, Fixed(..)
+    | False, creature_turn.Home(..)
+    | False, creature_turn.Spinning(..)
+    -> state.turn
     False, creature_turn.Unit(..) | False, creature_turn.Point(..) ->
       Fixed(facing: facing_of(
         state:,
