@@ -1311,7 +1311,7 @@ pub fn a_child_the_kit_names_is_left_out_of_its_parent_test() -> Nil {
   list.each(
     [
       #(gruhar, debilitating_barrage, [177_813]),
-      #(tugga, molten_rain, [91_712, 212_731]),
+      #(tugga, molten_rain, [212_731, 91_712]),
     ],
     fn(case_) {
       let #(creature_id, spell4_id, left) = case_
@@ -1425,8 +1425,9 @@ pub fn mordechai_holds_still_from_pin_until_big_bang_goes_off_test() -> Nil {
           fighter: creature_fight.Fighter(..opened.fighter, still: False),
         )
       let away = run(opened, 3500) |> moved(1, at(0.0, -40.0)) |> run(5999)
-      assert walks(away) == [] as "no walk after a player who runs off"
-      assert walks(run(away, 12_000)) != [] as "he follows once it went off"
+      assert walks(away) == [1500]
+        as "his one path is Pin's leap: no walk after a player who runs off"
+      assert walks(run(away, 12_000)) != [1500] as "he follows once it went off"
     },
   )
 }
@@ -1468,38 +1469,45 @@ pub fn a_stun_after_pin_closed_drops_or_breaks_big_bang_test() -> Nil {
 pub fn vicious_barrage_strikes_along_four_facings_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 38465 casts 38461 at gos 0 to 3 (1500 ms apart) and turns by -0.1 of a turn in
-  // 500 ms at gos 1 to 3 (86956, 86958, 86960). TelegraphDamage 1716 is a bar along the
-  // facing. Players 2 to 5 stand 20 m out, one along each of the four facings.
+  // 500 ms at gos 1 to 3 (86956, 86958, 86960). TelegraphDamage 1716 is a cone of 40 degrees
+  // along the facing. Players 2 to 6 stand 20 m out, 36 degrees apart: player 2 one step
+  // before the first facing, players 3 to 6 along the four facings.
   let facing = fn(number) {
     int.to_float(number) *. -36.0 *. maths.pi() /. 180.0
   }
-  let numbers = [0, 1, 2, 3]
   let opened =
     list.fold(
-      numbers,
+      [-1, 0, 1, 2, 3],
       fought(rows: [kit_special(mordechai, barrage, 0)]),
       fn(fight, number) {
-        joined(fight, number + 2, along(facing(number), 20.0))
+        joined(fight, number + 3, along(facing(number), 20.0))
       },
     )
   let fight = run(opened, 12_000)
   assert cast_times(fight, barrage_child) == [3000, 4500, 6000, 7500]
   assert strikes(fight, barrage) == [] as "the parent's own rows strike no one"
-  list.index_map(casts(fight, barrage_child), fn(cast, number) {
+  // A child opens as a turn starts, so its 0x7ff still has the facing before that turn.
+  list.map2(casts(fight, barrage_child), [0, 0, 1, 2], fn(cast, number) {
     assert float.loosely_equals(
       yaw_of(cast.1),
       with: facing(number),
       tolerating: 0.001,
     )
-      as "each child is cast 36 degrees on from the one before"
-    let opened_ms = cast.0
-    assert list.filter(struck(fight, barrage_child), fn(strike) {
-        strike.1 == unit_of(number + 2)
+  })
+  list.index_map(casts(fight, barrage_child), fn(cast, number) {
+    let gos = list.map([500, 750, 1000, 1250], int.add(cast.0, _))
+    let struck_by_it = fn(player) {
+      list.filter_map(struck(fight, barrage_child), fn(strike) {
+        case strike.1 == unit_of(player) && list.contains(gos, strike.0) {
+          True -> Ok(strike.0)
+          False -> Error(Nil)
+        }
       })
-      == list.map([750, 1000, 1250, 1500], fn(after) {
-        #(opened_ms + after, unit_of(number + 2))
-      })
-      as "and strikes along its own facing alone"
+    }
+    assert struck_by_it(number + 3) == gos
+      as "each child strikes along the facing at its own gos"
+    assert struck_by_it(number + 2) == []
+      as "and not along the facing before it"
   })
   // He dies during the second turn.
   let died =

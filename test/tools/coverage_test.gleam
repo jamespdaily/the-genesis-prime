@@ -2122,7 +2122,7 @@ pub fn the_measure_lists_each_child_a_kit_spell_starts_and_each_it_leaves_out_te
       // 177813 names 41853 and 91712 names 63270, left out by name; 39283 holds a
       // SpellForceRemove alone.
       "- Spell4 70217 starts no child of rows 177813",
-      "- Spell4 41016 starts no child of rows 91712, 212731",
+      "- Spell4 41016 starts no child of rows 212731, 91712",
     ],
     fn(line) {
       assert string.contains(report, line) as line

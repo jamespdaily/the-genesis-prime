@@ -2466,10 +2466,11 @@ fn ticked(
       // A creature that cannot run and stands away from home would leash into a walk
       // it cannot start, so it holds as a held one does.
       let held = fighter.still || { cannot_run && here != fighter.home }
+      let waits_on_a_child = child_holds(state:, fighter:)
       case in_reach, round, at_circle {
-        True, None, _ ->
+        True, None, _ if !waits_on_a_child ->
           attacks(state:, fighter:, attack:, target:, sighting:, here:, now_ms:)
-        True, Some(..), _ -> next_tick(state:, fighter:, effects: [])
+        True, _, _ -> next_tick(state:, fighter:, effects: [])
         False, _, True if held && !in_attack_reach ->
           next_tick(state:, fighter:, effects: [])
         False, _, True if !in_attack_reach -> leash(state:, fighter:, now_ms:)
@@ -4201,10 +4202,42 @@ fn chase(
   }
 }
 
+/// Whether a child with a cast time and a cast bar waits to be cast or is still charging. From
+/// its parent's go until it goes off or is dropped, the creature walks nowhere and starts no
+/// attack.
+fn child_holds(state state: State, fighter fighter: Fighter) -> Bool {
+  let shows_a_cast = fn(attack: Attack) {
+    attack.cast_bar
+    && case attack.cast {
+      Charged(cast_ms:, ..) | TargetAlone(cast_ms:, ..) -> cast_ms > 0
+      Instant | InCone(..) -> False
+    }
+  }
+  case state.status {
+    Fighting(children:, waiting:, ..) ->
+      list.any(children, fn(round) {
+        case round.stage {
+          Charging(..) -> shows_a_cast(round_attack(fighter:, round:))
+          Striking -> False
+        }
+      })
+      || list.any(waiting, fn(child) {
+        shows_a_cast(child_attack(
+          fighter:,
+          parent: child.parent,
+          spell4_id: child.spell4_id,
+        ))
+      })
+    Resting | Returning(..) -> False
+  }
+}
+
 /// Whether the creature casts a charged attack or stands in the hold after it: while a charge is
-/// open, while the strikes of a charged round are out (`Striking` of an attack with a cast time)
-/// and in the hold, it starts no path. An instant attack's round does not stop it.
+/// open, while the strikes of a charged round are out (`Striking` of an attack with a cast time),
+/// in the hold and while a child holds it (`child_holds`), it starts no path. An instant
+/// attack's round does not stop it.
 fn casting_or_holding(state state: State, fighter fighter: Fighter) -> Bool {
+  use <- bool.guard(when: child_holds(state:, fighter:), return: True)
   case state.status {
     Fighting(round: Some(Round(stage: Charging(..), ..)), ..) -> True
     Fighting(round: Some(Round(stage: Striking, spell4_id:, ..)), ..) ->
@@ -4662,7 +4695,9 @@ fn held(
 /// charge: every timer it waits on is cancelled, the entries it reached are written at once in
 /// go order with what was struck so far (the viewers' connections forget a cast at its 0x7f9,
 /// so a go listed after it would be lost), then 0x7f9 of result 11 and 0x7fe of its cast. The
-/// attack's broken charge starts the next attack tick. A turn on itself stops (`turn_stopped`).
+/// attack's broken charge starts the next attack tick, and so does the loss of the child that
+/// held the creature after its attack's round closed, which ends the hold after that round. A
+/// turn on itself stops (`turn_stopped`).
 /// One `ChargeInterrupted` names the first
 /// broken cast. A round whose gos are all reached is as it was.
 fn charge_broken(
@@ -4672,6 +4707,7 @@ fn charge_broken(
 ) -> #(State, List(Effect)) {
   case state.status {
     Fighting(round: main, children:, waiting:, ..) as fighting -> {
+      let held_by_a_child = child_holds(state:, fighter:)
       let #(state, stopped) = turn_stopped(state:, now_ms:)
       let charging = fn(round: Round) {
         case round.stage {
@@ -4708,7 +4744,15 @@ fn charge_broken(
           let #(state, ticked) = next_tick(state:, fighter:, effects: [])
           #(state, [round, ..broken], ticked)
         }
-        _, _ -> #(state, broken, [])
+        None, _ ->
+          case held_by_a_child && !child_holds(state:, fighter:) {
+            True -> {
+              let #(state, ticked) = next_tick(state:, fighter:, effects: [])
+              #(state, broken, ticked)
+            }
+            False -> #(state, broken, [])
+          }
+        Some(_), False -> #(state, broken, [])
       }
       let ended =
         list.flat_map(broken, fn(round) {

@@ -29488,8 +29488,10 @@ grade = "sure"
 statement = "Bosun Octog's Scab Stab (Spell4 41443) knocks down every struck player in a Normal world: its damage, knockdown and move rows ask that the player not be under Harpoon Stun (Spell4 63298), and no Normal cast puts 63298 on anyone."
 proof = "tools/table_rows Spell4Effects 93024 93025 93026: spellId 41443, effectType 8, 4 and 3, prerequisiteIdTargetApply 26536. tools/table_rows Prerequisite 26536: type 15, comparison 2, value 63298. The one Proxy row that names 63298 asks for a Veteran world (Spell4Effects.158852)."
 grade = "fairly sure"
+gap = "That the client applies no row of a struck player behind this column by itself, and that no other source puts Harpoon Stun on a player in a Normal world, is read from the tables alone; a retail recording of a Scab Stab in a Normal Skullcano would show the knockdown."
 
 ["Spell4Effects.158852"]
 statement = "Bosun Octog's Harpoon (Spell4 31283) starts Harpoon Stun (Spell4 63298) on each struck player only in a Veteran world: the Proxy's caster column names prerequisite 14893. No other Proxy row of the client names 63298, so in a Normal world Harpoon stuns nobody by a child cast."
 proof = "tools/table_rows Spell4Effects 158852: spellId 31283, effectType 26, targetFlags 4, dataBits00 63298, prerequisiteIdCasterApply 14893, prerequisiteIdTargetApply 1050. tools/table_rows Prerequisite 14893: type 143, comparison 1, value 1 (Veteran; Prerequisite.prerequisiteTypeId.143). Every Spell4Effects row of type 26 was searched for 63298 in dataBits00 and dataBits01: one, 158852."
-grade = "sure"
+grade = "fairly sure"
+gap = "That no other Proxy row names Harpoon Stun (63298) was searched once over the client's table, and nothing re-reads it; a retail recording of a Harpoon in a Normal Skullcano would show no stun."

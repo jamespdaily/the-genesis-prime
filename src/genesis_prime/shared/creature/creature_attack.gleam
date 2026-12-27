@@ -35,7 +35,13 @@
 ////   for (`left_out`): RavelSignal, FacilityModification (71) and SpellForceRemove rows,
 ////   a state row with a durationTime of 0 and a forced move on a struck player. Its Fluff rows
 ////   are kept as a time alone (`holds_ms`), and its Proxy rows start its child casts
-////   (`proxies`). An ordinary creature's special is refused for all of these.
+////   (`proxies`), bar the children left out by name. An ordinary creature's special is refused
+////   for all of these.
+//// - **A boss's gate on a spell it never casts** is decided at load: "under a cast" (type 15)
+////   and "holds an effect" (type 102) of a spell that neither its kit nor a child its kit casts
+////   in a Normal world puts on anyone.
+//// - **A boss's delay row that does not name the cast's last go** is left out: the hold after
+////   a cast comes from the rows of its last go alone.
 //// - **One condition is read.** Prerequisite rows hold three; a row that keeps
 ////   a second condition (the client keeps those before the first of type 0,
 ////   `0x1404a5190`) is not evaluated, and the load refuses it as an unevaluated type.
@@ -52,7 +58,9 @@
 
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
-import genesis_prime/data/table/id.{type Spell4Id, PrerequisiteId, Spell4Id}
+import genesis_prime/data/table/id.{
+  type Spell4Id, PrerequisiteId, Spell4EffectsId, Spell4Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4.{type Spell4}
@@ -83,6 +91,11 @@ const difficulty_type = 179
 
 /// The effect type of a FacilityModification row, which `effect_kind` does not name.
 const facility_modification_type = 71
+
+/// The children no boss casts, each for an effect no creature's strike carries: Tugga's
+/// Burning (63270, periodic damage) and the debuff of Gruh'ar's Debilitating Barrage (41853,
+/// property modifiers).
+const children_left_out = [63_270, 41_853]
 
 /// The most metres of a move measured from the caster that is taken as no move, rounded as
 /// the row holds it: Spell4Effects 124849 and 124862 (Spell4 52719) and 137398 (Spell4 57585)
@@ -399,7 +412,8 @@ pub fn evaluated(
 /// of each go read (`spell_area.hit_shapes_by_go`), one of its strike gos having a hit shape;
 /// each move of the creature itself one the fight carries out (`move_named`); and each delay
 /// row aims at the caster alone with a duration, names the cast's last go alone and sits behind
-/// no prerequisite. The rows that are not cast (`cast_rows`) are not checked.
+/// no prerequisite (a boss's row that does not name the last go is left out). The rows that are
+/// not cast (`cast_rows`) are not checked.
 /// `sources` are the plan's rows (`spell_plan.sources_of`), grouped once by the load.
 pub fn special_checked(
   tables tables: table_store.Tables,
@@ -475,7 +489,7 @@ fn checked(
     reading:,
   ))
   use Nil <- result.try(area_read(tables:, spell: row, times_ms:, effects:))
-  delays_checked(sources:, tables:, spell4_id:, effects:, go_count:)
+  delays_checked(sources:, tables:, spell4_id:, effects:, go_count:, reading:)
 }
 
 /// The damage rows that name a go of a boss's cast share one facing gate or have none:
@@ -553,7 +567,8 @@ fn masks_nothing(
   }
 }
 
-/// The reading with the children the kit's spells name among the spells the boss casts.
+/// The reading with the children the kit's spells cast in a Normal world among the spells the
+/// boss casts: not one a Veteran world's Proxy row names alone, nor one left out by name.
 pub fn with_children(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
@@ -567,7 +582,11 @@ pub fn with_children(
           [
             spell4_id,
             ..proxy_rows(sources:, spell4_id:)
+            |> list.filter_map(in_this_world(tables:, effect: _))
             |> list.map(spell_plan.proxy_named(tables:, effect: _))
+            |> list.filter(fn(child) {
+              !list.contains(children_left_out, child)
+            })
           ]
         })
         |> list.unique,
@@ -628,7 +647,8 @@ pub type Proxy {
 }
 
 /// The children a creature's spell starts, in its Proxy rows' order, and the ids of the Proxy
-/// rows it starts nothing by: a row a gate fails, and one whose child holds no row to apply.
+/// rows it starts nothing by: a row a gate fails, one whose child is left out by name
+/// (`children_left_out`) and one whose child holds no row to apply.
 /// Any other Proxy row of a boss's spell starts its child or refuses the spell. An ordinary
 /// creature's spell starts none, and a Proxy row refuses it elsewhere (`special_checked`).
 pub fn proxies(
@@ -653,9 +673,9 @@ pub fn proxies(
             effects: spell_plan.effects_of(sources:, spell4_id: child_id),
             reading:,
           )
-        case child_rows {
-          [] -> Ok(left_out)
-          _ -> {
+        case child_rows, list.contains(children_left_out, child_id) {
+          [], _ | _, True -> Ok(left_out)
+          _, False -> {
             use proxy <- result.map(proxy_read(
               tables:,
               sources:,
@@ -772,8 +792,8 @@ const world_difficulty_type = 143
 
 /// The Spell4s a unit must not be under to be struck by the spell, as its area prerequisite
 /// (`Spell4.prerequisiteIdAoeTarget`) says for a boss's cast: "not under a cast" is kept by the
-/// fight, "is a player" passes, and any other refuses the spell. An ordinary creature's area
-/// prerequisite is not read.
+/// fight, "is a player" passes, "holds no effect" of a spell the boss never casts passes, and
+/// any other refuses the spell. An ordinary creature's area prerequisite is not read.
 pub fn leaves_out(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
@@ -810,7 +830,16 @@ pub fn leaves_out(
           ),
         )
         == game_prerequisite.Passes
-      case under_none, a_player {
+      let unheld =
+        types != []
+        && list.all(types, fn(type_id) { type_id == effect_held_type })
+        && verdict_of_no_cast(
+          tables:,
+          prerequisite_id:,
+          casts: casts_of(reading),
+        )
+        == Some(game_prerequisite.Passes)
+      case under_none, a_player || unheld {
         True, _ -> Ok(casts)
         False, True -> Ok([])
         False, False -> refused
@@ -821,6 +850,15 @@ pub fn leaves_out(
 }
 
 const is_player_type = 39
+
+const effect_held_type = 102
+
+fn casts_of(reading reading: Reading) -> List(Int) {
+  case reading {
+    BossKit(casts:) -> casts
+    Ordinary -> []
+  }
+}
 
 /// How long a unit a go of a boss's cast selects stays under the spell: the longest
 /// durationTime of its Fluff rows, which the server sends to no one and applies no other way
@@ -1046,8 +1084,8 @@ pub fn left_out(
 /// creature's are all of them but the damage and state rows of another world
 /// (`in_this_world`). A boss's cast goes without the rows the server has no meaning for
 /// (`omitted`), without its Fluff rows (`holds_ms` keeps their time) and without every row,
-/// of any type, that a gate fails: the world difficulty, or a "under a cast" condition (type
-/// 15) on a spell the boss casts none of.
+/// of any type, that a gate fails: the world difficulty, or a condition on what no cast of the
+/// boss puts on anyone (`verdict_of_no_cast`).
 pub fn cast_rows(
   tables tables: table_store.Tables,
   effects effects: List(Spell4Effects),
@@ -1095,7 +1133,7 @@ fn in_boss_fight(
   casts casts: List(Int),
 ) -> Result(Spell4Effects, Nil) {
   let gate = fn(prerequisite_id) {
-    case under_no_cast_of(tables:, prerequisite_id:, casts:) {
+    case verdict_of_no_cast(tables:, prerequisite_id:, casts:) {
       Some(game_prerequisite.Passes) -> Ok(0)
       Some(game_prerequisite.Fails) -> Error(Nil)
       Some(game_prerequisite.NotRead(..)) | None ->
@@ -1111,22 +1149,33 @@ fn in_boss_fight(
   )
 }
 
-/// The verdict of a gate that asks for casts none of which the boss makes, so that no unit
-/// is ever under one; `None` for any other gate.
-fn under_no_cast_of(
+/// The verdict of a gate that asks for casts (type 15) or effects (type 102) of spells none of
+/// which the boss casts, so that no unit is ever under one or holds one; `None` for any other
+/// gate. An effect whose row the client's table lacks is one no cast puts.
+fn verdict_of_no_cast(
   tables tables: table_store.Tables,
   prerequisite_id prerequisite_id: Int,
   casts casts: List(Int),
 ) -> Option(game_prerequisite.Verdict) {
   gate_where(tables:, prerequisite_id:, asks: fn(row) {
-    let asked = game_prerequisite.live_cast_spells(row:)
-    asked != []
-    && !list.any(asked, fn(cast) { list.contains(casts, cast.value) })
+    let under =
+      list.map(game_prerequisite.live_cast_spells(row:), fn(cast) { cast.value })
+    let held = game_prerequisite.held_effect_ids(row:)
+    let putting =
+      list.filter_map(held, fn(effect_id) {
+        spell4_effects.get(tables, Spell4EffectsId(effect_id))
+        |> result.map(fn(effect) { effect.spell_id })
+      })
+    { under != [] || held != [] }
+    && !list.any(list.append(under, putting), list.contains(casts, _))
   })
   |> result.map(fn(found) {
     game_prerequisite.check(
       prerequisite: found.1,
-      subject: game_prerequisite.bare_subject(),
+      subject: game_prerequisite.Subject(
+        ..game_prerequisite.bare_subject(),
+        effects_held: Some([]),
+      ),
     )
   })
   |> option.from_result
@@ -1512,6 +1561,9 @@ fn aimed_alone_why(
         Error(TargetingKindNotTarget(target_type: mechanics.target_type))
     },
   )
+  // A boss's cast that only starts children may draw: it has no strike for a shape to differ
+  // from (Vicious Barrage, Spell4 38465).
+  use <- bool.guard(when: starts_children_alone, return: Ok(Nil))
   case
     list.find(spell4_telegraph.all(tables), fn(link) {
       link.spell4_id == spell4_id
@@ -1523,13 +1575,15 @@ fn aimed_alone_why(
 }
 
 /// Each NpcExecutionDelay row of the spell is one the plan applies, names the cast's last go and
-/// no other, and sits behind no prerequisite.
+/// no other, and sits behind no prerequisite. A boss's row that does not name the last go is
+/// left out.
 fn delays_checked(
   sources sources: spell_plan.Sources,
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
   effects effects: List(Spell4Effects),
   go_count go_count: Int,
+  reading reading: Reading,
 ) -> Result(Nil, Unevaluated) {
   let place =
     spell_plan.RowPlace(
@@ -1542,6 +1596,13 @@ fn delays_checked(
     )
   list.filter(effects, fn(effect) {
     effect_kind.kind_of(effect.effect_type) == effect_kind.NpcExecutionDelay
+    && {
+      reading == Ordinary
+      || list.contains(
+        gos_named(phase_flags: effect.phase_flags, go_count:),
+        go_count - 1,
+      )
+    }
   })
   |> list.try_each(fn(effect) {
     use reading <- result.try(
