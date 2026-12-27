@@ -12,10 +12,6 @@
 ////   (`table_rows -- Spell4Effects 74798`, `-- Spell4Effects 135368`).
 
 import genesis_prime/data/message/combat_result
-import genesis_prime/data/message/damage_type
-import genesis_prime/data/message/spell_damage_description.{
-  type SpellDamageDescription, SpellDamageDescription,
-}
 import genesis_prime/data/message/spell_go.{SpellGo}
 import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_target_info.{
@@ -25,7 +21,6 @@ import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
 import genesis_prime/data/table/spell4_aoe_target_constraints
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/spell4_telegraph
-import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
@@ -362,13 +357,6 @@ pub fn a_unit_struck_by_an_area_row_has_target_flag_4_test() -> Nil {
   use <- owned_test.run(5000)
   // `opcode.0x7f4.target_flags`: the client plays a cast's each-target visuals only on a
   // unit whose target flags have 4.
-  let blow = fn(effect_id) {
-    hit.Description(
-      spell4_effects_id: effect_id,
-      delay_ms: 0,
-      damage: blow_damage(),
-    )
-  }
   let listed = fn(effect_id) {
     cast_state.listed_without_row(
       effect_id: Spell4EffectsId(effect_id),
@@ -380,7 +368,7 @@ pub fn a_unit_struck_by_an_area_row_has_target_flag_4_test() -> Nil {
     support.hit_with(
       unit_id:,
       unit: support.first_life,
-      descriptions: list.map(rows, blow),
+      descriptions: list.map(rows, support.landed_blow),
       controls: [],
       ticking: [],
     )
@@ -449,23 +437,6 @@ pub fn a_unit_struck_by_an_area_row_has_target_flag_4_test() -> Nil {
   )
 }
 
-/// A blow of 10 that hits.
-fn blow_damage() -> SpellDamageDescription {
-  SpellDamageDescription(
-    raw_damage: 10,
-    scaled_raw_damage: 10,
-    absorbed: 0,
-    shield_absorbed: 0,
-    health_damage_with_overkill: 10,
-    overkill: 0,
-    glance: 0,
-    killed: 0,
-    combat_result: combat_result.Hit,
-    damage_type: damage_type.Physical,
-    hits: [],
-  )
-}
-
 pub fn the_area_effects_of_a_spell_are_those_whose_target_flags_have_4_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("coverage")
@@ -480,7 +451,11 @@ pub fn the_area_effects_of_a_spell_are_those_whose_target_flags_have_4_test() ->
       #("Zap: a damage row and a control row at the area", 41_438, [
         125_182, 125_183,
       ]),
-      #("the Artillerybot's shot: its damage row at the target alone", 34_521, []),
+      #(
+        "the Artillerybot's shot: its damage row at the target alone",
+        34_521,
+        [],
+      ),
       #("Crush's Proxy spell: both rows of targetFlags 6", 42_297, [
         95_949, 95_950,
       ]),

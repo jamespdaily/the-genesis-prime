@@ -17,20 +17,35 @@ import gleam/int
 import gleam/list
 import gleam/set.{type Set}
 
-/// One unit's target info: its place in the list, target flags 0
-/// (`opcode.0x7f4.target_info`), the cast's count on it and the combat result.
+/// The one target flag the client reads (`opcode.0x7f4.target_flags`): the unit is one the
+/// cast's each-target visuals and telegraphs belong to.
+const area_flag = 4
+
+/// One unit's target info: its place in the list, the cast's count on it, the combat result
+/// and its target flags: `area_flag` when one of the `effects` is of a row in
+/// `area_effects`, the rows of the cast's spell aimed at the area
+/// (`spell_plan.area_effects`), else 0. That a unit reached by both an area row and a row at
+/// it alone is marked is a guess, and so is a 0 for a caster reached only by its own rows.
+/// An empty `area_effects` marks no one.
 pub fn target(
   index index: Int,
   unit_id unit_id: Int,
   instance_count instance_count: Int,
   combat_result combat_result: CombatResult,
   effects effects: List(SpellEffectInfo),
-  area_effects _area_effects: Set(Int),
+  area_effects area_effects: Set(Int),
 ) -> SpellTargetInfo {
   SpellTargetInfo(
     unit_id:,
     index:,
-    flags: 0,
+    flags: case
+      list.any(effects, fn(effect) {
+        set.contains(area_effects, effect.spell4_effects_id)
+      })
+    {
+      True -> area_flag
+      False -> 0
+    },
     instance_count:,
     combat_result:,
     effects:,

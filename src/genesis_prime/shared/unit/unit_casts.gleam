@@ -298,7 +298,8 @@ pub fn gaps() -> List(gap.Entry) {
 /// The target info of one target: each held effect with the delay still to run and the
 /// time left from `now_ms`, numbered from 1, a Hit with the node's count. A node whose
 /// smallest delay is 1 and that holds an effect lasting until removed is told 2 for a
-/// delay of 1 (`target_info.told_delay_ms`).
+/// delay of 1 (`target_info.told_delay_ms`). Its target flags are 0, since the client would
+/// play the wound animation again for a player who arrives late.
 fn target_of_view(
   target target: ViewTarget,
   index index: Int,

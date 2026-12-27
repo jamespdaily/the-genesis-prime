@@ -411,7 +411,6 @@ fn loaded_attack() -> Attack {
     cast_bar: False,
     leaves_out: [],
     holds_ms: 0,
-    area_effects: set.new(),
   )
 }
 
@@ -1365,7 +1364,7 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
       cast_bar: False,
       leaves_out: [],
       holds_ms: 0,
-      area_effects: set.new(),
+      area_effects: set.from_list([131_967]),
     ),
     cooldown_ms: 10_000,
     first_ms: 0,
@@ -1494,7 +1493,7 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
       cast_bar: False,
       leaves_out: [],
       holds_ms: 0,
-      area_effects: set.new(),
+      area_effects: set.from_list([132_757]),
     ),
     cooldown_ms: 10_000,
     first_ms: 0,

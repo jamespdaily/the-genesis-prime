@@ -13,17 +13,11 @@
 //// is unit 7 and the allies are players 40 to 43. Every press is at 1000, and a field lasts
 //// 10 000 ms.
 
-import genesis_prime/data/message/combat_result
-import genesis_prime/data/message/damage_type
-import genesis_prime/data/message/spell_damage_description.{
-  SpellDamageDescription,
-}
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/heal_parts
-import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
@@ -1742,25 +1736,7 @@ fn blown() -> List(cast_state.Struck) {
     support.hit_with(
       unit_id: 10,
       unit: support.first_life,
-      descriptions: [
-        hit.Description(
-          spell4_effects_id: buff,
-          delay_ms: 0,
-          damage: SpellDamageDescription(
-            raw_damage: 10,
-            scaled_raw_damage: 10,
-            absorbed: 0,
-            shield_absorbed: 0,
-            health_damage_with_overkill: 10,
-            overkill: 0,
-            glance: 0,
-            killed: 0,
-            combat_result: combat_result.Hit,
-            damage_type: damage_type.Physical,
-            hits: [],
-          ),
-        ),
-      ],
+      descriptions: [support.landed_blow(buff)],
       controls: [],
       ticking: [],
     ),
@@ -1801,9 +1777,7 @@ fn channel_pulses() -> List(List(#(Int, Int))) {
     )
   let scene = channel_support.channel_scene(spell:, class_id: 3, holding: 100.0)
   let run =
-    channel_support.run_channel(
-      channel_support.Scene(..scene, struck: blown()),
-    )
+    channel_support.run_channel(channel_support.Scene(..scene, struck: blown()))
   list.map(support.goes_in(effects: channel_support.effects(run:)), go_flags)
 }
 

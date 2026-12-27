@@ -1476,7 +1476,14 @@ pub type BotBlow {
 /// The child spell `spell4_id` restores the owner's shield by its row `heal`, `after_ms`
 /// after the shot.
 pub type BotShield {
-  BotShield(after_ms: Int, spell4_id: Spell4Id, heal: Heal)
+  BotShield(
+    after_ms: Int,
+    spell4_id: Spell4Id,
+    heal: Heal,
+    /// The heal row's id when it aims at the area (`area_effects`). `heal.aim` does not
+    /// tell: a row without the caster's bit is planned as aimed at the primary target.
+    area_effects: Set(Int),
+  )
 }
 
 /// A SummonPet row (`Spell4Effects.effectType.98`) that makes a bot: the creature it names,
@@ -1690,13 +1697,18 @@ fn shot_attack_of(
         effect: heal,
         reach: OnlyTheCaster,
       ))
-      use heal <- result.map(heal_of(
+      use planned <- result.map(heal_of(
         spell4_id: child,
         effect: heal,
         vital:,
         condition:,
       ))
-      BotShield(after_ms: proxy.delay_time, spell4_id: Spell4Id(child), heal:)
+      BotShield(
+        after_ms: proxy.delay_time,
+        spell4_id: Spell4Id(child),
+        heal: planned,
+        area_effects: area_effects(effects: [heal]),
+      )
     }),
   )
   BotAttack(
@@ -1706,7 +1718,7 @@ fn shot_attack_of(
     range: attack.target_max_range,
     blow: Shot(
       damage_effect_id: Spell4EffectsId(damage.id),
-      area_effects: set.new(),
+      area_effects: area_effects(effects: [damage]),
       shields:,
     ),
   )
@@ -1767,7 +1779,7 @@ fn area_attack_of(
       row:,
       spell4_id: Spell4Id(child),
       damage_effect_id: Spell4EffectsId(damage.id),
-      area_effects: set.new(),
+      area_effects: area_effects(effects: [damage]),
     ),
   )
 }
@@ -2625,6 +2637,18 @@ fn spells_where(
       False -> found
     }
   })
+}
+
+/// The ids of the rows among `effects` aimed at the area (`Spell4Effects.targetFlags` has
+/// 4): a unit a go lists one of them on has target flag 4 (`opcode.0x7f4.target_flags`).
+pub fn area_effects(
+  effects effects: List(spell4_effects.Spell4Effects),
+) -> Set(Int) {
+  list.filter(effects, fn(effect) {
+    int.bitwise_and(effect.target_flags, 4) != 0
+  })
+  |> list.map(fn(effect) { effect.id })
+  |> set.from_list
 }
 
 /// Whether a spell hits foes, from its own Spell4Effects rows: one of its damage (8) or
@@ -5327,7 +5351,7 @@ fn spell_of(
       groups:,
       stack:,
       dropped_controls: dropped_controls_of(readings:),
-      area_effects: set.new(),
+      area_effects: area_effects(effects:),
       struck_gates:,
       cooldown_groups:,
       stealth_change:,

@@ -404,7 +404,8 @@ pub fn started_message(
 }
 
 /// 0x7f4 for a go: a target info for each Hit unit in the order of the round, with
-/// target flags 0 (`opcode.0x7f4.target_info`), each with the damage that landed, no
+/// the target flags of the rows it lists on the unit (`target_info.target`, `area_effects`
+/// being the area rows of the cast's spell), each with the damage that landed, no
 /// position and no missile (`opcode.0x7f4`, `spell.empty_lists`). A deflected unit has
 /// no info: the 0x7fb shows it.
 /// The destination is the cast's place, a placed cast's point: a guess of this project. The
@@ -622,7 +623,8 @@ pub fn creature_went(
 /// 0x7f4 for the one go, phase 0, of a creature's cast that applies effects to one unit, as the
 /// unit's one target info lists them: each effect with its instance id, delay 0 and lifetime
 /// (`lifetime_ms`, `opcode.0x7f4.effect_time`) and no result of its own (`SpellEffectBit`), in the
-/// order given.
+/// order given. It marks no unit as struck by an area: the guard spells that come this way
+/// aim every row at the creature itself (Spell4 85474 and 85472, targetFlags 2).
 pub fn creature_applied(
   cast_id cast_id: Int,
   place place: Place,

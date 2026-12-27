@@ -2655,6 +2655,7 @@ pub fn bot_shields(
   bot_unit_id bot_unit_id: Int,
   place place: Place,
   heal heal: spell_plan.Heal,
+  area_effects area_effects: set.Set(Int),
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, rolls) = heal_rolls_drawn(entered:, count: 1)
   let #(heal_roll, _) = hit.heal_roll_taken(rolls:)
@@ -2681,7 +2682,7 @@ pub fn bot_shields(
           cast_id:,
           phase: 0,
           place:,
-          area_effects: set.new(),
+          area_effects:,
           struck: [],
           listed: [#(entered.unit_id, [listed])],
         )

@@ -279,6 +279,7 @@ fn carried(
           bot_unit_id: unit_id,
           place:,
           heal: shield.heal,
+          area_effects: shield.area_effects,
         )
       #(entered, list.append(announced, gone))
     }

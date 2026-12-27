@@ -4171,10 +4171,7 @@ fn closed_round(
 
 /// Every entry the round reached and has not written, written in go order with what was
 /// struck so far.
-fn written_all(
-  fighter fighter: Fighter,
-  round round: Round,
-) -> List(Effect) {
+fn written_all(fighter fighter: Fighter, round round: Round) -> List(Effect) {
   list.flat_map(round.go_rounds, written_entry(fighter:, round:, entry: _))
 }
 

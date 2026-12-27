@@ -8621,10 +8621,16 @@ gap = "Read from Ghidra's decompile; the lookup slot's code is not read."
 name = "FindRace"
 
 ["opcode.0x7f4.target_info"]
-statement = "Each target info of a go (0x7f4) is one struck unit, and the client keeps one target node per unit: unit id, index (8 bits), target flags (8 bits), instance count (16 bits), combat result (4 bits) and the effect infos. A unit the client does not have is skipped; a second info for a unit already in the cast updates its node. Target flag 4 places on that unit each of the spell's telegraphs whose targetTypeFlags has 4; no telegraph row of the level-1 abilities has it, so 0 is safe for them. When the player is the caster or the unit and the info's combat result is 1 (Critical), the client raises a combat event (kind 6 for the caster, 2 for the unit)."
+statement = "Each target info of a go (0x7f4) is one struck unit, and the client keeps one target node per unit: unit id, index (8 bits), target flags (8 bits), instance count (16 bits), combat result (4 bits) and the effect infos. A unit the client does not have is skipped; a second info for a unit already in the cast updates its node. Target flag 4 places on that unit each of the spell's telegraphs whose targetTypeFlags has 4, and the go plays the spell's each-target visuals only on a unit that has it (opcode.0x7f4.target_flags), so 0 is not safe for a unit an area struck, though no telegraph row of the level-1 abilities has that targetTypeFlags bit. When the player is the caster or the unit and the info's combat result is 1 (Critical), the client raises a combat event (kind 6 for the caster, 2 for the unit)."
 proof = "0x14053d680 (saved C, hash 8eb22adb6de47956): FindUnit; walks cast 0x48 for a node with the id, else allocates one and calls 0x140717990; then FUN_14039c720(world, 6) when cast 0x154 is the controlled unit (world 0x6490) and info word 2 == 1, and (world, 2, id) when the unit is the controlled unit. 0x140717990 (saved C, hash 8eb22adb6de47956): node 0x44 = info byte 4, 0x54 = byte 5, 0x58 = word 8, 0x50 = 16 bits at 6; each effect info by 0x140718120. CreateCastTelegraphs 0x140546e60 line 335 tests node 0x54 & 4. Telegraph rows: `gleam run -m tools/table_rows -- TelegraphDamage` for the rows in Spell4.58591.area and the others (targetTypeFlags 1 in each)."
 grade = "fairly sure"
-gap = "The index and the other target flag bits are kept but no reader of them was traced; what combat events 6 and 2 do is not read."
+gap = "The index is kept but no reader of it was traced, and none of target flag bits 1, 2 or 8 was found (opcode.0x7f4.target_flags); what combat events 6 and 2 do is not read."
+
+["opcode.0x7f4.target_flags"]
+statement = "Of a target info's 8 target flag bits the client reads one, 4: the unit is one the cast's each-target visuals and each-target telegraphs belong to. Without it the unit still gets its effects, damage number, combat log line and flinch, but no wound animation, impact model or impact sound of those visuals. A primary target's own visuals need no flag."
+proof = "0x140717990 keeps the byte at node 0x54. Readers: 0x140541130 (its record); 0x14053f710 (0x818): 0x14053f91e and 0x14053faf4 test byte ptr [r12 + 0x5], 0x4; 0x140546e60: 0x140548060 test byte ptr [rdi + 0x54], 0x4. A grep of the saved C of the cast, target node and effect functions for a load at 0x54 finds no other reader of the node's flags. Damage numbers: 0x1405d79f0 queues the flinch, floater and log from the description and reads no flag."
+grade = "fairly sure"
+gap = "A reader of bits 1, 2 or 8 through another base register, or outside the functions searched, would be missed. That 4 means 'struck by the area' rests on the same bit in Spell4Effects.targetFlags, TelegraphDamage.targetTypeFlags and Spell4Visual.targetTypeFlags, not on a recording."
 
 ["0x14053d680"]
 statement = "Applies one target info of a go to its cast: makes or updates the struck unit's target node (opcode.0x7f4.target_info)."
@@ -17434,6 +17440,12 @@ proof = "Saved C 0x140540c10.c (5c0332ef738ce6d5); 0x1405620a0 (8eb22adb6de47956
 grade = "fairly sure"
 gap = "That the three words are the start, loop and end sequences is inferred from their use in 0x14071a6e0."
 
+["Spell4Visual.targetTypeFlags"]
+statement = "Who a spell visual plays on, one bit each; a row with several bits is filed once for each. 1: the caster. 2: the cast's primary target. 4: each target of the go whose target flags have 4. 16: the cast's telegraph positions. 8, 32, 64 and 128 are filed as four more kinds. For the go stage (stageType 2), stageFlags bit 0 leaves the row out of the normal set and bit 1 out of the critical set."
+proof = "0x140562560 (row from 0x14023d400, group from 0x14023d840), listing by the query process: 0x140562807 test byte ptr [r13 + 0x4], 0x1, kind 0; 0x140562b32 test 0x2, 0x140562b42 mov kind 1; 0x140562e5b test 0x4, 0x140562e6b mov kind 2; 0x140563184 0x8; 0x140563311 0x10; stageFlags at [r13 + 0xc]: 0x140562812 test 0x1, 0x1405629a8 test 0x2. 0x140541130 plays kinds 0, 1 and 2 as its record says; kind 4 is 0x1405428d0. Columns: `gleam run -m tools/table_rows -- Spell4Visual --columns` (targetTypeFlags offset 4, stageType 8, stageFlags 12)."
+grade = "fairly sure"
+gap = "Kinds 3, 5, 6 and 7 are not tied to a meaning. Not run."
+
 ["model.m3.sequence_length"]
 statement = "A creature's animation length is in its .m3 model: each sequence entry holds the sequence id, a weight, a blend time in ms, and a start and end in ms; the length is end minus start. Among the creature display models that have the swing, it is over 1500 ms on 26 of 106 for Spell4 5649, 24 of 100 for 5652, 10 of 55 for 2764, 11 of 102 for 32651 and 2 of 21 for 34062; the longest are 3000, 3000, 3000, 2000 and 3500 ms."
 proof = "Entry of 0x70 bytes: id u16 at 0, weight u16 at 8, blend u16 at 0x0a, start u32 at 0x0c, end u32 at 0x10. Client reads: 0x1402f80c0 (0x0a, 0x0c, 0x10) and 0x1402f6c40 (weight at 8), both 8eb22adb6de47956; 0x1402ea0b0 (id at 0, stride 0x70). Measured by a scratch script over 4,496 of 5,266 display models named by Creature2DisplayInfo or Race (770 not in the archive index), own sequence or up the ModelSequence FallBackID chain, longest variant."
@@ -18622,6 +18634,13 @@ proof = "Saved C 0x140540b30.c (8eb22adb6de47956): castMethod (spell record 0x70
 grade = "fairly sure"
 gap = "Read from the decompile; the SpellPhase list order is the table's row order, which equals orderIndex order for the spells read here, not checked for every spell."
 name = "PhaseTimeMs"
+
+["0x140541130"]
+statement = "Plays a cast's go visuals: at each go (0x7f4), and once at a unit's next update for the casts its create (0x262) listed. Visuals filed for the caster play on the caster. Visuals filed for the primary target play on it when the go lists it (for a ChanneledField cast or targeting kinds 4, 7 and 8 without that test, and for kinds 0 and 2 on the caster); no target flag is read. Visuals filed for each target play on every unit the go lists that the cast holds a target for and whose target flags have 4; a unit with combat result 1 plays the critical set when the spell has one. A visual with stageFlags 0x200 plays instead at the cast's initial positions whose flags have 4. The other target flag bits are not read."
+proof = "Listing by the query process (disassemble 0x140541130): 0x140541a83 test byte ptr [rbx + rcx*1 + 0x5], 0x4; 0x140541da3 and 0x1405420b3 the same test, each jumping past the call of 0x140543630 when clear. Primary path: 0x1405417e0 mov r9d, dword ptr [r12 + 0x158]; 0x1405417f0 cmp dword ptr [rax], r9d over the go's entries, then 0x140541860 call 0x140543630 with no test of byte 5. stageFlags: 0x1405417ab, 0x14054196e, 0x140541c7b, 0x140541f9b test 0x200 (0x1405620a0 copies row word 3, stageFlags, there); positions: 0x140541994, 0x140541cb0, 0x140541fd0 test byte ptr [rbx + 0x28], 0x4. Callers: saved C 0x14053e5a0.c line 314 (stage 2, or 4 when the primary target's combat result is 1) and 0x140459330.c lines 122-136 (list filled by 0x140458fe0 through 0x140480ed0). Saved C hash 8eb22adb6de47956."
+grade = "fairly sure"
+gap = "The flag tests are read in the instructions; the kinds' other branches from the saved C. Not run. What 0x140543630 does in full, and whether it drops a repeated visual, is not read."
+name = "PlayGoVisuals"
 
 ["0x140546b70"]
 statement = "Ends a cast's telegraphs that have no time end, at a go. For each telegraph in one of the cast's lists whose TelegraphDamage row has no end (telegraphTimeEndMs 0, or flag 0x100, or the telegraph was made without one) and whose displayFlags lacks 8 (shown from the go), it detaches the telegraph from the cast and starts its fade out. Telegraphs with an end, or with displayFlags 8, are left as they are."

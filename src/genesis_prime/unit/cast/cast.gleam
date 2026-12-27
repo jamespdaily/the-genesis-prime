@@ -9241,6 +9241,18 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
+      missing: "A go marks a unit as struck by the area only when it lists an area row on it (target flag 4), so a unit listed with no effect info is not marked: a channel pulse whose one area row is a Proxy, as the Bruiserbot's 35503, plays none of its each-target visuals on the foes it names.",
+    ),
+    gap.Entry(
+      area: "Spells",
+      missing: "347 Spell4 rows aimed at the primary target alone have only each-target visuals: no row marks the primary target, so none of those visuals plays on it.",
+    ),
+    gap.Entry(
+      area: "Unit create",
+      missing: "A cast listed in a unit create marks no unit, so a viewer who arrives late misses a lasting visual filed for each target.",
+    ),
+    gap.Entry(
+      area: "Casting",
       missing: "A property modifier aimed at the primary target (targetFlags 2) changes the creatures the go hit and the player the press named, so in a spell a Proxy starts on the caster (a primary target that is the caster, a creature or a proc's unit) it changes no unit: such a child has no press target. Mental Boon's Nimble (property 39, Dash Regeneration) is not given.",
     ),
     gap.Entry(

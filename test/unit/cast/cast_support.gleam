@@ -3395,6 +3395,27 @@ pub fn hit_with(
   )
 }
 
+/// The description of a blow of the row `effect_id`: 10 damage that hits, at once.
+pub fn landed_blow(effect_id effect_id: Int) -> hit.Description {
+  hit.Description(
+    spell4_effects_id: effect_id,
+    delay_ms: 0,
+    damage: SpellDamageDescription(
+      raw_damage: 10,
+      scaled_raw_damage: 10,
+      absorbed: 0,
+      shield_absorbed: 0,
+      health_damage_with_overkill: 10,
+      overkill: 0,
+      glance: 0,
+      killed: 0,
+      combat_result: combat_result.Hit,
+      damage_type: damage_type.Physical,
+      hits: [],
+    ),
+  )
+}
+
 /// A hit on a creature in the life given, with no controls and no ticking damage.
 pub fn creature_hit(unit_id unit_id: Int, life life: Int) -> cast_state.Struck {
   hit_with(
