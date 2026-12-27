@@ -131,17 +131,29 @@ fn grouped_pair() -> Pair {
   Pair(time:, started:, warrior:, medic:, warrior_connection:)
 }
 
-/// A third player that enters beside the two and is in no group.
-fn third_player(pair: Pair) -> Player {
+/// Makes player `number` and enters it where the others enter.
+fn joined(
+  time: driven_time.Time,
+  started: login_support.Started,
+  number number: Int,
+  name name: String,
+  class_id class_id: Int,
+  level level: Int,
+) -> Player {
   let #(game, character) =
     new_player_at_level(
-      started: pair.started,
-      number: 3,
-      character_name: "Bo Qu",
-      class_id: 4,
+      started:,
+      number:,
+      character_name: name,
+      class_id:,
       level:,
     )
-  entered(pair.time, game, character)
+  entered(time, game, character)
+}
+
+/// A third player that enters beside the two and is in no group.
+fn third_player(pair: Pair) -> Player {
+  joined(pair.time, pair.started, number: 3, name: "Bo Qu", class_id: 4, level:)
 }
 
 fn press(player: Player, class_id class_id: Int, base base: Int) -> Nil {
@@ -234,19 +246,24 @@ pub fn a_dash_heals_its_caster_and_the_ally_it_passes_on_the_wire_test() -> Nil 
   use <- unitest.guard(client_tables.present())
   let time = driven_time.new()
   let started = started_on(tables: client_tables.shared(), time:)
-  let player = fn(number, name, class_id) {
-    let #(game, character) =
-      new_player_at_level(
-        started:,
-        number:,
-        character_name: name,
-        class_id:,
-        level: dash_level,
-      )
-    entered(time, game, character)
-  }
-  let esper = player(1, "Zed Qu", 3)
-  let ally = player(2, "Ann Qu", 4)
+  let esper =
+    joined(
+      time,
+      started,
+      number: 1,
+      name: "Zed Qu",
+      class_id: 3,
+      level: dash_level,
+    )
+  let ally =
+    joined(
+      time,
+      started,
+      number: 2,
+      name: "Ann Qu",
+      class_id: 4,
+      level: dash_level,
+    )
   let #(_, esper) = read(time, esper)
   let #(_, ally) = read(time, ally)
 
@@ -263,19 +280,25 @@ pub fn a_dash_heals_its_caster_and_the_ally_it_passes_on_the_wire_test() -> Nil 
   )
   // The dash's five gos are 200 ms apart (SpellPhase of Spell4 36696): a read after each,
   // and one more for the last heal to come back.
+  let #(esper_first, esper) = read(time, esper)
+  let #(ally_first, ally) = read(time, ally)
   let #(esper_read, ally_read, esper, ally) =
-    list.fold(list.repeat(Nil, 6), #([], [], esper, ally), fn(so_far, _) {
-      let #(esper_read, ally_read, esper, ally) = so_far
-      driven_time.advance(time:, ms: 200)
-      let #(esper_more, esper) = read(time, esper)
-      let #(ally_more, ally) = read(time, ally)
-      #(
-        list.append(esper_read, esper_more),
-        list.append(ally_read, ally_more),
-        esper,
-        ally,
-      )
-    })
+    list.fold(
+      list.repeat(Nil, 6),
+      #(esper_first, ally_first, esper, ally),
+      fn(so_far, _) {
+        let #(esper_read, ally_read, esper, ally) = so_far
+        driven_time.advance(time:, ms: 200)
+        let #(esper_more, esper) = read(time, esper)
+        let #(ally_more, ally) = read(time, ally)
+        #(
+          list.append(esper_read, esper_more),
+          list.append(ally_read, ally_more),
+          esper,
+          ally,
+        )
+      },
+    )
   let heals_of = fn(frames, unit) {
     list.count(goes_on(frames, unit), fn(go) { list.contains(go.1, dash_heal) })
   }
