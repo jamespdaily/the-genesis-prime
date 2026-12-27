@@ -39,6 +39,12 @@ import genesis_prime/data/message/chat_channel_join_request.{
 import genesis_prime/data/message/chat_channel_kick_request.{
   ChatChannelKickRequest,
 }
+import genesis_prime/data/message/chat_channel_leave_request.{
+  ChatChannelLeaveRequest,
+}
+import genesis_prime/data/message/chat_channel_list_request.{
+  ChatChannelListRequest,
+}
 import genesis_prime/data/message/chat_channel_moderator_request.{
   ChatChannelModeratorRequest,
 }
@@ -50,12 +56,6 @@ import genesis_prime/data/message/chat_channel_owner_request.{
 }
 import genesis_prime/data/message/chat_channel_password_request.{
   ChatChannelPasswordRequest,
-}
-import genesis_prime/data/message/chat_channel_leave_request.{
-  ChatChannelLeaveRequest,
-}
-import genesis_prime/data/message/chat_channel_list_request.{
-  ChatChannelListRequest,
 }
 import genesis_prime/data/message/choose_realm.{ChooseRealm}
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
@@ -1067,12 +1067,14 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(
       0x01CD,
-      client_message.ChatChannelModeratorRequest(message: ChatChannelModeratorRequest(
-        channel_type: 18,
-        channel_id: 77,
-        character_name: "Bex Vane",
-        moderator: 1,
-      )),
+      client_message.ChatChannelModeratorRequest(
+        message: ChatChannelModeratorRequest(
+          channel_type: 18,
+          channel_id: 77,
+          character_name: "Bex Vane",
+          moderator: 1,
+        ),
+      ),
     ),
     #(
       0x01CE,
@@ -1093,11 +1095,13 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(
       0x01D0,
-      client_message.ChatChannelPasswordRequest(message: ChatChannelPasswordRequest(
-        channel_type: 18,
-        channel_id: 77,
-        password: "seven",
-      )),
+      client_message.ChatChannelPasswordRequest(
+        message: ChatChannelPasswordRequest(
+          channel_type: 18,
+          channel_id: 77,
+          password: "seven",
+        ),
+      ),
     ),
     #(
       0x04DB,

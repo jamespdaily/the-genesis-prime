@@ -219,6 +219,28 @@ pub fn a_spell_with_an_effect_no_rule_reads_is_the_reason_creature_45780_is_refu
     as "every effect of spell 1817 is of a type a rule reads"
 }
 
+pub fn a_click_row_whose_creature_links_another_slot_fails_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5918's objective 9002 (index 1) has the pane of Creature2 26436, whose own row
+  // links the quest's objective 0: the client offers a closed link no use (0x140479560), so
+  // once objective 0 is done nothing can be clicked, and the row's objective never counts.
+  let nine_thousand_and_two = 9002
+  let assert Error([refusal]) =
+    click_objective.select(
+      ids: [nine_thousand_and_two],
+      tables: fixture_tables.shared(),
+    )
+    as "the load refuses a click on a creature whose link is another slot's"
+  assert refusal.row == RowId(nine_thousand_and_two)
+  assert string.contains(refusal.rule, "links no other objective of the quest")
+    as refusal.rule
+  assert !set.contains(
+    content_support.objective_ids(table: click_objective.table),
+    nine_thousand_and_two,
+  )
+    as "so the migration lists no row for it"
+}
+
 pub fn a_creature_hostile_to_a_faction_the_quest_allows_is_no_click_for_it_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest 6591 is for the Dominion (questPlayerFactionEnum 1) and Creature2 51440 has factionId

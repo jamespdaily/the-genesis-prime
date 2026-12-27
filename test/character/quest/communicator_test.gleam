@@ -14,17 +14,13 @@
 ////   delivers 3741); Quest2 3673 and 3741 have flags 0x10000.
 
 import character/quest/quest_turn_in_support as support
-import genesis_prime/character/quest/communicator.{
-  NoDeliveringRow, ReputationCondition, Unread,
-}
-import genesis_prime/character/vendor/vendor_trade.{Log}
+import genesis_prime/character/quest/communicator.{NoDeliveringRow}
 import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/platform/store/store
 import genesis_prime/shared/quest/prerequisite
-import gleam/dict
 import gleam/list
-import gleam/string
 import support/character_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -184,30 +180,53 @@ pub fn delivering_row_class_race_and_base_faction_test() -> Nil {
     as "a base faction of 166 fails it"
 }
 
-pub fn delivering_row_reputation_condition_is_not_read_test() -> Nil {
+// Replaces the test of a reputation condition refused as not read: the client's code 8 is
+// decoded (`CommunicatorMessages.factionIdReputation`), so the server decides it.
+pub fn a_call_with_a_reputation_condition_reads_its_bounds_test() -> Nil {
   use <- owned_test.run(10_000)
-  // `0x14043d3d0` code 8 measures the standing with factionIdReputation, which the
-  // server does not keep. The row is not read: a row that
-  // fails an earlier code still fails with that code.
-  use tables <- support.with_changes(changes: [
-    row_with(id: 1281, cells: [#("factionIdReputation", Integer(167))]),
-  ])
+  // `0x14043d3d0` code 8: with factionIdReputation not 0, the standing toward that faction,
+  // as FactionStandingTo gives it from the player's base faction, is at least reputationMin
+  // and at most reputationMax, both ends included; a bound of 0 is none. Row 1281 is given
+  // faction 609.
+  let bounds = fn(min, max) {
+    row_with(id: 1281, cells: [
+      #("factionIdReputation", Integer(609)),
+      #("reputationMin", Integer(min)),
+      #("reputationMax", Integer(max)),
+    ])
+  }
   let scene = in_world(quest_id: 3673, world_id: 426)
-  assert asked(scene:, tables:)
-    == Error(Unread(gap: ReputationCondition(row_id: 1281, faction_id: 167)))
-  assert asked(scene: in_world(quest_id: 3673, world_id: 870), tables:)
-    == failed_with(code: 2)
-    as "the World is tested before the reputation"
-  // Through the turn-in the refusal is one log line saying what the server does not hold.
-  let by_communicator =
-    support.Scene(..scene, by_communicator: 1, picture: dict.new())
-  let #(effects, _) = support.refused(scene: by_communicator, tables:)
-  let assert [Log(text:, ..)] = effects as "one log line"
-  assert string.ends_with(
-    text,
-    "needs the player's reputation with faction 167, which the server does not read",
-  )
-    as "the log line says what the server does not hold, and names no issue"
+  let standing = fn(value) {
+    support.Scene(..scene, reputations: [
+      store.HeldReputation(faction2_id: 609, value:),
+    ])
+  }
+  let verdicts = fn(min, max, scenes) {
+    use tables <- support.with_changes(changes: [bounds(min, max)])
+    list.each(scenes, fn(row) {
+      let #(why, scene, expected) = row
+      assert asked(scene:, tables:) == expected as why
+    })
+  }
+  verdicts(0, 0, [
+    #("both bounds 0 refuse nobody", standing(-32_000.0), Ok(Nil)),
+  ])
+  verdicts(2000, 8000, [
+    #("below the minimum", standing(1999.0), failed_with(code: 8)),
+    #("equal to the minimum", standing(2000.0), Ok(Nil)),
+    #("equal to the maximum", standing(8000.0), Ok(Nil)),
+    #("above the maximum", standing(8001.0), failed_with(code: 8)),
+    #(
+      "the World is tested before the reputation",
+      support.Scene(..standing(1999.0), world_id: 870),
+      failed_with(code: 2),
+    ),
+  ])
+  // With no standing held the player starts neutral toward 609, at 0.
+  verdicts(-1, 1, [#("no standing held, within", scene, Ok(Nil))])
+  verdicts(1, 0, [
+    #("no standing held, below the minimum", scene, failed_with(code: 8)),
+  ])
 }
 
 pub fn delivering_row_prerequisite_test() -> Nil {

@@ -3849,3 +3849,27 @@ AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	73416	Holoring, the static object the map tests stand beside a used object	map_release_test, map_object_test
+Quest2	4749	a reward choice offered by class	tutorial_bot_test
+Quest2	5596	a reward choice offered by class	tutorial_bot_test
+Quest2	8165	turned in untaken with a mention	tutorial_bot_test
+Quest2	6147	a press with no cast time	tutorial_bot_test
+Quest2	5510	a checklist press with no cast time	tutorial_bot_test
+Quest2	6268	a creature whose first activate column needs an effect	tutorial_bot_test
+Quest2	6778	a creature whose first activate column needs a done objective	tutorial_bot_test
+Quest2	7425	a press of a multiphase spell kept in an arc	tutorial_bot_test
+Creature2	17434	the receiver of 4749	tutorial_bot_test
+Creature2	24187	the receiver of 5596	tutorial_bot_test
+Creature2	41605	the receiver of 8165	tutorial_bot_test
+Creature2	13664	a press of 6147 with no cast time	tutorial_bot_test
+Creature2	23976	a checklist press of 5510 with no cast time	tutorial_bot_test
+Creature2	27991	6268: two activate columns	tutorial_bot_test
+Creature2	31288	6778: two activate columns	tutorial_bot_test
+Creature2	35910	the press of 7425	tutorial_bot_test
+Creature2	21237	a used object whose spell strikes it (4515)	cast_activate_used_object_test
+Spell4	45264	a disguise the activate cast refuses	cast_activate_used_object_test
+Quest2	4515	a quest object whose spell strikes it	cast_activate_used_object_test
+Spell4	31153	a damage row on the used unit (5641)	activate_test
+Spell4	87571	a crowd control row on the used unit (10592)	activate_test
+Spell4	31891	a proxy row on the used unit (5897)	activate_test
+Creature2	29491	its link asks that the player be on foot (6346)	prerequisite_vehicle_test
+Quest2	6346	a link behind a vehicle condition	prerequisite_vehicle_test

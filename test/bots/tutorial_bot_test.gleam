@@ -28,6 +28,7 @@ import bots/socket_failure
 import bots/socket_read
 import bots/tutorial_bot.{Units}
 import genesis_prime/character/chat/chat
+import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_activate
 import genesis_prime/data/message/cast_objective_ability
@@ -48,6 +49,7 @@ import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/player_health.{PlayerHealth}
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/quest_accept
+import genesis_prime/data/message/quest_mention
 import genesis_prime/data/message/quest_turn_in
 import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
@@ -65,6 +67,8 @@ import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_create_plug
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -73,9 +77,12 @@ import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/spell4
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/spell/spell_plan.{Limits}
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/bool
 import gleam/dict
@@ -5207,19 +5214,37 @@ fn tool_run(
       },
       on_read: answered_on_read,
     )
-  run_over_peer_until(
-    spawns: None,
+  held_quest_run(
     peer:,
+    quest: 5041,
     entry: tutorial_bot_support.entry_with(
       quest_id: 5041,
       bag: tutorial_bot_support.medic_bag,
     ),
-    sources: quest_plan_support.sources(),
-    route_start: 5041,
     watching: Watching(..watching, until: fn(log) {
       quest_plan.progress_of(log:, quest_id: 5041, slot: 0) >= 1
     }),
     answer: fn(sent) { first(peer, sent) },
+  )
+}
+
+/// The run before the landing of a character whose entry tells what `entry` holds, from the
+/// quest it holds, which ends where `watching.until` says.
+fn held_quest_run(
+  peer peer: tutorial_bot_support.Peer,
+  quest quest_id: Int,
+  entry entry: List(Frame),
+  watching watching: Watching,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> PeerRun {
+  run_over_peer_until(
+    spawns: None,
+    peer:,
+    entry:,
+    sources: quest_plan_support.sources(),
+    route_start: quest_id,
+    watching:,
+    answer:,
   )
 }
 
@@ -6651,4 +6676,428 @@ fn own_health(health health: Int) -> Frame {
     0x092F,
     player_health.encode(PlayerHealth(unit_id: player, health:, reason_mask: 0)),
   )
+}
+
+/// The entry of a Medic who holds the quest in `state` beside unit 0x2001 of the creature,
+/// with `told` heard after the quest.
+fn entry_beside(
+  quest quest_id: Int,
+  state state: Int,
+  creature creature: Int,
+  told told: List(Frame),
+) -> List(Frame) {
+  list.flatten([
+    tutorial_bot_support.entry_with(
+      quest_id:,
+      bag: tutorial_bot_support.medic_bag,
+    ),
+    [quest_plan_support.told(quest: quest_id, state:)],
+    told,
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2001,
+      creature_id: creature,
+    ),
+  ])
+}
+
+/// The 0x7FD that confirms the press with this client cast id as the server's cast 70.
+fn confirmed_press(
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+) -> Frame {
+  cast_frame.confirmed_frame(
+    client_cast_id:,
+    start: started(cast_id: 70, spell4_id:, root: spell4_id, caster: 1),
+  )
+}
+
+/// The run that presses, once, a unit of the creature for the slot of the accepted quest:
+/// the peer confirms the press (its message id is `press`), with `with_it` in the same read,
+/// and writes `later` to the connection; it answers a Succeeded (0x805) with `succeeded`. The
+/// run ends once the slot is told progress.
+fn one_press_run(
+  quest quest_id: Int,
+  slot slot: Int,
+  creature creature: Int,
+  press press: Int,
+  spell4_id spell4_id: Int,
+  told told: List(Frame),
+  with_it with_it: List(Frame),
+  later later: List(Frame),
+  succeeded succeeded: List(Frame),
+) -> PeerRun {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  held_quest_run(
+    peer:,
+    quest: quest_id,
+    entry: entry_beside(quest: quest_id, state: 1, creature:, told:),
+    watching: Watching(..unwatched(), until: fn(log) {
+      quest_plan.progress_of(log:, quest_id:, slot:) >= 1
+    }),
+    answer: fn(sent) {
+      let pressed = list.any(sent, fn(frame) { frame.message_id == press })
+      let done =
+        list.any(interaction_answers(sent:), fn(answer) {
+          result.map(answer, fn(answer) { answer.result })
+          == Ok(interaction_result.Succeeded)
+        })
+      case pressed, done {
+        True, _ -> {
+          tutorial_bot_support.write_frames(peer:, frames: later)
+          [confirmed_press(client_cast_id: 1, spell4_id:), ..with_it]
+        }
+        False, True -> succeeded
+        False, False -> []
+      }
+    },
+  )
+}
+
+/// The messages of the run with one of these ids, in the order sent.
+fn sent_among(run run: PeerRun, ids ids: List(Int)) -> List(Int) {
+  list.filter_map(run.sent, fn(frame) {
+    case list.contains(ids, frame.message_id) {
+      True -> Ok(frame.message_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
+pub fn the_reward_the_walker_chooses_is_one_its_character_is_offered_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The choice rows the client offers each class (Quest2Reward of 4749 and of 5596), by
+  // Class id: Warrior 1, Engineer 2, Esper 3, Medic 4, Stalker 5, Spellslinger 7.
+  let quests = [
+    #(4749, 17_434, [
+      #(1, [4232, 7617]),
+      #(2, [4232, 7617]),
+      #(3, [2364, 7616]),
+      #(4, [7613, 7614, 7615]),
+      #(5, [7613, 7614, 7615]),
+      #(7, [2364, 7616]),
+    ]),
+    #(5596, 24_187, [
+      #(1, [4803]),
+      #(2, [4803]),
+      #(3, [2987]),
+      #(4, [2986]),
+      #(5, [2986]),
+      #(7, [2987]),
+    ]),
+  ]
+  use #(quest_id, receiver, classes) <- list.each(quests)
+  use #(class_id, offered) <- list.each(classes)
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  // The bot reads the socket until the quest's state 3 comes.
+  tutorial_bot_support.write_frames(peer:, frames: [
+    quest_plan_support.told(quest: quest_id, state: 3),
+  ])
+  let entry =
+    entry_beside(quest: quest_id, state: 2, creature: receiver, told: [])
+    |> list.map(of_class(_, class_id:))
+  let run =
+    held_quest_run(
+      peer:,
+      quest: quest_id,
+      entry:,
+      watching: Watching(..unwatched(), until: fn(log) {
+        quest_plan.state_of(log:, quest_id:) == Some(quest_plan.Completed)
+      }),
+      answer: fn(_) { [] },
+    )
+  let assert [turned_in] = sent_of(run:, id: quest_turn_in.message_id)
+    as { "one turn-in: " <> string.inspect(run.ended) }
+  let assert Ok(turned_in) = quest_turn_in.decode(turned_in.body)
+    as "0x35D decodes"
+  assert list.contains(offered, turned_in.reward_id)
+    as {
+      "quest "
+      <> int.to_string(quest_id)
+      <> ", class "
+      <> int.to_string(class_id)
+      <> " chose reward "
+      <> int.to_string(turned_in.reward_id)
+    }
+}
+
+/// The frame, with the player's creation made of this class.
+fn of_class(frame frame: Frame, class_id class_id: Int) -> Frame {
+  case frame.message_id, unit_create_player.decode(frame.body) {
+    0x0262, Ok(player) ->
+      message_support.encoded_frame(
+        0x0262,
+        unit_create_player.encode(
+          unit_create_player.UnitCreatePlayer(..player, class_id:),
+        ),
+      )
+    _, _ -> frame
+  }
+}
+
+pub fn a_press_whose_go_is_in_its_own_answer_counts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 1817 (the activate spell of Creature2 13664 and 23976) and 32748 (the tool of
+  // 6332) have castTime 0, so the go is at once and the server writes the slot's 0x361 with
+  // the confirmation. The slot before it, where one is, is told done.
+  let first_done = fn(quest) {
+    [quest_plan_support.credited(quest:, slot: 0, progress: 100)]
+  }
+  let rows = [
+    #("a press of 6147", 6147, 1, 13_664, 0x0097, 1817, first_done(6147)),
+    #("a checklist press of 5510", 5510, 0, 23_976, 0x0097, 1817, []),
+    #("a tool press of 6332", 6332, 1, 27_456, 0x009D, 32_748, first_done(6332)),
+  ]
+  use #(name, quest, slot, creature, press, spell4_id, told) <- list.each(rows)
+  let run = fn(with_it) {
+    one_press_run(
+      quest:,
+      slot:,
+      creature:,
+      press:,
+      spell4_id:,
+      told:,
+      with_it:,
+      later: [],
+      succeeded: [],
+    )
+  }
+  let counted = run([quest_plan_support.credited(quest:, slot:, progress: 1)])
+  let assert Played(played) = counted.ended
+    as { name <> " is counted: " <> string.inspect(counted.ended) }
+  assert played.stopped == None as { name <> " does not stop the run" }
+  assert list.length(sent_among(run: counted, ids: [press])) == 1
+    as { name <> " is pressed once" }
+  let assert Stuck(stuck) = run([]).ended
+    as { name <> " with no 0x361 at all still stops" }
+  assert string.contains(stuck.reason, "no objective progress")
+    as { name <> ": " <> stuck.reason }
+}
+
+pub fn an_untaken_turn_in_that_needs_a_mention_mentions_first_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 8165's flags hold 0x1 (completes without being taken) and 0x400, without whose
+  // mention the server refuses the turn-in (code 11); 3300's hold 0x1 and not 0x400.
+  let rows = [
+    #(8165, 41_605, [0x0360, 0x035D]),
+    #(3300, 9881, [0x035D]),
+  ]
+  use #(quest_id, receiver, expected) <- list.each(rows)
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  tutorial_bot_support.write_frames(peer:, frames: [
+    quest_plan_support.told(quest: quest_id, state: 3),
+  ])
+  let sources = quest_plan_support.sources()
+  let assert Ok(row) =
+    quest2.get(tables: sources.tables, id: Quest2Id(quest_id))
+    as "the fixture holds the quest"
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id:,
+        bag: tutorial_bot_support.medic_bag,
+      )
+        |> list.filter(fn(frame) { frame.message_id != 0x035C }),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: receiver,
+      ),
+    )
+  let run =
+    run_playing_over_peer(
+      spawns: None,
+      peer:,
+      sources:,
+      watching: unwatched(),
+      answer: fn(_) { [] },
+      playing: fn(env) {
+        tutorial_bot.play_quest(
+          game: peer.game,
+          have: <<>>,
+          entry:,
+          env:,
+          start_zone: tutorial_bot_support.start_zone(),
+          row:,
+          prepare: fn(_) { Nil },
+          until: fn(log) {
+            quest_plan.state_of(log:, quest_id:) == Some(quest_plan.Completed)
+          },
+        )
+      },
+    )
+  assert sent_among(run:, ids: [0x0360, 0x035D]) == expected
+    as {
+      "the messages of the turn-in of "
+      <> int.to_string(quest_id)
+      <> ": "
+      <> string.inspect(run.ended)
+    }
+  list.each(sent_of(run:, id: quest_mention.message_id), fn(frame) {
+    let assert Ok(mention) = quest_mention.decode(frame.body) as "0x360 decodes"
+    assert mention.quest_id == quest_id as "the mention names the quest"
+  })
+}
+
+pub fn the_walker_answers_the_column_the_server_casts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 27991's first activate column (Spell4 47066) asks that an effect be held (type
+  // 102), which the walker holds none of, so the server casts the second (47056, of castMethod
+  // 5 Spell4Base 31010), whose window it waits for. 31288's first (39647) asks objective 3 of
+  // quest 6778 done (type 68), which it is not, so the server casts 34958 (Spell4Base 20807).
+  let done = fn(quest, slot) {
+    quest_plan_support.credited(quest:, slot:, progress: 100)
+  }
+  let rows = [
+    #(6268, 0, 27_991, 47_056, 31_010, []),
+    #(6778, 2, 31_288, 34_958, 20_807, [done(6778, 0), done(6778, 1)]),
+  ]
+  use #(quest, slot, creature, spell4_id, base_id, told) <- list.each(rows)
+  let run =
+    one_press_run(
+      quest:,
+      slot:,
+      creature:,
+      press: 0x0097,
+      spell4_id:,
+      told:,
+      with_it: [],
+      later: [],
+      succeeded: [quest_plan_support.credited(quest:, slot:, progress: 1)],
+    )
+  let answer = fn(result) {
+    Ok(ClientSideInteractionResult(
+      cast_id: 70,
+      result:,
+      spell4_base_id_plus_one: base_id + 1,
+    ))
+  }
+  assert interaction_answers(sent: run.sent)
+    == [
+      answer(interaction_result.Started),
+      answer(interaction_result.Succeeded),
+    ]
+    as {
+      "the answers to the window of "
+      <> int.to_string(quest)
+      <> "'s press: "
+      <> string.inspect(run.ended)
+    }
+}
+
+pub fn a_channel_press_waits_for_its_last_go_and_faces_the_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4 40541, the activate spell of Creature2 35910 (quest 7425), has castMethod 8: its
+  // last phase goes 2000 ms after the start. Its persistence prerequisite 7295 (type 108, the
+  // 90 degree arc of PositionalRequirement 1) ends the cast with a 0x7F9 while the caster does
+  // not face the unit.
+  let run =
+    one_press_run(
+      quest: 7425,
+      slot: 0,
+      creature: 35_910,
+      press: 0x0097,
+      spell4_id: 40_541,
+      told: [],
+      with_it: [],
+      later: [
+        quest_plan_support.credited(quest: 7425, slot: 0, progress: 1),
+      ],
+      succeeded: [],
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.contains(run.advances, 2000) as "the bot waits for the last go"
+  let #(before_the_press, _) =
+    list.split_while(run.sent, fn(frame) { frame.message_id != 0x0097 })
+  // The bot stands east of the unit, at the same z.
+  let toward_the_unit =
+    float32.to_bits(
+      game_client.yaw_toward(from: #(1.0, 0.0), target: #(0.0, 0.0)),
+    )
+  let turns =
+    list.flat_map(before_the_press, fn(frame) {
+      case player_movement.decode(frame.body) {
+        Ok(report) if frame.message_id == 0x0637 ->
+          list.filter_map(report.commands, fn(command) {
+            case command {
+              movement_command.Rotation(rotation) -> Ok(rotation.yaw)
+              _ -> Error(Nil)
+            }
+          })
+        _ -> []
+      }
+    })
+  assert list.last(turns) == Ok(toward_the_unit)
+    as "the bot faces the unit before it presses"
+}
+
+pub fn a_tool_press_waits_for_its_last_go_and_cooldown_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The tool of 5395 (Spell4 29724) has castTime 3000, gos 0, 1 and 3000 ms after the start
+  // and spellCoolDown 3000; 6616's (34275) has castTime 250 and spellCoolDown 5000. The bot
+  // waits out the cooldown before each press and the last go after it.
+  let rows = [
+    #(5395, 22_456, 29_724, [3000, 3000]),
+    #(6616, 30_146, 34_275, [5000, 250]),
+  ]
+  use #(quest, creature, spell4_id, waits) <- list.each(rows)
+  let run =
+    one_press_run(
+      quest:,
+      slot: 0,
+      creature:,
+      press: 0x009D,
+      spell4_id:,
+      told: [],
+      with_it: [],
+      later: [quest_plan_support.credited(quest:, slot: 0, progress: 1)],
+      succeeded: [],
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.filter(run.advances, fn(ms) { ms >= 100 }) == waits
+    as {
+      "the waits of the press of "
+      <> int.to_string(quest)
+      <> ": "
+      <> string.inspect(run.advances)
+    }
+}
+
+pub fn a_tool_with_a_minimum_range_is_used_from_its_far_end_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Spell4 31721, the tool of 5881, reaches from 5 to 25 metres and refuses a target in
+  // combat: midway, its unit sees the player and fights (result 108); at the far end it
+  // does not.
+  let tables = quest_plan_support.sources().tables
+  let assert Ok(row) = spell4.get(tables:, id: Spell4Id(31_721))
+    as "the fixture holds the tool's spell"
+  let distance = tutorial_bot.tool_distance(limits: spell_plan.limits_of(row:))
+  assert distance >. 20.0 && distance <=. 25.0
+    as { "the far end of 5 to 25: " <> float.to_string(distance) }
+  assert tutorial_bot.tool_distance(limits: Limits(
+      min: 0.0,
+      max: 10.0,
+      vertical: -1.0,
+    ))
+    == 1.0
+    as "a spell with no minimum is used from close by"
+}
+
+pub fn the_bot_reads_a_plug_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A house plot's plug is a 0x262 of type 15 (`opcode.0x262.plug`), which the server sends
+  // a character in a housing world.
+  let plug =
+    static_object.plug_create(
+      plug: static_object.Plug(world_socket_id: 1159, world_id: 3281),
+      unit_id: 0x0F000000,
+      server_time_estimate_start: 0,
+    )
+  let units =
+    heard([
+      Frame(
+        message_id: 0x0262,
+        body: bit_stream.must(plug, unit_create_plug.encode),
+      ),
+    ])
+  assert dict.get(units.others, 0x0F000000) == Ok(#(0.0, 0.0, 0.0))
+    as "the plug is a unit at its place"
 }
