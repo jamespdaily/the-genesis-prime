@@ -874,9 +874,9 @@ import genesis_prime/map/message.{
   Relay, Relayed, ReleaseChair, Released, RemoveProp, Retire, Say, Seen, SeenBy,
   Snapshot, SpawnFailed, SpawnLive, SpawnLook, SpawnReleasing, SpawnRespawning,
   SpawnRetiring, SpawnWaitingForRestart, StandPlugs, StandProp, StartsUnit,
-  StealthChanged, StoredAt, Summon, Summoned, TellCreature, TellLanding, Tells,
-  ToldCreature, UnitFailedToStart, UnitUnseen, Unseen, UnseenBy,
-  VisibilityChanged, Withdrew, WorldLink,
+  StealthChanged, StoredAt, Summon, Summoned, TalkedInCopy, TellCreature,
+  TellLanding, Tells, ToldCreature, UnitFailedToStart, UnitUnseen, Unseen,
+  UnseenBy, VisibilityChanged, Withdrew, WorldLink,
 } as map_message
 import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
@@ -1487,6 +1487,7 @@ fn character_told(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case told {
     Released(unit_id:) -> released(state:, unit_id:, now_ms:)
+    TalkedInCopy(..) -> #(state, Effects([]))
     ClaimChair(unit:, chair_unit_id:) ->
       chair_claimed(state:, unit:, chair_unit_id:)
     StandProp(unit:, prop:) -> prop_stood(state:, unit:, prop:, now_ms:)

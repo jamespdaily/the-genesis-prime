@@ -15,7 +15,7 @@
 ////   least 5 and a row's count of 0 meaning every participant are its rules too.
 
 import genesis_prime/data/message/public_event_objective_status.{
-  type PublicEventObjectiveStatus, Active, Succeeded,
+  Active, Succeeded,
 }
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -25,9 +25,8 @@ import genesis_prime/map/public_event.{
   type Input, type State, Dead, Loaded, Moved, Removed, Reset, UsedUnit,
 } as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/shared/public_event/news.{type News, type ObjectiveNews}
+import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/unit/player_faction.{Exile}
-import gleam/int
 import gleam/list
 import gleam/set
 import map/map_support
@@ -132,38 +131,9 @@ fn run(
   news_of.run(state, list.map(inputs, fn(input) { #(1000, input) }))
 }
 
-/// A goal as a player is told it: its id, status, count, the units counted, how many it
-/// needs and the required count sent.
-type Told {
-  Told(
-    id: Int,
-    status: PublicEventObjectiveStatus,
-    count: Int,
-    counted: Int,
-    needed: Int,
-    dynamic_required: Int,
-  )
-}
-
-fn goal(objective: ObjectiveNews) -> Told {
-  Told(
-    id: objective.id.value,
-    status: objective.status,
-    count: objective.count,
-    counted: objective.counted,
-    needed: objective.needed,
-    dynamic_required: objective.dynamic_required,
-  )
-}
-
-/// The goals the player `number` is told of, by a join or by a change, without the timer
-/// bonus, in the order of their ids.
-fn told(news: List(#(UnitAddress, News)), number: Int) -> List(Told) {
-  list.key_filter(news, map_support.address(number))
-  |> news_of.objectives_in
-  |> list.map(goal)
-  |> list.filter(fn(one) { one.id != timer })
-  |> list.sort(fn(first, second) { int.compare(first.id, second.id) })
+/// The goals the player `number` is told of, without the timer bonus.
+fn told(news: List(#(UnitAddress, News)), number: Int) -> List(news_of.Told) {
+  news_of.goals_told(news, number:, without: timer)
 }
 
 /// The goal `id` as the player `number` is told it.
@@ -171,7 +141,7 @@ fn told_of(
   news: List(#(UnitAddress, News)),
   number: Int,
   id: Int,
-) -> List(Told) {
+) -> List(news_of.Told) {
   list.filter(told(news, number), fn(one) { one.id == id })
 }
 
@@ -193,10 +163,10 @@ pub fn a_use_counts_once_for_its_goal_while_the_goal_is_open_test() -> Nil {
   use <- owned_test.run(30_000)
   // Each row: the uses before the one read, the use, and what player 1 is told.
   [
-    #("a use", [], used(1, vent(), 0), [Told(228, Active, 1, 1, 3, 0)]),
+    #("a use", [], used(1, vent(), 0), [news_of.Told(228, Active, 1, 1, 3, 0)]),
     #("the same unit again", [used(1, vent(), 0)], used(1, vent(), 0), []),
     #("a second unit", [used(1, vent(), 0)], used(3, vent(), 2), [
-      Told(228, Active, 5, 2, 3, 0),
+      news_of.Told(228, Active, 5, 2, 3, 0),
     ]),
     #("a unit whose goal is not open yet", [], used(11, breach(), 0), []),
     #("a unit of no goal", [], used(99, news_of.bystander(), 0), []),
@@ -212,46 +182,46 @@ pub fn a_use_counts_once_for_its_goal_while_the_goal_is_open_test() -> Nil {
   let state = run(at_the_vents(), [loaded(2, outside)]).0
   let #(state, first) = run(state, [used(1, vent(), 0)])
   let #(_, second) = run(state, [used(1, vent(), 0)])
-  assert told(first, 1) == [Told(228, Active, 1, 1, 3, 0)]
-  assert told(first, 2) == [Told(228, Active, 1, 1, 3, 0)]
+  assert told(first, 1) == [news_of.Told(228, Active, 1, 1, 3, 0)]
+  assert told(first, 2) == [news_of.Told(228, Active, 1, 1, 3, 0)]
   assert second == []
 
   // A use before its goal opened is not kept for it.
   let state = run(at_the_vents(), [used(11, breach(), 0)]).0
   let #(_, news) = run(state, vents_closed())
-  assert told_of(news, 1, 1007) == [Told(1007, Active, 0, 0, 6, 0)]
+  assert told_of(news, 1, 1007) == [news_of.Told(1007, Active, 0, 0, 6, 0)]
 }
 
 pub fn a_goal_sends_its_units_as_its_type_shows_them_test() -> Nil {
   use <- owned_test.run(30_000)
   // Type 6 sends the number it needs as the required count.
   let #(state, news) = run(infestation(), [loaded(1, outside)])
-  assert told(news, 1) == [Told(1005, Active, 0, 0, 1, 1)]
+  assert told(news, 1) == [news_of.Told(1005, Active, 0, 0, 1, 1)]
   // Type 4 sends a mask: none, one, all, also to a player who joins midway.
   let state = run(state, [moved(1, arrival)]).0
   let #(state, news) = run(state, [loaded(2, outside)])
-  assert told_of(news, 2, 228) == [Told(228, Active, 0, 0, 3, 0)]
+  assert told_of(news, 2, 228) == [news_of.Told(228, Active, 0, 0, 3, 0)]
   let #(state, news) = run(state, [used(2, vent(), 1)])
-  assert told(news, 1) == [Told(228, Active, 2, 1, 3, 0)]
+  assert told(news, 1) == [news_of.Told(228, Active, 2, 1, 3, 0)]
   let #(state, news) = run(state, [loaded(3, outside)])
-  assert told_of(news, 3, 228) == [Told(228, Active, 2, 1, 3, 0)]
+  assert told_of(news, 3, 228) == [news_of.Told(228, Active, 2, 1, 3, 0)]
   let #(state, news) = run(state, [used(1, vent(), 0), used(3, vent(), 2)])
-  assert told_of(news, 1, 228) == [Told(228, Succeeded, 7, 3, 3, 0)]
+  assert told_of(news, 1, 228) == [news_of.Told(228, Succeeded, 7, 3, 3, 0)]
 
   // Type 6 with no count in its row needs every participant.
   let #(state, _) = run(state, [left(3)])
   let #(state, news) = run(state, breaches_sealed())
-  assert told_of(news, 1, 1438) == [Told(1438, Active, 0, 0, 2, 2)]
+  assert told_of(news, 1, 1438) == [news_of.Told(1438, Active, 0, 0, 2, 2)]
   let #(state, news) = run(state, [moved(1, medical_bay)])
-  assert told(news, 1) == [Told(1438, Active, 1, 1, 2, 2)]
+  assert told(news, 1) == [news_of.Told(1438, Active, 1, 1, 2, 2)]
 
   // Type 20 sends the number left.
   let #(state, _) = run(state, [moved(2, medical_bay)])
   let #(state, news) = run(state, [used(21, supplies(), 0)])
-  assert told_of(news, 1, 229) == [Told(229, Active, 6, 0, 6, 0)]
-  assert told_of(news, 1, 1500) == [Told(1500, Active, 1, 0, 1, 0)]
+  assert told_of(news, 1, 229) == [news_of.Told(229, Active, 6, 0, 6, 0)]
+  assert told_of(news, 1, 1500) == [news_of.Told(1500, Active, 1, 0, 1, 0)]
   let #(_, news) = run(state, [Dead([parasite()])])
-  assert told(news, 1) == [Told(229, Active, 5, 1, 6, 0)]
+  assert told(news, 1) == [news_of.Told(229, Active, 5, 1, 6, 0)]
 }
 
 pub fn an_arrival_goal_counts_who_stands_in_its_circle_test() -> Nil {
@@ -259,42 +229,42 @@ pub fn an_arrival_goal_counts_who_stands_in_its_circle_test() -> Nil {
   // Walking in finishes it.
   let #(state, _) = run(infestation(), [loaded(1, outside)])
   let #(_, news) = run(state, [moved(1, arrival)])
-  assert told_of(news, 1, 1005) == [Told(1005, Succeeded, 1, 1, 1, 1)]
+  assert told_of(news, 1, 1005) == [news_of.Told(1005, Succeeded, 1, 1, 1, 1)]
 
   // A row count of 1 with a group of two needs one of them.
   let #(state, _) = run(infestation(), [loaded(1, outside), loaded(2, outside)])
   let #(_, news) = run(state, [moved(2, arrival)])
-  assert told_of(news, 1, 1005) == [Told(1005, Succeeded, 1, 1, 1, 1)]
+  assert told_of(news, 1, 1005) == [news_of.Told(1005, Succeeded, 1, 1, 1, 1)]
 
   // A player already inside when the goal opens counts at once.
   let state = run(at_the_vents(), [moved(1, medical_bay)]).0
   let state = run(state, vents_closed()).0
   let #(_, news) = run(state, breaches_sealed())
-  assert told_of(news, 1, 1438) == [Told(1438, Succeeded, 1, 1, 1, 1)]
+  assert told_of(news, 1, 1438) == [news_of.Told(1438, Succeeded, 1, 1, 1, 1)]
 
   // A count of 0: one inside of two, then none, then both.
   let state = at_the_medical_bay([loaded(2, outside)])
   let #(state, news) = run(state, [moved(1, medical_bay)])
-  assert told(news, 1) == [Told(1438, Active, 1, 1, 2, 2)]
+  assert told(news, 1) == [news_of.Told(1438, Active, 1, 1, 2, 2)]
   // Nobody crosses the edge: the same state and nothing told.
   let #(same, news) = run(state, [moved(1, #(-30.0, 70.0))])
   assert same == state && news == []
   let #(same, news) = run(state, [moved(2, #(5.0, 20.0))])
   assert same == state && news == []
   let #(walked_out, news) = run(state, [moved(1, outside)])
-  assert told(news, 1) == [Told(1438, Active, 0, 0, 2, 2)]
+  assert told(news, 1) == [news_of.Told(1438, Active, 0, 0, 2, 2)]
   let #(_, news) =
     run(walked_out, [moved(1, medical_bay), moved(2, medical_bay)])
-  assert told_of(news, 1, 1438) == [Told(1438, Succeeded, 2, 2, 2, 2)]
+  assert told_of(news, 1, 1438) == [news_of.Told(1438, Succeeded, 2, 2, 2, 2)]
 
   // The one missing leaves the map: it is judged again.
   let #(_, news) = run(state, [left(2)])
-  assert told_of(news, 1, 1438) == [Told(1438, Succeeded, 1, 1, 1, 1)]
+  assert told_of(news, 1, 1438) == [news_of.Told(1438, Succeeded, 1, 1, 1, 1)]
 
   // The last player leaves: it stays open.
   let state = at_the_medical_bay([loaded(2, outside)])
   let #(_, news) = run(state, [left(1), left(2), loaded(3, outside)])
-  assert told_of(news, 3, 1438) == [Told(1438, Active, 0, 0, 1, 1)]
+  assert told_of(news, 3, 1438) == [news_of.Told(1438, Active, 0, 0, 1, 1)]
 }
 
 pub fn a_run_keeps_its_uses_and_done_goals_until_the_reset_test() -> Nil {
@@ -302,17 +272,17 @@ pub fn a_run_keeps_its_uses_and_done_goals_until_the_reset_test() -> Nil {
   // A goal that was reached stays done after the players walk out.
   let state = run(at_the_vents(), [moved(1, outside)]).0
   let #(state, news) = run(state, [left(1), loaded(1, outside)])
-  assert told_of(news, 1, 1005) == [Told(1005, Succeeded, 1, 1, 1, 1)]
+  assert told_of(news, 1, 1005) == [news_of.Told(1005, Succeeded, 1, 1, 1, 1)]
 
   // A player that leaves and returns finds the uses as they were.
   let state = run(state, [used(1, vent(), 0), used(2, vent(), 1)]).0
   let #(state, news) = run(state, [left(1), loaded(1, outside)])
-  assert told_of(news, 1, 228) == [Told(228, Active, 3, 2, 3, 0)]
+  assert told_of(news, 1, 228) == [news_of.Told(228, Active, 3, 2, 3, 0)]
 
   // A reset forgets them.
   let #(state, _) = run(state, [left(1), Reset])
   let #(state, news) = run(state, [loaded(1, outside)])
-  assert told(news, 1) == [Told(1005, Active, 0, 0, 1, 1)]
+  assert told(news, 1) == [news_of.Told(1005, Active, 0, 0, 1, 1)]
   let #(_, news) = run(state, [moved(1, arrival)])
-  assert told_of(news, 1, 228) == [Told(228, Active, 0, 0, 3, 0)]
+  assert told_of(news, 1, 228) == [news_of.Told(228, Active, 0, 0, 3, 0)]
 }

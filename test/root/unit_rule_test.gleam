@@ -120,6 +120,7 @@ fn start(
     identity:,
     arrival:,
     place: entered.entered_at,
+    return_place: None,
     saved_health: None,
     moving: False,
     hidden: set.from_list([id.PrerequisiteId(7)]),
@@ -826,6 +827,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
     let #(after, outs) =
       forward.forwarded(
         entered: unit,
+        tables: world_entry_support.unit_settings().tables,
         now: world_entry_support.now(),
         seq: 7,
         intent:,
@@ -844,6 +846,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
   let #(after_unlock, unlock_outs) =
     forward.forwarded(
       entered: in_a_fight,
+      tables: world_entry_support.unit_settings().tables,
       now: world_entry_support.now(),
       seq: 9,
       intent: unlock,
@@ -879,6 +882,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
   let #(after_change, change_outs) =
     forward.forwarded(
       entered: in_a_fight,
+      tables: world_entry_support.unit_settings().tables,
       now: world_entry_support.now(),
       seq: 11,
       intent: change,
@@ -909,6 +913,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
   let #(_, read_first) =
     forward.forwarded(
       entered: with_creature,
+      tables: world_entry_support.unit_settings().tables,
       now: world_entry_support.now(),
       seq: 7,
       intent:,
@@ -925,6 +930,7 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
   let #(_, read_second) =
     forward.forwarded(
       entered: moved,
+      tables: world_entry_support.unit_settings().tables,
       now: world_entry_support.now(),
       seq: 8,
       intent:,
@@ -941,18 +947,17 @@ pub fn a_client_intent_the_character_decides_is_forwarded_with_the_facts_read_wh
 
 /// What a click reads of the creature `shown_creature_support.a_creature` shows standing at `place`.
 fn standing_at(place: start_place.Place) -> unit_facts.Fact {
-  unit_facts.Creature(
-    talkable: unit_facts.Talkable(
-      creature_id: Creature2Id(73_464),
-      faction_id: 0,
-      checklist_index: 0,
-      place:,
-      hit_radius: 3.0,
-      alive: True,
-      hostile_to: Hostile(exile: False, dominion: False),
-      held: [],
-    ),
-  )
+  unit_facts.Creature(talkable: unit_facts.Talkable(
+    creature_id: Creature2Id(73_464),
+    faction_id: 0,
+    checklist_index: 0,
+    place:,
+    hit_radius: 3.0,
+    alive: True,
+    hostile_to: Hostile(exile: False, dominion: False),
+    held: [],
+    event_talk: False,
+  ))
 }
 
 /// The unit answers a pull of its place and health with its next report number, the place it

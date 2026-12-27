@@ -742,6 +742,7 @@ fn unit_start_of(
     ),
     arrival: arrival_of(entry:),
     place:,
+    return_place: None,
     saved_health:,
     moving:,
     hidden:,
@@ -1080,7 +1081,10 @@ fn at_the_saved_copy(
   case dungeon.by_world(start_place.world_id(place)) {
     Error(Nil) -> enter(place, None)
     Ok(built) ->
-      case dungeon.return_place(tables:, dungeon: built, faction:), copy {
+      case
+        dungeon.return_place(tables:, dungeon: built, faction:, kept: None),
+        copy
+      {
         Error(Nil), _ ->
           Fault(
             text: "the tables hold no return place for the dungeon of world "

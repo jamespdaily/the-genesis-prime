@@ -26,6 +26,7 @@ import genesis_prime/shared/public_event/news.{
   type News, type ObjectiveNews, Joined, Left, ObjectiveChanged, ObjectiveNews,
   Snapshot,
 }
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
@@ -327,6 +328,42 @@ pub fn told(effects: List(events.Effect)) -> List(#(UnitAddress, News)) {
       | events.RunDropped(..) -> Error(Nil)
     }
   })
+}
+
+/// A goal as a player is told it: its id, status, count, the units counted, how many it
+/// needs and the required count sent.
+pub type Told {
+  Told(
+    id: Int,
+    status: PublicEventObjectiveStatus,
+    count: Int,
+    counted: Int,
+    needed: Int,
+    dynamic_required: Int,
+  )
+}
+
+/// The goals the player `number` is told of, by a join or by a change, without the goal
+/// `timer`, in the order of their ids.
+pub fn goals_told(
+  news: List(#(UnitAddress, News)),
+  number number: Int,
+  without timer: Int,
+) -> List(Told) {
+  list.key_filter(news, map_support.address(number))
+  |> objectives_in
+  |> list.map(fn(objective) {
+    Told(
+      id: objective.id.value,
+      status: objective.status,
+      count: objective.count,
+      counted: objective.counted,
+      needed: objective.needed,
+      dynamic_required: objective.dynamic_required,
+    )
+  })
+  |> list.filter(fn(one) { one.id != timer })
+  |> list.sort(fn(first, second) { int.compare(first.id, second.id) })
 }
 
 /// A creature no objective's group holds.

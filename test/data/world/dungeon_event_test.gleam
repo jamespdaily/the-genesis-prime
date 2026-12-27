@@ -18,6 +18,12 @@
 //// - The props a door claims: the scan's list (scripts/data/dungeon_scan.py) of every prop
 ////   of a built dungeon whose model holds more than one collision shape; that such a model
 ////   can open is this project's guess from the files.
+//// - Those of event 680 (Fragment Zero, World 3180): nineteen goals are steps, 4690 the
+////   timer bonus and 14 are not run. Which Creature2 finishes each goal is its row's
+////   TargetGroup; the eight ambushers of 4425 are 67999 and 68000, each within 10 of
+////   WorldLocation2 49225 (9894.7, -6032.5), where retail records see them (this project's
+////   spread). The Skeech 67991 walks beside no goal. Creature2 65769 is the airlocks' iris
+////   door, and which of the client's six door props it claims is this project's guess.
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
@@ -35,10 +41,14 @@ import genesis_prime/data/world/dungeon_event.{
   PropDoor, Used,
 }
 import genesis_prime/data/world/public_event as event_rows
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event as event_rule
+import genesis_prime/platform/address/map_id.{MapId}
+import genesis_prime/platform/step/step.{OwnEvent, Started}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/public_event/news.{Joined}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -46,12 +56,15 @@ import gleam/option.{None, Some}
 import gleam/order
 import gleam/set
 import gleam/string
+import map/map_support
 import simplifile
 import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/map_spawn_support as spawns
+import support/place_support
 import support/planted_table
 import support/public_event_support
 import tools/coverage/gaps
@@ -125,6 +138,10 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
         976, 977, 5178, 5344,
       ]),
       #(95, [231, 1006, 4698, 4699]),
+      #(680, [
+        4416, 4431, 4448, 4454, 4455, 4584, 4585, 4586, 4632, 4635, 4655, 4684,
+        4686, 4693,
+      ]),
       #(145, [
         464, 539, 540, 554, 555, 556, 557, 558, 559, 561, 562, 828, 842, 843,
         844, 2380, 2381, 2382, 2487, 4867, 5177, 5343,
@@ -358,6 +375,7 @@ const named_as_shut = [
   #(1232, 10_432_476_543_671),
   #(1232, 10_436_771_510_967),
   #(1336, 1_376_281),
+  #(3180, 9_521_947_921_635),
 ]
 
 /// The scan's list as #(world, prop, model).
@@ -464,6 +482,10 @@ pub fn every_stored_door_of_a_dungeon_has_a_rule_and_a_map_object_test() -> Nil 
       #(40_735, [23_678_154_752_195]),
       #(36_078, [23_656_679_915_715]),
       #(36_079, [23_652_384_948_419]),
+      #(65_769, [
+        16_071_773_869_041, 16_316_587_004_913, 46_269_688_927_220,
+        46_372_768_142_324, 52_694_960_002_010, 52_798_039_217_114,
+      ]),
       #(29_894, [1_294_653]),
       #(39_856, [
         2_368_434, 2_368_444, 2_368_456, 2_368_457, 2_368_468, 2_368_469,
@@ -502,7 +524,7 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   let rows = content_support.stored_spawns(database:)
   let tables = character_tables.shared()
-  let built = [382, 1232, 1263, 1271, 1336]
+  let built = [382, 1232, 1263, 1271, 1336, 3180]
   list.each(built, fn(world_id) {
     let units =
       list.filter(rows, fn(row) {
@@ -531,7 +553,78 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
     assert !event_rule.is_empty(state) as int.to_string(world_id)
   })
   assert list.sort(dungeon.worlds(), int.compare) == built
-  infestation_has_what_its_goals_need(rows, database)
+  let #(loaded, key) = content_support.load(database:)
+  assert loaded == Ok(Nil) as "the content loads"
+  infestation_has_what_its_goals_need(rows, key)
+  fragment_zero_has_what_its_goals_need(key)
+}
+
+/// Fragment Zero (World 3180): the load starts the creature of every goal and the Skeech,
+/// each boss and ambusher attackable by both factions and no unit a player uses or talks
+/// with by either, the eight ambushers stand by the ambush, and its event runs in a map of
+/// what the load starts.
+fn fragment_zero_has_what_its_goals_need(key: store.Key) -> Nil {
+  let world = content_spawn.world(key:, world_id: 3180)
+  let creatures = dict.values(world.by_id)
+  let objects = dict.values(world.objects)
+  let started =
+    set.from_list(list.append(
+      list.map(creatures, fn(one) { one.creature_id.value }),
+      list.map(objects, fn(one) { one.creature_id.value }),
+    ))
+  let fought = [67_999, 68_000, 67_526, 67_527, 67_528, 69_088, 67_522]
+  let used = [67_966, 67_931, 67_961, 68_886, 68_854]
+  list.each(list.flatten([fought, used, [67_991]]), fn(creature) {
+    assert set.contains(started, creature) as int.to_string(creature)
+  })
+  list.each(creatures, fn(one) {
+    let id = one.creature_id.value
+    let attackable = one.combat.attackable
+    case list.contains(fought, id), list.contains(used, id) {
+      True, _ -> {
+        assert attackable.exile && attackable.dominion as int.to_string(id)
+      }
+      False, True -> {
+        assert !attackable.exile && !attackable.dominion as int.to_string(id)
+      }
+      False, False -> Nil
+    }
+  })
+  let ambushers =
+    list.filter(creatures, fn(one) {
+      list.contains([67_999, 68_000], one.creature_id.value)
+    })
+  assert list.length(ambushers) == 8
+  list.each(ambushers, fn(one) {
+    let east = start_place.x(one.place) -. 9894.7
+    let south = start_place.z(one.place) +. 6032.5
+    assert east *. east +. south *. south <. 100.0 as string.inspect(one.id)
+  })
+
+  let state =
+    map_support.in_map_with_objects(
+      map: MapId(world_id: 3180, instance: 7),
+      spawns: creatures,
+      objects:,
+    )
+  let #(state, _) = spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started))
+  let #(state, _) =
+    spawns.join_hiding_at(
+      state:,
+      at_ms: 6000,
+      connection: 1,
+      place: place_support.in_fragment_zero(x: 9856.2, z: -5838.1),
+      alive: True,
+      hidden: set.new(),
+    )
+  let #(state, readied) = spawns.ready(state:, at_ms: 6000, connection: 1)
+  assert list.any(public_event_support.noticed_to(readied, state, 1), fn(news) {
+    case news {
+      Joined(snapshot:) -> snapshot.event_id == PublicEventId(680)
+      _ -> False
+    }
+  })
+    as "event 680 runs in a map of the load"
 }
 
 /// Infestation (World 1232): each goal finished by a use has as many stored units of its
@@ -539,7 +632,7 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
 /// control panel that opens its last door is a creature no player can attack.
 fn infestation_has_what_its_goals_need(
   rows: List(spawn.Row),
-  database: String,
+  key: store.Key,
 ) -> Nil {
   let assert Ok(record) = dungeon_event.of_event(PublicEventId(95))
     as "Infestation has a record"
@@ -582,8 +675,6 @@ fn infestation_has_what_its_goals_need(
       Counted(..) | Named(..) -> Nil
     }
   })
-  let #(loaded, key) = content_support.load(database:)
-  assert loaded == Ok(Nil) as "the content loads"
   let assert [panel] =
     dict.values(content_spawn.world(key:, world_id: 1232).by_id)
     |> list.filter(fn(one) { one.creature_id == Creature2Id(22_662) })

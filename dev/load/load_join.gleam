@@ -47,6 +47,7 @@ pub fn start(
     ),
     arrival: ArrivesFromPlay,
     place:,
+    return_place: None,
     saved_health: None,
     moving: False,
     hidden: set.new(),

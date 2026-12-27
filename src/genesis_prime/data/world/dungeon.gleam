@@ -256,6 +256,7 @@ pub fn return_place(
   tables tables: table_store.Tables,
   dungeon dungeon: Dungeon,
   faction faction: Faction2Id,
+  kept _kept: Option(Place),
 ) -> Result(Place, Nil) {
   use entrance <- result.try(
     list.find(dungeon.entrances, fn(entrance) {

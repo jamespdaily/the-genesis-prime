@@ -307,6 +307,7 @@ fn visit_asked(
           from: entered.address,
           visit: number,
           world_id: entrance.dungeon.world_id,
+          return_location_id: None,
         )),
       ])
     }

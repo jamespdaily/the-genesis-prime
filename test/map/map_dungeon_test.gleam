@@ -24,6 +24,12 @@
 ////   holds no rule for what a map stores back: that the breaches and the parasites stand
 ////   only once their goal is open is the issue's decision. WorldLocation2 33174 (-0.2, 87.6)
 ////   and 32902 (-34.5, 69.1) are the circles of objectives 1005 and 1438.
+//// - `World 3180`: Fragment Zero, whose event 680 the map runs. Its goals and the Creature2
+////   of each are those of `map/fragment_zero_event_test`; the ambushers (4425), Captain Hugo
+////   of objectives 4445, 4641 and 4642 (67961, 68886, 68854) stand only once their goal is
+////   open (this project's guesses), and the two talks are told as `TalkedInCopy`, which
+////   names the unit the player clicked. Creature2 65769 is the airlocks' iris door, each
+////   unit claiming one prop of the client's map files.
 
 import genesis_prime/data/message/public_event_objective_status.{Active}
 import genesis_prime/data/table/id.{Creature2Id}
@@ -1161,4 +1167,247 @@ pub fn a_death_told_after_a_reset_counts_in_no_run_test() -> Nil {
     as "the new run starts its own boss"
   assert counted_of(opened, state, 1, 1500) == [0]
     as "and counts no death of the run before"
+}
+
+const fragment_zero_copy = MapId(world_id: 3180, instance: 7)
+
+/// The props of the six airlock doors, the spawns 31 to 36.
+const iris_doors = [
+  #(31, 16_071_773_869_041),
+  #(32, 16_316_587_004_913),
+  #(33, 52_694_960_002_010),
+  #(34, 52_798_039_217_114),
+  #(35, 46_372_768_142_324),
+  #(36, 46_269_688_927_220),
+]
+
+/// The spawns of the eight ambushers.
+const ambushers = [1, 2, 3, 4, 5, 6, 7, 8]
+
+/// The places of the run a player stands at, by their WorldLocation2 rows.
+const start_48725 = #(9856.2, -5838.1)
+
+const ambush_49225 = #(9894.7, -6032.5)
+
+const lab_48716 = #(9400.1, -6081.3)
+
+const garden_48726 = #(10_474.8, -6171.1)
+
+const creche_48680 = #(9627.4, -6447.3)
+
+const hall_48682 = #(9830.7, -6316.0)
+
+const rest_48683 = #(9863.7, -5835.8)
+
+fn in_wing(at: #(Float, Float)) -> Place {
+  place_support.in_fragment_zero(x: at.0, z: at.1)
+}
+
+fn wing_creature(
+  number: Int,
+  creature_id: Int,
+  faction_id: Int,
+  at: #(Float, Float),
+) -> Spawn {
+  Spawn(
+    ..ship_creature(number, creature_id, faction_id),
+    place: in_wing(#(at.0 +. int.to_float(number % 8), at.1 +. 3.0)),
+  )
+}
+
+/// A copy of Fragment Zero with its goals' creatures, objects and doors, started, nobody in
+/// it. Spawn 9, the boss of 4423, stands by the start, so that it can be slain early.
+fn fragment_zero_state() -> State {
+  let state =
+    map_support.in_map_with_objects(
+      map: fragment_zero_copy,
+      spawns: list.flatten([
+        list.map(ambushers, fn(number) {
+          let creature_id = case number <= 4 {
+            True -> 67_999
+            False -> 68_000
+          }
+          wing_creature(number, creature_id, 248, ambush_49225)
+        }),
+        [
+          wing_creature(9, 67_526, 248, start_48725),
+          wing_creature(10, 67_527, 248, lab_48716),
+          wing_creature(11, 67_528, 248, lab_48716),
+          wing_creature(12, 67_966, 219, lab_48716),
+          wing_creature(13, 69_088, 248, garden_48726),
+          wing_creature(15, 67_522, 219, creche_48680),
+          wing_creature(16, 67_961, 466, creche_48680),
+          wing_creature(17, 68_886, 466, hall_48682),
+          wing_creature(18, 68_854, 466, rest_48683),
+        ],
+      ]),
+      objects: [
+        StaticObject(
+          ..spawn_support.holoring(number: 14, place: in_wing(garden_48726)),
+          creature_id: Creature2Id(67_931),
+          faction_id: 219,
+          base_faction_id: 219,
+        ),
+        ..list.map(iris_doors, fn(door) {
+          StaticObject(
+            ..spawn_support.door(
+              number: door.0,
+              creature_id: 65_769,
+              place: in_wing(hall_48682),
+            ),
+            world_object_id: door.1,
+          )
+        })
+      ],
+    )
+  spawns.feed(state:, at_ms: 5000, event: OwnEvent(Started)).0
+}
+
+/// Player 1 moves to the place.
+fn walks(
+  state: State,
+  at: #(Float, Float),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  spawns.move_to(state:, at_ms: 6500, connection: 1, place: in_wing(at))
+}
+
+fn slays(state: State, slain: List(Int)) -> State {
+  list.fold(slain, state, fn(state, spawn) {
+    spawns.slay(state:, at_ms: 7000, spawn:).0
+  })
+}
+
+/// The talk that the player of the unit `from` had with the creature of `spawn`.
+fn talk_told(
+  state: State,
+  from: unit_address.UnitAddress,
+  spawn: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(unit_id, _) = spawns.creature_of(state:, spawn:)
+  told_to_map(
+    state,
+    7000,
+    map_message.FromCharacter(map_message.TalkedInCopy(unit: from, unit_id:)),
+  )
+}
+
+/// What player 1's walk from the start through 4446 did: the state with the first talk open,
+/// the step that opened the ambush's goal, the state after the ambush, the step that opened
+/// the lab's and the step that opened the talk's.
+type Walked {
+  Walked(
+    state: State,
+    ambushed: QuietServiceStep(map_message.Outgoing),
+    last_ambusher: QuietServiceStep(map_message.Outgoing),
+    lab: QuietServiceStep(map_message.Outgoing),
+    hall: QuietServiceStep(map_message.Outgoing),
+  )
+}
+
+fn walked_to_the_first_talk() -> Walked {
+  let #(state, joined, readied) =
+    boards(fragment_zero_state(), 6000, 1, in_wing(start_48725))
+  assert list.filter(
+      list.append(starts_at(joined), starts_at(readied)),
+      list.contains([16, 17, 18, ..ambushers], _),
+    )
+    == []
+    as "no held creature stands before its goal"
+  // The lab's first boss, slain before its step.
+  let state = slays(state, [9])
+  let #(state, _) = walks(state, #(9870.3, -5920.8))
+  let #(state, ambushed) = walks(state, ambush_49225)
+  let state = slays(state, list.take(ambushers, 7))
+  let #(state, last_ambusher) = spawns.slay(state:, at_ms: 7000, spawn: 8)
+  let #(state, _) = walks(state, #(9685.7, -6098.1))
+  let #(state, lab) = walks(state, lab_48716)
+  let state = slays(state, [10, 11])
+  let #(state, _) = uses(state, [12])
+  let #(state, _) = walks(state, #(9685.9, -6098.4))
+  let #(state, _) = walks(state, #(10_121.3, -6117.8))
+  let #(state, _) = walks(state, garden_48726)
+  let state = slays(state, [13])
+  let #(state, _) = uses(state, [14])
+  let #(state, _) = walks(state, #(10_117.3, -6117.8))
+  let #(state, _) = walks(state, #(9831.4, -6313.7))
+  let #(state, _) = walks(state, creche_48680)
+  let state = slays(state, [15])
+  let #(state, _) = uses(state, [16])
+  let #(state, hall) = walks(state, hall_48682)
+  Walked(state:, ambushed:, last_ambusher:, lab:, hall:)
+}
+
+pub fn a_talk_told_after_its_player_left_counts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = walked_to_the_first_talk().state
+  let from = map_support.unit(state:, connection: 1)
+  let #(hugo, _) = spawns.creature_of(state:, spawn: 17)
+  let #(state, _) = spawns.leave(state:, at_ms: 6800, connection: 1)
+  // A unit of another run of the map talks: nothing counts.
+  let earlier =
+    unit_address.issue(
+      map: fragment_zero_copy,
+      incarnation: 2,
+      number: 1,
+      rank: 1,
+    )
+  let #(state, _) =
+    told_to_map(
+      state,
+      7000,
+      map_message.FromCharacter(map_message.TalkedInCopy(
+        unit: earlier,
+        unit_id: hugo,
+      )),
+    )
+  let #(state, _, readied) = boards(state, 8000, 2, in_wing(hall_48682))
+  assert counted_of(readied, state, 2, 4641) == [0]
+  // The talk the map takes after the leave of the player who had it.
+  let #(state, taken) =
+    told_to_map(
+      state,
+      8500,
+      map_message.FromCharacter(map_message.TalkedInCopy(
+        unit: from,
+        unit_id: hugo,
+      )),
+    )
+  assert counted_of(taken, state, 2, 4641) == [1]
+}
+
+pub fn held_creatures_appear_with_their_goals_and_a_reset_copy_has_its_doors_shut_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let walked = walked_to_the_first_talk()
+  assert starts_at(walked.ambushed) == ambushers
+  assert counted_of(walked.last_ambusher, walked.state, 1, 4425) == [8]
+  assert counted_of(walked.lab, walked.state, 1, 4423) == [1]
+    as "the boss slain early counts when its step opens"
+  assert list.contains(starts_at(walked.hall), 17)
+  assert !list.contains(starts_at(walked.hall), 18)
+
+  let state = walked.state
+  let from = map_support.unit(state:, connection: 1)
+  let #(state, _) = talk_told(state, from, 17)
+  let #(state, rest) = walks(state, rest_48683)
+  assert list.contains(starts_at(rest), 18)
+  let #(state, last) = talk_told(state, from, 18)
+  assert counted_of(last, state, 1, 4642) == [1]
+
+  // A player that comes now finds every door open. Both leave, the copy is reset, and one
+  // put back inside, as a house pad puts it, finds them shut.
+  let #(state, joined, _) = boards(state, 8000, 2, in_wing(hall_48682))
+  assert stands_created(joined) == list.repeat(#(65_769, Ok(4)), 6)
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 2)
+  let #(state, _) =
+    spawns.feed(
+      state:,
+      at_ms: 9100,
+      event: OwnEvent(Asked(
+        caller: CallerId(99),
+        message: map_message.ResetCopy(unless_made_since_unix_ms: None),
+      )),
+    )
+  let #(_, joined, _) = boards(state, 9300, 1, in_wing(hall_48682))
+  assert stands_created(joined) == list.repeat(#(65_769, Ok(3)), 6)
 }

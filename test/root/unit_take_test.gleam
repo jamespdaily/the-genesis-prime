@@ -510,6 +510,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
       )),
       forward.forwarded(
         entered: unit,
+        tables: world_entry_support.unit_settings().tables,
         now:,
         seq: 4,
         intent: a_character_intent(),
@@ -1144,6 +1145,7 @@ fn the_matrix() -> List(
       fn(unit: unit_state.State) {
         forward.forwarded(
           entered: unit,
+          tables: world_entry_support.unit_settings().tables,
           now:,
           seq: 4,
           intent: a_character_intent(),

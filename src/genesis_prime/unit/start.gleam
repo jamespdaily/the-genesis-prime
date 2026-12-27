@@ -71,6 +71,9 @@ pub type UnitStart {
     arrival: Arrival,
     /// The place the unit enters at.
     place: Place,
+    /// Where a player of the dungeon `place` lies in is returned to, `None` outside a
+    /// dungeon (genesis_prime/data/world/dungeon `return_place`).
+    return_place: Option(Place),
     /// The health the player's last save kept, which a play enters at (`player_life.entering`),
     /// and none at a join from inside the world, which enters at full health.
     saved_health: Option(Int),

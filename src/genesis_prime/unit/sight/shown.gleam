@@ -273,6 +273,7 @@ fn fact_of(
             alive: True,
             hostile_to:,
             held: [],
+            event_talk: False,
           ),
         ),
       )
@@ -297,6 +298,7 @@ fn fact_of(
           alive:,
           hostile_to:,
           held: held_state.states(held:),
+          event_talk: False,
         )),
       )
   }

@@ -281,6 +281,7 @@ fn entrance_asked(scene: Scene) -> character_message.Message {
     from: scene.state.unit,
     visit: 4,
     world_id: 1336,
+    return_location_id: None,
   )
 }
 

@@ -68,6 +68,7 @@ pub fn used(
         tables: unit_settings.tables,
         dungeon: built,
         faction: Faction2Id(entered.identity.faction_id),
+        kept: None,
       )
     })
     |> result.lazy_or(fn() {

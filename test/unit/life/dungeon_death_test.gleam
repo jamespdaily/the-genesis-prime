@@ -17,9 +17,17 @@
 ////   `Faction2` 167 (Exile) and 166 (Dominion). `WorldLocation2 16585` (World 51) and
 ////   `28998` (World 22): their return places, this project's guess. `Creature2.22806`: its
 ////   exit.
+//// - `World 3180`: Fragment Zero, with two transports for each faction. The Exiles' return
+////   rows are WorldLocation2 49337 (Algoroc) and 49363 (Celestion), World 51; 49361 is one
+////   of the Dominion's, World 22. `Creature2.69013`: its transport back. A player returns
+////   to the transport it used; a place that is not one of the faction's rows gives the
+////   first, and a row counts within 1 on each of x and z, since the store keeps a place in
+////   `real` columns (this project's guesses).
 
 import character/world_entry_support
+import genesis_prime/character/character_rule
 import genesis_prime/character/message as character_message
+import genesis_prime/character/world_entry
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/resurrection_window
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -27,7 +35,9 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/platform/store/store
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/life/life
 import genesis_prime/unit/life/life_effect
 import genesis_prime/unit/life/player_life
@@ -37,10 +47,12 @@ import genesis_prime/unit/player/objective
 import genesis_prime/unit/start as unit_start
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import root/unit_take_support
+import support/character_tables
 import support/house_door_support
 import support/place_support
 import support/public_event_support
@@ -280,4 +292,159 @@ pub fn the_holocrypt_on_a_plot_goes_to_the_arrival_place_test() -> Nil {
       chose(unit: dead_on_a_plot(body:, began:), choice: holocrypt)
     assert moved_to(outs) == arrival as reason
   })
+}
+
+/// An Exile of level 10, whose first transport's return row is 49337.
+const traveller_faction = 167
+
+/// A place inside Fragment Zero's Incubation.
+fn inside_fragment_zero() -> Place {
+  place_support.in_fragment_zero(x: 9665.0, z: -6100.0)
+}
+
+/// The row's place, `east` of it, as a `real` column gives it back.
+fn kept_near(location_id location_id: Int, east east: Float) -> Place {
+  let row = quest_plan_support.place_of(location_id:)
+  let stored = fn(coordinate: Float) {
+    let assert <<read:float-size(32)>> = <<coordinate:float-size(32)>>
+      as "a coordinate of the world fits a real"
+    read
+  }
+  start_place.moved(
+    place: row,
+    x: stored(start_place.x(row) +. east),
+    y: stored(start_place.y(row)),
+    z: stored(start_place.z(row)),
+  )
+}
+
+/// The entry of a play saved at `place`, in the copy `copy`, keeping `kept`, up to the ask
+/// the store's answer leads to.
+fn saved_at(
+  place place: Place,
+  copy copy: Option(Int),
+  kept kept: Option(Place),
+) -> world_entry.Loaded {
+  let character =
+    world_entry_support.character(
+      class: 1,
+      faction: traveller_faction,
+      level: 10,
+    )
+  world_entry_support.loaded_saved_at(
+    tables: character_tables.shared(),
+    character: store.Character(..character, place: Some(place)),
+    residence: None,
+    copy:,
+    return_place: kept,
+    bind_point_id: 0,
+  )
+}
+
+/// The start of the unit of a play that has asked the map to take it.
+fn start_of(entry: world_entry.Loaded) -> unit_start.UnitStart {
+  let assert world_entry.Join(state:, ..) = entry as "the play goes on"
+  let assert Ok(start) =
+    world_entry.start_at_join(
+      state:,
+      tables: character_tables.shared(),
+      origin: world_entry_support.origin(),
+    )
+    as "the tables hold the level's rows"
+  start
+}
+
+/// The unit of a player that stands in Fragment Zero, in a copy still in use, keeping
+/// `kept`.
+fn inside_with(kept kept: Option(Place)) -> unit_state.State {
+  let assert world_entry.Join(state: placing, ..) =
+    saved_at(place: inside_fragment_zero(), copy: Some(7), kept:)
+  let assert Ok(entry) = world_entry.copy_answered(placing, in_use: True)
+    as "the copy was asked about"
+  let #(_, placement) = world_entry_support.start_inputs(class_id: 1, level: 10)
+  let assert Ok(unit) =
+    unit_entry.start(
+      start: start_of(entry),
+      placement:,
+      unit_settings: world_entry_support.unit_settings(),
+    )
+    as "the tables hold the level's rows"
+  unit
+}
+
+pub fn a_player_returns_to_the_transport_it_used_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let first = quest_plan_support.place_of(location_id: 49_337)
+  let second = quest_plan_support.place_of(location_id: 49_363)
+  // Each row: the place kept, and where the player goes.
+  [
+    #("the second transport kept", Some(second), second),
+    #(
+      "a kept row read back from the store",
+      Some(kept_near(49_363, 0.0)),
+      second,
+    ),
+    #("within 1 of the row", Some(kept_near(49_363, 0.9)), second),
+    #("further than 1 from the row", Some(kept_near(49_363, 1.5)), first),
+    #("none kept", None, first),
+    #("a place inside Fragment Zero", Some(inside_fragment_zero()), first),
+    #(
+      "a place in another world",
+      Some(quest_plan_support.place_of(location_id: 24_997)),
+      first,
+    ),
+    #(
+      "a Dominion row",
+      Some(quest_plan_support.place_of(location_id: 49_361)),
+      first,
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(why, kept, back) = row
+    let unit = inside_with(kept:)
+    let dead = unit_state.State(..unit, life: player_life_support.dead())
+    let #(_, outs) = chose(unit: dead, choice: exit_instance)
+    assert #(why, moved_to(outs)) == #(why, back)
+    let #(leaving, _) = used_exit(unit, creature_id: 69_013)
+    assert #(why, leaving.departing) == #(why, Some(back))
+    // A login whose copy is gone goes to the same place.
+    let assert world_entry.Join(state: placing, ..) =
+      saved_at(place: inside_fragment_zero(), copy: Some(7), kept:)
+    let assert Ok(entry) = world_entry.copy_answered(placing, in_use: False)
+      as why
+    assert #(why, start_of(entry).place) == #(why, back)
+  })
+
+  // A login on a home that is gone, with a place inside Fragment Zero kept, goes to the
+  // first transport.
+  let assert world_entry.Join(state: finding, ..) =
+    saved_at(
+      place: world_entry_support.skyplot_place(),
+      copy: Some(7),
+      kept: Some(inside_fragment_zero()),
+    )
+  let assert Ok(entry) =
+    world_entry.home_answered(finding, answer: None, bind_places: dict.new())
+    as "the home was asked about"
+  assert start_of(entry).place == first
+
+  // The character keeps the row of the transport whose click it asks about.
+  let #(_, character, _) =
+    world_entry_support.entering_played(class_id: 1, level: 10)
+  let #(asking, _) =
+    character_rule.step(
+      state: character,
+      rules: world_entry_support.character_rules(
+        character:,
+        tables: character_tables.shared(),
+      ),
+      now: world_entry_support.now(),
+      message: character_message.EntranceAsked(
+        from: character.unit,
+        visit: 1,
+        world_id: 3180,
+        return_location_id: Some(49_363),
+      ),
+    )
+  assert asking.saves.return_place == Some(second)
 }

@@ -1363,7 +1363,7 @@ fn taken(
           map:,
         ),
       )
-    character_message.EntranceAsked(from:, visit:, world_id:) ->
+    character_message.EntranceAsked(from:, visit:, world_id:, ..) ->
       entrance_asked(state:, from:, visit:, world_id:)
     character_message.ResetAsked(from:, visit:, world_id:) ->
       reset_asked(state:, from:, visit:, world_id:)
@@ -8226,6 +8226,7 @@ fn talked(
             unlock,
           )
         }
+        interaction.TellTalk(..) -> #(state, logs, frames, told, unlock)
         interaction.OpenVendor(unit_id:, vendor:) -> #(
           state,
           logs,

@@ -381,7 +381,12 @@ pub type Message {
   GroupEntered(own_realm: Int, map: MapId)
   /// The unit `from` walked into a dungeon's entrance, the visit numbered `visit`: whether its
   /// owner's copy of the dungeon `world_id` is in use decides what the dialog shows.
-  EntranceAsked(from: UnitAddress, visit: Int, world_id: Int)
+  EntranceAsked(
+    from: UnitAddress,
+    visit: Int,
+    world_id: Int,
+    return_location_id: Option(Int),
+  )
   /// The unit `from` pressed Reset in the dialog of the visit `visit` of the dungeon `world_id`.
   ResetAsked(from: UnitAddress, visit: Int, world_id: Int)
   /// What the client asked of its group, read. `own_realm` is the realm this server serves,

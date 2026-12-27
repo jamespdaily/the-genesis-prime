@@ -182,6 +182,9 @@ pub type Effect {
   /// whose bit for the unit is clear): the connection counts the talk
   /// (genesis_prime/character/quest/objective), after the dialog is opened.
   TalkedTo(target: Unit, checklist_index: Int)
+  /// The player talked to a unit that an open talk goal of its event holds: the connection
+  /// tells its map, after the dialog is opened.
+  TellTalk(unit_id: Int)
   /// Write 0x090B with the vendor's stock, which opens its window, then 0x00BC with the
   /// player's buyback list, which the connection holds.
   OpenVendor(unit_id: Int, vendor: Vendor)
