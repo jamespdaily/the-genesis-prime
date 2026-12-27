@@ -139,8 +139,10 @@ pub fn the_bound_of_a_curved_route_contains_every_sampled_walk_place_test() -> N
       fn(row) { #(row.0, zigzag(curve: row.1, offset: row.2)) },
     )
   let fixture = fixture_routes()
-  assert list.length(fixture) == 11
-    as "each of the fixture's 11 Spline2 rows makes a route: none is dropped"
+  let #(splines, _): #(List(Spline2), List(Spline2Node)) =
+    sitting_walk_support.fixture_rows()
+  assert fixture != [] && list.length(fixture) == list.length(splines)
+    as "each of the fixture's Spline2 rows makes a route: none is dropped"
   let routes = list.append(hand_made, fixture)
   list.each(routes, fn(named) {
     let #(name, route) = named
