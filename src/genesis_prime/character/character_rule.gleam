@@ -66,6 +66,8 @@
 ////   Completing(facts) ─▶ the next quest the server owes the player completed: Draw, then Ask;
 ////        with none owed, the next drop a kill owes: Draw(4) for its pick, Drawn ─▶ the picked item is
 ////        put in the holder and sent to the client (a loot notify and a pickup unit)
+////   a step that raised the level past a hobby's (`store/hobby`: Runecrafting at 15) ─▶ owed, and
+////        at the end of the input: Ask(Tradeskilling), its answer: one 0x0860 and the unit's tiers
 ////   Event(from, facts, Died) ─▶ the seat left, and wear.death: the worn items lose durability
 ////        at once (0x1A7 each, the 0x247 of the loss, the copies), no store request: the next
 ////        place save holds the wear (genesis_prime/character/item/wear)
@@ -328,6 +330,7 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
+import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/store.{
   type AccountId, type HeldItem, AccountId,
 }
@@ -628,6 +631,7 @@ pub fn step(
   }
   let after = items_gained(before: state.items, state: after, rules:)
   let after = progress_gained(before: state, state: after, rules:)
+  let after = hobbies_unlocked(before: state.loaded.level, state: after)
   let #(after, copied) =
     tiers_copied(before: state.tradeskills, state: after, rules:)
   // A step tells whatever it changed of the row the who list shows, ahead of its outs, since
@@ -690,6 +694,19 @@ pub fn step(
       calls_after_quest_state(state: after, rules:, outs:),
     ]),
   )
+}
+
+/// The state that owes the hobbies a step's level-up unlocked (`hobby.lacked`): the end of the
+/// input asks the store for them (`hobbies_reconciled`), as an ask is not the unit's event's to
+/// make. Those the character lacked before the rise are the load's to give.
+fn hobbies_unlocked(before before: Int, state state: State) -> State {
+  use <- bool.guard(when: state.loaded.level == before, return: state)
+  let held = state.tradeskills
+  let lacked_before = hobby.lacked(held:, level: before)
+  let unlocked =
+    hobby.lacked(held:, level: state.loaded.level)
+    |> list.filter(fn(entry) { !list.contains(lacked_before, entry) })
+  State(..state, hobbies_owed: list.append(state.hobbies_owed, unlocked))
 }
 
 /// The unit's copy of the tradeskill tiers after a step that changed them: a tradeskill learned
@@ -8489,7 +8506,7 @@ fn completing(
                 rules:,
                 asker: character_ask.HousingQuest,
               )
-            False -> titles_reconciled(state:, rules:, now:, facts:)
+            False -> hobbies_reconciled(state:, rules:, now:, facts:)
           }
       }
     _, _, _ -> #(state, [])
@@ -8526,6 +8543,28 @@ fn event_paid(
     facts:,
     seq: None,
   )
+}
+
+/// The hobbies a level-up gave (`State.hobbies_owed`), asked of the store in one save before
+/// the titles. They are taken off as they are asked: a save the store did not make is made again
+/// by the next play's load.
+fn hobbies_reconciled(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case state.hobbies_owed {
+    [] -> titles_reconciled(state:, rules:, now:, facts:)
+    changes ->
+      tradeskills_asked(
+        state: State(..state, hobbies_owed: []),
+        rules:,
+        changes:,
+        facts:,
+        seq: None,
+      )
+  }
 }
 
 /// The titles the character is owed (`State.titles_owed`: those the load found missing, those
@@ -11515,16 +11554,7 @@ fn tradeskill_taken(
         )
       {
         tradeskill_book.Learned(changes:, ..) ->
-          asks_store(
-            state:,
-            request: store.Tradeskills(store.SaveTradeskills(
-              account_id: rules.account_id,
-              character_id: state.character_id,
-              session_epoch: state.saves.session_epoch,
-              changes:,
-            )),
-            kind: character_ask.Tradeskilling(changes:, facts:, seq:),
-          )
+          tradeskills_asked(state:, rules:, changes:, facts:, seq: Some(seq))
         tradeskill_book.AlreadyActive ->
           intent_settled(
             state:,
@@ -11551,6 +11581,27 @@ fn tradeskill_taken(
   }
 }
 
+/// The ask of the store to save the entries `changes`, for the client's intent `seq` when a
+/// learn made them and for none when a level-up gave them.
+fn tradeskills_asked(
+  state state: State,
+  rules rules: Rules,
+  changes changes: List(store.HeldTradeskill),
+  facts facts: unit_facts.Facts,
+  seq seq: Option(Int),
+) -> #(State, List(Out)) {
+  asks_store(
+    state:,
+    request: store.Tradeskills(store.SaveTradeskills(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      changes:,
+    )),
+    kind: character_ask.Tradeskilling(changes:, facts:, seq:),
+  )
+}
+
 /// A learn that is not taken: one log line (a warning the first time its key is met on the
 /// connection, a debug line after), and the intent settles at once with no frame.
 fn tradeskill_refused(
@@ -11573,7 +11624,8 @@ fn tradeskill_refused(
 
 /// The store answered a tradeskill save: entries stored, or already stored, are written to the
 /// book and told in one 0x0860 each, in the order of the changes, because the client holds only
-/// an entry this login told it; the frames ride in the settled intent, followed by what the new
+/// an entry this login told it; the frames ride in the settled intent, or are written when a
+/// level-up asked (no intent), followed by what the new
 /// book counts for the quests (the 0x361 and 0x35C of `settled_by`). A character another login
 /// holds, or an entry the database refused, changes nothing and tells nothing, and play goes on.
 fn tradeskill_answered(
@@ -11582,7 +11634,7 @@ fn tradeskill_answered(
   now now: Now,
   facts facts: unit_facts.Facts,
   changes changes: List(store.HeldTradeskill),
-  seq seq: Int,
+  seq seq: Option(Int),
   answer answer: store.TradeskillsAnswer,
 ) -> #(State, List(Out)) {
   let named = tradeskill_book.save_named(changes:)
@@ -11604,7 +11656,7 @@ fn tradeskill_answered(
     }
     let state = tiers_owed(state:, rules:, changes:)
     let #(state, settled) = settled_by(state:, rules:, now:, facts:)
-    intent_settled(
+    settled_or_written(
       state:,
       seq:,
       before: list.append(logs, copy),
@@ -11617,7 +11669,7 @@ fn tradeskill_answered(
     )
   }
   let nothing_told = fn(log) {
-    intent_settled(
+    settled_or_written(
       state:,
       seq:,
       before: [log],

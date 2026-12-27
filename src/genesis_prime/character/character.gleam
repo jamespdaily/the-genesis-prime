@@ -325,6 +325,9 @@ pub type State {
     path_book: path_mission.Book,
     /// The path rewards given and whether something is left to work out (`path_reward`).
     path_rewards: path_reward.Owing,
+    /// The hobbies a level-up gave that no ask is out for yet (`character_rule`
+    /// `hobbies_reconciled`).
+    hobbies_owed: List(store.HeldTradeskill),
     /// The titles the character's completed achievements or its path's rewards name that it lacks,
     /// as a play finds them, a turn-in's achievements name them or the path's rewards are worked
     /// out, that no ask is out for yet: the end of an input takes them, one ask at a time
@@ -478,29 +481,30 @@ pub type Won {
 }
 
 /// Whether the end of an input has something to complete for the character: a quest the server
-/// owes, the pay of a won public event, a home a housing quest owes, a title or a reward recipe
-/// the character lacks, the judging of the saved state a play owes, what it owes achievement
-/// credit for, the kills and uses not yet counted for the path missions, a path's rewards to work
-/// out, or an item a kill owes. The connection fires the completion only when this holds, so the
+/// owes, the pay of a won public event, a home a housing quest owes, a hobby of a level-up, a
+/// title or a reward recipe the character lacks, the judging of the saved state a play owes, what
+/// it owes achievement credit for, the kills and uses not yet counted for the path missions, a
+/// path's rewards to work out, or an item a kill owes. The connection fires the completion only when this holds, so the
 /// facts are built only then.
 pub fn owes_completion(state state: State) -> Bool {
   case
     state.completing,
     state.events_won,
+    state.hobbies_owed,
     state.titles_owed,
     state.recipes_owed,
     state.achievements_owed,
     state.path_book.owed,
     state.loot_owed
   {
-    [], [], [], [], [], [], [] ->
+    [], [], [], [], [], [], [], [] ->
       case state.stands {
         StandsOwed(..) -> True
         StandsAsked(..) | StandsJudged ->
           owes_home(state:)
           || path_reward.looks(owing: state.path_rewards, items: state.items)
       }
-    _, _, _, _, _, _, _ -> True
+    _, _, _, _, _, _, _, _ -> True
   }
 }
 

@@ -6457,9 +6457,9 @@ fn list_account_currencies(
   |> result.map(list.map(_, item_rows.held_account_currency))
 }
 
-/// The tradeskills a load hands on, in id order: the stored ones and the hobby the character
-/// lacks (`hobby.lacked`), which is stored here, in the load's transaction, under the epoch the
-/// load raised.
+/// The tradeskills a load hands on, in id order: the stored ones and the hobbies the character
+/// lacks for its level (`hobby.lacked`), which are stored here, in the load's transaction, under
+/// the epoch the load raised.
 fn with_hobby(
   connection connection: pog.Connection,
   account_id account_id: Int,
@@ -6475,8 +6475,10 @@ fn with_hobby(
         active: row.active,
       )
     })
-  case loaded, hobby.lacked(held:) {
-    [character], [_, ..] as lacked -> {
+  case loaded {
+    [character] -> {
+      let lacked = hobby.lacked(held:, level: character.level)
+      use <- bool.guard(when: lacked == [], return: Ok(held))
       use _ <- result.try(sql.save_character_tradeskills(
         connection,
         character_id,
@@ -6491,7 +6493,7 @@ fn with_hobby(
         |> list.sort(fn(a, b) { int.compare(a.tradeskill_id, b.tradeskill_id) }),
       )
     }
-    _, _ -> Ok(held)
+    _ -> Ok(held)
   }
 }
 
