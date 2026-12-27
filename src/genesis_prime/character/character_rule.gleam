@@ -582,14 +582,8 @@ pub type Out {
   Invited(effect: friend_invite.ShellEffect)
   /// A watch, tell or retry timer of the group feature that the host carries out.
   Grouped(effect: group.ShellEffect)
-  /// The connection joins the group of those who visit the home `residence_id`
-  /// (`step.HomeVisitors`).
-  JoinsVisitors(residence_id: Int)
-  /// The connection leaves that group.
-  LeavesVisitors(residence_id: Int)
-  /// Those who visit the home `residence_id` are told that who may enter it may have changed
-  /// (`friend_tell.HomeChanged`).
-  TellsVisitors(residence_id: Int)
+  /// A change of the group of a home's visitors, or a tell to it, that the host carries out.
+  Visitors(effect: visit.VisitorsEffect)
   /// A watch, unwatch, tell, channel change or retry timer of the guild feature that the host
   /// carries out.
   Guilded(effect: guild.ShellEffect)
@@ -760,7 +754,9 @@ fn entry_rights_changed(
     return: #(state, []),
   )
   let told = case state.residence {
-    Some(held) -> [TellsVisitors(residence_id: held.residence_id)]
+    Some(held) -> [
+      Visitors(effect: visit.TellsVisitors(residence_id: held.residence_id)),
+    ]
     None -> []
   }
   let #(state, reads) = visit_changed(state:, change: nothing_placed)
@@ -790,13 +786,13 @@ fn visit_changed(
   }
 }
 
-/// `out` for the group of those who visit the home `visiting` is of, none when it is of none.
+/// `effect` for the group of those who visit the home `visiting` is of, none when it is of none.
 fn visitors_group(
   visiting visiting: visit.Visit,
-  out out: fn(Int) -> Out,
+  effect effect: fn(Int) -> visit.VisitorsEffect,
 ) -> List(Out) {
   case visit.stood_on(visit: visiting, own: None) {
-    Some(held) -> [out(held.residence_id)]
+    Some(held) -> [Visitors(effect: effect(held.residence_id))]
     None -> []
   }
 }
@@ -1734,7 +1730,8 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
       ),
       release:,
     )
-  let joined = visitors_group(visiting: state.visiting, out: JoinsVisitors)
+  let joined =
+    visitors_group(visiting: state.visiting, effect: visit.JoinsVisitors)
   let released = list.append(joined, released)
   // A new unit shows no guild until it is told.
   case guild.nameplate(state.guild) {
@@ -2026,7 +2023,7 @@ fn left_behind(
       friends: friend_status.left(state.friends),
     ),
     list.flatten([
-      visitors_group(visiting: state.visiting, out: LeavesVisitors),
+      visitors_group(visiting: state.visiting, effect: visit.LeavesVisitors),
       chat_outs,
       trade_outs,
       case unit_told {
@@ -9405,9 +9402,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | StartsFriendRound(..)
     | Invited(..)
     | Grouped(..)
-    | JoinsVisitors(..)
-    | LeavesVisitors(..)
-    | TellsVisitors(..)
+    | Visitors(..)
     | Guilded(..)
     | Channelled(..)
     | Traded(..)

@@ -38,6 +38,7 @@ fn origin() -> world_entry.Origin {
     unrelayed_logged: set.from_list([4]),
     sprint_setting: 0,
     charges: ability_charges.new(),
+    camping: True,
     seed: <<1, 2, 3>>,
     stay: 1,
     ordinal: 1,
@@ -81,6 +82,8 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
     as "it enters at the place the row saved"
   assert start.saved_health == None as "the store holds no saved health"
   assert !start.moving as "a play is not moving"
+  assert !start.camping
+    as "a play starts with no camp, whatever the last play left"
   assert start.hidden == set.new() as "no visibility row hides the character"
   assert start.bars.held_tiers == [] && start.bars.held_amps == []
     as "no saved action slot holds a tier or an AMP"
@@ -153,6 +156,7 @@ pub fn a_start_built_at_the_join_holds_each_field_the_rows_and_tables_give_test(
   assert start.place == there
   assert start.saved_health == Some(40)
   assert start.moving as "the client's moves had the player moving"
+  assert start.camping as "a camp that ran on the last map runs on"
   assert start.revisions == played.barrier.sent
     as "the revisions the character last sent, so a copy sent to the earlier unit is stale"
   assert start.items == played.items

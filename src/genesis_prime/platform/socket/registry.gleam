@@ -90,7 +90,7 @@ pub fn join(
 }
 
 /// Makes the calling process a member of the group at `address`, a
-/// `CharacterNamed`, a `ZoneChannel` or a `RealmChannel`; a process that is a member already stays
+/// `CharacterNamed`, a `ZoneChannel`, a `RealmChannel` or a `HomeVisitors`; a process that is a member already stays
 /// one, so a group holds it once. The connection shell calls it for the rule's
 /// `JoinGroup`.
 pub fn join_group(

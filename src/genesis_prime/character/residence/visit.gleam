@@ -113,6 +113,17 @@ pub type Read {
   Kept(visit: Visit)
 }
 
+/// What the host carries out for the group of a home's visitors (`step.HomeVisitors`).
+pub type VisitorsEffect {
+  /// The connection joins the group of those who visit the home.
+  JoinsVisitors(residence_id: Int)
+  /// The connection leaves that group.
+  LeavesVisitors(residence_id: Int)
+  /// The group is told that who may enter the home may have changed
+  /// (`friend_tell.HomeChanged`).
+  TellsVisitors(residence_id: Int)
+}
+
 /// What the server does not do for a visit of another player's home.
 pub fn gaps() -> List(gap.Entry) {
   list.map(
@@ -120,7 +131,7 @@ pub fn gaps() -> List(gap.Entry) {
       "a visit of a community's home: it is refused with HousingResult 23, a marked guess",
       "a visitor whom the owner's change shuts out is sent to its own plot, from inside the house too, a marked guess",
       "a change of who may enter that is lost with its owner's process, or a read of it the store does not answer, leaves a visitor on a closed home until the next change",
-      "a camp that is counting down is not known to the character: a visitor shut out during one is sent home",
+      "a camp that is counting down is not known to the character: a visitor shut out during one is sent home, and the camp ends there",
       "the HousingResult a refused visit answers where the client's texts name no cause (15 for a visit asked off a plot; 23 for a dead player, a target no record names, one of another realm, none or several targets and a store that gave no answer): marked guesses",
       "a house the owner changes around a visitor who is inside it: the visitor is put at the plot's arrival place, a marked guess",
       "a login on a visited plot saved inside a house: the visitor enters at the inside door of the standing house, since nothing stored says which house the place was saved in, a marked guess",

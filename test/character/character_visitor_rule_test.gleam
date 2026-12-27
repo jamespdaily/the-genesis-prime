@@ -1104,7 +1104,8 @@ pub fn a_visitor_on_the_way_out_is_not_judged_test() -> Nil {
 fn tells_visitors(outs: List(Out)) -> List(Int) {
   list.filter_map(outs, fn(out) {
     case out {
-      character_rule.TellsVisitors(residence_id:) -> Ok(residence_id)
+      character_rule.Visitors(effect: visit.TellsVisitors(residence_id:)) ->
+        Ok(residence_id)
       _ -> Error(Nil)
     }
   })
@@ -1354,8 +1355,8 @@ fn two_owners_who_visit_each_other(first: State, rules: Rules) -> Nil {
 fn group_outs(outs: List(Out)) -> List(Out) {
   list.filter(outs, fn(out) {
     case out {
-      character_rule.JoinsVisitors(..) | character_rule.LeavesVisitors(..) ->
-        True
+      character_rule.Visitors(effect: visit.JoinsVisitors(..))
+      | character_rule.Visitors(effect: visit.LeavesVisitors(..)) -> True
       _ -> False
     }
   })
@@ -1365,8 +1366,8 @@ pub fn a_visitor_is_in_the_homes_group_while_it_visits_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, _, rules) = visit_support.a_resident()
   let visited = visit_support.visited_id
-  let joins = [character_rule.JoinsVisitors(visited)]
-  let leaves = [character_rule.LeavesVisitors(visited)]
+  let joins = [character_rule.Visitors(visit.JoinsVisitors(visited))]
+  let leaves = [character_rule.Visitors(visit.LeavesVisitors(visited))]
   let attached = fn(state) {
     let #(_, outs) = character_rule.attached(state:)
     assert path_unlock_support.asked(outs) == []
@@ -1433,7 +1434,7 @@ pub fn a_visitor_is_in_the_homes_group_while_it_visits_test() -> Nil {
     )
   let #(another, outs) = found(shown, other)
   assert group_outs(outs) == leaves as "another home"
-  assert attached(another) == [character_rule.JoinsVisitors(30)]
+  assert attached(another) == [character_rule.Visitors(visit.JoinsVisitors(30))]
   let #(_, outs) =
     driver.steps(state: shown, rules:, messages: [
       character_message.Save(then: after_save.Camped),
@@ -1449,6 +1450,7 @@ pub fn a_visitor_is_in_the_homes_group_while_it_visits_test() -> Nil {
           unrelayed_logged: set.new(),
           sprint_setting: sprint_rule.sprint_setting,
           charges: ability_charges.new(),
+          camping: False,
           moving: False,
         ),
         report: a_report(shown),

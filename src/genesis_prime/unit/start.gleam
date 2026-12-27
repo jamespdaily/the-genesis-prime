@@ -114,6 +114,9 @@ pub type UnitStart {
     /// The charges the player holds of its abilities: those the last stay left at a join from
     /// inside the world, the most of each at a play (`ability_charges.settled`).
     charges: Book,
+    /// Whether the last stay left a camp running, at a join from inside the world; false at a
+    /// play, whose client starts with none (`camp.entering`).
+    camping: Bool,
     /// The seed of the unit's random stream.
     seed: BitArray,
     /// The connection's count of unit starts, this one included, 1 for its first: the unit's
