@@ -120,7 +120,7 @@ pub type Intent {
   Trade(asked: TradeAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
-  /// The item store's catalog request and purchases.
+  /// The item store's catalog request, purchases and history request.
   ItemStore(asked: ItemStoreAsked)
   /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.
   Decor(asked: HousingDecorAsked)

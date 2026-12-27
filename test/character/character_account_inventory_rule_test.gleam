@@ -167,13 +167,6 @@ fn answered(
   )
 }
 
-fn asked_take(outs outs: List(Out)) -> store.AccountItemsRequest {
-  let assert [Ask(request: store.AccountItems(request:), ..)] =
-    friendship_support.asks_of(outs:)
-    as "the take asks the store once"
-  request
-}
-
 fn frames(outs outs: List(Out)) -> List(Frame) {
   driver.link_frames(outs:)
 }
@@ -216,15 +209,6 @@ fn entitlement_changes(frames frames: List(Frame)) -> List(#(Int, Int)) {
     world_entry_support.account_entitlement_changes(frames:),
     fn(message) { #(message.entitlement_id, message.count) },
   )
-}
-
-/// Each 0x966 among the frames as its pairs of currency and total.
-fn currency_lists(frames frames: List(Frame)) -> List(List(#(Int, Int))) {
-  list.map(world_entry_support.account_currency_lists(frames:), fn(message) {
-    list.map(message.entries, fn(total) {
-      #(total.account_currency_type_id, total.total)
-    })
-  })
 }
 
 fn listed(entry_id entry_id: Int, account_item_id id: Int) -> AccountItemEntry {
@@ -303,7 +287,8 @@ pub fn world_entry_sends_the_held_items_then_each_named_currency_total_and_the_e
       listed(entry_id: 11, account_item_id: 1),
       listed(entry_id: 12, account_item_id: 2485),
     ]
-  assert currency_lists(sent) == [[#(14, 0)]]
+  assert world_entry_support.account_currency_totals(frames: sent)
+    == [[#(14, 0)]]
 
   // Only the currencies a held item names, at the account's totals.
   let #(sent, _, _) =
@@ -311,7 +296,8 @@ pub fn world_entry_sends_the_held_items_then_each_named_currency_total_and_the_e
       HeldAccountCurrency(account_currency_type_id: 5, amount: 30),
       HeldAccountCurrency(account_currency_type_id: 14, amount: 100),
     ])
-  assert currency_lists(sent) == [[#(14, 100)]]
+  assert world_entry_support.account_currency_totals(frames: sent)
+    == [[#(14, 100)]]
 
   // A stored id the tables have no row of is left out of the list, with one warning.
   let lost = HeldAccountItem(entry_id: 13, account_item_id: 999_999)
@@ -355,7 +341,7 @@ pub fn a_take_of_an_entitlement_item_sends_the_new_count_test() -> Nil {
       keeps_entry:,
       grant: store.GrantedEntitlement(entitlement_id:, count:, most_stored:),
       ..,
-    ) = asked_take(outs:)
+    ) = driver.account_items_asked(outs:)
       as "an entitlement take asks for the entitlement"
     assert settled(outs:) == [] as "nothing is told before the store answers"
     let #(after, outs) =
@@ -434,7 +420,7 @@ pub fn a_take_of_an_item_removes_the_entry_and_answers_ok_before_the_item_test()
       entry_id:,
       keeps_entry:,
       grant: store.GrantedItem(placed:),
-    ) = asked_take(outs:)
+    ) = driver.account_items_asked(outs:)
       as "an item take asks for the item"
     assert account_id == rules.account_id
     assert character_id == state.character_id
@@ -494,7 +480,7 @@ pub fn a_take_of_a_currency_item_sends_the_old_total_before_the_new_one_test() -
     keeps_entry: False,
     grant: store.GrantedCurrency(account_currency_type_id: 14, amount: 5),
     ..,
-  ) = asked_take(outs:)
+  ) = driver.account_items_asked(outs:)
     as "row 2485 gives 5 of currency 14"
   // The store's total, not the rule's older one, is what is told: another character of the
   // account added to it.
@@ -505,7 +491,8 @@ pub fn a_take_of_a_currency_item_sends_the_old_total_before_the_new_one_test() -
       answer: store.AccountItemTaken(made: [], total: option.Some(205)),
     )
   assert frame_ids(settled(outs:)) == ids
-  assert currency_lists(settled(outs:)) == [[#(14, 200)]]
+  assert world_entry_support.account_currency_totals(frames: settled(outs:))
+    == [[#(14, 200)]]
   assert list.contains(
     settled(outs:),
     account_currency.total_frame(account_currency_type_id: 14, total: 205),
@@ -521,7 +508,7 @@ pub fn a_take_of_a_currency_item_sends_the_old_total_before_the_new_one_test() -
   let assert store.TakeAccountItem(
     grant: store.GrantedCurrency(account_currency_type_id: 14, amount: 7),
     ..,
-  ) = asked_take(outs:)
+  ) = driver.account_items_asked(outs:)
     as "row 2486 gives 7 of currency 14"
   let #(after, outs) =
     answered(
@@ -529,7 +516,8 @@ pub fn a_take_of_a_currency_item_sends_the_old_total_before_the_new_one_test() -
       rules:,
       answer: store.AccountItemTaken(made: [], total: option.Some(212)),
     )
-  assert currency_lists(settled(outs:)) == [[#(14, 205)]]
+  assert world_entry_support.account_currency_totals(frames: settled(outs:))
+    == [[#(14, 205)]]
   assert account_currency.held(
       account_currencies: after.account_currencies,
       account_currency_type_id: 14,
@@ -636,7 +624,8 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
           )
         outs
       }
-      let assert store.TakeAccountItem(..) = asked_take(outs: taken_holding([]))
+      let assert store.TakeAccountItem(..) =
+        driver.account_items_asked(outs: taken_holding([]))
       let refused = taken_holding([#(49, 1)])
       assert friendship_support.asks_of(outs: refused) == []
       assert results(settled(outs: refused)) == [result(result_generic_fail)]
@@ -661,7 +650,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
       rules: free_rules,
       message: take(entry, alive),
     )
-  let assert store.TakeAccountItem(..) = asked_take(outs:)
+  let assert store.TakeAccountItem(..) = driver.account_items_asked(outs:)
 
   // A dye condition is judged on the unlocks the account holds: comparison 2 passes while the
   // dye of ramp 10, which entry 66 unlocks, is not held.
@@ -687,7 +676,8 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
           )
         outs
       }
-      let assert store.TakeAccountItem(..) = asked_take(outs: taken_with([12]))
+      let assert store.TakeAccountItem(..) =
+        driver.account_items_asked(outs: taken_with([12]))
       let refused = taken_with([66])
       assert friendship_support.asks_of(outs: refused) == []
       assert results(settled(outs: refused)) == [result(result_prerequisite)]
@@ -715,7 +705,7 @@ pub fn a_take_the_server_refuses_asks_the_store_nothing_test() -> Nil {
     )
   let #(_, outs) =
     stepped(state: free, rules: free_rules, message: take(entry, elsewhere))
-  let assert store.TakeAccountItem(..) = asked_take(outs:)
+  let assert store.TakeAccountItem(..) = driver.account_items_asked(outs:)
   let #(_, outs) =
     stepped(state: free, rules: free_rules, message: take(entry, alive))
   assert friendship_support.asks_of(outs:) == []
@@ -729,7 +719,7 @@ pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_tes
     let #(state, rules) = holding(items: [item], currencies: [])
     let #(asked, outs) =
       stepped(state:, rules:, message: take(entry, facts_support.none()))
-    let assert store.TakeAccountItem(..) = asked_take(outs:)
+    let assert store.TakeAccountItem(..) = driver.account_items_asked(outs:)
     #(asked, rules)
   }
 
@@ -756,7 +746,8 @@ pub fn a_refused_take_answer_from_the_store_changes_nothing_but_a_gone_entry_tes
       answer: store.AccountItemGone(total: option.Some(100)),
     )
   assert frame_ids(settled(outs:)) == [id_result, id_removed, id_currency_list]
-  assert currency_lists(settled(outs:)) == [[#(14, 100)]]
+  assert world_entry_support.account_currency_totals(frames: settled(outs:))
+    == [[#(14, 100)]]
   assert account_currency.held(
       account_currencies: after.account_currencies,
       account_currency_type_id: 14,
@@ -854,7 +845,7 @@ pub fn a_new_held_item_in_the_world_is_sent_as_0x975_with_its_true_currency_tota
       rules:,
       message: character_message.AccountItemGiven(account_item_id: 2485),
     )
-  assert asked_take(outs:)
+  assert driver.account_items_asked(outs:)
     == store.AddAccountItem(account_id: rules.account_id, account_item_id: 2485)
   let held = HeldAccountItem(entry_id: entry, account_item_id: 2485)
   let #(after, outs) =
@@ -868,7 +859,8 @@ pub fn a_new_held_item_in_the_world_is_sent_as_0x975_with_its_true_currency_tota
   assert driver.written_ids(outs:) == [id_added, id_currency_list]
   assert added(frames(outs:))
     == [listed(entry_id: entry, account_item_id: 2485)]
-  assert currency_lists(frames(outs:)) == [[#(14, 0)]]
+  assert world_entry_support.account_currency_totals(frames: frames(outs:))
+    == [[#(14, 0)]]
   assert after.account_items == [held]
 }
 
@@ -1047,7 +1039,7 @@ pub fn an_account_item_line_adds_a_held_item_or_refuses_an_unknown_id_test() -> 
       rules: on,
       message: character_message.AccountItemGiven(account_item_id: 180),
     )
-  assert asked_take(outs:)
+  assert driver.account_items_asked(outs:)
     == store.AddAccountItem(account_id: rules.account_id, account_item_id: 180)
 }
 
@@ -1075,7 +1067,7 @@ pub fn an_item_taken_from_the_account_inventory_is_soulbound_test() -> Nil {
         message: take(entry, facts_support.none()),
       )
     let assert store.TakeAccountItem(grant: store.GrantedItem(placed:), ..) =
-      asked_take(outs:)
+      driver.account_items_asked(outs:)
       as "an item take asks for the item"
     placed
   }

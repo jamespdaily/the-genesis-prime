@@ -304,7 +304,13 @@ import genesis_prime/data/message/spell_update.{type SpellUpdate}
 import genesis_prime/data/message/store_catalog_begin.{type StoreCatalogBegin}
 import genesis_prime/data/message/store_catalog_end.{type StoreCatalogEnd}
 import genesis_prime/data/message/store_catalog_offers.{type StoreCatalogOffers}
+import genesis_prime/data/message/store_catalog_outdated.{
+  type StoreCatalogOutdated,
+}
 import genesis_prime/data/message/store_error.{type StoreError}
+import genesis_prime/data/message/store_purchase_history.{
+  type StorePurchaseHistory,
+}
 import genesis_prime/data/message/store_purchase_result.{
   type StorePurchaseResult,
 }
@@ -627,6 +633,8 @@ pub type ServerMessage {
   StoreCatalogEnd(message: StoreCatalogEnd)
   StoreError(message: StoreError)
   StorePurchaseResult(message: StorePurchaseResult)
+  StoreCatalogOutdated(message: StoreCatalogOutdated)
+  StorePurchaseHistory(message: StorePurchaseHistory)
 }
 
 /// Why a body is not a message the server sends.
@@ -1357,6 +1365,20 @@ pub fn decode(
         store_purchase_result.decode,
         StorePurchaseResult,
       )
+    0x0989 ->
+      decoded(
+        body,
+        message_id,
+        store_catalog_outdated.decode,
+        StoreCatalogOutdated,
+      )
+    0x098E ->
+      decoded(
+        body,
+        message_id,
+        store_purchase_history.decode,
+        StorePurchaseHistory,
+      )
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1613,6 +1635,8 @@ pub fn name(message: ServerMessage) -> String {
     StoreCatalogEnd(..) -> "store_catalog_end"
     StoreError(..) -> "store_error"
     StorePurchaseResult(..) -> "store_purchase_result"
+    StoreCatalogOutdated(..) -> "store_catalog_outdated"
+    StorePurchaseHistory(..) -> "store_purchase_history"
   }
 }
 
