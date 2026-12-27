@@ -108,14 +108,6 @@ pub fn for_link(message message: Message) -> Result(ForLink, Nil) {
   }
 }
 
-/// The unit that sent `message` as its last, or `Error(Nil)` for any other message.
-pub fn from_unit(message message: Message) -> Result(UnitAddress, Nil) {
-  case for_link(message:) {
-    Ok(Last(from:)) -> Ok(from)
-    Ok(Took(..)) | Error(Nil) -> Error(Nil)
-  }
-}
-
 /// What the next stay goes on from, when `message` is the unit's end after its leave
 /// (`UnitEnded`); `Error(Nil)` for any other message.
 pub fn carried_of(message message: Message) -> Result(Carried, Nil) {

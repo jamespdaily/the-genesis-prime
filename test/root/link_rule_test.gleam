@@ -2835,6 +2835,17 @@ pub fn a_message_told_to_a_unit_that_left_is_told_to_the_next_test() -> Nil {
   })
 }
 
+pub fn a_message_taken_after_a_unit_left_is_the_next_units_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // No unit is named after the last one's end: the message is told to none until one enters.
+  let link = after(attached_unit(at(Playing(holder()))), [gone()])
+  let #(link, outs) = game_link.step(link, now(), a_loot_vacuum())
+  assert outs == [] as "no unit is there to be told"
+  let link = after(link, [named(another_unit())])
+  let #(_, outs) = game_link.step(link, now(), entered(another_unit(), []))
+  assert outs == told_to_the_unit(1) as "the next unit is told as it enters"
+}
+
 pub fn a_message_the_character_holds_is_not_told_twice_test() -> Nil {
   use <- owned_test.run(10_000)
   // The unit forwarded the message before the leave, and the character waits on the unit to

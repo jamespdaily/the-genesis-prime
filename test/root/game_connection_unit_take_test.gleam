@@ -8,6 +8,7 @@ import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/connection/character as connection_character
 import genesis_prime/connection/chat as connection_chat
@@ -28,6 +29,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
 import support/character_tables
+import support/facts_support
 import support/game_connection_support as support
 import tools/owned_test
 import unit/life/player_life_support
@@ -189,4 +191,54 @@ pub fn a_last_message_of_a_foreign_unit_is_dropped_by_the_host_test() -> Nil {
     as "a foreign unit's end is dropped"
   assert after == session as "nothing of the connection changed"
   assert list.length(effects) == 1 as "one debug line says so"
+}
+
+/// The host tells the link that the unit forwarded a client message, so the link keeps none for
+/// the next unit. The link's rule is asked alone here: in play, the character's answer replayed
+/// at the entry would hide a mark that never came.
+pub fn a_message_the_unit_forwarded_is_not_the_next_units_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(session, unit, _) =
+    waiting_for_the_unit(held: Frame(message_id: 0x0169, body: <<4>>))
+  let intent = intent_character.LootVacuum
+  let taken = fn(link, input) { game_link.step(link, now(), input).0 }
+  let linking =
+    session.linking
+    |> taken(
+      game_link.UnitSent(
+        mail: unit_exchange.Entered(from: unit.address, frames: []),
+      ),
+    )
+    |> taken(game_link.IntentTaken(intent:))
+  let next = map_support.address(number: 99)
+  let told_to_the_next = fn(link) {
+    let link =
+      link
+      |> taken(game_link.UnitSent(mail: unit_exchange.Gone(from: unit.address)))
+      |> taken(
+        game_link.CharacterSent(message: link_message.UnitNamed(unit: next)),
+      )
+    game_link.step(
+      link,
+      now(),
+      game_link.UnitSent(mail: unit_exchange.Entered(from: next, frames: [])),
+    ).1
+  }
+  assert told_to_the_next(linking)
+    == [game_link.ToUnit(message: unit_message.Client(seq: 1, intent:))]
+    as "a message no unit forwarded is the next unit's"
+  let assert connection_chat.Taken(handled: Continue(session: after, ..)) =
+    connection_world.unit_told(
+      session: Session(..session, linking:),
+      now: now(),
+      from: unit.address,
+      message: character_message.Forwarded(
+        seq: 1,
+        intent:,
+        facts: facts_support.none(),
+      ),
+    )
+    as "the character takes the message"
+  assert told_to_the_next(after.linking) == []
+    as "a message the unit forwarded is the character's"
 }

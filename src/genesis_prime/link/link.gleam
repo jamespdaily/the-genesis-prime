@@ -1362,7 +1362,8 @@ fn refused(
 
 /// A client intent of a feature of the character: numbered, told to the unit, and the link
 /// takes no client frame until the character settles it. Only at `Playing`, and only while
-/// no other intent is unsettled: the host takes no frame while `asking`.
+/// no other intent is unsettled: the host takes no frame while `asking`. One taken with no unit
+/// named, after a unit's end, is the next unit's (`told_again`).
 fn intent_taken(
   state state: State,
   intent intent: intent_character.Intent,
@@ -1370,16 +1371,18 @@ fn intent_taken(
   case state.stage, state.intents.unsettled {
     Playing(..), None -> {
       let seq = state.intents.numbered + 1
-      #(
-        State(
-          ..state,
-          intents: Intents(
-            numbered: seq,
-            unsettled: Some(Unsettled(seq:, at: WithUnit(intent:))),
-          ),
-        ),
-        [ToUnit(message: unit_message.Client(seq:, intent:))],
-      )
+      let state =
+        State(..state, intents: Intents(..state.intents, numbered: seq))
+      case state.unit {
+        Unattached(named: None, ..) -> #(
+          waiting_on(state:, seq:, at: ForNextUnit(intent:)),
+          [],
+        )
+        Unattached(named: Some(_), ..) | Attached(..) -> #(
+          waiting_on(state:, seq:, at: WithUnit(intent:)),
+          [ToUnit(message: unit_message.Client(seq:, intent:))],
+        )
+      }
     }
     Playing(..), Some(_) ->
       end_for(
