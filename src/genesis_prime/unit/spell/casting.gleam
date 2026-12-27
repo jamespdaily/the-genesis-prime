@@ -2596,8 +2596,15 @@ pub fn bot_strikes(
 ) -> #(unit_state.State, List(Out)) {
   let tables = unit_settings.tables
   let blow =
-    spell4_effects.get(tables, attack.damage_effect_id)
-    |> result.replace_error(Nil)
+    list.find_map(attack.blows, fn(one) {
+      case one {
+        spell_plan.Shot(damage_effect_id:, ..) -> Ok(damage_effect_id)
+        spell_plan.AreaBlow(..) | spell_plan.Shield(..) -> Error(Nil)
+      }
+    })
+    |> result.try(fn(id) {
+      spell4_effects.get(tables, id) |> result.replace_error(Nil)
+    })
     |> result.try(fn(effect) {
       spell_area.damage_row_of(
         tables:,

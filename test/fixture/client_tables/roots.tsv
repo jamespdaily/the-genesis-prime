@@ -4178,3 +4178,6 @@ Item2	84303	a PvP chest host of item level 70	rune_install_rule_test
 Item2	80966	a rune no PvP item takes	rune_install_rule_test
 Item2	11642	legs of item level 10	rune_install_rule_test, gear_rune_test
 Item2	78240	a plain Fire rune	rune_install_rule_test, gear_rune_test
+Spell4	35503	Bruiserbot attack tier 1	bot_fight_test
+Spell4	49907	Bruiserbot attack damage child tier 1	bot_fight_test
+SpellLevel	1228	Engineer Bruiserbot ability at level 12	bot_fight_test

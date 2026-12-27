@@ -1433,16 +1433,33 @@ pub type Kind {
   SummonEffect(summon: BotSummon)
 }
 
-/// The attack of a bot that attacks: its spell, the one damage row of that spell, the time
-/// from one cast's start to the next, the cast time and the range.
+/// The attack of a bot: its spell, the time from one cast's start to the next, the time from
+/// a cast's start to its end, how near it casts from and its blows, in the order they come
+/// due. `range` is the spell's `targetMaxRange`, or for a blow on an area the area's radius.
 pub type BotAttack {
   BotAttack(
     spell4_id: Spell4Id,
-    damage_effect_id: Spell4EffectsId,
     period_ms: Int,
     cast_ms: Int,
     range: Float,
+    blows: List(BotBlow),
   )
+}
+
+/// One thing a bot's cast does, `at_ms` after the cast's start.
+pub type BotBlow {
+  /// The one damage row of the cast's spell lands on its target.
+  Shot(at_ms: Int, damage_effect_id: Spell4EffectsId)
+  /// A pulse of a channel, numbered `phase` as its 0x7f4 is: the child spell `spell4_id` is
+  /// cast on each creature of the area of the attack's spell, and strikes its damage row.
+  AreaBlow(
+    at_ms: Int,
+    phase: Int,
+    spell4_id: Spell4Id,
+    damage_effect_id: Spell4EffectsId,
+  )
+  /// The child spell `spell4_id` restores the owner's shield by its row `heal`.
+  Shield(at_ms: Int, spell4_id: Spell4Id, heal: Heal)
 }
 
 /// A SummonPet row (`Spell4Effects.effectType.98`) that makes a bot: the creature it names,
@@ -1613,13 +1630,20 @@ fn bot_attack_of(
           id: attack_id.value,
         )),
       )
-      Some(BotAttack(
-        spell4_id: attack_id,
-        damage_effect_id: Spell4EffectsId(damage.id),
-        period_ms:,
-        cast_ms: attack.cast_time,
-        range: attack.target_max_range,
-      ))
+      Some(
+        BotAttack(
+          spell4_id: attack_id,
+          period_ms:,
+          cast_ms: attack.cast_time,
+          range: attack.target_max_range,
+          blows: [
+            Shot(
+              at_ms: attack.cast_time,
+              damage_effect_id: Spell4EffectsId(damage.id),
+            ),
+          ],
+        ),
+      )
     }
   }
 }

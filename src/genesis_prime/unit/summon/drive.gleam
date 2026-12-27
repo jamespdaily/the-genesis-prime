@@ -223,7 +223,8 @@ fn carried(
           )
         }
       }
-    bot_step.Cancelled(cast_id:) -> #(entered, [
+    bot_step.Swept(..) | bot_step.Shielded(..) -> #(entered, [])
+    bot_step.Ended(cast_id:) -> #(entered, [
       out.Write(frame: cast_frame.finished_frame(cast_id:)),
       unit_tell.owned(
         entered:,

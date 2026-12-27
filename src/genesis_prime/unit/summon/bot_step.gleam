@@ -7,9 +7,10 @@
 //// after each input of the owner, and at the bot's timer ─▶ Seen ─▶ step ─▶ Ran | Placed | CastStarted | Struck | Wait
 //// ```
 
+import genesis_prime/data/table/id.{type Spell4EffectsId, type Spell4Id}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_path.{type Path}
-import genesis_prime/shared/spell/spell_plan.{type BotAttack}
+import genesis_prime/shared/spell/spell_plan.{type BotAttack, type Heal}
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -69,11 +70,20 @@ pub type Effect {
   /// The bot starts the cast `cast_id` at the unit `unit_id`: its viewers and the owner are
   /// told.
   CastStarted(cast_id: Int, unit_id: Int)
-  /// The open cast `cast_id` is dropped before its go: its target is gone or another.
-  Cancelled(cast_id: Int)
+  /// The open cast `cast_id` ends with no go to come.
+  Ended(cast_id: Int)
   /// The cast `cast_id` goes at the creature `unit_id` of life `life`: the creature is told
   /// the strike.
   Struck(cast_id: Int, unit_id: Int, life: Int)
+  /// A pulse of a channel's area blow is due. Not emitted yet.
+  Swept(
+    cast_id: Int,
+    phase: Int,
+    spell4_id: Spell4Id,
+    damage_effect_id: Spell4EffectsId,
+  )
+  /// The owner's shield is due. Not emitted yet.
+  Shielded(spell4_id: Spell4Id, heal: Heal)
   /// The bot's timer is set `after_ms` from now.
   Wait(after_ms: Int)
 }
@@ -178,7 +188,7 @@ fn dropped_cast(bot bot: Bot) -> #(Bot, List(Effect)) {
   case bot.phase {
     Casting(cast_id:, next_at_ms:, ..) -> #(
       Bot(..bot, phase: Idle(next_at_ms)),
-      [Cancelled(cast_id:)],
+      [Ended(cast_id:)],
     )
     Idle(..) -> #(bot, [])
   }
