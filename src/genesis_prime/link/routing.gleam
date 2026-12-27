@@ -50,6 +50,7 @@ import genesis_prime/data/message/cancel_cast
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_activate
+import genesis_prime/data/message/cast_bar_shortcut
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/chair_sit_request
@@ -134,6 +135,9 @@ import genesis_prime/data/message/network_report
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/path_place_request
 import genesis_prime/data/message/path_unlock_request
+import genesis_prime/data/message/pet_button_pressed
+import genesis_prime/data/message/pet_command_pressed
+import genesis_prime/data/message/pet_stance_chosen
 import genesis_prime/data/message/play_character
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/player_report
@@ -240,6 +244,8 @@ pub type Feature {
   /// The press of the button a cast-a-spell objective gave the player, the client's
   /// cast of the objective's spell (genesis_prime/unit/cast/cast `shortcut`).
   Shortcut
+  /// The pet bar's stances and commands (genesis_prime/unit/summon/drive).
+  PetBar
   /// The use of a unit whose creature has no activate spell, which the client sends at
   /// once with no cast (genesis_prime/unit/cast/cast `activate_unit`).
   UnitActivation
@@ -702,6 +708,46 @@ const table = [
     Unit,
     [],
     [AtWorld],
+  ),
+  Row(
+    cast_bar_shortcut.message_id,
+    InsideWorldMessage,
+    Cast,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
+  ),
+  Row(
+    pet_stance_chosen.message_id,
+    InsideWorldMessage,
+    PetBar,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
+  ),
+  Row(
+    pet_command_pressed.message_id,
+    InsideWorldMessage,
+    PetBar,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
+  ),
+  Row(
+    pet_button_pressed.message_id,
+    InsideWorldMessage,
+    PetBar,
+    Unit,
+    [],
+    [
+      AtWorld,
+    ],
   ),
   Row(
     client_activate_unit.message_id,

@@ -391,6 +391,20 @@ fn map_told(world: scene.Scene, event: scene.Input) -> scene.Scene {
   |> scene.settle
 }
 
+/// The Engineer's press of Dismiss on its command bar (0x73 of bar 1, slot 2), delivered.
+fn dismissed(world: scene.Scene) -> scene.Scene {
+  scene.client_sends(
+    scene: world,
+    connection: 1,
+    bytes: connection_support.keyed_world_message(message_id: 0x73, body: <<
+      1:32-little,
+      2:32-little,
+    >>),
+    name: "dismiss all",
+  )
+  |> scene.settle
+}
+
 pub fn viewers_get_one_removal_for_each_bot_however_its_owner_goes_test() -> Nil {
   use <- owned_test.run(60_000)
   let world =
@@ -406,6 +420,7 @@ pub fn viewers_get_one_removal_for_each_bot_however_its_owner_goes_test() -> Nil
   list.each(
     [
       #("death", killed(world)),
+      #("dismissed", dismissed(world)),
       #(
         "leave to another map",
         scene.enter(

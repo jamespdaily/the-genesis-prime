@@ -28,6 +28,8 @@
 //// - **A gathering tool's spell** is the item spell of an item of a tool-slot type that damages
 ////   (`Spell4.harvest_tools`). It is aimed at the node the press names (`PlayedAtAUnit`,
 ////   genesis_prime/unit/cast/tool_press), and its areas are built with the other played ones.
+//// - **The pet bar's placed spell**, the spell a command bar slot puts on the ground
+////   (`summoned_unit.placed_spells`, Go To Location), is planned with the objectives' spells.
 //// - **A recipe item** teaches the TradeskillSchematic2 recipes its own spell's GiveSchematic
 ////   rows name (`teaching`, `PlayedOnUser.teaches`): the press carries them, no go applies them,
 ////   so the plan leaves the row unread and the refusal leaves it out. Only the item entry has
@@ -63,6 +65,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/unit/spell/effect_row_read
+import genesis_prime/unit/summon/summoned_unit
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -263,7 +266,13 @@ fn build(
   let item_ids = item_spells_on_the_user(tables:)
   let gathering_ids = gathering_tool_spells(tables:, sources:)
   let spells =
-    list.flatten([objective_ids, tool_spells(tables), item_ids, gathering_ids])
+    list.flatten([
+      objective_ids,
+      tool_spells(tables),
+      item_ids,
+      gathering_ids,
+      summoned_unit.placed_spells(tables:),
+    ])
     |> list.unique
     |> list.map(fn(spell4_id) {
       #(spell4_id, planned(tables:, sources:, spell4_id:))

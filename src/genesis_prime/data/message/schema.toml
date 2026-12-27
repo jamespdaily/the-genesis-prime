@@ -2448,6 +2448,66 @@ fields = [
 ]
 
 [[message]]
+id = 0x068E
+name = "pet_stance_chosen"
+direction = "client_to_server"
+evidence = "opcode.0x68e"
+summary = "the player picks a pet stance: the pet's unit id, 0 for all the player's pets, then the stance as one bit, 0x01 Assist, 0x02 Stay, 0x04 Passive, 0x08 Defensive or 0x10 Aggressive; the client changes its stance text before any answer"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x68e", named_by = "opcode.0x68e" },
+  { name = "stance", kind = "unsigned", bits = 5, evidence = "opcode.0x68e", named_by = "opcode.0x68e" },
+]
+
+[[message]]
+id = 0x068F
+name = "pet_stance_changed"
+direction = "server_to_client"
+evidence = "opcode.0x68f"
+summary = "a pet's stance, as one bit: the client sets the pet's current stance and raises PetStanceChanged"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x68f", named_by = "opcode.0x68f" },
+  { name = "stance", kind = "unsigned", bits = 5, evidence = "opcode.0x68f", named_by = "opcode.0x68f" },
+]
+
+[[message]]
+id = 0x0073
+name = "pet_command_pressed"
+direction = "client_to_server"
+evidence = "opcode.0x73"
+summary = "a press of a pet command button on an action bar: the bar, then the slot on it, 0 to 11; the command is not sent, the server reads it from the set it put on the bar"
+fields = [
+  { name = "bar", kind = "unsigned", bits = 32, evidence = "opcode.0x73", named_by = "opcode.0x73" },
+  { name = "slot", kind = "unsigned", bits = 32, evidence = "opcode.0x73", named_by = "opcode.0x73" },
+]
+
+[[message]]
+id = 0x068A
+name = "pet_button_pressed"
+direction = "client_to_server"
+evidence = "opcode.0x68a"
+summary = "a press of one pet's own command button: the bar, then the slot on it, 0 to 11; neither the unit nor the command is sent, the server knows both from the bar"
+fields = [
+  { name = "bar", kind = "unsigned", bits = 32, evidence = "opcode.0x68a", named_by = "opcode.0x68a" },
+  { name = "slot", kind = "unsigned", bits = 32, evidence = "opcode.0x68a", named_by = "opcode.0x68a" },
+]
+
+[[message]]
+id = 0x0096
+name = "cast_bar_shortcut"
+direction = "client_to_server"
+evidence = "opcode.0x96"
+summary = "the client casts the spell of a slot the server set with message 0x16c: its own id for the cast, the slot on the bar, the bar, the target unit id, 0 for none, then the point's position"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x96", named_by = "opcode.0x96" },
+  { name = "slot", kind = "unsigned", bits = 4, evidence = "opcode.0x96", named_by = "opcode.0x96" },
+  { name = "bar", kind = "unsigned", bits = 4, evidence = "opcode.0x96", named_by = "opcode.0x96" },
+  { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x96", named_by = "opcode.0x96" },
+  { name = "x", kind = "float32", evidence = "opcode.0x96", named_by = "opcode.0x96" },
+  { name = "y", kind = "float32", evidence = "opcode.0x96", named_by = "opcode.0x96" },
+  { name = "z", kind = "float32", evidence = "opcode.0x96", named_by = "opcode.0x96" },
+]
+
+[[message]]
 id = 0x009A
 name = "cast_ability"
 direction = "client_to_server"

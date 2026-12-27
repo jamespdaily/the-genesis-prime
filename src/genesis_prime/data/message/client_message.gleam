@@ -55,6 +55,7 @@ import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
 import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bar_shortcut.{type CastBarShortcut}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
@@ -277,6 +278,9 @@ import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/pending_removal_leave.{
   type PendingRemovalLeave,
 }
+import genesis_prime/data/message/pet_button_pressed.{type PetButtonPressed}
+import genesis_prime/data/message/pet_command_pressed.{type PetCommandPressed}
+import genesis_prime/data/message/pet_stance_chosen.{type PetStanceChosen}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
@@ -442,6 +446,10 @@ pub type ClientMessage {
   ChatChannelPasswordRequest(message: ChatChannelPasswordRequest)
   ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
+  PetStanceChosen(message: PetStanceChosen)
+  PetCommandPressed(message: PetCommandPressed)
+  PetButtonPressed(message: PetButtonPressed)
+  CastBarShortcut(message: CastBarShortcut)
   CastAbility(message: CastAbility)
   CastAbilityAtPoint(message: CastAbilityAtPoint)
   CastActivate(message: CastActivate)
@@ -755,6 +763,14 @@ pub fn decode(
         ChatChannelListRequest,
       )
     0x0959 -> decoded(body, message_id, who_request.decode, WhoRequest)
+    0x068E ->
+      decoded(body, message_id, pet_stance_chosen.decode, PetStanceChosen)
+    0x0073 ->
+      decoded(body, message_id, pet_command_pressed.decode, PetCommandPressed)
+    0x068A ->
+      decoded(body, message_id, pet_button_pressed.decode, PetButtonPressed)
+    0x0096 ->
+      decoded(body, message_id, cast_bar_shortcut.decode, CastBarShortcut)
     0x009A -> decoded(body, message_id, cast_ability.decode, CastAbility)
     0x009B ->
       decoded(
@@ -1460,6 +1476,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ChatChannelListRequest(message:) ->
       chat_channel_list_request.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
+    PetStanceChosen(message:) -> pet_stance_chosen.encode(message)
+    PetCommandPressed(message:) -> pet_command_pressed.encode(message)
+    PetButtonPressed(message:) -> pet_button_pressed.encode(message)
+    CastBarShortcut(message:) -> cast_bar_shortcut.encode(message)
     CastAbility(message:) -> cast_ability.encode(message)
     CastAbilityAtPoint(message:) -> cast_ability_at_point.encode(message)
     CastActivate(message:) -> cast_activate.encode(message)
@@ -1713,6 +1733,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     ChatChannelPasswordRequest(..) -> chat_channel_password_request.message_id
     ChatChannelListRequest(..) -> chat_channel_list_request.message_id
     WhoRequest(..) -> who_request.message_id
+    PetStanceChosen(..) -> pet_stance_chosen.message_id
+    PetCommandPressed(..) -> pet_command_pressed.message_id
+    PetButtonPressed(..) -> pet_button_pressed.message_id
+    CastBarShortcut(..) -> cast_bar_shortcut.message_id
     CastAbility(..) -> cast_ability.message_id
     CastAbilityAtPoint(..) -> cast_ability_at_point.message_id
     CastActivate(..) -> cast_activate.message_id
@@ -1940,6 +1964,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | ChatChannelPasswordRequest(..)
     | ChatChannelListRequest(..)
     | WhoRequest(..)
+    | PetStanceChosen(..)
+    | PetCommandPressed(..)
+    | PetButtonPressed(..)
+    | CastBarShortcut(..)
     | CastAbility(..)
     | CastAbilityAtPoint(..)
     | CastActivate(..)
@@ -2167,6 +2195,10 @@ pub fn name(message: ClientMessage) -> String {
     ChatChannelPasswordRequest(..) -> "chat_channel_password_request"
     ChatChannelListRequest(..) -> "chat_channel_list_request"
     WhoRequest(..) -> "who_request"
+    PetStanceChosen(..) -> "pet_stance_chosen"
+    PetCommandPressed(..) -> "pet_command_pressed"
+    PetButtonPressed(..) -> "pet_button_pressed"
+    CastBarShortcut(..) -> "cast_bar_shortcut"
     CastAbility(..) -> "cast_ability"
     CastAbilityAtPoint(..) -> "cast_ability_at_point"
     CastActivate(..) -> "cast_activate"

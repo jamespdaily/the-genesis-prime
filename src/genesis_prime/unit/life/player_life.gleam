@@ -296,8 +296,8 @@ import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 
 /// A player's health and shield, each with its full value, the creatures that
-/// hold it on their threat lists, by unit id, with each one's life, and whether
-/// it is alive.
+/// hold it on their threat lists, by unit id, with each one's life, those that have
+/// struck it in that fight, and whether it is alive.
 pub opaque type Life {
   Life(
     health: Int,
@@ -305,6 +305,7 @@ pub opaque type Life {
     shield: Int,
     max_shield: Int,
     fighters: Dict(Int, Int),
+    strikers: Set(Int),
     state: State,
     regeneration: Regeneration,
     health_clock: Clock,
@@ -694,6 +695,7 @@ pub fn new(
     shield:,
     max_shield: shield,
     fighters: dict.new(),
+    strikers: set.new(),
     state: Alive,
     regeneration:,
     health_clock: Idle,
@@ -799,6 +801,12 @@ pub fn struck(
   let assert step.Creature(unit_id: creature_unit_id, life: creature_life, ..) =
     strike.from
     as "a strike on a player is a creature's, told from the creature's own address"
+  // A creature of the fight has struck the player, by a blow, landed or deflected, or by
+  // states alone. A dead player has no fighter.
+  let life = case dict.has_key(life.fighters, creature_unit_id) {
+    True -> Life(..life, strikers: set.insert(life.strikers, creature_unit_id))
+    False -> life
+  }
   case life.state {
     Dead -> #(life, [
       Answer(
@@ -832,7 +840,7 @@ pub fn struck(
         ]),
       )
     }
-    Alive ->
+    Alive -> {
       case
         hit.apply(
           target: vitals(life:),
@@ -905,6 +913,7 @@ pub fn struck(
           )
         }
       }
+    }
   }
 }
 
@@ -983,7 +992,13 @@ fn died(life life: Life, place place: Place) -> #(Life, List(Effect)) {
     False -> []
   }
   #(
-    Life(..life, fighters: dict.new(), state: Dead, absorbs: []),
+    Life(
+      ..life,
+      fighters: dict.new(),
+      strikers: set.new(),
+      state: Dead,
+      absorbs: [],
+    ),
     list.flatten([
       absorption_dropped,
       [
@@ -1212,7 +1227,9 @@ pub fn released(
     ]
     False -> []
   }
-  let #(life, timers) = health_clock_settled(life: Life(..life, fighters:))
+  let strikers = set.delete(life.strikers, unit_id)
+  let #(life, timers) =
+    health_clock_settled(life: Life(..life, fighters:, strikers:))
   #(life, list.append(flag, timers))
 }
 
@@ -1592,6 +1609,11 @@ fn stopped(life life: Life) -> #(Life, List(Effect)) {
 pub fn fighters(life life: Life) -> List(#(Int, Int)) {
   dict.to_list(life.fighters)
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+}
+
+/// The creatures that have struck the player in the fight it is in.
+pub fn strikers(life life: Life) -> Set(Int) {
+  life.strikers
 }
 
 /// The player's health.
