@@ -412,8 +412,15 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [3670, 296, 872, 105, 2, 4, 0, 0, 323, 38, 98, 27, 701, 122, 93]
+    == [3672, 296, 872, 105, 2, 4, 0, 0, 323, 38, 98, 27, 703, 122, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
+  assert list.any(objective_spawn.gaps(), fn(entry) {
+    string.contains(
+      entry.missing,
+      "296 of the 3,672 placed rows have no read at their place, 122 of them checklist units; of the 872 receiver and step stands outside World 3460, 105 have no read",
+    )
+  })
+    as "a gap states the counts"
 }
 
 /// The 1 m two units of one creature keep apart is the server's marked guess: 260 of the 15,671
