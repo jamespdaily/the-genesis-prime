@@ -1815,7 +1815,9 @@ pub fn attached(state state: State) -> #(State, List(Out)) {
 
 /// The unit's move, with the entrance of the match's copy the player stands in replaced by
 /// where the player stood before the match. Every way out of a dungeon asks for a move to
-/// that entrance (`dungeon.return_place`); a move to any other place goes where it asks.
+/// that entrance (`dungeon.return_place`); a move to any other place goes where it asks. The
+/// way out is told by its place alone, so a dungeon the finder queues needs one entrance for
+/// each faction, as all of them have: of several, the unit may name another than this reads.
 fn way_out(
   state state: State,
   rules rules: Rules,
@@ -5122,6 +5124,7 @@ fn synced_to(
   }
   case state.paused, state.leaving, start {
     False, None, Ok(place) -> {
+      let state = way_back_held(state:, rules:, facts:, copy:)
       let #(state, departed) =
         group_decided(state:, decided: group.syncs(group: state.group, copy:))
       let #(state, moved) =
@@ -5398,20 +5401,15 @@ fn match_moved(
       let state = match_move_owed(state:, copy:, owed: None)
       case facts.life.dead || state.group.stands == Some(copy) {
         True -> #(state, [])
-        False ->
-          synced_to(
-            state: way_back_held(state:, rules:, facts:, copy:),
-            rules:,
-            facts:,
-            copy:,
-          )
+        False -> synced_to(state:, rules:, facts:, copy:)
       }
     }
   }
 }
 
-/// This project's own choice, which no client row names: a player its match moves in from the
-/// open world comes out where it stood, and one from a dungeon or a plot at the entrance.
+/// This project's own choice, which no client row names: a player moved into `copy` from the
+/// open world comes out where it stood, one moved on from its match's copy where it stood
+/// before that, and one from any other dungeon or a plot at the entrance.
 fn way_back_held(
   state state: State,
   rules rules: Rules,
@@ -5423,7 +5421,11 @@ fn way_back_held(
     dungeon.is_dungeon(tables: rules.tables, world_id:)
     || residence_map.on_a_plot(place: facts.place)
   {
-    True -> None
+    True ->
+      option.to_result(state.group.stands, Nil)
+      |> result.try(fn(map) { group.way_back_from(group: state.group, map:) })
+      |> result.map(fn(back) { group.WayBack(..back, copy:) })
+      |> option.from_result
     False -> Some(group.WayBack(copy:, place: facts.place))
   }
   State(..state, group: group.State(..state.group, way_back:))

@@ -24,7 +24,9 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
+import genesis_prime/data/message/group_instance_goto.{GroupInstanceGoto}
 import genesis_prime/data/message/group_remove_reason
+import genesis_prime/data/message/instance_asked
 import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/world/start_place.{type Place}
@@ -650,10 +652,12 @@ pub fn leaving_the_match_moves_out_only_a_player_inside_test() -> Nil {
     as "on the way in: the 30 seconds run from the arrival"
 }
 
-/// How the group finder moves the player in.
+/// How the player is moved into the copy.
 type Entry {
   MatchStart
   TeleportToInstance
+  /// Sync to Group of the group 9.
+  SyncToGroup
 }
 
 type WayOut {
@@ -663,8 +667,7 @@ type WayOut {
   ExitInstance
 }
 
-/// The player, standing at `stood` in `map`, is moved into its match's copy `copy` and
-/// arrives there.
+/// The player, standing at `stood` in `map`, is moved into the copy `copy` and arrives there.
 fn matched_in(
   scene: Scene,
   map: MapId,
@@ -689,9 +692,22 @@ fn matched_in(
         presses(scenes.teleport(), dead: False),
       ])
     }
+    SyncToGroup ->
+      dungeon_scene_support.steps(scene, [
+        character_message.Forwarded(
+          seq: 7,
+          intent: intent_character.Instance(
+            asked: instance_asked.GroupInstanceGoto(message: GroupInstanceGoto(
+              group_id: 9,
+            )),
+          ),
+          facts:,
+        ),
+      ])
   }
-  let #(scene, outs) = answered_with(scene, outs, facts)
-  assert dungeon_scene_support.leaves(outs) == 1 as "moved in"
+  let #(scene, answered) = answered_with(scene, outs, facts)
+  assert dungeon_scene_support.leaves(list.append(outs, answered)) == 1
+    as "moved in"
   assert joins_copy(scene) == copy as "into the match's copy"
   lands(scene, copy).0
 }
@@ -793,6 +809,9 @@ pub fn a_way_out_of_a_matchs_copy_leads_back_to_where_the_player_stood_test() ->
     dungeon_scene_support.arrives(fresh, city)
     |> dungeon_scene_support.in_group(9, fresh.me)
   let shared = dungeon_scene_support.group_copy(9)
+  let inside = matched_in(fresh, city, stood, MatchStart, own)
+  let inside_grouped = dungeon_scene_support.in_group(inside, 9, fresh.me)
+  let deep = dungeon_scene_support.deep_inside()
 
   // Each row: the case, how the player went in, its way out and where it comes out.
   [
@@ -816,6 +835,26 @@ pub fn a_way_out_of_a_matchs_copy_leads_back_to_where_the_player_stood_test() ->
       stood,
       TeleportToInstance,
       own,
+      ExitPortal,
+      stood,
+    ),
+    #(
+      "a second match, from inside the first one's copy",
+      inside_grouped,
+      own,
+      deep,
+      MatchStart,
+      shared,
+      ExitPortal,
+      stood,
+    ),
+    #(
+      "Sync to Group, from inside its match's copy",
+      inside_grouped,
+      own,
+      deep,
+      SyncToGroup,
+      shared,
       ExitPortal,
       stood,
     ),
@@ -847,6 +886,11 @@ pub fn a_way_out_of_a_matchs_copy_leads_back_to_where_the_player_stood_test() ->
     assert #(why, joins_place(inside, move)) == #(why, [back])
   })
 
+  // An arrival in the same copy again, as after a crash of its map, keeps the place.
+  let again = dungeon_scene_support.arrives(inside, own)
+  let #(again, move) = way_out(again, ExitPortal)
+  assert joins_place(again, move) == [stood] as "the same copy again"
+
   // In by the entrance on foot, with no match, and in after a new login, whose character
   // holds no place: the entrance.
   let on_foot =
@@ -871,7 +915,6 @@ pub fn a_way_out_of_a_matchs_copy_leads_back_to_where_the_player_stood_test() ->
   assert joins_place(elsewhere, move) == [entrance] as "forgotten"
 
   // A move from the copy to another place than its entrance goes where it asks.
-  let inside = matched_in(fresh, city, stood, MatchStart, own)
   let recalled =
     character_message.Move(
       place: plot,
