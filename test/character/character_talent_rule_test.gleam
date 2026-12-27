@@ -36,9 +36,10 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldTalent, type HeldTradeskill, CurrencyChange, ForTalents, HeldTalent,
 }
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/string
+import gleam/order
 import support/achievement_support
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -48,6 +49,7 @@ import support/path_unlock_support
 import support/planted_table.{Integer}
 import support/tradeskill_learn_support as learning
 import tools/owned_test
+import unit/cast/cast_support
 
 const seq = 7
 
@@ -287,12 +289,15 @@ pub fn a_reset_takes_the_price_then_tells_the_picks_gone_test() -> Nil {
           rules:,
           outcome: Answered(ForTalents(store.TalentsReset(amount: 400))),
         )
-      let assert [#(_, [told, paid])] = path_unlock_support.settled(outs:)
-        as { why <> ": two frames settle the intent" }
+      let assert [#(_, [told, paid, bonuses])] =
+        path_unlock_support.settled(outs:)
+        as { why <> ": three frames settle the intent" }
       assert updates(frames: [told]) == [record(tradeskill, points, [])]
         as { why <> ": the record first, its picks gone" }
       assert paid == currency.changed_frame(currency_type_id:, total: 400)
         as { why <> ": then the currency" }
+      assert bonus_lists(frames: [bonuses]) == [[]]
+        as { why <> ": then the bonuses, none left" }
       assert after.talent_picks == [] as why
       assert currency.held(currencies: after.currencies, currency_type_id:)
         == 400
@@ -696,7 +701,10 @@ fn bonus_lists(
       )
     })
     |> list.sort(fn(a, b) {
-      string.compare(string.inspect(a), string.inspect(b))
+      int.compare(a.0, b.0)
+      |> order.break_tie(int.compare(a.1, b.1))
+      |> order.break_tie(int.compare(a.2, b.2))
+      |> order.break_tie(int.compare(a.3, b.3))
     })
   })
 }
@@ -714,7 +722,7 @@ fn entry_of(
 
 /// The two entries of Weaponsmith's first tier bonus 359: kinds 8 and 13.
 fn entries_of_359() -> List(#(Int, Int, Int, Int, Int)) {
-  [entry_of(13, weaponsmith, 0, 0, 0.0), entry_of(8, weaponsmith, 0, 0, 10.0)]
+  [entry_of(8, weaponsmith, 0, 0, 10.0), entry_of(13, weaponsmith, 0, 0, 0.0)]
 }
 
 /// What a play tells of a character that holds these picks and this craft.
@@ -790,10 +798,6 @@ fn holding_craft(
       finishing: None,
     ),
   )
-}
-
-fn ids(frames frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(frame) { frame.message_id })
 }
 
 /// A Weaponsmith of 3 points with 500 vouchers who holds these picks.
@@ -883,7 +887,7 @@ pub fn a_talent_change_tells_the_bonuses_then_redraws_the_craft_test() -> Nil {
       )
     let assert [#(_, frames)] = path_unlock_support.settled(outs:)
       as { why <> ": the intent settles" }
-    assert ids(frames:) == sent as why
+    assert cast_support.ids(frames:) == sent as why
     assert bonus_lists(frames:) == [entries] as why
   })
 }
@@ -915,7 +919,7 @@ pub fn a_talent_change_is_refused_while_a_craft_finishes_test() -> Nil {
       as { why <> ": nothing is saved" }
     let assert [#(_, frames)] = path_unlock_support.settled(outs:)
       as { why <> ": the intent settles" }
-    assert ids(frames:) == [tradeskill_update.message_id]
+    assert cast_support.ids(frames:) == [tradeskill_update.message_id]
       && updates(frames:) == [told]
       as { why <> ": answered with the present record alone" }
     assert after.talent_picks == picks as why
@@ -945,7 +949,9 @@ pub fn the_bonuses_are_told_at_login_before_the_held_craft_test() -> Nil {
   list.each(rows, fn(row) {
     let #(why, picks, craft, expected) = row
     let #(frames, _) = played_frames(picks:, craft:)
-    assert list.filter(ids(frames:), list.contains(told, _)) == expected as why
+    assert list.filter(cast_support.ids(frames:), list.contains(told, _))
+      == expected
+      as why
   })
   assert bonus_lists(frames: played_frames(picks: [weapon_pick], craft: None).0)
     == [entries_of_359()]

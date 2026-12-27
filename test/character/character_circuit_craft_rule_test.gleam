@@ -311,12 +311,7 @@ fn step(
   bench bench: Bench,
   message message: character_message.Message,
 ) -> #(State, List(Out)) {
-  character_rule.step(
-    state:,
-    rules: bench.rules,
-    now: world_entry_support.now(),
-    message:,
-  )
+  rule_step(state:, rules: bench.rules, message:)
 }
 
 /// The rule's step on the store's answer, then on the unit's `Applied` of each copy it sent.

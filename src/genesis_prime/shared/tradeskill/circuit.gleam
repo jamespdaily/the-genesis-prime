@@ -16,6 +16,10 @@
 ////            property is not of the socket's element
 //// chance   = (used / scale - 1) x 5.0 x core factor, held to 0..1, x (1 - risk reduction)
 //// highest  = 0.3 x (1 - risk reduction)
+////
+//// with talents: chance = clamp((used / scale - 1) x 5.0 x core factor x (1 - cut), 0, 1) x
+//// (1 - risk), highest = min(0.8, 0.3 + added) x (1 - cut) x (1 - risk), and `Values` holds
+//// the rest
 //// cost     = the item's buy price at the core's level x 0.125, cut to a whole number
 //// ```
 ////
@@ -59,8 +63,9 @@ const cost_formula = 1257
 /// (`0x1405e6480`).
 const risk_formula = 1316
 
-/// The risk reduction of one count of Entitlement 39 (`0x1405e6480`).
-const risk_of_a_count = 0.01
+/// The 32-bit 0.01 the client multiplies a talent's cut sum by (`0x1405a3e60`), and the risk
+/// reduction of one count of Entitlement 39 (`0x1405e6480`).
+const hundredth = 0.01
 
 /// The most elements' group, Fusion: a socket of it takes every group's property
 /// (`0x14040f160`).
@@ -99,22 +104,49 @@ pub type Values {
   )
 }
 
-/// The figures of a craft of the tradeskill, of an output of the item type, with the bonuses.
+/// The figures of a craft of the tradeskill, of an output of the item type, with the bonuses
+/// (`0x1405a3e60`, `0x1405918a0`, `0x140591e40`, `0x140591d80`). The client asks each with no
+/// material type.
 pub fn values(
   tables tables: table_store.Tables,
-  bonuses _bonuses: talent_bonus.Bonuses,
-  tradeskill_id _tradeskill_id: Int,
-  output_type_id _output_type_id: Int,
+  bonuses bonuses: talent_bonus.Bonuses,
+  tradeskill_id tradeskill_id: Int,
+  output_type_id output_type_id: Int,
 ) -> Values {
   let charging = charging_row(tables:)
   let chance = formula_requirement.required_row(tables:, id: chance_formula)
+  let whole = fn(amount) {
+    talent_bonus.sum(
+      bonuses:,
+      amount:,
+      tradeskill_id:,
+      output_type_id:,
+      material_type_id: 0,
+    )
+  }
+  // The client multiplies the cut sum by the 32-bit 0.01; a division would round another way.
+  let hundredths = fn(amount) {
+    float32.product(int.to_float(whole(amount)), float32.rounded(hundredth))
+  }
   Values(
-    charge_step: charging.dataint0,
-    charge_limit: charging.dataint01,
-    split_steps: 1,
-    mismatch_share: float.max(chance.datafloat03, chance.datafloat0),
-    failure_cut: 0.0,
-    highest_added: 0.0,
+    charge_step: int.max(
+      1,
+      int.bitwise_shift_right(charging.dataint0, whole(talent_bonus.FinerSteps)),
+    ),
+    charge_limit: int.min(
+      charging.dataint01 + charging.dataint02 * whole(talent_bonus.ChargeSteps),
+      charging.dataint03,
+    ),
+    split_steps: int.bitwise_shift_left(1, whole(talent_bonus.SplitGranularity)),
+    mismatch_share: float.max(
+      chance.datafloat03,
+      float32.difference(
+        chance.datafloat0,
+        hundredths(talent_bonus.MismatchCut),
+      ),
+    ),
+    failure_cut: hundredths(talent_bonus.FailureCut),
+    highest_added: hundredths(talent_bonus.HighestChanceAdded),
   )
 }
 
@@ -157,7 +189,7 @@ pub fn risk_reduction(
     float.min(
       float32.product(
         int.to_float(overcharge_count),
-        float32.rounded(risk_of_a_count),
+        float32.rounded(hundredth),
       ),
       1.0,
     )

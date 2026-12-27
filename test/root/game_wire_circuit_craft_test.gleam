@@ -400,7 +400,7 @@ pub fn a_player_crafts_with_picked_talents_test() -> Nil {
     as "0x084C, then 0x0854"
   game_client.click(game:, unit_id: station, kind: station_kind)
   let #(_, have) = read_settled(time:, game:, have:)
-  let _ = finish_circuit(time:, game:, have:, station:, group:)
+  let #(_, _) = finish_circuit(time:, game:, have:, station:, group:)
   assert craft_store_support.pairs(
       pool:,
       character:,

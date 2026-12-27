@@ -278,6 +278,16 @@ pub fn owed(
   )
 }
 
+/// Why a pick or a reset is not taken while a finish cast runs, as an additive is not: the start
+/// and the landing of the cast use the same talents, so the same clicks make the item the player
+/// saw. The client refuses neither (marked: the server's choice).
+pub fn finishing_words() -> tradeskill_book.RefusalWords {
+  tradeskill_book.RefusalWords(
+    key: "talent change: finish cast runs",
+    text: "the craft's finish cast runs",
+  )
+}
+
 /// How a change asked of the store is named in the log.
 pub fn save_named(request request: store.TalentsRequest) -> String {
   case request {
@@ -293,7 +303,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Tradeskills",
-      missing: "the effect of a picked talent: the server saves and tells the pick of any TradeskillBonus a tier offers and applies none of them",
+      missing: "a picked talent of the bonus kinds 5 (experience), 10 (output count), 11 (materials kept), 14 (an additive's cost and a vendor's price), 15 (an additive's power), 16 and 17 (target size), 20 (discovery size), 26 (an extra additive) and 28 (catalyst): the server saves and tells the pick and applies nothing of these kinds",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the TradeskillBonus rows no talent tier offers, which achievements and tiers would give: none is applied or told",
     ),
     gap.Entry(
       area: "Tradeskills",

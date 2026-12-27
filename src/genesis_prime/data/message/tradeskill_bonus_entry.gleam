@@ -6,7 +6,7 @@
 //// tradeskill, an output item type or an element, a material item type; 0
 //// matches any) and its value as a float and as a whole number. Its fields are
 //// listed in `schema.toml` with the client's evidence, and the fact file's
-//// `0x1400a3af0` names the record.
+//// `opcode.0x84c` names the record.
 
 import genesis_prime/data/message/bit_stream.{
   type DecodeError, type Reader, type Writer,

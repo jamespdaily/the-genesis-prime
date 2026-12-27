@@ -30,7 +30,7 @@ pub fn encode(message: TradeskillBonusList) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_array(
     "bonuses",
     message.bonuses,
-    16,
+    32,
     tradeskill_bonus_entry.write,
   )
   |> bit_stream.finish
@@ -41,7 +41,7 @@ pub fn decode(body: BitArray) -> Result(TradeskillBonusList, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(bonuses, reader) <- result.try(bit_stream.read_array(
     reader,
-    16,
+    32,
     tradeskill_bonus_entry.read,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))

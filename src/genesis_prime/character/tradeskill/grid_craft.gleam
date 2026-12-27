@@ -701,7 +701,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "the bonuses of talents, premium and loyalty on a grid craft: 0x854 sends each multiplier as 1.0, an additive's price and radius take none, and the highest additive tier is not raised",
+      missing: "the bonuses of premium and loyalty on a grid craft, and of its talents all but the material cost: 0x854 sends each multiplier as 1.0, an additive's price and radius take none, and the highest additive tier is not raised",
     ),
     gap.Entry(
       area: "Crafting",

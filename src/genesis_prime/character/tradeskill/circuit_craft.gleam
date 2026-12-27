@@ -77,8 +77,9 @@ const overcharge_entitlement = 39
 const risk_entitlement = 22
 
 /// The elements a socket is drawn among: Air, Water, Earth, Fire, Logic and Life. Fusion, the
-/// seventh group, is not drawn: a guess, as is that each of the six is as likely as another.
-const elements_drawn = 6
+/// seventh group, is not drawn: a guess, as is that each of the six, or of those a talent leaves,
+/// is as likely as another.
+const all_elements = [1, 2, 3, 4, 5, 6]
 
 /// Why a circuit craft's start or finish changes nothing.
 pub type Refusal {
@@ -177,9 +178,12 @@ pub fn draw_bytes(sockets sockets: List(Bool)) -> Int {
 /// socket.
 pub fn elements(
   sockets sockets: List(Bool),
-  blocked _blocked: List(Int),
+  blocked blocked: List(Int),
   entropy entropy: BitArray,
 ) -> Int {
+  let left =
+    list.filter(all_elements, fn(element) { !list.contains(blocked, element) })
+  let count = list.length(left)
   list.index_fold(
     sockets,
     #(0, random.words(entropy)),
@@ -187,7 +191,10 @@ pub fn elements(
       let #(groups, words) = drawn
       case socket, words {
         True, [word, ..rest] -> {
-          let group = 1 + random.scaled(word:, count: elements_drawn)
+          let group = case list.drop(left, random.scaled(word:, count:)) {
+            [group, ..] -> group
+            [] -> panic as "at most three elements are blocked"
+          }
           #(groups + int.bitwise_shift_left(group, 3 * index), rest)
         }
         True, [] -> panic as "a socket's element takes a word"
@@ -261,7 +268,14 @@ pub fn start(
       socket_groups: 0,
     ),
     sockets: slots,
-    blocked: [],
+    blocked: list.filter(all_elements, fn(element) {
+      talent_bonus.held(
+        bonuses:,
+        flag: talent_bonus.ElementBlocked,
+        tradeskill_id: schematic.trade_skill_id,
+        second: element,
+      )
+    }),
   ))
 }
 
@@ -572,13 +586,31 @@ pub fn judge(
   use entry <- result.try(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
   )
+  use output_type_id <- result.try(
+    talent_bonus.item_type(tables:, item2_id: schematic.item2_id_output)
+    |> result.replace_error(
+      Build(item_property.NoRow(table: "Item2", id: schematic.item2_id_output)),
+    ),
+  )
   let values =
     circuit.values(
       tables:,
       bonuses:,
       tradeskill_id: schematic.trade_skill_id,
-      output_type_id: 0,
+      output_type_id:,
     )
+  // The item names its maker only when a talent says so ("add your mark"); 0 names none.
+  let crafter_character_id = case
+    talent_bonus.held(
+      bonuses:,
+      flag: talent_bonus.MakersMark,
+      tradeskill_id: schematic.trade_skill_id,
+      second: output_type_id,
+    )
+  {
+    True -> crafter_character_id
+    False -> 0
+  }
   use #(figures, made) <- result.try(shown(
     tables:,
     output_item2_id: schematic.item2_id_output,
@@ -689,10 +721,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Crafting",
       missing: "the circuit recipes a universal flag marks (189 with Master Craftsman, and the 45 of the Technologist with a socket): their start is refused",
-    ),
-    gap.Entry(
-      area: "Crafting",
-      missing: "the bonuses of talents on a circuit craft: its charges' step and limit, the share of a mismatched element, its failure chance and its cost take none",
     ),
     gap.Entry(
       area: "Crafting",

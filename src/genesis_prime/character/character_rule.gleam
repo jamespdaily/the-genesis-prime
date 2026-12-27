@@ -62,10 +62,12 @@
 ////   Learn(from, schematic) ─▶ Ask(Learning) when the table has the recipe and the set lacks it;
 ////        its answer: Learned ─▶ the set, one 0x085F and Copy(Items); NotHeld and
 ////        SchematicRefused ─▶ a log line (genesis_prime/character/tradeskill/schematic_book)
-////   Forwarded(seq, Talent, facts) ─▶ talents.pick or talents.reset: a refusal ─▶ a log line,
-////        Settled with the tradeskill's present 0x0860; allowed ─▶ Ask(ChangingTalents), its answer: stored ─▶ Settled
-////        with the tradeskill's 0x0860 (a reset: then the currency's 0x0919); anything else ─▶ a
-////        log line, Settled with no frame (genesis_prime/character/tradeskill/talents)
+////   Forwarded(seq, Talent, facts) ─▶ a finish cast that runs, or talents.pick or talents.reset
+////        refuses ─▶ a log line, Settled with the tradeskill's present 0x0860; allowed ─▶
+////        Ask(ChangingTalents), its answer: stored ─▶ Settled with the tradeskill's 0x0860 (a reset:
+////        then the currency's 0x0919), the 0x084C of every pick's bonuses and, for a circuit craft
+////        held, its 0x0854; anything else ─▶ a log line, Settled with no frame
+////        (genesis_prime/character/tradeskill/talents)
 ////   Bind(from, bind_point_id) ─▶ the id the character holds: nothing; any other: Ask(Binding)
 ////        (one store request fenced by the login's epoch and save number); its answer: BindSaved
 ////        ─▶ the id is the character's and one 0x016D tells the client (`opcode.0x16d`);
@@ -357,7 +359,6 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_index
 import genesis_prime/platform/who_table.{type LookedUp}
-import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/chat/who
@@ -408,6 +409,7 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/tradeskill/harvest_yield.{type Harvest}
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/copy.{
   BarsChanged, GearChanged, GearKind, GroupChanged, GuildChanged, ItemsChanged,
   LevelChanged, LevelKind, PathChanged, QuestsChanged, TitleChanged,
@@ -768,8 +770,7 @@ fn entry_rights_changed(
     when: state.privacy == before.privacy
       && state.neighbouring.neighbours == before.neighbouring.neighbours
       && {
-      state.friendships == before.friendships
-      || state.ignored == before.ignored
+      state.friendships == before.friendships || state.ignored == before.ignored
     },
     return: #(state, []),
   )
@@ -10490,10 +10491,7 @@ fn drawn(
         seq:,
         entropy:,
       )
-    Some(character.Rolling(
-      waiting: character.WaitingBagOpen(bag:, drops:),
-      ..,
-    )) ->
+    Some(character.Rolling(waiting: character.WaitingBagOpen(bag:, drops:), ..)) ->
       bag_drawn(
         state: State(..state, rolling: None),
         rules:,
@@ -12100,6 +12098,14 @@ fn talent_asked(
       ),
     )
   }
+  let #(change, changed) = case asked {
+    intent_character.TalentPick(tradeskill_id:, ..) -> #("pick", tradeskill_id)
+    intent_character.TalentReset(tradeskill_id:) -> #("reset", tradeskill_id)
+  }
+  use <- bool.lazy_guard(
+    when: option.is_some(state.grid_craft.finishing),
+    return: fn() { refused(change, changed, talents.finishing_words()) },
+  )
   case asked {
     intent_character.TalentPick(tradeskill_id:, tier_index:, bonus_id:) ->
       case
@@ -12167,7 +12173,10 @@ fn talents_answered(
     settled(
       state,
       logs,
-      profession_told(state:, rules:, tradeskill_id: pick.tradeskill_id),
+      list.append(
+        profession_told(state:, rules:, tradeskill_id: pick.tradeskill_id),
+        bonuses_told(state:, rules:),
+      ),
     )
   }
   let named = talents.save_named(request:)
@@ -12206,11 +12215,15 @@ fn talents_answered(
       settled(
         state,
         [],
-        list.append(profession_told(state:, rules:, tradeskill_id:), [
-          currency.changed_frame(
-            currency_type_id: price.currency_type_id,
-            total: amount,
-          ),
+        list.flatten([
+          profession_told(state:, rules:, tradeskill_id:),
+          [
+            currency.changed_frame(
+              currency_type_id: price.currency_type_id,
+              total: amount,
+            ),
+          ],
+          bonuses_told(state:, rules:),
         ]),
       )
     }
@@ -16578,16 +16591,25 @@ fn loot_bag_answered(
 ) -> #(State, List(Out)) {
   case answer, placed.make {
     store.ItemMade(item_guid:), [stack] ->
-      bag_saved(state:, rules:, now:, bag:, bag_after:, placed:, satchel:, made: [
-        store.HeldItem(
-          item_guid:,
-          item2_id: placed.item2_id,
-          location: stack.location,
-          bag_index: stack.bag_index,
-          stack_count: stack.stack_count,
-          words: stack.words,
-        ),
-      ])
+      bag_saved(
+        state:,
+        rules:,
+        now:,
+        bag:,
+        bag_after:,
+        placed:,
+        satchel:,
+        made: [
+          store.HeldItem(
+            item_guid:,
+            item2_id: placed.item2_id,
+            location: stack.location,
+            bag_index: stack.bag_index,
+            stack_count: stack.stack_count,
+            words: stack.words,
+          ),
+        ],
+      )
     store.ItemsSaved, [] ->
       bag_saved(
         state:,
@@ -16728,8 +16750,7 @@ fn bag_saved(
       ),
     ])
   let #(state, told) = event_outs(state:, told: Told(..quiet, frames:))
-  let #(state, counted) =
-    fired(state:, trigger: character_message.HeldChange)
+  let #(state, counted) = fired(state:, trigger: character_message.HeldChange)
   #(
     state,
     list.flatten([
@@ -17248,6 +17269,19 @@ fn talents_of(
     picks: state.talent_picks,
     tables: rules.tables,
   )
+}
+
+/// What follows a change of the picks: the client's whole list of bonuses, an empty one too,
+/// and for a circuit craft held its 0x0854 again, on which the craft window redraws the limits
+/// the bonuses change (0x084C alone redraws nothing).
+fn bonuses_told(state state: State, rules rules: Rules) -> List(Frame) {
+  let redrawn = case state.grid_craft.current {
+    Some(held) if held.socket_groups != 0 -> [
+      grid_craft.frame(current: state.grid_craft.current),
+    ]
+    Some(_) | None -> []
+  }
+  [talent_bonus.frame(bonuses: bonuses_of(state:, rules:)), ..redrawn]
 }
 
 /// The bonuses of the talents the state holds.

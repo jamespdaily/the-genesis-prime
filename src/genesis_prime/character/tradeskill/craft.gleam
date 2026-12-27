@@ -405,10 +405,14 @@ pub type Paid {
   Paid(taken: List(store.SoldStack), satchel: List(store.MaterialChange))
 }
 
-/// The materials of the recipe with the count each, an item named by two slots counted once.
+/// The materials of the recipe with the count each, less what the talents save of it, which
+/// makes it free when it is the whole cost (`0x1405e5b90`); an item named by two slots counted
+/// once.
 fn needs(
+  tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
   count count: Int,
+  bonuses bonuses: talent_bonus.Bonuses,
 ) -> List(#(Item2Id, Int)) {
   [
     #(schematic.item2_id_material00, schematic.material_cost00),
@@ -417,6 +421,11 @@ fn needs(
     #(schematic.item2_id_material03, schematic.material_cost03),
     #(schematic.item2_id_material04, schematic.material_cost04),
   ]
+  |> list.map(fn(slot) {
+    let saved =
+      material_saved(tables:, schematic:, material_item2_id: slot.0, bonuses:)
+    #(slot.0, slot.1 - saved)
+  })
   |> list.filter(fn(slot) { slot.0 != 0 && slot.1 > 0 })
   |> list.fold([], fn(found, slot) {
     case list.key_find(found, slot.0) {
@@ -427,6 +436,38 @@ fn needs(
   |> list.map(fn(slot) { #(Item2Id(slot.0), slot.1 * count) })
 }
 
+/// What the talents save of a material: kind 6, asked for the recipe's tradeskill, the output's
+/// item type and the material's. 0 for an item with no row, as a type of 0 would ask every entry.
+fn material_saved(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+  material_item2_id material_item2_id: Int,
+  bonuses bonuses: talent_bonus.Bonuses,
+) -> Int {
+  let types = {
+    use output_type_id <- result.try(talent_bonus.item_type(
+      tables:,
+      item2_id: schematic.item2_id_output,
+    ))
+    use material_type_id <- result.map(talent_bonus.item_type(
+      tables:,
+      item2_id: material_item2_id,
+    ))
+    #(output_type_id, material_type_id)
+  }
+  case types {
+    Ok(#(output_type_id, material_type_id)) ->
+      talent_bonus.sum(
+        bonuses:,
+        amount: talent_bonus.MaterialSaved,
+        tradeskill_id: schematic.trade_skill_id,
+        output_type_id:,
+        material_type_id:,
+      )
+    Error(Nil) -> 0
+  }
+}
+
 /// Every material of the recipe taken from the satchel first and then the bags, or the material
 /// that is not held.
 pub fn paid(
@@ -435,10 +476,10 @@ pub fn paid(
   materials materials: List(HeldMaterial),
   items items: List(HeldItem),
   count count: Int,
-  bonuses _bonuses: talent_bonus.Bonuses,
+  bonuses bonuses: talent_bonus.Bonuses,
 ) -> Result(Paid, Refusal) {
   list.try_fold(
-    needs(schematic:, count:),
+    needs(tables:, schematic:, count:, bonuses:),
     Paid(taken: [], satchel: []),
     fn(paid, need) {
       let #(item2_id, wanted) = need

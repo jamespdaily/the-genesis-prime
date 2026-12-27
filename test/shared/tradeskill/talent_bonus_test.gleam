@@ -134,7 +134,7 @@ pub fn a_flag_bonus_holds_only_when_picked_test() -> Nil {
         bonuses: bonuses(picks:),
         flag:,
         tradeskill_id:,
-        output_type_id:,
+        second: output_type_id,
       )
       == held
       as why
@@ -323,10 +323,6 @@ fn shown(
   )
 }
 
-fn close(value value: Float, to to: Float) -> Bool {
-  float.loosely_equals(value, with: to, tolerating: 0.00001)
-}
-
 pub fn a_talent_changes_the_circuit_arithmetic_test() -> Nil {
   use <- owned_test.run(60_000)
   let still = [0, 0, 0, 0, 0]
@@ -354,8 +350,18 @@ pub fn a_talent_changes_the_circuit_arithmetic_test() -> Nil {
   list.each(rows, fn(row) {
     let #(why, picks, charges, groups, chance, highest) = row
     let assert Ok(figures) = shown(picks:, charges:, groups:, split: 0) as why
-    assert close(figures.chance, to: chance) as why
-    assert close(figures.highest, to: highest) as why
+    assert float.loosely_equals(
+      figures.chance,
+      with: chance,
+      tolerating: 0.00001,
+    )
+      as why
+    assert float.loosely_equals(
+      figures.highest,
+      with: highest,
+      tolerating: 0.00001,
+    )
+      as why
   })
   // Kind 3: the limit of 128 takes four clicks of 32, one pick's 160 five.
   let five = [5, 0, 0, 0, 0]
