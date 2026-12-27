@@ -6983,6 +6983,33 @@ pub fn the_walker_answers_the_column_the_server_casts_test() -> Nil {
     }
 }
 
+pub fn the_walker_waits_the_cooldown_of_the_column_it_casts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 36014's first activate column (Spell4 48558, no cooldown) asks that an effect be
+  // held (type 102), so the server casts the second (39887, spellCoolDown 5000, castMethod 5
+  // Spell4Base 24119): a press sooner than that after the last is refused (result 15).
+  let run =
+    one_press_run(
+      quest: 7393,
+      slot: 0,
+      creature: 36_014,
+      press: 0x0097,
+      spell4_id: 39_887,
+      told: [],
+      with_it: [],
+      later: [],
+      succeeded: [
+        quest_plan_support.credited(quest: 7393, slot: 0, progress: 1),
+      ],
+    )
+  assert list.contains(run.advances, 5000)
+    as {
+      "the wait before the press of 7393: "
+      <> string.inspect(run.advances)
+      <> string.inspect(run.ended)
+    }
+}
+
 pub fn a_channel_press_waits_for_its_last_go_and_faces_the_unit_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 40541, the activate spell of Creature2 35910 (quest 7425), has castMethod 8: its
