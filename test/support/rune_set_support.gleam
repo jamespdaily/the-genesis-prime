@@ -10,7 +10,15 @@
 ////   (item level 135, two slots each).
 
 import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/item/gear
+import genesis_prime/shared/unit/copy
+import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
+import root/unit_take_support
 import support/rune_support
 
 pub const spell_rune = 80_989
@@ -49,4 +57,25 @@ pub fn second_chest(ids ids: List(Int)) -> HeldItem {
 /// The legs 90179 worn with these runes.
 pub fn legs(ids ids: List(Int)) -> HeldItem {
   filled(item: rune_support.worn(guid: 62, item2_id: 90_179, index: 1), ids:)
+}
+
+/// `unit` after its character copies it the gear `worn`, and what it wrote.
+pub fn geared(
+  unit unit: unit_state.State,
+  worn worn: gear.Gear,
+  unit_settings unit_settings: UnitSettings,
+) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take_under(
+    state: unit,
+    input: unit_input.FromCharacter(
+      message: unit_message.Copy(
+        from: unit_take_support.the_character(),
+        revision: unit.copies.revisions.gear + 1,
+        change: copy.GearChanged(gear: worn),
+        before: [],
+      ),
+    ),
+    monotonic_ms: 0,
+    unit_settings:,
+  )
 }

@@ -13,11 +13,8 @@ import genesis_prime/platform/store/store.{type HeldItem}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/worn_gear.{SetSpell}
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/shared/unit/copy
 import genesis_prime/unit/cast/state as cast_state
-import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
-import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/spell/casting
@@ -228,17 +225,11 @@ fn cast_of(unit unit: unit_state.State) -> List(Int) {
 pub fn a_gear_copy_that_reaches_a_bonus_sends_the_properties_and_starts_the_spell_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let copied = fn(unit: unit_state.State, worn: gear.Gear) {
-    unit_take_support.take(
-      state: unit,
-      input: unit_input.FromCharacter(
-        message: unit_message.Copy(
-          from: unit_take_support.the_character(),
-          revision: unit.copies.revisions.gear + 1,
-          change: copy.GearChanged(gear: worn),
-          before: [],
-        ),
-      ),
+  let copied = fn(unit, worn) {
+    runes.geared(
+      unit:,
+      worn:,
+      unit_settings: unit_take_support.the_unit_settings(),
     )
   }
   let of = fn(items) { gear.of_items(tables:, items:, level: 1) }

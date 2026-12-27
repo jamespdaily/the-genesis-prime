@@ -21,17 +21,17 @@
 
 import genesis_prime/data/table/id.{
   type ItemSetBonusId, type UnitProperty2Id, Item2Id, ItemSetBonusId, ItemSetId,
-  ItemSpecialId, Spell4Id, UnitProperty2Id,
+  Spell4Id, UnitProperty2Id,
 }
 import genesis_prime/data/table/item2.{type Item2}
 import genesis_prime/data/table/item_rune_instance
 import genesis_prime/data/table/item_set.{type ItemSet}
 import genesis_prime/data/table/item_set_bonus.{type ItemSetBonus}
-import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/unit_property2
-import genesis_prime/shared/item/item_property.{type ItemPropertyError}
+import genesis_prime/shared/item/item_property
+import genesis_prime/shared/item/rune_fit
 import genesis_prime/shared/item/worn_gear.{
   type EquipSpell, type PropertyChange, type SetSpell, EquipSpell,
   PropertyChange, SetSpell,
@@ -39,7 +39,8 @@ import genesis_prime/shared/item/worn_gear.{
 import genesis_prime/shared/unit/unit_properties
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
+import gleam/result
 
 /// What the runes of one item give.
 pub type ItemEffects {
@@ -69,28 +70,29 @@ pub fn of_item(
     })
   let rune_spells =
     list.filter_map(rows, fn(rune) {
-      case special_spell(tables:, row: rune) {
+      case item_property.spell_on_equip(tables:, row: rune) {
         Ok(Some(spell4_id)) ->
           Ok(EquipSpell(spell4_id:, item2_id: Item2Id(rune.id)))
         Ok(None) | Error(_) -> Error(Nil)
       }
     })
   let reached =
-    list.fold(rows, [], fn(held, rune) { with_rune(tables:, held:, rune:) })
+    sets_held(tables:, runes: rows)
     |> list.flat_map(fn(held) {
       case item_set.get(tables:, id: ItemSetId(held.set_id)) {
         Ok(set) ->
-          list.map(bonuses_of(tables:, set:), fn(bonus) { #(bonus, held) })
+          bonuses_of(tables:, set:)
+          |> list.filter(fn(bonus) { bonus.required_power <= held.power })
+          |> list.map(fn(bonus) { #(bonus, held.level) })
         Error(Nil) -> []
       }
     })
-    |> list.filter(fn(pair) { { pair.0 }.required_power <= { pair.1 }.power })
   let set_spells =
     list.filter_map(reached, fn(pair) {
-      let #(bonus, held) = pair
+      let #(bonus, level) = pair
       case bonus.spell4_id {
         0 -> Error(Nil)
-        spell4_id -> Ok(SetSpell(spell4_id:, level: held.level))
+        spell4_id -> Ok(SetSpell(spell4_id:, level:))
       }
     })
   let set_changes =
@@ -114,57 +116,35 @@ pub fn of_item(
   ItemEffects(rune_spells:, set_spells:, set_changes:)
 }
 
-/// `held` with the rune's power merged into its set, at the end when the set is new.
-fn with_rune(
+/// Each set of `runes` once, in the order its first rune is held, its runes merged in slot
+/// order.
+fn sets_held(
   tables tables: table_store.Tables,
-  held held: List(Held),
-  rune rune: Item2,
+  runes runes: List(Item2),
 ) -> List(Held) {
-  case item_rune_instance.get(tables:, id: item2.item_rune_instance_id(rune)) {
-    Ok(row) if row.item_set_id != 0 && row.item_set_power != 0 -> {
-      let new =
-        Held(
-          set_id: row.item_set_id,
-          power: row.item_set_power,
-          level: rune.power_level,
-        )
-      case list.any(held, fn(one) { one.set_id == new.set_id }) {
-        False -> list.append(held, [new])
-        True ->
-          list.map(held, fn(one) {
-            case one.set_id == new.set_id {
-              False -> one
-              True -> {
-                // Both powers are above 0, and the division drops the remainder.
-                let power = one.power + new.power
-                let level =
-                  { one.level * one.power + new.level * new.power } / power
-                Held(..one, power:, level:)
-              }
-            }
-          })
-      }
-    }
-    Ok(_) | Error(Nil) -> held
-  }
+  let each =
+    list.filter_map(runes, fn(rune) {
+      use row <- result.map(rune_fit.set_of(tables:, rune:))
+      Held(
+        set_id: row.item_set_id,
+        power: row.item_set_power,
+        level: rune.power_level,
+      )
+    })
+  list.map(each, fn(one) { one.set_id })
+  |> list.unique
+  |> list.filter_map(fn(set_id) {
+    list.filter(each, fn(one) { one.set_id == set_id })
+    |> list.reduce(merged)
+  })
 }
 
-/// The equip spell an item row's special names (`ItemSpecial.spell4IdOnEquip`), or none; a
-/// special row the table lacks behind a non-zero `itemSpecialId00` is an error.
-pub fn special_spell(
-  tables tables: table_store.Tables,
-  row row: Item2,
-) -> Result(Option(Int), ItemPropertyError) {
-  case row.item_special_id00 {
-    0 -> Ok(None)
-    special_id ->
-      case item_special.get(tables:, id: ItemSpecialId(special_id)) {
-        Error(Nil) ->
-          Error(item_property.NoRow(table: "ItemSpecial", id: special_id))
-        Ok(special) if special.spell4_id_on_equip == 0 -> Ok(None)
-        Ok(special) -> Ok(Some(special.spell4_id_on_equip))
-      }
-  }
+/// A set's power and level with one more of its runes, the level rounded down
+/// (`0x14040c0b0`).
+fn merged(held: Held, rune: Held) -> Held {
+  let power = held.power + rune.power
+  let level = { held.level * held.power + rune.level * rune.power } / power
+  Held(..held, power:, level:)
 }
 
 /// The bonus ids of a set's twelve columns, 0 for none.
@@ -225,8 +205,8 @@ pub fn bonus_properties(
 /// the Spell4 and UnitProperty2 rows each ItemSetBonus names, the property one the client
 /// has a slot for (`unit_properties.client_property_slots`).
 pub fn requirements() -> List(table_store.Requirement) {
-  let lacking = fn(ids: List(Int), held: fn(Int) -> Bool) {
-    list.filter(ids, fn(id) { id != 0 && !held(id) })
+  let lacking = fn(ids: List(Int), lacks: fn(Int) -> Bool) {
+    list.filter(ids, fn(id) { id != 0 && lacks(id) })
   }
   [
     table_store.Requirement(
@@ -237,10 +217,7 @@ pub fn requirements() -> List(table_store.Requirement) {
         item_rune_instance.all(tables)
         |> list.map(fn(row) { row.item_set_id })
         |> lacking(fn(id) {
-          case item_set.get(tables:, id: ItemSetId(id)) {
-            Ok(_) -> True
-            Error(Nil) -> False
-          }
+          result.is_error(item_set.get(tables:, id: ItemSetId(id)))
         })
       },
     ),
@@ -254,10 +231,7 @@ pub fn requirements() -> List(table_store.Requirement) {
           list.map(bonus_columns(set:), fn(id) { id.value })
         })
         |> lacking(fn(id) {
-          case item_set_bonus.get(tables:, id: ItemSetBonusId(id)) {
-            Ok(_) -> True
-            Error(Nil) -> False
-          }
+          result.is_error(item_set_bonus.get(tables:, id: ItemSetBonusId(id)))
         })
       },
     ),
@@ -269,10 +243,7 @@ pub fn requirements() -> List(table_store.Requirement) {
         item_set_bonus.all(tables)
         |> list.map(fn(row) { row.spell4_id })
         |> lacking(fn(id) {
-          case spell4.get(tables:, id: Spell4Id(id)) {
-            Ok(_) -> True
-            Error(Nil) -> False
-          }
+          result.is_error(spell4.get(tables:, id: Spell4Id(id)))
         })
       },
     ),
@@ -284,11 +255,11 @@ pub fn requirements() -> List(table_store.Requirement) {
         item_set_bonus.all(tables)
         |> list.map(fn(row) { row.unit_property2_id })
         |> lacking(fn(id) {
-          id < unit_properties.client_property_slots
-          && case unit_property2.get(tables:, id: UnitProperty2Id(id)) {
-            Ok(_) -> True
-            Error(Nil) -> False
-          }
+          id >= unit_properties.client_property_slots
+          || result.is_error(unit_property2.get(
+            tables:,
+            id: UnitProperty2Id(id),
+          ))
         })
       },
     ),

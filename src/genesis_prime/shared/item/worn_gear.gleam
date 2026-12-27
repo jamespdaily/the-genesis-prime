@@ -43,8 +43,8 @@ pub type PropertyChange {
   PropertyChange(property: UnitProperty2Id, offset: Float, factor: Float)
 }
 
-/// A worn item's equip spell and the item that gives it, whose level the standing cast of the
-/// spell tells (`connection/casting.standing_changed`).
+/// The equip spell of a worn item or of a rune in it, and the item or rune it is from, whose
+/// level the standing cast of the spell tells (`unit/spell/casting.standing_changed`).
 pub type EquipSpell {
   EquipSpell(spell4_id: Int, item2_id: Item2Id)
 }

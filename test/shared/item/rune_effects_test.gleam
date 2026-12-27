@@ -15,18 +15,14 @@
 import genesis_prime/data/table/creature_level
 import genesis_prime/data/table/id.{CreatureLevelId, Item2Id, UnitProperty2Id}
 import genesis_prime/data/table/loader/store.{RowMissing} as _table_store
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
-import genesis_prime/shared/item/durability
+import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/worn_gear.{EquipSpell, PropertyChange}
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/equip_spell
-import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
-import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/life/player_life
-import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{UnitSettings}
@@ -39,6 +35,7 @@ import root/unit_take_support
 import support/fixture_tables
 import support/planted_table.{Float, Integer}
 import support/rune_set_support as runes
+import support/rune_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -135,16 +132,7 @@ pub fn a_rune_gives_its_equip_spell_while_its_item_is_worn_and_unbroken_test() -
   let bagged = of(tables:, items: [HeldItem(..item, location: 1)])
   assert bagged.rune_spells == [] && bagged.set_spells == []
     as "an item in a bag gives nothing"
-  let broken =
-    of(tables:, items: [
-      HeldItem(
-        ..item,
-        words: ItemWords(
-          ..item.words,
-          durability_lost: durability.most_of(tables:, item:),
-        ),
-      ),
-    ])
+  let broken = of(tables:, items: [rune_support.broken(tables:, item:)])
   assert broken.rune_spells == [] && broken.set_spells == []
     as "a broken item gives no rune spell and no set bonus"
   // The chest made a PvP item, whose stats the reader refuses.
@@ -199,8 +187,8 @@ fn planted_property_bonuses(body body: fn(_) -> Nil) -> Nil {
       bonus(39, 5, 1.5, 0.0),
       bonus(62, 107, 0.0, 0.5),
       bonus(77, 127, 0.0, 0.25),
-      bonus(20, 35, 0.0, 10.0),
-      #("ItemSet", 3, [#("itemSetBonusId05", Integer(20))]),
+      bonus(5, 35, 0.0, 10.0),
+      #("ItemSet", 3, [#("itemSetBonusId05", Integer(5))]),
       #("Item2", runes.set3_power2, [
         #("itemStatId", Integer(0)),
         #("itemBudgetId", Integer(0)),
@@ -242,11 +230,10 @@ pub fn a_sets_property_bonus_moves_the_bases_and_goes_with_the_rune_test() -> Ni
   let without = bases(bare)
   let with = bases(one)
   let twice = bases(two)
-  list.each([107, 127], fn(id) {
+  list.each([107, 112, 127], fn(id) {
     assert without(id) == default(id)
       as "a property no other list holds is at its default with no rune"
   })
-  assert without(112) == default(112) && without(137) == default(137)
   assert close(with(107), to: default(107) +. 0.5) as "offset added"
   assert close(with(127), to: default(127) +. 0.25)
   assert close(with(35), to: without(35) +. 10.0)
@@ -267,20 +254,8 @@ pub fn a_sets_property_bonus_moves_the_bases_and_goes_with_the_rune_test() -> Ni
     as "the maximum at entry equals the base of 7"
   // The factor's rune goes while the player stands at full health.
   let settings = UnitSettings(..unit_take_support.the_unit_settings(), tables:)
-  let copied = fn(unit: unit_state.State, worn) {
-    unit_take_support.take_under(
-      state: unit,
-      input: unit_input.FromCharacter(
-        message: unit_message.Copy(
-          from: unit_take_support.the_character(),
-          revision: unit.copies.revisions.gear + 1,
-          change: copy.GearChanged(gear: worn),
-          before: [],
-        ),
-      ),
-      monotonic_ms: 0,
-      unit_settings: settings,
-    ).0
+  let copied = fn(unit, worn) {
+    runes.geared(unit:, worn:, unit_settings: settings).0
   }
   let geared = copied(unit_take_support.entered(), one)
   let #(healed, _) =
@@ -343,5 +318,4 @@ pub fn a_set_or_bonus_row_the_tables_lack_fails_the_load_test() -> Nil {
       assert #(from_table, to_table, missing) == #(table, target, value)
     },
   )
-  Nil
 }

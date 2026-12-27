@@ -936,6 +936,23 @@ pub type EquipRequirements {
   )
 }
 
+/// The equip spell an item row's special names (`ItemSpecial.spell4IdOnEquip`), or none; a
+/// special row the table lacks behind a non-zero `itemSpecialId00` is an error.
+pub fn spell_on_equip(
+  tables tables: table_store.Tables,
+  row row: item2.Item2,
+) -> Result(Option(Int), ItemPropertyError) {
+  case row.item_special_id00 {
+    0 -> Ok(None)
+    special_id ->
+      case item_special.get(tables:, id: ItemSpecialId(special_id)) {
+        Error(Nil) -> Error(NoRow(table: "ItemSpecial", id: special_id))
+        Ok(special) if special.spell4_id_on_equip == 0 -> Ok(None)
+        Ok(special) -> Ok(Some(special.spell4_id_on_equip))
+      }
+  }
+}
+
 /// The Spell4 ids the client's items cast when used (`ItemSpecial.spell4IdOnActivate`),
 /// each once; an ItemSpecial row with none casts nothing.
 pub fn spells_on_activate(tables tables: table_store.Tables) -> List(Int) {

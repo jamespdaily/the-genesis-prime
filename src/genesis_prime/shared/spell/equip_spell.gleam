@@ -54,7 +54,7 @@ pub fn roots(
   use spells <- result.map(
     list.try_map(item2.all(tables), fn(row) {
       case rune_fit.is_rune(row) {
-        True -> rune_effects.special_spell(tables:, row:)
+        True -> item_property.spell_on_equip(tables:, row:)
         False -> of_row(tables:, row:)
       }
     }),
@@ -73,7 +73,7 @@ fn of_row(
   tables tables: table_store.Tables,
   row row: item2.Item2,
 ) -> Result(Option(Int), item_property.ItemPropertyError) {
-  use spell <- result.try(rune_effects.special_spell(tables:, row:))
+  use spell <- result.try(item_property.spell_on_equip(tables:, row:))
   case spell {
     None -> Ok(None)
     Some(_) ->

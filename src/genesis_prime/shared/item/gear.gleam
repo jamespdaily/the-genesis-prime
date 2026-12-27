@@ -118,7 +118,8 @@ pub fn of_items(
       #(#(item, fitting, result), unread)
     })
     |> list.unzip
-  let #(given, given_runes, unread) = keep_one_shield(read:)
+  let #(kept, unread) = keep_one_shield(read:)
+  let #(given, given_runes) = list.unzip(kept)
   let effects =
     list.map(given_runes, fn(runes) { rune_effects.of_item(tables:, runes:) })
   let unread = list.append(unread, list.flatten(unread_runes))
@@ -206,18 +207,14 @@ fn rune_properties(
   }
 }
 
-/// What each worn item gives, the runes of each item that gives something, and each that
-/// gives nothing with its reason: an item the reader refuses, and a second shield, whose
+/// What each worn item that gives something gives, with its runes, and each that gives
+/// nothing with its reason: an item the reader refuses, and a second shield, whose
 /// properties would share the first's.
 fn keep_one_shield(
   read read: List(
     #(HeldItem, List(Int), Result(ItemProperties, ItemPropertyError)),
   ),
-) -> #(
-  List(ItemProperties),
-  List(List(Int)),
-  List(#(Item2Id, ItemPropertyError)),
-) {
+) -> #(List(#(ItemProperties, List(Int))), List(#(Item2Id, ItemPropertyError))) {
   let #(kept, unread, _) =
     list.fold(read, #([], [], False), fn(so_far, one) {
       let #(kept, unread, has_shield) = so_far
@@ -236,8 +233,7 @@ fn keep_one_shield(
           }
       }
     })
-  let #(given, runes) = list.reverse(kept) |> list.unzip
-  #(given, runes, list.reverse(unread))
+  #(list.reverse(kept), list.reverse(unread))
 }
 
 /// Why a player's maximum health cannot be worked out.
