@@ -1248,6 +1248,18 @@ fn taken(
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
+    // A whisper's target answers it by itself while away or busy, unless it ignores the sender.
+    character_message.Told(tell: chat_tell.Whisper(speaker:, ..) as tell) -> {
+      let reply = case
+        list.contains(ignored_characters(state:), speaker.character_id)
+      {
+        True -> None
+        False -> own_status.reply(state: state.status)
+      }
+      let #(chat, effects) =
+        chat.told_answering(chat: state.chat, tell:, reply:)
+      chat_decided(state:, chat:, effects:)
+    }
     character_message.Told(tell: chat_tell.MailWaiting) ->
       mail_waiting(state:, rules:)
     character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
@@ -2478,7 +2490,8 @@ fn own_status_asked(
   let AccountId(account_id) = rules.account_id
   let #(status, effects) =
     own_status.asked(state: state.status, asked:, account_id:)
-  own_status_decided(state: State(..state, status:), rules:, effects:)
+  let chat = chat.presence_set(chat: state.chat, presence: status.presence)
+  own_status_decided(state: State(..state, status:, chat:), rules:, effects:)
 }
 
 /// The log lines, the frames and the save of the own status rule's effects, in that order.

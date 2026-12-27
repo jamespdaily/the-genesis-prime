@@ -5316,7 +5316,7 @@ process = "character_after_unit"
 evidence = "opcode.0x3a7"
 summary = "the client sets the player's presence state, at most once in 800 ms"
 fields = [
-  { name = "presence", kind = "unsigned", bits = 32, evidence = "opcode.0x3a7", named_by = "opcode.0x3a7", values_type = "FriendshipPresence", values = [ { value = 0, name = "available", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 1, name = "away", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 2, name = "busy", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 3, name = "invisible", evidence = "lua.FriendshipLib.AccountPresenceState" } ] },
+  { name = "presence", kind = "unsigned", bits = 3, evidence = "opcode.0x3a7", named_by = "opcode.0x3a7", values_type = "FriendshipPresence", values = [ { value = 0, name = "available", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 1, name = "away", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 2, name = "busy", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 3, name = "invisible", evidence = "lua.FriendshipLib.AccountPresenceState" } ] },
 ]
 
 [[message]]

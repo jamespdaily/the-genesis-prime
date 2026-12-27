@@ -58,6 +58,18 @@ pub fn character_name_fits(name: String) -> Bool {
   })
 }
 
+/// A display name (text rule 18): 3 to 32 of the text rules' letters and the digits, with no
+/// space (`0x1403e0b60.account_rules`, `0x1403e1170`).
+pub fn display_name_fits(name: String) -> Bool {
+  let characters = string.to_graphemes(name)
+  let count = list.length(characters)
+  count >= 3
+  && count <= 32
+  && list.all(characters, fn(character) {
+    ascii.is_digit(character) || ascii.is_text_rule_letter(character)
+  })
+}
+
 /// A guild rank's name (text rule 4): 1 to 16 units the client lets through, with no space
 /// first or last.
 pub fn rank_name_fits(name: String) -> Bool {

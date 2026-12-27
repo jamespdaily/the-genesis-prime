@@ -7629,6 +7629,69 @@ order by d.decor_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_own_status` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_own_status.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadOwnStatusRow {
+  LoadOwnStatusRow(
+    friend_requests_blocked: Bool,
+    display_name: Option(String),
+    public_note: String,
+    presence: Int,
+    ignores_strangers: Bool,
+    busy_reply: Option(String),
+  )
+}
+
+/// The player's own status at a load: the character's block of friend requests and the row of
+/// its account, the defaults where the account has none.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_own_status(
+  db: pog.Connection,
+  arg_1: Int,
+) -> Result(pog.Returned(LoadOwnStatusRow), pog.QueryError) {
+  let decoder = {
+    use friend_requests_blocked <- decode.field(0, decode.bool)
+    use display_name <- decode.field(1, decode.optional(decode.string))
+    use public_note <- decode.field(2, decode.string)
+    use presence <- decode.field(3, decode.int)
+    use ignores_strangers <- decode.field(4, decode.bool)
+    use busy_reply <- decode.field(5, decode.optional(decode.string))
+    decode.success(LoadOwnStatusRow(
+      friend_requests_blocked:,
+      display_name:,
+      public_note:,
+      presence:,
+      ignores_strangers:,
+      busy_reply:,
+    ))
+  }
+
+  "-- The player's own status at a load: the character's block of friend requests and the row of
+-- its account, the defaults where the account has none.
+select
+  character.friend_requests_blocked,
+  account_social.display_name,
+  coalesce(account_social.public_note, '') as public_note,
+  coalesce(account_social.presence, 0) as presence,
+  coalesce(account_social.ignores_strangers, false) as ignores_strangers,
+  account_social.busy_reply
+from character
+left join account_social on account_social.account_id = character.account_id
+where character.character_id = $1;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_quest_log` query
 /// defined in `./src/genesis_prime/platform/store/sql/load_quest_log.sql`.
 ///
@@ -10584,6 +10647,92 @@ from allowed;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `save_account_social` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_account_social.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveAccountSocialRow {
+  SaveAccountSocialRow(held: Int)
+}
+
+/// The account's row of its own status replaced whole, only while the character `$1` is the
+/// account `$2`'s and at the login `$3` (its `session_epoch`, as load_character.sql told that
+/// login). `$4` is the display name and `$8` the busy reply, each empty for none. A name another
+/// account holds, without regard to case, raises account_social_display_name_unique, and a value
+/// a check refuses raises that check. The row it returns says how many characters the statement
+/// found (`held`, 0 or 1): held 0 changed nothing.
+///
+/// The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+/// that is raising the epoch and then reads the epoch that login stored.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_account_social(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  arg_4: String,
+  arg_5: String,
+  arg_6: Int,
+  arg_7: Bool,
+  arg_8: String,
+) -> Result(pog.Returned(SaveAccountSocialRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveAccountSocialRow(held:))
+  }
+
+  "-- The account's row of its own status replaced whole, only while the character `$1` is the
+-- account `$2`'s and at the login `$3` (its `session_epoch`, as load_character.sql told that
+-- login). `$4` is the display name and `$8` the busy reply, each empty for none. A name another
+-- account holds, without regard to case, raises account_social_display_name_unique, and a value
+-- a check refuses raises that check. The row it returns says how many characters the statement
+-- found (`held`, 0 or 1): held 0 changed nothing.
+--
+-- The statement runs after lock_character_for_save.sql in one transaction, so it waits for a login
+-- that is raising the epoch and then reads the epoch that login stored.
+with allowed as (
+  select character.account_id
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+stored as (
+  insert into account_social (
+    account_id, display_name, public_note, presence, ignores_strangers, busy_reply
+  )
+  select
+    allowed.account_id, nullif($4::text, ''), $5, $6, $7, nullif($8::text, '')
+  from allowed
+  on conflict (account_id) do update set
+    display_name = excluded.display_name,
+    public_note = excluded.public_note,
+    presence = excluded.presence,
+    ignores_strangers = excluded.ignores_strangers,
+    busy_reply = excluded.busy_reply
+  returning 1
+)
+select count(*)::int as held
+from allowed;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.text(arg_4))
+  |> pog.parameter(pog.text(arg_5))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.parameter(pog.bool(arg_7))
+  |> pog.parameter(pog.text(arg_8))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `save_bind_point` query
 /// defined in `./src/genesis_prime/platform/store/sql/save_bind_point.sql`.
 ///
@@ -11304,6 +11453,58 @@ returning login_days;
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.int(arg_5))
   |> pog.parameter(pog.int(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `save_friend_requests_blocked` query
+/// defined in `./src/genesis_prime/platform/store/sql/save_friend_requests_blocked.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SaveFriendRequestsBlockedRow {
+  SaveFriendRequestsBlockedRow(held: Int)
+}
+
+/// Whether the character refuses friend requests, set only while the character `$1` is the
+/// account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how many
+/// characters the statement changed (`held`, 0 or 1).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn save_friend_requests_blocked(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  friend_requests_blocked: Bool,
+) -> Result(pog.Returned(SaveFriendRequestsBlockedRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SaveFriendRequestsBlockedRow(held:))
+  }
+
+  "-- Whether the character refuses friend requests, set only while the character `$1` is the
+-- account `$2`'s and at the login `$3` (its `session_epoch`). The row it returns says how many
+-- characters the statement changed (`held`, 0 or 1).
+with stored as (
+  update character
+  set friend_requests_blocked = $4
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+  returning 1
+)
+select count(*)::int as held
+from stored;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.bool(friend_requests_blocked))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

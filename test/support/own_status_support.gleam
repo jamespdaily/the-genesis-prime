@@ -8,6 +8,7 @@ import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Ask}
+import genesis_prime/character/chat/chat
 import genesis_prime/character/friendship/own_status
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
@@ -56,6 +57,7 @@ pub fn social() -> store.AccountSocial {
 }
 
 /// The player holding the presence `now`, the store holding `stored`, and both replies typed.
+/// Its chat speaker carries the same presence, as every join and state change leaves it.
 pub fn holding(
   state state: State,
   now now: FriendshipPresence,
@@ -63,6 +65,7 @@ pub fn holding(
 ) -> State {
   character.State(
     ..state,
+    chat: chat.presence_set(chat: state.chat, presence: now),
     status: own_status.State(
       stored: store.OwnStatus(social: stored, friend_requests_blocked: False),
       presence: now,

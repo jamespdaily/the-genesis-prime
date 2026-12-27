@@ -19986,7 +19986,7 @@ name = "ReadFriendshipResult"
 statement = "Message 0x3a6 (934), world server to client: the player's own account status. Body in wire order: a wide text (the public note), a wide text (the display name), the presence state (3 bits) and the ignore-stranger-invites flag (1 bit). The client keeps the two texts, the state and the flag and raises FriendshipAccountPersonalStatusUpdate. FriendshipLib.GetPersonalStatus() returns the display name as strDisplayName, the note as strPublicNote and the state as nPresenceState. A status never sent does not leave a nil for Lua: the client's text converter (0x14018f28c) hands Lua a text of no characters, so FriendsList.lua line 1326, which formats strDisplayName when the Add Friend button is pressed, cannot fail for an unset name; what raised the add-on error the player met on 2026-12-02 is open (its text was not captured)."
 proof = "Registered in 0x14006c290 line 866 (saved C hash 8eb22adb6de47956): id 0x3a6, record 24 bytes, reader 0x14009c7a0 (ReadWideText into the record's first word, ReadWideText into its second, ReadBits32 3, ReadBits32 1). The jump table of HandleWorldMessage (0x1403f1344, index id minus 0x61) gives the case 0x1403f0aaf: lea rcx, [rsi+0x6838]; mov rdx, rdi; call 0x1405e16c0. Handler 0x1405e16c0 (saved C hash 2580df99bb1ce2aa): copies the first text to the manager's word at +0x298 and the second to +0x2a0, stores the 3-bit value at +0x290 and +0x2f0 and the flag at +0x2a8, and raises 'FriendshipAccountPersonalStatusUpdate'. GetPersonalStatus 0x1405e2d90 (saved C): pushes nPresenceState from +0x2f0, strDisplayName from +0x2a0, then strPublicNote from +0x298, so the second text is the display name. Emulator: vector.opcode.0x3a6.body."
 grade = "fairly sure"
-gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting with the add-on error capture, or the error dialog's copied text, records it. Whether the client refuses a blank display name when a player adds a friend is not read: the server sends a blank one for now. Review of 2026-12-03: the earlier claim that an unset status raises the error at FriendsList.lua:1326 was wrong."
+gap = "The cause of the Add Friend error of 2026-12-02 is open: a live sitting with the add-on error capture, or the error dialog's copied text, records it. Whether the client refuses a blank display name when a player adds a friend is not read: the server sends a blank one for an account that set none. Review of 2026-12-03: the earlier claim that an unset status raises the error at FriendsList.lua:1326 was wrong."
 
 ["vector.opcode.0x3a6.body"]
 statement = "Message 0x3a6's body read by the client: the note 'Hi', the display name 'Jo', presence 2 and the ignore flag 1 are the 84 bits 04 48 00 69 00 04 4a 00 6f 00 0a (11 bytes), which the reader takes back as those two texts (the first at the record's first word), the 3-bit value 2 and the flag 1, with success."
@@ -28560,4 +28560,129 @@ grade = "sure"
 name = "RegisterWorldObject"
 statement = "Registers a model placed in the world under its 64-bit id and WorldSocket id, when its part of the map is loaded. When a unit that names that pair already exists, the unit is given the model now; so the server may create the unit of a decor's prop or of a house door before the client has loaded the model. When the model is there first, the unit gets it on its own arrival. The models of decor and of house doors both come this way. A model with id 0 is not registered."
 proof = "Pair: 0x1403675ff cmp qword ptr [rdi + 0x58], 0x0 (id 0: skipped); 0x14036761f call 0x14036fd60 looks the pair up; found: 0x140367644 mov r15d, dword ptr [rsp + 0x20] (the unit id held there), 0x1403676af mov dword ptr [rdi + 0x68], r15d, 0x140367706 call rax (the callback of record 0x14043e900); not found: 0x140367749 call 0x14036fcb0 files the model with unit 0. The other order is 0x140369aa0: 0x140369cb3 call rax, or the unit is filed with no model at 0x140369d30. The way of a decor's model: 0x1404c46fe call qword ptr [r10 + 0xc8], and of a door's: 0x1405b2792 call qword ptr [r10 + 0xc8], both on the client's world. Slot 0xc8 of the world's class table 0x140b65830 is 0x140368a40 (slot 0x140 is 0x140369aa0): 0x140368ab0 call 0x140376c10 keeps the pair (0x140376c4c mov qword ptr [rbx + 0x58], rax; 0x140376c59 mov qword ptr [rbx + 0x60], rax) and puts the model in the world's list (0x140376cec mov qword ptr [rcx], rbx). It is spread over its map cells by 0x140378110 (0x1403783e2 call 0x14038f600), and registered at 0x14038f686 call 0x1403675c0 when the cell is loaded, or at 0x14038f8f8 call 0x1403675c0 when the cell loads later (0x14037c9a5 call 0x14038f890). Those two calls are the only ones."
+grade = "sure"
+
+["opcode.0xb8"]
+statement = "Message 0xb8 (184), client to world server: the 'Allow friend requests' switch of the friends window (FriendshipLib.SetLock). Body: one bit, 1 to block."
+proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0xb8: one bit. FriendshipLib.SetLock 0x14070e010: 0x14070e04d mov edx, 0xb8, then SendWorldMessage. FriendsList.lua 1488-1490 passes the unchecked state as blocked."
+grade = "sure"
+
+["opcode.0xfe"]
+statement = "Message 0xfe (254), world server to client: the player's character flags, 32 bits, stored whole. The client raises CharacterFlagsUpdated; bit 1 is what FriendshipLib.IsLocked returns (friend requests blocked). Other bits belong to other switches (message 0x170 toggles bit 3 and 0x10c bits 5, 6, 7 and 9), so the server sends the whole word."
+proof = "HandleWorldMessage case 0x1403ef871 (jump table 0x1403f1344 entry 254): 0x1403ef888 mov dword ptr [rsi+0x6328], eax, then RaiseUiEvent. IsLocked 0x14070dfe0: 0x14070dfeb mov edx, [rax+0x6328]; shr edx; and edx, 1. The client's own reader through scripts/client_oracle.py check 0xfe 02000000 (2026-12-26): ACCEPTED whole, 32 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x39b"]
+statement = "Message 0x39b, client to world server: set the player's account display name, after text rule 18. Body in wire order: the name (wide text)."
+proof = "Writer 0x14007ae80 run by scripts/message_layout.py draft 0x39b. Sender 0x1405df280: 0x1405df326 mov edx, 0x39b."
+grade = "sure"
+
+["opcode.0x39c"]
+statement = "Message 0x39c, world server to client: an account's display name: account id (32 bits), name (wide text). For the player's own account id it sets the personal status's strDisplayName, else the account friend's strCharacterName."
+proof = "Handler 0x1405e13a0. The client's own reader through scripts/client_oracle.py check 0x39c 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read; the same bytes cut by one byte are REFUSED. 0x1405e13b9 mov r8d, the player's own account id; 0x1405e143b mov stores the own display name."
+grade = "sure"
+
+["opcode.0x39e"]
+statement = "Message 0x39e, client to world server: ignore or take account friend requests of strangers. Body in wire order: one bit."
+proof = "Writer 0x14007e610 run by scripts/message_layout.py draft 0x39e. Sender 0x14070e5d0: 0x14070e641 mov edx, 0x39e."
+grade = "sure"
+
+["opcode.0x3a5"]
+statement = "Message 0x3a5, world server to client: the account's friendship privacy flags, 32 bits; bit 1 is bIgnoreStrangerInvites."
+proof = "Handler HandleWorldMessage case 0x1403f0ac5: 0x1403f0ad5 and eax, 2; 0x1403f0adf mov [rsi+0x6ae0], eax; raises FriendshipAccountPersonalStatusUpdate. The client's own reader through scripts/client_oracle.py check 0x3a5 02000000 (2026-12-26): ACCEPTED whole, 32 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3a7"]
+statement = "Message 0x3a7, client to world server: set the player's presence (FriendshipLib.AccountPresenceState); sent at most once in 800 ms (0x1405df720.timer). Body in wire order: the presence state (3 bits)."
+proof = "Writer 0x14007edf0 run by scripts/message_layout.py draft 0x3a7. Sender 0x1405df720: 0x1405df757 mov edx, 0x3a7. FriendsList.lua 1505-1508 and 1569."
+grade = "sure"
+
+["opcode.0x3aa"]
+statement = "Message 0x3aa, world server to client: an account's presence: account id (32 bits), state (3 bits, FriendshipLib.AccountPresenceState). For the player's own id it confirms the state 0x3a7 asked; else it sets the account friend's. What the own id's does is in 0x1405e1540."
+proof = "Handler 0x1405e1540. The client's own reader through scripts/client_oracle.py check 0x3aa 0700000003 (2026-12-26): ACCEPTED whole, 35 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1557 mov r8d, the own account id; 0x1405e15b8 mov stores the state the server holds."
+grade = "sure"
+
+["opcode.0x3ac"]
+statement = "Message 0x3ac, client to world server: set the player's public note, after text rule 20. Body in wire order: the note (wide text)."
+proof = "Writer 0x14007ae80 run by scripts/message_layout.py draft 0x3ac. Sender 0x1405df1b0: 0x1405df259 mov edx, 0x3ac."
+grade = "sure"
+
+["opcode.0x3ad"]
+statement = "Message 0x3ad, world server to client: an account's public note: account id (32 bits), note (wide text); the player's own or an account friend's."
+proof = "Handler 0x1405e1200 with 0x1405dcb20. The client's own reader through scripts/client_oracle.py check 0x3ad 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3b7"]
+statement = "Message 0x3b7, client to world server: set the auto responses, each after text rule 7; wrapper value 0x0b. Body in wire order: the away message (wide text), the busy message (wide text)."
+proof = "Writer 0x14007e4b0 run by scripts/message_layout.py draft 0x3b7. Sender 0x1405de2e0: 0x1405de486 mov edx, 0x3b7. FriendshipLib.SetAwayFromKeyboardMessage 0x14070e400 and SetDoNotDisturbMessage 0x14070e450."
+grade = "sure"
+
+["0x1403e0b60.account_rules"]
+statement = "Text bounds the client checks before it sends the account and auto response texts, in UTF-16 units: rule 7 (auto response) 1 to 499; rule 18 (display name) 3 to 32; rule 19 (private note) 0 to 64; rule 20 (public note) 0 to 128; rule 21 (email) 5 to 250; rule 22 (invite note) 0 to 128. Rule 7 has no flag: an empty auto response and a line break are refused. Rule 18 has the flags 0x30: a display name is letters and digits only, with no space. Rules 19 and 20 have the flag 0x80: an empty note is allowed, a line break is not."
+proof = "InitTextRules 0x1403e0b60, rule slot = 0x140c89730 + 0x18 x number, holding flags, least and bound (the bound includes the ending 0): 0x1403e0f09/0x1403e0f14 (1, 0x1f4); 0x1403e0fb9/0x1403e0fc4 (3, 0x21); slot 0x140c898f8 (0, 0x41); 0x1403e0ff5/0x1403e0ffc (0, 0x81); 0x1403e1011/0x1403e101c (5, 0xfb); 0x1403e1031/0x1403e1038 (0, 0x81). Numbers per GameLib.CodeEnumUserText; CheckTextRule requires the unit at bound minus 1 to be the ending 0 (0x1403e0b60.rule_12.units). Read at 0x1403e0f14 mov qword ptr (rule 7's bound), 0x1403e0fc4 mov qword ptr (rule 18's). Flags: 0x1403e0faf mov dword ptr [0x140c898e0], 0x30 (rule 18); 0x1403e0fcf mov dword ptr [0x140c898f8], 0x80 (rule 19); 0x1403e0feb mov dword ptr [0x140c89910], 0x80 (rule 20); rule 7's flag word at 0x140c897d8 is stored 0 (saved C line 158). Flag meanings: CheckTextRule 0x1403e1170."
+grade = "sure"
+
+["0x1405df560"]
+name = "SetOwnPresence"
+statement = "Sets the player's own presence state. An away reply that is empty becomes text 552510 ('Currently away from keyboard.') and an empty busy reply text 552512 ('Do not disturb.'). In the world, when a reply was filled in or is still owed, it sends both replies in 0x3b7 before the state, so in each play the server has both replies before the first change of state. It changes nothing while the own state is 4 (not yet told by the server) or is the state asked. It raises FriendshipAccountPersonalStatusUpdate, prints text 552503 (away) or 552505 (busy), starts the idle timer for state 0 (0x1405df430) and stops it for any other, and sends the state (0x1405df720)."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df58d mov edx, 0x86e3e; 0x1405df5d1 mov edx, 0x86e40; 0x1405df60b cmp dword ptr [r9+0x7b48], 0x7f; 0x1405df632 mov edx, 0x3b7 then 0x1405df65c call SendWorldMessageKind0B; 0x1405df676 cmp eax, 0x4; 0x1405df6aa mov edx, 0x86e37; 0x1405df6b6 mov edx, 0x86e39; 0x1405df6ea call 0x1405df430; 0x1405df700 call 0x1405df720. Texts by scripts/client_files.py."
+grade = "sure"
+
+["0x1405e1540"]
+name = "HandleAccountPresence"
+statement = "Handles 0x3aa. For the player's own account id (the one of opcode.0x58f.account_id) it keeps the state as the one the server holds, prints that the player is no longer away or busy (texts 552501 and 552502) when the state becomes 0, and takes it as the own state when that is still 4. When the own state then differs, it sends 0x3a7 again (0x1405df720). So a server that answers with another state than the last one asked is asked again every 800 ms, and one that never answers leaves the state unconfirmed. For another account it sets the account friend's state."
+proof = "Disassembly by the query process (2026-12-26): 0x1405e1557 mov r8d, dword ptr [rax+0x1668]; 0x1405e1578 mov edx, 0x86e35; 0x1405e1584 mov edx, 0x86e36; 0x1405e15ae cmp dword ptr [rdi+0x2f0], 0x4; 0x1405e15b8 mov dword ptr [rdi+0x290], eax (the server's); 0x1405e15c0 mov dword ptr [rdi+0x2f0], eax (the own, only after the test for 4); 0x1405e15cc cmp dword ptr [rdi+0x290], eax; 0x1405e1605 call 0x1405df720."
+grade = "sure"
+
+["0x1405dd5a0.start_state"]
+statement = "The friendship manager, made new for each play, starts with the own presence state and the state the server holds both 4 (not told yet), the ignore-stranger flag 0, both auto replies empty and a mark that they are still owed to the server. Message 0x3a6 replaces the states."
+proof = "Constructor 0x1405dd5a0 disassembled by the query process (2026-12-26): 0x1405dd693 mov dword ptr [rbx+0x290], 0x4; 0x1405dd731 mov dword ptr [rbx+0x2f0], 0x4; 0x1405dd76b mov dword ptr [rbx+0x340], 0x1; 0x1405dd6ab stores 0 at +0x2a8."
+grade = "sure"
+
+["0x1405df280"]
+name = "SendDisplayName"
+statement = "Sends the display name in 0x39b. It raises FriendshipResult 33 for a name text rule 18 refuses and 39 for one the word filter refuses, 30 within the send limit, and sends nothing before the server has told the own status."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df326 mov edx, 0x39b. 0x1405df29d mov edx, 0x12 then 0x1405df2a5 call CheckTextRule; 0x1405df2b1 mov dword ptr [rsp+0x20], 0x21; 0x1405df304 mov dword ptr [rsp+0x20], 0x27; 0x1405df311 cmp dword ptr [rdi+0x290], 0x4; the limit 0x1405df290 call 0x1405df7c0."
+grade = "sure"
+
+["0x1405df1b0"]
+name = "SendPublicNote"
+statement = "Sends the public note in 0x3ac. It raises FriendshipResult 33 (not 32, InvalidPublicNote) for a note text rule 20 refuses and 31 for one the word filter refuses, 30 within the send limit, and sends nothing before the server has told the own status."
+proof = "Disassembly by the query process (2026-12-26): 0x1405df1cd mov edx, 0x14 then 0x1405df1d5 call CheckTextRule; 0x1405df1e1 mov dword ptr [rsp+0x20], 0x21; 0x1405df237 mov dword ptr [rsp+0x20], 0x1f; 0x1405df244 cmp dword ptr [rdi+0x290], 0x4; 0x1405df259 mov edx, 0x3ac."
+grade = "sure"
+
+["0x14070e5d0"]
+name = "SetIgnoreStrangerInvites"
+statement = "FriendshipLib's switch for stranger requests: it sends 0x39e only when the value differs from the one held, and holds the new value at once without waiting for the server. Message 0x3a5 replaces it, so the server needs to answer only to correct it."
+proof = "Disassembly by the query process (2026-12-26): 0x14070e641 mov edx, 0x39e; 0x14070e651 mov dword ptr [r14+0x6ae0], ebx, right after 0x14070e64a call SendGameMessageKind13."
+grade = "sure"
+
+["vector.opcode.0x3aa.body"]
+statement = "Message 0x3aa's body 07 00 00 00 02 is account 7 with state 2 (busy)."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3aa 0700000002 (2026-12-26): ACCEPTED whole, 35 bits read, 5 padding bits. Bytes: 07 00 00 00 02. Handler: 0x1405e1557 mov r8d, dword ptr [rax+0x1668] is compared with the first field."
+grade = "sure"
+
+["vector.opcode.0xfe.body"]
+statement = "Message 0xfe's body 02 00 00 00 is the flags word with friend requests blocked."
+proof = "The client's own reader through scripts/client_oracle.py check 0xfe 02000000 (2026-12-26): ACCEPTED whole, 32 bits read. Bytes: 02 00 00 00. Handler: 0x1403ef888 mov dword ptr [rsi+0x6328], eax."
+grade = "sure"
+
+["vector.opcode.0x39c.body"]
+statement = "Message 0x39c's body 07 00 00 00 04 4e 00 6d 00 is account 7 with the name 'Nm'."
+proof = "The client's own reader through scripts/client_oracle.py check 0x39c 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read. Bytes: 07 00 00 00 04 4e 00 6d 00. Handler: 0x1405e13b9 mov r8d, the own account id, is compared with the first field."
+grade = "sure"
+
+["vector.opcode.0x3ad.body"]
+statement = "Message 0x3ad's body 07 00 00 00 04 4e 00 6d 00 is account 7 with the note 'Nm'."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3ad 07000000044e006d00 (2026-12-26): ACCEPTED whole, 72 bits read. Bytes: 07 00 00 00 04 4e 00 6d 00. Handler 0x1405e1200 with 0x1405dcb20."
+grade = "sure"
+
+["vector.opcode.0x3a5.body"]
+statement = "Message 0x3a5's body 02 00 00 00 is the flags with stranger requests ignored."
+proof = "The client's own reader through scripts/client_oracle.py check 0x3a5 02000000 (2026-12-26): ACCEPTED whole, 32 bits read. Bytes: 02 00 00 00. Handler: 0x1403f0ad5 and eax, 0x2; 0x1403f0adf mov dword ptr [rsi+0x6ae0], eax."
+grade = "sure"
+
+["opcode.0xfe.start"]
+statement = "The character flags word of 0xfe is 0 in the game object, which each play makes new, so a play whose word is 0 needs no 0xfe."
+proof = "Constructor 0x1403e1400 disassembled by the query process (2026-12-26): 0x1403e2c13 mov dword ptr [rbx+0x6328], r15d, cleared by 0x1403e2601 xor r15d, r15d (saved C line 868 stores 0)."
 grade = "sure"
