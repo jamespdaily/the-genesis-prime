@@ -695,6 +695,7 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
       "character/friendship/friend_status",
       messages_of(client_route.FriendWindow),
     ),
+    #("character/group/finder", messages_of(client_route.Finder)),
   ])
 }
 

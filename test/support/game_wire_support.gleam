@@ -412,6 +412,15 @@ pub fn new_player_at_level(
   )
 }
 
+/// The character ids of the players the frames create.
+pub fn players_in(frames: List(Frame)) -> List(Int) {
+  // Creatures are created by the same message, so each frame is read alone.
+  list.filter_map(frames, fn(frame) {
+    game_client.player_created_in(frames: [frame])
+  })
+  |> list.map(fn(player) { player.character_id })
+}
+
 /// A player as `new_player` makes it, of the class, the path and the level given, with the
 /// GUIDs of its account (`guid_of(0x20 + number)`) and its key (`guid_of(number)`) that
 /// `guid_of` builds: the library's counts repeat every 256 numbers, so a run of more

@@ -763,6 +763,7 @@ fn character_intent(
     | intent_character.HousingPlug(..)
     | intent_character.HousingVisit(..)
     | intent_character.Instance(..)
+    | intent_character.Finder(..)
     | intent_character.GridCraft(..) ->
       connection_link_host.taken(
         session:,

@@ -246,6 +246,9 @@ pub type Message {
   /// (`objective.settle`) against the unit's `facts`, and gives the unit the gear the worn
   /// items now give when that changed.
   HeldChanged(facts: unit_facts.Facts)
+  /// The player is moved into the copy `copy` of its group finder's match, with the unit's
+  /// `facts`: a dead player is not moved, and one between two maps stays owed the move.
+  MatchMoved(copy: MapId, facts: unit_facts.Facts)
   /// The visit's timer fired (`VisitDue` of `Trigger`): the changes gathered are read from the
   /// store (`visit`), the unit's place and health kept for the answer.
   VisitReading(facts: unit_facts.Facts)
@@ -556,6 +559,8 @@ pub type Trigger {
   QuestFinished(quest_id: Int)
   /// What the player holds changed in a way a development command decides (`HeldChanged`).
   HeldChange
+  /// The move into the copy `copy` of the player's match (`MatchMoved`).
+  MatchMove(copy: MapId)
   /// The home the player visits is due to be read, for which the unit's place and health are
   /// read: a read that finds nothing to show sends the player home.
   VisitDue
