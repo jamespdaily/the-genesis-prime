@@ -94,6 +94,10 @@ const trail_spacing = 1.0
 /// The most places of the trail kept, the latest ones.
 const trail_most = 100
 
+/// How far inside its attack's range a closing bot aims, in metres, so that rounding does
+/// not leave it outside the range of a target of hit radius 0: the server's own choice.
+const inside_range = 0.1
+
 /// A bot that stands at `place` with no cast open.
 pub fn new(place place: Place) -> Bot {
   Bot(path: creature_path.Standing(at: place), trail: [], phase: Idle(0))
@@ -244,7 +248,8 @@ fn attacking(
       case distance >. reach {
         // Straight to it, which can cut through a hill: a stated gap.
         True -> {
-          let fraction = { distance -. attack.range } /. distance
+          let fraction =
+            { distance -. { attack.range -. inside_range } } /. distance
           let to = creature_path.along(from: here, to: place, fraction:)
           let heading =
             creature_path.distance(from: creature_path.end(bot.path), to: place)
@@ -293,7 +298,9 @@ fn stopped(
   }
 }
 
-/// The bot sent along the path, and woken when it has run it.
+/// The bot sent along the path, and woken when it has run it. A bot that does not run at
+/// its owner's speed (`creature_path.runs`) is stopped where it is and not woken: nothing
+/// changes for it until the owner's next input, which steps it again.
 fn run(
   bot bot: Bot,
   from from: Place,
@@ -315,10 +322,15 @@ fn run(
     Error(creature_path.TooManyPoints(..)) ->
       creature_path.straight(from:, to:, speed: seen.speed, now_ms: seen.now_ms)
   }
-  #(Bot(..bot, path:), [
-    Ran(path),
-    Wait(creature_path.arrives_ms(path, seen.now_ms) - seen.now_ms),
-  ])
+  case path {
+    creature_path.Standing(..) -> stopped(bot:, here: from, now_ms: seen.now_ms)
+    creature_path.Running(..)
+    | creature_path.Timed(..)
+    | creature_path.Routed(..) -> #(Bot(..bot, path:), [
+      Ran(path),
+      Wait(creature_path.arrives_ms(path, seen.now_ms) - seen.now_ms),
+    ])
+  }
 }
 
 /// The places between `first` and the end of the way from it through `rest`, and that end:

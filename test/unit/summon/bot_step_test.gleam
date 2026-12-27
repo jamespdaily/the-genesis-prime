@@ -1,22 +1,16 @@
 //// One bot's step (genesis_prime/unit/summon/bot_step): where it goes and when it attacks.
 //// Each attack is the plan of the client's summon row: the range and the cast time are the
 //// attack spell's columns, the period is the one the summon's tooltip names (texts 390382
-//// Artillerybot, 390920 Repairbot, 390229 Diminisherbot). The distances of the follow are
+//// Artillerybot, 390229 Repairbot, 390920 Diminisherbot). The distances of the follow are
 //// guesses after bezgelor.
 
-import genesis_prime/data/table/id.{
-  Creature2Id, Spell4BaseId, Spell4EffectsId, Spell4Id,
-}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/platform/step/step.{TimerId}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/spell_plan.{type BotAttack}
-import genesis_prime/shared/spell/summon
 import genesis_prime/unit/summon/bot_step.{
   type Effect, type Target, CastStarted, Creature, NotACreature, Placed, Ran,
   Seen, Struck,
 }
-import genesis_prime/unit/summon/summoned_unit
 import gleam/float
 import gleam/list
 import gleam/option.{type Option, None}
@@ -260,29 +254,96 @@ pub fn a_bot_whose_target_is_gone_goes_back_to_its_owner_test() -> Nil {
     <=. 2.51
 }
 
-pub fn an_attack_timer_of_a_bot_that_is_gone_does_nothing_test() -> Nil {
-  use <- owned_test.run(5000)
-  let summon =
-    summon.Summon(
-      key: summon.Key(cast_id: 1, effect_id: Spell4EffectsId(97_661), phase: 0),
-      unit_id: 1_073_748_992,
-      spell4_id: Spell4Id(artillery),
-      spell4_base: Spell4BaseId(27_002),
-      bot: summon.Bot(creature_id: Creature2Id(42_683), attack: None),
-      limiter: None,
+pub fn a_bot_that_does_not_run_is_stopped_and_not_woken_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let still = fn(bot, attack, owner, target, now_ms) {
+    bot_step.step(
+      bot:,
+      attack:,
+      seen: Seen(owner:, speed: 0.0, target:, cast_id: 900, now_ms:),
+    ).1
+  }
+  let bot = bot_step.new(place: here(0.0, 0.0))
+  let #(running, _) =
+    step(bot:, attack: None, owner: here(10.0, 0.0), target: Error(Nil), at: 0)
+  list.each(
+    [
+      #("following", still(bot, None, here(10.0, 0.0), Error(Nil), 100), []),
+      #(
+        "closing in",
+        still(
+          bot,
+          attack_of(diminisher),
+          here(1.0, 0.0),
+          Ok(foe(at: here(20.0, 0.0))),
+          100,
+        ),
+        [],
+      ),
+      // Its viewers still run it along the path it was sent: 8 m/s for 500 ms.
+      #("running", still(running, None, here(0.0, 20.0), Error(Nil), 500), [
+        Placed(here(4.0, 0.0)),
+      ]),
+    ],
+    fn(row) {
+      let #(name, effects, expected) = row
+      assert effects == expected as name
+    },
+  )
+}
+
+pub fn a_bot_sent_at_a_target_of_no_size_attacks_when_it_arrives_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let origin = here(0.0, 0.0)
+  let short =
+    list.filter(
+      [
+        #(diminisher, here(20.0, 0.0)),
+        #(diminisher, here(7.3, 4.1)),
+        #(diminisher, here(11.7, -3.9)),
+        #(diminisher, here(-9.2, 13.6)),
+        #(diminisher, here(3.3, 8.8)),
+        #(diminisher, here(-12.5, -17.25)),
+        #(artillery, here(40.0, 0.0)),
+        #(artillery, here(31.7, 12.9)),
+        #(artillery, here(-28.4, 33.3)),
+        #(artillery, here(17.1, -44.6)),
+        #(artillery, here(55.5, 5.5)),
+        #(repair, here(23.9, 36.2)),
+      ],
+      fn(row) {
+        let #(spell4_id, at) = row
+        let attack = attack_of(spell4_id)
+        let target =
+          Ok(Creature(
+            unit_id: 50,
+            life: 1,
+            place: at,
+            hit_radius: 0.0,
+            alive: True,
+            fighting: True,
+          ))
+        let #(bot, sent) =
+          step(
+            bot: bot_step.new(place: origin),
+            attack:,
+            owner: origin,
+            target:,
+            at: 10_000,
+          )
+        let assert [path] = runs(sent) as "the target is out of range"
+        let #(_, there) =
+          step(
+            bot:,
+            attack:,
+            owner: origin,
+            target:,
+            at: creature_path.arrives_ms(path:, now_ms: 10_000),
+          )
+        started(there) == []
+      },
     )
-  let out =
-    summoned_unit.added(
-      state: summoned_unit.new(),
-      summon:,
-      place: here(0.0, 0.0),
-    )
-  let assert Ok(running) =
-    summoned_unit.timer_bot(state: out, timer: TimerId(50))
-    as "the first bot's timer is 50"
-  assert running.summon.key == summon.key
-  let gone = summoned_unit.removed(state: out, key: summon.key)
-  assert summoned_unit.timer_bot(state: gone, timer: TimerId(50)) == Error(Nil)
+  assert short == [] as "each of these bots casts when it arrives"
 }
 
 pub fn a_bruiserbot_follows_and_does_not_attack_yet_test() -> Nil {

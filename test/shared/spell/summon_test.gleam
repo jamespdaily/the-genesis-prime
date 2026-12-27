@@ -9,8 +9,8 @@ import genesis_prime/data/table/id.{
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/summon.{
-  type Effect, type State, Bot, EndCast, Ended, Gone, Key, LimiterStarted,
-  OwnerDied, Summoned,
+  type Effect, type State, Bot, EndCast, Gone, Key, LimiterStarted, OwnerDied,
+  Summoned,
 }
 import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/unit/cast/cast
@@ -218,7 +218,7 @@ pub fn a_summon_ended_before_its_limiter_starts_leaves_no_stack_test() -> Nil {
   use <- owned_test.run(5000)
   let #(state, _) = run([summoned(1, repair)])
   let assert [only] = summon.summons(state)
-  let #(state, ended) = summon.step(state, Ended(key: only.key))
+  let #(state, ended) = summon.step(state, OwnerDied)
   assert ended == [Gone(only)]
   let #(state, late) =
     summon.step(state, LimiterStarted(cast_id: 1, limiter: 101))
@@ -262,10 +262,12 @@ pub fn a_stale_end_or_limiter_start_for_an_ended_summon_changes_nothing_test() -
   let #(state, _) =
     run([summoned(1, artillery), LimiterStarted(cast_id: 1, limiter: 101)])
   let assert [only] = summon.summons(state)
-  let #(ended, effects) = summon.step(state, Ended(key: only.key))
+  let without_it = summon.ActionSetChanged(bases: set.new())
+  let #(ended, effects) = summon.step(state, without_it)
   assert effects == [Gone(only), EndCast(101)]
+  // The end's own EndCast comes back as the limiter's end, and the others may still follow.
   list.each(
-    [Ended(key: only.key), summon.LimiterEnded(limiter: 101)],
+    [summon.LimiterEnded(limiter: 101), without_it, OwnerDied],
     fn(input) {
       let #(after, effects) = summon.step(ended, input)
       assert effects == []
@@ -320,7 +322,8 @@ pub fn a_new_bot_never_takes_the_unit_id_of_one_that_is_out_test() -> Nil {
     assert still.unit_id == kept.unit_id
     assert made.unit_id != kept.unit_id
       as "the id of the bot that is out is not given again"
-    summon.step(state, Ended(key: made.key)).0
+    let others = set.from_list([Spell4BaseId(repair)])
+    summon.step(state, summon.ActionSetChanged(bases: others)).0
   })
   Nil
 }

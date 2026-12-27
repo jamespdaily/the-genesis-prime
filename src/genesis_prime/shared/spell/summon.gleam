@@ -6,7 +6,7 @@
 //// ```
 //// cast rule's go ─▶ Summoned(key, spell, bot) ─▶ rule ─▶ Made(summon)   ─▶ owner's frames, the map's news
 //// the limiter's cast starts, ends ──────────────▶      ─▶ Gone(summon)   ─▶ the same, taken away
-//// death, leave, action set, an end of one ──────▶      ─▶ EndCast(id)    ─▶ the cast rule ends the limiter
+//// death, leave, action set ─────────────────────▶      ─▶ EndCast(id)    ─▶ the cast rule ends the limiter
 //// ```
 ////
 //// - **A summon's key** is (cast id, Spell4Effects row id, go phase): each cast has its own
@@ -77,8 +77,6 @@ pub type Input {
   /// The cast `limiter` has ended by the cast rule: the owner removed the buff, or a row
   /// took it off.
   LimiterEnded(limiter: Int)
-  /// The one summon of `key` ends.
-  Ended(key: Key)
   /// The owner died: every summon ends.
   OwnerDied
   /// The owner leaves the map: every summon ends.
@@ -164,7 +162,6 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
         list.partition(state.summons, fn(one) { one.limiter == Some(limiter) })
       #(State(..state, summons: kept), list.map(ended, Gone))
     }
-    Ended(key:) -> ending(state:, which: fn(one) { one.key == key })
     OwnerDied | OwnerLeft -> ending(state:, which: fn(_) { True })
     ActionSetChanged(bases:) ->
       ending(state:, which: fn(one) { !set.contains(bases, one.spell4_base) })

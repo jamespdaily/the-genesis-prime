@@ -412,6 +412,33 @@ pub fn a_blow_with_no_answer_closes_and_the_next_attack_starts_test() -> Nil {
     as "the round closes at its deadline and the go is written"
 }
 
+pub fn an_attack_timer_of_a_bot_that_is_gone_does_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(_, pressed) = summoned(level: 50, base: artillery.0, prepare: unchanged)
+  let out = firing(run: pressed, until_ms: 3000)
+  assert dict.has_key(out.due, TimerId(50)) as "the bot waits on its timer"
+  let #(state, killing) =
+    connection_support.at(
+      state: out.state,
+      ms: 3000,
+      event: connection_support.a_killing_strike(),
+    )
+  let gone = stepped(out, state, killing, 3000)
+  assert !dict.has_key(gone.due, TimerId(50))
+    as "the bot is gone with its owner"
+  // The timer's firing was on its way when it was cancelled.
+  let #(_, late) =
+    connection_support.fired_at(state: gone.state, timer: TimerId(50), ms: 3001)
+  assert connection_support.written(taken: late) == []
+  assert list.filter(support.effects_of(late), fn(effect) {
+      case effect {
+        OwnEffect(StartTimer(..)) -> True
+        _ -> False
+      }
+    })
+    == []
+}
+
 pub fn a_bots_timer_that_runs_is_cancelled_before_it_starts_again_test() -> Nil {
   use <- owned_test.run(60_000)
   let sent_on = fn(run: Run) {
