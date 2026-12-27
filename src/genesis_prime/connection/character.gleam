@@ -91,29 +91,39 @@ import gleam/option.{None, Some}
 /// in: the unit held is the stay's until the map answers its leave,
 /// so a frame taken after one that makes the unit leave is told to that unit, which takes it as
 /// its own stay's (a second choice after the first brought the body back is refused) or, when it
-/// has ended, finds no process and the tell is dropped with the unit's debug line.
+/// has ended, finds no process and the tell is dropped with the unit's debug line. A message the
+/// character decides after the unit is not lost so: the link tells it to the next unit
+/// (genesis_prime/link/link `Holding`).
 pub fn to_the_unit(
   session session: Session,
   now now: Now,
   told told: unit_message.HostTold,
 ) -> Handled(Session) {
+  Continue(session, [unit_told_by_the_host(session:, now:, told:)])
+}
+
+/// The tell of the unit of the player in the world.
+fn unit_told_by_the_host(
+  session session: Session,
+  now now: Now,
+  told told: unit_message.HostTold,
+) -> step.Effect(step.ConnectionEffect(exchange.Request)) {
   case connection_state.entered_of(session.status) {
-    Some(unit) -> Continue(session, [unit_handle.tells(unit:, told:, now:)])
+    Some(unit) -> unit_handle.tells(unit:, told:, now:)
     None -> panic as "a message for the unit with no player in the world"
   }
 }
 
-/// What the player's unit sent the link, taken by the link: the effects it writes and the lines
-/// it logs.
+/// What the player's unit sent the link, taken by the link: the effects it writes, the lines it
+/// logs and what it tells the unit.
 pub fn linked(
   session session: Session,
   now now: Now,
   mail mail: exchange.LinkMail,
 ) -> Handled(Session) {
-  let #(linking, outs) =
-    game_link.step(session.linking, now, game_link.UnitSent(mail:))
-  let session = Session(..session, linking:)
-  Continue(session, link_written(session:, outs:))
+  let #(session, written) =
+    link_stepped(session:, now:, input: game_link.UnitSent(mail:))
+  Continue(session, written)
 }
 
 /// What the character decided as it entered (`outs`: the unit's `Begin` and what its barrier
@@ -438,7 +448,7 @@ fn stepped(
   now now: Now,
   message message: character_message.Message,
 ) -> connection_chat.Taken {
-  let #(session, told) = link_told_of_unit_end(session:, now:, message:)
+  let #(session, told) = link_told_by_the_unit(session:, now:, message:)
   case
     connection_state.character_of(session.status),
     connection_state.holder_of(session.status)
@@ -464,42 +474,54 @@ fn stepped(
   }
 }
 
-/// The session with the link told that the unit has ended when `message` is the unit's last
-/// (`last_message.from_unit`): the link then holds what the character writes until the next unit
+/// The session with the link told what a message of the unit says (`last_message.for_link`): that
+/// the unit forwarded a client message, which the character now has, or that it has ended, when
+/// the message is its last. The link then holds what the character writes until the next unit
 /// enters, the watch on the unit is dropped (its end after the last message is none), and the
 /// counters the unit leaves for the next stay are kept. The effects are what the link answers,
 /// which come before what the character does with the message.
-fn link_told_of_unit_end(
+fn link_told_by_the_unit(
   session session: Session,
   now now: Now,
   message message: character_message.Message,
 ) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
-  case last_message.from_unit(message:) {
-    Ok(from) -> {
-      let #(linking, outs) =
-        game_link.step(
-          session.linking,
-          now,
-          game_link.UnitSent(mail: exchange.Gone(from:)),
+  case last_message.for_link(message:) {
+    Ok(last_message.Took(seq:)) ->
+      link_stepped(session:, now:, input: game_link.IntentForwarded(seq:))
+    Ok(last_message.Last(from:)) -> {
+      let #(session, written) =
+        link_stepped(
+          session:,
+          now:,
+          input: game_link.UnitSent(mail: exchange.Gone(from:)),
         )
-      let session = Session(..session, linking:)
       let session = case last_message.carried_of(message:) {
         Ok(carried) -> connection_state.carrying(session:, carried:)
         Error(Nil) -> session
       }
-      #(session, [
-        step.Unwatch(watch: connection_state.unit_watch),
-        ..link_written(session:, outs:)
-      ])
+      #(session, [step.Unwatch(watch: connection_state.unit_watch), ..written])
     }
     Error(Nil) -> #(session, [])
   }
 }
 
-/// The effects of the link's answer to a unit's mail: the frames it writes and the lines it logs.
-/// The mail of a unit is answered with nothing else.
+/// One input of the unit's to the link rule, and the effects of its answer.
+fn link_stepped(
+  session session: Session,
+  now now: Now,
+  input input: game_link.Input,
+) -> #(Session, List(step.Effect(step.ConnectionEffect(exchange.Request)))) {
+  let #(linking, outs) = game_link.step(session.linking, now, input)
+  let session = Session(..session, linking:)
+  #(session, link_written(session:, now:, outs:))
+}
+
+/// The effects of the link's answer to what a unit sent: the frames it writes, the lines it logs
+/// and, at a unit's entry, the client message it tells that unit. A unit is answered with nothing
+/// else.
 fn link_written(
   session session: Session,
+  now now: Now,
   outs outs: List(game_link.Out),
 ) -> List(step.Effect(step.ConnectionEffect(exchange.Request))) {
   list.map(outs, fn(out) {
@@ -507,11 +529,14 @@ fn link_written(
       game_link.Do(effect:) -> effect
       game_link.Log(level:, text:) ->
         connection_state.log(session:, level:, text:)
-      game_link.Unhandled(..)
-      | game_link.Ask(..)
-      | game_link.ToCharacter(..)
-      | game_link.ToUnit(..) ->
-        panic as "the link answered a unit's mail with something other than a write or a line"
+      game_link.ToUnit(message:) ->
+        unit_told_by_the_host(
+          session:,
+          now:,
+          told: unit_message.FromLinkTold(message:),
+        )
+      game_link.Unhandled(..) | game_link.Ask(..) | game_link.ToCharacter(..) ->
+        panic as "the link answered a unit's mail with something other than a write, a line or a message for the unit"
     }
   })
 }
