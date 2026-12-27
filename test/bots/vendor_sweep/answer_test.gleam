@@ -20,7 +20,7 @@ import tools/owned_test
 /// The credits a character holds before an action.
 const before = 1000
 
-/// Item2 14838, a stimpack the seven vendors list.
+/// Item2 14838, a stimpack the start-zone vendors list.
 const item = 14_838
 
 fn reply(frames frames: List(Frame)) -> item_bot.Answer {
