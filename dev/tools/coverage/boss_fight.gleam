@@ -1,11 +1,14 @@
-//// Which dungeons hold a boss with a kit of its own, and which effect rows each kit spell is
-//// cast without, so the coverage measure shows what a boss fight still leaves out.
+//// Which dungeons hold a boss with a kit of its own, which effect rows each kit spell is
+//// cast without and which children it starts, so the coverage measure shows what a boss fight
+//// still leaves out.
 ////
 //// ```
 //// MatchingGameMap worlds of a dungeon match type ─┐
 //// boss_ability rows ──▶ the bosses with a kit     ├─▶ dungeons with such a boss spawned
 //// spawn rows        ──▶ the world each stands in ─┘
 //// each kit spell ──▶ creature_attack.left_out(BossKit) ──▶ the rows its cast goes without
+////              └──▶ creature_attack.proxies(BossKit) ──▶ the children it starts, and the
+////                   Proxy rows it starts nothing by
 //// ```
 ////
 //// - **The dungeons** are the worlds a MatchingGameMap row names under a MatchingGameType of
@@ -98,6 +101,8 @@ pub fn report(
       )
     })
   let #(whole, short) = list.partition(spells, fn(spell) { spell.1 == [] })
+  let children =
+    list.flat_map(spells, child_lines(tables:, sources:, kits:, spell: _))
   string.join(
     list.flatten([
       [
@@ -121,12 +126,58 @@ pub fn report(
         <> " effect rows: "
         <> creature_set_reach.numbers(spell.1)
       }),
+      children,
       [
         "- kit spells cast with every row: "
         <> int.to_string(list.length(whole)),
       ],
     ]),
     "\n",
+  )
+}
+
+/// The lines of one kit spell's children, by the reading of the boss that casts it: the spells
+/// it starts and the Proxy rows it starts none by. No line for a spell with no Proxy row, or
+/// one the load refuses.
+fn child_lines(
+  tables tables: store.Tables,
+  sources sources: spell_plan.Sources,
+  kits kits: List(boss_ability.Row),
+  spell spell: #(Int, List(Int)),
+) -> List(String) {
+  let spell4_id = spell.0
+  let proxies =
+    list.find(kits, fn(kit) { kit.spell4_id == spell4_id })
+    |> result.try(fn(kit) {
+      creature_attack.proxies(
+        tables:,
+        sources:,
+        spell4_id:,
+        reading: boss_ability.reading_of(
+          rows: kits,
+          creature_id: kit.creature_id,
+        ),
+      )
+      |> result.replace_error(Nil)
+    })
+  let #(started, left) = result.unwrap(proxies, #([], []))
+  let line = fn(verb, ids) {
+    case ids {
+      [] -> []
+      _ -> [
+        "- Spell4 "
+        <> int.to_string(spell4_id)
+        <> verb
+        <> creature_set_reach.numbers(ids),
+      ]
+    }
+  }
+  list.append(
+    line(
+      " starts Spell4 ",
+      list.map(started, fn(proxy) { proxy.spell4_id }) |> list.unique,
+    ),
+    line(" starts no child of rows ", left),
   )
 }
 

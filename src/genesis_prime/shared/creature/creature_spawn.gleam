@@ -14,6 +14,7 @@ import genesis_prime/shared/combat/rating.{type Formulas}
 import genesis_prime/shared/combat/shield.{type Regeneration}
 import genesis_prime/shared/creature/creature_combat.{type Combat}
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
+import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 
 /// Whether a spawn's row records its health. `Recorded` is the world database's stat
@@ -90,7 +91,8 @@ pub type Spawn {
 /// the rating formulas, the creature damage scaling (GameFormula 712, `0x140565600`),
 /// each damage effect of its attack with its formula, and its display's
 /// Creature2DisplayInfo.runLand, and its Creature2 row's creature2DifficultyId, which a
-/// strike's gate of prerequisite type 179 compares.
+/// strike's gate of prerequisite type 179 compares. `children` holds the damage effects of each
+/// child its specials start, by the child's Spell4 id.
 pub type CombatContext {
   CombatContext(
     formulas: Formulas,
@@ -98,6 +100,7 @@ pub type CombatContext {
     attack: List(AttackEffect),
     alternates: List(List(AttackEffect)),
     specials: List(List(AttackEffect)),
+    children: Dict(Int, List(AttackEffect)),
     run_land: Float,
     difficulty_id: Int,
   )

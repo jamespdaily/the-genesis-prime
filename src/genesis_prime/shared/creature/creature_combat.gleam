@@ -11,6 +11,7 @@ import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/telegraph_entries.{type Draw}
 import gleam/float
+import gleam/list
 import gleam/option.{type Option}
 
 /// Whether a creature may be attacked by a player of each faction, from its
@@ -119,6 +120,38 @@ pub type Cast {
   /// guess: the client's tables give no rule for a spell with no area row, and this project
   /// reads targetFlags 2 with kind 1 as "the cast's own target".
   TargetAlone(cast_ms: Int, gos: List(Go), hold_ms: Int)
+}
+
+/// The gos of a cast: none for a cast with no timeline (`Instant`, `InCone`).
+pub fn gos_of(cast cast: Cast) -> List(Go) {
+  case cast {
+    Charged(gos:, ..) | TargetAlone(gos:, ..) -> gos
+    Instant | InCone(..) -> []
+  }
+}
+
+/// The attack with each child its gos start replaced by what `change` makes of it.
+pub fn map_children(
+  attack attack: Attack,
+  change change: fn(Attack) -> Attack,
+) -> Attack {
+  let gos = fn(gos) {
+    list.map(gos, fn(go: Go) {
+      Go(
+        ..go,
+        starts: list.map(go.starts, fn(child) {
+          Child(..child, attack: change(child.attack))
+        }),
+      )
+    })
+  }
+  case attack.cast {
+    Charged(..) as cast ->
+      Attack(..attack, cast: Charged(..cast, gos: gos(cast.gos)))
+    TargetAlone(..) as cast ->
+      Attack(..attack, cast: TargetAlone(..cast, gos: gos(cast.gos)))
+    Instant | InCone(..) -> attack
+  }
 }
 
 /// One go of a cast (0x7f4), by the Spell4's phases (genesis_prime/shared/spell/spell_plan

@@ -3209,6 +3209,17 @@ pub fn sources_of(tables tables: table_store.Tables) -> Sources {
   )
 }
 
+/// `sources` with these rows as the only rows of the spell: what a creature's cast is planned
+/// from when its load leaves some rows out or reads them itself
+/// (genesis_prime/shared/creature/creature_attack `planned_sources`).
+pub fn only_rows(
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  rows rows: List(spell4_effects.Spell4Effects),
+) -> Sources {
+  Sources(..sources, effects: dict.insert(sources.effects, spell4_id, rows))
+}
+
 /// Whether a Proxy or a Proc row of the tables names this spell as its child, so a spell
 /// cast on its own is also started by that row.
 pub fn is_child(sources sources: Sources, spell4_id spell4_id: Int) -> Bool {

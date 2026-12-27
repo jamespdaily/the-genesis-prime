@@ -133,6 +133,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/combat/rating.{type Formulas}
 import genesis_prime/shared/combat/shield.{Regeneration}
+import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_columns
 import genesis_prime/shared/creature/creature_combat.{
@@ -236,6 +237,7 @@ pub fn values_of(
     attack: effects,
     alternates: alternate_effects,
     specials: special_effects,
+    children: child_effects,
     run_land:,
     ..,
   ) = spawn.context
@@ -263,6 +265,13 @@ pub fn values_of(
       run_speed: run_speed_of(run_land:, value:),
     )
   }
+  let with_children = fn(attack: Attack, effects: List(AttackEffect)) {
+    creature_combat.map_children(worked(attack, effects), fn(child) {
+      let assert Ok(effects) = dict.get(child_effects, child.spell4_id.value)
+        as "the load keeps each child's effects"
+      worked(child, effects)
+    })
+  }
   let values =
     CreatureValues(
       combat: Combat(
@@ -283,7 +292,7 @@ pub fn values_of(
           fn(special, effects) {
             creature_combat.Special(
               ..special,
-              attack: worked(special.attack, effects),
+              attack: with_children(special.attack, effects),
             )
           },
         ),
@@ -1707,11 +1716,23 @@ type SpecialKey =
 type SpecialPlan {
   SpecialPlan(
     spell: Spell,
+    /// The children a boss's spell starts (`creature_attack.proxies`).
+    proxies: List(creature_attack.Proxy),
+    /// The spells a unit must not be under to be struck, and how long a selected one stays
+    /// under this spell (`creature_attack.leaves_out`, `holds_ms`).
+    leaves_out: List(Spell4Id),
+    holds_ms: Int,
     effects: List(spell4_effects.Spell4Effects),
-    carried: Result(
-      List(#(List(creature_combat.GoState), Option(forced_move.Move))),
-      creature_attack.Unevaluated,
-    ),
+    carried: Result(List(Carried), creature_attack.Unevaluated),
+  )
+}
+
+/// What a go of a special carries besides its damage.
+type Carried {
+  Carried(
+    states: List(creature_combat.GoState),
+    move: Option(forced_move.Move),
+    turn: Option(creature_combat.Turn),
   )
 }
 
@@ -1733,43 +1754,88 @@ fn special_plans(
     [] -> dict.new()
     _ -> {
       let sources = spell_plan.sources_of(tables:)
-      list.map(keys, fn(key) {
+      // A boss's spell has a plan for each child it starts, by the same reading.
+      list.flat_map(keys, fn(key) {
         let #(spell4_id, reading) = key
-        #(
-          key,
-          creature_attack.creature_spell(tables:, sources:, spell4_id:)
-            |> result.map(fn(spell) {
-              SpecialPlan(
-                spell:,
-                effects: creature_attack.cast_rows(
-                  tables:,
-                  effects: spell_plan.effects_of(sources:, spell4_id:),
-                  reading:,
-                ),
-                carried: spell_plan.go_numbers(
-                  go_count: list.length(spell_plan.go_times_ms(spell:)),
-                )
-                  |> list.try_map(fn(go) {
-                    use states <- result.try(creature_attack.states_named(
-                      tables:,
-                      spell4_id:,
-                      go:,
-                      reading:,
-                    ))
-                    use move <- result.map(creature_attack.move_named(
-                      tables:,
-                      spell4_id:,
-                      go:,
-                    ))
-                    #(states, move)
-                  }),
-              )
-            }),
-        )
+        let children = case
+          creature_attack.proxies(tables:, sources:, spell4_id:, reading:)
+        {
+          Ok(#(started, _)) ->
+            list.map(started, fn(proxy) { #(proxy.spell4_id, reading) })
+          Error(_) -> []
+        }
+        [key, ..children]
+      })
+      |> list.unique
+      |> list.map(fn(key) {
+        let #(spell4_id, reading) = key
+        #(key, special_plan(tables:, sources:, spell4_id:, reading:))
       })
       |> dict.from_list
     }
   }
+}
+
+fn special_plan(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+  reading reading: creature_attack.Reading,
+) -> Result(SpecialPlan, PlanError) {
+  let all = creature_attack.with_children(sources:, reading:)
+  use spell <- result.map(creature_attack.creature_spell(
+    tables:,
+    sources: creature_attack.planned_sources(
+      tables:,
+      sources:,
+      spell4_id:,
+      reading: all,
+    ),
+    spell4_id:,
+  ))
+  let children =
+    creature_attack.proxies(tables:, sources:, spell4_id:, reading:)
+  let leaves_out = creature_attack.leaves_out(tables:, spell4_id:, reading: all)
+  let carried =
+    spell_plan.go_numbers(go_count: list.length(spell_plan.go_times_ms(spell:)))
+    |> list.try_map(fn(go) {
+      use states <- result.try(creature_attack.states_named(
+        tables:,
+        spell4_id:,
+        go:,
+        reading: all,
+      ))
+      use move <- result.map(creature_attack.move_named(
+        tables:,
+        spell4_id:,
+        go:,
+      ))
+      case creature_attack.turn_named(tables:, spell4_id:, go:, reading: all) {
+        Some(turn) -> Carried(states:, move: None, turn: Some(turn))
+        None -> Carried(states:, move:, turn: None)
+      }
+    })
+  // The kind's check refuses a spell whose children or area prerequisite are not taken
+  // (`creature_attack.special_checked`); here the first such refusal fails the spawn load.
+  SpecialPlan(
+    spell:,
+    proxies: case children {
+      Ok(#(started, _)) -> started
+      Error(_) -> []
+    },
+    leaves_out: list.map(result.unwrap(leaves_out, []), id.Spell4Id),
+    holds_ms: creature_attack.holds_ms(sources:, spell4_id:, reading: all),
+    effects: creature_attack.cast_rows(
+      tables:,
+      effects: spell_plan.effects_of(sources:, spell4_id:),
+      reading: all,
+    ),
+    carried: {
+      use _ <- result.try(children)
+      use _ <- result.try(leaves_out)
+      carried
+    },
+  )
 }
 
 /// The entries of a group by group, with the first one met kept: the tables'
@@ -1901,7 +1967,7 @@ fn combat_of(
     )),
   )
   let value = value_in(bases:)
-  use #(attack, scaling, attack_effects) <- result.try(attack_of(
+  use own <- result.try(attack_of(
     catalog:,
     formulas:,
     role: AutoAttack,
@@ -1925,7 +1991,7 @@ fn combat_of(
         value:,
         can_move:,
       )
-      |> result.map(fn(built) { #(built.0, built.2) })
+      |> result.map(fn(built) { #(built.attack, built.effects) })
     }),
   )
   use specials <- result.try(
@@ -1944,13 +2010,13 @@ fn combat_of(
       |> result.map(fn(built) {
         #(
           creature_combat.Special(
-            attack: built.0,
+            attack: built.attack,
             cooldown_ms: ref.cooldown_ms,
             first_ms: ref.first_ms,
             health_above: ref.health_above,
             health_at_most: ref.health_at_most,
           ),
-          built.2,
+          built,
         )
       })
     }),
@@ -1958,10 +2024,12 @@ fn combat_of(
   let context =
     CombatContext(
       formulas:,
-      scaling:,
-      attack: attack_effects,
+      scaling: own.scaling,
+      attack: own.effects,
       alternates: list.map(alternates, fn(alternate) { alternate.1 }),
-      specials: list.map(specials, fn(special) { special.1 }),
+      specials: list.map(specials, fn(special) { { special.1 }.effects }),
+      children: list.flat_map(specials, fn(special) { { special.1 }.children })
+        |> dict.from_list,
       run_land: run_land_of(display:, can_move:),
       difficulty_id: creature.creature2_difficulty_id,
     )
@@ -1999,7 +2067,7 @@ fn combat_of(
           unit_properties.shield_mitigation_max.value,
         ),
       ),
-      attack:,
+      attack: own.attack,
       alternates: list.map(alternates, fn(alternate) { alternate.0 }),
       specials: list.map(specials, fn(special) { special.0 }),
       interrupt_armor: interrupt_armor_in(value:),
@@ -2073,7 +2141,7 @@ fn attack_of(
   display display: creature2_display_info.Creature2DisplayInfo,
   value value: Value,
   can_move can_move: Bool,
-) -> Result(#(Attack, damage.CreatureScaling, List(AttackEffect)), SpawnError) {
+) -> Result(Built, SpawnError) {
   let creature_id = Creature2Id(creature.id)
   use spell <- result.try(
     spell4.get(catalog.tables, spell4_id)
@@ -2143,8 +2211,49 @@ fn attack_of(
     AutoAttack -> spell.cast_time <= 0
     Special(..) -> False
   }
+  let plan = case role {
+    AutoAttack -> None
+    Special(reading:) ->
+      dict.get(catalog.special_plans, #(spell4_id.value, reading))
+      |> result.try(fn(planned) { result.replace_error(planned, Nil) })
+      |> option.from_result
+  }
+  use children <- result.try(case role, plan {
+    Special(..) as role, Some(SpecialPlan(proxies:, ..)) ->
+      list.try_map(proxies, fn(proxy) {
+        attack_of(
+          catalog:,
+          formulas:,
+          role:,
+          spell4_id: id.Spell4Id(proxy.spell4_id),
+          creature:,
+          level:,
+          display:,
+          value:,
+          can_move:,
+        )
+        |> result.map(fn(built) { #(proxy, built) })
+      })
+    _, _ -> Ok([])
+  })
   use cast <- result.try(case instant {
-    True -> Ok(creature_combat.Instant)
+    True ->
+      case boss_ability.strikes_its_cone(spell4_id: spell4_id.value) {
+        False -> Ok(creature_combat.Instant)
+        True ->
+          case
+            spell_area.area_of_spell(
+              tables: catalog.tables,
+              spell4_id: spell4_id,
+            )
+          {
+            Ok(Some(spell_area.CreatureArea(row:, inside:, ..))) ->
+              Ok(creature_combat.InCone(area: row, inside:))
+            Ok(None) ->
+              Error(ChargeHasNoArea(creature_id:, spell4_id: spell4_id.value))
+            Error(error) -> Error(AttackAreaNotRead(creature_id:, error:))
+          }
+      }
     False -> {
       use area_read <- result.try(
         case
@@ -2188,6 +2297,7 @@ fn attack_of(
         cast_ms: spell.cast_time,
         applied: list.map(effects, fn(applied) { applied.0 }),
         inside:,
+        children:,
       ))
       case area_read {
         Some(spell_area.CreatureArea(row: area_row, inside:, anchor:)) ->
@@ -2258,11 +2368,41 @@ fn attack_of(
       cast:,
       caster_cc_mask:,
       run_stopped_by: catalog.run_stopped_by,
-      cast_bar: False,
-      leaves_out: [],
-      holds_ms: 0,
+      cast_bar: case plan {
+        Some(SpecialPlan(spell:, ..)) ->
+          spell.cast_bar == spell_plan.ShowsCastBar
+        None -> False
+      },
+      leaves_out: case plan {
+        Some(plan) -> plan.leaves_out
+        None -> []
+      },
+      holds_ms: case plan {
+        Some(plan) -> plan.holds_ms
+        None -> 0
+      },
     )
-  Ok(#(attack, creature_scaling, attack_effects))
+  Ok(Built(
+    attack:,
+    scaling: creature_scaling,
+    effects: attack_effects,
+    children: list.flat_map(children, fn(child) {
+      let built = child.1
+      [#(built.attack.spell4_id.value, built.effects), ..built.children]
+    }),
+  ))
+}
+
+/// An attack as `attack_of` builds it: the creature's damage scaling and the attack's damage
+/// effects, from which a property change works its blows out again, and the damage effects of
+/// each child it starts, by the child's Spell4 id.
+type Built {
+  Built(
+    attack: Attack,
+    scaling: damage.CreatureScaling,
+    effects: List(AttackEffect),
+    children: List(#(Int, List(AttackEffect))),
+  )
 }
 
 /// The gos of a charge and the hold after it. A special has the gos of
@@ -2284,6 +2424,7 @@ fn timeline_of(
   cast_ms cast_ms: Int,
   applied applied: List(spell4_effects.Spell4Effects),
   inside inside: area.Inside,
+  children children: List(#(creature_attack.Proxy, Built)),
 ) -> Result(#(List(creature_combat.Go), Int), SpawnError) {
   let plan = case role {
     AutoAttack -> Error(Nil)
@@ -2340,21 +2481,110 @@ fn timeline_of(
         |> list.fold(0, fn(held, delay) {
           held + delay.delay_ms + delay.duration_ms
         })
-      let gos =
+      let faces = case role {
+        Special(reading: creature_attack.BossKit(..)) -> True
+        Special(reading: creature_attack.Ordinary) | AutoAttack -> False
+      }
+      let #(gos, later) =
         list.zip(list.zip(times_ms, shapes), carried)
         |> list.index_map(fn(go, index) {
-          let #(#(at_ms, inside), #(states, move)) = go
-          creature_combat.Go(
-            at_ms:,
-            phase: index,
-            strike: strike_of_go(applied:, states:, go: index, inside:),
-            move:,
-            turn: None,
-            starts: [],
+          let #(#(at_ms, inside), Carried(states:, move:, turn:)) = go
+          let starts = starts_of(children:, go: index)
+          let #(delayed, now) =
+            list.partition(states, fn(state) { state.row.delay_ms > 0 })
+          let selects =
+            delayed != []
+            || list.any(starts, fn(child) { child.on != creature_combat.OnBoss })
+          let strike =
+            strike_of_go(
+              tables: catalog.tables,
+              applied:,
+              states: now,
+              selects:,
+              faces:,
+              go: index,
+              inside:,
+            )
+          #(
+            creature_combat.Go(
+              at_ms:,
+              phase: index,
+              strike:,
+              move:,
+              turn:,
+              starts:,
+            ),
+            later_gos(at_ms:, phase: index, delayed:, inside:),
           )
         })
+        |> list.unzip
+      // The later gos come after a plan go of the same time: the sort keeps the first first.
+      let gos =
+        list.append(gos, list.flatten(later))
+        |> list.sort(fn(a, b) { int.compare(a.at_ms, b.at_ms) })
       #(gos, hold_ms)
     }
+  }
+}
+
+/// The children go `go` starts, in their Proxy rows' order.
+fn starts_of(
+  children children: List(#(creature_attack.Proxy, Built)),
+  go go: Int,
+) -> List(creature_combat.Child) {
+  list.filter_map(children, fn(child) {
+    let #(proxy, built) = child
+    use <- bool.guard(
+      when: !spell_effect.names_phase(phase_flags: proxy.phase_flags, phase: go),
+      return: Error(Nil),
+    )
+    Ok(creature_combat.Child(
+      after_ms: proxy.after_ms,
+      on: case proxy.on_struck {
+        True -> creature_combat.OnEachStruck(faced: proxy.faced)
+        False -> creature_combat.OnBoss
+      },
+      attack: built.attack,
+    ))
+  })
+}
+
+/// The later gos of a go's delayed state rows, one for each delay: the states alone, on the
+/// units the go at `at_ms` selected, with its phase.
+fn later_gos(
+  at_ms at_ms: Int,
+  phase phase: Int,
+  delayed delayed: List(creature_combat.GoState),
+  inside inside: Option(area.Inside),
+) -> List(creature_combat.Go) {
+  case inside {
+    None -> []
+    Some(inside) ->
+      list.map(delayed, fn(state) { state.row.delay_ms })
+      |> list.unique
+      |> list.map(fn(delay_ms) {
+        let states =
+          list.filter(delayed, fn(state) { state.row.delay_ms == delay_ms })
+          |> list.map(fn(state) {
+            creature_combat.GoState(
+              ..state,
+              row: crowd_control.Row(..state.row, delay_ms: 0),
+            )
+          })
+        creature_combat.Go(
+          at_ms: at_ms + delay_ms,
+          phase:,
+          strike: Some(creature_combat.GoStrike(
+            spell4_effects_ids: [],
+            states:,
+            inside:,
+            faced: None,
+          )),
+          move: None,
+          turn: None,
+          starts: [],
+        )
+      })
   }
 }
 
@@ -2362,10 +2592,15 @@ fn timeline_of(
 /// and the states it puts on the struck unit (`states`), inside the hit shapes the go's phase
 /// names that the client draws then (`inside`, `None` when the spell has hit rows and none is
 /// drawn). A go with states and no damage row still strikes: its strike has no blow and
-/// carries the states. Nothing when no row, no state or no shape is left.
+/// carries the states; so does a go that only chooses whom its delayed states and children fall
+/// on (`selects`). Nothing when no row, no state and no choice or no shape is left. For a
+/// boss's cast (`faces`), a damage row's facing gate is judged for each unit at the go.
 fn strike_of_go(
+  tables tables: table_store.Tables,
   applied applied: List(spell4_effects.Spell4Effects),
   states states: List(creature_combat.GoState),
+  selects selects: Bool,
+  faces faces: Bool,
   go go: Int,
   inside inside: Option(area.Inside),
 ) -> Option(creature_combat.GoStrike) {
@@ -2373,15 +2608,28 @@ fn strike_of_go(
     list.filter(applied, fn(row) {
       spell_effect.names_phase(phase_flags: row.phase_flags, phase: go)
     })
-  case named, states, inside {
-    [], [], _ | _, _, None -> None
-    rows, states, Some(inside) ->
-      Some(creature_combat.GoStrike(
-        spell4_effects_ids: list.map(rows, fn(row) { row.id }),
-        inside:,
-        states:,
-        faced: None,
-      ))
+  case inside, named == [] && states == [] && !selects {
+    None, _ | _, True -> None
+    Some(inside), False ->
+      Some(
+        creature_combat.GoStrike(
+          spell4_effects_ids: list.map(named, fn(row) { row.id }),
+          inside:,
+          states:,
+          faced: case faces {
+            False -> None
+            True ->
+              list.find_map(named, fn(row) {
+                creature_attack.facing_gate(
+                  tables:,
+                  prerequisite_id: row.prerequisite_id_target_apply,
+                )
+                |> option.to_result(Nil)
+              })
+              |> option.from_result
+          },
+        ),
+      )
   }
 }
 

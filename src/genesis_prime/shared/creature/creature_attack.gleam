@@ -211,6 +211,9 @@ pub type ProxyRefusal {
   ChildStartsChild(spell4_effects_id: Int)
   /// The load does not take the child `spell4_id`, for the reason `error`.
   ChildNotTaken(spell4_id: Int, error: Unevaluated)
+  /// The row's apply prerequisite is one the server does not judge: a facing gate on the
+  /// struck unit is the only one it reads.
+  ProxyGateNotRead(prerequisite_id: Int)
 }
 
 /// Why a state or forced-move row of a special is not carried onto a player: the decisions
@@ -398,31 +401,40 @@ pub fn special_checked(
   spell4_id spell4_id: Int,
   reading reading: Reading,
 ) -> Result(Nil, Unevaluated) {
+  checked(
+    tables:,
+    sources:,
+    spell4_id:,
+    reading: with_children(sources:, reading:),
+    child: False,
+  )
+}
+
+/// `special_checked` of a spell, or of a boss's child (`child`): a child reads no target
+/// conditions mask and starts no child.
+fn checked(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+  reading reading: Reading,
+  child child: Bool,
+) -> Result(Nil, Unevaluated) {
   use row <- result.try(
     spell4.get(tables:, id: Spell4Id(spell4_id))
     |> result.replace_error(NoSpellRow(spell4_id:)),
   )
   use Nil <- result.try(evaluated(tables:, spell4_id:))
-  use Nil <- result.try(
-    case
-      crowd_control.mask_of(tables:, id: row.spell4_cc_conditions_id_target)
-    {
-      Error(Nil) ->
-        Error(NoTargetConditionsRow(
-          spell4_id:,
-          conditions_id: row.spell4_cc_conditions_id_target,
-        ))
-      Ok(0) -> Ok(Nil)
-      Ok(mask) ->
-        Error(TargetStatesNotRead(
-          spell4_id:,
-          conditions_id: row.spell4_cc_conditions_id_target,
-          mask:,
-        ))
-    },
-  )
+  use Nil <- result.try(case reads_mask(tables:, spell: row, reading:, child:) {
+    True -> masks_nothing(tables:, spell: row)
+    False -> Ok(Nil)
+  })
+  use _ <- result.try(leaves_out(tables:, spell4_id:, reading:))
   use spell <- result.try(
-    creature_spell(tables:, sources:, spell4_id:)
+    creature_spell(
+      tables:,
+      sources: planned_sources(tables:, sources:, spell4_id:, reading:),
+      spell4_id:,
+    )
     |> result.map_error(fn(error) { NotPlanned(spell4_id:, error:) }),
   )
   let times_ms = spell_plan.go_times_ms(spell:)
@@ -435,8 +447,9 @@ pub fn special_checked(
       reading:,
     )
   let go_count = list.length(times_ms)
+  use _ <- result.try(proxies(tables:, sources:, spell4_id:, reading:))
   use Nil <- result.try(strike_gos_named(spell4_id:, effects:, go_count:))
-  use Nil <- result.try(only_strike_and_delay(effects:))
+  use Nil <- result.try(only_strike_and_delay(effects:, reading:))
   use Nil <- result.try(
     list.try_each(spell_plan.go_numbers(go_count:), fn(go) {
       use _ <- result.try(states_named(tables:, spell4_id:, go:, reading:))
@@ -445,6 +458,340 @@ pub fn special_checked(
   )
   use Nil <- result.try(area_read(tables:, spell: row, times_ms:, effects:))
   delays_checked(sources:, tables:, spell4_id:, effects:, go_count:)
+}
+
+/// Whether the spell's target conditions row is read: always for an ordinary creature; for a
+/// boss's own cast only when its targeting kind needs a unit to cast at (1, 3, 5 and 8), since
+/// the client reads the row only at a player's press (`cast.cc_state_lands`,
+/// `Spell4.spell4CCConditionsIdTarget.creature_cast`), and never for a child.
+fn reads_mask(
+  tables tables: table_store.Tables,
+  spell spell: Spell4,
+  reading reading: Reading,
+  child child: Bool,
+) -> Bool {
+  case reading {
+    Ordinary -> True
+    BossKit(..) ->
+      !child
+      && case targeting_kind(tables:, spell:) {
+        Ok(kind) -> list.contains(unit_targeting_kinds, kind)
+        Error(Nil) -> True
+      }
+  }
+}
+
+/// The targeting kinds that cast at a unit (`Spell4TargetMechanics.targetType`).
+const unit_targeting_kinds = [1, 3, 5, 8]
+
+fn targeting_kind(
+  tables tables: table_store.Tables,
+  spell spell: Spell4,
+) -> Result(Int, Nil) {
+  target_mechanic.rows_of_base(
+    tables:,
+    base_id: spell4.spell4_base_id_base_spell(spell),
+  )
+  |> result.map(fn(rows) { { rows.1 }.target_type })
+  |> result.replace_error(Nil)
+}
+
+fn masks_nothing(
+  tables tables: table_store.Tables,
+  spell spell: Spell4,
+) -> Result(Nil, Unevaluated) {
+  let spell4_id = spell.id
+  let conditions_id = spell.spell4_cc_conditions_id_target
+  case crowd_control.mask_of(tables:, id: conditions_id) {
+    Error(Nil) -> Error(NoTargetConditionsRow(spell4_id:, conditions_id:))
+    Ok(0) -> Ok(Nil)
+    Ok(mask) -> Error(TargetStatesNotRead(spell4_id:, conditions_id:, mask:))
+  }
+}
+
+/// The reading with the children the kit's spells name among the spells the boss casts.
+pub fn with_children(
+  sources sources: spell_plan.Sources,
+  reading reading: Reading,
+) -> Reading {
+  case reading {
+    Ordinary -> Ordinary
+    BossKit(casts:) ->
+      BossKit(
+        casts: list.flat_map(casts, fn(spell4_id) {
+          [
+            spell4_id,
+            ..proxy_rows(sources:, spell4_id:)
+            |> list.map(fn(effect) { effect.data_bits00 })
+          ]
+        })
+        |> list.unique,
+      )
+  }
+}
+
+fn proxy_rows(
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+) -> List(Spell4Effects) {
+  spell_plan.effects_of(sources:, spell4_id:)
+  |> list.filter(fn(effect) {
+    effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
+  })
+}
+
+/// The rows a creature's cast is planned from: all of them for an ordinary creature; for a
+/// boss's cast the rows it is cast with (`cast_rows`) bar the Proxy rows, which the creature
+/// reading takes itself (`proxies`), so that no child is planned as a player's cast is.
+pub fn planned_sources(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+  reading reading: Reading,
+) -> spell_plan.Sources {
+  case reading {
+    Ordinary -> sources
+    BossKit(..) ->
+      spell_plan.only_rows(
+        sources:,
+        spell4_id:,
+        rows: cast_rows(
+          tables:,
+          effects: spell_plan.effects_of(sources:, spell4_id:),
+          reading:,
+        )
+          |> list.filter(fn(effect) {
+            effect_kind.kind_of(effect.effect_type) != effect_kind.Proxy
+          }),
+      )
+  }
+}
+
+/// A child cast a Proxy row of a boss's spell starts.
+pub type Proxy {
+  Proxy(
+    spell4_id: Int,
+    /// How long after the go the child is cast (the row's delayTime).
+    after_ms: Int,
+    /// One child for each unit the go strikes (targetFlags 4), else one on the boss (1).
+    on_struck: Bool,
+    /// The facing gate each struck unit must pass, if the row has one.
+    faced: Option(game_prerequisite.Prerequisite),
+    /// The gos that name the row.
+    phase_flags: Int,
+  )
+}
+
+/// The children a creature's spell starts, in its Proxy rows' order, and the ids of the Proxy
+/// rows it starts nothing by: a row a gate fails, and one whose child holds no row to apply.
+/// Any other Proxy row of a boss's spell starts its child or refuses the spell. An ordinary
+/// creature's spell starts none, and a Proxy row refuses it elsewhere (`special_checked`).
+pub fn proxies(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+  reading reading: Reading,
+) -> Result(#(List(Proxy), List(Int)), Unevaluated) {
+  use <- bool.guard(when: reading == Ordinary, return: Ok(#([], [])))
+  let reading = with_children(sources:, reading:)
+  let rows = proxy_rows(sources:, spell4_id:)
+  let cast = cast_rows(tables:, effects: rows, reading:)
+  list.try_fold(rows, #([], []), fn(found, row) {
+    let #(started, left) = found
+    let left_out = #(started, [row.id, ..left])
+    case list.find(cast, fn(effect) { effect.id == row.id }) {
+      Error(Nil) -> Ok(left_out)
+      Ok(effect) -> {
+        let child_id = effect.data_bits00
+        let child_rows =
+          cast_rows(
+            tables:,
+            effects: spell_plan.effects_of(sources:, spell4_id: child_id),
+            reading:,
+          )
+        case child_rows {
+          [] -> Ok(left_out)
+          _ -> {
+            use proxy <- result.map(proxy_read(
+              tables:,
+              sources:,
+              effect:,
+              child_rows:,
+              reading:,
+            ))
+            #([proxy, ..started], left)
+          }
+        }
+      }
+    }
+  })
+  |> result.map(fn(found) { #(list.reverse(found.0), list.reverse(found.1)) })
+}
+
+/// The refusal of a Proxy row that starts no child the server casts.
+fn not_cast(
+  effect effect: Spell4Effects,
+  why why: ProxyRefusal,
+) -> Result(a, Unevaluated) {
+  Error(ProxyNotCast(spell4_effects_id: effect.id, why:))
+}
+
+/// The child a Proxy row that is cast starts, or why it refuses the spell.
+fn proxy_read(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  effect effect: Spell4Effects,
+  child_rows child_rows: List(Spell4Effects),
+  reading reading: Reading,
+) -> Result(Proxy, Unevaluated) {
+  let child_id = effect.data_bits00
+  use <- bool.lazy_guard(when: effect.tick_time != 0, return: fn() {
+    not_cast(effect, ProxyRepeats(tick_ms: effect.tick_time))
+  })
+  use on_struck <- result.try(case effect.target_flags {
+    1 -> Ok(False)
+    4 -> Ok(True)
+    target_flags -> not_cast(effect, ProxyTargetsNotRead(target_flags:))
+  })
+  // A column a Normal world decides is 0 by now (`cast_rows`): what is left is a gate on the
+  // struck unit, read only when it is a facing gate.
+  use faced <- result.try(
+    case
+      effect.prerequisite_id_caster_apply,
+      effect.prerequisite_id_target_apply
+    {
+      0, 0 -> Ok(None)
+      0, prerequisite_id ->
+        case facing_gate(tables:, prerequisite_id:), on_struck {
+          Some(gate), True -> Ok(Some(gate))
+          _, _ -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
+        }
+      prerequisite_id, _ -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
+    },
+  )
+  use <- bool.lazy_guard(
+    when: list.any(child_rows, fn(row) {
+      effect_kind.kind_of(row.effect_type) == effect_kind.Proxy
+    }),
+    return: fn() {
+      let assert Ok(grandchild) =
+        list.find(child_rows, fn(row) {
+          effect_kind.kind_of(row.effect_type) == effect_kind.Proxy
+        })
+        as "the guard found one"
+      not_cast(effect, ChildStartsChild(spell4_effects_id: grandchild.id))
+    },
+  )
+  case checked(tables:, sources:, spell4_id: child_id, reading:, child: True) {
+    Error(error) -> not_cast(effect, ChildNotTaken(spell4_id: child_id, error:))
+    Ok(Nil) ->
+      Ok(Proxy(
+        spell4_id: child_id,
+        after_ms: effect.delay_time,
+        on_struck:,
+        faced:,
+        phase_flags: effect.phase_flags,
+      ))
+  }
+}
+
+/// The prerequisite when it is a facing gate: a PositionalRequirement (type 108) alone or
+/// with the world difficulty, which a Normal world does not fail.
+pub fn facing_gate(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+) -> Option(game_prerequisite.Prerequisite) {
+  let id = PrerequisiteId(prerequisite_id)
+  let found = {
+    use row <- result.try(prerequisite.get(tables, id))
+    let types = game_prerequisite.condition_types(row:)
+    use <- bool.guard(
+      when: !list.contains(types, facing_type)
+        || list.any(types, fn(type_id) {
+        type_id != facing_type && type_id != world_difficulty_type
+      }),
+      return: Error(Nil),
+    )
+    game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
+    |> result.replace_error(Nil)
+  }
+  option.from_result(found)
+}
+
+/// The prerequisite types of a facing arc and of the world difficulty.
+const facing_type = 108
+
+const world_difficulty_type = 143
+
+/// The Spell4s a unit must not be under to be struck by the spell, as its area prerequisite
+/// (`Spell4.prerequisiteIdAoeTarget`) says for a boss's cast: "not under a cast" is kept by the
+/// fight, "is a player" passes, and any other refuses the spell. An ordinary creature's area
+/// prerequisite is not read.
+pub fn leaves_out(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  reading reading: Reading,
+) -> Result(List(Int), Unevaluated) {
+  use <- bool.guard(when: reading == Ordinary, return: Ok([]))
+  let prerequisite_id = case spell4.get(tables:, id: Spell4Id(spell4_id)) {
+    Ok(row) -> row.prerequisite_id_aoe_target
+    Error(Nil) -> 0
+  }
+  use <- bool.guard(when: prerequisite_id == 0, return: Ok([]))
+  let refused = Error(AreaGateNotRead(spell4_id:, prerequisite_id:))
+  let id = PrerequisiteId(prerequisite_id)
+  let loaded =
+    game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
+  case prerequisite.get(tables, id), loaded {
+    Ok(row), Ok(gate) -> {
+      let types = game_prerequisite.condition_types(row:)
+      let casts = game_prerequisite.live_cast_spells(row:)
+      let under_none =
+        types != []
+        && list.all(types, fn(type_id) { type_id == target_of_live_cast_type })
+        && { list.length(types) == 1 || !game_prerequisite.is_any(row:) }
+        && game_prerequisite.check(
+          prerequisite: gate,
+          subject: game_prerequisite.bare_subject(),
+        )
+        == game_prerequisite.Passes
+      let a_player =
+        types != []
+        && list.all(types, fn(type_id) { type_id == is_player_type })
+        && game_prerequisite.check(
+          prerequisite: gate,
+          subject: game_prerequisite.Subject(
+            ..game_prerequisite.bare_subject(),
+            first_unit: game_prerequisite.TheChecker,
+          ),
+        )
+        == game_prerequisite.Passes
+      case under_none, a_player {
+        True, _ -> Ok(list.map(casts, fn(cast) { cast.value }))
+        False, True -> Ok([])
+        False, False -> refused
+      }
+    }
+    _, _ -> refused
+  }
+}
+
+const is_player_type = 39
+
+/// How long a unit a go of a boss's cast selects stays under the spell: the longest
+/// durationTime of its Fluff rows, which the server sends to no one and applies no other way
+/// (`Spell4Effects.effectType.17`); 0 for none, and for an ordinary creature.
+pub fn holds_ms(
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+  reading reading: Reading,
+) -> Int {
+  use <- bool.guard(when: reading == Ordinary, return: 0)
+  spell_plan.effects_of(sources:, spell4_id:)
+  |> list.filter(fn(effect) {
+    effect_kind.kind_of(effect.effect_type) == effect_kind.Fluff
+  })
+  |> list.fold(0, fn(longest, effect) { int.max(longest, effect.duration_time) })
 }
 
 /// Why a special with no area row is not a cast at its own target. The client never reads
@@ -532,16 +879,23 @@ fn gos_named(
   |> list.filter(fn(go) { spell_effect.names_phase(phase_flags:, phase: go) })
 }
 
+/// The rows a strike is made of: the damage rows and state rows.
+fn strike_gos_rows(
+  effects effects: List(Spell4Effects),
+) -> List(Spell4Effects) {
+  list.filter(effects, fn(effect) {
+    let kind = effect_kind.kind_of(effect.effect_type)
+    kind == effect_kind.Damage || kind == effect_kind.CrowdControl
+  })
+}
+
 /// The indexes of the gos the damage rows and state rows name, in go order: a go a state row
 /// alone names still strikes, and a go a move of the creature itself alone names does not.
 fn strike_gos_of(
   effects effects: List(Spell4Effects),
   go_count go_count: Int,
 ) -> List(Int) {
-  list.filter(effects, fn(effect) {
-    let kind = effect_kind.kind_of(effect.effect_type)
-    kind == effect_kind.Damage || kind == effect_kind.CrowdControl
-  })
+  strike_gos_rows(effects:)
   |> list.flat_map(fn(effect) {
     gos_named(phase_flags: effect.phase_flags, go_count:)
   })
@@ -560,7 +914,14 @@ fn strike_gos_named(
     moves_itself(effect:)
     && gos_named(phase_flags: effect.phase_flags, go_count:) != []
   }
-  case strike_gos_of(effects:, go_count:), list.any(effects, moves) {
+  let starts_a_child = fn(effect: Spell4Effects) {
+    effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
+    && gos_named(phase_flags: effect.phase_flags, go_count:) != []
+  }
+  case
+    strike_gos_of(effects:, go_count:),
+    list.any(effects, moves) || list.any(effects, starts_a_child)
+  {
     [], False -> Error(NoStrikePhase(spell4_id:))
     [], True | [_, ..], _ -> Ok(Nil)
   }
@@ -570,15 +931,26 @@ fn strike_gos_named(
 /// first other row is the refusal.
 fn only_strike_and_delay(
   effects effects: List(Spell4Effects),
+  reading reading: Reading,
 ) -> Result(Nil, Unevaluated) {
   list.try_each(effects, fn(effect) {
+    let refused =
+      Error(OtherEffectType(
+        spell4_effects_id: effect.id,
+        effect_type: effect.effect_type,
+      ))
     case effect_kind.kind_of(effect.effect_type) {
       effect_kind.Damage
       | effect_kind.NpcExecutionDelay
       | effect_kind.CrowdControl
       | effect_kind.ForcedMove -> Ok(Nil)
-      effect_kind.Proxy
-      | effect_kind.VitalModifier
+      // A boss's cast starts its children (`proxies`); no other creature's does.
+      effect_kind.Proxy ->
+        case reading {
+          BossKit(..) -> Ok(Nil)
+          Ordinary -> refused
+        }
+      effect_kind.VitalModifier
       | effect_kind.Fluff
       | effect_kind.ForceRemove
       | effect_kind.PropertyModifier
@@ -607,11 +979,7 @@ fn only_strike_and_delay(
       | effect_kind.Teleport
       | effect_kind.RapidTransport
       | effect_kind.UnlockActionBar
-      | effect_kind.Unread(..) ->
-        Error(OtherEffectType(
-          spell4_effects_id: effect.id,
-          effect_type: effect.effect_type,
-        ))
+      | effect_kind.Unread(..) -> refused
     }
   })
 }
@@ -628,8 +996,12 @@ pub fn left_out(
   |> list.map(fn(effect) { effect.id })
 }
 
-/// The effect rows of a spell a creature casts by the reading in a Normal world: all of them
-/// but the omitted and the damage and state rows of another world (`in_this_world`).
+/// The effect rows of a spell a creature casts by the reading in a Normal world. An ordinary
+/// creature's are all of them but the damage and state rows of another world
+/// (`in_this_world`). A boss's cast goes without the rows the server has no meaning for
+/// (`omitted`), without its Fluff rows (`holds_ms` keeps their time) and without every row,
+/// of any type, that a gate fails: the world difficulty, or a "under a cast" condition (type
+/// 15) on a spell the boss casts none of.
 pub fn cast_rows(
   tables tables: table_store.Tables,
   effects effects: List(Spell4Effects),
@@ -638,15 +1010,24 @@ pub fn cast_rows(
   list.filter(effects, fn(effect) { !omitted(effect:, reading:) })
   |> list.filter_map(fn(effect) {
     let kind = effect_kind.kind_of(effect.effect_type)
-    case kind == effect_kind.Damage || kind == effect_kind.CrowdControl {
-      True -> in_this_world(tables:, effect:)
-      False -> Ok(effect)
+    case reading {
+      Ordinary ->
+        case kind == effect_kind.Damage || kind == effect_kind.CrowdControl {
+          True -> in_this_world(tables:, effect:)
+          False -> Ok(effect)
+        }
+      BossKit(casts:) ->
+        case kind == effect_kind.Fluff {
+          True -> Error(Nil)
+          False -> in_boss_fight(tables:, effect:, casts:)
+        }
     }
   })
 }
 
-/// Whether a boss's cast goes without the row: a row the server has no meaning for, or a
-/// state the client would hold until the server ended it.
+/// Whether a boss's cast goes without the row: a row the server has no meaning for, a state
+/// the client would hold until the server ended it, or a forced move on a struck player, which
+/// the server builds for no creature's strike.
 fn omitted(effect effect: Spell4Effects, reading reading: Reading) -> Bool {
   let kind = effect_kind.kind_of(effect.effect_type)
   reading != Ordinary
@@ -655,7 +1036,59 @@ fn omitted(effect effect: Spell4Effects, reading reading: Reading) -> Bool {
     || kind == effect_kind.ForceRemove
     || kind == effect_kind.Unread(facility_modification_type)
     || { kind == effect_kind.CrowdControl && effect.duration_time == 0 }
+    || { kind == effect_kind.ForcedMove && !moves_itself(effect:) }
   }
+}
+
+/// The row as a boss of these casts reads it in a Normal world: `Error(Nil)` when a gate of
+/// its caster or target apply column fails, else the row with each column that passes read as
+/// naming none. A column neither decides stays: a facing gate is judged at each go.
+fn in_boss_fight(
+  tables tables: table_store.Tables,
+  effect effect: Spell4Effects,
+  casts casts: List(Int),
+) -> Result(Spell4Effects, Nil) {
+  let gate = fn(prerequisite_id) {
+    case under_no_cast_of(tables:, prerequisite_id:, casts:) {
+      Some(game_prerequisite.Passes) -> Ok(0)
+      Some(game_prerequisite.Fails) -> Error(Nil)
+      Some(game_prerequisite.NotRead(..)) | None ->
+        world_gated(tables:, prerequisite_id:)
+    }
+  }
+  use caster <- result.try(gate(effect.prerequisite_id_caster_apply))
+  use target <- result.map(gate(effect.prerequisite_id_target_apply))
+  spell4_effects.Spell4Effects(
+    ..effect,
+    prerequisite_id_caster_apply: caster,
+    prerequisite_id_target_apply: target,
+  )
+}
+
+/// The verdict of a gate that asks for casts none of which the boss makes, so that no unit
+/// is ever under one; `None` for any other gate.
+fn under_no_cast_of(
+  tables tables: table_store.Tables,
+  prerequisite_id prerequisite_id: Int,
+  casts casts: List(Int),
+) -> Option(game_prerequisite.Verdict) {
+  let id = PrerequisiteId(prerequisite_id)
+  let found = {
+    use row <- result.try(prerequisite.get(tables, id))
+    let asked = game_prerequisite.live_cast_spells(row:)
+    use <- bool.guard(
+      when: asked == []
+        || list.any(asked, fn(cast) { list.contains(casts, cast.value) }),
+      return: Error(Nil),
+    )
+    game_prerequisite.load(id:, lookups: game_prerequisite.lookups_of(tables:))
+    |> result.replace_error(Nil)
+    |> result.map(game_prerequisite.check(
+      prerequisite: _,
+      subject: game_prerequisite.bare_subject(),
+    ))
+  }
+  option.from_result(found)
 }
 
 /// The row as a creature of a Normal world reads it: `Error(Nil)` when the world difficulty the
@@ -740,13 +1173,47 @@ pub fn states_named(
     && spell_effect.names_phase(phase_flags: effect.phase_flags, phase: go)
   })
   |> list.try_fold([], fn(states, effect) {
-    use state <- result.map(state_carried(effect:))
+    use state <- result.map(state_carried(effect:, reading:))
     case state {
       Some(state) -> [state, ..states]
       None -> states
     }
   })
   |> result.map(list.reverse)
+}
+
+/// The turn a boss makes on itself from go `go`: the move of itself that names the go when it
+/// has no distance (dataBits02), a number of turns (dataBits08, a 32-bit float) and a spell
+/// that targets the caster (targeting kind 0): over its flight time (dataBits03) the client turns
+/// the unit that many times round (`Spell4Effects.88833`, `movement_command.kind_20`) and it
+/// goes nowhere. `None` for any other row and for an ordinary creature.
+pub fn turn_named(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  go go: Int,
+  reading reading: Reading,
+) -> Option(creature_combat.Turn) {
+  let turning = {
+    use <- bool.guard(when: reading == Ordinary, return: Error(Nil))
+    use effect <- result.try(
+      list.find(strike_effects(tables:, spell4_id:), fn(effect) {
+        moves_itself(effect:)
+        && spell_effect.names_phase(phase_flags: effect.phase_flags, phase: go)
+      }),
+    )
+    use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
+    use kind <- result.try(targeting_kind(tables:, spell:))
+    use move <- result.try(
+      forced_move.of_row(row: effect) |> result.replace_error(Nil),
+    )
+    use turns <- result.try(float32.of_column(number: effect.data_bits08))
+    case kind, move.max_distance, turns == 0.0 {
+      0, 0.0, False ->
+        Ok(creature_combat.Turn(turns:, duration_ms: move.flight_ms))
+      _, _, _ -> Error(Nil)
+    }
+  }
+  option.from_result(turning)
 }
 
 /// Whether the row moves the creature that casts it: a forced move aimed at the caster alone
@@ -812,6 +1279,7 @@ fn move_carried(
 /// not carry the row.
 fn state_carried(
   effect effect: Spell4Effects,
+  reading reading: Reading,
 ) -> Result(Option(creature_combat.GoState), Unevaluated) {
   let refused = fn(why) {
     Error(StateRowRefused(spell4_effects_id: effect.id, why:))
@@ -837,6 +1305,15 @@ fn state_carried(
     when: !is_move && spell_effect.has_flag(flags: effect.flags, bit: 2),
     return: refused(StateUntilRemoved),
   )
+  // A boss's delayed state is a later go of its cast, so its row keeps its delay until the
+  // load makes that go (genesis_prime/shared/creature/spawn).
+  let #(effect, delay_ms) = case reading, is_move {
+    BossKit(..), False -> #(
+      spell4_effects.Spell4Effects(..effect, delay_time: 0),
+      effect.delay_time,
+    )
+    BossKit(..), True | Ordinary, _ -> #(effect, 0)
+  }
   use <- behind_nothing(effect:, refused:)
   use <- bool.guard(when: is_move, return: Ok(None))
   use <- bool.guard(
@@ -856,7 +1333,7 @@ fn state_carried(
           ),
           row: crowd_control.Row(
             state: crowd_control_state.from_value(state),
-            delay_ms: 0,
+            delay_ms:,
             lasts: lasts.of_row(
               until_removed: False,
               duration_ms: effect.duration_time,
@@ -929,7 +1406,12 @@ fn area_read(
           option.is_some(shape) && list.contains(strike_gos, go)
         })
         |> list.any(fn(strikes) { strikes })
-      case can_strike {
+      let only_starts_children =
+        strike_gos == []
+        && list.any(effects, fn(effect) {
+          effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
+        })
+      case can_strike || only_starts_children {
         True -> Ok(Nil)
         False -> Error(NoGoCanStrike(spell4_id:))
       }
@@ -959,6 +1441,12 @@ fn aimed_alone_why(
   effects effects: List(Spell4Effects),
 ) -> Result(Nil, NotAimed) {
   let spell4_id = spell.id
+  let proxy = fn(effect: Spell4Effects) {
+    effect_kind.kind_of(effect.effect_type) == effect_kind.Proxy
+  }
+  // A boss's cast whose own rows strike nobody and that starts children aims at no one.
+  let starts_children_alone =
+    list.any(effects, proxy) && strike_gos_rows(effects:) == []
   use Nil <- result.try(
     list.try_each(effects, fn(effect) {
       let aimed_at_target =
@@ -969,6 +1457,7 @@ fn aimed_alone_why(
         || moves_itself(effect:)
         || effect_kind.kind_of(effect.effect_type)
         == effect_kind.NpcExecutionDelay
+        || proxy(effect)
       {
         True -> Ok(Nil)
         False ->
@@ -986,6 +1475,7 @@ fn aimed_alone_why(
         base_id: spell4.spell4_base_id_base_spell(spell),
       )
     {
+      _ if starts_children_alone -> Ok(Nil)
       Error(_) -> Error(TargetingKindNotRead)
       Ok(#(_, mechanics)) if mechanics.target_type == 1 -> Ok(Nil)
       Ok(#(_, mechanics)) ->
@@ -1457,6 +1947,10 @@ fn proxy_refusal_sentence(why why: ProxyRefusal) -> String {
       <> int.to_string(spell4_id)
       <> " is not taken: "
       <> describe(unevaluated: error)
+    ProxyGateNotRead(prerequisite_id:) ->
+      "its prerequisite "
+      <> int.to_string(prerequisite_id)
+      <> " is not a facing gate on the struck unit"
   }
 }
 

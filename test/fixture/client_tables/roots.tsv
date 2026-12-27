@@ -3454,6 +3454,7 @@ Creature2	71193	a commodity broker	commodity_table_test
 Creature2	33049	Darkwitch Gurka, which migration 0115 stands in the Ruins of Kel Voreth	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	37281	Grond's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	37282	Grond's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
+Spell4	40117	Grond's Headbutt (migration 0141)	boss_ability_test, and every content load over a migrated database
 Spell4	40118	Grond's Buck (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	39183	Drokk's first auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database
 Spell4	39184	Drokk's second auto-attack (migration 0115)	boss_ability_test, creature_attack_test, and every content load over a migrated database

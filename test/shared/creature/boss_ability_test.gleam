@@ -4,8 +4,9 @@
 ////   with Spell4 37281 and 37282 and casts Buck 40118; Drokk (32536) strikes with 39183 and
 ////   39184 and casts Tether 39201 and Homing Barrage 39342; Trogun (32531) strikes with 38793
 ////   and 38794; Gurka (33049) casts Deadly Defilement 44304 and Arcane Bolt 51965.
-//// - The client's rows: Spell4 40118 has a castTime of 400; 42764 has an effect of type 17,
-////   which neither reading carries.
+//// - The client's rows: Spell4 40118 has a castTime of 400; 32828 has a damage row with a
+////   tickTime, which neither reading carries. (The row refused here was Spell4 42764 for its
+////   type 17 row, which a boss's cast now takes: the Fluff row is sent to no one.)
 //// - The kits of migration 0141, which replaces those of Grond, Drokk, Trogun and Gurka: the
 ////   times are bezgelor's Normal times where it has them, else guesses (the migration names
 ////   each).
@@ -82,7 +83,7 @@ pub fn a_boss_ability_row_the_load_cannot_take_refuses_the_start_test() -> Nil {
         999_999,
         "the client's Creature2 table has no creature 999999",
       ),
-      #([Row(..buck(), spell4_id: 42_764)], grond, "Spell4 42764"),
+      #([Row(..buck(), spell4_id: 32_828)], grond, "Spell4 32828"),
       #([buck(), Row(..buck(), order_index: 1)], grond, "listed twice"),
       #(
         [buck(), Row(..buck(), spell4_id: 39_342)],
@@ -251,10 +252,10 @@ pub fn every_committed_boss_ability_loads_on_its_boss_test() -> Nil {
       #(51_970, 12_000, 17_000, 0, 100),
     ]),
     #(32_534, [37_281, 37_282], [
-      #(37_223, 4000, 25_000, 0, 40),
       #(37_315, 12_000, 30_000, 0, 100),
       #(37_585, 64_000, 30_000, 0, 100),
       #(40_118, 9000, 22_000, 0, 100),
+      #(40_117, 21_000, 34_000, 0, 100),
     ]),
     #(32_536, [39_183, 39_184], [
       #(39_201, 12_000, 70_000, 50, 80),

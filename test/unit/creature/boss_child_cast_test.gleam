@@ -12,6 +12,7 @@ import genesis_prime/data/message/spell_go.{type SpellGo}
 import genesis_prime/data/message/spell_started.{type SpellStarted}
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -96,8 +97,15 @@ fn kit_auto(creature_id: Int, spell4_id: Int, order_index: Int) -> Row {
 /// The boss of these rows as the load starts it over the client's committed rows, standing at
 /// the origin of World 3460.
 fn boss_of(rows rows: List(Row)) -> creature_spawn.Spawn {
+  boss_over(tables: character_tables.content_tables(), rows:)
+}
+
+/// `boss_of` over `tables`.
+fn boss_over(
+  tables tables: store.Tables,
+  rows rows: List(Row),
+) -> creature_spawn.Spawn {
   let assert [Row(creature_id:, ..), ..] = rows as "a kit has a row"
-  let tables = character_tables.content_tables()
   let assert Ok(kinds) =
     creature_kind.select(
       rows: [spawn_support.default_kind_row],
@@ -416,7 +424,11 @@ fn unit_of(player: Int) -> Int {
 
 /// The boss of `rows` as its first player, 1, comes to 4 m ahead of it at 0 ms.
 fn fought(rows rows: List(Row)) -> Fight {
-  let spawn = boss_of(rows:)
+  fought_by(spawn: boss_of(rows:))
+}
+
+/// The fight of this boss with player 1, who has just approached it.
+fn fought_by(spawn spawn: creature_spawn.Spawn) -> Fight {
   let address = map_support.address(number: 1)
   let fight =
     Fight(
@@ -674,12 +686,31 @@ fn along(yaw yaw: Float, metres metres: Float) -> Place {
   at(x: 0.0 -. maths.sin(yaw) *. metres, z: 0.0 -. maths.cos(yaw) *. metres)
 }
 
+/// The content tables with Spell4Telegraph holding row 4606 alone, of Spell4 37223.
+fn mutilate_tables(body: fn(store.Tables) -> a) -> a {
+  use folder <- planted_table.in_folder([
+    planted_table.file(schema: spell4_telegraph.schema, rows: [
+      list.map([4606, mutilate, 1469], Integer),
+    ]),
+  ])
+  let assert Ok(telegraphs) =
+    store.read_without_digest(folder:, entries: [spell4_telegraph.entry()])
+    as "the planted table reads"
+  body(store.merge(tables: character_tables.content_tables(), more: telegraphs))
+}
+
 pub fn a_delayed_state_row_lands_in_a_later_go_of_the_same_cast_before_it_finishes_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4 37223's gos are at 0, 450, 900, 1800, 2250, 3150 and 4250 ms; its Knockdown row
-  // 78845 names go 2 with delayTime 200. Player 3 dies between the go and the delay.
+  // 78845 names go 2 with delayTime 200. Player 3 dies between the go and the delay. The load
+  // refuses the spell as the client's tables hold it, its telegraphs standing on two units, so
+  // no kit holds it: it is loaded here with its first Spell4Telegraph row alone (4606, the
+  // circle 1469 on its target).
+  use tables <- mutilate_tables
   let fight =
-    fought(rows: [kit_special(grond, mutilate, 0)])
+    fought_by(
+      spawn: boss_over(tables:, rows: [kit_special(grond, mutilate, 0)]),
+    )
     |> joined(2, at(2.0, -4.0))
     |> joined(3, at(-2.0, -4.0))
     |> run(2500)
