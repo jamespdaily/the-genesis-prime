@@ -572,10 +572,19 @@ fn intended(
         now:,
         press:,
       )
-    intent_unit.BarShortcutPressed(..)
-    | intent_unit.PetStancePicked(..)
-    | intent_unit.PetCommanded(..)
-    | intent_unit.PetButtonUsed(..) -> #(state, [])
+    intent_unit.BarShortcutPressed(press:) ->
+      connection_casting.bar_shortcut_message(
+        entered: state,
+        unit_settings:,
+        now:,
+        press:,
+      )
+    intent_unit.PetStancePicked(choice:) ->
+      drive.stance_chosen(entered: state, now:, choice:)
+    intent_unit.PetCommanded(press:) ->
+      drive.commanded(entered: state, unit_settings:, now:, press:)
+    intent_unit.PetButtonUsed(press:) ->
+      drive.button_used(entered: state, unit_settings:, now:, press:)
     intent_unit.UnitActivated(activation:) ->
       connection_casting.activate_unit_message(
         entered: state,

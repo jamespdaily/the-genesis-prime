@@ -150,17 +150,19 @@ pub fn owns(timer timer: TimerId) -> Bool {
   timer == TimerId(first_timer) || timer == TimerId(first_timer + 1)
 }
 
-/// The state with this bot's step replaced.
+/// The state with what this bot's step left of it: its path and attack, and its orders,
+/// the stop it was to make taken.
 pub fn stepped(
   state state: State,
   running running: Running,
   bot bot: bot_step.Bot,
+  orders orders: pet_order.Orders,
 ) -> State {
   State(
     ..state,
     bots: list.map(state.bots, fn(one) {
       case one.summon.key == running.summon.key {
-        True -> Running(..one, bot:)
+        True -> Running(..one, bot:, orders:, halt: False)
         False -> one
       }
     }),

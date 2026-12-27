@@ -129,6 +129,7 @@ import genesis_prime/unit/spell/item_spend as connection_item_spend
 import genesis_prime/unit/spell/item_use
 
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bar_shortcut.{type CastBarShortcut}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
@@ -188,6 +189,7 @@ import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/passed_in_value
 import genesis_prime/unit/spell/spell_surge
+import genesis_prime/unit/spell/shortcut_spell
 import genesis_prime/unit/spell/strike
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/summon/bot_step
@@ -564,6 +566,50 @@ pub fn shortcut_message(
         now:,
         effects:,
       )
+    Error(refusal) -> #(entered, [
+      out.End(text: cast_frame.describe(refusal), notice: None),
+    ])
+  }
+}
+
+/// The player's 0x96, the press of a pet bar button that places its spell on the ground,
+/// from inside 0x038C in the world: the cast rule casts the slot's spell at the point, and
+/// refuses the press of a slot that shows none.
+pub fn bar_shortcut_message(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: CastBarShortcut,
+) -> #(unit_state.State, List(Out)) {
+  let shortcuts = unit_settings.shortcut_spells(unit_settings:)
+  let spell =
+    summoned_unit.go_to_spell(
+      state: entered.summoned,
+      tables: unit_settings.tables,
+      bar: press.bar,
+      slot: press.slot,
+    )
+    |> result.try(fn(spell4_id) {
+      case
+        shortcut_spell.planned_of(shortcuts:, spell4_id: spell4_id.value)
+      {
+        Ok(shortcut_spell.Planned(spell:))
+        | Ok(shortcut_spell.Aimed(spell:, ..)) -> Ok(spell)
+        Ok(shortcut_spell.NoSpell4Row)
+        | Ok(shortcut_spell.CannotBePlanned(..))
+        | Error(Nil) -> Error(Nil)
+      }
+    })
+  case
+    cast.go_to(
+      cast: entered.cast,
+      press:,
+      spell:,
+      caster: caster_of(tables: unit_settings.tables, entered:),
+      now:,
+    )
+  {
+    Ok(taken) -> cast_carried(entered:, unit_settings:, now:, taken:)
     Error(refusal) -> #(entered, [
       out.End(text: cast_frame.describe(refusal), notice: None),
     ])
@@ -1462,6 +1508,21 @@ pub fn action_set_changed(
   )
 }
 
+/// The player dismissed these bots from its pet bar: each ends.
+pub fn dismissed(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  unit_ids unit_ids: List(Int),
+) -> #(unit_state.State, List(Out)) {
+  cast_carried(
+    entered:,
+    unit_settings:,
+    now:,
+    taken: cast.dismissed(cast: entered.cast, unit_ids:, now:),
+  )
+}
+
 /// The player leaves its map: each bot ends, with its limiter, while the map still holds
 /// the player, so every viewer is told.
 pub fn owner_left(
@@ -1598,7 +1659,14 @@ fn completed(
         ),
       ),
     ])
-    cast_state.GoTo(..) -> #(entered, [])
+    // The bots are told the point, and go at their next step (`drive.settled`).
+    cast_state.GoTo(spot:) -> #(
+      unit_state.State(
+        ..entered,
+        summoned: summoned_unit.go_to(state: entered.summoned, point: spot),
+      ),
+      [],
+    )
     cast_state.QuestButton | cast_state.Item(..) -> #(entered, [])
   }
 }
