@@ -313,7 +313,8 @@ pub fn tiered_run_of(faction_id faction_id: Int) -> #(List(ClassRun), Int) {
 }
 
 /// The same sweeps stood far, where an area that does not reach the creature has a reason
-/// (`why_no_target`).
+/// (`why_no_target`). Only the nightly makes them, beside other tests, so a row's crash lines
+/// may be another test's: read the answers and the scenes alone.
 pub fn far_tiered_run_of(faction_id faction_id: Int) -> List(ClassRun) {
   tiered(faction_id:, stand: Far).0
 }

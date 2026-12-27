@@ -214,11 +214,12 @@
 #                  stands 2 m from a creature beside a grouped ally, and whom each press reached,
 #                  or how the server refused it, is held to test/fixture/spell_sweep/baseline.tsv
 #                  (a spell that does worse fails; one that does better prints the line to
-#                  re-baseline). The sweeps are made a second time 12 m from the creature with no
-#                  ally, for the reasons of the casts that find no unit there. A crash (an error log line or a process exit in a press's
+#                  re-baseline). A crash (an error log line or a process exit in a press's
 #                  window), a refusal of a planned spell that its raw rows do not explain and a
 #                  cast of a spell the plans leave out fail the part, and so does a row the plans
-#                  neither hold nor list. The summary prints the table, the notes, the failures,
+#                  neither hold nor list. The reasons of the casts that find no unit are held from a
+#                  second run, 12 m from the creature with no ally, which only the nightly makes
+#                  (world-data). The summary prints the table, the notes, the failures,
 #                  the plans' unplanned list and the wall time the part's tests printed, on every
 #                  run; skipped where GENESIS_NO_CLIENT=1
 #                  (the tests need the client's tables)

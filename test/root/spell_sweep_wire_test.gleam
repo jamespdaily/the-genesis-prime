@@ -391,11 +391,12 @@ const retaken_rows = [52_456, 52_461, 52_462, 59_583, 59_585, 59_589]
 /// allies where the character stands with none, or selects from an area that does not reach
 /// the creature where the frames placed it. A line pressed in a fight is held to no reason, and
 /// the three Targeted Esper buffs (32820, 32821 and 32823) are Targeted, not Caster-kind; the
-/// sweep's gaps state both.
+/// sweep's gaps state both. It reads the run from 12 m, a second run of every class and tier,
+/// so it is the nightly's.
 pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("spell_sweep")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let rows =
     list.filter(
       caster_rows_of(runs: spell_sweep_support.far_tiered_run_of(
