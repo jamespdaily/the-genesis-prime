@@ -20,15 +20,20 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/id.{Faction2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/unit/movement/departures as unit_departures
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -41,7 +46,8 @@ import gleam/result
 /// (genesis_prime/unit/movement/departures `begin`): a departures terminal whose landing the
 /// player's log still opens (`departures.landing`, asked before the count, which can finish
 /// the quest), and a dungeon's exit, teleport pad or lift (genesis_prime/data/world/dungeon),
-/// unless the player is already leaving.
+/// unless the player is already leaving. In a dungeon or an expedition a use that is not by
+/// an item is told to the map too, for its event's goals.
 pub fn used(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -71,7 +77,9 @@ pub fn used(
         done: entered.lift_goals_done,
       )
     })
-  let #(entered, told) = counted(entered:, unit_settings:, now:, event:)
+  let in_copy = used_in_copy(entered:, tables: unit_settings.tables, event:)
+  let #(entered, counted_outs) = counted(entered:, unit_settings:, now:, event:)
+  let told = list.append(in_copy, counted_outs)
   let to = case landing, entered.departing {
     Ok(place), _ -> Some(place)
     Error(departures.NotATerminal), None -> option.from_result(exit_or_pad)
@@ -85,6 +93,34 @@ pub fn used(
       #(entered, list.append(told, leaving))
     }
     None -> #(entered, told)
+  }
+}
+
+/// The tell that has the map's events count a use (genesis_prime/map/public_event): of a
+/// stored unit in the copy the player is in, of a dungeon or an expedition. A use by an
+/// item counts for none.
+fn used_in_copy(
+  entered entered: unit_state.State,
+  tables tables: table_store.Tables,
+  event event: objective_event.Event,
+) -> List(Out) {
+  case event {
+    objective_event.Used(unit:, by_item: False, ..) -> {
+      let place = movement.place(state: entered.movement)
+      case dungeon.is_dungeon(tables:, world_id: start_place.world_id(place)) {
+        True -> [
+          unit_tell.to_the_map(told: map_message.UsedInCopy(
+            from: entered.address,
+            spawn: unit.spawn_id,
+          )),
+        ]
+        False -> []
+      }
+    }
+    objective_event.Used(by_item: True, ..)
+    | objective_event.TalkedTo(..)
+    | objective_event.Killed(..)
+    | objective_event.Cast(..) -> []
   }
 }
 

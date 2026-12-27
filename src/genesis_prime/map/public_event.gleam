@@ -512,9 +512,11 @@ fn goal(
       let counts = fn(unit: target_group.Unit) {
         list.contains(creatures, unit.creature_id)
       }
-      let needed = case objective.objective_type, objective.needed {
-        Exterminate, 0 -> int.max(spawns_counting(stored, counts), 1)
-        _, _ -> at_least_one.needed
+      let all_stored =
+        objective.objective_type == Exterminate && objective.needed == 0
+      let needed = case all_stored {
+        True -> int.max(spawns_counting(stored, counts), 1)
+        False -> at_least_one.needed
       }
       Goal(
         objective: Objective(..objective, needed:),
@@ -542,9 +544,9 @@ fn goal(
       Goal(
         objective: at_least_one,
         by: Uses(counts: target_group.holds(targets, _)),
-        shows: case objective.objective_type {
-          OtherObjective(type_number: 4) -> Checklist
-          _ -> CountAlone
+        shows: case objective.objective_type == OtherObjective(type_number: 4) {
+          True -> Checklist
+          False -> CountAlone
         },
       )
     }

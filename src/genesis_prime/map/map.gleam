@@ -984,7 +984,11 @@ pub type Settings {
 /// the static objects a player's use released, each away until its timer fires:
 /// no player sees one. `events` are the world's public events
 /// (genesis_prime/map/public_event), told of each player's arrival, moves, removal and
-/// kills. `copy` is what a dungeon's copy remembers as killed (genesis_prime/map/dungeon_copy).
+/// kills, and of the uses a player finishes in a copy. `holdable` are the stored spawns a
+/// goal of one holds back until it opens: while it does, no player sees the object and no
+/// creature starts at the spawn; a run made new holds them again and tells a live creature
+/// to retire. `copy` is what a dungeon's copy remembers as killed
+/// (genesis_prime/map/dungeon_copy).
 pub opaque type State {
   State(
     settings: Settings,
@@ -1011,6 +1015,7 @@ pub opaque type State {
     starting: Dict(WatchId, StartingJoin),
     next_run_only_id: SpawnId,
     events: public_event.State,
+    holdable: Dict(SpawnId, target_group.Unit),
     /// The spawn of each unit a running event has, and the unit of each such spawn.
     event_spawns: Dict(public_event.Key, SpawnId),
     event_keys: Dict(SpawnId, public_event.Key),
@@ -1280,6 +1285,14 @@ pub fn new(settings: Settings) -> State {
     })
   let event_stored = event_stored_spawns(settings:, records:)
   let found = set.from_list(dict.keys(event_stored))
+  let events_state =
+    public_event.new(
+      tables: settings.tables,
+      events:,
+      records:,
+      stored:,
+      found:,
+    )
   State(
     settings:,
     players: dict.new(),
@@ -1298,13 +1311,8 @@ pub fn new(settings: Settings) -> State {
     summoning: dict.new(),
     starting: dict.new(),
     next_run_only_id: spawn_source.first_run_only_id,
-    events: public_event.new(
-      tables: settings.tables,
-      events:,
-      records:,
-      stored:,
-      found:,
-    ),
+    events: events_state,
+    holdable: holdable_spawns(settings:, events: events_state),
     event_spawns: dict.new(),
     event_keys: dict.new(),
     event_stored:,
@@ -1458,7 +1466,8 @@ fn told_by(
     PlayerBroadcast(from:, news:) -> player_broadcast(state:, from:, news:)
     TellLanding(from:, to:, landing:) ->
       landing_told(state:, from:, to:, landing:)
-    map_message.UsedInCopy(..) -> #(state, Effects([]))
+    map_message.UsedInCopy(from:, spawn:) ->
+      used_in_copy(state:, from:, spawn:, now_ms:)
     FromCharacter(told:) -> character_told(state:, told:, now_ms:)
   }
 }
@@ -2132,11 +2141,28 @@ fn target_unit(
   )
 }
 
+/// Each stored spawn of the world, creature or static object, with the Creature2 row and
+/// faction it is to a TargetGroup.
+fn stored_kinds(
+  settings: Settings,
+) -> List(#(SpawnId, #(Creature2Id, Faction2Id))) {
+  list.append(
+    list.map(dict.to_list(settings.spawns.by_id), fn(entry) {
+      let #(id, spawn) = entry
+      #(id, #(spawn.creature_id, Faction2Id(spawn.faction_id)))
+    }),
+    list.map(dict.to_list(settings.spawns.objects), fn(entry) {
+      let #(id, object) = entry
+      #(id, #(object.creature_id, Faction2Id(object.faction_id)))
+    }),
+  )
+}
+
 /// The units the world's stored spawns make, each kind once with how many spawns make it, so
 /// that a large world's events are checked against a short list.
 fn stored_units(settings: Settings) -> List(public_event.Stored) {
-  dict.values(settings.spawns.by_id)
-  |> list.group(fn(spawn) { #(spawn.creature_id, Faction2Id(spawn.faction_id)) })
+  stored_kinds(settings)
+  |> list.group(fn(stored) { stored.1 })
   |> dict.to_list
   |> list.map(fn(kind) {
     let #(#(creature_id, faction_id), spawns) = kind
@@ -2145,6 +2171,85 @@ fn stored_units(settings: Settings) -> List(public_event.Stored) {
       spawns: list.length(spawns),
     )
   })
+}
+
+/// The stored spawns a goal of the map's events holds back until it opens, each as its unit.
+fn holdable_spawns(
+  settings settings: Settings,
+  events events: public_event.State,
+) -> Dict(SpawnId, target_group.Unit) {
+  use <- bool.guard(when: public_event.is_empty(events), return: dict.new())
+  list.fold(stored_kinds(settings), dict.new(), fn(held, stored) {
+    let #(spawn, #(creature_id, faction_id)) = stored
+    let unit = target_unit(settings:, creature_id:, faction_id:)
+    case public_event.holdable(state: events, unit:) {
+      True -> dict.insert(held, spawn, unit)
+      False -> held
+    }
+  })
+}
+
+/// Whether a goal of the events, as they are in `events`, holds the spawn back now.
+fn held_back(
+  state state: State,
+  events events: public_event.State,
+  spawn spawn: SpawnId,
+) -> Bool {
+  case dict.get(state.holdable, spawn) {
+    Ok(unit) -> public_event.held(state: events, unit:)
+    Error(Nil) -> False
+  }
+}
+
+/// Whether no creature starts at the spawn now: it was killed in a dungeon's copy, or a
+/// goal holds it back.
+fn stays_away(state state: State, spawn spawn: SpawnId) -> Bool {
+  dungeon_copy.stays_dead(copy: state.copy, spawn:)
+  || held_back(state:, events: state.events, spawn:)
+}
+
+/// A player of this run of the map finished a use of the stored unit at `spawn`, a creature
+/// or an object: the events are told of it. The player may have left since.
+fn used_in_copy(
+  state state: State,
+  from from: UnitAddress,
+  spawn spawn: SpawnId,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let ran_here =
+    unit_address.issued_by(
+      address: from,
+      map: state.settings.map,
+      incarnation: state.settings.incarnation,
+    )
+  let stored = case
+    dict.get(state.settings.spawns.objects, spawn),
+    dict.get(state.settings.spawns.by_id, spawn)
+  {
+    Ok(object), _ ->
+      Ok(#(object.creature_id, object.faction_id, object.checklist_index))
+    Error(Nil), Ok(creature) ->
+      Ok(#(creature.creature_id, creature.faction_id, creature.checklist_index))
+    Error(Nil), Error(Nil) -> Error(Nil)
+  }
+  case ran_here, stored {
+    True, Ok(#(creature_id, faction_id, index)) -> {
+      let unit =
+        target_unit(
+          settings: state.settings,
+          creature_id:,
+          faction_id: Faction2Id(faction_id),
+        )
+      let #(state, effects) =
+        events_step(
+          state:,
+          input: public_event.UsedUnit(spawn:, unit:, index:),
+          now_ms:,
+        )
+      #(state, Effects(effects))
+    }
+    True, Error(Nil) | False, _ -> #(state, Effects([]))
+  }
 }
 
 /// Put `input` to the map's events, carry out what they answer, and set their timer to
@@ -2160,7 +2265,56 @@ fn events_step(
   let #(state, done, told) = events_carried(state:, input:, now_ms:)
   let marks = marks_owed(state:, keyed:, joined: told)
   let #(state, timed) = event_timer_moved(state:, now_ms:)
-  #(state, list.flatten([done, doors_changed(state:, before:), marks, timed]))
+  let doors = doors_changed(state:, before:)
+  let #(state, held) = holding_changed(state:, before:, now_ms:)
+  #(state, list.flatten([done, doors, held, marks, timed]))
+}
+
+/// Carry out what changed in which spawns the events hold back since they were `before`:
+/// the players' objects are decided again, a creature starts at each spawn let go of for
+/// those who see it, and a live one held back again, which a run made new does to an empty
+/// copy, is told to retire.
+fn holding_changed(
+  state state: State,
+  before before: public_event.State,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  // Every move of a player steps the events, and most change nothing.
+  use <- bool.guard(when: state.events == before, return: #(state, []))
+  let changed =
+    dict.keys(state.holdable)
+    |> list.filter(fn(spawn) {
+      held_back(state:, events: before, spawn:)
+      != held_back(state:, events: state.events, spawn:)
+    })
+    |> list.sort(compare_spawns)
+  use <- bool.guard(when: changed == [], return: #(state, []))
+  let #(state, objects) = objects_redecided(state:, now_ms:)
+  list.fold(changed, #(state, objects), fn(taken, spawn) {
+    let #(state, done) = taken
+    let is_creature = dict.has_key(state.settings.spawns.by_id, spawn)
+    case dict.get(state.spawns, spawn), stays_away(state:, spawn:) {
+      Error(Nil), False if is_creature ->
+        case players_seeing(state:, spawn:) {
+          [] -> taken
+          viewers -> {
+            let #(state, started) =
+              started_for(state:, spawn:, viewers:, ring: [])
+            #(state, list.append(done, started))
+          }
+        }
+      Ok(Live(unit_id:, life:, ..)), True -> #(
+        State(
+          ..state,
+          spawns: dict.insert(state.spawns, spawn, Retiring(unit_id:, life:)),
+        ),
+        list.append(done, [
+          tell_creature(state:, unit_id:, life:, message: Retire),
+        ]),
+      )
+      _, _ -> taken
+    }
+  })
 }
 
 /// The events' answers to `input` carried out, with each player told it takes part in an
@@ -3739,10 +3893,7 @@ fn started_for_those_who_see(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   // A stored creature an event uses that had been killed stands again, or waits to be seen.
   let state = stored_noted(state:, spawn:, down: False)
-  case
-    dungeon_copy.stays_dead(copy: state.copy, spawn:),
-    players_seeing(state:, spawn:)
-  {
+  case stays_away(state:, spawn:), players_seeing(state:, spawn:) {
     True, _ | False, [] -> #(
       State(..state, spawns: dict.delete(state.spawns, spawn)),
       Effects([]),
@@ -4003,6 +4154,7 @@ fn object_in_sight(
   sight.sees(place, object.place)
   && shown(visibility: object.visibility, hidden:)
   && !set.contains(state.released_objects, id)
+  && !held_back(state:, events: state.events, spawn: id)
 }
 
 /// The static object of the spawn: a prop's, or the map's world's.
@@ -4448,10 +4600,7 @@ fn spawns_decided(
       let #(state, starts, sends) = held
       case dict.get(state.spawns, spawn) {
         Error(Nil) -> {
-          use <- bool.guard(
-            when: dungeon_copy.stays_dead(copy: state.copy, spawn:),
-            return: held,
-          )
+          use <- bool.guard(when: stays_away(state:, spawn:), return: held)
           let #(state, start) =
             start_creature(state:, spawn:, viewers: [address], ring: [])
           #(state, [start, ..starts], sends)
