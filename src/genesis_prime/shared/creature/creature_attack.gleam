@@ -447,6 +447,12 @@ fn checked(
     |> result.replace_error(NoSpellRow(spell4_id:)),
   )
   use Nil <- result.try(evaluated(tables:, spell4_id:))
+  use Nil <- result.try(held_effects_read(
+    tables:,
+    sources:,
+    spell: row,
+    reading:,
+  ))
   use Nil <- result.try(case reads_mask(tables:, spell: row, reading:, child:) {
     True -> masks_nothing(tables:, spell: row)
     False -> Ok(Nil)
@@ -525,6 +531,38 @@ fn one_gate_a_go(
   case gates {
     [] | [_] -> Ok(Nil)
     [_, _, ..] -> Error(GoOfSeveralGates(spell4_id:, go:))
+  }
+}
+
+/// Each effect a gate of a boss's spell asks about (type 102), on the apply columns of its rows
+/// or on its area prerequisite, has its Spell4Effects row, which names the spell that puts it
+/// (`verdict_of_no_cast`).
+fn held_effects_read(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell spell: Spell4,
+  reading reading: Reading,
+) -> Result(Nil, Unevaluated) {
+  use <- bool.guard(when: reading == Ordinary, return: Ok(Nil))
+  let gates =
+    spell_plan.effects_of(sources:, spell4_id: spell.id)
+    |> list.flat_map(fn(effect) {
+      [effect.prerequisite_id_caster_apply, effect.prerequisite_id_target_apply]
+    })
+    |> list.prepend(spell.prerequisite_id_aoe_target)
+  use prerequisite_id <- list.try_each(gates)
+  case prerequisite.get(tables, PrerequisiteId(prerequisite_id)) {
+    Error(Nil) -> Ok(Nil)
+    Ok(row) ->
+      list.try_each(game_prerequisite.held_effect_ids(row:), fn(effect_id) {
+        spell4_effects.get(tables, Spell4EffectsId(effect_id))
+        |> result.replace(Nil)
+        |> result.replace_error(NoHeldEffectRow(
+          spell4_id: spell.id,
+          prerequisite_id:,
+          effect_id:,
+        ))
+      })
   }
 }
 
@@ -1161,7 +1199,8 @@ fn in_boss_fight(
 
 /// The verdict of a gate that asks for casts (type 15) or effects (type 102) of spells none of
 /// which the boss casts, so that no unit is ever under one or holds one; `None` for any other
-/// gate. An effect whose row the client's table lacks is one no cast puts.
+/// gate, and for one on an effect whose row the client's table lacks, which fails the load
+/// (`held_effects_read`).
 fn verdict_of_no_cast(
   tables tables: table_store.Tables,
   prerequisite_id prerequisite_id: Int,
@@ -1172,12 +1211,16 @@ fn verdict_of_no_cast(
       list.map(game_prerequisite.live_cast_spells(row:), fn(cast) { cast.value })
     let held = game_prerequisite.held_effect_ids(row:)
     let putting =
-      list.filter_map(held, fn(effect_id) {
+      list.try_map(held, fn(effect_id) {
         spell4_effects.get(tables, Spell4EffectsId(effect_id))
         |> result.map(fn(effect) { effect.spell_id })
       })
-    { under != [] || held != [] }
-    && !list.any(list.append(under, putting), list.contains(casts, _))
+    case putting {
+      Ok(putting) ->
+        { under != [] || held != [] }
+        && !list.any(list.append(under, putting), list.contains(casts, _))
+      Error(Nil) -> False
+    }
   })
   |> result.map(fn(found) {
     game_prerequisite.check(
