@@ -68,6 +68,7 @@ fn move_asked() -> exchange.Request {
             from: ItemPlace(location: 0, bag_index: 0),
             to: ItemPlace(location: 1, bag_index: 0),
             flags_set: 0,
+            durability_lost: 0,
           ),
         ],
       ),

@@ -7,6 +7,7 @@
 import bots/login_client.{type Ports, Ports}
 import envoy
 import genesis_prime
+import genesis_prime/character/character_name
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/table/loader/store.{type Key}
@@ -31,6 +32,7 @@ import genesis_prime/unit/registry as unit_registry
 import gleam/erlang/process.{type Pid}
 import gleam/function
 import gleam/option.{None, Some}
+import gleam/result
 import platform/readiness_support
 import pog
 import root/ask_support
@@ -431,6 +433,28 @@ pub fn start_with_jim(time time: driven_time.Time) -> #(Started, Ports, Int) {
 pub fn stop(started: Started) -> Nil {
   let _reason = ask_support.stop_tree(started.tree)
   Nil
+}
+
+/// Waits until the registry holds the folded name's character or no longer does: the group
+/// the character joins at its entry, and leaves when its connection ends. A settled read of
+/// another client does not wait for a close (`game_wire_support.read_settled`, its first
+/// limit), so a test that reads what a player's leaving causes waits for this first.
+pub fn await_in_registry(
+  started started: Started,
+  name name: String,
+  present present: Bool,
+) -> Nil {
+  let what = case present {
+    True -> name <> " is in the registry"
+    False -> name <> " is out of the registry"
+  }
+  event_wait.until(what, fn() {
+    result.is_ok(registry.find_named(
+      started.settings.registry,
+      character_name.fold(name:),
+    ))
+    == present
+  })
 }
 
 /// Waits until the game listener holds no connection, which is when the

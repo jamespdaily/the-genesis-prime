@@ -8,11 +8,13 @@
 pub type Feature {
   Market
   Trade
+  Repair
   FriendWindow
   HousingPlug
   HousingDecor
   HousingVisit
   Instance
+  Finder
   ItemStore
 }
 
@@ -49,8 +51,15 @@ pub const after_unit = [
   Route(0x018C, Trade, []),
   Route(0x0191, Trade, []),
   Route(0x0192, Trade, [PictureFact, PlaceFact, LifeFact]),
+  Route(0x014C, Repair, [PictureFact, LifeFact, PlaceFact]),
   Route(0x03BF, FriendWindow, []),
   Route(0x03C8, FriendWindow, []),
+  Route(0x00B8, FriendWindow, []),
+  Route(0x039B, FriendWindow, []),
+  Route(0x039E, FriendWindow, []),
+  Route(0x03A7, FriendWindow, []),
+  Route(0x03AC, FriendWindow, []),
+  Route(0x03B7, FriendWindow, []),
   Route(0x0525, HousingPlug, []),
   Route(0x052F, HousingPlug, [LifeFact, PlaceFact]),
   Route(0x0510, HousingPlug, [PlaceFact]),
@@ -65,6 +74,13 @@ pub const after_unit = [
   Route(0x057C, Instance, [LifeFact]),
   Route(0x0719, Instance, [LifeFact]),
   Route(0x07B4, Instance, [LifeFact]),
+  Route(0x05EF, Finder, [LifeFact]),
+  Route(0x05F3, Finder, [LifeFact]),
+  Route(0x05B4, Finder, [LifeFact]),
+  Route(0x05B5, Finder, [LifeFact]),
+  Route(0x05C8, Finder, [LifeFact]),
+  Route(0x05DA, Finder, [LifeFact]),
+  Route(0x0606, Finder, [LifeFact]),
   Route(0x082D, ItemStore, []),
   Route(0x082A, ItemStore, []),
   Route(0x0828, ItemStore, []),

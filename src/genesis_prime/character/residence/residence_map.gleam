@@ -104,8 +104,13 @@ pub fn copy_instance(
   character_id character_id: store.CharacterId,
   group_id group_id: Int,
 ) -> Int {
+  instance_of(number: store.character_id_number(character_id), group_id:)
+}
+
+/// `copy_instance` of the character of this number, as the groups service names one.
+pub fn instance_of(number number: Int, group_id group_id: Int) -> Int {
   case group_id {
-    0 -> store.character_id_number(character_id)
+    0 -> number
     _ -> group_instance(group_id:)
   }
 }

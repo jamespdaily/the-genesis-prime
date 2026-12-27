@@ -24,6 +24,7 @@ import genesis_prime/data/message/item_added
 import genesis_prime/data/table/id.{Item2Id, UnitProperty2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/shared/item/durability
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_frame
 import genesis_prime/shared/item/item_property.{type ItemProperties}
@@ -163,10 +164,8 @@ pub fn every_reader_of_a_crafted_items_level_takes_the_cores_test() -> Nil {
   let price = fn(crafted) {
     item_price.sell_price(tables:, item2_id:, crafted:)
   }
-  assert price(None)
-    == Ok(item_price.SellPrice(currency_type_id: 1, amount: 1890))
-  assert price(made)
-    == Ok(item_price.SellPrice(currency_type_id: 1, amount: 1530))
+  assert price(None) == Ok(item_price.Price(currency_type_id: 1, amount: 1890))
+  assert price(made) == Ok(item_price.Price(currency_type_id: 1, amount: 1530))
 
   // The instant mail fee: 1000 and 0.0625 of the sell price.
   let fee = fn(crafted) {
@@ -176,6 +175,19 @@ pub fn every_reader_of_a_crafted_items_level_takes_the_cores_test() -> Nil {
   }
   assert fee(None) == Ok(1118)
   assert fee(made) == Ok(1095)
+
+  // The most durability is the level plus 20 (`0x1403b5400`), and a repair of all of it costs
+  // trunc(0.25 x the buy price + 0.5) (`0x1403b54a0`). The buy price is GameFormula 1078's 7.5 x
+  // level², times the quality 3 and the row's vendor multipliers, 1.4: 12600 at level 20 and
+  // 10206 at level 18, a quarter of which is 2551.5.
+  let id = item2_id.value
+  let most = fn(crafted) { durability.most(tables:, item2_id: id, crafted:) }
+  assert most(None) == 40
+  assert most(made) == 38
+  assert item_price.repair_cost(tables:, item2_id: id, crafted: None, lost: 40)
+    == Ok(3150)
+  assert item_price.repair_cost(tables:, item2_id: id, crafted: made, lost: 38)
+    == Ok(2552)
 
   // Rune slots: none below level 5, so a core of level 4 takes the plain item's slot away.
   assert rune_slot_count(tables:, item: held(weapon, None)) == 1

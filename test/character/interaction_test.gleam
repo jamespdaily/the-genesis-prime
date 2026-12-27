@@ -553,13 +553,8 @@ pub fn the_vendor_checks_left_to_the_client_have_entries_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("gaps")
   let sentences = list.map(interaction.gaps(), fn(entry) { entry.missing })
-  list.each(
-    ["a player in a control state (60, 61)", "a player in combat"],
-    fn(who) {
-      assert list.any(sentences, string.contains(_, who))
-        as { "the refusal for " <> who <> " is an entry" }
-    },
-  )
+  assert list.any(sentences, string.contains(_, "a player in combat"))
+    as "the refusal for a player in combat is an entry"
 }
 
 /// What one row of the click check's table sets up: the creature `unit_id` shows, the

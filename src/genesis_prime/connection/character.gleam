@@ -15,7 +15,7 @@
 ////   Draw(n)             ─▶ n bytes of the connection's stream ─▶ `Drawn`, which ends the step
 ////   Online(row, asked)  ─▶ the connection waits (`Looking`) while the directory reads whether the row's
 ////                          name is in the registry's group (`AskPresence`) ─▶ `Presence`, which ends the step
-////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, MovingSatchel, Buying, Selling, Granting, Spending)
+////   Ask(request, kind)  ─▶ the connection waits for the answer (a status for the kind: TurningIn, SavingPlace, MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, Spending)
 ////   AskMap(message, kind) ─▶ the connection waits for the map's answer (Summoning, LeavingMap)
 ////   AskCopy(map, message, kind) ─▶ the connection waits for the answer of the map of a dungeon's
 ////                          copy (Visiting, Resetting)
@@ -1255,7 +1255,8 @@ pub fn groups_left(
         | group.Log(..)
         | group.Chats(..)
         | group.CopiesToUnit(..)
-        | group.MovesOut -> Error(Nil)
+        | group.MovesOut
+        | group.Enters(..) -> Error(Nil)
       }
     })
   #(Session(..session, next_group_watch: left.next_watch), shell)

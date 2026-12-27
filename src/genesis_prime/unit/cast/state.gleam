@@ -38,6 +38,7 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -186,6 +187,9 @@ pub type Caster {
     /// for a row with none and a base with no row): the tier the player holds decides it, as
     /// it does for the client (`ability_charges.at_tier`).
     charges_of: fn(Spell4BaseId) -> Option(ability_charges.Charges),
+    /// The goals of the public events the player is told of, which the prerequisite types 118
+    /// and 119 read.
+    goals: goals.Goals,
   )
 }
 
@@ -1249,6 +1253,10 @@ pub type Live {
     /// The QuestAdvanceObjective and ModifyAbilityCharges rows an earlier go of the cast
     /// applied: such a row applies once per cast, at the first go that reaches it.
     rows_applied_once: Set(Spell4EffectsId),
+    /// The units each Proxy that acts once on each ally (`spell_plan.acts_once_on_each_ally`)
+    /// has started its child on, by the Proxy's row: a later go of the cast starts none on
+    /// them again.
+    allies_started: Set(#(Spell4EffectsId, Int)),
     /// Whether a channel's finish timer fired while a go's strike round was still open:
     /// the cast ends when its last go is written, which a round's deadline bounds
     /// (`opcode.0x7f4`: the client counts the gos before its 0x7fe, `cast.channel_sequence`).

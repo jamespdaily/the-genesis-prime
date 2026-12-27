@@ -92,8 +92,6 @@ fn effect_row_of(error: PlanError) -> Refusal {
     spell_plan.NoThresholdTime(..) -> NamesNoRow("a threshold")
     spell_plan.StealthConditionNotRead(..) -> NamesNoRow("a stealth condition")
     spell_plan.StealthChangeNotRead(..) -> NamesNoRow("a stealth change")
-    spell_plan.ProxyOnEachAllyAtSeveralGos(..) ->
-      NamesNoRow("a Proxy at the allies of the area that fires at several gos")
     spell_plan.InnateFailed(..) -> NamesNoRow("an innate")
     spell_plan.EquipItemNotRead(..) -> NamesNoRow("a worn item")
     spell_plan.AmpSpellNotRead(..) -> NamesNoRow("an AMP")

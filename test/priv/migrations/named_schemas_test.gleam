@@ -31,6 +31,7 @@ const table_schemas = [
   #("account_item", "account"),
   #("account_key_binding", "account"),
   #("account_purchase", "account"),
+  #("account_social", "account"),
   #("realm_bank_item", "account"),
   #("character", "character"),
   #("character_ability_tier", "character"),

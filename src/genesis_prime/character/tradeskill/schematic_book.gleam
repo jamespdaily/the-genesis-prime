@@ -124,6 +124,20 @@ pub fn taught(
   )
 }
 
+/// The TradeskillSchematic2 ids the messages name, in their order.
+pub fn ids(messages messages: List(SchematicLearned)) -> List(Int) {
+  list.map(messages, fn(message) { message.tradeskill_schematic2_id })
+}
+
+/// The recipes as a log names them: "the recipe 374", "the recipes 374, 982".
+pub fn named(recipes recipes: List(Int)) -> String {
+  let numbers = string.join(list.map(recipes, int.to_string), ", ")
+  case recipes {
+    [_] -> "the recipe " <> numbers
+    [] | [_, _, ..] -> "the recipes " <> numbers
+  }
+}
+
 /// The sentence every path that drops recipes the table has no row for ends its warning with.
 pub fn dropped_text(dropped dropped: List(Int)) -> String {
   "the TradeskillSchematic2 table has no row for the recipes "

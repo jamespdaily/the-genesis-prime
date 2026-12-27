@@ -15,6 +15,7 @@
 
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/combat/strike_tell
@@ -39,6 +40,8 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
+import gleam/result
 import gleam/set
 import support/ally_press_support as ally_press
 import support/client_tables
@@ -208,23 +211,33 @@ fn gone(
 /// A spell of the field's bag slot whose Proxy casts the field on the caster at the go.
 fn parent_of(spell: Spell) -> Spell {
   let Spell4BaseId(base) = spell.spell4_base_id
-  support.with_effects(
-    spell: support.child(spell4_id: 250_000 + base, base:),
-    kinds: [
-      spell_plan.ProxyEffect(spell_plan.Proxy(
-        effect_id: Spell4EffectsId(90_010),
-        delay_ms: 0,
-        phase_flags: -1,
-        condition: Always,
-        tag: spend.always,
-        target: spell_plan.OnCaster,
-        spell:,
-        ability: None,
-        gains: [],
-        period: None,
-      )),
-    ],
+  casting(
+    parent: support.child(spell4_id: 250_000 + base, base:),
+    child: spell,
+    target: spell_plan.OnCaster,
   )
+}
+
+/// `parent` with one Proxy that casts `child` at the go, aimed by `target`.
+fn casting(
+  parent parent: Spell,
+  child child: Spell,
+  target target: spell_plan.ProxyTarget,
+) -> Spell {
+  support.with_effects(spell: parent, kinds: [
+    spell_plan.ProxyEffect(spell_plan.Proxy(
+      effect_id: Spell4EffectsId(90_010),
+      delay_ms: 0,
+      phase_flags: -1,
+      condition: Always,
+      tag: spend.always,
+      target:,
+      spell: child,
+      ability: None,
+      gains: [],
+      period: None,
+    )),
+  ])
 }
 
 fn look_timers(state state: State) -> List(TimerId) {
@@ -626,6 +639,402 @@ pub fn a_row_naming_caster_and_area_reaches_a_counted_caster_once_test() -> Nil 
       |> list.map(fn(listed) { listed.0 })
     assert on_the_caster == rows as why
   })
+}
+
+// ---- children of a channel and of a dash ----
+
+/// `spell` without what a press of it would check, in the bag slot of base `base`.
+fn unchecked(spell spell: Spell, base base: Int) -> Spell {
+  Spell(
+    ..spell,
+    spell4_base_id: Spell4BaseId(base),
+    costs: [],
+    requirements: [],
+    caster_cast: spell_plan.NoCasterCast,
+    weapon: spell_plan.NoWeaponNeeded,
+    cooldown_ms: 0,
+  )
+}
+
+/// A press whose Proxy, aimed by `target`, casts `spell` as its child.
+fn parent_casting(
+  spell spell: Spell,
+  target target: spell_plan.ProxyTarget,
+) -> Spell {
+  casting(
+    parent: support.child(spell4_id: 250_003, base: 3),
+    child: unchecked(spell:, base: 4),
+    target:,
+  )
+}
+
+/// A cast that runs from its press to its last timer: what is left to fire, what is asked
+/// and not yet answered, and what has happened.
+type Run {
+  Run(
+    state: State,
+    waiting: List(#(Int, TimerId)),
+    asked: List(cast_state.GoAsked),
+    /// The gos of the spell answered, and its cast id.
+    gos: Int,
+    cast_id: Int,
+    /// Each child started, as the go of the spell it came after and the unit it is on.
+    children: List(#(Int, Int)),
+    /// The heals the caster's children applied to it.
+    own_heals: Int,
+    now_ms: Int,
+  )
+}
+
+fn absorbed(run run: Run, effects effects: List(Effect)) -> Run {
+  let heals =
+    list.count(effects, fn(effect) {
+      case effect {
+        cast_state.CasterChangeStarts(change: cast_state.Heal(..), ..) -> True
+        _ -> False
+      }
+    })
+  let waiting =
+    list.fold(effects, run.waiting, fn(waiting, effect) {
+      case effect {
+        cast_state.StartTimer(timer:, after_ms:) -> [
+          #(run.now_ms + after_ms, timer),
+          ..waiting
+        ]
+        cast_state.CancelTimer(timer:) ->
+          list.filter(waiting, fn(one) { one.1 != timer })
+        _ -> waiting
+      }
+    })
+  Run(
+    ..run,
+    waiting:,
+    asked: list.append(run.asked, support.goes_asked(effects)),
+    own_heals: run.own_heals + heals,
+  )
+}
+
+/// What a run answers and does: the units inside at each go of the spell `spell4_id`, the
+/// children of Spell4 `child` it records, and what happens to the cast after a go.
+type Script {
+  Script(
+    spell4_id: Int,
+    child: Int,
+    /// The go of the parent, a press's own.
+    parent_found: List(Int),
+    inside: List(List(Int)),
+    stopped_after: option.Option(
+      #(Int, fn(State, Int) -> #(State, List(Effect))),
+    ),
+  )
+}
+
+fn ran(run run: Run, script script: Script) -> Run {
+  case run.asked, list.sort(run.waiting, fn(a, b) { int.compare(a.0, b.0) }) {
+    [], [] -> run
+    [], [#(ms, timer), ..rest] -> {
+      let #(state, effects) =
+        support.fired_raw_as(caster: caster(), state: run.state, timer:, at: ms)
+      ran(
+        run: absorbed(
+          run: Run(..run, state:, waiting: rest, now_ms: ms),
+          effects:,
+        ),
+        script:,
+      )
+    }
+    [asked, ..rest], _ -> {
+      let Spell4Id(spell4_id) = asked.spell4_id
+      let #(run, units) = case spell4_id == script.spell4_id {
+        True -> #(
+          Run(..run, gos: run.gos + 1, cast_id: asked.cast_id),
+          list.drop(script.inside, run.gos)
+            |> list.first
+            |> result.unwrap([]),
+        )
+        False ->
+          case spell4_id == script.child {
+            True -> #(
+              Run(..run, children: [
+                #(run.gos, asked.primary_target),
+                ..run.children
+              ]),
+              [],
+            )
+            False -> #(run, script.parent_found)
+          }
+      }
+      let #(state, effects) =
+        support.went(
+          cast: run.state,
+          caster: caster(),
+          now: support.at(ms: run.now_ms),
+          cast_id: asked.cast_id,
+          phase: asked.phase,
+          struck: found(units),
+        )
+      let run = absorbed(run: Run(..run, state:, asked: rest), effects:)
+      let run = case script.stopped_after {
+        Some(#(go, stop)) if go == run.gos && spell4_id == script.spell4_id -> {
+          let #(state, effects) = stop(run.state, run.cast_id)
+          absorbed(run: Run(..run, state:), effects:)
+        }
+        _ -> run
+      }
+      ran(run:, script:)
+    }
+  }
+}
+
+/// The press of `parent` and everything that follows it.
+fn run_of(parent parent: Spell, script script: Script) -> Run {
+  let plans = support.with_spells(plans: support.plans(), spells: [parent])
+  let #(state, effects) =
+    support.pressed_raw_in(
+      plans:,
+      state: cast_state.new(),
+      caster: caster(),
+      bag_index: bag_of(parent),
+      target: 0,
+      at: 1000,
+    )
+  let run =
+    absorbed(
+      run: Run(
+        state:,
+        waiting: [],
+        asked: [],
+        gos: 0,
+        cast_id: 0,
+        children: [],
+        own_heals: 0,
+        now_ms: 1000,
+      ),
+      effects:,
+    )
+  ran(run:, script:)
+}
+
+/// The children in the order of their gos, and of the units within a go.
+fn children_of(run run: Run) -> List(#(Int, Int)) {
+  list.sort(run.children, fn(a, b) {
+    int.compare(a.0, b.0) |> order.break_tie(int.compare(a.1, b.1))
+  })
+}
+
+/// Each unit of each go, as `children_of` lists them.
+fn at_goes(goes goes: List(#(Int, List(Int)))) -> List(#(Int, Int)) {
+  list.flat_map(goes, fn(go) { list.map(go.1, fn(unit) { #(go.0, unit) }) })
+}
+
+type Pulses {
+  Pulses(
+    why: String,
+    /// The press is of the spell itself, so it is the caster's current cast, and not of a
+    /// parent that casts it.
+    pressed_itself: Bool,
+    spell4_id: Int,
+    child: Int,
+    inside: List(List(Int)),
+    stopped_after: option.Option(
+      #(Int, fn(State, Int) -> #(State, List(Effect))),
+    ),
+    children: List(#(Int, List(Int))),
+    own_heals: option.Option(Int),
+  )
+}
+
+/// Warden's child 55817 (10 pulses, "every N s", client text 246578), its child 70790.
+fn warden(
+  why why: String,
+  stopped_after stopped_after: option.Option(
+    #(Int, fn(State, Int) -> #(State, List(Effect))),
+  ),
+  children children: List(#(Int, List(Int))),
+) -> Pulses {
+  let a = [40]
+  let b = [40, 41]
+  let c = [41]
+  Pulses(
+    why:,
+    pressed_itself: False,
+    spell4_id: 55_817,
+    child: 70_790,
+    inside: [a, a, a, b, b, c, c, c, c, c],
+    stopped_after:,
+    children:,
+    own_heals: None,
+  )
+}
+
+pub fn a_child_of_several_gos_starts_at_each_go_of_a_channel_and_once_in_a_dash_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  list.each(
+    [
+      warden(
+        "Warden: the child at each pulse on who is inside then, so on an ally that comes in between two pulses and on none that has left",
+        None,
+        [
+          #(1, [40]),
+          #(2, [40]),
+          #(3, [40]),
+          #(4, [40, 41]),
+          #(5, [40, 41]),
+          #(6, [41]),
+          #(7, [41]),
+          #(8, [41]),
+          #(9, [41]),
+          #(10, [41]),
+        ],
+      ),
+      warden(
+        "Warden: the caster dies after the third pulse, and no further child starts",
+        Some(
+          #(3, fn(state, _) {
+            cast.died(cast: state, caster: caster(), now: support.at(ms: 4500))
+          }),
+        ),
+        [#(1, [40]), #(2, [40]), #(3, [40])],
+      ),
+      Pulses(
+        why: "Runic Healing: the channel is stopped after its second pulse, and no further child starts",
+        pressed_itself: True,
+        spell4_id: 49_580,
+        child: 69_070,
+        inside: [[40], [40], [40], [40]],
+        stopped_after: Some(
+          #(2, fn(state, _) {
+            cast.stopped_by_placement(
+              cast: state,
+              caster: caster(),
+              now: support.at(ms: 2000),
+            )
+          }),
+        ),
+        children: [#(1, [40]), #(2, [40])],
+        own_heals: None,
+      ),
+      Pulses(
+        why: "Runic Healing (\"every N s\", text 316193): the child at each of 4 pulses",
+        pressed_itself: False,
+        spell4_id: 49_580,
+        child: 69_070,
+        inside: [[40], [40], [40, 41], [41]],
+        stopped_after: None,
+        children: [#(1, [40]), #(2, [40]), #(3, [40, 41]), #(4, [41])],
+        own_heals: None,
+      ),
+      Pulses(
+        why: "Emission (\"every N s\", text 508644): the child at each of 3 pulses",
+        pressed_itself: False,
+        spell4_id: 60_119,
+        child: 52_223,
+        inside: [[40], [40, 41], [41]],
+        stopped_after: None,
+        children: [#(1, [40]), #(2, [40, 41]), #(3, [41])],
+        own_heals: None,
+      ),
+      Pulses(
+        why: "Projected Spirit (\"yourself and N allies\", text 292646; channelMaxTime 0): once on each unit in the whole dash, on the caster at the first go with nobody inside, on an ally met at two gos once, and on one met later when it is met",
+        pressed_itself: False,
+        spell4_id: 36_696,
+        child: 37_052,
+        inside: [[], [40], [me, 40, 41], [me, 41], [42]],
+        stopped_after: None,
+        children: [#(1, [me]), #(2, [40]), #(3, [41]), #(5, [42])],
+        own_heals: Some(1),
+      ),
+    ],
+    fn(row) {
+      let spell = planned(row.spell4_id)
+      let run =
+        run_of(
+          parent: case row.pressed_itself {
+            True -> unchecked(spell:, base: 3)
+            False -> parent_casting(spell:, target: spell_plan.OnCaster)
+          },
+          script: Script(
+            spell4_id: row.spell4_id,
+            child: row.child,
+            parent_found: [],
+            inside: row.inside,
+            stopped_after: row.stopped_after,
+          ),
+        )
+      assert children_of(run) == at_goes(row.children) as row.why
+      case row.own_heals {
+        Some(heals) -> {
+          assert run.own_heals == heals
+            as { row.why <> ": and the caster is healed once" }
+        }
+        None -> Nil
+      }
+    },
+  )
+}
+
+type Aimed {
+  Aimed(
+    why: String,
+    /// Who the parent's child is cast on: the caster, or each ally of the parent's go.
+    on: spell_plan.ProxyTarget,
+    parent_found: List(Int),
+    inside: List(Int),
+    children_on: List(Int),
+  )
+}
+
+pub fn a_one_time_proxy_at_the_target_and_the_area_starts_one_child_on_each_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  // Projected Spirit's Proxy 77150 is aimed at the primary target and the area.
+  let assert Ok(row) =
+    spell4_effects.get(client_tables.shared(), Spell4EffectsId(77_150))
+  assert row.target_flags == 6 as "Spell4Effects 77150 has targetFlags 6"
+  let spell = planned(36_696)
+  list.each(
+    [
+      Aimed(
+        "the caster is the primary target and is not in the area: a child on it and on each ally",
+        spell_plan.OnCaster,
+        [],
+        [40, 41],
+        [me, 40, 41],
+      ),
+      Aimed(
+        "an ally is the primary target and stands in the area too: one child on it",
+        spell_plan.OnEachAlly,
+        [40],
+        [40, 41],
+        [40, 41],
+      ),
+      Aimed(
+        "an ally is the primary target and stands outside the area: a child on it all the same",
+        spell_plan.OnEachAlly,
+        [40],
+        [41],
+        [40, 41],
+      ),
+    ],
+    fn(aimed) {
+      let run =
+        run_of(
+          parent: parent_casting(spell:, target: aimed.on),
+          script: Script(
+            spell4_id: 36_696,
+            child: 37_052,
+            parent_found: aimed.parent_found,
+            inside: list.repeat(aimed.inside, 5),
+            stopped_after: None,
+          ),
+        )
+      assert list.map(run.children, fn(child) { child.1 })
+        |> list.sort(int.compare)
+        == aimed.children_on
+        as aimed.why
+    },
+  )
 }
 
 // ---- fields ----

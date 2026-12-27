@@ -33,6 +33,7 @@ import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -56,6 +57,7 @@ import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
+import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/vendor_buyback.{type VendorBuyback}
@@ -123,6 +125,8 @@ pub type Intent {
   GuildInviteResponse(response: guild_invite_response.GuildInviteResponse)
   /// One of the player trade's messages.
   Trade(asked: TradeAsked)
+  /// 0x014C, the repair at the open vendor.
+  Repair(asked: RepairAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
   /// The item store's catalog request, purchases and history request.
@@ -135,6 +139,8 @@ pub type Intent {
   /// `opcode.0x52e`).
   HousingVisit(asked: HousingVisitAsked)
   Instance(asked: InstanceAsked)
+  /// One of the group finder's messages.
+  Finder(asked: FinderAsked)
   /// 0x0168, the send of a mail, 0x0122, the open of mails and 0x011E, the delete of mails.
   Mail(asked: mail.Asked)
   /// 0x0830, the bug report, 0x0833, the suggestion, and 0x06C5, the report of a player.

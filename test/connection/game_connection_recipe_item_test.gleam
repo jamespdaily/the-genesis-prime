@@ -210,7 +210,7 @@ pub fn a_charge_less_teaching_item_sends_learn_and_no_spend_test() -> Nil {
   let #(state, taken) =
     support_items.pressed(state:, client_cast_id: 9, place: the_place, at: 0)
   let assert store.Schematics(store.LearnSchematic(
-    tradeskill_schematic2_id:,
+    tradeskill_schematic2_ids: [tradeskill_schematic2_id],
     ..,
   )) = asked_of(taken:)
     as "the press asks the store to learn the recipe and spends nothing"

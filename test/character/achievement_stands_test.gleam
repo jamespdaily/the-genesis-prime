@@ -15,6 +15,7 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out}
 import genesis_prime/character/message as character_message
+import genesis_prime/character/path_mission
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/reputation_standing
 import genesis_prime/data/table/id.{Item2Id}
@@ -49,7 +50,7 @@ const item = 14_892
 /// The achievements the test reads: the fixture's tier row and the added ones.
 const read = [
   1470, 20_001, 20_002, 20_004, 20_005, 20_006, 20_007, 20_008, 20_009, 20_010,
-  20_011, 20_012,
+  20_011, 20_012, 20_013, 20_014, 20_015, 20_016,
 ]
 
 /// The use of the held item, which ticks 20_012: an event no saved state proves.
@@ -79,6 +80,30 @@ fn with_rows(body: fn(table_store.Tables) -> Nil) -> Nil {
         value: 1,
       ),
       achievement_support.item_use_listing(id: 20_012, items: [item]),
+      // The path total (type 62), of the path and of mission type 4 (type 63).
+      achievement_support.object_listing(
+        id: 20_013,
+        type_id: 62,
+        object: 0,
+        value: 2,
+      ),
+      achievement_support.object_listing(
+        id: 20_014,
+        type_id: 63,
+        object: 4,
+        value: 2,
+      ),
+      // A friend (type 108), and TaxiNode 80 (level 3) and 7 (level 11) (type 101).
+      achievement_support.object_listing(
+        id: 20_015,
+        type_id: 108,
+        object: 0,
+        value: 1,
+      ),
+      achievement_support.Listed(
+        ..achievement_support.listing(id: 20_016, quests: [80, 7]),
+        achievement_type_id: 101,
+      ),
     ],
     body:,
   )
@@ -128,16 +153,32 @@ fn played(tables tables: table_store.Tables) {
       items: [
         store.HeldItem(..item_builder.held_item(), item2_id: Item2Id(item)),
       ],
+      loaded: store.Character(..played.loaded, path: 0),
+      // PathMission 1790 (Soldier, type 4) and 1792 (Soldier, type 7), both completed.
+      path_book: path_mission.Book(
+        rows: list.map([1790, 1792], achievement_support.mission_row(
+          mission: _,
+          completed: True,
+          word: 1,
+        )),
+        held: set.from_list([253]),
+        current: option.None,
+        owed: [],
+      ),
+      friendships: [
+        store.HeldFriendship(
+          friendship_id: 1,
+          other_character_id: 42,
+          friendship_type: 0,
+          note: "",
+        ),
+      ],
     )
   #(
     state,
     world_entry_support.character_rules(character: state, tables:),
     entered,
   )
-}
-
-fn end(state state: State, rules rules: character_rule.Rules) {
-  driver.steps(state:, rules:, messages: [loot.end_of_input()])
 }
 
 pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
@@ -152,17 +193,33 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
     driver.steps_at(state:, rules:, ms: 5000, messages: [loot.end_of_input()])
   assert saves(outs:)
     == [
-      list.map(
+      list.append(
+        list.map(
+          [
+            first_tier_row, 20_001, 20_002, 20_004, 20_005, 20_006, 20_008,
+            20_009, 20_011,
+          ]
+            |> list.sort(int.compare),
+          achievement_support.met,
+        ),
         [
-          first_tier_row, 20_001, 20_002, 20_004, 20_005, 20_006, 20_008, 20_009,
-          20_011,
-        ]
-          |> list.sort(int.compare),
-        achievement_support.met,
+          achievement_support.held(
+            id: 20_013,
+            word_a: 2,
+            completed: world_entry_support.filetime,
+          ),
+          achievement_support.ticked(id: 20_014, word_a: 1),
+          achievement_support.met(id: 20_015),
+          achievement_support.ticked(id: 20_016, word_a: 1),
+        ],
       ),
     ]
-    as "one save holds the level, standing, tier, recipe, quest, meta, held item and quest count rows, and not the rows already complete"
-  let #(_, again) = end(state: State(..judged, asking: state.asking), rules:)
+    as "one save holds the level, standing, tier, recipe, quest, meta, held item, quest count, path total, friend and open taxi rows, and not the rows already complete"
+  let #(_, again) =
+    achievement_support.end_of_input_taken(
+      state: State(..judged, asking: state.asking),
+      rules:,
+    )
   assert saves(outs: again) == [] as "a later boundary judges nothing"
 
   let #(joined, _, _) =
@@ -170,7 +227,8 @@ pub fn a_play_judges_what_the_saved_state_proves_test() -> Nil {
       character: State(..judged, asking: state.asking),
       entered:,
     )
-  let #(_, after_join) = end(state: joined, rules:)
+  let #(_, after_join) =
+    achievement_support.end_of_input_taken(state: joined, rules:)
   assert saves(outs: after_join) == []
     as "a join from inside the world judges nothing"
 }
@@ -190,7 +248,8 @@ pub fn a_save_no_player_asked_for_that_gets_no_answer_lets_the_player_play_on_te
     list.each(driver.no_answers(), fn(row) {
       let #(how, outcome) = row
       let what = which <> ", " <> how
-      let #(asking, asked) = end(state:, rules:)
+      let #(asking, asked) =
+        achievement_support.end_of_input_taken(state:, rules:)
       assert driver.asks_or_ends(asked) as { what <> ": the store is asked" }
       let #(after, outs) =
         driver.steps(state: asking, rules:, messages: [
@@ -215,16 +274,6 @@ fn unanswered(
   ])
 }
 
-/// The character after the store saved the ask that is out, and what the rule did then.
-fn saved(
-  state state: State,
-  rules rules: character_rule.Rules,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    driver.an_achievements_answer(answer: store.AchievementsSaved),
-  ])
-}
-
 /// The 0x00AF messages the outs send.
 fn told(outs outs: List(Out)) {
   world_entry_support.achievement_updates(frames: driver.link_frames(outs:))
@@ -236,7 +285,7 @@ fn lost_judging(
   tables tables: table_store.Tables,
 ) -> #(State, character_rule.Rules, List(store.HeldAchievement)) {
   let #(state, rules, _) = played(tables:)
-  let #(asking, first) = end(state:, rules:)
+  let #(asking, first) = achievement_support.end_of_input_taken(state:, rules:)
   let assert [proved] = driver.achievement_changes(outs: first)
     as "the play judges"
   let #(lost, _) = unanswered(state: asking, rules:)
@@ -264,7 +313,7 @@ pub fn a_lost_judging_is_asked_again_alone_with_the_next_event_test() -> Nil {
     as "no answer again: one warning, and the player plays on"
   assert !character.owes_completion(state: silent)
     as "nothing more is asked until another event"
-  let #(_, outs) = end(state: silent, rules:)
+  let #(_, outs) = achievement_support.end_of_input_taken(state: silent, rules:)
   assert driver.achievement_changes(outs:) == []
     as "the event owed to the lost ask is dropped"
 }
@@ -273,16 +322,21 @@ pub fn an_answered_second_judging_tells_its_rows_then_saves_the_event_test() -> 
   use <- owned_test.run(60_000)
   use tables <- with_rows
   let #(lost, rules, proved) = lost_judging(tables:)
-  let #(again, _) = end(state: State(..lost, achievements_owed: [used]), rules:)
-  let #(judged, outs) = saved(state: again, rules:)
+  let #(again, _) =
+    achievement_support.end_of_input_taken(
+      state: State(..lost, achievements_owed: [used]),
+      rules:,
+    )
+  let #(judged, outs) = achievement_support.saved(state: again, rules:)
   assert told(outs:) == [achievement_support.update_of(proved)]
     as "the judged rows are told in one 0x00AF"
-  let #(saving, outs) = end(state: judged, rules:)
+  let #(saving, outs) =
+    achievement_support.end_of_input_taken(state: judged, rules:)
   let event = [achievement_support.met(id: 20_012)]
   assert driver.achievement_saves(outs:)
     == [driver.achievement_ask_for(state: saving, rules:, changes: event)]
     as "then the event is saved in a save of its own, as the player's"
-  let #(_, outs) = saved(state: saving, rules:)
+  let #(_, outs) = achievement_support.saved(state: saving, rules:)
   assert told(outs:) == [achievement_support.update_of(event)] as "and told"
 }
 
@@ -290,11 +344,11 @@ pub fn an_event_owed_when_the_judging_fails_makes_no_second_ask_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_rows
   let #(state, rules, _) = played(tables:)
-  let #(asking, _) = end(state:, rules:)
+  let #(asking, _) = achievement_support.end_of_input_taken(state:, rules:)
   // The event comes while the judging's save is out, so it is owed when no answer comes.
   let #(failed, _) =
     unanswered(state: State(..asking, achievements_owed: [used]), rules:)
-  let #(_, outs) = end(state: failed, rules:)
+  let #(_, outs) = achievement_support.end_of_input_taken(state: failed, rules:)
   assert driver.achievement_changes(outs:) == []
     as "the boundary after the failure asks nothing of a store that is away"
 }
@@ -305,7 +359,10 @@ pub fn a_store_that_never_answers_never_ends_the_connection_test() -> Nil {
   let #(lost, rules, _) = lost_judging(tables:)
   list.fold([1, 2, 3, 4, 5], lost, fn(state, _event) {
     let #(asking, outs) =
-      end(state: State(..state, achievements_owed: [used]), rules:)
+      achievement_support.end_of_input_taken(
+        state: State(..state, achievements_owed: [used]),
+        rules:,
+      )
     assert list.length(driver.achievement_changes(outs:)) == 1
       as "one ask for the event"
     let #(state, outs) = unanswered(state: asking, rules:)

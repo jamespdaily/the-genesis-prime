@@ -1229,8 +1229,16 @@ fn run_of(tracked: Tracked, key: Key) -> Result(Live, Nil) {
   }
 }
 
+/// What tells a player it takes no part in the event. A dungeon's run that is done has had
+/// every goal succeed, as `stand` reads it, and a player who arrives at one learns that from
+/// this alone, for its lift (genesis_prime/data/world/dungeon).
 fn leave(tracked: Tracked) -> News {
-  Left(event_id: tracked.event.id, reason: LeftArea)
+  let done = case tracked.run, tracked.rules {
+    Done, DungeonRun(steps:, ..) ->
+      list.map(list.flatten(steps), fn(goal) { goal.objective.id })
+    Done, OpenWorld(..) | Idle, _ | Running(..), _ | Resting(..), _ -> []
+  }
+  Left(event_id: tracked.event.id, reason: LeftArea, done:)
 }
 
 /// Whether the event may start: every stored creature it needs stands.

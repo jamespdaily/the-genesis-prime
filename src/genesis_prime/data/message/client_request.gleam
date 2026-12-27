@@ -96,6 +96,7 @@ import genesis_prime/data/message/dialog_responses_shown.{
 }
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{type FellBelowFloor}
+import genesis_prime/data/message/finder_asked.{type FinderAsked}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
 }
@@ -204,6 +205,7 @@ import genesis_prime/data/message/rapid_transport_request.{
 }
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
+import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
 import genesis_prime/data/message/reward_rotation_request.{
   type RewardRotationRequest,
@@ -257,11 +259,13 @@ import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 pub type ClientRequest {
   Market(asked: MarketAsked)
   Trade(asked: TradeAsked)
+  Repair(asked: RepairAsked)
   FriendWindow(asked: FriendWindowAsked)
   HousingPlug(asked: HousingPlugAsked)
   HousingDecor(asked: HousingDecorAsked)
   HousingVisit(asked: HousingVisitAsked)
   Instance(asked: InstanceAsked)
+  Finder(asked: FinderAsked)
   ItemStore(asked: ItemStoreAsked)
   Ping(message: Ping)
   Pong(message: Pong)
@@ -442,10 +446,24 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Trade(trade_asked.TradeDecline(message:))
     client_message.TradeInvite(message:) ->
       Trade(trade_asked.TradeInvite(message:))
+    client_message.VendorRepair(message:) ->
+      Repair(repair_asked.VendorRepair(message:))
     client_message.FriendshipLocationsRequest(message:) ->
       FriendWindow(friend_window_asked.FriendshipLocationsRequest(message:))
     client_message.FriendshipSetNoteByName(message:) ->
       FriendWindow(friend_window_asked.FriendshipSetNoteByName(message:))
+    client_message.FriendshipSetLock(message:) ->
+      FriendWindow(friend_window_asked.FriendshipSetLock(message:))
+    client_message.AccountSetDisplayName(message:) ->
+      FriendWindow(friend_window_asked.AccountSetDisplayName(message:))
+    client_message.AccountSetIgnoreStrangers(message:) ->
+      FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(message:))
+    client_message.AccountSetPresence(message:) ->
+      FriendWindow(friend_window_asked.AccountSetPresence(message:))
+    client_message.AccountSetPublicNote(message:) ->
+      FriendWindow(friend_window_asked.AccountSetPublicNote(message:))
+    client_message.AccountSetAutoReplies(message:) ->
+      FriendWindow(friend_window_asked.AccountSetAutoReplies(message:))
     client_message.HousingVendorListRequest(message:) ->
       HousingPlug(housing_plug_asked.HousingVendorListRequest(message:))
     client_message.HousingDoorUse(message:) ->
@@ -474,6 +492,20 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       Instance(instance_asked.SavedInstancesRequest(message:))
     client_message.SavedInstancesResetRequest(message:) ->
       Instance(instance_asked.SavedInstancesResetRequest(message:))
+    client_message.FinderQueue(message:) ->
+      Finder(finder_asked.FinderQueue(message:))
+    client_message.FinderQueueAsGroup(message:) ->
+      Finder(finder_asked.FinderQueueAsGroup(message:))
+    client_message.FinderLeaveAllQueues(message:) ->
+      Finder(finder_asked.FinderLeaveAllQueues(message:))
+    client_message.FinderLeaveQueue(message:) ->
+      Finder(finder_asked.FinderLeaveQueue(message:))
+    client_message.FinderReadyAnswer(message:) ->
+      Finder(finder_asked.FinderReadyAnswer(message:))
+    client_message.FinderLeaveMatch(message:) ->
+      Finder(finder_asked.FinderLeaveMatch(message:))
+    client_message.FinderTeleport(message:) ->
+      Finder(finder_asked.FinderTeleport(message:))
     client_message.StoreCatalogRequest(message:) ->
       ItemStore(item_store_asked.StoreCatalogRequest(message:))
     client_message.StorePurchase(message:) ->

@@ -1077,8 +1077,9 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
     ),
   ]))) = reading_of(94_870)
     as "Barrier's row 94870 is a heal 10 ms after the go"
-  assert barrier_aim == spell_plan.AimsAtCaster
-    as "Barrier's shield, which lands 10 ms after the go, is for the caster alone"
+  // A delayed heal is told to the allies at the go, so its area is read.
+  assert barrier_aim == spell_plan.AimsAtCasterAndArea
+    as "Barrier's shield, which lands 10 ms after the go, is for the caster and the allies"
   let assert Ok(spell_plan.Applied(spell_plan.ReadEffects(effects: [
     spell_effect.PlannedEffect(
       kind: spell_plan.ModifierEffect(spell_plan.PropertyModifier(
@@ -1113,26 +1114,15 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
   assert reading_of(228_254)
     == Ok(spell_plan.LeftOut(why: spell_plan.TypeNotRead))
     as "Barrier's row 228254 (type 148) is a type no rule reads"
-  // Field Probes keeps its own sentence, and Projected Spirit's Proxy 77150 fires at each of
-  // the five gos of spell 36696 (phaseFlags -1) while its texts (292646, 488045: "restoring ...
-  // health to yourself and N allies") say the health is restored once.
-  list.each(
-    [
-      #(
-        36_233,
-        "Proxy effect 77150 that starts a child on each ally in its area at 5 gos",
-      ),
-      #(41_398, "every tickTime on the allies in its area"),
-    ],
-    fn(row) {
-      let #(spell4_id, sentence) = row
-      let assert Ok(one) =
-        list.find(left_out, fn(one) { one.spell4_id == spell4_id })
-        as { int.to_string(spell4_id) <> " stays listed unplanned" }
-      assert string.contains(spell_plan.describe(error: one.error), sentence)
-        as { "its sentence: " <> spell_plan.describe(error: one.error) }
-    },
-  )
+  // Projected Spirit (36233), whose dash has five gos, and Field Probes (41398), whose field
+  // ticks on the allies, are planned.
+  list.each([36_233, 41_398], fn(spell4_id) {
+    assert result.is_ok(spell_plan.in_plans(
+      plans:,
+      base: base_of(tables:, spell4_id:),
+    ))
+      as { int.to_string(spell4_id) <> " is planned" }
+  })
 }
 
 pub fn every_proxy_row_with_no_ticktime_aimed_at_the_area_of_an_ally_finding_spell_starts_its_child_on_each_ally_test() -> Nil {
@@ -1173,7 +1163,11 @@ pub fn every_proxy_row_with_no_ticktime_aimed_at_the_area_of_an_ally_finding_spe
     case reading {
       Ok(spell_plan.Applied(spell_plan.ReadProxy(targets:, ..)))
       | Ok(spell_plan.Held(spell_plan.ReadProxy(targets:, ..))) -> {
-        assert list.contains(targets, spell_plan.OnEachAlly)
+        // A row aimed at the primary target too (targetFlags 6) starts it there as well.
+        assert list.contains(targets, case row.target_flags {
+          6 -> spell_plan.OnEachAllyAndPrimaryTarget
+          _ -> spell_plan.OnEachAlly
+        })
           as { why <> " starts a child on each ally" }
         assert !list.contains(targets, spell_plan.OnEachStruck)
           as { why <> " starts no child on a struck unit" }
@@ -1457,40 +1451,6 @@ fn changes_the_units_of_the_area(kind kind: spell_plan.Kind) -> Bool {
     )) -> spell_plan.reaches_area(aim:)
     _ -> False
   }
-}
-
-pub fn no_planned_proxy_starts_its_child_on_each_ally_at_more_than_one_go_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  // The texts of a Proxy at the allies of an area ("yourself and N allies") say the child acts
-  // once on each ally, so a Proxy whose phaseFlags name two or more gos of its spell, which
-  // would act on an ally at each, is refused (`ProxyOnEachAllyAtSeveralGos`). A
-  // ChanneledField is not: its text says it acts on the allies at every pulse (text 317805,
-  // Voidspring's heal every 1 s for 12 s).
-  let tables = client_tables.shared()
-  let several =
-    dict.values(spell_plan.plans_with_later(tables:))
-    |> list.flat_map(fn(plan) {
-      spell_plan.tree(spell: plan, started: fn(_) { True })
-    })
-    |> list.filter(fn(spell) { spell.method != spell_plan.ChanneledField })
-    |> list.flat_map(fn(spell) {
-      spell_plan.payloads(spell:, as_kind: spell_plan.as_proxy)
-      |> list.filter(fn(proxy) { proxy.target == spell_plan.OnEachAlly })
-      |> list.filter(fn(proxy) {
-        list.count(
-          spell_plan.go_numbers(go_count: spell_plan.go_count(spell:)),
-          fn(go) {
-            spell_effect.names_phase(phase_flags: proxy.phase_flags, phase: go)
-          },
-        )
-        > 1
-      })
-      |> list.map(fn(proxy) { #(spell.spell4_id.value, proxy.effect_id.value) })
-    })
-  assert several == []
-    as "no planned Proxy at the allies of an area outside a field fires at two gos or more"
 }
 
 pub fn every_row_of_nullifiers_tree_is_read_and_its_ability_is_planned_test() -> Nil {
@@ -1811,58 +1771,8 @@ type NamedDifference {
   )
 }
 
-/// Runic Healing's tiers 5 to 9 differ from tier 4 in the surge alternate alone. Each names
-/// its own tier of the surged spell, 52711 to 52715, which the plans leave out for a proxy
-/// that starts a child on each ally at several gos, so a surged press casts tier 4's, 52710.
-fn surge_alternate_differences() -> List(NamedDifference) {
-  list.map(
-    [#(5, 52_711), #(6, 52_712), #(7, 52_713), #(8, 52_714), #(9, 52_715)],
-    fn(one) {
-      let #(tier, alternate) = one
-      NamedDifference(
-        base: 23_012,
-        tier:,
-        reason: "the surge alternate is "
-          <> int.to_string(alternate)
-          <> " against 52710; it is not planned, so the server casts 52710 under Spell Surge",
-        cleared: fn(held, played) {
-          assert held.spell4_id_mechanic_alternate_spell == alternate
-          assert played.spell4_id_mechanic_alternate_spell == 52_710
-          #(
-            spell4.Spell4(..held, spell4_id_mechanic_alternate_spell: 0),
-            spell4.Spell4(..played, spell4_id_mechanic_alternate_spell: 0),
-          )
-        },
-      )
-    },
-  )
-}
-
 fn named_differences() -> List(NamedDifference) {
   [
-    NamedDifference(
-      base: 38_210,
-      tier: 9,
-      reason: "the area row is 662 (180 degrees, 15 m) against 572 (360 degrees, 20 m) and the stack group 2 against 0, so the server strikes the wider area",
-      cleared: fn(held, played) {
-        assert held.spell4_aoe_target_constraints_id == 662
-        assert played.spell4_aoe_target_constraints_id == 572
-        assert held.spell4_stack_group_id == 2
-        assert played.spell4_stack_group_id == 0
-        #(
-          spell4.Spell4(
-            ..held,
-            spell4_aoe_target_constraints_id: 0,
-            spell4_stack_group_id: 0,
-          ),
-          spell4.Spell4(
-            ..played,
-            spell4_aoe_target_constraints_id: 0,
-            spell4_stack_group_id: 0,
-          ),
-        )
-      },
-    ),
     NamedDifference(
       base: 23_337,
       tier: 9,
@@ -1889,7 +1799,6 @@ fn named_differences() -> List(NamedDifference) {
         )
       },
     ),
-    ..surge_alternate_differences()
   ]
 }
 
