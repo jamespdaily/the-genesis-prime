@@ -67,9 +67,9 @@
 ////   starts.
 //// - The creatures of type 5 and 32 objectives (the click targets) that have no stored
 ////   spawn at their objective's marker are placed there too
-////   (`objective_spawn.place`'s `click_rows`): 348 rows in all, 113 of them entity
+////   (`objective_spawn.place`'s `click_rows`): 349 rows in all, 114 of them entity
 ////   type 0, the units that `WorldSpawns.by_id` holds (the others stand as the
-////   static objects counted below), 112, 117, 5, 2, 106, 3 and 3 of them in worlds 22,
+////   static objects counted below), 113, 117, 5, 2, 106, 3 and 3 of them in worlds 22,
 ////   51, 426, 990, 1061, 1387 and 3460 (the whole-table test of `objective_spawn_test`
 ////   holds the count over the client's tables and `spawn.tsv`). The selection leaves
 ////   out none of the type 0 rows, Creature2 13133 in world 22 (no faction) among
@@ -80,10 +80,11 @@
 ////   rows: it places 40, 27, 3 and 39 units (CreationTypeEnum 0) in worlds 22, 51, 426
 ////   and 1061, of which Creature2 13133 (factionId 0 in the Creature2 table) is the one
 ////   of world 22 that has no faction, and the play database's rows give the same.
-////   The click table's pane creatures (`objective_spawn.place`'s `clicks`) add 1 started
-////   unit in world 22 (Creature2 26436; Creature2 51440 stands once as the kill row of its
-////   quest 6591, which its click objective shares, so its click row is not placed) and 3 in world 51 (Creature2 21688, 27100
-////   and 27101), each placed at its marker; the table's other candidate, objective 13760's
+////   The click table's pane creatures (`objective_spawn.place`'s `clicks`) add 3 started
+////   units in world 51 (Creature2 21688, 27100 and 27101) and 2 in world 22 (Creature2 29398
+////   and 29400, click targets of quests 6346 and 6440), each placed at its marker. In world 22
+////   Creature2 51440 stands once as the kill row of its quest 6591, which
+////   its click objective shares, so its click row is not placed; the table's other candidate, objective 13760's
 ////   Creature2 36601 of faction 219, is Friendly to both player factions with no quest or
 ////   link, so the selection leaves it out and the objective stays on the stand-in.
 //// - The tool table's rows (`tool_objective`): the stored spawn rows are Jim's world database,
@@ -431,15 +432,15 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       clicks: content_support.objective_ids(table: click_objective.table),
       grounds: dict.new(),
     ).click_rows
-  assert list.length(clicked) == 364
-    as "the click targets' rows placed in all: 348 of the click objectives, the 15 of the collect objectives' creatures that no stored row serves (14 in World 22, 1 in World 426) and Silverblade (Creature2 56800) in World 1271, which holds stored spawns"
-  assert list.count(clicked, fn(row) { row.entity_type == 0 }) == 113
+  assert list.length(clicked) == 365
+    as "the click targets' rows placed in all: 349 of the click objectives, the 15 of the collect objectives' creatures that no stored row serves (14 in World 22, 1 in World 426) and Silverblade (Creature2 56800) in World 1271, which holds stored spawns"
+  assert list.count(clicked, fn(row) { row.entity_type == 0 }) == 114
     as "the click rows placed as units"
   assert list.map(
       [22, 51, 426, 870, 990, 1061, 1271, 1387, 3460, 1535, 3022],
       fn(world_id) { list.count(clicked, fn(row) { row.world_id == world_id }) },
     )
-    == [126, 117, 6, 0, 2, 106, 1, 3, 3, 0, 0]
+    == [127, 117, 6, 0, 2, 106, 1, 3, 3, 0, 0]
     as "the click rows placed in each world"
   assert list.map(
       [22, 51, 426, 870, 990, 1061, 1387, 3460, 1535, 3022],
@@ -458,7 +459,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + placed_started_in(22)
         + stands_started_in(22)
         + 40
-        + 1
+        + 2
         + class_started_in(22)
         // the harvest nodes
         + 1001
