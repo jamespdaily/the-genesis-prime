@@ -225,8 +225,11 @@ jobs:
         id: reports
         if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
         run: echo "name=reports-$(echo '${{ matrix.name }}' | tr ' /' '--')" >> "$GITHUB_OUTPUT"
+      # A lost report fails no part: the part's result is the step that checks it, and an upload that
+      # GitHub's own storage timed out once failed a part whose tests had all passed.
       - name: Keep the part's reports
         if: ${{ always() && (matrix.fast || needs.scope.outputs.light != 'true') && !(matrix.bots && needs.scope.outputs.bot_free == 'true') && !(matrix.spawns && needs.scope.outputs.spawn_free == 'true') }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.reports.outputs.name }}

@@ -25,7 +25,9 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store
-import genesis_prime/shared/creature/creature_combat.{type Hostile, Attackable}
+import genesis_prime/shared/creature/creature_combat.{
+  type Hostile, Attackable, Hostile,
+}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/interaction_player
@@ -44,6 +46,9 @@ import support/vendor_support
 
 /// The unit the trainer is in a picture.
 pub const unit = 40
+
+/// A creature Hostile to no player.
+pub const friendly = Hostile(exile: False, dominion: False)
 
 /// Another player's unit in a picture.
 pub const another_player = 9
@@ -168,6 +173,23 @@ pub fn player(
     faction:,
     place: connection_support.entry_place(),
     level:,
+  )
+}
+
+/// `picture` with the creature hostile as said, whatever its faction.
+pub fn picture_hostile(
+  creature_id creature_id: Int,
+  gap gap: Float,
+  alive alive: Bool,
+  hostile hostile: Hostile,
+) -> shown.Picture {
+  let creatures = picture(creature_id:, gap:, alive:)
+  let assert Ok(shown.ShownCreature(..) as creature) = dict.get(creatures, unit)
+    as "the picture holds the creature"
+  dict.insert(
+    creatures,
+    unit,
+    shown.ShownCreature(..creature, hostile_to: hostile),
   )
 }
 

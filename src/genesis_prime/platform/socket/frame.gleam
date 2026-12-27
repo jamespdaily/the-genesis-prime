@@ -12,6 +12,7 @@
 //// benchmark of a read, an update and a reply). The message layer above turns
 //// the id into its own type.
 
+import genesis_prime/data/message/bit_stream
 import gleam/bit_array
 import gleam/bool
 import gleam/int
@@ -37,6 +38,16 @@ pub const read_limit = 16_384
 /// One message: its id and the body bytes after the header.
 pub type Frame {
   Frame(message_id: Int, body: BitArray)
+}
+
+/// The frame of a message the server sends, its body written by the message's own encoder. A
+/// message the server built that cannot be written is a bug.
+pub fn of(
+  message_id message_id: Int,
+  message message: a,
+  encode encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
+) -> Frame {
+  Frame(message_id:, body: bit_stream.must(message, encode))
 }
 
 /// Why bytes are not a frame. Every one ends the connection.
