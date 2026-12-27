@@ -18,9 +18,9 @@
 //// - **Harvest is built by the gather**: a Mining, Survivalist or Relic Hunter node gives its
 ////   materials to the satchel, which a collect objective counts. No node gives Iron Chunk
 ////   12542, the older id.
+//// - **Salvage is built by the salvage of a quest item** (`salvage_yield.quest_yield`).
 //// - **The other classes are listed, not built.** The client's tables hold no holder for them,
-////   and Jim decided on 2026-12-03 that salvage is its own step and that no creature is made
-////   up for the rest.
+////   and Jim decided on 2026-12-03 that no creature is made up for them.
 //// - **Harvest, salvage and retail record are by item id.** The client names no source for
 ////   these items: the harvest items are those the quests' texts send the player to a node for
 ////   (Iron Chunk 12542 and 81821, Knotted Heartwood 14700, Standard Omni-Plasm 14781); the
@@ -178,7 +178,7 @@ pub fn render(report report: Report) -> String {
     [
       "Collect objectives: "
         <> int.to_string(total)
-        <> " objectives of type 4 in the quests; the server gives the item of a linked creature, a reward pane and a harvest node (not Iron Chunk 12542), the others have no holder it can name:",
+        <> " objectives of type 4 in the quests; the server gives the item of a linked creature, a reward pane, a harvest node (not Iron Chunk 12542) and a salvaged quest item, the others have no holder it can name:",
       ..list.map(report.classes, fn(entry) {
         "- "
         <> label(entry.0)
