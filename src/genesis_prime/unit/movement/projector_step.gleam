@@ -6,9 +6,9 @@
 //// player's map; `placed_at` is that write for any place.
 ////
 //// ```
-//// cast's go ─▶ link read (before the count) ─▶ the use counted ─▶ moved
-////   moved ─ landing ─▶ placed_at
-////         └ no landing ─▶ nothing
+//// cast's go ─▶ link read (before the count) ─▶ the use counted ─▶ landing
+////   landing ─ a place ─▶ placed_at
+////           └ none ───▶ nothing
 ////   placed_at ─▶ 0x83c, 0x639, 0x638, 0x636(echo); Tell(map, Moved(place, seq: echo))
 ////                0x638 to each viewer; Tell(map, TellCreature(each fighter, TargetMoved(place, seq: echo)))
 //// ```
@@ -38,30 +38,21 @@ import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/list
 
-/// The unit and what is written after the cast of the creature `creature_id` went, with the
-/// link its objective had at the press (`link`): the player placed at the creature's landing for
-/// the player's faction when the projector is offered, or the unit as it is.
-pub fn moved(
+/// Where the cast of the creature `creature_id` puts the player, with the link its objective
+/// had at the press (`link`): the creature's landing for the player's faction when the
+/// projector is offered, `Error` when nothing moves.
+pub fn landing(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
-  now now: Now,
   creature_id creature_id: Creature2Id,
   link link: Link,
-) -> #(unit_state.State, List(Out)) {
-  case
-    projector.landing(
-      landings: unit_settings.projector_landings,
-      creature_id:,
-      faction_id: entered.unit.tail.faction_id,
-      link:,
-    )
-  {
-    Error(projector.NotAProjector) | Error(projector.NotOffered(..)) -> #(
-      entered,
-      [],
-    )
-    Ok(place) -> placed_at(entered:, unit_settings:, now:, place:)
-  }
+) -> Result(Place, projector.Refusal) {
+  projector.landing(
+    landings: unit_settings.projector_landings,
+    creature_id:,
+    faction_id: entered.unit.tail.faction_id,
+    link:,
+  )
 }
 
 /// The unit placed at `place`, and what is written for it: the client's placement frames, the

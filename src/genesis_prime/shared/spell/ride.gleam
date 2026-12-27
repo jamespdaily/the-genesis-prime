@@ -15,7 +15,12 @@
 
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/id.{type Creature2Id, type Spell4EffectsId}
-import gleam/option.{type Option}
+import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/unit/unit_id_range
+import gleam/bool
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// Which ride: the cast and the SummonMount row of it.
 pub type Key {
@@ -73,7 +78,7 @@ pub type Effect {
 
 /// No ride.
 pub fn new() -> State {
-  State(ride: option.None, made: 0)
+  State(ride: None, made: 0)
 }
 
 /// The ride that is on.
@@ -82,6 +87,73 @@ pub fn riding(state state: State) -> Option(Ride) {
 }
 
 /// The state after one input, and what the holder carries out.
-pub fn step(state state: State, input _input: Input) -> #(State, List(Effect)) {
-  #(state, [])
+pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
+  case input {
+    Mounted(owner:, key:, mount:, alive:) ->
+      mounted(state:, owner:, key:, mount:, alive:)
+    LeaveAsked | OwnerDied | OwnerLeft | ServerMoved ->
+      ending(state:, which: fn(_) { True })
+    // Daze takes a player off its mount (Spell4 56476) though it stops nobody.
+    Held(states:, stopping_mask:) -> {
+      let thrown =
+        list.contains(states, crowd_control_state.Daze)
+        || result.is_ok(crowd_control.first_masked(
+          mask: stopping_mask,
+          held: states,
+        ))
+      ending(state:, which: fn(_) { thrown })
+    }
+    // One hit from a creature does not throw the rider off: a guess. This arm and its row
+    // of the ride's tests are the one place that says so.
+    HitTaken -> #(state, [])
+    CastEnded(cast_id:) ->
+      ending(state:, which: fn(ride) { ride.key.cast_id == cast_id })
+    // No mount was made, so none is left: only the cast ends.
+    NotMade(cast_id:) -> {
+      let #(after, effects) =
+        ending(state:, which: fn(ride) { ride.key.cast_id == cast_id })
+      #(after, list.filter(effects, fn(effect) { effect == EndCast(cast_id) }))
+    }
+  }
+}
+
+/// The caster rides the mount of this row. A dead caster gets none and its cast ends; another
+/// ride ends first.
+fn mounted(
+  state state: State,
+  owner owner: Int,
+  key key: Key,
+  mount mount: Mount,
+  alive alive: Bool,
+) -> #(State, List(Effect)) {
+  use <- bool.guard(when: !alive, return: #(state, [EndCast(key.cast_id)]))
+  use <- bool.guard(
+    when: option.map(state.ride, fn(ride) { ride.key }) == Some(key),
+    return: #(state, []),
+  )
+  let #(state, ended) = ending(state:, which: fn(_) { True })
+  let ride =
+    Ride(
+      key:,
+      mount:,
+      unit_id: unit_id_range.mount_unit_id(rider: owner, count: state.made),
+    )
+  #(
+    State(ride: Some(ride), made: state.made + 1),
+    list.append(ended, [Boarded(ride)]),
+  )
+}
+
+/// The ride over, when there is one and `which` picks it: its mount left and its cast ended.
+fn ending(
+  state state: State,
+  which which: fn(Ride) -> Bool,
+) -> #(State, List(Effect)) {
+  case option.map(state.ride, fn(ride) { #(which(ride), ride) }) {
+    Some(#(True, ride)) -> #(State(..state, ride: None), [
+      Left(ride),
+      EndCast(ride.key.cast_id),
+    ])
+    Some(#(False, _)) | None -> #(state, [])
+  }
 }

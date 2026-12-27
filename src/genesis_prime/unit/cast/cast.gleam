@@ -111,6 +111,7 @@ import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/press_target
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{
+  RideBoarded, RideLeft,
   type Activating, type ActivationStart, type AdvanceWith, type Aimed,
   type AimedPress, type Applied, type Caster, type Effect, type Fact,
   type FieldAsked, type HeldProc, type Holder, type Interaction,
@@ -5221,8 +5222,10 @@ pub fn died(
   ])
   let #(cast, unsummoned) =
     summon_stepped(cast:, input: summon.OwnerDied, now_ms: now.monotonic_ms)
+  let #(cast, dismounted) =
+    ride_applied(cast:, input: ride.OwnerDied, now_ms: now.monotonic_ms)
   let #(cast, ended) = all_ended(cast:, now:)
-  #(cast, list.append(unsummoned, ended))
+  #(cast, list.flatten([unsummoned, dismounted, ended]))
 }
 
 /// The caster left combat: the combat flag of its life (genesis_prime/unit/life/player_life
@@ -5258,11 +5261,100 @@ pub fn action_set_changed(
 /// that end with it.
 pub fn ride_stepped(
   cast cast: State,
-  input _input: ride.Input,
+  input input: ride.Input,
   caster _caster: Caster,
-  now _now: Now,
+  now now: Now,
 ) -> #(State, List(Effect)) {
-  #(cast, [])
+  use <- settled(cast:, fired: False, own: [])
+  ride_applied(cast:, input:, now_ms: now.monotonic_ms)
+}
+
+/// One input to the ride rule, carried out: a mount made or left is told to the unit, and the
+/// ride's cast ends early when the rule says so.
+fn ride_applied(
+  cast cast: State,
+  input input: ride.Input,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  let #(ride, effects) = ride.step(state: cast.ride, input:)
+  list.fold(effects, #(State(..cast, ride:), []), fn(so_far, effect) {
+    let #(cast, done) = so_far
+    let #(cast, more) = case effect {
+      ride.Boarded(ride:) -> #(cast, [RideBoarded(ride:)])
+      ride.Left(ride:) -> #(cast, [RideLeft(ride:)])
+      ride.EndCast(cast_id:) ->
+        cast_ended_by_id(cast:, cast_id:, now_ms:)
+        |> result.unwrap(#(cast, []))
+    }
+    #(cast, list.append(done, more))
+  })
+}
+
+/// The mount rows that passed this go, each given to the ride rule. Their gates were checked
+/// with the go's other rows on the caster (`cast_control.lasting_applied`).
+fn mounts_applied(
+  cast cast: State,
+  caster caster: Caster,
+  cast_id cast_id: Int,
+  applied applied: Applied,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  list.filter_map(applied.passed, fn(planned) {
+    spell_plan.as_mount(kind: planned.kind)
+  })
+  |> list.fold(#(cast, []), fn(so_far, row) {
+    let #(cast, done) = so_far
+    let #(cast, more) =
+      ride_applied(
+        cast:,
+        input: ride.Mounted(
+          owner: caster.unit_id,
+          key: ride.Key(cast_id:, effect_id: row.effect_id),
+          mount: ride.Mount(
+            creature_id: row.creature_id,
+            vehicle_id: row.vehicle_id,
+            board_display_id: row.board_display_id,
+          ),
+          alive: !caster.dead,
+        ),
+        now_ms:,
+      )
+    #(cast, list.append(done, more))
+  })
+}
+
+/// A ride whose cast no longer holds its mount row on the caster ends: the buff was taken
+/// off, a row removed it or its persistence failed.
+fn rides_reconciled(
+  cast cast: State,
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case ride.riding(state: cast.ride) {
+    Some(ride.Ride(key:, ..)) -> {
+      let held =
+        list.any(cast_state.holders(cast:), fn(entry) {
+          let #(cast_id, holder) = entry
+          cast_id == key.cast_id
+          && case dict.get(holder.nodes, caster.unit_id) {
+            Ok(node) ->
+              list.any(node.effects, fn(effect) {
+                case effect {
+                  lasting.Listed(effect_id:, ..) -> effect_id == key.effect_id
+                  lasting.LifeOnly(..) -> False
+                }
+              })
+            Error(Nil) -> False
+          }
+        })
+      case held {
+        True -> #(cast, [])
+        False ->
+          ride_applied(cast:, input: ride.CastEnded(key.cast_id), now_ms:)
+      }
+    }
+    None -> #(cast, [])
+  }
 }
 
 /// The caster dismissed these summoned units from its pet bar: each ends, with its limiter.
@@ -5274,9 +5366,14 @@ pub fn dismissed(
   summons_told(cast:, input: summon.Dismissed(unit_ids:), now:)
 }
 
-/// The caster leaves its map: every summon ends, with its limiter.
+/// The caster leaves its map: every summon ends, with its limiter, and its ride.
 pub fn owner_left(cast cast: State, now now: Now) -> #(State, List(Effect)) {
-  summons_told(cast:, input: summon.OwnerLeft, now:)
+  use <- settled(cast:, fired: False, own: [])
+  let now_ms = now.monotonic_ms
+  let #(cast, unsummoned) =
+    summon_stepped(cast:, input: summon.OwnerLeft, now_ms:)
+  let #(cast, dismounted) = ride_applied(cast:, input: ride.OwnerLeft, now_ms:)
+  #(cast, list.append(unsummoned, dismounted))
 }
 
 /// An input of the summon rule that no cast's own go brings.
@@ -5393,13 +5490,9 @@ fn go_to_pressed(
 /// the casts they start are checked in turn. A condition
 /// of a type not read, a roll (none is drawn) and a creature target keep the cast, with
 /// one debug line for the spell. `place_of` gives where a unit the player sees stands,
-/// which the arc of a caster persistence reads of the cast's primary target.
-///
-/// The hoverboard's ride 85563 holds Ability Restriction under a persistence
-/// of "under 85562" (Prerequisite 41771), and 85562's SummonMount (type 36) is not read,
-/// so no node of 85562 is held and the ride ends in the input of its own go: the client
-/// is shown 0x87f, 0x7f9 and 0x880 at once, and a press is refused 302 only while the
-/// go's own input is taken.
+/// which the arc of a caster persistence reads of the cast's primary target. A ride ends
+/// when its cast no longer holds its mount row (`rides_reconciled`), before and after the
+/// persistence checks.
 pub fn persisted(
   cast cast: State,
   caster caster: Caster,
@@ -5409,8 +5502,15 @@ pub fn persisted(
   use <- settled(cast:, fired: False, own: [])
   let now_ms = now.monotonic_ms
   let #(cast, unlimited) = limiters_reconciled(cast:, now_ms:)
+  let #(cast, dismounted) = rides_reconciled(cast:, caster:, now_ms:)
   let #(cast, ended) =
-    persistence_ended(cast:, caster:, now_ms:, place_of:, done: unlimited)
+    persistence_ended(
+      cast:,
+      caster:,
+      now_ms:,
+      place_of:,
+      done: list.append(unlimited, dismounted),
+    )
   let #(cast, effects) =
     released(taken: #(cast, ended), caster:, now_ms:)
     |> continued(caster:, now_ms:)
@@ -5424,7 +5524,8 @@ pub fn persisted(
       place_of:,
       done: [],
     )
-  #(cast, list.append(effects, more))
+  let #(cast, thrown) = rides_reconciled(cast:, caster:, now_ms:)
+  #(cast, list.flatten([effects, more, thrown]))
 }
 
 /// The casts that fail their persistence ended one at a time, the lowest cast id first,
@@ -6990,6 +7091,8 @@ fn go(
           rolls: aimed.rolls_left,
           now_ms:,
         )
+      let #(cast, mounting) =
+        mounts_applied(cast:, caster:, cast_id:, applied:, now_ms:)
       let before_children = cast
       let #(cast, children, _) =
         list.fold(starting, #(cast, [], rolls_left), fn(so_far, one) {
@@ -7182,6 +7285,7 @@ fn go(
           lasting_logs,
           aimed.reach_logs,
           summoned,
+          mounting,
           children,
           limiting,
           fielded,
@@ -7621,6 +7725,7 @@ fn reached_by(
         | spell_plan.CooldownEffect(..)
         | spell_plan.ChargeGiveEffect(..)
         | spell_plan.SummonEffect(..)
+        | spell_plan.MountEffect(..)
         | spell_plan.StealthEffect(..) ->
           Walk(
             ..walk,
@@ -7908,7 +8013,8 @@ fn products_made(
         | spell_plan.DelayEffect(..)
         | spell_plan.QuestAdvanceEffect(..)
         | spell_plan.ChargeGiveEffect(..)
-        | spell_plan.SummonEffect(..) -> #(rolls, #(entry, []))
+        | spell_plan.SummonEffect(..)
+        | spell_plan.MountEffect(..) -> #(rolls, #(entry, []))
       }
     })
   #(
@@ -8134,6 +8240,7 @@ fn reached_listed(reached reached: List(Reached)) -> List(#(Int, Listed)) {
       | spell_plan.QuestAdvanceEffect(..), _
       | spell_plan.ChargeGiveEffect(..), _
       | spell_plan.SummonEffect(..), _
+      | spell_plan.MountEffect(..), _
       | spell_plan.ControlEffect(..), _
       -> Error(Nil)
     }
@@ -8567,7 +8674,8 @@ fn cooldowns_started_at_node_end(
       | spell_plan.DelayEffect(..)
       | spell_plan.QuestAdvanceEffect(..)
       | spell_plan.ChargeGiveEffect(..)
-      | spell_plan.SummonEffect(..) -> #(cast, effects)
+      | spell_plan.SummonEffect(..)
+      | spell_plan.MountEffect(..) -> #(cast, effects)
     }
   })
 }
@@ -9392,10 +9500,6 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Casting",
       missing: "A switch of action set or of stance does not end a toggle the player pressed: Power Link stays on, with its bonus on the party members inside, until it is pressed again, Kinetic Energy runs low, or the Warrior dies or leaves. Whether the client expects the switch to end it is not known.",
-    ),
-    gap.Entry(
-      area: "Casting",
-      missing: "A cast whose persistence is that the caster holds a mount, the hoverboard's ride, ends in the input of its own go, because the server does not read a mount summon: the client is shown the ride's Ability Restriction and its end at once.",
     ),
     gap.Entry(
       area: "Spells",

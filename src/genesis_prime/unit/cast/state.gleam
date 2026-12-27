@@ -401,6 +401,10 @@ pub type Effect {
   SummonMade(summon: summon.Summon)
   /// A summon of the caster is over.
   SummonGone(summon: summon.Summon)
+  /// The caster's ride is on (genesis_prime/shared/spell/ride).
+  RideBoarded(ride: ride.Ride)
+  /// The caster's ride is over.
+  RideLeft(ride: ride.Ride)
 }
 
 /// The use or cast a QuestAdvanceObjective row was applied with, which counts the objectives
@@ -2351,7 +2355,9 @@ pub fn without_cancels(
       | ShortcutCast(..)
       | QuestAdvanced(..)
       | SummonMade(..)
-      | SummonGone(..) -> True
+      | SummonGone(..)
+      | RideBoarded(..)
+      | RideLeft(..) -> True
     }
   })
 }

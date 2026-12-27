@@ -83,6 +83,8 @@ pub fn the_training_boards_ability_block_lasts_with_the_ride_test() -> Nil {
       now: support.at(ms: 3000),
     )
   assert ride.riding(state: state.ride) == None
+  // The persistences are checked at the end of each input (`cast.persisted`).
+  let state = settled(state, at: 3000)
   assert !holds(state, 85_563) && !holds(state, 85_562)
     as "the block ends in the input that ends the ride"
 }

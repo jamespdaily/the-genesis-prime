@@ -160,6 +160,7 @@ import genesis_prime/unit/movement/dash
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/player/weapons
 import genesis_prime/unit/process as unit_process
+import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/held_target
 import genesis_prime/unit/spell/casting
 import genesis_prime/unit/spell/class_attack
@@ -296,6 +297,7 @@ pub fn registry() -> List(Entry) {
     weapons.gaps(),
     character_select.gaps(),
     cast_press.gaps(),
+    ride_step.gaps(),
     activate.gaps(),
     limited_action_set.gaps(),
     amp_reset.gaps(),

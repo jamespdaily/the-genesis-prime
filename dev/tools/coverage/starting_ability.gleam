@@ -459,7 +459,7 @@ fn describe_proc_left_out(why why: spell_plan.LeftOutReason) -> String {
     | spell_plan.QuestAdvanceAddsNothing
     | spell_plan.ChargeBonusNotKept
     | spell_plan.ChargeGiveDelayed
-    | spell_plan.SummonMountNotRead
+    | spell_plan.SummonWithoutVehicle
     | spell_plan.SummonAimedPastCaster
     | spell_plan.SummonWithoutLife
     | spell_plan.SummonUnderPersistence
@@ -689,6 +689,7 @@ fn counted_namings(
         | effect_kind.Activate
         | effect_kind.Immunity
         | effect_kind.SummonPet
+        | effect_kind.SummonMount
         | effect_kind.GiveSchematic
         | effect_kind.Despawn
         | effect_kind.UnitState

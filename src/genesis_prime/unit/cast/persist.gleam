@@ -38,6 +38,8 @@
 ////   units are the caster first and the caster second, as an effect row's are
 ////   (`Spell4Effects.prerequisiteIdTargetApply`), not the primary target the spell
 ////   column's check passes (`spell_plan.proxy_persistences`).
+//// - **A mount row's persistence** (`spell_plan.mount_persistences`) is checked the same way,
+////   after the spell's target persistence, and ends the cast with 283, which ends its ride.
 
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/world/start_place.{type Place}
@@ -74,6 +76,7 @@ fn has_persistence(spell spell: Spell) -> Bool {
   || option.is_some(spell.target_persistence)
   || option.is_some(spell.holder_persistence)
   || spell_plan.proxy_persistences(spell:) != []
+  || spell_plan.mount_persistences(spell:) != []
 }
 
 /// The first cast, in the order given, whose persistence fails, with its result and the
@@ -146,7 +149,13 @@ fn persistence_of(
     Some(cast_result.PrereqCasterPersistence),
   ))
   let #(cast, row_logs, row_fails) =
-    proxy_persistences_checked(cast:, spell:, subject:)
+    row_persistences_checked(
+      cast:,
+      spell:,
+      gates: spell_plan.proxy_persistences(spell:),
+      result: cast_result.PrereqCasterPersistence,
+      subject:,
+    )
   use <- bool.guard(when: row_fails, return: #(
     cast,
     list.append(caster_logs, row_logs),
@@ -181,6 +190,21 @@ fn persistence_of(
   }
   let caster_logs = list.append(caster_logs, target_logs)
   use <- bool.guard(when: target_fails, return: #(
+    cast,
+    caster_logs,
+    Some(cast_result.PrereqTargetPersistence),
+  ))
+  // A mount row's target is its caster.
+  let #(cast, mount_logs, mount_fails) =
+    row_persistences_checked(
+      cast:,
+      spell:,
+      gates: spell_plan.mount_persistences(spell:),
+      result: cast_result.PrereqTargetPersistence,
+      subject:,
+    )
+  let caster_logs = list.append(caster_logs, mount_logs)
+  use <- bool.guard(when: mount_fails, return: #(
     cast,
     caster_logs,
     Some(cast_result.PrereqTargetPersistence),
@@ -274,17 +298,19 @@ fn target_positions(
   }
 }
 
-/// The persistences of the spell's periodic Proxies checked in row order, up to the first
+/// The persistences of some of the spell's effect rows checked in row order, up to the first
 /// that fails, with the subject as it stands: the effect rows' second unit is the caster
 /// (`Spell4Effects.prerequisiteIdTargetApply`), not the cast's primary target the spell
-/// column's check passes.
-fn proxy_persistences_checked(
+/// column's check passes. `result` is the one a failure ends the cast with.
+fn row_persistences_checked(
   cast cast: State,
   spell spell: Spell,
+  gates gates: List(prerequisite.Prerequisite),
+  result result: cast_result.CastResult,
   subject subject: prerequisite.Subject,
 ) -> #(State, List(Effect), Bool) {
   list.fold_until(
-    spell_plan.proxy_persistences(spell:),
+    gates,
     #(cast, [], False),
     fn(so_far, persistence) {
       let #(cast, logs, _) = so_far
@@ -292,7 +318,7 @@ fn proxy_persistences_checked(
         persistence_column(
           cast:,
           spell:,
-          result: cast_result.PrereqCasterPersistence,
+          result:,
           gate: Some(persistence),
           subject:,
         )

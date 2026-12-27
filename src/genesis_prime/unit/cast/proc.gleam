@@ -216,7 +216,8 @@ import genesis_prime/unit/cast/state.{
   OtherPlayerChangeEnds, OtherPlayerChangeStarts, Pay, PlayerChangeEnd, ProcDue,
   ProcHold, QuestAdvanceDue, QuestAdvanced, RepeatHeld, RestrictionEnd, Send,
   SendLogged, ShortcutCast, StartChild, StartHeld, StartTimer, State, StateEnd,
-  StealthChanged, Strike, SummonGone, SummonMade, TargetChangeEnds,
+  RideBoarded, RideLeft, StealthChanged, Strike, SummonGone, SummonMade,
+  TargetChangeEnds,
   TargetChangeStarts, TargetModifierStart, Tick, TickStrike, UsedUnitDespawns,
   WindowEnd,
 } as cast_state
@@ -324,7 +325,9 @@ pub fn heals_landed(
       | QuestAdvanced(..)
       | StealthChanged(..)
       | SummonMade(..)
-      | SummonGone(..) -> []
+      | SummonGone(..)
+      | RideBoarded(..)
+      | RideLeft(..) -> []
     }
   })
 }
@@ -376,7 +379,9 @@ pub fn resources_spent(
       | QuestAdvanced(..)
       | StealthChanged(..)
       | SummonMade(..)
-      | SummonGone(..) -> Error(Nil)
+      | SummonGone(..)
+      | RideBoarded(..)
+      | RideLeft(..) -> Error(Nil)
     }
   })
 }

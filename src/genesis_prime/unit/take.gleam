@@ -38,6 +38,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug}
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
@@ -58,7 +59,6 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/portal
-import genesis_prime/unit/movement/projector_step
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
 import genesis_prime/unit/player/copy as connection_copy
@@ -457,7 +457,12 @@ fn placed(
       now:,
     )
   let #(unit, moved) =
-    projector_step.placed_at(entered: stopped, unit_settings:, now:, place:)
+    connection_casting.server_moved(
+      entered: stopped,
+      unit_settings:,
+      now:,
+      place:,
+    )
   #(unit, list.append(stop, moved))
 }
 
@@ -579,7 +584,13 @@ fn intended(
         now:,
         press:,
       )
-    intent_unit.RideLeaveAsked -> #(state, [])
+    intent_unit.RideLeaveAsked ->
+      connection_casting.ride_stepped(
+        entered: state,
+        unit_settings:,
+        now:,
+        input: ride.LeaveAsked,
+      )
     intent_unit.PetStancePicked(choice:) ->
       drive.stance_chosen(entered: state, now:, choice:)
     intent_unit.PetCommanded(press:) ->

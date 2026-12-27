@@ -140,7 +140,6 @@ pub fn a_ride_ends_with_the_rider_at_the_mounts_place_test() -> Nil {
     relayed_movement.Position(at),
     relayed_movement.Rotation(_),
   ] = placed.commands
-  assert at == connection_support.placed_at(frames:)
   assert at
     == UnitPositionCommand(
       x: float32.to_bits(ride_support.course_x),
@@ -213,7 +212,7 @@ pub fn a_hoverboard_shows_its_board_on_the_rider_test() -> Nil {
   assert boards(connection_support.written(taken: left)) == [0]
     as "opcode.0x933.empty_display: display 0 empties the slot"
   // A ground mount (Spell4Effects 4742, Creature2 8725) has no board.
-  let #(_, outs) =
+  let assert Ok(#(_, outs)) =
     ride_step.boarded(
       entered: unit_take_support.entered(),
       unit_settings: unit_take_support.the_unit_settings(),

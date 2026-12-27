@@ -1,5 +1,5 @@
 //// The unit ids of a map: how many a map gives, the id of a player's ghost, the loot ids
-//// and the ids of a player's bots.
+//// and the ids of a player's bots and mounts.
 
 /// The most unit ids a map gives: 2^20 (the cast id of a unit is built from its
 /// id, in 2^20 values below the client's 32 bits, `0x140561c30`). Ids 1 up to
@@ -40,7 +40,7 @@ const ids_per_owner = 1024
 /// an hour. The server's choice. The client never takes a dead pet's id out of its owner's
 /// owned list (`0x14047c1e0`), so an id comes back only after 1,024 more summons of one stay.
 pub fn bot_unit_id(owner owner: Int, count count: Int) -> Int {
-  of_owner(owner:, count:)
+  of_owner(first: bot_id_first, owner:, count:)
 }
 
 /// The cast id of the `count`th cast of the bots of the player whose unit is `owner`, made as
@@ -48,7 +48,7 @@ pub fn bot_unit_id(owner owner: Int, count count: Int) -> Int {
 /// alone (`0x140561c30`), and a player's and a creature's cast ids start at 2^31
 /// (genesis_prime/unit/cast/state `cast_id`), so this range meets neither.
 pub fn bot_cast_id(owner owner: Int, count count: Int) -> Int {
-  of_owner(owner:, count:)
+  of_owner(first: bot_id_first, owner:, count:)
 }
 
 /// The unit id of the owner of the bot `unit_id`, or `Error(Nil)` for an id that is no bot's.
@@ -60,11 +60,23 @@ pub fn bot_owner(unit_id unit_id: Int) -> Result(Int, Nil) {
   }
 }
 
-fn of_owner(owner owner: Int, count count: Int) -> Int {
-  bot_id_first + owner * ids_per_owner + count % ids_per_owner
+fn of_owner(first first: Int, owner owner: Int, count count: Int) -> Int {
+  first + owner * ids_per_owner + count % ids_per_owner
 }
 
-/// The unit id of the `count`th mount of the rider whose unit is `rider`.
-pub fn mount_unit_id(rider _rider: Int, count _count: Int) -> Int {
-  0
+/// The first id of a rider's mount: 0x80000000, above every bot's (`bot_owner` refuses it) and,
+/// with 1,024 for each of the 1,048,576 units a map gives, below the ids the client makes for
+/// its own units (0xC0000000, `0x14047f0c0`).
+const mount_id_first = 2_147_483_648
+
+/// The unit id of the `count`th mount of the rider whose unit is `rider`: 0x80000000 + rider's
+/// id x 1,024 + count mod 1,024, worked out as a bot's is (`bot_unit_id`).
+pub fn mount_unit_id(rider rider: Int, count count: Int) -> Int {
+  of_owner(first: mount_id_first, owner: rider, count:)
+}
+
+/// Whether `unit_id` is a mount's.
+pub fn is_mount(unit_id unit_id: Int) -> Bool {
+  unit_id >= mount_id_first
+  && unit_id < mount_id_first + unit_id_limit * ids_per_owner
 }

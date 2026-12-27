@@ -44,6 +44,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/cc_state_additional_data
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type ItemSlotId, type Spell4BaseId, type Spell4EffectsId,
   type Spell4Id, type UnitProperty2Id, CCStateAdditionalDataId, Creature2Id,
@@ -1437,6 +1438,8 @@ pub type Kind {
   ChargeGiveEffect(charge_give: ChargeGive)
   /// A SummonPet row the server plays: the bot it makes for the caster (`BotSummon`).
   SummonEffect(summon: BotSummon)
+  /// A SummonMount row: the ride it puts under its caster (`MountRow`).
+  MountEffect(mount: MountRow)
 }
 
 /// The attack of a bot: its spell, the time from one cast's start to the next, the time from
@@ -1515,11 +1518,6 @@ pub type MountRow {
   )
 }
 
-/// The payload of a SummonMount row, and nothing for a payload of another kind.
-pub fn as_mount(kind _kind: Kind) -> Result(MountRow, Nil) {
-  Error(Nil)
-}
-
 /// The mask and value of a spell's caster Spell4Conditions row, 0 and 0 for none
 /// (`Spell4.spell4ConditionsIdCaster`).
 pub type ConditionBits {
@@ -1534,23 +1532,29 @@ pub type SummonClass {
 
 /// The class of a row of a summoned unit (types 21, 36, 98 and 137), and none for a row of
 /// another type: the first of the refusals that holds, else covered by the summon rule
-/// (genesis_prime/shared/spell/summon). A type 36 row is a mount, whatever else it holds.
+/// (genesis_prime/shared/spell/summon), a type 36 row, a mount, by the ride rule
+/// (genesis_prime/shared/spell/ride). A mount row's target persistence refuses nothing: it is
+/// the ride's own end condition.
 pub fn summon_class(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(SummonClass, Nil) {
   let kind = effect_kind.kind_of(effect_type: effect.effect_type)
-  use <- bool.guard(
-    when: kind == effect_kind.Unread(effect_type: mount_type),
-    return: Ok(SummonRefused(why: SummonMountNotRead)),
-  )
+  use <- bool.lazy_guard(when: kind == effect_kind.SummonMount, return: fn() {
+    Ok(class_of_summon(
+      effect:,
+      under_persistence: effect.prerequisite_id_caster_persistence != 0,
+    ))
+  })
   case list.contains(unit_summon_kinds, kind) {
-    True -> Ok(unit_summon_class(effect:))
+    True ->
+      Ok(class_of_summon(
+        effect:,
+        under_persistence: effect.prerequisite_id_caster_persistence != 0
+          || effect.prerequisite_id_target_persistence != 0,
+      ))
     False -> Error(Nil)
   }
 }
-
-/// The effect type of a mount's summon (`Spell4Effects.effectType`).
-const mount_type = 36
 
 /// The other types of a summoned unit: 21, SummonPet (98) and 137.
 const unit_summon_kinds = [
@@ -1559,8 +1563,9 @@ const unit_summon_kinds = [
   effect_kind.Unread(effect_type: 137),
 ]
 
-fn unit_summon_class(
+fn class_of_summon(
   effect effect: spell4_effects.Spell4Effects,
+  under_persistence under_persistence: Bool,
 ) -> SummonClass {
   let refusals = [
     #(effect.target_flags != 1, SummonAimedPastCaster),
@@ -1568,11 +1573,7 @@ fn unit_summon_class(
       effect.duration_time == 0 && !stands_until_removed(effect),
       SummonWithoutLife,
     ),
-    #(
-      effect.prerequisite_id_caster_persistence != 0
-        || effect.prerequisite_id_target_persistence != 0,
-      SummonUnderPersistence,
-    ),
+    #(under_persistence, SummonUnderPersistence),
     #(effect.prerequisite_id_target_apply != 0, SummonGatedOnTarget),
     #(effect.tick_time != 0, SummonTicks),
   ]
@@ -1598,8 +1599,53 @@ fn makes_a_bot(effect effect: spell4_effects.Spell4Effects) -> Bool {
   && effect.delay_time == 0
 }
 
+/// A covered SummonMount row as the ride it puts under its caster. A row that names no
+/// UnitVehicle (dataBits01 0) takes its creature's unitVehicleId: a guess, since the client's
+/// own stand-in is not read.
+fn mount_reading(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  use condition <- result.try(applied_condition_of(
+    tables:,
+    effect:,
+    reach: OnlyTheCaster,
+  ))
+  use persistence <- result.try(column_of(
+    id: effect.prerequisite_id_target_persistence,
+    lookups: prerequisite.lookups_of(tables:),
+  ))
+  let creature_id = Creature2Id(effect.data_bits00)
+  use vehicle_id <- result.map(case effect.data_bits01 {
+    0 ->
+      creature2.get(tables:, id: creature_id)
+      |> result.map(fn(row) { row.unit_vehicle_id })
+      |> result.replace_error(NoRow(table: "Creature2", id: creature_id.value))
+    named -> Ok(named)
+  })
+  case vehicle_id {
+    0 -> LeftOut(why: SummonWithoutVehicle)
+    _ ->
+      Applied(
+        read_as(
+          MountEffect(mount: MountRow(
+            effect_id: Spell4EffectsId(effect.id),
+            phase_flags: effect.phase_flags,
+            condition:,
+            tag: tag_of(effect:),
+            creature_id:,
+            vehicle_id:,
+            board_display_id: effect.data_bits04,
+            row: lasting_row_of(effect:),
+            persistence:,
+          )),
+        ),
+      )
+  }
+}
+
 /// What the plan makes of a row of a summoned unit: its class's name when it is refused,
-/// the bot it makes, or else `SummonNotYetBuilt`.
+/// the mount or the bot it makes, or else `SummonNotYetBuilt`.
 fn summon_reading(
   tables tables: table_store.Tables,
   sources sources: Sources,
@@ -1607,6 +1653,12 @@ fn summon_reading(
   effect effect: spell4_effects.Spell4Effects,
   class class: SummonClass,
 ) -> Result(RowReading, PlanError) {
+  use <- bool.lazy_guard(
+    when: class == SummonCovered
+      && effect_kind.kind_of(effect_type: effect.effect_type)
+      == effect_kind.SummonMount,
+    return: fn() { mount_reading(tables:, effect:) },
+  )
   case class, makes_a_bot(effect:) {
     SummonRefused(why:), _ -> Ok(LeftOut(why:))
     SummonCovered, False -> Ok(LeftOut(why: SummonNotYetBuilt))
@@ -1835,6 +1887,33 @@ fn bot_row_of(
   |> result.replace_error(NoRow(table: "Spell4Effects", id: spell4_id))
 }
 
+/// The payload of a SummonMount row, and nothing for a payload of another kind.
+pub fn as_mount(kind kind: Kind) -> Result(MountRow, Nil) {
+  case kind {
+    MountEffect(mount:) -> Ok(mount)
+    ProxyEffect(..)
+    | ReturnProxyEffect(..)
+    | GainEffect(..)
+    | LastingEffect(..)
+    | RemoveEffect(..)
+    | ModifierEffect(..)
+    | ForcedMoveEffect(..)
+    | StruckMoveEffect(..)
+    | CooldownEffect(..)
+    | StealthEffect(..)
+    | RemoveStealthEffect(..)
+    | ProcEffect(..)
+    | HealEffect(..)
+    | ControlEffect(..)
+    | DespawnEffect(..)
+    | UnitStateEffect(..)
+    | DelayEffect(..)
+    | QuestAdvanceEffect(..)
+    | ChargeGiveEffect(..)
+    | SummonEffect(..) -> Error(Nil)
+  }
+}
+
 /// The payload of an effect of kind `SummonEffect`, and nothing for one of another kind.
 pub fn as_summon(kind kind: Kind) -> Result(BotSummon, Nil) {
   case kind {
@@ -1857,7 +1936,8 @@ pub fn as_summon(kind kind: Kind) -> Result(BotSummon, Nil) {
     | UnitStateEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | ChargeGiveEffect(..) -> Error(Nil)
+    | ChargeGiveEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2004,6 +2084,13 @@ pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
         tag: summon.tag,
         kind:,
       )
+    MountEffect(mount:) ->
+      PlannedEffect(
+        effect_id: mount.effect_id,
+        phase_flags: mount.phase_flags,
+        tag: mount.tag,
+        kind:,
+      )
   }
 }
 
@@ -2011,7 +2098,8 @@ pub fn effect_of(kind kind: Kind) -> PlannedEffect(Kind) {
 /// the cast's gates draw their rolls in (`cast/gate.rolls_needed`): the Proxies, the gains,
 /// the lasting rows, the removes, the property changes (those with armor after the plain
 /// ones), the caster's forced moves, the struck units' moves, the cooldown changes, the
-/// stealth rows, the stealth removals, the procs, the heals, the crowd-control rows and the despawns;
+/// stealth rows, the stealth removals, the procs, the heals, the crowd-control rows, the despawns,
+/// the summons and the mounts;
 /// the rows of one kind keep the order they came in (row order).
 pub fn ranked(
   effects effects: List(PlannedEffect(Kind)),
@@ -2042,6 +2130,7 @@ pub fn kind_rank(kind kind: Kind) -> Int {
     QuestAdvanceEffect(..) -> 170
     ChargeGiveEffect(..) -> 180
     SummonEffect(..) -> 190
+    MountEffect(..) -> 200
   }
 }
 
@@ -2068,7 +2157,8 @@ fn rank(kind kind: Kind) -> Int {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> False
+    | SummonEffect(..)
+    | MountEffect(..) -> False
   }
   case armored {
     True -> kind_rank(kind:) + 5
@@ -2098,7 +2188,8 @@ pub fn as_proxy(kind kind: Kind) -> Result(Proxy, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2124,7 +2215,8 @@ pub fn as_return_proxy(kind kind: Kind) -> Result(ProxyOf(Spell4Id), Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2185,7 +2277,8 @@ pub fn as_gain(kind kind: Kind) -> Result(Gain, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2211,7 +2304,8 @@ pub fn as_lasting(kind kind: Kind) -> Result(Lasting, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2237,7 +2331,8 @@ pub fn as_remove(kind kind: Kind) -> Result(ForceRemove, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2263,7 +2358,8 @@ pub fn as_modifier(kind kind: Kind) -> Result(PropertyModifier, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2289,7 +2385,8 @@ pub fn as_forced_move(kind kind: Kind) -> Result(ForcedMove, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2315,7 +2412,8 @@ pub fn as_struck_move(kind kind: Kind) -> Result(StruckMove, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2341,7 +2439,8 @@ pub fn as_despawn(kind kind: Kind) -> Result(Despawn, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2367,7 +2466,8 @@ pub fn as_unit_state(kind kind: Kind) -> Result(UnitState, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2393,7 +2493,8 @@ pub fn as_cooldown_modifier(kind kind: Kind) -> Result(CooldownModifier, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2419,7 +2520,8 @@ pub fn as_stealth(kind kind: Kind) -> Result(StealthRow, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2445,7 +2547,8 @@ pub fn as_remove_stealth(kind kind: Kind) -> Result(RemoveStealthRow, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2471,7 +2574,8 @@ pub fn as_proc(kind kind: Kind) -> Result(ProcRow, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2497,7 +2601,8 @@ pub fn as_heal(kind kind: Kind) -> Result(Heal, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2523,7 +2628,8 @@ pub fn as_control(kind kind: Kind) -> Result(CrowdControl, Nil) {
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2549,7 +2655,8 @@ pub fn as_delay(kind kind: Kind) -> Result(Delay, Nil) {
     | UnitStateEffect(..)
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2575,7 +2682,8 @@ pub fn as_quest_advance(kind kind: Kind) -> Result(QuestAdvance, Nil) {
     | DespawnEffect(..)
     | UnitStateEffect(..)
     | ChargeGiveEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2601,7 +2709,8 @@ pub fn as_charge_give(kind kind: Kind) -> Result(ChargeGive, Nil) {
     | ControlEffect(..)
     | DelayEffect(..)
     | QuestAdvanceEffect(..)
-    | SummonEffect(..) -> Error(Nil)
+    | SummonEffect(..)
+    | MountEffect(..) -> Error(Nil)
   }
 }
 
@@ -2990,8 +3099,8 @@ pub type LeftOutReason {
   /// when its delay is 0 (`0x1405d6880.delayed_apply`) and its own handling of the delay for this
   /// type is not read, so the row gives nothing (a guess).
   ChargeGiveDelayed
-  /// A type 36 row, a mount: no rule rides one.
-  SummonMountNotRead
+  /// A mount row that names no UnitVehicle, of a creature with no unitVehicleId.
+  SummonWithoutVehicle
   /// A row of a summoned unit whose targetFlags is not 1: it reaches past the caster.
   SummonAimedPastCaster
   /// A row of a summoned unit with no durationTime and no flags bit 2, which gives it no
@@ -5209,6 +5318,7 @@ fn spell_of(
         [effect_kind.Despawn],
         [effect_kind.UnitState],
         [effect_kind.SummonPet],
+        [effect_kind.SummonMount],
       ],
       fn(kinds) { rows_read(readings:, kinds:) },
     ),
@@ -5348,7 +5458,7 @@ fn spell_of(
       channel_max_time_ms: row.channel_max_time,
       weapon: weapon_of(base.weapon_slot),
       caster_death:,
-      caster_bits: ConditionBits(mask: 0, value: 0),
+      caster_bits: bits_of(conditions: caster_conditions),
       target_death:,
       caster_cc_mask:,
       target_cc_mask:,
@@ -5895,6 +6005,7 @@ pub fn modifier_of(
       | effect_kind.Activate
       | effect_kind.Immunity
       | effect_kind.SummonPet
+      | effect_kind.SummonMount
       | effect_kind.GiveSchematic
       | effect_kind.Despawn
       | effect_kind.UnitState
@@ -7070,6 +7181,7 @@ fn struck_aim_of_kind(kind kind: Kind) -> Result(Aim, Nil) {
     | QuestAdvanceEffect(..)
     | ChargeGiveEffect(..)
     | SummonEffect(..)
+    | MountEffect(..)
     | ProxyEffect(..)
     | ReturnProxyEffect(..) -> Error(Nil)
   }
@@ -7286,7 +7398,7 @@ fn kind_reading(
       use <- when_reached(reaches:)
       charge_change_reading(tables:, effect:)
     }
-    effect_kind.SummonPet | effect_kind.Unread(..) ->
+    effect_kind.SummonPet | effect_kind.SummonMount | effect_kind.Unread(..) ->
       case summon_class(effect:) {
         Ok(class) ->
           summon_reading(tables:, sources:, spell4_id:, effect:, class:)
@@ -8513,6 +8625,12 @@ pub fn proxy_persistences(spell spell: Spell) -> List(Prerequisite) {
   })
 }
 
+/// The end conditions of the spell's mount rows, in the order of its list.
+pub fn mount_persistences(spell spell: Spell) -> List(Prerequisite) {
+  payloads(spell:, as_kind: as_mount)
+  |> list.filter_map(fn(mount) { option.to_result(mount.persistence, Nil) })
+}
+
 /// The spell with its Proxies replaced by these, which stay first in its list as their kind
 /// ranks.
 pub fn with_proxies(spell spell: Spell, proxies proxies: List(Proxy)) -> Spell {
@@ -9553,6 +9671,20 @@ const target_state_bits = 224
 ///   0xc4 holds.
 /// A mask bit outside these is a condition the server does not judge.
 pub const target_mask_read = 227
+
+/// The mask and value of a condition row, 0 and 0 for none.
+fn bits_of(
+  conditions conditions: Option(spell4_conditions.Spell4Conditions),
+) -> ConditionBits {
+  case conditions {
+    None -> ConditionBits(mask: 0, value: 0)
+    Some(condition) ->
+      ConditionBits(
+        mask: condition.condition_mask,
+        value: condition.condition_value,
+      )
+  }
+}
 
 /// The bit 0 of a condition row of a spell: CheckCastCaster tests it against the caster
 /// and CheckCastUnitTargetRange against the target before a cast is sent
