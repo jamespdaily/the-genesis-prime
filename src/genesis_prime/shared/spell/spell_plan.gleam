@@ -1589,12 +1589,11 @@ fn summon_reading(
 }
 
 /// The attack of the bot `creature_id` that the summon spell `spell4_id` makes: the spell of
-/// the attack's Spell4Base at the summon's own tier (record `Spell4.engineer_bot_attacks`),
-/// its one damage row, cast time and range. None for the Bruiserbot, whose blow is not built,
-/// and for a creature that is no bot. That the bot casts the spell that carries its name,
-/// at the summon's tier, is this project's guess: only the names tie them. The time from one
-/// cast's start to the next is the one the summon's tooltip names (LocalizedText 390382,
-/// 390920 and 390229), which no column holds: a guess too.
+/// the attack's Spell4Base at the summon's own tier (record `Spell4.engineer_bot_attacks`)
+/// and its blows. None for a creature that is no bot. That the bot casts the spell that
+/// carries its name, at the summon's tier, is this project's guess: only the names tie them.
+/// The time from one cast's start to the next is the one the summon's tooltip names
+/// (LocalizedText 390382, 390920, 390229 and 392827), which no column holds: a guess too.
 fn bot_attack_of(
   tables tables: table_store.Tables,
   sources sources: Sources,
@@ -1602,11 +1601,12 @@ fn bot_attack_of(
   creature_id creature_id: Int,
 ) -> Result(Option(BotAttack), PlanError) {
   let found = case creature_id {
-    // The Artillerybot's two creatures, Exile and Dominion, then the Repairbot's and the
-    // Diminisherbot's.
+    // Each bot's two creatures, Exile and Dominion: the Artillerybot's, the Repairbot's, the
+    // Diminisherbot's and the Bruiserbot's.
     42_683 | 59_846 -> Some(#(20_491, 2000))
     42_682 | 59_845 -> Some(#(32_801, 3000))
     42_684 | 59_847 -> Some(#(20_399, 2000))
+    42_685 | 59_848 -> Some(#(21_194, 2000))
     _ -> None
   }
   case found {
@@ -1620,32 +1620,140 @@ fn bot_attack_of(
         },
       )
       use attack <- result.try(spell4_row_of(tables:, id: attack_id))
-      use damage <- result.map(
-        list.find(effects_of(sources:, spell4_id: attack_id.value), fn(row) {
-          effect_kind.kind_of(effect_type: row.effect_type)
-          == effect_kind.Damage
-        })
-        |> result.replace_error(NoRow(
-          table: "Spell4Effects",
-          id: attack_id.value,
-        )),
-      )
-      Some(
-        BotAttack(
-          spell4_id: attack_id,
-          period_ms:,
-          cast_ms: attack.cast_time,
-          range: attack.target_max_range,
-          blows: [
-            Shot(
-              at_ms: attack.cast_time,
-              damage_effect_id: Spell4EffectsId(damage.id),
-            ),
-          ],
-        ),
-      )
+      use attack_base <- result.try(base_row_of(tables:, row: attack))
+      use channel <- result.try(channel_of(
+        row: attack,
+        method: method_of(attack_base.cast_method),
+      ))
+      case channel {
+        None -> shot_attack_of(tables:, sources:, attack:, period_ms:)
+        Some(channel) ->
+          area_attack_of(tables:, sources:, attack:, channel:, period_ms:)
+      }
+      |> result.map(Some)
     }
   }
+}
+
+/// The attack of a bot that shoots its target: the spell's one damage row at its cast time,
+/// and for a spell whose Proxy casts a shield, that shield, the Proxy's delay after the shot
+/// (record `Spell4Effects.179678`, the Repairbot's). The heal row finds the closest ally
+/// (Spell4AoeTargetConstraints 497); that it goes to the owner is the server's reading of the
+/// tooltip's "to you" (text 390229), a guess.
+fn shot_attack_of(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  attack attack: spell4.Spell4,
+  period_ms period_ms: Int,
+) -> Result(BotAttack, PlanError) {
+  use damage <- result.try(bot_row_of(
+    sources:,
+    spell4_id: attack.id,
+    kind: effect_kind.Damage,
+  ))
+  let shot =
+    Shot(at_ms: attack.cast_time, damage_effect_id: Spell4EffectsId(damage.id))
+  use shields <- result.map(
+    effects_of(sources:, spell4_id: attack.id)
+    |> list.filter(fn(row) {
+      effect_kind.kind_of(effect_type: row.effect_type) == effect_kind.Proxy
+    })
+    |> list.try_map(fn(proxy) {
+      let child = proxy.data_bits00
+      let vital = effect_kind.Shield
+      use heal <- result.try(bot_row_of(
+        sources:,
+        spell4_id: child,
+        kind: effect_kind.Heal(vital:),
+      ))
+      use condition <- result.try(applied_condition_of(
+        tables:,
+        effect: heal,
+        reach: OnlyTheCaster,
+      ))
+      use heal <- result.map(heal_of(
+        spell4_id: child,
+        effect: heal,
+        vital:,
+        condition:,
+      ))
+      Shield(
+        at_ms: attack.cast_time + proxy.delay_time,
+        spell4_id: Spell4Id(child),
+        heal:,
+      )
+    }),
+  )
+  BotAttack(
+    spell4_id: Spell4Id(attack.id),
+    period_ms:,
+    cast_ms: attack.cast_time,
+    range: attack.target_max_range,
+    blows: [shot, ..shields],
+  )
+}
+
+/// The attack of a bot that channels a blow on an area (record `Spell4.35503`, the
+/// Bruiserbot's): at each pulse the child its Proxy casts, with that child's damage row. The
+/// area is centred on the bot, since no telegraph row names these spells: a guess. The damage
+/// row's own threatMultiplier is the blow's; the Proxy row's is not applied on top of it, a
+/// guess.
+fn area_attack_of(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  attack attack: spell4.Spell4,
+  channel channel: Channel,
+  period_ms period_ms: Int,
+) -> Result(BotAttack, PlanError) {
+  use proxy <- result.try(bot_row_of(
+    sources:,
+    spell4_id: attack.id,
+    kind: effect_kind.Proxy,
+  ))
+  let child = proxy.data_bits00
+  use damage <- result.try(bot_row_of(
+    sources:,
+    spell4_id: child,
+    kind: effect_kind.Damage,
+  ))
+  let constraints_id = attack.spell4_aoe_target_constraints_id
+  use area <- result.map(
+    spell4_aoe_target_constraints.get(
+      tables:,
+      id: Spell4AoeTargetConstraintsId(constraints_id),
+    )
+    |> result.replace_error(NoRow(
+      table: "Spell4AoeTargetConstraints",
+      id: constraints_id,
+    )),
+  )
+  BotAttack(
+    spell4_id: Spell4Id(attack.id),
+    period_ms:,
+    cast_ms: channel.max_time_ms,
+    range: area.max_range,
+    blows: list.index_map(channel_go_times_ms(channel:), fn(at_ms, phase) {
+      AreaBlow(
+        at_ms:,
+        phase:,
+        spell4_id: Spell4Id(child),
+        damage_effect_id: Spell4EffectsId(damage.id),
+      )
+    }),
+  )
+}
+
+/// The row of this kind of a spell a bot casts, which the load fails without.
+fn bot_row_of(
+  sources sources: Sources,
+  spell4_id spell4_id: Int,
+  kind kind: effect_kind.Kind,
+) -> Result(spell4_effects.Spell4Effects, PlanError) {
+  effects_of(sources:, spell4_id:)
+  |> list.find(fn(row) {
+    effect_kind.kind_of(effect_type: row.effect_type) == kind
+  })
+  |> result.replace_error(NoRow(table: "Spell4Effects", id: spell4_id))
 }
 
 /// The payload of an effect of kind `SummonEffect`, and nothing for one of another kind.
@@ -9969,7 +10077,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Summons",
-      missing: "a bot does part of its job: the Bruiserbot's blow is not built, nor the shield the Repairbot gives its owner; the button that summons a bot does not become its order while the bot is out (`Spell4.spell4IdPetSwitch`); a bot runs to its target in a straight line, which can cut through a hill; and a monster never attacks a bot",
+      missing: "a bot does part of its job: the Bruiserbot's area blow reaches only creatures that already fight the owner, a test the client's spell does not have; the button that summons a bot does not become its order while the bot is out (`Spell4.spell4IdPetSwitch`); a bot runs to its target in a straight line, which can cut through a hill; and a monster never attacks a bot",
     ),
     gap.Entry(
       area: "Proxy children",

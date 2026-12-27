@@ -88,6 +88,7 @@ import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/gear
@@ -151,12 +152,13 @@ import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Item2Id, Creature2Id, Faction2Id, RaceId, Spell4Id,
+  type Creature2Id, type Item2Id, type Spell4EffectsId, type Spell4Id,
+  Creature2Id, Faction2Id, RaceId, Spell4Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
-import genesis_prime/data/world/start_place
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{
@@ -405,7 +407,7 @@ pub fn circuit_finish_message(
 }
 
 /// The player's faction, Exile or Dominion, from its unit's faction id.
-fn faction_of(
+pub fn faction_of(
   entered entered: unit_state.State,
 ) -> player_faction.PlayerFaction {
   let assert Ok(faction) =
@@ -2586,31 +2588,22 @@ fn bot_gone(
   }
 }
 
-/// A bot's cast goes off: the strike of its one damage row, with the owner as it is now.
+/// A bot's cast goes off: the strike of the one damage row `damage_effect_id` of the spell
+/// `spell4_id`, with the owner as it is now.
 pub fn bot_strikes(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   asked asked: strike.BotAsked,
-  attack attack: spell_plan.BotAttack,
+  spell4_id spell4_id: Spell4Id,
+  damage_effect_id damage_effect_id: Spell4EffectsId,
 ) -> #(unit_state.State, List(Out)) {
   let tables = unit_settings.tables
   let blow =
-    list.find_map(attack.blows, fn(one) {
-      case one {
-        spell_plan.Shot(damage_effect_id:, ..) -> Ok(damage_effect_id)
-        spell_plan.AreaBlow(..) | spell_plan.Shield(..) -> Error(Nil)
-      }
-    })
-    |> result.try(fn(id) {
-      spell4_effects.get(tables, id) |> result.replace_error(Nil)
-    })
+    spell4_effects.get(tables, damage_effect_id)
+    |> result.replace_error(Nil)
     |> result.try(fn(effect) {
-      spell_area.damage_row_of(
-        tables:,
-        spell4_id: attack.spell4_id.value,
-        effect:,
-      )
+      spell_area.damage_row_of(tables:, spell4_id: spell4_id.value, effect:)
       |> result.replace_error(Nil)
     })
   case blow {
@@ -2638,11 +2631,105 @@ pub fn bot_strikes(
       out.Log(
         level: LogError,
         text: "the damage row of the bot's attack, Spell4 "
-          <> int.to_string(attack.spell4_id.value)
+          <> int.to_string(spell4_id.value)
           <> ", is not one blow, so the bot strikes nothing",
       ),
     ])
   }
+}
+
+/// The go of the cast `cast_id` of the bot's shield spell: the row `heal` restores the
+/// owner's shield, worked out from the owner as it is now, as a heal of the owner's own is,
+/// its critical roll among it. The go lists the heal on the owner and the cast ends.
+pub fn bot_shields(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  cast_id cast_id: Int,
+  bot_unit_id bot_unit_id: Int,
+  place place: Place,
+  heal heal: spell_plan.Heal,
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, rolls) = heal_rolls_drawn(entered:, count: 1)
+  let #(heal_roll, _) = hit.heal_roll_taken(rolls:)
+  let caster = caster_of(tables: unit_settings.tables, entered:)
+  let #(product, _) =
+    cast_heal.healed_on(
+      row: heal,
+      unit_id: entered.unit_id,
+      caster:,
+      passed_in: None,
+      struck: [],
+      heal_roll:,
+    )
+  case product {
+    cast_state.Healing(healed:) -> {
+      let listed =
+        cast_state.Listed(
+          effect_id: healed.effect_id,
+          delay_ms: healed.delay_ms,
+          until_removed: False,
+          instance_id: None,
+          damage: Some(cast_heal.heal_description(healed:)),
+        )
+      let go =
+        cast_frame.go_message(cast_id:, phase: 0, place:, struck: [], listed: [
+          #(entered.unit_id, [listed]),
+        ])
+      let went =
+        bot_told(
+          entered:,
+          bot_unit_id:,
+          frame: cast_frame.went_frame(go:),
+          news: unit_news.CastWent(go:),
+        )
+      let #(entered, raised) =
+        connection_healing.healed(
+          entered:,
+          unit_settings:,
+          now:,
+          vital: healed.vital,
+          amount: healed.amount,
+        )
+      #(
+        entered,
+        list.flatten([
+          went,
+          raised,
+          bot_told(
+            entered:,
+            bot_unit_id:,
+            frame: cast_frame.finished_frame(cast_id:),
+            news: unit_news.CastFinished(cast_id:),
+          ),
+        ]),
+      )
+    }
+    cast_state.Plain | cast_state.Described(..) | cast_state.CooldownKept(..) -> #(
+      entered,
+      [
+        out.Log(
+          level: LogError,
+          text: "the heal row of the bot's shield, Spell4Effects "
+            <> int.to_string(heal.effect_id.value)
+            <> ", is not one heal, so the owner is given nothing",
+        ),
+      ],
+    )
+  }
+}
+
+/// One message of a bot's cast: written to the owner, and told to the map as the bot's news.
+pub fn bot_told(
+  entered entered: unit_state.State,
+  bot_unit_id bot_unit_id: Int,
+  frame frame: frame.Frame,
+  news news: unit_news.News,
+) -> List(Out) {
+  [
+    out.Write(frame:),
+    unit_tell.owned(entered:, unit_id: bot_unit_id, news:),
+  ]
 }
 
 /// The round of a bot's blow closed: the owner and the viewers are told the go of the

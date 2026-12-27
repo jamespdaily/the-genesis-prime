@@ -514,10 +514,14 @@ pub fn a_step_waits_for_the_earliest_thing_still_due_test() -> Nil {
       let #(bot, attack) = casting_at_10_000(repair)
       let #(bot, shot) = at_target(bot:, attack:, target:, at: 10_500)
       assert waits(shot) == [250] as name
-      let #(_, after) =
+      let #(bot, after) =
         step(bot:, attack:, owner:, target: Error(Nil), at: 10_600)
       assert list.length(runs(after)) == sent as name
       assert waits(after) == [150] as name
+      // The shield is given: a bot still running waits for its arrival.
+      let #(_, given) =
+        step(bot:, attack:, owner:, target: Error(Nil), at: 10_750)
+      assert list.length(waits(given)) == sent as name
     },
   )
 }

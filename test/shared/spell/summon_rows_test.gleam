@@ -18,6 +18,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import support/client_tables
+import support/event_record_support
 import support/spell_tables
 import tools/owned_test
 import unitest
@@ -211,11 +212,6 @@ fn attacks_by_tier(
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }
 
-/// The `count` ids from `first` on.
-fn ids_from(first: Int, count: Int) -> List(Int) {
-  list.repeat(first, count) |> list.index_map(fn(id, index) { id + index })
-}
-
 /// The rows of this effect type of the spell.
 fn rows_of(
   tables: table_store.Tables,
@@ -235,8 +231,8 @@ pub fn each_bruiserbot_tier_blows_twice_in_three_metres_test() -> Nil {
   let tables = client_tables.shared()
   let tiers = attacks_by_tier(tables, [42_685, 59_848])
   assert list.map(tiers, fn(one) { one.0 }) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
-  let spells = [35_503, ..ids_from(56_318, 8)]
-  let children = [49_907, ..ids_from(56_326, 8)]
+  let spells = [35_503, ..event_record_support.int_range(56_318, 8)]
+  let children = [49_907, ..event_record_support.int_range(56_326, 8)]
   list.each(list.zip(tiers, list.zip(spells, children)), fn(row) {
     let #(#(_, attack), #(spell4_id, child)) = row
     assert attack.spell4_id == Spell4Id(spell4_id)
@@ -278,9 +274,9 @@ pub fn each_repairbot_tier_restores_shield_after_its_shot_test() -> Nil {
   let tables = client_tables.shared()
   let tiers = attacks_by_tier(tables, [42_682, 59_845])
   assert list.map(tiers, fn(one) { one.0 }) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
-  let spells = [49_983, ..ids_from(55_830, 8)]
-  let children = ids_from(70_622, 9)
-  let heals = [179_675, ..ids_from(179_680, 8)]
+  let spells = [49_983, ..event_record_support.int_range(55_830, 8)]
+  let children = event_record_support.int_range(70_622, 9)
+  let heals = [179_675, ..event_record_support.int_range(179_680, 8)]
   list.each(
     list.zip(tiers, list.zip(spells, list.zip(children, heals))),
     fn(row) {

@@ -143,7 +143,8 @@ pub fn brought(
   })
 }
 
-fn int_range(from: Int, count: Int) -> List(Int) {
+/// The `count` whole numbers from `from` on.
+pub fn int_range(from: Int, count: Int) -> List(Int) {
   list.repeat(Nil, count)
   |> list.index_map(fn(_, index) { from + index })
 }
