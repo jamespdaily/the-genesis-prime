@@ -25,7 +25,9 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/data/table/id.{type PrerequisiteId}
+import genesis_prime/data/table/id.{
+  type PrerequisiteId, type PublicEventObjectiveId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -36,6 +38,7 @@ import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/look
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/sprint
@@ -70,9 +73,9 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
-/// The player's latest stay inside a dungeon's entrance
-/// (genesis_prime/unit/movement/portal): its number, the portal's unit, and whether the dialog
-/// it was shown is open.
+/// The player's latest visit of a dungeon's entrance (genesis_prime/unit/movement/portal), a
+/// stay inside a walked one or a click of a clicked one: its number, the portal's unit, and
+/// whether the dialog it was shown is open.
 pub type Visit {
   Visit(number: Int, unit_id: Int, open: Bool)
 }
@@ -161,10 +164,13 @@ pub type State {
     /// The place the player's departures terminal lands it at, from the end of its cast until
     /// the move begins (genesis_prime/shared/player/departures); none otherwise.
     departing: Option(Place),
-    /// The entrance the player stands inside, `None` outside every entrance.
+    /// The latest visit of an entrance, `None` before the first and after a move ends one.
     visit: Option(Visit),
     /// The visits of this stay begun, the last one's number.
     visits: Int,
+    /// The done objectives a lift waits for, as the map's event news told them
+    /// (genesis_prime/data/world/dungeon).
+    lift_goals_done: Set(PublicEventObjectiveId),
     /// The move the character bounced while it was paused, which the unit sends again when its
     /// departures timer fires (`DepartureHeld`); none otherwise.
     held_move: Option(character_message.Move),
@@ -178,6 +184,9 @@ pub type State {
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
     stage: Stage,
+    /// The goals of the public events the map told the unit of, as its client holds them
+    /// (genesis_prime/shared/public_event/goals).
+    goals: goals.Goals,
   )
 }
 
@@ -263,12 +272,14 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     hidden: start.hidden,
     departing: None,
     visit: None,
+    lift_goals_done: set.new(),
     visits: 0,
     held_move: None,
     group_report: group_report.new(),
     bind_held: start.bind_held,
     combat_log: combat_log_options.none,
     stage: Entering(held: [], life: []),
+    goals: goals.none(),
   )
 }
 

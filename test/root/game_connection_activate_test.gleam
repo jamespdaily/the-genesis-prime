@@ -10,6 +10,9 @@
 ////   refused by the client's own sender, so the connection ends.
 //// - `opcode.0x7fd` and `opcode.0x7fc`: the caster is written a confirmation of a started cast
 ////   and a refusal of one that is not.
+//// - Creature2 22493, Infestation's vent: activate spell 42366, range 5.0, behind Prerequisite
+////   7393 (`Prerequisite.7393`): goal 228 open and the vent's bit of it clear
+////   (`0x1404a0650`).
 //// - Creature2 73605, the Departures Terminal: activateSpellCastTime 0, activate spell 34681,
 ////   Spell4Base 20651 of castMethod 5.
 //// - `opcode.0x805` and `opcode.0x7f4`: the client's answer 1 to its interaction is followed
@@ -30,18 +33,24 @@ import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
 import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/public_event_objective_status.{
+  type PublicEventObjectiveStatus, Active, Succeeded,
+}
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_go
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{
+  Creature2Id, PublicEventId, PublicEventObjectiveId,
+}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/link/routing
-import genesis_prime/map/message.{ObjectsSeen}
+import genesis_prime/map/message.{ObjectsSeen} as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/static_object.{type Created, StaticObject}
+import genesis_prime/shared/public_event/news as public_event_news
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int
@@ -49,6 +58,7 @@ import gleam/list
 import gleam/option
 import shared/creature/spawn_support
 import shared/player/departures_support
+import shared/quest/prerequisite_support
 import support/connection_rule_support as support
 import support/fixture_tables
 import support/game_connection_support as connection_support
@@ -68,6 +78,10 @@ const too_far_for_a_small_radius = 5001
 const with_a_big_radius = 5002
 
 const clients_cast_id = 9
+
+/// A send to the player's unit as a test hands it to the connection.
+type Delivery =
+  step.Event(step.ConnectionEvent(exchange.Message, exchange.Answer))
 
 /// A Seaspine Mollusk (Creature2 26462) as unit `unit_id`, `east` units east of the player,
 /// shown with the display row.
@@ -191,13 +205,15 @@ pub fn activate_frame_reaches_the_cast_rule_test() -> Nil {
 
 /// The Departures Terminal (Creature2 73605) as unit `nearby`, 3.0 east of the player.
 fn terminal() -> #(SpawnId, Created) {
-  object_to_the_east(creature_id: 73_605, east: 3.0)
+  object_to_the_east(creature_id: 73_605, east: 3.0, checklist_index: 0)
 }
 
-/// An object of this creature as unit `nearby`, this far east of the player.
+/// An object of this creature as unit `nearby`, this far east of the player,
+/// whose 0x262 carries this checklist index.
 fn object_to_the_east(
   creature_id creature_id: Int,
   east east: Float,
+  checklist_index checklist_index: Int,
 ) -> #(SpawnId, Created) {
   spawn_support.seen(
     object: StaticObject(
@@ -207,6 +223,7 @@ fn object_to_the_east(
       ),
       creature_id: Creature2Id(creature_id),
       display_info_id: mollusk_display,
+      checklist_index:,
     ),
     unit_id: nearby,
   )
@@ -241,7 +258,7 @@ fn terminal_clicked_and_answered(
 /// and 8848 whose activate spell 51348 (castMethod 5) holds a Fluff row (Spell4Effects
 /// 121560, 6,500 ms) on the used unit beside its Activate row 120899.
 fn fluff_object() -> #(SpawnId, Created) {
-  object_to_the_east(creature_id: 50_989, east: 1.0)
+  object_to_the_east(creature_id: 50_989, east: 1.0, checklist_index: 0)
 }
 
 /// The player in the world sees the object, right-clicks it, and the client answers the
@@ -795,4 +812,108 @@ pub fn activating_varonia_cazalon_writes_48373s_go_with_its_delayed_item_visual_
   let assert [go, ..] = gos
   assert list.contains(told, unit_news.CastWent(go:))
     as "the map is told the same go to relay to a viewer (each row is delayed, so it shows nothing yet: the client applies a delayed effect only when its delay ends)"
+}
+
+/// The goal of Infestation's event (`prerequisite_support.infestation`) its vents are the
+/// checklist of.
+const vents_goal = 228
+
+/// The vent's checklist index, which its 0x262 carries.
+const vents_bit = 2
+
+/// Infestation's vent (Creature2 22493) as unit `nearby`, 3.0 east of the player.
+fn vent() -> #(SpawnId, Created) {
+  object_to_the_east(creature_id: 22_493, east: 3.0, checklist_index: vents_bit)
+}
+
+/// The goal 228 as the map tells it: open or not, with this count word.
+fn vents(
+  status status: PublicEventObjectiveStatus,
+  count count: Int,
+) -> public_event_news.ObjectiveNews {
+  prerequisite_support.goal(id: vents_goal, status:, count:)
+}
+
+/// The connection after the map's news, or after its sight of the vent, as `place` delivers a
+/// send of the map to the player's unit of the time.
+fn map_told(
+  state state: game_connection.State,
+  notice notice: map_message.Notice,
+  place place: fn(Delivery) -> Delivery,
+) -> game_connection.State {
+  connection_support.feed(
+    state,
+    place(connection_support.sent_by_the_map(notice)),
+  ).0
+}
+
+pub fn a_press_on_an_events_object_goes_ahead_while_its_goal_is_open_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let first = fn(event) { event }
+  let news = fn(state, news, place) {
+    map_told(state:, notice: map_message.PublicEvent(news:), place:)
+  }
+  let join = fn(count) {
+    prerequisite_support.joined(
+      event_id: prerequisite_support.infestation,
+      objectives: [
+        vents(status: Active, count:),
+      ],
+    )
+  }
+  let written_by_a_press = fn(state) {
+    connection_support.written_ids(pressed(state:, unit_id: nearby, at: 0))
+  }
+  let state =
+    map_told(
+      state: connection_support.in_world(),
+      notice: ObjectsSeen(units: [vent()]),
+      place: first,
+    )
+  assert written_by_a_press(state) == refused_start
+    as "before the event's news the goal is inactive: the press is declined"
+  let state = news(state, join(0), first)
+  assert written_by_a_press(state) == confirmed_start
+    as "goal 228 is open and the vent's bit is clear: the cast starts"
+  let state =
+    news(
+      state,
+      public_event_news.ObjectiveChanged(vents(
+        status: Active,
+        count: int.bitwise_shift_left(1, vents_bit),
+      )),
+      first,
+    )
+  assert written_by_a_press(state) == refused_start
+    as "the goal counts the vent's bit: the press is declined"
+  let state = news(state, join(0), first)
+  let state =
+    news(
+      state,
+      public_event_news.Ended(public_event_news.End(
+        event_id: PublicEventId(prerequisite_support.infestation),
+        won: True,
+        elapsed_ms: 5000,
+        objectives: [#(PublicEventObjectiveId(vents_goal), Succeeded)],
+        standing: option.None,
+      )),
+      first,
+    )
+  assert written_by_a_press(state) == refused_start
+    as "after the event's end the goal is inactive: the press is declined"
+  // A new unit, after a camp and the entry again, is told of no goal the old one held.
+  let state = news(state, join(0), first)
+  let #(state, _) =
+    connection_support.entered_again_from(
+      in_character_select: connection_support.camp_from(state),
+      character: connection_support.world_character(),
+    )
+  let second = connection_support.in_second_unit
+  let state =
+    map_told(state:, notice: ObjectsSeen(units: [vent()]), place: second)
+  assert written_by_a_press(state) == refused_start
+    as "the unit of the next stay holds no goal until it is told Joined"
+  let state = news(state, join(0), second)
+  assert written_by_a_press(state) == confirmed_start
+    as "told Joined, the new unit takes the press"
 }

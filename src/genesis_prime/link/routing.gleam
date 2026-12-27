@@ -367,6 +367,8 @@ pub type Feature {
   /// The player trade's messages, which the message schema names
   /// (genesis_prime/character/trade/trade).
   Trade
+  /// The repair at the open vendor (genesis_prime/character/vendor/vendor_repair).
+  Repair
   /// The messages of a dungeon's copy, which the message schema names
   /// (genesis_prime/character/instance).
   Instance
@@ -868,7 +870,7 @@ const table = [
     InsideWorldMessage,
     Interaction,
     CharacterAfterUnit,
-    [PictureFact, PlaceFact],
+    [PictureFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -988,7 +990,7 @@ const table = [
     InsideWorldMessage,
     VendorPurchase,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -996,7 +998,7 @@ const table = [
     InsideWorldMessage,
     VendorBuyback,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -1004,7 +1006,7 @@ const table = [
     InsideWorldMessage,
     VendorSale,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -1012,7 +1014,7 @@ const table = [
     InsideWorldMessage,
     VendorSellJunk,
     CharacterAfterUnit,
-    [PictureFact, LifeFact, PlaceFact],
+    [PictureFact, LifeFact, PlaceFact, ControlFact],
     [AtWorld],
   ),
   Row(
@@ -1565,6 +1567,7 @@ fn rows() -> List(Row) {
 fn after_unit_row(route: client_route.Route) -> Row {
   let feature = case route.feature {
     client_route.Trade -> Trade
+    client_route.Repair -> Repair
     client_route.HousingDecor -> HousingDecor
     client_route.HousingPlug -> HousingPlug
     client_route.HousingVisit -> HousingVisit

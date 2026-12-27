@@ -294,7 +294,7 @@ pub fn leaves_by_panel(state state: State, map map: MapId) -> Bool {
 pub fn gaps() -> List(gap.Entry) {
   [
     "The group finder queues only a player in no party: a group's queue (0x05F3) is refused with result 14, and no role check is run.",
-    "The group finder queues for the Ruins of Kel Voreth alone: Stormtalon's Lair and the Sanctuary of the Swordmaiden are built and cannot be queued for, as a queue of several maps and the choice of one are not built; no other match type is built.",
+    "The group finder queues for the Ruins of Kel Voreth alone: Stormtalon's Lair, the Sanctuary of the Swordmaiden and Skullcano are built and cannot be queued for, as a queue of several maps and the choice of one are not built; no other match type is built.",
     "The group finder's random queue (0x05F8, 0x05F9) is not answered.",
     "A match is left by one player at a time: no vote to disband or to kick and no replacement is built, so a matched party's leader can kick without a vote.",
     "A match never finishes: 0x05BE is not sent.",

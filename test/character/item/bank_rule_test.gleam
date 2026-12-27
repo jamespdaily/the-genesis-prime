@@ -154,6 +154,57 @@ fn moves(taken: Result(Taken, Refusal)) -> List(#(Int, Int, Int)) {
   })
 }
 
+/// A death's wear is in the character's items before any place save has written it, and a mail, a
+/// trade and a bank read the item's row, so the move that takes an item out of the worn slots
+/// writes the loss with it. A death wears only worn items, so no item in the bags is behind.
+pub fn a_move_carries_the_loss_the_character_holds_wherever_the_item_goes_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let worn_down = fn(guid, at, lost) {
+    let held = item(item2_id: tradable, guid:, at:)
+    HeldItem(..held, words: ItemWords(..held.words, durability_lost: lost))
+  }
+  let own_bank = Some(bank.CharacterBank)
+  let from_worn = [worn_down(1, #(0, 0), 4)]
+  let from_bag = [worn_down(1, #(bags, 0), 4)]
+  [
+    #("to the bags", from_worn, None, dragged(#(0, 0), #(bags, 3)), [#(1, 4)]),
+    #(
+      "from the worn slots to the bank",
+      from_worn,
+      own_bank,
+      dragged(#(0, 0), #(banked, 0)),
+      [#(1, 4)],
+    ),
+    #("a click to the bank", from_bag, own_bank, clicked(1, into_bank: 1), [
+      #(1, 4),
+    ]),
+    #(
+      "a click to the realm bank",
+      from_bag,
+      Some(bank.RealmBank),
+      clicked(1, into_bank: 1),
+      [#(1, 4)],
+    ),
+    #(
+      "two items that trade places",
+      [worn_down(1, #(bags, 0), 4), worn_down(2, #(bags, 1), 7)],
+      None,
+      dragged(#(bags, 0), #(bags, 1)),
+      [#(1, 4), #(2, 7)],
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(why, items, open, asked, losses) = row
+    let assert Ok(Asks(moving:)) = with_open(items, open, asked)
+      as { why <> ": the move passes every check" }
+    let assert Moved(moves:, ..) = moving.change
+      as { why <> ": it is saved as moves" }
+    assert list.map(moves, fn(move) { #(move.item_guid, move.durability_lost) })
+      == losses
+      as why
+  })
+}
+
 pub fn bag_item_to_bank_moves_the_item_to_the_first_free_bank_slot_test() -> Nil {
   use <- owned_test.run(10_000)
   let open = Some(bank.CharacterBank)

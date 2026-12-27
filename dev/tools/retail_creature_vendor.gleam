@@ -96,15 +96,16 @@ pub type Stock {
 
 /// Why a row of a taken list is left out.
 pub type RowReason {
-  /// The client's row names one buy currency, which the load does not read.
-  OneCurrency
+  /// The client's row holds a currency price and the flag under which the client reads
+  /// currency type 15, which the load does not read.
+  CurrencyType15
   /// The client's row names two buy currencies.
   TwoCurrencies
   /// The client prices the item in credits and the record shows something else.
   RecordPricedOtherwise
   /// The client's row sells a lot of 0.
   NoBuyLot
-  /// The load has no credit price for another cause.
+  /// The load has no price for another cause.
   NoPrice
 }
 
@@ -170,7 +171,7 @@ pub type Counts {
     own_window_without_a_list: Int,
     stocked: Int,
     deprecated: Int,
-    one_currency: Int,
+    currency_type_15: Int,
     two_currencies: Int,
     record_priced_otherwise: Int,
     no_buy_lot: Int,
@@ -315,16 +316,13 @@ fn check_row(
   case vendor.check_item(tables:, item_id: item2_id) {
     Error(vendor.NoItemRow(..)) -> Error(lacked)
     Error(vendor.NoBuyLot(..)) -> Ok(Error(NoBuyLot))
-    Error(vendor.NoPrice(error: item_price.OtherCurrency(..))) ->
-      Ok(
-        Error(case currencies_named(item:) {
-          2 -> TwoCurrencies
-          _ -> OneCurrency
-        }),
-      )
+    Error(vendor.NoPrice(error: item_price.TwoBuyCurrencies(..))) ->
+      Ok(Error(TwoCurrencies))
+    Error(vendor.NoPrice(error: item_price.CurrencyType15(..))) ->
+      Ok(Error(CurrencyType15))
     Error(vendor.NoPrice(error: item_price.MissingRow(..)))
     | Error(vendor.NoPrice(error: item_price.TwoSellCurrencies(..)))
-    | Error(vendor.NoPrice(error: item_price.TradeskillAdditive(..)))
+    | Error(vendor.NoPrice(error: item_price.OtherCurrency(..)))
     | Error(vendor.NoPrice(error: item_price.NoCurveValue(..))) ->
       Ok(Error(NoPrice))
     // a deprecated item has no price to disagree with
@@ -468,7 +466,7 @@ pub fn counts(outcomes outcomes: List(Outcome)) -> Counts {
     }),
     stocked:,
     deprecated: list.length(rows) - stocked,
-    one_currency: reason(OneCurrency),
+    currency_type_15: reason(CurrencyType15),
     two_currencies: reason(TwoCurrencies),
     record_priced_otherwise: reason(RecordPricedOtherwise),
     no_buy_lot: reason(NoBuyLot),

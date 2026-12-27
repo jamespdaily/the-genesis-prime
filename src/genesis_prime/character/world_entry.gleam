@@ -194,6 +194,7 @@ import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/item/currency.{type Currencies}
+import genesis_prime/character/item/wear
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/mail/mail
 import genesis_prime/character/market/commodity
@@ -882,6 +883,55 @@ pub fn guild_held(
 pub fn invites_held(entry entry: State) -> Result(Invites, Nil) {
   case entry {
     Joining(invites:, ..) -> Ok(invites)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+  }
+}
+
+/// The place save of a character whose map refused its join: what the next stay's first save
+/// would hold, at the place it was to enter. A move saves nothing itself, so this is the last
+/// that can write what the character did since its last save.
+pub fn refused_save(
+  entry entry: State,
+  account_id account_id: AccountId,
+  tables tables: table_store.Tables,
+  now now: Now,
+) -> Result(store.MoveRequest, Nil) {
+  case entry {
+    Joining(
+      character:,
+      place:,
+      saves:,
+      visiting:,
+      saved_health:,
+      experience:,
+      rest_experience:,
+      path_experience:,
+      items:,
+      quests:,
+      action_sets:,
+      daily_login:,
+      map:,
+      ..,
+    ) -> {
+      let #(_, save) =
+        character.save(
+          saves: Saves(..saves, copy: saved_copy(map:, visiting:)),
+          account_id:,
+          character_id: character.character_id,
+          saved_at_unix_ms: step.unix_milliseconds(now:),
+          place: start_place.within_the_worlds_box(place),
+          health: saved_health,
+          experience:,
+          rest_experience:,
+          path_experience:,
+          level: character.level,
+          quests: quest_log.rows(log: quests, now_ms: now.monotonic_ms),
+          action_sets:,
+          daily_login:,
+          wear: wear.to_save(tables:, items:),
+        )
+      Ok(save)
+    }
     Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
