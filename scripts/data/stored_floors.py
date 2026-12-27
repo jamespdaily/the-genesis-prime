@@ -67,7 +67,7 @@ class Grounded(cave_floors.Cave):
 
 
 def listed(client: dungeon_scan.Client, world: int, asset: str, arrival: tuple, creatures: list[Stored]) -> str:
-    """The list's text for one world's creatures."""
+    """The list's rows for one world's creatures."""
     def walked(prop: dungeon_scan.Prop) -> bool:
         x, _, z = dungeon_scan.placed([(0.0, 0.0, 0.0)], prop.chain)[0]
         near = math.hypot(x - arrival[0], z - arrival[2]) <= FAR + dungeon_scan.BUILDINGS_NEAR
@@ -83,9 +83,9 @@ def listed(client: dungeon_scan.Client, world: int, asset: str, arrival: tuple, 
         rows.append(
             "%d\t%d\t%.4f\t%.4f\t%s\t%s\t%s\t%s\n"
             % (world, creature.spawn, creature.x, creature.z, "none" if ground is None else "%.2f" % ground,
-               *cave_floors.columns(found))
+               *cave_floors.floor_columns(found))
         )
-    return HEADER + "".join(rows)
+    return "".join(rows)
 
 
 def made(database: str) -> str:
@@ -93,13 +93,13 @@ def made(database: str) -> str:
     spawns = terrain_extract.query_rows(database, query, "the walked worlds' creatures")
     arrivals = cave_floors.arrival_places(os.environ, set(ARRIVALS.values()))
     client, assets = dungeon_scan.client_of(os.environ)
-    text = HEADER
+    parts = [HEADER]
     for world, row in sorted(ARRIVALS.items()):
         creatures = [
             Stored(int(spawn), float(x), float(y), float(z)) for of, spawn, x, y, z in spawns if int(of) == world
         ]
-        text += listed(client, world, assets[world], arrivals[row], creatures).removeprefix(HEADER)
-    return text
+        parts.append(listed(client, world, assets[world], arrivals[row], creatures))
+    return "".join(parts)
 
 
 if __name__ == "__main__":

@@ -714,10 +714,7 @@ pub fn arrival_location(
   row row: public_event_objective.PublicEventObjective,
   place place: Option(WorldLocation2Id),
 ) -> WorldLocation2Id {
-  case place {
-    Some(place) -> place
-    None -> WorldLocation2Id(row.world_location2_id)
-  }
+  option.unwrap(place, WorldLocation2Id(row.world_location2_id))
 }
 
 /// The WorldLocation2 rows of the record's arrival circles, 0 for a goal with none.

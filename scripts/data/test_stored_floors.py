@@ -24,7 +24,7 @@ def rows(files: dict[str, bytes], x: float, y: float) -> list[list[str]]:
     (0, 1, 0)."""
     creature = stored_floors.Stored(7, x, y, 0.0)
     text = stored_floors.listed(client_of(files), 9, "Map\\Test", ARRIVAL, [creature])
-    return [line.split("\t")[4:] for line in text.splitlines()[1:]]
+    return [line.split("\t")[4:] for line in text.splitlines()]
 
 
 class StoredFloors(unittest.TestCase):

@@ -227,7 +227,7 @@ def floor_of(
     return height, model, not unreached
 
 
-def columns(found: tuple[float, str, bool] | None) -> tuple[str, str, str]:
+def floor_columns(found: tuple[float, str, bool] | None) -> tuple[str, str, str]:
     """A floor's height, file and reach as the list writes them."""
     if not found:
         return "none", "none", "no"
@@ -244,7 +244,7 @@ def listed(client: dungeon_scan.Client, creatures: list[Creature], assets: dict[
         cave = Cave(dungeon_scan.Scene(client, asset, dungeon_scan.props_near(client, asset, arrival)))
         walk = Walk(cave, arrival)
         for creature in units:
-            floor = columns(floor_of(cave, walk, creature.x, creature.y, creature.z))
+            floor = floor_columns(floor_of(cave, walk, creature.x, creature.y, creature.z))
             rows.append("%d\t%d\t%.4f\t%.4f\t%s\t%s\t%s\n" % (event, creature.unit, creature.x, creature.z, *floor))
     return HEADER + "".join(rows)
 

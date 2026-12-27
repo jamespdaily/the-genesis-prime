@@ -72,7 +72,6 @@ import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_fields
-import gleam/bool
 import gleam/dict
 import gleam/dynamic/decode
 import gleam/erlang/process
@@ -884,7 +883,7 @@ pub fn a_boat_is_clicked_and_leads_into_the_dungeon_on_the_wire_test() -> Nil {
 }
 
 /// What a walker of Infestation has read: its bytes beyond the last read, the clock of its
-/// next move, the units shown to it by their unit id and every frame since it boarded.
+/// next move, the units in its picture by their unit id and every frame since it boarded.
 type Walker {
   Walker(
     time: driven_time.Time,
@@ -926,17 +925,23 @@ fn creature_shown(
 
 /// The walker with these frames read.
 fn saw(walker: Walker, frames: List(Frame), have: BitArray) -> Walker {
+  // In the frames' order: a unit that left sight and was shown again is in the picture.
   let units =
-    list.fold(
-      game_wire_support.of_id(frames, 0x0262),
-      walker.units,
-      fn(units, frame) {
-        case creature_shown(frame.body) {
-          Ok(#(unit_id, unit)) -> dict.insert(units, unit_id, unit)
-          Error(Nil) -> units
-        }
-      },
-    )
+    list.fold(frames, walker.units, fn(units, frame) {
+      case frame.message_id == 0x0262 {
+        True ->
+          case creature_shown(frame.body) {
+            Ok(#(unit_id, unit)) -> dict.insert(units, unit_id, unit)
+            Error(Nil) -> units
+          }
+        False ->
+          list.fold(
+            game_wire_support.destroyed_units([frame]),
+            units,
+            dict.delete,
+          )
+      }
+    })
   Walker(..walker, have:, units:, frames: list.append(walker.frames, frames))
 }
 
@@ -1034,27 +1039,13 @@ fn door_at(walker: Walker, creature_id: Int, x: Float, z: Float) -> Int {
   unit_id
 }
 
-/// Whether the last the player heard of the unit's picture is its end: a unit that left sight and
-/// was shown again is in the picture.
-fn out_of_picture(walker: Walker, unit_id: Int) -> Bool {
-  list.fold(walker.frames, False, fn(out, frame) {
-    use <- bool.lazy_guard(when: frame.message_id != 0x0262, return: fn() {
-      out || list.contains(game_wire_support.destroyed_units([frame]), unit_id)
-    })
-    case creature_shown(frame.body) {
-      Ok(#(shown, _)) if shown == unit_id -> False
-      _ -> out
-    }
-  })
-}
-
 /// Kills each creature shown of this Creature2 id that still lives, one after another. A dead
 /// one stands until its body is removed, the boss's for longer than the walk to the next place.
 fn kill_all(walker: Walker, creature_id: Int) -> Walker {
   list.fold(shown_of(walker, creature_id), walker, fn(walker, unit) {
     let #(unit_id, #(x, y, z)) = unit
     case
-      out_of_picture(walker, unit_id)
+      !dict.has_key(walker.units, unit_id)
       || list.any(game_client.health_in(frames: walker.frames), fn(health) {
         health.0 == unit_id && health.1 == 0
       })

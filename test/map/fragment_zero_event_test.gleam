@@ -21,25 +21,16 @@ import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
-import genesis_prime/map/public_event.{
-  type Input, type State, Dead, Loaded, Moved, Removed, UsedUnit,
-} as events
-import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import genesis_prime/map/public_event.{type Input, type State, Dead, UsedUnit} as events
 import genesis_prime/shared/creature/static_object.{DoorClosed, DoorOpen}
-import genesis_prime/shared/public_event/news.{type News}
-import genesis_prime/shared/unit/player_faction.{Exile}
 import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
-import map/map_support
 import support/fixture_tables
 import support/place_support
 import support/public_event_support as news_of
 import tools/owned_test
-
-/// The timer bonus, open from the start, which no test here reads.
-const timer = 4690
 
 /// WorldLocation2 48725, where a player arrives, outside every goal's circle.
 const start = #(9856.2, -5838.1)
@@ -112,23 +103,11 @@ fn fragment_zero() -> State {
 }
 
 fn loaded(number: Int, at: #(Float, Float)) -> Input {
-  Loaded(
-    player: map_support.address(number),
-    place: place_support.in_fragment_zero(x: at.0, z: at.1),
-    faction: Exile,
-    who: news_of.who(number),
-  )
+  news_of.loaded(number, place_support.in_fragment_zero(x: at.0, z: at.1))
 }
 
 fn moved(number: Int, at: #(Float, Float)) -> Input {
-  Moved(
-    player: map_support.address(number),
-    place: place_support.in_fragment_zero(x: at.0, z: at.1),
-  )
-}
-
-fn left(number: Int) -> Input {
-  Removed(player: map_support.address(number), why: events.Camped)
+  news_of.moved(number, place_support.in_fragment_zero(x: at.0, z: at.1))
 }
 
 fn used(spawn: Int, unit: target_group.Unit) -> Input {
@@ -182,33 +161,15 @@ fn steps() -> List(List(Input)) {
   ]
 }
 
-/// The state after the inputs, and what the last one told.
-fn run(
-  state: State,
-  inputs: List(Input),
-) -> #(State, List(#(UnitAddress, News))) {
-  news_of.run(state, list.map(inputs, fn(input) { #(1000, input) }))
-}
-
 /// The run of the players who load at the start, after the first `count` steps.
 fn after(count: Int, players: List(Int)) -> State {
-  run(
+  news_of.run_at_once(
     fragment_zero(),
     list.append(
       list.map(players, loaded(_, start)),
       list.flatten(list.take(steps(), count)),
     ),
   ).0
-}
-
-/// The goal `id` as the player `number` is told it.
-fn told_of(
-  news: List(#(UnitAddress, News)),
-  number: Int,
-  id: Int,
-) -> List(news_of.Told) {
-  news_of.goals_told(news, number:, without: timer)
-  |> list.filter(fn(one) { one.id == id })
 }
 
 pub fn a_talk_counts_once_for_its_goal_while_the_goal_is_open_test() -> Nil {
@@ -223,24 +184,28 @@ pub fn a_talk_counts_once_for_its_goal_while_the_goal_is_open_test() -> Nil {
   ]
   |> list.each(fn(row) {
     let #(why, before, last, expected) = row
-    let state = run(after(16, [1]), before).0
-    let #(_, news) = run(state, [last])
-    assert #(why, told_of(news, 1, 4641)) == #(why, expected)
+    let state = news_of.run_at_once(after(16, [1]), before).0
+    let #(_, news) = news_of.run_at_once(state, [last])
+    assert #(why, news_of.told_of(news, 1, 4641)) == #(why, expected)
   })
 
   // A talk before its goal opened is not kept for it.
-  let state = run(after(15, [1]), [talk]).0
+  let state = news_of.run_at_once(after(15, [1]), [talk]).0
   let #(_, news) =
-    run(state, list.flatten(list.take(list.drop(steps(), 15), 1)))
-  assert told_of(news, 1, 4641) == [news_of.Told(4641, Active, 0, 0, 1, 0)]
+    news_of.run_at_once(
+      state,
+      list.flatten(list.take(list.drop(steps(), 15), 1)),
+    )
+  assert news_of.told_of(news, 1, 4641)
+    == [news_of.Told(4641, Active, 0, 0, 1, 0)]
 
   // Two players talk at once: each is told once. The second joins here, since `steps` moves
   // one player and several of the steps before need every one.
-  let both = run(after(16, [1]), [loaded(2, start)]).0
-  let #(state, first) = run(both, [talk])
-  let #(_, second) = run(state, [talk])
-  assert told_of(first, 1, 4641) == [done]
-  assert told_of(first, 2, 4641) == [done]
+  let both = news_of.run_at_once(after(16, [1]), [loaded(2, start)]).0
+  let #(state, first) = news_of.run_at_once(both, [talk])
+  let #(_, second) = news_of.run_at_once(state, [talk])
+  assert news_of.told_of(first, 1, 4641) == [done]
+  assert news_of.told_of(first, 2, 4641) == [done]
   assert second == []
 }
 
@@ -250,39 +215,55 @@ pub fn a_goal_is_done_by_as_many_of_its_players_as_its_type_asks_test() -> Nil {
 
   // 4397 opens with nobody inside its circle and stays open, needing one.
   let #(state, joined) =
-    run(fragment_zero(), [loaded(2, start), loaded(1, start)])
-  assert told_of(joined, 1, 4397) == [news_of.Told(4397, Active, 0, 0, 1, 1)]
+    news_of.run_at_once(fragment_zero(), [loaded(2, start), loaded(1, start)])
+  assert news_of.told_of(joined, 1, 4397)
+    == [news_of.Told(4397, Active, 0, 0, 1, 1)]
 
   // One of the two players does it.
-  let #(_, news) = run(state, [moved(1, #(9870.3, -5920.8))])
-  assert told_of(news, 1, 4397) == [news_of.Told(4397, Succeeded, 1, 1, 1, 1)]
-  assert told_of(news, 1, 4422) == [news_of.Told(4422, Active, 0, 0, 2, 2)]
+  let #(_, news) = news_of.run_at_once(state, [moved(1, #(9870.3, -5920.8))])
+  assert news_of.told_of(news, 1, 4397)
+    == [news_of.Told(4397, Succeeded, 1, 1, 1, 1)]
+  assert news_of.told_of(news, 1, 4422)
+    == [news_of.Told(4422, Active, 0, 0, 2, 2)]
 
   // A volume of count 0 needs every participant, one that lies dead outside its circle
   // too: the rule takes no death.
-  let #(one_in, news) = run(after(1, [1, 2]), [moved(1, at_the_ambush)])
-  assert told_of(news, 1, 4422) == [news_of.Told(4422, Active, 1, 1, 2, 2)]
-  let #(_, news) = run(one_in, [moved(2, at_the_ambush)])
-  assert told_of(news, 1, 4422) == [news_of.Told(4422, Succeeded, 2, 2, 2, 2)]
+  let #(one_in, news) =
+    news_of.run_at_once(after(1, [1, 2]), [moved(1, at_the_ambush)])
+  assert news_of.told_of(news, 1, 4422)
+    == [news_of.Told(4422, Active, 1, 1, 2, 2)]
+  let #(_, news) = news_of.run_at_once(one_in, [moved(2, at_the_ambush)])
+  assert news_of.told_of(news, 1, 4422)
+    == [news_of.Told(4422, Succeeded, 2, 2, 2, 2)]
 
   // A player who joins mid-run is needed too.
-  let #(_, news) = run(one_in, [loaded(3, start)])
-  assert told_of(news, 1, 4422) == [news_of.Told(4422, Active, 1, 1, 3, 3)]
+  let #(_, news) = news_of.run_at_once(one_in, [loaded(3, start)])
+  assert news_of.told_of(news, 1, 4422)
+    == [news_of.Told(4422, Active, 1, 1, 3, 3)]
 
   // The last player outside leaves, which completes the goal.
-  let #(_, news) = run(one_in, [left(2)])
-  assert told_of(news, 1, 4422) == [news_of.Told(4422, Succeeded, 1, 1, 1, 1)]
+  let #(_, news) = news_of.run_at_once(one_in, [news_of.camped(2)])
+  assert news_of.told_of(news, 1, 4422)
+    == [news_of.Told(4422, Succeeded, 1, 1, 1, 1)]
 
   // With nobody left in the map the goal stays open.
-  let #(_, news) = run(one_in, [left(1), left(2), loaded(1, start)])
-  assert told_of(news, 1, 4422) == [news_of.Told(4422, Active, 0, 0, 1, 1)]
+  let #(_, news) =
+    news_of.run_at_once(one_in, [
+      news_of.camped(1),
+      news_of.camped(2),
+      loaded(1, start),
+    ])
+  assert news_of.told_of(news, 1, 4422)
+    == [news_of.Told(4422, Active, 0, 0, 1, 1)]
 
   // The record's place wins over the row's: 4421's row names WorldLocation2 48521, its
   // record 48716.
-  let #(state, news) = run(after(4, [1]), [moved(1, #(9713.5, -6096.3))])
-  assert told_of(news, 1, 4421) == []
-  let #(_, news) = run(state, [moved(1, #(9400.1, -6081.3))])
-  assert told_of(news, 1, 4421) == [news_of.Told(4421, Succeeded, 1, 1, 1, 1)]
+  let #(state, news) =
+    news_of.run_at_once(after(4, [1]), [moved(1, #(9713.5, -6096.3))])
+  assert news_of.told_of(news, 1, 4421) == []
+  let #(_, news) = news_of.run_at_once(state, [moved(1, #(9400.1, -6081.3))])
+  assert news_of.told_of(news, 1, 4421)
+    == [news_of.Told(4421, Succeeded, 1, 1, 1, 1)]
 }
 
 pub fn each_airlock_door_opens_with_the_goal_its_prop_names_test() -> Nil {

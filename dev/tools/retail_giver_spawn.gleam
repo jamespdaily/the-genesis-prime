@@ -299,8 +299,9 @@ fn is_among(creatures creatures: Set(Int), quest quest: Quest) -> Bool {
 /// outside (Freight Supervisor Lola, Creature2 71762, inside Fragment Zero and at its
 /// transports).
 fn stored_creature_ids(inputs inputs: Inputs) -> Set(Int) {
+  let built = dungeon.worlds()
   inputs.stored
-  |> list.filter(fn(row) { !list.contains(dungeon.worlds(), row.world_id) })
+  |> list.filter(fn(row) { !list.contains(built, row.world_id) })
   |> list.map(fn(row) { row.creature_id })
   |> set.from_list
 }
