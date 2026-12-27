@@ -791,10 +791,7 @@ fn character_tells(
       "ReleaseChair",
       map_message.ReleaseChair(unit: unit.address, chair_unit_id: 9),
     ),
-    #(
-      "TalkedInCopy",
-      map_message.TalkedInCopy(unit: unit.address, unit_id: 9),
-    ),
+    #("TalkedInCopy", map_message.TalkedInCopy(unit: unit.address, unit_id: 9)),
     #("Say", map_message.Say(from: unit.address, said:)),
   ]
 }
