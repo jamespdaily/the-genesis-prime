@@ -2805,7 +2805,7 @@ pub fn a_message_told_to_a_unit_that_left_is_told_to_the_next_test() -> Nil {
   use <- owned_test.run(10_000)
   // The order of the connection in a map change: the map answers the leave, the client's next
   // message is taken and told to the unit, the unit's last message comes, the next unit is named.
-  // #(row, what happens before the old unit ends, what naming the next unit tells it, the
+  // #(row, what happens before the old unit ends, what the next unit is told as it enters, the
   // number of the last message)
   let rows = [
     #("not taken", [a_loot_vacuum()], told_to_the_unit(1), 1),
@@ -2823,14 +2823,11 @@ pub fn a_message_told_to_a_unit_that_left_is_told_to_the_next_test() -> Nil {
     let link =
       after(attached_unit(at(Playing(holder()))), list.append(before, [gone()]))
     let #(link, outs) = game_link.step(link, now(), named(another_unit()))
+    assert outs == [] as { name <> ": nothing is told before the unit enters" }
+    let #(link, outs) = game_link.step(link, now(), entered(another_unit(), []))
     assert outs == tells as { name <> ": what the next unit is told" }
     // The next unit and the character settle what is still out; the next message is taken too.
-    let link =
-      after(link, [
-        entered(another_unit(), []),
-        IntentForwarded(seq: last),
-        settles(last),
-      ])
+    let link = after(link, [IntentForwarded(seq: last), settles(last)])
     assert !game_link.asking(link) as { name <> ": the client is heard again" }
     let #(_, outs) = game_link.step(link, now(), a_loot_vacuum())
     assert outs == told_to_the_unit(last + 1)
@@ -2873,10 +2870,9 @@ pub fn a_message_the_character_holds_is_not_told_twice_test() -> Nil {
       IntentForwarded(seq: 1),
       gone(),
     ])
-  let #(link, outs) = game_link.step(link, now(), named(another_unit()))
-  assert outs == [] as "the next unit is not told the message"
+  let link = after(link, [named(another_unit())])
   let #(link, outs) = game_link.step(link, now(), entered(another_unit(), []))
-  assert outs == [] as "nor is it at its entry"
+  assert outs == [] as "the next unit is not told the message"
 
   let #(_, release) = barrier.reattached(barrier: held, revisions:)
   let assert Some(barrier.Settled(seq:, frames:)) = release.settled
@@ -2903,15 +2899,10 @@ pub fn a_stay_that_ends_in_character_select_drops_the_message_test() -> Nil {
     let link = after(attached_unit(at(Playing(holder()))), before)
     let link = after(link, [CharacterSent(link_message.ToSelect(frames: []))])
     assert !game_link.unsettled(link) as { name <> ": it ends with the stay" }
-    let link = after(link, [ClientSent(play_frame(42))])
-    let #(link, outs) = game_link.step(link, now(), named(another_unit()))
+    let link = after(link, [ClientSent(play_frame(42)), named(another_unit())])
+    let #(link, outs) = game_link.step(link, now(), entered(another_unit(), []))
     assert outs == [] as { name <> ": the next play's unit is not told it" }
-    let #(_, outs) =
-      game_link.step(
-        after(link, [entered(another_unit(), [])]),
-        now(),
-        a_loot_vacuum(),
-      )
+    let #(_, outs) = game_link.step(link, now(), a_loot_vacuum())
     assert outs == told_to_the_unit(2)
       as { name <> ": the next play's message goes to its unit" }
   })
@@ -2923,4 +2914,14 @@ pub fn a_stay_that_ends_in_character_select_drops_the_message_test() -> Nil {
       CharacterSent(link_message.Refused(character_id: 42, warning: "refused")),
     ])
   assert !game_link.unsettled(refused) as "a refused join drops the message"
+  // A connection that is ending tells no unit.
+  let ending =
+    after(attached_unit(at(Playing(holder()))), [
+      a_loot_vacuum(),
+      gone(),
+      EndsFor(game_link.PeerClosed),
+      named(another_unit()),
+    ])
+  let #(_, outs) = game_link.step(ending, now(), entered(another_unit(), []))
+  assert outs == [] as "an ending connection tells the next unit nothing"
 }

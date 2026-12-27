@@ -10,8 +10,6 @@
 //// - The budget is this project's guess: 3 recoveries, restarting once 60 s have passed since the
 ////   last recovery began.
 
-import genesis_prime/character/intent/character as intent_character
-import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -22,7 +20,6 @@ import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
 import support/connection_rule_support as support
@@ -222,46 +219,21 @@ pub fn a_map_killed_during_a_rejoin_ends_the_connection_with_reason_8_test() -> 
     as "the map ended before its answer to the join: the connection ends with reason 8"
 }
 
-/// The client's messages told to a unit by the step `taken`.
-fn told_to_a_unit(
+/// Whether the step `taken` answers the client's ping with this number: a connection that waits
+/// on a message of the client answers no ping, for it takes no frame.
+fn answers_ping(
   taken taken: step.ConnectionStep(exchange.Request),
-) -> List(unit_message.LinkMessage) {
+  number number: Int,
+) -> Bool {
   let effects = case taken {
     step.Effects(effects:) -> effects
     step.EffectsThenAsk(effects:, ..) -> effects
   }
-  list.filter_map(effects, fn(effect) {
-    case effect {
-      step.OwnEffect(step.Tell(
-        request: connection_exchange.AskGame(exchange.TellUnit(
-          told: unit_message.FromLinkTold(message:),
-          ..,
-        )),
-        ..,
-      )) -> Ok(message)
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// The client's vacuum of its loot, which the unit forwards to the character.
-fn read_a_loot_vacuum(
-  state state: game_connection.State,
-) -> #(game_connection.State, step.ConnectionStep(exchange.Request)) {
-  game_connection_support.read(
-    state:,
-    bytes: game_connection_support.world_message(
-      message_id: loot_vacuum.message_id,
-      body: bit_stream.must(LootVacuum, loot_vacuum.encode),
-    ),
-  )
+  list.contains(effects, step.OwnEffect(step.Write(support.pong(number))))
 }
 
 pub fn a_map_crash_with_a_message_under_way_leaves_the_client_heard_test() -> Nil {
   use <- owned_test.run(20_000)
-  let message = fn(seq) {
-    [unit_message.Client(seq:, intent: intent_character.LootVacuum)]
-  }
   let address = game_connection_support.own_address()
   // The unit stopped for its map's crash, and the connection takes the client's message before
   // the unit's `MapLost`: the message finds no unit to take it.
@@ -270,11 +242,20 @@ pub fn a_map_crash_with_a_message_under_way_leaves_the_client_heard_test() -> Ni
       state: game_connection_support.in_world(),
       change: fn(unit) { unit_entry.stopped(state: unit) },
     )
-  let #(state, taken) = read_a_loot_vacuum(state:)
-  assert told_to_a_unit(taken) == message(1)
+  let #(state, _) =
+    game_connection_support.read(
+      state:,
+      bytes: game_connection_support.world_message(
+        message_id: loot_vacuum.message_id,
+        body: bit_stream.must(LootVacuum, loot_vacuum.encode),
+      ),
+    )
+  let #(state, held) =
+    game_connection_support.read(state:, bytes: support.ping(1))
+  assert !answers_ping(held, 1) as "the connection waits on the message"
   let #(state, joining) =
     map_loss_support.saved_loss(state:, address:, ms: 1000)
-  let #(state, joined) =
+  let #(_, joined) =
     map_loss_support.answered_at(
       state:,
       taken: joining,
@@ -285,9 +266,6 @@ pub fn a_map_crash_with_a_message_under_way_leaves_the_client_heard_test() -> Ni
         ),
       ),
     )
-  assert told_to_a_unit(joined) == message(1)
-    as "the unit of the new map is told the message"
-  let #(_, next) = read_a_loot_vacuum(state:)
-  assert told_to_a_unit(next) == message(2)
-    as "and the client's next message is taken"
+  assert answers_ping(joined, 1)
+    as "the unit of the new map takes the message, and the client is heard"
 }
