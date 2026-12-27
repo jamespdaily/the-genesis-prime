@@ -51,6 +51,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
 import genesis_prime/platform/store/store.{type AccountId}
 import gleam/bool
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option
@@ -159,8 +160,6 @@ const accepts = 1
 /// The name a 0x03C4 carries for an invite by email, and for an answer or a removal: none, as
 /// the client prints the result's text alone (`opcode.0x3c4.empty_name`).
 const no_name = ""
-
-const day_ms = 86_400_000
 
 /// What the account friends leave to build.
 pub fn gaps() -> List(gap.Entry) {
@@ -759,7 +758,7 @@ fn shown(invite: store.AccountInvite) -> AccountFriendInvite {
     inviter_name: invite.name,
     note: invite.note,
     days_until_expiry: float32.to_bits(
-      value: int.to_float(left) /. int.to_float(day_ms),
+      value: float.negate(last_online.days_ago(left)),
     ),
     seen: case invite.seen {
       True -> 1
