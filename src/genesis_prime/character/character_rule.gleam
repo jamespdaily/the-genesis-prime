@@ -7645,8 +7645,8 @@ fn event_paid(
   )
 }
 
-/// The titles the character is owed (`State.titles_owed`: those the load found missing and those
-/// a turn-in's achievements name), taken after the quests: the first is asked of the store as an
+/// The titles the character is owed (`State.titles_owed`: those the load found missing, those
+/// a turn-in's achievements name and those the path's rewards give), taken after the quests: the first is asked of the store as an
 /// earn's title is, with the same epoch fence, and the others follow its answers. The server's
 /// choice: the title is repaired at the next play, not saved in the transaction of the
 /// achievement, so that a title lost between the two saves (a lost answer, a crash, a logout) is

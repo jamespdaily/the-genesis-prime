@@ -63,22 +63,6 @@ fn made() -> HeldItem {
   )
 }
 
-fn answered(
-  state state: State,
-  rules rules: Rules,
-  outcome outcome: character_ask.Outcome,
-) -> #(State, List(Out)) {
-  driver.steps(state:, rules:, messages: [
-    character_message.Answered(outcome:),
-  ])
-}
-
-fn paid_answer(
-  answer answer: store.PathMissionsAnswer,
-) -> character_ask.Outcome {
-  character_ask.Answered(answer: store.ForPathMissions(answer:))
-}
-
 /// The claim of reward 32 the outs ask for, or none.
 fn claimed(outs outs: List(Out)) -> List(Int) {
   path_unlock_support.asked(outs:)
@@ -168,17 +152,15 @@ pub fn a_refused_claim_changes_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(player, rules) =
     driver.a_player_in(tables: character_tables.shared(), level: 4, quests: [])
-  let state =
-    a_soldier(player:, paid: [])
-    |> fn(state) { State(..state, loaded: state.loaded) }
+  let state = a_soldier(player:, paid: [])
   let #(asking, outs) = completing(state:, rules:)
   assert claimed(outs:) == [32] as "the claim is asked"
   list.each(
     [
-      #("not held", paid_answer(store.PathMissionsNotHeld)),
+      #("not held", driver.path_missions_answer(store.PathMissionsNotHeld)),
       #(
         "refused",
-        paid_answer(store.PathMissionsRefused(
+        driver.path_missions_answer(store.PathMissionsRefused(
           constraint: "character_path_reward_id_in_range",
         )),
       ),
@@ -187,7 +169,7 @@ pub fn a_refused_claim_changes_nothing_test() -> Nil {
     ],
     fn(row) {
       let #(when, outcome) = row
-      let #(after, outs) = answered(state: asking, rules:, outcome:)
+      let #(after, outs) = driver.answered(state: asking, rules:, outcome:)
       assert driver.link_frames(outs:) == [] as { when <> ": nothing is told" }
       assert !list.any(outs, fn(out) {
         case out {
@@ -215,10 +197,10 @@ pub fn a_refused_claim_changes_nothing_test() -> Nil {
   )
   // The paid answer joins the item and tells it, and the row is held as paid.
   let #(after, outs) =
-    answered(
+    driver.answered(
       state: asking,
       rules:,
-      outcome: paid_answer(store.PathRewardPaid(made: [made()])),
+      outcome: driver.path_missions_answer(store.PathRewardPaid(made: [made()])),
     )
   assert list.contains(after.items, made()) as "the item is in the bags"
   assert after.path_rewards.paid == set.from_list([32])

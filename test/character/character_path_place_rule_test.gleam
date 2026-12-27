@@ -9,7 +9,6 @@
 //// - `GameFormula` 378: a completed mission gives 25 path experience.
 
 import genesis_prime/character/character.{type State, State}
-import genesis_prime/character/character_ask
 import genesis_prime/character/character_frame
 import genesis_prime/character/character_rule.{type Rules}
 import genesis_prime/character/intent/character as intent_character
@@ -113,26 +112,6 @@ fn row(mission mission: Int) -> store.HeldPathMission {
   )
 }
 
-fn save_of(
-  state state: State,
-  rules rules: Rules,
-  missions missions: List(store.HeldPathMission),
-  explorer explorer: Int,
-  settler settler: Int,
-) -> store.Request {
-  store.PathMissions(store.SavePathMissions(
-    account_id: rules.account_id,
-    character_id: state.character_id,
-    session_epoch: state.saves.session_epoch,
-    missions:,
-    path_experience: PathExperience(
-      ..state.path_experience,
-      explorer:,
-      settler:,
-    ),
-  ))
-}
-
 pub fn a_place_is_told_only_once_saved_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, _, rules) = a_character(path: 3, held: [9], quests: [])
@@ -142,23 +121,24 @@ pub fn a_place_is_told_only_once_saved_test() -> Nil {
   let #(asking, outs) = driver.steps(state:, rules:, messages: [completing()])
   assert path_unlock_support.asked(outs:)
     == [
-      save_of(
+      driver.path_missions_save(
         state:,
         rules:,
         missions: [row(mission: 35)],
-        explorer: 25,
-        settler: 0,
+        path_experience: PathExperience(
+          ..state.path_experience,
+          explorer: 25,
+          settler: 0,
+        ),
       ),
     ]
     as "the mission row and the Explorer's new total, saved together"
   assert driver.link_frames(outs:) == [] as "nothing is told before the save"
   let #(_, outs) =
     driver.steps(state: asking, rules:, messages: [
-      character_message.Answered(
-        outcome: character_ask.Answered(answer: store.ForPathMissions(
-          answer: store.PathMissionsSaved,
-        )),
-      ),
+      character_message.Answered(outcome: driver.path_missions_answer(
+        store.PathMissionsSaved,
+      )),
     ])
   assert driver.link_frames(outs:)
     == [
@@ -186,12 +166,15 @@ pub fn two_places_before_an_answer_keep_both_bits_test() -> Nil {
   let #(_, outs) = driver.steps(state:, rules:, messages: [completing()])
   assert path_unlock_support.asked(outs:)
     == [
-      save_of(
+      driver.path_missions_save(
         state:,
         rules:,
         missions: [row(mission: 35), row(mission: 36)],
-        explorer: 50,
-        settler: 0,
+        path_experience: PathExperience(
+          ..state.path_experience,
+          explorer: 50,
+          settler: 0,
+        ),
       ),
     ]
     as "one save holds both, with both missions' experience"
@@ -221,12 +204,15 @@ pub fn a_bounty_done_before_the_episode_counts_at_entry_test() -> Nil {
     )
   assert list.contains(
     path_unlock_support.asked(outs:),
-    save_of(
+    driver.path_missions_save(
       state:,
       rules:,
       missions: [row(mission: 2120)],
-      explorer: 0,
-      settler: 25,
+      path_experience: PathExperience(
+        ..state.path_experience,
+        explorer: 0,
+        settler: 25,
+      ),
     ),
   )
     as "the episode's entry judges its bounties against the quests already done"

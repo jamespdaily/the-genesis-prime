@@ -299,6 +299,39 @@ pub fn asks_or_ends(outs outs: List(Out)) -> Bool {
   })
 }
 
+/// What the rule does when the store's ask ends with `outcome`.
+pub fn answered(
+  state state: character.State,
+  rules rules: Rules,
+  outcome outcome: character_ask.Outcome,
+) -> #(character.State, List(Out)) {
+  steps(state:, rules:, messages: [character_message.Answered(outcome:)])
+}
+
+/// The store's answer `answer` to a request of the path missions.
+pub fn path_missions_answer(
+  answer answer: store.PathMissionsAnswer,
+) -> character_ask.Outcome {
+  Answered(answer: store.ForPathMissions(answer:))
+}
+
+/// The save of the rows with the character's totals `path_experience`, as the character asks
+/// for it.
+pub fn path_missions_save(
+  state state: character.State,
+  rules rules: Rules,
+  missions missions: List(store.HeldPathMission),
+  path_experience path_experience: store.PathExperience,
+) -> store.Request {
+  store.PathMissions(store.SavePathMissions(
+    account_id: rules.account_id,
+    character_id: state.character_id,
+    session_epoch: state.saves.session_epoch,
+    missions:,
+    path_experience:,
+  ))
+}
+
 /// What the rule did with the last of a run of messages: the state it ends in and the outs of
 /// that last message.
 pub fn steps(

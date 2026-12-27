@@ -312,11 +312,12 @@ pub type State {
     achievements_owed: List(achievement_earn.Subject),
     /// The path mission progress of the character.
     path_book: path_mission.Book,
-    /// The titles the character's completed achievements name that it lacks, as a play finds
-    /// them or a turn-in's achievements name them, that no ask is out for yet: the end of an input
-    /// takes them, one ask at a time (`character_rule` `titles_reconciled`).
     /// The path rewards given and whether something is left to work out (`path_reward`).
     path_rewards: path_reward.Owing,
+    /// The titles the character's completed achievements or its path's rewards name that it lacks,
+    /// as a play finds them, a turn-in's achievements name them or the path's rewards are worked
+    /// out, that no ask is out for yet: the end of an input takes them, one ask at a time
+    /// (`character_rule` `titles_reconciled`).
     titles_owed: List(Int),
     /// The recipes the character's completed achievements reward that it has not learned yet.
     recipes_owed: List(Int),
