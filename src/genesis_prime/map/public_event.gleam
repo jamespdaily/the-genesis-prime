@@ -558,7 +558,7 @@ fn goal(
         )
       let spot = case world_location2.get(tables:, id: location) {
         Ok(spot) -> spot
-        Error(_) ->
+        Error(Nil) ->
           panic as "the circle of an arrival goal is a WorldLocation2 row"
       }
       Goal(
@@ -583,7 +583,7 @@ fn table_row(
 ) -> public_event_objective.PublicEventObjective {
   case public_event_objective.get(tables:, id:) {
     Ok(row) -> row
-    Error(_) -> panic as "the row a dungeon's event names is in the tables"
+    Error(Nil) -> panic as "the row a dungeon's event names is in the tables"
   }
 }
 
