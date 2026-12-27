@@ -504,7 +504,11 @@ fn cleanup_of(unit unit: unit_state.State) -> List(Out) {
 
 fn is_terminal(out out: Out) -> Bool {
   case out {
-    out.ToCharacter(message) -> last_message.from_unit(message:) != Error(Nil)
+    out.ToCharacter(message) ->
+      case last_message.for_link(message:) {
+        Ok(last_message.Last(..)) -> True
+        Ok(last_message.Took(..)) | Error(Nil) -> False
+      }
     out.Write(..)
     | out.TellMap(..)
     | out.TellMove(..)
@@ -945,9 +949,9 @@ pub fn a_units_last_message_is_decided_by_one_function_for_the_host_the_link_and
   ]
   list.each(rows, fn(row) {
     let #(reason, message, last) = row
-    assert last_message.from_unit(message:)
+    assert last_message.for_link(message:)
       == case last {
-        True -> Ok(unit)
+        True -> Ok(last_message.Last(from: unit))
         False -> Error(Nil)
       }
       as reason
