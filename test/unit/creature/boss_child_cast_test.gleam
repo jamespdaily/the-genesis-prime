@@ -304,6 +304,16 @@ pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_star
     )
     == Error(creature_attack.NoStrikePhase(spell4_id: wave))
     as "an ordinary creature's special starts no child"
+  // 141686 is the wave's one Proxy row; 63270 is a child left out by name, so the wave then
+  // strikes nobody and starts nothing.
+  use tables <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 141_686,
+    with: [#("dataBits00", Integer(63_270))],
+  )
+  assert checked(tables:, spell4_id: wave, reading: BossKit(casts: [wave]))
+    == Error(creature_attack.NoStrikePhase(spell4_id: wave))
+    as "a spell whose every child is left out does nothing"
 }
 
 pub fn a_boss_reading_takes_fluff_the_mask_a_move_on_a_player_and_the_area_gate_as_stated_test() -> Nil {
