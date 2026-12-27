@@ -285,6 +285,7 @@ import genesis_prime/data/message/rapid_transport_request.{
 import genesis_prime/data/message/realm_select_start.{type RealmSelectStart}
 import genesis_prime/data/message/rename_character.{type RenameCharacter}
 import genesis_prime/data/message/replay_level_up.{type ReplayLevelUp}
+import genesis_prime/data/message/resource_convert.{type ResourceConvert}
 import genesis_prime/data/message/reward_rotation_request.{
   type RewardRotationRequest,
 }
@@ -479,6 +480,7 @@ pub type ClientMessage {
   VendorBuyback(message: VendorBuyback)
   VendorSellJunk(message: VendorSellJunk)
   VendorRepair(message: VendorRepair)
+  ResourceConvert(message: ResourceConvert)
   TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
   TradeskillCraftAbandon(message: TradeskillCraftAbandon)
   TradeskillCircuitFinish(message: TradeskillCircuitFinish)
@@ -875,6 +877,8 @@ pub fn decode(
     0x00BB -> decoded(body, message_id, vendor_buyback.decode, VendorBuyback)
     0x0167 -> decoded(body, message_id, vendor_sell_junk.decode, VendorSellJunk)
     0x014C -> decoded(body, message_id, vendor_repair.decode, VendorRepair)
+    0x00D7 ->
+      decoded(body, message_id, resource_convert.decode, ResourceConvert)
     0x084A ->
       decoded(
         body,
@@ -1427,6 +1431,7 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorBuyback(message:) -> vendor_buyback.encode(message)
     VendorSellJunk(message:) -> vendor_sell_junk.encode(message)
     VendorRepair(message:) -> vendor_repair.encode(message)
+    ResourceConvert(message:) -> resource_convert.encode(message)
     TradeskillAdditiveAdd(message:) -> tradeskill_additive_add.encode(message)
     TradeskillCraftAbandon(message:) -> tradeskill_craft_abandon.encode(message)
     TradeskillCircuitFinish(message:) ->
@@ -1661,6 +1666,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorBuyback(..) -> vendor_buyback.message_id
     VendorSellJunk(..) -> vendor_sell_junk.message_id
     VendorRepair(..) -> vendor_repair.message_id
+    ResourceConvert(..) -> resource_convert.message_id
     TradeskillAdditiveAdd(..) -> tradeskill_additive_add.message_id
     TradeskillCraftAbandon(..) -> tradeskill_craft_abandon.message_id
     TradeskillCircuitFinish(..) -> tradeskill_circuit_finish.message_id
@@ -1877,6 +1883,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | VendorBuyback(..)
     | VendorSellJunk(..)
     | VendorRepair(..)
+    | ResourceConvert(..)
     | TradeskillAdditiveAdd(..)
     | TradeskillCraftAbandon(..)
     | TradeskillCircuitFinish(..)
@@ -2093,6 +2100,7 @@ pub fn name(message: ClientMessage) -> String {
     VendorBuyback(..) -> "vendor_buyback"
     VendorSellJunk(..) -> "vendor_sell_junk"
     VendorRepair(..) -> "vendor_repair"
+    ResourceConvert(..) -> "resource_convert"
     TradeskillAdditiveAdd(..) -> "tradeskill_additive_add"
     TradeskillCraftAbandon(..) -> "tradeskill_craft_abandon"
     TradeskillCircuitFinish(..) -> "tradeskill_circuit_finish"

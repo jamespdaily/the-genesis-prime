@@ -59,6 +59,7 @@ import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/quest_turn_in.{type QuestTurnIn}
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
+import genesis_prime/data/message/conversion_asked.{type ConversionAsked}
 import genesis_prime/data/message/repair_asked.{type RepairAsked}
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
@@ -129,6 +130,8 @@ pub type Intent {
   Trade(asked: TradeAsked)
   /// 0x014C, the repair at the open vendor.
   Repair(asked: RepairAsked)
+  /// 0x00D7, a resource conversion (genesis_prime/character/item/conversion).
+  Conversion(asked: ConversionAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
   /// One of the auction house's messages.

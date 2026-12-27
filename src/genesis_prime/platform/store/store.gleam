@@ -489,6 +489,19 @@ pub type AccountCurrencyChange {
   AccountCurrencyChange(account_currency_type_id: Int, amount: Int)
 }
 
+/// One account currency a conversion spends: the AccountCurrencyType id, the total the rule
+/// read as held and the total after. The store changes it only while the account holds `held`.
+pub type AccountCurrencySpend {
+  AccountCurrencySpend(account_currency_type_id: Int, held: Int, after: Int)
+}
+
+/// One faction's standing a conversion raises: the Faction2 id, the saved standing the rule
+/// read (none when the character has no row) and the standing after. The store changes it only
+/// while the row is as read.
+pub type ReputationChange {
+  ReputationChange(faction2_id: Int, held: Option(Float), after: Float)
+}
+
 /// A character's standing with one faction, as the character_reputation table keeps it: the
 /// client's Faction2 id (14 bits, 1 or more) and the standing as the client holds it, a
 /// 32-bit float. A faction with no row stands at the start value
@@ -2920,6 +2933,21 @@ pub type ItemsRequest {
   /// `ItemsNotSaved` when the login is no longer current, the save's number is not above the
   /// stored one or the credits are held otherwise (nothing is changed).
   ResetAmps(place_save: MoveRequest, credits_held: Int, credits_after: Int)
+  /// A resource conversion, all or none (convert_resource.sql): the stacks `taken`, the
+  /// items `placed`, the supply satchel's counts and each currency and standing, each only
+  /// while the holding is as the request holds it. `StacksMade` with the stacks it made, or
+  /// `ItemsNotSaved` with nothing changed.
+  ConvertResource(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+    placed: List(Placed),
+    currencies: List(CurrencyChange),
+    account_currencies: List(AccountCurrencySpend),
+    reputations: List(ReputationChange),
+  )
 }
 
 /// The swap of an open trade (`SwapTrade`): the inviter's side and the invited's.

@@ -4116,3 +4116,13 @@ PublicEventObjective	4703	Infestation objective	expedition_event_test
 TargetGroup	2323	Infestation medical supplies of objective 230	expedition_event_test
 TargetGroup	2324	Infestation vents of objective 228	expedition_event_test
 TargetGroup	4516	Infestation breaches of objective 1007	expedition_event_test
+Creature2	13546	Protostar vendor whose conversion group 11 takes Item2 6998 for faction 260 reputation	interaction_converter_test, conversion_test
+Creature2	69025	converter of group 29 (item to item), faction 363, Friendly to both player factions	conversion_test, spawn_test
+Creature2	70419	converter of group 30 (Protostar Promissory Note to reputation), faction 219	conversion_test, spawn_test
+Creature2	71753	converter of group 44, whose one row 60 turns an item into itself	conversion_test
+Item2	6998	source of ResourceConversion 18	conversion_test
+Item2	42569	source of ResourceConversion 44	conversion_test
+Item2	50719	target of ResourceConversion 44	conversion_test
+Item2	81325	source and target of ResourceConversion 60	conversion_test
+Faction2	260	target of ResourceConversion 18	conversion_test
+Faction2	1323	target of ResourceConversion 46	conversion_test

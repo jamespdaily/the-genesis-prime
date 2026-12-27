@@ -432,6 +432,8 @@ pub fn routing_table_test() -> Nil {
       ),
       // opcode.0x481 and opcode.0x4b1: the founding and the guild operations.
       #([0x0481, 0x0490, 0x04B1], routing.Guild, "guild"),
+      // opcode.0xd7: the client sends it from inside 0x038C.
+      #([0x00D7], routing.Conversion, "conversion"),
       // opcode.0x1ba, opcode.0x1be and opcode.0x1d2: a custom channel's join, leave
       // and list. opcode.0x1bd, opcode.0x1cd, opcode.0x1ce, opcode.0x1cf and
       // opcode.0x1d0: its kick, moderator, silence, new owner and password.

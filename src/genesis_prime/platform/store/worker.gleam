@@ -3804,6 +3804,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         cost:,
         repaired:,
       )
+    store.ConvertResource(..) -> Ok(ItemsNotSaved)
     store.ResetAmps(place_save:, credits_held:, credits_after:) ->
       reset_amps(pool:, save: place_save, credits_held:, credits_after:)
     store.ClaimDailyLogin(

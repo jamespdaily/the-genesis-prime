@@ -5908,6 +5908,8 @@ fn forwarded(
       decor_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.Repair(asked: repair_asked.VendorRepair(message:)) ->
       repair_taken(state:, rules:, seq:, facts:, repair: message)
+    intent_character.Conversion(..) ->
+      intent_dropped(state:, seq:, text: "")
     intent_character.HousingPlug(asked:) ->
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->

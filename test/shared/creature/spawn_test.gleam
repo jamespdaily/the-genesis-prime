@@ -817,6 +817,31 @@ pub fn a_linked_creature_friendly_to_both_factions_starts_test() -> Nil {
   assert left_out(selection:, reason: FriendlyToBoth) == 1
 }
 
+pub fn a_converter_friendly_to_both_factions_still_starts_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Creature2 69025 (world database spawn 70326, faction 363) and 70419 (spawn 32196, faction
+  // 219) name a ResourceConversionGroup and no quest, vendor or taxi link, and both player
+  // factions are Friendly to them. The window such a creature opens is the only place its
+  // conversions are made (`0x1404ab3b0`); starting it is the server's choice, as for the other
+  // creatures that serve a player.
+  let converter = fn(number, creature_id, faction, display_info_id) {
+    spawn.Row(
+      ..spawn_support.beast_row(number:),
+      creature_id:,
+      display_info_id:,
+      faction_id: faction,
+      base_faction_id: faction,
+    )
+  }
+  let selection =
+    selected(rows: [
+      converter(1, 69_025, 363, 28_129),
+      converter(2, 70_419, 219, 32_830),
+    ])
+  assert started(selection) == [1, 2] as "both start"
+  assert left_out(selection:, reason: FriendlyToBoth) == 0
+}
+
 pub fn a_row_hostile_to_one_faction_and_friendly_to_the_other_starts_test() -> Nil {
   use <- owned_test.run(5000)
   // Faction2Relationship.factionLevel rows 2943 and 2944: faction 1441 is level 0
