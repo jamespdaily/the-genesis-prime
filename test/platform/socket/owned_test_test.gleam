@@ -71,6 +71,12 @@ pub fn the_build_warning_names_the_open_keys_test() -> Nil {
     as "build b opened inside build a, so the keys read outermost first"
 }
 
+pub fn the_erase_warning_names_the_time_after_the_body_test() -> Nil {
+  use <- owned_test.run(10_000)
+  assert owned_test.erase_warning(test_name: "m:f", took_ms: 9077)
+    == "check WARNING: test m:f took 9077 ms to erase the terms it stored, after its body had ended: store fewer, or share a key between its worlds"
+}
+
 /// The lines of a file `owned_test` writes, as the words each holds.
 fn progress_lines(file: String) -> List(List(String)) {
   let assert Ok(text) = simplifile.read(file) as "the progress file reads"
