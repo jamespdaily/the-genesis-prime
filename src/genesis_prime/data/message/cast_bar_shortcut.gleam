@@ -33,8 +33,8 @@ pub type CastBarShortcut {
 pub fn encode(message: CastBarShortcut) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("client_cast_id", message.client_cast_id, 32)
-  |> bit_stream.write_unsigned("slot", message.slot, 8)
-  |> bit_stream.write_unsigned("bar", message.bar, 8)
+  |> bit_stream.write_unsigned("slot", message.slot, 4)
+  |> bit_stream.write_unsigned("bar", message.bar, 4)
   |> bit_stream.write_unsigned("target_unit_id", message.target_unit_id, 32)
   |> bit_stream.write_float32_bits("x", message.x)
   |> bit_stream.write_float32_bits("y", message.y)
@@ -49,8 +49,8 @@ pub fn decode(body: BitArray) -> Result(CastBarShortcut, DecodeError) {
     reader,
     32,
   ))
-  use #(slot, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
-  use #(bar, reader) <- result.try(bit_stream.read_unsigned(reader, 8))
+  use #(slot, reader) <- result.try(bit_stream.read_unsigned(reader, 4))
+  use #(bar, reader) <- result.try(bit_stream.read_unsigned(reader, 4))
   use #(target_unit_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
     32,

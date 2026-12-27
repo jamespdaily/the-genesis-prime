@@ -2499,8 +2499,8 @@ evidence = "opcode.0x96"
 summary = "the client casts the spell of a slot the server set with message 0x16c: its own id for the cast, the slot on the bar, the bar, the target unit id, 0 for none, then the point's position"
 fields = [
   { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x96", named_by = "opcode.0x96" },
-  { name = "slot", kind = "unsigned", bits = 8, evidence = "opcode.0x96", named_by = "opcode.0x96" },
-  { name = "bar", kind = "unsigned", bits = 8, evidence = "opcode.0x96", named_by = "opcode.0x96" },
+  { name = "slot", kind = "unsigned", bits = 4, evidence = "opcode.0x96", named_by = "opcode.0x96" },
+  { name = "bar", kind = "unsigned", bits = 4, evidence = "opcode.0x96", named_by = "opcode.0x96" },
   { name = "target_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x96", named_by = "opcode.0x96" },
   { name = "x", kind = "float32", evidence = "opcode.0x96", named_by = "opcode.0x96" },
   { name = "y", kind = "float32", evidence = "opcode.0x96", named_by = "opcode.0x96" },
