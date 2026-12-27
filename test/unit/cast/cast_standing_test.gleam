@@ -167,19 +167,6 @@ fn waiting() -> Spell {
   spell_plan.Spell(..support.standing_spell(waiting_child), cast_time_ms: 1000)
 }
 
-/// The ids of the casts of this spell the effects started, in the order they started.
-fn casts_of(
-  effects effects: List(Effect),
-  spell4_id spell4_id: Int,
-) -> List(Int) {
-  list.filter_map(support.started_in(effects:), fn(start) {
-    case start.spell4_id == spell4_id {
-      True -> Ok(start.cast_id)
-      False -> Error(Nil)
-    }
-  })
-}
-
 /// The ids of the casts the state holds, live or lingering, in order.
 fn held_ids(state state: State) -> List(Int) {
   list.map(cast_state.holders(cast: state), fn(entry) { entry.0 })
@@ -472,12 +459,14 @@ pub fn a_standing_spells_endless_child_ends_with_it_and_a_timed_child_runs_on_te
       wanted: [mine, other],
       at: 1000,
     )
-  let assert [kept_parent, other_parent] = casts_of(effects:, spell4_id: first)
+  let assert [kept_parent, other_parent] =
+    support.started_cast_ids(effects:, spell4_id: first)
     as "the setup: the same spell stands twice, from no item and from an item"
   // The second cast of a child takes the node of the first off the caster, which ends it.
   let started = held_ids(state:)
   let held_of = fn(spell4_id) {
-    casts_of(effects:, spell4_id:) |> list.filter(list.contains(started, _))
+    support.started_cast_ids(effects:, spell4_id:)
+    |> list.filter(list.contains(started, _))
   }
   let ticking_ids = held_of(ticking_child)
   let timed_ids = held_of(timed_child)
@@ -556,10 +545,13 @@ pub fn a_death_leaves_a_standing_spells_endless_child_standing_test() -> Nil {
   let parent = parent_of([ticking(), following(), timed()])
   let #(state, effects) =
     standing(cast: cast_state.new(), caster:, wanted: [parent], at: 1000)
-  let assert [parent_id] = casts_of(effects:, spell4_id: first)
-  let assert [ticking_id] = casts_of(effects:, spell4_id: ticking_child)
-  let assert [following_id] = casts_of(effects:, spell4_id: following_child)
-  let assert [timed_id] = casts_of(effects:, spell4_id: timed_child)
+  let assert [parent_id] = support.started_cast_ids(effects:, spell4_id: first)
+  let assert [ticking_id] =
+    support.started_cast_ids(effects:, spell4_id: ticking_child)
+  let assert [following_id] =
+    support.started_cast_ids(effects:, spell4_id: following_child)
+  let assert [timed_id] =
+    support.started_cast_ids(effects:, spell4_id: timed_child)
   let #(state, died) =
     cast.died(
       cast: state,
