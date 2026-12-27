@@ -189,6 +189,7 @@ import genesis_prime/character/loot_bag
 import genesis_prime/character/loot_holder
 import genesis_prime/character/loot_take
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_gain
@@ -210,6 +211,8 @@ import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/house_door
+import genesis_prime/character/residence/neighbour_invite
+import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -246,6 +249,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
@@ -281,6 +285,9 @@ import genesis_prime/data/message/item_place.{type ItemPlace}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
 import genesis_prime/data/message/item_store_asked.{type ItemStoreAsked}
 import genesis_prime/data/message/market_asked.{type MarketAsked}
+import genesis_prime/data/message/neighbour_invite_request.{
+  type NeighbourInviteRequest,
+}
 import genesis_prime/data/message/path_change_request
 import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/quest_state
@@ -340,6 +347,7 @@ import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
 import genesis_prime/shared/friendship/friend_tell
+import genesis_prime/shared/friendship/neighbour_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/item/bank_place
@@ -470,8 +478,12 @@ pub type Deadline {
   OfMail
   /// The next moment one of the player's commodity orders runs out.
   OfMarket
+  /// The next moment an item auction the player sells or leads runs out.
+  OfAuction
   /// The read of the visited home, gathering its owner's changes (`visit`).
   OfVisit
+  /// The wait of the held invite to be neighbours (`neighbour_invite.timeout_ms`).
+  OfNeighbourInvite
 }
 
 /// What one step decided, in order, for the host to carry out.
@@ -549,10 +561,14 @@ pub type Out {
   /// is about, is online (`AskPresence`: the registry's group of the row's folded name) and takes
   /// the answer as `Presence`: the 0x0599 is written then. It ends the step.
   Online(row: store.CharacterInfo, asked: CharacterInfoRequest)
+  /// The host asks the directory whether the player `name` is online, as `Online` does, and
+  /// takes the answer as `InvitedPresence` with `target`. It ends the step.
+  LooksUpInvited(name: String, target: Int)
   /// The host reads the who table's rows of `character_ids` in its own process (`AskFriends`)
   /// and takes the answer as `FriendsRead` with `reading`. It ends the step.
   ReadFriends(character_ids: List(Int), reading: friend_status.Reading)
-  /// Start the timer of the next round of the friends' status, to fire in `after_ms`.
+  /// Start the timer of the next round of the friends' and neighbours' status, to fire in
+  /// `after_ms`.
   StartsFriendRound(after_ms: Int)
   /// A watch, unwatch, tell or timer of the friend invites that the host carries out as it does
   /// for the chat's.
@@ -625,10 +641,9 @@ pub fn step(
         connection: rules.connection,
       ),
     )
-  // A changed held list drops what was held of an entry that is no friend any more and starts
-  // the rounds of a first friend.
-  let #(after, befriended) =
-    friends_changed(before: state.friendships, state: after)
+  // A changed friend or neighbour list drops what was held of a character that left it and
+  // starts the rounds of a first one.
+  let #(after, befriended) = friends_changed(before: state, state: after)
   // The guilds service is told a changed level or path, ahead of the step's outs for the same
   // reason.
   let #(after, levelled) =
@@ -696,18 +711,23 @@ fn tiers_copied(
   #(state, [out])
 }
 
-/// The friends' state after a step that changed the held list.
+/// The friends' state after a step that changed the friend list or the neighbour list.
 fn friends_changed(
-  before before: List(store.HeldFriendship),
+  before before: State,
   state state: State,
 ) -> #(State, List(Out)) {
-  use <- bool.guard(when: state.friendships == before, return: #(state, []))
+  use <- bool.guard(
+    when: state.friendships == before.friendships
+      && state.neighbouring.neighbours == before.neighbouring.neighbours,
+    return: #(state, []),
+  )
   friends_decided(
     state:,
     decided: friend_status.held_changed(
       state: state.friends,
       own: store.character_id_number(id: state.character_id),
       held: state.friendships,
+      neighbours: state.neighbouring.neighbours,
     ),
   )
 }
@@ -734,7 +754,7 @@ fn friends_decided(
 }
 
 /// The character is in the world, or its stay goes on after a pause: the rounds of its friends'
-/// status start.
+/// and neighbours' status start.
 fn friends_entered(state state: State) -> #(State, List(Out)) {
   friends_decided(
     state:,
@@ -742,6 +762,7 @@ fn friends_entered(state state: State) -> #(State, List(Out)) {
       state: state.friends,
       own: store.character_id_number(id: state.character_id),
       held: state.friendships,
+      neighbours: state.neighbouring.neighbours,
     ),
   )
 }
@@ -927,6 +948,7 @@ fn sent_by(
     | character_message.ReportAsked(..)
     | character_message.KeysAsked(..)
     | character_message.Presence(..)
+    | character_message.InvitedPresence(..)
     | character_message.FriendsEntered
     | character_message.FriendsRead(..)
     | character_message.WhoEntered
@@ -1309,13 +1331,28 @@ fn taken(
     character_message.Told(tell: chat_tell.OrderFilled(order:, filled:)) -> {
       let #(market, effects) =
         commodity.told(state: state.market, order:, filled:)
-      market_told(state: State(..state, market:), seq: None, effects:)
+      market_told(
+        state: State(..state, market:),
+        timer: OfMarket,
+        seq: None,
+        effects:,
+      )
+    }
+    character_message.Told(tell: chat_tell.Auctioned(push:, auction: sent)) -> {
+      let #(auction, effects) =
+        auction.told(state: state.auction, push:, auction: sent)
+      market_told(
+        state: State(..state, auction:),
+        timer: OfAuction,
+        seq: None,
+        effects:,
+      )
     }
     character_message.Told(tell:) -> {
       let #(chat, effects) = chat.told(chat: state.chat, tell:)
       chat_decided(state:, chat:, effects:)
     }
-    character_message.FriendTold(tell:) -> friend_told(state:, tell:)
+    character_message.FriendTold(tell:) -> friend_told(state:, rules:, tell:)
     character_message.GroupEntered(own_realm:, map:) ->
       group_decided(
         state:,
@@ -1351,7 +1388,13 @@ fn taken(
     character_message.GroupDelivered(addressed:) ->
       group_decided(
         state:,
-        decided: group.delivered(group: state.group, addressed:),
+        decided: group.delivered(
+          group: state.group,
+          connection: rules.connection,
+          card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
+          addressed:,
+          may_play: finder.may_play(rules.tables, state.loaded.level, _),
+        ),
       )
     character_message.ChannelsEntered ->
       channels_decided(
@@ -1460,6 +1503,16 @@ fn taken(
       mail_listing_asked(state:, rules:, listing: mail.PlayBegins(own_realm:))
     character_message.Presence(row:, asked:, online:) ->
       presence_read(state:, now:, row:, asked:, online:)
+    character_message.InvitedPresence(name:, target:, online:) ->
+      neighbour_decided(
+        state:,
+        effects: neighbour_invite.looked_up(
+          name:,
+          target:,
+          online:,
+          own: neighbour_sender(state:),
+        ),
+      )
     character_message.FriendsEntered -> friends_entered(state)
     character_message.FriendsRead(reading:, found:) ->
       friends_read(state:, rules:, now:, reading:, found:)
@@ -1956,9 +2009,11 @@ fn leave_progressed(
 /// the player off the who list and ends with `ToSelect` and the map watch dropped, a map change
 /// goes on to `Joins`. A claim made again while the leave waited started the timers again, and
 /// one that fires where no player is ends the connection, as does one still running when the next
-/// entry starts it. An end of the unit before `Left` is answered waits for the answer (the unit's
-/// end follows its last message, and the answer comes first); a unit that ends with no leave out
-/// is `final`'s unexpected end.
+/// entry starts it. The camp also ends the invite to be neighbours held here: `pull` ended the
+/// one it found, and a tell on its way then is held after it, with a timer the next invite would
+/// meet. An end of the unit before `Left` is answered waits for the answer (the unit's end
+/// follows its last message, and the answer comes first); a unit that ends with no leave out is
+/// `final`'s unexpected end.
 fn unit_gone(
   state state: State,
   rules rules: Rules,
@@ -1966,6 +2021,7 @@ fn unit_gone(
 ) -> #(State, List(Out)) {
   let #(state, outs) = case then {
     character_ask.ToCharacterSelect -> {
+      let #(state, uninvited) = neighbour_invite_left(state)
       let #(state, told) =
         who_decided(
           state:,
@@ -1975,7 +2031,7 @@ fn unit_gone(
         ToLink(
           link_message.ToSelect(frames: [character_frame.leave_world_frame()]),
         )
-      #(state, list.append(told, [selected]))
+      #(state, list.flatten([uninvited, told, [selected]]))
     }
     character_ask.JoinAt(place:, health:, told:) -> #(state, [
       Joins(place:, health:, told:),
@@ -2012,6 +2068,8 @@ fn answered(
         character_ask.OwedAgain(text:) -> owed_again(state:, text:)
         character_ask.MarketUnanswered(asking:, intent:, text:) ->
           market_unanswered(state:, now:, asking:, intent:, text:)
+        character_ask.AuctionUnanswered(asking:, intent:, text:) ->
+          auction_unanswered(state:, now:, asking:, intent:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_unanswered(state:, rules:, now:, kind:, outcome:, saved:)
         character_ask.ExpiryUnanswered(text:) -> #(state, [
@@ -2124,6 +2182,10 @@ fn read_store(
       home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
     character_ask.ReadHomeRead(rows:, facts:, answer:) ->
       home_read(state:, rules:, rows:, facts:, answer:)
+    character_ask.ReadNeighbourFound(by:, name:, answer:) ->
+      neighbour_found(state:, by:, name:, answer:)
+    character_ask.ReadNeighbouring(asked:, answer:) ->
+      neighbouring_answered(state:, rules:, now:, asked:, answer:)
     character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
       turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
     character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
@@ -2320,6 +2382,8 @@ fn read_store(
       mail_deleted(state:, mail_ids:, seq:, answer:)
     character_ask.ReadMarket(asking:, intent:, answer:) ->
       market_answered(state:, rules:, now:, asking:, intent:, answer:)
+    character_ask.ReadAuction(asking:, intent:, answer:) ->
+      auction_answered(state:, rules:, now:, asking:, intent:, answer:)
     character_ask.ReadSwap(invite:, attempt:, swap:, answer:) ->
       swap_answered(state:, rules:, now:, invite:, attempt:, swap:, answer:)
     character_ask.ReadReportSaved(answer:) ->
@@ -2377,7 +2441,7 @@ fn read_store(
 
 /// The client asked who the character `asked.character_id` of `asked.realm` is. A realm that is
 /// not this server's holds no such character here: it is answered not found with no ask. A
-/// friend's is answered from the who table's row or what is held of the friend
+/// friend's or a neighbour's is answered from the who table's row or what is held of them
 /// (`friends_read`); any other request asks the store for the row, and `info_read` writes the
 /// answer. Every kind is answered alike (`opcode.0x599`).
 fn info_asked(
@@ -2387,8 +2451,9 @@ fn info_asked(
 ) -> #(State, List(Out)) {
   case
     asked.realm == own_realm,
-    friend_status.is_friend(
+    friend_status.is_watched(
       held: state.friendships,
+      neighbours: state.neighbouring.neighbours,
       character_id: asked.character_id,
     )
   {
@@ -2419,8 +2484,8 @@ fn info_stored(
   )
 }
 
-/// The shell read the who table's rows for `reading`: a round's news, the answer to a friend's
-/// 0x597 or the zones of a 0x3BF.
+/// The shell read the who table's rows for `reading`: a round's news, the answer to the 0x597 of
+/// a friend or a neighbour, or the zones of a 0x3BF.
 fn friends_read(
   state state: State,
   rules rules: Rules,
@@ -2436,6 +2501,7 @@ fn friends_read(
         decided: friend_status.round(
           state: state.friends,
           held: state.friendships,
+          neighbours: state.neighbouring.neighbours,
           found:,
           now_ms:,
           realm_id: rules.realm_id,
@@ -2468,9 +2534,9 @@ fn friends_read(
 }
 
 /// What the client asks of the friends window beyond the entries' adds and removals: the zones
-/// of friends (0x3BF), read from the who table, a note set by name (0x3C8), and the six requests
-/// of the player's own status (`own_status`). The unit forwards each, and each is settled first,
-/// for an ask ends the step.
+/// of friends (0x3BF), read from the who table, a note set by name (0x3C8), the six requests of
+/// the player's own status (`own_status`) and the four of the neighbour list. The unit forwards
+/// each, and each is settled first, for an ask ends the step.
 fn friend_window_asked(
   state state: State,
   rules rules: Rules,
@@ -2524,6 +2590,30 @@ fn friend_window_asked(
       )
     friend_window_asked.FriendshipSetLock(message:) ->
       own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
+    friend_window_asked.NeighbourInviteRequest(message:) ->
+      neighbour_invite_asked(state:, rules:, message:)
+    friend_window_asked.NeighbourInviteAnswer(message:) ->
+      neighbour_invite_answered(state:, rules:, accept: message.accept)
+    friend_window_asked.NeighbourEvictRequest(message:) ->
+      neighbour_judged(
+        state:,
+        rules:,
+        judged: neighbours.evict_asked(
+          neighbours: state.neighbouring.neighbours,
+          message:,
+          own_realm: rules.realm_id,
+        ),
+      )
+    friend_window_asked.NeighbourLevelRequest(message:) ->
+      neighbour_judged(
+        state:,
+        rules:,
+        judged: neighbours.level_asked(
+          neighbours: state.neighbouring.neighbours,
+          message:,
+          own_realm: rules.realm_id,
+        ),
+      )
   }
   #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
 }
@@ -3099,7 +3189,8 @@ fn market_asked(
 ) -> #(State, List(Out)) {
   let player = market_player(state:, rules:, facts: Some(facts))
   case commodity.asked(asked:, player:, tables: rules.tables) {
-    commodity.Settled(effects:) -> market_told(state:, seq: Some(seq), effects:)
+    commodity.Settled(effects:) ->
+      market_told(state:, timer: OfMarket, seq: Some(seq), effects:)
     commodity.Ask(request:, asking:) ->
       asks_store(
         state:,
@@ -3159,50 +3250,73 @@ fn market_answered(
         text: "a commodity ask was answered with none it asks for",
       ),
     ])
-    Ok(left) -> {
-      let state =
-        State(..state, market: left.state, materials: left.held.materials)
-      let seq = option.map(intent, fn(intent) { intent.0 })
-      let #(state, outs) = case intent {
-        Some(#(_, facts)) if left.held != held -> {
-          let #(logs, frames, carried) = market_parts(effects: left.effects)
-          let held_before = state.items
-          let #(state, outs) =
-            items_left(
-              state:,
-              rules:,
-              now:,
-              facts:,
-              seq:,
-              left: ItemsLeft(
-                logs:,
-                frames:,
-                items: left.held.items,
-                currencies: currency.with_amount(
-                  currencies: state.currencies,
-                  currency_type_id: currency.credits_type,
-                  total: left.held.credits,
-                ),
-                buyback: state.buyback,
-                spend_answered: None,
-                timer: fn(after) {
-                  items_timer(before: held_before, after:, now:)
-                },
-              ),
-            )
-          #(state, list.append(outs, carried))
-        }
-        _ -> market_told(state:, seq:, effects: left.effects)
-      }
-      let #(state, listed) = case
-        list.contains(left.effects, commodity.ListMail)
-      {
-        True -> mail_waiting(state:, rules:)
-        False -> #(state, [])
-      }
-      #(state, list.append(outs, listed))
-    }
+    Ok(left) ->
+      market_left(
+        state: State(
+          ..state,
+          market: left.state,
+          materials: left.held.materials,
+        ),
+        rules:,
+        now:,
+        intent:,
+        changed: case left.held == held {
+          True -> None
+          False -> Some(#(left.held.items, left.held.credits))
+        },
+        timer: OfMarket,
+        effects: left.effects,
+      )
   }
+}
+
+/// A market's answer carried out, `state` already holding what the market itself keeps: the
+/// items and the credits it `changed` are taken as any item change is, and the letters made for
+/// the player have its mail listed again.
+fn market_left(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  changed changed: Option(#(List(store.HeldItem), Int)),
+  timer timer: Deadline,
+  effects effects: List(commodity.Effect),
+) -> #(State, List(Out)) {
+  let seq = option.map(intent, fn(intent) { intent.0 })
+  let #(state, outs) = case intent, changed {
+    Some(#(_, facts)), Some(#(items, credits)) -> {
+      let #(logs, frames, carried) = market_parts(effects:, timer:)
+      let held_before = state.items
+      let #(state, outs) =
+        items_left(
+          state:,
+          rules:,
+          now:,
+          facts:,
+          seq:,
+          left: ItemsLeft(
+            logs:,
+            frames:,
+            items:,
+            currencies: currency.with_amount(
+              currencies: state.currencies,
+              currency_type_id: currency.credits_type,
+              total: credits,
+            ),
+            buyback: state.buyback,
+            spend_answered: None,
+            timer: fn(after) { items_timer(before: held_before, after:, now:) },
+          ),
+        )
+      #(state, list.append(outs, carried))
+    }
+    _, _ -> market_told(state:, timer:, seq:, effects:)
+  }
+  let #(state, listed) = case list.contains(effects, commodity.ListMail) {
+    True -> mail_waiting(state:, rules:)
+    False -> #(state, [])
+  }
+  #(state, list.append(outs, listed))
 }
 
 /// A read or a settlement that got no answer: the intent is settled with nothing.
@@ -3222,19 +3336,21 @@ fn market_unanswered(
     )
   market_told(
     state: State(..state, market:),
+    timer: OfMarket,
     seq: option.map(intent, fn(intent) { intent.0 }),
     effects:,
   )
 }
 
-/// The commodity rule's effects carried out, settling the client's intent `seq` when they
-/// answer one.
+/// A market rule's effects carried out, settling the client's intent `seq` when they answer
+/// one; its timer is `timer`.
 fn market_told(
   state state: State,
+  timer timer: Deadline,
   seq seq: Option(Int),
   effects effects: List(commodity.Effect),
 ) -> #(State, List(Out)) {
-  let #(logs, frames, carried) = market_parts(effects:)
+  let #(logs, frames, carried) = market_parts(effects:, timer:)
   let #(state, outs) = case seq {
     Some(seq) ->
       intent_settled(
@@ -3253,21 +3369,173 @@ fn market_told(
   #(state, list.append(outs, carried))
 }
 
-/// The log lines, the frames and what the connection carries out of the commodity rule's
-/// effects, each in order.
+/// The log lines, the frames and what the connection carries out of a market rule's effects,
+/// each in order.
 fn market_parts(
   effects effects: List(commodity.Effect),
+  timer timer: Deadline,
 ) -> #(List(Out), List(Frame), List(Out)) {
   sorted(effects:, by: fn(effect) {
     case effect {
       commodity.Log(level:, text:) -> AsLine(level:, text:)
       commodity.Send(frame:) -> AsFrame(frame:)
       commodity.Chat(effect:) -> AsCarried(carried: Chatted(effect:))
-      commodity.Timer(move:) ->
-        AsCarried(carried: MovesDeadline(timer: OfMarket, move:))
+      commodity.Timer(move:) -> AsCarried(carried: MovesDeadline(timer:, move:))
       commodity.ListMail -> AsNothing
     }
   })
+}
+
+// ---- the auction house ----
+
+/// What the auction rule reads of the player now: the auctioneer's window is held only for a
+/// request that came with the unit's facts.
+fn auction_player(
+  state state: State,
+  rules rules: Rules,
+  facts facts: Option(unit_facts.Facts),
+) -> auction.Player {
+  let system = reward_property.hybrid_system
+  let tier = reward_property.signature_tier
+  auction.Player(
+    character_id: state.character_id,
+    account_id: rules.account_id,
+    session_epoch: state.saves.session_epoch,
+    credits: currency.credits(currencies: state.currencies),
+    items: state.items,
+    offered: trade.offered(trade: state.trade, items: state.items),
+    allowed: allowances_of(state:, rules:),
+    listing_limit: reward_property.auction_listing_limit(
+      tables: rules.tables,
+      system:,
+      tier:,
+    ),
+    bid_limit: reward_property.auction_bid_limit(
+      tables: rules.tables,
+      system:,
+      tier:,
+    ),
+    auctioneer: case facts {
+      None -> False
+      Some(facts) ->
+        interaction.auctioneer_held(
+          window: state.window,
+          player: standing_of(state:, place: facts.place),
+          facts:,
+          tables: rules.tables,
+        )
+    },
+  )
+}
+
+/// The client's auction request: what needs no store is answered at once, any other asks the
+/// store, and the intent stays unsettled until the answer.
+fn auction_asked(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  asked asked: AuctionAsked,
+) -> #(State, List(Out)) {
+  let player = auction_player(state:, rules:, facts: Some(facts))
+  case auction.asked(asked:, player:, tables: rules.tables) {
+    auction.Settled(effects:) ->
+      market_told(state:, timer: OfAuction, seq: Some(seq), effects:)
+    auction.Ask(request:, asking:) ->
+      asks_store(
+        state:,
+        request: store.AuctionHouse(request:),
+        kind: character_ask.Auctioning(asking:, intent: Some(#(seq, facts))),
+      )
+  }
+}
+
+/// The end timer: the auctions are settled (`auction.due`).
+fn auction_due(state state: State, rules rules: Rules) -> #(State, List(Out)) {
+  let #(auction, request, asking) =
+    auction.due(
+      state: state.auction,
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      tables: rules.tables,
+    )
+  asks_store(
+    state: State(..state, auction:),
+    request: store.AuctionHouse(request:),
+    kind: character_ask.Auctioning(asking:, intent: None),
+  )
+}
+
+/// The store's answer to an auction ask (`auction.answered`), carried out as the exchange's.
+fn auction_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  asking asking: auction.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  answer answer: store.AuctionAnswer,
+) -> #(State, List(Out)) {
+  let held =
+    auction.Held(
+      items: state.items,
+      credits: currency.credits(currencies: state.currencies),
+    )
+  case
+    auction.answered(
+      asking:,
+      character_id: state.character_id,
+      state: state.auction,
+      held:,
+      tables: rules.tables,
+      now_ms: now.monotonic_ms,
+      answer:,
+    )
+  {
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "an auction ask was answered with none it asks for",
+      ),
+    ])
+    Ok(left) ->
+      market_left(
+        state: State(..state, auction: left.state),
+        rules:,
+        now:,
+        intent:,
+        changed: case left.held == held {
+          True -> None
+          False -> Some(#(left.held.items, left.held.credits))
+        },
+        timer: OfAuction,
+        effects: left.effects,
+      )
+  }
+}
+
+/// A search or a settlement that got no answer: the intent is settled with what the rule
+/// answers without the store.
+fn auction_unanswered(
+  state state: State,
+  now now: Now,
+  asking asking: auction.Asking,
+  intent intent: Option(#(Int, unit_facts.Facts)),
+  text text: String,
+) -> #(State, List(Out)) {
+  let #(auction, effects) =
+    auction.unanswered(
+      asking:,
+      state: state.auction,
+      text:,
+      now_ms: now.monotonic_ms,
+    )
+  market_told(
+    state: State(..state, auction:),
+    timer: OfAuction,
+    seq: option.map(intent, fn(intent) { intent.0 }),
+    effects:,
+  )
 }
 
 /// The log lines, the frames and the chat effects of the mail rule's effects, each in order.
@@ -3622,10 +3890,11 @@ fn invite_decided(
   #(state, list.flatten([logs, written, carried]))
 }
 
-/// What a friend tell from another connection leaves: an invite for this player, or a reply to
-/// an invite this player sent.
+/// What a friend tell from another connection leaves: an invite for this player, a reply to
+/// an invite this player sent, or a tell of the neighbour links.
 fn friend_told(
   state state: State,
+  rules rules: Rules,
   tell tell: friend_tell.Tell,
 ) -> #(State, List(Out)) {
   let own = store.character_id_number(id: state.character_id)
@@ -3650,7 +3919,281 @@ fn friend_told(
         )
       invite_decided(state: State(..state, friendships:), invites:, effects:)
     }
+    friend_tell.Neighbour(tell:) -> {
+      let neighbour_invite.Told(state: neighbouring, card:, effects:) =
+        neighbour_invite.told(
+          tell:,
+          state: state.neighbouring,
+          own: neighbour_sender(state:),
+          realm_id: rules.realm_id,
+        )
+      neighbour_decided(
+        state: neighbouring_now(state:, neighbouring:, card:),
+        effects:,
+      )
+    }
   }
+}
+
+// ---- neighbours ----
+
+/// The character as the tells of the neighbour links name it.
+fn neighbour_sender(state state: State) -> neighbour_tell.Sender {
+  neighbour_tell.Sender(
+    character_id: store.character_id_number(id: state.character_id),
+    name: state.loaded.name,
+  )
+}
+
+/// The character holding these neighbours and this invite; `card` is the row of a neighbour
+/// that has just joined the list, which the status rounds hold.
+fn neighbouring_now(
+  state state: State,
+  neighbouring neighbouring: neighbour_invite.State,
+  card card: Option(store.CharacterInfo),
+) -> State {
+  State(..state, neighbouring:, friends: case card {
+    Some(card) -> friend_status.carded(state: state.friends, card:)
+    None -> state.friends
+  })
+}
+
+/// What a neighbour rule decided, as outs: the lines first, then the frames, then the tells
+/// and the invite's timer in the order made.
+fn neighbour_decided(
+  state state: State,
+  effects effects: List(neighbours.Effect),
+) -> #(State, List(Out)) {
+  let timer = fn(move) {
+    AsCarried([MovesDeadline(timer: OfNeighbourInvite, move:)])
+  }
+  let #(logs, frames, carried) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        neighbours.Log(level:, text:) -> AsLine(level:, text:)
+        neighbours.Send(frame:) -> AsFrame(frame:)
+        neighbours.Tell(name:, tell:) ->
+          AsCarried(
+            list.map(friend_invite.neighbour_told(name:, tell:), fn(effect) {
+              Invited(effect:)
+            }),
+          )
+        neighbours.StartsTimer ->
+          timer(deadline_timer.StartDeadlineTimer(
+            after_ms: neighbour_invite.timeout_ms,
+          ))
+        neighbours.CancelsTimer -> timer(deadline_timer.CancelDeadlineTimer)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  #(state, list.flatten([logs, written, list.flatten(carried)]))
+}
+
+/// The client's 0x512: a refusal, or the store is asked whose home it names.
+fn neighbour_invite_asked(
+  state state: State,
+  rules rules: Rules,
+  message message: NeighbourInviteRequest,
+) -> #(State, List(Out)) {
+  case
+    neighbour_invite.asked(
+      message:,
+      own: neighbour_sender(state:),
+      has_home: option.is_some(state.residence),
+      own_realm: rules.realm_id,
+    )
+  {
+    neighbour_invite.Refused(frame:) -> writing(state:, frames: [frame])
+    neighbour_invite.Finds(by:, name:) ->
+      asks_store(
+        state:,
+        request: store.Homes(store.FindHome(by:, reader: state.character_id)),
+        kind: character_ask.FindingNeighbour(by:, name:),
+      )
+  }
+}
+
+/// The store's answer about the player an invite names.
+fn neighbour_found(
+  state state: State,
+  by by: store.HomeBy,
+  name name: String,
+  answer answer: Option(store.HomeAnswer),
+) -> #(State, List(Out)) {
+  let found =
+    neighbour_invite.found(
+      answer:,
+      by:,
+      name:,
+      neighbours: state.neighbouring.neighbours,
+      ignored_ids: ignored_characters(state:),
+    )
+  let #(state, outs) = case found {
+    neighbour_invite.Stops(frame:) -> writing(state:, frames: [frame])
+    neighbour_invite.LooksUp(name:, target:) -> #(state, [
+      LooksUpInvited(name:, target:),
+    ])
+  }
+  #(state, list.append(unanswered_logged(answer:), outs))
+}
+
+/// The client's 0x513.
+fn neighbour_invite_answered(
+  state state: State,
+  rules rules: Rules,
+  accept accept: Int,
+) -> #(State, List(Out)) {
+  case
+    neighbour_invite.answered(
+      accept:,
+      state: state.neighbouring,
+      own: neighbour_sender(state:),
+    )
+  {
+    neighbour_invite.Settled(state: neighbouring, effects:) ->
+      neighbour_decided(state: State(..state, neighbouring:), effects:)
+    neighbour_invite.Accepting(state: neighbouring, inviter:, effects:) -> {
+      let #(state, decided) =
+        neighbour_decided(state: State(..state, neighbouring:), effects:)
+      let #(state, asked) =
+        asks_store(
+          state:,
+          request: store.Neighbours(request: store.AcceptNeighbour(
+            account_id: rules.account_id,
+            character_id: state.character_id,
+            session_epoch: state.saves.session_epoch,
+            inviter: store.character_id(number: inviter.character_id),
+            limit: neighbours.limit,
+          )),
+          kind: character_ask.Neighbouring(asked: character_ask.AcceptingInvite(
+            inviter:,
+          )),
+        )
+      #(state, list.append(decided, asked))
+    }
+  }
+}
+
+/// A refusal of an evict or a level, or the store is asked to write it.
+fn neighbour_judged(
+  state state: State,
+  rules rules: Rules,
+  judged judged: neighbours.Judged,
+) -> #(State, List(Out)) {
+  let asks = fn(request, asked) {
+    asks_store(
+      state:,
+      request: store.Neighbours(request:),
+      kind: character_ask.Neighbouring(asked:),
+    )
+  }
+  case judged {
+    neighbours.Refused(frame:) -> writing(state:, frames: [frame])
+    neighbours.Evicts(neighbour:) ->
+      asks(
+        store.EvictNeighbour(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          neighbour: store.character_id(number: neighbour.character_id),
+        ),
+        character_ask.Evicting(neighbour:),
+      )
+    neighbours.Sets(neighbour:, level:) ->
+      asks(
+        store.SetNeighbourLevel(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          neighbour: store.character_id(number: neighbour.character_id),
+          level:,
+        ),
+        character_ask.Leveling(neighbour:, level:),
+      )
+  }
+}
+
+/// The store's answer to the write of a change of the neighbour links.
+fn neighbouring_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  asked asked: character_ask.NeighbourAsk,
+  answer answer: store.NeighbourAnswer,
+) -> #(State, List(Out)) {
+  let listed = state.neighbouring.neighbours
+  let realm_id = rules.realm_id
+  let cardless = fn(changed: #(List(neighbours.Neighbour), _)) {
+    #(changed.0, None, changed.1)
+  }
+  let changed = case asked {
+    character_ask.AcceptingInvite(inviter:) -> {
+      let player = who_row(state:, rules:)
+      neighbour_invite.accept_answered(
+        answer:,
+        neighbours: listed,
+        inviter:,
+        card: store.CharacterInfo(
+          character_id: state.character_id,
+          name: player.name,
+          faction_id: player.faction_id,
+          class_id: state.loaded.class_id,
+          path: player.path,
+          level: player.level,
+          last_saved_ms: step.unix_milliseconds(now:),
+        ),
+        realm_id:,
+      )
+    }
+    character_ask.Evicting(neighbour:) ->
+      neighbours.evicted(
+        neighbours: listed,
+        neighbour:,
+        own: neighbour_sender(state:),
+        answer:,
+        realm_id:,
+      )
+      |> result.map(cardless)
+    character_ask.Leveling(neighbour:, level:) ->
+      neighbours.level_saved(
+        neighbours: listed,
+        neighbour:,
+        level:,
+        answer:,
+        realm_id:,
+      )
+      |> result.map(cardless)
+  }
+  case changed {
+    Ok(#(listed, card, effects)) ->
+      neighbour_decided(
+        state: neighbouring_now(
+          state:,
+          neighbouring: neighbour_invite.State(
+            ..state.neighbouring,
+            neighbours: listed,
+          ),
+          card:,
+        ),
+        effects:,
+      )
+    Error(Nil) -> #(state, [
+      Ends(
+        level: LogError,
+        text: "the write of a neighbour link was answered with none it has",
+      ),
+    ])
+  }
+}
+
+/// The invite held ends as the character camps or no map takes it, and the inviter is told.
+fn neighbour_invite_left(state state: State) -> #(State, List(Out)) {
+  let #(neighbouring, effects) =
+    neighbour_invite.left(
+      state: state.neighbouring,
+      own: neighbour_sender(state:),
+    )
+  neighbour_decided(state: State(..state, neighbouring:), effects:)
 }
 
 /// The log lines and the frames of the friendship rule's effects, in order: the lines first, as
@@ -3683,6 +4226,7 @@ fn presence_read(
     friend_status.presented(
       state: state.friends,
       held: state.friendships,
+      neighbours: state.neighbouring.neighbours,
       asked:,
       row:,
       online:,
@@ -3817,6 +4361,7 @@ fn read_map(
     | character_ask.TakingMail(..)
     | character_ask.DeletingMail(..)
     | character_ask.Marketing(..)
+    | character_ask.Auctioning(..)
     | character_ask.SavingReport
     | character_ask.FindingReportedPlayer(..)
     | character_ask.SavingPlayerReport(..)
@@ -3829,6 +4374,8 @@ fn read_map(
     | character_ask.Decorating(..)
     | character_ask.FindingHome(..)
     | character_ask.ReadingHome(..)
+    | character_ask.FindingNeighbour(..)
+    | character_ask.Neighbouring(..)
     | character_ask.Readying
     | character_ask.Swapping(..)
     | character_ask.Loading ->
@@ -4073,6 +4620,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
+    | character_ask.AuctionUnanswered(..)
     | character_ask.ExpiryUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
@@ -4111,6 +4659,7 @@ fn ended_without_a_save(
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
+    | character_ask.AuctionUnanswered(..)
     | character_ask.ExpiryUnanswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
@@ -4442,7 +4991,9 @@ fn reset_next(
       #(State(..state, asking: Some(kind)), [
         AskCopy(
           map: own_copy(state:, world_id:),
-          message: map_message.ResetCopy,
+          message: map_message.ResetCopy(unless_made_since_unix_ms: reset_since(
+            asker,
+          )),
           kind:,
         ),
       ])
@@ -4465,6 +5016,14 @@ fn reset_next(
   }
 }
 
+/// What a reset asked by `asker` leaves alone: a match's, a copy made new since its start.
+fn reset_since(asker: character_ask.ResetAsker) -> Option(Int) {
+  case asker {
+    character_ask.ByMatch(started_unix_ms:, ..) -> Some(started_unix_ms)
+    character_ask.ByDialog(..) | character_ask.ByCommand(..) -> None
+  }
+}
+
 /// The copy's answer to a reset: the dialog that asked is told of it, and the command goes on to
 /// the next dungeon.
 fn reset_answered(
@@ -4479,7 +5038,7 @@ fn reset_answered(
     character_ask.ByCommand(..) ->
       reset_next(state:, asker:, worlds: rest, kept: kept || !done)
     // A copy that would not reset is entered as it is.
-    character_ask.ByMatch(copy:) ->
+    character_ask.ByMatch(copy:, ..) ->
       fired(state:, trigger: character_message.MatchMove(copy:))
     character_ask.ByDialog(visit:) -> #(state, [
       ToUnit(unit_message.ResetAnswered(
@@ -4529,8 +5088,8 @@ fn group_decided(
     #(state, list.flatten([logs, written, carried])),
     fn(done, effect) {
       case effect {
-        group.Enters(copy:, reset:) -> {
-          let #(state, outs) = entering_match(state: done.0, copy:, reset:)
+        group.Enters(copy:, entering:) -> {
+          let #(state, outs) = entering_match(state: done.0, copy:, entering:)
           #(state, list.append(done.1, outs))
         }
         group.Log(..)
@@ -4549,17 +5108,17 @@ fn between_maps(state: State) -> Bool {
   state.paused || option.is_some(state.leaving) || state.unit_ended
 }
 
-/// The move into the copy `copy` of the player's match is to be made, after a reset of the copy
-/// when `reset`. The player is owed it until the unit's facts decide it (`match_moved`): the
+/// The move into the copy `copy` of the player's match is to be made, as `entering` says. The
+/// player is owed it until the unit's facts decide it (`match_moved`): the
 /// answer of a unit that is leaving its map is dropped, and the next arrival or the end of a
 /// pause makes the move then. The reset is not asked here, since an ask ends the step and an
 /// arrival and a resume have more to do.
 fn entering_match(
   state state: State,
   copy copy: MapId,
-  reset reset: Bool,
+  entering entering: finder.Entering,
 ) -> #(State, List(Out)) {
-  let state = match_move_owed(state:, copy:, owed: Some(reset))
+  let state = match_move_owed(state:, copy:, owed: Some(entering))
   case between_maps(state) {
     True -> #(state, [])
     False -> fired(state:, trigger: character_message.MatchMove(copy:))
@@ -4569,7 +5128,7 @@ fn entering_match(
 fn match_move_owed(
   state state: State,
   copy copy: MapId,
-  owed owed: Option(Bool),
+  owed owed: Option(finder.Entering),
 ) -> State {
   State(..state, group: group.owes_move(state.group, copy:, owed:))
 }
@@ -4586,14 +5145,14 @@ fn match_moved(
 ) -> #(State, List(Out)) {
   case between_maps(state), group.owed_move(state.group, copy:) {
     True, _ | False, None -> #(state, [])
-    False, Some(True) ->
+    False, Some(finder.ResetFirst(started_unix_ms:)) ->
       reset_next(
-        state: match_move_owed(state:, copy:, owed: Some(False)),
-        asker: character_ask.ByMatch(copy:),
+        state: match_move_owed(state:, copy:, owed: Some(finder.AsItIs)),
+        asker: character_ask.ByMatch(copy:, started_unix_ms:),
         worlds: [copy.world_id],
         kept: False,
       )
-    False, Some(False) -> {
+    False, Some(finder.AsItIs) -> {
       let state = match_move_owed(state:, copy:, owed: None)
       case facts.life.dead || state.group.stands == Some(copy) {
         True -> #(state, [])
@@ -4609,7 +5168,6 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
     connection: rules.connection,
     character_id: state.character_id,
     name: state.loaded.name,
-    faction_id: state.loaded.faction_id,
     account_id: rules.account_id,
     session_epoch: state.saves.session_epoch,
     level: state.loaded.level,
@@ -5173,6 +5731,7 @@ pub fn without_player(tell tell: chat_tell.Tell) -> List(Out) {
     | chat_tell.Heard(..)
     | chat_tell.MailWaiting
     | chat_tell.OrderFilled(..)
+    | chat_tell.Auctioned(..)
     | chat_tell.NotHeard(..) -> []
   }
 }
@@ -5341,6 +5900,8 @@ fn forwarded(
       trade_asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.Market(asked:) ->
       market_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Auction(asked:) ->
+      auction_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.ItemStore(asked:) ->
       item_store_asked(state:, rules:, now:, seq:, asked:)
     intent_character.Decor(asked:) ->
@@ -8627,6 +9188,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Listed(..)
     | RunCommand(..)
     | Goes(..)
+    | LooksUpInvited(..)
     | StartsReportDeadline(..)
     | CancelsReportDeadline(..)
     | Fails(..)
@@ -14061,6 +14623,7 @@ fn timer_fired(
   case timer {
     character_message.MailTimer -> mail_waiting(state:, rules:)
     character_message.MarketTimer -> market_due(state:, rules:)
+    character_message.AuctionTimer -> auction_due(state:, rules:)
     character_message.SaveTimer -> {
       let #(state, outs) = pull(state:, rules:, now:, then: after_save.Playing)
       #(state, [StartsSaveTimer, ..outs])
@@ -14111,6 +14674,14 @@ fn timer_fired(
         friend_invite.due(invites: state.invites, invite:)
       invite_decided(state:, invites:, effects:)
     }
+    character_message.NeighbourInviteTimer -> {
+      let #(neighbouring, effects) =
+        neighbour_invite.due(
+          state: state.neighbouring,
+          own: neighbour_sender(state:),
+        )
+      neighbour_decided(state: State(..state, neighbouring:), effects:)
+    }
     // A round of a connection that is ending reads nothing and starts no other.
     character_message.FriendRoundTimer ->
       case rules.ending_by_ms {
@@ -14121,6 +14692,7 @@ fn timer_fired(
             decided: friend_status.fired(
               state: state.friends,
               held: state.friendships,
+              neighbours: state.neighbouring.neighbours,
             ),
           )
       }
@@ -14280,6 +14852,7 @@ fn pull(
           let #(state, behind) = left_behind(state:, unit_told: True)
           let #(invites, effects) = friend_invite.left(invites: state.invites)
           let #(state, invited) = invite_decided(state:, invites:, effects:)
+          let #(state, uninvited) = neighbour_invite_left(state)
           let #(state, ungrouped) =
             group_decided(
               state:,
@@ -14307,7 +14880,14 @@ fn pull(
             )
           #(
             state,
-            list.flatten([behind, invited, ungrouped, unguilded, unchannelled]),
+            list.flatten([
+              behind,
+              invited,
+              uninvited,
+              ungrouped,
+              unguilded,
+              unchannelled,
+            ]),
           )
         }
         // A logout ends the connection, and the drops in the holder end with it.

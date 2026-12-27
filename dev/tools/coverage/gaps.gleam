@@ -45,11 +45,11 @@ import genesis_prime/character/item_store/item_store
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/keys/keys
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_reward
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/collect_source
-import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
@@ -61,6 +61,7 @@ import genesis_prime/character/quest/tool_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/house
+import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track
@@ -178,7 +179,6 @@ pub fn registry() -> List(Entry) {
     flight_purchase.gaps(),
     rapid_transport.gaps(),
     seat.gaps(),
-    communicator.gaps(),
     communicator_call.gaps(),
     objective.gaps(),
     prerequisite.gaps(),
@@ -206,6 +206,7 @@ pub fn registry() -> List(Entry) {
     guild.gaps(),
     mail.gaps(),
     commodity.gaps(),
+    auction.gaps(),
     item_store.gaps(),
     store_catalog.gaps(),
     store_catalog_begin.gaps(),
@@ -222,6 +223,7 @@ pub fn registry() -> List(Entry) {
     world_entry.gaps(),
     plot_exit.gaps(),
     visit.gaps(),
+    neighbours.gaps(),
     casting.gaps(),
     daily_login.gaps(),
     contract_track.gaps(),

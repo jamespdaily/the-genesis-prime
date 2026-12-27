@@ -87,6 +87,7 @@ import genesis_prime/character/character_rule
 import genesis_prime/character/chat/chat
 import genesis_prime/character/loot_holder
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/quest_log
@@ -101,8 +102,8 @@ import genesis_prime/connection/effects.{
 import genesis_prime/connection/entry as connection_entry
 import genesis_prime/connection/state.{
   type EntryFrom, type Lookup, type Session, type Status, Asked, Entering,
-  FriendRows, FromCharacterSelect, FromInWorld, InWorld, Looking, NotPlaying,
-  Presence, Refused, Session, Waiting,
+  FriendRows, FromCharacterSelect, FromInWorld, InWorld, InvitedPresence,
+  Looking, NotPlaying, Presence, Refused, Session, Waiting,
 } as connection_state
 import genesis_prime/connection/unit_handle
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
@@ -184,6 +185,8 @@ fn outside_the_world(
         | option.Some(character_ask.Decorating(..))
         | option.Some(character_ask.FindingHome(..))
         | option.Some(character_ask.ReadingHome(..))
+        | option.Some(character_ask.FindingNeighbour(..))
+        | option.Some(character_ask.Neighbouring(..))
         | option.Some(character_ask.Gathering(..))
         | option.Some(character_ask.Changing(..))
         | option.Some(character_ask.SavingAchievements(..))
@@ -207,6 +210,7 @@ fn outside_the_world(
         | option.Some(character_ask.TakingMail(..))
         | option.Some(character_ask.DeletingMail(..))
         | option.Some(character_ask.Marketing(..))
+        | option.Some(character_ask.Auctioning(..))
         | option.Some(character_ask.SavingReport)
         | option.Some(character_ask.FindingReportedPlayer(..))
         | option.Some(character_ask.SavingPlayerReport(..))
@@ -395,7 +399,7 @@ pub fn deadline_due(
   now now: Now,
   deadline deadline: character_rule.Deadline,
 ) -> exchange.Handled(Session) {
-  fired_in_the_world(session:, now:, message: case deadline {
+  let message = case deadline {
     character_rule.OfQuests ->
       character_message.Timer(timer: character_message.QuestDeadlineTimer)
     character_rule.OfItems ->
@@ -408,9 +412,26 @@ pub fn deadline_due(
       character_message.Timer(timer: character_message.MailTimer)
     character_rule.OfMarket ->
       character_message.Timer(timer: character_message.MarketTimer)
+    character_rule.OfAuction ->
+      character_message.Timer(timer: character_message.AuctionTimer)
     character_rule.OfVisit ->
       character_message.Fired(trigger: character_message.VisitDue)
-  })
+    character_rule.OfNeighbourInvite ->
+      character_message.Timer(timer: character_message.NeighbourInviteTimer)
+  }
+  case deadline {
+    // The invite outlasts a map change, so its wait may end with the player between two maps.
+    character_rule.OfNeighbourInvite ->
+      connection_character.taken(session:, now:, message:)
+    character_rule.OfQuests
+    | character_rule.OfItems
+    | character_rule.OfLoot
+    | character_rule.OfChallenge
+    | character_rule.OfMail
+    | character_rule.OfMarket
+    | character_rule.OfAuction
+    | character_rule.OfVisit -> fired_in_the_world(session:, now:, message:)
+  }
 }
 
 /// The effects that start the quest deadline timer for the earliest time limit of the log, the
@@ -446,6 +467,10 @@ fn stay_timers_started(
         deadline_timer.StartDeadlineTimer(after_ms:),
       )
     }),
+    list.map(
+      auction.timer_started(state: character.auction, now_ms: now.monotonic_ms),
+      connection_effects.MovesDeadlineTimer(character_rule.OfAuction, _),
+    ),
     list.map(
       deadline_timer.moved(
         before: option.None,
@@ -883,6 +908,17 @@ pub fn looked(
           message: character_message.Presence(row:, asked:, online:),
         ),
       )
+    InvitedPresence(name:, target:),
+      step.Answer(FromGame(FromPresence(online:)))
+    ->
+      in_world_again(
+        holder:,
+        taken: connection_character.in_world_step(
+          session:,
+          now:,
+          message: character_message.InvitedPresence(name:, target:, online:),
+        ),
+      )
     FriendRows(reading:, ..), step.Answer(FromGame(FromFriends(found:))) ->
       in_world_again(
         holder:,
@@ -1113,6 +1149,15 @@ pub fn entry_answered(
                   held: _,
                 ))
                 |> result.unwrap(#(session, []))
+              let neighbour_uninvited =
+                world_entry.neighbour_invite_held(entry:)
+                |> result.map(fn(held) {
+                  connection_character.neighbour_invite_left(
+                    neighbouring: held.0,
+                    own: held.1,
+                  )
+                })
+                |> result.unwrap([])
               // No map takes the player, so it is in the world no more.
               let unlisted =
                 connection_character.who_effect(effect: who_list.exit(
@@ -1122,7 +1167,13 @@ pub fn entry_answered(
               let written = [
                 connection_state.log(session:, level: LogWarning, text: warning),
                 unlisted,
-                ..list.flatten([left, unguilded, unchannelled, uninvited])
+                ..list.flatten([
+                  left,
+                  unguilded,
+                  unchannelled,
+                  uninvited,
+                  neighbour_uninvited,
+                ])
               ]
               case
                 world_entry.refused_save(
@@ -1163,8 +1214,10 @@ pub fn entry_answered(
     | step.Answer(FromStore(store.ForTitles(..)))
     | step.Answer(FromStore(store.ForBind(..)))
     | step.Answer(FromStore(store.ForFriendships(..)))
+    | step.Answer(FromStore(store.ForNeighbours(..)))
     | step.Answer(FromStore(store.ForMail(..)))
     | step.Answer(FromStore(store.ForMarket(..)))
+    | step.Answer(FromStore(store.ForAuctionHouse(..)))
     | step.Answer(FromStore(store.ForSupport(..)))
     | step.Answer(FromStore(store.ForKeySets(..)))
     | step.Answer(FromStore(store.ForOwnStatus(..)))
@@ -1342,6 +1395,7 @@ fn entry_not_answered(
     | character_ask.MailUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
+    | character_ask.AuctionUnanswered(..)
     | character_ask.SaveUnanswered(..)
     | character_ask.ExpiryUnanswered(..)
     | character_ask.Lost(..) ->

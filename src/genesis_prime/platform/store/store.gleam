@@ -6,6 +6,7 @@ import genesis_prime/data/message/friendship_presence.{
   type FriendshipPresence, Available,
 }
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type HousingDecorInfoId,
   type Item2Id, type RaceId, CharacterCustomizationLabelId,
@@ -13,6 +14,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/world/grid_point.{type GridPoint}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
+import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
 import gleam/bool
 import gleam/list
@@ -822,7 +824,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -839,6 +841,7 @@ pub type Request {
   Titles(request: TitlesRequest)
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
+  Neighbours(request: NeighbourRequest)
   Mail(request: MailRequest)
   Support(request: SupportRequest)
   KeySets(request: KeySetsRequest)
@@ -851,6 +854,7 @@ pub type Request {
   Decor(request: DecorRequest)
   Guilds(request: GuildsRequest)
   Market(request: MarketRequest)
+  AuctionHouse(request: AuctionRequest)
 }
 
 /// A commodity order as the store holds it.
@@ -960,6 +964,197 @@ pub type MarketAnswer {
   MarketNotHeld
   /// A check or a key refused a row, so nothing was stored.
   MarketRefused(constraint: String)
+}
+
+/// What the auction house asks the store. Each write is one transaction on the asking
+/// character's row lock (genesis_prime/platform/store/auction_requests).
+pub type AuctionRequest {
+  /// A new auction of a held stack (`NewAuction`). Answered by `ForAuctionHouse` with
+  /// `AuctionPosted`, `AuctionRefused`, `AuctionNotHeld` or `AuctionConstraintRefused`.
+  PostAuction(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    listing: NewAuction,
+  )
+  /// A bid, or a buyout when `bid` is the auction's buyout. `credits_held` is what the
+  /// character's purse holds, `bid_limit` the most auctions it leads and `rake_percent` the
+  /// broker's cut. Answered with `AuctionBidTaken`, `AuctionRefused` or `AuctionNotHeld`.
+  BidOnAuction(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    auction_id: Int,
+    bid: Int,
+    credits_held: Int,
+    bid_limit: Int,
+    rake_percent: Int,
+  )
+  /// The seller takes an auction with no bid back. Answered with `AuctionCancelled`,
+  /// `AuctionRefused` or `AuctionNotHeld`.
+  CancelAuction(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    auction_id: Int,
+  )
+  /// Ends the auctions the character sells or leads whose time is over, and lists the ones
+  /// left. Answered with `AuctionsSettled` or `AuctionNotHeld`.
+  SettleAuctions(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    rake_percent: Int,
+  )
+  /// One page of the auctions that match. Answered with `AuctionsFound`.
+  SearchAuctions(search: AuctionSearch)
+}
+
+/// A stack to be listed for auction: the stack as the login holds it, the prices, the listing
+/// cost, the purse it is paid from, the most auctions the character lists, how long it lasts
+/// and what a search reads of the item.
+pub type NewAuction {
+  NewAuction(
+    item: HeldItem,
+    min_bid: Int,
+    buyout: Int,
+    fee: Int,
+    credits_held: Int,
+    listing_limit: Int,
+    lifetime_seconds: Int,
+    facts: AuctionFacts,
+  )
+}
+
+/// What a search reads of an auctioned item, worked out from the tables when it is posted.
+/// `rune_types` holds the type of each rune slot, 1 to 7, and `properties` each UnitProperty2
+/// id the item gives with its value.
+pub type AuctionFacts {
+  AuctionFacts(
+    family: Int,
+    category: Int,
+    item_type: Int,
+    quality: Int,
+    item_level: Int,
+    race_mask: Int,
+    class_mask: Int,
+    faction_id: Int,
+    required_level: Int,
+    proficiency_mask: Int,
+    rune_types: List(Int),
+    properties: List(#(Int, Float)),
+  )
+}
+
+/// Which items a search looks among.
+pub type AuctionSelect {
+  ByFamily(family: Int)
+  ByCategory(category: Int)
+  ByType(item_type: Int)
+  ByItems(item2_ids: List(Int))
+}
+
+/// What a search's page is ordered by.
+pub type AuctionOrder {
+  /// The larger of the minimum bid and the current bid.
+  ByMinBid
+  /// The buyout, the auctions with none last in both directions.
+  ByBuyout
+  ByTimeLeft
+  /// The item's value of a UnitProperty2, 0 for one it does not give.
+  ByProperty(property_id: Int)
+}
+
+/// Who an item must be usable by: ids of 0 are not asked, and `proficiencies` is the mask of
+/// the asked class, 0 for no class.
+pub type Wearable {
+  Wearable(
+    race_id: Int,
+    class_id: Int,
+    faction_id: Int,
+    level: Int,
+    proficiencies: Int,
+  )
+}
+
+/// A search of the auctions with time left. Each list and bound narrows it; `buyout_max` 0
+/// asks none.
+pub type AuctionSearch {
+  AuctionSearch(
+    select: AuctionSelect,
+    property_least: List(#(Int, Float)),
+    property_most: List(#(Int, Float)),
+    level_min: Int,
+    level_max: Int,
+    quality_min: Int,
+    quality_max: Int,
+    rune_slots: List(#(Int, Int)),
+    buyout_max: Int,
+    wearable: Wearable,
+    order: AuctionOrder,
+    reverse: Bool,
+    page: Int,
+  )
+}
+
+/// A character an auction names, for the message and the tell it gets.
+pub type Party {
+  Party(character_id: CharacterId, name: String)
+}
+
+/// The number of the party's character, 0 for no one.
+pub fn party_number(party party: Option(Party)) -> Int {
+  case party {
+    Some(party) -> character_id_number(party.character_id)
+    None -> 0
+  }
+}
+
+/// An auction as the store holds it: its seller and its leader (each `None` when there is none
+/// or it was deleted), its prices with a `buyout` of 0 for none, the milliseconds left (0 or
+/// less for one that ran out) and the item.
+pub type ItemAuction {
+  ItemAuction(
+    auction_id: Int,
+    seller: Option(Party),
+    bidder: Option(Party),
+    min_bid: Int,
+    buyout: Int,
+    current_bid: Int,
+    ends_in_ms: Int,
+    item: MailedItem,
+  )
+}
+
+/// What the store answers an `AuctionRequest`. `next_end_in_ms` is how long until the first
+/// auction the character sells or leads runs out.
+pub type AuctionAnswer {
+  AuctionPosted(auction: ItemAuction, credits: Int, next_end_in_ms: Option(Int))
+  /// A bid that stands, `bought` when it was the buyout. `outbid` is the leader it took the
+  /// lead from, `auction` the auction as it stands after; a bought one holds the price paid
+  /// and no leader, since the asker is its buyer and its row is gone.
+  AuctionBidTaken(
+    auction: ItemAuction,
+    credits: Int,
+    bought: Bool,
+    outbid: Option(Party),
+    next_end_in_ms: Option(Int),
+  )
+  AuctionCancelled(auction: ItemAuction, next_end_in_ms: Option(Int))
+  /// `ended` are the auctions this settlement ended, `auctions` those the character still
+  /// sells or leads.
+  AuctionsSettled(
+    ended: List(ItemAuction),
+    auctions: List(ItemAuction),
+    next_end_in_ms: Option(Int),
+  )
+  AuctionsFound(total: Int, auctions: List(ItemAuction))
+  /// Nothing changed; `auction` is the one asked for, when there is one.
+  AuctionRefused(refusal: auction.Refusal, auction: Option(ItemAuction))
+  /// A later login holds the character, or the purse or the stack is not as held.
+  AuctionNotHeld
+  /// A check or a key refused a row, so nothing was stored.
+  AuctionConstraintRefused(constraint: String)
 }
 
 /// What the guilds service and a founder's connection ask the store.
@@ -1534,11 +1729,12 @@ pub type ChatMember {
 }
 
 /// What a mail row is: one a character wrote, the price of a cash on delivery, or a letter of
-/// the commodity exchange.
+/// the commodity exchange or of the auction house.
 pub type MailKind {
   Written
   Payment
   Exchange(letter: order_book.LetterKind)
+  Auctioned(letter: auction.LetterKind)
 }
 
 /// What a mail is, from its `character_mail.kind`.
@@ -1552,7 +1748,12 @@ pub fn mail_kind(number number: Int) -> MailKind {
     5 -> Exchange(letter: order_book.Sold)
     6 -> Exchange(letter: order_book.SellCancelled)
     7 -> Exchange(letter: order_book.SellExpired)
-    _ -> panic as "the mail's kind check allows 0 to 7"
+    8 -> Auctioned(letter: auction.Sold)
+    9 -> Auctioned(letter: auction.Won)
+    10 -> Auctioned(letter: auction.Outbid)
+    11 -> Auctioned(letter: auction.Expired)
+    12 -> Auctioned(letter: auction.Cancelled)
+    _ -> panic as "the mail's kind check allows 0 to 12"
   }
 }
 
@@ -1565,6 +1766,17 @@ pub fn letter_kind_number(kind kind: order_book.LetterKind) -> Int {
     order_book.Sold -> 5
     order_book.SellCancelled -> 6
     order_book.SellExpired -> 7
+  }
+}
+
+/// The `character_mail.kind` of a letter of the auction house (migration 0119).
+pub fn auction_letter_number(kind kind: auction.LetterKind) -> Int {
+  case kind {
+    auction.Sold -> 8
+    auction.Won -> 9
+    auction.Outbid -> 10
+    auction.Expired -> 11
+    auction.Cancelled -> 12
   }
 }
 
@@ -1807,6 +2019,63 @@ pub type AcceptRefusal {
   PairHeld
   /// The character holds as many friend rows as the request's limit and none for the pair.
   ListFull
+}
+
+/// What the player's neighbour links ask the store, each one transaction that changes rows only
+/// while the character's `session_epoch` is still `session_epoch`. A link is two rows, one in
+/// each home. All are answered by `ForNeighbours`, an old login by `NeighbourNotHeld`.
+pub type NeighbourRequest {
+  /// Stores the link of the character with the character `inviter`, which invited it: both rows
+  /// or none, each home holding at most `limit` neighbours, after the row locks of both
+  /// characters, the lower id first. Only the accepter's epoch is tested. A row that exists
+  /// already is kept and counts as made. Answered `NeighbourAccepted`, `NeighbourListFull` or
+  /// `NeighbourGone`.
+  AcceptNeighbour(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    inviter: CharacterId,
+    limit: Int,
+  )
+  /// Deletes both rows of the link with `neighbour`, after the same locks. Answered
+  /// `NeighbourEvicted`, also when no row was there.
+  EvictNeighbour(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    neighbour: CharacterId,
+  )
+  /// Sets the level the character's own home gives `neighbour`. Answered `NeighbourLevelSet`,
+  /// or `NeighbourMissing` when the home holds no row of it.
+  SetNeighbourLevel(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    neighbour: CharacterId,
+    level: NeighbourLevel,
+  )
+}
+
+/// One neighbour of a character: what the character table keeps of the neighbour, and the level
+/// the character's own home gives it.
+pub type HeldNeighbour {
+  HeldNeighbour(card: CharacterInfo, level: NeighbourLevel)
+}
+
+/// What the store answers a `NeighbourRequest`.
+pub type NeighbourAnswer {
+  /// Both rows are stored: `neighbour` is the inviter as the accepter's home holds it, and
+  /// `their_level` the level the inviter's home gives the accepter.
+  NeighbourAccepted(neighbour: HeldNeighbour, their_level: NeighbourLevel)
+  /// The home of this side holds `limit` neighbours, so nothing was stored.
+  NeighbourListFull(role: AcceptRole)
+  /// The inviter's character, or a home of one of the two, is gone: nothing was stored.
+  NeighbourGone
+  NeighbourEvicted
+  NeighbourLevelSet
+  NeighbourMissing
+  /// A later login holds the character: nothing was changed.
+  NeighbourNotHeld
 }
 
 /// What a character info lookup asks the store.
@@ -2781,6 +3050,7 @@ pub type Answer {
   ForTitles(answer: TitlesAnswer)
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
+  ForNeighbours(answer: NeighbourAnswer)
   ForMail(answer: MailAnswer)
   ForSupport(answer: SupportAnswer)
   ForKeySets(answer: KeySetsAnswer)
@@ -2792,6 +3062,7 @@ pub type Answer {
   ForDecor(answer: DecorAnswer)
   ForGuilds(answer: GuildsAnswer)
   ForMarket(answer: MarketAnswer)
+  ForAuctionHouse(answer: AuctionAnswer)
 }
 
 /// What the store answers a `MailRequest`.
@@ -3154,6 +3425,8 @@ pub type WorldAnswer {
   /// (`friendships`, by friendship id, a character's own only; none for a character with no row)
   /// and, for each of those entries, what the character it names is in the character table
   /// (`friend_cards`, in the same order)
+  /// and the neighbours of its home, each with its level and what the character table keeps of
+  /// it (`neighbours`, in character id order)
   /// and the GenericUnlockEntry ids its account holds (`generic_unlocks`, in id order; none for
   /// an account that holds none) and the entries of its account's inventory
   /// (`account_items`, in entry id order) and the entitlements its account has stored counts of
@@ -3204,6 +3477,7 @@ pub type WorldAnswer {
     own_status: OwnStatus,
     friendships: List(HeldFriendship),
     friend_cards: List(CharacterInfo),
+    neighbours: List(HeldNeighbour),
     residence: Option(HeldResidence),
     decor: List(HeldDecor),
     rest_experience: Int,

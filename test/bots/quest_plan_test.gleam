@@ -1189,6 +1189,7 @@ pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wai
   assert quest_plan.activation_cooldown_ms(
       tables: fixture_tables.shared(),
       creature: 73_735,
+      subject: prerequisite.bare_subject(),
     )
     == Ok(1500)
   fixture_tables.changed(
@@ -1196,7 +1197,11 @@ pub fn an_activation_cooldown_the_tables_do_not_give_is_an_error_and_never_a_wai
     id: 87_061,
     with: [#("spellCoolDownIdGlobal", Integer(987_654_321))],
     body: fn(tables) {
-      assert quest_plan.activation_cooldown_ms(tables:, creature: 73_735)
+      assert quest_plan.activation_cooldown_ms(
+          tables:,
+          creature: 73_735,
+          subject: prerequisite.bare_subject(),
+        )
         == Error(
           quest_plan.Unreadable(spell_plan.NoRow(
             table: "SpellCoolDown",
@@ -1224,7 +1229,12 @@ pub fn a_press_waits_the_longest_time_that_an_earlier_press_of_its_spell_holds_i
   use tables <- fixture_tables.changed(table: "Spell4", id: spell4_id, with: [
     #("spellCoolDown", Integer(own_ms)),
   ])
-  assert quest_plan.activation_wait_ms(tables:, creature:, cooldown_ms:)
+  assert quest_plan.activation_wait_ms(
+      tables:,
+      creature:,
+      subject: prerequisite.bare_subject(),
+      cooldown_ms:,
+    )
     == wait_ms
     as {
       "the wait of Creature2 "
@@ -2737,17 +2747,18 @@ pub fn a_quest_with_one_receiver_standing_among_several_is_taken_test() -> Nil {
 pub fn a_quest_with_no_creature_receiver_that_is_not_flagged_is_taken_as_before_test() -> Nil {
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
-  // Quest2 9113 and 9127 hold flags 0, a creature that gives each (53533, 53620) and no
-  // creature that receives them (`table_rows -- Quest2 9113 9127`). Only a quest held
-  // Achieved is offered a turn-in by the client when its flag bit 0 is clear (0x140553030), so
-  // it is taken first, and the server completes or the communicator turns it in.
+  // Quest2 9113 holds flags 0, a creature that gives it (53533) and no creature that receives
+  // it (`table_rows -- Quest2 9113`). Only a quest held Achieved is offered a turn-in by the
+  // client when its flag bit 0 is clear (0x140553030), so it is taken first, and the server
+  // completes or the communicator turns it in. Quest 9127 was a second example only while the
+  // fixture lacked Creature2 24187, which receives it (questIdReceive11).
   let tables = fixture_tables.shared()
   let sources =
     quest_plan_support.zone_sources_over(
       tables:,
       spawned: quest_plan_support.everyone_spawned(tables:),
     )
-  list.each([9113, 9127], fn(quest) {
+  list.each([9113], fn(quest) {
     assert creature2.all(tables)
       |> list.filter(fn(row) {
         list.contains(creature_quest.received_quest_ids(row), quest)
@@ -3422,4 +3433,31 @@ pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_t
         as "the account is the same stop, with no groups"
     },
   )
+}
+
+pub fn the_walker_uses_the_link_or_the_pane_of_a_type_12_objective_with_no_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 6440's type 12 objectives name no creature (data 0): the server counts the use of
+  // the creature that links the slot (29398, 29400) and of the pane, which alone counts for
+  // index 3 (pane 8090, Creature2 29058).
+  let sources = quest_plan_support.sources()
+  let assert Ok(quest) = quest_row.quest_of(tables: sources.tables, id: 6440)
+    as "the fixture holds quest 6440"
+  let actions =
+    list.index_map(quest.objectives, fn(objective, slot) {
+      quest_plan.slot_action(
+        sources:,
+        quest_id: 6440,
+        slot:,
+        objective:,
+        stored: 0,
+      )
+    })
+  assert list.drop(actions, 1)
+    == [
+      UseUnit(6440, 1, 29_398),
+      UseUnit(6440, 2, 29_400),
+      UseUnit(6440, 3, 29_058),
+    ]
+    as string.inspect(actions)
 }

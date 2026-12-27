@@ -122,6 +122,7 @@ pub fn message_0x07dd_asks_the_store_for_the_character_then_the_map_and_the_answ
             own_status: store.no_own_status,
             friendships: [],
             friend_cards: [],
+            neighbours: [],
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -509,6 +510,7 @@ pub fn an_answer_that_is_none_world_entry_asked_for_is_a_bug_with_reason_8_and_a
               own_status: store.no_own_status,
               friendships: [],
               friend_cards: [],
+              neighbours: [],
               residence: None,
               decor: [],
               rest_experience: 0,
@@ -619,18 +621,7 @@ pub fn the_end_of_sessions_in_the_world_claims_again_and_the_claim_puts_the_play
   assert support.effects_of(taken)
     == [
       OwnEffect(StartTimer(TimerId(1), 100)),
-      OwnEffect(CancelTimer(TimerId(2))),
-      OwnEffect(CancelTimer(TimerId(10))),
-      OwnEffect(CancelTimer(TimerId(11))),
-      OwnEffect(CancelTimer(TimerId(13))),
-      OwnEffect(CancelTimer(TimerId(17))),
-      OwnEffect(CancelTimer(TimerId(21))),
-      OwnEffect(CancelTimer(TimerId(18))),
-      OwnEffect(CancelTimer(TimerId(23))),
-      OwnEffect(CancelTimer(TimerId(25))),
-      OwnEffect(CancelTimer(TimerId(27))),
-      OwnEffect(CancelTimer(TimerId(28))),
-      OwnEffect(CancelTimer(TimerId(30))),
+      ..game_connection_support.stay_timers_cancelled()
     ]
     as "Sessions is likely still restarting, so the claim waits a moment, as in character select; the save, quest reset, quest deadline, item expiry, loot holder, challenge, daily login, who list, mail, commodity exchange, friend status and visit timers are cancelled meanwhile"
   assert support.writes(taken) == [] as "the client sees nothing"

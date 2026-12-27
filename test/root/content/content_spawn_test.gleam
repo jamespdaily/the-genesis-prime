@@ -49,8 +49,8 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 462
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, and nothing else"
+  assert list.length(rows) == 496
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, and nothing else"
   let #(cave_pads, rows) =
     list.partition(rows, fn(row) { row.creature_id == 37_865 })
   assert list.length(cave_pads) == 44
@@ -67,6 +67,9 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
   let #(skullcano, others) =
     list.partition(others, fn(row) { row.world_id == 1263 })
   assert list.length(skullcano) == 89 as "89 of them are in world 1263"
+  let #(infestation, others) =
+    list.partition(others, fn(row) { row.world_id == 1232 })
+  assert list.length(infestation) == 34 as "34 of them are in world 1232"
   let #(xenobreeders, others) =
     list.partition(others, fn(row) { row.creature_id == 36_884 })
   let #(pads, daguns) =
@@ -111,6 +114,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
       ids(195, 221),
       ids(338, 341),
       [SpawnId(369), SpawnId(28), SpawnId(125)],
+      ids(463, 496),
       ids(374, 462),
       ids(186, 194),
       ids(222, 337),
@@ -120,7 +124,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
       ids(126, 137),
       ids(1, 27),
     ])
-    as "in world and id order: the rows of world 382, the Xenobreeder of world 426, which the identity column gave 28, the exit pad of world 1229, given 125, the rows of world 1271, the rows of world 1336 from 29, its doors from 126 and Gurka as 137, then the Daguns of world 3460 from 1; migration 0124 took the ids from 138, migration 0126 took the ids from 182, migration 0127 from 338 and migration 0129 from 374, whose rows of world 1263 come before world 1271's"
+    as "in world and id order: the rows of world 382, the Xenobreeder of world 426, which the identity column gave 28, the exit pad of world 1229, given 125, the rows of world 1271, the rows of world 1336 from 29, its doors from 126 and Gurka as 137, then the Daguns of world 3460 from 1; migration 0124 took the ids from 138, migration 0126 took the ids from 182, migration 0127 from 338, migration 0129 from 374, whose rows of world 1263 come before world 1271's, and migrations 0138 and 0139 from 463, whose rows of world 1232 come before those"
 }
 
 pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_gets_its_empty_term_test() -> Nil {

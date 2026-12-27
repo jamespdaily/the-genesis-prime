@@ -1,5 +1,6 @@
-//// What world entry sends of the login lists: 0x03BE, the friends list, and 0x03A6, the player's own
-//// status (`genesis_prime/character/world_entry`). Expected values come from these places.
+//// What world entry sends of the login lists: 0x03BE, the friends list, 0x03A6, the player's own
+//// status, and after them 0x0507, the neighbour list (`genesis_prime/character/world_entry`).
+//// Expected values come from these places.
 //// - `opcode.0x3be`: an empty list (a count of 0, the 16 bits 00 00) is what ends the
 ////   Social window's "Friends list is loading!". The entries the store holds for the character
 ////   (its ignored and rival characters) follow in the entry layout of the reader `0x14009bd70`,
@@ -60,11 +61,18 @@ pub fn a_play_sends_the_empty_friends_list_after_the_character_state_test() -> N
     let ids = cast_support.ids(frames:)
     case sent {
       True -> {
-        assert list.drop_while(ids, fn(id) { id != 0x025E }) |> list.take(5)
-          == [0x025E, 0x00AE, friendship_list.message_id, 0x03A6, 0x035F]
+        assert list.drop_while(ids, fn(id) { id != 0x025E }) |> list.take(6)
+          == [
+            0x025E,
+            0x00AE,
+            friendship_list.message_id,
+            0x03A6,
+            0x0507,
+            0x035F,
+          ]
           as {
             name
-            <> ": 0x3BE follows 0x25E and its 0xAE and precedes 0x35F, with 0x3A6 after it"
+            <> ": 0x3BE follows 0x25E and its 0xAE, with 0x3A6 and 0x507 after it and then 0x35F"
           }
         assert world_entry_support.only_frame(
             frames:,
@@ -77,6 +85,7 @@ pub fn a_play_sends_the_empty_friends_list_after_the_character_state_test() -> N
       False -> {
         assert !list.contains(ids, friendship_list.message_id)
           && !list.contains(ids, friendship_status.message_id)
+          && !list.contains(ids, 0x0507)
           as {
             name
             <> ": the game object keeps the lists it was sent, so none is sent again"
@@ -107,8 +116,8 @@ pub fn world_entry_login_lists_saved_test() -> Nil {
     )
   let frames = world_entry_support.frames_of(effects:)
   assert list.drop_while(cast_support.ids(frames:), fn(id) { id != 0x025E })
-    |> list.take(5)
-    == [0x025E, 0x00AE, friendship_list.message_id, 0x03A6, 0x035F]
+    |> list.take(6)
+    == [0x025E, 0x00AE, friendship_list.message_id, 0x03A6, 0x0507, 0x035F]
     as "the list with entries is in the place of the empty one: after 0x25E and its 0xAE, before 0x35F"
   assert world_entry_support.friendship_lists(frames:)
     == [

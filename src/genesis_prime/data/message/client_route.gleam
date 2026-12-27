@@ -6,6 +6,7 @@
 
 /// A feature that takes messages.
 pub type Feature {
+  Auction
   Market
   Trade
   Repair
@@ -39,10 +40,16 @@ pub type Route {
 /// The messages the character takes after its unit, which arrive inside 0x038C
 /// with the player in the world, in the schema's order.
 pub const after_unit = [
+  Route(0x03ED, Auction, []),
   Route(0x03EC, Market, []),
+  Route(0x0269, Auction, []),
   Route(0x0093, Market, []),
   Route(0x03E6, Market, []),
   Route(0x06DA, Market, [PictureFact, PlaceFact]),
+  Route(0x0094, Auction, []),
+  Route(0x055E, Auction, [PictureFact, PlaceFact]),
+  Route(0x06DC, Auction, [PictureFact, PlaceFact]),
+  Route(0x07DC, Auction, []),
   Route(0x018D, Trade, []),
   Route(0x0190, Trade, []),
   Route(0x0194, Trade, []),
@@ -69,6 +76,10 @@ pub const after_unit = [
   Route(0x04EC, HousingDecor, [PictureFact, LifeFact, PlaceFact]),
   Route(0x04E6, HousingDecor, []),
   Route(0x0531, HousingVisit, [LifeFact, PlaceFact]),
+  Route(0x0512, FriendWindow, []),
+  Route(0x0513, FriendWindow, []),
+  Route(0x0515, FriendWindow, []),
+  Route(0x0518, FriendWindow, []),
   Route(0x052E, HousingVisit, [LifeFact, PlaceFact]),
   Route(0x0411, Instance, [LifeFact]),
   Route(0x057C, Instance, [LifeFact]),
@@ -76,6 +87,10 @@ pub const after_unit = [
   Route(0x07B4, Instance, [LifeFact]),
   Route(0x05EF, Finder, [LifeFact]),
   Route(0x05F3, Finder, [LifeFact]),
+  Route(0x05F8, Finder, [LifeFact]),
+  Route(0x05F9, Finder, [LifeFact]),
+  Route(0x05B6, Finder, [LifeFact]),
+  Route(0x05B2, Finder, [LifeFact]),
   Route(0x05B4, Finder, [LifeFact]),
   Route(0x05B5, Finder, [LifeFact]),
   Route(0x05C8, Finder, [LifeFact]),

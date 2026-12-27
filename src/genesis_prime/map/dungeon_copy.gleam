@@ -11,11 +11,12 @@
 //// the last player goes, at t      ─▶ empty since t
 //// a join that finds no player     ─▶ 600,000 ms or more after t: made new, at the join
 //// a reset asked of an empty copy  ─▶ made new, at the reset
+//// a reset for a match begun at m  ─▶ refused by a copy made new at m or later
 //// made new                        ─▶ nothing stays dead
 //// ```
 ////
-//// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/world/dungeon
-////   `is_dungeon`).
+//// - **A dungeon**, here, is a World row of the dungeon kind or a built expedition
+////   (genesis_prime/data/world/dungeon `is_dungeon`).
 //// - **What is killed stays dead** until the reset: bezgelor's own choice for an instance, a
 ////   marked guess.
 //// - **The reset** after 10 minutes with no player inside is bezgelor's time, a marked
@@ -120,6 +121,14 @@ pub fn reset(copy copy: Copy, now now: Now) -> Copy {
         made_new_at_unix_ms: Some(step.unix_milliseconds(now:)),
         emptied_at_ms: None,
       )
+  }
+}
+
+/// Whether the copy was made new at the Unix time `unix_ms` or later.
+pub fn made_new_since(copy copy: Copy, unix_ms unix_ms: Int) -> Bool {
+  case copy {
+    DungeonCopy(made_new_at_unix_ms: Some(made_ms), ..) -> made_ms >= unix_ms
+    DungeonCopy(made_new_at_unix_ms: None, ..) | NoDungeon -> False
   }
 }
 

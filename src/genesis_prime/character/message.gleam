@@ -426,9 +426,12 @@ pub type Message {
   /// The shell read whether the character of `row`, which the client's 0x597 `asked` is about, is
   /// online (the registry's name lookup), and tells the character so that it writes the 0x0599.
   Presence(row: store.CharacterInfo, asked: CharacterInfoRequest, online: Bool)
+  /// The shell read whether the player `name`, the character `target`, whom the character
+  /// invites to be neighbours, is online (`character_rule.LooksUpInvited`).
+  InvitedPresence(name: String, target: Int, online: Bool)
   /// The player is in the world: the who index is told its row.
   WhoEntered
-  /// The player is in the world: the rounds of its friends' status start.
+  /// The player is in the world: the rounds of its friends' and neighbours' status start.
   FriendsEntered
   /// The who table's rows the host read for `reading` (`character_rule.ReadFriends`), or
   /// `Error(Nil)` when there was no table.
@@ -499,11 +502,16 @@ pub type Timer {
   MailTimer
   /// The next moment one of the player's commodity orders runs out.
   MarketTimer
+  /// The next moment one of the player's item auctions, sold or led, runs out.
+  AuctionTimer
   /// The next UTC midnight, the start of the next login day.
   DailyLoginTimer
   /// The invite numbered `invite` has waited out its time
   /// (genesis_prime/character/friendship/friend_invite `timeout_ms`).
   InviteTimer(invite: Int)
+  /// The held invite to be neighbours has waited out its time
+  /// (genesis_prime/character/residence/neighbour_invite `timeout_ms`).
+  NeighbourInviteTimer
   /// The wait after the groups service was lost is over.
   GroupRetryTimer
   /// The wait after the guilds service was lost is over.
@@ -514,7 +522,8 @@ pub type Timer {
   GuildInviteTimer(invite: Int)
   /// The timer that tells the who index the row again fired.
   WhoResendTimer
-  /// The round of the friends' status is due (genesis_prime/character/friendship/friend_status).
+  /// The round of the friends' and neighbours' status is due
+  /// (genesis_prime/character/friendship/friend_status).
   FriendRoundTimer
   /// The time limit of the challenge the player is playing.
   ChallengeTimer

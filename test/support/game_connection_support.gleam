@@ -178,6 +178,16 @@ import unit/movement/pad_support
 import unit/movement/projector_support
 import unit/spell/strike_support
 
+/// The cancels of every timer that runs while the player stays in the world, in the order the
+/// connection sends them when a stay pauses or ends: one row for each stay timer.
+pub fn stay_timers_cancelled() -> List(
+  step.Effect(step.ConnectionEffect(Request)),
+) {
+  list.map([2, 10, 11, 13, 17, 21, 18, 23, 25, 27, 28, 29, 30], fn(number) {
+    OwnEffect(CancelTimer(TimerId(number)))
+  })
+}
+
 /// What the tests' game connections are made with: a realm id and a
 /// character limit the hello and the list must carry, the number of character
 /// slots a create is told, the client's tables and a deadline.
@@ -1004,6 +1014,7 @@ pub fn joining_holding_rested(
           own_status: store.no_own_status,
           friendships:,
           friend_cards: [],
+          neighbours: [],
           residence:,
           decor:,
           rest_experience:,
@@ -1692,6 +1703,7 @@ pub fn entered_stocking_with_quests(
             own_status: store.no_own_status,
             friendships: [],
             friend_cards: [],
+            neighbours: [],
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -3150,6 +3162,7 @@ pub fn entered_with_dev_commands(
             own_status: store.no_own_status,
             friendships: [],
             friend_cards: [],
+            neighbours: [],
             residence: None,
             decor: [],
             rest_experience: 0,

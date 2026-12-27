@@ -28,6 +28,7 @@ import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
 }
 import genesis_prime/data/message/amp_reset_request.{type AmpResetRequest}
+import genesis_prime/data/message/auction_asked.{type AuctionAsked}
 import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -130,6 +131,8 @@ pub type Intent {
   Repair(asked: RepairAsked)
   /// One of the commodity exchange's messages.
   Market(asked: MarketAsked)
+  /// One of the auction house's messages.
+  Auction(asked: AuctionAsked)
   /// The item store's catalog request, purchases and history request.
   ItemStore(asked: ItemStoreAsked)
   /// 0x050B, the change of decor, or 0x04E7, the use of a decor item from the bags.

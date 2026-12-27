@@ -42,6 +42,7 @@ pub fn the_viewer_writes_public_event_news_to_its_own_connection_test() -> Nil {
       status: Succeeded,
       count: 25,
       needed: 25,
+      counted: 25,
       dynamic_required: 0,
       elapsed_ms: 5000,
       place: Some(WorldLocation2Id(18_766)),

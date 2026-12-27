@@ -157,6 +157,20 @@ class DungeonScan(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(dungeon_scan.standable(surfaces), floors)
 
+    def test_a_floor_under_a_ceiling_that_faces_up_is_found(self):
+        def surface(height, up, model="room"):
+            return dungeon_scan.Surface(height, up, True, model)
+
+        floor = surface(0.0, True, "floor")
+        above = surface(12.0, True, "above")
+        for name, surfaces, floors in [
+            ("a ceiling seen from one side", [floor, above, surface(24.0, False)], [(0.0, "floor"), (12.0, "above")]),
+            ("the top of a body whose underside is below", [surface(-1.0, False), floor, above], [(12.0, "above")]),
+            ("no room for a body under it", [floor, surface(1.5, True, "bed")], [(1.5, "bed")]),
+        ]:
+            with self.subTest(name):
+                self.assertEqual(dungeon_scan.standable(surfaces), floors)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -742,6 +742,11 @@ fn found(
         session,
         "the store answered the ask for the account with an answer for the commodity exchange",
       )
+    step.Answer(FromStore(store.ForAuctionHouse(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the auction house",
+      )
     step.Answer(FromStore(store.ForSupport(..))) ->
       end_for(
         session,
@@ -773,6 +778,8 @@ fn found(
       panic as "the STS login asks nothing of decor"
     step.Answer(FromStore(store.ForHomes(..))) ->
       panic as "the STS login asks nothing of homes"
+    step.Answer(FromStore(store.ForNeighbours(..))) ->
+      panic as "the STS login asks nothing of neighbours"
     step.Answer(FromStore(ForResidence(..))) ->
       end_for(
         session,

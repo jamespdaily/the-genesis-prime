@@ -394,7 +394,10 @@ pub fn only_an_empty_copy_is_reset_and_only_by_its_owner_or_leader_test() -> Nil
     fn(row) {
       let #(why, scene, copy) = row
       let #(_, outs) = dungeon_scene_support.steps(scene, [reset_asked(scene)])
-      assert #(why, copy_asks(outs)) == #(why, [#(copy, map_message.ResetCopy)])
+      assert #(why, copy_asks(outs))
+        == #(why, [
+          #(copy, map_message.ResetCopy(unless_made_since_unix_ms: None)),
+        ])
     },
   )
   list.each(
@@ -447,7 +450,12 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     )
   let #(asking, outs) = dungeon_scene_support.steps(alone, [command])
   assert copy_asks(outs)
-    == [#(dungeon_scene_support.own_copy(alone), map_message.ResetCopy)]
+    == [
+      #(
+        dungeon_scene_support.own_copy(alone),
+        map_message.ResetCopy(unless_made_since_unix_ms: None),
+      ),
+    ]
     as "the first built dungeon"
   list.each([True, False], fn(reset) {
     // Each built dungeon is asked when the one before has answered; the line follows the last.
@@ -459,7 +467,7 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
             world_id:,
             instance: dungeon_scene_support.own_copy(alone).instance,
           ),
-          map_message.ResetCopy,
+          map_message.ResetCopy(unless_made_since_unix_ms: None),
         ),
       ]
     }
@@ -472,7 +480,11 @@ pub fn the_reset_command_answers_with_a_line_and_no_dialog_result_test() -> Nil 
     let #(fourth, outs) = dungeon_scene_support.steps(third, [answer])
     assert copy_asks(outs) == asked(1263)
     assert lines(outs) == 0
-    let #(_, outs) = dungeon_scene_support.steps(fourth, [answer])
+    let #(fifth, outs) = dungeon_scene_support.steps(fourth, [answer])
+    assert copy_asks(outs) == asked(1232)
+      as "the built expedition, which keeps a copy too"
+    assert lines(outs) == 0
+    let #(_, outs) = dungeon_scene_support.steps(fifth, [answer])
     assert list.map(driver.settled_frames(outs), fn(frame) { frame.message_id })
       == [chat_line.message_id]
       as "one system line, and neither 0x154 nor 0x155"

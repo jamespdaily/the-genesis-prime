@@ -98,6 +98,7 @@ pub fn for_link(message message: Message) -> Result(ForLink, Nil) {
     | message.ReportAsked(..)
     | message.KeysAsked(..)
     | message.Presence(..)
+    | message.InvitedPresence(..)
     | message.WhoEntered
     | message.WhoAsked(..)
     | message.WhoFound(..)
@@ -192,6 +193,7 @@ pub fn carried_of(message message: Message) -> Result(Carried, Nil) {
     | message.ReportAsked(..)
     | message.KeysAsked(..)
     | message.Presence(..)
+    | message.InvitedPresence(..)
     | message.WhoEntered
     | message.WhoAsked(..)
     | message.WhoFound(..)

@@ -197,6 +197,7 @@ import genesis_prime/character/item/currency.{type Currencies}
 import genesis_prime/character/item/wear
 import genesis_prime/character/loot_holder.{type Holder}
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_reward
@@ -209,6 +210,8 @@ import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/decor_prop
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/house_door
+import genesis_prime/character/residence/neighbour_invite
+import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
@@ -236,7 +239,9 @@ import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/reward_properties
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
-import genesis_prime/data/table/id.{type PrerequisiteId, type Spell4BaseId}
+import genesis_prime/data/table/id.{
+  type Faction2Id, type PrerequisiteId, type Spell4BaseId, Faction2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -253,6 +258,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/combat/ability_charges.{type Book}
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/friendship/neighbour_tell
 import genesis_prime/shared/item/buyback.{type Buyback, Buyback}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/item_frame
@@ -374,6 +380,7 @@ pub opaque type State {
     /// the character keeps them whole and a play's 0x3be is built from them.
     friendships: List(store.HeldFriendship),
     friends: friend_status.State,
+    neighbouring: neighbour_invite.State,
     status: own_status.State,
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
@@ -461,6 +468,7 @@ pub opaque type State {
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
     friends: friend_status.State,
+    neighbouring: neighbour_invite.State,
     status: own_status.State,
     /// The friend invites the character holds and has sent; a map change keeps them, a play
     /// starts with none.
@@ -879,6 +887,24 @@ pub fn guild_held(
   }
 }
 
+/// As `group_held`, for the invite to be neighbours the character holds, with the character as
+/// the tell of its end names it.
+pub fn neighbour_invite_held(
+  entry entry: State,
+) -> Result(#(neighbour_invite.State, neighbour_tell.Sender), Nil) {
+  case entry {
+    Joining(neighbouring:, character:, ..) ->
+      Ok(#(
+        neighbouring,
+        neighbour_tell.Sender(
+          character_id: character_number(character),
+          name: character.name,
+        ),
+      ))
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
+  }
+}
+
 /// As `group_held`, for the friend invites the character holds and has sent.
 pub fn invites_held(entry entry: State) -> Result(Invites, Nil) {
   case entry {
@@ -1025,6 +1051,7 @@ fn at_the_saved_home(
               place:,
               copy: None,
               saved_at_unix_ms:,
+              faction: Faction2Id(character.faction_id),
               enter: at_home,
             )
         }
@@ -1047,12 +1074,13 @@ fn at_the_saved_copy(
   place place: Place,
   copy copy: Option(Int),
   saved_at_unix_ms saved_at_unix_ms: Int,
+  faction faction: Faction2Id,
   enter enter: fn(Place, Option(MapId)) -> Loaded,
 ) -> Loaded {
   case dungeon.by_world(start_place.world_id(place)) {
     Error(Nil) -> enter(place, None)
     Ok(built) ->
-      case dungeon.return_place(tables:, dungeon: built), copy {
+      case dungeon.return_place(tables:, dungeon: built, faction:), copy {
         Error(Nil), _ ->
           Fault(
             text: "the tables hold no return place for the dungeon of world "
@@ -1137,6 +1165,7 @@ pub fn loaded(
         materials:,
         friendships:,
         friend_cards:,
+        neighbours: held_neighbours,
         daily_login:,
         generic_unlocks:,
         account_items:,
@@ -1154,7 +1183,12 @@ pub fn loaded(
         copy:,
       )
     -> {
-      let friends = friend_status.loaded(cards: friend_cards)
+      let friends =
+        friend_status.loaded(cards: list.append(
+          friend_cards,
+          list.map(held_neighbours, fn(neighbour) { neighbour.card }),
+        ))
+      let neighbouring = neighbour_invite.loaded(held: held_neighbours)
       let status = own_status.loaded(stored: stored_status)
       let account_entitlements =
         account_entitlement.stored_counts(held: account_entitlements)
@@ -1224,6 +1258,7 @@ pub fn loaded(
                     materials:,
                     friendships:,
                     friends:,
+                    neighbouring:,
                     status:,
                     daily_login:,
                     generic_unlocks:,
@@ -1279,6 +1314,7 @@ pub fn loaded(
                     materials:,
                     friendships:,
                     friends:,
+                    neighbouring:,
                     status:,
                     daily_login:,
                     generic_unlocks:,
@@ -1325,6 +1361,7 @@ pub fn loaded(
       materials:,
       friendships:,
       friends:,
+      neighbouring:,
       status:,
       daily_login:,
       generic_unlocks:,
@@ -1373,6 +1410,7 @@ pub fn loaded(
             materials:,
             friendships:,
             friends:,
+            neighbouring:,
             status:,
             daily_login:,
             generic_unlocks:,
@@ -1489,6 +1527,7 @@ fn charges_asked(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  neighbouring neighbouring: neighbour_invite.State,
   status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -1547,6 +1586,7 @@ fn charges_asked(
           materials:,
           friendships:,
           friends:,
+          neighbouring:,
           status:,
           daily_login:,
           generic_unlocks:,
@@ -1647,6 +1687,7 @@ fn joining_a_play(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  neighbouring neighbouring: neighbour_invite.State,
   status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
@@ -1773,6 +1814,7 @@ fn joining_a_play(
                 materials:,
                 friendships:,
                 friends:,
+                neighbouring:,
                 status:,
                 invites: friend_invite.starting(numbers: invite_numbers),
                 group: group.starting(next_watch: next_group_watch),
@@ -1874,6 +1916,7 @@ fn joining_a_play(
                 place:,
                 copy:,
                 saved_at_unix_ms:,
+                faction: Faction2Id(character.faction_id),
                 enter: fn(place, held) { enter(place, held, visit.NotVisiting) },
               )
           }
@@ -1930,6 +1973,7 @@ pub fn joined(
       materials:,
       friendships:,
       friends:,
+      neighbouring:,
       status:,
       invites:,
       group:,
@@ -1978,6 +2022,7 @@ pub fn joined(
               buildings:,
             )
           let worn = gear.of_items(tables:, items:, level: character.level)
+          let #(market, auction) = markets_at(entry:, now_ms: now.monotonic_ms)
           use max_health <- with_max_health(
             tables:,
             worn:,
@@ -2119,7 +2164,13 @@ pub fn joined(
                 given: given_entitlements,
                 stored: account_entitlements,
               ),
-              login_lists_sent(entry:, friendships:, status:, realm_id:),
+              login_lists_sent(
+                entry:,
+                friendships:,
+                status:,
+                neighbours: neighbouring.neighbours,
+                realm_id:,
+              ),
               professions_sent(
                 entry:,
                 character_id: store.character_id_number(character.character_id),
@@ -2206,6 +2257,7 @@ pub fn joined(
               hidden_centres:,
               friendships:,
               friends:,
+              neighbouring:,
               status:,
               invites:,
               group:,
@@ -2228,7 +2280,8 @@ pub fn joined(
               home_asked: home_asked_at(entry:),
               bind_point_id:,
               mail: mail.NotListed,
-              market: commodity.new(),
+              market:,
+              auction:,
               buttons:,
               completing:,
               events_won: events_won_at(entry:),
@@ -2717,11 +2770,14 @@ fn contracts_sent(
 /// is all the Social window waits for. The status is the stored one (`own_status.play_frames`),
 /// with the flags word after it when friend requests are blocked. The status goes with the
 /// list because the friends window keeps the player's own status beside it; what raised the Add
-/// Friend error of the 2026-12-02 sitting is open until a live sitting records its text.
+/// Friend error of the 2026-12-02 sitting is open until a live sitting records its text. The
+/// 0x507 of the neighbour list goes last, which the client keeps in the same way
+/// (`opcode.0x507`).
 fn login_lists_sent(
   entry entry: Entry,
   friendships friendships: List(store.HeldFriendship),
   status status: own_status.State,
+  neighbours listed: List(neighbours.Neighbour),
   realm_id realm_id: Int,
 ) -> List(Effect) {
   use <- at_a_play(entry)
@@ -2737,7 +2793,10 @@ fn login_lists_sent(
         friendship_list.encode,
       ),
     )),
-    ..list.map(own_status.play_frames(state: status), fn(frame) { Send(frame:) })
+    ..list.append(
+      list.map(own_status.play_frames(state: status), fn(frame) { Send(frame:) }),
+      [Send(neighbours.list_frame(neighbours: listed, realm_id:))],
+    )
   ]
 }
 
@@ -2864,6 +2923,22 @@ fn home_asked_at(entry entry: Entry) -> Bool {
   case entry {
     PlayEntry(..) -> False
     InWorldEntry(home_asked:, ..) -> home_asked
+  }
+}
+
+/// The two markets as the stay starts with them: empty after a play, whose client asks for its
+/// own orders and auctions, and with each whole list due at a join from inside the world, whose
+/// client asks for neither.
+fn markets_at(
+  entry entry: Entry,
+  now_ms now_ms: Int,
+) -> #(commodity.State, auction.State) {
+  case entry {
+    PlayEntry(..) -> #(commodity.new(), auction.new())
+    InWorldEntry(..) -> #(
+      commodity.joined_from_a_world(now_ms:),
+      auction.joined_from_a_world(now_ms:),
+    )
   }
 }
 
@@ -3018,6 +3093,7 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     friends: character.friends,
+    neighbouring: character.neighbouring,
     status: character.status,
     invites: character.invites,
     group: character.group,
@@ -3086,6 +3162,7 @@ fn joining(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  neighbouring neighbouring: neighbour_invite.State,
   status status: own_status.State,
   invites invites: Invites,
   group group: group.State,
@@ -3161,6 +3238,7 @@ fn joining(
       materials:,
       friendships:,
       friends:,
+      neighbouring:,
       status:,
       invites:,
       group:,

@@ -165,6 +165,14 @@
 ////                                                (a find wrote nothing; a write or an accept may have
 ////                                                committed, so no frame is sent and the next login
 ////                                                loads the rows)
+//// FindingNeighbour an answer of the residence ─▶ ReadNeighbourFound (whose home the name or the
+////             unavailable, not running, ended, no answer in time   identity of an invite names)
+////                                     ─▶ ReadNeighbourFound(None)   the read changed nothing
+//// Neighbouring an answer of the neighbours ─▶ ReadNeighbouring   (an accept, an evict, a level)
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8; the connection's end saves the place
+////                                                (the write may have committed; no frame, the next
+////                                                login loads the list the store holds)
 //// FindingMailRecipient, SendingMail, TakingMail, ListingMail, OpeningMail, DeletingMail
 ////             an answer of the friendships (the find) or of the mail ─▶ ReadMailRecipient, ReadMailSent,
 ////                                        ReadMailTaken, ReadMailListed, ReadMailOpened, ReadMailDeleted
@@ -251,11 +259,13 @@ import genesis_prime/character/guild/founding
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/mail/mail
+import genesis_prime/character/market/auction
 import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_window
 import genesis_prime/character/quest/quest_turn_in.{type TurnIn}
 import genesis_prime/character/residence/decor
+import genesis_prime/character/residence/neighbours.{type Neighbour}
 import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
@@ -268,6 +278,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
+import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/world/start_place.{type Place}
@@ -279,6 +290,7 @@ import genesis_prime/platform/store/store.{
   HealthRefused, NothingSaved, PlaceRefused, PlaceSaved, QuestLogRefused,
 }
 import genesis_prime/platform/trades/trades_rule.{type InviteRef}
+import genesis_prime/shared/friendship/neighbour_tell
 import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/player/achievement_book
 import genesis_prime/shared/player/after_save.{type AfterSave}
@@ -289,11 +301,12 @@ import gleam/int
 import gleam/option.{type Option, None, Some}
 
 /// Who asked for a reset: the dialog of the visit `visit`, the command `/resetinstances`,
-/// forwarded as `seq`, or the start of a group finder's match of one, whose copy is `copy`.
+/// forwarded as `seq`, or the start of a group finder's match, whose copy is `copy` and
+/// which started at the Unix time `started_unix_ms`.
 pub type ResetAsker {
   ByDialog(visit: Int)
   ByCommand(seq: Int)
-  ByMatch(copy: MapId)
+  ByMatch(copy: MapId, started_unix_ms: Int)
 }
 
 /// What follows the map's answer to a leave (`LeavingMap`) and the end of the old unit that
@@ -549,6 +562,10 @@ pub type Kind {
   /// character's orders (`commodity.Asking`); `intent` is the client's request and the facts it
   /// came with, none for the expiry timer's.
   Marketing(asking: commodity.Asking, intent: Option(#(Int, unit_facts.Facts)))
+  /// The store is asked for a post, a bid, a cancel, a search or a settlement of the
+  /// character's auctions (`auction.Asking`); `intent` is the client's request and the facts it
+  /// came with, none for the end timer's.
+  Auctioning(asking: auction.Asking, intent: Option(#(Int, unit_facts.Facts)))
   /// The store is asked to save the bug report or suggestion the client sent, which the rule
   /// checked.
   SavingReport
@@ -591,6 +608,21 @@ pub type Kind {
   /// The store is asked for the home the player visits, these rows of its decor; `facts` are
   /// the unit's as the read is asked.
   ReadingHome(rows: store.HomeRows, facts: unit_facts.Facts)
+  /// The store is asked whose home the player of an invite to be neighbours names; `name` is
+  /// what the player typed.
+  FindingNeighbour(by: store.HomeBy, name: String)
+  /// The store is asked to write a change of the neighbour links.
+  Neighbouring(asked: NeighbourAsk)
+}
+
+/// A change of the neighbour links the store is asked for, with what its answer does not carry.
+pub type NeighbourAsk {
+  /// The accept of the invite of `inviter`: both rows of the link.
+  AcceptingInvite(inviter: neighbour_tell.Sender)
+  /// The evict of a neighbour: both rows of the link.
+  Evicting(neighbour: Neighbour)
+  /// The level the player's home gives a neighbour.
+  Leveling(neighbour: Neighbour, level: NeighbourLevel)
 }
 
 /// Who asked the store to settle a residence, which decides what its answer tells the player.
@@ -847,6 +879,12 @@ pub type Reading {
   ReadMailOpened(seq: Int, answer: store.MailAnswer)
   /// The answer of the removal of mails.
   ReadMailDeleted(mail_ids: List(Int), seq: Int, answer: store.MailAnswer)
+  /// The answer of an auction house ask.
+  ReadAuction(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    answer: store.AuctionAnswer,
+  )
   /// The answer to whose home was pressed for, `None` when the store gave none.
   ReadHomeFound(
     by: store.HomeBy,
@@ -891,6 +929,15 @@ pub type Reading {
   ReadOwnStatusSaved(write: own_status.Write, answer: store.OwnStatusAnswer)
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
+  /// The store's answer about the player an invite to be neighbours names, `None` when it gave
+  /// none.
+  ReadNeighbourFound(
+    by: store.HomeBy,
+    name: String,
+    answer: Option(store.HomeAnswer),
+  )
+  /// The answer of the write of a change of the neighbour links.
+  ReadNeighbouring(asked: NeighbourAsk, answer: store.NeighbourAnswer)
   /// The answer of a saved residence, with who asked for it.
   ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
   ReadDecor(save: decor.Save, answer: store.DecorAnswer)
@@ -944,6 +991,13 @@ pub type Next {
   /// again.
   MarketUnanswered(
     asking: commodity.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    text: String,
+  )
+  /// An auction search or settlement got no answer: the player plays on, a search is answered
+  /// with nothing and the timer asks a settlement again.
+  AuctionUnanswered(
+    asking: auction.Asking,
     intent: Option(#(Int, unit_facts.Facts)),
     text: String,
   )
@@ -1011,6 +1065,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1023,6 +1078,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | FindingNeighbour(..)
+    | Neighbouring(..)
     | Readying
     | Swapping(..) -> None
   }
@@ -1085,6 +1142,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1097,6 +1155,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | FindingNeighbour(..)
+    | Neighbouring(..)
     | Readying
     | Swapping(..)
     | Summoning(..)
@@ -1176,6 +1236,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | TakingMail(..)
     | DeletingMail(..)
     | Marketing(..)
+    | Auctioning(..)
     | SavingReport
     | FindingReportedPlayer(..)
     | SavingPlayerReport(..)
@@ -1188,6 +1249,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | FindingNeighbour(..)
+    | Neighbouring(..)
     | Swapping(..) -> next_of_the_store(kind:, outcome:)
   }
 }
@@ -1270,6 +1333,10 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForMarket(answer:), ExpectsMarket(read:, ..) ->
           ReadStore(reading: read(answer))
+        store.ForNeighbours(answer:), ExpectsNeighbours(read:) ->
+            ReadStore(reading: read(answer))
+        store.ForAuctionHouse(answer:), ExpectsAuction(read:, ..) ->
+          ReadStore(reading: read(answer))
         store.ForHomes(answer:), ExpectsHome(read:) ->
           ReadStore(reading: read(Some(answer)))
         store.ForAccountItems(answer:), ExpectsAccountItems(read:) ->
@@ -1290,12 +1357,14 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForTaxiNodes(..), _
         | store.ForBind(..), _
         | store.ForFriendships(..), _
+        | store.ForNeighbours(..), _
         | store.ForInfo(..), _
         | store.ForResidence(..), _
         | store.ForHomes(..), _
         | store.ForDecor(..), _
         | store.ForGuilds(..), _
         | store.ForMarket(..), _
+        | store.ForAuctionHouse(..), _
         | store.ForAchievements(..), _
         | store.ForPathMissions(..), _
         | store.ForTitles(..), _
@@ -1357,7 +1426,13 @@ type Expects {
     intent: Option(#(Int, unit_facts.Facts)),
     read: fn(store.MarketAnswer) -> Reading,
   )
+  ExpectsAuction(
+    asking: auction.Asking,
+    intent: Option(#(Int, unit_facts.Facts)),
+    read: fn(store.AuctionAnswer) -> Reading,
+  )
   ExpectsHome(read: fn(Option(store.HomeAnswer)) -> Reading)
+  ExpectsNeighbours(read: fn(store.NeighbourAnswer) -> Reading)
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsOwnStatus(read: fn(store.OwnStatusAnswer) -> Reading)
@@ -1482,6 +1557,10 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsMarket(asking:, intent:, read: fn(answer) {
         ReadMarket(asking:, intent:, answer:)
       })
+    Auctioning(asking:, intent:) ->
+      ExpectsAuction(asking:, intent:, read: fn(answer) {
+        ReadAuction(asking:, intent:, answer:)
+      })
     SavingReport -> ExpectsSupport(fn(answer) { ReadReportSaved(answer:) })
     FindingReportedPlayer(facts:, own_realm:) ->
       ExpectsFriendships(fn(answer) {
@@ -1512,6 +1591,10 @@ fn expects(kind kind: Kind) -> Expects {
       })
     ReadingHome(rows:, facts:) ->
       ExpectsHome(fn(answer) { ReadHomeRead(rows:, facts:, answer:) })
+    FindingNeighbour(by:, name:) ->
+      ExpectsHome(fn(answer) { ReadNeighbourFound(by:, name:, answer:) })
+    Neighbouring(asked:) ->
+      ExpectsNeighbours(fn(answer) { ReadNeighbouring(asked:, answer:) })
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
@@ -1697,6 +1780,7 @@ fn what(kind kind: Kind) -> String {
     TakingMail(..) -> "a take from a mail"
     DeletingMail(..) -> "the removal of mails"
     Marketing(..) -> "a commodity exchange request"
+    Auctioning(..) -> "an auction house request"
     SavingReport -> "the save of a bug report or a suggestion"
     FindingReportedPlayer(..) -> "the find of the character a report names"
     SavingPlayerReport(..) -> "the save of a report about a player"
@@ -1712,6 +1796,11 @@ fn what(kind kind: Kind) -> String {
     Decorating(save:) -> decor.save_named(save:)
     FindingHome(..) -> "the find of a home to visit"
     ReadingHome(..) -> "the read of the visited home"
+    FindingNeighbour(..) -> "the find of a player to be neighbours with"
+    Neighbouring(asked: AcceptingInvite(..)) ->
+      "the accept of a neighbour invite"
+    Neighbouring(asked: Evicting(..)) -> "the evict of a neighbour"
+    Neighbouring(asked: Leveling(..)) -> "the save of a neighbour's level"
     Visiting(..) -> "the entrance's question about a dungeon copy"
     Resetting(..) -> "the reset of a dungeon copy"
   }
@@ -1804,7 +1893,10 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Decorating(..)
     | FindingHome(..)
     | ReadingHome(..)
+    | FindingNeighbour(..)
+    | Neighbouring(..)
     | Marketing(..)
+    | Auctioning(..)
     | Visiting(..)
     | Resetting(..) -> False
   }
@@ -1837,6 +1929,14 @@ fn without_answer(
         False -> MarketUnanswered(asking:, intent:, text:)
       }
     }
+    // As the exchange's: a post, a bid and a cancel may have committed.
+    ExpectsAuction(asking:, intent:, ..) -> {
+      let text = what(kind:) <> ": " <> why
+      case auction.changes(asking:) {
+        True -> Lost(text:)
+        False -> AuctionUnanswered(asking:, intent:, text:)
+      }
+    }
     ExpectsItems(..)
     | ExpectsGridCraft(..)
     | ExpectsMove(..)
@@ -1851,6 +1951,7 @@ fn without_answer(
     | ExpectsPathMissions(..)
     | ExpectsTitles(..)
     | ExpectsFriendships(..)
+    | ExpectsNeighbours(..)
     | ExpectsMail(..)
     | ExpectsSupport(..)
     | ExpectsKeySets(..)
@@ -1932,6 +2033,7 @@ fn not_asked(kind kind: Kind) -> Next {
     TakingMail(..) -> asked_for(kind:, asked: "a take from a mail")
     DeletingMail(..) -> asked_for(kind:, asked: "a removal of mails")
     Marketing(..) -> asked_for(kind:, asked: "a commodity exchange request")
+    Auctioning(..) -> asked_for(kind:, asked: "an auction house request")
     SavingReport -> asked_for(kind:, asked: "a save of a report")
     FindingReportedPlayer(..) ->
       asked_for(kind:, asked: "a find of the character a report names")
@@ -1950,6 +2052,9 @@ fn not_asked(kind kind: Kind) -> Next {
     Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
     FindingHome(..) -> asked_for(kind:, asked: "a find of a home")
     ReadingHome(..) -> asked_for(kind:, asked: "a read of a home")
+    FindingNeighbour(..) ->
+      asked_for(kind:, asked: "a find of a player to be neighbours with")
+    Neighbouring(..) -> asked_for(kind:, asked: "a write of a neighbour link")
     Summoning(..) -> NotAsked(text: "the answer is none a summon asked for")
     LeavingMap(..) ->
       NotAsked(text: "the answer is none the leave of the map asked for")

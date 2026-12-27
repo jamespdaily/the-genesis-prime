@@ -264,6 +264,11 @@ pub type Told {
   /// kind's checks (`relay.landing_kind_of`) and sends it as `Relayed(Landed(landing))` to
   /// `Unit(to)` (`landing_told`).
   TellLanding(from: UnitAddress, to: UnitAddress, landing: Landing)
+  /// The player of the unit `from` finished a use of the stored unit at `spawn` in a copy
+  /// of a dungeon or an expedition. A tell, from a connection, taken from any unit of this
+  /// run of the map, also one that has just left, for the map's events
+  /// (genesis_prime/map/public_event).
+  UsedInCopy(from: UnitAddress, spawn: SpawnId)
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
   FromCharacter(told: CharacterTold)
@@ -407,9 +412,10 @@ pub type Message {
   /// copy is in use for it only if it was made new before that time; the entrance's question
   /// gives none.
   InUse(saved_at_unix_ms: Option(Int))
-  /// Reset this copy of a dungeon, when no player is inside or starting. An ask, answered
-  /// `CopyReset`.
-  ResetCopy
+  /// Reset this copy of a dungeon, when no player is inside or starting, nor, with a Unix
+  /// time, when it was made new then or later: a match's late reset then leaves the run made
+  /// since its start. An ask, answered `CopyReset`.
+  ResetCopy(unless_made_since_unix_ms: Option(Int))
   /// Every tell of a connection or a creature, held in this one variant (`Delivered` has a `Tell` already) so a sender that holds only
   /// a `Told` cannot build an ask. No one answers a tell.
   Tells(told: Told)

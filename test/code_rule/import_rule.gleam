@@ -549,6 +549,10 @@ pub const character_id_makers = [
     "reads the owners of the order rows",
   ),
   #(
+    "src/genesis_prime/platform/store/auction_requests.gleam",
+    "reads the sellers and bidders of the auction rows",
+  ),
+  #(
     "src/genesis_prime/link/character_select.gleam",
     "the client's pick and a delete, rename or play names a character by its number on the wire",
   ),
@@ -570,7 +574,7 @@ pub const character_id_makers = [
   ),
   #(
     "src/genesis_prime/character/residence/visit.gleam",
-    "the client's visit by identity names the home's owner by its number on the wire",
+    "the client's visit or neighbour invite by identity names the home's owner by its number on the wire",
   ),
   #(
     "src/genesis_prime/character/support/report.gleam",
@@ -694,6 +698,7 @@ pub fn feature_messages() -> List(#(String, List(Int))) {
     #("character/residence/house", messages_of(client_route.HousingPlug)),
     #("character/residence/visit", messages_of(client_route.HousingVisit)),
     #("character/market/commodity", messages_of(client_route.Market)),
+    #("character/market/auction", messages_of(client_route.Auction)),
     #(
       "character/friendship/friend_status",
       messages_of(client_route.FriendWindow),

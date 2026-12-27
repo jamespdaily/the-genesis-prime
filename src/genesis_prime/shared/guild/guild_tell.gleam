@@ -14,7 +14,7 @@ import genesis_prime/platform/step/step.{type ConnectionId}
 import genesis_prime/platform/store/store.{type CharacterId, type GuildId}
 
 /// An invite as its sender makes it: the connection the answers go to, the sender's number of
-/// it, who invites, to which guild and of which faction.
+/// it, who invites and to which guild.
 pub type Invitation {
   Invitation(
     from: ConnectionId,
@@ -23,7 +23,6 @@ pub type Invitation {
     inviter_name: String,
     guild: GuildId,
     guild_name: String,
-    faction_id: Int,
   )
 }
 

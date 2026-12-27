@@ -12,11 +12,10 @@
 import genesis_prime/character/interaction.{Broker, Opens}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/item2
-import genesis_prime/shared/creature/creature_combat.{type Hostile, Hostile}
+import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/unit/player_faction.{Exile}
 import genesis_prime/unit/sight/shown
-import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/set
@@ -40,26 +39,6 @@ const brokers = [
 /// Creature2 18838, a banker: a creature without the flag.
 const banker = 18_838
 
-const friendly = Hostile(exile: False, dominion: False)
-
-/// The creature as unit 40, `gap` from the player's edge, alive or not, hostile as said.
-fn picture(
-  creature_id creature_id: Int,
-  gap gap: Float,
-  alive alive: Bool,
-  hostile hostile: Hostile,
-) -> shown.Picture {
-  let creatures = trainers.picture(creature_id:, gap:, alive:)
-  let assert Ok(shown.ShownCreature(..) as creature) =
-    dict.get(creatures, trainers.unit)
-    as "the picture holds the creature"
-  dict.insert(
-    creatures,
-    trainers.unit,
-    shown.ShownCreature(..creature, hostile_to: hostile),
-  )
-}
-
 fn click(picture picture: shown.Picture) -> interaction.Taken {
   trainers.taken(
     player: trainers.player(faction: Exile, level: 10),
@@ -74,22 +53,37 @@ pub fn commodity_window_opens_for_kind_75_test() -> Nil {
   use <- owned_test.run(60_000)
   let open = Opens(opened: Broker(unit_id: trainers.unit))
   let taken =
-    click(picture(creature_id: 25_209, gap: 1.0, alive: True, hostile: friendly))
+    click(trainers.picture_hostile(
+      creature_id: 25_209,
+      gap: 1.0,
+      alive: True,
+      hostile: trainers.friendly,
+    ))
   assert taken.window == open
   assert taken.effects == [] as "the client opens its own window"
   list.each(
     [
       #(
         "a creature without the flag",
-        picture(creature_id: banker, gap: 1.0, alive: True, hostile: friendly),
+        trainers.picture_hostile(
+          creature_id: banker,
+          gap: 1.0,
+          alive: True,
+          hostile: trainers.friendly,
+        ),
       ),
       #(
         "a broker out of reach",
-        picture(creature_id: 25_209, gap: 100.0, alive: True, hostile: friendly),
+        trainers.picture_hostile(
+          creature_id: 25_209,
+          gap: 100.0,
+          alive: True,
+          hostile: trainers.friendly,
+        ),
       ),
       #(
         "a broker Hostile to the player",
-        picture(
+        trainers.picture_hostile(
           creature_id: 25_209,
           gap: 1.0,
           alive: True,
@@ -98,7 +92,12 @@ pub fn commodity_window_opens_for_kind_75_test() -> Nil {
       ),
       #(
         "a dead broker",
-        picture(creature_id: 25_209, gap: 1.0, alive: False, hostile: friendly),
+        trainers.picture_hostile(
+          creature_id: 25_209,
+          gap: 1.0,
+          alive: False,
+          hostile: trainers.friendly,
+        ),
       ),
     ],
     fn(row) {
@@ -112,7 +111,12 @@ pub fn every_creature_with_the_commodity_flag_is_a_broker_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(brokers, fn(creature_id) {
     let taken =
-      click(picture(creature_id:, gap: 1.0, alive: True, hostile: friendly))
+      click(trainers.picture_hostile(
+        creature_id:,
+        gap: 1.0,
+        alive: True,
+        hostile: trainers.friendly,
+      ))
     assert taken.window == Opens(opened: Broker(unit_id: trainers.unit))
       as { "Creature2 " <> int.to_string(creature_id) }
   })

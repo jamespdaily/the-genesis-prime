@@ -124,9 +124,17 @@ import genesis_prime/data/message/finder_leave_all_queues.{
 }
 import genesis_prime/data/message/finder_leave_match.{type FinderLeaveMatch}
 import genesis_prime/data/message/finder_leave_queue.{type FinderLeaveQueue}
+import genesis_prime/data/message/finder_leave_queue_as_group.{
+  type FinderLeaveQueueAsGroup,
+}
 import genesis_prime/data/message/finder_queue.{type FinderQueue}
 import genesis_prime/data/message/finder_queue_as_group.{type FinderQueueAsGroup}
+import genesis_prime/data/message/finder_queue_random.{type FinderQueueRandom}
+import genesis_prime/data/message/finder_queue_random_as_group.{
+  type FinderQueueRandomAsGroup,
+}
 import genesis_prime/data/message/finder_ready_answer.{type FinderReadyAnswer}
+import genesis_prime/data/message/finder_role_answer.{type FinderRoleAnswer}
 import genesis_prime/data/message/finder_teleport.{type FinderTeleport}
 import genesis_prime/data/message/flight_purchase_request.{
   type FlightPurchaseRequest,
@@ -211,6 +219,10 @@ import genesis_prime/data/message/instance_settings_closed.{
   type InstanceSettingsClosed,
 }
 import genesis_prime/data/message/interaction_request.{type InteractionRequest}
+import genesis_prime/data/message/item_auction_bid.{type ItemAuctionBid}
+import genesis_prime/data/message/item_auction_cancel.{type ItemAuctionCancel}
+import genesis_prime/data/message/item_auction_post.{type ItemAuctionPost}
+import genesis_prime/data/message/item_auction_search.{type ItemAuctionSearch}
 import genesis_prime/data/message/item_delete.{type ItemDelete}
 import genesis_prime/data/message/item_move.{type ItemMove}
 import genesis_prime/data/message/item_salvage_request.{type ItemSalvageRequest}
@@ -227,6 +239,18 @@ import genesis_prime/data/message/mail_take_all.{type MailTakeAll}
 import genesis_prime/data/message/mail_take_credits.{type MailTakeCredits}
 import genesis_prime/data/message/mail_take_item.{type MailTakeItem}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
+import genesis_prime/data/message/neighbour_evict_request.{
+  type NeighbourEvictRequest,
+}
+import genesis_prime/data/message/neighbour_invite_answer.{
+  type NeighbourInviteAnswer,
+}
+import genesis_prime/data/message/neighbour_invite_request.{
+  type NeighbourInviteRequest,
+}
+import genesis_prime/data/message/neighbour_level_request.{
+  type NeighbourLevelRequest,
+}
 import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/own_auctions_request.{type OwnAuctionsRequest}
 import genesis_prime/data/message/own_commodity_orders_request.{
@@ -433,6 +457,10 @@ pub type ClientMessage {
   CommodityOrderCancel(message: CommodityOrderCancel)
   CommodityInfoRequest(message: CommodityInfoRequest)
   CommodityOrderPost(message: CommodityOrderPost)
+  ItemAuctionCancel(message: ItemAuctionCancel)
+  ItemAuctionBid(message: ItemAuctionBid)
+  ItemAuctionPost(message: ItemAuctionPost)
+  ItemAuctionSearch(message: ItemAuctionSearch)
   TradeItemAdd(message: TradeItemAdd)
   TradeCommit(message: TradeCommit)
   TradeItemRemove(message: TradeItemRemove)
@@ -487,6 +515,10 @@ pub type ClientMessage {
   HousingDecorCrateAll(message: HousingDecorCrateAll)
   HousingDecorPropReport(message: HousingDecorPropReport)
   VisitHomeRequest(message: VisitHomeRequest)
+  NeighbourInviteRequest(message: NeighbourInviteRequest)
+  NeighbourInviteAnswer(message: NeighbourInviteAnswer)
+  NeighbourEvictRequest(message: NeighbourEvictRequest)
+  NeighbourLevelRequest(message: NeighbourLevelRequest)
   TakeMeHomeRequest(message: TakeMeHomeRequest)
   TakeLoot(message: TakeLoot)
   LootVacuum(message: LootVacuum)
@@ -530,6 +562,10 @@ pub type ClientMessage {
   SavedInstancesResetRequest(message: SavedInstancesResetRequest)
   FinderQueue(message: FinderQueue)
   FinderQueueAsGroup(message: FinderQueueAsGroup)
+  FinderQueueRandom(message: FinderQueueRandom)
+  FinderQueueRandomAsGroup(message: FinderQueueRandomAsGroup)
+  FinderLeaveQueueAsGroup(message: FinderLeaveQueueAsGroup)
+  FinderRoleAnswer(message: FinderRoleAnswer)
   FinderLeaveAllQueues(message: FinderLeaveAllQueues)
   FinderLeaveQueue(message: FinderLeaveQueue)
   FinderReadyAnswer(message: FinderReadyAnswer)
@@ -799,6 +835,13 @@ pub fn decode(
       )
     0x06DA ->
       decoded(body, message_id, commodity_order_post.decode, CommodityOrderPost)
+    0x0094 ->
+      decoded(body, message_id, item_auction_cancel.decode, ItemAuctionCancel)
+    0x055E -> decoded(body, message_id, item_auction_bid.decode, ItemAuctionBid)
+    0x06DC ->
+      decoded(body, message_id, item_auction_post.decode, ItemAuctionPost)
+    0x07DC ->
+      decoded(body, message_id, item_auction_search.decode, ItemAuctionSearch)
     0x018D -> decoded(body, message_id, trade_item_add.decode, TradeItemAdd)
     0x0190 -> decoded(body, message_id, trade_commit.decode, TradeCommit)
     0x0194 ->
@@ -1023,6 +1066,34 @@ pub fn decode(
       )
     0x0531 ->
       decoded(body, message_id, visit_home_request.decode, VisitHomeRequest)
+    0x0512 ->
+      decoded(
+        body,
+        message_id,
+        neighbour_invite_request.decode,
+        NeighbourInviteRequest,
+      )
+    0x0513 ->
+      decoded(
+        body,
+        message_id,
+        neighbour_invite_answer.decode,
+        NeighbourInviteAnswer,
+      )
+    0x0515 ->
+      decoded(
+        body,
+        message_id,
+        neighbour_evict_request.decode,
+        NeighbourEvictRequest,
+      )
+    0x0518 ->
+      decoded(
+        body,
+        message_id,
+        neighbour_level_request.decode,
+        NeighbourLevelRequest,
+      )
     0x052E ->
       decoded(body, message_id, take_me_home_request.decode, TakeMeHomeRequest)
     0x014F -> decoded(body, message_id, take_loot.decode, TakeLoot)
@@ -1170,6 +1241,24 @@ pub fn decode(
         finder_queue_as_group.decode,
         FinderQueueAsGroup,
       )
+    0x05F8 ->
+      decoded(body, message_id, finder_queue_random.decode, FinderQueueRandom)
+    0x05F9 ->
+      decoded(
+        body,
+        message_id,
+        finder_queue_random_as_group.decode,
+        FinderQueueRandomAsGroup,
+      )
+    0x05B6 ->
+      decoded(
+        body,
+        message_id,
+        finder_leave_queue_as_group.decode,
+        FinderLeaveQueueAsGroup,
+      )
+    0x05B2 ->
+      decoded(body, message_id, finder_role_answer.decode, FinderRoleAnswer)
     0x05B4 ->
       decoded(
         body,
@@ -1316,6 +1405,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     CommodityOrderCancel(message:) -> commodity_order_cancel.encode(message)
     CommodityInfoRequest(message:) -> commodity_info_request.encode(message)
     CommodityOrderPost(message:) -> commodity_order_post.encode(message)
+    ItemAuctionCancel(message:) -> item_auction_cancel.encode(message)
+    ItemAuctionBid(message:) -> item_auction_bid.encode(message)
+    ItemAuctionPost(message:) -> item_auction_post.encode(message)
+    ItemAuctionSearch(message:) -> item_auction_search.encode(message)
     TradeItemAdd(message:) -> trade_item_add.encode(message)
     TradeCommit(message:) -> trade_commit.encode(message)
     TradeItemRemove(message:) -> trade_item_remove.encode(message)
@@ -1381,6 +1474,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     HousingDecorPropReport(message:) ->
       housing_decor_prop_report.encode(message)
     VisitHomeRequest(message:) -> visit_home_request.encode(message)
+    NeighbourInviteRequest(message:) -> neighbour_invite_request.encode(message)
+    NeighbourInviteAnswer(message:) -> neighbour_invite_answer.encode(message)
+    NeighbourEvictRequest(message:) -> neighbour_evict_request.encode(message)
+    NeighbourLevelRequest(message:) -> neighbour_level_request.encode(message)
     TakeMeHomeRequest(message:) -> take_me_home_request.encode(message)
     TakeLoot(message:) -> take_loot.encode(message)
     LootVacuum(message:) -> loot_vacuum.encode(message)
@@ -1428,6 +1525,12 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       saved_instances_reset_request.encode(message)
     FinderQueue(message:) -> finder_queue.encode(message)
     FinderQueueAsGroup(message:) -> finder_queue_as_group.encode(message)
+    FinderQueueRandom(message:) -> finder_queue_random.encode(message)
+    FinderQueueRandomAsGroup(message:) ->
+      finder_queue_random_as_group.encode(message)
+    FinderLeaveQueueAsGroup(message:) ->
+      finder_leave_queue_as_group.encode(message)
+    FinderRoleAnswer(message:) -> finder_role_answer.encode(message)
     FinderLeaveAllQueues(message:) -> finder_leave_all_queues.encode(message)
     FinderLeaveQueue(message:) -> finder_leave_queue.encode(message)
     FinderReadyAnswer(message:) -> finder_ready_answer.encode(message)
@@ -1536,6 +1639,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     CommodityOrderCancel(..) -> commodity_order_cancel.message_id
     CommodityInfoRequest(..) -> commodity_info_request.message_id
     CommodityOrderPost(..) -> commodity_order_post.message_id
+    ItemAuctionCancel(..) -> item_auction_cancel.message_id
+    ItemAuctionBid(..) -> item_auction_bid.message_id
+    ItemAuctionPost(..) -> item_auction_post.message_id
+    ItemAuctionSearch(..) -> item_auction_search.message_id
     TradeItemAdd(..) -> trade_item_add.message_id
     TradeCommit(..) -> trade_commit.message_id
     TradeItemRemove(..) -> trade_item_remove.message_id
@@ -1590,6 +1697,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
     VisitHomeRequest(..) -> visit_home_request.message_id
+    NeighbourInviteRequest(..) -> neighbour_invite_request.message_id
+    NeighbourInviteAnswer(..) -> neighbour_invite_answer.message_id
+    NeighbourEvictRequest(..) -> neighbour_evict_request.message_id
+    NeighbourLevelRequest(..) -> neighbour_level_request.message_id
     TakeMeHomeRequest(..) -> take_me_home_request.message_id
     TakeLoot(..) -> take_loot.message_id
     LootVacuum(..) -> loot_vacuum.message_id
@@ -1633,6 +1744,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     SavedInstancesResetRequest(..) -> saved_instances_reset_request.message_id
     FinderQueue(..) -> finder_queue.message_id
     FinderQueueAsGroup(..) -> finder_queue_as_group.message_id
+    FinderQueueRandom(..) -> finder_queue_random.message_id
+    FinderQueueRandomAsGroup(..) -> finder_queue_random_as_group.message_id
+    FinderLeaveQueueAsGroup(..) -> finder_leave_queue_as_group.message_id
+    FinderRoleAnswer(..) -> finder_role_answer.message_id
     FinderLeaveAllQueues(..) -> finder_leave_all_queues.message_id
     FinderLeaveQueue(..) -> finder_leave_queue.message_id
     FinderReadyAnswer(..) -> finder_ready_answer.message_id
@@ -1740,6 +1855,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | CommodityOrderCancel(..)
     | CommodityInfoRequest(..)
     | CommodityOrderPost(..)
+    | ItemAuctionCancel(..)
+    | ItemAuctionBid(..)
+    | ItemAuctionPost(..)
+    | ItemAuctionSearch(..)
     | TradeItemAdd(..)
     | TradeCommit(..)
     | TradeItemRemove(..)
@@ -1794,6 +1913,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | HousingDecorCrateAll(..)
     | HousingDecorPropReport(..)
     | VisitHomeRequest(..)
+    | NeighbourInviteRequest(..)
+    | NeighbourInviteAnswer(..)
+    | NeighbourEvictRequest(..)
+    | NeighbourLevelRequest(..)
     | TakeMeHomeRequest(..)
     | TakeLoot(..)
     | LootVacuum(..)
@@ -1837,6 +1960,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | SavedInstancesResetRequest(..)
     | FinderQueue(..)
     | FinderQueueAsGroup(..)
+    | FinderQueueRandom(..)
+    | FinderQueueRandomAsGroup(..)
+    | FinderLeaveQueueAsGroup(..)
+    | FinderRoleAnswer(..)
     | FinderLeaveAllQueues(..)
     | FinderLeaveQueue(..)
     | FinderReadyAnswer(..)
@@ -1944,6 +2071,10 @@ pub fn name(message: ClientMessage) -> String {
     CommodityOrderCancel(..) -> "commodity_order_cancel"
     CommodityInfoRequest(..) -> "commodity_info_request"
     CommodityOrderPost(..) -> "commodity_order_post"
+    ItemAuctionCancel(..) -> "item_auction_cancel"
+    ItemAuctionBid(..) -> "item_auction_bid"
+    ItemAuctionPost(..) -> "item_auction_post"
+    ItemAuctionSearch(..) -> "item_auction_search"
     TradeItemAdd(..) -> "trade_item_add"
     TradeCommit(..) -> "trade_commit"
     TradeItemRemove(..) -> "trade_item_remove"
@@ -1998,6 +2129,10 @@ pub fn name(message: ClientMessage) -> String {
     HousingDecorCrateAll(..) -> "housing_decor_crate_all"
     HousingDecorPropReport(..) -> "housing_decor_prop_report"
     VisitHomeRequest(..) -> "visit_home_request"
+    NeighbourInviteRequest(..) -> "neighbour_invite_request"
+    NeighbourInviteAnswer(..) -> "neighbour_invite_answer"
+    NeighbourEvictRequest(..) -> "neighbour_evict_request"
+    NeighbourLevelRequest(..) -> "neighbour_level_request"
     TakeMeHomeRequest(..) -> "take_me_home_request"
     TakeLoot(..) -> "take_loot"
     LootVacuum(..) -> "loot_vacuum"
@@ -2041,6 +2176,10 @@ pub fn name(message: ClientMessage) -> String {
     SavedInstancesResetRequest(..) -> "saved_instances_reset_request"
     FinderQueue(..) -> "finder_queue"
     FinderQueueAsGroup(..) -> "finder_queue_as_group"
+    FinderQueueRandom(..) -> "finder_queue_random"
+    FinderQueueRandomAsGroup(..) -> "finder_queue_random_as_group"
+    FinderLeaveQueueAsGroup(..) -> "finder_leave_queue_as_group"
+    FinderRoleAnswer(..) -> "finder_role_answer"
     FinderLeaveAllQueues(..) -> "finder_leave_all_queues"
     FinderLeaveQueue(..) -> "finder_leave_queue"
     FinderReadyAnswer(..) -> "finder_ready_answer"

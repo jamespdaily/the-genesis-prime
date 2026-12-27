@@ -9,8 +9,9 @@
 ////   9706) are place scripts; 4526 slot 1 (6165) stands in on accept.
 //// - Quest 3170 slot 1 (15996, reward pane TargetGroup 6336: Creature2 9635) and quest 5895
 ////   slot 0 (8866, pane 5256: Creature2 26037) are kill scripts.
-//// - Quest 5263 slot 0 (7652, pane 7587: Creature2 21688) and quest 5918 slot 1 (9002, pane
-////   7874: Creature2 26436) are click scripts.
+//// - Quest 5263 slot 0 (7652, pane 7587: Creature2 21688) is a click script. Quest 5918
+////   slot 1 (9002, pane 7874: Creature2 26436) stands in on accept: that creature's own
+////   link names the quest's slot 0, so it has no click row.
 //// - Quests 6803 slot 0, 6837 slot 0, 10127 slot 0 and 10130 slots 0 and 1 are held
 ////   (`held_objective`): no player action completes them.
 //// - Quest 1805 slot 1 (6807) is of type 32, no creature links it and its reward pane is 0
@@ -68,7 +69,8 @@ pub fn a_type_5_or_32_slot_gets_the_action_its_script_class_has_on_the_server_te
   assert at(5895, 0) == Slay(quest_id: 5895, slot: 0, creatures: [26_037])
   assert quest_plan_support.used_creature(at(5263, 0)) == Ok(#(5263, 0, 21_688))
     as "a click script is done by activating a creature of its reward pane"
-  assert quest_plan_support.used_creature(at(5918, 1)) == Ok(#(5918, 1, 26_436))
+  assert at(5918, 1) == AwaitUpdate(StandIn(quest_id: 5918, slot: 1))
+    as "a slot whose pane creature links another slot has no click row: it stands in on accept"
   assert at(1805, 1)
     == Stop(NoVirtualWay(quest_id: 1805, slot: 1, class: virtual_pane.NoPane))
     as "a type 32 slot no creature links and no pane lists is a stop naming its virtual-pane reason: it has no reward pane"
