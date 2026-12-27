@@ -9,6 +9,7 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/map/message.{Left, SeenBy, Summoned} as map_message
@@ -69,6 +70,7 @@ fn a_said_line() -> chat_tell.Said {
       unit_id: 9,
       map: game_connection_support.camp_map(),
       incarnation: game_connection_support.incarnation,
+      presence: friendship_presence.Available,
     ),
     line: chat_tell.Line(
       channel_type: chat_channel.Say,
@@ -380,6 +382,7 @@ fn incoming_whisper(whisper: Int) -> Event(ConnectionEvent(Message, Answer)) {
           unit_id: 9,
           map: game_connection_support.camp_map(),
           incarnation: game_connection_support.incarnation,
+          presence: friendship_presence.Available,
         ),
         from: ConnectionId(8),
         line: chat_tell.Line(
@@ -499,6 +502,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             generic_unlocks: [],
             account_items: [],
             account_entitlements: [],
+            own_status: store.no_own_status,
             friendships: [],
             friend_cards: [],
             residence: None,

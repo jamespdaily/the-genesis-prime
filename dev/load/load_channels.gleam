@@ -33,6 +33,7 @@ import genesis_prime
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/who_list
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/who_request.{type WhoRequest, WhoRequest}
 import genesis_prime/data/message/who_response
 import genesis_prime/data/table/loader/store.{type Tables} as _
@@ -792,6 +793,7 @@ fn say(world: World) -> Nil {
       unit_id: 1,
       map: MapId(world_id: 1387, instance: 0),
       incarnation: 1,
+      presence: friendship_presence.Available,
     )
   let line =
     chat_tell.Line(

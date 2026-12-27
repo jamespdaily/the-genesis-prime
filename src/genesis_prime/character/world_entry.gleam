@@ -189,6 +189,7 @@ import genesis_prime/character/experience
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
@@ -372,6 +373,7 @@ pub opaque type State {
     /// the character keeps them whole and a play's 0x3be is built from them.
     friendships: List(store.HeldFriendship),
     friends: friend_status.State,
+    status: own_status.State,
     /// The account's daily login row as the store held it at login, as the character keeps it.
     daily_login: store.HeldDailyLogin,
     /// The GenericUnlockEntry ids the account holds as the store held them, in id order: the
@@ -458,6 +460,7 @@ pub opaque type State {
     /// keeps the stay's own.
     friendships: List(store.HeldFriendship),
     friends: friend_status.State,
+    status: own_status.State,
     /// The friend invites the character holds and has sent; a map change keeps them, a play
     /// starts with none.
     invites: Invites,
@@ -1081,6 +1084,7 @@ pub fn loaded(
         generic_unlocks:,
         account_items:,
         account_entitlements:,
+        own_status: stored_status,
         taxi_nodes:,
         residence:,
         decor:,
@@ -1094,6 +1098,7 @@ pub fn loaded(
       )
     -> {
       let friends = friend_status.loaded(cards: friend_cards)
+      let status = own_status.loaded(stored: stored_status)
       let account_entitlements =
         account_entitlement.stored_counts(held: account_entitlements)
       let hidden_centres = discovery.stored_centres(held: hidden_centres)
@@ -1161,6 +1166,7 @@ pub fn loaded(
                     materials:,
                     friendships:,
                     friends:,
+                    status:,
                     daily_login:,
                     generic_unlocks:,
                     account_items:,
@@ -1214,6 +1220,7 @@ pub fn loaded(
                     materials:,
                     friendships:,
                     friends:,
+                    status:,
                     daily_login:,
                     generic_unlocks:,
                     account_items:,
@@ -1258,6 +1265,7 @@ pub fn loaded(
       materials:,
       friendships:,
       friends:,
+      status:,
       daily_login:,
       generic_unlocks:,
       account_items:,
@@ -1304,6 +1312,7 @@ pub fn loaded(
             materials:,
             friendships:,
             friends:,
+            status:,
             daily_login:,
             generic_unlocks:,
             account_items:,
@@ -1418,6 +1427,7 @@ fn charges_asked(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
@@ -1474,6 +1484,7 @@ fn charges_asked(
           materials:,
           friendships:,
           friends:,
+          status:,
           daily_login:,
           generic_unlocks:,
           account_items:,
@@ -1572,6 +1583,7 @@ fn joining_a_play(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  status status: own_status.State,
   daily_login daily_login: store.HeldDailyLogin,
   generic_unlocks generic_unlocks: List(Int),
   account_items account_items: List(store.HeldAccountItem),
@@ -1697,6 +1709,7 @@ fn joining_a_play(
                 materials:,
                 friendships:,
                 friends:,
+                status:,
                 invites: friend_invite.starting(numbers: invite_numbers),
                 group: group.starting(next_watch: next_group_watch),
                 guild: guild.starting(next_invite: next_guild_invite),
@@ -1852,6 +1865,7 @@ pub fn joined(
       materials:,
       friendships:,
       friends:,
+      status:,
       invites:,
       group:,
       guild:,
@@ -2127,6 +2141,7 @@ pub fn joined(
               hidden_centres:,
               friendships:,
               friends:,
+              status:,
               invites:,
               group:,
               guild:,
@@ -2162,6 +2177,7 @@ pub fn joined(
                   unit_id:,
                   map:,
                   incarnation:,
+                  presence: friendship_presence.Available,
                 ),
                 next_whisper:,
               ),
@@ -2899,6 +2915,7 @@ pub fn rejoining(
     materials: character.materials,
     friendships: character.friendships,
     friends: character.friends,
+    status: character.status,
     invites: character.invites,
     group: character.group,
     guild: character.guild,
@@ -2965,6 +2982,7 @@ fn joining(
   materials materials: List(store.HeldMaterial),
   friendships friendships: List(store.HeldFriendship),
   friends friends: friend_status.State,
+  status status: own_status.State,
   invites invites: Invites,
   group group: group.State,
   guild guild: guild.State,
@@ -3039,6 +3057,7 @@ fn joining(
       materials:,
       friendships:,
       friends:,
+      status:,
       invites:,
       group:,
       guild:,

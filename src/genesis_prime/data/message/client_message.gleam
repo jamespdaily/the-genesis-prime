@@ -12,6 +12,19 @@ import genesis_prime/data/message/ability_hold.{type AbilityHold}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
+import genesis_prime/data/message/account_set_auto_replies.{
+  type AccountSetAutoReplies,
+}
+import genesis_prime/data/message/account_set_display_name.{
+  type AccountSetDisplayName,
+}
+import genesis_prime/data/message/account_set_ignore_strangers.{
+  type AccountSetIgnoreStrangers,
+}
+import genesis_prime/data/message/account_set_presence.{type AccountSetPresence}
+import genesis_prime/data/message/account_set_public_note.{
+  type AccountSetPublicNote,
+}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/message/action_set_switch_request.{
   type ActionSetSwitchRequest,
@@ -131,6 +144,7 @@ import genesis_prime/data/message/friendship_remove_by_identity.{
 import genesis_prime/data/message/friendship_remove_by_name.{
   type FriendshipRemoveByName,
 }
+import genesis_prime/data/message/friendship_set_lock.{type FriendshipSetLock}
 import genesis_prime/data/message/friendship_set_note.{type FriendshipSetNote}
 import genesis_prime/data/message/friendship_set_note_by_name.{
   type FriendshipSetNoteByName,
@@ -438,6 +452,12 @@ pub type ClientMessage {
   FriendshipAddByIdentity(message: FriendshipAddByIdentity)
   FriendshipLocationsRequest(message: FriendshipLocationsRequest)
   FriendshipSetNoteByName(message: FriendshipSetNoteByName)
+  FriendshipSetLock(message: FriendshipSetLock)
+  AccountSetDisplayName(message: AccountSetDisplayName)
+  AccountSetIgnoreStrangers(message: AccountSetIgnoreStrangers)
+  AccountSetPresence(message: AccountSetPresence)
+  AccountSetPublicNote(message: AccountSetPublicNote)
+  AccountSetAutoReplies(message: AccountSetAutoReplies)
   TitleShowRequest(message: TitleShowRequest)
   RewardTrackClaimRequest(message: RewardTrackClaimRequest)
   RewardRotationRequest(message: RewardRotationRequest)
@@ -879,6 +899,38 @@ pub fn decode(
         friendship_set_note_by_name.decode,
         FriendshipSetNoteByName,
       )
+    0x00B8 ->
+      decoded(body, message_id, friendship_set_lock.decode, FriendshipSetLock)
+    0x039B ->
+      decoded(
+        body,
+        message_id,
+        account_set_display_name.decode,
+        AccountSetDisplayName,
+      )
+    0x039E ->
+      decoded(
+        body,
+        message_id,
+        account_set_ignore_strangers.decode,
+        AccountSetIgnoreStrangers,
+      )
+    0x03A7 ->
+      decoded(body, message_id, account_set_presence.decode, AccountSetPresence)
+    0x03AC ->
+      decoded(
+        body,
+        message_id,
+        account_set_public_note.decode,
+        AccountSetPublicNote,
+      )
+    0x03B7 ->
+      decoded(
+        body,
+        message_id,
+        account_set_auto_replies.decode,
+        AccountSetAutoReplies,
+      )
     0x078E ->
       decoded(body, message_id, title_show_request.decode, TitleShowRequest)
     0x07CE ->
@@ -1247,6 +1299,13 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
       friendship_locations_request.encode(message)
     FriendshipSetNoteByName(message:) ->
       friendship_set_note_by_name.encode(message)
+    FriendshipSetLock(message:) -> friendship_set_lock.encode(message)
+    AccountSetDisplayName(message:) -> account_set_display_name.encode(message)
+    AccountSetIgnoreStrangers(message:) ->
+      account_set_ignore_strangers.encode(message)
+    AccountSetPresence(message:) -> account_set_presence.encode(message)
+    AccountSetPublicNote(message:) -> account_set_public_note.encode(message)
+    AccountSetAutoReplies(message:) -> account_set_auto_replies.encode(message)
     TitleShowRequest(message:) -> title_show_request.encode(message)
     RewardTrackClaimRequest(message:) ->
       reward_track_claim_request.encode(message)
@@ -1443,6 +1502,12 @@ pub fn message_id(message: ClientMessage) -> Int {
     FriendshipAddByIdentity(..) -> friendship_add_by_identity.message_id
     FriendshipLocationsRequest(..) -> friendship_locations_request.message_id
     FriendshipSetNoteByName(..) -> friendship_set_note_by_name.message_id
+    FriendshipSetLock(..) -> friendship_set_lock.message_id
+    AccountSetDisplayName(..) -> account_set_display_name.message_id
+    AccountSetIgnoreStrangers(..) -> account_set_ignore_strangers.message_id
+    AccountSetPresence(..) -> account_set_presence.message_id
+    AccountSetPublicNote(..) -> account_set_public_note.message_id
+    AccountSetAutoReplies(..) -> account_set_auto_replies.message_id
     TitleShowRequest(..) -> title_show_request.message_id
     RewardTrackClaimRequest(..) -> reward_track_claim_request.message_id
     RewardRotationRequest(..) -> reward_rotation_request.message_id
@@ -1631,6 +1696,12 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | FriendshipAddByIdentity(..)
     | FriendshipLocationsRequest(..)
     | FriendshipSetNoteByName(..)
+    | FriendshipSetLock(..)
+    | AccountSetDisplayName(..)
+    | AccountSetIgnoreStrangers(..)
+    | AccountSetPresence(..)
+    | AccountSetPublicNote(..)
+    | AccountSetAutoReplies(..)
     | TitleShowRequest(..)
     | RewardTrackClaimRequest(..)
     | RewardRotationRequest(..)
@@ -1819,6 +1890,12 @@ pub fn name(message: ClientMessage) -> String {
     FriendshipAddByIdentity(..) -> "friendship_add_by_identity"
     FriendshipLocationsRequest(..) -> "friendship_locations_request"
     FriendshipSetNoteByName(..) -> "friendship_set_note_by_name"
+    FriendshipSetLock(..) -> "friendship_set_lock"
+    AccountSetDisplayName(..) -> "account_set_display_name"
+    AccountSetIgnoreStrangers(..) -> "account_set_ignore_strangers"
+    AccountSetPresence(..) -> "account_set_presence"
+    AccountSetPublicNote(..) -> "account_set_public_note"
+    AccountSetAutoReplies(..) -> "account_set_auto_replies"
     TitleShowRequest(..) -> "title_show_request"
     RewardTrackClaimRequest(..) -> "reward_track_claim_request"
     RewardRotationRequest(..) -> "reward_rotation_request"

@@ -5241,6 +5241,132 @@ fields = [
 ]
 
 [[message]]
+id = 0x00B8
+name = "friendship_set_lock"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0xb8"
+summary = "the client's 'Allow friend requests' switch: 1 to block them"
+fields = [
+  { name = "blocked", kind = "unsigned", bits = 1, evidence = "opcode.0xb8", named_by = "opcode.0xb8" },
+]
+
+[[message]]
+id = 0x00FE
+name = "character_flags"
+direction = "server_to_client"
+evidence = "opcode.0xfe"
+summary = "the player's character flags, stored whole; bit 1 says friend requests are blocked"
+fields = [
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "opcode.0xfe", named_by = "opcode.0xfe" },
+]
+
+[[message]]
+id = 0x039B
+name = "account_set_display_name"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x39b"
+summary = "the client sets the player's account display name, after it has checked it against text rule 18"
+fields = [
+  { name = "name", kind = "wide_text", evidence = "opcode.0x39b", named_by = "opcode.0x39b" },
+]
+
+[[message]]
+id = 0x039C
+name = "account_display_name"
+direction = "server_to_client"
+evidence = "opcode.0x39c"
+summary = "an account's display name; for the player's own account id it is the player's own"
+fields = [
+  { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x39c", named_by = "opcode.0x39c" },
+  { name = "name", kind = "wide_text", evidence = "opcode.0x39c", named_by = "opcode.0x39c" },
+]
+
+[[message]]
+id = 0x039E
+name = "account_set_ignore_strangers"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x39e"
+summary = "the client ignores or takes account friend requests of strangers"
+fields = [
+  { name = "ignore_strangers", kind = "unsigned", bits = 1, evidence = "opcode.0x39e", named_by = "opcode.0x39e" },
+]
+
+[[message]]
+id = 0x03A5
+name = "account_privacy_flags"
+direction = "server_to_client"
+evidence = "opcode.0x3a5"
+summary = "the account's friendship privacy flags; bit 1 is the ignore of stranger requests"
+fields = [
+  { name = "flags", kind = "unsigned", bits = 32, evidence = "opcode.0x3a5", named_by = "opcode.0x3a5" },
+]
+
+[[message]]
+id = 0x03A7
+name = "account_set_presence"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3a7"
+summary = "the client sets the player's presence state, at most once in 800 ms"
+fields = [
+  { name = "presence", kind = "unsigned", bits = 32, evidence = "opcode.0x3a7", named_by = "opcode.0x3a7", values_type = "FriendshipPresence", values = [ { value = 0, name = "available", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 1, name = "away", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 2, name = "busy", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 3, name = "invisible", evidence = "lua.FriendshipLib.AccountPresenceState" } ] },
+]
+
+[[message]]
+id = 0x03AA
+name = "account_presence"
+direction = "server_to_client"
+evidence = "opcode.0x3aa"
+summary = "an account's presence state; for the player's own account id it confirms the state the client asked"
+fields = [
+  { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3aa", named_by = "opcode.0x3aa" },
+  { name = "presence", kind = "unsigned", bits = 3, evidence = "opcode.0x3aa", named_by = "opcode.0x3aa", values_type = "FriendshipPresence", values = [ { value = 0, name = "available", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 1, name = "away", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 2, name = "busy", evidence = "lua.FriendshipLib.AccountPresenceState" }, { value = 3, name = "invisible", evidence = "lua.FriendshipLib.AccountPresenceState" } ] },
+]
+
+[[message]]
+id = 0x03AC
+name = "account_set_public_note"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3ac"
+summary = "the client sets the player's public note, after it has checked it against text rule 20"
+fields = [
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3ac", named_by = "opcode.0x3ac" },
+]
+
+[[message]]
+id = 0x03AD
+name = "account_public_note"
+direction = "server_to_client"
+evidence = "opcode.0x3ad"
+summary = "an account's public note; the player's own or an account friend's"
+fields = [
+  { name = "account_id", kind = "unsigned", bits = 32, evidence = "opcode.0x3ad", named_by = "opcode.0x3ad" },
+  { name = "note", kind = "wide_text", evidence = "opcode.0x3ad", named_by = "opcode.0x3ad" },
+]
+
+[[message]]
+id = 0x03B7
+name = "account_set_auto_replies"
+direction = "client_to_server"
+feature = "friend_window"
+process = "character_after_unit"
+evidence = "opcode.0x3b7"
+summary = "the client sets the two automatic replies, each after text rule 7: the away text and the busy text"
+fields = [
+  { name = "away_reply", kind = "wide_text", evidence = "opcode.0x3b7", named_by = "opcode.0x3b7" },
+  { name = "busy_reply", kind = "wide_text", evidence = "opcode.0x3b7", named_by = "opcode.0x3b7" },
+]
+
+[[message]]
 id = 0x03C0
 name = "friendship_locations"
 direction = "server_to_client"

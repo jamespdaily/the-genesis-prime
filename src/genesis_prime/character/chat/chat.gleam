@@ -66,6 +66,7 @@ import genesis_prime/data/message/chat_line.{ChatLine}
 import genesis_prime/data/message/chat_line_accepted.{ChatLineAccepted}
 import genesis_prime/data/message/chat_result.{ChatResult}
 import genesis_prime/data/message/chat_zone_named.{ChatZoneNamed}
+import genesis_prime/data/message/friendship_presence.{type FriendshipPresence}
 import genesis_prime/data/message/send_chat_line.{type SendChatLine}
 import genesis_prime/data/message/send_whisper.{type SendWhisper}
 import genesis_prime/data/message/whisper_failed.{WhisperFailed}
@@ -207,6 +208,7 @@ pub fn party_frame(chat chat: Chat, news news: PartyNews) -> Frame {
             unit_id: spoken.unit_id,
             map: spoken.map,
             incarnation: spoken.incarnation,
+            presence: friendship_presence.Available,
           ),
         ),
         line: Line(
@@ -339,6 +341,25 @@ pub fn new(speaker speaker: Speaker, next_whisper next_whisper: Int) -> Chat {
     next_whisper:,
     whispers: dict.new(),
   )
+}
+
+/// The presence state the player's lines are marked with from here on.
+pub fn presence_set(
+  chat chat: Chat,
+  presence _presence: FriendshipPresence,
+) -> Chat {
+  chat
+}
+
+/// The effects of a whisper's `told`, with the line the target answers it with by itself: none
+/// for a whisper with no text.
+pub fn answering(
+  chat _chat: Chat,
+  effects effects: List(Effect),
+  line _line: Line,
+  text _text: String,
+) -> List(Effect) {
+  effects
 }
 
 /// The WorldZone the player was last said to stand in, 0 for none.
@@ -1338,12 +1359,16 @@ pub fn told(chat chat: Chat, tell tell: Tell) -> #(Chat, List(Effect)) {
         [
           Tell(
             to: step.Connection(from),
-            tell: chat_tell.Heard(whisper:, name: chat.speaker.name),
+            tell: chat_tell.Heard(
+              whisper:,
+              name: chat.speaker.name,
+              reply: None,
+            ),
           ),
         ],
       ),
     )
-    chat_tell.Heard(whisper:, name:) ->
+    chat_tell.Heard(whisper:, name:, reply: _) ->
       answered(chat:, whisper:, answer: fn(pending) {
         case pending.with_text {
           True -> [

@@ -14,6 +14,7 @@ import genesis_prime/data/message/chat_channel_result.{
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_result.{ChatResult}
 import genesis_prime/data/message/chat_zone_named
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/table/chat_channel as chat_channel_table
 import genesis_prime/data/table/id.{ChatChannelId}
 import genesis_prime/platform/address/map_id.{MapId}
@@ -693,6 +694,7 @@ pub fn chat_channel_nexus_scope_test() -> Nil {
       ..support.other_player(),
       map: MapId(world_id: 1387, instance: 0),
       incarnation: 9,
+      presence: friendship_presence.Available,
     )
   let in_the_same_zone = heard_line(told(support.other_player(), 1305))
   assert in_the_same_zone.channel_type == 33

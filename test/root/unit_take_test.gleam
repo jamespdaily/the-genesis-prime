@@ -26,6 +26,7 @@ import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
+import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
@@ -331,6 +332,7 @@ fn a_speaker() -> chat_tell.Speaker {
     unit_id: 5,
     map: MapId(world_id: 3460, instance: 0),
     incarnation: 77,
+    presence: friendship_presence.Available,
   )
 }
 

@@ -156,6 +156,7 @@ import genesis_prime/character/flight_purchase
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/generic_unlock
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/founding
@@ -299,7 +300,9 @@ import genesis_prime/platform/step/step.{
   type ConnectionId, type LogLevel, type Now, LogDebug, LogError, LogInfo,
   LogWarning,
 }
-import genesis_prime/platform/store/store.{type AccountId, type HeldItem}
+import genesis_prime/platform/store/store.{
+  type AccountId, type HeldItem, AccountId,
+}
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/platform/who_table.{type LookedUp}
 import genesis_prime/shared/chat/chat_channel
@@ -2280,6 +2283,8 @@ fn read_store(
       keys_told(state:, effects: keys.saved(answer:))
     character_ask.ReadKeySetKindSaved(kind:, answer:) ->
       key_set_kind_saved(state:, kind:, answer:)
+    character_ask.ReadOwnStatusSaved(write:, answer:) ->
+      own_status_saved(state:, rules:, write:, answer:)
     character_ask.ReadAccepting(invite:, answer:) ->
       friendship_accepted(state:, invite:, answer:)
     character_ask.ReadDecor(save:, answer:) ->
@@ -2435,8 +2440,90 @@ fn friend_window_asked(
         asked: friendship.SetsNoteByName(message:),
         own_realm: rules.realm_id,
       )
+    friend_window_asked.AccountSetPresence(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsPresence(message:))
+    friend_window_asked.AccountSetAutoReplies(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsReplies(message:))
+    friend_window_asked.AccountSetDisplayName(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsDisplayName(message:),
+      )
+    friend_window_asked.AccountSetPublicNote(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsPublicNote(message:),
+      )
+    friend_window_asked.AccountSetIgnoreStrangers(message:) ->
+      own_status_asked(
+        state:,
+        rules:,
+        asked: own_status.SetsIgnoreStrangers(message:),
+      )
+    friend_window_asked.FriendshipSetLock(message:) ->
+      own_status_asked(state:, rules:, asked: own_status.SetsLock(message:))
   }
   #(state, [ToLink(link_message.Settled(seq:, frames: [])), ..outs])
+}
+
+/// One of the client's requests about the player's own status: the rule's answer and what it
+/// saves. The chat takes the state held, for the mark on the player's lines.
+fn own_status_asked(
+  state state: State,
+  rules rules: Rules,
+  asked asked: own_status.Asked,
+) -> #(State, List(Out)) {
+  let AccountId(account_id) = rules.account_id
+  let #(status, effects) =
+    own_status.asked(state: state.status, asked:, account_id:)
+  own_status_decided(state: State(..state, status:), rules:, effects:)
+}
+
+/// The log lines, the frames and the save of the own status rule's effects, in that order.
+fn own_status_decided(
+  state state: State,
+  rules rules: Rules,
+  effects effects: List(own_status.Effect),
+) -> #(State, List(Out)) {
+  let #(logs, frames, writes) =
+    sorted(effects:, by: fn(effect) {
+      case effect {
+        own_status.Log(level:, text:) -> AsLine(level:, text:)
+        own_status.Send(frame:) -> AsFrame(frame:)
+        own_status.Save(write:) -> AsCarried(write)
+      }
+    })
+  let #(state, written) = writing(state:, frames:)
+  let #(state, asked) = case writes {
+    [] -> #(state, [])
+    [write, ..] ->
+      asks_store(
+        state:,
+        request: own_status.request(
+          write:,
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+        ),
+        kind: character_ask.SavingOwnStatus(write:),
+      )
+  }
+  #(state, list.flatten([logs, written, asked]))
+}
+
+/// The store's answer to the save of a value of the player's own status.
+fn own_status_saved(
+  state state: State,
+  rules rules: Rules,
+  write write: own_status.Write,
+  answer answer: store.OwnStatusAnswer,
+) -> #(State, List(Out)) {
+  let AccountId(account_id) = rules.account_id
+  let #(status, effects) =
+    own_status.saved(state: state.status, write:, answer:, account_id:)
+  own_status_decided(state: State(..state, status:), rules:, effects:)
 }
 
 /// The client's request for the rotation of `content_type`: the frame of the rotation it is
@@ -3487,6 +3574,7 @@ fn friend_told(
         friend_invite.invitee_told(
           invites: state.invites,
           friendships: state.friendships,
+          blocked: state.status.stored.friend_requests_blocked,
           tell:,
         )
       invite_decided(state:, invites:, effects:)
@@ -3672,6 +3760,7 @@ fn read_map(
     | character_ask.LoadingKeySet(..)
     | character_ask.SavingKeySet
     | character_ask.SavingKeySetKind(..)
+    | character_ask.SavingOwnStatus(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
     | character_ask.Decorating(..)

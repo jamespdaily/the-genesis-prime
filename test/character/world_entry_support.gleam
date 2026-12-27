@@ -272,6 +272,7 @@ pub fn loaded_unlocking(
   generic_unlocks generic_unlocks: List(Int),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
+    own_status: store.no_own_status,
     tables:,
     character:,
     items:,
@@ -595,6 +596,7 @@ fn loaded_answer(
   friendships friendships: List(store.HeldFriendship),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
+    own_status: store.no_own_status,
     tables:,
     character:,
     items:,
@@ -636,6 +638,7 @@ fn loaded_answer(
 /// `loaded_answer` for a store that holds this rested pool and these path experiences, saved at
 /// `saved_at_unix_ms`, and an entry made at `now`.
 fn loaded_after_rest(
+  own_status own_status: store.OwnStatus,
   tables tables: table_store.Tables,
   character character: Character,
   items items: List(HeldItem),
@@ -705,6 +708,7 @@ fn loaded_after_rest(
         generic_unlocks:,
         account_items:,
         account_entitlements:,
+        own_status:,
         residence:,
         decor:,
         rest_experience:,
@@ -742,6 +746,7 @@ pub fn loaded_saved_at(
 ) -> world_entry.Loaded {
   let #(_, loaded) =
     loaded_after_rest(
+      own_status: store.no_own_status,
       tables:,
       character:,
       items: novice_items(character:),
@@ -1038,6 +1043,7 @@ fn loaded_with_decor(
 ) -> #(world_entry.State, world_entry.Loaded) {
   let character = Character(..saved, place: Some(place))
   loaded_after_rest(
+    own_status: store.no_own_status,
     tables:,
     character:,
     items: novice_items(character:),
@@ -1131,6 +1137,7 @@ pub fn entry_holding_a_craft(
 ) -> #(List(world_entry.Effect), character.State, unit_state.State) {
   let #(_, loaded) =
     loaded_after_rest(
+      own_status: store.no_own_status,
       tables:,
       character:,
       items: novice_items(character:),
@@ -1497,6 +1504,55 @@ pub fn entry_after_the_stored_load(
   #(effects, played)
 }
 
+/// The play of a character the store holds this own status for: the entry's effects, in order,
+/// the character the entry builds and its unit.
+pub fn entry_with_status(
+  tables tables: table_store.Tables,
+  character character: Character,
+  status status: store.OwnStatus,
+) -> Played {
+  let #(_, loaded) =
+    loaded_after_rest(
+      own_status: status,
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests: [],
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      tradeskills: [],
+      achievements: [],
+      titles: [],
+      materials: [],
+      friendships: [],
+      taxi_nodes: [],
+      generic_unlocks: [],
+      account_items: [],
+      account_entitlements: [],
+      residence: None,
+      decor: [],
+      rest_experience: 0,
+      path_experience: character_support.no_path_experience,
+      saved_at_unix_ms: saved_at_entry(),
+      now: now(),
+      current_craft: None,
+      hidden_centres: [],
+      return_place: None,
+      copy: None,
+    )
+  played_in(joined_after_the_load(tables:, character:, loaded:))
+}
+
 /// `loaded_after_rest` for a character with its novice items and nothing else stored, holding
 /// this rested pool, these path experiences and taxi nodes, and these inventory entries and
 /// currency totals of its account.
@@ -1513,6 +1569,7 @@ fn loaded_after_pools(
   now now: Now,
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_after_rest(
+    own_status: store.no_own_status,
     tables:,
     character:,
     items: novice_items(character:),

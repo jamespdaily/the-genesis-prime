@@ -358,6 +358,7 @@ fn without_held(invites invites: Invites, id id: Int) -> Invites {
 pub fn invitee_told(
   invites invites: Invites,
   friendships friendships: List(store.HeldFriendship),
+  blocked _blocked: Bool,
   tell tell: friend_tell.Tell,
 ) -> #(Invites, List(Effect)) {
   case tell {

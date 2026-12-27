@@ -655,6 +655,8 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     store.Support(request:) ->
       support(pool, request)
       |> result.map(store.ForSupport)
+    store.OwnStatusWrite(request: _) ->
+      Ok(store.ForOwnStatus(store.OwnStatusNotHeld))
     store.KeySets(request:) ->
       key_sets(pool, request)
       |> result.map(store.ForKeySets)
@@ -6313,6 +6315,7 @@ fn load_character(
         generic_unlocks: list.map(generic_unlock_rows, fn(row) {
           row.generic_unlock_entry_id
         }),
+        own_status: store.no_own_status,
         account_entitlements: list.map(account_entitlement_rows, fn(row) {
           store.HeldAccountEntitlement(
             entitlement_id: row.entitlement_id,
