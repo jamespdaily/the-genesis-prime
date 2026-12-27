@@ -20,7 +20,7 @@
 ////   for nothing, and so does a second copy of a rune of a set (`0x14040cba0`).
 
 import genesis_prime/data/table/item2.{type Item2}
-import genesis_prime/data/table/item_rune_instance
+import genesis_prime/data/table/item_rune_instance.{type ItemRuneInstance}
 import genesis_prime/data/table/item_special
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store.{type HeldItem}
@@ -45,12 +45,20 @@ pub fn is_rune(item: Item2) -> Bool {
   && !item_property.is_proxy(item)
 }
 
+/// The row that names the rune's set and its power in it, or `Error` for a rune of no set.
+pub fn set_of(
+  tables tables: table_store.Tables,
+  rune rune: Item2,
+) -> Result(ItemRuneInstance, Nil) {
+  case item_rune_instance.get(tables:, id: item2.item_rune_instance_id(rune)) {
+    Ok(row) if row.item_set_id != 0 && row.item_set_power != 0 -> Ok(row)
+    Ok(_) | Error(Nil) -> Error(Nil)
+  }
+}
+
 /// Whether the rune is one of a set, which an item holds once (`0x14040cba0`).
 pub fn of_set(tables tables: table_store.Tables, rune rune: Item2) -> Bool {
-  case item_rune_instance.get(tables:, id: item2.item_rune_instance_id(rune)) {
-    Ok(row) -> row.item_set_id != 0 && row.item_set_power != 0
-    Error(Nil) -> False
-  }
+  result.is_ok(set_of(tables:, rune:))
 }
 
 /// Whether the rune has a spell, on equip or on activation: an item takes one such rune

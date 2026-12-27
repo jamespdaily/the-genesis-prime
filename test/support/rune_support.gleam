@@ -14,8 +14,10 @@ import genesis_prime/data/message/code_enum_tradeskill_result.{
 }
 import genesis_prime/data/message/item_runes_changed.{ItemRunesChanged}
 import genesis_prime/data/message/rune_result.{RuneResult}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
+import genesis_prime/shared/item/durability
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -57,6 +59,20 @@ pub fn in_bag(
     item2_id: fixture_tables.root("Item2", item2_id),
     index:,
     count: 1,
+  )
+}
+
+/// `item` with all its durability lost.
+pub fn broken(
+  tables tables: table_store.Tables,
+  item item: HeldItem,
+) -> HeldItem {
+  HeldItem(
+    ..item,
+    words: ItemWords(
+      ..item.words,
+      durability_lost: durability.most_of(tables:, item:),
+    ),
   )
 }
 

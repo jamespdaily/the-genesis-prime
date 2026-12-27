@@ -7,9 +7,16 @@
 //// - The server's choices, in the rule's doc: a spell wanted twice starts once, a call
 ////   that wants what stands changes and writes nothing, and a call that ends one spell
 ////   and starts another writes the 0x7fe first.
+//// - `cast.target_node_end`: the client ends no buff on time, so a child that no time ends
+////   stays until the server's 0x7fe.
 
+import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/spell/lasting
+import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan.{type Spell, LandsHit}
+import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/target_mechanic.{Targeting}
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/cast
@@ -17,7 +24,7 @@ import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as c
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/set
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -28,6 +35,16 @@ const second = 250_102
 
 const third = 250_103
 
+/// The planted children of a standing spell: one that ticks and one that follows allies, both
+/// with no end of their own, one that ends by time and one whose go waits its cast time.
+const ticking_child = 250_201
+
+const following_child = 250_202
+
+const timed_child = 250_203
+
+const waiting_child = 250_204
+
 /// The state and effects once the wanted spells stand at the time, each go answered with
 /// no unit struck.
 fn standing(
@@ -36,14 +53,145 @@ fn standing(
   wanted wanted: List(Spell),
   at ms: Int,
 ) -> #(State, List(Effect)) {
+  standing_as(cast:, caster:, wanted: support.without_item(wanted), at: ms)
+}
+
+/// The same for spells that each say what they are pressed from.
+fn standing_as(
+  cast cast: State,
+  caster caster: Caster,
+  wanted wanted: List(cast_state.Standing),
+  at ms: Int,
+) -> #(State, List(Effect)) {
   let #(state, effects) =
-    cast.standing_changed(
-      cast:,
-      caster:,
-      wanted: support.without_item(wanted),
-      now: support.at(ms:),
-    )
+    cast.standing_changed(cast:, caster:, wanted:, now: support.at(ms:))
   support.answered_as(caster:, state:, effects:, at: ms, struck: [], rolls: [])
+}
+
+/// A Proxy row that casts `spell` on the caster at the go, and at each tick when `period`
+/// names one.
+fn proxy_of(
+  id id: Int,
+  spell spell: Spell,
+  period period: option.Option(spell_plan.Periodic),
+) -> spell_plan.Kind {
+  spell_plan.ProxyEffect(
+    spell_plan.Proxy(
+      period:,
+      effect_id: Spell4EffectsId(id),
+      delay_ms: 0,
+      phase_flags: -1,
+      condition: spell_plan.Always,
+      tag: spend.always,
+      target: spell_plan.OnCaster,
+      spell:,
+      ability: None,
+      gains: [],
+    ),
+  )
+}
+
+/// The standing spell `first` with a Proxy to each of these children.
+fn parent_of(children children: List(Spell)) -> Spell {
+  support.with_effects(
+    spell: support.standing_spell(first),
+    kinds: list.index_map(children, fn(child, index) {
+      proxy_of(id: 103_000 + index, spell: child, period: None)
+    }),
+  )
+}
+
+/// A child with a property modifier until removed and a periodic Proxy on the caster.
+fn ticking() -> Spell {
+  support.with_effects(spell: support.standing_spell(ticking_child), kinds: [
+    proxy_of(
+      id: 103_100,
+      spell: support.child(spell4_id: 250_205, base: 250_205),
+      period: Some(
+        spell_plan.Periodic(
+          schedule: support.open_schedule(delay_ms: 500, tick_ms: 500),
+          persistence: None,
+          at_go: [],
+        ),
+      ),
+    ),
+  ])
+}
+
+/// A child that is a field with no end, whose only row is a change of the allies in its area
+/// until removed: with nobody inside, its field alone says that no time ends it.
+fn following() -> Spell {
+  let row = support.armor_modifier_row(id: 103_200, aim: spell_plan.AimsAtArea)
+  spell_plan.Spell(
+    ..support.with_effects(
+      spell: support.child(spell4_id: following_child, base: following_child),
+      kinds: [
+        spell_plan.ModifierEffect(
+          spell_plan.PropertyModifier(
+            ..row,
+            row: lasting.LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
+          ),
+        ),
+      ],
+    ),
+    method: spell_plan.OtherMethod(id: 10),
+    targeting: Targeting(
+      kind: target_mechanic.Caster,
+      mechanics_flags: 41,
+      valid_targets: 0,
+    ),
+  )
+}
+
+/// A child whose property modifier lasts 60 s.
+fn timed() -> Spell {
+  let assert [row] =
+    spell_plan.payloads(
+      spell: support.standing_spell(timed_child),
+      as_kind: spell_plan.as_modifier,
+    )
+    as "a planted standing spell holds one property modifier"
+  support.spell_holding(spell4_id: timed_child, base: timed_child, modifiers: [
+    spell_plan.PropertyModifier(
+      ..row,
+      row: lasting.LastingRow(
+        delay_ms: 0,
+        lasts: lasts.For(duration_ms: 60_000),
+      ),
+    ),
+  ])
+}
+
+/// A child whose go waits 1000 ms and whose modifier lasts until removed.
+fn waiting() -> Spell {
+  spell_plan.Spell(..support.standing_spell(waiting_child), cast_time_ms: 1000)
+}
+
+/// The ids of the casts the state holds, live or lingering, in order.
+fn held_ids(state state: State) -> List(Int) {
+  list.map(cast_state.holders(cast: state), fn(entry) { entry.0 })
+}
+
+/// The source of the property modifier of the cast `cast_id` of the planted spell.
+fn modifier_of(
+  cast_id cast_id: Int,
+  spell4_id spell4_id: Int,
+) -> unit_properties.Source {
+  unit_properties.Source(
+    cast_id:,
+    effect_id: support.standing_modifier_id(spell4_id:),
+  )
+}
+
+fn look_timers(state state: State) -> Int {
+  list.length(
+    support.timers_matching(state:, matching: fn(due) {
+      case due {
+        cast_state.FieldLook(..) -> True
+        _ -> False
+      }
+    }),
+  )
 }
 
 /// The key of a standing spell that comes from no item.
@@ -287,4 +435,159 @@ pub fn a_log_asked_for_under_a_key_is_written_once_per_state_and_another_key_wri
     )
   assert effects == [cast_state.Log(level: LogWarning, text: "four")]
     as "a new state, the next join's, writes the key again"
+}
+
+pub fn a_standing_spells_endless_child_ends_with_it_and_a_timed_child_runs_on_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let caster = support.caster()
+  // With no row that gives a node, as Spell4 82688, two casts of it stand side by side.
+  let parent =
+    support.without_effects(
+      spell: parent_of([ticking(), following(), timed(), waiting()]),
+      as_kind: spell_plan.as_modifier,
+    )
+  let mine = cast_state.Standing(spell: parent, from: None)
+  let other =
+    cast_state.Standing(
+      spell: parent,
+      from: Some(cast_state.Item(item_level: 10, passed_in: 1.0)),
+    )
+  let #(state, effects) =
+    standing_as(
+      cast: cast_state.new(),
+      caster:,
+      wanted: [mine, other],
+      at: 1000,
+    )
+  let assert [kept_parent, other_parent] =
+    support.started_cast_ids(effects:, spell4_id: first)
+    as "the setup: the same spell stands twice, from no item and from an item"
+  // The second cast of a child takes the node of the first off the caster, which ends it.
+  let started = held_ids(state:)
+  let held_of = fn(spell4_id) {
+    support.started_cast_ids(effects:, spell4_id:)
+    |> list.filter(list.contains(started, _))
+  }
+  let ticking_ids = held_of(ticking_child)
+  let timed_ids = held_of(timed_child)
+  let waiting_ids = held_of(waiting_child)
+  let endless =
+    list.flatten([ticking_ids, held_of(following_child), waiting_ids])
+    |> list.sort(int.compare)
+  assert #(
+      list.length(ticking_ids),
+      list.length(endless),
+      list.length(timed_ids),
+    )
+    == #(1, 5, 1)
+    as "the setup: the children are held"
+  assert #(
+      dict.size(state.fields),
+      look_timers(state:),
+      support.tick_timers(state:),
+    )
+    == #(2, 2, 1)
+    as "the setup: the fields are looked at and the periodic row ticks"
+  assert list.length(waiting_ids) == 2
+    && list.all(waiting_ids, dict.has_key(state.casts, _))
+    as "the setup: a child with a cast time is live before its go"
+  // One of the two goes: the other still stands.
+  let #(state, one_gone) =
+    cast.standing_changed(
+      cast: state,
+      caster:,
+      wanted: [mine],
+      now: support.at(ms: 2000),
+    )
+  assert support.finished_ids(support.writes(effects: one_gone))
+    == [other_parent]
+    as "while another standing cast of the spell is left, its children stay"
+  assert held_ids(state:)
+    == list.sort([kept_parent, ..list.append(endless, timed_ids)], int.compare)
+    as "nothing else ends"
+  // The last one goes.
+  let #(state, ended) =
+    cast.standing_changed(
+      cast: state,
+      caster:,
+      wanted: [],
+      now: support.at(ms: 2500),
+    )
+  assert support.finished_ids(support.writes(effects: ended))
+    == [kept_parent, ..endless]
+    as "opcode.0x7fe: the standing cast ends, then each child that no time ends, the lowest cast id first, the one still before its go too"
+  list.each(ticking_ids, fn(cast_id) {
+    assert list.contains(
+      support.caster_change_ends(effects: ended),
+      modifier_of(cast_id:, spell4_id: ticking_child),
+    )
+      as "the child's modifier is taken off"
+  })
+  list.each(timed_ids, fn(cast_id) {
+    assert !list.contains(
+      support.caster_change_ends(effects: ended),
+      modifier_of(cast_id:, spell4_id: timed_child),
+    )
+      as "a child that ends by time keeps its modifier"
+  })
+  assert dict.size(state.fields) == 0 && look_timers(state:) == 0
+    as "the field ends"
+  assert support.tick_timers(state:) == 0 as "and the ticks"
+  assert dict.size(state.casts) == 0
+    as "the child that waited for its go never goes"
+  assert held_ids(state:) == list.sort(timed_ids, int.compare)
+    as "a child with an end of its own runs on"
+}
+
+pub fn a_death_leaves_a_standing_spells_endless_child_standing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let caster = support.caster()
+  let parent = parent_of([ticking(), following(), timed()])
+  let #(state, effects) =
+    standing(cast: cast_state.new(), caster:, wanted: [parent], at: 1000)
+  let assert [parent_id] = support.started_cast_ids(effects:, spell4_id: first)
+  let assert [ticking_id] =
+    support.started_cast_ids(effects:, spell4_id: ticking_child)
+  let assert [following_id] =
+    support.started_cast_ids(effects:, spell4_id: following_child)
+  let assert [timed_id] =
+    support.started_cast_ids(effects:, spell4_id: timed_child)
+  let #(state, died) =
+    cast.died(
+      cast: state,
+      caster: support.dead_caster(),
+      now: support.at(ms: 2000),
+    )
+  assert support.finished_ids(support.writes(effects: died)) == [timed_id]
+    as "nothing is written for the standing cast and its endless children; a child that ends by time ends"
+  assert support.caster_change_ends(effects: died)
+    == [modifier_of(cast_id: timed_id, spell4_id: timed_child)]
+    as "their modifiers are held"
+  let endless = list.sort([ticking_id, following_id], int.compare)
+  assert held_ids(state:) == [parent_id, ..endless]
+  assert dict.keys(state.fields) == [following_id] && look_timers(state:) == 1
+    as "the child's field is still looked at"
+  assert support.tick_timers(state:) == 1
+    as "and the child's periodic row ticks"
+  assert dict.to_list(state.standing) == [#(parent_id, keyed(spell4_id: first))]
+    as "a child is kept, not as a standing cast of its own"
+  // The source goes afterwards.
+  let #(state, ended) =
+    cast.standing_changed(
+      cast: state,
+      caster: support.dead_caster(),
+      wanted: [],
+      now: support.at(ms: 3000),
+    )
+  assert support.finished_ids(support.writes(effects: ended))
+    == [parent_id, ..endless]
+    as "opcode.0x7fe: the spell and its endless children end"
+  assert list.contains(
+    support.caster_change_ends(effects: ended),
+    modifier_of(cast_id: ticking_id, spell4_id: ticking_child),
+  )
+  assert held_ids(state:) == []
+  assert dict.size(state.fields) == 0
+    && look_timers(state:) == 0
+    && support.tick_timers(state:) == 0
 }
