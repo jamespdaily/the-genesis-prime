@@ -656,6 +656,7 @@ const owners = [
   #(InsideWorldMessage, 0x0831, Unit, []),
   #(InsideWorldMessage, 0x0141, Unit, []),
   #(InsideWorldMessage, 0x0852, Unit, []),
+  #(InsideWorldMessage, 0x084F, Unit, []),
   #(InsideWorldMessage, 0x0850, Unit, []),
   #(InsideWorldMessage, 0x0851, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x084A, CharacterAfterUnit, [PictureFact, PlaceFact]),

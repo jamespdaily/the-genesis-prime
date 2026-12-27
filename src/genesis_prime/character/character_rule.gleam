@@ -225,6 +225,7 @@ import genesis_prime/character/support/report
 import genesis_prime/character/taxi_unlock
 import genesis_prime/character/title_grant
 import genesis_prime/character/trade/trade
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/gather
@@ -290,6 +291,9 @@ import genesis_prime/data/message/repair_asked
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
@@ -9567,6 +9571,29 @@ fn drawn(
         entropy:,
       )
     Some(character.Rolling(
+      waiting: character.WaitingCircuitStart(starting:, facts:),
+      ..,
+    )) ->
+      circuit_start_drawn(
+        state: State(..state, rolling: None),
+        rules:,
+        starting:,
+        facts:,
+        entropy:,
+      )
+    Some(character.Rolling(
+      waiting: character.WaitingCircuitRoll(judged:, held:, facts:),
+      ..,
+    )) ->
+      circuit_rolled(
+        state: State(..state, rolling: None),
+        rules:,
+        judged:,
+        held:,
+        facts:,
+        entropy:,
+      )
+    Some(character.Rolling(
       waiting: character.WaitingGather(gathered:, facts:),
       ..,
     )) ->
@@ -15204,10 +15231,12 @@ fn places_of(state state: State) -> discovery.Places {
   )
 }
 
-/// The craft the unit's cast raised at its last go: `craft.decide` judges it over what the
-/// character holds. One that makes nothing is logged and the client is told 0x853 pass 0 (it
-/// keeps a craft pending until that arrives); one it accepts asks the store for the materials,
-/// the item and the experience together, and the frames and the state wait for the answer.
+/// The craft the unit's cast raised. One of a recipe of a circuit tradeskill that is no plain
+/// one is the start of a circuit craft, raised at its press; every other is a plain craft at its
+/// last go, which `craft.decide` judges over what the character holds. One that makes nothing is
+/// logged and the client is told 0x853 pass 0 (it keeps a craft pending until that arrives); one
+/// it accepts asks the store for the materials, the item and the experience together, and the
+/// frames and the state wait for the answer.
 fn craft_taken(
   state state: State,
   rules rules: Rules,
@@ -15217,6 +15246,19 @@ fn craft_taken(
   count count: Int,
   facts facts: unit_facts.Facts,
 ) -> #(State, List(Out)) {
+  let circuit =
+    craft.schematic_row(tables: rules.tables, schematic_id: schematic)
+    |> result.map(fn(row) {
+      !craft_spell.is_plain(schematic: row)
+      && craft_spell.is_of_a_circuit_tradeskill(
+        tables: rules.tables,
+        schematic: row,
+      )
+    })
+    |> result.unwrap(False)
+  use <- bool.lazy_guard(when: circuit, return: fn() {
+    circuit_started(state:, rules:, station:, schematic:, count:, facts:)
+  })
   let decided =
     craft.decide(
       window: state.window,
@@ -15256,6 +15298,226 @@ fn craft_taken(
         kind: character_ask.Crafting(crafted:, facts:),
       )
   }
+}
+
+/// The start of a circuit craft: a refusal is told as 0x854 with the craft held, since the
+/// client is busy from its press until a 0x854 or a 0x853 comes; a start the rule accepts draws
+/// the element of each socket.
+fn circuit_started(
+  state state: State,
+  rules rules: Rules,
+  station station: Int,
+  schematic schematic: Int,
+  count count: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case
+    circuit_craft.start(
+      at: grid_at(state:, rules:, station:, facts:),
+      current: state.grid_craft.current,
+      schematic_id: schematic,
+      count:,
+      book: state.tradeskills,
+      known: state.schematics,
+      materials: state.materials,
+      items: state.items,
+    )
+  {
+    Error(why) ->
+      grid_unfinished(
+        state:,
+        what: "the start of a circuit craft of " <> craft.named(schematic),
+        why: circuit_craft.refusal_text(why),
+      )
+    Ok(starting) ->
+      draws_or(
+        state:,
+        count: circuit_craft.draw_bytes(sockets: starting.sockets),
+        waiting: character.WaitingCircuitStart(starting:, facts:),
+        otherwise: fn(state) { #(state, []) },
+      )
+  }
+}
+
+/// The host drew the elements: the store is asked for the materials and the craft.
+fn circuit_start_drawn(
+  state state: State,
+  rules rules: Rules,
+  starting starting: circuit_craft.Starting,
+  facts facts: unit_facts.Facts,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let start =
+    grid_craft.Start(
+      ..starting.start,
+      socket_groups: circuit_craft.elements(sockets: starting.sockets, entropy:),
+    )
+  craft_start_asked(state:, rules:, start:, facts:, seq: None)
+}
+
+/// The store is asked for the materials and the craft of `start`.
+fn craft_start_asked(
+  state state: State,
+  rules rules: Rules,
+  start start: grid_craft.Start,
+  facts facts: unit_facts.Facts,
+  seq seq: Option(Int),
+) -> #(State, List(Out)) {
+  grid_saves(
+    state:,
+    save: grid_craft.SavingStart(start:, facts:, seq:),
+    request: store.StartCraft(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      tradeskill_id: start.tradeskill_id,
+      experience: start.experience,
+      tradeskill_schematic2_id: start.schematic_id,
+      craft_count: start.count,
+      socket_groups: start.socket_groups,
+      taken: start.taken,
+      satchel_out: start.satchel,
+    ),
+  )
+}
+
+/// Whether the finish `press` of the craft held may be made at the station.
+fn circuit_judged(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  held held: store.CurrentCraft,
+  press press: TradeskillCircuitFinish,
+  station station: Int,
+  facts facts: unit_facts.Facts,
+) -> Result(circuit_craft.Judged, circuit_craft.Refusal) {
+  circuit_craft.judge(
+    at: grid_at(state:, rules:, station:, facts:),
+    craft: held,
+    press:,
+    book: state.tradeskills,
+    materials: state.materials,
+    items: state.items,
+    currencies: state.currencies,
+    entitlements: entitlement_counts(state, rules),
+    logged: state.logged,
+    now_unix_ms: step.unix_milliseconds(now:),
+    crafter_character_id: store.character_id_number(state.character_id),
+  )
+}
+
+/// The finish cast of a circuit craft began: the craft held is pinned to it when the whole
+/// finish may be made.
+fn circuit_began(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  client_cast_id client_cast_id: Int,
+  press press: TradeskillCircuitFinish,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  let what =
+    "the finish cast of the circuit craft of "
+    <> craft.named(press.schematic_id)
+  case
+    grid_craft.began(
+      state: state.grid_craft,
+      client_cast_id:,
+      schematic_id: press.schematic_id,
+      circuit: Some(press),
+    )
+  {
+    Ok(grid_craft.State(current: Some(held), ..) as grid) ->
+      case
+        circuit_judged(
+          state:,
+          rules:,
+          now:,
+          held:,
+          press:,
+          station: press.station_unit_id,
+          facts:,
+        )
+      {
+        Ok(_) -> #(State(..state, grid_craft: grid), [])
+        Error(why) ->
+          grid_unfinished(state:, what:, why: circuit_craft.refusal_text(why))
+      }
+    Ok(grid_craft.State(current: None, ..)) | Error(Nil) ->
+      grid_unfinished(
+        state:,
+        what:,
+        why: "the character holds no circuit craft of it",
+      )
+  }
+}
+
+/// The finish cast of the circuit craft `held` landed: the finish is judged again over what the
+/// character holds now, and then rolled.
+fn circuit_landed(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  held held: store.CurrentCraft,
+  press press: TradeskillCircuitFinish,
+  station station: Int,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
+  case circuit_judged(state:, rules:, now:, held:, press:, station:, facts:) {
+    Error(why) ->
+      grid_unfinished(
+        state:,
+        what: "the finish of the circuit craft of "
+          <> craft.named(held.tradeskill_schematic2_id),
+        why: circuit_craft.refusal_text(why),
+      )
+    Ok(judged) ->
+      draws_or(
+        state:,
+        count: random.word_bytes,
+        waiting: character.WaitingCircuitRoll(judged:, held:, facts:),
+        otherwise: fn(state) { #(state, []) },
+      )
+  }
+}
+
+/// The host drew the roll: the store is asked once for the end of the craft, the core, the
+/// credits, the item or the fail item and the experience.
+fn circuit_rolled(
+  state state: State,
+  rules rules: Rules,
+  judged judged: circuit_craft.Judged,
+  held held: store.CurrentCraft,
+  facts facts: unit_facts.Facts,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  let #(outcome, crafted) = circuit_craft.rolled(judged:, entropy:)
+  let credits = currency.credits(currencies: state.currencies)
+  let credits_after = credits - judged.figures.cost
+  grid_saves(
+    state: State(..state, logged: crafted.logged),
+    save: grid_craft.SavingCircuit(
+      crafted:,
+      outcome:,
+      credits_after:,
+      craft: held,
+      facts:,
+    ),
+    request: store.FinishCircuit(
+      account_id: rules.account_id,
+      character_id: state.character_id,
+      session_epoch: state.saves.session_epoch,
+      craft_id: held.craft_id,
+      credits_held: credits,
+      credits_after:,
+      tradeskill_id: crafted.tradeskill_id,
+      experience: crafted.entry.experience,
+      experience_after: crafted.experience_after,
+      taken: crafted.taken,
+      satchel: crafted.satchel,
+      placed: [crafted.placed],
+    ),
+  )
 }
 
 /// A craft that made nothing: the log says why and the client is told 0x853 pass 0.
@@ -15300,7 +15562,7 @@ fn craft_answered(
         crafted:,
         facts:,
         made:,
-        hint: craft_spell.NoHint,
+        outcome: craft_spell.Passed(craft_spell.NoHint),
         before_result: [],
       )
     store.ItemsNotSaved ->
@@ -15344,7 +15606,7 @@ fn craft_saved(
   crafted crafted: craft.Crafted,
   facts facts: unit_facts.Facts,
   made made: List(HeldItem),
-  hint hint: craft_spell.Hint,
+  outcome outcome: craft_spell.Outcome,
   before_result before_result: List(Frame),
 ) -> #(State, List(Out)) {
   let held_before = state.items
@@ -15392,12 +15654,21 @@ fn craft_saved(
       experience_told,
       before_result,
       [
-        craft_spell.passed_frame(
-          schematic_id: crafted.schematic_id,
-          item2_id: placed.item2_id.value,
-          experience: crafted.experience_after - crafted.entry.experience,
-          hint:,
-        ),
+        case outcome {
+          craft_spell.Passed(hint:) ->
+            craft_spell.passed_frame(
+              schematic_id: crafted.schematic_id,
+              item2_id: placed.item2_id.value,
+              experience: crafted.experience_after - crafted.entry.experience,
+              hint:,
+            )
+          craft_spell.Failed ->
+            craft_spell.failed_item_frame(
+              schematic_id: crafted.schematic_id,
+              item2_id: placed.item2_id.value,
+              experience: crafted.experience_after - crafted.entry.experience,
+            )
+        },
       ],
     ])
   earned_left(
@@ -15530,21 +15801,7 @@ fn grid_asked(
             why: grid_craft.refusal_text(why),
           )
         Ok(start) ->
-          grid_saves(
-            state:,
-            save: grid_craft.SavingStart(start:, facts:, seq:),
-            request: store.StartCraft(
-              account_id: rules.account_id,
-              character_id: state.character_id,
-              session_epoch: state.saves.session_epoch,
-              tradeskill_id: start.tradeskill_id,
-              experience: start.experience,
-              tradeskill_schematic2_id: start.schematic_id,
-              craft_count: start.count,
-              taken: start.taken,
-              satchel_out: start.satchel,
-            ),
-          )
+          craft_start_asked(state:, rules:, start:, facts:, seq: Some(seq))
       }
     grid_craft.Adds(press:) ->
       case
@@ -15640,8 +15897,8 @@ fn grid_unchanged(
   )
 }
 
-/// A grid finish that makes nothing: the craft stays, and the client is told of it as after
-/// any other refusal.
+/// A grid finish, or a circuit craft's start or finish, that makes nothing: a craft held stays,
+/// and the client is told of it as after any other refusal.
 fn grid_unfinished(
   state state: State,
   what what: String,
@@ -15717,6 +15974,7 @@ fn grid_finish_told(
           state: state.grid_craft,
           client_cast_id:,
           schematic_id: tradeskill_schematic2_id,
+          circuit: None,
         )
       {
         Ok(grid) -> #(State(..state, grid_craft: grid), [])
@@ -15728,24 +15986,40 @@ fn grid_finish_told(
             why: "the character holds no grid craft of it",
           )
       }
+    craft_spell.BeganCircuit(press:) ->
+      circuit_began(state:, rules:, now:, client_cast_id:, press:, facts:)
     craft_spell.Broke -> #(unpinned, [])
     craft_spell.Landed(station_unit_id:) ->
       case grid_craft.pinned(state: state.grid_craft, client_cast_id:) {
         Error(Nil) -> #(unpinned, [
           grid_nothing_line(
-            what: "a grid finish cast that landed",
-            why: "no grid craft held is pinned to it",
+            what: "a grid or circuit finish cast that landed",
+            why: "no craft held is pinned to it",
           ),
         ])
+        // `pinned` found the pin, so it is this cast's.
         Ok(held) ->
-          grid_finished(
-            state: unpinned,
-            rules:,
-            now:,
-            held:,
-            station: station_unit_id,
-            facts:,
-          )
+          case state.grid_craft.finishing {
+            Some(grid_craft.Finishing(circuit: Some(press), ..)) ->
+              circuit_landed(
+                state: unpinned,
+                rules:,
+                now:,
+                held:,
+                press:,
+                station: station_unit_id,
+                facts:,
+              )
+            Some(grid_craft.Finishing(circuit: None, ..)) | None ->
+              grid_finished(
+                state: unpinned,
+                rules:,
+                now:,
+                held:,
+                station: station_unit_id,
+                facts:,
+              )
+          }
       }
   }
 }
@@ -15833,6 +16107,19 @@ fn grid_answered(
       )
     store.CraftStarted(craft_id:), grid_craft.SavingStart(start:, facts:, seq:)
     -> grid_started(state:, rules:, now:, start:, facts:, seq:, craft_id:)
+    store.CraftFinished(made:),
+      grid_craft.SavingCircuit(crafted:, outcome:, credits_after:, facts:, ..)
+    ->
+      circuit_crafted(
+        state: ended,
+        rules:,
+        now:,
+        crafted:,
+        outcome:,
+        credits_after:,
+        facts:,
+        made:,
+      )
     store.AdditiveAdded, grid_craft.SavingAdditive(craft:, credits_after:, seq:)
     -> grid_added(state:, craft:, credits_after:, seq:)
     store.CraftFinished(made:), grid_craft.SavingFinish(finished:, facts:, ..)
@@ -15889,10 +16176,48 @@ fn grid_crafted(
       crafted:,
       facts:,
       made:,
-      hint:,
+      outcome: craft_spell.Passed(hint),
       before_result: learned,
     )
   #(state, list.append(logs, outs))
+}
+
+/// The saved finish of a circuit craft: the credits leave, and then what any saved craft does,
+/// its 0x853 passed or not.
+fn circuit_crafted(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  crafted crafted: craft.Crafted,
+  outcome outcome: craft_spell.Outcome,
+  credits_after credits_after: Int,
+  facts facts: unit_facts.Facts,
+  made made: List(HeldItem),
+) -> #(State, List(Out)) {
+  let state =
+    State(
+      ..state,
+      currencies: currency.with_amount(
+        currencies: state.currencies,
+        currency_type_id: currency.credits_type,
+        total: credits_after,
+      ),
+    )
+  craft_saved(
+    state:,
+    rules:,
+    now:,
+    crafted:,
+    facts:,
+    made:,
+    outcome:,
+    before_result: [
+      currency.changed_frame(
+        currency_type_id: currency.credits_type,
+        total: credits_after,
+      ),
+    ],
+  )
 }
 
 fn grid_not_saved(
@@ -15902,11 +16227,13 @@ fn grid_not_saved(
 ) -> #(State, List(Out)) {
   let what = grid_craft.save_text(save)
   case save {
-    grid_craft.SavingStart(seq:, ..)
+    grid_craft.SavingStart(seq: Some(seq), ..)
     | grid_craft.SavingAdditive(seq:, ..)
     | grid_craft.SavingAbandon(seq:, ..) ->
       grid_unchanged(state:, seq:, what:, why:)
-    grid_craft.SavingFinish(..) -> grid_unfinished(state:, what:, why:)
+    grid_craft.SavingStart(seq: None, ..)
+    | grid_craft.SavingFinish(..)
+    | grid_craft.SavingCircuit(..) -> grid_unfinished(state:, what:, why:)
   }
 }
 
@@ -15918,7 +16245,7 @@ fn grid_started(
   now now: Now,
   start start: grid_craft.Start,
   facts facts: unit_facts.Facts,
-  seq seq: Int,
+  seq seq: Option(Int),
   craft_id craft_id: Int,
 ) -> #(State, List(Out)) {
   let held_before = state.items
@@ -15929,6 +16256,7 @@ fn grid_started(
       craft_count: start.count,
       additive_count: 0,
       marker: grid_point.origin,
+      socket_groups: start.socket_groups,
     ))
   let state =
     State(
@@ -15944,7 +16272,7 @@ fn grid_started(
     rules:,
     now:,
     facts:,
-    seq: Some(seq),
+    seq:,
     left: ItemsLeft(
       logs: [],
       frames: list.flatten([

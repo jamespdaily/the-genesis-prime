@@ -46,7 +46,7 @@ import unitest
 /// can learn, and the server's answers are held to the committed baseline) are skipped the same
 /// way with `GENESIS_TEST_SKIP_SPELL_SWEEP=1`, and `./check` runs them in its spell-sweep part
 /// (`gleam test -- --tag spell_sweep`).
-/// The tests tagged `vendor_sweep` (a bot beside each of the seven vendors buys and sells each
+/// The tests tagged `vendor_sweep` (a bot beside each vendor the migrations insert buys and sells each
 /// item the window lists, and the server's answers are held to the committed baseline) are
 /// skipped the same way with `GENESIS_TEST_SKIP_VENDOR_SWEEP=1`, and `./check` runs them in its
 /// vendor-sweep part (`gleam test -- --tag vendor_sweep`).

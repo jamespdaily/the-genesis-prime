@@ -713,7 +713,8 @@ fn held_of(kind kind: spell_plan.Kind) -> Result(Held, Nil) {
     | spell_plan.UnitStateEffect(..)
     | spell_plan.DelayEffect(..)
     | spell_plan.QuestAdvanceEffect(..)
-    | spell_plan.ChargeGiveEffect(..) -> Error(Nil)
+    | spell_plan.ChargeGiveEffect(..)
+    | spell_plan.SummonEffect(..) -> Error(Nil)
   }
 }
 

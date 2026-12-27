@@ -795,10 +795,12 @@ pub fn a_kill_after_a_go_to_another_world_still_gives_experience_test() -> Nil {
 /// after the 0x6B4 (`opcode.0x6b5`, `opcode.0x6bf`), then the zone's challenge list, 0xC7. The
 /// zone's parent is 1218 and its parent 622, which the PathEpisode rows 15, 17, 18 and 19 of every
 /// path name, so any path has one, and which holds Challenge row 251 (a first-scope row), so the
-/// Challenge log lists it (`world_entry`).
+/// Challenge log lists it (`world_entry`). The player is an Engineer past level 4, so one more
+/// 0x111 before the 0x1A0 gives the Artillery Bot's ability (SpellLevel row 1230, Spell4 42814).
 fn join_ids_in_a_zone_with_an_episode() -> List(Int) {
   list.flat_map(game_client.holocrypt_entry_ids(), fn(id) {
     case id {
+      0x01A0 -> [0x0111, 0x01A0]
       0x06B4 -> [0x06B4, 0x06B5, 0x06BF, 0x00C7]
       _ -> [id]
     }

@@ -52,6 +52,7 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
+import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
@@ -395,6 +396,10 @@ pub type Effect {
   /// player's quest objectives (genesis_prime/character/quest/quest_advance), skipping each one the cast's
   /// own use or cast (`with`) counts, which is raised before this effect in the same go.
   QuestAdvanced(advances: List(objective_advance.Advance), with: AdvanceWith)
+  /// A summon of the caster is out (genesis_prime/shared/spell/summon).
+  SummonMade(summon: summon.Summon)
+  /// A summon of the caster is over.
+  SummonGone(summon: summon.Summon)
 }
 
 /// The use or cast a QuestAdvanceObjective row was applied with, which counts the objectives
@@ -1087,10 +1092,11 @@ pub type PressedFrom {
   Escape
   /// A press of Craft at a station (`opcode.0x852`): its last go raises `Completed` with the
   /// station, the recipe and the count, and the cast counts no objective. A cast that ends
-  /// before its last go tells the client the result 0x853 with pass 0.
+  /// before its last go tells the client the result 0x853 with pass 0. A circuit craft's start
+  /// has no cast and raises the same `Completed` at once.
   Craft(station_unit_id: Int, schematic_id: Int, count: Int)
-  /// A finish of a grid craft (`opcode.0x850`): the cast's events are told to the character,
-  /// which holds the craft.
+  /// A finish of a grid craft (`opcode.0x850`) or of a circuit craft (`opcode.0x84f`): the
+  /// cast's events are told to the character, which holds the craft.
   GridFinish(client_cast_id: Int, station_unit_id: Int)
   /// A press of a rapid transport to a taxi node (`opcode.0x141`): its last go raises
   /// `Completed` with the ride, and the cast counts no objective. `client_cast_id` and
@@ -1528,6 +1534,8 @@ pub type State {
     /// that run (genesis_prime/shared/combat/ability_charges). Held charges are not saved:
     /// a player who enters holds the most of each.
     charges: ability_charges.Book,
+    /// The units the caster's casts summoned that are out.
+    summons: summon.State,
   )
 }
 
@@ -1583,6 +1591,7 @@ pub fn new() -> State {
     press_watermark: None,
     creature_told: dict.new(),
     charges: ability_charges.new(),
+    summons: summon.new(),
   )
 }
 
@@ -1623,6 +1632,11 @@ pub fn press_recorded(
 /// is told by 0x8f5 and 0x262's create flag 16, and a type 116 prerequisite reads it.
 pub fn stealthed(cast cast: State) -> Bool {
   !dict.is_empty(cast.stealth)
+}
+
+/// The units the caster's casts summoned that are out.
+pub fn summons(cast cast: State) -> summon.State {
+  cast.summons
 }
 
 /// Whether the timer is one of this rule's, for the connection to hand it to
@@ -2287,7 +2301,9 @@ pub fn without_cancels(
       | Completed(..)
       | FinishTold(..)
       | ShortcutCast(..)
-      | QuestAdvanced(..) -> True
+      | QuestAdvanced(..)
+      | SummonMade(..)
+      | SummonGone(..) -> True
     }
   })
 }

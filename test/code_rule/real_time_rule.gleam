@@ -1009,8 +1009,8 @@ pub fn long_tests() -> List(LongTest) {
       "test/root/vendor_sweep_gate_part_test.gleam",
       "gate_part_runs_on_fresh_databases_test",
       "vendor-sweep",
-      89_000,
-      "the vendor gate on fresh databases, the part's whole job (run 49608692889)",
+      200_000,
+      "the vendor gate on fresh databases, the part's whole job: 204 s for its 20 vendors on a loaded development Mac",
     ),
     LongTest(
       "test/root/quest_walk_fights_test.gleam",

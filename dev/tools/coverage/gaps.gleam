@@ -70,6 +70,7 @@ import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -229,6 +230,7 @@ pub fn registry() -> List(Entry) {
     tradeskill_book.gaps(),
     craft.gaps(),
     grid_craft.gaps(),
+    circuit_craft.gaps(),
     gather.gaps(),
     achievement_book.gaps(),
     title_grant.gaps(),
