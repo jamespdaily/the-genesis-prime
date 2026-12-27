@@ -434,14 +434,31 @@ pub fn a_ticking_proxys_apply_gate_is_read_at_the_go_and_its_own_gate_at_each_ti
       | spell_plan.GatedOnCasterAndTarget(caster: gates, ..) -> gate_ids(gates)
       spell_plan.Always | spell_plan.GatedOnTarget(..) -> []
     }
-    assert gate_ids(period.at_go) == [apply] as why
-    assert at_each_tick
-      == case own {
-        0 -> []
-        _ -> [own]
-      }
+    let own = case own {
+      0 -> []
+      _ -> [own]
+    }
+    let assert Ok(effect) =
+      spell4_effects.get(tables:, id: Spell4EffectsId(effect_id))
       as why
+    // Disruptive Module's 2 rows last 6 s, and its tier's text (491159) says the range is
+    // asked at each tick; Power Link's 23 last until removed.
+    case effect.duration_time {
+      0 -> {
+        assert gate_ids(period.at_go) == [apply] as why
+        assert at_each_tick == own as why
+      }
+      _ -> {
+        assert period.at_go == [] as why
+        assert at_each_tick == [apply, ..own] as why
+      }
+    }
   })
+  assert list.count(gated, fn(row) {
+      list.is_empty({ row.4 }.at_go)
+    })
+    == 2
+    as "Disruptive Module's 2 rows"
   // Rows 210449 and 210627. The press starts 79790 in its own go, so the caster is under it at
   // every tick and row 37397 (not under 79790) would fail from the first. 210627 also names
   // 43748 (not under Overdrive, 42908) in dataBits06, which is read at each tick.
@@ -485,6 +502,127 @@ pub fn a_ticking_proxys_apply_gate_is_read_at_the_go_and_its_own_gate_at_each_ti
   assert bonus_casts(world) == 8
     as "under Overdrive the bonus goes on: its row holds no gate of its own"
   assert drains(world) == 4 as "and the drain stops: 43748 is read at each tick"
+}
+
+/// Disruptive Module's tier 9 (Spell4 56119), pressed with `at_go` Volatility, which is
+/// `later` from before its first tick: how often it cast its normal shield heal (56127) and
+/// the larger one (56137) over its 6 s.
+fn heals_across_volatility(
+  at_go at_go: Float,
+  later later: Float,
+) -> #(Int, Int) {
+  let tables = client_tables.shared()
+  let assert Ok(spell) =
+    spell_plan.spell_alone(
+      tables:,
+      sources: spell_plan.sources_of(tables:),
+      spell4_id: 56_119,
+      chain: [],
+    )
+    as "Disruptive Module's tier 9"
+  let with_volatility = fn(value) {
+    fn(caster) {
+      cast_state.Caster(
+        ..caster,
+        resources: support.holding(class_id: 2, value:),
+      )
+    }
+  }
+  let world =
+    World(
+      ..world_of(
+        me: warrior,
+        spells: [Spell(..spell, spell4_base_id: Spell4BaseId(3))],
+        ahead: [],
+      ),
+      resources_of: with_volatility(at_go),
+    )
+    |> pressed(bag: first_bag)
+    |> advanced(to: press_ms + spell.cast_time_ms)
+  let world =
+    World(..world, resources_of: with_volatility(later))
+    |> after(ms: 7000)
+  let casts = fn(spell4_id) {
+    list.count(world.log, fn(effect) {
+      case effect {
+        cast_state.Strike(asked:) -> asked.spell4_id == Spell4Id(spell4_id)
+        _ -> False
+      }
+    })
+  }
+  #(casts(56_127), casts(56_137))
+}
+
+pub fn a_timed_proxys_apply_gate_is_read_at_each_tick_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  // Text 491159: "While between 30 and 70 Volatility, restore ... each tick". Rows 133949
+  // (the normal heal, outside the range) and 133970 (the larger one, inside).
+  assert heals_across_volatility(at_go: 25.0, later: 50.0) == #(0, 6)
+    as "into the range before the first tick: the larger heal at each"
+  assert heals_across_volatility(at_go: 65.0, later: 80.0) == #(6, 0)
+    as "out of the range before the first tick: the normal heal at each"
+}
+
+// ---- an unchanged bonus ----
+
+/// What the casts told other players among the effects written since `before`: change
+/// starts, change ends and "the cast went", each as the player told.
+fn tells_since(
+  world world: World,
+  before before: World,
+) -> #(List(Int), List(Int), List(Int)) {
+  let since = list.drop(world.log, list.length(before.log))
+  let starts =
+    list.filter_map(since, fn(effect) {
+      case effect {
+        cast_state.OtherPlayerChangeStarts(address:, ..) -> Ok(address.unit_id)
+        _ -> Error(Nil)
+      }
+    })
+  let ends =
+    list.filter_map(since, fn(effect) {
+      case effect {
+        cast_state.OtherPlayerChangeEnds(address:, ..) -> Ok(address.unit_id)
+        _ -> Error(Nil)
+      }
+    })
+  let went =
+    list.filter_map(since, fn(effect) {
+      case effect {
+        cast_state.OtherPlayerCastWent(address:, ..) -> Ok(address.unit_id)
+        _ -> Error(Nil)
+      }
+    })
+  #(starts, ends, went)
+}
+
+pub fn an_unchanged_bonus_is_told_to_an_ally_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let world = linked(me: warrior, ahead: [#(ally, 5.0), #(other_ally, 6.0)])
+  let steady = after(world:, ms: 2000)
+  assert tells_since(world: steady, before: world) == #([], [], [])
+    as "eight ticks in which nothing changes tell no ally anything"
+  assert units(steady.bonus) == [warrior, ally, other_ally]
+
+  let out = walked(world: steady, unit_id: ally, to: 40.0) |> after(ms: 1000)
+  assert tells_since(world: out, before: steady)
+    == #([], [ally, ally, ally, ally], [])
+    as "who leaves is told the ends of the 3 bonus rows and of the mark, alone"
+
+  let back = walked(world: out, unit_id: ally, to: 5.0) |> after(ms: 1000)
+  let #(starts, ends, went) = tells_since(world: back, before: out)
+  assert starts == [ally, ally, ally, ally]
+    as "who joins is told the mark and the 3 rows once, alone"
+  assert ends == []
+  assert list.all(went, fn(unit_id) { unit_id == ally })
+  assert units(back.bonus) == [warrior, ally, other_ally]
+
+  // The casts that still hold an ally end with the switch, as one cast would.
+  let off = pressed(world: back, bag: first_bag)
+  assert units(off.bonus) == []
+  assert units(off.marks) == []
 }
 
 // ---- the bonus ----
