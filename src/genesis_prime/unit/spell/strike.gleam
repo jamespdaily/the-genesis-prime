@@ -1798,6 +1798,44 @@ fn gates_told(
   })
 }
 
+/// The one creature of a round struck by one blow alone, as a tick's and a bot's are: its
+/// place in the round, which awaits its answer, and the strike it is told, with the first
+/// unit's rolls of `entropy`.
+fn one_blow_told(
+  key key: strike_tell.Key,
+  unit_id unit_id: Int,
+  life life: Int,
+  blow blow: spell_area.DamageEffect,
+  attacker attacker: Attacker,
+  formulas formulas: Formulas,
+  entropy entropy: BitArray,
+) -> #(Place, List(Effect)) {
+  case rolls_at(entropy:, index: 0) {
+    Ok(rolls) -> #(
+      Waiting(
+        unit_id:,
+        awaits: AwaitedCreature(life:, ticking: [], stack: NoStack),
+      ),
+      [
+        TellStrike(
+          unit_id:,
+          life:,
+          tell: tell_of(
+            key:,
+            attacker:,
+            rolls:,
+            offence: offence_of(blows: [blow], attacker:, formulas:),
+            controls: [],
+            gates: [],
+            stack: None,
+          ),
+        ),
+      ],
+    )
+    Error(Nil) -> #(LeftOut(unit_id:, lodging_life: None), [no_seed_bytes])
+  }
+}
+
 /// A tick of a periodic row begins its round of one unit, keyed by the tick and the go whose
 /// schedule it is (`strike_tell.AtTick`), its deadline 1 second on, and closed in order with
 /// the cast's other rounds as a go's is. A damage row strikes the creature with `entropy`'s
@@ -1825,36 +1863,15 @@ pub fn begin_tick(
     )
   let #(place, tells) = case asked.what {
     cast_state.StrikeWithBlow(blow:) ->
-      case rolls_at(entropy:, index: 0) {
-        Ok(rolls) -> #(
-          Waiting(
-            unit_id: asked.unit_id,
-            awaits: AwaitedCreature(
-              life: asked.life,
-              ticking: [],
-              stack: NoStack,
-            ),
-          ),
-          [
-            TellStrike(
-              unit_id: asked.unit_id,
-              life: asked.life,
-              tell: tell_of(
-                key:,
-                attacker:,
-                rolls:,
-                offence: offence_of(blows: [blow], attacker:, formulas:),
-                controls: [],
-                gates: [],
-                stack: None,
-              ),
-            ),
-          ],
-        )
-        Error(Nil) -> #(LeftOut(unit_id: asked.unit_id, lodging_life: None), [
-          no_seed_bytes,
-        ])
-      }
+      one_blow_told(
+        key:,
+        unit_id: asked.unit_id,
+        life: asked.life,
+        blow:,
+        attacker:,
+        formulas:,
+        entropy:,
+      )
     cast_state.TellHeal(vital:, formula:, passed_in:) ->
       case dict.get(attacker.players_in_sight, asked.unit_id) {
         Ok(address) -> #(
@@ -1917,32 +1934,16 @@ pub fn begin_bot(
       occasion: strike_tell.AtBot,
       unit_id: asked.unit_id,
     )
-  let #(place, tells) = case rolls_at(entropy:, index: 0) {
-    Ok(rolls) -> #(
-      Waiting(
-        unit_id: asked.unit_id,
-        awaits: AwaitedCreature(life: asked.life, ticking: [], stack: NoStack),
-      ),
-      [
-        TellStrike(
-          unit_id: asked.unit_id,
-          life: asked.life,
-          tell: tell_of(
-            key:,
-            attacker:,
-            rolls:,
-            offence: offence_of(blows: [blow], attacker:, formulas:),
-            controls: [],
-            gates: [],
-            stack: None,
-          ),
-        ),
-      ],
+  let #(place, tells) =
+    one_blow_told(
+      key:,
+      unit_id: asked.unit_id,
+      life: asked.life,
+      blow:,
+      attacker:,
+      formulas:,
+      entropy:,
     )
-    Error(Nil) -> #(LeftOut(unit_id: asked.unit_id, lodging_life: None), [
-      no_seed_bytes,
-    ])
-  }
   opened(strike:, asked: ForBot(asked:), places: [place], tells:, now:)
 }
 

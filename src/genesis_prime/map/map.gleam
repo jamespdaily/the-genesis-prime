@@ -1847,11 +1847,13 @@ fn owned_news(
             True -> set.delete(owner.owned, news.unit_id)
             False -> set.insert(owner.owned, news.unit_id)
           }
+          // Most news is of a bot the map holds already, so the set stays as it is.
+          let players = case owned == owner.owned {
+            True -> state.players
+            False -> dict.insert(state.players, from, Player(..owner, owned:))
+          }
           #(
-            State(
-              ..state,
-              players: dict.insert(state.players, from, Player(..owner, owned:)),
-            ),
+            State(..state, players:),
             relayed_to_viewers(state:, from:, owner:, news:),
           )
         }

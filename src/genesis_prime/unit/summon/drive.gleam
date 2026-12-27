@@ -46,16 +46,26 @@ pub fn settled(
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   let #(summoned, jumped) = summoned_unit.jump_taken(state: entered.summoned)
-  summoned_unit.bots(state: summoned)
-  |> list.fold(
-    #(unit_state.State(..entered, summoned:), []),
-    fn(so_far, running) {
-      let #(entered, done) = so_far
-      let #(entered, more) =
-        bot_settled(entered:, unit_settings:, now:, running:, jumped:)
-      #(entered, list.append(done, more))
-    },
-  )
+  let entered = unit_state.State(..entered, summoned:)
+  case summoned_unit.bots(state: summoned) {
+    [] -> #(entered, [])
+    [_, ..] as bots -> {
+      let target = target_of(entered:, now_ms: now.monotonic_ms)
+      list.fold(bots, #(entered, []), fn(so_far, running) {
+        let #(entered, done) = so_far
+        let #(entered, more) =
+          bot_settled(
+            entered:,
+            unit_settings:,
+            now:,
+            running:,
+            target:,
+            jumped:,
+          )
+        #(entered, list.append(done, more))
+      })
+    }
+  }
 }
 
 fn bot_settled(
@@ -63,6 +73,7 @@ fn bot_settled(
   unit_settings unit_settings: UnitSettings,
   now now: Now,
   running running: Running,
+  target target: Result(bot_step.Target, Nil),
   jumped jumped: Bool,
 ) -> #(unit_state.State, List(Out)) {
   let owner = movement.place(entered.movement)
@@ -79,7 +90,7 @@ fn bot_settled(
             properties: entered.properties,
             property: unit_properties.move_speed_multiplier,
           ),
-          target: target_of(entered:, now_ms: now.monotonic_ms),
+          target:,
           cast_id: summoned_unit.next_cast_id(
             state: entered.summoned,
             owner: entered.unit_id,
