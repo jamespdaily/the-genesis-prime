@@ -4091,16 +4091,16 @@ fn channels_decided(
   decided decided: #(custom_channels.State, List(custom_channels.Effect)),
 ) -> #(State, List(Out)) {
   let #(channels, effects) = decided
-  let #(logs, frames, carried) =
-    sorted(effects:, by: fn(effect) {
+  in_order(
+    state: State(..state, channels:),
+    parts: list.map(effects, fn(effect) {
       case effect {
         custom_channels.Log(level:, text:) -> AsLine(level:, text:)
         custom_channels.Send(frame:) -> AsFrame(frame:)
         custom_channels.Shell(effect:) -> AsCarried(Channelled(effect:))
       }
-    })
-  let #(state, written) = writing(state: State(..state, channels:), frames:)
-  #(state, list.flatten([logs, written, carried]))
+    }),
+  )
 }
 
 /// The unit is copied the guild its nameplate shows.
@@ -4113,38 +4113,33 @@ fn guild_shown(
   #(state, out)
 }
 
-/// The guild feature's new state and what it decided, as outs: its lines, its frames, then what
-/// the host carries out and what the unit is copied, in the order made.
+/// The guild feature's new state and what it decided, as outs in the order made.
 fn guild_decided(
   state state: State,
   decided decided: #(guild.State, List(guild.Effect)),
 ) -> #(State, List(Out)) {
-  let #(state, logs, frames, carried) = guild_parts(state:, decided:)
-  let #(state, written) = writing(state:, frames:)
-  #(state, list.flatten([logs, written, carried]))
+  let #(state, parts) = guild_parts(state:, decided:)
+  in_order(state:, parts:)
 }
 
-/// What `guild_decided` sorts, with the frames unwritten.
+/// The guild feature's new state and what each thing it decided is to the character. A
+/// nameplate's copy is counted in the state, so it is made here.
 fn guild_parts(
   state state: State,
   decided decided: #(guild.State, List(guild.Effect)),
-) -> #(State, List(Out), List(Frame), List(Out)) {
+) -> #(State, List(Sorted(Out))) {
   let #(guild, effects) = decided
-  // A nameplate's copy is counted in the state, so it is made before the effects are sorted.
-  let #(state, parts) =
-    list.map_fold(effects, State(..state, guild:), fn(state, effect) {
-      case effect {
-        guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
-        guild.Send(frame:) -> #(state, AsFrame(frame:))
-        guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
-        guild.Shows(guild: shown) -> {
-          let #(state, out) = guild_shown(state:, nameplate: shown)
-          #(state, AsCarried(out))
-        }
+  list.map_fold(effects, State(..state, guild:), fn(state, effect) {
+    case effect {
+      guild.Log(level:, text:) -> #(state, AsLine(level:, text:))
+      guild.Send(frame:) -> #(state, AsFrame(frame:))
+      guild.Shell(effect:) -> #(state, AsCarried(Guilded(effect:)))
+      guild.Shows(guild: shown) -> {
+        let #(state, out) = guild_shown(state:, nameplate: shown)
+        #(state, AsCarried(out))
       }
-    })
-  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
-  #(state, logs, frames, carried)
+    }
+  })
 }
 
 /// The client's 0x0481: a refusal is answered at once, an accepted founding asks the store, and
@@ -4198,11 +4193,12 @@ fn founding_refused(
   seq seq: Int,
   result result: guild_result.GuildResult,
 ) -> #(State, List(Out)) {
-  let #(state, logs, frames, carried) =
+  let #(state, parts) =
     guild_parts(state:, decided: #(
       state.guild,
       guild.refused(state: state.guild, result:),
     ))
+  let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   intent_settled(
     state:,
     seq:,
@@ -4259,7 +4255,7 @@ fn guild_founded(
             note: "",
           ),
         )
-      let #(state, logs, frames, carried) =
+      let #(state, parts) =
         guild_parts(
           state:,
           decided: guild.founded(
@@ -4269,6 +4265,8 @@ fn guild_founded(
             now_unix_ms:,
           ),
         )
+      let #(logs, frames, carried) =
+        sorted(effects: parts, by: fn(part) { part })
       intent_settled(
         state:,
         seq:,
@@ -6040,6 +6038,25 @@ fn sorted(
       }
     })
   #(list.reverse(logs), list.reverse(frames), list.reverse(carried))
+}
+
+/// What a rule decided as outs in the order it made them. A line said on a channel goes to the
+/// connections in the channel's group at that moment, so the join of a group must stay before the
+/// frame that tells the client of the channel.
+fn in_order(
+  state state: State,
+  parts parts: List(Sorted(Out)),
+) -> #(State, List(Out)) {
+  let #(state, outs) =
+    list.map_fold(parts, state, fn(state, part) {
+      case part {
+        AsLine(level:, text:) -> #(state, [Log(level:, text:)])
+        AsFrame(frame:) -> writing(state:, frames: [frame])
+        AsCarried(carried:) -> #(state, [carried])
+        AsNothing -> #(state, [])
+      }
+    })
+  #(state, list.flatten(outs))
 }
 
 /// What the character's own frames are held behind while a level is unapplied: the frames

@@ -870,7 +870,8 @@ fn standing(
   }
   #(
     State(..state, guild:, settled: True, listed: True),
-    list.flatten([channel, shows, frames]),
+    // The unit writes the nameplate for the player too, after the frame that gives the guild.
+    list.flatten([channel, frames, shows]),
   )
 }
 
