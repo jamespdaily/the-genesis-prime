@@ -714,7 +714,7 @@ pub fn put_content(
 /// Writes the one value that every id of `ids` holds in a content table under the key,
 /// once, as one term: the worlds with nothing in them. One term for each would be
 /// hundreds, and each write or erase of a persistent term copies the node's table of them.
-/// With no ids nothing is written.
+/// With no ids nothing is written. An id that also has a value of its own reads that one.
 pub fn put_shared_content(
   key key: Key,
   table table: String,

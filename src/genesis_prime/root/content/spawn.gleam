@@ -1,7 +1,7 @@
 //// The spawn table as the server reads it at start: one query for every row, the
 //// rows handed to the pure selection (genesis_prime/shared/creature/spawn), and the
-//// spawns that start put into one persistent term for each world, under the
-//// load's key.
+//// spawns that start put into one persistent term for each world that has any, under
+//// the load's key.
 ////
 //// ```
 //// content.load ─▶ rows(db) ─▶ spawn.plan_routed ─▶ put_each(key, worlds, judge): one world judged, put, dropped, the next
@@ -382,7 +382,7 @@ pub fn bind_places(key key: Key) -> Dict(Int, start_place.Place) {
 }
 
 /// Writes one world's spawns under the key, once.
-pub fn put_world(
+fn put_world(
   key key: Key,
   world_id world_id: Int,
   spawns spawns: WorldSpawns,
