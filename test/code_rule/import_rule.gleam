@@ -620,6 +620,7 @@ pub const unit_fact_features = [
     0x0831,
     0x0852,
     0x0850,
+    0x084F,
     0x0141,
     0x009D,
     0x00B3,

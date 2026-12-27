@@ -1,5 +1,6 @@
 //// The arithmetic of a circuit craft, the craft that makes a weapon or armor with a power
-//// core: what a crafted item's values (`store.Crafted`) give.
+//// core: what a crafted item's values (`store.Crafted`) give, and what the finish window shows
+//// before the craft is made.
 ////
 //// ```
 //// one socket's charge (clicks) ─▶ clicks x step, held within ±limit ─▶ x 1/512 ─▶ + 1
@@ -9,6 +10,19 @@
 //// ```
 ////
 //// The step, the limit and the unit 1/512 come from GameFormula 1229 (`0x140591bd0`).
+////
+//// ```
+//// used     = the points of the five entries, plus 0.25 of its points for each socket whose
+////            property is not of the socket's element
+//// chance   = (used / scale - 1) x 5.0 x core factor, held to 0..1, x (1 - risk reduction)
+//// highest  = 0.3 x (1 - risk reduction)
+//// cost     = the item's buy price at the core's level x 0.125, cut to a whole number
+//// ```
+////
+//// GameFormula 1246 holds 0.25, 0.3 and 5.0, 1247 the core factor's quality 3 and 0.05 a step,
+//// 1257 the 0.125 and 1316 the 0.15 of Entitlement 22 (`0x140592020`, `0x140592140`,
+//// `0x140591f30`, `0x1405a0660.cost`, `0x1405e6480`). Each step is in 32 bits, as the client's
+//// is. The talent bonuses of each are not built.
 
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/game_formula.{type GameFormula}
@@ -26,18 +40,169 @@ import gleam/list
 /// (`0x140591bd0`).
 const charging_formula = 1229
 
+/// The GameFormula row of the failure chance: datafloat0 the share of its points a property
+/// outside its socket's element adds again, datafloat03 the least that share is, datafloat01
+/// and datafloat02 whose smaller is the highest chance, datafloat04 the chance a whole scale of
+/// points over the budget gives (`0x140592020`, `0x140591f30`, `0x140592140`).
+const chance_formula = 1246
+
+/// The GameFormula row of a core's quality: from dataint0 on, each step of quality takes
+/// datafloat0 off the chance (`0x140592140`).
+const core_quality_formula = 1247
+
+/// The GameFormula row whose datafloat0 is the share of the item's price a craft costs
+/// (`0x1405a0660.cost`).
+const cost_formula = 1257
+
+/// The GameFormula row whose datafloat0 is the risk reduction of Entitlement 22
+/// (`0x1405e6480`).
+const risk_formula = 1316
+
+/// The risk reduction of one count of Entitlement 39 (`0x1405e6480`).
+const risk_of_a_count = 0.01
+
+/// The most elements' group, Fusion: a socket of it takes every group's property
+/// (`0x14040f160`).
+const fusion_bit = 0x40
+
 /// The bit the split byte of the property word starts at
 /// (`opcode.0x111.shared_item_random_stats`).
 const split_bit = 48
 
-/// The load's check that the row of the charges exists.
+/// The load's check that the rows of a circuit craft exist.
 pub fn requirements() -> List(table_store.Requirement) {
   [
-    formula_requirement.row_present(
-      from_table: "the circuit craft's charges",
-      id: charging_formula,
-    ),
+    #("the circuit craft's charges", charging_formula),
+    #("the circuit craft's failure chance", chance_formula),
+    #("the circuit craft's core quality", core_quality_formula),
+    #("the circuit craft's cost", cost_formula),
+    #("the circuit craft's risk reduction", risk_formula),
   ]
+  |> list.map(fn(row) {
+    formula_requirement.row_present(from_table: row.0, id: row.1)
+  })
+}
+
+/// The charge one click of a socket adds and the most either side of 0 it may hold, with no
+/// talent (`0x140591bd0`).
+pub type Charging {
+  Charging(step: Int, limit: Int)
+}
+
+pub fn charging(tables tables: table_store.Tables) -> Charging {
+  let row = charging_row(tables:)
+  Charging(step: row.dataint0, limit: row.dataint01)
+}
+
+/// The split byte of an Assault and Support split of `step` steps of one (`0x1405917b0`).
+pub fn split_byte(step step: Int) -> Int {
+  int.clamp(step, min: 0, max: 1) * 255
+}
+
+/// What a socket of the element group `group` adds again to the points of a property of the
+/// crafting groups `mask`: nothing when the property is of the element, else the share of
+/// `points` (`0x140592020`, `0x14040f160`). Group 1 is Air to 6 Life; 7, Fusion, takes all.
+pub fn mismatch(
+  tables tables: table_store.Tables,
+  group group: Int,
+  mask mask: Int,
+  points points: Float,
+) -> Float {
+  let element = int.bitwise_shift_left(1, group - 1)
+  case
+    int.bitwise_and(element, fusion_bit) != 0
+    || int.bitwise_and(element, mask) != 0
+  {
+    True -> 0.0
+    False -> {
+      let row = formula_requirement.required_row(tables:, id: chance_formula)
+      float32.product(float.max(row.datafloat03, row.datafloat0), points)
+    }
+  }
+}
+
+/// The share of the failure chance a player's entitlements take off: 0.01 for each count of
+/// `overcharge_count` (Entitlement 39) and more when `bonus` (Entitlement 22) is held.
+pub fn risk_reduction(
+  tables tables: table_store.Tables,
+  overcharge_count overcharge_count: Int,
+  bonus bonus: Bool,
+) -> Float {
+  let counted =
+    float.min(
+      float32.product(
+        int.to_float(overcharge_count),
+        float32.rounded(risk_of_a_count),
+      ),
+      1.0,
+    )
+  let extra = case bonus {
+    True ->
+      formula_requirement.required_row(tables:, id: risk_formula).datafloat0
+    False -> 0.0
+  }
+  float.clamp(float32.sum(counted, extra), min: 0.0, max: 1.0)
+}
+
+/// The chance that a craft whose entries hold `used` points of a budget of `scale` fails, with a
+/// core of the quality `quality` and `risk` taken off (`0x140592140`).
+pub fn failure_chance(
+  tables tables: table_store.Tables,
+  used used: Float,
+  scale scale: Float,
+  quality quality: Int,
+  risk risk: Float,
+) -> Float {
+  let chance = formula_requirement.required_row(tables:, id: chance_formula)
+  let core = formula_requirement.required_row(tables:, id: core_quality_formula)
+  let factor = case quality >= core.dataint0 {
+    True ->
+      float32.difference(
+        1.0,
+        float32.product(
+          core.datafloat0,
+          int.to_float(quality - core.dataint0 + 1),
+        ),
+      )
+    False -> 1.0
+  }
+  float32.difference(float32.quotient(used, scale), 1.0)
+  |> float32.product(chance.datafloat04)
+  |> float32.product(factor)
+  |> float.clamp(min: 0.0, max: 1.0)
+  |> float32.product(float32.difference(1.0, risk))
+  |> float.clamp(min: 0.0, max: 1.0)
+}
+
+/// The highest chance a craft may be made at, with `risk` taken off (`0x140591f30`).
+pub fn highest_chance(
+  tables tables: table_store.Tables,
+  risk risk: Float,
+) -> Float {
+  let row = formula_requirement.required_row(tables:, id: chance_formula)
+  float32.product(
+    float.min(row.datafloat01, row.datafloat02),
+    float32.difference(1.0, risk),
+  )
+}
+
+/// The credits a craft of an item of the buy price `price` costs (`0x1405a0660.cost`).
+pub fn cost(tables tables: table_store.Tables, price price: Int) -> Int {
+  let row = formula_requirement.required_row(tables:, id: cost_formula)
+  float.truncate(float32.product(
+    float32.rounded(int.to_float(price)),
+    row.datafloat0,
+  ))
+}
+
+/// The second circuit word of 0x854 for a craft whose sockets hold the element groups
+/// `socket_groups`, three bits for each entry: the version 1 in the low byte and the groups from
+/// bit 8 (`opcode.0x854.circuit_words`). 0 for a craft with no socket.
+pub fn rune_word(socket_groups socket_groups: Int) -> Int {
+  case socket_groups {
+    0 -> 0
+    _ -> 1 + int.bitwise_shift_left(socket_groups, 8)
+  }
 }
 
 /// The multiplier a socket's `charge` clicks give its stat, the clicks times `charge_step`

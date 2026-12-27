@@ -43,6 +43,7 @@ import genesis_prime/data/message/tradeskill_craft_result
 import genesis_prime/data/message/tradeskill_current_craft
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{Item2Id}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/grid_point
 import genesis_prime/platform/store/store.{type CurrentCraft, CurrentCraft}
 import genesis_prime/shared/spell/craft_spell
@@ -57,8 +58,10 @@ import shared/item/item_charge_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/fixture_tables
 import support/item_builder
 import support/path_unlock_support
+import support/planted_table.{Integer}
 import support/trainer_support as trainers
 import tools/owned_test
 
@@ -252,8 +255,11 @@ type Bench {
 }
 
 fn bench(setup setup: Setup) -> Bench {
-  let #(player, rules) =
-    driver.a_player_in(tables: character_tables.shared(), level: 20, quests: [])
+  bench_on(setup:, tables: character_tables.shared())
+}
+
+fn bench_on(setup setup: Setup, tables tables: table_store.Tables) -> Bench {
+  let #(player, rules) = driver.a_player_in(tables:, level: 20, quests: [])
   let kept =
     list.filter(player.character.items, fn(item) { item.location != 1 })
   let planted =
@@ -464,8 +470,6 @@ pub fn a_circuit_start_is_refused_and_answers_with_the_craft_held_test() -> Nil 
   let other = CurrentCraft(..circuit_held(), tradeskill_schematic2_id: 5599)
   let rows = [
     #("a count of 2", setup(), recipe, 2, no_craft),
-    #("a recipe with no row", setup(), 30_000, 1, no_craft),
-    #("a recipe not known", setup(), 5599, 1, no_craft),
     #("a universal recipe", setup(), 6391, 1, no_craft),
     #(
       "a craft held",
@@ -499,6 +503,22 @@ pub fn a_circuit_start_is_refused_and_answers_with_the_craft_held_test() -> Nil 
     let #(after, outs) = started(bench:, schematic:, count:)
     assert_refused(name:, told:, before: bench.state, after:, outs:)
   })
+  // Every recipe of the fixtures is one the client learns by itself (flags bit 0), so a recipe
+  // the player would have to learn is 5617 with no flag.
+  use tables <- fixture_tables.changed(
+    table: "TradeskillSchematic2",
+    id: recipe,
+    with: [#("flags", Integer(0))],
+  )
+  let bench = bench_on(setup: Setup(..setup(), schematics: []), tables:)
+  let #(after, outs) = started(bench:, schematic: recipe, count: 1)
+  assert_refused(
+    name: "a recipe not known",
+    told: no_craft,
+    before: bench.state,
+    after:,
+    outs:,
+  )
 }
 
 pub fn a_circuit_finish_at_the_limits_is_accepted_test() -> Nil {

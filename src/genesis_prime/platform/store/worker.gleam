@@ -815,7 +815,7 @@ fn grid_craft(
       experience:,
       tradeskill_schematic2_id:,
       craft_count:,
-      socket_groups: _,
+      socket_groups:,
       taken:,
       satchel_out:,
     ) -> {
@@ -846,6 +846,7 @@ fn grid_craft(
             store.session_epoch_number(session_epoch),
             tradeskill_schematic2_id,
             craft_count,
+            socket_groups,
           )
         },
       )
@@ -955,7 +956,74 @@ fn grid_craft(
         store.CraftFinished(made: made_items([first, ..rest]))
       })
     }
-    store.FinishCircuit(..) -> Ok(store.CraftNotSaved)
+    store.FinishCircuit(
+      account_id: AccountId(account_id),
+      character_id:,
+      session_epoch:,
+      craft_id:,
+      credits_held:,
+      credits_after:,
+      tradeskill_id:,
+      experience:,
+      experience_after:,
+      taken:,
+      satchel:,
+      placed:,
+    ) -> {
+      let character_id = store.character_id_number(character_id)
+      let epoch = store.session_epoch_number(session_epoch)
+      locked_pair(
+        pool:,
+        account_id:,
+        character_id:,
+        first: fn(connection) {
+          sql.delete_current_craft(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            craft_id,
+            0,
+          )
+        },
+        then: fn(connection) {
+          use paid <- result.try(sql.set_currency(
+            connection,
+            character_id,
+            account_id,
+            epoch,
+            currency_kind.credits_type,
+            credits_held,
+            credits_after,
+          ))
+          use <- bool.guard(paid.rows == [], Ok(pog.Returned(0, [])))
+          // The core may come from the realm's shared bank.
+          banked(
+            connection:,
+            account_id:,
+            character_id:,
+            named: list.map(taken, fn(stack) { stack.location }),
+            run: fn() {
+              craft_statement(
+                connection:,
+                account_id:,
+                character_id:,
+                session_epoch:,
+                tradeskill_id:,
+                experience:,
+                experience_after:,
+                taken:,
+                satchel:,
+                placed:,
+              )
+            },
+          )
+        },
+      )
+      |> grid_craft_answer(saved: fn(first, rest) {
+        store.CraftFinished(made: made_items([first, ..rest]))
+      })
+    }
     store.AbandonCraft(
       account_id: AccountId(account_id),
       character_id:,
@@ -5644,14 +5712,25 @@ fn locked_banks(
     Result(pog.Returned(row), pog.QueryError),
 ) -> Result(List(row), Failure) {
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
-    case list.contains(named, store.realm_bank_location) {
-      True ->
-        with_realm_bank(connection:, account_id:, character_id:, run: fn() {
-          statement(connection)
-        })
-      False -> statement(connection)
-    }
+    banked(connection:, account_id:, character_id:, named:, run: fn() {
+      statement(connection)
+    })
   })
+}
+
+/// Runs `run` with the account's realm bank among the character's items when `named`, the places
+/// of the items the statement names, holds the realm bank (`with_realm_bank`).
+fn banked(
+  connection connection: pog.Connection,
+  account_id account_id: Int,
+  character_id character_id: Int,
+  named named: List(Int),
+  run run: fn() -> Result(value, pog.QueryError),
+) -> Result(value, pog.QueryError) {
+  case list.contains(named, store.realm_bank_location) {
+    True -> with_realm_bank(connection:, account_id:, character_id:, run:)
+    False -> run()
+  }
 }
 
 /// Runs `run` on the transaction's connection with the account's realm bank among the
@@ -6415,7 +6494,7 @@ fn load_character(
               craft_count: row.craft_count,
               additive_count: row.additive_count,
               marker: grid_point.new(x: row.marker_x, y: row.marker_y),
-              socket_groups: 0,
+              socket_groups: row.socket_groups,
             )
           }),
         tradeskills: held_tradeskills,

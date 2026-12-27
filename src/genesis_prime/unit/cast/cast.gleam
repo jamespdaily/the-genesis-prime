@@ -62,6 +62,7 @@ import genesis_prime/data/message/rapid_transport_request.{
 import genesis_prime/data/message/recall_action
 import genesis_prime/data/message/spell_go
 import genesis_prime/data/message/stuck_recall
+import genesis_prime/data/message/tradeskill_circuit_finish
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_grid_finish
 import genesis_prime/data/table/bind_point.{type BindPoint}
@@ -307,6 +308,26 @@ pub fn craft(
 ) -> Result(#(State, List(Effect)), Refusal) {
   let now_ms = now.monotonic_ms
   let schematic_id = press.schematic_id
+  // A craft that is no plain one, sent with no cast, is a circuit craft's start: the character
+  // judges it at once.
+  use <- bool.lazy_guard(
+    when: press.client_cast_id == 0
+      && case verdict {
+      craft_spell.NotPlain(..) -> True
+      craft_spell.Buildable | craft_spell.NotBuilt(..) -> False
+    },
+    return: fn() {
+      Ok(
+        #(cast, [
+          Completed(from: Craft(
+            station_unit_id: press.station_unit_id,
+            schematic_id:,
+            count: press.count,
+          )),
+        ]),
+      )
+    },
+  )
   craft_pressed(
     cast:,
     press: CraftPress(
@@ -343,20 +364,64 @@ pub fn grid_finish(
   verdict verdict: craft_spell.Verdict,
   now now: Now,
 ) -> Result(#(State, List(Effect)), Refusal) {
+  finish_pressed(
+    cast:,
+    client_cast_id: press.client_cast_id,
+    station_unit_id: press.station_unit_id,
+    schematic_id: press.schematic_id,
+    event: craft_spell.Began(tradeskill_schematic2_id: press.schematic_id),
+    caster:,
+    activations:,
+    verdict:,
+    now:,
+  )
+}
+
+/// The client's 0x84f, the finish of a circuit craft: the same cast as a grid finish's, whose
+/// start tells the character all the client says of the finish.
+pub fn circuit_finish(
+  cast cast: State,
+  press press: tradeskill_circuit_finish.TradeskillCircuitFinish,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  verdict verdict: craft_spell.Verdict,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  finish_pressed(
+    cast:,
+    client_cast_id: press.client_cast_id,
+    station_unit_id: press.station_unit_id,
+    schematic_id: press.schematic_id,
+    event: craft_spell.BeganCircuit(press:),
+    caster:,
+    activations:,
+    verdict:,
+    now:,
+  )
+}
+
+/// The cast a finish of a held craft runs, which tells the character `event` when it begins and
+/// its station when it lands.
+fn finish_pressed(
+  cast cast: State,
+  client_cast_id client_cast_id: Int,
+  station_unit_id station_unit_id: Int,
+  schematic_id schematic_id: Int,
+  event event: craft_spell.FinishEvent,
+  caster caster: Caster,
+  activations activations: activate.Activations,
+  verdict verdict: craft_spell.Verdict,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
   let now_ms = now.monotonic_ms
-  let client_cast_id = press.client_cast_id
-  let station_unit_id = press.station_unit_id
   craft_pressed(
     cast:,
     press: CraftPress(
       client_cast_id:,
-      schematic_id: press.schematic_id,
+      schematic_id:,
       from: GridFinish(client_cast_id:, station_unit_id:),
       began: [
-        FinishTold(cast: craft_spell.FinishCast(
-          client_cast_id:,
-          event: craft_spell.Began(tradeskill_schematic2_id: press.schematic_id),
-        )),
+        FinishTold(cast: craft_spell.FinishCast(client_cast_id:, event:)),
       ],
       failed: [],
     ),
@@ -368,7 +433,7 @@ pub fn grid_finish(
   |> press_settled(cast:, caster:, now_ms:)
 }
 
-/// One press of the craft spell: a plain craft's or a grid finish's.
+/// One press of the craft spell: a plain craft's or a finish's.
 type CraftPress {
   CraftPress(
     client_cast_id: Int,
@@ -530,7 +595,7 @@ fn craft_pressed(
 ) -> Answer {
   let CraftPress(client_cast_id:, schematic_id:, from:, began:, failed:) = press
   let spell4_id = activations.craft_spell
-  // A circuit craft carries no cast: the client sends its 0x852 with cast id 0.
+  // Only a craft that carries no cast comes with cast id 0, and `craft` has raised it already.
   use <- bool.guard(
     when: client_cast_id == 0,
     return: Ok(
@@ -539,7 +604,7 @@ fn craft_pressed(
           level: LogWarning,
           text: "the craft of schematic "
             <> int.to_string(schematic_id)
-            <> " has no client cast id: a circuit craft, which is not built",
+            <> " has no client cast id and makes nothing",
         ),
       ]),
     ),
@@ -549,7 +614,7 @@ fn craft_pressed(
     return: repeat_dropped(cast:, what: "craft cast", client_cast_id:),
   )
   case verdict {
-    craft_spell.NotBuilt(why:) ->
+    craft_spell.NotBuilt(why:) | craft_spell.NotPlain(why:) ->
       cast_press.not_built_refusal(
         cast:,
         client_cast_id:,

@@ -138,6 +138,9 @@ import genesis_prime/data/message/rapid_transport_request.{
 }
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{
   type TradeskillGridFinish,
@@ -361,6 +364,29 @@ pub fn grid_finish_message(
       caster: world_cast.caster,
       activations: unit_settings.activations(unit_settings:),
       verdict: craft_spell.grid_verdict(
+        tables: unit_settings.tables,
+        schematic_id: press.schematic_id,
+      ),
+      now:,
+    )
+  })
+}
+
+/// The client's 0x84f, the finish of a circuit craft, decided as a grid finish is
+/// (`cast.circuit_finish`).
+pub fn circuit_finish_message(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  press press: TradeskillCircuitFinish,
+) -> #(unit_state.State, List(Out)) {
+  pressed(entered:, unit_settings:, now:, decide: fn(world_cast) {
+    cast.circuit_finish(
+      cast: entered.cast,
+      press:,
+      caster: world_cast.caster,
+      activations: unit_settings.activations(unit_settings:),
+      verdict: craft_spell.circuit_verdict(
         tables: unit_settings.tables,
         schematic_id: press.schematic_id,
       ),

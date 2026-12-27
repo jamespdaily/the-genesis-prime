@@ -618,6 +618,68 @@ fn builder(
   })
 }
 
+/// What a circuit craft's arithmetic reads of the item built with `crafted`: the scale of its
+/// budget, and for each of its five entries whether it is a crafting socket and the points it
+/// holds after its charge.
+pub type CraftPoints {
+  CraftPoints(scale: Float, entries: List(#(Bool, Float)))
+}
+
+/// The points of a crafted item's entries: the ItemBudget row's share times the scale at the
+/// core's power level, times the charge's multiplier where the entry gives a property
+/// (`0x14040d060`, `0x1405917b0`). It reads no property: `of_item` refuses one the item may not
+/// take.
+pub fn craft_points(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
+  crafted crafted: store.Crafted,
+) -> Result(CraftPoints, ItemPropertyError) {
+  use core <- result.try(item_row(
+    tables:,
+    item2_id: crafted.core_item2_id.value,
+  ))
+  use builder <- result.try(builder(
+    tables:,
+    item2_id:,
+    crafted: Some(crafted),
+    level: core.power_level,
+  ))
+  use #(stat, shares) <- result.try(budget_entries(tables:, item: builder.item))
+  use scale <- result.map(scale(tables:, builder:))
+  CraftPoints(
+    scale:,
+    entries: list.map2(
+      entries(stat:, shares:),
+      builder.multipliers,
+      fn(entry, multiplier) {
+        let #(kind, share) = entry
+        let points = float32.product(share, scale)
+        case kind {
+          item_stat_kind.CraftingSocket -> #(
+            True,
+            float32.product(points, multiplier),
+          )
+          item_stat_kind.Property(..) | item_stat_kind.RandomGroup(..) -> #(
+            False,
+            float32.product(points, multiplier),
+          )
+          item_stat_kind.NoStat | item_stat_kind.Unread(..) -> #(False, points)
+        }
+      },
+    ),
+  )
+}
+
+/// The crafting groups of the property, a bit for each element (`0x14040f160`).
+pub fn crafting_groups_of(
+  tables tables: table_store.Tables,
+  property_id property_id: Int,
+) -> Result(Int, ItemPropertyError) {
+  unit_property2.get(tables:, id: UnitProperty2Id(property_id))
+  |> result.replace_error(NoRow(table: "UnitProperty2", id: property_id))
+  |> result.map(fn(row) { row.item_crafting_group_flag_bit_mask })
+}
+
 /// The builder's view of the item's slot and power level, whatever its flags: only a
 /// missing row is an error.
 fn slot_builder(
@@ -1362,21 +1424,7 @@ fn budget(
     item.item_stat_id == 0 && item.item_budget_id == 0,
     Ok(none),
   )
-  use stat <- result.try(
-    item_stat.get(tables:, id: ItemStatId(item.item_stat_id))
-    |> result.replace_error(NoRow(table: "ItemStat", id: item.item_stat_id)),
-  )
-  use budget_row <- result.try(
-    item_budget.get(tables:, id: ItemBudgetId(item.item_budget_id))
-    |> result.replace_error(NoRow(table: "ItemBudget", id: item.item_budget_id)),
-  )
-  let shares = [
-    budget_row.budget00,
-    budget_row.budget01,
-    budget_row.budget02,
-    budget_row.budget03,
-    budget_row.budget04,
-  ]
+  use #(stat, shares) <- result.try(budget_entries(tables:, item:))
   use scale <- result.try(scale(tables:, builder:))
   list.try_fold(
     list.index_map(entries(stat:, shares:), fn(entry, index) { #(index, entry) }),
@@ -1398,6 +1446,22 @@ fn budget(
     },
   )
   |> result.map(fn(given) { Given(..given, values: list.reverse(given.values)) })
+}
+
+/// The item's ItemStat row and the five shares of its ItemBudget row.
+fn budget_entries(
+  tables tables: table_store.Tables,
+  item item: item2.Item2,
+) -> Result(#(item_stat.ItemStat, List(Float)), ItemPropertyError) {
+  use stat <- result.try(
+    item_stat.get(tables:, id: ItemStatId(item.item_stat_id))
+    |> result.replace_error(NoRow(table: "ItemStat", id: item.item_stat_id)),
+  )
+  use row <- result.map(
+    item_budget.get(tables:, id: ItemBudgetId(item.item_budget_id))
+    |> result.replace_error(NoRow(table: "ItemBudget", id: item.item_budget_id)),
+  )
+  #(stat, [row.budget00, row.budget01, row.budget02, row.budget03, row.budget04])
 }
 
 /// The entries of an ItemStat: each kind and share of the ItemBudget.

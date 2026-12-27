@@ -56,10 +56,10 @@ import genesis_prime/data/message/sprint.{type Sprint}
 import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
-import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_circuit_finish.{
   type TradeskillCircuitFinish,
 }
+import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{
   type TradeskillGridFinish,
 }

@@ -166,6 +166,7 @@ import genesis_prime/data/message/terrain_loaded
 import genesis_prime/data/message/title_show_request
 import genesis_prime/data/message/toggle_weapons
 import genesis_prime/data/message/tradeskill_additive_add
+import genesis_prime/data/message/tradeskill_circuit_finish
 import genesis_prime/data/message/tradeskill_craft
 import genesis_prime/data/message/tradeskill_craft_abandon
 import genesis_prime/data/message/tradeskill_grid_craft
@@ -634,6 +635,14 @@ const table = [
     tradeskill_craft.message_id,
     InsideWorldMessage,
     Craft,
+    Unit,
+    [],
+    [AtWorld],
+  ),
+  Row(
+    tradeskill_circuit_finish.message_id,
+    InsideWorldMessage,
+    GridCraft,
     Unit,
     [],
     [AtWorld],

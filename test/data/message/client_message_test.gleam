@@ -211,6 +211,9 @@ import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/message/trade_item_remove.{TradeItemRemove}
 import genesis_prime/data/message/trade_money_set.{TradeMoneySet}
 import genesis_prime/data/message/tradeskill_additive_add.{TradeskillAdditiveAdd}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_abandon.{
   TradeskillCraftAbandon,
@@ -933,6 +936,18 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
         client_cast_id: 0x8000280A,
         station_unit_id: 0x12346,
         schematic_id: 272,
+      )),
+    ),
+    #(
+      0x084F,
+      client_message.TradeskillCircuitFinish(message: TradeskillCircuitFinish(
+        client_cast_id: 0x8000280B,
+        station_unit_id: 0x12346,
+        schematic_id: 5617,
+        property_word: 0x0100000000002321,
+        core_item2_id: 84_107,
+        split_step: 1,
+        charges: [1, 0xFFFFFFFF, 0, 0, 0],
       )),
     ),
     #(

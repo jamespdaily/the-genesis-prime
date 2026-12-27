@@ -334,12 +334,19 @@ pub fn award_of(
   tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
 ) -> Result(Int, Refusal) {
+  tier_row(tables:, schematic:) |> result.map(fn(row) { row.craft_xp })
+}
+
+/// The TradeskillTier row of the recipe's tradeskill and tier.
+pub fn tier_row(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+) -> Result(tradeskill_tier.TradeskillTier, Refusal) {
   let tier = tier_of(schematic:)
   tradeskill_tier.all(tables)
   |> list.find(fn(row) {
     row.trade_skill_id == schematic.trade_skill_id && row.tier == tier
   })
-  |> result.map(fn(row) { row.craft_xp })
   |> result.replace_error(NoTierRow(
     tradeskill_id: schematic.trade_skill_id,
     tier:,
@@ -456,8 +463,8 @@ fn from_bags(
   }
 }
 
-/// The output placed over what the take left, with the satchel's changes of the materials and of
-/// the output merged, or why it has no place.
+/// The recipe's output placed over what the take left, with the satchel's changes of the
+/// materials and of the output merged, or why it has no place.
 pub fn placed(
   tables tables: table_store.Tables,
   schematic schematic: TradeskillSchematic2,
@@ -469,13 +476,42 @@ pub fn placed(
   now_unix_ms now_unix_ms: Int,
   count count: Int,
 ) -> Result(#(store.Placed, List(store.MaterialChange), Set(String)), Refusal) {
-  let schematic_id = schematic.id
-  use <- require(schematic.output_count > 0, MakesNothing(schematic_id:))
-  let item2_id = Item2Id(schematic.item2_id_output)
+  use <- require(
+    schematic.output_count > 0,
+    MakesNothing(schematic_id: schematic.id),
+  )
+  placed_item(
+    tables:,
+    schematic_id: schematic.id,
+    item2_id: schematic.item2_id_output,
+    count: schematic.output_count * count,
+    paid:,
+    materials:,
+    items:,
+    currencies:,
+    logged:,
+    now_unix_ms:,
+  )
+}
+
+/// `count` of an item that a craft of `schematic_id` gives, placed over what the take left.
+pub fn placed_item(
+  tables tables: table_store.Tables,
+  schematic_id schematic_id: Int,
+  item2_id item2_id: Int,
+  count count: Int,
+  paid paid: Paid,
+  materials materials: List(HeldMaterial),
+  items items: List(HeldItem),
+  currencies currencies: Currencies,
+  logged logged: Set(String),
+  now_unix_ms now_unix_ms: Int,
+) -> Result(#(store.Placed, List(store.MaterialChange), Set(String)), Refusal) {
+  let item2_id = Item2Id(item2_id)
   case
     vendor_purchase.given(
       item2_id:,
-      count: schematic.output_count * count,
+      count:,
       materials: supply_satchel.after(held: materials, changes: paid.satchel),
       items: inventory.lowered(items:, taken: paid.taken),
       currencies:,
@@ -542,7 +578,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Crafting",
-      missing: "the circuit and rune crafts: a rune craft's press is answered with the cast's refusal and 0x853 pass 0, and a circuit craft's 0x852, which carries no cast, is only logged",
+      missing: "the rune crafts: a rune craft's press is answered with the cast's refusal and 0x853 pass 0",
     ),
     gap.Entry(
       area: "Crafting",
