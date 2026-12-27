@@ -210,18 +210,18 @@
 #                                                       (after gleam-build)
 #   spell-sweep    the tests tagged spell_sweep: a bot of each of the six classes casts every
 #                  spell the class can learn on a fresh server and database, then buys tiers 2 to
-#                  9 of those abilities through the ability builder's save and casts each. It
-#                  stands 2 m from a creature beside a grouped ally, and whom each press reached,
-#                  or how the server refused it, is held to test/fixture/spell_sweep/baseline.tsv
-#                  (a spell that does worse fails; one that does better prints the line to
-#                  re-baseline). A crash (an error log line or a process exit in a press's
-#                  window), a refusal of a planned spell that its raw rows do not explain and a
-#                  cast of a spell the plans leave out fail the part, and so does a row the plans
-#                  neither hold nor list. The reasons of the casts that find no unit are held from a
-#                  second run, 12 m from the creature with no ally, which only the nightly makes
-#                  (world-data). The summary prints the table, the notes, the failures,
-#                  the plans' unplanned list and the wall time the part's tests printed, on every
-#                  run; skipped where GENESIS_NO_CLIENT=1
+#                  9 of those abilities through the ability builder's save and casts each. Each
+#                  class makes that sweep once, 2 m from a creature beside a grouped ally, and a
+#                  Medic whose press is refused for Actuators plays again and presses once more.
+#                  Whom each press reached, or how the server refused it, is held to
+#                  test/fixture/spell_sweep/baseline.tsv (a spell that does worse fails; one that
+#                  does better prints the line to re-baseline). A crash (an error log line or a
+#                  process exit in a press's window), a refusal of a planned spell that its raw
+#                  rows do not explain and a cast of a spell the plans leave out fail the part,
+#                  and so does a row the plans neither hold nor list. The sweep from 12 m with no
+#                  ally is not this part's: the nightly makes it (world-data). The summary prints
+#                  the table, the notes, the failures, the plans' unplanned list and the wall time
+#                  the part's tests printed, on every run; skipped where GENESIS_NO_CLIENT=1
 #                  (the tests need the client's tables)
 #                                                       (after gleam-build)
 #   vendor-sweep   the tests tagged vendor_sweep: a bot stands by each stored vendor on a
@@ -271,7 +271,8 @@
 #                  test fails the part; the nightly runs every shard, each a job)
 #                  (about a minute alone, and the content load over the real ground);
 #                  the whole-data sweeps among them run only in the nightly workflow
-#                  (test/support/whole_data); skipped where the test cannot run:
+#                  (test/support/whole_data), among them the spell sweep from 12 m with no ally
+#                  (test/root/spell_sweep_wire_test.gleam); skipped where the test cannot run:
 #                  GENESIS_NO_CLIENT=1 or GENESIS_WORLD_DATA unset
 #                                                       (after gleam-build)
 #   literal-area   the test run's room for persistent terms: the highest carriers
