@@ -3434,3 +3434,30 @@ pub fn a_run_stopped_on_an_unreadable_check_has_no_refusals_and_keeps_its_stop_t
     },
   )
 }
+
+pub fn the_walker_uses_the_link_or_the_pane_of_a_type_12_objective_with_no_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 6440's type 12 objectives name no creature (data 0): the server counts the use of
+  // the creature that links the slot (29398, 29400) and of the pane, which alone counts for
+  // index 3 (pane 8090, Creature2 29058).
+  let sources = quest_plan_support.sources()
+  let assert Ok(quest) = quest_row.quest_of(tables: sources.tables, id: 6440)
+    as "the fixture holds quest 6440"
+  let actions =
+    list.index_map(quest.objectives, fn(objective, slot) {
+      quest_plan.slot_action(
+        sources:,
+        quest_id: 6440,
+        slot:,
+        objective:,
+        stored: 0,
+      )
+    })
+  assert list.drop(actions, 1)
+    == [
+      UseUnit(6440, 1, 29_398),
+      UseUnit(6440, 2, 29_400),
+      UseUnit(6440, 3, 29_058),
+    ]
+    as string.inspect(actions)
+}

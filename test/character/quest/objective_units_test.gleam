@@ -27,17 +27,26 @@
 ////   - 14295, quest 7757: type 11, Spell4 69507, reward pane 8954, count 8.
 ////   - 1961 (kill), 12889 (talk), 21294 (type 14), 7647 (type 28) and 1959 (type 4):
 ////     objectives that count no use of a unit.
+////   - 9915, 9916 and 9917, quest 6440 indexes 1 to 3: type 12 with data 0, reward panes
+////     8088, 8089 and 8090 of Creature2 29056, 29057 and 29058; Creature2 29398 and 29400
+////     link indexes 1 and 2, and none links index 3. The client counts a unit of the pane
+////     for any type (`0x140550c50`); the server counts the linked creature too, as for the
+////     types 5 and 32.
 
+import genesis_prime/character/quest/objective as rule
 import genesis_prime/character/quest/objective_units.{
   Listed, NoUnitEvent, Unlisted,
 }
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/set
 import support/character_tables
+import support/quest_support
 import tools/owned_test
 
 /// The units the objective at `index` of the quest counts.
@@ -91,6 +100,59 @@ pub fn units_of_names_the_creatures_each_kind_counts_test() -> Nil {
     as "a collect objective counts no use"
   assert units(tables:, quest_id: 7757, index: 0) == Unlisted
     as "a pane that is a group of groups (TargetGroup 8954) names no creature itself, so it counts any unit"
+}
+
+/// Whether a use of the creature, by click or by an item, counts for quest 6440's objective
+/// at `index`.
+fn counted(
+  tables tables: table_store.Tables,
+  index index: Int,
+  creature creature: Int,
+  by_item by_item: Bool,
+) -> Bool {
+  rule.counts(
+    tables:,
+    event: objective_event.Used(
+      target: quest_support.unit_of(creature:),
+      checklist_index: 0,
+      unit: quest_support.unit_ref(unit_id: 1),
+      by_item:,
+    ),
+    quest_id: 6440,
+    index:,
+    objective: quest_support.objective_at(tables:, quest_id: 6440, index:),
+    scripts: rule.no_rows(),
+  )
+}
+
+pub fn a_type_12_objective_with_no_creature_counts_its_link_and_its_pane_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  // Index, the creatures that count, and creatures of the quest's other slots, which do not.
+  let rows = [
+    #(1, [29_398, 29_056], [29_400, 29_057, 29_058]),
+    #(2, [29_400, 29_057], [29_398, 29_056, 29_058]),
+    #(3, [29_058], [29_398, 29_056, 29_400, 29_057]),
+  ]
+  list.each(rows, fn(row) {
+    let #(index, counting, others) = row
+    let name = "index " <> int.to_string(index) <> " of 6440: Creature2 "
+    list.each(counting, fn(creature) {
+      assert counted(tables:, index:, creature:, by_item: False)
+        as { name <> int.to_string(creature) <> " counts" }
+      assert !counted(tables:, index:, creature:, by_item: True)
+        as { name <> int.to_string(creature) <> " counts no use by an item" }
+    })
+    list.each(others, fn(creature) {
+      assert !counted(tables:, index:, creature:, by_item: False)
+        as { name <> int.to_string(creature) <> " does not count" }
+    })
+    assert units(tables:, quest_id: 6440, index:) == creatures(ids: counting)
+      as { name <> "the units listed are those that count" }
+  })
+  // A type 12 objective that names its creature (4470, data 11070) is as it was.
+  assert units(tables:, quest_id: 3480, index: 0) == creatures(ids: [11_070])
+    as "a type 12 objective with data counts its data alone"
 }
 
 /// The supply the tests plant: each creature's spawn rows.

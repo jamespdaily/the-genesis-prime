@@ -3878,3 +3878,6 @@ Creature2	24444	activates the Damage spell 31153 (5641)	activate_test
 Creature2	75489	activates the CrowdControl spell 87571 (10592)	activate_test
 Creature2	29491	its link asks that the player be on foot (6346)	prerequisite_vehicle_test
 Quest2	6346	a link behind a vehicle condition	prerequisite_vehicle_test
+Quest2	6440	a type 12 quest whose objectives name no creature	objective_units_test
+Creature2	29398	links objective 9915 of 6440	objective_units_test
+Creature2	29400	links objective 9916 of 6440	objective_units_test
