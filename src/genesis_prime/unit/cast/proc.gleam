@@ -25,8 +25,8 @@
 ////   Proc row of its phase whose gate passes in the caster's target info and holds the caster's node
 ////   until the row's life ends, as a Stealth row does (`Spell4Effects.effectType.14.lifetime`), and
 ////   adds its source; a source leaves where a stealth source leaves (`effects_ended`), at the
-////   caster's death but for the standing spells', and at leaving. Each input ends in `cast.settled`,
-////   which records its events as pending (`State.pending`), in order: the input's own (`Died` for
+////   caster's death but for the standing spells' and their endless children's, and at
+////   leaving. Each input ends in `cast.settled`, which records its events as pending (`State.pending`), in order: the input's own (`Died` for
 ////   `cast.died`, `LeftCombat` for `cast.combat_left`, and the hits of the strike round a go or a tick
 ////   settles, `hit_events`), a `LandsHeal` for each Heal change its effects start on the caster,
 ////   and its stealth change (`EnteredStealth` or `LeftStealth`). A hit is an event for each
@@ -72,8 +72,9 @@
 ////   inputs of their own, so a fire's events are matched in a later step and no proc cascades inside
 ////   one. A spell whose caster condition refuses the caster's life (row 1, mask 225, refuses a dead
 ////   caster: `Spell4.spell4ConditionsIdCaster`, `cast.dead_player`) does not fire and records no
-////   fire, with a debug line. A death leaves a standing spell's procs with its cast and ends every
-////   other cast before the procs are matched, so a `Died` proc of any other cast is never held: its
+////   fire, with a debug line. A death leaves the procs of a standing spell and of its endless
+////   children with their casts and ends every other cast before the procs are matched. A `Died`
+////   proc is held by a standing cast alone, an endless child's not: any other cast's
 ////   go writes a debug line (the plan cannot tell a standing spell, so the rule enforces it,
 ////   `procs_held`); a camp drops the procs and their fire times.
 ////   A Proc row held by the player the press named or by each ally the round hit is held by that
@@ -86,7 +87,8 @@
 //// - **A unit that leaves the caster's sight** takes its nodes with it on the client
 ////   (`0x1404550d0`), so the rule drops them too and a lingering cast left with no node
 ////   ends with its 0x7fe (`unit_removed`).
-//// - **A standing spell** (the innate passive, then the worn items' equip spells) is a cast the client never makes:
+//// - **A standing spell** (the innate passive, then the spells of worn items, their runes
+////   and rune sets, and AMPs) is a cast the client never makes:
 ////   `cast.standing_changed` starts it at each join with a 0x7ff and no 0x7fd, as `Passive`, which starts no global
 ////   cooldown, is never the current cast, opens no threshold and runs no check of the
 ////   caster. Its go runs as any cast's, and the cast lingers with no 0x7fe, even when
@@ -166,8 +168,8 @@
 //// | a threshold's window ends with taps left | the threshold closes, nothing is written, the cooldown starts |
 //// | the player camps with casts, children or a threshold pending | every timer is cancelled and nothing is written: the viewers' clients drop the cast with the unit (the connection writes each viewer's 0x7fe before its 0x355) |
 //// | the caster's connection ends, a key held | its timers and the hold end with it; the map's `Gone` removes the unit from each viewer, which finishes its casts first |
-//// | the caster dies with casts live | each ends with its timers cancelled and 0x7fe to the caster and the map; the hold and every other timer end, but the standing spells' casts, their nodes, modifiers and pending children (`cast.died`) |
-//// | a standing spell stops standing | its cast ends with its 0x7fe, live or lingering, and its modifiers, procs and pending children end with it (`cast.standing_changed`) |
+//// | the caster dies with casts live | each ends with its timers cancelled and 0x7fe to the caster and the map; the hold and every other timer end, but the standing spells' casts and their endless children's, with their nodes, modifiers and pending children (`cast.died`) |
+//// | a standing spell stops standing | its cast ends with its 0x7fe, live or lingering, and its modifiers, procs and pending children end with it, then its endless children unless the same spell still stands (`cast.standing_changed`) |
 //// | the innate passive's plan is missing | a warning and no cast: the plans hold every class's passive, or the load fails (`connection/casting.standing_wanted`) |
 //// | a timer fires after its cast ended | a go finds no live cast and does nothing; the cast's end cancels its go timers |
 //// | a timer fires in a status that holds no player in the world | dropped; the world is left already |
@@ -980,33 +982,102 @@ pub fn proc_fires_dropped(
   )
 }
 
-/// The cast without each standing spell's cast, timers, stealth sources and procs, and what
-/// was taken out, in cast id order.
+/// The casts of the tree of the standing spell `root`, live or lingering, in cast id order:
+/// each whose root is that spell and that is no standing cast, so a child is told by its root
+/// alone, as its pending start is (`belongs_to_standing`).
+fn standing_tree(
+  cast cast: State,
+  root root: Spell4Id,
+) -> List(#(Int, Holder)) {
+  list.filter(cast_state.holders(cast:), fn(entry) {
+    { entry.1 }.root == root && !cast_state.is_standing(cast:, cast_id: entry.0)
+  })
+}
+
+/// Whether no time ends the cast: a node of it lasts until removed, or it is a field with no
+/// end, which is looked at with nobody inside too.
+fn has_no_end(
+  cast cast: State,
+  cast_id cast_id: Int,
+  holder holder: Holder,
+) -> Bool {
+  list.any(dict.values(holder.nodes), fn(node) {
+    node.life == lasting.UntilRemoved
+  })
+  || case dict.get(cast.fields, cast_id) {
+    Ok(field) -> field.ends_ms == None
+    Error(Nil) -> False
+  }
+}
+
+/// The casts that end with the standing cast `key` once it has ended, in cast id order: none
+/// while another standing cast of its spell is left, else each cast of its tree that no time
+/// ends and each still before its first go, which nothing it holds says will end. A child that
+/// ends by time runs on.
+pub fn standing_children_ending(
+  cast cast: State,
+  key key: StandingKey,
+) -> List(Int) {
+  use <- bool.guard(
+    when: list.any(dict.values(cast.standing), fn(other) {
+      other.spell4_id == key.spell4_id
+    }),
+    return: [],
+  )
+  standing_tree(cast:, root: Spell4Id(key.spell4_id))
+  |> list.filter(fn(entry) {
+    { entry.1 }.phase == cast_state.BeforeFirstGo
+    || has_no_end(cast:, cast_id: entry.0, holder: entry.1)
+  })
+  |> list.map(fn(entry) { entry.0 })
+}
+
+/// The cast without what a death leaves (`cast.died`), and what was taken out: each standing
+/// spell's cast, in cast id order, then each cast of a standing spell's tree that no time ends,
+/// each with its timers, stealth sources, procs, changes on other units and field.
 pub fn standing_set_aside(cast cast: State) -> #(State, List(Aside)) {
-  dict.to_list(cast.standing)
-  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  let standing =
+    dict.to_list(cast.standing)
+    |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+    |> list.map(fn(entry) {
+      #(entry.0, Spell4Id({ entry.1 }.spell4_id), Some(entry.1))
+    })
+  let children =
+    list.map(standing, fn(entry) { entry.1 })
+    |> list.unique
+    |> list.flat_map(fn(root) {
+      standing_tree(cast:, root:)
+      |> list.filter(fn(entry) {
+        has_no_end(cast:, cast_id: entry.0, holder: entry.1)
+      })
+      |> list.map(fn(entry) { #(entry.0, root, None) })
+    })
+  list.append(standing, children)
   |> list.fold(#(cast, []), fn(so_far, entry) {
     let #(cast, asides) = so_far
-    case one_set_aside(cast:, id: entry.0, key: entry.1) {
+    let #(id, root, key) = entry
+    case one_set_aside(cast:, id:, root:, key:) {
       #(cast, Some(aside)) -> #(cast, list.append(asides, [aside]))
       #(cast, None) -> #(cast, asides)
     }
   })
 }
 
-/// The cast without the standing cast `id`, its timers, stealth sources and procs, and what
-/// was taken out, when it has a cast.
+/// The cast without the cast `id` of the standing spell `root`'s tree, its timers, stealth
+/// sources, procs, changes on other units and field, and what was taken out, when it has a
+/// cast.
 fn one_set_aside(
   cast cast: State,
   id id: Int,
-  key key: StandingKey,
+  root root: Spell4Id,
+  key key: Option(StandingKey),
 ) -> #(State, Option(Aside)) {
   let live = dict.get(cast.casts, id) |> option.from_result
   let lingering = dict.get(cast.lingering, id) |> option.from_result
   let #(timers, rest) =
     dict.to_list(cast.timers)
     |> list.partition(fn(entry) {
-      belongs_to_standing(due: entry.1, id:, spell4_id: Spell4Id(key.spell4_id))
+      belongs_to_standing(due: entry.1, id:, spell4_id: root)
     })
   let #(stealth, others) = cast_tick.split_cast(held: cast.stealth, cast_id: id)
   let #(procs, other_procs) = procs_split(held: cast.procs, cast_id: id)
@@ -1028,6 +1099,7 @@ fn one_set_aside(
         stealth: others,
         procs: other_procs,
         on_units: dict.delete(cast.on_units, id),
+        fields: dict.delete(cast.fields, id),
       ),
       Some(Aside(
         id:,
@@ -1037,6 +1109,7 @@ fn one_set_aside(
         stealth:,
         procs:,
         on_units: dict.get(cast.on_units, id) |> result.unwrap([]),
+        field: dict.get(cast.fields, id) |> option.from_result,
       )),
     )
   }
@@ -1053,6 +1126,7 @@ pub fn standing_restored(cast cast: State, aside aside: List(Aside)) -> State {
       stealth:,
       procs:,
       on_units:,
+      field:,
     ) = set_aside
     State(
       ..cast,
@@ -1072,7 +1146,14 @@ pub fn standing_restored(cast cast: State, aside aside: List(Aside)) -> State {
       timers: dict.merge(cast.timers, dict.from_list(timers)),
       stealth: dict.merge(cast.stealth, dict.from_list(stealth)),
       procs: dict.merge(cast.procs, dict.from_list(procs)),
-      standing: dict.insert(cast.standing, id, key),
+      standing: case key {
+        Some(key) -> dict.insert(cast.standing, id, key)
+        None -> cast.standing
+      },
+      fields: case field {
+        Some(field) -> dict.insert(cast.fields, id, field)
+        None -> cast.fields
+      },
     )
   })
 }
