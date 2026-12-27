@@ -162,9 +162,9 @@ pub fn found(
           stops(neighbours.invalid_player, "")
       }
     Some(store.NoHome(owner_name:)) -> stops(decor.no_home, owner_name)
-    Some(store.HomeFound(home:, ignored: True)) ->
+    Some(store.HomeFound(home:, ignored: True, ..)) ->
       stops(ignored, home.owner_name)
-    Some(store.HomeFound(home:, ignored: False)) -> {
+    Some(store.HomeFound(home:, ignored: False, ..)) -> {
       let target = store.character_id_number(home.owner)
       case
         neighbours.listed(neighbours: held, character_id: target),
@@ -177,8 +177,8 @@ pub fn found(
         False, False, False -> LooksUp(name: home.owner_name, target:)
       }
     }
-    Some(store.HomeRead(..)) ->
-      panic as "the store answered whose home with a read of one"
+    Some(store.HomeRead(..)) | Some(store.OpenHomes(..)) ->
+      panic as "the store answered whose home with another answer"
   }
 }
 

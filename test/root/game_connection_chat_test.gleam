@@ -10,6 +10,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/message/friendship_presence
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/send_chat_line
 import genesis_prime/data/message/send_whisper.{SendWhisper}
 import genesis_prime/map/message.{Left, SeenBy, Summoned} as map_message
@@ -507,6 +508,7 @@ pub fn the_whisper_numbers_count_for_the_connections_life_across_a_camp_and_a_ne
             friendships: [],
             friend_cards: [],
             neighbours: [],
+            privacy: residence_privacy_level.Public,
             residence: None,
             decor: [],
             rest_experience: 0,

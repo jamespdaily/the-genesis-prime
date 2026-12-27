@@ -48,6 +48,7 @@ import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_health
 import genesis_prime/data/message/professions_list
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/send_chat_line.{SendChatLine}
 import genesis_prime/data/message/spell_cast_refused
@@ -1015,6 +1016,7 @@ pub fn joining_holding_rested(
           friendships:,
           friend_cards: [],
           neighbours: [],
+          privacy: residence_privacy_level.Public,
           residence:,
           decor:,
           rest_experience:,
@@ -1704,6 +1706,7 @@ pub fn entered_stocking_with_quests(
             friendships: [],
             friend_cards: [],
             neighbours: [],
+            privacy: residence_privacy_level.Public,
             residence: None,
             decor: [],
             rest_experience: 0,
@@ -3163,6 +3166,7 @@ pub fn entered_with_dev_commands(
             friendships: [],
             friend_cards: [],
             neighbours: [],
+            privacy: residence_privacy_level.Public,
             residence: None,
             decor: [],
             rest_experience: 0,

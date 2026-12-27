@@ -216,6 +216,7 @@ import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/neighbour_invite
 import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
+import genesis_prime/character/residence/privacy
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/residence/visit
@@ -297,6 +298,9 @@ import genesis_prime/data/message/quest_turn_in as quest_turn_in_message
 import genesis_prime/data/message/random_roll_request.{type RandomRollRequest}
 import genesis_prime/data/message/recall_action.{type RecallAction}
 import genesis_prime/data/message/repair_asked
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
@@ -2199,6 +2203,10 @@ fn read_store(
       home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
     character_ask.ReadHomeRead(rows:, facts:, answer:) ->
       home_read(state:, rules:, rows:, facts:, answer:)
+    character_ask.ReadPrivacySaved(level:, seq:, answer:) ->
+      privacy_saved(state:, level:, seq:, answer:)
+    character_ask.ReadHomesListed(seq:, answer:) ->
+      homes_listed(state:, rules:, seq:, answer:)
     character_ask.ReadNeighbourFound(by:, name:, answer:) ->
       neighbour_found(state:, by:, name:, answer:)
     character_ask.ReadNeighbouring(asked:, answer:) ->
@@ -4388,9 +4396,11 @@ fn read_map(
     | character_ask.SavingOwnStatus(..)
     | character_ask.Accepting(..)
     | character_ask.Settling(..)
+    | character_ask.SavingPrivacy(..)
     | character_ask.Decorating(..)
     | character_ask.FindingHome(..)
     | character_ask.ReadingHome(..)
+    | character_ask.ListingHomes(..)
     | character_ask.FindingNeighbour(..)
     | character_ask.Neighbouring(..)
     | character_ask.Readying
@@ -6214,12 +6224,113 @@ fn visit_asked(
         request: store.Homes(store.FindHome(by:, reader: state.character_id)),
         kind: character_ask.FindingHome(by:, name:, seq:, facts:),
       )
+    visit.Saves(level:) ->
+      asks_store(
+        state:,
+        request: store.Residence(store.SetPrivacy(
+          account_id: rules.account_id,
+          character_id: state.character_id,
+          session_epoch: state.saves.session_epoch,
+          level:,
+        )),
+        kind: character_ask.SavingPrivacy(level:, seq:),
+      )
+    visit.Lists ->
+      asks_store(
+        state:,
+        request: store.Homes(store.ListOpenHomes(
+          asker: state.character_id,
+          most: privacy.most_listed,
+          points: privacy.sample_points,
+        )),
+        kind: character_ask.ListingHomes(seq:),
+      )
+    visit.Unsaved(why:) ->
+      answered_intent(
+        state:,
+        seq:,
+        logged: [Log(level: LogInfo, text: why)],
+        frames: basics(state:),
+      )
     visit.Refused(..) as judged
     | visit.GoesHome as judged
     | visit.Stays(..) as judged
     | visit.Joins(..) as judged ->
       home_judged(state:, rules:, seq:, facts:, judged:)
   }
+}
+
+/// An intent answered with these frames, with nobody moved.
+fn answered_intent(
+  state state: State,
+  seq seq: Int,
+  logged logged: List(Out),
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  intent_settled(state:, seq:, before: logged, frames:, told: quiet, copied: [])
+}
+
+/// The 0x010E of the character's home, none for a character with no home.
+fn basics(state state: State) -> List(Frame) {
+  case state.residence {
+    Some(held) -> [
+      world_entry.housing_basics_frame(held, level: state.privacy),
+    ]
+    None -> []
+  }
+}
+
+/// The store's answer to the save of who may enter the player's home. The client changes
+/// nothing until the 0x010E that follows the save (`opcode.0x10e`).
+fn privacy_saved(
+  state state: State,
+  level level: ResidencePrivacyLevel,
+  seq seq: Int,
+  answer answer: store.ResidenceAnswer,
+) -> #(State, List(Out)) {
+  let unsaved = fn(log_level, text) {
+    let logged = [Log(level: log_level, text:)]
+    answered_intent(state:, seq:, logged:, frames: [])
+  }
+  case answer {
+    store.PrivacySaved -> {
+      let state = State(..state, privacy: level)
+      answered_intent(state:, seq:, logged: [], frames: basics(state:))
+    }
+    store.ResidenceNotHeld ->
+      unsaved(
+        LogWarning,
+        "a later login holds the character, so no privacy level was saved",
+      )
+    store.ResidenceRefused(constraint:) ->
+      unsaved(
+        LogError,
+        "a privacy level was refused by the constraint " <> constraint,
+      )
+    store.ResidenceSettled(..) | store.ResidenceAlreadySettled(..) ->
+      panic as "a privacy save was answered as a settle"
+  }
+}
+
+/// The store's answer to the ask of the random homes.
+fn homes_listed(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  answer answer: Option(store.HomeAnswer),
+) -> #(State, List(Out)) {
+  let frames = case answer {
+    Some(store.OpenHomes(homes:)) -> [
+      privacy.list_frame(homes:, realm_id: rules.realm_id),
+    ]
+    None -> []
+    Some(store.HomeFound(..))
+    | Some(store.HomeRead(..))
+    | Some(store.NoHome(..))
+    | Some(store.NoOwner) ->
+      panic as "the store answered the list of homes with another answer"
+  }
+  answered_intent(state:, seq:, logged: unanswered_logged(answer:), frames:)
 }
 
 /// The player as a visit is judged for it, its unit's facts beside.
@@ -6276,8 +6387,8 @@ fn home_judged(
   facts facts: unit_facts.Facts,
   judged judged: visit.Judged,
 ) -> #(State, List(Out)) {
-  let settled = fn(before, frames) {
-    intent_settled(state:, seq:, before:, frames:, told: quiet, copied: [])
+  let settled = fn(logged, frames) {
+    answered_intent(state:, seq:, logged:, frames:)
   }
   let goes = fn(kind) {
     let #(state, told) = settled([], [])
@@ -6292,8 +6403,8 @@ fn home_judged(
       settled([Log(level: LogInfo, text: "a visit moved nobody: " <> why)], [])
     visit.GoesHome -> goes(character_message.ToHome)
     visit.Joins(home:) -> goes(character_message.ToVisit(home:))
-    visit.Searches(..) ->
-      panic as "the store is asked before what it answers is judged"
+    visit.Searches(..) | visit.Saves(..) | visit.Unsaved(..) | visit.Lists ->
+      panic as "this judgement is acted on where the press is judged"
   }
 }
 
@@ -11768,14 +11879,7 @@ fn intent_refused(
   seq seq: Int,
   frame frame: Frame,
 ) -> #(State, List(Out)) {
-  intent_settled(
-    state:,
-    seq:,
-    before: [],
-    frames: [frame],
-    told: quiet,
-    copied: [],
-  )
+  answered_intent(state:, seq:, logged: [], frames: [frame])
 }
 
 /// The client's 0x06BD for `path`, decided by `path_window.decide` against the combat fact the
@@ -13215,8 +13319,9 @@ fn home_answered(
     store.ResidenceSettled(residence:)
     | store.ResidenceAlreadySettled(residence:) ->
       writing(state: State(..state, residence: Some(residence)), frames: [
-        world_entry.housing_basics_frame(residence),
+        world_entry.housing_basics_frame(residence, level: state.privacy),
       ])
+    store.PrivacySaved -> panic as "a settle was answered as a privacy save"
     store.ResidenceNotHeld -> #(state, [
       Log(
         level: LogWarning,
@@ -13697,6 +13802,7 @@ fn settle_answered(
       writing(state: State(..state, residence: Some(residence)), frames: [
         chat.system_line_frame(text: held_line(residence, "was already settled")),
       ])
+    store.PrivacySaved -> panic as "a settle was answered as a privacy save"
     store.ResidenceNotHeld ->
       not_saved(Log(
         level: LogWarning,

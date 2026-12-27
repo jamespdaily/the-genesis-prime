@@ -21,6 +21,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/neighbour_change
 import genesis_prime/data/message/neighbour_invited.{NeighbourInvited}
 import genesis_prime/data/message/neighbour_level
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{CancelTimer, OwnEffect, TimerId}
 import genesis_prime/platform/store/store
@@ -67,7 +68,12 @@ fn homed(answer: store.HomeAnswer) -> Stage {
 }
 
 fn found(ignored ignored: Bool) -> store.HomeAnswer {
-  store.HomeFound(home: visit_support.home(visit_support.yard()), ignored:)
+  store.HomeFound(
+    home: visit_support.home(visit_support.yard()),
+    ignored:,
+    level: residence_privacy_level.Public,
+    link: None,
+  )
 }
 
 fn named(name: String) -> fn(Rules) -> character_message.Message {

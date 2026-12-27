@@ -230,6 +230,13 @@ pub fn ask(store store: Store, request request: store.Request) -> store.Answer {
   ask_within(store:, request:, within_ms: ask_deadline_ms)
 }
 
+/// The answer to a read or a list of homes.
+pub fn homes(store: Store, request: store.HomeRequest) -> store.HomeAnswer {
+  let assert store.ForHomes(answer) = ask(store:, request: store.Homes(request))
+    as "a read of a home is answered for homes"
+  answer
+}
+
 /// Asks the store with the asker's deadline `within_ms` from now, and waits for the answer,
 /// however long it takes: the deadline is the time the store's worker is given, not a wait of
 /// the test's.
