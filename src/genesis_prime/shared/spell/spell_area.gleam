@@ -168,7 +168,8 @@ pub type PhaseStrike {
     /// finds them is not either.
     strikes_area: Bool,
     /// Whether the phase acts on each unit the area selects though no row names a foe: a Proxy
-    /// with no tickTime aimed at the area starts a child on each (`OnEachStruck`, `OnEachAlly`),
+    /// with no tickTime aimed at the area starts a child on each (`OnEachStruck`, `OnEachAlly`,
+    /// `OnEachAllyAndPrimaryTarget`),
     /// or, where the area finds the caster's allies, a property change or a Proc aimed at the
     /// area changes or is held by each ally, or a periodic heal aimed at it ticks on each.
     /// Where the area finds the caster's allies the units are players and each is a hit of the
@@ -386,6 +387,8 @@ pub fn describe(error error: AreaError) -> String {
           "on each struck unit but the primary target"
         spell_plan.Proxied(target: spell_plan.OnEachAlly) ->
           "on each ally the area selects"
+        spell_plan.Proxied(target: spell_plan.OnEachAllyAndPrimaryTarget) ->
+          "on each ally the area selects and the primary target"
         spell_plan.FromProc(aim: spell_plan.AtHolder) ->
           "by a proc aimed at its holder"
         spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
@@ -714,6 +717,7 @@ pub fn start_placed(
     spell_plan.Proxied(target: spell_plan.OnEachStruck)
     | spell_plan.Proxied(target: spell_plan.OnEachOtherStruck)
     | spell_plan.Proxied(target: spell_plan.OnEachAlly)
+    | spell_plan.Proxied(target: spell_plan.OnEachAllyAndPrimaryTarget)
     | spell_plan.FromProc(aim: spell_plan.AtOtherUnit) ->
       case anchor {
         FollowsCaster | FixedAtCaster -> True
@@ -1829,7 +1833,8 @@ fn starts_on_each_unit(proxy proxy: spell_plan.ProxyOf(child)) -> Bool {
   case proxy.target {
     spell_plan.OnEachStruck
     | spell_plan.OnEachOtherStruck
-    | spell_plan.OnEachAlly -> True
+    | spell_plan.OnEachAlly
+    | spell_plan.OnEachAllyAndPrimaryTarget -> True
     spell_plan.OnCaster | spell_plan.OnPrimaryTarget -> False
   }
 }
