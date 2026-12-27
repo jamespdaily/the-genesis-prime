@@ -854,7 +854,11 @@ fn area_selection(
       case spell_area.finds_players(valid_targets:) {
         True ->
           list.filter(
-            shown.ally_candidates(picture:, caster_unit_id: attacker.unit_id),
+            shown.ally_candidates(
+              picture:,
+              caster_unit_id: attacker.unit_id,
+              group_id: attacker.group_id,
+            ),
             fn(candidate) {
               dict.has_key(attacker.players_in_sight, candidate.unit_id)
               && of_the_party(

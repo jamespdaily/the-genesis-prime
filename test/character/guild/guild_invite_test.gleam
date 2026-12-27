@@ -7,7 +7,7 @@
 ////   its text takes. `0x140583a20` and `GuildMain.lua` 232: result 15 closes the invite window.
 //// - `permission.bits`: rank 0 and the council hold row 8, the invite; a member's rank does
 ////   not.
-//// - The 120 s of an invite, the cap of 500 members, the one faction and the result of each
+//// - The 120 s of an invite, the cap of 500 members, and the result of each
 ////   refusal are the server's guesses.
 
 import bots/bot_frames
@@ -37,8 +37,6 @@ import tools/owned_test
 const realm = 3
 
 const exile = 167
-
-const dominion = 166
 
 fn player(number number: Int, name name: String) -> Player {
   Player(
@@ -571,13 +569,6 @@ pub fn guild_character_invite_refusals_test() -> Nil {
         guild_result.CharacterAlreadyHasAGuildInvite,
       ),
       #("ignored", free, invitee(), [1], guild_result.InviteDeclined),
-      #(
-        "the other faction",
-        free,
-        Player(..invitee(), faction_id: dominion),
-        [],
-        guild_result.UnableToProcess,
-      ),
       #(
         "no standing yet",
         entered(invitee()),

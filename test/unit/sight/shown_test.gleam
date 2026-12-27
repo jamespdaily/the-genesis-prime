@@ -1523,7 +1523,8 @@ fn player_at(
 }
 
 /// An ally is a player whose disposition toward the caster is Friendly
-/// (`GetUnitDispositionTo` 0x14045a950: the faction levels 8 to 10) and that is alive, since an
+/// (`GetUnitDispositionTo` 0x14045a950: the faction levels 8 to 10, or a player of the
+/// caster's group whatever its faction, `UnitsShareGroup` 0x140561e60) and that is alive, since an
 /// area whose valid targets hold no bit 8 strikes only the living
 /// (`Spell4ValidTargets.targetBitmask`); the caster is never one of the others its area finds,
 /// a creature is no ally, and a player with no position command yet has no place to measure
@@ -1574,6 +1575,10 @@ pub fn only_alive_friendly_players_with_a_place_other_than_the_caster_are_ally_c
           maximum_health: 5000,
         ),
       ),
+      // The other faction: in the caster's group 7, in another group, in none.
+      #(13, in_group(player: hostile_player(x: 13.0), group_id: 7)),
+      #(14, in_group(player: hostile_player(x: 14.0), group_id: 8)),
+      #(15, in_group(player: hostile_player(x: 15.0), group_id: 0)),
     ])
   let candidate = fn(unit_id, x, health, missing_health) {
     Candidate(
@@ -1585,14 +1590,28 @@ pub fn only_alive_friendly_players_with_a_place_other_than_the_caster_are_ally_c
     )
   }
   let full = player_state_support.full_health
-  assert shown.ally_candidates(picture:, caster_unit_id: 5)
-    == [
-      candidate(1, 1.0, full, 0),
-      candidate(9, 9.0, full, 0),
-      candidate(10, 10.0, 1500, 3500),
-      candidate(12, 12.0, 6000, 0),
-    ]
-    as "unit 2 is dead, 3 is Neutral and 4 Hostile to the caster, 5 is the caster, 6 has no place yet, 7 is a creature, 11 is dead and misses all its health; unit 1, in the picture twice, is one candidate; a unit at full health misses 0, one holding 1500 of 5000 misses 3500, and one holding more than its maximum (a maximum the picture holds one news behind) misses 0, its health the picture's"
+  let friends = [
+    candidate(1, 1.0, full, 0),
+    candidate(9, 9.0, full, 0),
+    candidate(10, 10.0, 1500, 3500),
+    candidate(12, 12.0, 6000, 0),
+  ]
+  assert shown.ally_candidates(picture:, caster_unit_id: 5, group_id: 7)
+    == list.append(friends, [candidate(13, 13.0, full, 0)])
+    as "unit 2 is dead, 3 is Neutral and 4 Hostile to the caster, 5 is the caster, 6 has no place yet, 7 is a creature, 11 is dead and misses all its health; 13 is Hostile and of the caster's group, 14 of another group and 15 of none; unit 1, in the picture twice, is one candidate; a unit at full health misses 0, one holding 1500 of 5000 misses 3500, and one holding more than its maximum (a maximum the picture holds one news behind) misses 0, its health the picture's"
+  assert shown.ally_candidates(picture:, caster_unit_id: 5, group_id: 0)
+    == friends
+    as "a caster in no group shares none with a player in none"
+}
+
+fn hostile_player(x x: Float) -> shown.Shown {
+  player_at(x:, disposition: faction_level.Hostile, alive: True)
+}
+
+/// The player in the group given, 0 for none.
+fn in_group(player player: shown.Shown, group_id group_id: Int) -> shown.Shown {
+  let assert ShownPlayer(state:) = player as "the helper is given a player"
+  ShownPlayer(state: PlayerState(..state, group_id:))
 }
 
 /// The player with the health and the maximum its viewer's client holds.

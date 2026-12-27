@@ -369,6 +369,7 @@ pub fn candidates(
 pub fn ally_candidates(
   picture picture: Picture,
   caster_unit_id caster_unit_id: Int,
+  group_id _group_id: Int,
 ) -> List(Candidate) {
   in_unit_order(picture:)
   |> list.filter_map(fn(entry) {

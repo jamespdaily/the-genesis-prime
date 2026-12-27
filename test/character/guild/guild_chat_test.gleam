@@ -73,9 +73,19 @@ fn hears(
   channel_type: ChannelType,
   channel_id: Int,
 ) -> List(Out) {
+  hears_from(member, chat_support.other_player(), channel_type, channel_id)
+}
+
+/// The line `speaker`'s connection tells to the guild's channel.
+fn hears_from(
+  member: #(State, Rules),
+  speaker: chat_tell.Speaker,
+  channel_type: ChannelType,
+  channel_id: Int,
+) -> List(Out) {
   driver.steps(state: member.0, rules: member.1, messages: [
     character_message.Told(tell: chat_tell.GuildLine(
-      speaker: chat_support.other_player(),
+      speaker:,
       line: Line(
         channel_type:,
         channel_id:,
@@ -146,6 +156,35 @@ pub fn guild_chat_line_reaches_the_guild_channel_test() -> Nil {
         == [#(id, the_guild, "Zed Other")]
     },
   )
+}
+
+/// `chat.cross_faction`: the client draws the name in red when the bit is set, which is the
+/// speaker's faction differing from the reader's.
+pub fn a_guild_line_of_the_other_faction_is_marked_test() -> Nil {
+  use <- owned_test.run(5000)
+  let exile = 167
+  let rows = [#(driver.player_faction, 0), #(exile, 1)]
+  list.each([chat_channel.Guild, chat_channel.GuildOfficer], fn(channel_type) {
+    list.each(rows, fn(row) {
+      let #(faction_id, mark) = row
+      let speaker =
+        chat_tell.Speaker(..chat_support.other_player(), faction_id:)
+      let outs =
+        hears_from(
+          a_member(permissions: everything),
+          speaker,
+          channel_type,
+          the_guild,
+        )
+      assert bot_frames.decoded(
+          driver.link_frames(outs:),
+          chat_line.message_id,
+          chat_line.decode,
+        )
+        |> list.map(fn(line) { line.cross_faction })
+        == [mark]
+    })
+  })
 }
 
 pub fn guild_chat_refuses_a_rank_without_the_chat_right_test() -> Nil {

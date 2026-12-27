@@ -11,6 +11,8 @@
 //// - `opcode.0x1c3`, `0x1c2` and `0x1c8`: a line, its answer and the line another player
 ////   reads; channel types 15 and 16 are ChatChannel Guild and GuildOfficer, and the channel's
 ////   id is the guild's (`0x14057b840`).
+//// - The official 1.6.2 patch notes, 2016-11-08: a guild takes players of both factions.
+//// - `chat.cross_faction`: the 0x1c8 of a speaker of the other faction carries bit 1.
 
 import bots/bot_frames
 import bots/game_client.{type Game}
@@ -163,8 +165,8 @@ fn until_result(
 }
 
 /// The server with two bots in the world: "Ab Cd", the leader of the guild "Iron Oak" it
-/// founded at the registrar, and "Zed Qu", the member it invited. Each bot comes with the bytes
-/// kept of it.
+/// founded at the registrar, and "Zed Qu", the member it invited. "Ab Cd" is made an Exile and
+/// "Zed Qu" stays a Dominion character. Each bot comes with the bytes kept of it.
 type TwoInAGuild {
   TwoInAGuild(
     started: login_support.Started,
@@ -208,7 +210,6 @@ fn two_in_a_guild(time time: Time) -> TwoInAGuild {
       level: 12,
     )
   exile(pool:, character: ab_id)
-  exile(pool:, character: zed_id)
   character_support.move_to(
     pool:,
     character_id: ab_id,
@@ -422,9 +423,9 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
 
   // Guild chat from the new member, officer chat from the leader.
   let heard = fn(frames) {
-    let assert [line] = list.filter_map(frames, game_client.heard_line)
-      as "one line"
-    #(line.channel_type, line.channel_id, line.sender)
+    let line =
+      only(frames:, message_id: chat_line.message_id, decode: chat_line.decode)
+    #(line.channel_type, line.channel_id, line.sender_name, line.cross_faction)
   }
   says(zed, 15, created.guild_id, "Hi all")
   let #(_, zed_have) =
@@ -436,7 +437,7 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
     )
   let #(news, ab_have) =
     until(time:, game: ab, have: ab_have, message_id: chat_line.message_id)
-  assert heard(news) == #(15, created.guild_id, "Zed Qu")
+  assert heard(news) == #(15, created.guild_id, "Zed Qu", 1)
   says(ab, 16, created.guild_id, "Officers only")
   let #(_, ab_have) =
     until(
@@ -447,7 +448,7 @@ pub fn whole_server_guild_bots_rank_chat_and_restart_test() -> Nil {
     )
   let #(news, _zed_have) =
     until(time:, game: zed, have: zed_have, message_id: chat_line.message_id)
-  assert heard(news) == #(16, created.guild_id, "Ab Cd")
+  assert heard(news) == #(16, created.guild_id, "Ab Cd", 1)
 
   // The client's Save of a new rank sends its name and then its rights, with no answer
   // waited for. The rights' word has bit 0 clear, since the window builds it from the empty
