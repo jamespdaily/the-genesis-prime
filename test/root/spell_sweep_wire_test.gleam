@@ -312,12 +312,6 @@ pub fn the_factions_test_compares_full_answers_test() -> Nil {
   })
 }
 
-fn pressed_scene(row row: spell_sweep.Row) -> spell_sweep.PressScene {
-  let assert Some(scene) = row.scene
-    as { name_of(row:) <> " is a Caster-kind press and records its scene" }
-  scene
-}
-
 fn caster_rows_of(
   runs runs: List(ClassRun),
 ) -> List(#(ClassRun, spell_sweep.Row)) {
@@ -405,7 +399,7 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
         ).0,
       ),
       fn(entry) {
-        let scene = pressed_scene(row: entry.1)
+        let scene = { entry.1 }.scene
         { entry.1 }.answer == answer.NoTargetInReach
         && scene.creature_alive
         && !scene.creature_fighting
@@ -418,7 +412,7 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
     let why =
       spell_sweep_support.why_no_target(
         tables:,
-        scene: pressed_scene(row:),
+        scene: row.scene,
         spell4_id: row.expected.spell4_id,
       )
     assert { why == Error(Nil) }
@@ -440,7 +434,7 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
       }
     assert spell_sweep_support.why_no_target(
         tables:,
-        scene: pressed_scene(row: entry.1),
+        scene: { entry.1 }.scene,
         spell4_id:,
       )
       == Ok(spell_sweep_support.ReachesNone)
@@ -454,14 +448,14 @@ pub fn every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test() -> Nil
     list.find(rows, fn(entry) {
       spell_sweep_support.why_no_target(
         tables:,
-        scene: pressed_scene(row: entry.1),
+        scene: { entry.1 }.scene,
         spell4_id: { entry.1 }.expected.spell4_id,
       )
       == Ok(spell_sweep_support.ReachesNone)
     })
     as "some no-target line pressed at home is explained by an area that does not reach the creature"
   let row = reached_none.1
-  let home = pressed_scene(row:)
+  let home = row.scene
   assert spell_sweep_support.why_no_target(
       tables:,
       scene: spell_sweep.PressScene(..home, creature_fighting: True),

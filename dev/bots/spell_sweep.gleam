@@ -36,7 +36,7 @@ pub type Row {
     cast_span_ms: Option(Int),
     second_press: Option(Answer),
     without_target: Option(Answer),
-    scene: Option(PressScene),
+    scene: PressScene,
     placed: Option(Placed),
   )
 }
@@ -60,6 +60,7 @@ pub type PressScene {
     creature_fighting: Bool,
     caster: #(Float, Float, Float),
     creature: #(Float, Float, Float),
+    ally_grouped: Bool,
   )
 }
 
@@ -335,6 +336,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
         press(bot:, row:, bag_index:, target: 0)
       let bot = waited(bot:)
       game_client.set_target(game: bot.seat.game, unit_id: bot.seat.creature)
+      let scene = scene_of(bot:)
       let target = picked(bot:, row:)
       let first_press = press(bot:, row:, bag_index:, target:)
       let Pressed(bot:, answer: first, seen:, client_cast_id: sent_cast_id, ..) =
@@ -355,7 +357,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           ),
           second_press: None,
           without_target: Some(bare),
-          scene: None,
+          scene:,
           placed: None,
         ),
       )
@@ -396,7 +398,7 @@ fn row_of(bot bot: Bot, row row: Expected, tier tier: Int) -> #(Bot, Row) {
           ),
           second_press: second,
           without_target: None,
-          scene: Some(scene),
+          scene:,
           placed:,
         ),
       )
@@ -542,6 +544,7 @@ fn scene_of(bot bot: Bot) -> PressScene {
     creature_fighting: bot.creature_fighting,
     caster: place(bot.player),
     creature: place(bot.seat.creature),
+    ally_grouped: False,
   )
 }
 

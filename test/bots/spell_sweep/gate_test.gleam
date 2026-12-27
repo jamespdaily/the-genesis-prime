@@ -101,6 +101,60 @@ fn one_spell_changes(was was: String, now now: String) -> sweep_gate.Verdict {
   gate.compare(baseline:, run: Run(seated: gate.classes, lines: run))
 }
 
+/// A line that loses the foe or the ally it reached fails, as does one that loses what it did
+/// to its caster; a line that reaches more is a note to re-baseline.
+pub fn losing_a_reached_foe_or_ally_fails_the_gate_and_gaining_one_is_a_note_test() -> Nil {
+  use <- owned_test.run(10_000)
+  list.each(
+    [
+      #("foe", "nothing"),
+      #("foe", "self"),
+      #("foe", "ally"),
+      #("foe", "refused 51"),
+      #("ally", "nothing"),
+      #("ally", "foe"),
+      #("foe+ally", "foe"),
+      #("foe+ally", "ally"),
+      #("self", "nothing"),
+      #("summon", "self"),
+    ],
+    fn(change) {
+      let #(was, now) = change
+      let verdict = one_spell_changes(was:, now:)
+      let assert [failure] = verdict.failures
+        as { was <> " to " <> now <> " is one failure" }
+      assert string_has(failure, "3000")
+        && string_has(failure, was)
+        && string_has(failure, now)
+        as { "the message names the spell and both words: " <> failure }
+      assert verdict.notes == [] as "a failure is not also a note"
+    },
+  )
+  list.each(
+    [
+      #("nothing", "foe"),
+      #("nothing", "ally"),
+      #("nothing", "self"),
+      #("self", "foe"),
+      #("summon", "ally"),
+      #("foe", "foe+ally"),
+      #("ally", "foe+ally"),
+      #("refused 51", "nothing"),
+      #("confirmed", "self"),
+    ],
+    fn(change) {
+      let #(was, now) = change
+      let verdict = one_spell_changes(was:, now:)
+      assert verdict.failures == []
+        as { was <> " to " <> now <> " does not fail" }
+      let assert [note] = verdict.notes
+        as { was <> " to " <> now <> " is a note" }
+      assert string_has(note, "re-baseline") && string_has(note, now)
+        as { "the note says to re-baseline: " <> note }
+    },
+  )
+}
+
 /// A planned spell the server now refuses as unknown ("refused 151" to "refused 4") fails: a
 /// player would meet it, and the answer is not a rise.
 pub fn gate_refusal_to_unknown_spell_fails_test() -> Nil {

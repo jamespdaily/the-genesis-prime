@@ -181,3 +181,211 @@ pub fn answer_empty_go_is_no_target_in_reach_test() -> Nil {
   assert answer.word(answer: heard) == "no target"
     as "the word the baseline holds"
 }
+
+/// The units of the near scene: the player, its grouped ally and the creature.
+const ally = 0x3002
+
+const creature = 0x2001
+
+const scene = answer.Units(caster: player, ally: Some(ally), foes: [creature])
+
+/// The cast id of a child of the press's cast, and its Spell4.
+const child_cast_id = 8
+
+const child_spell = 42_908
+
+fn child_started(at_ms at_ms: Int) -> answer.Timed {
+  Timed(
+    at_ms:,
+    effect: effects.CastStarted(
+      cast_id: child_cast_id,
+      spell4_id: child_spell,
+      root_spell4_id: spell,
+      parent_spell4_id: spell,
+      caster_unit_id: player,
+    ),
+  )
+}
+
+fn gone(
+  cast_id cast_id: Int,
+  phase phase: Int,
+  units units: List(Int),
+) -> answer.Timed {
+  Timed(
+    at_ms: 11_000,
+    effect: effects.CastWent(
+      cast_id:,
+      spell4_id: spell,
+      phase:,
+      rows: list_of_rows(units:),
+    ),
+  )
+}
+
+fn ticked(cast_id cast_id: Int, unit_id unit_id: Int) -> answer.Timed {
+  Timed(
+    at_ms: 12_000,
+    effect: effects.CastTicked(
+      cast_id:,
+      spell4_id: spell,
+      effect_id: 1,
+      unit_id:,
+      rows: [],
+    ),
+  )
+}
+
+fn word_of(
+  seen seen: List(answer.Timed),
+  summoned summoned: List(Int),
+) -> String {
+  let reach =
+    answer.reach(
+      units: scene,
+      client_cast_id:,
+      spell4_id: spell,
+      seen:,
+      summoned:,
+    )
+  answer.baseline_word(answer: classified(seen:), reach:)
+}
+
+/// The press is judged on everything its casts did: a go of the pressed spell, a child's go
+/// after an empty first go, a later go and a tick each reach the unit they name. A tick of a
+/// cast an earlier press started is not this press's.
+pub fn a_press_reads_foe_when_any_of_its_casts_strikes_the_creature_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let opened = [confirmed(at_ms: 10_020), started(at_ms: 10_030)]
+  let after = fn(more) {
+    word_of(seen: list.append(opened, more), summoned: [])
+  }
+  let empty_first = gone(cast_id: server_cast_id, phase: 0, units: [])
+  list.each(
+    [
+      #(
+        "the first go",
+        [
+          gone(cast_id: server_cast_id, phase: 0, units: [creature]),
+        ],
+        "foe",
+      ),
+      #(
+        "a child cast's go after an empty first go",
+        [
+          empty_first,
+          child_started(at_ms: 10_500),
+          gone(cast_id: child_cast_id, phase: 0, units: [creature]),
+        ],
+        "foe",
+      ),
+      #(
+        "a later go",
+        [
+          empty_first,
+          gone(cast_id: server_cast_id, phase: 1, units: [creature]),
+        ],
+        "foe",
+      ),
+      #(
+        "a tick",
+        [empty_first, ticked(cast_id: server_cast_id, unit_id: creature)],
+        "foe",
+      ),
+      #(
+        "a tick of an earlier press's cast",
+        [
+          empty_first,
+          ticked(cast_id: 6, unit_id: creature),
+        ],
+        "nothing",
+      ),
+      #(
+        "a go on the ally",
+        [
+          gone(cast_id: server_cast_id, phase: 0, units: [ally]),
+        ],
+        "ally",
+      ),
+      #(
+        "a go on the creature, a tick on the ally",
+        [
+          gone(cast_id: server_cast_id, phase: 0, units: [creature]),
+          ticked(cast_id: server_cast_id, unit_id: ally),
+        ],
+        "foe+ally",
+      ),
+    ],
+    fn(row) {
+      let #(what, more, word) = row
+      assert after(more) == word as { what <> " reads " <> word }
+    },
+  )
+}
+
+/// With no foe or ally reached, a press reads what it did to its caster: a row on the caster
+/// or a property change of the caster reads self, a unit made for the caster reads summon, and
+/// a go with no row and nothing after reads nothing. A refusal reads as before.
+pub fn a_press_reads_self_summon_or_nothing_when_no_foe_or_ally_is_reached_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let opened = [confirmed(at_ms: 10_020), started(at_ms: 10_030)]
+  let empty_go = gone(cast_id: server_cast_id, phase: 0, units: [])
+  let property_of = fn(unit_id) {
+    Timed(
+      at_ms: 10_040,
+      effect: effects.PropertiesChanged(unit_id:, properties: [
+        effects.Property(property_id: 100, base: Ok(1.0), value: Ok(2.0)),
+      ]),
+    )
+  }
+  list.each(
+    [
+      #(
+        "rows on the caster only",
+        [
+          gone(cast_id: server_cast_id, phase: 0, units: [player]),
+        ],
+        [],
+        "self",
+      ),
+      #(
+        "a property change of the caster",
+        [empty_go, property_of(player)],
+        [],
+        "self",
+      ),
+      #(
+        "a property change of the creature",
+        [empty_go, property_of(creature)],
+        [],
+        "nothing",
+      ),
+      #(
+        "a unit made for the caster",
+        [
+          gone(cast_id: server_cast_id, phase: 0, units: [player]),
+        ],
+        [0x4001],
+        "summon",
+      ),
+      #("a go with no row and nothing after", [empty_go], [], "nothing"),
+      #("a press confirmed with no go", [], [], "started"),
+      #(
+        "a refusal",
+        [
+          Timed(
+            at_ms: 10_040,
+            effect: PressRefused(client_cast_id:, spell4_id: spell, result: 51),
+          ),
+        ],
+        [],
+        "refused 51",
+      ),
+    ],
+    fn(row) {
+      let #(what, more, summoned, word) = row
+      assert word_of(seen: list.append(opened, more), summoned:) == word
+        as { what <> " reads " <> word }
+    },
+  )
+}

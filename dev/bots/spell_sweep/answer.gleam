@@ -28,6 +28,33 @@ pub type Answer {
   NoAnswer
 }
 
+/// The units a press can reach: the caster, the grouped ally and the creatures.
+pub type Units {
+  Units(caster: Int, ally: Option(Int), foes: List(Int))
+}
+
+/// Whom everything a press's casts did reached: a creature, the grouped ally, the caster, and
+/// whether a unit was made for the caster.
+pub type Reach {
+  Reach(foe: Bool, ally: Bool, self: Bool, summon: Bool)
+}
+
+/// The reach of the press. A stub: it reaches nobody.
+pub fn reach(
+  units _units: Units,
+  client_cast_id _client_cast_id: Int,
+  spell4_id _spell4_id: Int,
+  seen _seen: List(Timed),
+  summoned _summoned: List(Int),
+) -> Reach {
+  Reach(foe: False, ally: False, self: False, summon: False)
+}
+
+/// The word the baseline holds for a press. A stub: the answer's own word.
+pub fn baseline_word(answer answer: Answer, reach _reach: Reach) -> String {
+  word(answer:)
+}
+
 /// The answer the frames give to the press `client_cast_id` of the spell `spell4_id` sent at
 /// `sent_ms`: only the frames read inside the reply window count. The press's casts are the
 /// server cast id its 0x7fd gives and any cast the 0x7ff names the spell for (a spell may start
