@@ -17,6 +17,7 @@
 //// - Item2 84107 is a power core of level 18 and quality 2, 82641 of level 10 and quality 3.
 
 import character/character_loot_support
+import genesis_prime/character/item/currency
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/craft
@@ -33,6 +34,7 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/set
 import support/client_tables
 import support/fixture_tables
 import support/whole_data
@@ -191,9 +193,30 @@ pub fn every_circuit_recipe_has_leading_sockets_of_six_elements_and_a_fail_item_
     assert list.take(data, list.length(leading))
       == list.map(leading, fn(_) { 63 })
       as label
-    let assert Ok(_) =
-      item2.get(tables:, id: Item2Id(schematic.item2_id_output_fail))
+    assert schematic.item2_id_output_fail != 0 as label
+    // The finish finds the tier's row and a place for the item and for the fail item before its
+    // roll, so one missing would refuse every finish once the start took the materials.
+    let assert Ok(_) = craft.tier_row(tables:, schematic:) as label
+    list.each([item2_id, schematic.item2_id_output_fail], fn(item2_id) {
+      let assert Ok(_) =
+        craft.placed_item(
+          tables:,
+          schematic_id: schematic.id,
+          item2_id:,
+          count: 1,
+          paid: craft.Paid(taken: [], satchel: []),
+          materials: [],
+          items: [],
+          currencies: currency.from_held(held: []),
+          logged: set.new(),
+          now_unix_ms: 1_745_526_400_000,
+        )
+        as label
+    })
+    // The finish makes the recipe once: no character may ask for more.
+    assert craft.most_at_once(tables:, schematic:, knows: fn(_) { True }) == 1
       as label
+    assert schematic.output_count == 1 as label
   })
   let cores =
     item2.all(tables)
