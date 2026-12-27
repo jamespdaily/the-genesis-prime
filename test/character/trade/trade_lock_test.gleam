@@ -31,6 +31,7 @@ import genesis_prime/data/message/trade_asked as asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/message/vendor_sale.{VendorSale} as _vendor_sale_message
+import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{HeldItem}
 import genesis_prime/platform/trades/trades_rule
@@ -345,4 +346,54 @@ pub fn an_offered_item_cannot_be_moved_split_deleted_sold_mailed_banked_or_used_
   let assert copies.Applied(copies: taken, ..) =
     copies.take(copies: unit, revision:, change: items_changed)
   assert list.map(copies.usable(taken), fn(item) { item.item_guid }) == [free]
+}
+
+pub fn a_repeated_or_offered_salvage_changes_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 15869 is a decor item, which the salvage confirm button sends from level 8 up
+  // (`0x1403c1460`); the offered stack and a second stack of the bags are both it.
+  let #(state, rules, _, _) =
+    offering(fn(item) { HeldItem(..item, item2_id: Item2Id(15_869)) })
+  let state =
+    character.State(..state, loaded: store.Character(..state.loaded, level: 10))
+  let spare =
+    HeldItem(
+      ..worn_item_support.held(
+        item2_id: 15_869,
+        item_guid: 62,
+        location: 1,
+        bag_index: 2,
+      ),
+      stack_count: 1,
+    )
+  let state = character.State(..state, items: [spare, ..state.items])
+  let salvage = fn(bag_index, item_guid) {
+    character_message.ItemSalvageRequested(ItemSalvageRequest(
+      place: ItemPlace(location: 1, bag_index:),
+      item_guid:,
+    ))
+  }
+  // The offered one is busy, and draws nothing.
+  let #(after, outs) =
+    driver.steps(state:, rules:, messages: [salvage(0, offered)])
+  assert driver.all_frames(outs:) == [inventory.failed(offered, 2)]
+  assert outs |> list.contains(character_rule.Draw(count: 4)) == False
+  assert after.items == state.items
+  // The other one salvages once; the same request again finds no item with that guid.
+  let #(done, outs) =
+    driver.steps(state:, rules:, messages: [
+      salvage(2, 62),
+      character_message.Drawn(entropy: <<0:size(32)>>),
+      character_message.Answered(
+        outcome: character_ask.Answered(answer: store.ForItems(store.ItemsSaved)),
+      ),
+    ])
+  assert list.length(friendship_support.asks_of(outs:)) == 1
+  assert list.find(done.items, fn(item) { item.item_guid == 62 }) == Error(Nil)
+  let #(again, outs) =
+    driver.steps(state: done, rules:, messages: [salvage(2, 62)])
+  assert again == done
+  assert friendship_support.asks_of(outs:) == []
+  assert driver.all_frames(outs:) == []
+  assert list.length(driver.warnings(outs:)) == 1
 }

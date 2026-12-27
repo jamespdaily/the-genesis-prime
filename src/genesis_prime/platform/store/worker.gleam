@@ -3709,6 +3709,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       bag:,
       bag_after:,
       placed:,
+      satchel: _,
     ) ->
       open_bag(
         pool:,

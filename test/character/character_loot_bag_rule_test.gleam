@@ -26,15 +26,23 @@
 //// - `0x56A`: the item error frame (`inventory.failed`); the codes 0x48, 0x2a, 0x20 are the client's
 ////   item error numbers, 27 is Item_InventoryFull and 5 is DbFailure.
 //// - `Item.CodeEnumItemUpdateReason`: Salvage is 5, the reason of the removal and the add.
-//// Marked guesses: what a bag with no record, a key item and an item a Salvage row alone allows do
-//// (the client's tables hold no contents of a bag, and the keys are not modelled), and that a roll
-//// is over the sum of the recorded counts.
+//// - An item only a Salvage row allows (gear) gives one of the results of its type, level and
+////   quality (`salvage_yield`, whose own test holds the list). Item2 447 is heavy armor of level
+////   52: the first result of its list is the metal 81857 and the last Eldan Tech Remnants 16034.
+////   Item2 15869 is a decor item of level 10 (stack 99): its list begins with the wood 14700 and
+////   ends with Nano Tech Parts 13099. Item2 30562 is a decor item of Item2 flags 0x101.
+//// - `TradeskillMaterial.categories`: a material goes to the supply satchel, which tells 0x199.
+//// - QuestObjective 16236 of quest 9030 (its third objective) collects five of 14700.
+//// Marked guesses: what a bag with no record and a key item do (the client's tables hold no
+//// contents of a bag, and the keys are not modelled), that worn and banked gear is not salvaged,
+//// and that a roll is over the sum of the recorded counts.
 
 import character/character_loot_support as loot
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{type Out, type Rules, Rules}
 import genesis_prime/character/item/inventory
+import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_action_failed
 import genesis_prime/data/message/item_added
@@ -42,21 +50,27 @@ import genesis_prime/data/message/item_count_changed
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_removed
 import genesis_prime/data/message/item_salvage_request.{ItemSalvageRequest}
+import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/supply_satchel_update
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2.{Item2}
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store.{
-  type HeldItem, ForItems, ItemMade, ItemsNotSaved, ItemsSaved, SaveRefused,
+  type HeldItem, ForItems, HeldMaterial, ItemMade, ItemsNotSaved, ItemsSaved,
+  MaterialChange, SaveRefused,
 }
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loot_bag_content.{Row}
+import genesis_prime/unit/message as unit_message
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import shared/item/item_charge_support
 import support/character_rule_driver_support as driver
 import support/character_tables
+import support/facts_support
 import support/path_unlock_support
+import support/quest_support
 import tools/owned_test
 
 /// Item2 49996: a bag of type 449 (exception flags 1) with a record of two items, 39 of 78 each.
@@ -101,7 +115,28 @@ const yield_b3 = 49_424
 
 const yield_single = 29_153
 
+/// Item2 447 again, as gear: heavy armor of level 52.
+const armor = 447
+
+/// Item2 15869: a decor item of level 10, stack 99.
+const decor = 15_869
+
+/// Item2 30562: a decor item of Item2 flags 0x101.
+const flagged_gear = 30_562
+
+/// What a salvage of `armor` and of `decor` can give: the first and last of their lists.
+const armor_metal = 81_857
+
+const eldan_tech_remnants = 16_034
+
+const decor_wood = 14_700
+
+/// The word that picks the last of a list.
+const last_word = 4_294_967_295
+
 const in_bags = 1
+
+const opcode_satchel_update = 0x0199
 
 const item_error_unusable = 0x48
 
@@ -246,6 +281,7 @@ type Told {
     reason: Int,
   )
   Failed(guid: Int, code: Int)
+  Satchel(material_id: Int, count: Int)
 }
 
 fn told(outs outs: List(Out)) -> List(Told) {
@@ -274,6 +310,10 @@ fn told(outs outs: List(Out)) -> List(Told) {
           count: item.stack_count,
           reason: message.held_item.reason,
         ))
+      }
+      id if id == opcode_satchel_update -> {
+        let assert Ok(message) = supply_satchel_update.decode(frame.body)
+        Ok(Satchel(message.material_id, message.stack_count))
       }
       id if id == opcode_item_failed -> {
         let assert Ok(message) = item_action_failed.decode(frame.body)
@@ -501,14 +541,17 @@ pub fn salvage_request_for_a_key_item_is_refused_test() -> Nil {
   })
 }
 
-pub fn salvage_request_for_a_salvage_row_item_has_no_effect_test() -> Nil {
+pub fn salvage_request_for_a_salvage_row_item_salvages_it_test() -> Nil {
   use <- owned_test.run(60_000)
   // Item2 447 is of type 15, which a Salvage row names, and holds no exception row: the client
-  // sends it from the confirm button at level 8 or more, and the server gives it no contents.
-  let by_button = bag(guid: 9101, item2: salvage_row_only, index: 4, count: 1)
-  let #(state, rules) = player(level: 50, items: [by_button])
-  let #(after, outs) = request_for(state:, rules:, item: by_button)
-  assert_no_effect(name: "a Salvage row alone", before: state, after:, outs:)
+  // sends it from the confirm button at level 8 or more, and the server salvages it.
+  list.each([8, 50], fn(level) {
+    let by_button = bag(guid: 9101, item2: salvage_row_only, index: 4, count: 1)
+    let #(state, rules) = player(level:, items: [by_button])
+    let #(_, outs) = request_for(state:, rules:, item: by_button)
+    assert outs == [character_rule.Draw(count: 4)]
+      as { "level " <> int.to_string(level) <> ": the roll is asked for" }
+  })
 }
 
 pub fn bag_without_a_record_is_refused_and_kept_test() -> Nil {
@@ -811,7 +854,7 @@ pub fn bag_open_frames_carry_the_salvage_reason_test() -> Nil {
     case change {
       Removed(reason:, ..) | Counted(reason:, ..) | Added(reason:, ..) ->
         reason == reason_salvage
-      Failed(..) -> False
+      Failed(..) | Satchel(..) -> False
     }
   })
     as "every frame carries reason 5"
@@ -854,4 +897,308 @@ pub fn bag_open_is_answered_only_after_the_store_saved_test() -> Nil {
     }
   })
     as "an answer of another request ends the connection"
+}
+
+fn material_id(rules rules: Rules, item2 item2: Int) -> Int {
+  let assert Ok(material_id) =
+    supply_satchel.material_of(tables: rules.tables, item2_id: Item2Id(item2))
+    as "the satchel takes the item"
+  material_id
+}
+
+/// The one opening or salvage the outs ask the store for.
+type Asked {
+  Asked(
+    bag_after: Int,
+    placed: store.Placed,
+    satchel: option.Option(store.MaterialChange),
+  )
+}
+
+fn salvage_asked(outs outs: List(Out)) -> Asked {
+  let assert [store.Items(store.OpenBag(bag_after:, placed:, satchel:, ..))] =
+    path_unlock_support.asked(outs:)
+    as "one request asks the store"
+  Asked(bag_after:, placed:, satchel:)
+}
+
+/// The request for `item` drawn with `word`.
+fn salvaged(
+  state state: State,
+  rules rules: Rules,
+  item item: HeldItem,
+  word word: Int,
+) -> #(State, List(Out)) {
+  let #(rolling, outs) = request_for(state:, rules:, item:)
+  assert outs == [character_rule.Draw(count: 4)] as "the roll is asked for"
+  drawn(state: rolling, rules:, word:)
+}
+
+pub fn a_salvaged_material_goes_to_the_satchel_and_scrap_to_the_bags_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let gear = bag(guid: 9101, item2: armor, index: 4, count: 1)
+  let #(state, rules) = player(level: 12, items: [gear])
+  let metal = material_id(rules:, item2: armor_metal)
+  // The metal goes to the satchel: nothing is made in the bags.
+  let #(asked, outs) = salvaged(state:, rules:, item: gear, word: 0)
+  let request = salvage_asked(outs:)
+  assert request.satchel
+    == Some(MaterialChange(material_id: metal, held: 0, after: 1))
+  assert request.placed.make == [] && request.placed.grow == []
+  assert request.bag_after == 0
+  assert told(outs:) == [] as "nothing is told before the store saved"
+  let #(done, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  assert told(outs:)
+    == [
+      Removed(guid: 9101, reason: reason_salvage),
+      Satchel(material_id: metal, count: 1),
+    ]
+  assert done.materials == [HeldMaterial(material_id: metal, count: 1)]
+  assert list.find(done.items, fn(item) { item.item_guid == 9101 })
+    == Error(Nil)
+  // Scrap is no material: it goes to the bags.
+  let #(asked, outs) = salvaged(state:, rules:, item: gear, word: last_word)
+  let request = salvage_asked(outs:)
+  assert request.satchel == None
+  assert request.placed.item2_id.value == eldan_tech_remnants
+  assert list.length(request.placed.make) == 1
+  let #(_, outs) = answered(state: asked, rules:, answer: ItemMade(9200))
+  assert told(outs:)
+    == [
+      Removed(guid: 9101, reason: reason_salvage),
+      Added(
+        guid: 9200,
+        item2: eldan_tech_remnants,
+        location: in_bags,
+        bag_index: 0,
+        count: 1,
+        reason: reason_salvage,
+      ),
+    ]
+  // A satchel that holds its limit of the material sends it to the bags.
+  let full =
+    State(..state, materials: [
+      HeldMaterial(
+        material_id: metal,
+        count: supply_satchel.limit(tables: rules.tables),
+      ),
+    ])
+  let #(_, outs) = salvaged(state: full, rules:, item: gear, word: 0)
+  let request = salvage_asked(outs:)
+  assert request.satchel == None as "the satchel is full"
+  assert request.placed.item2_id.value == armor_metal
+  assert list.length(request.placed.make) == 1
+  // A loot bag's material goes to the satchel as a salvaged one does (14781, Omni-Plasm).
+  let held = bag(guid: 9102, item2: bag_a, index: 5, count: 1)
+  let #(state, rules) = player(level: 3, items: [held])
+  let assert Ok(contents) =
+    loot_bag_content.select(
+      rows: [Row(bag_item2_id: bag_a, item2_id: 14_781, drops: 1)],
+      tables: rules.tables,
+    )
+  let rules = Rules(..rules, bag_contents: contents)
+  let relic = material_id(rules:, item2: 14_781)
+  let #(asked, outs) = salvaged(state:, rules:, item: held, word: 0)
+  assert salvage_asked(outs:).satchel
+    == Some(MaterialChange(material_id: relic, held: 0, after: 1))
+  let #(_, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  assert told(outs:)
+    == [
+      Removed(guid: 9102, reason: reason_salvage),
+      Satchel(material_id: relic, count: 1),
+    ]
+}
+
+pub fn gear_the_client_would_refuse_is_refused_and_draws_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let marked = bag(guid: 9101, item2: armor, index: 4, count: 1)
+  let marked =
+    store.HeldItem(
+      ..marked,
+      words: store.ItemWords(..marked.words, item_flags: 0x10),
+    )
+  list.each(
+    [
+      #(
+        "level 7",
+        7,
+        bag(guid: 9101, item2: armor, index: 4, count: 1),
+        item_error_level,
+      ),
+      #(
+        "Item2 flags 0x100",
+        50,
+        bag(guid: 9101, item2: flagged_gear, index: 4, count: 1),
+        item_error_unusable,
+      ),
+      #("held flags bit 4", 50, marked, item_error_unusable),
+      #(
+        "no Salvage row at the item's level",
+        50,
+        bag(guid: 9101, item2: below_salvage_rows, index: 4, count: 1),
+        item_error_unusable,
+      ),
+    ],
+    fn(row) {
+      let #(name, level, item, code) = row
+      let #(state, rules) = player(level:, items: [item])
+      let #(after, outs) = request_for(state:, rules:, item:)
+      assert_refused(name:, before: state, after:, outs:, guid: 9101, code:)
+    },
+  )
+  // The same armor at level 8 with no flag draws.
+  let gear = bag(guid: 9101, item2: armor, index: 4, count: 1)
+  let #(state, rules) = player(level: 8, items: [gear])
+  let #(_, outs) = request_for(state:, rules:, item: gear)
+  assert outs == [character_rule.Draw(count: 4)]
+}
+
+pub fn worn_or_banked_gear_is_not_salvaged_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let at = fn(item2, location, bag_index) {
+    item_charge_support.held(
+      guid: 9101,
+      item2:,
+      location:,
+      bag_index:,
+      count: 1,
+      charges: 0,
+    )
+  }
+  list.each([#("worn", 0, 3), #("banked", 2, 5)], fn(row) {
+    let #(name, location, bag_index) = row
+    let gear = at(armor, location, bag_index)
+    let #(state, rules) = player(level: 50, items: [gear])
+    let #(after, outs) = request_for(state:, rules:, item: gear)
+    assert_no_effect(name:, before: state, after:, outs:)
+  })
+  // The same armor in the bags draws, and a loot bag in the bank still opens.
+  list.each([at(armor, in_bags, 5), at(bag_a, 2, 5)], fn(item) {
+    let #(state, rules) = player(level: 50, items: [item])
+    let #(_, outs) = request_for(state:, rules:, item:)
+    assert outs == [character_rule.Draw(count: 4)]
+  })
+}
+
+pub fn a_soulbound_and_a_crafted_item_salvage_into_unbound_materials_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let plain = bag(guid: 9101, item2: armor, index: 4, count: 1)
+  let soulbound = store.ItemWords(..plain.words, item_flags: 0x01)
+  let crafted =
+    store.ItemWords(
+      ..plain.words,
+      crafted: Some(store.Crafted(
+        core_item2_id: Item2Id(82_667),
+        property_ids: [0, 0, 0, 0, 0],
+        charges: [0, 0, 0, 0, 0],
+        charge_step: 0,
+        split: 0,
+        crafter_character_id: 42,
+      )),
+    )
+  list.each([#("soulbound", soulbound), #("crafted", crafted)], fn(row) {
+    let #(name, words) = row
+    let gear = store.HeldItem(..plain, words:)
+    let #(state, rules) = player(level: 12, items: [gear])
+    let metal = material_id(rules:, item2: armor_metal)
+    let #(_, outs) = salvaged(state:, rules:, item: gear, word: 0)
+    assert salvage_asked(outs:).satchel
+      == Some(MaterialChange(material_id: metal, held: 0, after: 1))
+      as name
+    let #(_, outs) = salvaged(state:, rules:, item: gear, word: last_word)
+    let assert [made] = salvage_asked(outs:).placed.make as name
+    assert made.words.item_flags == 0 as { name <> ": the scrap is unbound" }
+    assert made.words.crafted == None as name
+  })
+}
+
+pub fn a_stack_of_decor_loses_one_and_full_bags_keep_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stack = bag(guid: 9101, item2: decor, index: 5, count: 2)
+  let #(base, rules) = player(level: 12, items: [])
+  let state = State(..base, items: list.append(base.items, [stack]))
+  let wood = material_id(rules:, item2: decor_wood)
+  let #(asked, outs) = salvaged(state:, rules:, item: stack, word: 0)
+  assert salvage_asked(outs:).bag_after == 1
+  let #(done, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  assert told(outs:)
+    == [
+      Counted(guid: 9101, count: 1, reason: reason_salvage),
+      Satchel(material_id: wood, count: 1),
+    ]
+  let assert Ok(left) =
+    list.find(done.items, fn(item) { item.item_guid == 9101 })
+  assert left.stack_count == 1
+  // A stack frees no slot: with full bags, a scrap that needs one and a wood a full satchel
+  // does not take are refused, and the stack is kept.
+  let crowded =
+    State(
+      ..state,
+      items: list.append(state.items, fillers(state: base, rules:, kept: 5)),
+    )
+  let full_satchel =
+    State(..crowded, materials: [
+      HeldMaterial(
+        material_id: wood,
+        count: supply_satchel.limit(tables: rules.tables),
+      ),
+    ])
+  list.each(
+    [#("the scrap", crowded, last_word), #("the wood", full_satchel, 0)],
+    fn(row) {
+      let #(name, state, word) = row
+      let #(after, outs) = salvaged(state:, rules:, item: stack, word:)
+      assert told(outs:) == [Failed(guid: 9101, code: item_inventory_full)]
+        as name
+      assert path_unlock_support.asked(outs:) == [] as name
+      assert State(..after, rolling: None) == State(..state, rolling: None)
+        as name
+    },
+  )
+}
+
+pub fn a_salvaged_material_counts_for_a_collect_objective_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(player, rules) =
+    driver.a_player_in(tables: character_tables.shared(), level: 12, quests: [
+      quest_support.accepted(quest_id: 9030, progress: [0, 0, 0]),
+    ])
+  let gear = bag(guid: 9101, item2: decor, index: 4, count: 1)
+  let wood = material_id(rules:, item2: decor_wood)
+  let state =
+    State(
+      ..player.character,
+      items: list.append(player.character.items, [gear]),
+      materials: [HeldMaterial(material_id: wood, count: 4)],
+    )
+  let #(asked, _) = salvaged(state:, rules:, item: gear, word: 0)
+  let #(saved, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  let assert [probe] =
+    list.filter_map(outs, fn(out) {
+      case out {
+        character_rule.ToUnit(unit_message.Probe(probe:, ..)) -> Ok(probe)
+        _ -> Error(Nil)
+      }
+    })
+    as "the objectives are read over what is held now"
+  let #(done, outs) =
+    driver.steps(state: saved, rules:, messages: [
+      character_message.Faced(
+        from: saved.unit,
+        probe:,
+        facts: facts_support.none(),
+      ),
+    ])
+  assert quest_support.progress_of(log: done.quests, quest_id: 9030)
+    == [0, 0, 5]
+  assert list.any(driver.all_frames(outs:), fn(frame) {
+    frame.message_id == quest_objective_progress.message_id
+    && quest_objective_progress.decode(frame.body)
+    == Ok(quest_objective_progress.QuestObjectiveProgress(
+      quest_id: 9030,
+      objective_index: 2,
+      progress: 5,
+    ))
+  })
+    as "the client is told 5 of 5"
 }

@@ -15264,6 +15264,7 @@ fn bag_drawn(
               bag:,
               bag_after:,
               placed:,
+              satchel: None,
             )),
             kind: character_ask.OpeningBag(bag:, bag_after:, yield:, placed:),
           )

@@ -4038,3 +4038,6 @@ PublicEventObjective	228	Infestation vent checklist objective	game_connection_ac
 PublicEventObjective	230	Infestation supplies objective	prerequisite_event_goal_test
 PublicEventObjective	1007	Infestation hull breach objective	prerequisite_event_goal_test
 PublicEventObjective	4698	Infestation objective that closes the supplies	prerequisite_event_goal_test
+Item2	13099	Nano Tech Parts, the scrap a salvage gives below item level 35	salvage_yield_test, character_loot_bag_rule_test
+Item2	15869	a decor item the salvage tests salvage (type 155, stack 99)	character_loot_bag_rule_test, trade_lock_test
+Item2	30562	a decor item of Item2 flags 0x101, which the client refuses to salvage	character_loot_bag_rule_test

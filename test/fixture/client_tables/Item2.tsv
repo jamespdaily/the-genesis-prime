@@ -259,6 +259,7 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 13076	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	5253	0	0	0	0	0	0	0	0	9	1	0	0	0	0	0	0	0	0	0	0x00000000	184509	184510		Icon_ItemMisc_tooth_0003	0
 13091	0	0	0	2	0	0	25	105	199	0	0	0	0	0	1	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	9	1	0	0	0	0	0	0	0	0	0	0x00000000	185671	0		Icon_ItemMisc_UI_Item_Gears	0
 13096	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	4793	0	0	0	0	0	0	0	32	8	1	0	0	0	0	0	0	0	0	0	0x00000000	185829	185830		ClientSprites:Icon_ItemMisc_Communicator_Device_01	0
+13099	0	0	0	1	0	0	25	94	283	0	0	0	0	0	40	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	186506	186507		IconSprites:Icon_ItemMisc_Generic_isolinear_chip	0
 13104	0	0	0	2	0	0	25	105	199	0	0	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	188309	188310		ClientSprites:Icon_ItemWeapon_Unidentified_Weapon_0002	0
 13148	0	0	0	2	0	0	1	1	1	3164	0	0	0	0	5	5	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x00000000	190760	0		Icon_ItemArmorChest_shirt_0004	0
 13151	0	0	0	2	0	0	1	1	5	3163	0	0	0	0	5	5	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x00000000	190763	0		Icon_ItemArmorFeet_UI_Item_Reflex_Boot_001	0
