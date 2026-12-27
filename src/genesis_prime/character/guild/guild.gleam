@@ -78,7 +78,7 @@ import genesis_prime/platform/guilds/guilds_rule.{
   Notice, RanksChanged, Roster, RosterPart, RosterRequest, Standing, Unsettled,
 }
 import genesis_prime/platform/last_online
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionId, type EndKind, type LogLevel, type WatchId, LogInfo, WatchId,
 }
@@ -1302,5 +1302,5 @@ fn sent(
   message: a,
   encode: fn(a) -> Result(BitArray, bit_stream.EncodeError),
 ) -> Effect {
-  Send(Frame(message_id:, body: bit_stream.must(message, encode)))
+  Send(frame.of(message_id:, message:, encode:))
 }

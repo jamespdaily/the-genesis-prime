@@ -251,7 +251,22 @@ fn rune_slots(
           digest.number(seed) % elements + 1
         }
       }
-      int.bitwise_or(word, int.bitwise_shift_left(kind, 7 + 3 * slot))
+      int.bitwise_or(word, int.bitwise_shift_left(kind, slot_at(slot)))
     },
   )
+}
+
+/// Where the type of slot `slot` is in the rune slot word.
+fn slot_at(slot: Int) -> Int {
+  7 + 3 * slot
+}
+
+/// The type of each rune slot of the word, in slot order.
+pub fn rune_types(word word: Int) -> List(Int) {
+  int.range(from: most_slots - 1, to: -1, with: [], run: fn(types, slot) {
+    case int.bitwise_and(int.bitwise_shift_right(word, slot_at(slot)), 7) {
+      0 -> types
+      kind -> [kind, ..types]
+    }
+  })
 }

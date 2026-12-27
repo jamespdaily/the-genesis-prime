@@ -758,6 +758,7 @@ fn character_intent(
     | intent_character.Mail(..)
     | intent_character.Trade(..)
     | intent_character.Market(..)
+    | intent_character.Auction(..)
     | intent_character.FriendWindow(..)
     | intent_character.ItemStore(..)
     | intent_character.Decor(..)
