@@ -16,10 +16,12 @@
 ////   (`circuit_craft_test`).
 
 import genesis_prime/character/tradeskill/circuit_craft
+import genesis_prime/character/tradeskill/talents
 import genesis_prime/data/message/tradeskill_circuit_finish.{
   TradeskillCircuitFinish,
 }
 import genesis_prime/data/table/id.{TradeskillBonusId}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill
 import genesis_prime/data/table/tradeskill_bonus
 import genesis_prime/data/table/tradeskill_talent_tier
@@ -30,8 +32,11 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/string
 import support/character_tables
+import support/fixture_tables
 import tools/owned_test
+import unitest
 
 const weaponsmith = 1
 
@@ -229,6 +234,11 @@ pub fn every_bonus_a_tier_offers_has_a_rule_or_a_gap_test() -> Nil {
     |> list.sort(int.compare)
   assert unapplied == talent_bonus.unbuilt_kinds
     as "every kind with no rule is one the gap names"
+  let no_kind =
+    offered
+    |> list.filter(fn(choice) { slots(choice.bonus) == [] })
+    |> list.map(fn(choice) { choice.bonus.id })
+  assert no_kind == [153] as "one choice holds no kind, the talent Gatherer"
   // One pick in a tier, so the elements a character can block are the tiers that offer one.
   list.each(
     list.unique(list.map(offered, fn(choice) { choice.tradeskill_id })),
@@ -247,6 +257,34 @@ pub fn every_bonus_a_tier_offers_has_a_rule_or_a_gap_test() -> Nil {
         }
     },
   )
+}
+
+pub fn a_gap_names_the_talent_that_holds_no_kind_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tags(["registry", "coverage", "gaps"])
+  assert list.any(talents.gaps(), fn(entry) {
+    string.contains(entry.missing, "TradeskillBonus 153")
+  })
+    as "Gatherer, the one choice with no kind"
+}
+
+pub fn a_tier_bonus_with_no_row_fails_the_load_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(rows) =
+    fixture_tables.remove(
+      rows: fixture_tables.rows(),
+      table: "TradeskillBonus",
+      id: 303,
+    )
+    as "the fixture holds TradeskillBonus 303, of a Weaponsmith tier"
+  assert fixture_tables.load(rows:)
+    == Error(table_store.RowMissing(
+      from_table: "TradeskillTalentTier",
+      column: "tradeSkillBonusId00 to tradeSkillBonusId04",
+      to_table: "TradeskillBonus",
+      id: 303,
+    ))
+    as "a tier that offers a bonus with no row fails the load"
 }
 
 pub fn only_two_bonus_rows_name_another_tradeskill_than_their_tier_test() -> Nil {

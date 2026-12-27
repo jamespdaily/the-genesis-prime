@@ -8,8 +8,8 @@
 ////
 //// - **A pick's first filter is the tradeskill of the tier it is picked in**, not the row's
 ////   objectIdPrimary: two rows name another (329, on an Armorer tier, names Outfitter; 331, on
-////   Outfitter tiers, names Weaponsmith in one slot), and their tooltips say the tier's (marked
-////   guess). The other two filters are objectIdSecondary and objectIdTertiary.
+////   Outfitter tiers, names Weaponsmith in one slot), and their tooltips name no tradeskill, so
+////   the tier's is a marked guess. The other two filters are objectIdSecondary and objectIdTertiary.
 //// - **Only the kinds the server applies are held**, so the client's window never shows a bonus
 ////   the server ignores.
 //// - **A flag kind goes only through `held`** (`0x14079e7c0`): the client's sum answers 1 for one
@@ -22,6 +22,9 @@ import genesis_prime/data/message/tradeskill_bonus_list.{TradeskillBonusList}
 import genesis_prime/data/table/id.{TradeskillBonusId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/tradeskill_bonus.{type TradeskillBonus}
+import genesis_prime/data/table/tradeskill_talent_tier.{
+  type TradeskillTalentTier,
+}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import gleam/float
@@ -101,6 +104,41 @@ type Entry {
 /// The bonuses of a character's picks.
 pub opaque type Bonuses {
   Bonuses(entries: List(Entry))
+}
+
+/// The bonuses a talent tier offers. An empty column holds 0, which is no bonus.
+pub fn offered(tier tier: TradeskillTalentTier) -> List(Int) {
+  [
+    tier.trade_skill_bonus_id00,
+    tier.trade_skill_bonus_id01,
+    tier.trade_skill_bonus_id02,
+    tier.trade_skill_bonus_id03,
+    tier.trade_skill_bonus_id04,
+  ]
+  |> list.filter(fn(bonus_id) { bonus_id != 0 })
+}
+
+/// The load's check that each bonus a tier offers has its row, as every login reads the rows of
+/// the picks.
+pub fn requirements() -> List(table_store.Requirement) {
+  [
+    table_store.Requirement(
+      from_table: "TradeskillTalentTier",
+      column: "tradeSkillBonusId00 to tradeSkillBonusId04",
+      to_table: "TradeskillBonus",
+      missing: fn(tables) {
+        tradeskill_talent_tier.all(tables)
+        |> list.flat_map(fn(tier) { offered(tier:) })
+        |> list.filter(fn(bonus_id) {
+          result.is_error(tradeskill_bonus.get(
+            tables:,
+            id: TradeskillBonusId(bonus_id),
+          ))
+        })
+        |> list.unique
+      },
+    ),
+  ]
 }
 
 /// The bonuses of `picks`, in the order of their tradeskills and tiers. A pick's row is one its

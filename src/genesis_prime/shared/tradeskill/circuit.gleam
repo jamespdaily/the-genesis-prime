@@ -40,14 +40,14 @@ import gleam/int
 import gleam/list
 
 /// The GameFormula row of a circuit craft's charges: dataint0 the step of one click with no
-/// talent, dataint01 the limit of the charge with no talent, dataint03 the most the limit
-/// ever is, and datafloat0 which with dataint01 gives the unit of a multiplier
+/// talent, dataint01 the limit of the charge with no talent, dataint02 what each step of a
+/// talent adds to the limit, dataint03 the most the limit ever is, and datafloat0 which with dataint01 gives the unit of a multiplier
 /// (`0x140591bd0`).
 const charging_formula = 1229
 
 /// The GameFormula row of the failure chance: datafloat0 the share of its points a property
-/// outside its socket's element adds again, datafloat03 the least that share is, datafloat01
-/// and datafloat02 whose smaller is the highest chance, datafloat04 the chance a whole scale of
+/// outside its socket's element adds again, datafloat03 the least that share is, datafloat01 the
+/// highest chance with no talent, datafloat02 the most a talent raises it to, datafloat04 the chance a whole scale of
 /// points over the budget gives (`0x140592020`, `0x140591f30`, `0x140592140`).
 const chance_formula = 1246
 

@@ -26,6 +26,7 @@ import genesis_prime/data/table/tradeskill_talent_tier.{
   type TradeskillTalentTier,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/shared/tradeskill/talent_bonus
 import gleam/bool
 import gleam/dict
 import gleam/int
@@ -118,16 +119,8 @@ pub fn pick(
     when: points < tier.points_to_unlock,
     return: Error(PointsShort),
   )
-  let offered = [
-    tier.trade_skill_bonus_id00,
-    tier.trade_skill_bonus_id01,
-    tier.trade_skill_bonus_id02,
-    tier.trade_skill_bonus_id03,
-    tier.trade_skill_bonus_id04,
-  ]
-  // An empty column holds 0, which is no bonus.
   use <- bool.guard(
-    when: bonus_id == 0 || !list.contains(offered, bonus_id),
+    when: !list.contains(talent_bonus.offered(tier:), bonus_id),
     return: Error(NotOfTheTier),
   )
   Ok(store.HeldTalent(tradeskill_id:, tier_index:, bonus_id:))
@@ -279,8 +272,9 @@ pub fn owed(
 }
 
 /// Why a pick or a reset is not taken while a finish cast runs, as an additive is not: the start
-/// and the landing of the cast use the same talents, so the same clicks make the item the player
-/// saw. The client refuses neither (marked: the server's choice).
+/// and the landing of the cast use the same talents. The client refuses neither (marked: the
+/// server's choice). A finish pressed before a pick's 0x084C arrives is judged with the new
+/// talents, which the window did not show yet.
 pub fn finishing_words() -> tradeskill_book.RefusalWords {
   tradeskill_book.RefusalWords(
     key: "talent change: finish cast runs",
@@ -307,7 +301,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Tradeskills",
-      missing: "the TradeskillBonus rows no talent tier offers, which achievements and tiers would give: none is applied or told",
+      missing: "the Cooking talent \"Gatherer\" (TradeskillBonus 153): its text promises more plants and produce, its row holds no bonus kind to say how much, and a harvest gives no more",
+    ),
+    gap.Entry(
+      area: "Tradeskills",
+      missing: "the TradeskillBonus rows no talent tier of a tradeskill offers, which achievements and tiers would give: none is applied or told",
     ),
     gap.Entry(
       area: "Tradeskills",

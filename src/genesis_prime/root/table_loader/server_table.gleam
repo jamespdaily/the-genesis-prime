@@ -259,6 +259,7 @@ import genesis_prime/root/table_loader/requirement
 /// - TradeskillAchievementReward: the recipes a completed achievement rewards
 ///   (genesis_prime/character/achievement_earn).
 /// - TradeskillAdditive: the vector an additive moves a grid craft's marker by (genesis_prime/character/tradeskill/grid_craft).
+/// - TradeskillBonus: the kinds, filters and values of a talent's bonus (genesis_prime/shared/tradeskill/talent_bonus).
 /// - TradeskillHarvestingInfo: the tier and prerequisite of each harvest node
 ///   (genesis_prime/shared/creature/harvest_node).
 /// - TradeskillMaterial: the item each supply satchel slot counts (genesis_prime/character/item/supply_satchel).

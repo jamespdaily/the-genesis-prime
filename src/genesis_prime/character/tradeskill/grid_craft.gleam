@@ -648,7 +648,7 @@ pub fn redrawn(current current: Option(CurrentCraft)) -> List(Frame) {
 /// The 0x854 that tells the client the craft it holds, schematic 0 for none: it rebuilds the
 /// window (`opcode.0x854`). The rune word holds a circuit craft's elements; the first circuit
 /// word pins no property, the catalysts are 0, as none is built, and the three multipliers 1.0,
-/// as no bonus is applied.
+/// as no bonus that changes one is applied.
 pub fn frame(current current: Option(CurrentCraft)) -> Frame {
   let #(schematic_id, craft_count, additive_count, marker, socket_groups) = case
     current
