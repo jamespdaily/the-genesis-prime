@@ -63,6 +63,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -250,24 +251,52 @@ pub fn start(
   start_place.place_of_row(tables:, location_id: dungeon.start_location_id)
 }
 
-/// The place a player of the faction is returned to from the dungeon. `Error(Nil)` for
-/// tables without the row, which `requirements` refuses at load.
+/// The place a player of the faction is returned to from the dungeon: the return row of the
+/// transport it used, when `kept`, the place its character keeps, is at one of the faction's
+/// rows, and else the row of the faction's first transport. A kept place is at a row within
+/// `kept_reach` on each of x and z of its world, since the store keeps it in `real` columns
+/// (both this project's marked guesses), and the player goes to the row's own place.
+/// `Error(Nil)` for tables without the row, which `requirements` refuses at load.
 pub fn return_place(
   tables tables: table_store.Tables,
   dungeon dungeon: Dungeon,
   faction faction: Faction2Id,
-  kept _kept: Option(Place),
+  kept kept: Option(Place),
 ) -> Result(Place, Nil) {
-  use entrance <- result.try(
-    list.find(dungeon.entrances, fn(entrance) {
+  let row = fn(entrance: Entrance) {
+    start_place.place_of_row(tables:, location_id: entrance.return_location_id)
+  }
+  let own =
+    list.filter(dungeon.entrances, fn(entrance) {
       case entrance.faction {
         Some(own) -> own == faction
         None -> True
       }
-    }),
-  )
-  start_place.place_of_row(tables:, location_id: entrance.return_location_id)
+    })
+  let used = fn(kept) {
+    list.find_map(own, fn(entrance) {
+      use place <- result.try(row(entrance))
+      let near = fn(axis: fn(Place) -> Float) {
+        float.absolute_value(axis(place) -. axis(kept)) <=. kept_reach
+      }
+      case
+        start_place.world_id(place) == start_place.world_id(kept)
+        && near(start_place.x)
+        && near(start_place.z)
+      {
+        True -> Ok(place)
+        False -> Error(Nil)
+      }
+    })
+  }
+  kept
+  |> option.to_result(Nil)
+  |> result.try(used)
+  |> result.lazy_or(fn() { list.first(own) |> result.try(row) })
 }
+
+/// How far a kept place may lie from a return row, on each of x and z.
+const kept_reach = 1.0
 
 /// Where the pad or lift of this Creature2 row moves its user, when the objective it waits
 /// for is among `done`. `Error(Nil)` for any other creature, and while it waits.

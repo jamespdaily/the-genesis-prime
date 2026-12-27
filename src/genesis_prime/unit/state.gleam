@@ -187,8 +187,7 @@ pub type State {
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
     stage: Stage,
-    /// Where a player of the dungeon the unit is in is returned to
-    /// (`UnitStart.return_place`).
+    /// The return place the character kept when the unit started (`UnitStart.return_place`).
     return_place: Option(Place),
     /// The goals of the public events the map told the unit of, as its client holds them
     /// (genesis_prime/shared/public_event/goals).

@@ -1363,8 +1363,20 @@ fn taken(
           map:,
         ),
       )
-    character_message.EntranceAsked(from:, visit:, world_id:, ..) ->
-      entrance_asked(state:, from:, visit:, world_id:)
+    character_message.EntranceAsked(
+      from:,
+      visit:,
+      world_id:,
+      return_location_id:,
+    ) ->
+      entrance_asked(
+        state:,
+        rules:,
+        from:,
+        visit:,
+        world_id:,
+        return_location_id:,
+      )
     character_message.ResetAsked(from:, visit:, world_id:) ->
       reset_asked(state:, from:, visit:, world_id:)
     character_message.GroupAsked(asked:, own_realm:) ->
@@ -4924,13 +4936,29 @@ fn synced_to(
 /// unit, its group and a leave are then as they are now.
 fn entrance_asked(
   state state: State,
+  rules rules: Rules,
   from from: UnitAddress,
   visit visit: Int,
   world_id world_id: Int,
+  return_location_id return_location_id: Option(Int),
 ) -> #(State, List(Out)) {
   use <- bool.lazy_guard(from != state.unit, fn() {
     dropped(state:, what: "an entrance's question")
   })
+  // A clicked transport's place is kept, to return the player to it. A dialog closed without
+  // entering leaves it, and the next click or recall replaces it.
+  let state = case return_location_id {
+    None -> state
+    Some(location_id) -> {
+      let assert Ok(place) =
+        start_place.place_of_row(tables: rules.tables, location_id:)
+        as "the load requires each return row of a dungeon"
+      State(
+        ..state,
+        saves: character.Saves(..state.saves, return_place: Some(place)),
+      )
+    }
+  }
   let kind = character_ask.Visiting(visit:)
   #(State(..state, asking: Some(kind)), [
     AskCopy(
