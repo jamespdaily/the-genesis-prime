@@ -1,5 +1,5 @@
 //// One bot's step: where it goes and when it attacks. A pure rule: the owner's unit tells it
-//// what it sees of its owner and of the owner's target, and carries its effects out
+//// what it sees of its owner and of the creature picked for it, and carries its effects out
 //// (genesis_prime/unit/summon/summoned_unit). The distances are guesses after bezgelor; no
 //// client row or code holds one.
 ////
@@ -165,7 +165,7 @@ pub fn step(
   let #(bot, effects, wake) = case attack, seen.target {
     Some(attack), Some(Target(unit_id:, life:, place:, hit_radius:)) ->
       attacking(
-        bot: Bot(..bot, on_trail: False),
+        bot:,
         attack:,
         seen:,
         unit_id:,
@@ -398,8 +398,8 @@ fn arrival(bot bot: Bot, now_ms now_ms: Int) -> Option(Int) {
   }
 }
 
-/// The bot's step at a creature that fights its owner: it closes in while the creature is
-/// out of reach, and else stands and casts at its attack's period.
+/// The bot's step at the creature picked for it: it closes in while the creature is out of
+/// reach, and else stands and casts at its attack's period.
 fn attacking(
   bot bot: Bot,
   attack attack: BotAttack,
@@ -433,11 +433,19 @@ fn attacking(
             creature_path.distance(from: creature_path.end(bot.path), to: place)
           case arrival(bot:, now_ms:) {
             Some(arrives_ms) if heading <=. reach -> #(bot, [], Some(arrives_ms))
-            Some(_) | None -> run(bot:, from: here, via: [], to:, seen:)
+            Some(_) | None ->
+              run(
+                bot: Bot(..bot, on_trail: False),
+                from: here,
+                via: [],
+                to:,
+                seen:,
+              )
           }
         }
         False -> {
-          let #(bot, stopped) = stopped(bot:, here:, now_ms:)
+          let #(bot, stopped) =
+            stopped(bot: Bot(..bot, on_trail: False), here:, now_ms:)
           case now_ms >= next_at_ms {
             False -> #(bot, stopped, Some(next_at_ms))
             True -> {

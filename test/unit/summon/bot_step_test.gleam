@@ -603,3 +603,30 @@ pub fn a_bot_that_cannot_run_keeps_its_owners_trail_test() -> Nil {
   assert taken >= 2499 && taken <= 2502
     as "20 m by the corner its owner turned, not the straight 2,227 ms"
 }
+
+pub fn a_follow_run_that_ends_within_reach_stays_on_the_owners_trail_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The corner of `a_bot_that_cannot_run_keeps_its_owners_trail_test`, run from 200 ms.
+  let attack = pet_support.attack_of(diminisher)
+  let bot = bot_step.new(place: pet_support.here(0.0, 0.0))
+  let #(bot, _) =
+    walked(bot:, speed: 0.0, owner: pet_support.here(10.0, 0.0), at: 0)
+  let #(bot, _) =
+    walked(bot:, speed: 0.0, owner: pet_support.here(10.0, 10.0), at: 100)
+  let #(bot, _) =
+    walked(bot:, speed: 8.0, owner: pet_support.here(10.0, 20.0), at: 200)
+  // A creature its path ends within reach of, gone before the bot is near it.
+  let #(bot, kept) =
+    step(
+      bot:,
+      attack:,
+      owner: pet_support.here(10.0, 20.0),
+      target: Some(foe(at: pet_support.here(10.0, 17.0))),
+      at: 500,
+    )
+  assert pet_support.runs(kept) == []
+  let #(_, on) =
+    walked(bot:, speed: 8.0, owner: pet_support.here(10.0, 30.0), at: 700)
+  assert taken_ms(on, 700) >= 3900
+    as "it still runs the corner, not straight at its owner"
+}
