@@ -303,7 +303,7 @@ fn note_asked(
   }
 }
 
-/// The client holds its own box already (`0x14070e5d0`), so only a save says anything.
+/// The client holds its own box already (`0x14070e5d0`), so only a save that fails is told.
 fn strangers_asked(
   state state: State,
   ignores ignores: Bool,

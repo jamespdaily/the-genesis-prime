@@ -59,8 +59,8 @@ pub fn character_name_fits(name: String) -> Bool {
 }
 
 /// Whether `name` is `least` to `most` of the text rules' letters and the digits, with no space:
-/// the client's flags 0x30, as its text rules 10 and 18 have them
-/// (`0x1403e0b60.account_rules`, `0x1403e1170`).
+/// the client's flags 0x30, as its text rules 10 (`0x1403e0b60.rule_10`) and 18
+/// (`0x1403e0b60.account_rules`) have them (`0x1403e1170`).
 pub fn letters_and_digits_fit(
   name name: String,
   least least: Int,

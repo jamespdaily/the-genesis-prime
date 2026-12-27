@@ -2428,8 +2428,9 @@ fn friends_read(
 }
 
 /// What the client asks of the friends window beyond the entries' adds and removals: the zones
-/// of friends (0x3BF), read from the who table, and a note set by name (0x3C8). The unit
-/// forwards both, and each is settled first, for an ask ends the step.
+/// of friends (0x3BF), read from the who table, a note set by name (0x3C8), and the six requests
+/// of the player's own status (`own_status`). The unit forwards each, and each is settled first,
+/// for an ask ends the step.
 fn friend_window_asked(
   state state: State,
   rules rules: Rules,

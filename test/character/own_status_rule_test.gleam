@@ -427,6 +427,19 @@ pub fn the_status_survives_a_map_change_and_ends_at_a_camp_test() -> Nil {
   assert !list.any(world_entry_support.frames_of(effects:), is_status_frame)
     as "a map change sends no status"
 
+  // A pause and its end keep them too, and send no status.
+  let #(paused, pause_outs) =
+    driver.steps(rejoined, rules, [character_message.Pause])
+  let #(resumed, resume_outs) =
+    driver.steps(paused, rules, [character_message.Resume])
+  assert resumed.status == changed.status
+  assert line_mark(resumed, tables) == Away
+  assert !list.any(
+    driver.all_frames(list.append(pause_outs, resume_outs)),
+    is_status_frame,
+  )
+    as "a pause sends no status"
+
   // A camp drops the play: the next one holds what the store has, so no away state and no
   // away text.
   let again =
