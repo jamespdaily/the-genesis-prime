@@ -22,6 +22,7 @@
 
 import bots/bot_frames
 import bots/game_client
+import character/craft_bench
 import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
@@ -119,24 +120,12 @@ fn finish_press(
   )
 }
 
-// Whole server: a circuit weapon started by 0x852, finished by 0x84f and worn, over real connections and a real database, which no layer below holds
-pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
-  use <- owned_test.run(60_000)
-  use tables <- fixture_tables.added(
-    table: "TradeskillSchematic2",
-    copy_of: 5617,
-    id: schematic,
-    with: [
-      #("tier", Integer(1)),
-      #("item2IdOutput", Integer(output_item)),
-      #("item2IdMaterial00", Integer(81_821)),
-      #("item2IdMaterial01", Integer(81_866)),
-    ],
-  )
-  let time = driven_time.new()
-  let started =
-    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
-  let pool = pog.named_connection(started.settings.pool.pool_name)
+/// A level 10 Weaponsmith beside the station, holding the materials, the core, the recipe and
+/// the credits.
+fn crafter(
+  started started: login_support.Started,
+  pool pool: pog.Connection,
+) -> #(game_client.Game, Int) {
   let #(game, character) =
     game_wire_support.new_player_at_level(
       started:,
@@ -174,15 +163,32 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
     sql: "insert into character_currency (character_id, currency_type_id, amount) values ($1, 1, $2) on conflict (character_id, currency_type_id) do update set amount = excluded.amount",
     params: [character, starting_credits],
   )
+  #(game, character)
+}
+
+/// Plays the character: what the entry writes, the station's unit and the bytes not read.
+fn entered(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  character character: Int,
+) -> #(List(Frame), Int, BitArray) {
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
       game_client.entry_ended(frames)
     })
   let #(settled, have) = read_settled(time:, game:, have:)
-  let station = only_object_unit(frames: list.append(entry, settled))
-  game_client.click(game:, unit_id: station, kind: station_kind)
-  let #(_, have) = read_settled(time:, game:, have:)
+  let frames = list.append(entry, settled)
+  #(frames, only_object_unit(frames:), have)
+}
+
+/// Starts the recipe at the station: the element group of its socket, and the bytes not read.
+fn start_circuit(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  station station: Int,
+) -> #(Int, BitArray) {
   let assert Ok(start) =
     tradeskill_craft.encode(TradeskillCraft(
       client_cast_id: 0,
@@ -211,20 +217,19 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
   assert current.circuit_rune_word % 256 == 1 as "the version"
   let group = current.circuit_rune_word / 256
   assert group >= 1 && group <= 6 as "one socket, one element"
-  assert stored(pool:, character:) == #([#(127, 1)], starting_credits, 1)
-    as "the materials left, the core and the credits stay"
-  let press = finish_press(station:, group:)
-  let assert Ok(shown) =
-    circuit_craft.figures(
-      tables:,
-      output_item2_id: output_item,
-      press:,
-      socket_groups: group,
-      entitlements: dict.new(),
-    )
-    as "the window shows figures for the finish"
-  assert shown.chance == 0.0 && shown.cost > 0
-  let assert Ok(finish) = tradeskill_circuit_finish.encode(press)
+  #(group, have)
+}
+
+/// Finishes the craft held to the end of its cast: what the server writes up to the result.
+fn finish_circuit(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  station station: Int,
+  group group: Int,
+) -> #(List(Frame), BitArray) {
+  let assert Ok(finish) =
+    tradeskill_circuit_finish.encode(finish_press(station:, group:))
     as "the 0x084F encodes"
   game_client.send_world(
     game:,
@@ -240,14 +245,53 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
       found: fn(frames) { list.contains(ids(frames:), 0x07FD) },
     )
   driven_time.advance(time:, ms: cast_ms)
-  let #(finished, have) =
-    await_settled(
-      time:,
-      game:,
-      have:,
-      what: "the finish's 0x0853",
-      found: fn(frames) { list.contains(ids(frames:), 0x0853) },
+  await_settled(
+    time:,
+    game:,
+    have:,
+    what: "the finish's 0x0853",
+    found: fn(frames) { list.contains(ids(frames:), 0x0853) },
+  )
+}
+
+// Whole server: a circuit weapon started by 0x852, finished by 0x84f and worn, over real connections and a real database, which no layer below holds
+pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.added(
+    table: "TradeskillSchematic2",
+    copy_of: 5617,
+    id: schematic,
+    with: [
+      #("tier", Integer(1)),
+      #("item2IdOutput", Integer(output_item)),
+      #("item2IdMaterial00", Integer(81_821)),
+      #("item2IdMaterial01", Integer(81_866)),
+    ],
+  )
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) = crafter(started:, pool:)
+  let #(_, station, have) = entered(time:, game:, character:)
+  game_client.click(game:, unit_id: station, kind: station_kind)
+  let #(_, have) = read_settled(time:, game:, have:)
+  let #(group, have) = start_circuit(time:, game:, have:, station:)
+  assert stored(pool:, character:) == #([#(127, 1)], starting_credits, 1)
+    as "the materials left, the core and the credits stay"
+  let press = finish_press(station:, group:)
+  let assert Ok(shown) =
+    circuit_craft.figures(
+      tables:,
+      output_item2_id: output_item,
+      press:,
+      socket_groups: group,
+      entitlements: dict.new(),
+      values: craft_bench.untalented(tables),
     )
+    as "the window shows figures for the finish"
+  assert shown.chance == 0.0 && shown.cost > 0
+  let #(finished, have) = finish_circuit(time:, game:, have:, station:, group:)
   let assert [result] =
     bot_frames.decoded(finished, 0x0853, tradeskill_craft_result.decode)
     as "one result for the finish"
@@ -283,6 +327,75 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
     )
     == [#(output_item, core_item)]
     as "the weapon is worn and keeps what it was made with"
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// The id of the client's 0x84C.
+const bonus_list = 0x084C
+
+/// Weaponsmith's bonus 303 (kind 1, field damping), which the second tier offers and which holds
+/// no maker's mark.
+const field_damping = 303
+
+// Whole server: a new order across the character, the store and the connection (the bonus list before the held craft, the craft saved with no maker), over real connections and a real database
+pub fn a_player_crafts_with_picked_talents_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- fixture_tables.added(
+    table: "TradeskillSchematic2",
+    copy_of: 5617,
+    id: schematic,
+    with: [
+      #("tier", Integer(1)),
+      #("item2IdOutput", Integer(output_item)),
+      #("item2IdMaterial00", Integer(81_821)),
+      #("item2IdMaterial01", Integer(81_866)),
+    ],
+  )
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) = crafter(started:, pool:)
+  craft_store_support.seed(
+    pool:,
+    sql: "insert into character_tradeskill_talent (character_id, tradeskill_id, tier_index, bonus_id) values ($1, $2, 1, $3)",
+    params: [character, tradeskill, field_damping],
+  )
+  // The pick's list at the login, and a start at the station.
+  let #(entry, station, have) = entered(time:, game:, character:)
+  assert list.contains(ids(frames: entry), bonus_list)
+    as "the list is told at login"
+  game_client.click(game:, unit_id: station, kind: station_kind)
+  let #(_, have) = read_settled(time:, game:, have:)
+  let group = start_circuit(time:, game:, have:, station:).0
+  game_client.close(game:)
+  login_support.await_no_game_connection(started)
+  // The next login: the list comes before the held craft.
+  let game =
+    game_wire_support.connected_again(
+      started:,
+      port: login_support.ports(started).game_port,
+      number: 1,
+      character_id: character,
+    )
+  let #(entry, station, have) = entered(time:, game:, character:)
+  assert list.filter(ids(frames: entry), list.contains(
+      [bonus_list, tradeskill_current_craft.message_id],
+      _,
+    ))
+    == [bonus_list, tradeskill_current_craft.message_id]
+    as "0x084C, then 0x0854"
+  game_client.click(game:, unit_id: station, kind: station_kind)
+  let #(_, have) = read_settled(time:, game:, have:)
+  let #(_, _) = finish_circuit(time:, game:, have:, station:, group:)
+  assert craft_store_support.pairs(
+      pool:,
+      character:,
+      sql: "select i.item2_id::int, c.crafter_character_id::int from character_item i join crafted_item c using (item_guid) where i.character_id = $1",
+    )
+    == [#(output_item, 0)]
+    as "the weapon is saved with no maker"
   game_client.close(game:)
   login_support.stop(started)
 }

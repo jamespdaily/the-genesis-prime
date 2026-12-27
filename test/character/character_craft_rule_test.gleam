@@ -27,6 +27,7 @@
 //// and a craft whose output has no room is refused with nothing taken.
 
 import character/character_loot_support as loot
+import character/craft_bench.{type Bench, type Setup, Bench, Setup}
 import character/world_entry_support
 import genesis_prime/character/achievement_earn.{ItemGained, TierReached}
 import genesis_prime/character/character.{type State, State}
@@ -44,13 +45,11 @@ import genesis_prime/data/message/supply_satchel_update
 import genesis_prime/data/message/tradeskill_craft_result
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
-import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import shared/item/item_charge_support
@@ -65,28 +64,18 @@ import support/quest_support
 import support/trainer_support as trainers
 import tools/owned_test
 
-/// Creature2 56722: a station of tradeskill 1.
-const weapons_station = 56_722
-
 /// Creature2 6999: a station of tradeskill 2 (Cooking).
 const cooking_station = 6999
 
 /// Creature2 21793: a station of any tradeskill.
 const any_station = 21_793
 
-/// The plain recipe the most tests use.
-const weapon = 1243
-
 const weapon_output = 14_892
 
-/// 14781 and 14982: the satchel materials of recipe 1243 and their material ids.
+/// 14781 and 14982: the satchel materials of recipe 1243.
 const metal = 14_781
 
-const metal_id = 11
-
 const cloth = 14_982
-
-const cloth_id = 107
 
 /// Recipe 2940 (tier 2) and its materials 14782 (material 12) and 14985 (material 110).
 const tier_two = 2940
@@ -141,10 +130,7 @@ const runecrafting = 22
 /// The reason of the item frames of a craft: Item.CodeEnumItemUpdateReason Crafting.
 const reason_crafting = 17
 
-/// The guids the tests plant for the stacks the character holds, and the guid the store gives the
-/// output's new stack.
-const first_guid = 9001
-
+/// The guid the store gives the output's new stack.
 const made_guid = 9100
 
 const opcode_item_added = 0x0111
@@ -227,92 +213,8 @@ fn failed(schematic schematic: Int) -> Told {
   Result(pass: 0, schematic:, item2: 0, experience: 0)
 }
 
-/// What a test plants: the station, the player's reach to it, the book and the schematics, the
-/// satchel and the stacks in the bags (an item and a count each, planted from slot 0 with the guids
-/// from 9001), and the window held.
-type Setup {
-  Setup(
-    station: Int,
-    gap: Float,
-    tradeskills: List(store.HeldTradeskill),
-    schematics: List(Int),
-    satchel: List(store.HeldMaterial),
-    bags: List(#(Int, Int)),
-    window: Option(interaction.OpenWindow),
-    quests: List(store.QuestRow),
-  )
-}
-
-/// A character of tradeskill 16 at 0 experience who knows recipe 1243 and holds nothing to make
-/// it, at a station in reach whose window it holds.
-fn setup() -> Setup {
-  Setup(
-    station: weapons_station,
-    gap: 1.0,
-    tradeskills: [
-      store.HeldTradeskill(tradeskill_id: 16, experience: 0, active: True),
-    ],
-    schematics: [weapon],
-    satchel: [],
-    bags: [],
-    window: Some(interaction.Station(unit_id: trainers.unit)),
-    quests: [],
-  )
-}
-
-/// The materials of recipe 1243 for one craft: ten of the metal and four of the cloth.
-fn weapon_materials() -> Setup {
-  Setup(..setup(), satchel: [
-    store.HeldMaterial(material_id: metal_id, count: 10),
-    store.HeldMaterial(material_id: cloth_id, count: 4),
-  ])
-}
-
-type Bench {
-  Bench(state: State, rules: Rules, picture: shown.Picture)
-}
-
-fn bench(setup setup: Setup, tables tables: table_store.Tables) -> Bench {
-  let #(player, rules) =
-    driver.a_player_in(tables:, level: 10, quests: setup.quests)
-  let kept =
-    list.filter(player.character.items, fn(item) { item.location != 1 })
-  let planted =
-    item_charge_support.bag_stacks(stacks: setup.bags, first_guid: first_guid)
-  Bench(
-    state: State(
-      ..player.character,
-      items: list.append(kept, planted),
-      tradeskills: setup.tradeskills,
-      schematics: set.from_list(setup.schematics),
-      materials: setup.satchel,
-      window: setup.window,
-    ),
-    rules: trainers.rules_with_the_vendor(rules:),
-    picture: trainers.picture_with_the_vendor(
-      creature_id: setup.station,
-      gap: setup.gap,
-    ),
-  )
-}
-
 fn on_the_fixture(setup setup: Setup) -> Bench {
-  bench(setup:, tables: character_tables.shared())
-}
-
-/// The craft message of the attached unit, the station being the unit of the picture.
-fn craft_message(
-  bench bench: Bench,
-  schematic schematic: Int,
-  count count: Int,
-) -> character_message.Message {
-  character_message.Craft(
-    from: bench.state.unit,
-    station: trainers.unit,
-    schematic:,
-    count:,
-    facts: facts_support.at(picture: bench.picture, now_ms: 1000),
-  )
+  craft_bench.bench(setup:, tables: character_tables.shared())
 }
 
 fn crafted(
@@ -324,7 +226,7 @@ fn crafted(
     state: bench.state,
     rules: bench.rules,
     now: world_entry_support.now(),
-    message: craft_message(bench:, schematic:, count:),
+    message: craft_bench.craft_message(bench:, schematic:, count:),
   )
 }
 
@@ -419,26 +321,26 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
   let bench =
     on_the_fixture(
       Setup(
-        ..setup(),
+        ..craft_bench.setup(),
         satchel: [
-          store.HeldMaterial(material_id: metal_id, count: 6),
-          store.HeldMaterial(material_id: cloth_id, count: 2),
+          store.HeldMaterial(material_id: craft_bench.metal_id, count: 6),
+          store.HeldMaterial(material_id: craft_bench.cloth_id, count: 2),
         ],
         bags: [#(metal, 6), #(cloth, 2)],
       ),
     )
-  let #(asking, outs) = crafted(bench:, schematic: weapon, count: 1)
+  let #(asking, outs) = crafted(bench:, schematic: craft_bench.weapon, count: 1)
   let request = the_ask(outs:)
   assert the_stacks_taken(request:)
     == [
       store.SoldStack(
-        item_guid: first_guid,
+        item_guid: craft_bench.first_guid,
         location: 1,
         held_count: 6,
         sold_count: 4,
       ),
       store.SoldStack(
-        item_guid: first_guid + 1,
+        item_guid: craft_bench.first_guid + 1,
         location: 1,
         held_count: 2,
         sold_count: 2,
@@ -447,8 +349,8 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
     as "the bags give what the satchel could not, four of the metal and both of the cloth"
   assert the_satchel_changes(request:)
     == [
-      store.MaterialChange(material_id: metal_id, held: 6, after: 0),
-      store.MaterialChange(material_id: cloth_id, held: 2, after: 0),
+      store.MaterialChange(material_id: craft_bench.metal_id, held: 6, after: 0),
+      store.MaterialChange(material_id: craft_bench.cloth_id, held: 2, after: 0),
     ]
     as "the satchel gives all it holds of each material first"
   let assert store.Placed(
@@ -480,18 +382,23 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
     answered(state: asking, rules: bench.rules, answer: stacks_made(request:))
   assert told(outs: saved)
     == [
-      Counted(guid: first_guid, count: 2, reason: reason_crafting),
-      Removed(guid: first_guid + 1, reason: reason_crafting),
+      Counted(guid: craft_bench.first_guid, count: 2, reason: reason_crafting),
+      Removed(guid: craft_bench.first_guid + 1, reason: reason_crafting),
       Added(
         guid: made_guid,
         item2: weapon_output,
         count: 5,
         reason: reason_crafting,
       ),
-      Satchel(material: metal_id, count: 0),
-      Satchel(material: cloth_id, count: 0),
+      Satchel(material: craft_bench.metal_id, count: 0),
+      Satchel(material: craft_bench.cloth_id, count: 0),
       Skill(tradeskill: 16, experience: 10, active: 1),
-      Result(pass: 1, schematic: weapon, item2: weapon_output, experience: 10),
+      Result(
+        pass: 1,
+        schematic: craft_bench.weapon,
+        item2: weapon_output,
+        experience: 10,
+      ),
     ]
     as "the items, the satchel and the experience are told first and 0x853 last"
   assert loot.ids(outs: saved)
@@ -513,17 +420,17 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
     as "the bag's stack of the cloth is gone"
   assert in_bags(state: after, item2: weapon_output) == 5
     as "the character holds the output"
-  assert held_material(state: after, material: metal_id) == 0
+  assert held_material(state: after, material: craft_bench.metal_id) == 0
     as "the satchel holds no metal"
-  assert held_material(state: after, material: cloth_id) == 0
+  assert held_material(state: after, material: craft_bench.cloth_id) == 0
     as "the satchel holds no cloth"
   assert after.tradeskills
     == [store.HeldTradeskill(tradeskill_id: 16, experience: 10, active: True)]
     as "the tradeskill holds the experience and stays active"
   // A material held in the satchel alone leaves the bags alone.
-  let satchel_only = on_the_fixture(weapon_materials())
+  let satchel_only = on_the_fixture(craft_bench.weapon_materials())
   let #(_, satchel_outs) =
-    crafted(bench: satchel_only, schematic: weapon, count: 1)
+    crafted(bench: satchel_only, schematic: craft_bench.weapon, count: 1)
   assert the_stacks_taken(request: the_ask(outs: satchel_outs)) == []
     as "a craft the satchel pays for takes no stack from the bags"
   // A store that did not save: nothing changes and the client is told pass 0.
@@ -533,7 +440,7 @@ pub fn a_plain_craft_takes_satchel_first_then_bags_gives_the_output_and_tells_0x
     && unsaved.materials == bench.state.materials
     && unsaved.tradeskills == bench.state.tradeskills
     as "a craft the store did not save changes nothing held"
-  assert told(outs: unsaved_outs) == [failed(schematic: weapon)]
+  assert told(outs: unsaved_outs) == [failed(schematic: craft_bench.weapon)]
     as "and the client is told 0x853 pass 0"
 }
 
@@ -544,19 +451,22 @@ pub fn a_craft_counts_the_type_33_objective_and_the_item_gained_tick_test() -> N
   // client holds no rule for what ticks a tradeskill achievement, and a made item is a gained
   // one (the existing rule). A craft owes no type 44 tick: that is a recipe learned.
   use tables <- achievement_support.with_listed_after(
-    changes: [#("QuestObjective", 13_485, [#("data", Integer(weapon))])],
+    changes: [
+      #("QuestObjective", 13_485, [#("data", Integer(craft_bench.weapon))]),
+    ],
     listed: [
       achievement_support.item_gain_listing(id: 20_011, items: [weapon_output]),
     ],
   )
   let bench =
-    bench(
-      setup: Setup(..weapon_materials(), quests: [
+    craft_bench.bench(
+      setup: Setup(..craft_bench.weapon_materials(), quests: [
         quest_support.accepted(quest_id: 7415, progress: [0]),
       ]),
       tables:,
     )
-  let #(asking, asked) = crafted(bench:, schematic: weapon, count: 1)
+  let #(asking, asked) =
+    crafted(bench:, schematic: craft_bench.weapon, count: 1)
   let #(after, saved) =
     answered(
       state: asking,
@@ -581,70 +491,83 @@ pub fn a_craft_counts_the_type_33_objective_and_the_item_gained_tick_test() -> N
 pub fn a_craft_refused_at_the_go_takes_nothing_and_tells_0x853_pass_0_test() -> Nil {
   use <- owned_test.run(60_000)
   let metal_short = [
-    store.HeldMaterial(material_id: metal_id, count: 9),
-    store.HeldMaterial(material_id: cloth_id, count: 4),
+    store.HeldMaterial(material_id: craft_bench.metal_id, count: 9),
+    store.HeldMaterial(material_id: craft_bench.cloth_id, count: 4),
   ]
   let rows: List(#(String, Setup)) = [
     #(
       "one material short in the satchel",
-      Setup(..setup(), satchel: metal_short),
+      Setup(..craft_bench.setup(), satchel: metal_short),
     ),
     #(
       "one material short in the bags",
       Setup(
-        ..setup(),
-        satchel: [store.HeldMaterial(material_id: cloth_id, count: 4)],
+        ..craft_bench.setup(),
+        satchel: [
+          store.HeldMaterial(material_id: craft_bench.cloth_id, count: 4),
+        ],
         bags: [#(metal, 9)],
       ),
     ),
     #(
       "one material short over the satchel and the bags together",
-      Setup(..setup(), satchel: metal_short, bags: [#(metal, 0)]),
+      Setup(..craft_bench.setup(), satchel: metal_short, bags: [#(metal, 0)]),
     ),
-    #("no window held at the go", Setup(..weapon_materials(), window: None)),
+    #(
+      "no window held at the go",
+      Setup(..craft_bench.weapon_materials(), window: None),
+    ),
     #(
       "the window of another unit",
       Setup(
-        ..weapon_materials(),
+        ..craft_bench.weapon_materials(),
         window: Some(interaction.Station(unit_id: trainers.unit + 1)),
       ),
     ),
-    #("the player out of reach", Setup(..weapon_materials(), gap: 40.0)),
+    #(
+      "the player out of reach",
+      Setup(..craft_bench.weapon_materials(), gap: 40.0),
+    ),
   ]
   list.each(rows, fn(row) {
     let bench = on_the_fixture(row.1)
-    let #(after, outs) = crafted(bench:, schematic: weapon, count: 1)
+    let #(after, outs) =
+      crafted(bench:, schematic: craft_bench.weapon, count: 1)
     assert_refused(
       name: row.0,
       before: bench.state,
       after:,
       outs:,
-      schematic: weapon,
+      schematic: craft_bench.weapon,
     )
   })
   // The materials were held at the press and are gone at the go: the bags' stack was sold or
   // moved during the 2.5 s.
-  let held = on_the_fixture(Setup(..setup(), bags: [#(metal, 10), #(cloth, 4)]))
+  let held =
+    on_the_fixture(
+      Setup(..craft_bench.setup(), bags: [#(metal, 10), #(cloth, 4)]),
+    )
   let moved = Bench(..held, state: State(..held.state, items: []))
   let #(after_moved, moved_outs) =
-    crafted(bench: moved, schematic: weapon, count: 1)
+    crafted(bench: moved, schematic: craft_bench.weapon, count: 1)
   assert_refused(
     name: "the materials moved during the cast",
     before: moved.state,
     after: after_moved,
     outs: moved_outs,
-    schematic: weapon,
+    schematic: craft_bench.weapon,
   )
   // A picture with no station in it: the unit left.
-  let gone = Bench(..on_the_fixture(weapon_materials()), picture: dict.new())
+  let gone =
+    Bench(..on_the_fixture(craft_bench.weapon_materials()), picture: dict.new())
   let #(after_gone, gone_outs) =
-    crafted(bench: gone, schematic: weapon, count: 1)
+    crafted(bench: gone, schematic: craft_bench.weapon, count: 1)
   assert_refused(
     name: "the station's unit is not in the picture",
     before: gone.state,
     after: after_gone,
     outs: gone_outs,
-    schematic: weapon,
+    schematic: craft_bench.weapon,
   )
 }
 
@@ -720,14 +643,15 @@ pub fn a_craft_with_full_bags_is_refused_and_takes_nothing_test() -> Nil {
     )
   }
   // The output is Item2 14892, no satchel material, and every slot is held.
-  let full = bags_full(on_the_fixture(weapon_materials()))
-  let #(after, outs) = crafted(bench: full, schematic: weapon, count: 1)
+  let full = bags_full(on_the_fixture(craft_bench.weapon_materials()))
+  let #(after, outs) =
+    crafted(bench: full, schematic: craft_bench.weapon, count: 1)
   assert_refused(
     name: "the output does not fit the bags",
     before: full.state,
     after:,
     outs:,
-    schematic: weapon,
+    schematic: craft_bench.weapon,
   )
   // The output is the satchel material 14775: the satchel holds the most of it, so the output
   // that fits no satchel goes to the bags, which hold no place.
@@ -735,7 +659,7 @@ pub fn a_craft_with_full_bags_is_refused_and_takes_nothing_test() -> Nil {
   let refining_bench =
     bags_full(on_the_fixture(
       Setup(
-        ..setup(),
+        ..craft_bench.setup(),
         schematics: [refining],
         tradeskills: [
           store.HeldTradeskill(tradeskill_id: 16, experience: 450, active: True),
@@ -773,7 +697,8 @@ pub fn a_craft_with_full_bags_is_refused_and_takes_nothing_test() -> Nil {
         })
       ]),
     )
-  let #(_, growing_outs) = crafted(bench: growing, schematic: weapon, count: 1)
+  let #(_, growing_outs) =
+    crafted(bench: growing, schematic: craft_bench.weapon, count: 1)
   assert the_placing(request: the_ask(outs: growing_outs))
     == store.Placed(
       item2_id: Item2Id(weapon_output),
@@ -795,30 +720,30 @@ pub fn a_craft_of_an_unknown_recipe_or_a_tier_too_high_is_refused_test() -> Nil 
   let rows: List(#(String, Setup, Int)) = [
     #(
       "a recipe the character does not know",
-      Setup(..weapon_materials(), schematics: []),
-      weapon,
+      Setup(..craft_bench.weapon_materials(), schematics: []),
+      craft_bench.weapon,
     ),
     #(
       "a recipe with no row",
-      Setup(..weapon_materials(), schematics: [32_000]),
+      Setup(..craft_bench.weapon_materials(), schematics: [32_000]),
       32_000,
     ),
     #(
       "a tradeskill that is not active",
-      Setup(..weapon_materials(), tradeskills: [
+      Setup(..craft_bench.weapon_materials(), tradeskills: [
         store.HeldTradeskill(tradeskill_id: 16, experience: 5000, active: False),
       ]),
-      weapon,
+      craft_bench.weapon,
     ),
     #(
       "a tradeskill the character does not hold",
-      Setup(..weapon_materials(), tradeskills: []),
-      weapon,
+      Setup(..craft_bench.weapon_materials(), tradeskills: []),
+      craft_bench.weapon,
     ),
     #(
       "a tier above the measured tier",
       Setup(
-        ..setup(),
+        ..craft_bench.setup(),
         schematics: [tier_two],
         tradeskills: at(449),
         satchel: two_materials,
@@ -827,7 +752,7 @@ pub fn a_craft_of_an_unknown_recipe_or_a_tier_too_high_is_refused_test() -> Nil 
     ),
     #(
       "a recipe that is no plain one",
-      Setup(..weapon_materials(), schematics: [not_plain]),
+      Setup(..craft_bench.weapon_materials(), schematics: [not_plain]),
       not_plain,
     ),
   ]
@@ -846,7 +771,7 @@ pub fn a_craft_of_an_unknown_recipe_or_a_tier_too_high_is_refused_test() -> Nil 
   let reached =
     on_the_fixture(
       Setup(
-        ..setup(),
+        ..craft_bench.setup(),
         schematics: [tier_two],
         tradeskills: at(450),
         satchel: two_materials,
@@ -857,15 +782,16 @@ pub fn a_craft_of_an_unknown_recipe_or_a_tier_too_high_is_refused_test() -> Nil 
   assert path_unlock_support.asked(outs: reached_outs) != []
     as "a recipe of the measured tier is made"
   // The count the client sends for a plain recipe is 1; the rule refuses another.
-  let counted = on_the_fixture(weapon_materials())
+  let counted = on_the_fixture(craft_bench.weapon_materials())
   list.each([0, 2, 10], fn(count) {
-    let #(after, outs) = crafted(bench: counted, schematic: weapon, count:)
+    let #(after, outs) =
+      crafted(bench: counted, schematic: craft_bench.weapon, count:)
     assert_refused(
       name: "a count of " <> int.to_string(count),
       before: counted.state,
       after:,
       outs:,
-      schematic: weapon,
+      schematic: craft_bench.weapon,
     )
   })
 }
@@ -875,7 +801,7 @@ pub fn a_craft_at_a_station_of_another_tradeskill_is_accepted_test() -> Nil {
   // The client never compares the station's tradeskill with the recipe's.
   let cooking_setup =
     Setup(
-      ..setup(),
+      ..craft_bench.setup(),
       schematics: [cooking],
       tradeskills: [
         store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
@@ -886,7 +812,7 @@ pub fn a_craft_at_a_station_of_another_tradeskill_is_accepted_test() -> Nil {
   let rows = [
     #(
       "a Cooking recipe at the Weaponsmith's station",
-      Setup(..cooking_setup, station: weapons_station),
+      Setup(..cooking_setup, station: craft_bench.weapons_station),
       cooking,
       2,
     ),
@@ -904,14 +830,14 @@ pub fn a_craft_at_a_station_of_another_tradeskill_is_accepted_test() -> Nil {
     ),
     #(
       "a Weaponsmith recipe at the Cooking station",
-      Setup(..weapon_materials(), station: cooking_station),
-      weapon,
+      Setup(..craft_bench.weapon_materials(), station: cooking_station),
+      craft_bench.weapon,
       16,
     ),
     #(
       "a Weaponsmith recipe at a station of any tradeskill",
-      Setup(..weapon_materials(), station: any_station),
-      weapon,
+      Setup(..craft_bench.weapon_materials(), station: any_station),
+      craft_bench.weapon,
       16,
     ),
   ]
@@ -935,7 +861,13 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
   ]
   // The tier row of the recipe's tier gives its craftXp: 10, 40 and 160 for tiers 1 to 3.
   let rows = [
-    #("tier 1", weapon, 0, 10, weapon_materials().satchel),
+    #(
+      "tier 1",
+      craft_bench.weapon,
+      0,
+      10,
+      craft_bench.weapon_materials().satchel,
+    ),
     #("tier 2", tier_two, 450, 40, [
       store.HeldMaterial(material_id: tier_two_metal_id, count: 2),
       store.HeldMaterial(material_id: tier_two_cloth_id, count: 2),
@@ -947,7 +879,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
     let bench =
       on_the_fixture(
         Setup(
-          ..setup(),
+          ..craft_bench.setup(),
           schematics: [schematic],
           tradeskills: [
             store.HeldTradeskill(tradeskill_id: 16, experience:, active: True),
@@ -987,13 +919,14 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
   // tier 2 are added to the set, with no 0x85F, as the client adds them for itself on the 0x860.
   let crossing =
     on_the_fixture(
-      Setup(..weapon_materials(), tradeskills: [
+      Setup(..craft_bench.weapon_materials(), tradeskills: [
         store.HeldTradeskill(tradeskill_id: 16, experience: 440, active: True),
       ]),
     )
   assert !set.contains(crossing.state.schematics, learned_at_tier_two)
     as "the recipe of tier 2 is not known at tier 1"
-  let #(asking, asked) = crafted(bench: crossing, schematic: weapon, count: 1)
+  let #(asking, asked) =
+    crafted(bench: crossing, schematic: craft_bench.weapon, count: 1)
   let #(saved, saved_outs) =
     answered(
       state: asking,
@@ -1011,7 +944,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
   assert !list.contains(loot.ids(outs: saved_outs), opcode_schematic_learned)
     as "the client adds a tier's recipes for itself, so no 0x85F is sent"
   // A craft inside a tier adds no recipe.
-  let entered = on_the_fixture(weapon_materials())
+  let entered = on_the_fixture(craft_bench.weapon_materials())
   // The set a character holds in play already has the recipes its tiers give, as world entry
   // joins them (`auto_recipes_joined`); the planted state does not, so it is given them here.
   let inside =
@@ -1029,7 +962,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
       ),
     )
   let #(inside_asking, inside_asked) =
-    crafted(bench: inside, schematic: weapon, count: 1)
+    crafted(bench: inside, schematic: craft_bench.weapon, count: 1)
   let #(inside_saved, _) =
     answered(
       state: inside_asking,
@@ -1044,7 +977,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
   let capped = fn(held: Int) {
     let bench =
       on_the_fixture(
-        Setup(..weapon_materials(), tradeskills: [
+        Setup(..craft_bench.weapon_materials(), tradeskills: [
           store.HeldTradeskill(
             tradeskill_id: 16,
             experience: held,
@@ -1052,7 +985,8 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
           ),
         ]),
       )
-    let #(asking, outs) = crafted(bench:, schematic: weapon, count: 1)
+    let #(asking, outs) =
+      crafted(bench:, schematic: craft_bench.weapon, count: 1)
     let assert store.CraftItem(experience_after:, ..) = the_ask(outs:)
     let #(saved, saved_outs) =
       answered(
@@ -1083,7 +1017,7 @@ pub fn a_craft_awards_the_tier_row_experience_and_a_new_tier_adds_its_recipes_te
   let cooking_bench =
     on_the_fixture(
       Setup(
-        ..setup(),
+        ..craft_bench.setup(),
         schematics: [cooking],
         tradeskills: [
           store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),
@@ -1147,13 +1081,14 @@ pub fn a_tier_of_an_active_tradeskill_completes_its_rows_test() -> Nil {
   use tables <- achievement_support.with_listed(listed: tier_rows())
   // The XP rise: the craft's 10 takes tradeskill 16 from 440 to 450, its tier 2.
   let bench =
-    bench(
-      setup: Setup(..weapon_materials(), tradeskills: [
+    craft_bench.bench(
+      setup: Setup(..craft_bench.weapon_materials(), tradeskills: [
         store.HeldTradeskill(tradeskill_id: 16, experience: 440, active: True),
       ]),
       tables:,
     )
-  let #(asking, asked) = crafted(bench:, schematic: weapon, count: 1)
+  let #(asking, asked) =
+    crafted(bench:, schematic: craft_bench.weapon, count: 1)
   let #(after, _) =
     answered(
       state: asking,
@@ -1214,7 +1149,7 @@ pub fn a_craft_saves_the_craft_then_the_achievement_then_the_recipe_test() -> Ni
     ],
     rewards: [#(20_011, [2954])],
   )
-  let bench = bench(setup: weapon_materials(), tables:)
+  let bench = craft_bench.bench(setup: craft_bench.weapon_materials(), tables:)
   // Tier 1 of the tradeskill is completed already, so the craft's one row is the counted one.
   let bench =
     Bench(
@@ -1224,7 +1159,8 @@ pub fn a_craft_saves_the_craft_then_the_achievement_then_the_recipe_test() -> Ni
   let end = fn(state) {
     driver.steps(state:, rules: bench.rules, messages: [loot.end_of_input()])
   }
-  let #(crafting, asked) = crafted(bench:, schematic: weapon, count: 1)
+  let #(crafting, asked) =
+    crafted(bench:, schematic: craft_bench.weapon, count: 1)
   let request = the_ask(outs: asked)
   let #(made, craft_told) =
     answered(state: crafting, rules: bench.rules, answer: stacks_made(request:))
@@ -1274,7 +1210,7 @@ pub fn a_craft_saves_the_craft_then_the_achievement_then_the_recipe_test() -> Ni
 /// with the stacks `bags`.
 fn rune_setup(bags bags: List(#(Int, Int))) -> Setup {
   Setup(
-    ..setup(),
+    ..craft_bench.setup(),
     station: engraving_station,
     tradeskills: [
       store.HeldTradeskill(
@@ -1321,13 +1257,13 @@ pub fn a_rune_craft_takes_the_materials_and_gives_one_rune_with_no_experience_te
       assert the_stacks_taken(request:)
         == [
           store.SoldStack(
-            item_guid: first_guid,
+            item_guid: craft_bench.first_guid,
             location: 1,
             held_count: signs + 3,
             sold_count: signs,
           ),
           store.SoldStack(
-            item_guid: first_guid + 1,
+            item_guid: craft_bench.first_guid + 1,
             location: 1,
             held_count: fragments,
             sold_count: fragments,
@@ -1359,8 +1295,12 @@ pub fn a_rune_craft_takes_the_materials_and_gives_one_rune_with_no_experience_te
         )
       assert told(outs: saved)
         == [
-          Counted(guid: first_guid, count: 3, reason: reason_crafting),
-          Removed(guid: first_guid + 1, reason: reason_crafting),
+          Counted(
+            guid: craft_bench.first_guid,
+            count: 3,
+            reason: reason_crafting,
+          ),
+          Removed(guid: craft_bench.first_guid + 1, reason: reason_crafting),
           Added(
             guid: made_guid,
             item2: output,
@@ -1393,7 +1333,7 @@ pub fn a_craft_at_the_other_kind_of_station_window_takes_nothing_test() -> Nil {
       #(
         "a Cooking recipe at an engraving window",
         Setup(
-          ..weapon_materials(),
+          ..craft_bench.weapon_materials(),
           station: engraving_station,
           tradeskills: [
             store.HeldTradeskill(tradeskill_id: 2, experience: 0, active: True),

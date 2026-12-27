@@ -14,6 +14,7 @@
 
 import bots/bot_frames
 import character/character_loot_support as loot
+import character/craft_bench
 import character/quest/dorian_support
 import character/quest/quest_turn_in_support
 import character/world_entry_support
@@ -21,20 +22,24 @@ import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_rule.{type Out, type Rules}
 import genesis_prime/character/intent/character as intent_character
-import genesis_prime/character/interaction
 import genesis_prime/character/item/currency
 import genesis_prime/character/message as character_message
+import genesis_prime/character/tradeskill/grid_craft
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/profession_entry.{type ProfessionEntry}
+import genesis_prime/data/message/tradeskill_bonus_list
 import genesis_prime/data/message/tradeskill_update
 import genesis_prime/data/table/id.{TradeskillId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/grid_point
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldTalent, type HeldTradeskill, CurrencyChange, ForTalents, HeldTalent,
 }
+import gleam/int
 import gleam/list
-import gleam/option.{Some}
-import gleam/set
+import gleam/option.{type Option, None, Some}
+import gleam/order
 import support/achievement_support
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -43,8 +48,8 @@ import support/item_builder
 import support/path_unlock_support
 import support/planted_table.{Integer}
 import support/tradeskill_learn_support as learning
-import support/trainer_support as trainers
 import tools/owned_test
+import unit/cast/cast_support
 
 const seq = 7
 
@@ -284,12 +289,15 @@ pub fn a_reset_takes_the_price_then_tells_the_picks_gone_test() -> Nil {
           rules:,
           outcome: Answered(ForTalents(store.TalentsReset(amount: 400))),
         )
-      let assert [#(_, [told, paid])] = path_unlock_support.settled(outs:)
-        as { why <> ": two frames settle the intent" }
+      let assert [#(_, [told, paid, bonuses])] =
+        path_unlock_support.settled(outs:)
+        as { why <> ": three frames settle the intent" }
       assert updates(frames: [told]) == [record(tradeskill, points, [])]
         as { why <> ": the record first, its picks gone" }
       assert paid == currency.changed_frame(currency_type_id:, total: 400)
         as { why <> ": then the currency" }
+      assert bonus_lists(frames: [bonuses]) == [[]]
+        as { why <> ": then the bonuses, none left" }
       assert after.talent_picks == [] as why
       assert currency.held(currencies: after.currencies, currency_type_id:)
         == 400
@@ -332,6 +340,7 @@ fn login_records(
       tradeskills: book,
       achievements:,
       talent_picks: picks,
+      current_craft: None,
     )
   let assert [listed] =
     world_entry_support.professions_lists(frames: world_entry_support.frames_of(
@@ -410,44 +419,21 @@ fn crafting(
   achievements achievements: List(store.HeldAchievement),
   picks picks: List(HeldTalent),
 ) -> #(State, Rules, character_message.Message) {
-  let #(player, rules) = driver.a_player_in(tables:, level: 10, quests: [])
-  let rules = trainers.rules_with_the_vendor(rules:)
+  let bench = craft_bench.bench(setup: craft_bench.weapon_materials(), tables:)
+  let rules = bench.rules
   let state =
     holding(
-      state: player.character,
+      state: bench.state,
       book: [learning.held_active(technologist, 0)],
       achievements:,
       picks:,
-    )
-  let state =
-    State(
-      ..state,
-      items: list.filter(state.items, fn(item) { item.location != 1 }),
-      schematics: set.from_list([1243]),
-      materials: [
-        store.HeldMaterial(material_id: 11, count: 10),
-        store.HeldMaterial(material_id: 107, count: 4),
-      ],
-      window: Some(interaction.Station(unit_id: trainers.unit)),
     )
   let #(asking, outs) =
     character_rule.step(
       state:,
       rules:,
       now: world_entry_support.now(),
-      message: character_message.Craft(
-        from: state.unit,
-        station: trainers.unit,
-        schematic: 1243,
-        count: 1,
-        facts: facts_support.at(
-          picture: trainers.picture_with_the_vendor(
-            creature_id: 56_722,
-            gap: 1.0,
-          ),
-          now_ms: 1000,
-        ),
-      ),
+      message: craft_bench.craft_message(bench:, schematic: 1243, count: 1),
     )
   let assert [store.Items(store.CraftItem(placed: [placed], ..))] =
     path_unlock_support.asked(outs:)
@@ -683,4 +669,302 @@ pub fn a_completed_achievement_tells_the_new_points_test() -> Nil {
       message: driver.an_achievements_answer(answer: store.AchievementsSaved),
     )
   assert updates(frames:) == [record(weaponsmith, 1, [])] as "login judging"
+}
+
+const circuit_recipe = 5617
+
+/// The ids of the frames a talent change or a play tells its bonuses among.
+const opcode_bonus_list = 0x084C
+
+const opcode_current_craft = 0x0854
+
+const opcode_professions_list = 0x0856
+
+/// Each 0x084C of the frames: of each entry the kind, the three filters and the value's bits,
+/// in one order whatever the order sent.
+fn bonus_lists(
+  frames frames: List(Frame),
+) -> List(List(#(Int, Int, Int, Int, Int))) {
+  bot_frames.decoded(
+    frames,
+    tradeskill_bonus_list.message_id,
+    tradeskill_bonus_list.decode,
+  )
+  |> list.map(fn(message) {
+    list.map(message.bonuses, fn(entry) {
+      #(
+        entry.bonus_kind,
+        entry.object_id_primary,
+        entry.object_id_secondary,
+        entry.object_id_tertiary,
+        entry.value,
+      )
+    })
+    |> list.sort(fn(a, b) {
+      int.compare(a.0, b.0)
+      |> order.break_tie(int.compare(a.1, b.1))
+      |> order.break_tie(int.compare(a.2, b.2))
+      |> order.break_tie(int.compare(a.3, b.3))
+    })
+  })
+}
+
+/// A `bonus_lists` entry.
+fn entry_of(
+  kind: Int,
+  tradeskill: Int,
+  second: Int,
+  third: Int,
+  value: Float,
+) -> #(Int, Int, Int, Int, Int) {
+  #(kind, tradeskill, second, third, float32.to_bits(value))
+}
+
+/// The two entries of Weaponsmith's first tier bonus 359: kinds 8 and 13.
+fn entries_of_359() -> List(#(Int, Int, Int, Int, Int)) {
+  [entry_of(8, weaponsmith, 0, 0, 10.0), entry_of(13, weaponsmith, 0, 0, 0.0)]
+}
+
+/// What a play tells of a character that holds these picks and this craft.
+fn played_frames(
+  picks picks: List(HeldTalent),
+  craft craft: Option(store.CurrentCraft),
+) -> #(List(Frame), State) {
+  let #(effects, played, _) =
+    world_entry_support.entry_holding_talents(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 4, faction: 166, level: 3),
+      tradeskills: [learning.held_active(weaponsmith, 0)],
+      achievements: three_points(),
+      talent_picks: picks,
+      current_craft: craft,
+    )
+  #(world_entry_support.frames_of(effects:), played)
+}
+
+pub fn the_bonus_list_holds_the_applied_bonuses_of_the_picks_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows = [
+    #(
+      "the output and material filters, and one entry for each slot",
+      [HeldTalent(technologist, 5, 268), HeldTalent(weaponsmith, 2, 305)],
+      [
+        [
+          entry_of(6, weaponsmith, 0, 521, 1.0),
+          entry_of(6, weaponsmith, 0, 540, 1.0),
+          entry_of(6, technologist, 214, 202, 4.0),
+        ],
+      ],
+    ),
+    #(
+      "329 names Outfitter and counts for the Armorer whose tier holds it",
+      [HeldTalent(armorer, 0, 329)],
+      [[entry_of(1, armorer, 0, 0, 5.0)]],
+    ),
+    #(
+      "a bonus that half works sends its material kind alone",
+      [HeldTalent(cooking, 2, 152)],
+      [[entry_of(6, cooking, 0, 208, 1.0)]],
+    ),
+    #("a gap kind sends nothing", [HeldTalent(cooking, 0, 146)], []),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, picks, lists) = row
+    assert bonus_lists(frames: played_frames(picks:, craft: None).0) == lists
+      as why
+  })
+}
+
+/// A circuit craft of recipe 5617 with Air and Fire sockets, and a grid craft.
+fn a_craft(socket_groups socket_groups: Int) -> store.CurrentCraft {
+  store.CurrentCraft(
+    craft_id: 77,
+    tradeskill_schematic2_id: circuit_recipe,
+    craft_count: 1,
+    additive_count: 0,
+    marker: grid_point.origin,
+    socket_groups:,
+  )
+}
+
+fn holding_craft(
+  state state: State,
+  socket_groups socket_groups: Option(Int),
+) -> State {
+  State(
+    ..state,
+    grid_craft: grid_craft.State(
+      current: option.map(socket_groups, a_craft),
+      finishing: None,
+    ),
+  )
+}
+
+/// A Weaponsmith of 3 points with 500 vouchers who holds these picks.
+fn weaponsmith_with(picks picks: List(HeldTalent)) -> #(State, Rules) {
+  let #(state, rules) =
+    player(
+      book: [learning.held_active(weaponsmith, 0)],
+      achievements: three_points(),
+      picks:,
+    )
+  let currencies =
+    currency.with_amount(
+      currencies: state.currencies,
+      currency_type_id: 4,
+      total: 500,
+    )
+  #(State(..state, currencies:), rules)
+}
+
+fn weapon_reset() -> intent_character.TalentAsked {
+  intent_character.TalentReset(TradeskillId(weaponsmith))
+}
+
+pub fn a_talent_change_tells_the_bonuses_then_redraws_the_craft_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let record = tradeskill_update.message_id
+  let paid = 0x0919
+  let stored = store.TalentPicked
+  let reset = store.TalentsReset(amount: 400)
+  let rows = [
+    #(
+      "a pick",
+      [],
+      pick_359(),
+      stored,
+      None,
+      [record, opcode_bonus_list],
+      entries_of_359(),
+    ),
+    #(
+      "a pick with a circuit craft held",
+      [],
+      pick_359(),
+      stored,
+      Some(33),
+      [record, opcode_bonus_list, opcode_current_craft],
+      entries_of_359(),
+    ),
+    #(
+      "a pick with a grid craft held",
+      [],
+      pick_359(),
+      stored,
+      Some(0),
+      [record, opcode_bonus_list],
+      entries_of_359(),
+    ),
+    #(
+      "a reset to an empty list",
+      [weapon_pick],
+      weapon_reset(),
+      reset,
+      None,
+      [record, paid, opcode_bonus_list],
+      [],
+    ),
+    #(
+      "a reset with a circuit craft held",
+      [weapon_pick],
+      weapon_reset(),
+      reset,
+      Some(33),
+      [record, paid, opcode_bonus_list, opcode_current_craft],
+      [],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, picks, asked, answer, craft, sent, entries) = row
+    let #(state, rules) = weaponsmith_with(picks:)
+    let state = holding_craft(state:, socket_groups: craft)
+    let #(asking, _) = asked_of_the_window(state:, rules:, asked:)
+    let #(_, outs) =
+      learning.answered(
+        state: asking,
+        rules:,
+        outcome: Answered(ForTalents(answer)),
+      )
+    let assert [#(_, frames)] = path_unlock_support.settled(outs:)
+      as { why <> ": the intent settles" }
+    assert cast_support.ids(frames:) == sent as why
+    assert bonus_lists(frames:) == [entries] as why
+  })
+}
+
+pub fn a_talent_change_is_refused_while_a_craft_finishes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows = [
+    #("a pick", [], pick_359(), record(weaponsmith, 3, [])),
+    #("a reset", [weapon_pick], weapon_reset(), record(weaponsmith, 3, [359])),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, picks, asked, told) = row
+    let #(state, rules) = weaponsmith_with(picks:)
+    let state =
+      State(
+        ..state,
+        grid_craft: grid_craft.State(
+          current: Some(a_craft(socket_groups: 33)),
+          finishing: Some(grid_craft.Finishing(
+            client_cast_id: 9,
+            craft_id: 77,
+            additive_count: 0,
+            circuit: None,
+          )),
+        ),
+      )
+    let #(after, outs) = asked_of_the_window(state:, rules:, asked:)
+    assert path_unlock_support.asked(outs:) == []
+      as { why <> ": nothing is saved" }
+    let assert [#(_, frames)] = path_unlock_support.settled(outs:)
+      as { why <> ": the intent settles" }
+    assert cast_support.ids(frames:) == [tradeskill_update.message_id]
+      && updates(frames:) == [told]
+      as { why <> ": answered with the present record alone" }
+    assert after.talent_picks == picks as why
+  })
+}
+
+pub fn the_bonuses_are_told_at_login_before_the_held_craft_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let told = [opcode_professions_list, opcode_bonus_list, opcode_current_craft]
+  let rows = [
+    #("with picks", [weapon_pick], None, [
+      opcode_professions_list,
+      opcode_bonus_list,
+    ]),
+    #("with none, no 0x084C", [], None, [opcode_professions_list]),
+    #(
+      "with a held craft",
+      [weapon_pick],
+      Some(a_craft(socket_groups: 33)),
+      told,
+    ),
+    #("a held craft and no pick", [], Some(a_craft(socket_groups: 33)), [
+      opcode_professions_list,
+      opcode_current_craft,
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, picks, craft, expected) = row
+    let #(frames, _) = played_frames(picks:, craft:)
+    assert list.filter(cast_support.ids(frames:), list.contains(told, _))
+      == expected
+      as why
+  })
+  assert bonus_lists(frames: played_frames(picks: [weapon_pick], craft: None).0)
+    == [entries_of_359()]
+    as "the entries of the pick"
+  // A map change keeps them in the character, and the client keeps its list.
+  let #(_, played, entered) =
+    world_entry_support.entering_played(class_id: 4, level: 3)
+  let #(rejoined, _, effects) =
+    world_entry_support.rejoined(
+      character: State(..played, talent_picks: [weapon_pick]),
+      entered:,
+    )
+  assert rejoined.talent_picks == [weapon_pick] as "a map change keeps them"
+  assert bonus_lists(frames: world_entry_support.frames_of(effects:)) == []
+    as "and sends no list again"
 }

@@ -2413,6 +2413,10 @@ fn attack_of(
         Some(plan) -> plan.holds_ms
         None -> 0
       },
+      area_effects: creature_attack.area_effects(
+        tables: catalog.tables,
+        spell4_id: spell4_id.value,
+      ),
     )
   Ok(Built(
     attack:,

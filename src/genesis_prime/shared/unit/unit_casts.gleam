@@ -86,6 +86,7 @@ import gleam/int
 import gleam/list
 import gleam/pair
 import gleam/result
+import gleam/set
 
 /// The most entries the list's 9-bit count holds.
 const most_entries = 511
@@ -297,7 +298,10 @@ pub fn gaps() -> List(gap.Entry) {
 /// The target info of one target: each held effect with the delay still to run and the
 /// time left from `now_ms`, numbered from 1, a Hit with the node's count. A node whose
 /// smallest delay is 1 and that holds an effect lasting until removed is told 2 for a
-/// delay of 1 (`target_info.told_delay_ms`).
+/// delay of 1 (`target_info.told_delay_ms`). Its target flags are 0, since the client would
+/// play the wound animation again for a player who arrives late. The 0x7f4 of a held cast
+/// (`cast_frame.held_start`) comes from here too, so a viewer told of one at its go, who sees
+/// the holder and not the caster, is shown no each-target visual though nothing was late.
 fn target_of_view(
   target target: ViewTarget,
   index index: Int,
@@ -312,6 +316,8 @@ fn target_of_view(
     unit_id: target.unit_id,
     instance_count: target.count,
     combat_result: combat_result.Hit,
+    in_area: False,
+    area_effects: set.new(),
     effects: list.index_map(target.effects, fn(held, effect_index) {
       target_info.effect(
         effect_id: held.effect_id.value,
