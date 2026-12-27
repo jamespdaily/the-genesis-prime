@@ -1147,6 +1147,7 @@ fn carried_save(
         | character_rule.StartsDailyLoginTimer(..)
         | character_rule.Invited(..)
         | character_rule.Grouped(..)
+        | character_rule.Visitors(..)
         | character_rule.Guilded(..)
         | character_rule.Channelled(..)
         | character_rule.Traded(..)

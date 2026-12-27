@@ -3621,6 +3621,7 @@ fn home_decor(
           ))
         }),
       )
+    store.OnlyRows(decor_ids: []) -> Ok([])
     store.OnlyRows(decor_ids:) ->
       unit_of_work.query(fn() {
         sql.load_home_decor_rows(pool.connection, residence_id, decor_ids)

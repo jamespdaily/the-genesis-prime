@@ -69,9 +69,9 @@
 ////   start with the difference, as the ready line's does.
 //// - **Every refusal is collected.** One bad row shows its neighbours: all are
 ////   logged, then the start stops, as a client table that fails to load does.
-//// - **The terms** are put once, one for each table and world, under `key`
-////   a world of the client's World table with no
-////   spawn gets an empty one, so a missing term is a bug and crashes its reader.
+//// - **The terms** are put once under `key`, one for each table and world; the worlds of
+////   the client's World table with nothing in them share one empty term for each table,
+////   so a world that was not put is a bug and crashes its reader.
 //// - **The ground** is read beside the spawns (genesis_prime/root/content/terrain): each World
 ////   row's asset has its `.heights` files read through the terrain reader the load is given,
 ////   and a spawn standing in a square with no file is refused, so the start never serves a

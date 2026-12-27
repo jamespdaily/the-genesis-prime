@@ -12,7 +12,8 @@ import gleam/set.{type Set}
 /// relayed, the move speed setting the client last chose, which is the connection's and not a
 /// stay's (`sprint.starting`), and whether the player was moving when the stay ended, which a
 /// join from inside the world keeps (`movement.started_moving`), and the charges the player
-/// holds of its abilities, which the client keeps across a map change (`ability_charges.settled`).
+/// holds of its abilities, which the client keeps across a map change (`ability_charges.settled`), and whether a camp is
+/// running, whose countdown the client keeps across a map change too (`camp.entering`).
 pub type Carried {
   Carried(
     move_seq: Int,
@@ -21,5 +22,6 @@ pub type Carried {
     sprint_setting: Int,
     moving: Bool,
     charges: Book,
+    camping: Bool,
   )
 }

@@ -22,7 +22,7 @@ import pog
 import support/character_support
 import support/driven_time
 import support/game_wire_support.{
-  await_settled, connected_again, new_player_at_level, send_play,
+  await_settled, connected_again, new_player_at_level, read_settled, send_play,
 }
 import support/login_support
 import tools/owned_test
@@ -114,6 +114,9 @@ pub fn game_wire_neighbours_test() -> Nil {
   game_client.send_worlds(game: asker, messages: [
     #(neighbour_invite_request.message_id, invite),
   ])
+  // The asker's own settled read first: until the server has read its socket, the invite is in no
+  // mailbox, and the other player's read can end before it (`read_settled`, the first limit).
+  let #(_, asker_have) = read_settled(time:, game: asker, have: asker_have)
   let #(shown, other_have) =
     await_settled(
       time:,

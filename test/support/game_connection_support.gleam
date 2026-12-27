@@ -4983,6 +4983,7 @@ pub fn session_in(
       unrelayed_logged: set.new(),
       sprint_setting: sprint_rule.sprint_setting,
       charges: ability_charges.new(),
+      camping: False,
       moving: False,
     ),
     plays: 0,

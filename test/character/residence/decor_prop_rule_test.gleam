@@ -923,6 +923,7 @@ pub fn a_lost_map_clears_the_held_props_and_late_reports_are_quiet_test() {
           unrelayed_logged: set.new(),
           sprint_setting: sprint_rule.sprint_setting,
           charges: ability_charges.new(),
+          camping: False,
           moving: False,
         ),
         report: unit_report.Report(

@@ -582,6 +582,9 @@ pub type Origin {
     /// The charges the connection's last unit left (`unit_carried`), which a join from inside
     /// the world takes on.
     charges: Book,
+    /// Whether the connection's last unit left a camp running, which a join from inside the
+    /// world takes on.
+    camping: Bool,
     /// The base seed of the unit's random stream: the connection's own, from which the unit
     /// derives its stream for its stay (`unit/state` `stream_label`).
     seed: BitArray,
@@ -771,6 +774,7 @@ fn unit_start_of(
       ArrivesFromWorld -> origin.charges
       ArrivesFromPlay -> ability_charges.new()
     },
+    camping: arrival_of(entry:) == ArrivesFromWorld && origin.camping,
     seed: origin.seed,
     stay: origin.stay,
   )

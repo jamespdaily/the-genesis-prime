@@ -81,6 +81,7 @@ pub fn start(
     unrelayed_logged: set.new(),
     sprint_setting: sprint_rule.sprint_setting,
     charges: ability_charges.new(),
+    camping: False,
     seed: <<0>>,
     group_id: 0,
     stay: 1,
