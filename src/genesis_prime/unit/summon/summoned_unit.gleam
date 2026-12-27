@@ -539,8 +539,6 @@ pub fn made_frames(
   pet pet: Pet,
   server_time_ms server_time_ms: Int,
 ) -> List(Frame) {
-  let assert Ok(running) = bot(state:, unit_id: summon.unit_id)
-    as "the bot is added before its frames are made"
   let unit_id = summon.unit_id
   let command = case state.bots {
     [_] -> [
@@ -552,27 +550,34 @@ pub fn made_frames(
     ]
     _ -> []
   }
-  let added =
-    bit_stream.must(
-      PetAdded(
-        unit_id:,
-        spell4_id: summon.spell4_id.value,
-        valid_stances:,
-        stance: bits_of(running.orders.stance),
-      ),
-      pet_added.encode,
-    )
+  // `state` holds the bot (`added`), so it has its bar and its stance.
+  let own = case bot(state:, unit_id:) {
+    Ok(running) -> {
+      let added =
+        bit_stream.must(
+          PetAdded(
+            unit_id:,
+            spell4_id: summon.spell4_id.value,
+            valid_stances:,
+            stance: bits_of(running.orders.stance),
+          ),
+          pet_added.encode,
+        )
+      [
+        unit_frame.action_bar_frame(
+          bar: pet_bar(running),
+          shortcut_set_id: pet_set,
+          value: unit_id,
+        ),
+        Frame(message_id: pet_added.message_id, body: added),
+      ]
+    }
+    Error(Nil) -> []
+  }
   list.flatten([
     [pet_unit.create_frame(unit_id:, pet:, server_time_ms:)],
     command,
-    [
-      unit_frame.action_bar_frame(
-        bar: pet_bar(running),
-        shortcut_set_id: pet_set,
-        value: unit_id,
-      ),
-      Frame(message_id: pet_added.message_id, body: added),
-    ],
+    own,
   ])
 }
 
