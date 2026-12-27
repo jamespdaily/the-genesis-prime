@@ -31,7 +31,7 @@ import genesis_prime/platform/groups/groups_rule.{
   type Delivery, type Spoken, Addressed, Spoken,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{ConnectionId, WatchId}
+import genesis_prime/platform/step/step.{WatchId}
 import genesis_prime/shared/chat/chat_channel
 import gleam/list
 import gleam/option.{None, Some}
@@ -63,12 +63,7 @@ fn a_member() -> #(State, Rules) {
   let group =
     group.State(
       ..group.new(),
-      service: group.Up(
-        watch: WatchId(service_watch),
-        me: me(),
-        connection: ConnectionId(service_watch),
-        card: groups.card(1),
-      ),
+      service: group.Up(watch: WatchId(service_watch), me: me()),
       group: Some(groups_rule.GroupId(the_group)),
     )
   #(State(..state, group:), rules)

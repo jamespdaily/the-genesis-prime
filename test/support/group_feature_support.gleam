@@ -44,6 +44,8 @@ pub fn delivered(
   let to = groups.id(1)
   group.delivered(
     group: state,
+    connection: ConnectionId(1),
+    card: fn(_) { groups.card(1) },
     addressed: Addressed(to:, delivery:),
     may_play: fn(_) { False },
   )

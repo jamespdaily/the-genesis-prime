@@ -1325,6 +1325,8 @@ fn taken(
         state:,
         decided: group.delivered(
           group: state.group,
+          connection: rules.connection,
+          card: fn(own_realm) { group_player(state:, rules:, own_realm:).card },
           addressed:,
           may_play: finder.may_play(rules.tables, state.loaded.level, _),
         ),

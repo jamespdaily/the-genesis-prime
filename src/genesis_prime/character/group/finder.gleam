@@ -115,8 +115,6 @@ pub type Player {
 pub type Effect {
   Log(level: LogLevel, text: String)
   Send(frame: Frame)
-  /// The groups service is asked, as of a button.
-  Asks(ask: finder_rule.Ask)
   /// The player is moved into the match's copy `copy`, as `entering` says.
   Enters(copy: MapId, entering: Entering)
   MovesOut
@@ -206,7 +204,8 @@ pub fn asked(
 }
 
 /// What the groups service's finder told the player. `group_id` is the party it is in (0 for
-/// none) and `stands` the map it is in, `None` between two.
+/// none) and `stands` the map it is in, `None` between two. As with `asked`, it gives what is
+/// then asked of the service, if anything.
 pub fn delivered(
   state state: State,
   notice notice: finder_rule.Notice(Identity),
@@ -214,15 +213,15 @@ pub fn delivered(
   character_id character_id: Int,
   stands stands: Option(MapId),
   may_play may_play: fn(Int) -> Bool,
-) -> #(State, List(Effect)) {
+) -> #(State, Option(finder_rule.Ask), List(Effect)) {
   case notice {
-    finder_rule.Queued(maps:, roles:, random:, as_party:, average_wait_ms:) -> #(
-      Queued,
-      [
-        queue_joined(maps, roles, random:, as_party:, average_wait_ms:),
-        state_frame(Queued),
-      ],
-    )
+    finder_rule.Queued(maps:, roles:, random:, as_party:, average_wait_ms:) ->
+      unasked(
+        #(Queued, [
+          queue_joined(maps, roles, random:, as_party:, average_wait_ms:),
+          state_frame(Queued),
+        ]),
+      )
     finder_rule.Refused(why:) -> {
       let result = case why {
         finder_rule.HasPlace -> result_by_place(state)
@@ -230,100 +229,117 @@ pub fn delivered(
         finder_rule.MemberOffline -> match_queue_result.OfflineGroupMember
         finder_rule.MemberBusy -> match_queue_result.GroupMemberMatching
       }
-      refused(state, result)
+      unasked(refused(state, result))
     }
     finder_rule.AsksRoles(number:, maps:, random:, leads:) ->
       asks_roles(number:, maps:, random:, leads:, may_play:)
-    finder_rule.MemberRoles(member:, roles:) -> #(state, [
-      sent(
-        finder_member_roles.message_id,
-        FinderMemberRoles(
-          realm_id: member.realm_id,
-          character_id: member.character_id,
-          roles:,
-        ),
-        finder_member_roles.encode,
-      ),
-    ])
+    finder_rule.MemberRoles(member:, roles:) ->
+      unasked(
+        #(state, [
+          sent(
+            finder_member_roles.message_id,
+            FinderMemberRoles(
+              realm_id: member.realm_id,
+              character_id: member.character_id,
+              roles:,
+            ),
+            finder_member_roles.encode,
+          ),
+        ]),
+      )
     finder_rule.RoleCheckFailed(why:) -> {
       let result = case why {
         finder_rule.Unanswered -> match_queue_result.Role
         finder_rule.NoneFit -> match_queue_result.Level
       }
-      #(Nowhere, [result_frame(result, Nowhere), state_frame(Nowhere)])
+      unasked(out_of_queue(result))
     }
     finder_rule.PartyLeftQueue(offline:) -> {
       let result = case offline {
         True -> match_queue_result.OfflineGroupMember
         False -> match_queue_result.Left
       }
-      #(Nowhere, [result_frame(result, Nowhere), state_frame(Nowhere)])
+      unasked(out_of_queue(result))
     }
-    finder_rule.LeftQueue -> #(Nowhere, [
-      result_frame(match_queue_result.Left, Nowhere),
-      state_frame(Nowhere),
-    ])
-    finder_rule.MatchFound(players:) -> #(Checking, [
-      sent(
-        finder_match_ready.message_id,
-        FinderMatchReady(
-          match_type: match_type.Dungeon,
-          allies_waiting: players,
-          enemies_waiting: 0,
-        ),
-        finder_match_ready.encode,
-      ),
-      state_frame(Checking),
-    ])
-    finder_rule.MemberAccepted -> #(state, [
-      sent(
-        finder_member_accepted.message_id,
-        FinderMemberAccepted(ally: 1),
-        finder_member_accepted.encode,
-      ),
-    ])
+    finder_rule.LeftQueue -> unasked(out_of_queue(match_queue_result.Left))
+    finder_rule.MatchFound(players:) ->
+      unasked(
+        #(Checking, [
+          sent(
+            finder_match_ready.message_id,
+            FinderMatchReady(
+              match_type: match_type.Dungeon,
+              allies_waiting: players,
+              enemies_waiting: 0,
+            ),
+            finder_match_ready.encode,
+          ),
+          state_frame(Checking),
+        ]),
+      )
+    finder_rule.MemberAccepted ->
+      unasked(
+        #(state, [
+          sent(
+            finder_member_accepted.message_id,
+            FinderMemberAccepted(ally: 1),
+            finder_member_accepted.encode,
+          ),
+        ]),
+      )
     finder_rule.DroppedFromCheck(why:) -> {
       let why = case why {
         finder_rule.Declined -> match_queue_result.Declined
         finder_rule.Withdrew -> match_queue_result.Left
       }
-      #(Nowhere, [
-        result_frame(match_queue_result.NotWaitingToAccept, Nowhere),
-        result_frame(why, Nowhere),
-        state_frame(Nowhere),
-      ])
+      unasked(
+        #(Nowhere, [
+          result_frame(match_queue_result.NotWaitingToAccept, Nowhere),
+          result_frame(why, Nowhere),
+          state_frame(Nowhere),
+        ]),
+      )
     }
-    finder_rule.CheckCancelled -> #(Queued, [
-      sent(
-        finder_ready_check_off.message_id,
-        FinderReadyCheckOff,
-        finder_ready_check_off.encode,
-      ),
-      state_frame(Queued),
-    ])
+    finder_rule.CheckCancelled ->
+      unasked(
+        #(Queued, [
+          sent(
+            finder_ready_check_off.message_id,
+            FinderReadyCheckOff,
+            finder_ready_check_off.encode,
+          ),
+          state_frame(Queued),
+        ]),
+      )
     finder_rule.MatchStarted(matching_game_map_id:, reset_since:) -> {
       let entering = case reset_since {
         Some(started_unix_ms) -> ResetFirst(started_unix_ms:)
         None -> AsItIs
       }
-      match_shown(
+      unasked(match_shown(
         matching_game_map_id:,
         group_id:,
         character_id:,
         stands:,
         start: Some(entering),
-      )
+      ))
     }
     finder_rule.MatchShown(matching_game_map_id:) ->
-      match_shown(
+      unasked(match_shown(
         matching_game_map_id:,
         group_id:,
         character_id:,
         stands:,
         start: None,
-      )
-    finder_rule.MatchLeft -> #(Nowhere, [match_left(), state_frame(Nowhere)])
+      ))
+    finder_rule.MatchLeft ->
+      unasked(#(Nowhere, [match_left(), state_frame(Nowhere)]))
   }
+}
+
+/// The player is out of the role check or the queue, for the reason `result` names.
+fn out_of_queue(result: MatchQueueResult) -> #(State, List(Effect)) {
+  #(Nowhere, [result_frame(result, Nowhere), state_frame(Nowhere)])
 }
 
 /// The player entered `map`.
@@ -680,7 +696,7 @@ fn asks_roles(
   random random: Bool,
   leads leads: Bool,
   may_play may_play: fn(Int) -> Bool,
-) -> #(State, List(Effect)) {
+) -> #(State, Option(finder_rule.Ask), List(Effect)) {
   let playable = list.filter(maps, may_play)
   let fits = case random {
     True -> playable != []
@@ -688,10 +704,12 @@ fn asks_roles(
   }
   let state = RoleChecking(number:, maps: playable, leads:)
   case fits {
-    True -> #(state, [state_frame(state), role_window()])
-    False -> #(state, [
-      Asks(finder_rule.RoleAnswer(check: number, reply: finder_rule.Unfit)),
-    ])
+    True -> unasked(#(state, [state_frame(state), role_window()]))
+    False ->
+      asks(
+        state,
+        finder_rule.RoleAnswer(check: number, reply: finder_rule.Unfit),
+      )
   }
 }
 

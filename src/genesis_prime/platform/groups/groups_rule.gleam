@@ -1151,12 +1151,7 @@ fn add_member(
     ),
   )
   |> then(mark_group(_, roster.group))
-  |> then(
-    finding(_, finder_rule.joined(
-      _,
-      list.map(roster.members, fn(member) { member.card.identity }),
-    )),
-  )
+  |> then(finding(_, finder_rule.joined(_, identities(roster.members))))
 }
 
 /// Takes `identity` out of the group: the lead passes to the first to have joined, a group
@@ -1231,14 +1226,27 @@ fn pass_lead(
   )
 }
 
-/// Forgets the group, its members and the join requests for it, and tells the finder of
-/// each member.
-fn drop_group(state: State, group: GroupId) -> Done {
-  let members = case dict.get(state.groups, group) {
+fn members_of(state: State, group: GroupId) -> List(Member) {
+  case dict.get(state.groups, group) {
     Ok(roster) -> roster.members
     Error(Nil) -> []
   }
-  use state <- then(forget_group(state, group))
+}
+
+fn identities(members: List(Member)) -> List(Identity) {
+  list.map(members, fn(member) { member.card.identity })
+}
+
+/// Forgets the group, its members and the join requests for it, and tells the finder of
+/// each member.
+fn drop_group(state: State, group: GroupId) -> Done {
+  let members = members_of(state, group)
+  forget_group(state, group)
+  |> then(all_parted(_, members))
+}
+
+/// Tells the finder that each of the members is out of its party.
+fn all_parted(state: State, members: List(Member)) -> Done {
   list.fold(members, #(state, []), fn(done, member) {
     use state <- then(done)
     finding(state, finder_rule.parted(_, member.card.identity))
@@ -1249,10 +1257,7 @@ fn drop_group(state: State, group: GroupId) -> Done {
 fn forget_group(state: State, group: GroupId) -> Done {
   cancel_group_requests(state, group)
   |> then(fn(state) {
-    let members = case dict.get(state.groups, group) {
-      Ok(roster) -> roster.members
-      Error(Nil) -> []
-    }
+    let members = members_of(state, group)
     let state =
       list.fold(members, state, fn(state, member) {
         forget_values(state:, identity: member.card.identity)
@@ -1337,23 +1342,21 @@ fn disband(
   let otherwise = group_action_result.DisbandFailed
   case led(state:, from:, group:, otherwise:) {
     Error(result) -> refuse(state:, from:, group:, member: from, result:)
-    Ok(roster) -> ended_group(state, roster, drop_group)
+    Ok(roster) ->
+      ended_group(state, roster)
+      |> then(all_parted(_, roster.members))
   }
 }
 
-/// Every member is told its group is disbanded, the invites its members sent end and `drop`
-/// forgets it.
-fn ended_group(
-  state: State,
-  roster: Roster,
-  drop: fn(State, GroupId) -> Done,
-) -> Done {
+/// Every member is told its group is disbanded, the invites its members sent end and the
+/// group is forgotten, which the finder is not told of.
+fn ended_group(state: State, roster: Roster) -> Done {
   let disbanded = Left(group: roster.group, reason: group_remove_reason.Disband)
   #(state, to_members(state:, members: roster.members, delivery: disbanded))
   |> then(
     cancel_invites(_, fn(invite) { is_member(roster, invite.from.identity) }),
   )
-  |> then(drop(_, roster.group))
+  |> then(forget_group(_, roster.group))
 }
 
 /// The players of a match in one party: the `others` leave the parties they are in, which the
@@ -1364,7 +1367,7 @@ fn formed(state: State, party: List(Card), others: List(Card)) -> Done {
     list.fold(others, #(state, []), fn(done, card) {
       use state <- then(done)
       case group_of(state:, identity: card.identity) {
-        Ok(roster) -> ended_group(state, roster, forget_group)
+        Ok(roster) -> ended_group(state, roster)
         Error(Nil) -> #(state, [])
       }
     })
@@ -1512,8 +1515,7 @@ fn place_of(values: MemberValues) -> #(Int, Int, Bool) {
 fn mark_group(state: State, group: GroupId) -> Done {
   case dict.get(state.groups, group) {
     Error(Nil) -> #(state, [])
-    Ok(roster) ->
-      mark(state, list.map(roster.members, fn(member) { member.card.identity }))
+    Ok(roster) -> mark(state, identities(roster.members))
   }
 }
 
@@ -1596,7 +1598,7 @@ fn found(
   let leaves_the_party =
     ask == finder_rule.LeaveMatch
     && finder_rule.held(state: state.finder, player: identity)
-    == finder_rule.Matched(alone: False, stays: False)
+    == finder_rule.Matched(finder_rule.Added)
   case leaves_the_party, group_of(state:, identity:) {
     True, Ok(roster) -> leave(state:, from: identity, group: roster.group)
     _, _ ->

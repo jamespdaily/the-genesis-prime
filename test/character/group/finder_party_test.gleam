@@ -24,11 +24,10 @@ import genesis_prime/data/message/group_join
 import genesis_prime/data/message/group_left
 import genesis_prime/data/message/match_type
 import genesis_prime/platform/groups/finder_rule.{
-  InCheck, InQueue, InRoleCheck, Matched, Nowhere,
+  Added, InCheck, InQueue, InRoleCheck, Matched, Nowhere, WithParty,
 }
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -74,10 +73,6 @@ fn party_queued(
 
 fn queued_for(scene: Scene, number: Int, maps: List(Int), role: Int) -> Scene {
   scenes.press(scene, number, scenes.maps_queue(maps, role))
-}
-
-fn frame_ids(scene: Scene, number: Int) -> List(Int) {
-  list.map(scenes.frames(scene, number), fn(frame) { frame.message_id })
 }
 
 fn result(result: Int, status: Int) -> Frame {
@@ -145,7 +140,7 @@ pub fn only_a_leader_queues_a_party_that_is_whole_and_free_test() -> Nil {
   let matched =
     check |> scenes.accept_all([1, 2]) |> scenes.press(1, scenes.leave_match())
   assert scenes.held(matched, 1) == Nowhere
-  assert scenes.held(matched, 2) == Matched(alone: False, stays: True)
+  assert scenes.held(matched, 2) == Matched(WithParty)
   refused("a member matched", matched, 1, [result(8, 0)])
 }
 
@@ -504,12 +499,12 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
   let everybody = [1, 2, 3, 4, 5]
   let matched_as = fn(why, scene, kept: List(Int)) {
     list.each(everybody, fn(number) {
+      let came = case list.contains(kept, number) {
+        True -> WithParty
+        False -> Added
+      }
       assert #(why, number, scenes.held(scene, number))
-        == #(
-          why,
-          number,
-          Matched(alone: False, stays: list.contains(kept, number)),
-        )
+        == #(why, number, Matched(came))
     })
   }
   let one_party =
@@ -537,15 +532,17 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
   })
   matched_as("two parties", merged, [1, 2, 3])
   list.each([4, 5], fn(number) {
-    let ids = frame_ids(merged, number)
+    let ids = scenes.frame_ids(merged, number)
     let after_left =
       list.drop_while(ids, fn(id) { id != group_left.message_id })
     assert list.count(ids, fn(id) { id == group_left.message_id }) == 1
       && list.contains(after_left, group_join.message_id)
       as "out of the old party, into the kept one"
   })
-  assert !list.contains(frame_ids(merged, 1), group_left.message_id)
-    && list.count(frame_ids(merged, 1), fn(id) { id == group_add.message_id })
+  assert !list.contains(scenes.frame_ids(merged, 1), group_left.message_id)
+    && list.count(scenes.frame_ids(merged, 1), fn(id) {
+      id == group_add.message_id
+    })
     == 2
     as "the kept party is told of the two it takes in"
 
@@ -565,7 +562,7 @@ pub fn a_match_keeps_the_largest_party_and_moves_the_others_into_it_test() -> Ni
     |> scenes.accept_all(everybody)
   matched_as("one party of five", whole, everybody)
   let away = scenes.disconnect(whole, 1)
-  assert scenes.held(away, 1) == Matched(alone: False, stays: True)
+  assert scenes.held(away, 1) == Matched(WithParty)
   let out =
     scenes.tell(
       whole,
@@ -649,16 +646,9 @@ fn only_logged(scene: Scene, number: Int, ask: finder_rule.Ask) -> Bool {
       state: scene.service,
       connection:,
       command: groups_rule.Finds(card: groups.card(number), ask:),
-      at_ms: scene.stepped_ms,
+      at_ms: scene.now_ms,
     )
-  let assert step.Effects(effects) = done
-  support.sends(done) == []
-  && list.any(effects, fn(effect) {
-    case effect {
-      step.Log(_) -> True
-      _ -> False
-    }
-  })
+  support.effects_but_logs(done) == [] && support.effects_of(done) != []
 }
 
 pub fn only_the_leader_leaves_a_partys_queue_test() -> Nil {

@@ -24,7 +24,7 @@ import genesis_prime/data/message/finder_state
 import genesis_prime/data/message/match_queue_result
 import genesis_prime/data/message/match_type
 import genesis_prime/platform/groups/finder_rule.{
-  InCheck, InQueue, InRoleCheck, Matched, Nowhere,
+  Added, Alone, InCheck, InQueue, InRoleCheck, Matched, Nowhere, WithParty,
 }
 import genesis_prime/platform/groups/groups_rule
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -264,12 +264,12 @@ fn reached_starts() -> List(Scene) {
     as "the runs start in a role check"
   assert scenes.held(party, 2) == InQueue
     as "the runs start with a party queued"
-  assert scenes.held(kept, 2) == Matched(alone: False, stays: True)
+  assert scenes.held(kept, 2) == Matched(WithParty)
     as "the runs start with a party matched"
-  assert scenes.held(matched, 1) == Matched(alone: False, stays: False)
+  assert scenes.held(matched, 1) == Matched(Added)
     && scenes.held(matched, 3) == InQueue
     as "the runs start in a match"
-  assert scenes.held(alone, 1) == Matched(alone: True, stays: False)
+  assert scenes.held(alone, 1) == Matched(Alone)
   all
 }
 
@@ -462,7 +462,7 @@ pub fn a_player_is_in_one_place_of_the_finder_test() -> Nil {
       list.each(online(scene), fn(number) {
         assert one_place(scenes.notices(scene, number))
         case scenes.held(scene, number) {
-          Matched(alone: False, stays: False) -> {
+          Matched(Added) -> {
             assert scenes.group_id(scene, number) != 0
               as "a player of a match of two or more is in its party"
           }

@@ -89,7 +89,7 @@ pub type Seat {
 
 /// The service, the seats, the service's timers that run as `#(due, number)`, the timers it
 /// cancelled or took, what the connections said to the service while it was still sending, the
-/// time, the time of the service's last step and the next connection number.
+/// time and the next connection number.
 pub type Scene {
   Scene(
     service: groups_rule.State,
@@ -99,7 +99,6 @@ pub type Scene {
     said: List(groups_rule.Message),
     sending: Bool,
     now_ms: Int,
-    stepped_ms: Int,
     next_connection: Int,
   )
 }
@@ -116,7 +115,6 @@ pub fn new(count: Int) -> Scene {
       said: [],
       sending: False,
       now_ms: 0,
-      stepped_ms: 0,
       next_connection: 1,
     ),
     log_in,
@@ -559,12 +557,11 @@ fn heard(scene: Scene, message: groups_rule.Message) -> Scene {
 fn served(scene: Scene, done: #(groups_rule.State, groups.Step)) -> Scene {
   let #(service, out) = done
   let outer = scene.sending
-  let scene = Scene(..scene, service:, sending: True, stepped_ms: scene.now_ms)
+  let scene = Scene(..scene, service:, sending: True)
   let assert step.Effects(effects) = out
   let scene = list.fold(effects, scene, carried_out)
   case outer, scene.said {
     True, _ -> scene
-    False, [] -> Scene(..scene, sending: False)
     False, said ->
       list.fold(said, Scene(..scene, sending: False, said: []), heard)
   }
@@ -624,6 +621,8 @@ fn delivered(scene: Scene, connection: Int, addressed: Addressed) -> Scene {
       let #(state, effects) =
         group.delivered(
           group: seat.group,
+          connection: ConnectionId(connection),
+          card: fn(_) { groups.card(number) },
           addressed:,
           may_play: finder.may_play(fixture_tables.shared(), seat.level, _),
         )
@@ -647,6 +646,11 @@ pub const finder_ids = [
 /// Every frame the player was sent since the last `cleared`, in order.
 pub fn frames(scene: Scene, number: Int) -> List(Frame) {
   list.reverse(seat(scene, number).frames)
+}
+
+/// The message ids of the frames.
+pub fn frame_ids(scene: Scene, number: Int) -> List(Int) {
+  list.map(frames(scene, number), fn(frame) { frame.message_id })
 }
 
 /// The finder's frames among them.
@@ -773,19 +777,12 @@ pub fn member_roles_frame(member: Int, roles: Int) -> Frame {
 /// The two frames of a queue taken: the entry and the state.
 pub fn queued_frames(roles: Int) -> List(Frame) {
   [
-    message_support.encoded_frame(
-      finder_queue_joined.message_id,
-      finder_queue_joined.encode(FinderQueueJoined(
-        match_type: match_type.Dungeon,
-        matching_game_map_ids: [kel_voreth_map],
-        matching_game_type_id: 0,
-        queue_flags: 0,
-        queued_match_type: match_type.Dungeon,
-        as_group: 0,
-        time_in_queue_ms: 0,
-        average_wait_ms: 45_000,
-        roles:,
-      )),
+    joined_queue_frame(
+      maps: [kel_voreth_map],
+      roles:,
+      random: 0,
+      as_group: 0,
+      average: 45_000,
     ),
     waiting_state(),
   ]

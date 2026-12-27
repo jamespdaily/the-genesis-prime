@@ -103,25 +103,28 @@ fn match_started(
   finder_rule.MatchStarted(11, reset_since: since)
 }
 
-/// A copy of the player's is asked to reset, and answers that it did.
-fn resets(outs: List(Out)) -> List(MapId) {
+/// The resets asked among `outs`: each copy, and the time a copy made new after is left.
+fn reset_asks(outs: List(Out)) -> List(#(MapId, Option(Int))) {
   list.filter_map(outs, fn(out) {
     case out {
-      AskCopy(map:, message: map_message.ResetCopy(..), ..) -> Ok(map)
+      AskCopy(
+        map:,
+        message: map_message.ResetCopy(unless_made_after_unix_ms:),
+        ..,
+      ) -> Ok(#(map, unless_made_after_unix_ms))
       _ -> Error(Nil)
     }
   })
 }
 
+/// A copy of the player's is asked to reset, and answers that it did.
+fn resets(outs: List(Out)) -> List(MapId) {
+  list.map(reset_asks(outs), fn(asked) { asked.0 })
+}
+
 /// The times the resets asked among `outs` leave a copy made new after.
 fn reset_sinces(outs: List(Out)) -> List(Option(Int)) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      AskCopy(message: map_message.ResetCopy(unless_made_after_unix_ms:), ..) ->
-        Ok(unless_made_after_unix_ms)
-      _ -> Error(Nil)
-    }
-  })
+  list.map(reset_asks(outs), fn(asked) { asked.1 })
 }
 
 fn reset_done(scene: Scene, outs: List(Out)) -> #(Scene, List(Out)) {

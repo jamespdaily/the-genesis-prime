@@ -220,12 +220,7 @@ pub fn group_feature_groups_down_answers_busy_test() -> Nil {
 fn watched(number: Int) -> State {
   group.State(
     ..group.new(),
-    service: group.Up(
-      watch: WatchId(number),
-      me: groups.id(1),
-      connection: ConnectionId(number),
-      card: groups.card(1),
-    ),
+    service: group.Up(watch: WatchId(number), me: groups.id(1)),
   )
 }
 
@@ -486,6 +481,8 @@ pub fn group_feature_drops_what_is_for_another_character_test() -> Nil {
     let taken = fn(to) {
       group.delivered(
         group: state,
+        connection: ConnectionId(1),
+        card: fn(_) { groups.card(1) },
         addressed: Addressed(to:, delivery:),
         may_play: fn(_) { False },
       ).1
