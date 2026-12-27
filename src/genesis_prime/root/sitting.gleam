@@ -25,6 +25,9 @@
 ////   the load put, so its header holds both settings and the load's manifest
 ////   (genesis_prime/data/content/manifest), read from the key the load put it under
 ////   and never from the database as it stands when the sitting begins.
+//// - A recording holds the client's bytes as they came, so one in which a player invited an
+////   account friend by email (0x0397) holds the typed address: such a sitting is never committed
+////   or attached to an issue.
 
 import genesis_prime/data/content/manifest.{type Manifest}
 import genesis_prime/platform/login/recorded_realm

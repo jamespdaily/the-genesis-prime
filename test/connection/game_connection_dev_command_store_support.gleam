@@ -307,6 +307,8 @@ pub fn through_the_store(
       store.Support(
         store.SavePlayerReport(..report, character_id: stored.character_id),
       )
+    store.AccountFriends(store.LoadAccountFriends(..)) ->
+      store.AccountFriends(store.LoadAccountFriends(account_id: stored.account))
     store.Friendships(store.AcceptFriendship(..))
     | store.Residence(store.SetPrivacy(..))
     | store.Neighbours(..)
@@ -316,6 +318,7 @@ pub fn through_the_store(
     | store.Chat(..)
     | store.KeySets(..)
     | store.OwnStatusWrite(..)
+    | store.AccountFriends(..)
     | store.Login(..)
     | store.Select(..)
     | store.World(..)
@@ -325,7 +328,7 @@ pub fn through_the_store(
     | store.Decor(..)
     | store.Market(..)
     | store.AuctionHouse(..) ->
-      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a title save or revoke, a shown title save, a bind, a settle, an add, retype, note or removal of a friendship and a place save the stored character's"
+      panic as "through_the_store makes an items ask, a recipe learn, a tradeskill save, an achievement save, a title save or revoke, a shown title save, a bind, a settle, the load of the account's friends, an add, retype, note or removal of a friendship and a place save the stored character's"
   }
   account_store_support.ask(store: stored.store, request: own)
 }

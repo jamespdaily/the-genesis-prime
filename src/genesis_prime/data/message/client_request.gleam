@@ -500,6 +500,16 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       FriendWindow(friend_window_asked.AccountSetPublicNote(message:))
     client_message.AccountSetAutoReplies(message:) ->
       FriendWindow(friend_window_asked.AccountSetAutoReplies(message:))
+    client_message.AccountFriendInviteByEmail(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendInviteByEmail(message:))
+    client_message.AccountFriendInviteByFriend(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendInviteByFriend(message:))
+    client_message.AccountFriendInviteAnswer(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendInviteAnswer(message:))
+    client_message.AccountFriendInviteSeen(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendInviteSeen(message:))
+    client_message.AccountFriendRemove(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendRemove(message:))
     client_message.NeighbourInviteRequest(message:) ->
       FriendWindow(friend_window_asked.NeighbourInviteRequest(message:))
     client_message.NeighbourInviteAnswer(message:) ->

@@ -76,7 +76,8 @@ fn loaded(stored stored: Stored) -> store.Character {
 }
 
 /// The sender in the world as the store holds it: its own id, its name and the credits its rows
-/// hold, with the entry's one ask, the read of its due mail, answered by the store.
+/// hold, with the entry's two asks, the reads of its due mail and of its account's friends,
+/// answered by the store.
 fn sender_in_the_world(stored stored: Stored) -> game_connection.State {
   unit_driver.hold_the_inbox_ask()
   let character = loaded(stored:)
@@ -100,6 +101,7 @@ fn sender_in_the_world(stored stored: Stored) -> game_connection.State {
     ))
     == []
     as "a sender with no mail is sent no inbox"
+  let #(state, _) = answered_by_store(state:, stored:, taken: listed)
   state
 }
 
@@ -119,9 +121,15 @@ fn played(stored stored: Stored) -> #(game_connection.State, List(Frame)) {
     as "the entry ends in the read of the character's due mail"
   assert character_id == stored.character_id
   let #(state, listed) = answered_by_store(state:, stored:, taken: entered)
-  assert rule_support.asked(listed) == None && !rule_support.stops(listed)
-    as "the read is the entry's last ask, and the connection goes on"
-  #(state, support.heard(taken: listed, cipher: support.keyed()))
+  let #(state, friends) = answered_by_store(state:, stored:, taken: listed)
+  assert rule_support.asked(friends) == None && !rule_support.stops(friends)
+    as "the read of the account's friends is the entry's last ask, and the connection goes on"
+  let frames =
+    list.append(
+      support.heard(taken: listed, cipher: support.keyed()),
+      support.heard(taken: friends, cipher: support.keyed()),
+    )
+  #(state, frames)
 }
 
 /// The recipient: a character of another account, named as the tests' sends name it.

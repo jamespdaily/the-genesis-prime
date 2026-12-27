@@ -74,6 +74,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Recorded sessions",
+      missing: "a replay's starting rows hold no account friend (`account_friendship`) and no account friend invite (`account_friend_invite`), so the replay lists none at entry and refuses an answer, a mark or a removal of one.",
+    ),
+    gap.Entry(
+      area: "Recorded sessions",
       missing: "a replay's starting rows hold no mail (`character_mail`) and no mailed item (`mail_item`), so the replay lists no mail of before the recording and a take of it is refused in it.",
     ),
   ]
