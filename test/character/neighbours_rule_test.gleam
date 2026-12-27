@@ -293,6 +293,14 @@ pub fn a_level_is_stored_and_shown_test() -> Nil {
   assert neighbour_support.results(outs) == []
   assert neighbour_support.changes(outs) == []
   assert after.neighbouring == state.neighbouring
+  let #(_, outs) =
+    neighbour_support.outcome(
+      state: asking,
+      rules:,
+      outcome: character_ask.Answered(store.Unavailable),
+    )
+  assert neighbour_support.ends(outs)
+    as "a store away at a level ends the connection"
 }
 
 fn card(id: Int) -> store.CharacterInfo {
