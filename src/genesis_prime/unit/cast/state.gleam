@@ -38,6 +38,7 @@ import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -186,6 +187,9 @@ pub type Caster {
     /// for a row with none and a base with no row): the tier the player holds decides it, as
     /// it does for the client (`ability_charges.at_tier`).
     charges_of: fn(Spell4BaseId) -> Option(ability_charges.Charges),
+    /// The goals of the public events the player is told of, which the prerequisite types 118
+    /// and 119 read.
+    goals: goals.Goals,
   )
 }
 

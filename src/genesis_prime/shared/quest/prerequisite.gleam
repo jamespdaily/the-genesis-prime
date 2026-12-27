@@ -73,6 +73,7 @@ import genesis_prime/shared/column_reading.{type ColumnVerdict}
 import genesis_prime/shared/combat/area.{type Pose}
 import genesis_prime/shared/player/account_entitlement
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/lasting
@@ -740,6 +741,9 @@ pub type Subject {
     checker: Option(Checker),
     /// Who the check's first unit is, for types 38 and 214.
     first_unit: FirstUnit,
+    /// The goals of the public events the checking player is told of, which types 118 and 119
+    /// read: none for a check of the character, of another player or of a creature.
+    goals: goals.Goals,
   )
 }
 
@@ -858,6 +862,7 @@ pub fn of_struck(
     seen: PlaceOnly,
     checker: Some(checker),
     first_unit: unit,
+    goals: goals.none(),
   )
 }
 
@@ -903,6 +908,7 @@ pub fn of_target(
     seen: WholeUnit,
     checker: Some(checker),
     first_unit: NonPlayer(creature2_id: creature_id),
+    goals: goals.none(),
   )
 }
 
@@ -1008,6 +1014,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     seen: WholeUnit,
     checker: None,
     first_unit: NonPlayer(creature2_id: facts.creature_id),
+    goals: goals.none(),
   )
 }
 
@@ -1039,6 +1046,7 @@ pub fn bare_subject() -> Subject {
     seen: WholeUnit,
     checker: None,
     first_unit: UnknownUnit,
+    goals: goals.none(),
   )
 }
 
@@ -1117,6 +1125,7 @@ pub fn of_wearer(
     seen: WholeUnit,
     checker: Some(checker),
     first_unit: TheChecker,
+    goals: goals.none(),
   )
 }
 
@@ -4245,5 +4254,6 @@ pub fn entering_subject(
     seen: WholeUnit,
     checker: None,
     first_unit: TheChecker,
+    goals: goals.none(),
   )
 }

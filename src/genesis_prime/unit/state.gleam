@@ -36,6 +36,7 @@ import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/item/look
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/sprint
@@ -178,6 +179,9 @@ pub type State {
     /// Where the unit is in its entry (genesis_prime/unit/stage): `Entering` from its start
     /// until `Begin`, `Entered` while it plays, `Ended` once left.
     stage: Stage,
+    /// The goals of the public events the map told the unit of, as its client holds them
+    /// (genesis_prime/shared/public_event/goals).
+    goals: goals.Goals,
   )
 }
 
@@ -269,6 +273,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     bind_held: start.bind_held,
     combat_log: combat_log_options.none,
     stage: Entering(held: [], life: []),
+    goals: goals.none(),
   )
 }
 

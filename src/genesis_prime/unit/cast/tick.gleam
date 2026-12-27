@@ -1904,6 +1904,7 @@ pub fn subject_of(
     seen: prerequisite.WholeUnit,
     checker: Some(caster.checker),
     first_unit: prerequisite.TheChecker,
+    goals: caster.goals,
   )
 }
 

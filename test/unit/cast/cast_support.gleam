@@ -62,6 +62,7 @@ import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look.{type Disguise, Disguise}
 import genesis_prime/shared/item/worn_visual.{WornVisual}
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
@@ -678,6 +679,7 @@ pub fn caster() -> Caster {
     bind_held: True,
     state_flags: 0,
     charges_of: fn(_) { None },
+    goals: goals.none(),
   )
 }
 
