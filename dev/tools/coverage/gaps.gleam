@@ -76,6 +76,7 @@ import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_sale
@@ -233,6 +234,7 @@ pub fn registry() -> List(Entry) {
     challenge.gaps(),
     schematic_book.gaps(),
     tradeskill_book.gaps(),
+    talents.gaps(),
     craft.gaps(),
     conversion.gaps(),
     grid_craft.gaps(),
