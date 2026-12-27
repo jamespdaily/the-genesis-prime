@@ -695,7 +695,9 @@ fn matched_in(
       ])
     }
   }
-  let #(scene, _) = answered_with(scene, outs, facts)
+  let #(scene, outs) = answered_with(scene, outs, facts)
+  assert dungeon_scene_support.leaves(outs) == 1 as "moved in"
+  assert joins_copy(scene) == copy as "into the match's copy"
   lands(scene, copy).0
 }
 
@@ -799,7 +801,9 @@ pub fn a_way_out_of_a_matchs_copy_leads_back_to_where_the_player_stood_test() ->
   let stormtalon = MapId(world_id: 382, instance: fresh.me.character_id)
   let plot = skyplot_property.skyplot(tables: fresh.rules.tables).entry
   let on_plot = MapId(world_id: residence_map.skyplot_world_id, instance: 5)
-  let grouped = dungeon_scene_support.in_group(fresh, 9, fresh.me)
+  let grouped =
+    dungeon_scene_support.arrives(fresh, city)
+    |> dungeon_scene_support.in_group(9, fresh.me)
   let shared = dungeon_scene_support.group_copy(9)
 
   // Each row: the case, how the player went in, its way out and where it comes out.
