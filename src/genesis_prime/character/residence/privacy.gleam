@@ -4,16 +4,25 @@
 //// by.
 
 import genesis_prime/data/gap
-import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
+import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/neighbour_level.{
+  type NeighbourLevel, Account, Normal, Roommate,
+}
+import genesis_prime/data/message/random_home.{RandomHome}
+import genesis_prime/data/message/random_homes.{RandomHomes}
 import genesis_prime/data/message/residence_privacy_level.{
-  type ResidencePrivacyLevel,
+  type ResidencePrivacyLevel, NeighborsOnly, Other, Private, Public,
+  RoommatesOnly,
 }
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
-import gleam/option.{type Option}
+import gleam/list
+import gleam/option.{type Option, None, Some}
 
-/// HousingResult 27: "Visit Failed: <name> is ignoring you."
-/// (`HousingLib.HousingResult.visit`).
+/// HousingResult codes (`HousingLib.HousingResult.visit`): "Visit Failed: <name> residence is
+/// private." and "... is ignoring you."
+const closed = 26
+
 pub const ignoring = 27
 
 /// The most homes the list holds (another server's value).
@@ -22,33 +31,90 @@ pub const most_listed = 50
 /// The random residence ids the store picks homes from when more are open than are listed.
 pub const sample_points = 75
 
-/// Whether a player enters a home: the HousingResult code that refuses it otherwise.
+/// Whether a player enters a home, else the HousingResult code that refuses it. The owner always
+/// does; a player the owner ignores never does. `link` is the level the player has as a
+/// neighbour of the home. Which level lets whom in follows the levels' names, a marked guess.
 pub fn may_enter(
-  owner _owner: Bool,
+  owner owner: Bool,
   ignored ignored: Bool,
-  level _level: ResidencePrivacyLevel,
-  link _link: Option(NeighbourLevel),
+  level level: ResidencePrivacyLevel,
+  link link: Option(NeighbourLevel),
 ) -> Result(Nil, Int) {
-  case ignored {
-    True -> Error(ignoring)
-    False -> Ok(Nil)
+  case owner, ignored {
+    True, _ -> Ok(Nil)
+    False, True -> Error(ignoring)
+    False, False ->
+      case lets_in(level, link) {
+        True -> Ok(Nil)
+        False -> Error(closed)
+      }
   }
 }
 
-/// The level as 0x010E shows it.
-pub fn bits(level _level: ResidencePrivacyLevel) -> Int {
-  0
+fn lets_in(level: ResidencePrivacyLevel, link: Option(NeighbourLevel)) -> Bool {
+  case level, link {
+    Public, _ -> True
+    NeighborsOnly, Some(_) -> True
+    RoommatesOnly, Some(Roommate) | RoommatesOnly, Some(Account) -> True
+    NeighborsOnly, None
+    | RoommatesOnly, None
+    | RoommatesOnly, Some(Normal)
+    | RoommatesOnly, Some(neighbour_level.Other(..))
+    | Private, _
+    | Other(..), _
+    -> False
+  }
 }
 
-/// The 0x0527 of these homes.
+/// The level as 0x010E shows it: a bit for each level but Public, in the client's own order
+/// (`opcode.0x10e`).
+pub fn bits(level level: ResidencePrivacyLevel) -> Int {
+  case level {
+    Public -> 0
+    NeighborsOnly -> 2
+    RoommatesOnly -> 4
+    Private | Other(..) -> 1
+  }
+}
+
+/// The 0x0527 of these homes, on the server's realm (`opcode.0x527`). No home has a name.
 pub fn list_frame(
-  homes _homes: List(store.OpenHome),
-  realm_id _realm_id: Int,
+  homes homes: List(store.OpenHome),
+  realm_id realm_id: Int,
 ) -> Frame {
-  Frame(message_id: 0, body: <<>>)
+  Frame(
+    message_id: random_homes.message_id,
+    body: bit_stream.must(
+      RandomHomes(
+        homes: list.map(homes, fn(home) {
+          RandomHome(
+            realm_id:,
+            character_id: store.character_id_number(home.owner),
+            owner_name: home.owner_name,
+            home_name: "",
+          )
+        }),
+      ),
+      random_homes.encode,
+    ),
+  )
 }
 
 /// What the server does not do for a home's privacy, and what it guesses.
 pub fn gaps() -> List(gap.Entry) {
-  []
+  list.map(
+    [
+      "a visitor already inside stays until they leave, whether the owner closes the home or evicts them",
+      "an arrival read can still move a player who camps or disconnects in the half second after arriving, as an ignoring owner's read does",
+      "a community's privacy is not kept, and the list's communities tab stays empty",
+      "a level gives a right to enter and none to decorate",
+      "a listed home has no name: renaming is not built",
+      "above 50 open homes, a home's chance to be listed depends on the closed homes before it",
+      "which level lets whom in (the owner always; a roommate or account link every level but Private; a neighbour Public and Neighbours only), a marked guess from the levels' names",
+      "a level above 3 is answered with 0x010E of the stored level alone, a marked guess",
+      "the list holds 50 homes from 75 random points, another server's value and this server's choice, marked guesses",
+      "the server sets no limit on how often a client asks for the list, a marked guess",
+    ],
+    fn(missing) { gap.Entry(area: "Housing privacy", missing:) },
+  )
 }

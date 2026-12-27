@@ -63,15 +63,16 @@ import genesis_prime/character/residence/decor
 import genesis_prime/character/residence/house
 import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
+import genesis_prime/character/residence/privacy
 import genesis_prime/character/residence/visit
 import genesis_prime/character/reward/contract_track
 import genesis_prime/character/reward/reward_rotation
 import genesis_prime/character/seat
 import genesis_prime/character/support/report
 import genesis_prime/character/title_grant
+import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
-import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
@@ -223,6 +224,7 @@ pub fn registry() -> List(Entry) {
     world_entry.gaps(),
     plot_exit.gaps(),
     visit.gaps(),
+    privacy.gaps(),
     neighbours.gaps(),
     casting.gaps(),
     daily_login.gaps(),

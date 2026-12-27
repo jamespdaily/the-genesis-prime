@@ -6554,7 +6554,7 @@ name = "random_home"
 evidence = "opcode.0x527"
 summary = "one home of 0x0527: the owner's identity, which a visit of the entry names, the owner's name and the home's name"
 fields = [
-  { name = "realm_id", kind = "unsigned", bits = 16, evidence = "opcode.0x527", named_by = "opcode.0x527" },
+  { name = "realm_id", kind = "unsigned", bits = 14, evidence = "opcode.0x527", named_by = "opcode.0x527" },
   { name = "character_id", kind = "unsigned", bits = 64, evidence = "opcode.0x527", named_by = "opcode.0x527" },
   { name = "owner_name", kind = "wide_text", evidence = "opcode.0x527", named_by = "opcode.0x527" },
   { name = "home_name", kind = "wide_text", evidence = "opcode.0x527", named_by = "opcode.0x527" },

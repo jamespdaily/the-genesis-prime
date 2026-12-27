@@ -26,7 +26,7 @@ pub type RandomHome {
 /// Writes the record's fields to the stream.
 pub fn write(writer writer: Writer, record record: RandomHome) -> Writer {
   writer
-  |> bit_stream.write_unsigned("realm_id", record.realm_id, 16)
+  |> bit_stream.write_unsigned("realm_id", record.realm_id, 14)
   |> bit_stream.write_unsigned("character_id", record.character_id, 64)
   |> bit_stream.write_wide_text("owner_name", record.owner_name)
   |> bit_stream.write_wide_text("home_name", record.home_name)
@@ -34,7 +34,7 @@ pub fn write(writer writer: Writer, record record: RandomHome) -> Writer {
 
 /// Reads the record from the stream, and the stream after it.
 pub fn read(reader: Reader) -> Result(#(RandomHome, Reader), DecodeError) {
-  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(realm_id, reader) <- result.try(bit_stream.read_unsigned(reader, 14))
   use #(character_id, reader) <- result.try(bit_stream.read_unsigned(reader, 64))
   use #(owner_name, reader) <- result.try(bit_stream.read_wide_text(reader))
   use #(home_name, reader) <- result.try(bit_stream.read_wide_text(reader))

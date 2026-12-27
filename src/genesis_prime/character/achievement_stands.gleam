@@ -64,8 +64,8 @@ pub fn subjects(
         achievement_earn.Achievement(achievement_id:) ->
           set.contains(achieved, achievement_id)
         achievement_earn.ItemGained(item2_id:) -> set.contains(held, item2_id)
-        // A level, a standing, a tier, a path total, a friend and an open taxi node are read
-        // from the state below; the rest are events.
+        // A level, a standing, a tier, a path total, a friend, a neighbour and an open taxi
+        // node are read from the state below; the rest are events.
         achievement_earn.Creature(..)
         | achievement_earn.Zone(..)
         | achievement_earn.UsedCreature(..)
@@ -82,6 +82,7 @@ pub fn subjects(
         | achievement_earn.GuildJoined
         | achievement_earn.GroupJoined
         | achievement_earn.FriendAdded
+        | achievement_earn.NeighbourGained
         | achievement_earn.PathMissionsCompleted(..)
         | achievement_earn.MissionKindCompleted(..)
         | achievement_earn.TaxiNodeOpen(..)
@@ -105,11 +106,16 @@ pub fn subjects(
       True -> [achievement_earn.FriendAdded]
       False -> []
     },
+    case has_neighbour(state:) {
+      True -> [achievement_earn.NeighbourGained]
+      False -> []
+    },
     open_taxis(state:, tables:),
   ])
 }
 
-/// What an input added to the state that only the state shows: a first group, guild or friend,
+/// What an input added to the state that only the state shows: a first group, guild, friend or
+/// neighbour,
 /// the path totals once a mission more is completed or the path changed, the open taxi nodes once
 /// the level or the nodes unlocked changed, and one subject for each challenge completed. Every
 /// step is judged for it (`character_rule.progress_gained`), so each comparison is skipped where
@@ -142,6 +148,14 @@ pub fn gained(
     True -> [achievement_earn.FriendAdded]
     False -> []
   }
+  let neighboured = case
+    before.neighbouring != after.neighbouring
+    && !has_neighbour(state: before)
+    && has_neighbour(state: after)
+  {
+    True -> [achievement_earn.NeighbourGained]
+    False -> []
+  }
   let missions = case
     before.loaded.path != after.loaded.path
     || before.path_book.rows != after.path_book.rows
@@ -170,11 +184,23 @@ pub fn gained(
         ),
       )
   }
-  list.flatten([grouped, guilded, befriended, missions, taxis, challenges])
+  list.flatten([
+    grouped,
+    guilded,
+    befriended,
+    neighboured,
+    missions,
+    taxis,
+    challenges,
+  ])
 }
 
 fn has_friend(state state: State) -> Bool {
   list.any(state.friendships, friendship.is_friend)
+}
+
+fn has_neighbour(state state: State) -> Bool {
+  !list.is_empty(state.neighbouring.neighbours)
 }
 
 fn completed_missions(state state: State) -> Int {

@@ -185,6 +185,8 @@ fn outside_the_world(
         | option.Some(character_ask.Decorating(..))
         | option.Some(character_ask.FindingHome(..))
         | option.Some(character_ask.ReadingHome(..))
+        | option.Some(character_ask.SavingPrivacy(..))
+        | option.Some(character_ask.ListingHomes(..))
         | option.Some(character_ask.FindingNeighbour(..))
         | option.Some(character_ask.Neighbouring(..))
         | option.Some(character_ask.Gathering(..))

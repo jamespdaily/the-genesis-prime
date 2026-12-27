@@ -1024,8 +1024,24 @@ fn at_the_saved_home(
 ) -> Loaded {
   let then = fn(answer, bind_places) {
     let at_home = fn(place, held) { enter(place, held, visit.NotVisiting) }
-    case answer, residence {
-      Some(store.HomeFound(home:, ignored: False, ..)), _ ->
+    let lets_in = case answer {
+      Some(store.HomeFound(home:, ignored:, level:, link:)) ->
+        privacy.may_enter(
+          owner: home.owner == character.character_id,
+          ignored:,
+          level:,
+          link:,
+        )
+        |> result.replace(home)
+        |> option.from_result
+      Some(store.HomeRead(..))
+      | Some(store.NoHome(..))
+      | Some(store.NoOwner)
+      | Some(store.OpenHomes(..))
+      | None -> None
+    }
+    case lets_in, residence {
+      Some(home), _ ->
         enter(
           house_door.visitor_entry_place(
             tables:,
@@ -1035,8 +1051,8 @@ fn at_the_saved_home(
           None,
           visit.Entering(home:),
         )
-      _, Some(_) -> at_home(skyplot_property.skyplot(tables).entry, None)
-      _, None ->
+      None, Some(_) -> at_home(skyplot_property.skyplot(tables).entry, None)
+      None, None ->
         case
           plot_exit.way_off(
             held: return_place,

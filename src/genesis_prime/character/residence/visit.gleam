@@ -1,5 +1,6 @@
 //// Which home a player of the Skyplot stands on, and what a visitor is sent of it: a visit of
-//// another player's home (0x0531) and the way back to one's own (0x052E).
+//// another player's home (0x0531) and the way back to one's own (0x052E). A press that sets
+//// who may enter (0x00C9) or asks for the random homes (0x052D) is judged here too.
 ////
 //// ```text
 ////   NotVisiting ──(the store finds the home)──▶ Entering ──(first read)──▶ Shown
@@ -19,6 +20,7 @@ import genesis_prime/data/message/housing_visit_asked.{
   type HousingVisitAsked, RandomHomesRequest, ResidencePrivacyRequest,
   TakeMeHomeRequest, VisitHomeRequest,
 }
+import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
 import genesis_prime/data/message/residence_privacy_level.{
   type ResidencePrivacyLevel,
 }
@@ -35,6 +37,7 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 
 /// HousingResult codes (`HousingLib.HousingResult.visit`, `HousingLib.HousingResult`). Which of
@@ -116,12 +119,11 @@ pub type Read {
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "every home is open to every player of the realm, of either faction: no privacy a player sets is kept or applied, a marked guess",
       "a visit of a community's home: it is refused with HousingResult 23, a marked guess",
       "the HousingResult a refused visit answers where the client's texts name no cause (15 for a visit asked off a plot; 23 for a dead player, a target no record names, one of another realm, none or several targets and a store that gave no answer): marked guesses",
       "a house the owner changes around a visitor who is inside it: the visitor is put at the plot's arrival place, a marked guess",
       "a login on a visited plot saved inside a house: the visitor enters at the inside door of the standing house, since nothing stored says which house the place was saved in, a marked guess",
-      "the achievements for having many visitors at once: no visitor is counted",
+      "the achievements for having many visitors at once (Achievement 4803, 4968, 4969, 4970): no visitor is counted",
     ],
     fn(missing) { gap.Entry(area: "Housing visit", missing:) },
   )
@@ -150,17 +152,36 @@ pub fn shown_decor(
   }
 }
 
-/// A press of a visit or of the way home. Both start only on a plot, from a living player.
-/// Every home is open to every player of the realm, of either faction: a marked guess.
+/// What the player asks of homes: a visit or the way home, which start only on a plot and from
+/// a living player, and who may enter its own home or the random homes, which start anywhere.
+/// A home is open to either faction, a marked guess.
 pub fn judge(
   asked asked: HousingVisitAsked,
   visitor visitor: Visitor,
 ) -> Judged {
   case asked {
-    ResidencePrivacyRequest(..) -> Stays(why: "no privacy level is kept")
-    RandomHomesRequest(..) -> Stays(why: "no home is listed")
+    ResidencePrivacyRequest(message:) -> level_asked(message.level, visitor)
+    RandomHomesRequest(..) -> Lists
     TakeMeHomeRequest(..) -> moving(visitor, own_home)
     VisitHomeRequest(message:) -> moving(visitor, target(message, _))
+  }
+}
+
+/// The player sets who may enter its home (`opcode.0xc9`).
+fn level_asked(level: ResidencePrivacyLevel, visitor: Visitor) -> Judged {
+  case visitor.residence, level {
+    None, _ -> refused_own(visitor, decor.no_home)
+    Some(_), residence_privacy_level.Other(number) ->
+      Unsaved(
+        why: "privacy level "
+        <> int.to_string(number)
+        <> " is none the client names",
+      )
+    Some(_), residence_privacy_level.Public
+    | Some(_), residence_privacy_level.NeighborsOnly
+    | Some(_), residence_privacy_level.RoommatesOnly
+    | Some(_), residence_privacy_level.Private
+    -> Saves(level:)
   }
 }
 
@@ -261,24 +282,42 @@ pub fn found(
           refused_own(visitor, unvisitable)
       }
     store.NoHome(owner_name:) -> Refused(code: decor.no_home, name: owner_name)
-    store.HomeFound(home:, ignored: True, ..) ->
-      Refused(code: privacy.ignoring, name: home.owner_name)
-    store.HomeFound(home:, ignored: False, ..) -> {
-      use <- bool.lazy_guard(home.owner == visitor.character_id, fn() {
-        own_home(visitor)
-      })
-      let stood = stood_on(visit: visitor.visit, own: visitor.residence)
-      case
-        option.map(stood, fn(stood) { stood.residence_id })
-        == Some(home.residence.residence_id)
-      {
-        True -> Stays(why: "the player is on that home's plot already")
-        False -> Joins(home:)
+    store.HomeFound(home:, ignored:, level:, link:) ->
+      case entry_of(visitor, home, ignored, level, link) {
+        Error(code) -> Refused(code:, name: home.owner_name)
+        Ok(Nil) -> {
+          use <- bool.lazy_guard(home.owner == visitor.character_id, fn() {
+            own_home(visitor)
+          })
+          let stood = stood_on(visit: visitor.visit, own: visitor.residence)
+          case
+            option.map(stood, fn(stood) { stood.residence_id })
+            == Some(home.residence.residence_id)
+          {
+            True -> Stays(why: "the player is on that home's plot already")
+            False -> Joins(home:)
+          }
+        }
       }
-    }
     store.HomeRead(..) | store.OpenHomes(..) ->
       panic as "the store answered whose home with another answer"
   }
+}
+
+/// Whether the visitor enters the home (`privacy.may_enter`).
+fn entry_of(
+  visitor: Visitor,
+  home: store.Home,
+  ignored: Bool,
+  level: ResidencePrivacyLevel,
+  link: Option(NeighbourLevel),
+) -> Result(Nil, Int) {
+  privacy.may_enter(
+    owner: home.owner == visitor.character_id,
+    ignored:,
+    level:,
+    link:,
+  )
 }
 
 /// No answer to whose home was asked for.
@@ -369,36 +408,43 @@ pub fn read(
   case visit {
     NotVisiting -> Kept(visit:)
     Entering(home:) -> first_read(tables, visitor, home, answer)
-    Shown(home:, decor: held, unread:) ->
+    Shown(home:, decor: held, unread:) -> {
+      // A home that shut the visitor out meanwhile, or gave no answer, changes nothing shown,
+      // and what was asked for is read again with the next change.
+      let kept = fn() {
+        let unread = case rows {
+          store.EveryRow -> Unread(..unread, house: True)
+          store.OnlyRows(decor_ids:) ->
+            Unread(
+              ..unread,
+              decor_ids: list.fold(decor_ids, unread.decor_ids, set.insert),
+            )
+        }
+        Kept(visit: Shown(home:, decor: held, unread:))
+      }
       case answer {
-        Some(store.HomeRead(home: now, ignored: False, decor: stored, ..)) ->
-          later_read(
-            tables:,
-            realm_id: visitor.realm_id,
-            shown: home,
-            held:,
-            unread:,
-            rows:,
-            now:,
-            stored:,
-          )
-        Some(store.HomeRead(ignored: True, ..))
-        | Some(store.HomeFound(..))
+        Some(store.HomeRead(home: now, ignored:, level:, link:, decor: stored)) ->
+          case result.is_ok(entry_of(visitor, now, ignored, level, link)) {
+            False -> kept()
+            True ->
+              later_read(
+                tables:,
+                realm_id: visitor.realm_id,
+                shown: home,
+                held:,
+                unread:,
+                rows:,
+                now:,
+                stored:,
+              )
+          }
+        Some(store.HomeFound(..))
         | Some(store.NoHome(..))
         | Some(store.NoOwner)
         | Some(store.OpenHomes(..))
-        | None -> {
-          let unread = case rows {
-            store.EveryRow -> Unread(..unread, house: True)
-            store.OnlyRows(decor_ids:) ->
-              Unread(
-                ..unread,
-                decor_ids: list.fold(decor_ids, unread.decor_ids, set.insert),
-              )
-          }
-          Kept(visit: Shown(home:, decor: held, unread:))
-        }
+        | None -> kept()
       }
+    }
   }
 }
 
@@ -410,25 +456,27 @@ fn first_read(
   answer: Option(store.HomeAnswer),
 ) -> Read {
   case answer {
-    Some(store.HomeRead(home:, ignored: False, decor: stored, ..)) -> {
-      let frames =
-        list.append(
-          house_frames(tables, visitor.realm_id, home),
-          decor.entry_frames(
-            realm_id: visitor.realm_id,
-            residence: home.residence,
-            decor: stored,
-          ),
-        )
-      Showing(
-        visit: Shown(home:, decor: stored, unread: settled()),
-        frames:,
-        plug: other_building(tables, entering.residence, home.residence),
-        replaced: False,
-      )
-    }
-    Some(store.HomeRead(home:, ignored: True, ..)) ->
-      Unshown(code: privacy.ignoring, name: home.owner_name)
+    Some(store.HomeRead(home:, ignored:, level:, link:, decor: stored)) ->
+      case entry_of(visitor, home, ignored, level, link) {
+        Error(code) -> Unshown(code:, name: home.owner_name)
+        Ok(Nil) -> {
+          let frames =
+            list.append(
+              house_frames(tables, visitor.realm_id, home),
+              decor.entry_frames(
+                realm_id: visitor.realm_id,
+                residence: home.residence,
+                decor: stored,
+              ),
+            )
+          Showing(
+            visit: Shown(home:, decor: stored, unread: settled()),
+            frames:,
+            plug: other_building(tables, entering.residence, home.residence),
+            replaced: False,
+          )
+        }
+      }
     Some(store.HomeFound(..))
     | Some(store.NoHome(..))
     | Some(store.NoOwner)
