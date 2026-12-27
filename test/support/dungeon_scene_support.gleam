@@ -2,12 +2,15 @@
 //// character's rule, the maps it stands in and the groups it is told of. The expected values are
 //// each test's.
 
+import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_rule.{
   type Out, type Rules, AskMap, Joins, ToUnit,
 }
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/choose_resurrection.{ChooseResurrection}
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
@@ -15,15 +18,26 @@ import genesis_prime/platform/groups/groups_rule.{
   type Delivery, type Identity, Addressed,
 }
 import genesis_prime/platform/store/store
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/unit/unit_facts.{type Facts}
+import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/life/life
 import genesis_prime/unit/message as unit_message
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/out as unit_out
+import genesis_prime/unit/player/objective
+import genesis_prime/unit/state as unit_state
 import gleam/list
 import gleam/option.{None, Some}
+import root/unit_take_support
 import support/character_rule_driver_support.{type Player} as driver
 import support/facts_support
 import support/friendship_support
 import support/groups_rule_support as groups
+import support/place_support
+import support/public_event_support
 import support/quest_plan_support
+import unit/life/player_life_support
 
 /// The player of these tests in the world, with its identity to the groups.
 pub type Scene {
@@ -145,4 +159,89 @@ pub fn start_place() -> Place {
 /// Kel Voreth's return place, `WorldLocation2 24997`.
 pub fn return_place() -> Place {
   quest_plan_support.place_of(location_id: 24_997)
+}
+
+/// A place far inside Kel Voreth.
+pub fn deep_inside() -> Place {
+  place_support.at(
+    world_id: 1336,
+    world_zone_id: 1662,
+    x: 400.0,
+    y: -870.0,
+    z: 300.0,
+  )
+}
+
+/// The unit of a player of level 22 that stands at `place`, as it is after a relog there,
+/// alive or dead.
+pub fn unit_at(place place: Place, dead dead: Bool) -> unit_state.State {
+  let unit = unit_take_support.entered_as(class_id: 4, level: 22)
+  unit_state.State(
+    ..unit,
+    entered_at: place,
+    movement: movement.entered(place:),
+    life: case dead {
+      True -> player_life_support.dead()
+      False -> unit.life
+    },
+  )
+}
+
+/// What the unit does with its player's choice of the resurrection window (`opcode.0x15a`).
+pub fn chose(
+  unit unit: unit_state.State,
+  choice choice: Int,
+) -> #(unit_state.State, List(unit_out.Out)) {
+  life.life_message(
+    entered: unit,
+    unit_settings: world_entry_support.unit_settings(),
+    now: world_entry_support.now(),
+    chosen: ChooseResurrection(
+      unit_id: unit.unit_id,
+      choice:,
+      caster_unit_id: 0,
+    ),
+  )
+}
+
+/// What the unit does with its character's word to move it out.
+pub fn moved_out(
+  unit unit: unit_state.State,
+) -> #(unit_state.State, List(unit_out.Out)) {
+  unit_take_support.take(
+    state: unit,
+    input: unit_input.FromCharacter(unit_message.MovedOut(from: unit.character)),
+  )
+}
+
+/// The unit after its cast used the object of `creature_id`.
+pub fn used_object(
+  unit unit: unit_state.State,
+  creature_id creature_id: Int,
+) -> #(unit_state.State, List(unit_out.Out)) {
+  let target = public_event_support.creature(creature_id, 219)
+  objective.used(
+    entered: unit,
+    unit_settings: world_entry_support.unit_settings(),
+    now: world_entry_support.now(),
+    target:,
+    event: objective_event.Used(
+      target:,
+      checklist_index: 0,
+      unit: objective_event.SpawnedUnit(unit_id: 5, spawn_id: SpawnId(5)),
+      by_item: False,
+    ),
+  )
+}
+
+/// The moves the unit asks its character for among `outs`.
+pub fn moves_asked(
+  outs outs: List(unit_out.Out),
+) -> List(character_message.Move) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      unit_out.ToCharacter(character_message.MapChange(move:, ..)) -> Ok(move)
+      _ -> Error(Nil)
+    }
+  })
 }
