@@ -14,14 +14,14 @@
 //// ```
 //// used     = the points of the five entries, plus 0.25 of its points for each socket whose
 ////            property is not of the socket's element
-//// chance   = (used / scale - 1) x 5.0 x core factor, held to 0..1, x (1 - risk reduction)
-//// highest  = 0.3 x (1 - risk reduction)
-////
-//// with talents: chance = clamp((used / scale - 1) x 5.0 x core factor x (1 - cut), 0, 1) x
-//// (1 - risk), highest = min(0.8, 0.3 + added) x (1 - cut) x (1 - risk), and `Values` holds
-//// the rest
+//// chance   = (used / scale - 1) x 5.0 x core factor x (1 - cut), held to 0..1,
+////            x (1 - risk reduction)
+//// highest  = min(0.8, 0.3 + added) x (1 - cut) x (1 - risk reduction)
 //// cost     = the item's buy price at the core's level x 0.125, cut to a whole number
 //// ```
+////
+//// `cut` and `added` are talents', 0 with none; `Values` holds them and the other figures a
+//// talent changes, the mismatch share of `used` among them.
 ////
 //// GameFormula 1246 holds 0.25, 0.3 and 5.0, 1247 the core factor's quality 3 and 0.05 a step,
 //// 1257 the 0.125 and 1316 the 0.15 of Entitlement 22 (`0x140592020`, `0x140592140`,
@@ -124,10 +124,7 @@ pub fn values(
       material_type_id: 0,
     )
   }
-  // The client multiplies the cut sum by the 32-bit 0.01; a division would round another way.
-  let hundredths = fn(amount) {
-    float32.product(int.to_float(whole(amount)), float32.rounded(hundredth))
-  }
+  let hundredths = fn(amount) { hundredths_of(count: whole(amount)) }
   Values(
     charge_step: int.max(
       1,
@@ -148,6 +145,12 @@ pub fn values(
     failure_cut: hundredths(talent_bonus.FailureCut),
     highest_added: hundredths(talent_bonus.HighestChanceAdded),
   )
+}
+
+/// `count` hundredths as the client makes them: it multiplies by the 32-bit 0.01, and a
+/// division would round another way.
+fn hundredths_of(count count: Int) -> Float {
+  float32.product(int.to_float(count), float32.rounded(hundredth))
 }
 
 /// The split byte of an Assault and Support split of `step` of the split's steps (`0x1405917b0`).
@@ -185,14 +188,7 @@ pub fn risk_reduction(
   overcharge_count overcharge_count: Int,
   bonus bonus: Bool,
 ) -> Float {
-  let counted =
-    float.min(
-      float32.product(
-        int.to_float(overcharge_count),
-        float32.rounded(hundredth),
-      ),
-      1.0,
-    )
+  let counted = float.min(hundredths_of(count: overcharge_count), 1.0)
   let extra = case bonus {
     True ->
       formula_requirement.required_row(tables:, id: risk_formula).datafloat0

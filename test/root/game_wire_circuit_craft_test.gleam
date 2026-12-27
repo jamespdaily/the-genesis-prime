@@ -22,6 +22,7 @@
 
 import bots/bot_frames
 import bots/game_client
+import character/craft_bench
 import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/data/message/item_move.{ItemMove}
 import genesis_prime/data/message/item_place.{ItemPlace}
@@ -31,11 +32,8 @@ import genesis_prime/data/message/tradeskill_circuit_finish.{
 import genesis_prime/data/message/tradeskill_craft.{TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_result
 import genesis_prime/data/message/tradeskill_current_craft
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{HeldTradeskill}
-import genesis_prime/shared/tradeskill/circuit
-import genesis_prime/shared/tradeskill/talent_bonus
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -289,7 +287,7 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
       press:,
       socket_groups: group,
       entitlements: dict.new(),
-      values: untalented(tables),
+      values: craft_bench.untalented(tables),
     )
     as "the window shows figures for the finish"
   assert shown.chance == 0.0 && shown.cost > 0
@@ -331,16 +329,6 @@ pub fn a_player_makes_and_wears_a_circuit_weapon_test() -> Nil {
     as "the weapon is worn and keeps what it was made with"
   game_client.close(game:)
   login_support.stop(started)
-}
-
-/// A Weaponsmith's figures for its weapon with no talent.
-fn untalented(tables tables: table_store.Tables) -> circuit.Values {
-  circuit.values(
-    tables: tables,
-    bonuses: talent_bonus.none(),
-    tradeskill_id: 1,
-    output_type_id: 51,
-  )
 }
 
 /// The id of the client's 0x84C.

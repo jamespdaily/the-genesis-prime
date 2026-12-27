@@ -636,6 +636,15 @@ pub fn unpinned(
   }
 }
 
+/// The 0x854 of a circuit craft held, sent again for the craft window to redraw its limits,
+/// none for a grid craft or no craft.
+pub fn redrawn(current current: Option(CurrentCraft)) -> List(Frame) {
+  case current {
+    Some(held) if held.socket_groups != 0 -> [frame(current:)]
+    Some(_) | None -> []
+  }
+}
+
 /// The 0x854 that tells the client the craft it holds, schematic 0 for none: it rebuilds the
 /// window (`opcode.0x854`). The rune word holds a circuit craft's elements; the first circuit
 /// word pins no property, the catalysts are 0, as none is built, and the three multipliers 1.0,

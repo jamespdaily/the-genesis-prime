@@ -17,6 +17,7 @@
 //// - Item2 84107 is a power core of level 18 and quality 2, 82641 of level 10 and quality 3.
 
 import character/character_loot_support
+import character/craft_bench
 import genesis_prime/character/item/currency
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/tradeskill/circuit_craft
@@ -30,8 +31,6 @@ import genesis_prime/data/table/item_stat
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/craft_spell
-import genesis_prime/shared/tradeskill/circuit
-import genesis_prime/shared/tradeskill/talent_bonus
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -86,7 +85,7 @@ fn figures(
       press: press(core:, charges:),
       socket_groups: groups,
       entitlements:,
-      values: untalented(),
+      values: craft_bench.untalented(fixture_tables.shared()),
     )
     as "the window shows figures for these inputs"
   figures
@@ -152,7 +151,11 @@ pub fn the_elements_are_drawn_evenly_over_all_six_test() -> Nil {
   assert circuit_craft.draw_bytes(sockets:) == 8 as "one word for each socket"
   list.each([1, 2, 3, 4, 5, 6], fn(group) {
     let #(low, high) = words_of(group:)
-    assert circuit_craft.elements(sockets:, blocked: [], entropy: <<low:32, high:32>>)
+    assert circuit_craft.elements(
+        sockets:,
+        drawable: [1, 2, 3, 4, 5, 6],
+        entropy: <<low:32, high:32>>,
+      )
       == group + group * 8
       as "a sixth of the words give each element"
   })
@@ -233,14 +236,4 @@ pub fn every_circuit_recipe_has_leading_sockets_of_six_elements_and_a_fail_item_
       supply_satchel.material_of(tables:, item2_id: Item2Id(core.id))
       as "a core is a satchel material"
   })
-}
-
-/// A Weaponsmith's figures for its weapon with no talent.
-fn untalented() -> circuit.Values {
-  circuit.values(
-    tables: fixture_tables.shared(),
-    bonuses: talent_bonus.none(),
-    tradeskill_id: 1,
-    output_type_id: 51,
-  )
 }

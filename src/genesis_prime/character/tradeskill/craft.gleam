@@ -49,6 +49,7 @@ import genesis_prime/platform/store/hobby
 import genesis_prime/platform/store/store.{
   type HeldItem, type HeldMaterial, type HeldTradeskill,
 }
+import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/interaction_player
@@ -444,28 +445,24 @@ fn material_saved(
   material_item2_id material_item2_id: Int,
   bonuses bonuses: talent_bonus.Bonuses,
 ) -> Int {
-  let types = {
-    use output_type_id <- result.try(talent_bonus.item_type(
+  {
+    use output <- result.try(item_property.item_row(
       tables:,
       item2_id: schematic.item2_id_output,
     ))
-    use material_type_id <- result.map(talent_bonus.item_type(
+    use material <- result.map(item_property.item_row(
       tables:,
       item2_id: material_item2_id,
     ))
-    #(output_type_id, material_type_id)
+    talent_bonus.sum(
+      bonuses:,
+      amount: talent_bonus.MaterialSaved,
+      tradeskill_id: schematic.trade_skill_id,
+      output_type_id: output.item2_type_id,
+      material_type_id: material.item2_type_id,
+    )
   }
-  case types {
-    Ok(#(output_type_id, material_type_id)) ->
-      talent_bonus.sum(
-        bonuses:,
-        amount: talent_bonus.MaterialSaved,
-        tradeskill_id: schematic.trade_skill_id,
-        output_type_id:,
-        material_type_id:,
-      )
-    Error(Nil) -> 0
-  }
+  |> result.unwrap(0)
 }
 
 /// Every material of the recipe taken from the satchel first and then the bags, or the material

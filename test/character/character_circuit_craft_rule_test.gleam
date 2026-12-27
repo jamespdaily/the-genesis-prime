@@ -49,8 +49,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/grid_point
 import genesis_prime/platform/store/store.{type CurrentCraft, CurrentCraft}
 import genesis_prime/shared/spell/craft_spell
-import genesis_prime/shared/tradeskill/circuit
-import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/sight/shown
 import gleam/dict
@@ -673,7 +671,7 @@ pub fn a_roll_below_the_chance_fails_and_a_roll_at_it_passes_test() -> Nil {
       press:,
       socket_groups: air_fire,
       entitlements: dict.new(),
-      values: untalented(),
+      values: craft_bench.untalented(character_tables.shared()),
     )
     as "the window shows figures"
   let boundary = float.round(shown.chance *. 4_294_967_296.0)
@@ -915,16 +913,6 @@ pub fn each_finish_message_takes_only_its_own_kind_of_recipe_test() -> Nil {
   )
 }
 
-/// A Weaponsmith's figures for its weapon with no talent.
-fn untalented() -> circuit.Values {
-  circuit.values(
-    tables: character_tables.shared(),
-    bonuses: talent_bonus.none(),
-    tradeskill_id: 1,
-    output_type_id: 51,
-  )
-}
-
 /// The Weaponsmith bonuses the talent tests pick, each in a tier that offers it: kinds 8 and 13
 /// (359), kind 1 (303), kind 3 (309), kind 9 (306), kind 21 (308), kind 6 for the material item
 /// types 521 and 540 (305), and kind 12 for Fire (310), Earth (311) and Life (312).
@@ -958,11 +946,10 @@ fn picked(
 
 /// What the item of a finish with these picks and this press is made with.
 fn made_with(
-  picks picks: List(Int),
+  picks picks: List(store.HeldTalent),
   press press: TradeskillCircuitFinish,
 ) -> store.Crafted {
-  let bench =
-    bench(Setup(..crafting(), picks: picked(tradeskill: 1, bonuses: picks)))
+  let bench = bench(Setup(..crafting(), picks:))
   let #(_, outs) = finished(bench:, press:, word: passing_roll)
   let assert store.FinishCircuit(placed: [placed], ..) = the_ask(outs:)
     as "the finish is asked"
@@ -977,12 +964,23 @@ pub fn a_finish_is_judged_with_the_talents_held_at_the_finish_test() -> Nil {
   let five = charged([5, -5, 0, 0, 0])
   let one = charged([1, -1, 0, 0, 0])
   let second_step = TradeskillCircuitFinish(..press(), split_step: 2)
-  assert made_with(picks: [more_charge], press: five).charges
+  assert made_with(
+      picks: picked(tradeskill: 1, bonuses: [more_charge]),
+      press: five,
+    ).charges
     == [5, -5, 0, 0, 0]
     as "a charge of 160 passes a limit of 160"
-  assert made_with(picks: [finer_clicks], press: one).charge_step == 16
+  assert made_with(
+      picks: picked(tradeskill: 1, bonuses: [finer_clicks]),
+      press: one,
+    ).charge_step
+    == 16
     as "the finer click is stored on the item"
-  assert made_with(picks: [finer_split], press: second_step).split == 255
+  assert made_with(
+      picks: picked(tradeskill: 1, bonuses: [finer_split]),
+      press: second_step,
+    ).split
+    == 255
     as "the second step of two is all to Support"
   assert made_with(picks: [], press: one).charge_step == 32 as "no talent"
   // The same presses after a reset took the talent: refused, and nothing is taken.
@@ -1052,14 +1050,8 @@ pub fn only_the_mark_talent_names_the_maker_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(why, picks, maker) = row
-    let bench = bench(Setup(..crafting(), picks:))
-    let #(_, outs) = finished(bench:, press: press(), word: passing_roll)
-    let assert store.FinishCircuit(placed: [placed], ..) = the_ask(outs:)
-      as "the finish is asked"
-    let assert [stack] = placed.make as "one new stack"
-    let assert Some(made) = stack.words.crafted
-      as "it keeps what it was made with"
-    assert made.crafter_character_id == maker as why
+    assert made_with(picks:, press: press()).crafter_character_id == maker
+      as why
   })
 }
 

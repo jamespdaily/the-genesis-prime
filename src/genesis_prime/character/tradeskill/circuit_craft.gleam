@@ -151,10 +151,10 @@ pub type Figures {
   Figures(chance: Float, highest: Float, cost: Int)
 }
 
-/// A start the rule accepts, before the elements of its sockets are drawn, `blocked` those the
-/// talents keep from being drawn.
+/// A start the rule accepts, before the elements of its sockets are drawn, `drawable` those the
+/// talents leave to be drawn.
 pub type Starting {
-  Starting(start: grid_craft.Start, sockets: List(Bool), blocked: List(Int))
+  Starting(start: grid_craft.Start, sockets: List(Bool), drawable: List(Int))
 }
 
 /// A finish the rule accepts, before its roll: what a passed craft gives and what a failed one
@@ -178,12 +178,10 @@ pub fn draw_bytes(sockets sockets: List(Bool)) -> Int {
 /// socket.
 pub fn elements(
   sockets sockets: List(Bool),
-  blocked blocked: List(Int),
+  drawable drawable: List(Int),
   entropy entropy: BitArray,
 ) -> Int {
-  let left =
-    list.filter(all_elements, fn(element) { !list.contains(blocked, element) })
-  let count = list.length(left)
+  let count = list.length(drawable)
   list.index_fold(
     sockets,
     #(0, random.words(entropy)),
@@ -191,7 +189,7 @@ pub fn elements(
       let #(groups, words) = drawn
       case socket, words {
         True, [word, ..rest] -> {
-          let group = case list.drop(left, random.scaled(word:, count:)) {
+          let group = case list.drop(drawable, random.scaled(word:, count:)) {
             [group, ..] -> group
             [] -> panic as "at most three elements are blocked"
           }
@@ -268,8 +266,8 @@ pub fn start(
       socket_groups: 0,
     ),
     sockets: slots,
-    blocked: list.filter(all_elements, fn(element) {
-      talent_bonus.held(
+    drawable: list.filter(all_elements, fn(element) {
+      !talent_bonus.held(
         bonuses:,
         flag: talent_bonus.ElementBlocked,
         tradeskill_id: schematic.trade_skill_id,
@@ -586,18 +584,16 @@ pub fn judge(
   use entry <- result.try(
     craft.usable_entry(book:, tables:, schematic:) |> result.map_error(Shared),
   )
-  use output_type_id <- result.try(
-    talent_bonus.item_type(tables:, item2_id: schematic.item2_id_output)
-    |> result.replace_error(
-      Build(item_property.NoRow(table: "Item2", id: schematic.item2_id_output)),
-    ),
+  use output <- result.try(
+    item_property.item_row(tables:, item2_id: schematic.item2_id_output)
+    |> result.map_error(Build),
   )
   let values =
     circuit.values(
       tables:,
       bonuses:,
       tradeskill_id: schematic.trade_skill_id,
-      output_type_id:,
+      output_type_id: output.item2_type_id,
     )
   // The item names its maker only when a talent says so ("add your mark"); 0 names none.
   let crafter_character_id = case
@@ -605,7 +601,7 @@ pub fn judge(
       bonuses:,
       flag: talent_bonus.MakersMark,
       tradeskill_id: schematic.trade_skill_id,
-      second: output_type_id,
+      second: output.item2_type_id,
     )
   {
     True -> crafter_character_id
@@ -728,7 +724,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Crafting",
-      missing: "the element of each socket, drawn evenly among six, which place gives the core, the credits, the fail item, the failXp and no achievement of a failed craft and the item its 0x853 names: guesses, as no client rule says",
+      missing: "the element of each socket, drawn evenly among six or those a talent leaves, which place gives the core, the credits, the fail item, the failXp and no achievement of a failed craft and the item its 0x853 names: guesses, as no client rule says",
     ),
     gap.Entry(
       area: "Crafting",

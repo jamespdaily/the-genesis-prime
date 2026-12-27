@@ -8,6 +8,8 @@ import genesis_prime/character/interaction
 import genesis_prime/character/message as character_message
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/store/store
+import genesis_prime/shared/tradeskill/circuit
+import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/unit/sight/shown
 import gleam/list
 import gleam/option.{type Option, Some}
@@ -111,5 +113,15 @@ pub fn craft_message(
     schematic:,
     count:,
     facts: facts_support.at(picture: bench.picture, now_ms: 1000),
+  )
+}
+
+/// A Weaponsmith's circuit figures for its weapon, item type 51, with no talent.
+pub fn untalented(tables tables: table_store.Tables) -> circuit.Values {
+  circuit.values(
+    tables:,
+    bonuses: talent_bonus.of(picks: [], tables:),
+    tradeskill_id: 1,
+    output_type_id: 51,
   )
 }

@@ -12086,29 +12086,25 @@ fn talent_asked(
       kind: character_ask.ChangingTalents(request:, seq:),
     )
   }
-  let refused = fn(change: String, tradeskill_id: TradeskillId, words) {
+  let #(change, changed) = case asked {
+    intent_character.TalentPick(tradeskill_id:, ..) -> #("pick", tradeskill_id)
+    intent_character.TalentReset(tradeskill_id:) -> #("reset", tradeskill_id)
+  }
+  let refused = fn(words) {
     tradeskill_refused(
       state:,
       seq:,
       named: "the talent "
         <> change
         <> " of the tradeskill "
-        <> int.to_string(tradeskill_id.value),
+        <> int.to_string(changed.value),
       words:,
-      frames: profession_told(
-        state:,
-        rules:,
-        tradeskill_id: tradeskill_id.value,
-      ),
+      frames: profession_told(state:, rules:, tradeskill_id: changed.value),
     )
-  }
-  let #(change, changed) = case asked {
-    intent_character.TalentPick(tradeskill_id:, ..) -> #("pick", tradeskill_id)
-    intent_character.TalentReset(tradeskill_id:) -> #("reset", tradeskill_id)
   }
   use <- bool.lazy_guard(
     when: option.is_some(state.grid_craft.finishing),
-    return: fn() { refused(change, changed, talents.finishing_words()) },
+    return: fn() { refused(talents.finishing_words()) },
   )
   case asked {
     intent_character.TalentPick(tradeskill_id:, tier_index:, bonus_id:) ->
@@ -12122,8 +12118,7 @@ fn talent_asked(
           bonus_id:,
         )
       {
-        Error(reason) ->
-          refused("pick", tradeskill_id, talents.pick_words(reason:))
+        Error(reason) -> refused(talents.pick_words(reason:))
         Ok(pick) ->
           ask(store.PickTalent(
             account_id: rules.account_id,
@@ -12142,8 +12137,7 @@ fn talent_asked(
           tradeskill_id: tradeskill_id.value,
         )
       {
-        Error(reason) ->
-          refused("reset", tradeskill_id, talents.reset_words(reason:))
+        Error(reason) -> refused(talents.reset_words(reason:))
         Ok(talents.Reset(tradeskill_id:, picks:, price:)) ->
           ask(store.ResetTalents(
             account_id: rules.account_id,
@@ -16889,7 +16883,7 @@ fn circuit_start_drawn(
       ..starting.start,
       socket_groups: circuit_craft.elements(
         sockets: starting.sockets,
-        blocked: starting.blocked,
+        drawable: starting.drawable,
         entropy:,
       ),
     )
@@ -17271,13 +17265,10 @@ fn talents_of(
 /// and for a circuit craft held its 0x0854 again, on which the craft window redraws the limits
 /// the bonuses change (0x084C alone redraws nothing).
 fn bonuses_told(state state: State, rules rules: Rules) -> List(Frame) {
-  let redrawn = case state.grid_craft.current {
-    Some(held) if held.socket_groups != 0 -> [
-      grid_craft.frame(current: state.grid_craft.current),
-    ]
-    Some(_) | None -> []
-  }
-  [talent_bonus.frame(bonuses: bonuses_of(state:, rules:)), ..redrawn]
+  [
+    talent_bonus.frame(bonuses: bonuses_of(state:, rules:)),
+    ..grid_craft.redrawn(current: state.grid_craft.current)
+  ]
 }
 
 /// The bonuses of the talents the state holds.
