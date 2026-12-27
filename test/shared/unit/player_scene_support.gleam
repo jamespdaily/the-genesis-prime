@@ -1040,6 +1040,7 @@ fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
     | store.Schematics(..)
     | store.TaxiNodes(..)
     | store.Tradeskills(..)
+    | store.Talents(..)
     | store.Achievements(..)
     | store.PathMissions(..)
     | store.Titles(..)

@@ -228,6 +228,7 @@ import genesis_prime/character/trade/trade
 import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/who_list
 import genesis_prime/data/gap
@@ -370,6 +371,8 @@ pub opaque type State {
     /// The tradeskills the store holds, as it held them, in its order: the character keeps them
     /// whole (an id no table names included) and the quest turn-in's rule reads them.
     tradeskills: List(store.HeldTradeskill),
+    /// The talents the store holds, as it held them: the character keeps them whole.
+    talent_picks: List(store.HeldTalent),
     /// The achievement entries the store holds, as it held them, in achievement id order: the
     /// character keeps them whole (an id the Achievement table lacks included) and a play's list
     /// to the client is built from them.
@@ -462,6 +465,8 @@ pub opaque type State {
     /// The tradeskills the character holds, as the store held them; a map change keeps the
     /// stay's own.
     tradeskills: List(store.HeldTradeskill),
+    /// The talents the character picked; a map change keeps the stay's own.
+    talent_picks: List(store.HeldTalent),
     /// The achievement entries the character holds, as the store held them; a map change keeps
     /// the stay's own.
     achievements: List(store.HeldAchievement),
@@ -1184,6 +1189,7 @@ pub fn loaded(
         bind_point_id:,
         account_currencies: held_account_currencies,
         tradeskills:,
+        talent_picks:,
         current_craft:,
         hidden_centres:,
         achievements:,
@@ -1282,6 +1288,7 @@ pub fn loaded(
                     schematics:,
                     reward_tracks:,
                     tradeskills:,
+                    talent_picks:,
                     achievements:,
                     titles:,
                     materials:,
@@ -1339,6 +1346,7 @@ pub fn loaded(
                     schematics:,
                     reward_tracks:,
                     tradeskills:,
+                    talent_picks:,
                     achievements:,
                     titles:,
                     materials:,
@@ -1387,6 +1395,7 @@ pub fn loaded(
       schematics:,
       reward_tracks:,
       tradeskills:,
+      talent_picks:,
       achievements:,
       titles:,
       materials:,
@@ -1437,6 +1446,7 @@ pub fn loaded(
             schematics:,
             reward_tracks:,
             tradeskills:,
+            talent_picks:,
             achievements:,
             titles:,
             materials:,
@@ -1555,6 +1565,7 @@ fn charges_asked(
   schematics stored_schematics: List(Int),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  talent_picks talent_picks: List(store.HeldTalent),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
   materials materials: List(store.HeldMaterial),
@@ -1615,6 +1626,7 @@ fn charges_asked(
           schematics: stored_schematics,
           reward_tracks: held_reward_tracks,
           tradeskills:,
+          talent_picks:,
           achievements:,
           titles:,
           materials:,
@@ -1717,6 +1729,7 @@ fn joining_a_play(
   schematics stored_schematics: List(Int),
   reward_tracks held_reward_tracks: List(store.HeldRewardTrack),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  talent_picks talent_picks: List(store.HeldTalent),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
   materials materials: List(store.HeldMaterial),
@@ -1845,6 +1858,7 @@ fn joining_a_play(
                   tradeskill_book.auto_recipes(book: tradeskills, tables:),
                 ),
                 tradeskills:,
+                talent_picks:,
                 achievements:,
                 titles:,
                 materials:,
@@ -2005,6 +2019,7 @@ pub fn joined(
       action_sets:,
       schematics:,
       tradeskills:,
+      talent_picks:,
       achievements:,
       titles:,
       materials:,
@@ -2213,6 +2228,7 @@ pub fn joined(
                 entry:,
                 character_id: store.character_id_number(character.character_id),
                 tradeskills:,
+                talents: talents.of(achievements:, picks: talent_picks, tables:),
                 schematics:,
                 current_craft:,
                 hidden_centres:,
@@ -2286,6 +2302,7 @@ pub fn joined(
               action_sets:,
               schematics:,
               tradeskills:,
+              talent_picks:,
               achievements:,
               titles:,
               materials:,
@@ -3077,6 +3094,7 @@ fn professions_sent(
   entry entry: Entry,
   character_id character_id: Int,
   tradeskills tradeskills: List(store.HeldTradeskill),
+  talents talents: tradeskill_book.Talents,
   schematics schematics: Set(Int),
   current_craft current_craft: Option(store.CurrentCraft),
   hidden_centres hidden_centres: Dict(Int, GridPoint),
@@ -3092,6 +3110,7 @@ fn professions_sent(
     learned: schematics,
     tables:,
     places: discovery.Places(character_id:, stored: hidden_centres),
+    talents:,
   )
   |> list.append(resumed)
   |> list.map(Send)
@@ -3137,6 +3156,7 @@ pub fn rejoining(
     action_sets: limited_action_set.rows(saved: character.action_sets),
     schematics: character.schematics,
     tradeskills: character.tradeskills,
+    talent_picks: character.talent_picks,
     achievements: character.achievements,
     titles: character.titles,
     materials: character.materials,
@@ -3208,6 +3228,7 @@ fn joining(
   action_sets action_sets: store.ActionSets,
   schematics schematics: Set(Int),
   tradeskills tradeskills: List(store.HeldTradeskill),
+  talent_picks talent_picks: List(store.HeldTalent),
   achievements achievements: List(store.HeldAchievement),
   titles titles: List(store.HeldTitle),
   materials materials: List(store.HeldMaterial),
@@ -3285,6 +3306,7 @@ fn joining(
       action_sets:,
       schematics:,
       tradeskills:,
+      talent_picks:,
       achievements:,
       titles:,
       materials:,

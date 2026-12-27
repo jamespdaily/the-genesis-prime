@@ -30,6 +30,7 @@ import genesis_prime/character/account_currency
 import genesis_prime/character/item/currency
 import genesis_prime/character/quest/quest_account_currency_reward.{Rewarded}
 import genesis_prime/character/quest/quest_turn_in
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{Log}
 import genesis_prime/data/message/account_currency_set.{AccountCurrencySet}
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
@@ -203,6 +204,8 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
           )
         }),
       ),
+      tradeskills: [],
+      talents: tradeskill_book.Talents(dict.new(), dict.new()),
       answer: store.TurnedIn(
         credits: 0,
         made: [],
@@ -243,6 +246,8 @@ pub fn a_saved_turn_in_sets_each_account_total_from_the_store_answer_test() -> N
       account_currencies: account_currency.from_held(held: [
         HeldAccountCurrency(account_currency_type_id: 6, amount: 3),
       ]),
+      tradeskills: [],
+      talents: tradeskill_book.Talents(dict.new(), dict.new()),
       answer: store.TurnedIn(credits: 0, made: [], account_currencies: []),
       now_unix_ms: 0,
     )
@@ -276,6 +281,8 @@ fn frames_after_saving(
       items: [],
       currencies: support.held_currencies(scene:),
       account_currencies: account_currency.from_held(held: held_totals(held)),
+      tradeskills: [],
+      talents: tradeskill_book.Talents(dict.new(), dict.new()),
       answer: store.TurnedIn(
         credits: turn_in.credits_after,
         made: [],

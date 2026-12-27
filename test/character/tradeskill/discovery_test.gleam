@@ -87,6 +87,7 @@ pub fn a_known_hidden_variant_is_told_with_its_centre_test() -> Nil {
       learned: set.from_list([201, 204, 273]),
       tables:,
       places: stored,
+      talents: tradeskill_book.Talents(dict.new(), dict.new()),
     )
   let assert [listing] = world_entry_support.professions_lists(frames:)
     as "one 0x856"

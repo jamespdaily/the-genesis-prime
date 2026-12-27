@@ -636,6 +636,7 @@ fn run_request(request: Request, pool: Pool) -> Answer {
     Tradeskills(request:) ->
       tradeskills(pool, request)
       |> result.map(ForTradeskills)
+    store.Talents(request: _) -> Ok(store.ForTalents(store.TalentsNotHeld))
     store.GridCraft(request:) ->
       grid_craft(pool, request)
       |> result.map(store.ForGridCraft)
@@ -7143,6 +7144,7 @@ fn load_character(
             )
           }),
         tradeskills: held_tradeskills,
+        talent_picks: [],
         achievements: list.map(achievement_rows, fn(row) {
           store.HeldAchievement(
             achievement_id: row.achievement_id,

@@ -312,6 +312,7 @@ pub fn through_the_store(
     | store.Neighbours(..)
     | store.AccountItems(..)
     | store.GridCraft(..)
+    | store.Talents(..)
     | store.Chat(..)
     | store.KeySets(..)
     | store.OwnStatusWrite(..)

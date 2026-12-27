@@ -71,6 +71,12 @@ import genesis_prime/data/table/id.{type TradeskillId}
 import genesis_prime/platform/channels/channel_rule
 import gleam/option.{type Option}
 
+/// What the talent window asks.
+pub type TalentAsked {
+  TalentPick(tradeskill_id: TradeskillId, tier_index: Int, bonus_id: Int)
+  TalentReset(tradeskill_id: TradeskillId)
+}
+
 /// A message the character takes, with what it says.
 pub type Intent {
   /// 0x01C3 or 0x01D4.
@@ -104,6 +110,9 @@ pub type Intent {
   /// 0x0857, the learn of the tradeskill `learn`, dropping `replaced` (none when the client
   /// sent 0).
   TradeskillLearn(learn: TradeskillId, replaced: Option(TradeskillId))
+  /// A pick or a reset of crafting talents, 0x084E or 0x0858
+  /// (genesis_prime/character/tradeskill/talents).
+  Talent(asked: TalentAsked)
   /// 0x0851, 0x084A or 0x084D: the start, an additive or the abandon of a grid craft.
   GridCraft(asked: grid_craft.Asked)
   /// 0x0597, the request for a character's name, faction, class, path, level and online state.

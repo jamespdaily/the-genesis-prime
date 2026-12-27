@@ -62,6 +62,13 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 
+/// What a character's profession records say of its talents, by tradeskill id: the talent
+/// points it has and the TradeskillBonus id picked in each tier index. A tradeskill that is not
+/// named has no points and no pick. `talents.of` makes it from the character's state.
+pub type Talents {
+  Talents(points: Dict(Int, Int), picks: Dict(Int, Dict(Int, Int)))
+}
+
 /// What a learn of one tradeskill comes to.
 pub type Learn {
   /// The book takes the tradeskill: `book` is the book after the learn, and `changes` the entries
@@ -350,23 +357,29 @@ fn active_word(entry entry: store.HeldTradeskill) -> Int {
 
 /// The record 0x0856 and 0x0860 both carry for an entry: its experience and whether it is active,
 /// the open words 0.
-fn profession_record(entry entry: store.HeldTradeskill) -> ProfessionEntry {
+fn profession_record(
+  entry entry: store.HeldTradeskill,
+  talents _talents: Talents,
+) -> ProfessionEntry {
   ProfessionEntry(
     tradeskill_id: entry.tradeskill_id,
     experience: entry.experience,
     active: active_word(entry:),
-    field_4: 0,
-    field_5: 0,
-    field_6: <<0:size(320)>>,
+    property_proficiency_mask: 0,
+    talent_points: 0,
+    talent_bonus_ids: <<0:size(320)>>,
   )
 }
 
 /// 0x0860 for an entry.
-pub fn frame(entry entry: store.HeldTradeskill) -> Frame {
+pub fn frame(
+  entry entry: store.HeldTradeskill,
+  talents talents: Talents,
+) -> Frame {
   Frame(
     message_id: tradeskill_update.message_id,
     body: bit_stream.must(
-      TradeskillUpdate(entry: profession_record(entry:)),
+      TradeskillUpdate(entry: profession_record(entry:, talents:)),
       tradeskill_update.encode,
     ),
   )
@@ -387,6 +400,7 @@ pub fn login_list(
   learned learned: Set(Int),
   tables tables: table_store.Tables,
   places places: discovery.Places,
+  talents talents: Talents,
 ) -> List(Frame) {
   let learned_by_itself = auto_recipes(book:, tables:)
   let listed =
@@ -406,7 +420,9 @@ pub fn login_list(
       message_id: professions_list.message_id,
       body: bit_stream.must(
         ProfessionsList(
-          professions: list.map(book, fn(entry) { profession_record(entry:) }),
+          professions: list.map(book, fn(entry) {
+            profession_record(entry:, talents:)
+          }),
           learned_schematic2_ids: listed,
           discovered: discovered(listed:, tables:, places:),
           flag_words: list.repeat(0, { list.length(listed) + 31 } / 32),

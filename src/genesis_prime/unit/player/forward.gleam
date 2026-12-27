@@ -68,6 +68,7 @@ fn reads_own_facts_alone(intent intent: intent_character.Intent) -> Bool {
     | intent_character.BuyBack(..)
     | intent_character.Sale(..)
     | intent_character.TradeskillLearn(..)
+    | intent_character.Talent(..)
     | intent_character.GridCraft(..)
     | intent_character.Info(..)
     | intent_character.Who(..)

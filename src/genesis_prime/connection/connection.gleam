@@ -783,7 +783,8 @@ fn character_intent(
     | intent_character.Conversion(..)
     | intent_character.LootTake(..)
     | intent_character.LootVacuum
-    | intent_character.TradeskillLearn(..) ->
+    | intent_character.TradeskillLearn(..)
+    | intent_character.Talent(..) ->
       connection_link_host.taken(
         session:,
         now:,

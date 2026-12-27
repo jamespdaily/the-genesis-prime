@@ -3506,6 +3506,10 @@ Achievement	1132	use the Secret Stash Creature2 23111 (type 82)	achievement_even
 Creature2	30056	the creature Achievement 1844 counts a use of	achievement_event_test
 Creature2	23111	the creature Achievement 1132 counts a use of	achievement_event_test
 TradeskillAchievementReward	162	Achievement 1471 rewards recipe 2954	achievement_reward_test, game_wire_craft_test
+TradeskillAchievementReward	2533	Achievement 6675 gives 1 Weaponsmith talent point	talents_test, character_talent_rule_test, talent_store_test
+TradeskillAchievementReward	2534	Achievement 6676 gives 2 Weaponsmith talent points	talents_test, character_talent_rule_test, game_wire_talent_test
+TradeskillAchievementReward	2535	Achievement 6677 gives 3 Weaponsmith talent points	talents_test
+TradeskillAchievementReward	526	Achievement 2531 gives 1 Cooking talent point	talents_test
 TradeskillSchematic2	2954	a tradeskill 16 recipe of tier 1 with flags 8, which the client does not learn itself	achievement_reward_test, game_wire_craft_test
 Creature2	12740	a creature of event 262	content_load_test (the content load checks every event record)
 Creature2	12742	a creature of event 262	content_load_test (the content load checks every event record)

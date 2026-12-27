@@ -242,6 +242,7 @@ import genesis_prime/character/tradeskill/discovery
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/tradeskill/schematic_book
+import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tool_grant
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/tradeskill/tradeskill_trainer
@@ -5953,6 +5954,8 @@ fn forwarded(
       tradeskill_taken(state:, rules:, seq:, facts:, learn:, replaced:)
     intent_character.GridCraft(asked:) ->
       grid_asked(state:, rules:, seq:, facts:, asked:)
+    intent_character.Talent(asked: _) ->
+      intent_dropped(state:, seq:, text: "crafting talents are not taken")
     intent_character.Chat(..) ->
       panic as "the chat is the character's own and is not forwarded by the unit"
     intent_character.Info(..) ->
@@ -10842,6 +10845,18 @@ fn turn_in_answered(
       items: state.items,
       currencies: state.currencies,
       account_currencies: state.account_currencies,
+      tradeskills: tradeskill_book.applied(
+        book: state.tradeskills,
+        changes: turn_in.tradeskills,
+      ),
+      talents: talents.of(
+        achievements: achievement_earn.applied(
+          held: state.achievements,
+          changes: turn_in.achievements,
+        ),
+        picks: state.talent_picks,
+        tables: rules.tables,
+      ),
       answer:,
       now_unix_ms: step.unix_milliseconds(now:),
     )
@@ -11958,7 +11973,7 @@ fn tradeskill_answered(
       seq:,
       before: list.append(logs, copy),
       frames: list.append(
-        list.map(changes, fn(entry) { tradeskill_book.frame(entry:) }),
+        profession_frames(state:, rules:, entries: changes),
         settled.frames,
       ),
       told: Told(..settled, frames: []),
@@ -16874,10 +16889,34 @@ fn earned(
   let #(state, joined) = auto_recipes_joined(state:, rules:)
   case experience_after == entry.experience {
     True -> #(state, joined, [])
-    False -> #(tiers_owed(state:, rules:, changes: [gained]), joined, [
-      tradeskill_book.frame(entry: gained),
-    ])
+    False -> #(
+      tiers_owed(state:, rules:, changes: [gained]),
+      joined,
+      profession_frames(state:, rules:, entries: [gained]),
+    )
   }
+}
+
+/// What the profession records say of the character's talents.
+fn talents_of(
+  state state: State,
+  rules rules: Rules,
+) -> tradeskill_book.Talents {
+  talents.of(
+    achievements: state.achievements,
+    picks: state.talent_picks,
+    tables: rules.tables,
+  )
+}
+
+/// One 0x0860 for each of the entries, with the talents the state holds.
+fn profession_frames(
+  state state: State,
+  rules rules: Rules,
+  entries entries: List(store.HeldTradeskill),
+) -> List(Frame) {
+  let talents = talents_of(state:, rules:)
+  list.map(entries, fn(entry) { tradeskill_book.frame(entry:, talents:) })
 }
 
 /// The state that owes the achievements the tiers the tradeskills of `changes` hold.

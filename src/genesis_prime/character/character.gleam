@@ -140,6 +140,9 @@ pub type State {
     /// The tradeskills the character knows, as the store held them at login, by tradeskill id
     /// (genesis_prime/character/tradeskill/tradeskill_book).
     tradeskills: List(store.HeldTradeskill),
+    /// The talents the character picked, as the store held them at login or as a saved pick
+    /// or reset left them (genesis_prime/character/tradeskill/talents).
+    talent_picks: List(store.HeldTalent),
     /// The achievement entries the character holds, as the store held them at login, by
     /// achievement id; a play's 0xAE list is built from them
     /// (genesis_prime/shared/player/achievement_book).

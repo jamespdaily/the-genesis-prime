@@ -553,6 +553,14 @@ fn build(tables tables: table_store.Tables) -> Index {
   )
 }
 
+/// The talent points the completed entries of `held` give, by tradeskill id.
+pub fn talent_points(
+  tables _tables: table_store.Tables,
+  held _held: List(store.HeldAchievement),
+) -> Dict(Int, Int) {
+  dict.new()
+}
+
 /// The recipes the TradeskillAchievementReward rows of each achievement name, each once, in the
 /// order of the rows and their columns (`TradeskillAchievementReward.tradeSkillSchematicId00`
 /// in `client-facts.toml`). A recipe no TradeskillSchematic2 row holds is left out: it can be

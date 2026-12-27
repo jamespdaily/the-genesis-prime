@@ -1419,6 +1419,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForMove(..), _
         | store.ForSchematics(..), _
         | store.ForTradeskills(..), _
+        | store.ForTalents(..), _
         | store.ForGridCraft(..), _
         | store.ForTaxiNodes(..), _
         | store.ForBind(..), _
