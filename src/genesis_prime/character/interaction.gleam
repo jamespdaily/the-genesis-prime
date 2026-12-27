@@ -622,9 +622,13 @@ pub fn take(
             logged:,
           )
         kind, _ if kind == convert_item_kind || kind == convert_rep_kind ->
-          converter_taken(
-            unit_id: request.unit_id,
-            kind:,
+          flagged_taken(
+            window: converter_window(
+              unit_id: request.unit_id,
+              opens: fn(group_id) {
+                converter_kind(tables:, group_id:) == Ok(kind)
+              },
+            ),
             player:,
             facts:,
             tables:,
@@ -636,16 +640,17 @@ pub fn take(
   }
 }
 
-/// A window a unit opens for one bit of its Creature2 row's activationFlags: a bank, the guild
-/// registrar's, the commodity broker's and the auctioneer's.
+/// A window a unit opens for what its Creature2 row holds: one bit of its activationFlags (a
+/// bank, the guild registrar's, the commodity broker's and the auctioneer's), or a
+/// ResourceConversionGroup (a converter's).
 type FlaggedWindow {
   FlaggedWindow(
     unit_id: Int,
     /// The click its check is named by.
     click: Click,
-    /// The activationFlags bit the unit's row has.
-    flag: Int,
-    /// What a row without the bit is declined as.
+    /// Whether the unit's row holds what opens the window.
+    holds: fn(Creature2) -> Bool,
+    /// What a row without it is declined as.
     refusal: fn(Creature2Id) -> Declined,
     /// The window held on the unit.
     opened: OpenWindow,
@@ -660,7 +665,7 @@ fn bank_window(unit_id unit_id: Int, kind kind: bank.Kind) -> FlaggedWindow {
   FlaggedWindow(
     unit_id:,
     click: BankClick,
-    flag:,
+    holds: has_flag(flag),
     refusal: NotABanker(unit_id:, creature_id: _, kind:),
     opened:,
   )
@@ -670,7 +675,7 @@ fn registrar_window(unit_id unit_id: Int) -> FlaggedWindow {
   FlaggedWindow(
     unit_id:,
     click: RegistrarClick,
-    flag: registrar_flag,
+    holds: has_flag(registrar_flag),
     refusal: NotARegistrar(unit_id:, creature_id: _),
     opened: Registrar(unit_id:),
   )
@@ -680,7 +685,7 @@ fn broker_window(unit_id unit_id: Int) -> FlaggedWindow {
   FlaggedWindow(
     unit_id:,
     click: MarketClick,
-    flag: commodity_flag,
+    holds: has_flag(commodity_flag),
     refusal: NotABroker(unit_id:, creature_id: _),
     opened: Broker(unit_id:),
   )
@@ -690,9 +695,27 @@ fn auctioneer_window(unit_id unit_id: Int) -> FlaggedWindow {
   FlaggedWindow(
     unit_id:,
     click: MarketClick,
-    flag: auction_flag,
+    holds: has_flag(auction_flag),
     refusal: NotAnAuctioneer(unit_id:, creature_id: _),
     opened: Auctioneer(unit_id:),
+  )
+}
+
+fn has_flag(flag: Int) -> fn(Creature2) -> Bool {
+  fn(row: Creature2) { int.bitwise_and(row.activation_flags, flag) != 0 }
+}
+
+/// The converter's window, which the click opens when the row's group is one `opens` says.
+fn converter_window(
+  unit_id unit_id: Int,
+  opens opens: fn(Int) -> Bool,
+) -> FlaggedWindow {
+  FlaggedWindow(
+    unit_id:,
+    click: ConverterClick,
+    holds: fn(row) { opens(row.resource_conversion_group_id) },
+    refusal: NotAConverter(unit_id:, creature_id: _),
+    opened: Converter(unit_id:),
   )
 }
 
@@ -705,20 +728,21 @@ fn flagged_taken(
   logged logged: Set(String),
 ) -> Taken {
   case flagged_checked(window:, player:, facts:, tables:) {
-    Ok(Nil) -> Taken(effects: [], window: Opens(opened: window.opened), logged:)
+    Ok(_) -> Taken(effects: [], window: Opens(opened: window.opened), logged:)
     Error(declined) -> declined_with(declined:, logged:)
   }
 }
 
 /// Whether the player may use the window's unit now: the click's check with reach (shown,
-/// alive, not Hostile to the player), then that the unit's Creature2 row has the window's flag.
+/// alive, not Hostile to the player), then that the unit's Creature2 row holds what opens the
+/// window. Gives that row.
 fn flagged_checked(
   window window: FlaggedWindow,
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
-) -> Result(Nil, Declined) {
-  let FlaggedWindow(unit_id:, click:, flag:, refusal:, ..) = window
+) -> Result(Creature2, Declined) {
+  let FlaggedWindow(unit_id:, click:, holds:, refusal:, ..) = window
   click_check(
     click:,
     unit_id:,
@@ -728,15 +752,12 @@ fn flagged_checked(
     reach: CheckReach,
     own: fn(talkable) {
       let creature_id = talkable.creature_id
-      let flags = spawn.row_of_spawned(tables:, creature_id:).activation_flags
-      use <- bool.guard(
-        when: int.bitwise_and(flags, flag) == 0,
-        return: Error(refusal(creature_id)),
-      )
-      Ok(Nil)
+      let row = spawn.row_of_spawned(tables:, creature_id:)
+      use <- bool.guard(when: !holds(row), return: Error(refusal(creature_id)))
+      Ok(row)
     },
   )
-  |> result.map(fn(_) { Nil })
+  |> result.map(fn(found) { found.1 })
   |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
@@ -1173,55 +1194,6 @@ fn station_opened(
   |> result.map_error(declined_by(refused: _, unit_id:))
 }
 
-/// The converter's click of `kind` (40 or 41): the unit passes the shared check and its row
-/// names a ResourceConversionGroup whose window that kind opens.
-fn converter_taken(
-  unit_id unit_id: Int,
-  kind kind: Int,
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-  logged logged: Set(String),
-) -> Taken {
-  let opens = fn(group_id) { converter_kind(tables:, group_id:) == Ok(kind) }
-  case converter_checked(unit_id:, player:, facts:, tables:, opens:) {
-    Ok(_) ->
-      Taken(effects: [], window: Opens(opened: Converter(unit_id:)), logged:)
-    Error(declined) -> declined_with(declined:, logged:)
-  }
-}
-
-/// The ResourceConversionGroup of the unit's row, when the unit passes the shared check and
-/// the group is one `opens` says the click opens.
-fn converter_checked(
-  unit_id unit_id: Int,
-  player player: interaction_player.Player,
-  facts facts: Facts,
-  tables tables: table_store.Tables,
-  opens opens: fn(Int) -> Bool,
-) -> Result(Int, Declined) {
-  click_check(
-    click: ConverterClick,
-    unit_id:,
-    player:,
-    facts:,
-    tables:,
-    reach: CheckReach,
-    own: fn(talkable) {
-      let creature_id = talkable.creature_id
-      let group_id =
-        spawn.row_of_spawned(tables:, creature_id:).resource_conversion_group_id
-      use <- bool.guard(
-        when: !opens(group_id),
-        return: Error(NotAConverter(unit_id:, creature_id:)),
-      )
-      Ok(group_id)
-    },
-  )
-  |> result.map(fn(found) { found.1 })
-  |> result.map_error(declined_by(refused: _, unit_id:))
-}
-
 /// The click kind that opens the window of a group (`0x1404ab3b0`): 40 for one that gives items
 /// for items, 41 for one whose rows give reputation or take from a turn-in. A group of currency
 /// exchanges is opened by no creature's click: the Primal Matrix window shows it.
@@ -1248,11 +1220,19 @@ pub fn converter_held(
   tables tables: table_store.Tables,
 ) -> Option(Int) {
   case window {
-    Some(Converter(unit_id:)) ->
-      converter_checked(unit_id:, player:, facts:, tables:, opens: fn(group_id) {
+    Some(Converter(unit_id:)) -> {
+      let opens = fn(group_id) {
         result.is_ok(converter_kind(tables:, group_id:))
-      })
+      }
+      flagged_checked(
+        window: converter_window(unit_id:, opens:),
+        player:,
+        facts:,
+        tables:,
+      )
+      |> result.map(fn(row) { row.resource_conversion_group_id })
       |> option.from_result
+    }
     None
     | Some(Vendor(..))
     | Some(Trainer(..))

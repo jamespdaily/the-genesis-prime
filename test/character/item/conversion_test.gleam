@@ -35,7 +35,6 @@ import genesis_prime/data/message/trade_asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
 import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   AccountCurrencySpend, CurrencyChange, HeldAccountCurrency, HeldCurrency,
@@ -43,7 +42,6 @@ import genesis_prime/platform/store/store.{
 }
 import genesis_prime/platform/trades/trades_rule
 import genesis_prime/shared/unit/unit_facts.{type Facts}
-import genesis_prime/unit/message as unit_message
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -52,6 +50,8 @@ import map/map_support
 import support/character_rule_driver_support as driver
 import support/conversion_support as converters
 import support/fixture_tables
+import support/mail_support
+import support/path_unlock_support
 import support/place_support
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -73,18 +73,6 @@ type Told {
   Removed(guid: Int, reason: Int)
   Added(item2: Int, count: Int, reason: Int)
   Reputation(faction: Int, delta: Int)
-}
-
-/// Every frame the outs write to the link or put before the unit's copy.
-fn frames(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      character_rule.ToLink(link_message.Frames(frames:)) -> frames
-      character_rule.ToLink(link_message.Settled(frames:, ..)) -> frames
-      character_rule.ToUnit(unit_message.Copy(before:, ..)) -> before
-      _ -> []
-    }
-  })
 }
 
 /// The item and reputation changes among the frames, in order.
@@ -123,18 +111,6 @@ fn told(frames frames: List(Frame)) -> List(Told) {
 /// The frame's delta of a gain of `amount`.
 fn gained(faction faction: Int, amount amount: Float) -> Told {
   Reputation(faction:, delta: float32.to_bits(value: amount))
-}
-
-/// The state after the store answered `answer`, and every out up to the unit's `Applied`.
-fn answered(
-  state state: character.State,
-  rules rules: character_rule.Rules,
-  answer answer: store.ItemsAnswer,
-) -> #(character.State, List(Out)) {
-  let #(state, outs) =
-    driver.steps(state:, rules:, messages: [converters.answer(answer:)])
-  let #(state, then) = driver.applied_each(state:, rules:, outs:)
-  #(state, list.append(outs, then))
 }
 
 fn notes(count count: Int) -> store.HeldItem {
@@ -390,7 +366,7 @@ fn an_offered_stack_is_refused_as_busy() -> Nil {
       converters.convert(conversion_id: 44, amount: 30, facts:),
     ])
   assert converters.saves(outs:) == [] as "nothing is taken"
-  assert frames(outs:)
+  assert mail_support.written(outs:)
     == [inventory.failed(guid: 1, code: inventory.player_busy)]
 }
 
@@ -452,14 +428,14 @@ fn an_item_for_an_item() -> Nil {
   ] = converters.saves(outs:)
     as "items for items"
   let #(after, outs) =
-    answered(
+    path_unlock_support.answered_and_applied(
       state:,
       rules:,
       answer: store.StacksMade(made: [made(item2_id: 50_719, count: 1)]),
     )
   assert list.map(after.items, fn(item) { #(item.item2_id, item.stack_count) })
     == [#(Item2Id(42_569), 70), #(Item2Id(50_719), 1)]
-  assert told(frames: frames(outs:))
+  assert told(frames: mail_support.written(outs:))
     == [
       Counted(guid: 1, count: 70, reason:),
       Added(item2: 50_719, count: 1, reason:),
@@ -490,11 +466,15 @@ fn an_item_for_reputation() -> Nil {
   assert reputations
     == [ReputationChange(faction2_id: 260, held: None, after: 60.0)]
   let #(after, outs) =
-    answered(state:, rules:, answer: store.StacksMade(made: []))
+    path_unlock_support.answered_and_applied(
+      state:,
+      rules:,
+      answer: store.StacksMade(made: []),
+    )
   assert after.items == []
   assert reputation_standing.held(standings: after.standings, faction2_id: 260)
     == Ok(60.0)
-  assert told(frames: frames(outs:))
+  assert told(frames: mail_support.written(outs:))
     == [Removed(guid: 1, reason:), gained(faction: 260, amount: 60.0)]
 }
 
@@ -522,16 +502,21 @@ fn account_currency_for_reputation() -> Nil {
   assert reputations
     == [ReputationChange(faction2_id: 1323, held: None, after: 100.0)]
   let #(after, outs) =
-    answered(state:, rules:, answer: store.StacksMade(made: []))
+    path_unlock_support.answered_and_applied(
+      state:,
+      rules:,
+      answer: store.StacksMade(made: []),
+    )
   assert after.account_currencies
     == account_currency.from_held([
       HeldAccountCurrency(account_currency_type_id: 14, amount: 1),
     ])
   assert list.contains(
-    frames(outs:),
+    mail_support.written(outs:),
     account_currency.total_frame(account_currency_type_id: 14, total: 1),
   )
-  assert told(frames: frames(outs:)) == [gained(faction: 1323, amount: 100.0)]
+  assert told(frames: mail_support.written(outs:))
+    == [gained(faction: 1323, amount: 100.0)]
 }
 
 /// Type 4, row 85.
@@ -586,12 +571,16 @@ pub fn an_essence_exchange_takes_the_surcharge_and_needs_no_window_test() -> Nil
     == [AccountCurrencySpend(account_currency_type_id: 9, held: 20, after: 10)]
   assert list.length(currencies) == 2
   let #(after, outs) =
-    answered(state: asked, rules:, answer: store.StacksMade(made: []))
+    path_unlock_support.answered_and_applied(
+      state: asked,
+      rules:,
+      answer: store.StacksMade(made: []),
+    )
   assert currency.held(currencies: after.currencies, currency_type_id: 11)
     == 100
   assert currency.held(currencies: after.currencies, currency_type_id: 13)
     == 400
-  let sent = frames(outs:)
+  let sent = mail_support.written(outs:)
   assert list.all(
     list.flatten([
       currency.total_frames(currency_type_id: 11, before: 500, total: 100),
@@ -632,7 +621,7 @@ pub fn full_bags_take_nothing_test() -> Nil {
     ])
   assert converters.saves(outs:) == [] as "nothing is taken"
   assert after.items == state.items
-  assert frames(outs:)
+  assert mail_support.written(outs:)
     == [inventory.failed(guid: 1, code: inventory.inventory_full)]
   // A stack taken whole frees its slot for what is made.
   let #(state, rules, facts) = at_items(held: full(30))
@@ -655,9 +644,13 @@ pub fn a_refused_save_changes_nothing_and_says_so_test() -> Nil {
       converters.convert(conversion_id: 44, amount: 30, facts:),
     ])
   let #(after, outs) =
-    answered(state: asked, rules:, answer: store.ItemsNotSaved)
+    path_unlock_support.answered_and_applied(
+      state: asked,
+      rules:,
+      answer: store.ItemsNotSaved,
+    )
   assert after.items == state.items
-  assert frames(outs:)
+  assert mail_support.written(outs:)
     == [inventory.failed(guid: 1, code: inventory.db_failure)]
   assert driver.warnings(outs:) != []
   // A currency is no item to name: the refusal is logged alone.
@@ -667,9 +660,13 @@ pub fn a_refused_save_changes_nothing_and_says_so_test() -> Nil {
       converters.convert(conversion_id: 46, amount: 2, facts:),
     ])
   let #(after, outs) =
-    answered(state: asked, rules:, answer: store.ItemsNotSaved)
+    path_unlock_support.answered_and_applied(
+      state: asked,
+      rules:,
+      answer: store.ItemsNotSaved,
+    )
   assert after.account_currencies == state.account_currencies
   assert after.standings == state.standings
-  assert frames(outs:) == []
+  assert mail_support.written(outs:) == []
   assert driver.warnings(outs:) != []
 }

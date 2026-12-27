@@ -24,6 +24,7 @@ import genesis_prime/character/item/inventory
 import genesis_prime/character/item/supply_satchel
 import genesis_prime/character/quest/quest_reward_sum
 import genesis_prime/character/reputation_standing.{type Gain, type Standings}
+import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/data/gap
 import genesis_prime/data/message/resource_convert.{type ResourceConvert}
@@ -249,7 +250,7 @@ pub fn decide(
   now_unix_ms now_unix_ms: Int,
 ) -> Result(Converting, Refusal) {
   let conversion_id = request.conversion_id
-  use <- require(request.item_guid == 0, ItemGuidSent(request.item_guid))
+  use <- craft.require(request.item_guid == 0, ItemGuidSent(request.item_guid))
   use row <- result.try(
     resource_conversion.get(tables:, id: ResourceConversionId(conversion_id))
     |> result.replace_error(NoRow(conversion_id:)),
@@ -260,7 +261,7 @@ pub fn decide(
   )
   use Nil <- result.try(shown(tables:, row:, exchange:, window:))
   let turns = request.amount / exchange.source_count
-  use <- require(
+  use <- craft.require(
     turns > 0,
     UnderOneTurn(conversion_id:, amount: request.amount),
   )
@@ -323,7 +324,7 @@ pub fn decide(
     Currency(currency_type_id:) -> {
       let held =
         currency.held(currencies: holdings.currencies, currency_type_id:)
-      use <- require(
+      use <- craft.require(
         held + amount <= currency.cap(tables:, currency_type_id:),
         PastCap(conversion_id:, currency_type_id:),
       )
@@ -339,14 +340,6 @@ pub fn decide(
   }
 }
 
-fn require(
-  holds: Bool,
-  refusal: Refusal,
-  then: fn() -> Result(a, Refusal),
-) -> Result(a, Refusal) {
-  bool.guard(when: !holds, return: Error(refusal), otherwise: then)
-}
-
 /// A row is sent from the window of a group that shows it, or from no window when its flags
 /// say it needs none.
 fn shown(
@@ -359,7 +352,7 @@ fn shown(
   case window {
     None -> Error(NoWindow(conversion_id: row.id))
     Some(group_id) ->
-      require(
+      craft.require(
         list.contains(conversion_window.offered(tables:, group_id:), row),
         NotOffered(conversion_id: row.id, group_id:),
         fn() { Ok(Nil) },
@@ -379,12 +372,8 @@ fn items_taken(
     BagItem(item2_id:) -> {
       let wanted = exchange.source_count * turns
       let #(taken, short) =
-        holdings.items
-        |> list.filter(fn(item) {
-          item.location == 1 && item.item2_id == item2_id
-        })
-        |> inventory.drawn(wanted:)
-      require(
+        inventory.drawn_from_bags(items: holdings.items, item2_id:, wanted:)
+      craft.require(
         short == 0,
         ShortOfItems(conversion_id:, item2_id: item2_id.value, wanted:),
         fn() { Ok(taken) },
@@ -420,7 +409,7 @@ fn account_spends(
         account_currencies: holdings.account_currencies,
         account_currency_type_id:,
       )
-    require(
+    craft.require(
       held >= wanted,
       ShortOfAccountCurrency(
         conversion_id:,
@@ -452,7 +441,7 @@ fn currency_spends(
       let wanted = exchange.source_count * turns
       let held =
         currency.held(currencies: holdings.currencies, currency_type_id:)
-      require(
+      craft.require(
         held >= wanted,
         ShortOfCurrency(conversion_id:, currency_type_id:, wanted:, held:),
         fn() {
