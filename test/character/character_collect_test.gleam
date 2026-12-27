@@ -25,6 +25,7 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/world/spawn_id
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/store/store
+import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/set
@@ -395,4 +396,56 @@ pub fn a_collect_objective_with_fewer_creatures_than_its_count_lets_one_object_c
     as "5 held of 5: the sixth use gives nothing"
   assert quest_support.used_of(log: five.quests, quest_id: 6646) == []
     as "a spawn that may count again is not remembered"
+}
+
+// Quests 9083 (Thayd) and 9102 (Illium) collect one Item2 34058 by a use of a dye crate,
+// Creature2 53310 and 53449. The crate's Prerequisite (23462 and 24235) holds a type 14
+// condition of comparison 2 on Item2 34057, so the client offers the use only while the player
+// holds none; client texts 497558 and 500255 say the crate gives that damaged collection, which
+// the player salvages into the dye.
+pub fn the_dye_crate_gives_the_collection_and_not_the_quests_item_test() -> Nil {
+  use <- owned_test.run(60_000)
+  list.each([#(9083, 53_310), #(9102, 53_449)], fn(case_) {
+    let #(quest_id, crate) = case_
+    let name = "quest " <> int.to_string(quest_id)
+    let #(entered, rules) =
+      driver.a_player_with(quests: [
+        quest_support.accepted(quest_id:, progress: [0]),
+      ])
+    let use_crate = fn(state, spawn) {
+      let #(used, _) =
+        driver.steps(state:, rules:, messages: [
+          driver.a_use_of(
+            creature: crate,
+            spawn:,
+            by_item: False,
+            from: entered.unit.address,
+          ),
+        ])
+      driver.steps(state: used, rules:, messages: [loot.end_of_input()])
+    }
+    let #(asked, outs) = use_crate(entered.character, 11)
+    assert loot.asked_item(outs:) == Ok(34_057)
+      as { name <> ": the crate gives the damaged collection" }
+    let #(holding, _) =
+      driver.steps(state: asked, rules:, messages: [
+        loot.answered(
+          store.Bought(amount: 0, made: [
+            loot.made(item2: 34_057, guid: 9200, count: 1),
+          ]),
+        ),
+      ])
+    list.each([11, 12], fn(spawn) {
+      let #(after, outs) = use_crate(holding, spawn)
+      assert !list.any(outs, loot.is_ask) && after.loot_owed == []
+        as { name <> ": no crate gives while a collection is held" }
+      assert after.quests == holding.quests
+        as { name <> ": and no crate is remembered as used" }
+    })
+    // The collection is gone (destroyed): the client offers the same crate again.
+    let without = character.State(..holding, items: entered.character.items)
+    let #(_, outs) = use_crate(without, 11)
+    assert loot.asked_item(outs:) == Ok(34_057)
+      as { name <> ": the same crate gives another" }
+  })
 }

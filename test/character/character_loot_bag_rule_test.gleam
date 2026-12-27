@@ -56,8 +56,8 @@ import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2.{Item2}
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/platform/store/store.{
-  type HeldItem, ForItems, HeldMaterial, ItemMade, ItemsNotSaved, ItemsSaved,
-  MaterialChange, SaveRefused,
+  type HeldItem, ForItems, HeldMaterial, ItemsNotSaved, MaterialChange,
+  SaveRefused,
 }
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/loot_bag_content.{Row}
@@ -69,6 +69,7 @@ import shared/item/item_charge_support
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
+import support/item_builder
 import support/path_unlock_support
 import support/quest_support
 import tools/owned_test
@@ -142,6 +143,18 @@ const last_word = 4_294_967_295
 const in_bags = 1
 
 const opcode_satchel_update = 0x0199
+
+/// Item2 32895, quest 9035's prototype, and the two parts it salvages into.
+const prototype = 32_895
+
+const part_one = 32_896
+
+const part_two = 32_897
+
+/// Item2 34057, the damaged dye collection, and the dye it salvages into.
+const collection = 34_057
+
+const dye = 34_058
 
 const item_error_unusable = 0x48
 
@@ -271,6 +284,25 @@ fn answered(
       outcome: character_ask.Answered(answer: ForItems(answer:)),
     ),
   )
+}
+
+/// The stacks the opening the character has out asks to make, as the store would hold them, the
+/// first with the guid `guid` and each further one with the next.
+fn made_by(asked asked: State, guid guid: Int) -> List(HeldItem) {
+  let assert Some(character_ask.OpeningBag(placed:, ..)) = asked.asking
+    as "an opening is out"
+  list.flat_map(placed, fn(one) {
+    list.map(one.make, fn(stack) { #(one.item2_id, stack) })
+  })
+  |> list.index_map(fn(made, index) {
+    let #(item2_id, stack) = made
+    item_builder.made(item_guid: guid + index, item2_id:, stack:)
+  })
+}
+
+/// The store's answer to the opening the character has out once it is saved.
+fn saved_opening(asked asked: State, guid guid: Int) -> store.ItemsAnswer {
+  store.StacksMade(made: made_by(asked:, guid:))
 }
 
 /// What the client is told about items, in order.
@@ -585,8 +617,9 @@ pub fn bag_with_a_retail_record_gives_one_recorded_item_test() -> Nil {
     as "the roll is asked for one 32-bit word, and nothing is told or saved yet"
   let #(asked, outs) = drawn(state: rolling, rules:, word: 0)
   assert told(outs:) == [] as "nothing is told before the store saved"
-  let assert [store.Items(store.OpenBag(bag: opened, bag_after:, placed:, ..))] =
-    path_unlock_support.asked(outs:)
+  let assert [
+    store.Items(store.OpenBag(bag: opened, bag_after:, placed: [placed], ..)),
+  ] = path_unlock_support.asked(outs:)
     as "one request asks the store to remove the bag and give the item together"
   assert opened == held
   assert bag_after == 0 as "the only bag of its stack goes"
@@ -598,7 +631,8 @@ pub fn bag_with_a_retail_record_gives_one_recorded_item_test() -> Nil {
     as "the first free place of the bags, not the freed slot 5"
   assert made.stack_count == 1
   // The store saved it: the character holds the yield and not the bag, and is told both.
-  let #(done, outs) = answered(state: asked, rules:, answer: ItemMade(9200))
+  let #(done, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Removed(guid: 9101, reason: reason_salvage),
@@ -664,7 +698,7 @@ pub fn bag_roll_follows_the_recorded_drop_chance_test() -> Nil {
     fn(case_) {
       let #(name, word, expected) = case_
       let #(_, outs) = drawn(state: rolling, rules:, word:)
-      let assert [store.Items(store.OpenBag(placed:, ..))] =
+      let assert [store.Items(store.OpenBag(placed: [placed], ..))] =
         path_unlock_support.asked(outs:)
         as { name <> ": the store is asked" }
       assert placed.item2_id.value == expected
@@ -681,13 +715,14 @@ pub fn bag_that_yields_itself_is_placed_like_any_item_test() -> Nil {
   let #(state, rules) = player(level: 3, items: [stack])
   let #(rolling, _) = request_for(state:, rules:, item: stack)
   let #(asked, outs) = drawn(state: rolling, rules:, word: 0)
-  let assert [store.Items(store.OpenBag(bag_after:, placed:, ..))] =
+  let assert [store.Items(store.OpenBag(bag_after:, placed: [placed], ..))] =
     path_unlock_support.asked(outs:)
   assert bag_after == 5 as "the stack ends where it was"
   assert placed.grow == []
     as "the growth of the bag's own stack is in bag_after"
   assert placed.make == []
-  let #(done, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  let #(done, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Counted(guid: 9102, count: 4, reason: reason_salvage),
@@ -702,11 +737,12 @@ pub fn bag_that_yields_itself_is_placed_like_any_item_test() -> Nil {
   let #(state, rules) = player(level: 3, items: [single])
   let #(rolling, _) = request_for(state:, rules:, item: single)
   let #(asked, outs) = drawn(state: rolling, rules:, word: 0)
-  let assert [store.Items(store.OpenBag(bag_after:, placed:, ..))] =
+  let assert [store.Items(store.OpenBag(bag_after:, placed: [placed], ..))] =
     path_unlock_support.asked(outs:)
   assert bag_after == 0
   assert list.length(placed.make) == 1
-  let #(done, outs) = answered(state: asked, rules:, answer: ItemMade(9300))
+  let #(done, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9300))
   assert told(outs:)
     == [
       Removed(guid: 9103, reason: reason_salvage),
@@ -762,13 +798,14 @@ pub fn bag_open_uses_the_slot_the_bag_frees_when_the_bags_are_full_test() -> Nil
     )
   let #(rolling, _) = request_for(state: full, rules:, item: held)
   let #(asked, outs) = drawn(state: rolling, rules:, word: 0)
-  let assert [store.Items(store.OpenBag(placed:, ..))] =
+  let assert [store.Items(store.OpenBag(placed: [placed], ..))] =
     path_unlock_support.asked(outs:)
     as "a bag that is the last of its stack frees a slot, so the yield fits"
   let assert [made] = placed.make
   assert made.location == in_bags
   assert made.bag_index == 5 as "the yield goes into the bag's own slot"
-  let #(done, outs) = answered(state: asked, rules:, answer: ItemMade(9200))
+  let #(done, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Removed(guid: 9101, reason: reason_salvage),
@@ -810,12 +847,13 @@ pub fn bag_yield_stacks_onto_a_held_stack_test() -> Nil {
   let #(state, rules) = player(level: 3, items: [held_stack, held])
   let #(rolling, _) = request_for(state:, rules:, item: held)
   let #(asked, outs) = drawn(state: rolling, rules:, word: 0)
-  let assert [store.Items(store.OpenBag(placed:, ..))] =
+  let assert [store.Items(store.OpenBag(placed: [placed], ..))] =
     path_unlock_support.asked(outs:)
   assert placed.make == [] as "no new stack is made"
   assert placed.grow
     == [store.StackGrowth(item_guid: 9150, held_count: 10, new_count: 11)]
-  let #(done, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  let #(done, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Removed(guid: 9101, reason: reason_salvage),
@@ -834,7 +872,8 @@ pub fn bag_open_frames_carry_the_salvage_reason_test() -> Nil {
   let #(state, rules) = player(level: 3, items: [stack])
   let #(rolling, _) = request_for(state:, rules:, item: stack)
   let #(asked, _) = drawn(state: rolling, rules:, word: 0)
-  let #(_, outs) = answered(state: asked, rules:, answer: ItemMade(9200))
+  let #(_, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Counted(guid: 9102, count: 3, reason: reason_salvage),
@@ -854,7 +893,8 @@ pub fn bag_open_frames_carry_the_salvage_reason_test() -> Nil {
   let #(state, rules) = player(level: 3, items: [held_stack, held])
   let #(rolling, _) = request_for(state:, rules:, item: held)
   let #(asked, _) = drawn(state: rolling, rules:, word: 0)
-  let #(_, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  let #(_, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert list.all(told(outs:), fn(change) {
     case change {
       Removed(reason:, ..) | Counted(reason:, ..) | Added(reason:, ..) ->
@@ -921,8 +961,9 @@ type Asked {
 }
 
 fn salvage_asked(outs outs: List(Out)) -> Asked {
-  let assert [store.Items(store.OpenBag(bag_after:, placed:, satchel:, ..))] =
-    path_unlock_support.asked(outs:)
+  let assert [
+    store.Items(store.OpenBag(bag_after:, placed: [placed], satchel:, ..)),
+  ] = path_unlock_support.asked(outs:)
     as "one request asks the store"
   Asked(bag_after:, placed:, satchel:)
 }
@@ -952,7 +993,8 @@ pub fn a_salvaged_material_goes_to_the_satchel_and_scrap_to_the_bags_test() -> N
   assert request.placed.make == [] && request.placed.grow == []
   assert request.bag_after == 0
   assert told(outs:) == [] as "nothing is told before the store saved"
-  let #(done, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  let #(done, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Removed(guid: 9101, reason: reason_salvage),
@@ -967,7 +1009,8 @@ pub fn a_salvaged_material_goes_to_the_satchel_and_scrap_to_the_bags_test() -> N
   assert request.satchel == None
   assert request.placed.item2_id.value == eldan_tech_remnants
   assert list.length(request.placed.make) == 1
-  let #(_, outs) = answered(state: asked, rules:, answer: ItemMade(9200))
+  let #(_, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Removed(guid: 9101, reason: reason_salvage),
@@ -1006,7 +1049,8 @@ pub fn a_salvaged_material_goes_to_the_satchel_and_scrap_to_the_bags_test() -> N
   let #(asked, outs) = salvaged(state:, rules:, item: held, word: 0)
   assert salvage_asked(outs:).satchel
     == Some(MaterialChange(material_id: relic, held: 0, after: 1))
-  let #(_, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  let #(_, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Removed(guid: 9102, reason: reason_salvage),
@@ -1132,7 +1176,8 @@ pub fn a_stack_of_decor_loses_one_and_full_bags_keep_it_test() -> Nil {
   let wood = material_id(rules:, item2: decor_wood)
   let #(asked, outs) = salvaged(state:, rules:, item: stack, word: 0)
   assert salvage_asked(outs:).bag_after == 1
-  let #(done, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  let #(done, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   assert told(outs:)
     == [
       Counted(guid: 9101, count: 1, reason: reason_salvage),
@@ -1184,7 +1229,8 @@ pub fn a_salvaged_material_counts_for_a_collect_objective_test() -> Nil {
       materials: [HeldMaterial(material_id: wood, count: 4)],
     )
   let #(asked, _) = salvaged(state:, rules:, item: gear, word: 0)
-  let #(saved, outs) = answered(state: asked, rules:, answer: ItemsSaved)
+  let #(saved, outs) =
+    answered(state: asked, rules:, answer: saved_opening(asked:, guid: 9200))
   let assert [probe] =
     list.filter_map(outs, fn(out) {
       case out {
@@ -1213,4 +1259,88 @@ pub fn a_salvaged_material_counts_for_a_collect_objective_test() -> Nil {
     ))
   })
     as "the client is told 5 of 5"
+}
+
+/// What the client is told of the saved salvage of the item 9101 that made `made`.
+fn salvage_told(made made: List(HeldItem)) -> List(Told) {
+  [
+    Removed(guid: 9101, reason: reason_salvage),
+    ..list.map(made, fn(item) {
+      Added(
+        guid: item.item_guid,
+        item2: item.item2_id.value,
+        location: item.location,
+        bag_index: item.bag_index,
+        count: item.stack_count,
+        reason: reason_salvage,
+      )
+    })
+  ]
+}
+
+pub fn the_prototype_salvages_into_both_of_its_quests_items_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // SalvageException 257 gives Item2 32895 flags 0, so it is salvaged by the confirm button from
+  // level 8; client texts 483378 and 485131 name the two parts, 32896 and 32897.
+  let prototype_stack = bag(guid: 9101, item2: prototype, index: 4, count: 1)
+  let #(low, rules) = player(level: 7, items: [prototype_stack])
+  let #(after, outs) = request_for(state: low, rules:, item: prototype_stack)
+  assert_refused(
+    name: "level 7",
+    before: low,
+    after:,
+    outs:,
+    guid: 9101,
+    code: item_error_level,
+  )
+  // The slot the prototype frees holds one of the two parts.
+  let #(base, rules) = player(level: 8, items: [])
+  let crowded =
+    State(
+      ..base,
+      items: list.append(base.items, [
+        prototype_stack,
+        ..fillers(state: base, rules:, kept: 4)
+      ]),
+    )
+  let #(after, outs) =
+    request_for(state: crowded, rules:, item: prototype_stack)
+  assert_refused(
+    name: "one slot short",
+    before: crowded,
+    after:,
+    outs:,
+    guid: 9101,
+    code: item_inventory_full,
+  )
+  let #(state, rules) = player(level: 8, items: [prototype_stack])
+  let #(asked, outs) = request_for(state:, rules:, item: prototype_stack)
+  assert !list.any(outs, loot.is_draw) as "the yield is fixed: nothing is drawn"
+  let assert [store.Items(store.OpenBag(bag_after: 0, ..))] =
+    path_unlock_support.asked(outs:)
+    as "one opening is asked, which takes the whole stack"
+  let made = made_by(asked:, guid: 9200)
+  assert list.map(made, fn(item) { #(item.item2_id.value, item.stack_count) })
+    == [#(part_one, 1), #(part_two, 1)]
+  let #(done, outs) =
+    answered(state: asked, rules:, answer: store.StacksMade(made:))
+  assert told(outs:) == salvage_told(made:)
+  assert done.items == list.append(base.items, made)
+    as "the prototype is gone and both parts are held"
+}
+
+pub fn the_damaged_collection_salvages_into_one_quest_item_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // SalvageException 259 gives Item2 34057 flags 0; client texts 497558 and 500255 say it is
+  // salvaged for the dye, Item2 34058, and retail records 2,258 of 2,281 results as that item.
+  let damaged = bag(guid: 9101, item2: collection, index: 4, count: 1)
+  let #(state, rules) = player(level: 14, items: [damaged])
+  let #(asked, outs) = request_for(state:, rules:, item: damaged)
+  assert !list.any(outs, loot.is_draw) as "the yield is fixed: nothing is drawn"
+  let made = made_by(asked:, guid: 9200)
+  assert list.map(made, fn(item) { #(item.item2_id.value, item.stack_count) })
+    == [#(dye, 1)]
+  let #(_, outs) =
+    answered(state: asked, rules:, answer: store.StacksMade(made:))
+  assert told(outs:) == salvage_told(made:)
 }

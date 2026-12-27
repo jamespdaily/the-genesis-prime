@@ -266,9 +266,6 @@ const completes_by_call_flags = 5
 /// The client's code for a request a dead player makes (Player_CantDoWhileDead).
 const cant_do_while_dead = 57
 
-/// The reason the turn-in's items are shown for (Item.CodeEnumItemUpdateReason 8, Quest).
-const quest_reason = 8
-
 /// What a turn-in's rewards are of: a quest, or a public event won
 /// (genesis_prime/character/public_event_pay).
 pub type Source {
@@ -1123,31 +1120,23 @@ fn place_items(
       )
     }),
   )
-  list.try_fold(wanted, #(asker.checker.items, []), fn(so_far, want) {
-    let #(working, placed) = so_far
-    let #(item2_id, amount) = want
-    item_placement.place(
-      tables:,
-      items: working,
-      size:,
-      item2_id: Item2Id(item2_id),
-      amount:,
-      item_flags: 0,
-      unix_ms:,
-    )
-    |> result.map(fn(done) { #(done.1, [done.0, ..placed]) })
-    |> result.map_error(fn(failure) {
-      case failure {
-        item_placement.NoRoom -> NoRoom
-        item_placement.Unread(text:) ->
-          Declined(
-            key: "item " <> int.to_string(item2_id),
-            text: turning <> ", whose reward item is not read: " <> text,
-          )
-      }
-    })
+  item_placement.place_all(
+    tables:,
+    items: asker.checker.items,
+    size:,
+    wanted: list.map(wanted, fn(want) { #(Item2Id(want.0), want.1) }),
+    unix_ms:,
+  )
+  |> result.map_error(fn(failed) {
+    case failed {
+      #(_, item_placement.NoRoom) -> NoRoom
+      #(item2_id, item_placement.Unread(text:)) ->
+        Declined(
+          key: "item " <> int.to_string(item2_id.value),
+          text: turning <> ", whose reward item is not read: " <> text,
+        )
+    }
   })
-  |> result.map(fn(done) { list.reverse(done.1) })
 }
 
 /// The reward kinds the quest has that the server does not build, one line for each kind (its
@@ -1363,7 +1352,7 @@ pub fn answered(
             made:,
             grow:,
             now_unix_ms:,
-            reason: quest_reason,
+            reason: item_frame.quest,
           ),
           Send,
         ),
