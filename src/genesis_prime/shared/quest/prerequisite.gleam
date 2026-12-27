@@ -4139,7 +4139,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a public event (types 117, 118, 119 and 123): to every check none is active (type 117: comparison 1 fails, comparison 2 passes) and every goal counts 0 (type 123); the visibility of a creature reads the goals its player is told of (type 118) and leaves type 119 not read, so such a creature stays shown; the character's checks (quests, gossip and equipment), and a creature's own gates, read every goal as inactive and no bit as counted; and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
+      missing: "a public event (types 117, 118, 119 and 123): to every check none is active (type 117: comparison 1 fails, comparison 2 passes) and every goal counts 0 (type 123); the visibility of a creature reads the goals its player is told of (type 118), each inactive again once the event ends or is left, and leaves type 119 not read, so such a creature stays shown; the character's checks (quests, gossip and equipment), and a creature's own gates, read every goal as inactive and no bit as counted; and the public event manager the client checks first exists in every session (a guess: the client fails the check when the manager is absent)",
     ),
     gap.Entry(
       area: "Prerequisites",

@@ -1,7 +1,7 @@
 //// What no client row gives of the public event of a dungeon or a built expedition: the
 //// order of its steps, when each goal beside them opens, which creature completes a script
-//// goal, the time of its timer bonus, the points of its medals and what opens each door. The map's event rule
-//// (genesis_prime/map/public_event) runs a record with the event's own rows.
+//// goal, the time of its timer bonus, the points of its medals and what opens each door. The
+//// map's event rule (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
 //// ```
 //// DungeonEvent ─▶ steps: [goals open at once] ─▶ next step when all are done
@@ -47,8 +47,8 @@
 ////   open from the start and the eggs and recordings from Jo, the crates from the Biomatics
 ////   airlock and the panels from the chamber behind it (bezgelor's). The tiers of 50, 100 and
 ////   200 Skeech open one after the other (this project's guess: their TargetGroup holds only
-////   the level 6 Skeech). Goals 4454 and 4455 open with 4448, whose recordings they name (a
-////   guess). A cargo crate (`Creature2.67965`) is spent by its use and a recording
+////   the level 6 Skeech). Goals 4454 and 4455 open at the moment 4448 does, whose recordings they
+////   name (a guess). A cargo crate (`Creature2.67965`) is spent by its use and a recording
 ////   (`Creature2.68856`, clicked as `0x140c48c00` says) stays for the other players. The eggs
 ////   (`Creature2.68811`) die to count, and the panels (`Creature2.68856`) are used.
 //// - **The rows not run** stay out of the tracker, so it shows no goal that cannot be
@@ -667,11 +667,11 @@ const fragment_zero =
       ),
       Bonus(
         Used(PublicEventObjectiveId(4454)),
-        WithGoal(PublicEventObjectiveId(4448)),
+        AfterGoal(PublicEventObjectiveId(4421)),
       ),
       Bonus(
         Used(PublicEventObjectiveId(4455)),
-        WithGoal(PublicEventObjectiveId(4448)),
+        AfterGoal(PublicEventObjectiveId(4421)),
       ),
       Bonus(
         Named(
@@ -745,12 +745,13 @@ const fragment_zero =
       "Fragment Zero's goals of 100 cargo crates (4684) and of 250 Skeech (4686) are not run: 100 crates do not stand, and whether they belong to the Veteran version is not known",
       "Fragment Zero's goal of the ship's Black Box (4693) is not run: no unit of it was found among the Creature2 rows its \"Black Box\" texts name, ids 69764 to 69860 and 70380 to 70420, and the loot tables of item 1190",
       "a recording of Fragment Zero does not enter the lore collection",
+      "a recording of Fragment Zero used before Jo is found counts nothing: the player can use it again once she is",
       "the Xenobite eggs that hatch (Creature2 69132 and 69133) are not placed",
       "a knockback can slide a Xenobite egg",
       "after Fragment Zero's event ends the found Captain Hugo stands in his cell again, since a player's goals are forgotten with the event",
       "that Fragment Zero's tiers of 50, 100 and 200 Skeech open one after the other, and that all its cargo crates stand at once, are guesses",
       "Fragment Zero has no low gravity, space helmet, bone trap, security beam, hologram or objective ring",
-      "Fragment Zero's friendly Skeech does not walk, and Captain Hugo stays where he was found after the next step",
+      "Fragment Zero's friendly Skeech does not walk, and Captain Hugo is gone from sight once he is found, until his next goal opens, since his run is not built",
       "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
       "the ambushers of Fragment Zero are not marked as targets",
       "Quest2 10126, the expedition's quest, does not complete at the event's success",

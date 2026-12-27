@@ -213,12 +213,13 @@ type Tracked {
 /// How an event runs.
 type Rules {
   OpenWorld(record: Record, plans: List(Plan), found: Set(Int))
-  /// Its steps in order, each with its goals, its bonus goals, its timer bonus and the time
-  /// the bonus allows, its doors and the goals whose stored units are held back until they
+  /// Its steps in order, each with its goals, its bonus goals, `goals`, which is all of both,
+  /// its timer bonus and the time the bonus allows, its doors and the goals whose stored units are held back until they
   /// open.
   DungeonRun(
     steps: List(List(Goal)),
     bonus: List(Bonus),
+    goals: List(Goal),
     timer: Objective,
     within_ms: Int,
     doors: List(dungeon_event.Door),
@@ -496,6 +497,10 @@ fn dungeon_rules(
       Ok(DungeonRun(
         steps:,
         bonus:,
+        goals: list.append(
+          list.flatten(steps),
+          list.map(bonus, fn(beside) { beside.goal }),
+        ),
         timer: Objective(..row(record.timer.objective), needed: 1),
         within_ms: record.timer.within_ms,
         doors: record.doors,
@@ -512,11 +517,6 @@ fn spawns_counting(
   list.filter(stored, fn(kind) { counts(kind.unit) })
   |> list.map(fn(kind) { kind.spawns })
   |> int.sum
-}
-
-/// Every goal of a dungeon's run: its steps' in their order, then the bonus goals.
-fn every_goal(steps: List(List(Goal)), bonus: List(Bonus)) -> List(Goal) {
-  list.append(list.flatten(steps), list.map(bonus, fn(beside) { beside.goal }))
 }
 
 /// A goal that names its creatures counts their deaths up to its row's count, and needs one
@@ -679,8 +679,8 @@ pub fn door_stand(
 pub fn holds_any(state: State) -> Bool {
   list.any(state.events, fn(tracked) {
     case tracked.rules {
-      DungeonRun(steps:, bonus:, held:, ..) ->
-        held != [] || list.any(every_goal(steps, bonus), spends_units)
+      DungeonRun(goals:, held:, ..) ->
+        held != [] || list.any(goals, spends_units)
       OpenWorld(..) -> False
     }
   })
@@ -711,11 +711,7 @@ pub fn held(
       })
     unopened
     || case tracked.run {
-      Running(live) ->
-        case dict.get(live.used, spawn) {
-          Ok(#(used, _)) -> spends(tracked, used)
-          Error(Nil) -> False
-        }
+      Running(live) -> dict.has_key(live.used, spawn) && spends(tracked, unit)
       Done(spent:) -> set.contains(spent, spawn)
       Idle | Resting(..) -> False
     }
@@ -733,8 +729,8 @@ fn spends_units(goal: Goal) -> Bool {
 fn spends(tracked: Tracked, unit: target_group.Unit) -> Bool {
   case tracked.rules {
     OpenWorld(..) -> False
-    DungeonRun(steps:, bonus:, ..) ->
-      list.any(every_goal(steps, bonus), fn(goal) {
+    DungeonRun(goals:, ..) ->
+      list.any(goals, fn(goal) {
         case goal.by {
           Uses(counts:, spent: True) -> counts(unit)
           Uses(spent: False, ..) | Slain(..) | Stand(..) -> False
@@ -747,8 +743,8 @@ fn spends(tracked: Tracked, unit: target_group.Unit) -> Bool {
 fn held_goals(tracked: Tracked, unit: target_group.Unit) -> List(Goal) {
   case tracked.rules {
     OpenWorld(..) -> []
-    DungeonRun(steps:, bonus:, held:, ..) ->
-      list.filter(every_goal(steps, bonus), fn(goal) {
+    DungeonRun(goals:, held:, ..) ->
+      list.filter(goals, fn(goal) {
         list.contains(held, goal.objective.id)
         && case goal.by {
           Slain(counts:) | Uses(counts:, ..) -> counts(unit)
@@ -1101,17 +1097,12 @@ fn apply(
           )
         Idle | Resting(..) | Done(..) -> #(tracked, [])
       }
-    UsedUnit(spawn:, unit:, index:), DungeonRun(steps:, bonus:, doors:, ..) ->
+    UsedUnit(spawn:, unit:, index:), DungeonRun(goals:, doors:, ..) ->
       case tracked.run {
         Running(live) -> {
           use <- bool.guard(
             when: dict.has_key(live.used, spawn)
-              || !use_noted(
-              goals: every_goal(steps, bonus),
-              doors:,
-              live:,
-              unit:,
-            ),
+              || !use_noted(goals:, doors:, live:, unit:),
             return: #(tracked, []),
           )
           let used = dict.insert(live.used, spawn, #(unit, index))
@@ -1125,10 +1116,9 @@ fn apply(
         }
         Idle | Resting(..) | Done(..) -> #(tracked, [])
       }
-    Moved(player:, place:), DungeonRun(steps:, bonus:, ..) ->
+    Moved(player:, place:), DungeonRun(goals:, ..) ->
       case tracked.run {
         Running(live) -> {
-          let goals = every_goal(steps, bonus)
           let inside = placed(goals, live.inside, player, Some(place))
           // Every move of a player comes here, and most cross no circle's edge.
           use <- bool.guard(when: inside == live.inside, return: #(tracked, []))
@@ -1186,14 +1176,11 @@ fn stands(
   now_ms: Int,
 ) -> #(Tracked, List(Effect)) {
   case tracked.rules, tracked.run {
-    DungeonRun(steps:, bonus:, ..), Running(live) ->
+    DungeonRun(goals:, ..), Running(live) ->
       advance(
         state,
         tracked,
-        Live(
-          ..live,
-          inside: placed(every_goal(steps, bonus), live.inside, player, place),
-        ),
+        Live(..live, inside: placed(goals, live.inside, player, place)),
         now_ms,
         function.identity,
       )
@@ -2205,8 +2192,8 @@ fn objective_news(
   let needed = progress.objective.needed
   let left = needed - progress.count
   let shows = case tracked.rules {
-    DungeonRun(steps:, bonus:, ..) ->
-      goal_of(every_goal(steps, bonus), progress.objective.id)
+    DungeonRun(goals:, ..) ->
+      goal_of(goals, progress.objective.id)
       |> result.map(fn(goal) { goal.shows })
     OpenWorld(plans:, ..) ->
       plan_of(plans, progress)

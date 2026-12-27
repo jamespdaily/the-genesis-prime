@@ -82,6 +82,9 @@ fn lab_dead() -> List(target_group.Unit) {
   ])
 }
 
+/// The creatures of the two recordings.
+const both_recordings = [67_967, 67_968]
+
 /// The goals beside the steps.
 const bonus_goals = [4416, 4584, 4585, 4586, 4448, 4454, 4455, 4632, 4431, 4635]
 
@@ -106,11 +109,14 @@ fn thing(creature_id: Int) -> target_group.Unit {
 
 /// The event of World 3180 with its stored creatures, nobody in it.
 fn fragment_zero() -> State {
-  fragment_zero_storing(crates: 12)
+  fragment_zero_storing(crates: 12, recordings: both_recordings)
 }
 
-/// The same with this many cargo crates stored.
-fn fragment_zero_storing(crates crates: Int) -> State {
+/// The same with this many cargo crates and these recordings stored.
+fn fragment_zero_storing(
+  crates crates: Int,
+  recordings recordings: List(Int),
+) -> State {
   events.new(
     tables: fixture_tables.shared(),
     events: public_event.of_world(
@@ -129,9 +135,8 @@ fn fragment_zero_storing(crates crates: Int) -> State {
           talker(67_961),
           talker(68_886),
           talker(68_854),
-          thing(67_967),
-          thing(67_968),
         ],
+        list.map(recordings, thing),
         skeech(200),
         eggs(32),
         list.repeat(thing(67_965), crates),
@@ -531,10 +536,10 @@ pub fn a_bonus_goal_with_too_few_units_stays_closed_test() -> Nil {
   // Nine crates are stored where the goal needs ten.
   let inputs = list.flatten(list.take(steps(), 8))
   let state =
-    news_of.run_at_once(fragment_zero_storing(crates: 9), [
-      loaded(1, start),
-      ..inputs
-    ]).0
+    news_of.run_at_once(
+      fragment_zero_storing(crates: 9, recordings: both_recordings),
+      [loaded(1, start), ..inputs],
+    ).0
   assert open_to_a_late_player(state) == [4416, 4448, 4454, 4455, 4632, 4635]
   let #(state, news) = news_of.run_at_once(state, [crate(101)])
   assert news == []
@@ -546,6 +551,18 @@ pub fn a_bonus_goal_with_too_few_units_stays_closed_test() -> Nil {
       _ -> False
     }
   })
+}
+
+pub fn a_recordings_own_goal_opens_when_the_other_recording_is_not_stored_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let inputs = list.flatten(list.take(steps(), 8))
+  let state =
+    news_of.run_at_once(
+      fragment_zero_storing(crates: 10, recordings: [67_968]),
+      [loaded(1, start), ..inputs],
+    ).0
+  assert open_to_a_late_player(state) == [4416, 4431, 4455, 4632, 4635]
+    as "the goal of both recordings and that of the missing one stay closed"
 }
 
 pub fn a_late_players_snapshot_holds_the_bonus_goals_test() -> Nil {
