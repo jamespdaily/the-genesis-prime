@@ -146,8 +146,9 @@ fn real_shapes(spell4_id spell4_id: Int) -> List(#(area.Shape, Float, Float)) {
 /// The spells with a built area whose Spell4Base names an AoE TargetGroup
 /// (`targetGroupIdAoeGroup` not 0): False Retreat's Return 39252 and its tiers, all of
 /// Spell4Base 23592 and TargetGroup 4324, and the item spells that are played, whose areas
-/// the load builds too. Their area keeps only that group's units; a spell outside this list
-/// gaining a group would change who its area finds.
+/// the load builds too, among them the aura of a rune set (82696, started by the set's bonus
+/// 82688, of the Engineer's bots). Their area keeps only that group's units; a spell outside
+/// this list gaining a group would change who its area finds.
 pub fn the_planned_spells_that_name_an_aoe_group_are_the_returns_and_item_spells_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
@@ -185,11 +186,13 @@ pub fn the_planned_spells_that_name_an_aoe_group_are_the_returns_and_item_spells
     // UnitRace 306 (type 12).
     #(82_378, 14_119),
     #(83_903, 14_119),
+    // The Engineer's bots (type 11 over the type 1 groups 9038 and 9039).
+    #(82_696, 8414),
   ]
   assert named
     == list.append(returns, item_spells)
     |> list.sort(by: fn(a, b) { int.compare(a.0, b.0) })
-    as "Spell4Base.targetGroupIdAoeGroup: the built areas that name one are the Return of False Retreat (39252) and its tiers, and 14 item spells"
+    as "Spell4Base.targetGroupIdAoeGroup: the built areas that name one are the Return of False Retreat (39252) and its tiers, and 15 item spells"
 }
 
 pub fn gamma_rays_centre_spell_strikes_through_its_own_row_and_each_side_spell_through_its_own_test() -> Nil {
@@ -4462,6 +4465,5 @@ pub fn every_planned_spell_whose_caster_the_flag_counts_differently_is_listed_te
   let loses =
     list.filter(differing, fn(found) { !spell_area.counts_caster(found) })
     |> list.map(fn(found) { found.spell4_id.value })
-  assert loses == [87_595]
-    as "no other spell loses its caster"
+  assert loses == [87_595] as "no other spell loses its caster"
 }
