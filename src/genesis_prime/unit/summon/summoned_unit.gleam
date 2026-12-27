@@ -38,8 +38,10 @@ pub opaque type State {
   State(bots: List(Running), casts: Int, jumped: Bool)
 }
 
-/// The timer of the bot in slot 0; the slot 1's is the next id.
-const first_timer = 30
+/// The timer of the bot in slot 0; the slot 1's is the next id. The numbers are none of the
+/// connection's (genesis_prime/connection/state), since the test driver runs both processes'
+/// timers side by side.
+const first_timer = 50
 
 /// The stances a pet may take and the one it starts in. A guess: no record holds what the
 /// client's server sends.

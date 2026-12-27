@@ -278,11 +278,11 @@ pub fn an_attack_timer_of_a_bot_that_is_gone_does_nothing_test() -> Nil {
       place: here(0.0, 0.0),
     )
   let assert Ok(running) =
-    summoned_unit.timer_bot(state: out, timer: TimerId(30))
-    as "the first bot's timer is 30"
+    summoned_unit.timer_bot(state: out, timer: TimerId(50))
+    as "the first bot's timer is 50"
   assert running.summon.key == summon.key
   let gone = summoned_unit.removed(state: out, key: summon.key)
-  assert summoned_unit.timer_bot(state: gone, timer: TimerId(30)) == Error(Nil)
+  assert summoned_unit.timer_bot(state: gone, timer: TimerId(50)) == Error(Nil)
 }
 
 pub fn a_bruiserbot_follows_and_does_not_attack_yet_test() -> Nil {

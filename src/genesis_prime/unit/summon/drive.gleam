@@ -10,7 +10,7 @@
 ////      a cast that goes off: the strike rule (genesis_prime/unit/spell/casting `bot_strikes`)
 //// ```
 ////
-//// The bot's `Wait` sets its own timer, whose firing is an input like any other.
+//// The bot's `Wait` sets its own timer anew, whose firing is an input like any other.
 
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/creature/creature_path
@@ -237,8 +237,11 @@ fn carried(
             attack:,
           )
       }
-    bot_step.Wait(after_ms:) -> #(entered, [
-      out.StartTimer(timer: summoned_unit.timer(running:), after_ms:),
-    ])
+    // The step says when to wake at each input, so the bot's timer often runs already, and
+    // the service shell ends a process that starts a running timer.
+    bot_step.Wait(after_ms:) -> {
+      let timer = summoned_unit.timer(running:)
+      #(entered, [out.CancelTimer(timer:), out.StartTimer(timer:, after_ms:)])
+    }
   }
 }

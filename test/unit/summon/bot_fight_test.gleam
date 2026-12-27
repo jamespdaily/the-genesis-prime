@@ -66,11 +66,31 @@ type Fight {
   Fight(owner: Int, steps: List(ConnectionStep(Request)))
 }
 
+/// A run of the unit's timers: the connection, the timers that run and when each is due, and
+/// every step so far.
+type Run {
+  Run(
+    state: game_connection.State,
+    due: Dict(TimerId, Int),
+    steps: List(ConnectionStep(Request)),
+  )
+}
+
 fn fight(
   level level: Int,
   base base: Int,
   prepare prepare: fn(unit_state.State) -> unit_state.State,
 ) -> Fight {
+  let #(owner, run) = summoned(level:, base:, prepare:)
+  Fight(owner:, steps: firing(run:, until_ms: 8000).steps)
+}
+
+/// The press of the bot of `base` at 1 s, taken: the owner's unit id and the run it starts.
+fn summoned(
+  level level: Int,
+  base base: Int,
+  prepare prepare: fn(unit_state.State) -> unit_state.State,
+) -> #(Int, Run) {
   let #(entered, _, owner, bag_index) =
     connection_support.entered_burst_with_spell_trees(
       class_id: 2,
@@ -125,24 +145,15 @@ fn fight(
       target: 0,
       ms: 1000,
     )
-  Fight(owner:, steps: run(state:, taken: pressed, ms: 1000, until_ms: 8000))
+  #(owner, Run(state:, due: armed(dict.new(), pressed, 1000), steps: [pressed]))
 }
 
 fn unchanged(unit: unit_state.State) -> unit_state.State {
   unit
 }
 
-/// The unit's strike, bot and cast timers fired in time order up to `until_ms`: the steps
-/// from the one given.
-fn run(
-  state state: game_connection.State,
-  taken taken: ConnectionStep(Request),
-  ms ms: Int,
-  until_ms until_ms: Int,
-) -> List(ConnectionStep(Request)) {
-  firing(state:, due: armed(dict.new(), taken, ms), until_ms:, steps: [taken])
-}
-
+/// The timers that run after a step at `ms`. The service shell ends the unit's process when a
+/// rule starts a timer that runs, so a bot's is cancelled before it starts again.
 fn armed(
   due: Dict(TimerId, Int),
   taken: ConnectionStep(Request),
@@ -152,8 +163,12 @@ fn armed(
     case effect {
       OwnEffect(StartTimer(timer:, after_ms:)) ->
         case timer {
-          TimerId(3) | TimerId(30) | TimerId(31) ->
+          TimerId(50) | TimerId(51) -> {
+            assert !dict.has_key(due, timer)
+              as "a bot's timer is started while it runs, which ends the unit's process"
             dict.insert(due, timer, ms + after_ms)
+          }
+          TimerId(3) -> dict.insert(due, timer, ms + after_ms)
           _ ->
             case cast_state.owns(timer:) {
               True -> dict.insert(due, timer, ms + after_ms)
@@ -166,28 +181,47 @@ fn armed(
   })
 }
 
-fn firing(
-  state state: game_connection.State,
-  due due: Dict(TimerId, Int),
-  until_ms until_ms: Int,
-  steps steps: List(ConnectionStep(Request)),
-) -> List(ConnectionStep(Request)) {
+/// The unit's strike, bot and cast timers fired in time order up to `until_ms`.
+fn firing(run run: Run, until_ms until_ms: Int) -> Run {
   let next =
-    dict.to_list(due)
+    dict.to_list(run.due)
     |> list.sort(fn(first, second) { int.compare(first.1, second.1) })
     |> list.first
   case next {
     Ok(#(timer, ms)) if ms <= until_ms -> {
-      let #(state, taken) = connection_support.fired_at(state:, timer:, ms:)
-      firing(
-        state:,
-        due: armed(dict.delete(due, timer), taken, ms),
-        until_ms:,
-        steps: list.append(steps, [taken]),
-      )
+      let #(state, taken) =
+        connection_support.fired_at(state: run.state, timer:, ms:)
+      let due = dict.delete(run.due, timer)
+      firing(run: stepped(Run(..run, due:), state, taken, ms), until_ms:)
     }
-    _ -> steps
+    _ -> run
   }
+}
+
+/// The run after a step at `ms`.
+fn stepped(
+  run: Run,
+  state: game_connection.State,
+  taken: ConnectionStep(Request),
+  ms: Int,
+) -> Run {
+  Run(
+    state:,
+    due: armed(run.due, taken, ms),
+    steps: list.append(run.steps, [taken]),
+  )
+}
+
+/// The owner's client says at `ms` that it stands at `x`.
+fn moves(run run: Run, x x: Float, ms ms: Int) -> Run {
+  let run = firing(run:, until_ms: ms)
+  let #(state, taken) =
+    connection_support.at(
+      state: run.state,
+      ms:,
+      event: OwnEvent(step.Read(connection_support.a_move(x))),
+    )
+  stepped(run, state, taken, ms)
 }
 
 /// The strikes of the bot's blows, in order.
@@ -376,4 +410,45 @@ pub fn a_blow_with_no_answer_closes_and_the_next_attack_starts_test() -> Nil {
   let assert [first, ..] = casts
   assert list.contains(gone, first)
     as "the round closes at its deadline and the go is written"
+}
+
+pub fn a_bots_timer_that_runs_is_cancelled_before_it_starts_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let sent_on = fn(run: Run) {
+    list.filter(run.steps, fn(taken) {
+      list.any(support.effects_of(taken), fn(effect) {
+        case effect {
+          OwnEffect(StartTimer(timer: TimerId(50), ..)) -> True
+          _ -> False
+        }
+      })
+    })
+    |> list.length
+  }
+  // The owner moves on while the bot still runs to where they were: `armed` holds that no
+  // running timer is started.
+  let #(_, following) =
+    summoned(level: 50, base: artillery.0, prepare: unfought)
+  let followed =
+    list.fold(
+      [#(8.0, 4000), #(16.0, 4100), #(24.0, 4200)],
+      following,
+      fn(run, move) { moves(run:, x: move.0, ms: move.1) },
+    )
+  assert sent_on(followed) >= 2 as "the bot is sent on before it arrives"
+  // The owner steps about while the bot casts.
+  let #(_, fighting) =
+    summoned(level: 50, base: artillery.0, prepare: unchanged)
+  let fought =
+    list.fold(
+      [#(0.1, 4000), #(0.2, 4050), #(0.3, 4100)],
+      fighting,
+      fn(run, move) { moves(run:, x: move.0, ms: move.1) },
+    )
+  assert sent_on(fought) >= 2 as "the bot waits again at the owner's inputs"
+}
+
+/// The unit that sees no creature, so its bot has nothing to fight.
+fn unfought(unit: unit_state.State) -> unit_state.State {
+  unit_state.State(..unit, shown: dict.new())
 }
