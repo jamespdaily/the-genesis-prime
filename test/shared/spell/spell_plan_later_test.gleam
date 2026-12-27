@@ -1077,8 +1077,9 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
     ),
   ]))) = reading_of(94_870)
     as "Barrier's row 94870 is a heal 10 ms after the go"
-  assert barrier_aim == spell_plan.AimsAtCaster
-    as "Barrier's shield, which lands 10 ms after the go, is for the caster alone"
+  // A delayed heal is told to the allies at the go, so its area is read.
+  assert barrier_aim == spell_plan.AimsAtCasterAndArea
+    as "Barrier's shield, which lands 10 ms after the go, is for the caster and the allies"
   let assert Ok(spell_plan.Applied(spell_plan.ReadEffects(effects: [
     spell_effect.PlannedEffect(
       kind: spell_plan.ModifierEffect(spell_plan.PropertyModifier(
@@ -1113,14 +1114,15 @@ pub fn the_abilities_that_hold_a_proxy_at_a_friendly_area_start_their_child_on_e
   assert reading_of(228_254)
     == Ok(spell_plan.LeftOut(why: spell_plan.TypeNotRead))
     as "Barrier's row 228254 (type 148) is a type no rule reads"
-  // Field Probes keeps its own sentence.
-  let assert Ok(one) = list.find(left_out, fn(one) { one.spell4_id == 41_398 })
-    as "41398 stays listed unplanned"
-  assert string.contains(
-    spell_plan.describe(error: one.error),
-    "every tickTime on the allies in its area",
-  )
-    as { "its sentence: " <> spell_plan.describe(error: one.error) }
+  // Projected Spirit (36233), whose dash has five gos, and Field Probes (41398), whose field
+  // ticks on the allies, are planned.
+  list.each([36_233, 41_398], fn(spell4_id) {
+    assert result.is_ok(spell_plan.in_plans(
+      plans:,
+      base: base_of(tables:, spell4_id:),
+    ))
+      as { int.to_string(spell4_id) <> " is planned" }
+  })
 }
 
 pub fn every_proxy_row_with_no_ticktime_aimed_at_the_area_of_an_ally_finding_spell_starts_its_child_on_each_ally_test() -> Nil {
