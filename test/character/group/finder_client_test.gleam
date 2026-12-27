@@ -41,6 +41,9 @@ pub fn a_queue_is_refused_by_the_state_the_player_is_in_test() -> Nil {
   assert scenes.finds(scenes.queue(fresh |> scenes.cleared, 1), 1)
     == scenes.queued_frames(4)
     as "a player with nothing against it is queued"
+  assert scenes.finds(queues_as_group(in_party), 1)
+    == scenes.role_check_frames(leads: True)
+    as "a leader's queue as a group asks for roles"
 
   let refused = fn(
     why,
@@ -53,7 +56,6 @@ pub fn a_queue_is_refused_by_the_state_the_player_is_in_test() -> Nil {
       == #(why, [scenes.result_frame(result:, status:)])
   }
   refused("in a party", in_party, queues, 14, 0)
-  refused("in a party, as a group", in_party, queues_as_group, 14, 0)
   refused("queued already", queued, queues, 14, 1)
   refused("in a ready check", checked, queues, 1, 5)
   refused("in a match", matched, queues, 1, 6)

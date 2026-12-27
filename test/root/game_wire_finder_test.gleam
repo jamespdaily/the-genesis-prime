@@ -65,25 +65,8 @@ fn worlds(frames: List(Frame)) -> List(Int) {
   |> list.map(fn(change) { change.world_id })
 }
 
-/// What each client is written until the server is quiet, twice, with the clock moved on
+/// What both clients are written until the server is quiet, twice, with the clock moved on
 /// between: a map change's leave and join.
-fn read_all(
-  time: driven_time.Time,
-  clients: List(#(Game, BitArray)),
-) -> List(#(List(Frame), BitArray)) {
-  let first =
-    list.map(clients, fn(client) {
-      read_settled(time:, game: client.0, have: client.1)
-    })
-  driven_time.advance(time:, ms: 1)
-  list.map(list.zip(clients, first), fn(pair) {
-    let #(#(game, _), #(frames, have)) = pair
-    let #(more, have) = read_settled(time:, game:, have:)
-    #(list.append(frames, more), have)
-  })
-}
-
-/// `read_all` of two clients.
 fn read_both(
   time: driven_time.Time,
   first first: Game,
@@ -91,9 +74,36 @@ fn read_both(
   second second: Game,
   second_have second_have: BitArray,
 ) -> #(#(List(Frame), BitArray), #(List(Frame), BitArray)) {
-  let assert [a, b] =
-    read_all(time, [#(first, first_have), #(second, second_have)])
-  #(a, b)
+  let #(a, first_have) = read_settled(time:, game: first, have: first_have)
+  let #(b, second_have) = read_settled(time:, game: second, have: second_have)
+  driven_time.advance(time:, ms: 1)
+  let #(c, first_have) = read_settled(time:, game: first, have: first_have)
+  let #(d, second_have) = read_settled(time:, game: second, have: second_have)
+  #(#(list.append(a, c), first_have), #(list.append(b, d), second_have))
+}
+
+/// `read_both` of the two, with the third client read on each side of its clock move.
+fn read_three(
+  time: driven_time.Time,
+  entered entered: game_wire_support.TwoEntered,
+  third third: Game,
+  haves haves: #(BitArray, BitArray, BitArray),
+) -> #(
+  #(List(Frame), BitArray),
+  #(List(Frame), BitArray),
+  #(List(Frame), BitArray),
+) {
+  let #(before, third_have) = read_settled(time:, game: third, have: haves.2)
+  let #(a, b) =
+    read_both(
+      time,
+      first: entered.first,
+      first_have: haves.0,
+      second: entered.second,
+      second_have: haves.1,
+    )
+  let #(after, third_have) = read_settled(time:, game: third, have: third_have)
+  #(a, b, #(list.append(before, after), third_have))
 }
 
 // Whole server: the queue, the match, the party and the move cross the connection, the groups service, the character, the unit and the maps, which no rule test joins
@@ -203,16 +213,12 @@ pub fn a_party_queues_and_plays_one_dungeon_with_a_stranger_on_the_wire_test() -
       decode: group_invited.decode,
     )
   group_bot.accept(game: entered.second, invite_id: invite.invite_id)
-  let step = fn(first_have, second_have, third_have) {
-    let assert [a, b, c] =
-      read_all(time, [
-        #(entered.first, first_have),
-        #(entered.second, second_have),
-        #(third, third_have),
-      ])
-    #(a, b, c)
-  }
-  let #(a, b, c) = step(entered.first_have, second_have, third_have)
+  let #(a, b, c) =
+    read_three(time, entered:, third:, haves: #(
+      entered.first_have,
+      second_have,
+      third_have,
+    ))
 
   game_client.send_encoded(
     game: entered.first,
@@ -228,7 +234,7 @@ pub fn a_party_queues_and_plays_one_dungeon_with_a_stranger_on_the_wire_test() -
       ),
     ),
   )
-  let #(a, b, c) = step(a.1, b.1, c.1)
+  let #(a, b, c) = read_three(time, entered:, third:, haves: #(a.1, b.1, c.1))
   assert list.contains(ids(a.0), finder_role_check.message_id)
     && list.contains(ids(b.0), finder_role_check.message_id)
     as "both members are asked for their roles"
@@ -236,7 +242,7 @@ pub fn a_party_queues_and_plays_one_dungeon_with_a_stranger_on_the_wire_test() -
   takes_damage(entered.first)
   takes_damage(entered.second)
   queues(third)
-  let #(a, b, c) = step(a.1, b.1, c.1)
+  let #(a, b, c) = read_three(time, entered:, third:, haves: #(a.1, b.1, c.1))
   list.each([a.0, b.0], fn(frames) {
     assert list.contains(ids(frames), finder_member_roles.message_id)
       && list.contains(ids(frames), finder_queue_joined.message_id)
@@ -244,7 +250,7 @@ pub fn a_party_queues_and_plays_one_dungeon_with_a_stranger_on_the_wire_test() -
   })
 
   driven_time.advance(time:, ms: 45_000)
-  let #(a, b, c) = step(a.1, b.1, c.1)
+  let #(a, b, c) = read_three(time, entered:, third:, haves: #(a.1, b.1, c.1))
   list.each([a.0, b.0, c.0], fn(frames) {
     assert list.contains(ids(frames), finder_match_ready.message_id)
       as "the three are a match after the wait"
@@ -253,7 +259,7 @@ pub fn a_party_queues_and_plays_one_dungeon_with_a_stranger_on_the_wire_test() -
   accepts(entered.first)
   accepts(entered.second)
   accepts(third)
-  let #(a, b, c) = step(a.1, b.1, c.1)
+  let #(a, b, c) = read_three(time, entered:, third:, haves: #(a.1, b.1, c.1))
   list.each([a.0, b.0, c.0], fn(frames) {
     assert worlds(frames) == [1336] as "taken into the Ruins of Kel Voreth"
     assert list.contains(ids(frames), finder_match_entered.message_id)
