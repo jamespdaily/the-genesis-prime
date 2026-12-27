@@ -1,7 +1,7 @@
 //// The ground as the server reads it at start: each served asset's `.heights` files
 //// read from the terrain folder (scripts/data/terrain_extract.py's output), checked against the
 //// squares the spawn rows stand in, and put into one persistent term for each row of
-//// the client's World table, under the load's key.
+//// the client's World table that has ground, under the load's key.
 ////
 //// ```
 //// content.load ─▶ spawn rows ─▶ terrain.square_of ─▶ the squares each World row needs
@@ -24,8 +24,9 @@
 ////   refusal, and its creature stands at the circle's own height. A world with circles and
 ////   no spawn holds what the read gives, or an empty ground when its folder does not exist; any other
 ////   failure to read it refuses the load.
-//// - **The term.** One `Ground` for each row of the client's World table, as the spawns'
-////   terms are, so a reader of a world with no term is a bug and crashes. Worlds that
+//// - **The term.** One `Ground` for each row of the client's World table, the rows with none
+////   sharing one term, as the spawns' are; a reader of a world not put is a bug and
+////   crashes. Worlds that
 ////   share an asset share its files' binaries, which live off the heap: a term holds
 ////   a map and a reference to each file, never its bytes.
 
@@ -307,15 +308,22 @@ fn hex(number: Int) -> String {
   string.pad_start(string.lowercase(int.to_base16(number)), to: 2, with: "0")
 }
 
-/// Writes each world's ground under the key, once.
+/// Writes each world's ground under the key, once; the worlds with no ground share one term.
 pub fn put(key key: Key, grounds grounds: Dict(Int, Ground)) -> Nil {
-  dict.each(grounds, fn(world_id, ground) {
-    store.put_content(key:, table:, id: world_id, value: ground)
-  })
+  let none = terrain.empty()
+  let bare =
+    dict.fold(grounds, set.new(), fn(bare, world_id, ground) {
+      use <- bool.lazy_guard(when: ground == none, return: fn() {
+        set.insert(bare, world_id)
+      })
+      store.put_content(key:, table:, id: world_id, value: ground)
+      bare
+    })
+  store.put_shared_content(key:, table:, ids: bare, value: none)
 }
 
-/// The world's ground, as the load put it under the key. The load puts a term for every
-/// row of the client's World table before the tree starts, so a world with no term is a
+/// The world's ground, as the load put it under the key. The load puts the ground of every
+/// row of the client's World table before the tree starts, so a world it did not put is a
 /// bug and crashes the reader.
 pub fn world(key key: Key, world_id world_id: Int) -> Ground {
   store.content(key:, table:, id: world_id)

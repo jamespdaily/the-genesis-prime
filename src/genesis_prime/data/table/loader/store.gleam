@@ -49,11 +49,13 @@
 
 import genesis_prime/data/table/loader/tbl_file
 import gleam/bit_array
+import gleam/bool
 import gleam/crypto
 import gleam/erlang/reference.{type Reference}
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set.{type Set}
 import gleam/string
 import simplifile
 
@@ -108,6 +110,8 @@ type TermName {
   TablesTerm
   /// A content table's value for one id (genesis_prime/root/content/spawn).
   ContentTerm(table: String, id: Int)
+  /// A content table's value for the ids that hold the same one, with those ids.
+  SharedContentTerm(table: String)
 }
 
 /// The tables of a load and its derived values, as the value the term holds:
@@ -707,10 +711,36 @@ pub fn put_content(
   put_stored(key: #(key, ContentTerm(table:, id:)), value:)
 }
 
-/// The value written under the key for the table's id. A reader of an id the
-/// load wrote no value for crashes, never gets an empty one.
+/// Writes the one value that every id of `ids` holds in a content table under the key,
+/// once, as one term: the worlds with nothing in them. One term for each would be
+/// hundreds, and each write or erase of a persistent term copies the node's table of them.
+/// With no ids nothing is written. An id that also has a value of its own reads that one.
+pub fn put_shared_content(
+  key key: Key,
+  table table: String,
+  ids ids: Set(Int),
+  value value: value,
+) -> Nil {
+  use <- bool.guard(when: set.is_empty(ids), return: Nil)
+  put_stored(key: #(key, SharedContentTerm(table:)), value: #(ids, value))
+}
+
+/// The value written under the key for the table's id, by itself (`put_content`) or with
+/// the other ids that hold the same (`put_shared_content`). A reader of an id the load
+/// wrote no value for crashes, never gets an empty one.
 pub fn content(key key: Key, table table: String, id id: Int) -> value {
-  persistent_term_get(#(key, ContentTerm(table:, id:)))
+  let own = #(key, ContentTerm(table:, id:))
+  use <- result.lazy_unwrap(find_stored(own))
+  let shared: Result(#(Set(Int), value), Nil) =
+    find_stored(#(key, SharedContentTerm(table:)))
+  case shared {
+    Ok(#(ids, value)) ->
+      case set.contains(ids, id) {
+        True -> value
+        False -> persistent_term_get(own)
+      }
+    Error(Nil) -> persistent_term_get(own)
+  }
 }
 
 /// An empty value, with no table and no derived value.
@@ -796,6 +826,11 @@ fn drop_tables_of(names: List(String), value: Value) -> Value
 @external(erlang, "genesis_prime_store_ffi", "keep")
 fn put_stored(key key: StoredKey, value value: value) -> Nil
 
-/// OTP's `persistent_term:get/1`.
+/// The value stored under the key, when one is.
+@external(erlang, "genesis_prime_store_ffi", "find")
+fn find_stored(key: StoredKey) -> Result(value, Nil)
+
+/// OTP's `persistent_term:get/1`, which stops the caller, naming the key, when nothing is
+/// stored under it.
 @external(erlang, "persistent_term", "get")
 fn persistent_term_get(key: #(Key, TermName)) -> term

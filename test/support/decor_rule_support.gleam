@@ -202,12 +202,19 @@ pub fn intends(
   intent intent: intent_character.Intent,
   place place: Place,
 ) -> #(State, List(Out)) {
+  let facts = unit_facts.Facts(..facts_support.none(), place:)
+  intends_with(state:, rules:, intent:, facts:)
+}
+
+/// Any intent of the player's, read by the unit with these facts.
+pub fn intends_with(
+  state state: State,
+  rules rules: Rules,
+  intent intent: intent_character.Intent,
+  facts facts: unit_facts.Facts,
+) -> #(State, List(Out)) {
   driver.steps(state:, rules:, messages: [
-    character_message.Forwarded(
-      seq: 1,
-      intent:,
-      facts: unit_facts.Facts(..facts_support.none(), place:),
-    ),
+    character_message.Forwarded(seq: 1, intent:, facts:),
   ])
 }
 

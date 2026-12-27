@@ -7,6 +7,9 @@ import genesis_prime/data/message/friendship_presence.{
 }
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/neighbour_level.{type NeighbourLevel}
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/table/id.{
   type CharacterCustomizationLabelId, type ClassId, type HousingDecorInfoId,
   type Item2Id, type RaceId, CharacterCustomizationLabelId,
@@ -499,6 +502,19 @@ pub type HeldAccountCurrency {
 /// the totals), because two characters of one account can each hold a different snapshot.
 pub type AccountCurrencyChange {
   AccountCurrencyChange(account_currency_type_id: Int, amount: Int)
+}
+
+/// One account currency a conversion spends: the AccountCurrencyType id, the total the rule
+/// read as held and the total after. The store changes it only while the account holds `held`.
+pub type AccountCurrencySpend {
+  AccountCurrencySpend(account_currency_type_id: Int, held: Int, after: Int)
+}
+
+/// One faction's standing a conversion raises: the Faction2 id, the saved standing the rule
+/// read (none when the character has no row) and the standing after. The store changes it only
+/// while the row is as read.
+pub type ReputationChange {
+  ReputationChange(faction2_id: Int, held: Option(Float), after: Float)
 }
 
 /// A character's standing with one faction, as the character_reputation table keeps it: the
@@ -1847,18 +1863,31 @@ pub type ResidenceRequest {
     session_epoch: SessionEpoch,
     housing_property_info_id: Int,
   )
+  /// Stores who may enter the home of the character, one statement in the transaction that holds
+  /// the character's row lock, while its `session_epoch` is still `session_epoch`. Answered
+  /// `PrivacySaved`, or `ResidenceNotHeld` when a later login holds the character.
+  SetPrivacy(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    level: ResidencePrivacyLevel,
+  )
 }
 
 /// The reads of a home that is not the asker's to write, each in no transaction and with no lock,
 /// so the owner is not touched. All are answered by `ForHomes`.
 pub type HomeRequest {
-  /// Whose home `by` names, and whether its owner ignores the character `reader`. Answered
+  /// Whose home `by` names, and what its owner's door says of the character `reader`: whether
+  /// the owner ignores it, the home's level and the link it has in the home. Answered
   /// `HomeFound`, `NoHome` or `NoOwner`.
   FindHome(by: HomeBy, reader: CharacterId)
   /// The home of the residence `residence_id` with these placed decor of it. A decor in the
   /// crate is the owner's alone and is never read. Answered `HomeRead`, or `NoOwner` when no
   /// character holds the residence.
   ReadHome(residence_id: Int, reader: CharacterId, rows: HomeRows)
+  /// Up to `most` public homes other than `asker`'s, all of them when no more are open, else
+  /// picked from `points` random residence ids. Answered `OpenHomes`.
+  ListOpenHomes(asker: CharacterId, most: Int, points: Int)
 }
 
 /// How a home is named: by its owner's name, folded (`character_name.fold`), by its owner's
@@ -1880,15 +1909,33 @@ pub type Home {
   Home(residence: HeldResidence, owner: CharacterId, owner_name: String)
 }
 
+/// A public home of the list of random homes, by its owner.
+pub type OpenHome {
+  OpenHome(owner: CharacterId, owner_name: String)
+}
+
 /// What the store answers a `HomeRequest`.
 pub type HomeAnswer {
-  /// `ignored` is whether the owner holds an ignore entry for the reader.
-  HomeFound(home: Home, ignored: Bool)
-  HomeRead(home: Home, ignored: Bool, decor: List(HeldDecor))
+  /// `ignored` is whether the owner holds an ignore entry for the reader, `level` who may enter
+  /// and `link` the level the reader has as a neighbour of the home, none for no neighbour.
+  HomeFound(
+    home: Home,
+    ignored: Bool,
+    level: ResidencePrivacyLevel,
+    link: Option(NeighbourLevel),
+  )
+  HomeRead(
+    home: Home,
+    ignored: Bool,
+    level: ResidencePrivacyLevel,
+    link: Option(NeighbourLevel),
+    decor: List(HeldDecor),
+  )
   /// The character exists and holds no residence.
   NoHome(owner_name: String)
   /// No character has the name or the id, or holds the residence.
   NoOwner
+  OpenHomes(homes: List(OpenHome))
 }
 
 /// What the player's decor and house ask the store. Each request is one transaction on the
@@ -2946,6 +2993,21 @@ pub type ItemsRequest {
   /// `ItemsNotSaved` when the login is no longer current, the save's number is not above the
   /// stored one or the credits are held otherwise (nothing is changed).
   ResetAmps(place_save: MoveRequest, credits_held: Int, credits_after: Int)
+  /// A resource conversion, all or none (convert_resource.sql): the stacks `taken`, the
+  /// items `placed`, the supply satchel's counts and each currency and standing, each only
+  /// while the holding is as the request holds it. `StacksMade` with the stacks it made, or
+  /// `ItemsNotSaved` with nothing changed.
+  ConvertResource(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+    placed: List(Placed),
+    currencies: List(CurrencyChange),
+    account_currencies: List(AccountCurrencySpend),
+    reputations: List(ReputationChange),
+  )
 }
 
 /// The swap of an open trade (`SwapTrade`): the inviter's side and the invited's.
@@ -3212,7 +3274,7 @@ pub type ChatAnswer {
   ChatStale
 }
 
-/// What the store answers a `SettleCharacter`.
+/// What the store answers a `ResidenceRequest`.
 pub type ResidenceAnswer {
   /// The residence is stored: the character's `session_epoch` was the request's and it held no
   /// residence. `residence` is the row.
@@ -3224,10 +3286,13 @@ pub type ResidenceAnswer {
   /// Nothing was stored: a later login raised the character's `session_epoch` past the
   /// request's, or the account has no such character.
   ResidenceNotHeld
-  /// The database refused the property id for the check constraint of this name
-  /// (`residence_property_id_is_positive`), which no HousingPropertyInfo row of a table breaks:
-  /// a bug of the server's, so nothing was stored.
+  /// The database refused the property id or the privacy level for the check constraint of this
+  /// name (`residence_property_id_is_positive`, `residence_privacy_is_named_by_the_client`),
+  /// which no HousingPropertyInfo row of a table and no level the rule saves breaks: a bug of
+  /// the server's, so nothing was stored.
   ResidenceRefused(constraint: String)
+  /// The privacy level is stored.
+  PrivacySaved
 }
 
 /// What the store answers a `FindCharacterByName`, an `AddFriendship`, a `RetypeFriendship` and
@@ -3505,6 +3570,8 @@ pub type WorldAnswer {
     friend_cards: List(CharacterInfo),
     neighbours: List(HeldNeighbour),
     residence: Option(HeldResidence),
+    /// Who may enter the home; public with no home.
+    privacy: ResidencePrivacyLevel,
     decor: List(HeldDecor),
     rest_experience: Int,
     path_experience: PathExperience,

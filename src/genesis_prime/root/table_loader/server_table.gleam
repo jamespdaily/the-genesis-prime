@@ -108,6 +108,8 @@ import genesis_prime/data/table/quest_direction
 import genesis_prime/data/table/quest_direction_entry
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/race
+import genesis_prime/data/table/resource_conversion
+import genesis_prime/data/table/resource_conversion_group
 import genesis_prime/data/table/reward_property
 import genesis_prime/data/table/reward_property_premium_modifier
 import genesis_prime/data/table/reward_rotation_content
@@ -311,6 +313,8 @@ import genesis_prime/root/table_loader/requirement
 ///   (genesis_prime/character/residence/decor).
 /// - HookAsset: the model a decor's hook draws, which says whether its prop's unit claims it
 ///   (genesis_prime/character/residence/decor_prop).
+/// - ResourceConversion and ResourceConversionGroup: the conversions a creature's window offers
+///   and those that need none (genesis_prime/character/item/conversion).
 /// - World: the worlds a map can run in, each of which gets a term of its spawns
 ///   (genesis_prime/shared/creature/spawn), and the worlds a `!go` may name
 ///   (genesis_prime/character/chat/dev_command).
@@ -426,6 +430,8 @@ pub fn entries() -> List(store.Entry) {
     quest_direction_entry.entry(),
     quest_objective.entry(),
     race.entry(),
+    resource_conversion.entry(),
+    resource_conversion_group.entry(),
     reward_property.entry(),
     reward_property_premium_modifier.entry(),
     reward_rotation_content.entry(),

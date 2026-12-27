@@ -468,10 +468,7 @@ fn from_bags(
   wanted wanted: Int,
   schematic_id schematic_id: Int,
 ) -> Result(List(store.SoldStack), Refusal) {
-  let #(stacks, short) =
-    items
-    |> list.filter(fn(item) { item.location == 1 && item.item2_id == item2_id })
-    |> inventory.drawn(wanted:)
+  let #(stacks, short) = inventory.drawn_from_bags(items:, item2_id:, wanted:)
   case short {
     0 -> Ok(stacks)
     _ ->

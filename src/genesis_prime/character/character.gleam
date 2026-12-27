@@ -52,6 +52,9 @@ import genesis_prime/character/tradeskill/circuit_craft
 import genesis_prime/character/tradeskill/grid_craft
 import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/who_list
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/table/id.{type Item2Id, type PublicEventId}
 import genesis_prime/data/world/event_medal.{type Reward}
 import genesis_prime/data/world/grid_point.{type GridPoint}
@@ -216,6 +219,8 @@ pub type State {
     /// it; `None` before one is settled (the client's `HousingLib.IsResidenceOwner` is true once
     /// the residence id it holds is not 0).
     residence: Option(store.HeldResidence),
+    /// Who may enter the residence, as the store holds it; public with none.
+    privacy: ResidencePrivacyLevel,
     /// The residence's decor, placed or in the crate, as the store held it at login and as each saved
     /// change left it.
     decor: List(store.HeldDecor),

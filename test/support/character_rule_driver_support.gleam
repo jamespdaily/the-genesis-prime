@@ -715,6 +715,7 @@ pub fn unit_ended(from: unit_address.UnitAddress) -> character_message.Message {
       unrelayed_logged: set.new(),
       sprint_setting: sprint_rule.sprint_setting,
       charges: ability_charges.new(),
+      camping: False,
       moving: False,
     ),
     report: None,

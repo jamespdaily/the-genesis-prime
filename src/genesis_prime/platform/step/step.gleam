@@ -508,6 +508,9 @@ pub type Address {
   /// The connections whose players are in this guild: a group of the connections' registry,
   /// joined and left as `ZoneChannel` is, that spans every map and run.
   GuildChannel(guild_id: Int)
+  /// The connections whose players visit the home `residence_id`: a group of the connections'
+  /// registry, joined as the visitor's unit is attached and left as the stay ends.
+  HomeVisitors(residence_id: Int)
   /// The service that orders what is done to custom chat channels
   /// (genesis_prime/platform/channels/channels_rule): a connection watches it and tells it what
   /// its player does about a channel.

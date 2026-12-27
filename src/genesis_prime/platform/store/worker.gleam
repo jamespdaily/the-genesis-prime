@@ -107,6 +107,9 @@
 import genesis_prime/data/kind/currency_kind
 import genesis_prime/data/message/friendship_presence
 import genesis_prime/data/message/neighbour_level
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/name_fold
 import genesis_prime/data/table/id.{
   type Item2Id, ClassId, HousingDecorInfoId, Item2Id, RaceId,
@@ -3499,13 +3502,34 @@ fn homes(
         reader:,
       ))
       case found {
-        store.HomeFound(home:, ignored:) ->
+        store.HomeFound(home:, ignored:, level:, link:) ->
           home_decor(pool, residence_id:, rows:)
-          |> result.map(store.HomeRead(home:, ignored:, decor: _))
-        store.HomeRead(..) | store.NoHome(..) | store.NoOwner ->
-          Ok(store.NoOwner)
+          |> result.map(store.HomeRead(home:, ignored:, level:, link:, decor: _))
+        store.HomeRead(..)
+        | store.NoHome(..)
+        | store.NoOwner
+        | store.OpenHomes(..) -> Ok(store.NoOwner)
       }
     }
+    store.ListOpenHomes(asker:, most:, points:) ->
+      unit_of_work.query(fn() {
+        sql.list_open_homes(
+          pool.connection,
+          store.character_id_number(asker),
+          most,
+          points,
+        )
+      })
+      |> result.map(fn(rows) {
+        store.OpenHomes(
+          homes: list.map(rows, fn(row) {
+            store.OpenHome(
+              owner: store.character_id(number: row.character_id),
+              owner_name: row.name,
+            )
+          }),
+        )
+      })
   }
 }
 
@@ -3557,6 +3581,11 @@ fn found_home(
             owner_name: row.name,
           ),
           ignored: row.ignored,
+          level: residence_privacy_level.from_value(row.privacy),
+          link: case row.link {
+            -1 -> None
+            permission -> Some(neighbour_level.from_value(permission))
+          },
         )
     }
   })
@@ -3594,6 +3623,7 @@ fn home_decor(
           ))
         }),
       )
+    store.OnlyRows(decor_ids: []) -> Ok([])
     store.OnlyRows(decor_ids:) ->
       unit_of_work.query(fn() {
         sql.load_home_decor_rows(pool.connection, residence_id, decor_ids)
@@ -3675,12 +3705,62 @@ fn residence(
   pool: Pool,
   request: store.ResidenceRequest,
 ) -> Result(store.ResidenceAnswer, Nil) {
-  let store.SettleCharacter(
-    account_id:,
-    character_id:,
-    session_epoch:,
-    housing_property_info_id:,
-  ) = request
+  case request {
+    store.SettleCharacter(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      housing_property_info_id:,
+    ) ->
+      settled_character(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        housing_property_info_id:,
+      )
+    store.SetPrivacy(account_id:, character_id:, session_epoch:, level:) ->
+      set_privacy(pool:, account_id:, character_id:, session_epoch:, level:)
+  }
+}
+
+/// One transaction: the character's row lock and then set_residence_privacy.sql.
+fn set_privacy(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  level level: ResidencePrivacyLevel,
+) -> Result(store.ResidenceAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  locked(pool:, account_id:, character_id:, statement: fn(connection) {
+    sql.set_residence_privacy(
+      connection,
+      character_id,
+      account_id,
+      store.session_epoch_number(session_epoch),
+      residence_privacy_level.to_value(level),
+    )
+  })
+  |> one_row_answer(
+    answer: fn(row) {
+      case row.changed {
+        0 -> store.ResidenceNotHeld
+        _ -> store.PrivacySaved
+      }
+    },
+    refused: store.ResidenceRefused,
+  )
+}
+
+fn settled_character(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  housing_property_info_id housing_property_info_id: Int,
+) -> Result(store.ResidenceAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
   let attempted =
@@ -3824,6 +3904,29 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         held:,
         cost:,
         repaired:,
+      )
+    store.ConvertResource(
+      account_id:,
+      character_id:,
+      session_epoch:,
+      taken:,
+      satchel:,
+      placed:,
+      currencies:,
+      account_currencies:,
+      reputations:,
+    ) ->
+      convert_resource(
+        pool:,
+        account_id:,
+        character_id:,
+        session_epoch:,
+        taken:,
+        satchel:,
+        placed:,
+        currencies:,
+        account_currencies:,
+        reputations:,
       )
     store.ResetAmps(place_save:, credits_held:, credits_after:) ->
       reset_amps(pool:, save: place_save, credits_held:, credits_after:)
@@ -5443,6 +5546,89 @@ fn craft_item(
   |> items_answer(saved: fn(rows) { store.StacksMade(made: made_items(rows)) })
 }
 
+/// A resource conversion: in one transaction the character's row lock, the account's
+/// (lock_account_no_key.sql), since an account currency is the account's, and
+/// convert_resource.sql, which rolls all of it back when it returns no row.
+fn convert_resource(
+  pool pool: Pool,
+  account_id account_id: store.AccountId,
+  character_id character_id: store.CharacterId,
+  session_epoch session_epoch: store.SessionEpoch,
+  taken taken: List(store.SoldStack),
+  satchel satchel: List(store.MaterialChange),
+  placed placed: List(store.Placed),
+  currencies currencies: List(store.CurrencyChange),
+  account_currencies account_currencies: List(store.AccountCurrencySpend),
+  reputations reputations: List(store.ReputationChange),
+) -> Result(ItemsAnswer, Nil) {
+  let AccountId(account_id) = account_id
+  let character_id = store.character_id_number(character_id)
+  let columns = stack_columns(placed:)
+  locked_pair(
+    pool:,
+    account_id:,
+    character_id:,
+    first: sql.lock_account_no_key(_, account_id),
+    then: fn(connection) {
+      sql.convert_resource(
+        connection,
+        character_id,
+        account_id,
+        store.session_epoch_number(session_epoch),
+        list.map(taken, fn(stack) { stack.item_guid }),
+        list.map(taken, fn(stack) { stack.location }),
+        list.map(taken, fn(stack) { stack.held_count }),
+        list.map(taken, fn(stack) { stack.sold_count }),
+        list.map(satchel, fn(change) { change.material_id }),
+        list.map(satchel, fn(change) { change.held }),
+        list.map(satchel, fn(change) { change.after }),
+        columns.grown_guids,
+        columns.grown_item2_ids,
+        columns.grown_held_counts,
+        columns.grown_new_counts,
+        columns.made_item2_ids,
+        columns.made_locations,
+        columns.made_bag_indexes,
+        columns.made_stack_counts,
+        columns.made_words.random_stats,
+        columns.made_words.charges,
+        columns.made_words.item_flags,
+        columns.made_words.expires_at_unix_ms,
+        list.map(currencies, fn(change) { change.currency_type_id }),
+        list.map(currencies, fn(change) { change.held }),
+        list.map(currencies, fn(change) { change.after }),
+        list.map(account_currencies, fn(spend) {
+          spend.account_currency_type_id
+        }),
+        list.map(account_currencies, fn(spend) { spend.held }),
+        list.map(account_currencies, fn(spend) { spend.after }),
+        list.map(reputations, fn(change) { change.faction2_id }),
+        list.map(reputations, fn(change) { option.is_some(change.held) }),
+        list.map(reputations, fn(change) { option.unwrap(change.held, 0.0) }),
+        list.map(reputations, fn(change) { change.after }),
+      )
+    },
+  )
+  |> items_answer(saved: fn(rows) {
+    store.StacksMade(
+      made: list.filter_map(rows, fn(row) {
+        item_rows.made_item(
+          item_guid: row.item_guid,
+          item2_id: row.item2_id,
+          location: row.location,
+          bag_index: row.bag_index,
+          stack_count: row.stack_count,
+          random_stats: row.random_stats,
+          charges: row.charges,
+          item_flags: row.item_flags,
+          expires_at_unix_ms: row.expires_at_unix_ms,
+          crafted: None,
+        )
+      }),
+    )
+  })
+}
+
 /// craft_item.sql on a transaction's connection: the materials of `taken` and `satchel` and the
 /// items of `placed` and the experience.
 fn craft_statement(
@@ -7017,6 +7203,10 @@ fn load_character(
             level: neighbour_level.from_value(row.permission),
           )
         }),
+        privacy: case residence_rows {
+          [row] -> residence_privacy_level.from_value(row.privacy)
+          _ -> residence_privacy_level.Public
+        },
         residence: case residence_rows {
           [] -> None
           [row] ->

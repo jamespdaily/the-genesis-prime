@@ -10,6 +10,7 @@ pub type Feature {
   Market
   Trade
   Repair
+  Conversion
   FriendWindow
   HousingPlug
   HousingDecor
@@ -60,6 +61,7 @@ pub const after_unit = [
   Route(0x0191, Trade, []),
   Route(0x0192, Trade, [PictureFact, PlaceFact, LifeFact]),
   Route(0x014C, Repair, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x00D7, Conversion, [PictureFact, PlaceFact]),
   Route(0x03BF, FriendWindow, []),
   Route(0x03C8, FriendWindow, []),
   Route(0x00B8, FriendWindow, []),
@@ -81,6 +83,8 @@ pub const after_unit = [
   Route(0x0513, FriendWindow, []),
   Route(0x0515, FriendWindow, []),
   Route(0x0518, FriendWindow, []),
+  Route(0x00C9, HousingVisit, []),
+  Route(0x052D, HousingVisit, []),
   Route(0x052E, HousingVisit, [LifeFact, PlaceFact]),
   Route(0x0411, Instance, [LifeFact]),
   Route(0x057C, Instance, [LifeFact]),

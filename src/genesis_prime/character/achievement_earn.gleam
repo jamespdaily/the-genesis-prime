@@ -44,8 +44,8 @@
 //// - 80: a checklist of items, ticked by consuming one (`item_use_checklist_type`).
 //// - 101: a checklist of taxi nodes, ticked by one the client shows open (`taxi_checklist_type`).
 //// - 104: a checklist of emotes used at creatures (`emote_checklist_type`).
-//// - 106, 107 and 108: a guild joined, a group joined and a friend added (`JoinsGuild`,
-////   `JoinsGroup`, `AddsFriend`).
+//// - 106, 107, 108 and 109: a guild joined, a group joined, a friend added and a neighbour
+////   gained (`JoinsGuild`, `JoinsGroup`, `AddsFriend`, `GainsNeighbour`).
 //// - 113: decor bought (`BuysDecor`).
 //// - 130, 131 and 133: contracts turned in, of a level, of a side or any (`ContractsOfQuality`,
 ////   `ContractsOfSide`, `Contracts`).
@@ -241,6 +241,8 @@ type Meaning {
   JoinsGroup
   /// A friend added (`Achievement.plain_counts`).
   AddsFriend
+  /// A neighbour gained (`Achievement.type109`).
+  GainsNeighbour
   /// Decor bought (`Achievement.plain_counts`).
   BuysDecor
   /// Contracts turned in of the quality `objectId` (`Achievement.type130.objectId`).
@@ -267,6 +269,7 @@ const meanings = [
   #(106, JoinsGuild),
   #(107, JoinsGroup),
   #(108, AddsFriend),
+  #(109, GainsNeighbour),
   #(113, BuysDecor),
   #(130, ContractsOfQuality),
   #(131, ContractsOfSide),
@@ -348,6 +351,8 @@ pub type Subject {
   GroupJoined
   /// The character came to hold a friend: type 108.
   FriendAdded
+  /// The character came to hold a neighbour: type 109.
+  NeighbourGained
   /// The completed path missions of the character's path, all of them: a type 62 row's word A is
   /// this number.
   PathMissionsCompleted(completed: Int)
@@ -625,6 +630,7 @@ fn key_of(subject: Subject) -> Key {
     | GuildJoined
     | GroupJoined
     | FriendAdded
+    | NeighbourGained
     | TaxiNodeOpen(..)
     | EmotedAt(..) -> Named(subject)
   }
@@ -761,6 +767,7 @@ fn need_of(
     }
     JoinsGroup -> Ok(#(count, Occurs(GroupJoined)))
     AddsFriend -> Ok(#(count, Occurs(FriendAdded)))
+    GainsNeighbour -> Ok(#(count, Occurs(NeighbourGained)))
     BuysDecor -> Ok(#(count, Occurs(DecorBought)))
     ContractsOfQuality ->
       Ok(#(count, ContractOf(option.Some(row.object_id), option.None)))
@@ -819,6 +826,7 @@ fn meets(need need: Need, subject subject: Subject) -> Bool {
     | GuildJoined, _
     | GroupJoined, _
     | FriendAdded, _
+    | NeighbourGained, _
     | PathMissionsCompleted(..), _
     | MissionKindCompleted(..), _
     | TaxiNodeOpen(..), _
@@ -857,6 +865,7 @@ fn looked_up_counted(
     | GuildJoined
     | GroupJoined
     | FriendAdded
+    | NeighbourGained
     | PathMissionsCompleted(..)
     | MissionKindCompleted(..)
     | TaxiNodeOpen(..)
@@ -1063,6 +1072,7 @@ fn number_of(subject: Subject) -> Result(Int, Nil) {
     | GuildJoined
     | GroupJoined
     | FriendAdded
+    | NeighbourGained
     | EmotedAt(..) -> Error(Nil)
     PathMissionsCompleted(completed:) | MissionKindCompleted(completed:, ..) ->
       Ok(completed)

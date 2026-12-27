@@ -15,6 +15,7 @@ import genesis_prime/data/message/housing_decor
 import genesis_prime/data/message/housing_plots
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/housing_visit_asked.{type HousingVisitAsked}
+import genesis_prime/data/message/residence_privacy_level
 import genesis_prime/data/message/visit_home_request.{
   type VisitHomeRequest, VisitHomeRequest,
 }
@@ -235,7 +236,12 @@ fn answers() -> Nil {
     == visit.Refused(code: 5, name: "Bea Owner")
     as "a character with no home: its name"
   assert found(
-      store.HomeFound(home: home_of(visit_support.yard()), ignored: True),
+      store.HomeFound(
+        home: home_of(visit_support.yard()),
+        ignored: True,
+        level: residence_privacy_level.Public,
+        link: None,
+      ),
       identified,
       "",
       player,
@@ -243,7 +249,12 @@ fn answers() -> Nil {
     == visit.Refused(code: 27, name: "Bea Owner")
     as "an owner who ignores the player: the owner's name"
   assert found(
-      store.HomeFound(home: home_of(visit_support.yard()), ignored: False),
+      store.HomeFound(
+        home: home_of(visit_support.yard()),
+        ignored: False,
+        level: residence_privacy_level.Public,
+        link: None,
+      ),
       named,
       "Bea Owner",
       player,
@@ -252,7 +263,12 @@ fn answers() -> Nil {
     as "the home is joined"
   let assert visit.Stays(..) =
     found(
-      store.HomeFound(home: home_of(visit_support.yard()), ignored: False),
+      store.HomeFound(
+        home: home_of(visit_support.yard()),
+        ignored: False,
+        level: residence_privacy_level.Public,
+        link: None,
+      ),
       named,
       "Bea Owner",
       visiting(),
@@ -280,7 +296,13 @@ fn shown(residence: HeldResidence, decor: List(HeldDecor)) -> Visit {
       visit: visit.Entering(home: home_of(residence)),
       visitor: visitor(),
       rows: EveryRow,
-      answer: Some(HomeRead(home: home_of(residence), ignored: False, decor:)),
+      answer: Some(HomeRead(
+        home: home_of(residence),
+        ignored: False,
+        level: residence_privacy_level.Public,
+        link: None,
+        decor:,
+      )),
     )
   let assert visit.Showing(visit:, ..) = read as "the first read shows the home"
   visit
@@ -328,7 +350,13 @@ pub fn a_visitor_reads_a_changed_home_once_for_many_changes_test() -> Nil {
       visitor: visitor(),
       rows: OnlyRows([1, 2, 3]),
       answer: Some(
-        HomeRead(home: home_of(visit_support.yard()), ignored: False, decor: []),
+        HomeRead(
+          home: home_of(visit_support.yard()),
+          ignored: False,
+          level: residence_privacy_level.Public,
+          link: None,
+          decor: [],
+        ),
       ),
     )
   let assert visit.Showing(visit: after, ..) = read
@@ -403,7 +431,13 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
       visit:,
       visitor: visitor(),
       rows:,
-      answer: Some(HomeRead(home:, ignored:, decor:)),
+      answer: Some(HomeRead(
+        home:,
+        ignored:,
+        level: residence_privacy_level.Public,
+        link: None,
+        decor:,
+      )),
     )
   }
   let partial = fn(visit, ids, decor) {
@@ -469,8 +503,8 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
       moved_to(b),
     ])
   assert #(frames, plug, replaced) == #([], None, False)
-  // The home is gone, the owner now ignores the player, or the read got no answer: what was
-  // shown stays.
+  // The home is gone or the read got no answer: what was shown stays. An owner who now ignores
+  // the visitor, or a home closed to it, sends it out.
   let assert visit.Kept(..) =
     visit.read(
       tables:,
@@ -479,9 +513,9 @@ pub fn a_visitor_is_sent_only_what_changed_test() -> Nil {
       rows: EveryRow,
       answer: Some(NoOwner),
     )
-  let assert visit.Kept(..) =
-    read(settled, EveryRow, home_of(visit_support.yard()), True, [])
-    as "an owner who now ignores the visitor changes nothing it is shown"
+  assert read(settled, EveryRow, home_of(visit_support.yard()), True, [])
+    == visit.Unshown(code: 27, name: "Bea Owner")
+    as "an owner who now ignores the visitor"
   Nil
 }
 

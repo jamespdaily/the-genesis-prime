@@ -213,6 +213,7 @@ import genesis_prime/character/residence/house_door
 import genesis_prime/character/residence/neighbour_invite
 import genesis_prime/character/residence/neighbours
 import genesis_prime/character/residence/plot_exit
+import genesis_prime/character/residence/privacy
 import genesis_prime/character/residence/residence_map
 import genesis_prime/character/residence/skyplot_property
 import genesis_prime/character/residence/visit
@@ -237,6 +238,9 @@ import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/housing_basics.{HousingBasics}
 import genesis_prime/data/message/innate_index_set.{InnateIndexSet}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
+import genesis_prime/data/message/residence_privacy_level.{
+  type ResidencePrivacyLevel,
+}
 import genesis_prime/data/message/reward_properties
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
@@ -395,6 +399,7 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the store holds, as it held it: the character keeps it whole.
     residence: Option(store.HeldResidence),
+    privacy: ResidencePrivacyLevel,
     /// The decor of that residence, placed or in the crate, as the store held it.
     decor: List(store.HeldDecor),
     /// The grid craft the store holds, as it held it: the character keeps it.
@@ -500,6 +505,7 @@ pub opaque type State {
     taxi_nodes: List(Int),
     /// The residence the character holds, as the store held it; a map change keeps the stay's own.
     residence: Option(store.HeldResidence),
+    privacy: ResidencePrivacyLevel,
     /// The decor of that residence, placed or in the crate, as the store held it.
     decor: List(store.HeldDecor),
     /// The grid craft the character holds, as the store held it; a map change keeps
@@ -576,6 +582,9 @@ pub type Origin {
     /// The charges the connection's last unit left (`unit_carried`), which a join from inside
     /// the world takes on.
     charges: Book,
+    /// Whether the connection's last unit left a camp running, which a join from inside the
+    /// world takes on.
+    camping: Bool,
     /// The base seed of the unit's random stream: the connection's own, from which the unit
     /// derives its stream for its stay (`unit/state` `stream_label`).
     seed: BitArray,
@@ -765,6 +774,7 @@ fn unit_start_of(
       ArrivesFromWorld -> origin.charges
       ArrivesFromPlay -> ability_charges.new()
     },
+    camping: arrival_of(entry:) == ArrivesFromWorld && origin.camping,
     seed: origin.seed,
     stay: origin.stay,
   )
@@ -1019,8 +1029,25 @@ fn at_the_saved_home(
 ) -> Loaded {
   let then = fn(answer, bind_places) {
     let at_home = fn(place, held) { enter(place, held, visit.NotVisiting) }
-    case answer, residence {
-      Some(store.HomeFound(home:, ignored: False)), _ ->
+    let lets_in = case answer {
+      Some(store.HomeFound(home:, ignored:, level:, link:)) ->
+        privacy.may_enter(
+          home:,
+          reader: character.character_id,
+          ignored:,
+          level:,
+          link:,
+        )
+        |> result.replace(home)
+        |> option.from_result
+      Some(store.HomeRead(..))
+      | Some(store.NoHome(..))
+      | Some(store.NoOwner)
+      | Some(store.OpenHomes(..))
+      | None -> None
+    }
+    case lets_in, residence {
+      Some(home), _ ->
         enter(
           house_door.visitor_entry_place(
             tables:,
@@ -1030,8 +1057,8 @@ fn at_the_saved_home(
           None,
           visit.Entering(home:),
         )
-      _, Some(_) -> at_home(skyplot_property.skyplot(tables).entry, None)
-      _, None ->
+      None, Some(_) -> at_home(skyplot_property.skyplot(tables).entry, None)
+      None, None ->
         case
           plot_exit.way_off(
             held: return_place,
@@ -1174,6 +1201,7 @@ pub fn loaded(
         own_status: stored_status,
         taxi_nodes:,
         residence:,
+        privacy:,
         decor:,
         rest_experience: saved_rest_experience,
         path_experience:,
@@ -1267,6 +1295,7 @@ pub fn loaded(
                     account_entitlements:,
                     taxi_nodes:,
                     residence:,
+                    privacy:,
                     decor:,
                     current_craft:,
                     hidden_centres:,
@@ -1323,6 +1352,7 @@ pub fn loaded(
                     account_entitlements:,
                     taxi_nodes:,
                     residence:,
+                    privacy:,
                     decor:,
                     current_craft:,
                     hidden_centres:,
@@ -1370,6 +1400,7 @@ pub fn loaded(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      privacy:,
       decor:,
       current_craft:,
       hidden_centres:,
@@ -1419,6 +1450,7 @@ pub fn loaded(
             account_entitlements:,
             taxi_nodes:,
             residence:,
+            privacy:,
             decor:,
             current_craft:,
             hidden_centres:,
@@ -1536,6 +1568,7 @@ fn charges_asked(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  privacy privacy: ResidencePrivacyLevel,
   decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
   hidden_centres hidden_centres: Dict(Int, GridPoint),
@@ -1595,6 +1628,7 @@ fn charges_asked(
           account_entitlements:,
           taxi_nodes:,
           residence:,
+          privacy:,
           decor:,
           current_craft:,
           hidden_centres:,
@@ -1696,6 +1730,7 @@ fn joining_a_play(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  privacy privacy: ResidencePrivacyLevel,
   decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
   hidden_centres hidden_centres: Dict(Int, GridPoint),
@@ -1829,6 +1864,7 @@ fn joining_a_play(
                 account_entitlements:,
                 taxi_nodes:,
                 residence:,
+                privacy:,
                 decor:,
                 current_craft:,
                 hidden_centres:,
@@ -1988,6 +2024,7 @@ pub fn joined(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      privacy:,
       decor:,
       current_craft:,
       hidden_centres:,
@@ -2221,6 +2258,7 @@ pub fn joined(
                 realm_id:,
                 place:,
                 residence:,
+                privacy:,
                 visiting:,
                 decor:,
                 buildings:,
@@ -2275,6 +2313,7 @@ pub fn joined(
               taxi_nodes:,
               daily_login_told: False,
               residence:,
+              privacy:,
               decor:,
               props: decor_prop.entered(place:),
               visiting:,
@@ -3117,6 +3156,7 @@ pub fn rejoining(
     account_entitlements: character.account_entitlements,
     taxi_nodes: character.taxi_nodes,
     residence: character.residence,
+    privacy: character.privacy,
     decor: character.decor,
     current_craft: character.grid_craft.current,
     hidden_centres: character.hidden_centres,
@@ -3187,6 +3227,7 @@ fn joining(
   account_entitlements account_entitlements: Dict(Int, Int),
   taxi_nodes taxi_nodes: List(Int),
   residence residence: Option(store.HeldResidence),
+  privacy privacy: ResidencePrivacyLevel,
   decor decor: List(store.HeldDecor),
   current_craft current_craft: Option(store.CurrentCraft),
   hidden_centres hidden_centres: Dict(Int, GridPoint),
@@ -3263,6 +3304,7 @@ fn joining(
       account_entitlements:,
       taxi_nodes:,
       residence:,
+      privacy:,
       decor:,
       current_craft:,
       hidden_centres:,
@@ -3313,13 +3355,21 @@ fn reward_properties_sent(tables tables: table_store.Tables) -> Effect {
 }
 
 /// 0x010E for a character that holds the residence: the residence id, 0 for the second id (the
-/// client stores it and reads it nowhere traced) and 0 for the privacy (`opcode.0x10e`). A
-/// residence id that is not 0 makes the client take the player as a homeowner.
-pub fn housing_basics_frame(held: store.HeldResidence) -> Frame {
+/// client stores it and reads it nowhere traced) and the privacy bits of the home's level
+/// (`opcode.0x10e`, `privacy.bits`). A residence id that is not 0 makes the client take the
+/// player as a homeowner.
+pub fn housing_basics_frame(
+  held: store.HeldResidence,
+  level level: ResidencePrivacyLevel,
+) -> Frame {
   Frame(
     message_id: housing_basics.message_id,
     body: bit_stream.must(
-      HousingBasics(residence_id: held.residence_id, field_2: 0, privacy: 0),
+      HousingBasics(
+        residence_id: held.residence_id,
+        field_2: 0,
+        privacy: privacy.bits(level:),
+      ),
       housing_basics.encode,
     ),
   )
@@ -3361,6 +3411,7 @@ fn housing_sent(
   realm_id realm_id: Int,
   place place: Place,
   residence residence: Option(store.HeldResidence),
+  privacy privacy: ResidencePrivacyLevel,
   visiting visiting: visit.Visit,
   decor held_decor: List(store.HeldDecor),
   buildings buildings: List(UnitCreatePlug),
@@ -3374,7 +3425,7 @@ fn housing_sent(
   let messages = case residence {
     None -> []
     Some(held) -> {
-      let basics = Send(housing_basics_frame(held))
+      let basics = Send(housing_basics_frame(held, level: privacy))
       case on_a_plot, visiting {
         False, _ | True, visit.Entering(..) | True, visit.Shown(..) -> [basics]
         True, visit.NotVisiting -> {

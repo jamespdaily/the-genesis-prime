@@ -686,6 +686,7 @@ pub fn creatures_told(
       | step.ZoneChannel(..)
       | step.RealmChannel(..)
       | step.GuildChannel(..)
+      | step.HomeVisitors(..)
       | step.CustomChannel(..)
       | step.WhoIndex
       | step.WhoTable

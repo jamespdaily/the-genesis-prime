@@ -195,6 +195,7 @@ pub fn step(
                 sprint_setting: sprint.sprint_setting,
                 moving: False,
                 charges: ability_charges.new(),
+                camping: False,
               ),
               plays: 0,
               starts: 0,
@@ -779,6 +780,7 @@ fn character_intent(
     | intent_character.Sale(..)
     | intent_character.Repair(..)
     | intent_character.RuneSlots(..)
+    | intent_character.Conversion(..)
     | intent_character.LootTake(..)
     | intent_character.LootVacuum
     | intent_character.TradeskillLearn(..) ->

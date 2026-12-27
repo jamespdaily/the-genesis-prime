@@ -44,6 +44,10 @@ type Event(a) {
 /// while the test still runs and a test the runner ends has named its build.
 const build_limit_ms = 30_000
 
+/// How long the erasing of the terms a test stored may take before the test prints a
+/// warning. It comes after the body, where no deadline counts it, but the runner's limit does.
+const erase_limit_ms = 5000
+
 /// The runner's limit on one test, in milliseconds (`genesis_prime_test` gives it to
 /// unitest). No test's deadline is over it (`real_time_rule`).
 pub const runner_limit_ms = 60_000
@@ -280,7 +284,13 @@ fn run_salted(
   // guarantees none comes later, so a run leaves its owner's mailbox as it was.
   process.demonitor_process(monitor)
   let left_behind = owned_key.left_behind(worker)
+  let erase_began = monotonic_milliseconds()
   owned_key.erase_left(worker)
+  erase_warning(
+    test_name: body_name(body),
+    took_ms: monotonic_milliseconds() - erase_began,
+  )
+  |> option.map(warn)
   let seeds = case outcome {
     Crashed(..) ->
       fixed_seed.report(log: seed_log, name: body_name(body), salt:)
@@ -413,6 +423,22 @@ pub fn build_warning(
   <> int.to_string(build_limit_ms)
   <> " ms: "
   <> string.join(list.reverse(open), " > ")
+}
+
+/// The warning for a test whose stored terms took this long to erase after its body had
+/// ended, when that is longer than `erase_limit_ms`.
+pub fn erase_warning(
+  test_name test_name: String,
+  took_ms took_ms: Int,
+) -> Option(String) {
+  use <- bool.guard(when: took_ms <= erase_limit_ms, return: None)
+  Some(
+    "check WARNING: test "
+    <> test_name
+    <> " took "
+    <> int.to_string(took_ms)
+    <> " ms to erase the terms it stored, after its body had ended: store fewer, or share a key between its worlds",
+  )
 }
 
 /// Waits for the body's end and returns it with the deadline left, which is

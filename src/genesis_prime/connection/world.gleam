@@ -165,6 +165,7 @@ fn outside_the_world(
         | option.Some(character_ask.Selling(..))
         | option.Some(character_ask.Repairing(..))
         | option.Some(character_ask.ChangingRunes(..))
+        | option.Some(character_ask.Converting(..))
         | option.Some(character_ask.Granting(..))
         | option.Some(character_ask.TakingCash(..))
         | option.Some(character_ask.PayingFare(..))
@@ -186,6 +187,8 @@ fn outside_the_world(
         | option.Some(character_ask.Decorating(..))
         | option.Some(character_ask.FindingHome(..))
         | option.Some(character_ask.ReadingHome(..))
+        | option.Some(character_ask.SavingPrivacy(..))
+        | option.Some(character_ask.ListingHomes(..))
         | option.Some(character_ask.FindingNeighbour(..))
         | option.Some(character_ask.Neighbouring(..))
         | option.Some(character_ask.Gathering(..))
@@ -1252,6 +1255,7 @@ fn origin_of(session session: Session, now now: Now) -> world_entry.Origin {
     unrelayed_logged: session.carried.unrelayed_logged,
     sprint_setting: session.carried.sprint_setting,
     charges: session.carried.charges,
+    camping: session.carried.camping,
     seed: client_connection.seed(session.link),
     stay: session.starts,
     ordinal: client_connection.ordinal(session.link),
