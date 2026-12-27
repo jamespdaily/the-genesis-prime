@@ -4771,6 +4771,22 @@ summary = "the player abandons the current craft, with an empty body; the client
 fields = []
 
 [[message]]
+id = 0x084F
+name = "tradeskill_circuit_finish"
+direction = "client_to_server"
+evidence = "opcode.0x84f"
+summary = "the player finishes the current circuit craft: the client has started its own cast of the craft spell and names its id for the cast, the station unit id, the TradeskillSchematic2 id, the property word (byte i holds the property of ItemStat entry i plus 1), the power core's Item2 id (0 for none), the step of the Assault and Support split and five charges, one for each entry, read signed"
+fields = [
+  { name = "client_cast_id", kind = "unsigned", bits = 32, evidence = "opcode.0x84f", named_by = "opcode.0x84f" },
+  { name = "station_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x84f", named_by = "opcode.0x84f" },
+  { name = "schematic_id", kind = "unsigned", bits = 32, evidence = "opcode.0x84f", named_by = "opcode.0x84f" },
+  { name = "property_word", kind = "unsigned", bits = 64, evidence = "opcode.0x84f", named_by = "opcode.0x84f" },
+  { name = "core_item2_id", kind = "unsigned", bits = 18, evidence = "opcode.0x84f", named_by = "opcode.0x84f" },
+  { name = "split_step", kind = "unsigned", bits = 32, evidence = "opcode.0x84f", named_by = "opcode.0x84f" },
+  { name = "charges", kind = "array", count_bits = 3, element = "unsigned", element_bits = 32, evidence = "opcode.0x84f", named_by = "opcode.0x84f" },
+]
+
+[[message]]
 id = 0x0850
 name = "tradeskill_grid_finish"
 direction = "client_to_server"

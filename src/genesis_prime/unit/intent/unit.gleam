@@ -57,6 +57,9 @@ import genesis_prime/data/message/stuck_recall.{type StuckRecall}
 import genesis_prime/data/message/terrain_loaded.{type TerrainLoaded}
 import genesis_prime/data/message/toggle_weapons.{type ToggleWeapons}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_grid_finish.{
   type TradeskillGridFinish,
 }
@@ -91,6 +94,8 @@ pub type Intent {
   Crafting(press: TradeskillCraft)
   /// 0x0850, the finish of the current grid craft, the client's cast of the craft spell.
   GridFinishing(press: TradeskillGridFinish)
+  /// 0x084F, the finish of the current circuit craft, the client's cast of the craft spell.
+  CircuitFinishing(press: TradeskillCircuitFinish)
   /// 0x009D, the press of the button a cast-a-spell objective gave the player.
   ShortcutPressed(press: CastObjectiveAbility)
   /// 0x00B3, the use of a unit whose creature has no activate spell.

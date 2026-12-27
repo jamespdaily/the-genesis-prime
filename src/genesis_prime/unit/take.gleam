@@ -634,6 +634,7 @@ fn intended(
     )
     intent_unit.PortalReset(choice:) ->
       portal.reset_chosen(entered: state, choice:)
+    intent_unit.CircuitFinishing(..) -> #(state, [])
     intent_unit.GridFinishing(press:) ->
       connection_casting.grid_finish_message(
         entered: state,

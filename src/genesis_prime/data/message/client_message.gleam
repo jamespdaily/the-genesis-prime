@@ -294,6 +294,9 @@ import genesis_prime/data/message/trade_money_set.{type TradeMoneySet}
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd,
 }
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_abandon.{
   type TradeskillCraftAbandon,
@@ -432,6 +435,7 @@ pub type ClientMessage {
   VendorRepair(message: VendorRepair)
   TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
   TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillCircuitFinish(message: TradeskillCircuitFinish)
   TradeskillGridFinish(message: TradeskillGridFinish)
   TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
@@ -815,6 +819,13 @@ pub fn decode(
         message_id,
         tradeskill_craft_abandon.decode,
         TradeskillCraftAbandon,
+      )
+    0x084F ->
+      decoded(
+        body,
+        message_id,
+        tradeskill_circuit_finish.decode,
+        TradeskillCircuitFinish,
       )
     0x0850 ->
       decoded(
@@ -1258,6 +1269,8 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     VendorRepair(message:) -> vendor_repair.encode(message)
     TradeskillAdditiveAdd(message:) -> tradeskill_additive_add.encode(message)
     TradeskillCraftAbandon(message:) -> tradeskill_craft_abandon.encode(message)
+    TradeskillCircuitFinish(message:) ->
+      tradeskill_circuit_finish.encode(message)
     TradeskillGridFinish(message:) -> tradeskill_grid_finish.encode(message)
     TradeskillGridCraft(message:) -> tradeskill_grid_craft.encode(message)
     TradeskillCraft(message:) -> tradeskill_craft.encode(message)
@@ -1467,6 +1480,7 @@ pub fn message_id(message: ClientMessage) -> Int {
     VendorRepair(..) -> vendor_repair.message_id
     TradeskillAdditiveAdd(..) -> tradeskill_additive_add.message_id
     TradeskillCraftAbandon(..) -> tradeskill_craft_abandon.message_id
+    TradeskillCircuitFinish(..) -> tradeskill_circuit_finish.message_id
     TradeskillGridFinish(..) -> tradeskill_grid_finish.message_id
     TradeskillGridCraft(..) -> tradeskill_grid_craft.message_id
     TradeskillCraft(..) -> tradeskill_craft.message_id
@@ -1662,6 +1676,7 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | VendorRepair(..)
     | TradeskillAdditiveAdd(..)
     | TradeskillCraftAbandon(..)
+    | TradeskillCircuitFinish(..)
     | TradeskillGridFinish(..)
     | TradeskillGridCraft(..)
     | TradeskillCraft(..)
@@ -1857,6 +1872,7 @@ pub fn name(message: ClientMessage) -> String {
     VendorRepair(..) -> "vendor_repair"
     TradeskillAdditiveAdd(..) -> "tradeskill_additive_add"
     TradeskillCraftAbandon(..) -> "tradeskill_craft_abandon"
+    TradeskillCircuitFinish(..) -> "tradeskill_circuit_finish"
     TradeskillGridFinish(..) -> "tradeskill_grid_finish"
     TradeskillGridCraft(..) -> "tradeskill_grid_craft"
     TradeskillCraft(..) -> "tradeskill_craft"

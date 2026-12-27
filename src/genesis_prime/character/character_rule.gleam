@@ -14938,6 +14938,7 @@ fn grid_asked(
               experience: start.experience,
               tradeskill_schematic2_id: start.schematic_id,
               craft_count: start.count,
+              socket_groups: 0,
               taken: start.taken,
               satchel_out: start.satchel,
             ),
@@ -15125,6 +15126,7 @@ fn grid_finish_told(
             why: "the character holds no grid craft of it",
           )
       }
+    craft_spell.BeganCircuit(..) -> #(state, [])
     craft_spell.Broke -> #(unpinned, [])
     craft_spell.Landed(station_unit_id:) ->
       case grid_craft.pinned(state: state.grid_craft, client_cast_id:) {
@@ -15326,6 +15328,7 @@ fn grid_started(
       craft_count: start.count,
       additive_count: 0,
       marker: grid_point.origin,
+      socket_groups: 0,
     ))
   let state =
     State(

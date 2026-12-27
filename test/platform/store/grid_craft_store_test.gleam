@@ -144,6 +144,7 @@ fn start(
     experience:,
     tradeskill_schematic2_id: recipe,
     craft_count: 1,
+    socket_groups: 0,
     taken: [
       SoldStack(
         item_guid: stack,
@@ -328,6 +329,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
       craft_count: 1,
       additive_count: 0,
       marker: grid_point.origin,
+      socket_groups: 0,
     ))
     as "the materials left and the craft is stored with its marker in the middle"
   // A second start while a craft is held: its materials stay.
@@ -383,6 +385,7 @@ pub fn each_grid_craft_save_changes_everything_it_names_or_nothing_test() -> Nil
       craft_count: 1,
       additive_count: 1,
       marker: grid_point.new(x: 1.25, y: -0.5),
+      socket_groups: 0,
     ))
   // A finish over another count, another experience, another craft, or at a taken place: the
   // craft stays and nothing is given.

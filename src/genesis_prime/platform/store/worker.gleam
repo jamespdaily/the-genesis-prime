@@ -815,6 +815,7 @@ fn grid_craft(
       experience:,
       tradeskill_schematic2_id:,
       craft_count:,
+      socket_groups: _,
       taken:,
       satchel_out:,
     ) -> {
@@ -954,6 +955,7 @@ fn grid_craft(
         store.CraftFinished(made: made_items([first, ..rest]))
       })
     }
+    store.FinishCircuit(..) -> Ok(store.CraftNotSaved)
     store.AbandonCraft(
       account_id: AccountId(account_id),
       character_id:,
@@ -6413,6 +6415,7 @@ fn load_character(
               craft_count: row.craft_count,
               additive_count: row.additive_count,
               marker: grid_point.new(x: row.marker_x, y: row.marker_y),
+              socket_groups: 0,
             )
           }),
         tradeskills: held_tradeskills,

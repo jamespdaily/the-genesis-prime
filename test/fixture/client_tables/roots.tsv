@@ -3851,3 +3851,48 @@ AccountItem	22	a thing of a made-up store offer	item_store
 AccountItem	170	a thing of a made-up store offer	item_store
 Creature2	50992	a creature a Kel Voreth goal names	dungeon_event.requirements
 Creature2	51069	a creature a Kel Voreth goal names	dungeon_event.requirements
+TradeskillSchematic2	5617	Weaponsmith circuit recipe of tier 2: two sockets, output Item2 81404, fail item 81889	circuit_craft_test, character_circuit_craft_rule_test, cast_craft_test
+TradeskillSchematic2	5599	Weaponsmith circuit recipe of tier 1: one socket, output Item2 81281	character_circuit_craft_rule_test, game_wire_circuit_craft_test
+TradeskillSchematic2	6391	a universal circuit recipe of the Weaponsmith (flags 4)	character_circuit_craft_rule_test
+Item2	81866	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81867	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81868	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81869	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81870	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81871	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81872	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81873	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81874	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81875	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81876	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81877	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81878	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81879	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81880	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81881	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81882	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81883	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81884	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	81885	a power core part a circuit recipe takes, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84010	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84011	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84012	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84013	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84014	a catalyst the circuit vendors sell, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84106	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84108	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84109	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Item2	84110	a weak power core, sold by the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	35997	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36130	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36131	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36133	a vendbot of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36411	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36428	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36430	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36432	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36452	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36454	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36466	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36467	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test
+Creature2	36469	a crafting supplier of the circuit craft vendor rows	content load of the migrated database, circuit_craft_store_test

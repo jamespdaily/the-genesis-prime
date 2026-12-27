@@ -566,9 +566,12 @@ pub type MaterialChange {
   MaterialChange(material_id: Int, held: Int, after: Int)
 }
 
-/// The grid craft a character has started and not yet finished or abandoned
-/// (`character_current_craft`): `craft_id` names this one start and no other, `craft_count` how
-/// many times the recipe is made at the finish.
+/// The craft a character has started and not yet finished or abandoned
+/// (`character_current_craft`), a grid craft or a circuit craft, as the client holds one of
+/// either: `craft_id` names this one start and no other, `craft_count` how many times the recipe
+/// is made at the finish. `socket_groups` holds the element the server drew for each of the
+/// five ItemStat entries of a circuit craft's output, three bits each from entry 0 up, and 0
+/// for a grid craft.
 pub type CurrentCraft {
   CurrentCraft(
     craft_id: Int,
@@ -576,6 +579,7 @@ pub type CurrentCraft {
     craft_count: Int,
     additive_count: Int,
     marker: GridPoint,
+    socket_groups: Int,
   )
 }
 
@@ -1796,7 +1800,7 @@ pub type TradeskillsRequest {
   )
 }
 
-/// What a grid craft asks the store. Each request is one transaction that takes the character's
+/// What a grid or a circuit craft asks the store. Each request is one transaction that takes the character's
 /// row lock first and changes everything it names or nothing: only while the character's
 /// `session_epoch` is still `session_epoch`, the one the login was told, and only while every row
 /// it names is as it is held. A request about a craft names its `craft_id` and the additive count
@@ -1816,6 +1820,7 @@ pub type GridCraftRequest {
     experience: Int,
     tradeskill_schematic2_id: Int,
     craft_count: Int,
+    socket_groups: Int,
     taken: List(SoldStack),
     satchel_out: List(MaterialChange),
   )
@@ -1850,6 +1855,24 @@ pub type GridCraftRequest {
     placed: List(Placed),
     centres: List(HiddenCentre),
     found: Option(Int),
+  )
+  /// The end of a circuit craft: the craft `craft_id` goes, the credits go from `credits_held`
+  /// to `credits_after`, the power core leaves as `taken` (bags, bank or realm bank) or
+  /// `satchel` says, and `placed`, the item or the scrap, and the experience come as
+  /// `CraftItem` gives them. Answered by `CraftFinished`.
+  FinishCircuit(
+    account_id: AccountId,
+    character_id: CharacterId,
+    session_epoch: SessionEpoch,
+    craft_id: Int,
+    credits_held: Int,
+    credits_after: Int,
+    tradeskill_id: Int,
+    experience: Int,
+    experience_after: Int,
+    taken: List(SoldStack),
+    satchel: List(MaterialChange),
+    placed: List(Placed),
   )
   /// The craft goes and nothing comes back. Answered by `CraftAbandoned`.
   AbandonCraft(

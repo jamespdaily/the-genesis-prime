@@ -14,6 +14,9 @@ import gleam/int
 import gleam/result
 
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft_result.{
   type TradeskillCraftResult, TradeskillCraftResult,
 }
@@ -46,6 +49,8 @@ pub type FinishCast {
 pub type FinishEvent {
   /// The cast began, for the recipe the client named.
   Began(tradeskill_schematic2_id: Int)
+  /// The cast of a circuit craft's finish began, with all the client's 0x84f says.
+  BeganCircuit(press: TradeskillCircuitFinish)
   /// The cast's last go: the craft is finished at the station it began at.
   Landed(station_unit_id: Int)
   /// The cast ended before its last go.
@@ -101,6 +106,15 @@ pub fn is_grid(
   schematic schematic: TradeskillSchematic2,
 ) -> Bool {
   !is_plain(schematic:) && has_coordinates(tables:, schematic:)
+}
+
+/// Whether the recipe is a circuit craft the server builds. A stub.
+pub fn is_circuit(
+  tables tables: table_store.Tables,
+  schematic schematic: TradeskillSchematic2,
+) -> Bool {
+  let _ = #(tables, schematic)
+  False
 }
 
 /// Whether the recipe's tradeskill crafts by coordinates: its flags hold bit 8.

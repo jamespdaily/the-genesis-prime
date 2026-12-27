@@ -234,6 +234,9 @@ import genesis_prime/data/message/trade_asked.{type TradeAsked}
 import genesis_prime/data/message/tradeskill_additive_add.{
   type TradeskillAdditiveAdd,
 }
+import genesis_prime/data/message/tradeskill_circuit_finish.{
+  type TradeskillCircuitFinish,
+}
 import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_craft_abandon.{
   type TradeskillCraftAbandon,
@@ -366,6 +369,7 @@ pub type ClientRequest {
   VendorSellJunk(message: VendorSellJunk)
   TradeskillAdditiveAdd(message: TradeskillAdditiveAdd)
   TradeskillCraftAbandon(message: TradeskillCraftAbandon)
+  TradeskillCircuitFinish(message: TradeskillCircuitFinish)
   TradeskillGridFinish(message: TradeskillGridFinish)
   TradeskillGridCraft(message: TradeskillGridCraft)
   TradeskillCraft(message: TradeskillCraft)
@@ -620,6 +624,8 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       TradeskillAdditiveAdd(message:)
     client_message.TradeskillCraftAbandon(message:) ->
       TradeskillCraftAbandon(message:)
+    client_message.TradeskillCircuitFinish(message:) ->
+      TradeskillCircuitFinish(message:)
     client_message.TradeskillGridFinish(message:) ->
       TradeskillGridFinish(message:)
     client_message.TradeskillGridCraft(message:) ->
