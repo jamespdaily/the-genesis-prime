@@ -127,8 +127,8 @@
 //// - **A child is the parent's alone.** It starts no cooldown and no attack tick: the parent
 ////   closes without it, and it runs on.
 //// - **A child with a cast time and a cast bar holds the boss** (`child_holds`) from its
-////   parent's go until it goes off or is dropped: he walks nowhere and starts no attack. Any
-////   other child holds up nothing.
+////   parent's go until it goes off or is dropped: he walks nowhere, starts no attack and does
+////   not turn after his target. Any other child holds up nothing.
 //// - **A unit under a spell.** A go that selects a unit holds it under the spell for the time of its
 ////   Fluff row (`Attack.holds_ms`), and a cast whose area leaves that spell out passes it over
 ////   (`Attack.leaves_out`).
@@ -1681,8 +1681,8 @@ fn facing_of(state state: State, here here: Place) -> Facing {
 /// that cannot move, or is thrown, keeps what it has. Resting, it faces its spawn's way (the
 /// one change a fight leaves for it: from facing home). Fighting, it faces the unit of its
 /// target, unless it is held (`Fighter.turn_held`: it stands as it faces) or a charge fixes it
-/// (the open charge, and the strikes of a charged round, along the facing the charge turned it
-/// to); Returning, it faces home, or stands as it faces when held. The hold after a special
+/// to) or a child holds it (`child_holds`, at the facing it has, unless it is turning on
+/// itself); Returning, it faces home, or stands as it faces when held. The hold after a special
 /// turns it again, since it is no round. A creature that is home already takes its spawn's facing
 /// as it leashes: a point under it would leave it as it was.
 fn wanted(
@@ -1722,10 +1722,11 @@ fn wanted(
           creature_turn.Point(place: walk_target(state:, fighter:))
       }
     }
-    Fighting(threat:, target:, ..) ->
+    Fighting(threat:, target:, ..) -> {
+      let spins = spinning(state:, now_ms:)
       case
-        fighter.turn_held,
-        spinning(state:, now_ms:) || round_fixes_the_turn(state:, fighter:)
+        fighter.turn_held || { !spins && child_holds(state:, fighter:) },
+        spins || round_fixes_the_turn(state:, fighter:)
       {
         True, _ -> frozen()
         False, True -> state.turn
@@ -1735,6 +1736,7 @@ fn wanted(
           creature_turn.Unit(unit_id: entry.unit_id)
         }
       }
+    }
   }
 }
 
@@ -3384,7 +3386,7 @@ fn started(
 /// A child cast opens: nothing when the creature no longer fights or holds a state, or the unit
 /// it is cast on is off the threat list or out of the world. It casts from the creature's place
 /// now, along the creature's facing, or toward the unit it is cast on. It starts no cooldown and
-/// no attack tick, and holds up nothing.
+/// no attack tick. One with a cast time and a cast bar holds the creature (`child_holds`).
 fn open_child(
   state state: State,
   fighter fighter: Fighter,
@@ -4207,8 +4209,8 @@ fn chase(
 }
 
 /// Whether a child with a cast time and a cast bar waits to be cast or is still charging. From
-/// its parent's go until it goes off or is dropped, the creature walks nowhere and starts no
-/// attack.
+/// its parent's go until it goes off or is dropped, the creature walks nowhere, starts no
+/// attack and does not turn after its target (`wanted`).
 fn child_holds(state state: State, fighter fighter: Fighter) -> Bool {
   let shows_a_cast = fn(attack: Attack) {
     attack.cast_bar
