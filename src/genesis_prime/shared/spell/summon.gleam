@@ -163,7 +163,8 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
         list.partition(state.summons, fn(one) { one.limiter == Some(limiter) })
       #(State(..state, summons: kept), list.map(ended, Gone))
     }
-    Dismissed(..) -> #(state, [])
+    Dismissed(unit_ids:) ->
+      ending(state:, which: fn(one) { list.contains(unit_ids, one.unit_id) })
     OwnerDied | OwnerLeft -> ending(state:, which: fn(_) { True })
     ActionSetChanged(bases:) ->
       ending(state:, which: fn(one) { !set.contains(bases, one.spell4_base) })

@@ -11,6 +11,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import genesis_prime/unit/summon/summoned_unit
+import gleam/float
 import gleam/list
 import gleam/option.{Some}
 import support/pet_support.{first_bot, here, orders_of, second_bot}
@@ -87,7 +88,12 @@ pub fn go_to_is_answered_as_an_instant_cast_and_moves_each_bot_test() -> Nil {
       }
     })
     as "the go tells the character the point"
-  assert creature_path.distance(from: caster.place, to: spot) == 10.0
+  // The message holds 32 bit floats, so the point is near the one pressed.
+  assert float.loosely_equals(
+    creature_path.distance(from: caster.place, to: spot),
+    with: 10.0,
+    tolerating: 0.01,
+  )
   // Each bot holds its place of the point.
   let point = here(9.0, 4.0)
   let alone =
