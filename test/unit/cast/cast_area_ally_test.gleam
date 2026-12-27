@@ -211,23 +211,33 @@ fn gone(
 /// A spell of the field's bag slot whose Proxy casts the field on the caster at the go.
 fn parent_of(spell: Spell) -> Spell {
   let Spell4BaseId(base) = spell.spell4_base_id
-  support.with_effects(
-    spell: support.child(spell4_id: 250_000 + base, base:),
-    kinds: [
-      spell_plan.ProxyEffect(spell_plan.Proxy(
-        effect_id: Spell4EffectsId(90_010),
-        delay_ms: 0,
-        phase_flags: -1,
-        condition: Always,
-        tag: spend.always,
-        target: spell_plan.OnCaster,
-        spell:,
-        ability: None,
-        gains: [],
-        period: None,
-      )),
-    ],
+  casting(
+    parent: support.child(spell4_id: 250_000 + base, base:),
+    child: spell,
+    target: spell_plan.OnCaster,
   )
+}
+
+/// `parent` with one Proxy that casts `child` at the go, aimed by `target`.
+fn casting(
+  parent parent: Spell,
+  child child: Spell,
+  target target: spell_plan.ProxyTarget,
+) -> Spell {
+  support.with_effects(spell: parent, kinds: [
+    spell_plan.ProxyEffect(spell_plan.Proxy(
+      effect_id: Spell4EffectsId(90_010),
+      delay_ms: 0,
+      phase_flags: -1,
+      condition: Always,
+      tag: spend.always,
+      target:,
+      spell: child,
+      ability: None,
+      gains: [],
+      period: None,
+    )),
+  ])
 }
 
 fn look_timers(state state: State) -> List(TimerId) {
@@ -651,23 +661,10 @@ fn parent_casting(
   spell spell: Spell,
   target target: spell_plan.ProxyTarget,
 ) -> Spell {
-  let child = unchecked(spell:, base: 4)
-  support.with_effects(
-    spell: support.child(spell4_id: 250_003, base: 3),
-    kinds: [
-      spell_plan.ProxyEffect(spell_plan.Proxy(
-        effect_id: Spell4EffectsId(90_010),
-        delay_ms: 0,
-        phase_flags: -1,
-        condition: Always,
-        tag: spend.always,
-        target:,
-        spell: child,
-        ability: None,
-        gains: [],
-        period: None,
-      )),
-    ],
+  casting(
+    parent: support.child(spell4_id: 250_003, base: 3),
+    child: unchecked(spell:, base: 4),
+    target:,
   )
 }
 
