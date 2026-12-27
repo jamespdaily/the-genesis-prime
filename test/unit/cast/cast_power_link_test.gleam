@@ -566,6 +566,26 @@ pub fn a_timed_proxys_apply_gate_is_read_at_each_tick_test() -> Nil {
 
 // ---- an unchanged bonus ----
 
+pub fn no_spell_held_under_a_cast_has_a_factored_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let held =
+    list.flatten([
+      dict.values(spell_plan.plans_with_later(tables:)),
+      dict.values(spell_plan.tier_plans(tables:)),
+    ])
+    |> list.flat_map(spell_plan.tree(_, started: fn(_) { True }))
+    |> list.filter(fn(spell) { option.is_some(spell.holder_persistence) })
+  assert held != [] as "Power Link's bonus spells"
+  // A unit that holds such a spell's changes is given nothing by a later go of it, which is
+  // right while every go gives the same amounts.
+  assert list.all(held, fn(spell) {
+    spell_plan.payloads(spell:, as_kind: spell_plan.as_modifier)
+    |> list.all(fn(row) { option.is_none(row.factor) })
+  })
+}
+
 /// What the casts told other players among the effects written since `before`: change
 /// starts, change ends and "the cast went", each as the player told.
 fn tells_since(

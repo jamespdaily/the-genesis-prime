@@ -616,6 +616,23 @@ pub fn held_spell_on_player(
   })
 }
 
+/// Whether a cast holds a change of the spell `spell4_id` on the player `unit_id`.
+pub fn holds_spell_on_player(
+  cast cast: State,
+  unit_id unit_id: Int,
+  spell4_id spell4_id: Spell4Id,
+) -> Bool {
+  list.any(dict.values(cast.on_units), fn(held) {
+    list.any(held, fn(on) {
+      case on {
+        HeldOnPlayer(address:, spell4_id: held_spell, ..) ->
+          address.unit_id == unit_id && held_spell == spell4_id
+        HeldOnCreature(..) -> False
+      }
+    })
+  })
+}
+
 /// The source of a held change.
 pub fn held_source(on on: OnUnit) -> unit_properties.Source {
   case on {

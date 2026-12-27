@@ -52,6 +52,7 @@ import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state.{
   type Caster, type Effect, type Holder, type State, Log, Send, State,
 } as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import gleam/bool
 import gleam/dict
 import gleam/int
@@ -203,24 +204,32 @@ fn persistence_of(
   })
 }
 
-/// Whether the unit whose subject this is may hold what the spell gives under its
-/// `holder_persistence`; a spell with none, and a gate the server cannot read, let it.
+/// Whether `unit_id` may hold what the spell gives under its `holder_persistence`, checked
+/// with the caster's subject against what the caster's casts hold on that unit; a spell with
+/// none, and a gate the server cannot read, let it.
 pub fn holds_under(
   spell spell: Spell,
+  cast cast: State,
+  caster caster: Caster,
   subject subject: prerequisite.Subject,
+  unit_id unit_id: Int,
 ) -> Bool {
-  cast_cost.column_verdict(gate: spell.holder_persistence, subject:)
+  cast_cost.column_verdict(
+    gate: spell.holder_persistence,
+    subject: prerequisite.Subject(
+      ..subject,
+      under: cast_tick.held_by_caster_on(cast:, caster:, unit_id:),
+    ),
+  )
   != prerequisite.Fails
 }
 
 /// The nodes to take off the units other than the caster that no longer pass their cast's
-/// `holder_persistence`, in cast id then unit id order; `under` gives what the caster's casts
-/// hold on a unit.
+/// `holder_persistence`, in cast id then unit id order.
 pub fn units_off(
   cast cast: State,
   caster caster: Caster,
   subject subject: prerequisite.Subject,
-  under under: fn(Int) -> List(lasting.Held),
 ) -> List(lasting.Removal) {
   cast_state.holders(cast:)
   |> list.filter(fn(entry) {
@@ -233,7 +242,10 @@ pub fn units_off(
       unit_id != caster.unit_id
       && !holds_under(
         spell: holder.spell,
-        subject: prerequisite.Subject(..subject, under: under(unit_id)),
+        cast:,
+        caster:,
+        subject:,
+        unit_id:,
       )
     })
     |> list.map(fn(unit_id) { lasting.NodeOff(cast_id:, unit_id:) })

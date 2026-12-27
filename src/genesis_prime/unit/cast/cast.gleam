@@ -5215,10 +5215,7 @@ fn persistence_ended(
     )
   case failing {
     None -> {
-      let removals =
-        cast_persist.units_off(cast:, caster:, subject:, under: fn(unit_id) {
-          cast_tick.held_by_caster_on(cast:, caster:, unit_id:)
-        })
+      let removals = cast_persist.units_off(cast:, caster:, subject:)
       case removals {
         [] -> #(cast, list.append(done, logs))
         [_, ..] -> {
@@ -6503,9 +6500,9 @@ fn go(
       // The subject is read once here, before the children start and before the
       // finish: every gate of this go decides on the state before the go's own effects.
       let subject = cast_tick.subject_of(cast:, caster:)
-      // A periodic Proxy is armed when its apply gate passes here, whether or not the player it
-      // ticks on is in the caster's sight: each tick reads its other gates and the sight again
-      // (`cast_tick.proxy_tick_child`, `child_started`).
+      // A periodic Proxy is armed when what it asks at the go passes here (`Periodic.at_go`),
+      // whether or not the player it ticks on is in the caster's sight: each tick reads its
+      // condition and the sight again (`cast_tick.proxy_tick_child`, `child_started`).
       let #(passed, gate_logs, rolls) =
         cast_gate.go_gates(
           proxies: cast_gate.proxies_with_targets(
@@ -8700,9 +8697,12 @@ fn finish_or_linger(
   }
 }
 
-/// The units of the go that may hold what it gives under the spell's `holder_persistence`:
+/// The units of the go that are given what it gives under the spell's `holder_persistence`:
 /// none when the caster would fail it, since the whole cast would end at once, else every unit
-/// but those that would.
+/// but those that would, and but the players that hold a change of this spell from the caster.
+/// Those keep the one they hold and are told nothing, so a tick of Power Link's 79787 reaches
+/// only who lacks the bonus. No row of such a spell has a factor, so what is held is what the
+/// go would give.
 fn held_struck(
   cast cast: State,
   caster caster: Caster,
@@ -8712,16 +8712,17 @@ fn held_struck(
   use <- bool.guard(when: spell.holder_persistence == None, return: struck)
   let subject = cast_tick.subject_of(cast:, caster:)
   let holds = fn(unit_id) {
-    cast_persist.holds_under(
-      spell:,
-      subject: prerequisite.Subject(
-        ..subject,
-        under: cast_tick.held_by_caster_on(cast:, caster:, unit_id:),
-      ),
-    )
+    cast_persist.holds_under(spell:, cast:, caster:, subject:, unit_id:)
   }
   use <- bool.guard(when: !holds(caster.unit_id), return: [])
-  list.filter(struck, fn(one) { holds(one.unit_id) })
+  list.filter(struck, fn(one) {
+    holds(one.unit_id)
+    && !cast_state.holds_spell_on_player(
+      cast:,
+      unit_id: one.unit_id,
+      spell4_id: spell.spell4_id,
+    )
+  })
 }
 
 /// A field's look is due: it asks who is inside, or ends the cast when its aura is over.
@@ -9005,6 +9006,10 @@ pub fn unit_lost(
 /// What a lasting cast does not hold.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Casting",
+      missing: "A switch of action set or of stance does not end a toggle the player pressed: Power Link stays on, with its bonus on the party members inside, until it is pressed again, Kinetic Energy runs low, or the Warrior dies or leaves. Whether the client expects the switch to end it is not known.",
+    ),
     gap.Entry(
       area: "Casting",
       missing: "A cast whose persistence is that the caster holds a mount, the hoverboard's ride, ends in the input of its own go, because the server does not read a mount summon: the client is shown the ride's Ability Restriction and its end at once.",

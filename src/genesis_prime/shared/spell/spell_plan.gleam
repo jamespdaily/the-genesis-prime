@@ -1374,7 +1374,9 @@ pub type Proxy =
 /// schedule of its ticks, and the prerequisite its row's prerequisiteIdCasterPersistence
 /// names, which ends the whole cast when it fails (`cast_persist`); none when the row names
 /// none. A Proxy that casts once has no ticks for a persistence to end, so the type holds
-/// it here alone.
+/// it here alone. `at_go` is the apply gate of a Proxy that ticks until removed, asked at
+/// the go and not at its ticks; empty for one that lasts a durationTime, whose apply gate is
+/// in its `condition`.
 pub type Periodic {
   Periodic(
     schedule: ticking.Schedule,
@@ -8602,13 +8604,20 @@ fn proxy_reading(
       False -> Ok(Nil)
     },
   )
-  // A ticking Proxy's apply gate is read once, at the go (`Periodic.at_go`); the gate its
-  // dataBits06 names and its target gate at each tick. A reading of the rows alone: no client
-  // code reads either column. Power Link's press is the case: its go starts 79790, under
-  // which its own apply gate would refuse every tick (rows 210449 and 210627).
-  let at_each_tick = case effect.tick_time {
-    0 -> effect
-    _ -> spell4_effects.Spell4Effects(..effect, prerequisite_id_caster_apply: 0)
+  // A Proxy that ticks until removed has its apply gate read once, at the go
+  // (`Periodic.at_go`); one that ticks for a durationTime has it read at each tick, with the
+  // gate its dataBits06 names and its target gate. A reading of the rows and tier texts: no
+  // client code reads either column. Power Link's press is the first case: its go starts
+  // 79790, under which its own apply gate would refuse every tick (rows 210449 and 210627).
+  // Disruptive Module's tier 9 is the second: its text 491159 asks its range "each tick"
+  // (rows 133949 and 133970).
+  let read_at_the_go =
+    effect.tick_time > 0
+    && lasts.is_until_removed(lasting_row_of(effect:).lasts)
+  let at_each_tick = case read_at_the_go {
+    False -> effect
+    True ->
+      spell4_effects.Spell4Effects(..effect, prerequisite_id_caster_apply: 0)
   }
   use condition <- result.try(proxy_condition_of(tables:, effect: at_each_tick))
   let read = fn(period) {
@@ -8624,11 +8633,11 @@ fn proxy_reading(
             id: effect.prerequisite_id_caster_persistence,
             lookups: prerequisite.lookups_of(tables:),
           ))
-          use at_go <- result.try(caster_gates_of(
-            tables:,
-            effect:,
-            data_bits06_names_a_gate: False,
-          ))
+          use at_go <- result.try(case read_at_the_go {
+            False -> Ok([])
+            True ->
+              caster_gates_of(tables:, effect:, data_bits06_names_a_gate: False)
+          })
           read(Some(Periodic(schedule:, persistence:, at_go:)))
         }
         Error(ticking.NoTick(tick_ms:, duration_ms:)) ->
@@ -9667,7 +9676,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Spell areas",
-      missing: "the allies of the caster in the area of a spell that hits no foes are found for a Heal or HealShields row, for a Proxy, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in a spell that ends what it gave: a spell whose rows name the casts each unit holds them under is checked for each unit (Power Link's 79787, rows 210445 to 210447, under the caster's 79790 or 79824, prerequisite 37409), and an aura that ends after the go ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach the party members in range), and on the caster when its area counts it (flag 0x20 of its target mechanics), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that ends nothing it gave or in an aura that ends at or before the go, and a field (a cast of method 10) is looked at again every 500 ms until its aura ends, or for one without an end (Power Link's 79790) as long as the cast is held, a guess, so its change follows who stands inside it; in a field without an end a state kept until removed marks each ally inside (Power Link's 210628); such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area with no life (the rows of Emergency Reserves' 117293 and Soothe's 192394), and a row of Barrier's child of a type no rule reads (228254); a Proxy with a tickTime at allies is refused when the child it names is beneficial and its spell finds no allies; a heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused, except the mark of a field without an end",
+      missing: "the allies of the caster in the area of a spell that hits no foes are found for a Heal or HealShields row, for a Proxy, for a UnitPropertyModifier row and for a Proc row only, and only when the area orders by distance, at random or by health (Closest, Furthest, Random, LowestHealth, MissingMostHealth): every other row has the area's bit left out of an aim that holds the caster's bit too; a Proxy aimed at the area, alone or with the caster, starts its child on each ally the area selects (a player the caster has in sight), and on the caster when it names it, and the child's heal, absorb and Interrupt Armor rows aimed at its primary target land on that ally; a UnitPropertyModifier row aimed at the area lands on each ally the area selects that the caster sees, through the ally's connection, when it has no delay and either a durationTime (Barrier's 92788) or lasts until removed in a spell that ends what it gave: a spell whose rows name the casts each unit holds them under is checked for each unit (Power Link's 79787, rows 210445 to 210447, under the caster's 79790 or 79824, prerequisite 37409), and an aura that ends after the go ends it (Energy Auger's 217926 in the aura 82830; Defense Grid's three rows are read the same way and reach the party members in range), and on the caster when its area counts it (flag 0x20 of its target mechanics), and lands on nobody, with a debug line, when it has a delay or lasts until removed in a spell that ends nothing it gave or in an aura that ends at or before the go, and a field (a cast of method 10) is looked at again every 500 ms until its aura ends, or for one without an end (Power Link's 79790) as long as the cast is held, a guess, so its change follows who stands inside it; in a field without an end a state kept until removed marks each ally inside (Power Link's 210628); such a row behind a target apply prerequisite fails the plan (`AlliesModifierGateNotRead`: one row has one, row 85275 of Spell4 38916, a factor of type 12 at 0.15 on property 35 aimed at the area behind target apply prerequisite 3); an absorb, Interrupt Armor, disguise or conversion row aimed at the area is not read for allies, no planned tree holding one; the rows of such a child that land nowhere are a Proc (Affinity's 207508 and 207874), a Fluff aimed at the area with no life (the rows of Emergency Reserves' 117293 and Soothe's 192394), and a row of Barrier's child of a type no rule reads (228254); a Proxy with a tickTime at allies is refused when the child it names is beneficial and its spell finds no allies; a heal behind a target apply prerequisite on the casts held on the unit or on its own state (the six healing potions' row 69976, type 15) reaches the caster alone, since the strike knows an ally by its place alone, and one behind a target apply prerequisite on a unit's health percentage (type 40: Regenerative Pulse's rows 204551 and 204560) is read for the players of the caster's sight from the health the caster's client was told of each, and a player whose health the picture does not hold is not told the row, with a debug line; an effect that keeps a state on the area's units (Fluff, ForceRemove, Scale, ItemVisualSwap, RavelSignal) is refused, except the mark of a field without an end; a row's target persistence that names casts a unit is under is read only for a spell with a type 11 row at the area that lasts until removed and whose conditions are all of PrerequisiteType 50 (Power Link's 37409), and the other spells with such a column are not read so",
     ),
     gap.Entry(
       area: "Spell areas",

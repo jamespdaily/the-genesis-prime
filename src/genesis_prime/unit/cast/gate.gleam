@@ -1097,8 +1097,8 @@ pub fn proxy_gates(
   )
 }
 
-/// What the go asks of each Proxy: a ticking one its apply gate (`Periodic.at_go`), which its
-/// ticks do not read again, any other its caster gates.
+/// What the go asks of each Proxy: a ticking one what it asks at the go alone
+/// (`Periodic.at_go`), any other its caster gates.
 pub fn go_gates(
   proxies proxies: List(Proxy),
   subject subject: prerequisite.Subject,
