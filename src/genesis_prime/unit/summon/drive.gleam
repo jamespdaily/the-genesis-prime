@@ -152,15 +152,12 @@ fn fought_life(
   entered entered: unit_state.State,
   unit_id unit_id: Int,
 ) -> Result(Int, Nil) {
-  case dict.get(entered.shown, unit_id) {
-    Ok(shown.ShownCreature(life:, ..)) ->
-      case
-        list.contains(player_life.fighters(life: entered.life), #(unit_id, life))
-      {
-        True -> Ok(life)
-        False -> Error(Nil)
-      }
-    _ -> Error(Nil)
+  use life <- result.try(shown.life_of(picture: entered.shown, unit_id:))
+  case
+    list.contains(player_life.fighters(life: entered.life), #(unit_id, life))
+  {
+    True -> Ok(life)
+    False -> Error(Nil)
   }
 }
 

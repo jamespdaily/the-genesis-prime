@@ -459,17 +459,7 @@ pub fn a_blow_with_no_answer_closes_and_the_next_attack_starts_test() -> Nil {
   let casts = list.map(blows(fought), fn(strike) { { strike.1 }.key.cast_id })
   assert list.length(list.unique(casts)) >= 2
     as "no answer comes, and the bot's next cast starts at its period"
-  let gone =
-    list.filter_map(frames(fought), fn(frame) {
-      case frame.message_id == spell_go.message_id {
-        True ->
-          case spell_go.decode(frame.body) {
-            Ok(go) -> Ok(go.cast_id)
-            Error(_) -> Error(Nil)
-          }
-        False -> Error(Nil)
-      }
-    })
+  let gone = list.map(cast_gos(frames(fought)), fn(go) { go.cast_id })
   let assert [first, ..] = casts
   assert list.contains(gone, first)
     as "the round closes at its deadline and the go is written"
@@ -550,33 +540,24 @@ fn written_since(run: Run, from from: Int) -> List(Frame) {
 }
 
 fn cast_starts(frames: List(Frame)) -> List(spell_started.SpellStarted) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == spell_started.message_id {
-      True -> spell_started.decode(frame.body) |> result.replace_error(Nil)
-      False -> Error(Nil)
-    }
-  })
+  connection_support.decoded(
+    frames,
+    spell_started.message_id,
+    spell_started.decode,
+  )
 }
 
 fn cast_gos(frames: List(Frame)) -> List(spell_go.SpellGo) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == spell_go.message_id {
-      True -> spell_go.decode(frame.body) |> result.replace_error(Nil)
-      False -> Error(Nil)
-    }
-  })
+  connection_support.decoded(frames, spell_go.message_id, spell_go.decode)
 }
 
 fn cast_ends(frames: List(Frame)) -> List(Int) {
-  list.filter_map(frames, fn(frame) {
-    case frame.message_id == spell_finished.message_id {
-      True ->
-        spell_finished.decode(frame.body)
-        |> result.map(fn(ended) { ended.cast_id })
-        |> result.replace_error(Nil)
-      False -> Error(Nil)
-    }
-  })
+  connection_support.decoded(
+    frames,
+    spell_finished.message_id,
+    spell_finished.decode,
+  )
+  |> list.map(fn(ended) { ended.cast_id })
 }
 
 /// The channels of the Bruiserbot's attack (Spell4 35503) that started among the frames.
@@ -722,26 +703,11 @@ pub fn a_bot_replaced_during_its_channel_strikes_no_more_test() -> Nil {
 
 /// The run after a creature's blow of `damage` lands on the owner at `ms`.
 fn hurt(run: Run, damage damage: Int, ms ms: Int) -> Run {
-  let offence = spawn_support.beast_attack().offence
   let #(state, taken) =
     connection_support.at(
       state: run.state,
       ms:,
-      event: connection_support.foe(
-        strike_tell.Attacks(tell: strike_tell.Strike(
-          key: strike_tell.Key(
-            cast_id: 2_147_500_001,
-            occasion: strike_tell.AtGo(phase: 0),
-            unit_id: connection_support.own_unit_id,
-          ),
-          from: connection_support.fighter(),
-          striker: spawn_support.beast_striker(),
-          offence: spawn_support.dealing(offence:, damage:),
-          controls: [],
-          gates: [],
-          stack: None,
-        )),
-      ),
+      event: connection_support.a_strike_dealing(damage:),
     )
   stepped(run, state, taken, ms)
 }
