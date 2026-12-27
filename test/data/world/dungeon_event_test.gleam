@@ -244,6 +244,7 @@ pub fn a_dungeon_event_row_that_is_missing_or_another_events_fails_the_load_test
       #("a door's creature is missing", gone(29_894), creature(29_894)),
       #("an entrance's creature is missing", gone(23_700), creature(23_700)),
       #("a pad's creature is missing", gone(42_801), creature(42_801)),
+      #("a bystander is missing", gone(67_991), creature(67_991)),
     ],
     fn(row) {
       let #(reason, edited, refused) = row

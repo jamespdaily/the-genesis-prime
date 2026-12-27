@@ -7,9 +7,11 @@ world	spawn	x	z	ground	floor	model	reached
 3180	502	10466.9600	-6148.0900	-631.46	-841.99	prp_floor_eldangeneric_000.m3	yes
 3180	503	9618.1600	-6481.9400	-657.72	-815.46	prp_platform_stormtalon_pellplatformlargebaseonly_000.m3	yes
 3180	504	9400.0700	-6081.2600	-724.96	-787.82	prp_floor_eldangeneric_000.m3	yes
+3180	505	10474.8100	-6171.1400	-623.12	-841.77	str_naturalcave_006.sector_interior_3.i3	yes
 3180	506	9597.2200	-6525.6100	-657.83	-817.05	prp_eldancircuitry_ramptower000.m3	yes
 3180	507	9853.2000	-6263.2200	-779.35	-779.35	ground	yes
 3180	508	9863.7000	-5835.8300	-765.96	-765.96	ground	yes
+3180	509	9861.0000	-5810.0000	-765.65	-760.32	prp_rock_round_extralarge_largecracks_gray_004.m3	yes
 3180	510	9896.0000	-6030.0000	-783.09	-783.09	ground	yes
 3180	511	9893.0000	-6030.0000	-783.27	-783.27	ground	yes
 3180	512	9896.0000	-6037.0000	-783.52	-783.52	ground	yes

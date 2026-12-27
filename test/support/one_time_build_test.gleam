@@ -53,6 +53,7 @@ fn builds() -> List(Build) {
     Build(family: "\"fixture_roots\"", measure: Open),
     Build(family: "\"fixture_table_\" <> table", measure: Open),
     Build(family: "\"fixture_tables\"", measure: Measured(4276)),
+    Build(family: "\"fixture_tables_changed_\" <> name", measure: Open),
     Build(family: "\"fixture_tables_reach\"", measure: Open),
     Build(family: "\"item_sweep_run\"", measure: Ahead(tag: "item_sweep")),
     Build(family: "\"join_support_start\"", measure: Open),
@@ -105,7 +106,6 @@ fn builds() -> List(Build) {
     ),
     Build(family: "key", measure: Open),
     Build(family: "kind <> \":\" <> file.path", measure: Open),
-    Build(family: "name", measure: Open),
   ]
 }
 

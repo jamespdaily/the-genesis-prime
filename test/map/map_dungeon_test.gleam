@@ -1243,7 +1243,7 @@ fn fragment_zero_state() -> State {
           wing_creature(11, 67_528, 248, lab_48716),
           wing_creature(12, 67_966, 219, lab_48716),
           wing_creature(13, 69_088, 248, garden_48726),
-          wing_creature(15, 67_522, 219, creche_48680),
+          wing_creature(15, 67_522, 248, creche_48680),
           wing_creature(16, 67_961, 466, creche_48680),
           wing_creature(17, 68_886, 466, hall_48682),
           wing_creature(18, 68_854, 466, rest_48683),

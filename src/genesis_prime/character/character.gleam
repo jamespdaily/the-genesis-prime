@@ -538,8 +538,10 @@ pub fn quests_copy(
 /// writes the character is fenced by, the number of the last save it asked (0
 /// for a login that asked none), the place save asked and not answered yet, and the last
 /// place save the store answered as saved, as long as no other write of the place came
-/// after it: `None` when there is none. `return_place` is the place the player left for a
-/// plot, which every place save writes beside the place, `None` before it has left for one.
+/// after it: `None` when there is none. `return_place` is where a plot's or a
+/// dungeon's exit returns the player to: the place it left for a plot, or that of the dungeon
+/// transport it clicked last. Every place save writes it beside the place, and it is `None`
+/// before the first of either.
 pub type Saves {
   Saves(
     session_epoch: SessionEpoch,

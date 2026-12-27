@@ -732,13 +732,13 @@ fn arrival_locations(
 }
 
 /// Each row a record names must be an objective of its event, each creature of a named
-/// goal or a door, and of the use that opens one, must be in the tables, and so must each
-/// arrival goal's circle.
+/// goal or a door, and of the use that opens one, and each bystander must be in the tables,
+/// and so must each arrival goal's circle.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     table_store.Requirement(
       from_table: "dungeon events",
-      column: "Creature2 id of a goal or a door",
+      column: "Creature2 id of a goal, a door or a bystander",
       to_table: "Creature2",
       missing: fn(tables) {
         list.flat_map(all(), creatures_named)
@@ -819,9 +819,9 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
   |> set.from_list
 }
 
-/// The creatures of the record's named goals and doors.
+/// The creatures of the record's named goals and doors, and its bystanders.
 fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
-  list.append(
+  list.flatten([
     list.flat_map(goals(record), fn(goal) {
       case goal {
         Named(creatures:, ..) -> creatures
@@ -836,7 +836,8 @@ fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
         ]
       }
     }),
-  )
+    record.bystanders,
+  ])
 }
 
 /// Every row the record names: its steps', its timer bonus's and those that are not run.

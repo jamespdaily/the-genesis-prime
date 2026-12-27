@@ -1349,7 +1349,8 @@ pub fn fragment_zero_is_walked_from_a_transport_to_its_exit_on_the_wire_test() -
   let time = driven_time.new()
   let started =
     game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
-  // Algoroc's transport, whose row is the first of the Exiles' two.
+  // Celestion's transport, the second of the Exiles' two: a walker whose click is lost is
+  // returned to Algoroc's.
   let walker =
     boarded(
       started:,
@@ -1357,10 +1358,10 @@ pub fn fragment_zero_is_walked_from_a_transport_to_its_exit_on_the_wire_test() -
       name: "Zed Qu",
       boarding: Boarding(
         outside_world_id: 51,
-        outside_world_zone_id: 23,
-        position: #(3691.0, -1024.256, -4619.8),
-        portal_creature_id: 69_012,
-        spell4_base: 54_007,
+        outside_world_zone_id: 1570,
+        position: #(1036.2, -948.032, -2476.8),
+        portal_creature_id: 69_030,
+        spell4_base: 54_008,
         world_id: 3180,
         world_zone_id: 4619,
       ),
@@ -1434,13 +1435,13 @@ pub fn fragment_zero_is_walked_from_a_transport_to_its_exit_on_the_wire_test() -
   assert list.contains(succeeded(walker), 4642)
   event_ended(walker, event_id: 680)
 
-  // The transport back returns the walker beside Algoroc's.
+  // The transport back returns the walker beside Celestion's.
   leaves_by_the_exit(
     walker,
     creature_id: 69_013,
     spell4_base: 54_011,
     world_id: 51,
-    return_location_id: 49_337,
+    return_location_id: 49_363,
   )
   game_client.close(game: walker.game)
   login_support.stop(started)

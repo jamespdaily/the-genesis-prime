@@ -1,4 +1,4 @@
-"""The floor under each stored creature of a walked world, from the client's files, and whether a walk from the
+"""The floor under each stored creature, use object and exit of a walked world, from the client's files, and whether a walk from the
 world's arrival place reaches it.
 
     python3.13 -I scripts/data/stored_floors.py DATABASE    writes test/fixture/stored_floors.tsv
@@ -6,7 +6,7 @@ world's arrival place reaches it.
 Run as cave_floors.py is, with DATABASE holding every migration of priv/migrations: the creatures' places are read
 from content.spawn, for the worlds of ARRIVALS.
 
-The list: one row per stored creature: its world, its spawn's id, x, z, the ground's height at its place ('none'
+The list: one row per stored unit but a door (a creature below is any of them): its world, its spawn's id, x, z, the ground's height at its place ('none'
 where the files give none), the height of its floor, the name of the file it stands on ('ground' for the area
 files), and whether the walk reaches it ('yes' or 'no'). A creature with no floor has 'none' for the height and the
 file.
@@ -40,8 +40,8 @@ ARRIVALS = {3180: 48725}  # each walked world's arrival place, a WorldLocation2 
 IRIS_DOORWAY = "prp_door_iriseldanmicro_"  # the airlocks' door and its frame (`World.3180.iris_doors`)
 STEP = 1.0
 FAR = 750.0  # Fragment Zero's farthest creature lies some 740 from its arrival place
-# Entity type 0 is a creature.
-SPAWNS = "select world_id, id, x, y, z from content.spawn where entity_type = 0 and world_id in (%s) order by 1, 2"
+# Entity type 4 is a door, whose place is its prop's.
+SPAWNS = "select world_id, id, x, y, z from content.spawn where entity_type <> 4 and world_id in (%s) order by 1, 2"
 
 
 class Stored(NamedTuple):

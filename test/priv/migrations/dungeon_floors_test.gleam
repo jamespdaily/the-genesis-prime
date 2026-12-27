@@ -1,12 +1,13 @@
-//// The stored creatures of Fragment Zero (World 3180) against the floors of the client's
+//// The stored creatures, use object and exit of Fragment Zero (World 3180) against the floors of the client's
 //// files. Expected values come from these places.
-//// - `test/fixture/stored_floors.tsv`: each creature's ground and floor, and whether a walk
+//// - `test/fixture/stored_floors.tsv`: each one's ground and floor, and whether a walk
 ////   from the world's arrival place reaches it, with the airlocks' iris doors open
 ////   (`scripts/data/stored_floors.py`, over the client's area, layout, structure and model
 ////   files). A structure triangle is solid when its flags have bit 0x2
 ////   (`structure_file.collision_flags`).
 //// - A stored creature within 2 of the ground starts on it (`spawn_ground.started_place`);
 ////   the wings lie 50 to 220 under the ground, so a creature there keeps its stored height.
+//// - An object starts at its stored height (`spawn_ground.grounded`).
 
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -68,12 +69,16 @@ pub fn each_stored_creature_of_fragment_zero_stands_on_a_floor_a_walk_reaches_te
   let rows =
     content_support.stored_spawns(database:)
     |> list.filter(fn(row) { row.world_id == 3180 })
-  // Entity type 0 is a creature.
-  let creatures = list.filter(rows, fn(row) { row.entity_type == 0 })
-  assert creatures != [] as "the world stores creatures"
+  // Entity type 4 is a door, which stands at its prop's place.
+  let standing = list.filter(rows, fn(row) { row.entity_type != 4 })
+  assert list.map(standing, fn(row) { row.entity_type })
+    |> list.unique
+    |> list.sort(int.compare)
+    == [0, 10, 14]
+    as "the world stores creatures, a use object and an exit"
   let floors = floors()
   let units = spawn_ground.units(places: list.map(rows, place_of))
-  list.each(creatures, fn(row) {
+  list.each(standing, fn(row) {
     let SpawnId(number) = row.id
     let why =
       "spawn "
@@ -82,18 +87,22 @@ pub fn each_stored_creature_of_fragment_zero_stands_on_a_floor_a_walk_reaches_te
       <> int.to_string(row.creature_id)
     let assert Ok(floor) = dict.get(floors, number) as why
     assert floor.reached as why
-    let started =
-      spawn_ground.started_place(
-        height: fn(_, _) {
-          case floor.ground {
-            Ok(ground) -> Ok(ground)
-            Error(Nil) -> Error(terrain.NoFile)
-          }
-        },
-        units:,
-        place: place_of(row),
-        world_object_id: row.world_object_id,
-      )
+    let started = case row.entity_type {
+      // Entity type 0 is a creature.
+      0 ->
+        spawn_ground.started_place(
+          height: fn(_, _) {
+            case floor.ground {
+              Ok(ground) -> Ok(ground)
+              Error(Nil) -> Error(terrain.NoFile)
+            }
+          },
+          units:,
+          place: place_of(row),
+          world_object_id: row.world_object_id,
+        )
+      _ -> place_of(row)
+    }
     assert float.loosely_equals(
       start_place.y(started),
       floor.height,

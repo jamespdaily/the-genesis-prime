@@ -566,18 +566,19 @@ fn goal(
           place:,
         )
       let spot = public_event.anchor(tables:, place: location)
+      let objective = case one_does {
+        True -> at_least_one
+        False -> objective
+      }
       Goal(
-        objective: case one_does {
-          True -> at_least_one
-          False -> objective
-        },
+        objective:,
         by: Stand(
           circle: public_event.Circle(
             x: spot.x,
             z: spot.z,
             radius: float.max(spot.radius, least_arrival_radius),
           ),
-          all: objective.needed == 0 && !one_does,
+          all: objective.needed == 0,
         ),
         shows: CountOfTotal,
       )

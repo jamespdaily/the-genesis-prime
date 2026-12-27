@@ -1928,8 +1928,10 @@ pub fn on_rows_without_paralytic_surges_recharge(
 ) -> a {
   body(
     fixture_tables.stored_changes(
-      name: "fixture_tables_without_paralytic_surges_recharge",
-      edits: [without_paralytic_surges_recharge],
+      name: "without_paralytic_surges_recharge",
+      edits: [
+        without_paralytic_surges_recharge,
+      ],
     ),
   )
 }

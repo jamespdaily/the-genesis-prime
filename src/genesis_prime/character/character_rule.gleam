@@ -4930,7 +4930,7 @@ fn synced_to(
   }
 }
 
-/// The player walked into the entrance of the dungeon `world_id`: whether its owner's copy is
+/// The player walked into the entrance of the dungeon `world_id`, or clicked its transport: whether its owner's copy is
 /// in use is asked, for the dialog of the visit. The answer goes to the unit, which alone
 /// knows whether the visit goes on: the character takes no message while its ask is out, so its
 /// unit, its group and a leave are then as they are now.
