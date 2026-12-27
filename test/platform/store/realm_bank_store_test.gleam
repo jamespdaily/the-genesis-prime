@@ -91,6 +91,7 @@ fn move(
     from: ItemPlace(location: item.location, bag_index: item.bag_index),
     to: ItemPlace(location:, bag_index: index),
     flags_set: 0,
+    durability_lost: 0,
   )
 }
 

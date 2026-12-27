@@ -8,7 +8,8 @@
 //// - The client prices a row in its own currency columns when either is set, else in computed
 ////   credits (BuildItemPrices 0x14040d160). The items are rows of the client's committed
 ////   Item2 table: 12044, 14838 and 20791 are priced in credits, 17201 names one currency,
-////   81325 sells a lot of 0, 17194 has a tradeskill additive and 12078 is deprecated.
+////   74914 names one under flags 0x200 (currency type 15), 81325 sells a lot of 0, 17194 has
+////   a tradeskill additive and 12078 is deprecated.
 //// - A MiniMapMarker row whose Lua name starts `Vendor` marks a vendor. That the crafting
 ////   vendors (`VendorTradeskill`) get no empty window is the server's guess.
 //// - A creature with a bank bit (`Creature2.activationFlags.bank`) or of creation type 12 (a
@@ -27,10 +28,10 @@ import tools/jabbithole_vendors.{
 }
 import tools/owned_test
 import tools/retail_creature_vendor.{
-  type Mark, Crafting, CraftingMark, Creature, DifferentLists, EmptyShop,
-  NoBuyLot, NoPageInTheZones, NoPageOfTheName, NoPrice, NotAVendor, NotMarked,
-  OneCurrency, OwnWindow, RecordPricedOtherwise, Sells, Shop,
-  SpawnOutsideTheZones, Stock, TwoCurrencies, Unsold,
+  type Mark, Crafting, CraftingMark, Creature, CurrencyType15, DifferentLists,
+  EmptyShop, NoBuyLot, NoPageInTheZones, NoPageOfTheName, NotAVendor, NotMarked,
+  OwnWindow, RecordPricedOtherwise, Sells, Shop, SpawnOutsideTheZones, Stock,
+  TwoCurrencies, Unsold,
 }
 
 fn page(name name: String, url url: String, items items: List(Int)) -> Page {
@@ -166,7 +167,7 @@ pub fn different_sells_lists_are_not_guessed_between_and_identical_ones_give_the
 pub fn a_stocked_row_takes_its_place_on_the_page_as_its_position_test() -> Nil {
   use <- owned_test.run(60_000)
   let listed =
-    page(name: "Ann", url: "page/ann", items: [12_044, 17_201, 14_838, 12_078])
+    page(name: "Ann", url: "page/ann", items: [12_044, 81_325, 14_838, 12_078])
   assert stock_of(outcome(name: "Ann", areas: [100], pages: [listed]))
     == [
       Stock(position: 1, item2_id: 12_044, deprecated: False),
@@ -183,7 +184,7 @@ pub fn a_row_the_vendor_load_would_refuse_is_left_out_and_counted_by_reason_test
   ])
   let listed =
     page(name: "Ann", url: "page/ann", items: [
-      12_044, 17_201, 15_393, 81_325, 17_194,
+      12_044, 74_914, 15_393, 81_325, 17_201, 17_194,
     ])
   let assert Ok([Sells(stock:, left_out:, ..)]) =
     retail_creature_vendor.plan(
@@ -194,8 +195,14 @@ pub fn a_row_the_vendor_load_would_refuse_is_left_out_and_counted_by_reason_test
       spawned: [support.spawn(creature_id: 1, area: 100)],
     )
     as "a creature with a list sells, whatever its mark"
-  assert stock == [Stock(position: 1, item2_id: 12_044, deprecated: False)]
-  assert left_out == [OneCurrency, TwoCurrencies, NoBuyLot, NoPrice]
+  assert stock
+    == [
+      Stock(position: 1, item2_id: 12_044, deprecated: False),
+      Stock(position: 5, item2_id: 17_201, deprecated: False),
+      Stock(position: 6, item2_id: 17_194, deprecated: False),
+    ]
+    as "a row priced in one currency and an additive are stocked"
+  assert left_out == [CurrencyType15, TwoCurrencies, NoBuyLot]
     as "one reason for each row the load would refuse, in page order"
 }
 

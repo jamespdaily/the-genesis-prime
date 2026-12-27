@@ -231,7 +231,9 @@ pub fn an_end_frame_and_a_leave_frame_carry_their_reasons_test() -> Nil {
       gold_threshold: 0,
     )
   let left =
-    public_event_frame.of(Left(event_id: PublicEventId(401), reason: LeftArea))
+    public_event_frame.of(
+      Left(event_id: PublicEventId(401), reason: LeftArea, done: []),
+    )
   assert left.message_id == public_event_leave.message_id
   let assert Ok(leave) = public_event_leave.decode(left.body)
     as "the body is a 0x0113"

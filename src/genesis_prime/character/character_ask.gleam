@@ -20,8 +20,8 @@
 ////                                                says whether the save is asked again; a give-up warns,
 ////                                                and for no answer in time says whether the place was
 ////                                                saved is unknown, as the store may have committed it
-//// MovingItem, MovingSatchel, Buying, Selling, Granting, TakingCash, PayingFare, Spending
-////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
+//// MovingItem, MovingSatchel, Buying, Selling, Repairing, Granting, TakingCash, PayingFare, Spending
+////             an answer of the items  ─▶ ReadMovingItem, ReadMovingSatchel, ReadBuying, ReadSelling, ReadRepairing, ReadGranting, ReadTakingCash, ReadPayingFare, ReadSpending
 ////                                        (the kind's rule: saved, not saved, refused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
@@ -31,7 +31,7 @@
 ////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
 ////                                                that ran out: a warning, the item stays and its
 ////                                                timer asks again, as the player asked for nothing
-//// Learning    an answer of the schematics ─▶ ReadLearning   (Added, AlreadyStored, NotHeld, SchematicRefused)
+//// Learning    an answer of the schematics ─▶ ReadLearning   (Learned, NotHeld, SchematicRefused)
 ////             unavailable, not running, ended, no answer in time
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (the write may have committed; no frame, the set stays)
@@ -263,8 +263,10 @@ import genesis_prime/character/support/report
 import genesis_prime/character/tradeskill/craft
 import genesis_prime/character/tradeskill/gather
 import genesis_prime/character/tradeskill/grid_craft
+import genesis_prime/character/tradeskill/schematic_book
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_purchase
+import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
@@ -360,6 +362,8 @@ pub type Kind {
   )
   /// A sale the store is asked to save, for the client's intent `seq`.
   Selling(sale: vendor_sale.Sale, facts: unit_facts.Facts, seq: Int)
+  /// A repair the store is asked to save, for the client's intent `seq`.
+  Repairing(repair: vendor_repair.Repair, facts: unit_facts.Facts, seq: Int)
   /// The currency total a development command sets, which the store is asked to save.
   Granting(grant: dev_command.Grant)
   /// The take of the held cash of loot id `loot_id`: the store is asked to set the currency
@@ -388,12 +392,13 @@ pub type Kind {
     teaches: List(Int),
     open_sets: List(Int),
   )
-  /// The learn of one crafting recipe the store is asked to save (`schematic_book.learn` made
-  /// `message`): the frame and the set change wait for the store's answer.
-  Learning(message: SchematicLearned)
-  /// The learn of a recipe a completed achievement rewards (`character_rule.recipes_reconciled`):
-  /// as `Learning`, but nobody asked for it and the next play owes it again.
-  LearningReward(message: SchematicLearned)
+  /// The learn of the crafting recipes the store is asked to save (`schematic_book.learn` made
+  /// each of `messages`): the frames and the set change wait for the store's answer.
+  Learning(messages: List(SchematicLearned))
+  /// The learn of the recipes completed achievements reward
+  /// (`character_rule.recipes_reconciled`): as `Learning`, but nobody asked for it and the next
+  /// play owes it again.
+  LearningReward(messages: List(SchematicLearned))
   /// The entries `changes` of the character's tradeskill book the store is asked to save (a learn
   /// or a swap: `tradeskill_book.learn` made them), made against `facts` (what the answer's quest
   /// count reads), for the client's intent `seq`: the book change and the frames of 0x0860 wait
@@ -680,6 +685,13 @@ pub type Reading {
     seq: Int,
     answer: store.ItemsAnswer,
   )
+  /// The answer of the items to a repair.
+  ReadRepairing(
+    repair: vendor_repair.Repair,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
   /// The answer of the items to a currency set.
   ReadGranting(grant: dev_command.Grant, answer: store.ItemsAnswer)
   /// The answer of the items to the take of cash.
@@ -704,10 +716,13 @@ pub type Reading {
   )
   /// The answer of a save of the player's place, with what follows the save.
   ReadSave(then: AfterSave, answer: store.MoveAnswer)
-  /// The answer of a learned recipe.
-  ReadLearning(message: SchematicLearned, answer: store.SchematicsAnswer)
-  /// The answer of the learn of a reward recipe (`LearningReward`).
-  ReadLearningReward(message: SchematicLearned, answer: store.SchematicsAnswer)
+  /// The answer of learned recipes.
+  ReadLearning(messages: List(SchematicLearned), answer: store.SchematicsAnswer)
+  /// The answer of the learn of reward recipes (`LearningReward`).
+  ReadLearningReward(
+    messages: List(SchematicLearned),
+    answer: store.SchematicsAnswer,
+  )
   /// The answer of saved tradeskill entries.
   ReadTradeskilling(
     changes: List(store.HeldTradeskill),
@@ -969,6 +984,7 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1049,6 +1065,7 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1140,6 +1157,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | MovingSatchel(..)
     | Buying(..)
     | Selling(..)
+    | Repairing(..)
     | Granting(..)
     | TakingCash(..)
     | PayingFare(..)
@@ -1401,6 +1419,8 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) { ReadBuying(purchase:, facts:, seq:, answer:) })
     Selling(sale:, facts:, seq:) ->
       ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
+    Repairing(repair:, facts:, seq:) ->
+      ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
     TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
@@ -1420,10 +1440,10 @@ fn expects(kind kind: Kind) -> Expects {
         ReadSpending(ref:, item:, spend:, facts:, teaches:, open_sets:, answer:)
       })
     SavingPlace(then:) -> ExpectsMove(fn(answer) { ReadSave(then:, answer:) })
-    Learning(message:) ->
-      ExpectsSchematics(fn(answer) { ReadLearning(message:, answer:) })
-    LearningReward(message:) ->
-      ExpectsSchematics(fn(answer) { ReadLearningReward(message:, answer:) })
+    Learning(messages:) ->
+      ExpectsSchematics(fn(answer) { ReadLearning(messages:, answer:) })
+    LearningReward(messages:) ->
+      ExpectsSchematics(fn(answer) { ReadLearningReward(messages:, answer:) })
     Tradeskilling(changes:, facts:, seq:) ->
       ExpectsTradeskills(fn(answer) {
         ReadTradeskilling(changes:, facts:, seq:, answer:)
@@ -1642,6 +1662,7 @@ fn what(kind kind: Kind) -> String {
     MovingSatchel(moving:, ..) -> satchel_move.not_done(change: moving.change)
     Buying(purchase:, ..) -> vendor_purchase.not_bought(purchase:)
     Selling(sale:, ..) -> vendor_sale.not_sold(sale:)
+    Repairing(repair:, ..) -> vendor_repair.not_repaired(repair:)
     Granting(grant:) -> "dev command " <> dev_command.named(grant:)
     TakingCash(loot_id:, ..) ->
       "the take of the cash of loot " <> int.to_string(loot_id)
@@ -1651,9 +1672,9 @@ fn what(kind kind: Kind) -> String {
       "the payment of the rapid transport fare of " <> int.to_string(fare)
     Spending(item:, ..) ->
       "the spend of a charge of the item " <> int.to_string(item.item_guid)
-    Learning(message:) | LearningReward(message:) ->
-      "the learn of the recipe "
-      <> int.to_string(message.tradeskill_schematic2_id)
+    Learning(messages:) | LearningReward(messages:) ->
+      "the learn of "
+      <> schematic_book.named(recipes: schematic_book.ids(messages:))
     Tradeskilling(changes:, ..) -> tradeskill_book.save_named(changes:)
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       achievement_book.save_named(changes:)
@@ -1754,6 +1775,7 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | MovingItem(..)
     | MovingSatchel(..)
     | Buying(..)
+    | Repairing(..)
     | Selling(..)
     | Granting(..)
     | TakingCash(..)
@@ -1894,6 +1916,7 @@ fn not_asked(kind kind: Kind) -> Next {
     MovingSatchel(..) -> asked_for(kind:, asked: "a move of crafting material")
     Buying(..) -> asked_for(kind:, asked: "a buy")
     Selling(..) -> asked_for(kind:, asked: "a sale")
+    Repairing(..) -> asked_for(kind:, asked: "a repair")
     Granting(..) -> asked_for(kind:, asked: "a currency set")
     TakingCash(..) -> asked_for(kind:, asked: "a take of cash")
     PayingFare(for: Flight(..), ..) ->

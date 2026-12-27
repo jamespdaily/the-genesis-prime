@@ -1,12 +1,15 @@
-//// A dungeon's entrance, by the unit's own rule: a player that walks in is shown the dialog
-//// once the character has said whether its copy is in use, and Enter and Reset answer it.
+//// A dungeon's entrance, by the unit's own rule: a player that walks in, or clicks a
+//// clicked one, is shown the dialog once the character has said whether its copy is in use,
+//// and Enter and Reset answer it.
 ////
 //// ```
 //// a move from outside to inside, at the level ─▶ EntranceAsked(visit) to the character
+//// the click's finished cast, at the level     ─▶ EntranceAsked(visit), a new one each time
 ////                                below it     ─▶ 0x0158 (opcode.0x158)
 //// EntranceAnswered of the visit still going on ─▶ 0x0164, the dialog (opcode.0x164)
 //// a move from inside to outside               ─▶ 0x00D3, hide it (opcode.0xd3)
-//// the map left from inside                    ─▶ 0x00D3, hide it
+//// a move out of the reach of a clicked visit  ─▶ 0x00D3, hide it
+//// the map left from inside, or in a visit     ─▶ 0x00D3, hide it
 //// 0x0163 Enter (opcode.0x163)                 ─▶ State.departing = the dungeon's start
 //// 0x0153 Reset (opcode.0x153)                 ─▶ ResetAsked(visit) to the character
 //// ResetAnswered of the dialog still open      ─▶ 0x0155 done, or 0x0154 not
@@ -18,9 +21,16 @@
 ////   at the same heights (genesis_prime/data/world/dungeon). The
 ////   origin is the middle of a tall vortex, and the floor a player walks in on lies about
 ////   23 m below it.
-//// - **A visit** is one stay inside. An answer for another visit, or for a dialog that Enter,
-////   0x00D2 or a walk away closed, shows nothing: 0x0154 and 0x0155 with no dialog open
-////   raise a Lua error in the client (`opcode.0x154`, `opcode.0x155`).
+//// - **A clicked entrance** (Skullcano's boat) asks for no walk. Its click is held to its
+////   spell's range as any activate cast, 3.0 edge to edge (`opcode.0x97.range`). Its Enter
+////   is taken, and its visit goes on, within the entrance's reach, the 9.0 the client holds
+////   the dialog to (genesis_prime/data/world/dungeon). Below the boat's level of 32 the
+////   client offers no use of it (`prerequisiteIdAnimState` 19502). The client can close the
+////   dialog without a word, so an open visit alone bars nothing. The client's 0x07EA of
+////   kind 0x24, sent for a portal of type 1 (`0x1403b9720`), is left unanswered.
+//// - **A visit** is one stay inside, or one click. An answer for another visit, or for a
+////   dialog that Enter, 0x00D2 or a walk away closed, shows nothing: 0x0154 and 0x0155 with
+////   no dialog open raise a Lua error in the client (`opcode.0x154`, `opcode.0x155`).
 //// - **The level** is the minimum of the portal's InstancePortal row. A player above its
 ////   maximum may still enter, and nothing scales its level down (the dialog's scaling
 ////   level is 0): a marked guess.
@@ -53,6 +63,8 @@ import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/spell/activate
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/departures
 import genesis_prime/unit/movement/movement
@@ -83,14 +95,21 @@ const no_saved_instance = 2
 /// the 83 m the vortex model of Creature2 33528 is high.
 const half_height = 42.0
 
-/// A shown dungeon entrance: the circle on the ground it asks in and the portal's place,
-/// whose height the circle is asked at.
+/// Where a shown entrance takes a player.
+type Asks {
+  /// Inside the circle on the ground, at the heights of the portal's place.
+  InCircle(circle: public_event.Circle)
+  /// Within `reach` of the portal, whose hit radius is `radius`, edge to edge.
+  Reached(reach: Float, radius: Float)
+}
+
+/// A shown dungeon entrance and the portal's place.
 type Entrance {
   Entrance(
     unit_id: Int,
     creature_id: Creature2Id,
     place: Place,
-    circle: public_event.Circle,
+    asks: Asks,
     dungeon: Dungeon,
   )
 }
@@ -104,28 +123,58 @@ fn entrance(
     shown.ShownObject(creature_id:, place:, hit_radius:, ..) ->
       dungeon.by_entrance(creature_id:)
       |> result.map(fn(built) {
-        let circle =
-          option.unwrap(
-            built.entrance_circle,
-            public_event.Circle(
-              x: start_place.x(place),
-              z: start_place.z(place),
-              radius: hit_radius,
-            ),
-          )
-        Entrance(unit_id:, creature_id:, place:, circle:, dungeon: built)
+        let asks = case built.entry {
+          dungeon.WalkedInto(circle:) ->
+            InCircle(option.unwrap(
+              circle,
+              public_event.Circle(
+                x: start_place.x(place),
+                z: start_place.z(place),
+                radius: hit_radius,
+              ),
+            ))
+          dungeon.Clicked(reach:) -> Reached(reach:, radius: hit_radius)
+        }
+        Entrance(unit_id:, creature_id:, place:, asks:, dungeon: built)
       })
     shown.ShownCreature(..) | shown.ShownPlayer(..) -> Error(Nil)
   }
 }
 
-fn inside(entrance entrance: Entrance, place place: Place) -> Bool {
-  in_circle(
-    circle: entrance.circle,
-    centre: entrance.place,
-    place:,
-    half_height:,
-  )
+/// Whether the player of `entered`, standing at `place`, is where the entrance takes one.
+fn inside(
+  entered entered: unit_state.State,
+  tables tables: table_store.Tables,
+  entrance entrance: Entrance,
+  place place: Place,
+) -> Bool {
+  case entrance.asks {
+    InCircle(circle:) ->
+      in_circle(circle:, centre: entrance.place, place:, half_height:)
+    Reached(reach:, radius:) -> {
+      let race_id = entered.identity.race_id
+      activate.range_of(
+        limits: activate.reach_limits(max: reach),
+        caster: activate.Body(
+          place:,
+          radius: hit_radius.of_playing(tables:, race_id:),
+        ),
+        target: activate.Body(place: entrance.place, radius:),
+      )
+      == activate.Within
+    }
+  }
+}
+
+/// Whether the player's visit is of this entrance.
+fn visiting(
+  entered entered: unit_state.State,
+  entrance entrance: Entrance,
+) -> Bool {
+  case entered.visit {
+    Some(visit) -> visit.unit_id == entrance.unit_id
+    None -> False
+  }
 }
 
 /// Whether `place` is within `radius` of `centre` on the ground and within `half_height`
@@ -182,9 +231,9 @@ fn high_enough(
   }
 }
 
-/// What a move of the player from `from` to `to` does at the entrances it shows: a visit
-/// begins and asks the character, or ends and hides the dialog. A player first seen inside an
-/// entrance crossed no edge, so it gets none.
+/// What a move of the player from `from` to `to` does at the entrances it shows: a visit of
+/// a walked entrance begins and asks the character, or a visit ends and hides the dialog. A
+/// player first seen inside an entrance crossed no edge, so it gets none.
 pub fn walked(
   entered entered: unit_state.State,
   tables tables: table_store.Tables,
@@ -211,25 +260,73 @@ fn crossed(
   from from: Place,
   to to: Place,
 ) -> #(unit_state.State, List(Out)) {
-  case inside(entrance:, place: from), inside(entrance:, place: to) {
-    False, True ->
-      case high_enough(entered:, tables:, entrance:) {
-        True -> {
-          let number = entered.visits + 1
-          let visit =
-            unit_state.Visit(number:, unit_id: entrance.unit_id, open: False)
-          #(unit_state.State(..entered, visit: Some(visit), visits: number), [
-            out.ToCharacter(message: character_message.EntranceAsked(
-              from: entered.address,
-              visit: number,
-              world_id: entrance.dungeon.world_id,
-            )),
-          ])
-        }
-        False -> #(entered, [restricted()])
+  case entrance.asks {
+    InCircle(..) ->
+      case
+        inside(entered:, tables:, entrance:, place: from),
+        inside(entered:, tables:, entrance:, place: to)
+      {
+        False, True -> visit_asked(entered:, tables:, entrance:)
+        True, False -> visit_ended(entered:)
+        True, True | False, False -> #(entered, [])
       }
-    True, False -> #(unit_state.State(..entered, visit: None), [hide()])
-    True, True | False, False -> #(entered, [])
+    Reached(..) ->
+      case
+        visiting(entered:, entrance:)
+        && !inside(entered:, tables:, entrance:, place: to)
+      {
+        True -> visit_ended(entered:)
+        False -> #(entered, [])
+      }
+  }
+}
+
+/// The visit ends, and the dialog is hidden.
+fn visit_ended(
+  entered entered: unit_state.State,
+) -> #(unit_state.State, List(Out)) {
+  #(unit_state.State(..entered, visit: None), [hide()])
+}
+
+/// A new visit of the entrance, which asks the character, or for a player below its level
+/// what says so.
+fn visit_asked(
+  entered entered: unit_state.State,
+  tables tables: table_store.Tables,
+  entrance entrance: Entrance,
+) -> #(unit_state.State, List(Out)) {
+  case high_enough(entered:, tables:, entrance:) {
+    True -> {
+      let number = entered.visits + 1
+      let visit =
+        unit_state.Visit(number:, unit_id: entrance.unit_id, open: False)
+      #(unit_state.State(..entered, visit: Some(visit), visits: number), [
+        out.ToCharacter(message: character_message.EntranceAsked(
+          from: entered.address,
+          visit: number,
+          world_id: entrance.dungeon.world_id,
+        )),
+      ])
+    }
+    False -> #(entered, [restricted()])
+  }
+}
+
+/// What the finished cast of the activate spell at the unit `unit_id` does: at a clicked
+/// entrance whose dialog would still be in reach, a new visit; at any other unit, nothing.
+pub fn clicked(
+  entered entered: unit_state.State,
+  tables tables: table_store.Tables,
+  unit_id unit_id: Int,
+) -> #(unit_state.State, List(Out)) {
+  let place = movement.place(state: entered.movement)
+  case shown_entrance(entered:, unit_id:) {
+    Ok(Entrance(asks: Reached(..), ..) as entrance) ->
+      case inside(entered:, tables:, entrance:, place:) {
+        True -> visit_asked(entered:, tables:, entrance:)
+        False -> #(entered, [])
+      }
+    Ok(Entrance(asks: InCircle(..), ..)) | Error(Nil) -> #(entered, [])
   }
 }
 
@@ -274,16 +371,31 @@ fn shown_entrance(
   |> result.try(entrance(unit_id:, shown: _))
 }
 
+/// The number of the visit whose dialog of the portal `unit_id` is open, `Error(Nil)` when
+/// none of it is.
+fn open_visit(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+) -> Result(Int, Nil) {
+  case entered.visit {
+    Some(unit_state.Visit(number:, unit_id: shown, open: True))
+      if shown == unit_id
+    -> Ok(number)
+    Some(_) | None -> Error(Nil)
+  }
+}
+
 /// 0x0153, the dialog's Reset: the character is asked to reset the copy, when the dialog of
 /// that portal is open.
 pub fn reset_chosen(
   entered entered: unit_state.State,
   choice choice: InstanceResetRequest,
 ) -> #(unit_state.State, List(Out)) {
-  case entered.visit, shown_entrance(entered:, unit_id: choice.unit_id) {
-    Some(unit_state.Visit(number:, unit_id:, open: True)), Ok(entrance)
-      if unit_id == choice.unit_id
-    -> #(entered, [
+  case
+    open_visit(entered:, unit_id: choice.unit_id),
+    shown_entrance(entered:, unit_id: choice.unit_id)
+  {
+    Ok(number), Ok(entrance) -> #(entered, [
       out.ToCharacter(message: character_message.ResetAsked(
         from: entered.address,
         visit: number,
@@ -349,14 +461,18 @@ fn restricted() -> Out {
   ))
 }
 
-/// The hide of the dialog for a player who leaves the map from inside an entrance. The
-/// client closes the dialog by itself only for a type 1 portal (`opcode.0xd3`).
+/// The hide of the dialog for a player who leaves the map from inside a walked entrance, or
+/// in a visit of a clicked one. The client closes the dialog by itself only for a type 1
+/// portal (`opcode.0xd3`).
 pub fn left(entered entered: unit_state.State) -> List(Out) {
   let place = movement.place(state: entered.movement)
   let stands_inside =
     list.any(dict.to_list(entered.shown), fn(shown) {
       case entrance(unit_id: shown.0, shown: shown.1) {
-        Ok(entrance) -> inside(entrance:, place:)
+        Ok(Entrance(asks: InCircle(circle:), place: centre, ..)) ->
+          in_circle(circle:, centre:, place:, half_height:)
+        Ok(Entrance(asks: Reached(..), ..) as entrance) ->
+          visiting(entered:, entrance:)
         Error(Nil) -> False
       }
     })
@@ -429,6 +545,7 @@ type Refusal {
   AlreadyLeaving
   NoShownEntrance
   OutsideTheEntrance
+  NotClicked
   BelowTheLevel
   NotOffered
   NoStart
@@ -440,6 +557,7 @@ fn describe(refusal refusal: Refusal) -> String {
     AlreadyLeaving -> "the player is already leaving"
     NoShownEntrance -> "it is no shown dungeon entrance"
     OutsideTheEntrance -> "the player is outside the entrance"
+    NotClicked -> "no dialog of its click is open"
     BelowTheLevel -> "the player is below the portal's level"
     NotOffered ->
       "the dialog offers Normal alone, with no prime level and no flag"
@@ -463,8 +581,21 @@ fn destination(
     |> result.replace_error(NoShownEntrance),
   )
   use <- bool.guard(
-    !inside(entrance:, place: movement.place(state: entered.movement)),
+    !inside(
+      entered:,
+      tables:,
+      entrance:,
+      place: movement.place(state: entered.movement),
+    ),
     Error(OutsideTheEntrance),
+  )
+  use <- bool.guard(
+    case entrance.asks {
+      Reached(..) ->
+        result.is_error(open_visit(entered:, unit_id: entrance.unit_id))
+      InCircle(..) -> False
+    },
+    Error(NotClicked),
   )
   use <- bool.guard(
     !high_enough(entered:, tables:, entrance:),

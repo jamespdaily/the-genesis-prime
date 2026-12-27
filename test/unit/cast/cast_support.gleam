@@ -62,6 +62,7 @@ import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/item/look.{type Disguise, Disguise}
 import genesis_prime/shared/item/worn_visual.{WornVisual}
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/activate
@@ -184,6 +185,7 @@ pub fn child(spell4_id spell4_id: Int, base base: Int) -> Spell {
     longer_of_delay_and_duration: False,
     outlives_caster: False,
     aura_ms: None,
+    channel_max_time_ms: 0,
     weapon: NoWeaponNeeded,
     caster_death: spell_plan.CannotBeDead,
     target_death: spell_plan.AliveOrDead,
@@ -678,6 +680,7 @@ pub fn caster() -> Caster {
     bind_held: True,
     state_flags: 0,
     charges_of: fn(_) { None },
+    goals: goals.none(),
   )
 }
 

@@ -11,6 +11,7 @@
 ////   asks the caster's own cast of.
 
 import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/prerequisite.{
   type Subject, Fails, NotRead, Passes, Subject,
 }
@@ -99,6 +100,7 @@ pub fn a_struck_subject_decides_types_130_and_50_but_not_129_test() -> Nil {
         ]),
       ],
       checker: support.empty_checker(),
+      goals: goals.none(),
     )
   assert support.verdict(condition: #(130, 1, 464, 0), subject: struck)
     == Passes

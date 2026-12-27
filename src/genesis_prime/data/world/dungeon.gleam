@@ -4,25 +4,33 @@
 //// ```
 //// entrance creature ─▶ by_entrance ─▶ start          (unit/movement/portal)
 //// exit creature     ─▶ by_exit     ─▶ return_place   (unit/player/objective)
-//// pad creature      ─▶ pad_place                     (unit/player/objective)
+//// pad or lift       ─▶ pad_place, of the goals done  (unit/player/objective)
 //// place in the pit  ─▶ fall_landing ─▶ start         (unit/movement/movement_step)
 //// ```
 ////
 //// - **A dungeon** is a World row of the dungeon kind (genesis_prime/data/kind/world_kind).
 ////   Which copy of it a character enters is genesis_prime/character/residence/residence_map's.
-//// - **Built:** the Ruins of Kel Voreth (World 1336), Stormtalon's Lair (382) and the
-////   Sanctuary of the Swordmaiden (1271), and no other. Each entrance is a portal outside,
-////   walked into (genesis_prime/unit/movement/portal). Each exit (Creature2 40771, 40770
-////   and 41148) casts its activate spell 1817 for 2,000 ms and holds no teleport effect
-////   (`Creature2.40771`, `Creature2.40770`), so the server moves the player when the cast
-////   finishes.
+//// - **Built:** the Ruins of Kel Voreth (World 1336), Stormtalon's Lair (382), the
+////   Sanctuary of the Swordmaiden (1271) and Skullcano (1263), and no other. Each entrance
+////   is a portal outside (genesis_prime/unit/movement/portal): walked into, but for
+////   Skullcano's boat, which is clicked (`Creature2.32444`). Each exit (Creature2 40771,
+////   40770, 41148 and 40772) casts its activate spell 1817 for 2,000 ms and holds no
+////   teleport effect (`Creature2.40771`, `Creature2.40770`), so the server moves the player
+////   when the cast finishes.
 //// - **The group finder** queues for a dungeon by its MatchingGameMap row
-////   (`MatchingGameMap.kel_voreth`): Kel Voreth's alone is named, as a queue of several maps
-////   and the choice of one are not built (genesis_prime/character/group/finder).
-//// - **Starts:** WorldLocation2 40297 and 17697 are another server's values, marked
+////   (`MatchingGameMap.kel_voreth`): Kel Voreth's alone is named, not Stormtalon's Lair's,
+////   the Sanctuary's or Skullcano's, as a queue of several maps and the choice of one are
+////   not built (genesis_prime/character/group/finder).
+//// - **Starts:** WorldLocation2 40297, 17697 and 17870 are another server's values, marked
 ////   guesses. 34428 is this project's marked guess.
-//// - **Return places:** WorldLocation2 24997, 12676 and 32913, beside each entrance and
-////   outside it: this project's marked guesses, because no column names a row's purpose.
+//// - **Return places:** WorldLocation2 24997, 12676, 32913 and 45623, beside each entrance
+////   and outside it: this project's marked guesses, because no column names a row's
+////   purpose.
+//// - **The boat's dialog** is taken up to 9.0 between the two bodies' edges, for Enter and
+////   for the end of the visit: the range 6.0 of interaction kind 36 (`0x140c48b70`) and the
+////   3.0 an interaction adds (`0x1403add00`), beyond which the client ends it
+////   (`0x1403e85d0.interaction_check`). Its click is held to its spell's range, as any
+////   activate cast is.
 //// - **Entrance circles:** Stormtalon's Lair's is from another server's testers, the
 ////   Sanctuary's is this project's guess; Kel Voreth's entrance asks within its portal's
 ////   own hit radius.
@@ -31,6 +39,10 @@
 ////   moves its user to WorldLocation2 22069, outside the sanctum door, is this project's
 ////   guess: the client's files give no walk from the wings to the temple, and no row says
 ////   how a player crossed. There is no pad back.
+//// - **The lift:** Skullcano's "Hauling Platform Console" (`Creature2.25368`) moves its
+////   user to WorldLocation2 18120, on the upper part, once PublicEventObjective 323 (Octog)
+////   is done: this project's guesses, the ride of the platform not shown. There is no way
+////   down.
 //// - **The pit:** the Sanctuary's temple stands in a pit whose ground is at -1156.6; its
 ////   lowest platform is near -858 (the client's map files). A player below -900 is moved to
 ////   the start, this project's guess.
@@ -38,16 +50,29 @@
 import genesis_prime/data/kind/world_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, Creature2Id, MatchingGameMapId, WorldId,
+  type Creature2Id, type PublicEventObjectiveId, Creature2Id, MatchingGameMapId,
+  PublicEventObjectiveId, WorldId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/matching_game_map
+import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/world
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place.{type Place}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
+
+/// How an entrance is entered.
+pub type Entry {
+  /// Walked into: within `circle` on the ground, or within the portal's own hit radius
+  /// for `None`.
+  WalkedInto(circle: Option(public_event.Circle))
+  /// Clicked: the finished cast of its activate spell asks. The dialog's answer is taken,
+  /// and the visit goes on, within `reach` between the two bodies' edges.
+  Clicked(reach: Float)
+}
 
 /// One built dungeon.
 pub type Dungeon {
@@ -62,8 +87,8 @@ pub type Dungeon {
     start_location_id: Int,
     /// The WorldLocation2 row the exit returns a player to.
     return_location_id: Int,
-    /// Where its entrance asks, when not within the portal's own hit radius.
-    entrance_circle: Option(public_event.Circle),
+    /// How its entrance is entered.
+    entry: Entry,
     /// The height below which a player is moved to the start, for a dungeon with a pit.
     fall_height: Option(Float),
     /// The MatchingGameMap row the group finder queues for it by, of a dungeon it queues for.
@@ -71,12 +96,23 @@ pub type Dungeon {
   )
 }
 
-/// Where a teleport pad moves its user: WorldLocation2 22069, outside the Sanctuary's sanctum
-/// door (the module doc).
-const pad_landing_id = 22_069
+/// An object whose use moves its user to a WorldLocation2 row of the copy it is in: a
+/// teleport pad or a lift. `after` is the PublicEventObjective it waits for.
+type Pad {
+  Pad(
+    creature_id: Int,
+    landing_location_id: Int,
+    after: Option(PublicEventObjectiveId),
+  )
+}
 
-/// The Creature2 ids of the Sanctuary's teleport pads.
-const pads = [42_801, 42_803, 42_804]
+/// The Sanctuary's teleport pads and Skullcano's lift (the module doc).
+const pads = [
+  Pad(42_801, 22_069, after: None),
+  Pad(42_803, 22_069, after: None),
+  Pad(42_804, 22_069, after: None),
+  Pad(25_368, 18_120, after: Some(PublicEventObjectiveId(323))),
+]
 
 /// The built dungeons (the module doc).
 const dungeons: List(Dungeon) = [
@@ -86,7 +122,7 @@ const dungeons: List(Dungeon) = [
     exit_creature_id: 40_771,
     start_location_id: 40_297,
     return_location_id: 24_997,
-    entrance_circle: None,
+    entry: WalkedInto(None),
     fall_height: None,
     finder_map_id: Some(11),
   ),
@@ -96,8 +132,8 @@ const dungeons: List(Dungeon) = [
     exit_creature_id: 40_770,
     start_location_id: 17_697,
     return_location_id: 12_676,
-    entrance_circle: Some(
-      public_event.Circle(x: 5592.87, z: -1783.6, radius: 2.5),
+    entry: WalkedInto(
+      Some(public_event.Circle(x: 5592.87, z: -1783.6, radius: 2.5)),
     ),
     fall_height: None,
     finder_map_id: None,
@@ -109,10 +145,20 @@ const dungeons: List(Dungeon) = [
     // A guess: the row before the three wing entrances 34429 to 34431, on the ground.
     start_location_id: 34_428,
     return_location_id: 32_913,
-    entrance_circle: Some(
-      public_event.Circle(x: 549.6, z: -3801.0, radius: 4.0),
+    entry: WalkedInto(
+      Some(public_event.Circle(x: 549.6, z: -3801.0, radius: 4.0)),
     ),
     fall_height: Some(-900.0),
+    finder_map_id: None,
+  ),
+  Dungeon(
+    world_id: 1263,
+    entrance_creature_id: 32_444,
+    exit_creature_id: 40_772,
+    start_location_id: 17_870,
+    return_location_id: 45_623,
+    entry: Clicked(reach: 9.0),
+    fall_height: None,
     finder_map_id: None,
   ),
 ]
@@ -177,16 +223,30 @@ pub fn return_place(
   start_place.place_of_row(tables:, location_id: dungeon.return_location_id)
 }
 
-/// Where the teleport pad of this Creature2 row moves its user, `Error(Nil)` for a creature
-/// that is no pad.
+/// Where the pad or lift of this Creature2 row moves its user, when the objective it waits
+/// for is among `done`. `Error(Nil)` for any other creature, and while it waits.
 pub fn pad_place(
   tables tables: table_store.Tables,
   creature_id creature_id: Creature2Id,
+  done done: Set(PublicEventObjectiveId),
 ) -> Result(Place, Nil) {
-  case list.contains(pads, creature_id.value) {
-    True -> start_place.place_of_row(tables:, location_id: pad_landing_id)
+  use pad <- result.try(
+    list.find(pads, fn(pad) { pad.creature_id == creature_id.value }),
+  )
+  let open = case pad.after {
+    Some(objective) -> set.contains(done, objective)
+    None -> True
+  }
+  case open {
+    True ->
+      start_place.place_of_row(tables:, location_id: pad.landing_location_id)
     False -> Error(Nil)
   }
+}
+
+/// Whether a lift waits for the objective.
+pub fn awaited(objective objective: PublicEventObjectiveId) -> Bool {
+  list.any(pads, fn(pad) { pad.after == Some(objective) })
 }
 
 /// Where a player standing at `place` is moved for having fallen, `Error(Nil)` for a place
@@ -203,9 +263,9 @@ pub fn fall_landing(
   }
 }
 
-/// Each dungeon's start and return rows, the pads' landing and the Creature2 rows of the
-/// entrances, exits and pads must be in the tables, and each finder map's row must be of its
-/// dungeon's world.
+/// Each dungeon's start and return rows, the pads' landings, the objective a lift waits
+/// for and the Creature2 rows of the entrances, exits and pads must be in the tables, and each
+/// finder map's row must be of its dungeon's world.
 pub fn requirements() -> List(table_store.Requirement) {
   [
     table_store.Requirement(
@@ -216,7 +276,7 @@ pub fn requirements() -> List(table_store.Requirement) {
         list.flat_map(dungeons, fn(dungeon) {
           [dungeon.entrance_creature_id, dungeon.exit_creature_id]
         })
-        |> list.append(pads)
+        |> list.append(list.map(pads, fn(pad) { pad.creature_id }))
         |> list.filter(fn(id) {
           result.is_error(creature2.get(tables:, id: Creature2Id(id)))
         })
@@ -230,10 +290,23 @@ pub fn requirements() -> List(table_store.Requirement) {
         list.flat_map(dungeons, fn(dungeon) {
           [dungeon.start_location_id, dungeon.return_location_id]
         })
-        |> list.append([pad_landing_id])
+        |> list.append(list.map(pads, fn(pad) { pad.landing_location_id }))
+        |> list.unique
         |> list.filter(fn(location_id) {
           start_place.place_of_row(tables:, location_id:) == Error(Nil)
         })
+      },
+    ),
+    table_store.Requirement(
+      from_table: "dungeons",
+      column: "PublicEventObjective id",
+      to_table: "PublicEventObjective",
+      missing: fn(tables) {
+        list.filter_map(pads, fn(pad) { option.to_result(pad.after, Nil) })
+        |> list.filter(fn(id) {
+          result.is_error(public_event_objective.get(tables:, id:))
+        })
+        |> list.map(fn(id) { id.value })
       },
     ),
     table_store.Requirement(

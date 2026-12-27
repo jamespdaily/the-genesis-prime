@@ -2,6 +2,8 @@
 //// the dialog, the client's 0x0163 and the map change into the character's own copy, over real
 //// sockets, a real database and the content load's spawn. The entrance is Creature2 33528, the
 //// world database's spawn 56704 in World 22, area 1551 (`test/fixture/world_data_dungeon`).
+//// The boat to Skullcano, World 1263, is Creature2 32444, its spawn 26604 in World 51: a
+//// right-click casts its spell for 4,000 ms, and the dialog follows.
 //// Expected values come from these places.
 //// - `opcode.0x164`: the dialog the server shows. `opcode.0x163`: the client's answer.
 //// - `opcode.0xd2`: the client sends it with unit id 0 after Enter, and the server holds no
@@ -23,6 +25,7 @@ import bots/bot_frames
 import bots/fight_bot
 import bots/game_client.{type Game}
 import bots/group_bot
+import bots/quest_bot
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/group_invited
 import genesis_prime/data/message/group_join
@@ -37,6 +40,7 @@ import genesis_prime/data/message/pending_removal_cancel
 import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
+import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_stand_state.{UnitStandState}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/start_place
@@ -104,15 +108,31 @@ fn walk_in(
     z: entrance.2,
   )
   let #(asked, have) = read_settled(time:, game:, have:)
-  let assert [shown] =
-    game_wire_support.of_id(asked, instance_settings_show.message_id)
-    as "opcode.0x164: one dialog for the walk into the entrance"
-  let assert Ok(shown) = instance_settings_show.decode(shown.body)
+  let shown =
+    dialog_in(frames: asked, why: "one for the walk into the entrance")
   assert shown.existing_difficulty == existing
 
+  choose_normal(game:, unit_id: shown.unit_id)
+  changed_to(world_id: 1336, time:, game:, have:)
+}
+
+/// The one dialog (opcode.0x164) the frames show.
+fn dialog_in(
+  frames frames: List(Frame),
+  why why: String,
+) -> instance_settings_show.InstanceSettingsShow {
+  let assert [shown] =
+    game_wire_support.of_id(frames, instance_settings_show.message_id)
+    as why
+  let assert Ok(shown) = instance_settings_show.decode(shown.body)
+  shown
+}
+
+/// Chooses normal in the dialog of the portal `unit_id` and closes it.
+fn choose_normal(game game: Game, unit_id unit_id: Int) -> Nil {
   let assert Ok(chosen) =
     instance_settings_chosen.encode(InstanceSettingsChosen(
-      unit_id: shown.unit_id,
+      unit_id:,
       difficulty: 0,
       prime_level: 0,
       flags: 0,
@@ -129,7 +149,6 @@ fn walk_in(
     message_id: instance_settings_closed.message_id,
     body: closed,
   )
-  changed_to(world_id: 1336, time:, game:, have:)
 }
 
 /// Whether the player the frames create stands at the dungeon's return place.
@@ -153,6 +172,31 @@ fn at_the_entrance(
   number number: Int,
   name name: String,
 ) -> #(Game, Int, BitArray) {
+  let #(game, character, _, have) =
+    saved_at(
+      time:,
+      started:,
+      number:,
+      name:,
+      level: 22,
+      world_id: 22,
+      world_zone_id: 1551,
+      position: #(entrance.0 +. 6.0, stairs_floor_y, entrance.2),
+    )
+  #(game, character, have)
+}
+
+/// A player of `level` saved at the position, in the world: with the frames of its entry.
+fn saved_at(
+  time time: driven_time.Time,
+  started started: login_support.Started,
+  number number: Int,
+  name name: String,
+  level level: Int,
+  world_id world_id: Int,
+  world_zone_id world_zone_id: Int,
+  position position: #(Float, Float, Float),
+) -> #(Game, Int, List(Frame), BitArray) {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
     game_wire_support.new_player_at_level(
@@ -160,17 +204,17 @@ fn at_the_entrance(
       number:,
       character_name: name,
       class_id: 4,
-      level: 22,
+      level:,
     )
   character_support.move_to(
     pool:,
     character_id: character,
-    world_id: 22,
-    world_zone_id: 1551,
-    position: #(entrance.0 +. 6.0, stairs_floor_y, entrance.2),
+    world_id:,
+    world_zone_id:,
+    position:,
   )
-  let #(_, have) = entered(time:, game:, character:)
-  #(game, character, have)
+  let #(entry, have) = entered(time:, game:, character:)
+  #(game, character, entry, have)
 }
 
 /// Waits until the map of the character's own copy holds no player, from which it counts the
@@ -719,5 +763,58 @@ pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil
   })
   game_client.close(game: second)
   game_client.close(game: first)
+  login_support.stop(started)
+}
+
+// Whole server: the click, the 4,000 ms cast, the dialog and the client's answer cross the connection, the unit, the character and the map registry, which no rule test joins
+pub fn a_boat_is_clicked_and_leads_into_the_dungeon_on_the_wire_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let #(game, _, entry, have) =
+    saved_at(
+      time:,
+      started:,
+      number: 1,
+      name: "Zed Qu",
+      level: 32,
+      world_id: 51,
+      world_zone_id: 227,
+      position: #(3386.781, -949.5827, -390.7496),
+    )
+  let assert [boat] =
+    list.filter_map(
+      game_wire_support.of_id(entry, unit_create_portal.message_id),
+      fn(frame) { unit_create_portal.decode(frame.body) },
+    )
+    |> list.filter(fn(portal) { portal.creature_id == 32_444 })
+    as "the boat is in sight"
+
+  let #(cast, have) =
+    quest_bot.activate(
+      game:,
+      have:,
+      read: fn(game, have) { read_settled(time:, game:, have:) },
+      client_cast_id: 1,
+      unit_id: boat.unit_id,
+    )
+  assert cast.confirmed != [] as "the click casts the boat's spell"
+  assert game_wire_support.of_id(cast.frames, instance_settings_show.message_id)
+    == []
+    as "no dialog before the cast is over"
+  driven_time.advance(time:, ms: 4000)
+  let #(finished, have) = read_settled(time:, game:, have:)
+  let shown = dialog_in(frames: finished, why: "one at the cast's end")
+  assert shown.unit_id == boat.unit_id
+
+  choose_normal(game:, unit_id: shown.unit_id)
+  let #(_, _) = changed_to(world_id: 1263, time:, game:, have:)
+  game_client.close(game:)
   login_support.stop(started)
 }
