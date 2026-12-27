@@ -869,6 +869,7 @@ fn select_answered(
     | step.Answer(FromStore(store.ForMarket(..)))
     | step.Answer(FromStore(store.ForSupport(..)))
     | step.Answer(FromStore(store.ForKeySets(..)))
+    | step.Answer(FromStore(store.ForOwnStatus(..)))
     | step.Answer(FromStore(store.ForChat(..)))
     | step.Answer(FromStore(store.ForInfo(..)))
     | step.Answer(FromStore(store.ForResidence(..)))

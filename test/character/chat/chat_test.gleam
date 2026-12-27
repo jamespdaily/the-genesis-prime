@@ -2075,20 +2075,24 @@ pub fn the_target_writes_one_0x1c8_on_the_whisper_channel_and_tells_the_speaker_
     && line.cross_faction == 0
     as "opcode.0x1d4, opcode.0x1c8: the target gets one 0x1c8 on (6, 0) with the speaker's name"
   assert to == step.Connection(ConnectionId(1))
-  assert heard == chat_tell.Heard(whisper: 1, name: "Cd Ef")
+  assert heard == chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None)
 }
 
 pub fn the_speaker_gets_one_0x1c2_with_the_targets_name_when_heard_and_forgets_the_whisper_test() -> Nil {
   use <- owned_test.run(5000)
   let #(chat, _) = whisper_to(a_chat(), "Cd Ef")
   let #(chat, effects) =
-    chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef"))
+    chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None))
   let assert [chat.Unwatch(watch:), chat.Send(frame)] = effects
   assert watch == step.WatchId(first_watch + 1)
   let assert Ok(accept) = chat_line_accepted.decode(frame.body)
   assert accept.chat_message_id == 3 && accept.name == "Cd Ef"
     as "opcode.0x1c2: the speaker sees 'To <target>', so the name is the target's"
-  assert chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef")).1 == []
+  assert chat.told(
+      chat,
+      chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None),
+    ).1
+    == []
     as "a doubled reply finds no whisper number and is dropped"
 }
 
@@ -2126,11 +2130,12 @@ pub fn an_empty_whisper_is_answered_only_when_the_target_is_not_found_test() -> 
     == [
       chat.Tell(
         to: step.Connection(ConnectionId(1)),
-        tell: chat_tell.Heard(whisper: 1, name: "Cd Ef"),
+        tell: chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None),
       ),
     ]
     as "the target writes nothing for an empty whisper but tells the speaker it was found"
-  let #(_, found) = chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef"))
+  let #(_, found) =
+    chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None))
   assert found == [chat.Unwatch(watch: step.WatchId(first_watch + 1))]
     as "the trace's recommendation: nothing to anyone when the target is found; the client frees the slot silently after 30 s (0x140405cb0)"
   assert failed(
@@ -2352,7 +2357,8 @@ pub fn chat_link_a_whisper_to_another_player_tells_a_held_item_as_item_data_and_
   let assert chat_tell.Whisper(line:, ..) = the_whisper(effects)
   assert line.formats == [item_link(start: 4, end: 11, item: sword)]
     as "0x140409330: the target's client looks a type 9 link up among the target's own items, so a whisper's link to the speaker's item is told as the type 8 a line's is"
-  let #(_, answer) = chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef"))
+  let #(_, answer) =
+    chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None))
   let assert [chat.Unwatch(..), chat.Send(frame)] = answer
   let assert Ok(accept) = chat_line_accepted.decode(frame.body)
   assert accept.items == [chat_support.item_record(sword)]
@@ -2386,7 +2392,8 @@ pub fn chat_link_a_whisper_naming_an_item_the_speaker_does_not_hold_drops_the_li
   let assert chat_tell.Whisper(line:, ..) = the_whisper(effects)
   assert line.formats == []
     as "the server's choice that a line's link of a guid not held is dropped, with bezgelor's drop as the lead: the target's client would look the guid up among the target's own items"
-  let #(_, answer) = chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef"))
+  let #(_, answer) =
+    chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None))
   let assert [chat.Unwatch(..), chat.Send(frame)] = answer
   let assert Ok(accept) = chat_line_accepted.decode(frame.body)
   assert accept.items == [] as "a dropped link has no record"
@@ -2425,7 +2432,11 @@ pub fn a_late_or_doubled_reply_for_a_finished_whisper_is_dropped_and_numbers_nev
   let #(chat, _) = chat.told(chat, chat_tell.NotHeard(whisper: 1))
   assert chat.told(chat, chat_tell.NotHeard(whisper: 1)).1 == []
     as "a second reply for whisper 1 finds nothing"
-  assert chat.told(chat, chat_tell.Heard(whisper: 7, name: "Zed Other")).1 == []
+  assert chat.told(
+      chat,
+      chat_tell.Heard(whisper: 7, name: "Zed Other", reply: None),
+    ).1
+    == []
     as "a reply for a number never made is dropped"
   let #(chat, second) = whisper_to(chat, "Cd Ef")
   assert chat.next_whisper(chat) == 3
@@ -2441,7 +2452,7 @@ pub fn the_first_reply_for_a_whisper_is_the_only_answer_when_a_takeover_gives_tw
   use <- owned_test.run(5000)
   let #(chat, _) = whisper_to(a_chat(), "Cd Ef")
   let #(chat, first) =
-    chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef"))
+    chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None))
   assert list.length(chat_support.frames_of(first)) == 1
   assert chat.watch_ended(chat, step.WatchId(first_watch + 1)) == Error(Nil)
     as "the design's failure table: whichever of the two is found, the speaker gets exactly one answer; the second input finds no whisper"
@@ -2453,7 +2464,11 @@ pub fn the_first_reply_for_a_whisper_is_the_only_answer_when_a_takeover_gives_tw
     Error(Nil) -> panic as "the watch is a whisper's"
   }
   assert list.length(chat_support.frames_of(ended)) == 1
-  assert chat.told(chat, chat_tell.Heard(whisper: 1, name: "Cd Ef")).1 == []
+  assert chat.told(
+      chat,
+      chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None),
+    ).1
+    == []
     as "target ended after writing 0x1c8, before Heard: WatchEnded gave 0x1d9 and a Heard that comes after is dropped (the accepted gap, the target's client showed the line)"
 }
 
@@ -2758,7 +2773,10 @@ pub fn every_0x1d4_gets_exactly_one_answer_except_an_empty_whisper_to_a_found_ta
       )
         as "every pending whisper is unwatched on camp"
       assert answers(
-          chat.told(after, chat_tell.Heard(whisper: 1, name: "Cd Ef")).1,
+          chat.told(
+            after,
+            chat_tell.Heard(whisper: 1, name: "Cd Ef", reply: None),
+          ).1,
         )
         == case text {
           [] -> 0

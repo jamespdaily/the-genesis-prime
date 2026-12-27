@@ -1802,7 +1802,14 @@ fn aimed_in_group(
     )
   {
     activate.InCastGroup ->
-      aimed_in_range(press:, creature_id:, target_body:, alive:, in_combat:)
+      aimed_in_range(
+        press:,
+        creature_id:,
+        checklist_index:,
+        target_body:,
+        alive:,
+        in_combat:,
+      )
     activate.OutsideCastGroup ->
       cast_press.press_refused(press:, result: cast_result.TargetGroup)
     activate.CastGroupUnread(prerequisite_type:) ->
@@ -1853,6 +1860,7 @@ fn cast_group_of(
 fn aimed_in_range(
   press press: AimedPress,
   creature_id creature_id: Int,
+  checklist_index checklist_index: Int,
   target_body target_body: activate.Body,
   alive alive: Bool,
   in_combat in_combat: Bool,
@@ -1891,6 +1899,7 @@ fn aimed_in_range(
           caster: press.caster,
           unit_id: press.unit_id,
           creature_id:,
+          checklist_index:,
           in_combat:,
           dead: !alive,
           cc_states: list.map(press.held, crowd_control_state.to_value),

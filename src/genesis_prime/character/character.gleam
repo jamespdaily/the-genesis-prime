@@ -26,6 +26,7 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
+import genesis_prime/character/friendship/own_status
 import genesis_prime/character/group/group
 import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
@@ -236,6 +237,8 @@ pub type State {
     events_won: List(Won),
     gear: Gear,
     chat: chat.Chat,
+    /// The player's own status in the friends window, held from the load until the camp.
+    status: own_status.State,
     saves: Saves,
     /// The unit the character is attached to: the only sender of an `Event` or `Applied` it
     /// takes.
