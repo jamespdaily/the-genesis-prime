@@ -1430,6 +1430,30 @@ pub fn mordechai_holds_still_from_pin_until_big_bang_goes_off_test() -> Nil {
   )
 }
 
+pub fn mordechai_does_not_turn_while_big_bang_is_to_come_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Big Bang waits from 2166 to 3000 ms and charges to 6000 ms. TelegraphDamage 2224 is a box
+  // 6 m wide and 65 m long along his facing. Player 1, the target, stands in it with player 3;
+  // player 2 stands aside and is the next target once player 1 dies.
+  let opened =
+    fought(rows: mordechais_kit())
+    |> joined(2, at(12.0, 0.0))
+    |> joined(3, at(0.0, -9.0))
+  let big_bang_strikes = fn(fight) { struck(run(fight, 6500), big_bang) }
+  let steps_aside = fn(ms) {
+    run(opened, ms) |> moved(1, at(-12.0, 0.0)) |> big_bang_strikes
+  }
+  let dies = {
+    let charging = run(opened, 3500)
+    let assert Ok(target) = dict.get(charging.players, 1) as "player 1"
+    told(fight: charging, input: creature_fight.PlayerDied(by: target))
+    |> big_bang_strikes
+  }
+  assert [steps_aside(2500), steps_aside(3500), dies]
+    == list.repeat([#(6000, unit_of(3))], 3)
+    as "the player left in the box is struck, and the one who moved is not"
+}
+
 /// The state that held the boss ends.
 fn let_go(fight: Fight) -> Fight {
   let fighter =
