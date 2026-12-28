@@ -181,6 +181,9 @@
 ////                                 reset time; the events are told the copy's dead
 ////                                 A join into the fresh copy: new events, and a spawn that did
 ////                                 not start is tried again
+////                                 A copy made new sends `Retire` to each live stored
+////                                 creature, and a `Slain` of a life started before changes
+////                                 nothing
 //// ```
 ////
 //// A creature that lay dead until its corpse timer and the next life the map starts, in the
@@ -1365,7 +1368,12 @@ pub fn step(
     OwnEvent(step.ServiceAnswered(..)) ->
       panic as "a map makes no ask, so no outcome comes to it"
     OwnEvent(Started) -> {
-      let copy = dungeon_copy.reset(copy: state.copy, now: input.now)
+      let copy =
+        dungeon_copy.reset(
+          copy: state.copy,
+          now: input.now,
+          next_life: state.next_watch,
+        )
       started(State(..state, copy:, started_ms: input.now.monotonic_ms))
     }
     Stopping(..) -> #(state, Effects([Stop]))
@@ -3364,9 +3372,9 @@ fn expired(
 /// A creature told it was killed: the spawn of that unit and life, in any state that runs
 /// one, is killed for a dungeon's copy, and the events are told the copy's dead in the same
 /// step. With no `KillShared` to follow (not `shared`), the event that uses the unit is told
-/// it was slain. A `Slain` of another life changes nothing, and neither does one of a spawn
-/// a goal holds back: no creature starts there before its goal opens, so that one is of the
-/// run before the copy was made new.
+/// it was slain. A `Slain` of another life changes nothing, and neither does one of a life
+/// started before the dungeon's copy was made new, or of a spawn a goal holds back, whose
+/// window has shut.
 fn killed(
   state state: State,
   unit_id unit_id: Int,
@@ -3377,7 +3385,8 @@ fn killed(
   case running(state:, unit_id:, life:) {
     Ok(#(spawn, _)) -> {
       use <- bool.guard(
-        when: held_back(state:, events: state.events, spawn:),
+        when: !dungeon_copy.of_this_run(copy: state.copy, life:)
+          || held_back(state:, events: state.events, spawn:),
         return: #(state, Effects([])),
       )
       let state =
@@ -5769,7 +5778,12 @@ fn joined_empty(
   state state: State,
   now now: Now,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let copy = dungeon_copy.joined_empty(copy: state.copy, now:)
+  let copy =
+    dungeon_copy.joined_empty(
+      copy: state.copy,
+      now:,
+      next_life: state.next_watch,
+    )
   use <- bool.guard(when: copy == state.copy, return: #(state, []))
   started_again(state:, copy:, now_ms: now.monotonic_ms)
 }
@@ -5812,7 +5826,8 @@ fn reset_asked(
   let #(state, effects) = case refused {
     True -> #(state, [])
     False -> {
-      let copy = dungeon_copy.reset(copy: state.copy, now:)
+      let copy =
+        dungeon_copy.reset(copy: state.copy, now:, next_life: state.next_watch)
       started_again(state:, copy:, now_ms: now.monotonic_ms)
     }
   }
@@ -5820,8 +5835,9 @@ fn reset_asked(
   #(state, Effects(list.append(effects, [reply])))
 }
 
-/// The dungeon's copy as it now is, `copy`: the events are new and a spawn whose creature
-/// did not start is tried again.
+/// The dungeon's copy as it now is, `copy`, made new: each live creature of a stored spawn
+/// is retired, so none lives on with a life of the run before, the events are new and a spawn
+/// whose creature did not start is tried again.
 fn started_again(
   state state: State,
   copy copy: dungeon_copy.Copy,
@@ -5829,11 +5845,39 @@ fn started_again(
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let spawns =
     dict.filter(state.spawns, fn(_, spawn_state) { spawn_state != Failed })
-  events_step(
-    state: State(..state, copy:, spawns:),
-    input: public_event.Reset,
-    now_ms:,
-  )
+  let #(state, retirements) =
+    stored_retired(state: State(..state, copy:, spawns:))
+  let #(state, events) = events_step(state:, input: public_event.Reset, now_ms:)
+  #(state, list.append(retirements, events))
+}
+
+/// Each live creature of a stored spawn `retired`, in the order of the spawns. A creature the
+/// events brought is not stored, and is theirs to remove.
+fn stored_retired(
+  state state: State,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  dict.to_list(state.spawns)
+  |> list.sort(fn(first, second) { spawn_id.compare(first.0, second.0) })
+  |> list.fold(#(state, []), fn(taken, entry) {
+    let #(state, done) = taken
+    let #(spawn, spawn_state) = entry
+    case spawn_state {
+      Live(unit_id:, life:, relations:, ..) -> {
+        use <- bool.guard(
+          when: !dict.has_key(state.settings.spawns.by_id, spawn),
+          return: taken,
+        )
+        let #(state, told) =
+          retired(state:, spawn:, unit_id:, life:, relations:)
+        #(state, list.append(done, told))
+      }
+      Retiring(..)
+      | Respawning(..)
+      | Releasing(..)
+      | WaitingForRestart
+      | Failed -> taken
+    }
+  })
 }
 
 /// The step with the effects of a removal carried out first.

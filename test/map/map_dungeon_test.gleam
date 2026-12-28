@@ -1894,11 +1894,15 @@ pub fn a_live_walker_is_told_each_change_and_starts_again_on_a_new_copy_test() -
         message: map_message.ResetCopy(unless_made_since_unix_ms: None),
       )),
     )
-  assert list.filter(spawns.creature_sends(reset), fn(sent) {
+  // The reset retires every live creature, so his one word is picked out by his unit.
+  let #(walker, _) = spawns.creature_of(state:, spawn: 19)
+  let told =
+    list.filter(spawns.creature_sends(reset), fn(sent) {
       sent.1 == "Retire" || sent.1 == "Walk"
     })
-    |> list.map(fn(sent) { sent.1 })
-    == ["Retire"]
+  assert list.all(told, fn(sent) { sent.1 == "Retire" })
+    as "nobody is told a walk"
+  assert list.count(told, fn(sent) { sent.0 == walker }) == 1
   let #(state, _) =
     spawns.creature_ended(state:, at_ms: 112_200, watch: WatchId(life))
   let #(_, joined, readied) = boards(state, 113_000, 1, in_wing(start_48725))
