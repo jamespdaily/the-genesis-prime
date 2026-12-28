@@ -763,12 +763,7 @@ pub fn account_friend_zones_are_answered_by_0x3a4_test() -> Nil {
     )
   assert reads(outs) == [who_table.Characters(ids: [7])]
   let #(state, outs) =
-    answered_read(
-      state,
-      rules,
-      outs,
-      Ok(LookedUp(players: [], hidden: [], start: 1, age_ms: old)),
-    )
+    answered_read(state, rules, outs, table([], start: 1, age: old))
   assert support.ids(outs:) == [friendship_locations.message_id]
   assert reads(outs)
     == [who_table.Accounts(ids: list.map([1, 2, 3, 4], account))]
@@ -788,24 +783,14 @@ pub fn account_friend_zones_are_answered_by_0x3a4_test() -> Nil {
   let #(state, outs) =
     located(state, rules, characters: [], accounts: [friendship_of(2)])
   let #(state, outs) =
-    answered_read(
-      state,
-      rules,
-      outs,
-      Ok(LookedUp(players: [], hidden: [], start: 1, age_ms: old)),
-    )
+    answered_read(state, rules, outs, table([], start: 1, age: old))
   let #(state, outs) = answered_read(state, rules, outs, Error(Nil))
   assert zones_of(outs) == []
 
   // No id held: nothing more is read.
   let #(state, outs) = located(state, rules, characters: [], accounts: [999])
   let #(_, outs) =
-    answered_read(
-      state,
-      rules,
-      outs,
-      Ok(LookedUp(players: [], hidden: [], start: 1, age_ms: old)),
-    )
+    answered_read(state, rules, outs, table([], start: 1, age: old))
   assert reads(outs) == []
   assert support.ids(outs:) == [friendship_locations.message_id]
 }

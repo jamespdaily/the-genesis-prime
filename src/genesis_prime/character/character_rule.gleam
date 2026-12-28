@@ -996,7 +996,18 @@ fn chat_taken(
   rules rules: Rules,
   asked asked: chat.Asked,
 ) -> #(chat.Chat, List(chat.Effect)) {
-  let friend = case asked {
+  let as_asked = fn() {
+    chat.take(
+      chat: state.chat,
+      asked:,
+      realm_name: rules.realm_name,
+      connection: rules.connection,
+      tables: rules.tables,
+      dev_commands: rules.dev_commands,
+      items: state.items,
+    )
+  }
+  case asked {
     chat.WhisperAsked(whisper:) if whisper.account == 1 ->
       case
         account_status.shows_name(
@@ -1004,31 +1015,18 @@ fn chat_taken(
           name: whisper.target_name,
         )
       {
-        True -> Ok(whisper)
-        False -> Error(Nil)
+        True ->
+          chat.take_account_friend_whisper(
+            chat: state.chat,
+            whisper:,
+            realm_name: rules.realm_name,
+            connection: rules.connection,
+            tables: rules.tables,
+            items: state.items,
+          )
+        False -> as_asked()
       }
-    chat.WhisperAsked(..) | chat.LineAsked(..) -> Error(Nil)
-  }
-  case friend {
-    Ok(whisper) ->
-      chat.take_account_friend_whisper(
-        chat: state.chat,
-        whisper:,
-        realm_name: rules.realm_name,
-        connection: rules.connection,
-        tables: rules.tables,
-        items: state.items,
-      )
-    Error(Nil) ->
-      chat.take(
-        chat: state.chat,
-        asked:,
-        realm_name: rules.realm_name,
-        connection: rules.connection,
-        tables: rules.tables,
-        dev_commands: rules.dev_commands,
-        items: state.items,
-      )
+    chat.WhisperAsked(..) | chat.LineAsked(..) -> as_asked()
   }
 }
 

@@ -845,22 +845,11 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
     |> supervisor.add(who_table.supervised(settings.who.table)),
   )
   let rows = list.map(load_group_news.count(from: 1, to: players), who_row)
-  list.each(rows, fn(row) {
-    load_wait_lock.expect(
-      who_table.apply(
-        name: settings.who.table,
-        from: process.self(),
-        change: who_index.Put(row: who_index.WhoRow(
-          character_id: row.character_id,
-          connection: ConnectionId(row.character_id),
-          player: row,
-          hides: who_index.hides_nobody(),
-          account_id: row.account_id,
-        )),
-      ),
-      "the who table took a row",
-    )
-  })
+  list.each(rows, put_row(
+    table: settings.who.table,
+    player: _,
+    hides: who_index.hides_nobody(),
+  ))
   let held =
     table_rows(
       settings.who.table,
@@ -949,6 +938,28 @@ fn who_reads(settings settings: server.Settings, tables tables: Tables) -> Nil {
   load_judged.require(verdict: verdict)
 }
 
+/// Gives the who table the player's row, hidden from whom `hides` says.
+fn put_row(
+  table table: Name(who_table.Command(who.WhoPlayer)),
+  player player: who.WhoPlayer,
+  hides hides: who_index.Hides,
+) -> Nil {
+  load_wait_lock.expect(
+    who_table.apply(
+      name: table,
+      from: process.self(),
+      change: who_index.Put(row: who_index.WhoRow(
+        character_id: player.character_id,
+        connection: ConnectionId(player.character_id),
+        player:,
+        hides:,
+        account_id: player.account_id,
+      )),
+    ),
+    "the who table took a row",
+  )
+}
+
 /// The rounds of an account that has as many account friends as it may, all in the world: the
 /// read of their rows by account and the status rule's step on it, with nothing changed since
 /// the round before. Each friend's row ignores `ignoring` other characters, none of them the
@@ -963,22 +974,11 @@ fn account_rounds(
     int.range(from: 0, to: ignoring, with: dict.new(), run: fn(ignored, n) {
       dict.insert(ignored, players + 1 + n, Nil)
     })
-  list.each(friends, fn(friend) {
-    load_wait_lock.expect(
-      who_table.apply(
-        name: table,
-        from: process.self(),
-        change: who_index.Put(row: who_index.WhoRow(
-          character_id: friend.character_id,
-          connection: ConnectionId(friend.character_id),
-          player: friend,
-          hides: who_index.Hides(invisible: False, ignored:),
-          account_id: friend.account_id,
-        )),
-      ),
-      "the who table took a row",
-    )
-  })
+  list.each(friends, put_row(
+    table:,
+    player: _,
+    hides: who_index.Hides(invisible: False, ignored:),
+  ))
   let _ignoring_rows =
     table_rows(
       table,

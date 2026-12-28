@@ -75,9 +75,8 @@ put(Name, CharacterId, Row) ->
 %% only while it still names this character, so that the late removal of an older login's row
 %% leaves the newer one's.
 remove(Name, CharacterId) ->
-    case ets:lookup(Name, CharacterId) of
+    case ets:take(Name, CharacterId) of
         [{_, Row}] ->
-            true = ets:delete(Name, CharacterId),
             true = ets:delete_object(
                      Name, {{account, element(6, Row)}, CharacterId, account}),
             nil;

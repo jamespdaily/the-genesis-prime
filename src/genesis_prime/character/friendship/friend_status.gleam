@@ -358,17 +358,24 @@ fn rows_read(
   }
 }
 
-/// The rows read, by character id.
-fn rows_by_id(
+/// The rows read, by `key`: none for a table that is gone.
+pub fn rows_by(
   found found: Result(LookedUp(WhoPlayer), Nil),
+  key key: fn(WhoPlayer) -> Int,
 ) -> Dict(Int, WhoPlayer) {
   case found {
     Error(Nil) -> dict.new()
     Ok(found) ->
       list.fold(found.players, dict.new(), fn(rows, player) {
-        dict.insert(rows, player.character_id, player)
+        dict.insert(rows, key(player), player)
       })
   }
+}
+
+fn rows_by_id(
+  found found: Result(LookedUp(WhoPlayer), Nil),
+) -> Dict(Int, WhoPlayer) {
+  rows_by(found:, key: fn(player) { player.character_id })
 }
 
 /// Whether a friend or neighbour with no row in the table read is offline.

@@ -209,10 +209,10 @@ pub fn fired(state state: State) -> #(State, List(Effect)) {
 }
 
 /// The rows read, by account id.
-fn rows_by_account(found: LookedUp(WhoPlayer)) -> Dict(Int, WhoPlayer) {
-  found.players
-  |> list.map(fn(player) { #(player.account_id, player) })
-  |> dict.from_list
+fn rows_by_account(
+  found: Result(LookedUp(WhoPlayer), Nil),
+) -> Dict(Int, WhoPlayer) {
+  friend_status.rows_by(found:, key: fn(player) { player.account_id })
 }
 
 /// The read of a round, at `now_ms`: what differs from what the client was told is sent. A table
@@ -225,37 +225,33 @@ pub fn round(
 ) -> #(State, List(Effect)) {
   case found {
     Error(Nil) -> #(state, [])
-    Ok(found) -> {
+    Ok(read) -> {
       let rows = rows_by_account(found)
-      let hidden = set.from_list(found.hidden)
+      let hidden = set.from_list(read.hidden)
       let #(watched, sent) =
         dict.fold(
           state.watched,
           #(state.watched, []),
           fn(held, account_id, one) {
-            let #(watched, sent) = held
-            let read = case
-              set.contains(hidden, account_id),
-              dict.get(rows, account_id)
-            {
-              True, _ -> Ok(#(Watched(..one, seen: Some(found.start)), None))
-              False, Ok(player) ->
-                Ok(#(Watched(..one, seen: Some(found.start)), Some(player)))
+            let tell = fn(one, player) {
+              let #(one, frames) =
+                changed(one:, account_id:, player:, now_ms:, realm_id:)
+              #(dict.insert(held.0, account_id, one), [frames, ..held.1])
+            }
+            let read_now = Watched(..one, seen: Some(read.start))
+            case set.contains(hidden, account_id), dict.get(rows, account_id) {
+              True, _ -> tell(read_now, None)
+              False, Ok(player) -> tell(read_now, Some(player))
               False, Error(Nil) ->
                 case
-                  friend_status.missing_row_is_offline(seen: one.seen, found:)
+                  friend_status.missing_row_is_offline(
+                    seen: one.seen,
+                    found: read,
+                  )
                 {
-                  True -> Ok(#(one, None))
-                  False -> Error(Nil)
+                  True -> tell(one, None)
+                  False -> held
                 }
-            }
-            case read {
-              Error(Nil) -> held
-              Ok(#(one, player)) -> {
-                let #(one, frames) =
-                  changed(one:, account_id:, player:, now_ms:, realm_id:)
-                #(dict.insert(watched, account_id, one), [frames, ..sent])
-              }
             }
           },
         )
@@ -311,6 +307,60 @@ fn characters_online(
   )
 }
 
+/// The effect of a change, built only when there is one, so that a quiet round encodes nothing.
+fn told_if(differs: Bool, effect: fn() -> Effect) -> List(Effect) {
+  case differs {
+    True -> [effect()]
+    False -> []
+  }
+}
+
+/// What the client is sent of the characters and the state of a friend in the world as
+/// `player`, given what it was told.
+fn status_frames(
+  told told: Told,
+  account_id account_id: Int,
+  player player: WhoPlayer,
+  realm_id realm_id: Int,
+) -> List(Effect) {
+  case told {
+    ToldOffline -> [
+      last_online(account_id, 0.0),
+      characters_online(account_id:, player:, realm_id:),
+    ]
+    ToldOnline(character_id:, ..) if character_id != player.character_id -> [
+      send(
+        account_friend_character_offline.message_id,
+        AccountFriendCharacterOffline(account_id:, realm_id:, character_id:),
+        account_friend_character_offline.encode,
+      ),
+      characters_online(account_id:, player:, realm_id:),
+    ]
+    ToldOnline(character_id:, level:, presence:, ..) ->
+      list.append(
+        told_if(level != player.level, fn() {
+          send(
+            account_friend_level_changed.message_id,
+            AccountFriendLevelChanged(
+              account_id:,
+              realm_id:,
+              character_id:,
+              level: player.level,
+            ),
+            account_friend_level_changed.encode,
+          )
+        }),
+        told_if(presence != player.presence, fn() {
+          send(
+            account_presence.message_id,
+            AccountPresence(account_id:, presence: player.presence),
+            account_presence.encode,
+          )
+        }),
+      )
+  }
+}
+
 /// What the client is sent of a friend the round read as in the world as `player`, or as not in
 /// it, and what is held once it is.
 fn changed(
@@ -336,75 +386,24 @@ fn changed(
         "" -> player.name
         nickname -> nickname
       }
-      let status = case one.told {
-        ToldOffline -> [
-          last_online(account_id, 0.0),
-          characters_online(account_id:, player:, realm_id:),
-        ]
-        ToldOnline(character_id:, level:, presence:, ..) ->
-          case character_id == player.character_id {
-            False -> [
-              send(
-                account_friend_character_offline.message_id,
-                AccountFriendCharacterOffline(
-                  account_id:,
-                  realm_id:,
-                  character_id:,
-                ),
-                account_friend_character_offline.encode,
-              ),
-              characters_online(account_id:, player:, realm_id:),
-            ]
-            True ->
-              list.flatten([
-                case level == player.level {
-                  True -> []
-                  False -> [
-                    send(
-                      account_friend_level_changed.message_id,
-                      AccountFriendLevelChanged(
-                        account_id:,
-                        realm_id:,
-                        character_id:,
-                        level: player.level,
-                      ),
-                      account_friend_level_changed.encode,
-                    ),
-                  ]
-                },
-                case presence == player.presence {
-                  True -> []
-                  False -> [
-                    send(
-                      account_presence.message_id,
-                      AccountPresence(account_id:, presence: player.presence),
-                      account_presence.encode,
-                    ),
-                  ]
-                },
-              ])
-          }
-      }
-      let renamed = case name == one.name {
-        True -> []
-        False -> [
+      let characters =
+        status_frames(told: one.told, account_id:, player:, realm_id:)
+      let renamed =
+        told_if(name != one.name, fn() {
           send(
             account_display_name.message_id,
             AccountDisplayName(account_id:, name:),
             account_display_name.encode,
-          ),
-        ]
-      }
-      let noted = case player.public_note == one.public_note {
-        True -> []
-        False -> [
+          )
+        })
+      let noted =
+        told_if(player.public_note != one.public_note, fn() {
           send(
             account_public_note.message_id,
             AccountPublicNote(account_id:, note: player.public_note),
             account_public_note.encode,
-          ),
-        ]
-      }
+          )
+        })
       #(
         Watched(
           ..one,
@@ -417,7 +416,7 @@ fn changed(
             presence: player.presence,
           ),
         ),
-        list.flatten([status, renamed, noted]),
+        list.flatten([characters, renamed, noted]),
       )
     }
   }
@@ -446,10 +445,7 @@ pub fn zones(
   found found: Result(LookedUp(WhoPlayer), Nil),
   realm_id realm_id: Int,
 ) -> List(Effect) {
-  let rows =
-    found
-    |> result.map(rows_by_account)
-    |> result.unwrap(dict.new())
+  let rows = rows_by_account(found)
   let zones =
     list.filter_map(asked, fn(friend) {
       let #(friendship_id, account_id) = friend
