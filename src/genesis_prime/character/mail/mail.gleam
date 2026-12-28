@@ -172,11 +172,13 @@ const auction_sender_creature = 40_537
 /// `MailSystemLib.EmailType`: a letter a creature sends.
 const creature_sender_type = 1
 
-/// The creature the letter of a disbanded guild's bank shows as its sender, and the client's two
-/// texts for it (LocalizedText 309651 the subject, 309653 the body). No record of the client's
-/// ties them to the sender type and to a text value of 0: a guess.
+/// The creature the letter of a disbanded guild's bank shows as its sender: Creature2 34619 is
+/// described as the "sender of mail with bank items after disband". Its name is a text the
+/// client does not have (LocalizedText 309641), so the letter's sender is blank.
 const guild_bank_sender_creature = 34_619
 
+/// The client's two texts for that letter. It has them twice, one word apart (396541 and 396542
+/// are the others), and names neither pair, nor the sender type, nor a text value of 0: a guess.
 const guild_bank_subject_text_id = 309_651
 
 const guild_bank_body_text_id = 309_653
@@ -1760,8 +1762,9 @@ fn shown_of(kind kind: store.MailKind) -> Shown {
 /// two texts in place of its own. A letter of the commodity exchange is of sender type 4, its
 /// creature the broker's, and one of the auction house of sender type 5, its creature the
 /// auctioneer's; each has a letter number as its text value and the client's two texts for it
-/// (`0x1406b1300`). The letter of a disbanded guild's bank is a creature's, with its two texts. The flags are 0x8 when it cannot go back (a mail from nobody cannot), 0x20
-/// when it never runs out and 0x2 when it was opened.
+/// (`0x1406b1300`). The letter of a disbanded guild's bank is a creature's, with its two texts.
+/// The flags are 0x8 when it cannot go back (a mail from nobody cannot), 0x20 when it never runs
+/// out and 0x2 when it was opened.
 pub fn entry_of(
   tables tables: table_store.Tables,
   stored stored: store.StoredMail,

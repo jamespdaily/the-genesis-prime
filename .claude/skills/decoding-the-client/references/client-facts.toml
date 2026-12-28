@@ -30157,9 +30157,9 @@ gap = "Read from Ghidra's saved decompile only, not run."
 
 ["opcode.0x489"]
 statement = "Message 0x489, world server to client: a guild log. Body: the guild identity (realm 14 bits, guild id 64 bits), one bit (1 for the bank's log, 0 for the event log), a count (u32), then that many log entries."
-proof = "Registered in 0x14006c290 with reader 0x140092ab0; world handler 0x14057dbd0."
+proof = "Registered in 0x14006c290 with reader 0x140092ab0; world handler 0x14057dbd0. The server's own frame run through scripts/client_oracle.py check 0x489 (2026-12-27) is 'ACCEPTED whole', bits_read 480 of 480 with one entry, and 111 of 112 with none, the last bit padding."
 grade = "fairly sure"
-gap = "Read from Ghidra's saved decompile only, not run. The content of the 32 raw bytes of an event log entry was not read for each type."
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only. The content of the 32 raw bytes of an event log entry was not read for each type."
 
 ["0x14057fb20"]
 statement = "Sends message 0x4a8 with a signed amount of money."
@@ -30219,23 +30219,23 @@ name = "LuaSetBankTabPermissions"
 
 ["0x140092100"]
 statement = "Reads message 0x4a1: the guild identity and the player's own use of the bank today."
-proof = "Saved C b94a1e3e5c2b3902: calls ReadGuildBankState behind the identity."
+proof = "Saved C b94a1e3e5c2b3902: calls ReadGuildBankState behind the identity. The server's own frame run through scripts/client_oracle.py check 0x4a1 (2026-12-27) is 'ACCEPTED whole', bits_read 526 of 528, the last two bits padding."
 grade = "fairly sure"
-gap = "Read from Ghidra's saved decompile only, not run."
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
 name = "ReadOwnGuildBankState"
 
 ["0x1400923d0"]
 statement = "Reads message 0x48d: the guild identity, the influence (u32), the daily influence bonus left (u32), the bank's money (u64) and the war coins (u32)."
-proof = "Saved C 8eb22adb6de47956: ReadBits32 0x20, ReadBits32 0x20, ReadUint64, ReadBits32 0x20 behind the identity."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 0x20, ReadBits32 0x20, ReadUint64, ReadBits32 0x20 behind the identity. The server's own frame run through scripts/client_oracle.py check 0x48d (2026-12-27) is 'ACCEPTED whole', bits_read 238 of 240, the last two bits padding."
 grade = "fairly sure"
-gap = "Read from Ghidra's saved decompile only, not run."
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
 name = "ReadGuildFunds"
 
 ["0x140091140"]
 statement = "Reads one guild log entry: an id (u64), a type (17 bits), 32 raw bytes and how many days ago it happened (float)."
-proof = "Saved C 8eb22adb6de47956: ReadUint64, ReadBits32 0x11, ReadBytesAsBits 0x20, ReadFloat."
+proof = "Saved C 8eb22adb6de47956: ReadUint64, ReadBits32 0x11, ReadBytesAsBits 0x20, ReadFloat. The server's own frame run through scripts/client_oracle.py check 0x489 (2026-12-27) is 'ACCEPTED whole', bits_read 480 of 480 for a log of one entry."
 grade = "fairly sure"
-gap = "Read from Ghidra's saved decompile only, not run."
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
 name = "ReadGuildLogEntry"
 
 ["0x14057dbd0"]
