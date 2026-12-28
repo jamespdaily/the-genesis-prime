@@ -95,6 +95,9 @@ pub type GoalRow {
     position: Int,
     kind: Kind,
     creature_ids: List(Int),
+    /// What one death of each creature counts for, in the order of `creature_ids`;
+    /// `None` for a goal where each counts 1.
+    creature_weights: Option(List(Int)),
     location_id: Option(Int),
     area_zone_id: Option(Int),
     area_x: Option(Float),
@@ -883,7 +886,11 @@ fn goal_of(row: GoalRow) -> Goal {
   let creatures = list.map(row.creature_ids, Creature2Id)
   case row.kind, row.walker_id, row.walk_mark {
     KillsOfItsGroup, _, _ -> dungeon_event.Counted(objective)
-    DeathsOfNamed, _, _ -> dungeon_event.Named(objective, creatures:)
+    DeathsOfNamed, _, _ ->
+      dungeon_event.Named(
+        objective,
+        creatures: dungeon_event.each_once(creatures),
+      )
     UsesOfNamed, _, _ ->
       dungeon_event.UsedOf(objective, creatures:, spent: row.spent)
     UsesOfItsGroup, _, _ -> dungeon_event.Used(objective)

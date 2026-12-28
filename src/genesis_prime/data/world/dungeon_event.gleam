@@ -38,13 +38,23 @@ import gleam/set.{type Set}
 /// tracker reads a mask of the used units' checklist indexes (`0x14007b2d0`).
 pub const activate_checklist = 4
 
+/// A creature whose death counts for a goal that names it, and what one death counts for.
+pub type Weighed {
+  Weighed(creature: Creature2Id, weight: Int)
+}
+
+/// Each of these creatures, one death of it counting 1.
+pub fn each_once(creatures: List(Creature2Id)) -> List(Weighed) {
+  list.map(creatures, Weighed(_, weight: 1))
+}
+
 /// One goal of a step of the event.
 pub type Goal {
   /// Its row counts the kills of its TargetGroup.
   Counted(objective: PublicEventObjectiveId)
-  /// The deaths of these creatures count for it: it needs as many as its row's count, and
-  /// one where the row has none.
-  Named(objective: PublicEventObjectiveId, creatures: List(Creature2Id))
+  /// The deaths of these creatures count for it, each by its weight: it needs its row's
+  /// count, and one where the row has none.
+  Named(objective: PublicEventObjectiveId, creatures: List(Weighed))
   /// Uses of the units of these creatures count for it, each unit once; a `spent` unit
   /// leaves every player's sight once it is counted, until the copy is new.
   UsedOf(
@@ -311,7 +321,7 @@ pub fn goal_creatures(
   use event <- result.try(public_event.get(tables:, id: record.event_id))
   use row <- result.map(public_event_objective.get(tables:, id: goal.objective))
   #(event.world_id, case goal {
-    Named(creatures:, ..) -> list.map(creatures, fn(id) { id.value })
+    Named(creatures:, ..) -> list.map(creatures, fn(one) { one.creature.value })
     Counted(..) -> target_group.listed_creatures(tables:, group: row.object_id)
     UsedOf(..) | Used(..) | Arrived(..) | Walked(..) -> []
   })

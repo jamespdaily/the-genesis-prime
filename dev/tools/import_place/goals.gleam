@@ -221,6 +221,7 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
       position: 0,
       kind: dungeon_rows.Arrival,
       creature_ids: [],
+      creature_weights: None,
       location_id: None,
       area_zone_id: None,
       area_x: None,
@@ -250,6 +251,12 @@ fn home(objective: Objective, event: Event, place: Place) -> Result(Goal, Nil) {
     dict.get(event.credit, id)
   {
     True, _ -> Ok(arrival(made(dungeon_rows.Arrival, [], filed), event))
+    False, Ok(place_file.WeighedKill(weighed)) ->
+      Ok(made(
+        dungeon_rows.DeathsOfNamed,
+        list.map(weighed, fn(one) { one.0 }),
+        filed,
+      ))
     False, Ok(place_file.Kill(ids)) ->
       case kills_its_group && is_group(ids) {
         True -> Ok(made(dungeon_rows.KillsOfItsGroup, [], filed))

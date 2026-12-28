@@ -124,6 +124,8 @@ pub type Place {
 /// What a goal's `credit` names: `Use` for its `activate` and `interact`.
 pub type Credit {
   Kill(List(Int))
+  /// A `kill` with `amounts`: each creature with what one death of it counts for.
+  WeighedKill(List(#(Int, Int)))
   Use(List(Int))
 }
 

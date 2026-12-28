@@ -806,9 +806,11 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
         [1439],
         [5134],
         [254],
+        [256],
       ],
       enter: [1439],
       credit: dict.from_list([
+        #(256, place_file.WeighedKill([#(23_536, 5), #(23_514, 1)])),
         #(312, place_file.Kill([17_160, 33_405])),
         #(253, place_file.Kill([23_453, 23_454])),
         #(262, place_file.Use([23_470])),
@@ -844,6 +846,23 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
   let plan = planned(place, event, facts)
   let kind = fn(id) { goal_of(plan, id).kind }
   assert kind(312) == dungeon_rows.KillsOfItsGroup
+  // `amounts` of goal 256 are each creature's weight, in the order of its `kill`, and a
+  // creature it leaves out counts 1.
+  assert read_event(108).credit |> dict.get(256)
+    == Ok(
+      place_file.WeighedKill([
+        #(23_536, 5),
+        #(23_514, 3),
+        #(23_500, 1),
+        #(69_080, 5),
+        #(69_079, 3),
+        #(69_077, 1),
+      ]),
+    )
+  assert goal_of(plan, 256).kind == dungeon_rows.DeathsOfNamed
+  assert goal_of(plan, 256).creature_ids == [23_536, 23_514]
+  assert goal_of(plan, 256).creature_weights == Some([5, 1])
+  assert goal_of(plan, 253).creature_weights == None
   assert kind(253) == dungeon_rows.DeathsOfNamed
   assert goal_of(plan, 253).creature_ids == [23_453, 23_454]
   assert kind(262) == dungeon_rows.UsesOfItsGroup

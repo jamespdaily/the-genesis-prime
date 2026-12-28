@@ -585,7 +585,7 @@ fn goal(
     Objective(..objective, needed: int.max(objective.needed, 1))
   case named {
     dungeon_event.Named(creatures:, ..) -> {
-      let counts = one_of(creatures)
+      let counts = one_of(list.map(creatures, fn(one) { one.creature }))
       let all_stored =
         objective.objective_type == Exterminate && objective.needed == 0
       let needed = case all_stored {

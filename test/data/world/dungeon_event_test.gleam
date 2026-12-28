@@ -101,8 +101,9 @@ pub fn every_dungeon_event_row_named_by_the_table_is_a_row_of_its_event_test() -
     list.each(dungeon_event.goals(record), fn(goal) {
       case goal {
         Counted(..) | Used(..) | Arrived(..) | Walked(..) -> Nil
-        Named(creatures:, ..) | UsedOf(creatures:, ..) ->
-          are_creatures(tables, creatures)
+        Named(creatures:, ..) ->
+          are_creatures(tables, list.map(creatures, fn(one) { one.creature }))
+        UsedOf(creatures:, ..) -> are_creatures(tables, creatures)
       }
     })
     case record.medals {

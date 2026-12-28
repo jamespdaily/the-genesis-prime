@@ -11,7 +11,9 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/dungeon
-import genesis_prime/data/world/dungeon_event.{AfterGoal, Bonus, Counted, Door}
+import genesis_prime/data/world/dungeon_event.{
+  AfterGoal, Bonus, Counted, Door, Named, Weighed,
+}
 import genesis_prime/data/world/dungeon_rows.{
   type Rows, type Selected, AmbushRow, DoorGoalRow, DoorRow, DungeonRow,
   EntranceRow, EventRow, GoalRow, PadRow, PartRow, Rows, Selected, WalkRow,
@@ -101,6 +103,7 @@ fn goal_row(
     position:,
     kind: dungeon_rows.KillsOfItsGroup,
     creature_ids: [],
+    creature_weights: None,
     location_id: None,
     area_zone_id: None,
     area_x: None,
@@ -256,6 +259,31 @@ pub fn stored_rows_become_the_dungeon_they_describe_test() -> Nil {
       ),
     ]
     as "each arrival holds its row's area"
+
+  // Each creature of a named goal counts what its row's weight at the same place says.
+  let weighed =
+    selected(
+      goals(base(), fn(row) {
+        case row.objective_id {
+          4425 ->
+            GoalRow(
+              ..row,
+              creature_ids: [68_000, 67_999],
+              creature_weights: Some([3, 5]),
+            )
+          _ -> row
+        }
+      }),
+    )
+  let assert [record] = weighed.events
+  assert list.contains(
+    dungeon_event.goals(record),
+    Named(PublicEventObjectiveId(4425), [
+      Weighed(Creature2Id(68_000), 3),
+      Weighed(Creature2Id(67_999), 5),
+    ]),
+  )
+    as "the weights reach the record in the creatures' order"
 
   // Infestation has no finder map, and a dungeon may have no event yet.
   let infestation =
@@ -929,6 +957,46 @@ pub fn the_dungeon_tables_refuse_a_row_that_breaks_their_shape_test() -> Nil {
         "1, 2, 'named', '{0}', 'server_choice'",
       ),
       "dungeon_goal_creatures_are_positive",
+    ),
+    #(
+      "weights of another length",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights, weight_source",
+        "1, 2, 'named', '{5}', 'server_choice', '{1,2}', 'server_choice'",
+      ),
+      "dungeon_goal_each_creature_has_its_weight",
+    ),
+    #(
+      "weights on a goal of uses",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights, weight_source",
+        "1, 2, 'used_of', '{5}', 'server_choice', '{1}', 'server_choice'",
+      ),
+      "dungeon_goal_each_creature_has_its_weight",
+    ),
+    #(
+      "a weight of 0",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights, weight_source",
+        "1, 2, 'named', '{5}', 'server_choice', '{0}', 'server_choice'",
+      ),
+      "dungeon_goal_weights_are_positive",
+    ),
+    #(
+      "an empty weight",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights, weight_source",
+        "1, 2, 'named', '{5}', 'server_choice', '{null}', 'server_choice'",
+      ),
+      "dungeon_goal_weights_are_positive",
+    ),
+    #(
+      "weights with no source",
+      goal_insert(
+        "step, position, kind, creature_ids, creature_source, creature_weights",
+        "1, 2, 'named', '{5}', 'server_choice', '{1}'",
+      ),
+      "dungeon_goal_weights_have_their_source",
     ),
     #(
       "a step and an opener together",
