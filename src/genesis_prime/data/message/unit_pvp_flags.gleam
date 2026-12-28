@@ -24,7 +24,7 @@ pub type UnitPvpFlags {
 pub fn encode(message: UnitPvpFlags) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
   |> bit_stream.write_unsigned("unit_id", message.unit_id, 32)
-  |> bit_stream.write_unsigned("pvp_flags", message.pvp_flags, 2)
+  |> bit_stream.write_unsigned("pvp_flags", message.pvp_flags, 3)
   |> bit_stream.finish
 }
 
@@ -32,7 +32,7 @@ pub fn encode(message: UnitPvpFlags) -> Result(BitArray, EncodeError) {
 pub fn decode(body: BitArray) -> Result(UnitPvpFlags, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(unit_id, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
-  use #(pvp_flags, reader) <- result.try(bit_stream.read_unsigned(reader, 2))
+  use #(pvp_flags, reader) <- result.try(bit_stream.read_unsigned(reader, 3))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(UnitPvpFlags(unit_id:, pvp_flags:))
 }

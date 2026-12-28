@@ -10152,5 +10152,5 @@ evidence = "opcode.0x8bd"
 summary = "a unit's PvP flags, bit 0 flagged and bit 1 forced by the server: a unit the client does not know is ignored"
 fields = [
   { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x140098160", named_by = "opcode.0x8bd" },
-  { name = "pvp_flags", kind = "unsigned", bits = 2, evidence = "0x140098160", named_by = "0x1403b48b0" },
+  { name = "pvp_flags", kind = "unsigned", bits = 3, evidence = "0x140098160", named_by = "0x1403b48b0" },
 ]
