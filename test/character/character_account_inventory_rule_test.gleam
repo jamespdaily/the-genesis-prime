@@ -934,7 +934,7 @@ pub fn account_unlock_prerequisites_are_read_from_what_the_account_holds_test() 
   use <- owned_test.run(60_000)
   // Type 190, a pet flair unlocked, and type 275, a costume item unlocked: comparison 1 asks
   // that it is, comparison 2 that it is not, and any other comparison fails. The server stores
-  // no unlock of either, so none is held.
+  // no pet flair and gives the check no unlocked look, so none is held.
   let subject = prerequisite_support.of_player(prerequisite_support.player())
   list.each([190, 275], fn(type_id) {
     assert prerequisite_support.comparisons(

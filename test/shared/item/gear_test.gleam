@@ -30,12 +30,12 @@ import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/creature_level
 import genesis_prime/data/table/id.{ClassId, Item2Id, UnitProperty2Id}
 import genesis_prime/data/table/unit_property2
-import genesis_prime/platform/store/store.{type HeldItem, HeldItem}
+import genesis_prime/platform/store/store.{type HeldItem, HeldCostume, HeldItem}
 import genesis_prime/shared/creature/creature_columns
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_property.{ItemProperties}
 import genesis_prime/shared/item/loadout
-import genesis_prime/shared/item/worn_gear.{EquipSpell}
+import genesis_prime/shared/item/worn_gear.{EquipSpell, Gear}
 import genesis_prime/shared/item/worn_visual
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_properties
@@ -465,7 +465,7 @@ pub fn an_item_whose_display_row_is_missing_is_not_drawn_and_gives_one_warning_t
         as "an item whose display the tables lack is not drawn"
       assert gear.warnings(gear: worn, known: None)
         == [
-          "the worn item 99001 is not drawn: the table ItemDisplay has no row 99999999",
+          "the look of the item 99001 is not drawn: the table ItemDisplay has no row 99999999",
         ]
         as "one warning names the item, the table and the id"
     },
@@ -973,4 +973,33 @@ pub fn a_broken_item_gives_no_stats_or_equip_spell_and_keeps_its_look_test() -> 
   assert broken.weapon == Some(Item2Id(13_272))
     as "a broken weapon stays the weapon"
   assert broken.unread == [] as "broken is not an item the reader refuses"
+}
+
+/// A costume changes what is drawn and nothing else: the properties, the weapon and the equip
+/// spells stay the worn items'. 69754 is a level 50 chest and 81348 a weapon of another class.
+pub fn a_costume_changes_no_stat_and_no_weapon_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let items = held_at(set: warrior_167(), location: 0)
+  let worn = gear.of_items(tables:, items:, level: 1)
+  let dressed =
+    gear.of_dressed(
+      tables:,
+      items:,
+      level: 1,
+      costume: Some(
+        HeldCostume(index: 0, shown_slots: 0x7F, pieces: [
+          69_754,
+          0,
+          0,
+          0,
+          0,
+          0,
+          81_348,
+        ]),
+      ),
+    )
+  assert dressed.visuals != worn.visuals as "the costume is drawn"
+  assert Gear(..dressed, visuals: worn.visuals) == worn
+    as "and nothing but what is drawn differs"
 }

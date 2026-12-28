@@ -24,6 +24,7 @@ import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
+import genesis_prime/character/costume/costume
 import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/account_status
 import genesis_prime/character/friendship/friend_invite.{type Invites}
@@ -213,6 +214,8 @@ pub type State {
     /// and as an unlock saved them since; a play's 0x981 is built from them and an item whose set
     /// gives only entries listed here is already acquired (genesis_prime/character/generic_unlock).
     generic_unlocks: List(Int),
+    /// The looks the account has unlocked, the character's costumes and the one it wears.
+    wardrobe: costume.Wardrobe,
     /// The entries of the account's inventory, in entry id order, as the store held them at
     /// login and as a take or a new entry changed them since.
     account_items: List(store.HeldAccountItem),

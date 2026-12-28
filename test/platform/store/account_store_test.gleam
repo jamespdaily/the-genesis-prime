@@ -376,6 +376,7 @@ pub fn the_list_gives_the_accounts_characters_in_creation_order_and_no_other_acc
         [
           store.ListedCharacter(
             worn: character_support.novice_worn(class_id: 4),
+            costume: None,
             character: Character(
               character_id: store.character_id(first),
               name: "Zed Qu",
@@ -401,6 +402,7 @@ pub fn the_list_gives_the_accounts_characters_in_creation_order_and_no_other_acc
           ),
           store.ListedCharacter(
             worn: [],
+            costume: None,
             character: Character(
               character_id: store.character_id(second),
               name: "Abe Qu",
