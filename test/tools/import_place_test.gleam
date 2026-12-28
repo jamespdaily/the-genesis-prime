@@ -938,6 +938,26 @@ pub fn an_event_file_becomes_the_goals_windows_and_doors_it_describes_test() -> 
     )
   assert string.contains(sql, "38910, 'bezgelor_guess'")
 
+  // A type 14 goal of count 1 needs its whole squad (PublicEventObjective 1869, TargetGroup
+  // 6863), so a count of the squad in the file is not missing.
+  let squad =
+    planned(
+      Place(..base_place(), stands: [
+        stand("zoragg", 48_588, 0.0, 0.0),
+        stand("fist", 48_589, 0.0, 0.0),
+        stand("goonbot", 48_591, 0.0, 0.0),
+      ]),
+      Event(
+        ..base_event(),
+        sequence: [[1869]],
+        counts: dict.from_list([#(1869, 3)]),
+      ),
+      Facts(..base_facts(), objectives: [
+        objective(1869, 14, 1, [48_588, 48_589, 48_591]),
+      ]),
+    )
+  assert !has_missing(squad, "counts", "1869")
+
   // A goal that is not run gives its landing to the next one that is, and the report says so.
   let assert Ok(shifted) =
     plan.plan(

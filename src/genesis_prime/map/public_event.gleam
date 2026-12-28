@@ -309,6 +309,8 @@ type By {
   /// The copy's dead units, each worth what the function gives it: 0 for a unit that does
   /// not count.
   Slain(worth: fn(target_group.Unit) -> Int)
+  /// A squad: every stored unit the function takes, dead together, counts 1.
+  Squad(holds: fn(target_group.Unit) -> Bool)
   /// The uses of the stored units that the function takes; a `spent` unit leaves sight once
   /// its use is counted.
   Uses(counts: fn(target_group.Unit) -> Bool, spent: Bool)
@@ -530,7 +532,7 @@ fn dungeon_rules(
       Slain(worth:) -> spawns_worth(stored, worth) >= goal.objective.needed
       Uses(counts:, ..) ->
         spawns_counting(stored, counts) >= goal.objective.needed
-      Stand(..) | Reached(..) -> True
+      Squad(..) | Stand(..) | Reached(..) -> True
     }
   }
   let bonus =
@@ -619,20 +621,22 @@ fn goal(
         shows: shown_as(objective),
       )
     }
-    dungeon_event.Counted(..) ->
-      Goal(
-        objective:,
-        by: Slain(
-          worth: one_each(_, fn(unit) {
-            case objective.objective_type {
-              KillTargetGroup(targets:) -> target_group.holds(targets, unit)
-              KillOwnUnits | Exterminate | TimedWin | OtherObjective(..) ->
-                False
-            }
-          }),
-        ),
-        shows: CountAlone,
-      )
+    dungeon_event.Counted(..) -> {
+      let holds = fn(unit) {
+        case objective.objective_type {
+          KillTargetGroup(targets:) -> target_group.holds(targets, unit)
+          KillOwnUnits | Exterminate | TimedWin | OtherObjective(..) -> False
+        }
+      }
+      let row = table_row(tables, objective.id)
+      let by = case
+        row.public_event_objective_type_enum == 14 && objective.needed == 1
+      {
+        True -> Squad(holds:)
+        False -> Slain(worth: one_each(_, holds))
+      }
+      Goal(objective:, by:, shows: CountAlone)
+    }
     dungeon_event.Used(..) -> {
       let targets =
         target_group.load(
@@ -942,7 +946,7 @@ fn come_to(
 fn spends_units(goal: Goal) -> Bool {
   case goal.by {
     Uses(spent:, ..) -> spent
-    Slain(..) | Stand(..) | Reached(..) -> False
+    Slain(..) | Squad(..) | Stand(..) | Reached(..) -> False
   }
 }
 
@@ -954,7 +958,11 @@ fn spends(tracked: Tracked, unit: target_group.Unit) -> Bool {
       list.any(goals, fn(goal) {
         case goal.by {
           Uses(counts:, spent: True) -> counts(unit)
-          Uses(spent: False, ..) | Slain(..) | Stand(..) | Reached(..) -> False
+          Uses(spent: False, ..)
+          | Slain(..)
+          | Squad(..)
+          | Stand(..)
+          | Reached(..) -> False
         }
       })
   }
@@ -969,6 +977,7 @@ fn held_goals(tracked: Tracked, unit: target_group.Unit) -> List(Goal) {
         list.contains(held, goal.objective.id)
         && case goal.by {
           Slain(worth:) -> worth(unit) > 0
+          Squad(holds:) -> holds(unit)
           Uses(counts:, ..) -> counts(unit)
           Stand(..) | Reached(..) -> False
         }
@@ -1416,7 +1425,7 @@ fn use_noted(
     case goal.by {
       Uses(counts:, ..) ->
         is_at(live, goal.objective.id, Active) && counts(unit)
-      Slain(..) | Stand(..) | Reached(..) -> False
+      Slain(..) | Squad(..) | Stand(..) | Reached(..) -> False
     }
   })
 }
@@ -1547,7 +1556,7 @@ fn placed(
 ) -> Dict(PublicEventObjectiveId, Set(UnitAddress)) {
   use inside, goal <- list.fold(goals, inside)
   case goal.by {
-    Slain(..) | Uses(..) | Reached(..) -> inside
+    Slain(..) | Squad(..) | Uses(..) | Reached(..) -> inside
     Stand(areas:, ..) -> {
       let held = inside_of(inside, goal.objective.id)
       let is_in = case place {
@@ -1671,6 +1680,7 @@ fn judged_goal(
       goal.objective.needed,
       list.length(used_by(live, counts)),
     )
+    Squad(..) -> #(goal.objective.needed, 0)
     Stand(all:, ..) -> {
       let needed = case all {
         True -> int.max(list.length(live.participants), 1)
