@@ -19,6 +19,19 @@ import genesis_prime/platform/who_table
 import gleam/int
 import gleam/list
 
+/// The answer to an ask of this feature (`character_ask.InfoReading`).
+pub fn answered(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.InfoReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadInfo(asked:, answer:) ->
+      info_read(state:, asked:, answer:)
+  }
+}
+
 /// The client asked who the character `asked.character_id` of `asked.realm` is. A realm that is
 /// not this server's holds no such character here: it is answered not found with no ask. A
 /// friend's or a neighbour's is answered from the who table's row or what is held of them

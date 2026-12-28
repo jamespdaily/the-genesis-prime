@@ -870,8 +870,8 @@ fn read_store(
       loot_bag_step.answered(state:, rules:, now:, reading:)
     character_ask.ForAchievement(reading:) ->
       achievement_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadInfo(asked:, answer:) ->
-      info_step.info_read(state:, asked:, answer:)
+    character_ask.ForInfo(reading:) ->
+      info_step.answered(state:, rules:, now:, reading:)
     character_ask.ForMail(reading:) ->
       mail_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadMarket(asking:, intent:, answer:) ->

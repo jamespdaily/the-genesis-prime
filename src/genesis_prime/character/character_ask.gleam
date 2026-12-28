@@ -806,8 +806,8 @@ pub type Reading {
     seq: Int,
     answer: store.GuildsAnswer,
   )
-  /// The answer of a character's row to the request `asked`.
-  ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
+  /// What the store answers a character info lookup with.
+  ForInfo(reading: InfoReading)
   /// What an ask of friendship's is answered with: the lists, the account's friends and the neighbours.
   ForFriendship(reading: FriendshipReading)
   /// What an ask of the mail's is answered with.
@@ -838,6 +838,12 @@ pub type Reading {
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
   )
+}
+
+/// What the store answers a character info lookup with.
+pub type InfoReading {
+  /// The answer of a character's row to the request `asked`.
+  ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
 }
 
 /// What the store answers an ask about the achievements with.
@@ -1862,7 +1868,8 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Binding(bind_point_id:) ->
       ExpectsBind(fn(answer) { ForTravel(ReadBinding(bind_point_id:, answer:)) })
-    Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
+    Informing(asked:) ->
+      ExpectsInfo(fn(answer) { ForInfo(ReadInfo(asked:, answer:)) })
     Finding(then:) ->
       ExpectsFriendships(fn(answer) { ForFriendship(ReadFound(then:, answer:)) })
     Listing(change:) ->
