@@ -44,6 +44,12 @@ pub type Ridden {
   Ridden(ride: Ride, level: Int, faction_id: Int)
 }
 
+/// The ride a viewer holds of a rider it shows: `made` is False when the viewer could not make
+/// its mount, which it then does not try again.
+pub type Seen {
+  Seen(ride: Ride, made: Bool)
+}
+
 /// The ride, if any, and how many mount ids the rider has taken.
 pub opaque type State {
   State(ride: Option(Ride), made: Int)

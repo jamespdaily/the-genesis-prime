@@ -401,7 +401,9 @@ pub fn a_rider_who_dies_or_is_moved_is_off_the_mount_first_test() -> Nil {
         _ -> Error(Nil)
       }
     })
-  assert order == ["off the mount", "died"]
+  // The end is told ahead of the death, and once more when the ride itself ends, which says
+  // nothing new.
+  assert order == ["off the mount", "died", "off the mount"]
   let entered = unit_of(state)
   let was = movement.place(state: entered.movement)
   let to =

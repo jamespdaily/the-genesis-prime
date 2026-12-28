@@ -13,13 +13,13 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/guild_unit_ids.{GuildUnitIds}
 import genesis_prime/data/message/guild_unit_name.{GuildUnitName}
 import genesis_prime/data/message/half_float
-import genesis_prime/data/message/movement_kind_20.{MovementKind20}
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/movement_face_point.{MovementFacePoint}
 import genesis_prime/data/message/movement_face_unit.{MovementFaceUnit}
 import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
 import genesis_prime/data/message/movement_kind_10.{MovementKind10}
 import genesis_prime/data/message/movement_kind_13.{MovementKind13}
+import genesis_prime/data/message/movement_kind_20.{MovementKind20}
 import genesis_prime/data/message/movement_kind_21.{MovementKind21}
 import genesis_prime/data/message/movement_kind_26.{MovementKind26}
 import genesis_prime/data/message/movement_kind_5.{MovementKind5}
@@ -511,6 +511,17 @@ pub fn unit_moved_frame(
   moved_frame(unit_id:, server_time_ms:, reset: 0, kept: 0, commands:)
 }
 
+/// 0x638 that puts another player's unit on a mount or takes it off, with the reset bit 1
+/// and the kept bit 0, as the unit's own client gets it
+/// (genesis_prime/unit/movement/in_world_move `movement_frame`).
+pub fn unit_replatformed_frame(
+  unit_id unit_id: Int,
+  server_time_ms server_time_ms: Int,
+  commands commands: List(RelayedMovement),
+) -> Frame {
+  moved_frame(unit_id:, server_time_ms:, reset: 1, kept: 0, commands:)
+}
+
 /// 0x638 for a creature the server moves: the reset bit 0 and the kept bit 1, which
 /// the client stores as the unit's ground-follow flag and which turns its ground lift on
 /// (`unit.ground_lift.server_commands`).
@@ -865,21 +876,17 @@ pub fn face_frame(
         z: start_place.z(place),
       )
     creature_turn.Spinning(from:, turns:, duration_ms:, started_ms:) ->
-      relayed_movement.Spin(
-        MovementKind20(
-          yaw: float32.to_bits(from.yaw),
-          pitch: float32.to_bits(from.pitch),
-          roll: float32.to_bits(from.roll),
-          duration_ms:,
-          turn_rate: half_float.client_bits(
-            value: turns
-            *. maths.tau()
-            /. { int.to_float(duration_ms) /. 1000.0 },
-          ),
-          time_offset: int.max(0, at_ms - started_ms),
-          blends: 0,
+      relayed_movement.Spin(MovementKind20(
+        yaw: float32.to_bits(from.yaw),
+        pitch: float32.to_bits(from.pitch),
+        roll: float32.to_bits(from.roll),
+        duration_ms:,
+        turn_rate: half_float.client_bits(
+          value: turns *. maths.tau() /. { int.to_float(duration_ms) /. 1000.0 },
         ),
-      )
+        time_offset: int.max(0, at_ms - started_ms),
+        blends: 0,
+      ))
     creature_turn.Fixed(facing:) ->
       relayed_movement.Rotation(MovementRotation(
         yaw: float32.to_bits(facing.yaw),

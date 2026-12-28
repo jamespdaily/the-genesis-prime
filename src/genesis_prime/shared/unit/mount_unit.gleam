@@ -6,16 +6,18 @@
 //// - **The create has no seat taken**: 0x86f seats the rider after it, so the client puts the
 ////   rider on a mount it holds.
 
+import genesis_prime/data/message/movement_rotation.{type MovementRotation}
 import genesis_prime/data/message/unit_create_mount.{UnitCreateMount}
+import genesis_prime/data/message/unit_position_command.{
+  type UnitPositionCommand,
+}
 import genesis_prime/data/message/vehicle_seat.{VehicleSeat}
 import genesis_prime/data/message/vehicle_seat_left.{VehicleSeatLeft}
 import genesis_prime/data/message/vehicle_seat_taken.{VehicleSeatTaken}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/ride.{type Ride}
 import genesis_prime/shared/unit/pet_unit
-import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
 import gleam/option.{None, Some}
 import gleam/result
@@ -23,16 +25,16 @@ import gleam/result
 /// The type of the rider's seat, the pilot's (`opcode.0x86f`).
 const pilot_seat = 0
 
-/// The create of a ride's mount (0x0262, unit type 7) at `place`, of the rider's level and
-/// faction, with no seat taken; `server_time` is the map's, which the client takes a sample
-/// of from each create (`0x1404586e0`).
+/// The create of a ride's mount (0x0262, unit type 7) standing as the rider stands, of the
+/// rider's level and faction, with no seat taken; `server_time` is the map's, which the client
+/// takes a sample of from each create (`0x1404586e0`).
 pub fn create(
   tables tables: table_store.Tables,
   ride ride: Ride,
   owner_unit_id owner_unit_id: Int,
   level level: Int,
   faction_id faction_id: Int,
-  place place: Place,
+  standing standing: #(UnitPositionCommand, MovementRotation),
   server_time server_time: Int,
 ) -> Result(Frame, pet_unit.BodyError) {
   use #(health, display_info_id) <- result.map(pet_unit.body_at(
@@ -54,7 +56,7 @@ pub fn create(
         level: Some(level),
         interrupt_armor: None,
         base_health: Some(health),
-        standing: player_unit.standing(place:),
+        standing:,
         faction_id:,
         base_faction_id: faction_id,
         world_object_id: 0,

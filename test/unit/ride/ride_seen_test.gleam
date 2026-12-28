@@ -19,7 +19,8 @@ import genesis_prime/data/message/movement_rotation.{MovementRotation}
 import genesis_prime/data/message/relayed_movement.{type RelayedMovement}
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_create_mount
-import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
+import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_item_visuals_changed
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
@@ -136,12 +137,19 @@ fn riding_appears(
   ride ride: ride.Ride,
   at place: Place,
 ) -> Event(ConnectionEvent(Message, Answer)) {
+  let unit = connection_support.another_unit()
   connection_support.sent_by_a_peer(connection_support.news_of(
     unit_id: rider,
     news: Appeared(
-      unit: connection_support.another_unit(),
+      unit: UnitCreatePlayer(
+        ..unit,
+        tail: UnitCreateTail(
+          ..unit.tail,
+          movement_commands: standing_commands(place),
+        ),
+      ),
       generation: generation.first(),
-      ride: Some(#(told(ride), place)),
+      ride: Some(told(ride)),
     ),
   ))
 }

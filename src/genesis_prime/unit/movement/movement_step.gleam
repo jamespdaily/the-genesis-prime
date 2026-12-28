@@ -35,6 +35,7 @@ import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/crowd_control
+import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/move_stamp
 import genesis_prime/unit/combat_log_options
 import genesis_prime/unit/intent/unit as intent_unit
@@ -510,12 +511,42 @@ pub fn tells_a_fighter_the_place(
 /// viewers holds for that viewer and sent to that viewer's unit and with the map's clock at the
 /// time of the input (`map.server_time`, from the origin `Joined` carried): a send
 /// through the registry that the shell makes with no answer. None when no player
-/// sees this one. This is the only place a move is told to a player
+/// sees this one. Each says the ride the player is on and the place it stands at now
 /// (genesis_prime/shared/unit/move_stamp).
 pub fn sends_the_move_to_the_viewers(
   entered entered: unit_state.State,
   now now: Now,
   commands commands: List(RelayedMovement),
+) -> List(Out) {
+  sends_the_move_of_a_ride(
+    entered:,
+    now:,
+    commands:,
+    ride: ride.riding(state: entered.cast.ride),
+  )
+}
+
+/// The ride as the viewers of the player are told it: the mount takes the player's level and
+/// faction.
+pub fn ridden(
+  entered entered: unit_state.State,
+  ride ride: ride.Ride,
+) -> ride.Ridden {
+  ride.Ridden(
+    ride:,
+    level: unit_state.level_of(entered:),
+    faction_id: entered.unit.tail.faction_id,
+  )
+}
+
+/// The same with the ride `ride`, which a start and an end of a ride name: the player's cast
+/// state holds the new ride while an old one's end is carried out. This is the only place a
+/// move is told to a player.
+pub fn sends_the_move_of_a_ride(
+  entered entered: unit_state.State,
+  now now: Now,
+  commands commands: List(RelayedMovement),
+  ride ride: Option(ride.Ride),
 ) -> List(Out) {
   let server_time_ms =
     server_clock.server_time(
@@ -529,7 +560,7 @@ pub fn sends_the_move_to_the_viewers(
         generation: { viewer.1 }.generation,
         server_time_ms:,
         commands:,
-        ride: None,
+        ride: option.map(ride, ridden(entered:, ride: _)),
         place: movement.place(state: entered.movement),
       ),
       fn(move) { out.TellMove(to: viewer.0, move:) },

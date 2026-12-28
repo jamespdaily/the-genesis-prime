@@ -188,11 +188,16 @@ pub fn the_tutorial_board_reaches_the_finish_line_test() -> Nil {
 }
 
 /// The frames among `frames` that tell a viewer of the ride, by id: the mount's create, the
-/// seat taken and left, and a unit's removal.
-fn ride_frames(frames: List(Frame)) -> List(Int) {
+/// seat taken and left, and the removal of the unit `mount`.
+fn ride_frames(frames: List(Frame), mount: Int) -> List(Int) {
   list.filter_map(frames, fn(frame) {
     case frame.message_id, unit_create_mount.decode(frame.body) {
-      0x0262, Ok(_) | 0x086F, _ | 0x08C7, _ | 0x0355, _ -> Ok(frame.message_id)
+      0x0262, Ok(_) | 0x086F, _ | 0x08C7, _ -> Ok(frame.message_id)
+      0x0355, _ ->
+        case game_wire_support.destroyed_units(frames: [frame]) == [mount] {
+          True -> Ok(frame.message_id)
+          False -> Error(Nil)
+        }
       _, _ -> Error(Nil)
     }
   })
@@ -272,7 +277,7 @@ pub fn two_players_see_each_other_ride_test() -> Nil {
   let #(seen, watched) =
     game_wire_support.read_settled(time:, game: watcher, have: watched)
   assert mount_units(seen) == [mount]
-  assert ride_frames(seen) == [0x0262, 0x086F]
+  assert ride_frames(seen, mount) == [0x0262, 0x086F]
 
   game_client.echo_control(game: rider, echo_value: value)
   game_wire_support.send_move(
@@ -287,7 +292,7 @@ pub fn two_players_see_each_other_ride_test() -> Nil {
 
   let #(arrived, late_have) = plays(late, late_character)
   assert mount_units(arrived) == [mount]
-  assert ride_frames(arrived) == [0x0262, 0x086F]
+  assert ride_frames(arrived, mount) == [0x0262, 0x086F]
 
   game_client.send_world(
     game: rider,
@@ -298,7 +303,7 @@ pub fn two_players_see_each_other_ride_test() -> Nil {
   list.each([#(watcher, watched), #(late, late_have)], fn(viewer) {
     let #(game, have) = viewer
     let #(left, _) = game_wire_support.read_settled(time:, game:, have:)
-    assert ride_frames(left) == [0x08C7, 0x0355]
+    assert ride_frames(left, mount) == [0x08C7, 0x0355]
     assert game_wire_support.destroyed_units(frames: left) == [mount]
   })
 

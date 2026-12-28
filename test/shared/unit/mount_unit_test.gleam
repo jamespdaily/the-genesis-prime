@@ -13,6 +13,7 @@ import genesis_prime/data/table/id.{Spell4EffectsId}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/unit/mount_unit
+import genesis_prime/shared/unit/player_unit
 import gleam/list
 import support/client_tables
 import support/place_support
@@ -50,7 +51,9 @@ fn hoverboard_create() -> Frame {
       owner_unit_id: owner,
       level: 3,
       faction_id: 167,
-      place: place_support.live_character_place(),
+      standing: player_unit.standing(
+        place: place_support.live_character_place(),
+      ),
       server_time: 5000,
     )
     as "the hoverboard's creature has health and a display"
