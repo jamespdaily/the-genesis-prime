@@ -41,6 +41,8 @@
 
 import bots/login_client.{type Ports, Ports}
 import genesis_prime
+import genesis_prime/connection/state as connection_state
+import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/health/health
 import genesis_prime/platform/readiness
 import genesis_prime/platform/socket/listener
@@ -453,6 +455,22 @@ pub fn start_server_sampling(
     )
     as "the database answered and holds the migrations the build has"
   settings
+}
+
+/// `on_free_ports`, with each connection's game settings changed by `change`.
+pub fn with_game_settings(
+  settings settings: Settings,
+  change change: fn(GameSettings) -> GameSettings,
+) -> Settings {
+  let settings = on_free_ports(settings)
+  let game = settings.game
+  server.Settings(
+    ..settings,
+    game: server.Served(..game, settings: fn() {
+      let made = game.settings()
+      connection_state.Settings(..made, game: change(made.game))
+    }),
+  )
 }
 
 /// The settings with the three listeners on a port the operating system picks (port 0),

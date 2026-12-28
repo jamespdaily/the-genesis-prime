@@ -30146,3 +30146,122 @@ name = "TradeskillBonusSetValue"
 statement = "Message 0x84c's body read by the client. Two entries: kind 6, filters 1, 365 and 214, value 1.0, whole value 7; and kind 12, filters 21, 4 and 0, value 0.0, whole value 0; are the 416 bits 02000000 06000000 01000000 6d010000 d6000000 0000803f 07000000 0c000000 15000000 04000000 00000000 00000000 00000000 (52 bytes). No entries are the 32 bits 00000000 (4 bytes). The reader takes both back whole."
 proof = "The client's own reader 0x1400a3ba0 run through scripts/client_oracle.py check 0x84c on these bytes (2026-12-27): both results 'ACCEPTED whole', bits_read 416 of 416 and 32 of 32. The bytes are the values packed in the reader's order and widths (record opcode.0x84c); test/data/message/tradeskill_bonus_list_message_test.gleam asserts them. The reader reads seven words of 32 bits, so it cannot tell the fields apart: what each means is record 0x1405e57f0's."
 grade = "sure"
+
+# Guild bank money: the moves, the limits and the money log (2026-12-27)
+
+["opcode.0x4a8"]
+statement = "Message 0x4a8, client to world server: move money between the character and the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), then a signed 64-bit amount: negative for a deposit, positive for a withdrawal."
+proof = "Registered in 0x14006c290 with writer WriteIdentityAndU64; sender 0x14057fb20; Lua DepositMoney 0x14069a980 passes the negated amount and WithdrawMoney 0x14069aa30 the amount."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x489"]
+statement = "Message 0x489, world server to client: a guild log. Body: the guild identity (realm 14 bits, guild id 64 bits), one bit (1 for the bank's log, 0 for the event log), a count (u32), then that many log entries."
+proof = "Registered in 0x14006c290 with reader 0x140092ab0; world handler 0x14057dbd0. The server's own frame run through scripts/client_oracle.py check 0x489 (2026-12-27) is 'ACCEPTED whole', bits_read 480 of 480 with one entry, and 111 of 112 with none, the last bit padding."
+grade = "fairly sure"
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only. The content of the 32 raw bytes of an event log entry was not read for each type."
+
+["0x14057fb20"]
+statement = "Sends message 0x4a8 with a signed amount of money."
+proof = "Saved C 8eb22adb6de47956: SendWorldMessage with 0x4a8, the identity and the second argument."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildBankMoney"
+
+["0x14069a980"]
+statement = "Lua guild DepositMoney: takes a money value and sends it negated in message 0x4a8."
+proof = "Saved C b94a1e3e5c2b3902: checks 'Game.Money' and calls 0x14057fb20 with the negated amount."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaGuildDepositMoney"
+
+["0x14069aa30"]
+statement = "Lua guild WithdrawMoney: takes a money value and sends it as it is in message 0x4a8."
+proof = "Saved C b94a1e3e5c2b3902: checks 'Game.Money' and calls 0x14057fb20 with the amount."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaGuildWithdrawMoney"
+
+["0x14057f9a0"]
+statement = "Sends guild operation 23: the bank tab rights of one rank, a 60-bit word of six bits a tab."
+proof = "Saved C 8eb22adb6de47956: operation 0x17, the rank and the word, message 0x4b1."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildRankBankTabRights"
+
+["0x14057fa20"]
+statement = "Sends guild operation 24: how much money one rank may withdraw in a day."
+proof = "Saved C 8eb22adb6de47956: operation 0x18, the rank and the amount, message 0x4b1."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildRankBankMoneyLimit"
+
+["0x14057faa0"]
+statement = "Sends guild operation 30: how much one rank may spend on repairs from the bank in a day."
+proof = "Saved C 8eb22adb6de47956: operation 0x1e, the rank and the amount, message 0x4b1."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "SendGuildRankBankRepairLimit"
+
+["0x14057f020"]
+statement = "Sends guild operation 31, a request for a bank log: the data value is 1000 for money, 2000 for repairs and 100000 + 1000 times the tab for a tab's items."
+proof = "Saved C 8eb22adb6de47956: operation 0x1f, message 0x4b1; the data value is the third argument times 1000 plus the second."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "RequestGuildBankLog"
+
+["0x140699e60"]
+statement = "Lua guild SetBankTabPermissions: builds the tab rights word of a rank, six bits a tab: bits 0 to 2 the index of the withdraw limit, bit 3 visible, bit 4 deposit, bit 5 authenticator."
+proof = "Saved C b94a1e3e5c2b3902: reads the Lua table's fields for each tab and shifts six bits a tab, then sends operation 23."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "LuaSetBankTabPermissions"
+
+["0x140092100"]
+statement = "Reads message 0x4a1: the guild identity and the player's own use of the bank today."
+proof = "Saved C b94a1e3e5c2b3902: calls ReadGuildBankState behind the identity. The server's own frame run through scripts/client_oracle.py check 0x4a1 (2026-12-27) is 'ACCEPTED whole', bits_read 526 of 528, the last two bits padding."
+grade = "fairly sure"
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
+name = "ReadOwnGuildBankState"
+
+["0x1400923d0"]
+statement = "Reads message 0x48d: the guild identity, the influence (u32), the daily influence bonus left (u32), the bank's money (u64) and the war coins (u32)."
+proof = "Saved C 8eb22adb6de47956: ReadBits32 0x20, ReadBits32 0x20, ReadUint64, ReadBits32 0x20 behind the identity. The server's own frame run through scripts/client_oracle.py check 0x48d (2026-12-27) is 'ACCEPTED whole', bits_read 238 of 240, the last two bits padding."
+grade = "fairly sure"
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
+name = "ReadGuildFunds"
+
+["0x140091140"]
+statement = "Reads one guild log entry: an id (u64), a type (17 bits), 32 raw bytes and how many days ago it happened (float)."
+proof = "Saved C 8eb22adb6de47956: ReadUint64, ReadBits32 0x11, ReadBytesAsBits 0x20, ReadFloat. The server's own frame run through scripts/client_oracle.py check 0x489 (2026-12-27) is 'ACCEPTED whole', bits_read 480 of 480 for a log of one entry."
+grade = "fairly sure"
+gap = "The run shows the widths of the fields; what each one means is read from Ghidra's saved decompile only."
+name = "ReadGuildLogEntry"
+
+["0x14057dbd0"]
+statement = "Handles message 0x489: it hands the entries to the bank log or to the event log, by the bit."
+proof = "Saved C 2580df99bb1ce2aa: called from the world dispatcher's case for 0x489 (0x1403f03cb)."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildLog"
+
+["0x14057acf0"]
+statement = "Turns a bank log entry into what Lua shows. The raw bytes hold the character id (u64), then the Item2 id, then the amount of money (u64) or the count (u32). The types are 1000 money in, 1001 money out, 2000 repairs, and 100000 + 1000 times the tab for an item in, one more for an item out."
+proof = "Saved C 13906f95d07bb7f9: reads the raw bytes by type and asks 0x1403f82f0 for the character's name. 0x14057dbd0 reads them little-endian from the entry: the character id at byte 0 of the 32, the Item2 id at byte 8, the amount at byte 16; it gives the age as fOccuredAgoDays with its sign flipped."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "FillGuildBankLogEntry"
+
+["0x14057cce0"]
+statement = "Handles message 0x48d: it stores the influence, the bonus left, the bank's money and the war coins, and tells the windows."
+proof = "Saved C 2580df99bb1ce2aa: called from the world dispatcher's case for 0x48d."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildFunds"
+
+["0x14057d880"]
+statement = "Handles message 0x4a1: it stores the money, the items for each tab and the repairs the player took from the bank today."
+proof = "Saved C 2580df99bb1ce2aa: copies the state into the guild; called from the world dispatcher's case for 0x4a1."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleOwnGuildBankState"

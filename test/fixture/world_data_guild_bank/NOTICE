@@ -1,0 +1,6 @@
+test/fixture/world_data_guild_bank/spawn.tsv holds the header and two rows of spawn.tsv of the
+wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
+world-data/spawn.tsv), under that repository's licence, the GNU Affero General Public License,
+version 3 (the same as this project's). Rows 18891 and 19611 are copied as they are: the guild
+registrar (Creature2 31736) and the Guild Banker (Creature2 52533), both of faction 171, in
+World 51, area 2546.

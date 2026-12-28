@@ -1,8 +1,11 @@
 //// The guild actions of a scripted client (found a guild at a registrar, invite, kick and the
-//// other operations, answer an invite): each encodes its message with the codec and sends it
-//// as a world message.
+//// other operations, answer an invite, move money with the bank): each encodes its message with
+//// the codec and sends it as a world message.
 
 import bots/game_client.{type Game}
+import genesis_prime/data/message/guild_bank_money_request.{
+  GuildBankMoneyRequest,
+}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
@@ -76,5 +79,28 @@ pub fn accept(game game: Game) -> Nil {
     game:,
     message_id: guild_invite_response.message_id,
     encoded: guild_invite_response.encode(GuildInviteResponse(accepted: 1)),
+  )
+}
+
+/// Moves `amount` credits between the character and the guild's bank, at the banker whose window
+/// the client has opened: a negative amount puts money in, in two's complement on the wire.
+pub fn bank(
+  game game: Game,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  amount amount: Int,
+) -> Nil {
+  let written = case amount < 0 {
+    True -> 0x1_0000_0000_0000_0000 + amount
+    False -> amount
+  }
+  game_client.send_encoded(
+    game:,
+    message_id: guild_bank_money_request.message_id,
+    encoded: guild_bank_money_request.encode(GuildBankMoneyRequest(
+      realm_id:,
+      guild_id:,
+      amount: written,
+    )),
   )
 }

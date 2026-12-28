@@ -5,6 +5,7 @@
 //// makes.
 
 import genesis_prime/data/table/id.{ClassId}
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Delivery, type Message, type State,
   Addressed, Enter, FromCharacter,
@@ -167,8 +168,17 @@ pub fn standing(
     message_of_the_day: "",
     info_message: "",
     created_ms: start_unix_ms,
-    ranks: [GuildRank(rank_index: 0, name: "Leader", permissions: 0)],
+    ranks: [
+      GuildRank(
+        rank_index: 0,
+        name: "Leader",
+        permissions: 0,
+        bank: guild_change.no_bank,
+      ),
+    ],
     member_count: members,
+    bank_money: 0,
+    bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
     member: member(number, rank:),
   )
 }
