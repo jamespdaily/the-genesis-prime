@@ -2814,8 +2814,9 @@ fn tick_strike_begins(
   )
 }
 
-/// A bot the summon rule made: it stands beside its owner, who is told its unit and pet,
-/// and the map its news.
+/// A bot or vanity pet the summon rule made: it stands beside its owner, who is told its unit
+/// and pet, and the map its news. One that cannot be made ends, with its limiter and one error
+/// line, so that the rule holds none out that nobody sees.
 fn bot_made(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -2856,20 +2857,25 @@ fn bot_made(
         ]),
       )
     }
-    Error(why) -> #(entered, [
-      out.Log(
-        level: LogError,
-        text: "no "
-          <> case unit_id_range.is_pet(unit_id: summon.unit_id) {
+    Error(why) -> {
+      let #(entered, ended) =
+        dismissed(entered:, unit_settings:, now:, unit_ids: [summon.unit_id])
+      #(entered, [
+        out.Log(
+          level: LogError,
+          text: "no "
+            <> case unit_id_range.is_pet(unit_id: summon.unit_id) {
             True -> "vanity pet"
             False -> "bot"
           }
-          <> " of Creature2 "
-          <> int.to_string(summon.bot.creature_id.value)
-          <> " is made: "
-          <> pet_unit.body_error_text(why),
-      ),
-    ])
+            <> " of Creature2 "
+            <> int.to_string(summon.bot.creature_id.value)
+            <> " is made: "
+            <> pet_unit.body_error_text(why),
+        ),
+        ..ended
+      ])
+    }
   }
 }
 

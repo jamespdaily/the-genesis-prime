@@ -11,9 +11,9 @@
 import character/world_entry_support
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId}
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/step/step.{Now}
+import genesis_prime/platform/step/step.{LogError, Now}
 import genesis_prime/platform/store/store.{CollectedSpell}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/spell/ability_book.{Collected, Mount}
@@ -23,6 +23,8 @@ import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/movement/movement
+import genesis_prime/unit/out
+import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/summon/bot_step
 import genesis_prime/unit/summon/drive
@@ -71,7 +73,7 @@ fn asked(
   support.pet_asked(state:, caster:, base:, plans: plans(), at: ms)
 }
 
-fn out(state: cast_state.State) -> option.Option(Int) {
+fn pet_out(state: cast_state.State) -> option.Option(Int) {
   summon.pet(cast_state.summons(state))
   |> option.map(fn(pet) { pet.spell4_id.value })
 }
@@ -118,7 +120,7 @@ pub fn a_pet_is_summoned_from_the_action_bar_test() -> Nil {
       from_ms: 1000,
       until_ms: 4000,
     )
-  assert out(state) == Some(support.vind_pup)
+  assert pet_out(state) == Some(support.vind_pup)
 }
 
 pub fn the_same_request_summons_and_then_dismisses_test() -> Nil {
@@ -130,10 +132,10 @@ pub fn the_same_request_summons_and_then_dismisses_test() -> Nil {
       base: support.vind_pup_base,
       at: 1000,
     )
-  assert out(state) == Some(support.vind_pup)
+  assert pet_out(state) == Some(support.vind_pup)
   let #(state, effects) =
     asked(state:, caster: owner(), base: support.vind_pup_base, at: 5000)
-  assert out(state) == None
+  assert pet_out(state) == None
   assert list.any(effects, fn(effect) {
     case effect {
       cast_state.SummonGone(..) -> True
@@ -144,6 +146,48 @@ pub fn the_same_request_summons_and_then_dismisses_test() -> Nil {
     as "its cast is over"
 }
 
+pub fn a_pet_that_cannot_be_made_is_not_held_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(entered, _, _, _) =
+    connection_support.entered_burst_with_spell_trees(
+      class_id: 2,
+      level: 50,
+      ability: 27_002,
+    )
+  let assert Some(unit) = unit_driver.unit_of(entered)
+  let #(state, _) =
+    asked(
+      state: cast_state.new(),
+      caster: owner(),
+      base: support.vind_pup_base,
+      at: 1000,
+    )
+  let assert Some(pet) = summon.pet(cast_state.summons(state))
+    as "the rule holds the pet"
+  // A creature id above every row of Creature2.
+  let no_creature = summon.Bot(..pet.bot, creature_id: Creature2Id(9_999_999))
+  let #(unit, outs) =
+    casting.cast_effects(
+      entered: unit_state.State(..unit, cast: state),
+      unit_settings: world_entry_support.unit_settings(),
+      now: support.at(ms: 4000),
+      effects: [
+        cast_state.SummonMade(summon: summon.Summon(..pet, bot: no_creature)),
+      ],
+    )
+  assert pet_out(unit.cast) == None as "the next request summons, not dismisses"
+  assert cast_state.views(cast: unit.cast, caster_unit_id: 7) == []
+    as "its cast is over"
+  let errors =
+    list.filter(outs, fn(each) {
+      case each {
+        out.Log(level: LogError, ..) -> True
+        _ -> False
+      }
+    })
+  assert list.length(errors) == 1
+}
+
 pub fn an_unknown_pet_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
   // A pet the character does not hold, and a held spell that is no pet: the probebot's base
@@ -151,7 +195,7 @@ pub fn an_unknown_pet_is_refused_test() -> Nil {
   list.each([54_451, 8740], fn(base) {
     let #(state, effects) =
       asked(state: cast_state.new(), caster: owner(), base:, at: 1000)
-    assert out(state) == None
+    assert pet_out(state) == None
     assert list.length(support.debug_lines(effects:)) == 1
       as int.to_string(base)
     assert list.length(effects) == 1 as "nothing to the client"
@@ -168,7 +212,7 @@ pub fn a_moving_owners_request_starts_no_cast_test() -> Nil {
       base: support.vind_pup_base,
       at: 1000,
     )
-  assert out(state) == None
+  assert pet_out(state) == None
   assert list.length(support.debug_lines(effects:)) == 1
   assert list.length(effects) == 1 as "nothing to the client"
 }
@@ -192,7 +236,7 @@ pub fn a_running_pet_cast_outlives_a_move_and_ends_with_the_clients_cancel_test(
       from_ms: 1000,
       until_ms: 4000,
     )
-  assert out(moved) == Some(support.vind_pup)
+  assert pet_out(moved) == Some(support.vind_pup)
     as "the owner moved during the cast"
   // A jump ends the cast by the client's own 0x801.
   let assert Ok(#(cancelled, _)) =
@@ -212,7 +256,7 @@ pub fn a_running_pet_cast_outlives_a_move_and_ends_with_the_clients_cancel_test(
       from_ms: 1500,
       until_ms: 4000,
     )
-  assert out(cancelled) == None
+  assert pet_out(cancelled) == None
 }
 
 pub fn a_pet_keeps_a_riders_pace_test() -> Nil {
