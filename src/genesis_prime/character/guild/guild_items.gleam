@@ -93,7 +93,10 @@ pub fn bank_move(
       from:,
       to:,
       count: message.count,
-      onto_guid: None,
+      onto_guid: case message.destination_item_guid {
+        0 -> None
+        guid -> Some(guid)
+      },
     ),
   )
 }

@@ -9,8 +9,8 @@
 //// bank counts none and is not logged, are a server choice.
 ////
 //// A move onto a taken slot: the same item with room joins and what does not fit stays; another
-//// item swaps when both are in the bank and the move is of a whole stack, and is refused
-//// between bag and bank (a stated gap).
+//// item swaps when both are in the bank, the move is of a whole stack and the client saw that
+//// item there (`opcode.0x471`), and is refused between bag and bank (a stated gap).
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{type Item2Id}
@@ -168,12 +168,24 @@ pub fn decide(
       use <- withdrawal(rights, taken, limits, from.tab)
       take_out(bank, count:, bag_index:, onto:, stack: limits.stack)
     }
-    store.WithinBank(item_guid:, from:, to:, count:, ..) -> {
+    store.WithinBank(item_guid:, from:, to:, count:, onto_guid:) -> {
       use bank <- result.try(item_at(items, item_guid, from))
       use count <- result.try(part_of(bank, count))
       use <- bool.guard(from == to, Error(guild_result.UnableToProcess))
       use <- moves_within(rights, from.tab, to.tab)
-      within(items, bank, count:, to:, stack: limits.stack)
+      use write <- result.try(within(
+        items,
+        bank,
+        count:,
+        to:,
+        onto_guid:,
+        stack: limits.stack,
+      ))
+      case write {
+        // A swap also takes the other item to the tab this one leaves.
+        Swap(..) -> moves_within(rights, to.tab, from.tab, fn() { Ok(write) })
+        PutIn(..) | TakeOut(..) | Within(..) -> Ok(write)
+      }
     }
   }
 }
@@ -307,16 +319,20 @@ fn within(
   bank: HeldItem,
   count count: Int,
   to to: BankPlace,
+  onto_guid onto_guid: Option(Int),
   stack stack: Int,
 ) -> Result(Write, GuildResult) {
   case occupant(items, to) {
     None -> Ok(Within(bank:, count:, into: Free(to)))
-    Some(there) ->
+    Some(there) -> {
+      let seen = onto_guid == Some(there.item_guid)
       case joining(there, bank, count, stack) {
         Some(count) -> Ok(Within(bank:, count:, into: Joins(there)))
-        None if count == bank.stack_count -> Ok(Swap(bank:, other: there))
+        None if seen && count == bank.stack_count ->
+          Ok(Swap(bank:, other: there))
         None -> Error(guild_result.CannotDepositBankItem)
       }
+    }
   }
 }
 

@@ -1319,7 +1319,8 @@ pub type BankItemMove {
     bag_index: Int,
     onto: Option(HeldItem),
   )
-  /// `count` of the bank item to another slot of the bank.
+  /// `count` of the bank item to another slot of the bank; `onto_guid` is the item the
+  /// client saw there.
   WithinBank(
     item_guid: Int,
     from: BankPlace,
