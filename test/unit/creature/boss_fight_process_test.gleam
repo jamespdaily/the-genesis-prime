@@ -21,6 +21,8 @@ import gleam/list
 import map/map_support
 import shared/creature/spawn_support
 import support/character_tables
+import support/content_support
+import support/database_support
 import support/driven_time
 import support/place_support
 import support/world_support.{ForUnit}
@@ -210,4 +212,98 @@ pub fn a_boss_childs_cast_reaches_the_player_as_its_own_cast_test() -> Nil {
     as "and the turn"
   world_support.stop(world:)
   Nil
+}
+
+pub fn stormtalon_and_ondu_cast_their_fields_from_the_kits_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The kits as the committed boss_ability rows hold them (migration 0128).
+  let kits =
+    content_support.boss_ability_rows(
+      database: database_support.new_database(on: database_support.shared()),
+    )
+  // The boss, its field, the field's go count (`0x14053d1f0`) and how long the fight is run:
+  // past the kit's first time of the field (58,000 and 15,000 ms), the casts that hold its
+  // attack tick up, its 10 s and the strikes, and short of its second time.
+  list.each(
+    [#(17_163, 39_826, 9, 90_000), #(28_721, 43_316, 20, 40_000)],
+    fn(case_) {
+      let #(creature_id, spell4_id, count, run_ms) = case_
+      let time = driven_time.new()
+      let world =
+        world_support.start(
+          time:,
+          spawns: [
+            spawn_support.boss_started(
+              tables: character_tables.content_tables(),
+              rows: list.filter(kits, fn(row) { row.creature_id == creature_id }),
+            ),
+          ],
+          respawn_ms: 600_000,
+          idle_stop_ms: 1_000_000,
+          sweep_ms: 10_000,
+        )
+      let run = world_watch_support.started(world)
+      let received = world_support.connection(world:, id: 1)
+      let _unit =
+        world_watch_support.join_at(
+          run:,
+          connection: 1,
+          character: map_support.character(number: 101),
+          place: place_support.at(
+            world_id: 3460,
+            world_zone_id: spawn_support.warfare_woods,
+            x: 4.0,
+            y: 0.0,
+            z: 0.0,
+          ),
+        )
+      let appeared =
+        world_watch_support.next(
+          received:,
+          what: "the boss's 0x262",
+          wanted: world_watch_support.appearance,
+        )
+      let _found =
+        world_watch_support.creature_pid(
+          time:,
+          world:,
+          run:,
+          unit_id: appeared.unit_id,
+          life: 2,
+        )
+      let _ready =
+        service.tell_subject(
+          run.subject,
+          map_message.Tells(map_message.Ready(
+            unit: world_watch_support.address_of(run:, connection: 1),
+            seq: 0,
+          )),
+        )
+      driven_time.wait_until_quiet(time)
+      driven_time.advance(time:, ms: run_ms)
+      let heard = heard_by(world:, received:)
+      let assert [field] =
+        list.filter_map(heard, fn(news) {
+          case news {
+            CastStarted(start:) if start.spell4_id == spell4_id -> Ok(start)
+            _ -> Error(Nil)
+          }
+        })
+        as "one 0x7ff of the field"
+      assert list.count(heard, fn(news) {
+          case news {
+            unit_news.CastWent(go:) -> go.cast_id == field.cast_id
+            _ -> False
+          }
+        })
+        == count
+        as "a 0x7f4 for each pulse"
+      assert list.count(heard, fn(news) {
+          news == unit_news.CastFinished(cast_id: field.cast_id)
+        })
+        == 1
+        as "one 0x7fe"
+      world_support.stop(world:)
+    },
+  )
 }

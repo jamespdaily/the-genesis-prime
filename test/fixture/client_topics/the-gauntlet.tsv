@@ -1,0 +1,1112 @@
+[roots]
+table	id	name	used_by
+Creature2	22494	Expedition Door	import the-gauntlet
+Creature2	48461	Arena-Frenzied Chomper	import the-gauntlet
+Creature2	48512	Fence Gate	import the-gauntlet
+Creature2	48554	Shock King	import the-gauntlet
+Creature2	48557	Slice	import the-gauntlet
+Creature2	48558	Dice	import the-gauntlet
+Creature2	48580	Pilot Taboro	import the-gauntlet
+Creature2	48588	"Bonebreaker" Zoragg	import the-gauntlet
+Creature2	48589	Fist	import the-gauntlet
+Creature2	48591	Goonbot	import the-gauntlet
+Creature2	48682	Door Lock	import the-gauntlet
+Creature2	48683	Door Lock	import the-gauntlet
+Creature2	48684	Door Lock	import the-gauntlet
+Creature2	48689	Pistolier Jakra	import the-gauntlet
+Creature2	48695	Deathblade Vytene	import the-gauntlet
+Creature2	48697	Nightstalker Accia	import the-gauntlet
+Creature2	48721	Gunslinger Zynri	import the-gauntlet
+Creature2	48723	Skullcrusher Panzox	import the-gauntlet
+Creature2	48728	Shadowblade Ivan	import the-gauntlet
+Creature2	48765	Arena-Frenzied Shocker	import the-gauntlet
+Creature2	48793	Arena-Frenzied Moodie	import the-gauntlet
+Creature2	48833	Arena-Frenzied Skitterbot	import the-gauntlet
+Creature2	48835	Arena-Frenzied Scurrier	import the-gauntlet
+Creature2	48842	Arena-Frenzied Razortail	import the-gauntlet
+Creature2	48843	Arena-Frenzied Peeper	import the-gauntlet
+Creature2	48844	Arena-Frenzied Skeech	import the-gauntlet
+Creature2	48863	Arena-Frenzied Arachnid	import the-gauntlet
+Creature2	48865	Arena-Frenzied Spikehorde	import the-gauntlet
+Creature2	48866	Arena-Frenzied Stumpkin	import the-gauntlet
+Creature2	48867	Arena-Frenzied Vulcarrion	import the-gauntlet
+Creature2	48933	Leave The Gauntlet	import the-gauntlet
+Creature2	48945	Judge Kain	import the-gauntlet
+Creature2	48950	Agent Lex	import the-gauntlet
+Creature2	49209	Darkspur Bandit	import the-gauntlet
+Creature2	49212	Darkspur Enforcer	import the-gauntlet
+Creature2	49213	Darkspur Commando	import the-gauntlet
+Creature2	49218	Endorse Beverage	import the-gauntlet
+Creature2	49220	Gauntlet Contestant	import the-gauntlet
+Creature2	49221	Gauntlet Contestant	import the-gauntlet
+Creature2	49222	Gauntlet Contestant	import the-gauntlet
+Creature2	49429	Endorse Grundwich	import the-gauntlet
+Creature2	49486	Endorse Gauntlet Homegame	import the-gauntlet
+Creature2	49536	Endorse Plushie Grund	import the-gauntlet
+Creature2	49573	Endorse Hanging Skull	import the-gauntlet
+Creature2	49827	Nightflare Ladder	import the-gauntlet
+Creature2	69237		import the-gauntlet
+Creature2	69239		import the-gauntlet
+Creature2	69240		import the-gauntlet
+Creature2	69286		import the-gauntlet
+Creature2	69287		import the-gauntlet
+Creature2	69288		import the-gauntlet
+Creature2	69289		import the-gauntlet
+Creature2	69290		import the-gauntlet
+Creature2	69291		import the-gauntlet
+WorldLocation2	38838		import the-gauntlet
+WorldLocation2	38909		import the-gauntlet
+WorldLocation2	38910		import the-gauntlet
+WorldLocation2	39638		import the-gauntlet
+PublicEvent	446		import the-gauntlet
+Faction2	170		import the-gauntlet
+Faction2	171		import the-gauntlet
+Faction2	218		import the-gauntlet
+Faction2	219		import the-gauntlet
+Faction2Relationship	685		import the-gauntlet
+Faction2Relationship	686		import the-gauntlet
+Faction2Relationship	770		import the-gauntlet
+Faction2Relationship	771		import the-gauntlet
+Spell4	34131		import the-gauntlet
+Spell4	34552		import the-gauntlet
+Spell4	35717		import the-gauntlet
+Spell4	49792		import the-gauntlet
+Spell4	49928		import the-gauntlet
+Spell4	50007		import the-gauntlet
+Spell4	50103		import the-gauntlet
+Spell4	51329		import the-gauntlet
+Spell4	51828		import the-gauntlet
+Spell4	52448		import the-gauntlet
+Spell4	54212		import the-gauntlet
+Spell4	54241		import the-gauntlet
+Spell4	54299		import the-gauntlet
+Spell4	55371		import the-gauntlet
+Spell4	55401		import the-gauntlet
+Spell4	55531		import the-gauntlet
+Spell4	74700		import the-gauntlet
+Spell4	74724		import the-gauntlet
+PublicEventObjective	1818		import the-gauntlet
+PublicEventObjective	1819		import the-gauntlet
+PublicEventObjective	1821		import the-gauntlet
+PublicEventObjective	1822		import the-gauntlet
+PublicEventObjective	1834		import the-gauntlet
+PublicEventObjective	1835		import the-gauntlet
+PublicEventObjective	1837		import the-gauntlet
+PublicEventObjective	1842		import the-gauntlet
+PublicEventObjective	1854		import the-gauntlet
+PublicEventObjective	1857		import the-gauntlet
+PublicEventObjective	1858		import the-gauntlet
+PublicEventObjective	1859		import the-gauntlet
+PublicEventObjective	1864		import the-gauntlet
+PublicEventObjective	1865		import the-gauntlet
+PublicEventObjective	1866		import the-gauntlet
+PublicEventObjective	1869		import the-gauntlet
+PublicEventObjective	1870		import the-gauntlet
+PublicEventObjective	1871		import the-gauntlet
+PublicEventObjective	1872		import the-gauntlet
+PublicEventObjective	1873		import the-gauntlet
+PublicEventObjective	1874		import the-gauntlet
+PublicEventObjective	1875		import the-gauntlet
+PublicEventObjective	1896		import the-gauntlet
+PublicEventObjective	1914		import the-gauntlet
+PublicEventObjective	1915		import the-gauntlet
+PublicEventObjective	1942		import the-gauntlet
+PublicEventObjective	1951		import the-gauntlet
+PublicEventObjective	1957		import the-gauntlet
+PublicEventObjective	1967		import the-gauntlet
+PublicEventObjective	1974		import the-gauntlet
+PublicEventObjective	1977		import the-gauntlet
+PublicEventObjective	2001		import the-gauntlet
+PublicEventObjective	4670		import the-gauntlet
+PublicEventObjective	4671		import the-gauntlet
+PublicEventObjective	4707		import the-gauntlet
+TargetGroup	6818		import the-gauntlet
+TargetGroup	6831		import the-gauntlet
+TargetGroup	6863		import the-gauntlet
+TargetGroup	6865		import the-gauntlet
+TargetGroup	6867		import the-gauntlet
+TargetGroup	6869		import the-gauntlet
+TargetGroup	6870		import the-gauntlet
+TargetGroup	6871		import the-gauntlet
+TargetGroup	6898		import the-gauntlet
+TargetGroup	6899		import the-gauntlet
+TargetGroup	7038		import the-gauntlet
+TargetGroup	6864		import the-gauntlet
+TargetGroup	6868		import the-gauntlet
+[Creature2]
+ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
+48461	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Chomper - x5 Horde Fodder Waves - KLW	441373	2	163	1	10	1	2024	32007	0	0	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073758338	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48512	4	Fence Gate - W2183 - Shiphand Gauntlet - DWS	441606	2	37	0	29	1	4581	30961	0	0	0x3f800000	1817	0	0	0	0	0	0	0	2000	0x00000000	0x40a00000	441607	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	90243	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48554	0	W2183 - PE446 - Shock King - Pell - CM1	441780	2	189	5	31	1	499	30117	0	0	0x3f400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16392	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	42	0	0	0	2090	0	0	7	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	2365	816	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48557	0	W2183 - PE446 - Slice - Dreg Beserker - CM1	441785	2	170	4	31	1	3531	28603	9889	0	0x3f8ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	42	0	0	0	2351	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	0	2397	813	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48558	0	W2183 - PE446 - Dice - Dreg Beserker - CM1	441786	2	170	3	31	1	3531	28603	9893	0	0x3f8ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	42	0	0	0	3635	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	0	2398	813	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48580	0	Shiphand: Gauntlet - W2183 - PE446 - Pilot Taboro - Shuttle Start - KLW	441911	2	88	1	10	1	2024	23925	0	19898	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x40000000	0	0	0	0	0	10132	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10132	8924	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16531	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20206	735684	20230	20232	20229	20231	20228	0	0	0	0	0	735685	20221	735686	6	0	1	0	4	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48588	0	W2183 - PE446 - Goon Leader - Krogg - CM1	441994	2	148	2	12	1	514	31497	0	0	0x3f8ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16392	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	42	0	0	392	119	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2382	810	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48589	0	W2183 - PE446 - Unarmed Goon  - Human - CM1	441997	2	69	2	31	1	4740	27688	10178	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24718	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	42	0	0	392	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	16	0	0	2387	810	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48591	0	W2183 - PE446 - Goonbot - CM1	442001	2	205	2	12	1	2879	27584	0	0	0x3f4ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24718	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	42	0	0	392	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	83	0	16	0	0	2381	811	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48682	10	Shiphand: Gauntlet - W2183 - PE446 - Door Lock Object 1 - Electric Room - KLW	442448	2	37	0	10	1	2024	27611	0	0	0x3f800000	47230	0	0	0	0	0	0	0	2000	0x00000000	0x40000000	442449	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	19908	0	16531	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	154	0	16	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48683	10	Shiphand: Gauntlet - W2183 - PE446 - Door Lock Object 2 - Electric Room - KLW	442450	2	37	0	10	1	2024	27611	0	0	0x3f800000	34512	0	0	0	0	0	0	0	2000	0x00000000	0x40000000	442451	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	19909	0	16531	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	154	0	16	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48684	10	Shiphand: Gauntlet - W2183 - PE446 - Door Lock Object 3 - Electric Room - KLW	442452	2	37	0	10	1	2024	27611	0	0	0x3f800000	47229	0	0	0	0	0	0	0	2000	0x00000000	0x40000000	442453	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	19910	0	16531	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	154	0	16	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48689	0	W2183 - Arena2/Type3 - Dominion Spellslinger - DWS	442500	2	77	3	12	1	5108	28039	9613	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	0	1060	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	56	0	10	0	0	0	830	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+48695	0	W2183 - Arena 2/Type 3 - Dominion Warrior - DWS	442508	2	81	3	12	1	5127	28058	9628	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	0	3037	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	63	0	12	0	0	0	831	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+48697	0	W2183 - Arena2/Type 3 - Dominion Stalker -  DWS	442517	2	70	2	12	1	5130	28061	9631	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	0	1067	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	113	0	2	0	0	0	832	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+48721	0	W2183 - Arena2/Type3 - Exile Spellslinger - DWS	442612	2	75	3	12	1	5108	24878	8375	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	0	1060	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	23	0	8	0	0	0	825	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+48723	0	W2183 - Arena 2/Type 3 - Exile Warrior - DWS	442615	2	71	3	12	1	5127	28335	9318	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	0	572	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	5	0	0	0	826	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+48728	0	W2183 - Arena2/Type 3 - Exile Stalker -  DWS	442650	2	272	2	12	1	5130	28339	9689	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	0	1067	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24	0	20	0	0	0	827	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+48765	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Shocker - x5 Horde Fodder Waves - KLW	442798	2	183	1	10	1	718	32062	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48793	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Moodie - x5 Horde Fodder Waves - KLW	442862	2	178	1	10	1	926	32067	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	612	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48833	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Skitterbot - x5 Horde Fodder Waves - KLW	442994	2	206	1	27	1	22	32082	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48835	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Scurrier - x5 Horde Fodder Waves - KLW	442997	2	155	1	27	1	511	30745	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	12	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48842	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Razortail - x5 Horde Fodder Waves - KLW	443015	2	139	1	10	1	454	32083	0	0	0x3f19999a	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	5	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48843	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Peeper - x5 Horde Fodder Waves - KLW	443016	2	233	1	10	1	569	24324	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	12	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48844	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Skeech - x5 Horde Fodder Waves - KLW	443017	2	34	1	10	1	29	32085	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	5	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48863	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Arachnid - x5 Horde Fodder Waves - KLW	443126	2	149	1	10	1	509	32105	0	0	0x3f19999a	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48865	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Spikehorde - x5 Horde Fodder Waves - KLW	443158	2	105	1	10	1	2236	32113	0	0	0x3f4ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	20	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48866	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Stumpkin - x5 Horde Fodder Waves - KLW	443159	2	101	1	10	1	227	32106	0	0	0x3f19999a	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48867	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Vulcarrion - x5 Horde Fodder Waves - KLW	443160	2	38	1	10	1	774	32111	0	0	0x3f333333	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4258	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	41	42	0	0	0	0	0	0	22	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48933	14	Shiphand: The Gauntlet - W2183 - Exit Instance - DWS	443686	2	37	1	29	1	0	26448	0	0	0x3f800000	48038	0	0	0	20066	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20066	0	16855443	4271	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	0	0	0	71	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48945	0	W2183 - Iconic Character - Judge Kain - CM1	443744	2	71	23	23	1	0	27190	9763	20022	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16401	68	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17718	0	17776	17736	17733	17775	0	0	0	0	0	0	0	17836	0	87	0	5	0	0	2022	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48950	0	W2183 - Iconic Character - Agent Lex Hologram - CM1	443750	2	80	23	23	1	1765	28664	9774	20023	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24593	68	0	0x00000000	0x00000000	0x00000000	0	0	0	53	0	0	0	0	0	0	219	50	50	0	0	54	149	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	25282	443751	25284	0	0	0	0	0	0	0	0	0	443752	0	0	116	0	11	0	0	2022	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49209	0	Darkspur Bandit - W2183 - PE446 -  CM1	445010	2	70	2	13	1	2806	28263	10279	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16524	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	0	22	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	0	16	0	0	0	807	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49212	0	W2183 - PE446 - Darkspur Enforcer - Krogg - CM1	445019	2	148	3	2	1	514	31497	0	0	0x3f8ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16524	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	0	119	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	807	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49213	0	Darkspur Commando - Rifle - Human Male - W2183 - CM1	445029	2	69	3	13	1	2579	28333	9738	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16524	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	42	42	0	0	218	149	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	0	1	0	0	0	807	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49218	10	W2183 - PE446 - Endorse Beverage - TDG	445049	2	37	0	29	1	0	31669	0	0	0x3f800000	47274	0	0	0	0	0	0	0	0	0x00000000	0x40400000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20318	0	4113	133295	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	184	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49220	0	W2183 - PE446 - Gauntlet Contestant - Draken Female - CM1	445054	2	77	3	21	1	5128	28296	8591	18	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24707	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	0	13	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	24576	1	0	0
+49221	0	W2183 - PE446 - Gauntlet Contestant - Mechari Male - CM1	445057	2	80	3	21	1	5128	25253	8552	18	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24706	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	0	13	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	24576	1	0	0
+49222	0	W2183 - PE446 - Gauntlet Contestant - Aurin Female - CM1	445060	2	75	3	21	1	5128	28338	9203	19	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24706	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	42	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	0	13	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	24576	1	0	0
+49429	10	W2183 - PE446 - Endorse Sandwich - TDG	446080	2	37	0	29	1	0	32185	0	0	0x3fa66666	47396	0	0	0	0	0	0	0	0	0x00000000	0x40400000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20318	0	4113	133295	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	184	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49486	10	W2183 - PE446 - Endorse Gauntlet Homegame - TDG	446690	2	37	0	29	1	0	32191	0	0	0x3f800000	47446	0	0	0	0	0	0	0	0	0x00000000	0x40400000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20318	0	4113	133295	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	184	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49536	10	W2183 - PE446 - Endorse Plushie Grund - TDG	447196	2	37	0	29	1	0	32205	0	0	0x3fa66666	47509	0	0	0	0	0	0	0	0	0x00000000	0x40400000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20318	0	4113	133295	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	184	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49573	10	W2183 - PE446 - Endorse Hanging Skull - TDG	447433	2	37	0	29	1	0	28959	0	0	0x3f800000	47541	0	0	0	0	0	0	0	0	0x00000000	0x40a00000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20318	0	4113	133295	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	184	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+49827	14	Shiphand: The Gauntlet - W2183 - PE446 - Transport to Gauntlet - Yes/No CSI Object - Malgrave - KDM	449647	2	37	1	29	1	0	25578	0	0	0x3f800000	47849	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	30166	0	77971	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	0	0	0	70	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69237	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Chomper - x5 Horde Fodder Waves - KLW (Veteran)	643556	2	163	1	10	2	2024	32007	0	0	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073758338	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69239	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Shocker - x5 Horde Fodder Waves - KLW (Veteran)	643558	2	183	1	10	2	718	32062	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69240	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Moodie - x5 Horde Fodder Waves - KLW (Veteran)	643559	2	178	1	10	2	926	32067	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	612	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69286	0	W2183 - Arena2/Type3 - Dominion Spellslinger - DWS (Veteran)	643821	2	77	2	12	2	5108	28039	9613	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	1060	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	672626	0	0	0	0	0	0	0	0	0	0	672627	0	672628	56	0	10	0	0	0	830	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69287	0	W2183 - Arena 2/Type 3 - Dominion Warrior - DWS (Veteran)	643822	2	81	3	12	2	5127	28058	9628	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	3037	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	63	0	12	0	0	0	831	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69288	0	W2183 - Arena2/Type 3 - Dominion Stalker -  DWS (Veteran)	643823	2	70	2	12	2	5130	28061	9631	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	1067	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	113	0	2	0	0	0	832	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69289	0	W2183 - Arena2/Type3 - Exile Spellslinger - DWS (Veteran)	643824	2	75	2	12	2	5108	24878	8375	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	1060	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	23	0	8	0	0	0	825	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69290	0	W2183 - Arena 2/Type 3 - Exile Warrior - DWS (Veteran)	643825	2	71	3	12	2	5127	28335	9318	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	572	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	5	0	0	0	826	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69291	0	W2183 - Arena2/Type 3 - Exile Stalker -  DWS (Veteran)	643826	2	272	2	12	2	5130	28339	9689	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	1067	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24	0	20	0	0	0	827	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+[Creature2DisplayGroupEntry]
+id	creature2DisplayGroupId	creature2DisplayInfoId	weight
+22304	24878	22291	1
+22679	25253	22666	1
+24616	27190	24603	1
+25114	27688	25101	1
+25465	28039	25452	1
+25484	28058	25471	1
+25487	28061	25474	1
+27002	28603	26397	1
+27483	28959	26784	1
+29091	30117	27751	1
+29991	30745	28247	1
+30503	30961	28548	1
+31177	31497	28954	1
+31427	31669	29092	1
+32069	32007	22879	1
+32070	32007	22878	1
+32071	32007	24778	1
+32072	32007	24780	1
+32073	32007	28775	1
+32074	32007	21709	1
+32075	32007	22880	1
+32216	32062	21852	1
+32217	32062	26363	1
+32221	32067	22003	1
+32222	32067	22886	1
+32223	32067	23165	1
+32224	32067	23166	1
+32225	32067	25430	1
+32226	32067	22887	1
+32227	32067	22894	1
+32228	32067	23122	1
+32229	32067	23124	1
+32244	32082	21322	1
+32245	32082	23477	1
+32246	32082	23468	1
+32247	32082	24125	1
+32248	32082	24688	1
+32249	32083	28778	1
+32250	32083	21639	1
+32251	32083	22889	1
+32252	32083	22890	1
+32253	32083	22891	1
+32254	32083	22892	1
+32255	32083	26377	1
+32256	32083	26378	1
+32280	32085	28734	1
+32281	32085	28735	1
+32282	32085	28736	1
+32283	32085	28737	1
+32284	32085	28738	1
+32285	32085	28739	1
+32286	32085	28740	1
+32287	32085	28741	1
+32288	32085	28742	1
+32289	32085	28743	1
+32290	32085	28744	1
+32291	32085	28745	1
+32292	32085	28696	1
+32293	32085	22977	1
+32294	32085	22978	1
+32295	32085	22979	1
+32296	32085	23132	1
+32297	32085	23133	1
+32298	32085	23134	1
+32299	32085	23135	1
+32300	32085	21741	1
+32301	32085	21749	1
+32302	32085	21508	1
+32303	32085	22974	1
+32304	32085	22975	1
+32305	32085	22976	1
+32306	32085	21329	1
+32307	32085	23136	1
+32308	32085	23137	1
+32309	32085	28694	1
+32310	32085	28706	1
+32311	32085	28715	1
+32312	32085	28716	1
+32313	32085	28714	1
+32314	32085	28712	1
+32315	32085	28713	1
+32316	32085	28721	1
+32317	32085	28719	1
+32318	32085	28720	1
+32319	32085	28707	1
+32320	32085	28718	1
+32321	32085	28717	1
+32322	32085	28699	1
+32323	32085	28746	1
+32324	32085	28747	1
+32325	32085	28748	1
+32326	32085	28749	1
+32327	32085	28750	1
+32328	32085	28751	1
+32329	32085	28752	1
+32330	32085	28753	1
+32331	32085	28754	1
+32332	32085	28755	1
+32333	32085	28756	1
+32334	32085	28757	1
+32335	32085	29531	1
+32336	32085	29532	1
+32337	32085	29529	1
+32338	32085	29530	1
+32339	32085	25561	1
+32340	32085	21748	1
+32341	32085	25560	1
+32342	32085	29537	1
+32343	32085	29538	1
+32344	32085	29533	1
+32345	32085	29534	1
+32346	32085	29535	1
+32347	32085	29536	1
+32348	32085	29528	1
+32349	32085	29527	1
+32350	32085	29526	1
+32351	32085	29525	1
+32352	32085	29522	1
+32353	32085	29524	1
+32354	32085	21747	1
+32355	32085	25557	1
+32356	32085	25558	1
+32357	32085	25559	1
+32358	32085	29523	1
+32359	32085	29520	1
+32360	32085	29521	1
+32361	32085	28695	1
+32362	32085	28722	1
+32363	32085	28723	1
+32364	32085	28724	1
+32365	32085	28725	1
+32366	32085	28726	1
+32367	32085	28727	1
+32368	32085	28729	1
+32369	32085	28728	1
+32370	32085	28730	1
+32371	32085	28731	1
+32372	32085	28732	1
+32373	32085	28733	1
+32374	32105	21687	1
+32375	32105	22961	1
+32376	32105	22963	1
+32377	32105	22962	1
+32378	32106	21480	1
+32379	32106	27999	1
+32392	32111	21583	1
+32393	32111	25337	1
+32394	32111	21334	1
+32398	32113	21703	1
+32399	32113	21704	1
+32400	32113	21705	1
+32401	32113	22935	1
+32402	32113	23776	1
+32404	32113	22933	1
+32405	32113	21710	1
+32406	32113	22934	1
+32407	32113	22932	1
+32504	32185	29589	1
+32510	32191	29591	1
+32524	32205	29600	1
+[Creature2DisplayInfo]
+ID	statusFlags	assetPath	assetTexture00	assetTexture01	assetTexture02	assetTexture03	assetTexture04	assetTexture05	modelTextureId00	modelTextureId01	modelTextureId02	modelTextureId03	modelTextureId04	modelTextureId05	colorShiftTexturePath	colorShiftTextureIdMask	materialDataIdSkinColor0	materialDataIdSkinColor1	materialDataIdWeaponColor0	materialDataIdWeaponColor1	materialDataIdArmorColor0	materialDataIdArmorColor1	materialDataIdDefault0	materialDataIdDefault1	creatureMaterialEnum	scale	hitRadius	walkLand	walkAir	walkWater	walkHover	runLand	runAir	runWater	runHover	itemVisualTypeIdFeet	swimWaterDepth	raceId	sex	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemDisplayId06	itemDisplayId07	itemDisplayId08	itemDisplayId09	itemDisplayId10	itemDisplayId11	itemDisplayId12	itemDisplayId13	itemDisplayId14	itemDisplayId15	itemDisplayId16	itemDisplayId17	itemDisplayId18	itemDisplayId19	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	modelMeshId04	modelMeshId05	modelMeshId06	modelMeshId07	modelMeshId08	modelMeshId09	modelMeshId10	modelMeshId11	modelMeshId12	modelMeshId13	modelMeshId14	modelMeshId15	groundOffsetHover	groundOffsetFly
+21322	0	Art\\Creature\\Probebot\\Probebot.M3	Art\\Creature\\Probebot\\CRT_Probebot_Color.tex	Art\\Creature\\Probebot\\CRT_Probebot_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21334	0	Art\\Creature\\Vulcarrion\\Vulcarrion.M3	Art\\Creature\\Vulcarrion\\CRT_Vulcarrion_Color.tex	Art\\Creature\\Vulcarrion\\CRT_Vulcarrion_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x400ccccd	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000
+21480	0	Art\\Creature\\TreeElemental\\TreeElemental.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	10	0x3f800000	0x3fa66666	0x40200000	0x00000000	0x00000000	0x00000000	0x41200000	0x00000000	0x00000000	0x00000000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21508	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	66	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21639	0	Art\\Creature\\Razortail\\Razortail.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fa00000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21703	0	Art\\Creature\\Spikehorde\\SpikeHorde.m3	Art\\Creature\\Spikehorde\\SpikeHorde_groupA_var01_Color.tex	Art\\Creature\\Spikehorde\\SpikeHorde_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fb33333	0x3f4ccccd	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	639	225	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21709	0	Art\\Creature\\Chompacabra\\Chompacabra.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21741	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	67	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21747	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21748	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21749	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\Skeetch_groupA_boss01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22291	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f99999a	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	4	1	315	640	316	2211	317	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22666	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3f99999a	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	2	0x3f000000	12	0	637	638	2411	2404	2410	2410	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22878	0	Art\\Creature\\Chompacabra\\Chompacabra.m3	Art\\Creature\\Chompacabra\\Chompacabra_Desert_01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22880	0	Art\\Creature\\Chompacabra\\Chompacabra.m3	Art\\Creature\\Chompacabra\\Chompacabra_Desert_03_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22889	0	Art\\Creature\\Razortail\\Razortail.m3	Art\\Creature\\Razortail\\CRT_razortail_Exotic01_color.tex	Art\\Creature\\Razortail\\CRT_razortail_Exotic00_normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fa00000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22892	0	Art\\Creature\\Razortail\\Razortail.m3	Art\\Creature\\Razortail\\CRT_razortail_Exotic04_color.tex	Art\\Creature\\Razortail\\CRT_razortail_Exotic00_normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fa00000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22932	0	Art\\Creature\\Spikehorde\\SpikeHorde.m3	Art\\Creature\\Spikehorde\\SpikeHorde_Exotic_01_Color.tex	Art\\Creature\\Spikehorde\\SpikeHorde_Exotic_01_normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fb33333	0x3f4ccccd	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22935	0	Art\\Creature\\Spikehorde\\SpikeHorde.m3	Art\\Creature\\Spikehorde\\SpikeHorde_Ork_01_Color.tex	Art\\Creature\\Spikehorde\\SpikeHorde_Ork_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fb33333	0x3f4ccccd	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22961	0	Art\\Creature\\Spider\\Spider.m3	Art\\Creature\\Spider\\Textures\\spider_variant01_color.tex	Art\\Creature\\Spider\\Textures\\spider_variant01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3fcccccd	0x40200000	0x40200000	0x00000000	0x00000000	0x41200000	0x41200000	0x00000000	0x00000000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22962	0	Art\\Creature\\Spider\\Spider.m3	Art\\Creature\\Spider\\Textures\\spider_variant02_color.tex	Art\\Creature\\Spider\\Textures\\spider_variant02_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3fcccccd	0x40200000	0x40200000	0x00000000	0x00000000	0x41200000	0x41200000	0x00000000	0x00000000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22963	0	Art\\Creature\\Spider\\Spider.m3	Art\\Creature\\Spider\\Textures\\spider_variant03_color.tex	Art\\Creature\\Spider\\Textures\\spider_variant03_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3fcccccd	0x40200000	0x40200000	0x00000000	0x00000000	0x41200000	0x41200000	0x00000000	0x00000000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22975	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22978	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22979	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	91	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+23122	0	Art\\Creature\\Moodie\\Moodie.m3	Art\\Creature\\Moodie\\Moodie_GroupA_Default_03_color.tex	Art\\Creature\\Moodie\\Moodie_GroupA_Default_DXTNormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f8ccccd	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+23134	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+23135	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+23137	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	97	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+23468	0	Art\\Creature\\Probebot\\Probebot.M3	Art\\Creature\\Probebot\\probebot_neutral_color.tex	Art\\Creature\\Probebot\\probebot_neutral_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+23477	0	Art\\Creature\\Probebot\\Probebot.M3	Art\\Creature\\Probebot\\Protostar\\probebot_protostar_color.tex	Art\\Creature\\Probebot\\Protostar\\probebot_protostar_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+24125	0	Art\\Creature\\Probebot\\Probebot.m3	Art\\Creature\\Probebot\\probebot_dominion\\probebot_dominion_color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+24603	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	7	0x3f99999a	0x3f99999a	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	3	0	19	3171	20	994	1837	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+24778	0	Art\\Creature\\Chompacabra\\Chompacabra.m3	Art\\Creature\\Chompacabra\\Chompacabra_Indigo_01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25101	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	1	0	1056	135	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25337	0	Art\\Creature\\Vulcarrion\\Vulcarrion.M3	Art\\Creature\\Warbird\\Textures\\CRT_Warbird_Color.tex	Art\\Creature\\Warbird\\Textures\\CRT_Warbird_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x400ccccd	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	77	86	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000
+25430	0	Art\\Creature\\Moodie\\Moodie.m3	Art\\Creature\\Moodie\\Moodie_GroupA_Default_02_color.tex	Art\\Creature\\Moodie\\Moodie_GroupA_Default_DXTNormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f8ccccd	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25452	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	5	1	4821	4826	3058	3715	3718	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25471	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	12	1	562	636	4892	4905	3189	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25474	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	1	1	1426	1446	1587	1493	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25557	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	91	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25558	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25559	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25560	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25561	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+26363	0	Art\\Creature\\FluxCritter\\FluxCritter01\\FluxCritter01.m3	Art\\Creature\\FluxCritter\\FluxCritter01\\fluxcritter01_space_01_color.tex	Art\\Creature\\FluxCritter\\FluxCritter01\\FluxCritter01_GroupA_Default_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+26377	0	Art\\Creature\\Razortail\\Razortail.m3	Art\\Creature\\Razortail\\razortail_Orange_color.tex	Art\\Creature\\Razortail\\CRT_Razortail_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fa00000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+26378	0	Art\\Creature\\Razortail\\Razortail.m3	Art\\Creature\\Razortail\\Razortail_BrownStriped_Color.tex	Art\\Creature\\Razortail\\CRT_Razortail_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fa00000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+26397	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	7	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	3	0	881	904	20	957	1840	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+26784	0	Art\\Prop\\Natural\\Bones\\HumanBones\\PRP_Bones_HangingSkull_Red_000.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+27751	0	Art\\Creature\\Pell\\High_Priest\\High_Priest.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x40800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	86	87	88	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+27999	0	Art\\Creature\\TreeElemental\\TreeElemental.m3	Art\\Creature\\TreeElemental\\CRT_TreeElemental_Fiery_Color.tex	Art\\Creature\\TreeElemental\\CRT_TreeelEmental_Fiery_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	10	0x3f800000	0x3fa66666	0x40200000	0x00000000	0x00000000	0x00000000	0x41200000	0x00000000	0x00000000	0x00000000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	86	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28247	0	Art\\Creature\\Rat\\Rat.m3	Art\\Creature\\Rat\\Rat_GroupA_Default_Color.tex	Art\\Creature\\Rat\\Rat_GroupA_Default_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f000000	0x3f99999a	0x40c00000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28548	0	Art\\Prop\\Constructed\\Fence\\Protostar\\PRP_Fence_ProtostarSpaceGeneric_011.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28694	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28695	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28696	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28699	0	Art\\Creature\\Skeetch\\Skeetch.M3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28706	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	97	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28707	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	91	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28712	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28713	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28714	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28715	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28716	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28717	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28718	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28719	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28720	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28721	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Green_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28722	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28723	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28724	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28725	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28726	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28727	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	97	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28728	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28729	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28730	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28731	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28732	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28733	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Yellow_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	91	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28734	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28735	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28736	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28737	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28738	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28739	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	97	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28740	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28741	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28742	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28743	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28744	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28745	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Black_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	91	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28746	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28747	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28748	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28749	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28750	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28751	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	97	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28752	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28753	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28754	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28755	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28756	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28757	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Pink_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	91	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28775	0	Art\\Creature\\Chompacabra\\Chompacabra.m3	Art\\Creature\\Chompacabra\\chompacabra_groupa_default_black_color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28778	0	Art\\Creature\\Razortail\\Razortail.m3	Art\\Creature\\Razortail\\Razortail_Marauder_Red_Color.tex	Art\\Creature\\Razortail\\CRT_Razortail_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fa00000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28954	0	Art\\Creature\\Krogg\\Krogg_Heavy\\Krogg_Heavy.m3	Art\\Item\\Outfit\\Highwayman\\outfit_highwayman_m_white_color.tex						5	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40066666	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	77	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29092	0	Art\\Prop\\Constructed\\Bottles\\PRP_ProtostarBeerCan_000.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29520	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29521	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29522	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29523	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29524	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29525	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29526	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29527	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29528	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var01_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	97	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29529	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29530	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29531	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29532	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex	Art\\Creature\\Skeetch\\crt_skeetch_01_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	92	93	94	95	96	97	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29533	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29534	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29535	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29536	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29537	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29538	0	Art\\Creature\\Skeetch\\Skeetch.m3	Art\\Creature\\Skeetch\\Skeetch_groupA_var02_Color.tex	Art\\Creature\\Skeetch\\CRT_Skeetch_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	86	87	88	89	90	91	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29589	0	Art\\Prop\\Constructed\\MISC\\Food\\PRP_MISC_Food_Sandwich_000.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f99999a	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29591	0	Art\\Prop\\Constructed\\Sign\\Protostar\\PRP_Sign_ProtostarHorizontal_001.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f400000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29600	0	Art\\Prop\\Constructed\\Plushies\\PRP_Plushie_Grund_000.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+[Creature2OutfitGroupEntry]
+ID	creature2OutfitGroupId	creature2OutfitInfoId	weight
+8375	8375	7680	1
+8552	8552	7857	1
+8591	8591	7896	1
+9203	9203	8508	1
+9318	9318	8623	1
+9613	9613	8918	1
+9628	9628	8933	1
+9631	9631	8936	1
+9702	9689	8993	1
+9780	9763	9071	1
+9985	9889	8325	1
+9994	9893	9192	1
+10468	10178	9414	1
+10641	10279	9042	1
+[Creature2OverrideProperties]
+ID	creature2Id	unitPropertyIndex	unitPropertyValue
+10014	49220	7	0x4557a000
+10015	49220	8	0x3c75c28f
+10016	49220	9	0x42c80000
+10017	49220	32	0x41e00000
+10018	49220	33	0x41d00000
+10019	49220	34	0x41c80000
+10020	49220	35	0x44f60000
+10021	49220	36	0x44f38000
+10022	49220	38	0x43480000
+10023	49220	39	0x3f800000
+10024	49220	41	0x45997000
+10025	49220	42	0x45825000
+10026	49220	43	0x41c80000
+10027	49220	44	0x3f800000
+10028	49220	47	0x42400000
+10029	49221	7	0x4557a000
+10030	49221	8	0x3c75c28f
+10031	49221	9	0x42c80000
+10032	49221	32	0x41e00000
+10033	49221	33	0x41d00000
+10034	49221	34	0x41c80000
+10035	49221	35	0x44f60000
+10036	49221	36	0x44f38000
+10037	49221	38	0x43480000
+10038	49221	39	0x3f800000
+10039	49221	41	0x45997000
+10040	49221	42	0x45825000
+10041	49221	43	0x41c80000
+10042	49221	44	0x3f800000
+10043	49221	47	0x42400000
+10044	49222	7	0x4557a000
+10045	49222	8	0x3c75c28f
+10046	49222	9	0x42c80000
+10047	49222	32	0x41e00000
+10048	49222	33	0x41d00000
+10049	49222	34	0x41c80000
+10050	49222	35	0x44f60000
+10051	49222	36	0x44f38000
+10052	49222	38	0x43480000
+10053	49222	39	0x3f800000
+10054	49222	41	0x45997000
+10055	49222	42	0x45825000
+10056	49222	43	0x41c80000
+10057	49222	44	0x3f800000
+10058	49222	47	0x42400000
+10501	48728	100	0x40400000
+22621	69291	100	0x40400000
+25580	69237	7	0x46667800
+25581	69239	7	0x46667800
+25582	69240	7	0x46667800
+25608	69286	7	0x472f6e00
+25609	69287	7	0x475ab600
+25610	69288	7	0x472f6e00
+25611	69289	7	0x472f6e00
+25612	69290	7	0x475ab600
+25613	69291	7	0x472f6e00
+[ItemDisplay]
+ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture1	modelTextureIdObject00	modelTextureIdObject01	skinnedModel	skinnedModelL	skinnedTexture0	skinnedTexture1	modelTextureIdSkinned00	modelTextureIdSkinned01	attachedModel	modelAttachmentIdAttached	attachedTexture0	attachedTexture1	modelTextureIdAttached00	modelTextureIdAttached01	componentRegionFlags	componentPriority	skinMaskMap	skinColorMap	skinNormalMap	skinDyeMap	armorMaskMap	armorColorMap	armorNormalMap	armorDyeMap	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	soundImpactDescriptionId	ItemVisualTypeId	soundReplaceDescriptionId	itemColorSetId	dyeChannelFlags	modelPoseId	modelPoseBlend	shaderPreset00	shaderPreset01
+459	AMR_Arcane_Arcane_002_Boots	37					0	0	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_Arcane_002_Boots.M3				0	0		0			0	0	16777216	110						Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Color.tex	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Normal.tex	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Dye.tex	0	0	0	0	0	0	0	0	1	0	0x00000000	0	0
+462	AMR_Arcane_Arcane_002_Pants	34					0	0	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_Arcane_002_Pants.M3				0	0		0			0	0	524288	100						Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Color.tex	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Normal.tex	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Dye.tex	0	0	0	0	0	0	0	0	1	0	0x00000000	0	0
+463	AMR_Arcane_Arcane_002_Shoulders	36					0	0	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_Arcane_002_Shoulders.M3				0	0		0			0	0	131072	120						Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Color.tex	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Normal.tex	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Dye.tex	0	0	0	0	0	0	0	0	1	0	0x00000000	0	0
+502	AMR_E_Medium_024B_Battle_001B_Shoulders	11					0	0	Art\\Item\\Armor\\Medium\\Medium_024\\AMR_Medium_Medium_024_Shoulders.M3				0	0		0			0	0	131072	120						Art\\Item\\Armor\\Medium\\Medium_024\\AMR_Medium_024B_Color.tex	Art\\Item\\Armor\\Medium\\Medium_024\\AMR_Medium_024B_Normal.tex	Art\\Item\\Armor\\Medium\\Medium_024\\AMR_Medium_024B_Dye.tex	0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+605	AMR_Raid_Warrior_001_Head	17					0	0	Art\\Item\\Armor\\Raid\\Warrior_001\\AMR_Raid_Warrior_001_Head.M3				0	0		0			0	0	1114112	110						Art\\Item\\Armor\\Raid\\Warrior_001\\AMR_Raid_Warrior_001_Color.tex	Art\\Item\\Armor\\Raid\\Warrior_001\\AMR_Raid_Warrior_001_Normal.tex	Art\\Item\\Armor\\Raid\\Warrior_001\\AMR_Raid_Warrior_001_Dye.tex	127	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+638	CHR_Mechari_M_Face_Eldan_01	63					0	0	Art\\Character\\Mechari\\Male\\Heads\\Face_01.M3				0	0		0			0	0	540	25	Art\\Character\\Mechari\\Male\\Textures\\CHR_Mechari_M_Face_Mask.tex	Art\\Character\\Mechari\\Male\\Textures\\CHR_Face_Eldan_01_Mechari_M_Color.tex	Art\\Character\\Mechari\\Male\\Textures\\CHR_Face_Eldan_01_Mechari_M_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+1446	CHR_Human_F_Face_Yellow_08	63					0	0	Art\\Character\\Human\\Female\\Heads\\Face_08.M3				0	0		0			0	0	540	0		Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Face_Yellow_08_Color.tex	Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Face_08_Normal.tex						14	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+2211	CHR_Aurin_F_Ear_Default_08	65					0	0	Art\\Character\\Aurin\\Female\\Heads\\Ear_08.M3				0	0		0			0	0	72	15		Art\\Character\\Aurin\\Female\\Textures\\CHR_Aurin_F_Ear_Purple_08_Color.tex	Art\\Character\\Aurin\\Female\\Textures\\CHR_Aurin_F_Ear_08_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+2228	OUTFIT_JudgeCain_Cybernetic	33					0	0	Art\\Item\\Outfit\\JudgeCain\\OUTFIT_Judgecain.M3				0	0		0			0	0	0	110									86	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2404	CHR_Mechari_M_Hair_Red_04	66					0	0	Art\\Character\\Mechari\\Male\\Heads\\Hair_04.M3				0	0		0			0	0	28	20	Art\\Character\\Mechari\\Male\\Textures\\CHR_Hair_Mechari_M_Mask.tga	Art\\Character\\Mechari\\Male\\Textures\\CHR_Hair_Red_04_Mechari_M_Color.tex	Art\\Character\\Mechari\\Male\\Textures\\CHR_Hair_Red_04_Mechari_M_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2607	OUTFIT_Dregg_Berserker_Chest	184					0	0	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\AMR_Outfit_Dregg_Berserker_chest.M3				0	0		0			0	0	33521664	110						Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Color.tex	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2608	OUTFIT_Dregg_Berserker_Boots	188					0	0	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\AMR_Outfit_Dregg_Berserker_boots.M3				0	0		0			0	0	33521664	110						Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Color.tex	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2609	OUTFIT_Dregg_Berserker_Head	186					0	0	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\AMR_Outfit_Dregg_Berserker_Head.M3				0	0		0			0	0	33521664	110						Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Color.tex	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2610	OUTFIT_Dregg_Berserker_Gloves	189					0	0	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\AMR_Outfit_Dregg_Berserker_Gloves.M3				0	0		0			0	0	33521664	110						Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Color.tex	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2611	OUTFIT_Dregg_Berserker_Shoulder	187					0	0	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\AMR_Outfit_Dregg_Berserker_Shoulders.M3				0	0		0			0	0	33521664	110						Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Color.tex	Art\\Item\\Armor\\Outfit\\Dregg_Berserker\\Skeleton_000_Normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+3078	AMR_Exile_BlackHood_Head	186					0	0	Art\\Item\\Armor\\Exile\\Exile_Blackhood\\AMR_Exile_Exile_BlackHood_Head.M3				0	0		0			0	0	1114112	110						Art\\Item\\Armor\\Exile\\Exile_BlackHood\\Textures\\AMR_Exile_BlackHood_M_color.tex	Art\\Item\\Armor\\Exile\\Exile_BlackHood\\Textures\\AMR_Exile_BlackHood_M_normal.tex	Art\\Item\\Armor\\Exile\\Exile_BlackHood\\Textures\\AMR_Exile_BlackHood_dye.tex	127	128	0	0	0	0	0	0	7	0	0x00000000	0	0
+3171	CHR_Face_NONE_NPC	63					0	0					0	0		0			0	0	280	1									0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+3189	CHR_Mechari_F_Hair_Blue_06	66					0	0	Art\\Character\\Mechari\\Female\\Heads\\Hair_06.M3				0	0		0			0	0	4	20	Art\\Character\\Mechari\\Female\\Textures\\CHR_Hair_Mask.tex	Art\\Character\\Mechari\\Female\\Textures\\CHR_Hair_06A_Color.tex	Art\\Character\\Mechari\\Female\\Textures\\CHR_Hair_06A_Mechari_F_Normal.tex	Art\\Character\\Mechari\\Female\\Textures\\CHR_Hair_06A_Mechari_F_Dye.tex					0	0	0	0	0	0	0	15	0	0	0x00000000	0	0
+4905	CHR_Mechari_F_Ear_04	65					0	0					0	0		0			0	0	66	30		Art\\Character\\Mechari\\Female\\Textures\\CHR_Ear_04_Mechari_F_Color.tex	Art\\Character\\Mechari\\Female\\Textures\\CHR_Ear_04_Mechari_F_Normal.tex	Art\\Character\\Mechari\\Female\\Textures\\CHR_Ear_04_Mechari_F_Dye.tex					55	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+4939	AMR_Darkspur_Goon_White_Chest	33					0	0	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Outfit_Darkspur_goon_Chest.M3				0	0		0			0	0	2392064	110						Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_white_color.tex	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+4940	AMR_Darkspur_Goon_White_Head	35					0	0	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Outfit_Darkspur_goon_Head.M3				0	0		0			0	0	1114112	110						Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_white_color.tex	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+4941	AMR_Darkspur_Goon_White_Pants	34					0	0	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Outfit_Darkspur_Goon_Pants.M3				0	0		0			0	0	524288	110						Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_white_color.tex	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+4942	AMR_Darkspur_Goon_White_Boots	37					0	0	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Outfit_Darkspur_Goon_Boots.M3				0	0		0			0	0	16777216	110						Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_white_color.tex	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+4943	AMR_Darkspur_Goon_White_Gloves	38					0	0	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Outfit_Darkspur_Goon_Gloves.M3				0	0		0			0	0	8388608	110						Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_white_color.tex	Art\\Item\\Armor\\Outfit\\Darkspur_Goon\\AMR_Darkspur_Goon_normal.tex		0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+19898	1	118	0	0	1	1	0	1819	1818	0	0	1	0	0
+19908	0	123	118	0	1	1	0	1837	1819	0	0	2	0	0
+19909	0	123	0	0	1	0	0	1837	0	0	1	0	0	0
+19910	0	123	0	0	1	0	0	1837	0	0	2	0	0	0
+20022	0	250	162	0	1	1	0	0	1875	0	167	100	0	0
+20023	0	250	162	0	1	1	0	0	1875	0	166	100	0	0
+20066	1	117	0	0	2	0	0	446	0	0	100	0	0	0
+20318	1	118	0	0	2	1	0	1967	1656	0	1	2	0	0
+27883	0	177	0	0	4	0	0	0	0	0	30	0	0	0
+30166	0	1	0	0	4	0	0	0	0	0	39	0	0	0
+[PublicEventObjective]
+ID	publicEventId	publicEventObjectiveFlags	publicEventObjectiveTypeSpecificFlags	worldLocation2Id	publicEventTeamId	localizedTextId	localizedTextIdOtherTeam	localizedTextIdShort	localizedTextIdOtherTeamShort	publicEventObjectiveTypeEnum	count	objectId	failureTimeMs	targetGroupIdRewardPane	publicEventObjectiveCategoryEnum	liveEventIdCounter	publicEventObjectiveIdParent	questDirectionId	medalPointValue	localizedTextIdParticipantAdd	localizedTextIdStart	displayOrder
+1818	446	0	0	38909	1	441795	0	441796	0	6	0	5735	0	0	0	0	0	0	0	0	0	0
+1819	446	0	0	38925	1	441799	0	441800	0	9	1	0	0	0	0	0	0	0	0	0	0	0
+1821	446	1	0	38922	1	441903	0	441904	0	17	0	6818	0	0	0	0	0	0	0	0	0	0
+1822	446	0	0	0	1	442034	0	442035	0	8	2	0	0	0	0	0	0	0	0	0	0	0
+1834	446	0	0	0	1	442208	0	442209	0	8	3	0	0	0	0	0	0	0	0	0	0	0
+1835	446	0	0	0	1	442210	0	442211	0	8	3	0	0	0	0	0	0	0	0	0	0	0
+1837	446	0	0	0	1	442423	0	442424	0	3	3	6831	0	0	0	0	0	0	0	0	0	0
+1842	446	65536	0	39001	1	442550	0	442551	0	6	0	5753	0	0	0	0	0	0	0	0	0	0
+1854	446	33636352	0	39001	1	442730	0	442731	0	5	3	6871	0	12668	0	0	0	0	0	0	0	0
+1857	446	65536	0	38893	1	442826	0	442827	0	6	0	5755	0	0	0	0	0	0	0	0	0	0
+1858	446	65536	0	39109	1	443458	0	443459	0	6	0	5774	0	0	0	0	0	0	0	0	0	0
+1859	446	0	0	38847	1	442878	0	442879	0	6	0	5736	0	0	0	0	0	0	0	0	0	0
+1864	446	0	0	0	1	443088	0	443089	0	0	1	6855	0	0	0	0	0	0	0	0	0	0
+1865	446	0	0	0	1	443092	0	443093	0	0	1	6856	0	0	0	0	0	0	0	0	0	0
+1866	446	0	0	0	1	443096	0	443097	0	0	2	6854	0	0	0	0	0	0	0	0	0	0
+1869	446	0	0	0	1	443431	0	443432	0	14	1	6863	0	0	0	0	0	0	0	0	0	0
+1870	446	0	0	0	1	443434	0	443435	0	14	1	6864	0	0	0	0	0	0	0	0	0	0
+1871	446	0	0	0	1	443436	0	443437	0	14	1	6865	0	0	0	0	0	0	0	0	0	0
+1872	446	0	0	0	1	443438	0	443439	0	14	1	6868	0	0	0	0	0	0	0	0	0	0
+1873	446	0	0	0	1	443440	0	443441	0	0	1	6866	0	0	0	0	0	0	0	0	0	0
+1874	446	0	0	0	1	443442	0	443443	0	0	1	6867	0	0	0	0	0	0	0	0	0	0
+1875	446	33570816	0	0	1	443445	0	443446	0	5	3	6867	0	0	0	0	0	0	0	0	0	0
+1896	446	33554945	0	0	1	443969	0	443970	0	5	2	6867	0	0	0	0	0	0	0	0	0	0
+1914	446	65552	0	39166	1	444052	0	444053	0	17	0	6898	0	0	0	0	0	0	0	0	0	0
+1915	446	65552	0	39166	1	444055	0	444056	0	17	0	6899	0	6899	0	0	0	0	0	0	0	0
+1942	446	0	0	0	1	444827	0	444828	0	25	100	6867	0	0	0	0	0	0	0	0	0	0
+1951	446	66564	0	39287	1	445422	0	445423	0	16	3	0	0	6930	1	0	0	0	0	0	0	0
+1957	446	4	0	0	1	445672	0	445673	0	2	10	0	0	0	1	0	0	0	0	0	0	0
+1967	446	4	0	0	1	446305	0	446306	0	13	1	6867	132000	0	1	0	0	0	0	0	0	0
+1974	446	516	0	0	1	447454	0	447455	0	22	100	0	0	0	1	0	0	0	0	0	0	0
+1977	446	65536	0	39559	1	447661	0	447662	0	6	0	5894	0	0	0	0	0	0	0	0	0	0
+2001	446	132	0	0	1	448739	0	448740	0	3	1	7038	0	0	1	0	0	0	0	0	0	0
+4670	446	4	0	0	1	649366	0	649367	0	5	20	6867	0	0	1	0	0	0	0	0	0	0
+4671	446	33554432	0	0	1	650093	0	650094	0	8	1	0	0	0	0	0	0	0	0	0	0	0
+4707	446	5	0	0	1	656685	0	656686	0	25	0	0	1200000	0	1	0	0	0	0	0	0	0
+[Spell4]
+ID	description	spell4BaseIdBaseSpell	tierIndex	ravelInstanceId	castTime	spellDuration	spellCoolDown	targetMinRange	targetMaxRange	targetVerticalRange	casterInnateRequirement0	casterInnateRequirement1	casterInnateRequirementValue0	casterInnateRequirementValue1	casterInnateRequirementEval0	casterInnateRequirementEval1	targetBeginInnateRequirement	targetBeginInnateRequirementValue	targetBeginInnateRequirementEval	innateCostType0	innateCostType1	innateCost0	innateCost1	innateCostEMMId0	innateCostEMMId1	channelInitialDelay	channelMaxTime	channelPulseTime	localizedTextIdActionBarTooltip	stackPriority	spell4VisualGroupId	spell4IdCastEvent00	spell4IdCastEvent01	spell4IdCastEvent02	spell4IdCastEvent03	spell4ReagentId00	spell4ReagentId01	spell4ReagentId02	spell4RunnerId00	spell4RunnerId01	runnerTargetTypeEnum00	runnerTargetTypeEnum01	prerequisiteIdRunner00	prerequisiteIdRunner01	abilityChargeCount	abilityRechargeTime	abilityRechargeCount	thresholdTime	abilityPointCost	trainingCost	spellChannelFlags	ignoreFollowTimeMs	spell4IdMechanicAlternateSpell	spell4IdPetSwitch	spell4TagId00	spell4TagId01	spell4TagId02	spell4TagId03	spell4TagId04	localizedTextIdCasterIconSpellText	localizedTextIdPrimaryTargetIconSpellText	localizedTextIdSecondaryTargetIconSpellText	localizedTextIdLASTier	localizedTextIdTooltipCastInfo	localizedTextIdTooltipCostInfo	tooltipCastTime	spell4AoeTargetConstraintsId	spell4ConditionsIdCaster	spell4ConditionsIdTarget	spell4CCConditionsIdCaster	spell4CCConditionsIdTarget	spellCoolDownIdGlobal	spellCoolDownId00	spellCoolDownId01	spellCoolDownId02	spell4GroupListId	missileSpeed	minMissileSpeed	spell4ClientMissileId00	spell4ClientMissileId01	spell4ClientMissileId02	spell4ClientMissileId03	spell4ClientMissileId04	spell4ClientMissileId05	globalCooldownEnum	propertyFlags	uiFlags	spell4StackGroupId	prerequisiteIdCasterCast	prerequisiteIdTargetCast	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	castEventConditionEnum00	castEventConditionEnum01	castEventConditionEnum02	castEventConditionEnum03	castEventTargetFlags00	castEventTargetFlags01	castEventTargetFlags02	castEventTargetFlags03	spellCastStealthChange	prerequisiteIdAoeTarget	prerequisiteIdAoePreferredTarget
+34131	[TELEGRAPH](ct) Humanoid 2H Sword (Base - DPS) Hack and Slash - Prog - Tier 1	20104	1	0	2600	0	0	0x00000000	0x40e00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	667	3300	2633	0	100	5894	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	124	1	15	6	0	100	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+34552	[TELEGRAPH](ct) Humanoid Unarmed (Shared) - Flourishing Combo - Prog - Tier 1	20522	1	0	3600	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	11810	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	116	1	15	1	0	0	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+35717	[TELEGRAPH](ct) Humanoid 2H Sword (Air - DPS) - Whirling Wind - PBAE - Tier 1	21355	1	0	2800	0	0	0x00000000	0x41200000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1000	4000	250	0	100	6359	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	356	1	15	1	0	0	0	0	0	1042	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+47229	W2183 - PE446 - Door Lock Object 3 - Unlock Signals - KLW - Tier 1	31170	1	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	262696	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+47230	W2183 - PE446 - Door Lock Object 1 - Unlock Signal - KLW - Tier 1	31171	1	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	262696	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+47274	W2183 - PE446 - Beverage Endorsement - TDG - Tier 1	31214	1	0	0	0	1000	0x00000000	0x42480000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	445017	100	10016	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	445014	445015	445016	0	0	0	0	0	4	4	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	1024	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+47396	W2183 - PE446 - Sandwich Endorsement - TDG - Tier 1	31331	1	0	0	0	1000	0x00000000	0x42480000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	446120	100	10065	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	446117	446118	446119	0	0	0	0	0	4	4	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+47446	W2183 - PE446 - Gauntlet Homegame Endorsement - TDG - Tier 1	31377	1	0	0	0	1000	0x00000000	0x42480000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	446688	100	10081	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	446685	446686	446687	0	0	0	0	0	4	4	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+47509	W2183 - PE446 - Plushie Grund Endorsement - TDG - Tier 1	31440	1	0	0	0	1000	0x00000000	0x42480000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	447213	100	10139	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	447210	447211	447212	0	0	0	0	0	4	4	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+47541	W2183 - PE446 - Hanging Skull Endorsement - TDG - Tier 1	31472	1	0	0	0	1000	0x00000000	0x42480000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	447438	100	10152	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	447435	447436	447437	0	0	0	0	0	4	4	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+47849	Shiphand: The Gauntlet - W2183 - PE446 - Transport to the Nightflare - Yes/No CSI - Malgrave - KDM - Tier 1	31762	1	0	0	0	100	0x00000000	0x40400000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	4	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	6	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+48038	Shiphand: The Gauntlet - W2183 - PE446 - Leave the Instance - Yes/No CSI  - KDM - Tier 1	31942	1	0	0	0	100	0x00000000	0x40400000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	4	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	6	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+49792	[TELEGRAPH](ct) Humanoid 2H Sword (Shared) Searing Strikes - Prog - Tier 1	32722	1	0	0	0	0	0x00000000	0x40e00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	667	3300	2633	0	100	10576	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	124	1	15	6	0	100	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+49928	[TELEGRAPH](ct) Humanoid 2H Sword (Fire - DPS) - Brush Fire - LAE - Tier 1	32785	1	0	0	0	0	0x00000000	0x41600000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	10605	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	126	1	15	6	0	0	0	0	0	1040	0	0	0	0	0	0	0	0	3	10485760	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+50007	[TELEGRAPH](ct) Humanoid 2H Sword (Air - DPS) - Tempest Strike - GTAE  - Tier 1	32807	1	0	4000	0	7000	0x00000000	0x41200000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	10623	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	237	1	15	1	0	0	0	0	0	1043	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+50103	[TELEGRAPH](ct) Humanoid 2H Sword (Air - DPS) - Kiss of the Wind - Prog - Tier 1	32884	1	0	0	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	10655	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	740	1	15	1	0	0	0	0	0	1038	0	0	0	0	0	0	0	0	3	8388608	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+51329	[TELEGRAPH](ct) Humanoid 2H Sword (Boss) (Air - DPS) - Storm of Vengeance - GTAE - Tier 1	34019	1	0	5750	0	0	0x00000000	0x41200000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	11718	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	746	1	15	1	0	0	0	0	0	1042	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+51828	[TELEGRAPH](ct) Humanoid Rifle (Base - rDPS) - Shell Storm - Prog - Tier 1	34235	1	0	2500	0	0	0x00000000	0x41700000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	15562	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	119	1	15	1	0	100	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+54212	[TELEGRAPH](ct) Battlebot (Base - DPS) - Default Attack Sequence - Prog - Tier 1	35393	1	0	3500	0	0	0x00000000	0x41400000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	12278	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	119	1	15	1	0	100	0	0	0	1038	30	0	7345	7346	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+54241	[TELEGRAPH](ct) Humanoid Claws (Base - DPS) - Slashing Strikes - Prog - Tier 1	35417	1	0	1083	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	333	3600	3267	0	100	12286	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	116	1	15	1	0	0	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+54299	[TELEGRAPH](ct) Humanoid Claws (Base - DPS) - Feet of Fury - LAE - Tier 1	35439	1	0	1250	0	5000	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	333	3600	3267	0	100	12297	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	116	1	15	1	0	0	0	0	0	1040	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+55371	[TELEGRAPH](ct) Humanoid 2H Staff (Air - rDPS) - Bad Weather - Prog - Tier 1	35866	1	0	2900	0	0	0x00000000	0x41f00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	12530	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	237	1	15	1	1	0	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+55401	[TELEGRAPH](ct) Humanoid 2H Staff (Air - rDPS) - Lightning Zap - LAE - Tier 1	35872	1	0	3000	0	6000	0x00000000	0x41a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	12531	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	237	1	15	1	1	0	0	0	0	1040	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+55531	[DEPR_TELEGRAPH] Humanoid 2H Staff (Air - rDPS) - Lightning Zap - LAE - Tier 1	35916	1	0	3000	0	5000	0x00000000	0x42700000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	12531	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	237	1	15	1	1	0	0	0	0	1040	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+74700	[TELEGRAPH](ct) Pell High Priest 2H Staff Boss (Earth - mSupport) - Sandstorm - Prog - Tier 1	51042	1	0	3500	0	0	0x00000000	0x41200000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	19768	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	742	1	15	1	1	0	0	0	0	1038	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+74724	[TELEGRAPH](ct) Pell High Priest 2H Staff Boss (Earth - mSupport) - Ground Support - Complex - Tier 1	51061	1	0	0	0	0	0x00000000	0x41700000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	19782	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	745	1	15	1	1	0	0	0	0	1044	0	0	0	0	0	0	0	0	3	12582912	4	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+[Spell4Base]
+ID	localizedTextIdName	spell4HitResultId	spell4TargetMechanicId	spell4TargetAngleId	spell4PrerequisiteId	spell4ValidTargetId	targetGroupIdCastGroup	creature2IdPositionalAoe	parameterAEAngle	parameterAEMaxAngle	parameterAEDistance	parameterAEMaxDistance	targetGroupIdAoeGroup	spell4BaseIdPrerequisiteSpell	worldZoneIdZoneRequired	spell4SpellTypesIdSpellType	icon	castMethod	school	spellClass	weaponSlot	castBarType	mechanicAggressionMagnitude	mechanicDominationMagnitude	modelSequencePriorityCaster	modelSequencePriorityTarget	classIdPlayer	clientSideInteractionId	targetingFlags	telegraphFlagsEnum	localizedTextIdLASTierPoint	lasTierPointTooltipData00	lasTierPointTooltipData01	lasTierPointTooltipData02	lasTierPointTooltipData03	lasTierPointTooltipData04	lasTierPointTooltipData05	lasTierPointTooltipData06	lasTierPointTooltipData07	lasTierPointTooltipData08	lasTierPointTooltipData09
+20104	258315	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+20522	265030	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+21355	285304	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31170	444787	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4	Icon_ItemMisc_Cog	0	0	40	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31171	444788	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4	Icon_ItemMisc_Cog	0	0	40	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31214	445018	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	2608	4	sprDC_ProtostarLogo	5	0	39	0	1	0x00000000	0x00000000	0	0	0	921	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31331	446121	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	2608	4	sprDC_ProtostarLogo	5	0	39	0	1	0x00000000	0x00000000	0	0	0	920	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31377	446689	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	2608	4	sprDC_ProtostarLogo	5	0	39	0	1	0x00000000	0x00000000	0	0	0	922	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31440	447214	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	2608	4	sprDC_ProtostarLogo	5	0	39	0	1	0x00000000	0x00000000	0	0	0	924	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31472	447439	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	2608	4	sprDC_ProtostarLogo	5	0	39	0	1	0x00000000	0x00000000	0	0	0	923	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31762	449668	8	5	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4		5	0	40	0	1	0x00000000	0x00000000	0	0	0	897	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+31942	451684	8	5	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4		5	0	40	0	1	0x00000000	0x00000000	0	0	0	898	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+32722	459770	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+32785	460403	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+32807	460753	1	8	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	0	40	0	1	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+32884	461504	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+34019	465440	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	0	40	0	1	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+34235	468960	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	2	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+35393	480700	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	2	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+35417	480987	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+35439	481674	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	2	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+35866	488731	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	2	40	0	1	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+35872	488800	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	2	40	0	1	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+35916	489195	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	1		8	2	40	0	1	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+51042	615435	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+51061	615638	1	14	1	1	1	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	25		8	1	40	0	1	0x00000000	0x00000000	4	1	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+[Spell4Effects]
+ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	flags	dataBits00	dataBits01	dataBits02	dataBits03	dataBits04	dataBits05	dataBits06	dataBits07	dataBits08	dataBits09	innateCostPerTickType0	innateCostPerTickType1	innateCostPerTick0	innateCostPerTick1	emmComparison	emmValue	threatMultiplier	spell4EffectGroupListId	prerequisiteIdCasterApply	prerequisiteIdTargetApply	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	prerequisiteIdTargetSuspend	parameterType00	parameterType01	parameterType02	parameterType03	parameterValue00	parameterValue01	parameterValue02	parameterValue03	phaseFlags	orderIndex
+67098	34131	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f2e147b	0x3f2e147b	0x00000000	0x00000000	14	0
+67101	34131	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f8ccccd	0x3f8ccccd	0x00000000	0x00000000	16	1
+67102	34131	1	3	0	0	0	0	0	3	1073741824	1073741824	200	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16	2
+68414	34552	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f12b021	0x3f12b021	0x00000000	0x00000000	340	0
+111394	47396	1	34	0	0	0	5000	0	4	4	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+111395	47396	2	81	0	10	0	0	0	1	16750	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+111396	47396	1	65	0	10	0	0	0	39238	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+111397	47396	1	77	0	10	0	6000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	3
+111398	47396	1	4	0	10	0	6000	0	27	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	4
+111399	47396	1	4	0	10	0	4999	0	26	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	5
+111400	47396	2	97	0	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	6
+111446	47446	1	34	0	0	0	5000	0	8	8	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+111447	47446	2	81	0	10	0	0	0	1	16750	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+111448	47446	1	65	0	10	0	0	0	39238	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+111449	47446	1	77	0	10	0	6000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	3
+111450	47446	1	4	0	10	0	6000	0	27	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	4
+111451	47446	1	4	0	10	0	4999	0	26	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	5
+111452	47446	2	97	0	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	6
+111630	47509	1	34	0	0	0	5000	0	16	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+111631	47509	2	81	0	10	0	0	0	1	16750	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+111632	47509	1	65	0	10	0	0	0	39238	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+111633	47509	1	77	0	10	0	6000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	3
+111634	47509	1	4	0	10	0	6000	0	27	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	4
+111635	47509	1	4	0	10	0	4999	0	26	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	5
+111636	47509	2	97	0	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	6
+111704	47541	1	34	0	0	0	5000	0	32	32	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+111705	47541	2	81	0	10	0	0	0	1	16750	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+111706	47541	1	65	0	10	0	0	0	39238	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+111707	47541	1	77	0	10	0	6000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	3
+111708	47541	1	4	0	10	0	6000	0	27	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	4
+111709	47541	1	4	0	10	0	4999	0	26	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	5
+111710	47541	2	97	0	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	6
+112290	47396	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	7
+112291	47446	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	7
+112292	47509	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	7
+112293	47541	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	7
+112503	47849	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+113004	48038	2	17	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+113807	47274	1	81	0	0	0	0	0	5	17236	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+113808	47274	2	81	0	10	0	0	0	1	16750	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+113809	47274	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+113810	47274	2	97	0	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	3
+113811	47274	1	34	0	0	0	5000	0	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	4
+113812	47274	1	4	0	10	0	6000	0	27	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	5
+113813	47274	1	4	0	10	0	4999	0	26	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	6
+113814	47274	1	65	0	10	0	0	0	39238	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	7
+113815	47274	1	77	0	10	0	6000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	8
+113821	47274	1	81	0	0	0	0	0	5	17236	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	9
+113827	47396	1	81	0	0	0	0	0	5	17236	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	8
+113828	47446	1	81	0	0	0	0	0	5	17236	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	8
+113829	47509	1	81	0	0	0	0	0	5	17236	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	8
+113830	47541	1	81	0	0	0	0	0	5	17236	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	8
+114385	34131	4	4	0	0	0	0	0	16	0	0	1	0	0	0	248	0	0	0	0	0	0	0	0	0x3f800000	0	27883	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16	3
+117291	34131	1	35	0	0	0	1400	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16	4
+118191	49792	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f2353f8	0x3f2353f8	0x00000000	0x00000000	84	0
+118194	49792	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f845a1d	0x3f845a1d	0x00000000	0x00000000	128	1
+118195	49792	1	3	0	0	0	0	64	3	1073741824	1073741824	200	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	128	2
+118196	49792	4	3	0	0	0	0	64	4	1073741824	1073741824	200	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	128	3
+118197	49792	1	35	0	0	0	1200	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	128	4
+118577	49928	1	3	0	0	0	0	0	3	1098907648	1098907648	1000	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+118578	49928	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	2	12	0	0	0x408a978d	0x408a978d	0x00000000	0x00000000	-65505	1
+118579	49928	1	35	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	2
+118632	35717	4	8	1	0	0	0	0	1065353216	0	49888	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3ef22d0e	0x3ef22d0e	0x00000000	0x00000000	-61441	0
+118755	35717	4	8	1	0	0	0	64	1065353216	0	49888	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f8a9fbe	0x3f8a9fbe	0x00000000	0x00000000	4096	1
+118893	50007	6	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x408a978d	0x408a978d	0x00000000	0x00000000	-64514	0
+119201	50103	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f27ae14	0x3f27ae14	0x00000000	0x00000000	-65474	0
+119206	50103	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3fa1cac1	0x3fa1cac1	0x00000000	0x00000000	64	1
+119421	50103	1	35	0	0	0	1500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	128	2
+120836	51329	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f8a9fbe	0x3f8a9fbe	0x00000000	0x00000000	15	0
+120901	51329	1	35	0	0	0	1500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	16	1
+120912	51329	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x400a9fbe	0x400a9fbe	0x00000000	0x00000000	-65520	2
+122316	51828	4	8	2	0	0	0	1	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	3	12	0	0	0x3f0bc6a8	0x3f0bc6a8	0x00000000	0x00000000	-65505	0
+122317	51828	1	35	0	0	0	1000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	32	1
+122335	51828	4	8	2	0	0	0	65	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	3	12	0	0	0x3fd08312	0x3fd08312	0x00000000	0x00000000	32	2
+122893	34552	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f7a1cac	0x3f7a1cac	0x00000000	0x00000000	1024	1
+123124	34552	1	35	0	0	0	1500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1024	2
+128170	54212	4	8	1	0	0	0	1	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	12	1	0	0	0x3f0ed917	0x3f0ed917	0x00000000	0x00000000	30	0
+128171	54212	4	8	2	0	0	0	65	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	12	3	0	0	0x3f73b646	0x3f73b646	0x00000000	0x00000000	32	1
+128172	54212	1	35	0	0	0	1500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65504	2
+128246	54241	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3e6b851f	0x3e6b851f	0x00000000	0x00000000	14	0
+128247	54241	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3ebe76c9	0x3ebe76c9	0x00000000	0x00000000	16	1
+128248	54241	1	35	0	0	0	1200	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65504	2
+128446	54299	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f8a9fbe	0x3f8a9fbe	0x00000000	0x00000000	4	0
+128447	54299	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x400a9fbe	0x400a9fbe	0x00000000	0x00000000	8	1
+128448	54299	1	35	0	0	0	1200	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65528	2
+132101	55371	4	8	3	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	12	4	0	0	0x3f25a1cb	0x3f25a1cb	0x00000000	0x00000000	31	0
+132102	55371	4	8	3	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	12	4	0	0	0x3f8d4fdf	0x3f8d4fdf	0x00000000	0x00000000	-65504	1
+132162	55401	4	8	3	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	12	4	0	0	0x3f8a9fbe	0x3f8a9fbe	0x00000000	0x00000000	31	0
+132527	55531	4	8	3	0	0	0	64	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	12	4	0	0	0x3f800000	0x3f800000	0x00000000	0x00000000	31	0
+132533	55371	1	35	0	0	0	1400	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	32	2
+134580	55531	1	35	0	0	0	1000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65504	1
+142043	55401	1	35	0	0	0	1000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-65520	1
+179941	47230	2	107	0	0	0	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+179942	47229	2	107	0	0	0	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+179955	47229	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	1
+179956	47229	2	81	0	0	0	0	0	5	16465	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+179957	47229	2	81	0	0	0	0	0	5	16479	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	3
+179958	47230	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	1
+179959	47230	2	81	0	0	0	0	0	5	16464	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+184039	35717	1	35	0	0	0	1000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	4096	2
+184040	50007	1	35	0	0	0	1000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	512	1
+192351	74700	4	8	1	0	0	0	0	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f0d0e56	0x3f0d0e56	0x00000000	0x00000000	126	0
+192357	74700	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x3f92f1aa	0x3f92f1aa	0x00000000	0x00000000	128	1
+192409	74700	1	35	0	0	0	1200	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	128	2
+192443	74724	4	8	1	0	0	0	64	1065353216	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	1	12	0	0	0x408a978d	0x408a978d	0x00000000	0x00000000	168	0
+192473	74724	1	35	0	0	0	6500	32	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	1
+[Spell4Telegraph]
+ID	spell4Id	telegraphDamageId
+85	34131	107
+11025	49792	5803
+11026	49792	5802
+11156	49928	5832
+11161	49928	5838
+11164	35717	725
+11257	50007	5865
+11258	50007	5866
+11259	50007	5867
+11260	50007	5868
+11261	50007	5869
+11262	50007	5870
+11263	50007	5871
+11264	50007	5872
+11265	50007	5873
+11356	50103	5896
+11357	50103	5897
+11358	50103	5898
+12596	51329	6966
+13828	34552	7168
+13829	34552	7169
+13830	34552	7170
+13831	34552	7171
+13832	34552	7172
+13833	34552	7173
+14866	54212	7621
+14867	54212	7622
+14979	54241	7655
+14984	54299	7659
+14985	54299	7660
+16094	55371	7918
+16095	55371	7919
+16096	55371	7920
+16097	55371	7921
+16098	55371	7923
+16099	55401	7924
+16129	55401	7927
+16130	55401	7928
+16131	55401	7929
+16132	55401	7930
+16223	55531	7924
+16224	55531	7927
+16225	55531	7928
+16226	55531	7929
+16227	55531	7930
+28225	51828	10927
+37744	74700	13509
+37745	74700	13510
+37779	74724	13511
+37780	74724	13512
+37781	74724	13513
+37782	74724	13514
+37783	74724	13515
+37784	74724	13516
+45022	35717	14843
+45023	35717	14844
+45024	35717	14845
+45025	35717	14846
+45116	54241	7656
+45117	54241	14869
+45121	54299	7661
+[SpellPhase]
+ID	phaseDelay	phaseFlags	orderIndex	spell4IdOwner
+399	0	0	0	34131
+400	666	0	1	34131
+401	400	0	2	34131
+402	567	0	3	34131
+403	833	0	4	34131
+601	0	0	0	34552
+602	300	0	1	34552
+603	200	0	2	34552
+604	316	0	3	34552
+605	250	0	4	34552
+606	384	0	5	34552
+607	250	0	6	34552
+608	416	0	7	34552
+609	150	0	8	34552
+610	200	0	9	34552
+611	100	0	10	34552
+612	500	0	11	34552
+1487	1000	0	0	35717
+1488	150	0	1	35717
+1489	150	0	2	35717
+1490	150	0	3	35717
+1491	150	0	4	35717
+1492	150	0	5	35717
+1493	150	0	6	35717
+1494	150	0	7	35717
+1495	150	0	8	35717
+1496	150	0	9	35717
+1497	150	0	10	35717
+1498	150	0	11	35717
+1499	150	0	12	35717
+9141	0	0	0	49792
+9142	100	0	1	49792
+9143	566	0	2	49792
+9144	34	0	3	49792
+9145	366	0	4	49792
+9146	118	0	5	49792
+9147	449	0	6	49792
+9148	683	0	7	49792
+9149	350	0	8	49792
+9218	2000	0	0	49928
+9219	250	0	1	49928
+9220	250	0	2	49928
+9221	250	0	3	49928
+9222	250	0	4	49928
+9229	1000	0	0	50007
+9230	500	0	1	50007
+9231	500	0	2	50007
+9232	250	0	3	50007
+9233	100	0	4	50007
+9234	150	0	5	50007
+9235	750	0	6	50007
+9236	100	0	7	50007
+9237	150	0	8	50007
+9238	500	0	9	50007
+9265	0	0	0	50103
+9266	500	0	1	50103
+9267	600	0	2	50103
+9268	666	0	3	50103
+9269	400	0	4	50103
+9270	600	0	5	50103
+9271	800	0	6	50103
+9272	200	0	7	50103
+9398	1750	0	0	51329
+9399	1000	0	1	51329
+9400	1000	0	2	51329
+9401	1000	0	3	51329
+9402	1000	68	4	51329
+9632	500	4	0	51828
+9633	200	0	1	51828
+9634	200	0	2	51828
+9635	300	0	3	51828
+9636	500	0	4	51828
+9637	300	0	5	51828
+9638	500	0	6	51828
+10421	250	0	0	54212
+10422	250	0	1	54212
+10423	500	0	2	54212
+10424	500	0	3	54212
+10425	500	4	4	54212
+10426	500	0	5	54212
+10427	1000	0	6	54212
+10428	0	0	0	54241
+10429	33	0	1	54241
+10430	200	0	2	54241
+10431	233	0	3	54241
+10432	367	0	4	54241
+10433	250	0	5	54241
+10455	0	0	0	54299
+10456	600	0	1	54299
+10457	200	0	2	54299
+10458	200	0	3	54299
+10459	250	0	4	54299
+11231	400	0	0	55371
+11232	500	0	1	55371
+11233	500	0	2	55371
+11234	500	0	3	55371
+11235	500	0	4	55371
+11236	500	0	5	55371
+11244	1000	0	0	55401
+11245	500	0	1	55401
+11246	500	0	2	55401
+11247	500	0	3	55401
+11248	500	4	4	55401
+11317	400	0	0	55531
+11318	600	0	1	55531
+11319	500	0	2	55531
+11320	500	0	3	55531
+11321	500	0	4	55531
+11322	500	0	5	55531
+19157	0	0	0	74700
+19158	500	0	1	74700
+19159	500	0	2	74700
+19160	500	0	3	74700
+19161	500	0	4	74700
+19162	500	0	5	74700
+19163	500	0	6	74700
+19164	500	0	7	74700
+19165	750	0	8	74700
+19168	0	0	0	74724
+19169	500	0	1	74724
+19170	1500	0	2	74724
+19171	500	0	3	74724
+19172	750	0	4	74724
+19173	500	0	5	74724
+19174	750	0	6	74724
+19175	500	4	7	74724
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+6818	0	1	48580	0	0	0	0	0	0
+6831	0	1	48682	48683	48684	0	0	0	0
+6854	443034	1	48511	48499	69258	69257	0	0	0
+6855	0	1	48491	69254	0	0	0	0	0
+6856	443039	1	48529	69255	0	0	0	0	0
+6863	0	1	48588	48589	48591	69309	69310	69311	0
+6864	0	1	48516	48518	48519	69302	69303	69304	0
+6865	0	1	48557	48558	69306	69307	0	0	0
+6866	0	1	48579	69308	0	0	0	0	0
+6867	0	1	48554	69305	0	0	0	0	0
+6868	0	1	48493	48510	69300	69301	0	0	0
+6869	0	1	48461	48765	48793	48833	48835	48842	0
+6870	0	1	48843	48844	48863	48865	48866	48867	0
+6871	0	11	6869	6870	0	0	0	0	0
+6898	0	1	48945	0	0	0	0	0	0
+6899	0	1	48950	0	0	0	0	0	0
+6930	0	9	49545	49544	49543	49542	0	0	0
+7038	448752	1	49218	49429	49486	49536	49573	0	0
+12664	0	1	48461	48765	48793	48833	48835	48842	48843
+12665	0	1	48844	48863	48865	48866	48867	0	0
+12666	0	1	69237	69239	69240	69241	69242	69243	69244
+12667	0	1	69246	69247	69248	69250	69251	0	0
+12668	0	11	12664	12665	12666	12667	0	0	0
+[TelegraphDamage]
+ID	telegraphSubtypeEnum	damageShapeEnum	param00	param01	param02	param03	param04	param05	telegraphTimeStartMs	telegraphTimeEndMs	telegraphTimeRampInMs	telegraphTimeRampOutMs	xPositionOffset	yPositionOffset	zPositionOffset	rotationDegrees	telegraphDamageFlags	targetTypeFlags	phaseFlags	prerequisiteIdCaster	spellThresholdRestrictionFlags	displayFlags	opacityModifier	displayGroup
+107	0	7	0x3f800000	0x41200000	0x41000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0xbfc00000	0x00000000	20480	1	-1	0	-1	14	-1	0
+725	0	0	0x40c00000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	20480	0	-1	0	-1	14	-1	0
+5802	0	7	0x3f800000	0x41200000	0x41000000	0x00000000	0x00000000	0x00000000	1634	2317	0	0	0x00000000	0x00000000	0xbfc00000	0x00000000	3166208	1	128	0	-1	14	-1	0
+5803	0	4	0x00000000	0x40b00000	0x43340000	0x00000000	0x00000000	0x00000000	0	1634	0	0	0x00000000	0x00000000	0xc0300000	0x00000000	2641920	1	84	0	-1	14	-1	0
+5832	0	7	0x40000000	0x41700000	0x41800000	0x00000000	0x00000000	0x00000000	0	3000	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1069088	1	-1	0	-1	14	-1	0
+5838	0	0	0x40400000	0x41700000	0x41000000	0x00000000	0x00000000	0x00000000	0	3250	1500	0	0x00000000	0x00000000	0x00000000	0x00000000	4718592	1	-65505	0	-1	14	-1	0
+5865	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	500	1500	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1331200	2	2	0	-1	15	-1	0
+5866	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	1000	2000	0	0	0x41a00000	0x00000000	0x00000000	0x00000000	1331200	2	4	0	-1	15	-1	0
+5867	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	1250	2250	0	0	0xc1200000	0x00000000	0x41a00000	0x00000000	1331200	2	8	0	-1	15	-1	0
+5868	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	1350	2350	0	0	0x41200000	0x00000000	0xc0a00000	0x00000000	1331200	2	16	0	-1	15	-1	0
+5869	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	1500	2500	0	0	0x41700000	0x00000000	0x41c80000	0x00000000	1331200	2	32	0	-1	15	-1	0
+5870	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	2250	3250	0	0	0xc1200000	0x00000000	0xc1200000	0x00000000	1331200	2	64	0	-1	15	-1	0
+5871	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	2350	3350	0	0	0x41200000	0x00000000	0x41200000	0x00000000	1331200	2	128	0	-1	15	-1	0
+5872	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	2500	3500	0	0	0xc1a00000	0x00000000	0x41200000	0x00000000	1331200	2	256	0	-1	15	-1	0
+5873	0	0	0x40400000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	3000	4000	0	0	0xc0a00000	0x00000000	0x41200000	0x00000000	1331200	2	512	0	-1	15	-1	0
+5896	0	7	0x3fc00000	0x41880000	0x41200000	0x00000000	0x00000000	0x00000000	0	1200	0	0	0x00000000	0x00000000	0x00000000	0x00000000	544768	0	6	0	-1	15	-1	2
+5897	0	4	0x40000000	0x40a00000	0x42b40000	0x00000000	0x00000000	0x00000000	750	2800	450	0	0x00000000	0x00000000	0x00000000	0x00000000	20480	0	56	0	-1	15	-1	3
+5898	0	7	0x40000000	0x41880000	0x41a00000	0x00000000	0x00000000	0x00000000	2000	3766	800	0	0x00000000	0x00000000	0x00000000	0x00000000	1069056	0	192	0	-1	15	-1	4
+6966	0	0	0x41a00000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0	5750	1750	0	0x00000000	0x00000000	0x00000000	0x00000000	2641920	1	-1	0	-1	15	-1	0
+7168	0	0	0x40000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0	2566	0	0	0x00000000	0x00000000	0x00000000	0x00000000	266240	1	-63489	0	-1	15	-1	0
+7169	0	4	0x40900000	0x40a00000	0x42700000	0x00000000	0x00000000	0x00000000	0	500	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1052672	1	-65532	0	-1	15	-1	0
+7170	0	4	0x40900000	0x40a00000	0x42a00000	0x00000000	0x00000000	0x00000000	600	1066	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1052672	1	-65520	0	-1	15	-1	0
+7171	0	4	0x40900000	0x40a00000	0x42c80000	0x00000000	0x00000000	0x00000000	1200	1700	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1052672	1	-65472	0	-1	15	-1	0
+7172	0	4	0x40900000	0x40a00000	0x42f00000	0x00000000	0x00000000	0x00000000	1800	2266	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1052672	1	-65280	0	-1	15	-1	0
+7173	0	7	0x3f800000	0x41880000	0x40c00000	0x00000000	0x00000000	0x00000000	2344	2566	0	0	0x00000000	0x00000000	0xbf800000	0x00000000	1052672	1	-64512	0	-1	15	-1	0
+7621	0	7	0x40a00000	0x41a00000	0x41700000	0x00000000	0x00000000	0x00000000	2100	2700	0	0	0x00000000	0x00000000	0x00000000	0x00000000	9441280	1	-65504	0	-1	15	-1	0
+7622	0	7	0x40200000	0x41a00000	0x41700000	0x00000000	0x00000000	0x00000000	0	2100	0	0	0x00000000	0x00000000	0x00000000	0x00000000	8392704	1	-65506	0	-1	15	-1	0
+7655	0	4	0x40900000	0x40900000	0x42700000	0x00000000	0x00000000	0x00000000	0	933	0	0	0x00000000	0x00000000	0x00000000	0x42700000	4096	1	-1	0	-1	15	-1	0
+7656	0	4	0x40900000	0x40900000	0x42700000	0x00000000	0x00000000	0x00000000	0	933	0	0	0x00000000	0x00000000	0x00000000	0xc2700000	4096	1	-1	0	-1	15	-1	0
+7659	0	7	0x3dcccccd	0x41880000	0x40c00000	0x00000000	0x00000000	0x00000000	0	800	0	0	0x3f800000	0x00000000	0x3f800000	0x41700000	1052672	1	4	0	-1	15	-1	1
+7660	0	7	0x3dcccccd	0x41880000	0x40c00000	0x00000000	0x00000000	0x00000000	0	1000	0	0	0xbf800000	0x00000000	0x3f800000	0xc1700000	1052672	1	8	0	-1	15	-1	2
+7661	0	4	0x00000000	0x40000000	0x43340000	0x00000000	0x00000000	0x00000000	0	1000	0	0	0x00000000	0x00000000	0x00000000	0x00000000	4722688	1	12	0	-1	15	-1	3
+7918	0	0	0x40800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0	2900	0	0	0x00000000	0x00000000	0x00000000	0x00000000	20480	1	-1	0	-1	15	-1	1
+7919	0	7	0x40a00000	0x41a00000	0x40f00000	0x00000000	0x00000000	0x00000000	0	2900	0	0	0x00000000	0x00000000	0x00000000	0x00000000	20544	1	-65533	0	-1	0	-1	0
+7920	0	7	0x40a00000	0x41a00000	0x41700000	0x00000000	0x00000000	0x00000000	0	2900	0	0	0x00000000	0x00000000	0x00000000	0x00000000	20544	1	-65532	0	-1	0	-1	0
+7921	0	7	0x40a00000	0x41a00000	0x41b40000	0x00000000	0x00000000	0x00000000	0	2900	0	0	0x00000000	0x00000000	0x00000000	0x00000000	20544	1	-65512	0	-1	0	-1	0
+7923	0	7	0x40a00000	0x41a00000	0x41f00000	0x00000000	0x00000000	0x00000000	0	2900	0	0	0x00000000	0x00000000	0x00000000	0x00000000	20480	1	-65504	0	-1	15	-1	1
+7924	0	7	0x3f800000	0x41a00000	0x41b00000	0x00000000	0x00000000	0x00000000	0	1500	0	0	0x00000000	0x00000000	0xc0000000	0x00000000	282624	1	3	0	-1	15	-1	0
+7927	0	7	0x3f800000	0x41a00000	0x41b00000	0x00000000	0x00000000	0x00000000	1000	2500	0	0	0x40a00000	0x00000000	0xc0000000	0x00000000	282624	1	12	0	-1	15	-1	0
+7928	0	7	0x3f800000	0x41a00000	0x41b00000	0x00000000	0x00000000	0x00000000	1000	2500	0	0	0xc0a00000	0x00000000	0xc0000000	0x00000000	282624	1	12	0	-1	15	-1	0
+7929	0	7	0x3f800000	0x41a00000	0x41b00000	0x00000000	0x00000000	0x00000000	2000	3000	0	0	0x00000000	0x00000000	0xc0000000	0x42340000	1331200	1	16	0	-1	15	-1	0
+7930	0	7	0x3f800000	0x41a00000	0x41b00000	0x00000000	0x00000000	0x00000000	2000	3000	0	0	0x00000000	0x00000000	0xc0000000	0xc2340000	1331200	1	-65520	0	-1	15	-1	0
+10927	0	4	0x40400000	0x41880000	0x42080000	0x00000000	0x00000000	0x00000000	0	2001	0	0	0x00000000	0x00000000	0xbf800000	0x00000000	20480	1	-1	0	-1	14	-1	0
+13509	0	0	0x40e00000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0	3500	0	0	0x00000000	0x00000000	0x00000000	0x00000000	2641920	1	-1	0	-1	15	-1	0
+13510	0	4	0x40e00000	0x42200000	0x41f00000	0x00000000	0x00000000	0x00000000	0	3500	0	0	0x00000000	0x00000000	0x00000000	0x00000000	2641920	1	-1	0	-1	15	-1	0
+13511	0	7	0x40a00000	0x41880000	0x420c0000	0x00000000	0x00000000	0x00000000	0	2500	1000	0	0x00000000	0x00000000	0x00000000	0xc1a00000	1331200	1	8	0	-1	15	-1	1
+13512	0	7	0x40a00000	0x41880000	0x420c0000	0x00000000	0x00000000	0x00000000	0	2500	1000	0	0x00000000	0x00000000	0x00000000	0x41a00000	1331200	1	8	0	-1	15	-1	1
+13513	0	7	0x40a00000	0x41880000	0x420c0000	0x00000000	0x00000000	0x00000000	0	3750	2250	0	0x00000000	0x00000000	0x00000000	0xc2480000	1331200	1	32	0	-1	15	-1	2
+13514	0	7	0x40a00000	0x41880000	0x420c0000	0x00000000	0x00000000	0x00000000	0	3750	2250	0	0x00000000	0x00000000	0x00000000	0x42480000	1331200	1	32	0	-1	15	-1	2
+13515	0	7	0x40a00000	0x41880000	0x420c0000	0x00000000	0x00000000	0x00000000	0	5000	3500	0	0x00000000	0x00000000	0x00000000	0xc2a00000	1331200	1	128	0	-1	15	-1	3
+13516	0	7	0x40a00000	0x41880000	0x420c0000	0x00000000	0x00000000	0x00000000	0	5000	3500	0	0x00000000	0x00000000	0x00000000	0x42a00000	1331200	1	128	0	-1	15	-1	3
+14843	0	0	0x40800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	1800	2800	0	0	0x41000000	0x00000000	0x41000000	0x00000000	36982816	0	0	0	-1	14	-1	0
+14844	0	0	0x40800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	1800	2800	0	0	0x41000000	0x00000000	0xc1000000	0x00000000	36982816	0	0	0	-1	14	-1	0
+14845	0	0	0x40800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	1800	2800	0	0	0xc1000000	0x00000000	0xc1000000	0x00000000	36982816	0	0	0	-1	14	-1	0
+14846	0	0	0x40800000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	1800	2800	0	0	0xc1000000	0x00000000	0x41000000	0x00000000	36982816	0	0	0	-1	14	-1	0
+14869	0	0	0x3f800000	0x40a00000	0x42700000	0x00000000	0x00000000	0x00000000	0	933	0	0	0x00000000	0x00000000	0x00000000	0x00000000	4096	1	-1	0	-1	15	-1	0
+[WorldLocation2]
+ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+38847	0x413f0c25	0x00000000	0xc469ec31	0xc02b9d37	0x4471cd73	0x00000000	0xbf3504ef	0x00000000	0x3f3504f7	2183	2617	-1
+38893	0x3f800000	0x00000000	0xc4831a37	0xbcc3d600	0x4471c2a8	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2614	-1
+38909	0x3f800000	0x00000000	0x4402c527	0x3e4c30c0	0xc3fdf8cc	0x00000000	0xbf3504ef	0x00000000	0x3f3504f7	2183	2623	-1
+38910	0x3f800000	0x00000000	0xc47bb5ae	0x40278300	0x44947fd6	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2615	-1
+38922	0x3f800001	0x00000000	0x440740bf	0x3e6452c0	0xc400674a	0x00000000	0x3f7aac31	0x00000000	0x3e4fd115	2183	2620	-1
+38925	0x41f00000	0x00000000	0xc47bb3da	0x40278300	0x44940877	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2615	-1
+39001	0x41100000	0x00000000	0xc47bc500	0x36ae0000	0x4484f913	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2609	-1
+39109	0x3f800000	0x00000000	0xc47bd656	0xbfc7c430	0x445c494c	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2612	-1
+39166	0x3f800000	0x00000000	0xc47b0465	0x36c00000	0x444af3d7	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2613	-1
+39287	0x42083ed5	0x00000000	0xc46adfbc	0x409e6bc0	0x447f8e6d	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2616	-1
+39559	0x3f800000	0x00000000	0xc47bc9ec	0x3e1be480	0x4471c3f8	0x00000000	0x00000000	0x00000000	0x3f800000	2183	2611	-1
+[WorldZone]
+ID	localizedTextIdName	parentZoneId	allowAccess	color	soundZoneKitId	worldLocation2IdExit	flags	zonePvpRulesEnum	rewardRotationContentId
+2609	441493	2608	false	10070846	0	0	0	0	0
+2611	441495	2608	false	2276853	0	0	0	0	0
+2612	441496	2608	false	6739552	0	0	0	0	0
+2613	441497	2608	false	724960	832	0	0	0	0
+2614	441521	2608	false	5875574	831	0	0	0	0
+2615	441522	2608	false	10100955	1202	0	0	0	0
+2616	441523	2608	false	14568410	0	0	0	0	0
+2617	441524	2608	false	9320757	830	0	0	0	0
+2623	442098	2620	false	10500927	0	0	0	0	0
+[Creature2OutfitInfo]
+ID	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemColorSetId00	itemColorSetId01	itemColorSetId02	itemColorSetId03	itemColorSetId04	itemColorSetId05
+7680	545	547	544	546	0	0	0	0	0	0	0	0
+7857	499	501	502	498	500	0	0	0	0	0	0	0
+7896	460	462	463	459	461	0	0	0	0	0	0	0
+8325	2607	2609	2611	2608	2610	0	0	0	0	0	0	0
+8508	1738	1766	0	0	0	0	0	0	0	0	0	0
+8623	1738	0	0	0	0	0	0	0	0	0	0	0
+8918	441	443	1163	438	440	170	0	0	0	0	0	0
+8933	1234	1236	1399	1233	1397	0	0	0	0	0	0	0
+8936	3043	3044	2387	2592	3046	0	0	0	0	0	0	0
+8993	3073	3074	3078	3075	3076	0	0	0	0	0	0	0
+9071	2228	0	0	0	0	0	0	0	0	0	0	0
+9192	2607	605	2608	2610	0	0	0	0	0	0	0	0
+9414	4939	4941	4940	4942	4943	0	0	0	0	0	0	0

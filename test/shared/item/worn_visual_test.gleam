@@ -248,7 +248,9 @@ pub fn a_costume_is_laid_over_the_worn_items_test() -> Nil {
     worn_visual.dressed(
       tables:,
       worn: under,
-      costume: Some(HeldCostume(index: 0, shown_slots:, pieces:)),
+      costume: Some(
+        HeldCostume(index: 0, shown_slots:, pieces:, dyes: [0, 0, 0, 0, 0, 0, 0]),
+      ),
     )
   }
   // Every slot shown but the feet (bit 4).
@@ -269,4 +271,88 @@ pub fn a_costume_is_laid_over_the_worn_items_test() -> Nil {
     as "a piece no row names leaves the worn piece in its slot"
   assert list.map(unknown.undrawn, fn(pair) { { pair.0 }.value }) == [262_000]
     as "and is named for the log"
+}
+
+/// The chests 447 and 8774 name the colour sets 319 and 220; 81359 and 69754 name none.
+pub fn an_item_is_sent_with_its_own_colour_set_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = fixture_tables.shared()
+  let colours = fn(worn: Worn) {
+    list.map(worn.drawn, fn(drawn) {
+      worn_visual.item_visual(drawn.visual).item_color_set_id
+    })
+  }
+  let under = worn_of(tables:, items: [447])
+  let covered = fn(piece) {
+    worn_visual.dressed(
+      tables:,
+      worn: under,
+      costume: Some(
+        HeldCostume(
+          index: 0,
+          shown_slots: 0x7F,
+          pieces: [piece, 0, 0, 0, 0, 0, 0],
+          dyes: [0, 0, 0, 0, 0, 0, 0],
+        ),
+      ),
+    )
+  }
+  assert colours(under) == [319] as "0x1401e4bad: the Item2 row's set is sent"
+  assert colours(worn_of(tables:, items: [chest])) == [0]
+    as "a row with none sends 0, the display's own"
+  assert colours(covered(8774)) == [220] as "the set of the piece that shows"
+  assert colours(covered(69_754)) == [0]
+    as "a piece with none hides the worn item's set"
+  assert colours(covered(0)) == [319] as "an empty slot shows the worn item's"
+  // Every colour set a row names is in the client's table: a changed row for one that is not.
+  fixture_tables.changed(
+    table: "Item2",
+    id: 447,
+    with: [#("itemColorSetId", Integer(9999))],
+    body: fn(tables) {
+      assert colours(worn_of(tables:, items: [447])) == [0]
+        as "a set with no row is drawn as 0"
+      assert worn_visual.unknown_color_sets(tables:) == [Item2Id(447)]
+        as "and the item is named for the load's warning"
+      Nil
+    },
+  )
+}
+
+/// `0x14073faf0`: the shown item of an empty costume slot is the worn one, so the slot's dye is
+/// drawn on it.
+pub fn an_empty_costume_slot_dyes_the_worn_piece_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = fixture_tables.shared()
+  let head_dye = 0x8000_0001
+  let legs_dye = 0x8000_0002
+  let chest_dye = 0x8000_0003
+  let drawn = fn(shown_slots) {
+    worn_visual.dressed(
+      tables:,
+      worn: worn_of(tables:, items: [chest, legs, feet]),
+      costume: Some(
+        HeldCostume(
+          index: 0,
+          shown_slots:,
+          pieces: [69_754, 0, 81_334, 0, 0, 0, 0],
+          dyes: [chest_dye, legs_dye, head_dye, 0, 0, 0, 0],
+        ),
+      ),
+    ).drawn
+  }
+  let dyes = fn(shown_slots) {
+    list.map(drawn(shown_slots), fn(drawn) {
+      let visual = worn_visual.item_visual(drawn.visual)
+      #(visual.slot, visual.dye)
+    })
+  }
+  assert dyes(0x7F)
+    == [#(1, chest_dye), #(2, legs_dye), #(3, head_dye), #(5, 0)]
+    as "the costume's piece and the worn piece under an empty slot both take the slot's dye"
+  assert dyes(0x7D) == [#(1, chest_dye), #(3, head_dye), #(5, 0)]
+    as "a hidden slot draws nothing"
+  assert worn_visual.slot_mask(drawn: drawn(0x7F)).dyes
+    == [chest_dye, legs_dye, head_dye, 0, 0, 0, 0]
+    as "0x140027380: the list's dye of each place"
 }

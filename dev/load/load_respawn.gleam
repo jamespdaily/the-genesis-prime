@@ -123,7 +123,8 @@ fn of_notice(notice: Notice) -> Told {
     | map_message.ChairInUse(..)
     | map_message.DoorStands(..)
     | map_message.ForCharacter(..)
-    | map_message.PublicEvent(..) -> Unrelated
+    | map_message.PublicEvent(..)
+    | map_message.Duel(..) -> Unrelated
   }
 }
 

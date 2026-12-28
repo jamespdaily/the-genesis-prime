@@ -39,6 +39,7 @@ pub fn engineer() -> Wearer {
       achievements: option.None,
       materials: [],
       generic_unlocks: option.None,
+      looks: option.None,
       amps: option.None,
       entitlements: option.None,
     ),

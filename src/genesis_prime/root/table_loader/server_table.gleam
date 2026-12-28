@@ -72,6 +72,7 @@ import genesis_prime/data/table/item2_category
 import genesis_prime/data/table/item2_family
 import genesis_prime/data/table/item2_type
 import genesis_prime/data/table/item_budget
+import genesis_prime/data/table/item_color_set
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_display_source_entry
 import genesis_prime/data/table/item_proficiency
@@ -411,6 +412,7 @@ pub fn entries() -> List(store.Entry) {
     item2_family.entry(),
     item2_type.entry(),
     item_budget.entry(),
+    item_color_set.entry(),
     item_display.entry(),
     item_display_source_entry.entry(),
     item_proficiency.entry(),

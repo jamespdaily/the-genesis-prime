@@ -22,6 +22,10 @@
 ////   power level (FindItemDisplaySourceEntry 0x140444130). An item with no
 ////   source has no display, which is the same as no visual: a shield's.
 //// - **An item whose flags hold 0x4000** is never dressed (0x140444130).
+//// - **The colours.** A visual with a dye takes the dye. One with none takes the colour set
+////   sent with it, and the display's own colours for the set 0 (0x140458db0, 0x1401e4bad), so
+////   an item's itemColorSetId is sent with it. A set with no ItemColorSet row is sent as 0, and
+////   the load names the items (`unknown_color_sets`).
 //// - **What the loadout refuses:** the client also leaves an item undressed
 ////   when its type, category and family flags lack 0x400 or its equipped slot
 ////   flags are 0 (`opcode.0x262.worn_visuals`). The loadout refuses such an item
@@ -33,12 +37,14 @@
 ////   outside a Novice set.
 
 import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/id.{
-  type Item2Id, type ItemDisplayId, type ItemSlotId, Item2Id, Item2TypeId,
-  ItemDisplayId, ItemSlotId,
+  type Item2Id, type ItemDisplayId, type ItemSlotId, DyeColorRampId, Item2Id,
+  Item2TypeId, ItemColorSetId, ItemDisplayId, ItemSlotId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item2_type
+import genesis_prime/data/table/item_color_set
 import genesis_prime/data/table/item_display
 import genesis_prime/data/table/item_display_source_entry
 import genesis_prime/data/table/loader/store as table_store
@@ -48,9 +54,10 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
-/// The model slot an item is drawn in and the display it is drawn with.
+/// The model slot an item is drawn in, the display it is drawn with, the ItemColorSet id of its
+/// colours (0 for the display's own) and its packed dye (0 for none).
 pub type WornVisual {
-  WornVisual(slot: ItemSlotId, display: ItemDisplayId)
+  WornVisual(slot: ItemSlotId, display: ItemDisplayId, color_set: Int, dye: Int)
 }
 
 /// Why an item's visual cannot be given.
@@ -124,9 +131,27 @@ pub fn of_item(
         item_display.get(tables:, id: display)
         |> result.replace_error(NoRow(table: "ItemDisplay", id: display.value)),
       )
-      Ok(Some(WornVisual(slot: ItemSlotId(type_row.item_slot_id), display:)))
+      Ok(
+        Some(WornVisual(
+          slot: ItemSlotId(type_row.item_slot_id),
+          display:,
+          color_set: color_set_of(tables:, item:),
+          dye: 0,
+        )),
+      )
     }
     None -> Ok(None)
+  }
+}
+
+/// The ItemColorSet id the item's row names, 0 for none and for one with no row.
+fn color_set_of(
+  tables tables: table_store.Tables,
+  item item: item2.Item2,
+) -> Int {
+  case item_color_set.get(tables:, id: item2.item_color_set_id(item)) {
+    Ok(_) -> item.item_color_set_id
+    Error(Nil) -> 0
   }
 }
 
@@ -184,10 +209,15 @@ pub const costume_slots = [1, 2, 3, 4, 5, 6, weapon_slot]
 /// The ItemSlot id of a weapon.
 pub const weapon_slot = 20
 
+/// The value a list of the seven pieces holds at a place, 0 for none.
+pub fn at_place(values values: List(Int), place place: Int) -> Int {
+  list.drop(values, place) |> list.first |> result.unwrap(0)
+}
+
 /// The worn items drawn under the costume worn, `None` for none: a hidden slot draws nothing,
 /// a shown slot draws the costume's piece in place of the worn item, and the worn item where the
-/// costume holds no piece. A piece whose visual cannot be given leaves the worn item and is
-/// named with the undrawn.
+/// costume holds no piece, each with the costume's dye for the slot (`0x14073faf0`). A piece
+/// whose visual cannot be given leaves the worn item and is named with the undrawn.
 pub fn dressed(
   tables tables: table_store.Tables,
   worn worn: Worn,
@@ -203,11 +233,13 @@ pub fn dressed(
           let shown =
             int.bitwise_and(costume.shown_slots, int.bitwise_shift_left(1, bit))
             != 0
-          case shown, piece {
+          let laid = case shown, piece {
             False, _ -> Worn(..laid, drawn: but_the_slot(laid.drawn, slot))
             True, 0 -> laid
             True, _ -> with_piece(tables:, worn: laid, slot:, piece:)
           }
+          let dye = at_place(values: costume.dyes, place: bit)
+          Worn(..laid, drawn: dyed(drawn: laid.drawn, slot:, dye:))
         })
       Worn(..laid, drawn: in_slot_order(laid.drawn))
     }
@@ -234,6 +266,64 @@ fn with_piece(
     Error(error) ->
       Worn(..worn, undrawn: list.append(worn.undrawn, [#(item2_id, error)]))
   }
+}
+
+/// What is drawn, with the dye on what `slot` draws.
+fn dyed(drawn drawn: List(Drawn), slot slot: Int, dye dye: Int) -> List(Drawn) {
+  list.map(drawn, fn(one) {
+    case one.visual.slot.value == slot {
+      True -> Drawn(..one, visual: WornVisual(..one.visual, dye:))
+      False -> one
+    }
+  })
+}
+
+/// The bits of one channel's rampIndex in a packed dye, channel 0 lowest (`0x14073f5c0`).
+pub const dye_channel_bits = 10
+
+/// The rampIndex a packed dye holds in a channel, 0 for an undyed one.
+pub fn dye_channel(dye dye: Int, channel channel: Int) -> Int {
+  int.bitwise_and(
+    int.bitwise_shift_right(dye, channel * dye_channel_bits),
+    0x3ff,
+  )
+}
+
+/// What is drawn with each undyed channel of a dye taken from the item's colour set, as the
+/// client fills it in the world (`0x140458db0`). For the character list, whose reader stores a
+/// visual's dye as it comes (`0x1400201f0`). A visual with no dye keeps none: there the client
+/// reads the set itself.
+pub fn channels_filled(
+  tables tables: table_store.Tables,
+  drawn drawn: List(Drawn),
+) -> List(Drawn) {
+  list.map(drawn, fn(one) {
+    let WornVisual(color_set:, dye:, ..) = one.visual
+    case dye, item_color_set.get(tables:, id: ItemColorSetId(color_set)) {
+      0, _ | _, Error(Nil) -> one
+      _, Ok(set) -> {
+        let filled =
+          [
+            set.dye_color_ramp_id00,
+            set.dye_color_ramp_id01,
+            set.dye_color_ramp_id02,
+          ]
+          |> list.index_fold(dye, fn(filled, ramp_id, channel) {
+            let ramp = dye_color_ramp.get(tables:, id: DyeColorRampId(ramp_id))
+            case dye_channel(dye:, channel:), ramp {
+              0, Ok(ramp) ->
+                filled
+                + int.bitwise_shift_left(
+                  ramp.ramp_index,
+                  channel * dye_channel_bits,
+                )
+              _, _ -> filled
+            }
+          })
+        Drawn(..one, visual: WornVisual(..one.visual, dye: filled))
+      }
+    }
+  })
 }
 
 fn but_the_slot(drawn: List(Drawn), slot: Int) -> List(Drawn) {
@@ -292,45 +382,62 @@ fn mask_bit(slot slot: Int) -> Result(Int, Nil) {
 }
 
 /// The slot mask of drawn visuals: a bit for each armour or weapon slot with a
-/// visual, and the id of the item that gave it in the bit's place, 0 elsewhere,
-/// with a dye of 0 beside each (the dye of a visual is 0 as in `item_visual`). The
-/// client draws these slots from the item the bit names, which for an item
-/// with no display of its own (`itemDisplayId` 0) falls back to the list's
-/// visual (`opcode.0x117.costume_slots`).
+/// visual, and the id of the item that gave it in the bit's place, 0 elsewhere, with the
+/// visual's dye beside each. The client draws these slots from the item the bit names, which for
+/// an item with no display of its own (`itemDisplayId` 0) falls back to the list's visual
+/// (`opcode.0x117.costume_slots`).
 pub fn slot_mask(drawn drawn: List(Drawn)) -> SlotMask {
   let bits =
     list.filter_map(drawn, fn(item) {
       case mask_bit(slot: item.visual.slot.value) {
-        Ok(bit) -> Ok(#(bit, item.item2_id))
+        Ok(bit) -> Ok(#(bit, item))
         Error(Nil) -> Error(Nil)
       }
     })
   case bits {
     [] -> SlotMask(mask: 0, item2_ids: [], dyes: [])
-    _ ->
+    _ -> {
+      let in_place =
+        list.map([0, 1, 2, 3, 4, 5, 6], fn(bit) {
+          list.key_find(list.reverse(bits), bit)
+        })
       SlotMask(
         mask: list.fold(bits, 0, fn(mask, pair) {
           int.bitwise_or(mask, int.bitwise_shift_left(1, pair.0))
         }),
-        item2_ids: list.map([0, 1, 2, 3, 4, 5, 6], fn(bit) {
-          case list.key_find(list.reverse(bits), bit) {
-            Ok(item2_id) -> item2_id
+        item2_ids: list.map(in_place, fn(held) {
+          case held {
+            Ok(item) -> item.item2_id
             Error(Nil) -> Item2Id(0)
           }
         }),
-        dyes: [0, 0, 0, 0, 0, 0, 0],
+        dyes: list.map(in_place, fn(held) {
+          case held {
+            Ok(item) -> item.visual.dye
+            Error(Nil) -> 0
+          }
+        }),
       )
+    }
   }
 }
 
-/// The item visual of a worn item as 0x262 carries it: colour set 0 and dye 0,
-/// which the client turns into colour 0, as the create screen dresses the same
-/// items (`opcode.0x262.worn_visuals`).
+/// The item visual of a worn item as 0x262 carries it (`opcode.0x262.worn_visuals`).
 pub fn item_visual(worn worn: WornVisual) -> ItemVisual {
   ItemVisual(
     slot: worn.slot.value,
     display_id: worn.display.value,
-    item_color_set_id: 0,
-    dye: 0,
+    item_color_set_id: worn.color_set,
+    dye: worn.dye,
   )
+}
+
+/// The items whose Item2 row names a colour set the ItemColorSet table has no row for, in id
+/// order.
+pub fn unknown_color_sets(tables tables: table_store.Tables) -> List(Item2Id) {
+  item2.all(tables)
+  |> list.filter(fn(item) {
+    item.item_color_set_id != 0 && color_set_of(tables:, item:) == 0
+  })
+  |> list.map(fn(item) { Item2Id(item.id) })
 }

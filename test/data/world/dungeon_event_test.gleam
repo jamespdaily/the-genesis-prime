@@ -2,15 +2,16 @@
 //// (`genesis_prime/data/world/dungeon_event`), checked against those rows and the stored
 //// spawns. Expected values come from these places.
 //// - The PublicEventObjective rows of event 161 (Kel Voreth), 24 of them: 445, 444, 446 and
-////   449 are the steps, 3202 the timer bonus, 1695 has a count of -1 and 18 are not run.
+////   449 are the steps, 3202 the timer bonus, 453 stands beside them, 1695 has a count of -1
+////   and 17 are not run.
 ////   PublicEvent 401 is another event.
 //// - Those of event 145 (Stormtalon's Lair): 312, 313 and 314 are the steps, 3201 the
-////   timer bonus, 1692 has a count of -1 and 22 are not run.
+////   timer bonus, 556 stands beside them, 1692 has a count of -1 and 21 are not run.
 //// - Those of event 166 (the Sanctuary of the Swordmaiden): 479, then 480, 483 and 486,
-////   then 492 are the steps, 3204 the timer bonus, 1700 has a count of -1 and 42 are not
-////   run.
+////   then 492 are the steps, 3204 the timer bonus, 493, 494, 495, 500, 501, 502, 503,
+////   630, 641 and 1366 stand beside them, 1700 has a count of -1 and 32 are not run.
 //// - Those of event 148 (Skullcano): 322, 323 and 324 are the steps, 3203 the timer bonus,
-////   1989 has a count of -1 and 28 are not run.
+////   321, 334 and 440 stand beside them, 1989 has a count of -1 and 25 are not run.
 //// - Those of event 95 (Infestation): 1005, 228, 1007, 1438, 230, then 229 and 1500 are the
 ////   steps, 4703 the timer bonus, 231, 1006, 4699 and 4698 are not run. Its rows give no
 ////   medal points. TargetGroups 2324 (Creature2 22493), 4516 (36844) and 2323 (22489) name
@@ -41,6 +42,7 @@ import genesis_prime/data/world/dungeon_event.{
 }
 import genesis_prime/data/world/public_event as event_rows
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event as event_rule
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/step/step.{OwnEvent, Started}
@@ -575,6 +577,122 @@ pub fn every_step_of_a_built_dungeon_has_the_creatures_it_needs_test() -> Nil {
   assert loaded == Ok(Nil) as "the content loads"
   infestation_has_what_its_goals_need(rows, key)
   fragment_zero_has_what_its_goals_need(key)
+}
+
+/// The 15 optional goals of the four open dungeons that stored creatures finish, each with
+/// its row's count and the stored creatures that count for it: those the record names, or
+/// those its row's TargetGroup holds (the rows of migration 0126 and its like). A dungeon's
+/// dead do not come back, so a goal with too few stored stays closed.
+pub fn each_ready_goal_has_the_creatures_it_needs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let database = database_support.new_database(on: database_support.shared())
+  let rows = content_support.stored_spawns(database:)
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: character_tables.shared(),
+    )
+  // The goal, its event, the World, the row's count and the stored creatures.
+  list.each(
+    [
+      #(453, 161, 1336, 1, 1),
+      #(556, 145, 382, 1, 1),
+      #(493, 166, 1271, 1, 1),
+      #(494, 166, 1271, 1, 1),
+      #(500, 166, 1271, 1, 1),
+      #(1366, 166, 1271, 1, 1),
+      #(495, 166, 1271, 8, 19),
+      #(501, 166, 1271, 5, 23),
+      #(502, 166, 1271, 6, 21),
+      #(503, 166, 1271, 4, 13),
+      #(630, 166, 1271, 5, 10),
+      #(641, 166, 1271, 4, 10),
+      #(321, 148, 1263, 1, 1),
+      #(440, 148, 1263, 1, 1),
+      #(334, 148, 1263, 35, 53),
+    ],
+    fn(wanted) {
+      let #(objective, event_id, world_id, needed, stored) = wanted
+      let why = "goal " <> int.to_string(objective)
+      let assert Ok(record) =
+        dungeon_event.of_event(tables:, event_id: PublicEventId(event_id))
+        as why
+      let assert Ok(goal) =
+        list.find(record.bonus, fn(beside) {
+          beside.goal.objective.value == objective
+        })
+        as { why <> " stands beside the steps" }
+      let assert Ok(row) =
+        public_event_objective.get(tables:, id: goal.goal.objective)
+        as why
+      let counts = case goal.goal {
+        Named(creatures:, ..) -> fn(unit: target_group.Unit) {
+          list.any(creatures, fn(one) { one.creature == unit.creature_id })
+        }
+        Counted(..) -> {
+          let group =
+            target_group.load(
+              group: row.object_id,
+              rows: target_group.rows_of(tables:),
+            )
+          fn(unit) { target_group.holds(group, unit) }
+        }
+        UsedOf(..) | Used(..) | Arrived(..) | Walked(..) ->
+          panic as { why <> " is finished by deaths" }
+      }
+      let units = content_support.units_of_world(rows:, tables:, world_id:)
+      assert #(why, row.count, list.count(units, counts))
+        == #(why, needed, stored)
+    },
+  )
+}
+
+/// The limits are the server's choice, worked out from the goals that run: Bronze is the
+/// steps' goals and every optional goal, Silver adds the time bonus and Gold the challenges.
+/// While no challenge runs, Gold is every point and Silver is Gold less the cheapest optional
+/// goal that pays. A goal pays its row's `medalPointValue` (`0x140690e80`).
+pub fn the_medal_limits_follow_the_goals_that_run_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: character_tables.shared(),
+    )
+  let points = fn(objective) {
+    let assert Ok(row) = public_event_objective.get(tables:, id: objective)
+    row.medal_point_value
+  }
+  list.each(
+    [
+      #(161, dungeon_event.Medals(bronze: 2000, silver: 4000, gold: 4500)),
+      #(145, dungeon_event.Medals(bronze: 2000, silver: 4000, gold: 4500)),
+      #(166, dungeon_event.Medals(bronze: 5000, silver: 6900, gold: 7200)),
+      #(148, dungeon_event.Medals(bronze: 2800, silver: 5000, gold: 5300)),
+    ],
+    fn(wanted) {
+      let #(event_id, medals) = wanted
+      let why = "PublicEvent " <> int.to_string(event_id)
+      let assert Ok(record) =
+        dungeon_event.of_event(tables:, event_id: PublicEventId(event_id))
+        as why
+      let steps =
+        list.flatten(record.steps)
+        |> list.map(fn(goal) { points(goal.objective) })
+        |> int.sum
+      let optional =
+        list.map(record.bonus, fn(beside) { points(beside.goal.objective) })
+        |> list.filter(fn(paid) { paid > 0 })
+      let assert Some(timer) = record.timer as why
+      let assert Ok(cheapest) = list.reduce(optional, int.min) as why
+      let bronze = steps + int.sum(optional)
+      let gold = bronze + points(timer.objective)
+      let given = dungeon_event.Medals(bronze:, silver: gold - cheapest, gold:)
+      assert #(why, given) == #(why, medals)
+      assert #(why, record.medals) == #(why, Some(medals))
+    },
+  )
 }
 
 /// Fragment Zero (World 3180): the load starts the creature of every goal and the Skeech,

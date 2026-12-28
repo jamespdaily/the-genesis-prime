@@ -83,6 +83,8 @@ import genesis_prime/data/message/dash
 import genesis_prime/data/message/dash_press
 import genesis_prime/data/message/delete_character
 import genesis_prime/data/message/dialog_responses_shown
+import genesis_prime/data/message/duel_decline
+import genesis_prime/data/message/duel_request
 import genesis_prime/data/message/emote_request
 import genesis_prime/data/message/fell_below_floor
 import genesis_prime/data/message/flight_purchase_request
@@ -374,6 +376,9 @@ pub type Feature {
   Channel
   /// The /who search.
   Who
+  /// The challenge to a duel, 0xEC, and the no to one, 0xE9
+  /// (genesis_prime/unit/player/duel).
+  Duel
   /// A report or request taken and dropped (genesis_prime/link/dropped).
   Dropped
   /// A message whose entry in the message schema names its feature
@@ -712,6 +717,8 @@ const table = [
       AtWorld,
     ],
   ),
+  Row(duel_request.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
+  Row(duel_decline.message_id, InsideWorldMessage, Duel, Unit, [], [AtWorld]),
   Row(
     pet_stance_chosen.message_id,
     InsideWorldMessage,

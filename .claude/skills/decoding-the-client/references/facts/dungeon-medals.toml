@@ -1,0 +1,60 @@
+# The medal window of a dungeon's event: what it shows, what it reads and which goals it lists.
+
+["0x14068be30"]
+name = "PublicEvent:ShouldShowMedalsUI"
+statement = "Lua PublicEvent:ShouldShowMedalsUI. For an event the player has joined it tests one bit of the event's row: bit 12 (0x1000) of the flags when the world's difficulty is 0 (Normal), bit 13 (0x2000) when it is 1 (Veteran). For any other difficulty, and for an event not joined, it gives false."
+proof = "Saved C 0x14068be30.c (73a2c399c3faf4ef): the joined event through vtable slot 0x68, the flags word at the row's offset 0x28, and world field 0x6424 (the difficulty, record opcode.0xf1.fields) compared with 0 and 1."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["PublicEvent.publicEventFlags.medals"]
+statement = "The events of the four dungeons, PublicEvent 145 (Stormtalon's Lair), 148 (Skullcano), 161 (Kel Voreth) and 166 (Sanctuary of the Swordmaiden), each have publicEventFlags 12292 = 0x3004, so both medal bits (0x1000 and 0x2000) are set and the client shows the medal window on Normal and on Veteran."
+proof = "`gleam run -m tools/table_rows -- PublicEvent 145 148 161 166`; the bits by record 0x14068be30."
+grade = "fairly sure"
+gap = "The rows are sure; what the bits do rests on record 0x14068be30, which was not run."
+
+["0x140690730"]
+name = "PublicEventObjective:IsHidden"
+statement = "Lua PublicEventObjective:IsHidden gives the answer of 0x1405f1af0 for the objective."
+proof = "Saved C 0x140690730.c (8eb22adb6de47956): the call through vtable slot 0x1e8 of the goal's class table 0x140b6e670, whose entry is 0x1405f1af0."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x1405f1af0"]
+name = "IsObjectiveHidden"
+statement = "A public event objective is hidden from the tracker and the windows when bit 9 (0x200) of its publicEventObjectiveFlags is set, or when bit 11 (0x800) is set and the objective is busy."
+proof = "Saved C 0x1405f1af0.c (8eb22adb6de47956): the flags through slot 0x178 (0x1405f6c60, the row's word at offset 8), tested with 0x200; else slot 0xa0 (busy) and 0x800."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. 18 of the 110 goals the four dungeons do not run have bit 0x200."
+
+["0x140690e80"]
+name = "PublicEventObjective:GetMedalPoints"
+statement = "Lua PublicEventObjective:GetMedalPoints gives the row's medalPointValue (offset 0x4c)."
+proof = "Saved C 0x140690e80.c (8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["0x14068bd60"]
+name = "PublicEvent:GetStat"
+statement = "Lua PublicEvent:GetStat gives one stat of the player's own stats in an event the player has joined, for a stat id below 0xce. The own stats are the ones messages 0xd6 and 0x137 set."
+proof = "Saved C 0x14068bd60.c (b94a1e3e5c2b3902): the joined event's stats block at offset 0xec, read through 0x1405f8a80, after a compare of the id with 0xce."
+grade = "fairly sure"
+gap = "Read from the decompile, not run."
+
+["lua.DungeonMedals"]
+statement = "The medal bars of a dungeon read three things: the player's own stat MedalPoints (GetStat), the event's three limits (GetRewardThreshold), and the event PublicEventStatsUpdate, which refreshes them for an event of type Dungeon. So the points on screen are the ones of message 0x137, and the client adds up nothing itself. The silver bar's length is silver less bronze, the gold bar's is gold less silver."
+proof = "The client's DungeonMedals.lua: the handler of PublicEventStatsUpdate, the reads of PublicEventStatType MedalPoints and of GetRewardThreshold for the three tiers, and the bars' SetMax."
+grade = "fairly sure"
+gap = "What a bar shows when two limits are equal was not looked at; the server's rule never makes them equal."
+
+["lua.PublicEventStats.BuildAdventuresSummary"]
+statement = "At a dungeon's end the results window shows a medal only when the end's reward type is not 0; otherwise it says there are no dungeon medals. Its list holds the end's goals of category Optional and Challenge that are not hidden, each marked as passed when its status is Succeeded. The awards of single players need the participants' stats."
+proof = "The client's PublicEventStats.lua, lines 914 to 994 and 1042 to 1100: the test of eRewardType, the filter on IsHidden and the category, and the test of the Succeeded status."
+grade = "fairly sure"
+gap = "Read from the window's Lua, not seen in a running client."
+
+["PublicEventObjective.timer_text"]
+statement = "The timer goal of each of the four dungeons (rows 3201 to 3204) says that finishing within the time gives a chance of a Silver or a Gold medal. So the time bonus is what takes a run past Bronze, by the client's own words."
+proof = "The texts of PublicEventObjective 3201, 3202, 3203 and 3204: 'Complete ... within the time remaining for a chance to receive a Silver or Gold medal.'"
+grade = "fairly sure"
+gap = "The text gives no number. The limits themselves are in no client row that was read."

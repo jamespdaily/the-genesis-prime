@@ -87,6 +87,7 @@ pub fn item_store_asked(
         character_id: store.character_id_number(id: state.character_id),
         held: state.account_items,
         generic_unlocks: state.generic_unlocks,
+        looks: state.wardrobe.looks,
         counts: character_step.entitlement_counts(state:, rules:),
       ),
       now:,

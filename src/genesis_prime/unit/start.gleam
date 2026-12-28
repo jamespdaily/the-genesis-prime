@@ -99,6 +99,9 @@ pub type UnitStart {
     /// The GenericUnlockEntry ids the account holds as the character holds them at the start: the
     /// unit's own copy of them follows each items copy (`ItemsChanged`).
     generic_unlocks: Set(Int),
+    /// The Item2 ids of the looks the account has unlocked as the character holds them at the
+    /// start: the unit's own copy of them follows each items copy (`ItemsChanged`).
+    looks: Set(Int),
     /// The mounts the character holds at the start: the unit's own copy of them follows each
     /// items copy.
     collected: List(ability_book.Collected),

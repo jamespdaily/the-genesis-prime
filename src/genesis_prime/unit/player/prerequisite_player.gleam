@@ -60,6 +60,7 @@ pub fn checker_of(entered entered: unit_state.State) -> prerequisite.Checker {
     bar: Some(entered.copies.bars.bar),
     achievements: None,
     generic_unlocks: Some(entered.copies.generic_unlocks),
+    looks: Some(entered.copies.looks),
     amps: Some(entered.copies.bars.held_amps),
     entitlements: None,
   )

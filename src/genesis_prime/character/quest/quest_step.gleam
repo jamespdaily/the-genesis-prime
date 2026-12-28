@@ -670,7 +670,9 @@ pub fn ask_turn_in(
 /// each standing it gains and the type 37 rows of the tiers its tradeskill experience reaches,
 /// for the character as the turn-in leaves it: the log with the quest Completed, the level the
 /// experience reaches and the tradeskills, which a count or a prerequisite of an achievement
-/// reads (the character's other facts are those it asked with).
+/// reads (the character's other facts are those it asked with). A won event is judged for the
+/// character as it was at the win: a level that its pay reaches may be above the levels its
+/// achievements ask for.
 fn achievements_earned(
   state state: State,
   rules rules: Rules,
@@ -697,20 +699,33 @@ fn achievements_earned(
     False -> []
   }
   let standings = holding_step.standings_reached(turn_in.gains)
-  achievement_earn.earned_by(
-    tables: rules.tables,
-    held: state.achievements,
-    subjects: list.append(
-      case turn_in.source {
-        quest_turn_in.OfQuest(quest_id:) -> [
-          achievement_earn.Quest(quest_id:),
-          ..contracts_of(quest_id:, tables: rules.tables)
-        ]
-        quest_turn_in.OfEvent(event_id:) -> [
-          achievement_earn.EventWon(public_event_id: event_id.value),
-        ]
-      },
-      list.flatten([
+  let #(won, completed) = case turn_in.source {
+    quest_turn_in.OfQuest(quest_id:) -> #([], [
+      achievement_earn.Quest(quest_id:),
+      ..contracts_of(quest_id:, tables: rules.tables)
+    ])
+    quest_turn_in.OfEvent(event_id:, medal:) -> #(
+      [achievement_earn.EventWon(public_event_id: event_id.value, medal:)],
+      [],
+    )
+  }
+  let of_win =
+    achievement_earn.earned_by(
+      tables: rules.tables,
+      held: state.achievements,
+      subjects: won,
+      asker: character_step.asker_of(state:, rules:, place: facts.place),
+      now_filetime: now.filetime,
+    )
+  let of_rest =
+    achievement_earn.earned_by(
+      tables: rules.tables,
+      held: achievement_earn.applied(
+        held: state.achievements,
+        changes: of_win.changes,
+      ),
+      subjects: list.flatten([
+        completed,
         reached,
         standings,
         achievement_stands.tiers_reached(
@@ -720,9 +735,15 @@ fn achievements_earned(
         ),
         achievement_step.judged_again(state: after, rules:),
       ]),
+      asker: character_step.asker_of(state: after, rules:, place: facts.place),
+      now_filetime: now.filetime,
+    )
+  achievement_earn.Earned(
+    changes: achievement_earn.applied(
+      held: of_win.changes,
+      changes: of_rest.changes,
     ),
-    asker: character_step.asker_of(state: after, rules:, place: facts.place),
-    now_filetime: now.filetime,
+    unread: list.append(of_win.unread, of_rest.unread),
   )
 }
 

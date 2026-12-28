@@ -387,7 +387,11 @@ pub fn kills(goal goal: Goal) -> Bool {
 pub fn needed(goal goal: Goal, stands stands: Int) -> Int {
   let Objective(type_number:, count:, ..) = goal.objective
   case goal.row.kind {
-    dungeon_rows.KillsOfItsGroup -> count
+    dungeon_rows.KillsOfItsGroup ->
+      case public_event.is_squad(type_number:, count:) {
+        True -> int.max(stands, 1)
+        False -> count
+      }
     dungeon_rows.DeathsOfNamed ->
       case type_number == exterminate_type && count == 0 {
         True -> int.max(stands, 1)
