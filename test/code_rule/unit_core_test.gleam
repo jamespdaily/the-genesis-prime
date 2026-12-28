@@ -332,9 +332,9 @@ pub fn no_unit_module_builds_a_map_ask_test() -> Nil {
 /// the who table and the ask for friends' rows of it (`AskFriends`): none goes to a map.
 const game_asks = [
   "AskMap", "AskMapRun", "AskRunning", "AskPresence", "AskFriends", "AskTrades",
-  "TellMap", "TellMove", "TellChat", "TellFriend", "TellUnit", "TellGroups",
-  "TellGroupPeer", "TellTrades", "TellTrader", "TellWhoIndex", "ReadWho",
-  "TellGuilds", "TellGuildPeer", "TellChannels",
+  "AskGuilds", "TellMap", "TellMove", "TellChat", "TellFriend", "TellUnit",
+  "TellGroups", "TellGroupPeer", "TellTrades", "TellTrader", "TellWhoIndex",
+  "ReadWho", "TellGuilds", "TellGuildPeer", "TellChannels",
 ]
 
 /// The variants of `GameAsk` that are not in the fixed list, and those of it that are missing.
@@ -359,7 +359,7 @@ pub fn the_exchange_variants_equal_the_fixed_list_test() -> Nil {
   assert game_asks_off_the_list(file: planted_file)
     == [
       "TellBroadcast", "AskMapRun", "AskRunning", "AskPresence", "AskFriends",
-      "AskTrades", "TellMove", "TellChat", "TellFriend", "TellUnit",
+      "AskTrades", "AskGuilds", "TellMove", "TellChat", "TellFriend", "TellUnit",
       "TellGroups", "TellGroupPeer", "TellTrades", "TellTrader", "TellWhoIndex",
       "ReadWho", "TellGuilds", "TellGuildPeer", "TellChannels",
     ]

@@ -40,7 +40,6 @@ import bots/friend_bot
 import bots/game_client.{type Game}
 import bots/login_client.{type Ports}
 import genesis_prime
-import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/disconnect_notice
 import genesis_prime/data/message/disconnect_reason.{type DisconnectReason}
 import genesis_prime/data/message/friendship_added
@@ -242,20 +241,8 @@ type Player {
 /// (`game_settings.client_base_character_slots`) to `characters_per_account`, so nine accounts
 /// hold the 100 targets.
 fn with_slots(settings: Settings) -> Settings {
-  let settings = load_run.on_free_ports(settings)
-  let game = settings.game
-  server.Settings(
-    ..settings,
-    game: server.Served(..game, settings: fn() {
-      connection_state.Settings(
-        ..game.settings(),
-        game: game_settings.GameSettings(
-          ..game.settings().game,
-          character_slots: characters_per_account,
-        ),
-      )
-    }),
-  )
+  use game <- load_run.with_game_settings(settings)
+  game_settings.GameSettings(..game, character_slots: characters_per_account)
 }
 
 pub fn main() -> Nil {

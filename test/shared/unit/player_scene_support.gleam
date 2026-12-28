@@ -709,7 +709,8 @@ pub fn request_name(request request: exchange.Request) -> String {
     | connection_exchange.AskGame(exchange.AskPresence(..))
     | connection_exchange.AskGame(exchange.AskFriends(..))
     | connection_exchange.AskGame(exchange.AskRunning(..))
-    | connection_exchange.AskGame(exchange.AskTrades(..)) -> "an ask"
+    | connection_exchange.AskGame(exchange.AskTrades(..))
+    | connection_exchange.AskGame(exchange.AskGuilds(..)) -> "an ask"
   }
 }
 

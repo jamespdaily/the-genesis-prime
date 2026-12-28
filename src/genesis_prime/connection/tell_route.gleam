@@ -80,6 +80,7 @@ pub fn kind_of(request request: Request) -> RequestKind {
     | AskGame(AskPresence(..))
     | AskGame(AskFriends(..))
     | AskGame(AskTrades(..))
+    | AskGame(exchange.AskGuilds(..))
     | AskGame(TellMap(..))
     | AskGame(TellMove(..))
     | AskStore(..)

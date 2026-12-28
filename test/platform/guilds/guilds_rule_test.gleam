@@ -5,6 +5,7 @@
 //// in the world, a negative one a member that left (`0x140580d70`).
 
 import genesis_prime/data/message/guild_result
+import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Delivery, Absent, Change, ChangeRequest, CharacterGone, Done, InfoChanged,
   Member, MemberChanged, MemberGone, MessageChanged, Notice, RanksChanged,
@@ -865,7 +866,7 @@ fn changes() -> List(
       "disband",
       1,
       store.Disband(guild: GuildId(guild)),
-      store.Disbanded,
+      store.Disbanded(mailed: False),
       [1, 2],
       "Guild7",
     ),
@@ -1418,7 +1419,14 @@ pub fn guild_rule_two_changes_reach_members_in_commit_order_test() -> Nil {
 
   // A change of the ranks: the notice goes first, while the client still holds the old names
   // (GuildAlerts.lua reads the rank's name from them), then the ten ranks.
-  let ranks = [store.GuildRank(rank_index: 0, name: "Lead", permissions: 0)]
+  let ranks = [
+    store.GuildRank(
+      rank_index: 0,
+      name: "Lead",
+      permissions: 0,
+      bank: guild_change.no_bank,
+    ),
+  ]
   let rows = [
     #(
       "add",
@@ -1459,4 +1467,230 @@ pub fn guild_rule_two_changes_reach_members_in_commit_order_test() -> Nil {
       state
     })
   Nil
+}
+
+// ---- the bank ----
+
+const bank_use_60 = store.BankUse(money_taken: 60, repair_spent: 0)
+
+/// The character `number` asks on the connection `on`, at `ms`, to move `amount` with the bank,
+/// with `left_ms` left before it stops waiting.
+fn bank_asks(
+  state state: guilds_rule.State,
+  on on: Int,
+  number number: Int,
+  amount amount: Int,
+  left_ms left_ms: Int,
+  ms ms: Int,
+) -> support.Stepped {
+  support.at(
+    state:,
+    ms:,
+    event: OwnEvent(step.Asked(
+      caller: step.CallerId(number),
+      message: guilds_rule.FromCharacter(
+        connection: support.connection(on),
+        character: support.character(number),
+        command: guilds_rule.BankMoney(
+          guild: GuildId(guild),
+          amount:,
+          held: 1000,
+          cap: 0x7FFFFFFFFFFFFFFF,
+          account_id: store.AccountId(number),
+          session_epoch: support.session_epoch(),
+          answer_by_ms: ms + left_ms,
+        ),
+      ),
+    )),
+  )
+}
+
+/// What a step answers its askers: the caller, the character and the answer.
+fn replies(
+  stepped: support.Stepped,
+) -> List(#(Int, store.CharacterId, guilds_rule.BankAnswer)) {
+  list.filter_map(stepped.effects, fn(effect) {
+    case effect {
+      step.OwnEffect(step.Reply(
+        caller: step.CallerId(caller),
+        answer: guilds_rule.Addressed(
+          to:,
+          delivery: guilds_rule.BankAnswered(answer:),
+        ),
+      )) -> Ok(#(caller, to, answer))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn refused_bank(number: Int) {
+  #(
+    number,
+    support.character(number),
+    guilds_rule.Refused(guild_result.UnableToProcess),
+  )
+}
+
+pub fn guild_rule_bank_ask_is_answered_and_members_are_told_in_commit_order_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _, _) = two_online()
+  let first =
+    bank_asks(state:, on: 1, number: 1, amount: -100, left_ms: 5000, ms: 10)
+  let assert Some(step.Ask(
+    request: store.Guilds(store.ChangeGuild(change:, ..)),
+    ..,
+  )) = first.ask
+    as "the first ask is of the store"
+  assert change
+    == store.MoveMoney(
+      guild: GuildId(guild),
+      amount: -100,
+      held: 1000,
+      cap: 0x7FFFFFFFFFFFFFFF,
+    )
+  assert replies(first) == [] && support.sent(first) == []
+    as "nothing is told before the store answers"
+
+  let written = fn(asked: support.Stepped, purse, bank_money, own_use) {
+    store_answers(
+      stepped: asked,
+      answer: store.GuildChanged(store.MoneyMoved(purse:, bank_money:, own_use:)),
+    )
+  }
+  let unused = store.BankUse(money_taken: 0, repair_spent: 0)
+  let done = written(first, 900, 100, unused)
+  assert replies(done) == [#(1, support.character(1), guilds_rule.Moved(900))]
+  let second =
+    bank_asks(
+      state: done.state,
+      on: 2,
+      number: 2,
+      amount: 60,
+      left_ms: 5000,
+      ms: 12,
+    )
+  let later = written(second, 1060, 40, bank_use_60)
+  assert replies(later) == [#(2, support.character(2), guilds_rule.Moved(1060))]
+  let funds = fn(money) {
+    guilds_rule.FundsChanged(guild: GuildId(guild), money:)
+  }
+  let used = fn(bank_use) {
+    guilds_rule.BankUseChanged(guild: GuildId(guild), bank_use:)
+  }
+  list.each(
+    [
+      #(1, [funds(100), used(unused), funds(40)]),
+      #(2, [funds(100), funds(40), used(bank_use_60)]),
+    ],
+    fn(row) {
+      let #(number, deliveries) = row
+      assert list.append(
+          support.sent_to(done, number:),
+          support.sent_to(later, number:),
+        )
+        == deliveries
+        as "each member reads the two sums in commit order, and its own use"
+    },
+  )
+
+  let stranger =
+    bank_asks(
+      state: later.state,
+      on: 9,
+      number: 1,
+      amount: -1,
+      left_ms: 5000,
+      ms: 14,
+    )
+  assert stranger.ask == None as "no store ask for another connection"
+  assert replies(stranger) == [refused_bank(1)]
+}
+
+pub fn guild_rule_bank_ask_too_late_writes_nothing_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, _, _) = two_online()
+  let late =
+    bank_asks(state:, on: 1, number: 1, amount: -100, left_ms: 1499, ms: 10)
+  assert late.ask == None as "a store ask with too little time left"
+  assert replies(late) == [refused_bank(1)]
+  let in_time =
+    bank_asks(state:, on: 1, number: 1, amount: -100, left_ms: 1500, ms: 10)
+  let assert Some(step.Ask(deadline_ms:, ..)) = in_time.ask
+    as "1,500 ms is enough"
+  assert deadline_ms == 1510 as "the store gets what remains, and no more"
+  assert replies(in_time) == []
+}
+
+pub fn guild_rule_bank_ask_with_an_unknown_answer_unsettles_the_members_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, _, _) = two_online()
+  list.each(
+    [
+      #("unavailable", step.Answer(store.Unavailable)),
+      #("ended before its answer", step.EndedBeforeAnswer),
+      #("no answer in time", step.NoAnswerInTime),
+      #("a stale writer", step.Answer(store.ForGuilds(store.StaleWriter))),
+    ],
+    fn(row) {
+      let #(name, outcome) = row
+      let asked =
+        bank_asks(state:, on: 1, number: 1, amount: 60, left_ms: 5000, ms: 10)
+      let doubted =
+        support.answered(
+          state: asked.state,
+          ms: 11,
+          ask: support.ask_id(asked),
+          outcome:,
+        )
+      assert replies(doubted)
+        == [#(1, support.character(1), guilds_rule.Unknown)]
+        as name
+      assert support.sent_to(doubted, number: 2) == [Unsettled] as name
+      assert support.settling(doubted) == [1, 2] as name
+
+      let ranks = [
+        store.GuildRank(
+          rank_index: 9,
+          name: "Member",
+          permissions: 0x800,
+          bank: store.RankBank(
+            tab_rights: 8,
+            money_limit: 100,
+            repair_limit: 50,
+          ),
+        ),
+      ]
+      let held = fn(number, rank) {
+        support.in_guild(
+          number,
+          standing: store.GuildStanding(
+            ..support.standing(number, guild:, rank:, members: 2),
+            ranks:,
+            bank_money: 940,
+            bank_use: bank_use_60,
+          ),
+        )
+      }
+      let settled =
+        support.answered(
+          state: doubted.state,
+          ms: 12,
+          ask: support.ask_id(doubted),
+          outcome: support.settled([held(1, 0), held(2, 9)]),
+        )
+      assert replies(settled) == [] && ends(settled) == [] as name
+      let assert [Standing(guild: Some(standing), ..)] =
+        support.sent_to(settled, number: 2)
+        |> list.filter(fn(delivery) {
+          case delivery {
+            Standing(..) -> True
+            _ -> False
+          }
+        })
+        as name
+      assert #(standing.bank_money, standing.bank_use, standing.ranks)
+        == #(940, bank_use_60, ranks)
+        as name
+    },
+  )
 }

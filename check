@@ -217,10 +217,13 @@
 #                  The first go's answer of each press, and whom the press reached or how the
 #                  server refused it, are held to test/fixture/spell_sweep/baseline.tsv (a spell
 #                  that does worse in either fails; one that does better prints the line to
-#                  re-baseline). A crash (an error log line or a
-#                  process exit in a press's window), a refusal of a planned spell that its raw
-#                  rows do not explain and a cast of a spell the plans leave out fail the part,
-#                  and so does a row the plans neither hold nor list. The sweep from 12 m with no
+#                  re-baseline). A spell that does nothing to any unit fails unless its
+#                  baseline line gives the cause, a line with a cause fails once its spell does
+#                  anything else, and each cause is printed with its number of casts. A crash
+#                  (an error log line or a process exit in a press's window), a refusal of a
+#                  planned spell that its raw rows do not explain and a cast of a spell the
+#                  plans leave out fail the part, and so does a row the plans neither hold nor
+#                  list. The sweep from 12 m with no
 #                  ally is not this part's: the nightly makes it (world-data). The summary prints
 #                  the table, the notes, the failures, the plans' unplanned list and the wall time
 #                  the part's tests printed, on every run; skipped where GENESIS_NO_CLIENT=1
@@ -2097,8 +2100,9 @@ for part in gleam-test $fast_tag_parts $full_tag_parts $tagged_parts $selected_p
 done
 # The lines a sweep part's tests print, each after the part's name with `_` for `-` (the
 # bot-measure parts print a table; the spell-sweep, vendor-sweep, item-sweep and quest-walk parts print `table`, the
-# server's answer to each spell or stock row, `note`, a line to re-baseline, `time`, the
-# wall time, and the spell-sweep part also `failure`, a row that fails it, and `unplanned`, a line
+# server's answer to each spell or stock row, `note`, a line to re-baseline (in the spell-sweep
+# part also a cause the baseline gives for spells that do nothing), `time`, the wall time, and
+# the spell-sweep part also `failure`, a row that fails it, and `unplanned`, a line
 # of the plans' unplanned list), shown whether the part passed or not. The line follows the dots unitest
 # printed, so it is cut out of the line as the warnings above are.
 for part in bot-measure-exile bot-measure-dominion spell-sweep vendor-sweep item-sweep quest-walk; do

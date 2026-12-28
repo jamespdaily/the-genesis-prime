@@ -30,6 +30,11 @@
 ////          moves:   MemberChanged ..., Notice (none for a note) ──▶ the members online
 ////          texts:   MessageChanged or InfoChanged ──▶ the members online
 ////          each:    Done ──▶ actor
+//// bank:    conn ── BankMoney, asked ──▶ guilds ── ChangeGuild(MoveMoney) ──▶ store
+////          guilds ── BankAnswered ──▶ the asker; FundsChanged ──▶ the members online;
+////                    BankUseChanged ──▶ the asker
+//// log:     conn ── BankLog ──▶ guilds ── ReadGuildBankLog ──▶ store
+////          guilds ── BankLogRead, Done ──▶ conn
 //// delete:  link ── CharacterGone ──▶ guilds ── CountGuildMembers ──▶ store
 ////          store ── GuildMembersCounted ──▶ guilds ── MemberGone ──▶ the members online
 //// ```
@@ -43,6 +48,10 @@
 //// - **A change that may or may not have committed:** the actor and the guild's members
 ////   online are sent `Unsettled` and settled in the same step. That settle sends each its
 ////   standing and then ends the actor's request; its failure ends it with UnableToProcess.
+//// - **A bank move** is refused with UnableToProcess, with nothing written, when the store was
+////   not running, when nothing is settled or when less than 1.5 s of the connection's wait is
+////   left. One that may or may not have committed is answered `Unknown`, on which the
+////   connection ends, and then the guild's members online are unsettled and settled.
 //// - **A roster read gets no certain answer:** `Done(UnableToProcess)`. Nothing was written,
 ////   so nothing is owed.
 //// - **A count after a delete gets no certain answer,** or the last settle failed: nobody is
@@ -70,6 +79,7 @@ import genesis_prime/platform/store/store.{
   type CharacterId, type GuildId, type GuildMemberRow, type GuildStanding,
   GuildMemberRow, GuildStanding,
 }
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -77,6 +87,10 @@ import gleam/result
 
 /// The service's name in its rule and its log lines.
 const rule_name = "guilds"
+
+/// The least time, in milliseconds, a connection must still wait for a bank move to be asked of
+/// the store; with less, the move is refused and nothing is written. A guess the server makes.
+const least_bank_ms = 1500
 
 /// How long the service waits, in milliseconds: for the store's answer, before it settles
 /// again, and at most between a connection sending a request and the service taking it.
@@ -105,6 +119,21 @@ pub type Command {
   /// the world. `enter_number` counts the Enters the connection has sent, this one included;
   /// the standing that answers it carries it.
   Enter(level: Int, arrived: Bool, enter_number: Int)
+  /// 0x4A8: the character moves credits between its purse and the bank of the guild. It is
+  /// asked, not told, and the service answers each one exactly once with `BankAnswered`.
+  /// `held` is what the connection's purse holds and `cap` the most it takes; `answer_by_ms` is
+  /// the monotonic time at which the connection gives up.
+  BankMoney(
+    guild: GuildId,
+    amount: Int,
+    held: Int,
+    cap: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+    answer_by_ms: Int,
+  )
+  /// 0x4B1, operation 31 with 1000: the money log of the character's guild.
+  BankLog(guild: GuildId, sent_ms: Int)
   /// The character left the world for character select.
   Absent
   /// 0x4B1, operation 11: the members of the character's guild.
@@ -121,10 +150,21 @@ pub type Command {
   )
 }
 
-/// Which of the two requests a connection may have out a `Done` ends.
+/// Which of the three requests a connection may have out a `Done` ends.
 pub type Request {
   RosterRequest
   ChangeRequest
+  LogRequest
+}
+
+/// What the service answers a `BankMoney`.
+pub type BankAnswer {
+  /// The credits moved, and the purse holds `purse`.
+  Moved(purse: Int)
+  /// Nothing was written, and `result` says why.
+  Refused(result: GuildResult)
+  /// The store may or may not have committed the move.
+  Unknown
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -144,6 +184,17 @@ pub type Delivery {
   Standing(guild: Option(GuildStanding), online_count: Int, enter_number: Int)
   /// The service cannot say what the character's guild is now.
   Unsettled
+  /// The answer to a `BankMoney`, to the asker alone.
+  BankAnswered(answer: BankAnswer)
+  /// 0x48D: the money in the guild's bank is now `money`.
+  FundsChanged(guild: GuildId, money: Int)
+  /// 0x4A1: the character has taken `bank_use` from the bank today. The asker of a move is sent
+  /// it here and not in the answer, which it reads before a `Standing` sent earlier.
+  BankUseChanged(guild: GuildId, bank_use: store.BankUse)
+  /// 0x489: the newest lines of the guild's money log, the newest first.
+  BankLogRead(guild: GuildId, entries: List(store.BankLogEntry))
+  /// The money of the bank of the guild the character disbanded has gone to it by mail.
+  BankMailed
   /// 0x4A3: a member's record.
   MemberChanged(
     guild: GuildId,
@@ -199,6 +250,9 @@ type Asking {
   /// The settle of every owed character.
   Settling
   ReadingRoster(character: CharacterId, guild: GuildId)
+  ReadingLog(character: CharacterId, guild: GuildId)
+  /// A bank move, whose `caller` waits for the answer.
+  MovingMoney(actor: CharacterId, caller: step.CallerId, guild: GuildId)
   /// The count of the members left after `character` was deleted.
   Counting(guild: GuildId, character: CharacterId)
   Changing(actor: CharacterId, change: store.GuildChange, guild_name: String)
@@ -286,13 +340,115 @@ pub fn step(
       answered(state:, ask:, outcome:, now:)
     step.WatchEnded(watch:, end:) ->
       done(watch_ended(state:, watch:, end:, now:))
-    step.OwnEvent(step.Asked(..)) ->
-      panic as "the guilds service takes tells only; nothing asks it"
+    step.OwnEvent(step.Asked(caller:, message:)) ->
+      case message {
+        FromCharacter(
+          connection:,
+          character:,
+          command: BankMoney(
+            guild:,
+            amount:,
+            held:,
+            cap:,
+            account_id:,
+            session_epoch:,
+            answer_by_ms:,
+          ),
+        ) -> {
+          let change = store.MoveMoney(guild:, amount:, held:, cap:)
+          let left_ms = answer_by_ms - now.monotonic_ms
+          case bank_allowed(state, connection, character, guild, left_ms:) {
+            Ok(epoch) ->
+              ask_by(
+                state:,
+                effects: [],
+                request: store.ChangeGuild(
+                  epoch:,
+                  account_id:,
+                  character_id: character,
+                  session_epoch:,
+                  change:,
+                ),
+                asking: MovingMoney(actor: character, caller:, guild:),
+                deadline_ms: answer_by_ms,
+              )
+            Error(refusal) ->
+              done(#(state, [answer(caller, character, Refused(refusal))]))
+          }
+        }
+        FromCharacter(..) | CharacterGone(..) ->
+          panic as "only a bank move is asked of the guilds service"
+      }
     step.OwnEvent(step.CreatureNotStarted(..))
     | step.OwnEvent(step.UnitNotStarted(..))
     | step.OwnEvent(step.UnitStarted(..)) ->
       panic as "the guilds service starts no creature and no unit"
   }
+}
+
+/// The writer epoch a bank move is asked under, else the result it is refused with: the
+/// connection must be the character's present one, the service settled, the character a
+/// member of the guild, and `left_ms`, what is left of the connection's wait, enough for the
+/// store.
+fn bank_allowed(
+  state: State,
+  connection: ConnectionId,
+  character: CharacterId,
+  guild: GuildId,
+  left_ms left_ms: Int,
+) -> Result(Int, GuildResult) {
+  case dict.get(state.online, character) {
+    Ok(presence) if presence.connection == connection -> {
+      let view = own_guild(state, character, presence, guild)
+      use epoch <- result.try(write_epoch(state, late: False, view:))
+      use <- bool.guard(
+        left_ms < least_bank_ms,
+        Error(guild_result.UnableToProcess),
+      )
+      Ok(epoch)
+    }
+    Ok(_) | Error(Nil) -> Error(guild_result.UnableToProcess)
+  }
+}
+
+/// The writer epoch a change is written under. None is written by a request that is `late`,
+/// or while the service retries or has no epoch; otherwise the service's `view` of the asker
+/// may refuse it.
+fn write_epoch(
+  state: State,
+  late late: Bool,
+  view view: Result(Nil, GuildResult),
+) -> Result(Int, GuildResult) {
+  case late || state.retrying != None, state.epoch {
+    False, Some(epoch) -> result.replace(view, epoch)
+    True, _ | False, None -> Error(guild_result.UnableToProcess)
+  }
+}
+
+/// The reply to a `BankMoney`.
+fn answer(caller: step.CallerId, to: CharacterId, answer: BankAnswer) -> Out {
+  OwnEffect(step.Reply(
+    caller:,
+    answer: Addressed(to:, delivery: BankAnswered(answer:)),
+  ))
+}
+
+/// A read the store could not make ends the character's request with that, and `what` it read
+/// is logged.
+fn unread(
+  state: State,
+  character: CharacterId,
+  request: Request,
+  guild: GuildId,
+  what: String,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let ended = request_done(request, guild, Some(guild_result.UnableToProcess))
+  done(
+    #(state, [
+      warning("the guilds service could not read " <> what),
+      ..send(state, character, ended)
+    ]),
+  )
 }
 
 fn done(done: Done) -> #(State, ServiceStep(store.Request, Addressed)) {
@@ -307,14 +463,25 @@ fn ask(
   asking asking: Asking,
   now now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let deadline_ms = now.monotonic_ms + state.settings.ask_ms
+  ask_by(state:, effects:, request:, asking:, deadline_ms:)
+}
+
+/// `ask`, due at the monotonic time `deadline_ms`.
+fn ask_by(
+  state state: State,
+  effects effects: List(Out),
+  request request: store.GuildsRequest,
+  asking asking: Asking,
+  deadline_ms deadline_ms: Int,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
   let #(state, number) = numbered(state)
   let id = AskId(number)
-  let due = now.monotonic_ms + state.settings.ask_ms
   #(
     State(..state, asking: Some(#(id, asking))),
     EffectsThenAsk(
       effects:,
-      ask: Ask(ask: id, request: store.Guilds(request), deadline_ms: due),
+      ask: Ask(ask: id, request: store.Guilds(request), deadline_ms:),
     ),
   )
 }
@@ -348,7 +515,17 @@ fn told(
         Ok(presence) if presence.connection == connection ->
           case command {
             Roster(guild:, sent_ms:) ->
-              roster(state:, character:, presence:, guild:, sent_ms:, now:)
+              read_asked(
+                state:,
+                character:,
+                presence:,
+                guild:,
+                sent_ms:,
+                now:,
+                ends: RosterRequest,
+                request: store.ReadGuildRoster(guild),
+                asking: ReadingRoster(character:, guild:),
+              )
             Absent -> {
               let #(state, effects) = offline(state:, character:, now:)
               done(#(state, [Unwatch(presence.watch), ..effects]))
@@ -366,6 +543,19 @@ fn told(
                 now:,
               )
             Enter(..) -> panic as "an entry is taken from any connection"
+            BankLog(guild:, sent_ms:) ->
+              read_asked(
+                state:,
+                character:,
+                presence:,
+                guild:,
+                sent_ms:,
+                now:,
+                ends: LogRequest,
+                request: store.ReadGuildBankLog(guild, store.guild_money_log),
+                asking: ReadingLog(character:, guild:),
+              )
+            BankMoney(..) -> panic as "a bank move is asked, never told"
           }
         _ -> done(dropped(state))
       }
@@ -519,20 +709,25 @@ fn answered(
     }
     Changing(actor:, change:, guild_name:), _ ->
       change_answered(state:, actor:, change:, guild_name:, outcome:, now:)
+    MovingMoney(actor:, caller:, guild:), _ ->
+      money_answered(state:, actor:, caller:, guild:, outcome:, now:)
+    ReadingLog(character:, guild:),
+      step.Answer(store.ForGuilds(store.GuildBankLogRead(entries:)))
+    ->
+      done(#(
+        state,
+        list.append(
+          send(state, character, BankLogRead(guild:, entries:)),
+          send(state, character, request_done(LogRequest, guild, None)),
+        ),
+      ))
+    ReadingLog(character:, guild:), _ ->
+      unread(state, character, LogRequest, guild, "a bank's log")
     ReadingRoster(character:, guild:),
       step.Answer(store.ForGuilds(store.GuildRosterRead(members:)))
     -> done(#(state, roster_read(state:, character:, guild:, members:, now:)))
     ReadingRoster(character:, guild:), _ ->
-      done(
-        #(state, [
-          warning("the guilds service could not read a roster"),
-          ..send(
-            state,
-            character,
-            roster_done(guild, Some(guild_result.UnableToProcess)),
-          )
-        ]),
-      )
+      unread(state, character, RosterRequest, guild, "a roster")
     Counting(guild:, character:),
       step.Answer(store.ForGuilds(store.GuildMembersCounted(member_count:)))
     -> done(removed(state:, guild:, character:, member_count:))
@@ -574,7 +769,9 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.ModifyRank(..)
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
-    | store.SetNote(..) -> guild_name
+    | store.SetNote(..)
+    | store.MoveMoney(..)
+    | store.SetRankBank(..) -> guild_name
   }
 }
 
@@ -641,14 +838,11 @@ fn change_asked(
     | store.MakeLeader(..)
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
-    | store.SetNote(..) -> own_guild(state, actor, presence, change.guild)
+    | store.SetNote(..)
+    | store.MoveMoney(..)
+    | store.SetRankBank(..) -> own_guild(state, actor, presence, change.guild)
   }
-  let allowed = case late || state.retrying != None, state.epoch, view {
-    True, _, _ | False, None, _ -> Error(guild_result.UnableToProcess)
-    False, Some(_), Error(refusal) -> Error(refusal)
-    False, Some(epoch), Ok(Nil) -> Ok(epoch)
-  }
-  case allowed {
+  case write_epoch(state, late:, view:) {
     Ok(epoch) ->
       ask(
         state:,
@@ -711,9 +905,17 @@ fn change_answered(
         store.MemberKicked(member:, member_count:) ->
           kicked(state, change.guild, guild_name, member, member_count)
           |> ending(actor, change, name, None)
-        store.Disbanded ->
-          disbanded(state, change.guild, guild_name)
-          |> ending(actor, change, name, None)
+        store.Disbanded(mailed:) -> {
+          let #(state, effects) =
+            disbanded(state, change.guild, guild_name)
+            |> ending(actor, change, name, None)
+          // Last, as the connection asks the store for its mail when it reads this.
+          let mail = case mailed {
+            True -> send(state, actor, BankMailed)
+            False -> []
+          }
+          #(state, list.append(effects, mail))
+        }
         store.RanksChanged(ranks:) ->
           ranks_changed(state, change, name, ranks)
           |> ending(actor, change, name, None)
@@ -722,6 +924,7 @@ fn change_answered(
           members_changed(state, change, named, others, now_ms)
           |> ending(actor, change, name, None)
         }
+        store.MoneyMoved(..) -> panic as "a bank move is asked, not a change"
         store.MessageWritten(text:) ->
           text_written(
             state,
@@ -749,7 +952,76 @@ fn change_answered(
     // The server is stopping, and nothing more is sent.
     step.StoppedWaiting -> done(#(state, []))
     step.Answer(_) | step.EndedBeforeAnswer | step.NoAnswerInTime ->
-      doubt(state:, actor:, change:, name:, now:)
+      doubt(
+        state:,
+        actor:,
+        guild: change.guild,
+        first: [],
+        asking: SettlingAfter(actor:, change:, name:),
+        now:,
+      )
+  }
+}
+
+/// The store's answer to a bank move: the asker is answered first, then each member online is
+/// told the bank's money, and the asker what it has taken today. With no certain answer the
+/// asker is told `Unknown` before anything is settled, and the settle sends it no second answer.
+fn money_answered(
+  state state: State,
+  actor actor: CharacterId,
+  caller caller: step.CallerId,
+  guild guild: GuildId,
+  outcome outcome: step.Outcome(store.Answer),
+  now now: Now,
+) -> #(State, ServiceStep(store.Request, Addressed)) {
+  let reply = fn(bank_answer) { answer(caller, actor, bank_answer) }
+  let unable = reply(Refused(guild_result.UnableToProcess))
+  case outcome {
+    step.Answer(store.ForGuilds(store.GuildChanged(done: store.MoneyMoved(
+      purse:,
+      bank_money:,
+      own_use:,
+    )))) -> {
+      let funds = FundsChanged(guild:, money: bank_money)
+      done(
+        #(state, [
+          reply(Moved(purse:)),
+          ..list.append(
+            to_each(state, online_members(state, guild), [funds]),
+            send(state, actor, BankUseChanged(guild:, bank_use: own_use)),
+          )
+        ]),
+      )
+    }
+    step.Answer(store.ForGuilds(store.GuildChangeRefused(result:))) ->
+      done(#(state, [reply(Refused(result))]))
+    step.Answer(store.ForGuilds(store.GuildPurseNotHeld)) ->
+      done(
+        #(state, [
+          warning(
+            "the store found another sum in a purse than its connection holds",
+          ),
+          unable,
+        ]),
+      )
+    step.NotRunning ->
+      done(
+        #(state, [
+          warning("the guilds service found no store for a bank move"),
+          unable,
+        ]),
+      )
+    // The server is stopping, and nothing more is sent.
+    step.StoppedWaiting -> done(#(state, []))
+    step.Answer(_) | step.EndedBeforeAnswer | step.NoAnswerInTime ->
+      doubt(
+        state:,
+        actor:,
+        guild:,
+        first: [reply(Unknown)],
+        asking: Settling,
+        now:,
+      )
   }
 }
 
@@ -759,11 +1031,12 @@ fn change_answered(
 fn doubt(
   state state: State,
   actor actor: CharacterId,
-  change change: store.GuildChange,
-  name name: String,
+  guild guild: GuildId,
+  first first: List(Out),
+  asking asking: Asking,
   now now: Now,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
-  let doubted = list.unique([actor, ..online_members(state, change.guild)])
+  let doubted = list.unique([actor, ..online_members(state, guild)])
   let state = list.fold(doubted, state, without_guild)
   let state =
     State(
@@ -774,12 +1047,12 @@ fn doubt(
     )
   ask(
     state:,
-    effects: [
+    effects: list.append(first, [
       warning("the guilds service does not know whether a change committed"),
       ..list.flat_map(doubted, send(state, _, Unsettled))
-    ],
+    ]),
     request: store.SettleGuilds(state.owed),
-    asking: SettlingAfter(actor:, change:, name:),
+    asking:,
     now:,
   )
 }
@@ -972,7 +1245,9 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.Disband(..)
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
-    | store.SetNote(..) -> None
+    | store.SetNote(..)
+    | store.MoveMoney(..)
+    | store.SetRankBank(..) -> None
   }
 }
 
@@ -1168,16 +1443,22 @@ fn in_world(state: State, row: GuildMemberRow) -> Member {
   Member(row: GuildMemberRow(..row, level:), last_online_days: 0.0)
 }
 
-fn roster(
+/// A read of the guild for the member who asks it, the roster or the money log, asked of the
+/// store in the service's turn, so no line or record whose news went out before is missed. A
+/// request that `ends` refuses is told why.
+fn read_asked(
   state state: State,
   character character: CharacterId,
   presence presence: Presence,
   guild guild: GuildId,
   sent_ms sent_ms: Int,
   now now: Now,
+  ends ends: Request,
+  request request: store.GuildsRequest,
+  asking asking: Asking,
 ) -> #(State, ServiceStep(store.Request, Addressed)) {
   let refuse = fn(code) {
-    done(#(state, send(state, character, roster_done(guild, Some(code)))))
+    done(#(state, send(state, character, request_done(ends, guild, Some(code)))))
   }
   let late = now.monotonic_ms - sent_ms > state.settings.request_ms
   case
@@ -1186,14 +1467,7 @@ fn roster(
   {
     True, _ -> refuse(guild_result.UnableToProcess)
     False, Error(refusal) -> refuse(refusal)
-    False, Ok(Nil) ->
-      ask(
-        state:,
-        effects: [],
-        request: store.ReadGuildRoster(guild),
-        asking: ReadingRoster(character:, guild:),
-        now:,
-      )
+    False, Ok(Nil) -> ask(state:, effects: [], request:, asking:, now:)
   }
 }
 
@@ -1231,11 +1505,20 @@ fn roster_read(
     )
   })
   |> list.flatten
-  |> list.append(send(state, character, roster_done(guild, None)))
+  |> list.append(send(
+    state,
+    character,
+    request_done(RosterRequest, guild, None),
+  ))
 }
 
-fn roster_done(guild: GuildId, result: Option(GuildResult)) -> Delivery {
-  Done(ends: RosterRequest, guild:, name: "", result:, rank_index: 0)
+/// The end of a roster or a money log request, refused with `result` when there is one.
+fn request_done(
+  ends: Request,
+  guild: GuildId,
+  result: Option(GuildResult),
+) -> Delivery {
+  Done(ends:, guild:, name: "", result:, rank_index: 0)
 }
 
 /// A connection that crashed leaves its character offline to the others; a stopping server

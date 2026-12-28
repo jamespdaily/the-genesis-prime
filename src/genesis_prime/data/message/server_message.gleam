@@ -190,10 +190,12 @@ import genesis_prime/data/message/group_operation_result.{
 }
 import genesis_prime/data/message/group_remove.{type GroupRemove}
 import genesis_prime/data/message/group_request_result.{type GroupRequestResult}
+import genesis_prime/data/message/guild_funds.{type GuildFunds}
 import genesis_prime/data/message/guild_info_message.{type GuildInfoMessage}
 import genesis_prime/data/message/guild_invite.{type GuildInvite}
 import genesis_prime/data/message/guild_joined.{type GuildJoined}
 import genesis_prime/data/message/guild_list.{type GuildList}
+import genesis_prime/data/message/guild_log.{type GuildLog}
 import genesis_prime/data/message/guild_member_change.{type GuildMemberChange}
 import genesis_prime/data/message/guild_member_removed.{type GuildMemberRemoved}
 import genesis_prime/data/message/guild_message_of_the_day.{
@@ -202,6 +204,7 @@ import genesis_prime/data/message/guild_message_of_the_day.{
 import genesis_prime/data/message/guild_nameplate_change.{
   type GuildNameplateChange,
 }
+import genesis_prime/data/message/guild_own_bank_state.{type GuildOwnBankState}
 import genesis_prime/data/message/guild_ranks.{type GuildRanks}
 import genesis_prime/data/message/guild_removed.{type GuildRemoved}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
@@ -767,6 +770,9 @@ pub type ServerMessage {
   StorePurchaseHistory(message: StorePurchaseHistory)
   ItemRunesChanged(message: ItemRunesChanged)
   RuneResult(message: RuneResult)
+  GuildFunds(message: GuildFunds)
+  GuildOwnBankState(message: GuildOwnBankState)
+  GuildLog(message: GuildLog)
 }
 
 /// Why a body is not a message the server sends.
@@ -1689,6 +1695,10 @@ pub fn decode(
     0x056D ->
       decoded(body, message_id, item_runes_changed.decode, ItemRunesChanged)
     0x085D -> decoded(body, message_id, rune_result.decode, RuneResult)
+    0x048D -> decoded(body, message_id, guild_funds.decode, GuildFunds)
+    0x04A1 ->
+      decoded(body, message_id, guild_own_bank_state.decode, GuildOwnBankState)
+    0x0489 -> decoded(body, message_id, guild_log.decode, GuildLog)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -1997,6 +2007,9 @@ pub fn name(message: ServerMessage) -> String {
     StorePurchaseHistory(..) -> "store_purchase_history"
     ItemRunesChanged(..) -> "item_runes_changed"
     RuneResult(..) -> "rune_result"
+    GuildFunds(..) -> "guild_funds"
+    GuildOwnBankState(..) -> "guild_own_bank_state"
+    GuildLog(..) -> "guild_log"
   }
 }
 
