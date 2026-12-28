@@ -67,6 +67,7 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_charge
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/worn_gear
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/save_retry
@@ -1627,16 +1628,8 @@ fn items_reading(
       character_ask.ReadSelling(sale:, facts:, seq:, answer:)
     character_ask.Granting(grant:) ->
       character_ask.ReadGranting(grant:, answer:)
-    character_ask.Spending(ref:, item:, spend:, facts:, teaches:, open_sets:) ->
-      character_ask.ReadSpending(
-        ref:,
-        item:,
-        spend:,
-        facts:,
-        teaches:,
-        open_sets:,
-        answer:,
-      )
+    character_ask.Spending(ref:, item:, spend:, facts:, gives:) ->
+      character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:)
     character_ask.Unlocking(unlock:, seq:) ->
       character_ask.ReadUnlocking(unlock:, seq:, answer:)
     character_ask.Changing(change:, seq:, place:) ->
@@ -1756,12 +1749,11 @@ fn item_asks() -> List(#(String, character_ask.Kind)) {
     )
   let spending =
     character_ask.Spending(
-      open_sets: [],
       ref: 1,
       item: held,
       spend: item_charge.Gone,
       facts: facts_support.none(),
-      teaches: [],
+      gives: item_gives.nothing,
     )
   let unlocking =
     character_ask.Unlocking(
@@ -2394,12 +2386,11 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
     // answered with the true copy. Design 4.2a.
     #("Spend", fn(from) {
       character_message.Spend(
-        open_sets: [],
         from:,
         ref: 1,
         item_guid: 50,
         facts: facts_support.none(),
-        teaches: [],
+        gives: item_gives.nothing,
       )
     }),
   ]
@@ -3850,12 +3841,11 @@ pub fn the_leave_and_join_rows_test() -> Nil {
     #(
       "Spend",
       character_message.Spend(
-        open_sets: [],
         from: unit,
         ref: 1,
         item_guid: 50,
         facts: facts_support.none(),
-        teaches: [],
+        gives: item_gives.nothing,
       ),
     ),
   ]

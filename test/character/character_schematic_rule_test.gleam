@@ -44,6 +44,7 @@ import genesis_prime/platform/store/store.{
   type HeldAchievement, ForItems, ForSchematics, ItemsNotSaved, ItemsSaved,
   Learned, NotHeld, SaveRefused, SchematicRefused,
 }
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/message as unit_message
 import gleam/list
@@ -278,12 +279,11 @@ fn spend_of(
     rules:,
     now: world_entry_support.now(),
     message: character_message.Spend(
-      open_sets: [],
       from: address,
       ref: 1,
       item_guid:,
       facts: facts_support.none(),
-      teaches:,
+      gives: item_gives.ItemGives(..item_gives.nothing, recipes: teaches),
     ),
   )
 }
@@ -389,7 +389,7 @@ pub fn spend_with_recipes_asks_one_store_request_test() -> Nil {
       let assert [
         Ask(
           request: store.Items(request),
-          kind: character_ask.Spending(teaches: kind_teaches, ..),
+          kind: character_ask.Spending(gives: kind_gives, ..),
         ),
       ] =
         list.filter(asked, fn(out) {
@@ -399,9 +399,10 @@ pub fn spend_with_recipes_asks_one_store_request_test() -> Nil {
           }
         })
         as { row.why <> ": one ask of the store's items, no LearnSchematic" }
-      let assert store.DeleteItem(learn:, ..) = request
+      let assert store.DeleteItem(gives:, ..) = request
         as "the last charge is the delete, with the recipes in it"
-      assert learn == row.teaches && kind_teaches == row.teaches as row.why
+      assert gives.recipes == row.teaches && kind_gives.recipes == row.teaches
+        as row.why
       assert told(asked) == [] && asking.schematics == set.from_list(row.known)
         as { row.why <> ": the set and the frames wait for the answer" }
       let #(after, outs) =

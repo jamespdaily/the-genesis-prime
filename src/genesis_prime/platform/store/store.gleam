@@ -19,6 +19,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/login/guid.{type Guid}
 import genesis_prime/platform/market/auction
 import genesis_prime/platform/market/order_book
+import genesis_prime/shared/item/item_gives.{type ItemGives}
 import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -2885,27 +2886,21 @@ pub type ItemsRequest {
   )
   /// Destroys the whole stack `item`: one statement that deletes its row while it holds
   /// `item`'s count and charges. The last charge or the last of a stack a use spends is
-  /// this request too, with the TradeskillSchematic2 ids `learn` the use teaches (empty for
-  /// a delete of any other kind): the transaction stores them only when the row was deleted.
-  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
-  /// GenericUnlockEntry ids it gives the account, both stored the same way.
+  /// this request too, with what the use `gives` (`item_gives.nothing` for a delete of any
+  /// other kind): the transaction stores it only when the row was deleted.
   DeleteItem(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     item: HeldItem,
-    learn: List(Int),
-    open_sets: List(Int),
-    unlock: List(Int),
+    gives: ItemGives,
   )
   /// Lowers the stack `item` to `stack_count` and its charges to `charges`, the spend of
   /// one use (genesis_prime/shared/item/item_charge): one statement that changes the row only
   /// while it is held as `item` holds it, answered by `ItemsSaved`. A use that takes the
-  /// last charge or the last of a stack is `DeleteItem`. `learn` are the TradeskillSchematic2
-  /// ids the use teaches: the transaction stores them only when the row was lowered, so the
-  /// spend and the recipes are saved together or not at all; an id already stored is kept.
-  /// `open_sets` are the action sets (0 to 3) the use opens and `unlock` the
-  /// GenericUnlockEntry ids it gives the account, both stored the same way.
+  /// last charge or the last of a stack is `DeleteItem`. The transaction stores what the use
+  /// `gives` only when the row was lowered, so the spend and what it gives are saved together
+  /// or not at all; a recipe already stored is kept.
   SpendItem(
     account_id: AccountId,
     character_id: CharacterId,
@@ -2913,9 +2908,7 @@ pub type ItemsRequest {
     item: HeldItem,
     stack_count: Int,
     charges: Int,
-    learn: List(Int),
-    open_sets: List(Int),
-    unlock: List(Int),
+    gives: ItemGives,
   )
   /// A purchase from a vendor, all or none, only while the character holds exactly
   /// `held` of the currency `currency_type_id` (the total the connection holds; a missing

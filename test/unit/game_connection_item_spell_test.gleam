@@ -28,6 +28,7 @@ import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEvent}
 import genesis_prime/platform/store/store.{AccountId, SpendItem}
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int
@@ -180,15 +181,13 @@ pub fn a_consumables_use_shows_its_heal_or_its_buff_and_spends_one_of_the_stack_
         )
       assert support_items.spend_asked(pressed)
         == SpendItem(
-          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: support_items.epoch(),
           item: held,
           stack_count: scene.count - 1,
           charges: 1,
-          learn: [],
-          unlock: [],
+          gives: item_gives.nothing,
         )
         as scene.why
       let assert Some(ask) = support.asked(pressed) as "the step ends in an ask"

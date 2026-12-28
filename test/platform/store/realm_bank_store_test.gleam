@@ -17,6 +17,7 @@ import genesis_prime/platform/store/store.{
   ItemMove, ItemPlace, Items, ItemsNotSaved, ItemsSaved, LoadCharacter,
   MergeItems, MoveItems, NewItem, SpendItem, SplitItem, World,
 }
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/item_lookup
 import gleam/dynamic/decode
 import gleam/int
@@ -415,9 +416,7 @@ pub fn only_a_request_that_names_the_realm_bank_rewrites_its_rows_test() -> Nil 
           character_id:,
           session_epoch: epoch,
           item: stack,
-          learn: [],
-          open_sets: [],
-          unlock: [],
+          gives: item_gives.nothing,
         ),
       )
       == ItemsSaved
@@ -461,9 +460,7 @@ pub fn a_use_of_a_realm_bank_stack_takes_one_and_gives_its_unlock_test() -> Nil 
         item: banked,
         stack_count: banked.stack_count - 1,
         charges: banked.words.charges,
-        learn: [],
-        open_sets: [],
-        unlock: [7],
+        gives: item_gives.ItemGives(..item_gives.nothing, account_unlocks: [7]),
       ),
     )
     == ItemsSaved

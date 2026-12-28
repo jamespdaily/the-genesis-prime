@@ -47,6 +47,7 @@ import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/store/store.{type HeldAchievement}
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/player/achievement_book
 import gleam/int
 import gleam/list
@@ -615,12 +616,11 @@ fn spent(
   let #(asking, _) =
     driver.steps(state:, rules:, messages: [
       character_message.Spend(
-        open_sets: [],
         from: address,
         ref: 1,
         item_guid:,
         facts: facts_support.none(),
-        teaches: [],
+        gives: item_gives.nothing,
       ),
     ])
   let #(answered, _) =
@@ -675,12 +675,11 @@ pub fn an_item_event_a_checklist_row_lists_ticks_its_bit_test() -> Nil {
   let #(asking, _) =
     driver.steps(state:, rules:, messages: [
       character_message.Spend(
-        open_sets: [],
         from: address,
         ref: 1,
         item_guid:,
         facts: facts_support.none(),
-        teaches: [],
+        gives: item_gives.nothing,
       ),
     ])
   let #(refused, _) =

@@ -37,6 +37,7 @@ import genesis_prime/shared/combat/player_change
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/item/item_gives.{type ItemGives}
 import genesis_prime/shared/item/look
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
@@ -1432,16 +1433,14 @@ pub type HeldProc {
 
 /// The press of an item that started a cast: the client's id of the cast (the 0x943's
 /// first field, `opcode.0x943`), the Spell4 the item casts, the place of the item the
-/// press named and the recipes the use teaches (`shortcut_spell.PlayedOnUser`, empty for
-/// an item that teaches none). The connection finds the held item at `place` to spend its
-/// charge.
+/// press named and what the use gives (`shortcut_spell.PlayedOnUser`). The connection finds
+/// the held item at `place` to spend its charge.
 pub type ItemPress {
   ItemPress(
     client_cast_id: Int,
     spell4_id: Int,
     place: ItemPlace,
-    teaches: List(Int),
-    open_sets: List(Int),
+    gives: ItemGives,
   )
 }
 

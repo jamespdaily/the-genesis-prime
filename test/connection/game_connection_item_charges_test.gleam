@@ -46,6 +46,7 @@ import genesis_prime/platform/store/store.{
   type HeldItem, type ItemsRequest, type NewItem, AccountId, DeleteItem,
   ForItems, ItemsSaved, SpendItem,
 }
+import genesis_prime/shared/item/item_gives
 import genesis_prime/unit/exchange.{type Answer, type Request}
 import gleam/int
 import gleam/list
@@ -170,15 +171,13 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         items: [support_items.stack(count: 5)],
         place: stack_place,
         asks: SpendItem(
-          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           item: support_items.stack(count: 5),
           stack_count: 4,
           charges: 1,
-          learn: [],
-          unlock: [],
+          gives: item_gives.nothing,
         ),
         told: Count(guid: 4_000_002, count: 4, reason: 1),
         why: "a stack of 5 is lowered to 4 by 0x17f with reason 1 (ConsumeCharge)",
@@ -187,15 +186,13 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         items: [support_items.single(charges: 3)],
         place: single_place,
         asks: SpendItem(
-          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           item: support_items.single(charges: 3),
           stack_count: 1,
           charges: 2,
-          learn: [],
-          unlock: [],
+          gives: item_gives.nothing,
         ),
         told: Charges(guid: 4_000_001, charges: 2),
         why: "an item of 3 charges holds 2: 0xca",
@@ -204,13 +201,11 @@ pub fn the_press_writes_the_frame_then_the_cast_and_the_answer_writes_nothing_wh
         items: [support_items.single(charges: 1)],
         place: single_place,
         asks: DeleteItem(
-          open_sets: [],
           account_id: AccountId(7),
           character_id: store.character_id(42),
           session_epoch: character_support.epoch(1),
           item: support_items.single(charges: 1),
-          learn: [],
-          unlock: [],
+          gives: item_gives.nothing,
         ),
         told: Removed(guid: 4_000_001, reason: 1),
         why: "the last charge removes the item by 0x148 with reason 1",

@@ -15,6 +15,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/item_charge.{
   ChargeLowered, Gone, NothingToSpend, StackLowered,
 }
+import genesis_prime/shared/item/item_gives
 import gleam/list
 import gleam/option.{None, Some}
 import qcheck
@@ -183,63 +184,49 @@ pub fn a_spend_asks_the_store_with_the_item_as_held_test() -> Nil {
     )
   let asked = fn(item: HeldItem, spend) {
     item_charge.request(
-      open_sets: [],
       spend:,
       item:,
       account_id: AccountId(7),
       character_id: store.character_id(42),
       session_epoch: support.epoch(),
-      learn: [],
-      unlock: [],
+      gives: item_gives.nothing,
     )
   }
   assert asked(stack, StackLowered(4))
     == Some(
-      Items(
-        SpendItem(
-          open_sets: [],
-          account_id: AccountId(7),
-          character_id: store.character_id(42),
-          session_epoch: support.epoch(),
-          item: stack,
-          stack_count: 4,
-          charges: 1,
-          learn: [],
-          unlock: [],
-        ),
-      ),
+      Items(SpendItem(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: support.epoch(),
+        item: stack,
+        stack_count: 4,
+        charges: 1,
+        gives: item_gives.nothing,
+      )),
     )
     as "a lowered stack names the item as held (guid, place, count 5, charges 1) and the new count with the same charges"
   assert asked(single, ChargeLowered(98))
     == Some(
-      Items(
-        SpendItem(
-          open_sets: [],
-          account_id: AccountId(7),
-          character_id: store.character_id(42),
-          session_epoch: support.epoch(),
-          item: single,
-          stack_count: 1,
-          charges: 98,
-          learn: [],
-          unlock: [],
-        ),
-      ),
+      Items(SpendItem(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: support.epoch(),
+        item: single,
+        stack_count: 1,
+        charges: 98,
+        gives: item_gives.nothing,
+      )),
     )
     as "lowered charges name the item as held and the new charges with the same count"
   assert asked(single, Gone)
     == Some(
-      Items(
-        DeleteItem(
-          open_sets: [],
-          account_id: AccountId(7),
-          character_id: store.character_id(42),
-          session_epoch: support.epoch(),
-          item: single,
-          learn: [],
-          unlock: [],
-        ),
-      ),
+      Items(DeleteItem(
+        account_id: AccountId(7),
+        character_id: store.character_id(42),
+        session_epoch: support.epoch(),
+        item: single,
+        gives: item_gives.nothing,
+      )),
     )
     as "the last charge deletes the item as held, charges included"
   assert asked(single, NothingToSpend) == None

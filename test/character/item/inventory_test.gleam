@@ -64,6 +64,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/root/table_loader/derivation
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/item_frame
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/sent_words
 import genesis_prime/unit/life/player_life.{type Life}
 import gleam/int
@@ -1127,17 +1128,13 @@ pub fn a_delete_is_saved_then_answered_with_the_destroy_reason_test() -> Nil {
       character_id: store.character_id(42),
       session_epoch: character_support.epoch(1),
     )
-    == store.Items(
-      store.DeleteItem(
-        open_sets: [],
-        account_id: AccountId(7),
-        character_id: store.character_id(42),
-        session_epoch: character_support.epoch(1),
-        item: stack,
-        learn: [],
-        unlock: [],
-      ),
-    )
+    == store.Items(store.DeleteItem(
+      account_id: AccountId(7),
+      character_id: store.character_id(42),
+      session_epoch: character_support.epoch(1),
+      item: stack,
+      gives: item_gives.nothing,
+    ))
     as "the store is asked for the delete, fenced by the login's epoch and the item as held"
   let #(left, effects) =
     inventory.answered(

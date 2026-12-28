@@ -73,6 +73,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/item_expiry
 import genesis_prime/shared/item/item_frame
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/item/item_refund
@@ -1555,13 +1556,11 @@ pub fn request(
       )
     Deleted(item:, ..) ->
       store.DeleteItem(
-        open_sets: [],
         account_id:,
         character_id:,
         session_epoch:,
         item:,
-        learn: [],
-        unlock: [],
+        gives: item_gives.nothing,
       )
   })
 }

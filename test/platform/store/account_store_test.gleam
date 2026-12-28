@@ -54,6 +54,7 @@ import genesis_prime/platform/store/store.{
   SpendItem, SplitItem, Unavailable, UsedSpawn, World,
 }
 import genesis_prime/platform/store/worker
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/player/top_zone
 import gleam/bool
 import gleam/dict
@@ -3049,17 +3050,13 @@ fn destroy(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(
-      DeleteItem(
-        open_sets: [],
-        account_id: account,
-        character_id:,
-        session_epoch: character_support.epoch(epoch),
-        item:,
-        learn: [],
-        unlock: [],
-      ),
-    ),
+    request: Items(DeleteItem(
+      account_id: account,
+      character_id:,
+      session_epoch: character_support.epoch(epoch),
+      item:,
+      gives: item_gives.nothing,
+    )),
   )
 }
 
@@ -6937,19 +6934,15 @@ fn spend(
 ) -> store.Answer {
   account_store_support.ask(
     store:,
-    request: Items(
-      SpendItem(
-        open_sets: [],
-        account_id: account,
-        character_id:,
-        session_epoch: character_support.epoch(epoch),
-        item:,
-        stack_count:,
-        charges:,
-        learn: [],
-        unlock: [],
-      ),
-    ),
+    request: Items(SpendItem(
+      account_id: account,
+      character_id:,
+      session_epoch: character_support.epoch(epoch),
+      item:,
+      stack_count:,
+      charges:,
+      gives: item_gives.nothing,
+    )),
   )
 }
 

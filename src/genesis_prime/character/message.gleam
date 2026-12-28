@@ -74,6 +74,7 @@ import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/group/group_tell
 import genesis_prime/shared/guild/guild_tell
+import genesis_prime/shared/item/item_gives.{type ItemGives}
 import genesis_prime/shared/player/after_save.{type AfterSave}
 import genesis_prime/shared/player/map_answer.{type Answer}
 import genesis_prime/shared/quest/objective_advance.{type Advance}
@@ -164,7 +165,7 @@ pub type Message {
   /// copy that names `ref` answered. A spend of a unit that is not the attached one is dropped;
   /// an item the character no longer holds, or a write the store refuses, is answered with the
   /// true copy and charges nothing; a store that fails ends the connection with reason 8 and
-  /// leaves the charge. `teaches` are the recipes the item's spell teaches
+  /// leaves the charge. `gives` is what the item's use gives
   /// (`shortcut_spell.PlayedOnUser`): the store saves them in the transaction of the spend,
   /// and the character tells the client of each its set lacked once the store has saved
   /// both. While another ask of the character is out the message waits in the
@@ -174,8 +175,7 @@ pub type Message {
     ref: Int,
     item_guid: Int,
     facts: unit_facts.Facts,
-    teaches: List(Int),
-    open_sets: List(Int),
+    gives: ItemGives,
   )
   /// The unit `from` teaches the character the crafting recipe `tradeskill_schematic2_id`
   /// (a TradeskillSchematic2 id): the character asks the store to save it, and on the store's

@@ -32,6 +32,7 @@ import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate.{type Target, Usable}
@@ -423,7 +424,8 @@ pub fn the_recipe_items_played_by_the_cast_are_the_non_proxy_ones_test() -> Nil 
       at: 1000,
     )
     as "a recipe item that is no proxy starts its cast, as the refusals answer with Frames"
-  assert press.teaches == [982] as "and its press carries the recipe to teach"
+  assert press.gives.recipes == [982]
+    as "and its press carries the recipe to teach"
   Nil
 }
 
@@ -1061,11 +1063,10 @@ pub fn an_item_use_spends_only_when_its_cast_starts_test() -> Nil {
     as "an accepted press starts a cast"
   assert press
     == cast_state.ItemPress(
-      open_sets: [],
       client_cast_id: clients_cast_id,
       spell4_id: 26_663,
       place: the_item_place,
-      teaches: [],
+      gives: item_gives.nothing,
     )
     as "the press names the client's cast id, the item's spell and the place"
   let #(started, effects) =
@@ -1944,10 +1945,11 @@ pub fn pressing_a_known_recipe_is_refused_180_before_cost_and_spend_test() -> Ni
   }
   let assert Ok(cast_state.Started(press:, ..)) = used([])
     as "a recipe the player lacks starts the cast"
-  assert press.teaches == [982] as "and the press carries the recipe to teach"
+  assert press.gives.recipes == [982]
+    as "and the press carries the recipe to teach"
   let assert Ok(cast_state.Started(press:, ..)) = used([374])
     as "another recipe held changes nothing"
-  assert press.teaches == [982]
+  assert press.gives.recipes == [982]
   let assert Ok(cast_state.Frames(cast: after, effects:)) = used([982])
     as "a recipe the player holds is answered, not started"
   assert support.refused_with(effects:) == [#(clients_cast_id, 36_956, 180)]
@@ -2392,6 +2394,6 @@ pub fn an_unlock_item_for_an_open_set_is_refused_before_the_spend_test() -> Nil 
     as "it takes no press id and starts nothing, so no spend follows and the item is kept"
   let assert Ok(cast_state.Started(press:, ..)) = used([0])
     as "an item for a set not open starts its cast"
-  assert press.open_sets == [1] && press.teaches == []
+  assert press.gives.action_sets == [1] && press.gives.recipes == []
     as "and the press carries the set to open"
 }

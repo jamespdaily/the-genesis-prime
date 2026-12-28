@@ -17,6 +17,7 @@ import genesis_prime/data/message/generic_unlock_list
 import genesis_prime/platform/store/store.{
   CharacterLoaded, DeleteItem, ForItems, ItemsNotSaved, ItemsSaved, SaveRefused,
 }
+import genesis_prime/shared/item/item_gives
 import gleam/dynamic/decode
 import gleam/list
 import platform/store/account_store_support.{type Stored}
@@ -36,13 +37,11 @@ fn deleting(
   unlock unlock: List(Int),
 ) -> store.Request {
   store.Items(DeleteItem(
-    open_sets: [],
     account_id: stored.account,
     character_id: stored.character_id,
     session_epoch: epoch,
     item:,
-    learn: [],
-    unlock:,
+    gives: item_gives.ItemGives(..item_gives.nothing, account_unlocks: unlock),
   ))
 }
 

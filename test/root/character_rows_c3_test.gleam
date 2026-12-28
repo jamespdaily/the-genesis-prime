@@ -63,6 +63,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/deadline_timer
+import genesis_prime/shared/item/item_gives
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/place_save
 import genesis_prime/shared/unit/copy
@@ -2457,12 +2458,11 @@ fn spending(
   item_guid item_guid: Int,
 ) -> character_message.Message {
   character_message.Spend(
-    open_sets: [],
     from: unit,
     ref:,
     item_guid:,
     facts: facts_support.none(),
-    teaches: [],
+    gives: item_gives.nothing,
   )
 }
 
@@ -2512,15 +2512,13 @@ pub fn the_spend_rows_test() -> Nil {
         item_charge_support.stack(count: 5),
         fn(epoch) {
           store.SpendItem(
-            open_sets: [],
             account_id:,
             character_id:,
             session_epoch: epoch,
             item: item_charge_support.stack(count: 5),
             stack_count: 4,
             charges: 1,
-            learn: [],
-            unlock: [],
+            gives: item_gives.nothing,
           )
         },
       ),
@@ -2529,15 +2527,13 @@ pub fn the_spend_rows_test() -> Nil {
         item_charge_support.single(charges: 3),
         fn(epoch) {
           store.SpendItem(
-            open_sets: [],
             account_id:,
             character_id:,
             session_epoch: epoch,
             item: item_charge_support.single(charges: 3),
             stack_count: 1,
             charges: 2,
-            learn: [],
-            unlock: [],
+            gives: item_gives.nothing,
           )
         },
       ),
@@ -2546,13 +2542,11 @@ pub fn the_spend_rows_test() -> Nil {
         item_charge_support.single(charges: 1),
         fn(epoch) {
           store.DeleteItem(
-            open_sets: [],
             account_id:,
             character_id:,
             session_epoch: epoch,
             item: item_charge_support.single(charges: 1),
-            learn: [],
-            unlock: [],
+            gives: item_gives.nothing,
           )
         },
       ),

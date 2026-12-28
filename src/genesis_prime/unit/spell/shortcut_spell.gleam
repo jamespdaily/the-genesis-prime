@@ -31,14 +31,14 @@
 //// - **The pet bar's placed spell**, the spell a command bar slot puts on the ground
 ////   (`summoned_unit.placed_spells`, Go To Location), is planned with the objectives' spells.
 //// - **A recipe item** teaches the TradeskillSchematic2 recipes its own spell's GiveSchematic
-////   rows name (`teaching`, `PlayedOnUser.teaches`): the press carries them, no go applies them,
+////   rows name (`ItemGives.recipes`, `PlayedOnUser.gives`): the press carries them, no go applies them,
 ////   so the plan leaves the row unread and the refusal leaves it out. Only the item entry has
 ////   them, so an objective's cast of the same spell, and a GiveSchematic row of a child spell, stay
 ////   unread with their reason. The recipe's learner is the caster: every item spell here takes the
 ////   caster (`takes_caster`), and the client has no reader of a GiveSchematic row's targetFlags
 ////   (the server's guess).
 //// - **An unlock item** opens the action sets its own spell's UnlockActionBar rows name
-////   (`opening`, `PlayedOnUser.open_sets`), carried by the press and left out of the refusal
+////   (`ItemGives.action_sets`), carried by the press and left out of the refusal
 ////   as a recipe item's rows are. A set number above 3 opens nothing, and its row stays unread.
 ////   Its spell is castMethod 9 (Transactional). The client starts an item's cast by
 ////   `0x140398cc0` and `0x1403988d0`, whose records name no castMethod branch, so the server
@@ -60,6 +60,7 @@ import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/spell4_target_mechanics
 import genesis_prime/data/table/tradeskill_schematic2
+import genesis_prime/shared/item/item_gives.{type ItemGives, ItemGives}
 import genesis_prime/shared/item/item_property
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{type Spell}
@@ -97,13 +98,11 @@ pub type Shortcuts {
     /// words: its plan cannot be built, or the first row of its tree no item's cast plays.
     /// A spell with no entry is played, or not an item's to play.
     item_refusals: Dict(Int, String),
-    /// For an item's spell, the TradeskillSchematic2 ids of the type 38 rows of its own
-    /// rows, in orderIndex order: the recipes the item's use teaches. Built from the
-    /// items' spells alone, so an objective's cast of the same spell teaches nothing.
-    teaching: Dict(Int, List(Int)),
-    /// For an item's spell, the action sets the UnlockActionBar rows of its own rows name,
-    /// in orderIndex order: the sets the item's use opens. Built as `teaching` is.
-    opening: Dict(Int, List(Int)),
+    /// For an item's spell, what the item's use gives, by the rows of its own, in orderIndex
+    /// order: the recipes its type 38 rows name and the action sets its UnlockActionBar rows
+    /// name. A spell with no entry gives nothing. Built from the items' spells alone, so an
+    /// objective's cast of the same spell gives nothing.
+    giving: Dict(Int, ItemGives),
     /// The gathering tools' spells.
     gathering: set.Set(Int),
   )
@@ -111,9 +110,9 @@ pub type Shortcuts {
 
 /// What an item's use of its spell comes to.
 pub type ItemSpell {
-  /// The spell is cast on the user and every row of it is played; `teaches` are the
-  /// recipes its use teaches and `open_sets` the action sets it opens.
-  PlayedOnUser(spell: Spell, teaches: List(Int), open_sets: List(Int))
+  /// The spell is cast on the user and every row of it is played; `gives` is what its use
+  /// gives beside that.
+  PlayedOnUser(spell: Spell, gives: ItemGives)
   /// The spell is cast on the user and the server does not play it: the reason in words.
   NotBuilt(why: String)
   /// The spell is a gathering tool's: it is cast at the unit the press names.
@@ -162,13 +161,10 @@ pub fn item_spell_of(
   {
     Ok(why), _ -> NotBuilt(why:)
     Error(Nil), Ok(Planned(spell:)) -> {
-      let open_sets =
-        dict.get(shortcuts.opening, spell4_id) |> result.unwrap([])
-      PlayedOnUser(
-        spell: cast_as(spell:, open_sets:),
-        teaches: dict.get(shortcuts.teaching, spell4_id) |> result.unwrap([]),
-        open_sets:,
-      )
+      let gives =
+        dict.get(shortcuts.giving, spell4_id)
+        |> result.unwrap(item_gives.nothing)
+      PlayedOnUser(spell: cast_as(spell:, open_sets: gives.action_sets), gives:)
     }
     Error(Nil), Ok(Aimed(spell:, ..)) ->
       case set.contains(shortcuts.gathering, spell4_id) {
@@ -300,8 +296,17 @@ fn build(
       }
     })
       |> dict.from_list,
-    teaching: named_by(recipe_rows),
-    opening: named_by(set_rows),
+    giving: list.map(item_ids, fn(spell4_id) {
+      let gives =
+        ItemGives(
+          ..item_gives.nothing,
+          recipes: named_by(recipe_rows, spell4_id:),
+          action_sets: named_by(set_rows, spell4_id:),
+        )
+      #(spell4_id, gives)
+    })
+      |> list.filter(fn(entry) { entry.1 != item_gives.nothing })
+      |> dict.from_list,
     gathering: set.from_list(gathering_ids),
   )
 }
@@ -347,13 +352,14 @@ fn opens_a_set(row: spell4_effects.Spell4Effects) -> Bool {
   && effect_kind.names_action_set(data_bits00: row.data_bits00)
 }
 
-/// What the rows of each item spell name in dataBits00, for the spells that have any.
+/// What the rows of the item spell `spell4_id` name in dataBits00.
 fn named_by(
   rows: Dict(Int, List(spell4_effects.Spell4Effects)),
-) -> Dict(Int, List(Int)) {
-  rows
-  |> dict.map_values(fn(_, rows) { list.map(rows, fn(row) { row.data_bits00 }) })
-  |> dict.filter(fn(_, named) { named != [] })
+  spell4_id spell4_id: Int,
+) -> List(Int) {
+  dict.get(rows, spell4_id)
+  |> result.unwrap([])
+  |> list.map(fn(row) { row.data_bits00 })
 }
 
 /// The ids of the rows the press of the item spell `spell4_id` carries out, which its
