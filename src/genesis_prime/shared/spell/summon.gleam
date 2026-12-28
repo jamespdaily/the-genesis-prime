@@ -5,6 +5,7 @@
 ////
 //// ```
 //// cast rule's go ─▶ Summoned(key, spell, bot) ─▶ rule ─▶ Made(summon)   ─▶ owner's frames, the map's news
+////               ─▶ PetSummoned(key, spell, …) ─▶      ─▶ Made(pet)
 //// the limiter's cast starts, ends ──────────────▶      ─▶ Gone(summon)   ─▶ the same, taken away
 //// death, leave, action set ─────────────────────▶      ─▶ EndCast(id)    ─▶ the cast rule ends the limiter
 //// ```
@@ -13,6 +14,9 @@
 ////   id, so the same row cast twice is two summons.
 //// - **The end** of a summon is one way, whatever caused it: it is forgotten, its limiter's
 ////   cast is ended and its unit is taken away. A later input that names it changes nothing.
+//// - **A vanity pet** is one summon more, beside the bots and not among them: it counts toward
+////   no limit, an action set change leaves it, and another pet replaces it. Its limiter is the
+////   cast that summoned it, so ending that cast ends the pet.
 ////
 //// | What dies | What happens |
 //// |---|---|
@@ -54,9 +58,10 @@ pub type Summon {
   )
 }
 
-/// The summons of one owner, and how many unit ids it has taken, which the next is made from.
+/// The bots and the vanity pet of one owner, and how many unit ids each has taken, which the
+/// next is made from.
 pub opaque type State {
-  State(summons: List(Summon), made: Int)
+  State(summons: List(Summon), made: Int, pet: Option(Summon), pets_made: Int)
 }
 
 /// What the holder tells the rule.
@@ -109,17 +114,17 @@ pub type Effect {
 
 /// No summon.
 pub fn new() -> State {
-  State(summons: [], made: 0)
+  State(summons: [], made: 0, pet: None, pets_made: 0)
 }
 
-/// The summons that are out, in the order they were made.
+/// The bots that are out, in the order they were made.
 pub fn summons(state state: State) -> List(Summon) {
   state.summons
 }
 
-/// The pet that is out.
-pub fn pet(state _state: State) -> Option(Summon) {
-  None
+/// The vanity pet that is out.
+pub fn pet(state state: State) -> Option(Summon) {
+  state.pet
 }
 
 /// The most summons out at once: the stacks Spell4StackGroup 1189 lets the limiter 56487
@@ -149,11 +154,34 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
       let made =
         Summon(key:, unit_id:, spell4_id:, spell4_base:, bot:, limiter: None)
       #(
-        State(summons: list.append(state.summons, [made]), made: made_count),
+        State(
+          ..state,
+          summons: list.append(state.summons, [made]),
+          made: made_count,
+        ),
         list.append(replaced, [Made(made)]),
       )
     }
-    PetSummoned(..) -> #(state, [])
+    PetSummoned(owner:, key:, spell4_id:, spell4_base:, creature_id:, alive:) -> {
+      use <- bool.guard(
+        when: !alive || option.map(state.pet, fn(pet) { pet.key }) == Some(key),
+        return: #(state, []),
+      )
+      let #(state, replaced) = ending_pet(state:, which: fn(_) { True })
+      let made =
+        Summon(
+          key:,
+          unit_id: unit_id_range.pet_unit_id(owner:, count: state.pets_made),
+          spell4_id:,
+          spell4_base:,
+          bot: Bot(creature_id:, attack: None),
+          limiter: Some(key.cast_id),
+        )
+      #(
+        State(..state, pet: Some(made), pets_made: state.pets_made + 1),
+        list.append(replaced, [Made(made)]),
+      )
+    }
     LimiterStarted(cast_id:, limiter:) -> {
       let waits = fn(one: Summon) {
         one.key.cast_id == cast_id && one.limiter == None
@@ -175,13 +203,19 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
       }
     }
     LimiterEnded(limiter:) -> {
-      let #(ended, kept) =
-        list.partition(state.summons, fn(one) { one.limiter == Some(limiter) })
-      #(State(..state, summons: kept), list.map(ended, Gone))
+      let held = fn(one: Summon) { one.limiter == Some(limiter) }
+      let #(ended, kept) = list.partition(state.summons, held)
+      let #(pets_ended, pet) = split_pet(state.pet, held)
+      #(
+        State(..state, summons: kept, pet:),
+        list.map(list.append(ended, pets_ended), Gone),
+      )
     }
     Dismissed(unit_ids:) ->
-      ending(state:, which: fn(one) { list.contains(unit_ids, one.unit_id) })
-    OwnerDied | OwnerLeft -> ending(state:, which: fn(_) { True })
+      ending_all(state:, which: fn(one) {
+        list.contains(unit_ids, one.unit_id)
+      })
+    OwnerDied | OwnerLeft -> ending_all(state:, which: fn(_) { True })
     ActionSetChanged(bases:) ->
       ending(state:, which: fn(one) { !set.contains(bases, one.spell4_base) })
   }
@@ -197,19 +231,53 @@ fn free_unit_id(state state: State, owner owner: Int) -> #(Int, Int) {
   }
 }
 
-/// Each summon `which` holds for ends the one way there is: it is forgotten, its unit is
-/// taken away and its limiter's cast is ended.
+/// Each bot `which` holds for ends the one way there is: it is forgotten, its unit is taken
+/// away and its limiter's cast is ended.
 fn ending(
   state state: State,
   which which: fn(Summon) -> Bool,
 ) -> #(State, List(Effect)) {
   let #(ended, kept) = list.partition(state.summons, which)
-  let effects =
-    list.flat_map(ended, fn(one) {
-      case one.limiter {
-        Some(limiter) -> [Gone(one), EndCast(limiter)]
-        None -> [Gone(one)]
+  #(State(..state, summons: kept), list.flat_map(ended, taken))
+}
+
+/// The pet ends as a bot does, when `which` holds for it.
+fn ending_pet(
+  state state: State,
+  which which: fn(Summon) -> Bool,
+) -> #(State, List(Effect)) {
+  let #(ended, pet) = split_pet(state.pet, which)
+  #(State(..state, pet:), list.flat_map(ended, taken))
+}
+
+/// `ending` of the bots and of the pet.
+fn ending_all(
+  state state: State,
+  which which: fn(Summon) -> Bool,
+) -> #(State, List(Effect)) {
+  let #(state, bots) = ending(state:, which:)
+  let #(state, pet) = ending_pet(state:, which:)
+  #(state, list.append(bots, pet))
+}
+
+/// The pet `which` holds for, if any, and the pet that stays out.
+fn split_pet(
+  pet: Option(Summon),
+  which: fn(Summon) -> Bool,
+) -> #(List(Summon), Option(Summon)) {
+  case pet {
+    Some(one) ->
+      case which(one) {
+        True -> #([one], None)
+        False -> #([], pet)
       }
-    })
-  #(State(..state, summons: kept), effects)
+    None -> #([], None)
+  }
+}
+
+fn taken(one: Summon) -> List(Effect) {
+  case one.limiter {
+    Some(limiter) -> [Gone(one), EndCast(limiter)]
+    None -> [Gone(one)]
+  }
 }
