@@ -93,8 +93,14 @@ fn duel_sends(taken: Taken) -> List(#(Int, String)) {
   })
 }
 
-fn challenge_line(first: Int, second: Int) -> String {
-  "Duel challenge " <> int.to_string(first) <> " of " <> int.to_string(second)
+/// The line of the news that names the two units: "challenge", "countdown" or "start".
+fn line(news: String, first: Int, second: Int) -> String {
+  "Duel "
+  <> news
+  <> " "
+  <> int.to_string(first)
+  <> " of "
+  <> int.to_string(second)
 }
 
 fn ended(winner: Int, loser: Int, reason: Int) -> String {
@@ -148,16 +154,7 @@ pub fn the_duel_timer_is_not_taken_for_a_spawns_test() -> Nil {
 
 pub fn a_cancel_reaches_only_the_two_test() -> Nil {
   use <- owned_test.run(60_000)
-  let state = map_support.empty(incarnation: 1)
-  let #(state, _) =
-    spawns.feed(state:, at_ms: 5000, event: OwnEvent(step.Started))
-  let #(state, one, _) = entered(state:, at_ms: 6000, connection: 1, x: 0.0)
-  let #(state, two, joined) =
-    entered(state:, at_ms: 6100, connection: 2, x: 10.0)
-  let assert Ok(watch) = spawns.watch_of(joined) as "the map watches the unit"
-  let #(state, _, _) = entered(state:, at_ms: 6200, connection: 3, x: 20.0)
-  let #(state, _, _) =
-    entered(state:, at_ms: 6300, connection: 4, x: spawns.far)
+  let #(state, one, two, watch) = four_entered()
 
   // A refusal is the asker's alone.
   let #(state, refused) = asks(state, 7000, 1, Some(999))
@@ -170,9 +167,9 @@ pub fn a_cancel_reaches_only_the_two_test() -> Nil {
   let #(state, asked) = asks(state, 8000, 1, Some(two))
   assert duel_sends(asked)
     == [
-      #(1, challenge_line(one, two)),
-      #(2, challenge_line(one, two)),
-      #(3, challenge_line(one, two)),
+      #(1, line("challenge", one, two)),
+      #(2, line("challenge", one, two)),
+      #(3, line("challenge", one, two)),
     ]
 
   // Its end reaches the two only: declined, then cancelled by each other cause.
@@ -244,7 +241,7 @@ pub fn a_player_whose_client_loads_cannot_be_asked_test() -> Nil {
   let #(state, _) = spawns.ready(state:, at_ms: 7100, connection: 2)
   let #(_, asked) = asks(state, 7200, 1, Some(two))
   assert duel_sends(asked)
-    == [#(1, challenge_line(one, two)), #(2, challenge_line(one, two))]
+    == [#(1, line("challenge", one, two)), #(2, line("challenge", one, two))]
 }
 
 /// Players 1 and 2 near each other with 3, who sees both, and 4 far off: the state, the two
@@ -275,26 +272,18 @@ fn yes(state: State, at_ms: Int, one: Int) -> #(State, Taken) {
   )
 }
 
-fn countdown_line(first: Int, second: Int) -> String {
-  "Duel countdown " <> int.to_string(first) <> " of " <> int.to_string(second)
-}
-
-fn start_line(first: Int, second: Int) -> String {
-  "Duel start " <> int.to_string(first) <> " of " <> int.to_string(second)
-}
-
 pub fn the_countdown_and_the_start_reach_only_the_two_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, one, two, _) = four_entered()
   let #(state, _) = asks(state, 7000, 1, Some(two))
   let #(state, counted) = yes(state, 8000, one)
   assert duel_sends(counted)
-    == [#(1, countdown_line(one, two)), #(2, countdown_line(one, two))]
+    == [#(1, line("countdown", one, two)), #(2, line("countdown", one, two))]
   let assert [#(timer, 5000)] = spawns.timers(counted)
     as "GameFormula 896's 5000 ms"
   let #(_, begun) = spawns.start_settled(state:, at_ms: 13_000, spawn: timer)
   assert duel_sends(begun)
-    == [#(1, start_line(one, two)), #(2, start_line(one, two))]
+    == [#(1, line("start", one, two)), #(2, line("start", one, two))]
 }
 
 pub fn the_result_reaches_the_one_who_stays_before_the_leaver_is_removed_test() -> Nil {

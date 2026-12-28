@@ -80,12 +80,11 @@ pub fn declined(
         challenger_unit_id:,
       )),
     ])
-    None -> #(entered, [
-      out.Log(
-        level: LogDebug,
-        text: "a duel was declined with no challenge sent to the client",
-      ),
-    ])
+    None ->
+      dropped(
+        entered,
+        "a duel was declined with no challenge sent to the client",
+      )
   }
 }
 

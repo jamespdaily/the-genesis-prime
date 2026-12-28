@@ -85,18 +85,12 @@ pub fn a_challenge_tells_the_map_who_is_in_combat_test() -> Nil {
           input: unit_input.Intended(intent: intent_unit.DuelRequested),
         )
       assert outs
-        == [
-          out.TellMap(
-            request: connection_exchange.AskGame(
-              exchange.TellMap(told: map_message.DuelAsked(
-                from: state.address,
-                target:,
-                in_combat:,
-                target_in_combat:,
-              )),
-            ),
-          ),
-        ]
+        == told_to_the_map(map_message.DuelAsked(
+          from: state.address,
+          target:,
+          in_combat:,
+          target_in_combat:,
+        ))
         as why
     },
   )

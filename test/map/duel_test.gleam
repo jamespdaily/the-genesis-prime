@@ -87,9 +87,7 @@ fn challenge(challenger: Duellist, opponent: Duellist) -> Effect {
 
 /// Both players told that player 1's challenge of player 2 is over.
 fn over(reason: duel_end_reason.DuelEndReason) -> List(Effect) {
-  let news =
-    map_message.DuelEnded(winner_unit_id: 10, loser_unit_id: 20, reason:)
-  [Tell(to: player(1).address, news:), Tell(to: player(2).address, news:)]
+  both(map_message.DuelEnded(winner_unit_id: 10, loser_unit_id: 20, reason:))
 }
 
 pub fn a_challenge_is_refused_with_the_clients_reason_test() -> Nil {

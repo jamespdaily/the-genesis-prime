@@ -768,6 +768,16 @@ pub fn player_sends(
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }
 
+/// A duel's news that names its two units, as `said` words it.
+fn duel_pair(news: String, first: Int, second: Int) -> String {
+  "Duel "
+  <> news
+  <> " "
+  <> int.to_string(first)
+  <> " of "
+  <> int.to_string(second)
+}
+
 pub fn said(message: map_message.Outgoing) -> String {
   case message {
     map_message.Noticed(notice: map_message.SeenBy(by:, ..)) ->
@@ -822,20 +832,11 @@ pub fn said(message: map_message.Outgoing) -> String {
         map_message.DuelFailed(reason:) ->
           "Duel failed " <> int.to_string(duel_failure.to_value(reason))
         map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id:) ->
-          "Duel challenge "
-          <> int.to_string(challenger_unit_id)
-          <> " of "
-          <> int.to_string(opponent_unit_id)
+          duel_pair("challenge", challenger_unit_id, opponent_unit_id)
         map_message.DuelCountsDown(challenger_unit_id:, opponent_unit_id:) ->
-          "Duel countdown "
-          <> int.to_string(challenger_unit_id)
-          <> " of "
-          <> int.to_string(opponent_unit_id)
+          duel_pair("countdown", challenger_unit_id, opponent_unit_id)
         map_message.DuelStarted(challenger_unit_id:, opponent_unit_id:) ->
-          "Duel start "
-          <> int.to_string(challenger_unit_id)
-          <> " of "
-          <> int.to_string(opponent_unit_id)
+          duel_pair("start", challenger_unit_id, opponent_unit_id)
         map_message.DuelEnded(winner_unit_id:, loser_unit_id:, reason:) ->
           "Duel ended "
           <> int.to_string(winner_unit_id)
