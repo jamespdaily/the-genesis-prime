@@ -32,10 +32,10 @@ dev/tools/terrain_walk 9
 dev/tools/wire_replay 10
 dev/tools/wire_replay/table 2
 genesis_prime 4
-genesis_prime/character/character_rule 1
 genesis_prime/character/character_state 1
 genesis_prime/character/character_step 1
 genesis_prime/character/chat/dev_command 3
+genesis_prime/character/event_step 1
 genesis_prime/character/experience 8
 genesis_prime/character/interaction 1
 genesis_prime/character/item/random_stat 4

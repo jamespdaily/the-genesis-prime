@@ -26,6 +26,8 @@ import gleam/list
 /// answer. Every kind is answered alike (`opcode.0x599`).
 pub fn info_asked(
   state state: State,
+  rules _rules: Rules,
+  now _now: Now,
   asked asked: CharacterInfoRequest,
   own_realm own_realm: Int,
 ) -> #(State, List(Out)) {
@@ -123,6 +125,7 @@ pub fn info_read(
 /// friend the client is held to have been told it.
 pub fn presence_read(
   state state: State,
+  rules _rules: Rules,
   now now: Now,
   row row: store.CharacterInfo,
   asked asked: CharacterInfoRequest,

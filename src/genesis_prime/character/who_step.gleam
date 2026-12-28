@@ -8,6 +8,8 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/guild/guild
 import genesis_prime/character/who_list
 import genesis_prime/data/message/friendship_presence
+import genesis_prime/data/message/who_request.{type WhoRequest}
+import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/platform/who_index
 import genesis_prime/shared/chat/who
@@ -79,4 +81,65 @@ pub fn who_decided(
   let #(state, written) =
     character_step.writing(state: State(..state, who:), frames:)
   #(state, list.flatten([logs, written, carried]))
+}
+
+/// The player entered the world: its row is told to the who list.
+pub fn who_entered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  who_decided(
+    state:,
+    decided: who_list.entered(state: state.who, row: listed_row(state:, rules:)),
+  )
+}
+
+/// The client's /who.
+pub fn who_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  request request: WhoRequest,
+) -> #(State, List(Out)) {
+  who_decided(
+    state:,
+    decided: who_list.asked(
+      state: state.who,
+      tables: rules.tables,
+      now_ms: now.monotonic_ms,
+      asker: who_row(state:, rules:),
+      request:,
+    ),
+  )
+}
+
+/// What the who table gave for a /who.
+pub fn who_found(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  asker asker: who.WhoPlayer,
+  request request: WhoRequest,
+  found found: Result(List(who.WhoPlayer), Nil),
+) -> #(State, List(Out)) {
+  who_decided(
+    state:,
+    decided: who_list.found(
+      state: state.who,
+      tables: rules.tables,
+      asker:,
+      request:,
+      found:,
+    ),
+  )
+}
+
+/// The wait to send the who list's row again ran out.
+pub fn who_resend_fired(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+) -> #(State, List(Out)) {
+  who_decided(state:, decided: who_list.resend(state: state.who))
 }

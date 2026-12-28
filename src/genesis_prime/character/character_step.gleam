@@ -28,7 +28,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
-  type LogLevel, LogDebug, LogError, LogWarning,
+  type LogLevel, type Now, LogDebug, LogError, LogWarning,
 }
 import genesis_prime/platform/store/store
 import genesis_prime/shared/deadline_timer.{type DeadlineTimer}
@@ -698,4 +698,14 @@ fn answered_by_a_probe_out(
 
 pub fn unwanted(state state: State, text text: String) -> #(State, List(Out)) {
   #(state, [Log(level: LogDebug, text:)])
+}
+
+/// A timer of the character's own fired a trigger.
+pub fn trigger_fired(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  trigger trigger: character_message.Trigger,
+) -> #(State, List(Out)) {
+  fired(state:, trigger:)
 }

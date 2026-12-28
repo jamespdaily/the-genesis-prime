@@ -11,6 +11,7 @@ import genesis_prime/character/support/report
 import genesis_prime/data/message/friendship_add_by_identity.{
   FriendshipAddByIdentity,
 }
+import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/platform/store/store
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -20,6 +21,7 @@ import gleam/option.{type Option, None, Some}
 pub fn report_asked(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   asked asked: report.Asked,
   own_realm own_realm: Int,
 ) -> #(State, List(Out)) {

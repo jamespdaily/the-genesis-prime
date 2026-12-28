@@ -2,7 +2,7 @@
 //// lines than their ceiling, so a file that many features edit cannot grow back.
 ////
 //// ```
-//// each file ──► character_rule.gleam ───────────► at most 3,000 lines
+//// each file ──► character_rule.gleam ───────────► at most 2,500 lines
 ////               character/**/*_step.gleam ──────► at most 2,000 lines
 ////               any other ──────────────────────► no ceiling
 //// ```
@@ -20,7 +20,7 @@ const folder = "src/genesis_prime/character/"
 
 const router = "src/genesis_prime/character/character_rule.gleam"
 
-const router_ceiling = 3000
+const router_ceiling = 2500
 
 const step_ceiling = 2000
 

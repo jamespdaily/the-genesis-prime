@@ -403,6 +403,7 @@ fn refunds_closed(state state: State, now now: Now) -> #(State, List(Out)) {
 pub fn spend_taken(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   ref ref: Int,
   item_guid item_guid: Int,
   facts facts: unit_facts.Facts,
@@ -1163,6 +1164,7 @@ pub fn places_of(state state: State) -> discovery.Places {
 pub fn generic_unlock_requested(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   request request: GenericUnlockRequest,
 ) -> #(State, List(Out)) {
   let place = request.place

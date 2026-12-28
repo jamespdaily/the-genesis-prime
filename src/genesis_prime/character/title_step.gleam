@@ -235,6 +235,7 @@ pub fn titles_answered(
 pub fn title_revoked(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   title_id title_id: Int,
 ) -> #(State, List(Out)) {
   let info = Log(level: LogInfo, text: "dev command !title revoke")

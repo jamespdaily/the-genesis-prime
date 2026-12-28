@@ -11,7 +11,7 @@ import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/emote_request.{type EmoteRequest}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step.{LogInfo, LogWarning}
+import genesis_prime/platform/step/step.{type Now, LogInfo, LogWarning}
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/dict
@@ -103,6 +103,7 @@ fn release_chair(state state: State, chair_unit_id chair_unit_id: Int) -> Out {
 pub fn emoted(
   state state: State,
   rules rules: Rules,
+  now _now: Now,
   request request: EmoteRequest,
 ) -> #(State, List(Out)) {
   let #(state, seated) = case seat.emoted(request:, seated: state.seat) {
