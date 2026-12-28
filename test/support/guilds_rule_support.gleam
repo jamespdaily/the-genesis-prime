@@ -204,6 +204,7 @@ pub fn standing(
     influence: 0,
     bonus_used: 0,
     bank_tabs: [],
+    flags: 0,
     member: member(number, rank:),
   )
 }

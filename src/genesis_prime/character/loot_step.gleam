@@ -49,7 +49,7 @@ import genesis_prime/shared/unit/pinata_look
 import genesis_prime/shared/unit/unit_facts
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The first owed item is started. A drop asks the host for the entropy its pick takes, with
@@ -269,6 +269,7 @@ fn loot_take_started(
           currency_type_id:,
           held:,
           looter_unit_id: facts.own_unit_id,
+          taxing: None,
         ),
       )
     }
@@ -343,13 +344,16 @@ pub fn loot_left_holder(
 /// logged once and the drop kept.
 pub fn cash_taken_answered(
   state state: State,
+  rules rules: Rules,
   now now: Now,
   loot_id loot_id: Int,
   currency_type_id currency_type_id: Int,
   held held: Int,
   looter_unit_id looter_unit_id: Int,
+  taxing taxing: Option(character_ask.Taxing),
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
+  let _ = #(rules, taxing)
   let what = "the take of the cash of loot " <> int.to_string(loot_id)
   case answer {
     store.CurrencySet(amount:) -> {

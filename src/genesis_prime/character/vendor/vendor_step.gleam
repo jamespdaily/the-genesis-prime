@@ -10,6 +10,7 @@ import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{type Out, Breaks}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
+import genesis_prime/character/guild/guild
 import genesis_prime/character/interaction
 import genesis_prime/character/item/holding_step.{ItemsLeft}
 import genesis_prime/character/loot_step
@@ -18,6 +19,7 @@ import genesis_prime/character/vendor/vendor_purchase
 import genesis_prime/character/vendor/vendor_repair
 import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/character/vendor/vendor_trade
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/vendor_buyback
 import genesis_prime/data/message/vendor_purchase as vendor_purchase_message
 import genesis_prime/data/message/vendor_repair.{type VendorRepair} as _
@@ -180,6 +182,11 @@ pub fn repair_taken(
       repair:,
       items: state.items,
       currencies: state.currencies,
+      guild: guild.bank_asked(
+        state: state.guild,
+        realm_id: state.guild.realm_id,
+        guild_id: repair.guild_id,
+      ),
       opened: interaction.vendor_of(window: state.window),
       life: facts.life,
       player: character_step.standing_of(state:, place: facts.place),
@@ -189,6 +196,7 @@ pub fn repair_taken(
       logged: state.logged,
     )
   {
+    Ok(vendor_repair.AsksGuild(..)) -> #(state, [])
     Ok(vendor_repair.Refused(effects:, logged:)) -> {
       let #(logs, frames) = character_step.trade_effects(effects:)
       character_step.intent_settled(
@@ -218,6 +226,30 @@ pub fn repair_taken(
       )
     Error(refusal) -> #(state, [Breaks(text: vendor_trade.describe(refusal:))])
   }
+}
+
+/// A repair the guild's bank was to pay, whose end nobody knows, is left out of the items the
+/// character saves, so no later save undoes it. Every other ask leaves the state.
+pub fn unsure_repair(
+  state state: State,
+  kind kind: character_ask.Kind,
+) -> State {
+  let _ = kind
+  state
+}
+
+/// The guilds service answered a repair the guild's bank was to pay.
+pub fn guild_repair_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  repair repair: vendor_repair.Repair,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  answer answer: Result(Nil, GuildResult),
+) -> #(State, List(Out)) {
+  let _ = #(rules, now, repair, facts, seq, answer)
+  #(state, [])
 }
 
 /// The store answered a buy, a buy back or the items a command gave.

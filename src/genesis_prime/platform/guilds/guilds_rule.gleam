@@ -172,6 +172,18 @@ pub type Command {
     session_epoch: store.SessionEpoch,
     answer_by_ms: Int,
   )
+  /// 0x14C with a guild: the bank of the guild pays `cost` for a repair of the items `worn`.
+  /// It is asked and answered once with `BankAnswered`, as `BankMoney` is.
+  BankRepair(
+    guild: GuildId,
+    worn: List(store.DurabilityChange),
+    cost: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+    answer_by_ms: Int,
+  )
+  /// A looted tax of the character went to the bank of `guild`.
+  TaxPaid(guild: GuildId)
   /// 0x477: what the guild's bank tab `tab` holds.
   BankTab(guild: GuildId, tab: Int, sent_ms: Int)
   /// 0x4B1, operation 31: the log `log` of the character's guild (`guild_bank_log.log`).
@@ -209,6 +221,8 @@ pub type BankAnswer {
   /// The item moved: what the asker's bag became. The tabs' changes reach it as they reach
   /// every member, by `BankItemsChanged`.
   ItemMoved(bag: List(store.BagChange))
+  /// The bank paid the repair.
+  Repaired
   /// Nothing was written, and `result` says why.
   Refused(result: GuildResult)
   /// The store may or may not have committed the move.
@@ -272,6 +286,8 @@ pub type Delivery {
     member_count: Int,
     online_count: Int,
   )
+  /// 0x48B: the guild's flags word.
+  FlagsChanged(guild: GuildId, flags: Int)
   /// 0x4C5: the guild's ten ranks.
   RanksChanged(guild: GuildId, ranks: List(store.GuildRank))
   /// 0x4A5: the guild's message of the day.
@@ -464,6 +480,16 @@ pub fn step(
             session_epoch:,
             answer_by_ms:,
             now:,
+          )
+        FromCharacter(
+          character:,
+          command: BankRepair(..),
+          ..,
+        ) ->
+          done(
+            #(state, [
+              answer(caller, character, Refused(guild_result.UnableToProcess)),
+            ]),
           )
         FromCharacter(..) | CharacterGone(..) ->
           panic as "only a bank move is asked of the guilds service"
@@ -700,8 +726,9 @@ fn told(
                 request: store.ReadGuildBankLog(guild, log),
                 asking: ReadingLog(character:, guild:, log:),
               )
-            BankMoney(..) | BankItem(..) ->
+            BankMoney(..) | BankItem(..) | BankRepair(..) ->
               panic as "a bank move is asked, never told"
+            TaxPaid(..) -> done(#(state, []))
             Earned(experience:, group:) ->
               done(earned(state, character, presence, experience:, group:))
           }
@@ -768,6 +795,7 @@ fn batch(
       request: store.AddGuildInfluence(
         epoch:,
         experience: dict.to_list(state.sums),
+        taxed: [],
         limits: state.settings.influence,
       ),
       asking: AddingInfluence(sums: state.sums),
@@ -972,7 +1000,7 @@ fn answered(
     Banking(actor:, caller:, guild:), _ ->
       bank_answered(state:, actor:, caller:, guild:, outcome:, now:)
     AddingInfluence(..),
-      step.Answer(store.ForGuilds(store.GuildInfluenceAdded(guilds:)))
+      step.Answer(store.ForGuilds(store.GuildInfluenceAdded(guilds:, ..)))
     -> done(influence_told(state, guilds))
     // The server is stopping, and nothing more is sent.
     AddingInfluence(..), step.StoppedWaiting -> done(#(state, []))
@@ -1079,7 +1107,9 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.SetRankBank(..)
     | store.BuyTab(..)
     | store.NameTab(..)
-    | store.MoveItem(..) -> guild_name
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> guild_name
   }
 }
 
@@ -1151,7 +1181,9 @@ fn change_asked(
     | store.SetRankBank(..)
     | store.BuyTab(..)
     | store.NameTab(..)
-    | store.MoveItem(..) -> own_guild(state, actor, presence, change.guild)
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> own_guild(state, actor, presence, change.guild)
   }
   case write_epoch(state, late:, view:) {
     Ok(epoch) ->
@@ -1235,8 +1267,9 @@ fn change_answered(
           members_changed(state, change, named, others, now_ms)
           |> ending(actor, change, name, None)
         }
-        store.MoneyMoved(..) | store.ItemsMoved(..) ->
+        store.MoneyMoved(..) | store.ItemsMoved(..) | store.RepairPaid(..) ->
           panic as "a bank move is asked, not a change"
+        store.FlagsWritten(..) -> #(state, [])
         store.TabBought(tab:, influence:, bonus_used:) ->
           tab_bought(state, actor, change.guild, tab:, influence:, bonus_used:)
           |> ending(actor, change, name, None)
@@ -1628,7 +1661,9 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.SetRankBank(..)
     | store.BuyTab(..)
     | store.NameTab(..)
-    | store.MoveItem(..) -> None
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> None
   }
 }
 

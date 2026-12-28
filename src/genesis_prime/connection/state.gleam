@@ -1162,6 +1162,7 @@ fn carried_save(
         | character_out.AskCopy(..)
         | character_out.AsksReady(..)
         | character_out.AsksGuildBank(..)
+        | character_out.AsksGuildRepair(..)
         | character_out.AsksGuildItem(..)
         | character_out.AskBy(..)
         | character_out.Joins(..)

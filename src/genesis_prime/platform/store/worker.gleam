@@ -4341,6 +4341,7 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         cost:,
         repaired:,
       )
+    store.TakeTaxedCredits(..) -> Ok(store.ItemsNotSaved)
     store.ConvertResource(
       account_id:,
       character_id:,

@@ -93,6 +93,9 @@ pub const full_bank =
     repair_limit: no_limit,
   )
 
+/// The bit of a guild's flags word that is the client's bTax (`0x14069c540`).
+pub const tax_flag = 0x1
+
 /// The bit of a request's permission word that is the client's bValid: set for a rank the
 /// client holds as valid, clear for a new one (`0x140696f30`). The store never keeps it.
 const valid_bit = 0x1
@@ -178,6 +181,10 @@ pub type Write {
   /// The guild's influence goes down by `cost` and it has the tab, with no name.
   InsertTab(guild: GuildId, tab: Int, cost: Int)
   SetTabName(guild: GuildId, tab: Int, name: String)
+  /// The items of `worn` end whole, the bank pays `cost`, and the day's repair use and the
+  /// repair log grow by it.
+  PayRepair(guild: GuildId, worn: List(store.DurabilityChange), cost: Int)
+  SetGuildFlags(guild: GuildId, flags: Int)
 }
 
 /// Whether a rank with these permission bits may invite.
@@ -203,6 +210,11 @@ pub fn may_chat_as_officer(permissions permissions: Int) -> Bool {
 
 fn holds(permissions: Int, bit: Int) -> Bool {
   int.bitwise_and(permissions, bit) != 0
+}
+
+/// Looted credits as they are shared: what the purse gets and what the bank does.
+pub fn taxed(sum sum: Int) -> #(Int, Int) {
+  #(sum, 0)
 }
 
 /// What the change writes, or the result its asker is told. A join is checked again here
@@ -403,6 +415,8 @@ pub fn decide(
       ))
       MoveItem(guild:, write:)
     }
+    store.PayRepair(..) | store.SetFlags(..) ->
+      Error(guild_result.UnableToProcess)
   }
 }
 

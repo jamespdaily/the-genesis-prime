@@ -641,3 +641,210 @@ pub fn guild_store_withdrawal_to_a_taken_slot_is_refused_and_writes_nothing_test
   assert tables(bank) == before
   account_store_support.stop(bank.store)
 }
+
+// ---- repairs and the tax ----
+
+/// A weapon in the character's bag, or worn, that has lost `lost` points of durability.
+fn worn_item(
+  bank: Bank,
+  founder: Founder,
+  guid guid: Int,
+  location location: Int,
+  slot slot: Int,
+  lost lost: Int,
+) -> Nil {
+  let held = stack(guid, 13_176, slot, 1)
+  carries(
+    bank,
+    founder,
+    HeldItem(
+      ..held,
+      location:,
+      words: store.ItemWords(..held.words, durability_lost: lost),
+    ),
+  )
+}
+
+fn repair(
+  bank: Bank,
+  worn: List(#(Int, Int)),
+  cost cost: Int,
+) -> store.GuildChange {
+  store.PayRepair(
+    guild: bank.guild,
+    worn: list.map(worn, fn(item) {
+      store.DurabilityChange(item_guid: item.0, lost: item.1)
+    }),
+    cost:,
+  )
+}
+
+/// The wear of every item, the bank's money, the day's use and the repair log.
+fn repair_tables(bank: Bank) -> List(List(String)) {
+  list.map(
+    [
+      "select concat_ws(' ', item_guid, durability_lost) from character_item
+       where item_guid > 900 order by item_guid",
+      "select bank_money::text from guild",
+      "select concat_ws(' ', character_id, money_taken, repair_spent, items_taken)
+       from guild_bank_use order by character_id",
+      "select concat_ws(' ', log, kind, character_id, amount, item2_id)
+       from guild_bank_log order by entry_id",
+    ],
+    fn(query) { guild_store_support.texts(bank.store, query) },
+  )
+}
+
+fn repaired(bank_money bank_money: Int, spent spent: Int) -> store.Answer {
+  ForGuilds(
+    store.GuildChanged(store.RepairPaid(
+      bank_money:,
+      own_use: store.BankUse(..store.no_bank_use, repair_spent: spent),
+    )),
+  )
+}
+
+/// A guild's repair makes the named items whole and takes the cost from the bank in one
+/// transaction. An item the character does not have, or whose row has lost more than the asker
+/// named (it was worn after the ask), changes nothing at all. A row that has lost less than
+/// named is behind the connection (a death's wear is written with a later place save), and is
+/// made whole.
+pub fn guild_store_repair_makes_items_whole_and_charges_the_bank_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 2)
+  write(bank.store, "update guild set bank_money = 1000")
+  worn_item(bank, bank.leader, guid: 901, location: 1, slot: 0, lost: 10)
+  worn_item(bank, bank.leader, guid: 902, location: 0, slot: 9, lost: 7)
+  worn_item(bank, bank.leader, guid: 903, location: 1, slot: 1, lost: 4)
+  worn_item(bank, bank.member, guid: 904, location: 1, slot: 0, lost: 3)
+  let purse = fn() {
+    guild_store_support.held_credits(bank.store, bank.leader.number)
+  }
+  let purse_before = purse()
+
+  assert asks(bank, bank.leader, repair(bank, [#(901, 10), #(902, 7)], 300))
+    == repaired(bank_money: 700, spent: 300)
+  let leader = bank.leader.number
+  assert repair_tables(bank)
+    == [
+      ["901 0", "902 0", "903 4", "904 3"],
+      ["700"],
+      [row([leader, 0, 300]) <> " {0,0,0,0,0}"],
+      [row([11, 1, leader, 300, 0])],
+    ]
+  assert purse() == purse_before as "the purse pays nothing"
+
+  let before = repair_tables(bank)
+  let not_held = ForGuilds(store.GuildStackNotHeld)
+  list.each(
+    [
+      #("one item more worn than named", [#(903, 3)]),
+      #("an item of another character", [#(903, 4), #(904, 3)]),
+      #("an item no one has", [#(903, 4), #(905, 1)]),
+    ],
+    fn(row) {
+      let #(what, worn) = row
+      assert asks(bank, bank.leader, repair(bank, worn, 100)) == not_held
+        as what
+      assert repair_tables(bank) == before as what
+    },
+  )
+
+  // The row is behind what the connection holds.
+  assert asks(bank, bank.leader, repair(bank, [#(903, 9)], 100))
+    == repaired(bank_money: 600, spent: 400)
+  account_store_support.stop(bank.store)
+}
+
+/// A take of looted money of a member whose guild has the tax on pays the purse 95 in 100 and
+/// the bank the rest, both or neither. With the tax off, the member gone or the guild gone, the
+/// purse gets all of it.
+pub fn guild_store_taxed_loot_pays_purse_and_bank_together_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 2)
+  let purse = fn(founder: Founder) {
+    guild_store_support.held_credits(bank.store, founder.number)
+  }
+  let takes = fn(founder: Founder, held: Int, gain: Int, guild) {
+    account_store_support.ask(
+      store: bank.store,
+      request: store.Items(store.TakeTaxedCredits(
+        account_id: founder.account,
+        character_id: founder.character,
+        session_epoch: founder.epoch,
+        held:,
+        after: held + gain,
+        guild:,
+      )),
+    )
+  }
+  let set = fn(amount) { store.ForItems(store.CurrencySet(amount:)) }
+  let banked = fn() {
+    guild_store_support.count(bank.store, "select bank_money from guild")
+  }
+  // What a take of `gain` pays the purse and leaves in the bank.
+  let pays = fn(founder, gain, guild, to_purse, in_bank, what: String) {
+    let held = purse(founder)
+    assert takes(founder, held, gain, guild) == set(held + to_purse) as what
+    assert purse(founder) == held + to_purse as what
+    assert banked() == in_bank as what
+  }
+
+  pays(bank.leader, 1000, bank.guild, 1000, 0, "the tax is off")
+  write(bank.store, "update guild set flags = 1")
+  pays(bank.leader, 1000, bank.guild, 950, 50, "the tax is on")
+  pays(bank.member, 100, bank.guild, 95, 55, "a member's too")
+  pays(bank.leader, 19, bank.guild, 19, 55, "too little for a part")
+  pays(bank.leader, 1000, GuildId(bank.number + 1), 1000, 55, "no such guild")
+
+  // Money the connection does not hold changes neither.
+  let held = purse(bank.leader)
+  assert takes(bank.leader, held + 1, 1000, bank.guild)
+    == store.ForItems(store.ItemsNotSaved)
+  assert #(purse(bank.leader), banked()) == #(held, 55)
+
+  write(
+    bank.store,
+    "delete from guild_member where character_id = "
+      <> int.to_string(bank.member.number),
+  )
+  pays(bank.member, 1000, bank.guild, 1000, 55, "no longer a member")
+
+  // A bank that cannot hold the part takes none.
+  write(bank.store, "update guild set bank_money = 9223372036854775807")
+  pays(
+    bank.leader,
+    1000,
+    bank.guild,
+    1000,
+    9_223_372_036_854_775_807,
+    "a full bank",
+  )
+  account_store_support.stop(bank.store)
+}
+
+/// Two members spend the last of the bank at once: one repair is paid and the other refused,
+/// whose items stay worn.
+pub fn guild_store_two_repairs_of_the_last_money_pass_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let bank = a_bank(pool_size: 4)
+  write(bank.store, "update guild set bank_money = 300")
+  write(
+    bank.store,
+    "update guild_rank set bank_repair_limit = 9223372036854775807",
+  )
+  worn_item(bank, bank.leader, guid: 901, location: 1, slot: 0, lost: 10)
+  worn_item(bank, bank.member, guid: 904, location: 1, slot: 0, lost: 3)
+  let answered =
+    guild_store_support.both(
+      store: bank.store,
+      first: request(bank, bank.leader, repair(bank, [#(901, 10)], 300)),
+      second: request(bank, bank.member, repair(bank, [#(904, 3)], 300)),
+    )
+  let paid = repaired(bank_money: 0, spent: 300)
+  let short = refused(guild_result.InsufficientMoneyInGuild)
+  assert list.contains(answered, paid) && list.contains(answered, short)
+  let assert [wear, ["0"], [_], [_]] = repair_tables(bank)
+  assert wear == ["901 0", "904 3"] || wear == ["901 10", "904 0"]
+  account_store_support.stop(bank.store)
+}

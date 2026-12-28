@@ -106,7 +106,7 @@ pub fn run(
       )
       store.GuildBankTabRead(list.map(rows, guild_bank_requests.item_of))
     }
-    store.AddGuildInfluence(epoch:, experience:, limits:) ->
+    store.AddGuildInfluence(epoch:, experience:, taxed: _, limits:) ->
       fenced(
         pool:,
         epoch:,
@@ -239,6 +239,7 @@ fn standing(
     influence: row.influence,
     bonus_used: row.bonus_used,
     bank_tabs: row.bank_tabs,
+    flags: 0,
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -381,7 +382,7 @@ fn add_influence(
           ))
       }
     })
-  use <- bool.guard(changed == [], Ok(store.GuildInfluenceAdded([])))
+  use <- bool.guard(changed == [], Ok(store.GuildInfluenceAdded([], [])))
   use _ <- result.map(sql.set_guild_influence(
     connection,
     list.map(changed, fn(one) {
@@ -391,7 +392,7 @@ fn add_influence(
     list.map(changed, fn(one) { one.influence }),
     list.map(changed, fn(one) { one.bonus_used }),
   ))
-  store.GuildInfluenceAdded(changed)
+  store.GuildInfluenceAdded(changed, [])
 }
 
 /// The character that asks a change, under the login that holds it.
@@ -479,7 +480,9 @@ fn facts(
     | store.SetRankBank(..)
     | store.BuyTab(..)
     | store.NameTab(..)
-    | store.MoveItem(..) -> Ok(option.None)
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> Ok(option.None)
   })
   use bank <- result.map(case change {
     store.MoveMoney(..) ->
@@ -497,7 +500,9 @@ fn facts(
     | store.SetMessageOfTheDay(..)
     | store.SetInfo(..)
     | store.SetNote(..)
-    | store.SetRankBank(..) -> Ok(untabbed(money, influence))
+    | store.SetRankBank(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..) -> Ok(untabbed(money, influence))
     store.BuyTab(..) | store.NameTab(..) -> {
       use tabs <- result.map(tabs_bought(connection, guild_id))
       guild_change.BankFacts(..untabbed(money, influence), tabs:)
@@ -628,6 +633,7 @@ fn money_moved(
         login.actor,
         0 - delta,
         store.no_bank_use.items_taken,
+        0,
       ))
       case counted.rows {
         [row] -> guild_bank_requests.use_of(row)
@@ -741,6 +747,8 @@ fn written(
     }
     guild_change.MoveMoney(..) ->
       panic as "the money's move is written by money_moved"
+    guild_change.PayRepair(..) | guild_change.SetGuildFlags(..) ->
+      Error(unit_of_work.Unchanged)
     guild_change.InsertTab(guild: store.GuildId(guild_id), tab:, cost:) -> {
       use <- statements
       use spent <- result.try(sql.spend_guild_influence(

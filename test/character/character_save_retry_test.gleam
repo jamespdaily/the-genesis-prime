@@ -319,6 +319,7 @@ fn with_another_ask_out(state state: State) -> State {
       currency_type_id: 1,
       held: 0,
       looter_unit_id: 1,
+      taxing: None,
     )),
   )
 }

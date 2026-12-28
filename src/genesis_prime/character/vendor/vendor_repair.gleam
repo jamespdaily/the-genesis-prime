@@ -31,13 +31,14 @@ import genesis_prime/character/vendor/vendor_trade.{
   type Effect, type Refusal, NoItemRow, Refuse, Send,
 }
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/vendor_repair.{type VendorRepair} as vendor_repair_message
 import genesis_prime/data/message/vendor_repair_done
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
-  type AccountId, type CharacterId, type DurabilityChange, type HeldItem,
-  type ItemsAnswer, type SessionEpoch, DurabilityChange,
+  type AccountId, type CharacterId, type DurabilityChange, type GuildId,
+  type HeldItem, type ItemsAnswer, type SessionEpoch, DurabilityChange,
 }
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/unit_facts.{type Facts, type OwnLife}
@@ -61,6 +62,14 @@ pub type Repair {
 pub type Taken {
   Refused(effects: List(Effect), logged: Set(String))
   Asks(repair: Repair, logged: Set(String))
+  /// The bank of the guild `guild` is asked to pay: `worn` is each item with the points it has
+  /// lost.
+  AsksGuild(
+    guild: GuildId,
+    repair: Repair,
+    worn: List(DurabilityChange),
+    logged: Set(String),
+  )
 }
 
 /// How a repair words and codes the refusals of its window and player: a buy's codes and
@@ -88,6 +97,7 @@ pub fn take(
   repair repair: VendorRepair,
   items items: List(HeldItem),
   currencies currencies: Currencies,
+  guild guild: Result(GuildId, GuildResult),
   opened opened: Option(vendor.Opened),
   life life: OwnLife,
   player player: interaction_player.Player,
@@ -111,7 +121,10 @@ pub fn take(
   {
     Error(vendor_trade.Declined(effects:, logged:)) ->
       Ok(Refused(effects:, logged:))
-    Ok(_) -> priced(repair:, items:, currencies:, tables:, logged:)
+    Ok(_) -> {
+      let _ = guild
+      priced(repair:, items:, currencies:, tables:, logged:)
+    }
   }
 }
 
@@ -208,6 +221,18 @@ pub fn request(
     cost: repair.cost,
     repaired: repair.repaired,
   ))
+}
+
+/// What the guilds service's answer leaves: the items, and the effects in order.
+pub fn guild_answered(
+  tables tables: table_store.Tables,
+  repair repair: Repair,
+  items items: List(HeldItem),
+  answer answer: Result(Nil, GuildResult),
+  logged logged: Set(String),
+) -> #(List(HeldItem), List(Effect), Set(String)) {
+  let _ = #(tables, repair, answer)
+  #(items, [], logged)
 }
 
 /// What the store's answer leaves: the items, the amounts held and the effects, in order.

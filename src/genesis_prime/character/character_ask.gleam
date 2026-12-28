@@ -375,6 +375,12 @@ pub type FareFor {
   RapidTransport(place: Place, health: Int)
 }
 
+/// A looted tax asked of the store: the guild whose bank takes it, and the credits the purse
+/// would hold with no tax, against which the store's answer is read.
+pub type Taxing {
+  Taxing(guild: GuildId, after: Int)
+}
+
 /// An ask the character has out. It is held in the state while it is out, and the next message
 /// of the character is its answer.
 pub type Kind {
@@ -428,6 +434,8 @@ pub type Kind {
     currency_type_id: Int,
     held: Int,
     looter_unit_id: Int,
+    /// The tax the store was asked to take of the cash, `None` for a take of no tax.
+    taxing: Option(Taxing),
   )
   /// The payment of the fare `fare` of the flight or shuttle over the routes, or of the rapid
   /// transport to a place, as `for` says: the store is asked to set the credits to the total
@@ -645,7 +653,13 @@ pub type Kind {
   Readying
   /// A move of money or of an item with the character's guild bank, out to the guilds service.
   /// The intent `seq` settles with its answer; `facts` are those it was asked with.
-  BankingGuild(guild: GuildId, seq: Int, facts: unit_facts.Facts)
+  BankingGuild(
+    guild: GuildId,
+    seq: Int,
+    facts: unit_facts.Facts,
+    /// The repair the guild's bank pays, `None` for a move of money or of an item.
+    paying: Option(vendor_repair.Repair),
+  )
   /// The store is asked for the swap the trades service allowed this side, the inviter, which
   /// tells the service how it ended.
   Swapping(invite: InviteRef, attempt: Int, swap: store.TradeSwap)
@@ -802,6 +816,7 @@ pub type Reading {
     currency_type_id: Int,
     held: Int,
     looter_unit_id: Int,
+    taxing: Option(Taxing),
     answer: store.ItemsAnswer,
   )
   /// The answer of the items to the payment of a fare.
@@ -1073,6 +1088,13 @@ pub type Next {
   ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
   /// An item moved (`BankingGuild`): what the bags became.
   ReadGuildItems(seq: Int, facts: unit_facts.Facts, bag: List(store.BagChange))
+  /// What became of a repair the guild's bank was to pay (`BankingGuild`).
+  ReadGuildRepair(
+    repair: vendor_repair.Repair,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: Result(Nil, GuildResult),
+  )
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -1243,7 +1265,7 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     Loading -> next_of_the_map_or_entry(kind:, ask: Load, outcome:)
     Joining -> next_of_the_map_or_entry(kind:, ask: Join, outcome:)
     Readying -> next_of_the_trades(kind:, outcome:)
-    BankingGuild(guild:, seq:, facts:) ->
+    BankingGuild(guild:, seq:, facts:, paying: _) ->
       next_of_the_guilds(kind:, guild:, seq:, facts:, outcome:)
     TurningIn(..)
     | ResettingAmps(..)
@@ -1347,6 +1369,7 @@ fn next_of_the_guilds(
       case answer {
         guilds_rule.Moved(purse:) -> read(Ok(purse))
         guilds_rule.ItemMoved(bag:) -> ReadGuildItems(seq:, facts:, bag:)
+        guilds_rule.Repaired -> not_asked(kind:)
         guilds_rule.Refused(result:) -> read(Error(result))
         guilds_rule.Unknown -> lost("whether the store moved it is unknown")
       }
@@ -1589,13 +1612,14 @@ fn expects(kind kind: Kind) -> Expects {
       })
     Granting(grant:) ->
       ExpectsItems(fn(answer) { ReadGranting(grant:, answer:) })
-    TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:) ->
+    TakingCash(loot_id:, currency_type_id:, held:, looter_unit_id:, taxing:) ->
       ExpectsItems(fn(answer) {
         ReadTakingCash(
           loot_id:,
           currency_type_id:,
           held:,
           looter_unit_id:,
+          taxing:,
           answer:,
         )
       })

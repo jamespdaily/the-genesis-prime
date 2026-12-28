@@ -309,6 +309,23 @@ fn tell_as(
   ))
 }
 
+/// The guild of the view when its loot is taxed, which a looted sum is asked of the store
+/// with.
+pub fn taxing_guild(state state: State) -> Option(GuildId) {
+  let _ = state
+  None
+}
+
+/// A looted tax of the character went to the bank of `guild`, which the service is told.
+pub fn tax_paid(
+  state state: State,
+  player player: Player,
+  guild guild: GuildId,
+) -> #(State, List(Effect)) {
+  let _ = #(player, guild)
+  #(state, [])
+}
+
 /// Tells the service of the character's level and path when either is not the one last
 /// told.
 pub fn changed(
@@ -1196,6 +1213,7 @@ fn taken(
         }
         // The answer of the character's own ask reaches it as that ask's answer.
         guilds_rule.BankAnswered(..) -> #(state, [])
+        guilds_rule.FlagsChanged(..) -> #(state, [])
         FundsChanged(guild:, money:) ->
           funds_shown(
             kept(state, guild, fn(shown) {
