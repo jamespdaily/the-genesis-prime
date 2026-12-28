@@ -53,12 +53,14 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/dungeon_rows.{Selected}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/platform/store/store
+import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/public_event/news.{
   ObjectiveChanged, ObjectiveNews, Snapshot,
@@ -1149,11 +1151,9 @@ fn deep_space_settings() -> UnitSettings {
     |> list.map(fn(one) {
       dungeon.Landing(PublicEventObjectiveId(one.0), one.1)
     })
-  table_store.put_content(
+  content_dungeon.put(
     key:,
-    table: dungeon.content_table,
-    id: 0,
-    value: dungeon.indexed(pads: [], records: [
+    selected: Selected(pads: [], events: [], dungeons: [
       dungeon.Dungeon(
         world_id: 2188,
         entrances: [],
