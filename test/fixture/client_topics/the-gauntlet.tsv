@@ -45,6 +45,15 @@ Creature2	49486	Endorse Gauntlet Homegame	import the-gauntlet
 Creature2	49536	Endorse Plushie Grund	import the-gauntlet
 Creature2	49573	Endorse Hanging Skull	import the-gauntlet
 Creature2	49827	Nightflare Ladder	import the-gauntlet
+Creature2	69237		import the-gauntlet
+Creature2	69239		import the-gauntlet
+Creature2	69240		import the-gauntlet
+Creature2	69286		import the-gauntlet
+Creature2	69287		import the-gauntlet
+Creature2	69288		import the-gauntlet
+Creature2	69289		import the-gauntlet
+Creature2	69290		import the-gauntlet
+Creature2	69291		import the-gauntlet
 WorldLocation2	38838		import the-gauntlet
 WorldLocation2	38909		import the-gauntlet
 WorldLocation2	38910		import the-gauntlet
@@ -170,6 +179,15 @@ ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRac
 49536	10	W2183 - PE446 - Endorse Plushie Grund - TDG	447196	2	37	0	29	1	0	32205	0	0	0x3fa66666	47509	0	0	0	0	0	0	0	0	0x00000000	0x40400000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20318	0	4113	133295	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	184	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 49573	10	W2183 - PE446 - Endorse Hanging Skull - TDG	447433	2	37	0	29	1	0	28959	0	0	0x3f800000	47541	0	0	0	0	0	0	0	0	0x00000000	0x40a00000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20318	0	4113	133295	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	184	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 49827	14	Shiphand: The Gauntlet - W2183 - PE446 - Transport to Gauntlet - Yes/No CSI Object - Malgrave - KDM	449647	2	37	1	29	1	0	25578	0	0	0x3f800000	47849	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	30166	0	77971	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	0	0	0	70	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69237	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Chomper - x5 Horde Fodder Waves - KLW (Veteran)	643556	2	163	1	10	2	2024	32007	0	0	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073758338	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69239	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Shocker - x5 Horde Fodder Waves - KLW (Veteran)	643558	2	183	1	10	2	718	32062	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69240	0	Shiphand: Gauntlet - W2183 - PE446 - Arena-Frenzied Moodie - x5 Horde Fodder Waves - KLW (Veteran)	643559	2	178	1	10	2	926	32067	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16514	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	612	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	834	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+69286	0	W2183 - Arena2/Type3 - Dominion Spellslinger - DWS (Veteran)	643821	2	77	2	12	2	5108	28039	9613	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	1060	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	672626	0	0	0	0	0	0	0	0	0	0	672627	0	672628	56	0	10	0	0	0	830	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69287	0	W2183 - Arena 2/Type 3 - Dominion Warrior - DWS (Veteran)	643822	2	81	3	12	2	5127	28058	9628	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	3037	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	63	0	12	0	0	0	831	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69288	0	W2183 - Arena2/Type 3 - Dominion Stalker -  DWS (Veteran)	643823	2	70	2	12	2	5130	28061	9631	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	1067	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	113	0	2	0	0	0	832	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69289	0	W2183 - Arena2/Type3 - Exile Spellslinger - DWS (Veteran)	643824	2	75	2	12	2	5108	24878	8375	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	1060	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	23	0	8	0	0	0	825	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69290	0	W2183 - Arena 2/Type 3 - Exile Warrior - DWS (Veteran)	643825	2	71	3	12	2	5127	28335	9318	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	572	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	5	0	0	0	826	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
+69291	0	W2183 - Arena2/Type 3 - Exile Stalker -  DWS (Veteran)	643826	2	272	2	12	2	5130	28339	9689	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24714	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	50	50	0	0	0	1067	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24	0	20	0	0	0	827	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	8192	1	0	0
 [Creature2DisplayGroupEntry]
 id	creature2DisplayGroupId	creature2DisplayInfoId	weight
 22304	24878	22291	1
@@ -530,6 +548,16 @@ ID	creature2Id	unitPropertyIndex	unitPropertyValue
 10057	49222	44	0x3f800000
 10058	49222	47	0x42400000
 10501	48728	100	0x40400000
+22621	69291	100	0x40400000
+25580	69237	7	0x46667800
+25581	69239	7	0x46667800
+25582	69240	7	0x46667800
+25608	69286	7	0x472f6e00
+25609	69287	7	0x475ab600
+25610	69288	7	0x472f6e00
+25611	69289	7	0x472f6e00
+25612	69290	7	0x475ab600
+25613	69291	7	0x472f6e00
 [ItemDisplay]
 ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture1	modelTextureIdObject00	modelTextureIdObject01	skinnedModel	skinnedModelL	skinnedTexture0	skinnedTexture1	modelTextureIdSkinned00	modelTextureIdSkinned01	attachedModel	modelAttachmentIdAttached	attachedTexture0	attachedTexture1	modelTextureIdAttached00	modelTextureIdAttached01	componentRegionFlags	componentPriority	skinMaskMap	skinColorMap	skinNormalMap	skinDyeMap	armorMaskMap	armorColorMap	armorNormalMap	armorDyeMap	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	soundImpactDescriptionId	ItemVisualTypeId	soundReplaceDescriptionId	itemColorSetId	dyeChannelFlags	modelPoseId	modelPoseBlend	shaderPreset00	shaderPreset01
 459	AMR_Arcane_Arcane_002_Boots	37					0	0	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_Arcane_002_Boots.M3				0	0		0			0	0	16777216	110						Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Color.tex	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Normal.tex	Art\\Item\\Armor\\Arcane\\Arcane_002\\AMR_Arcane_002_Dye.tex	0	0	0	0	0	0	0	0	1	0	0x00000000	0	0
