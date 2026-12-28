@@ -7307,12 +7307,13 @@ fn unit_reading(
 
 /// Whether the spell is a guild perk's (`GuildPerk.spell4IdActivate`), whose
 /// SummonCreature and RewardPropertyModifier rows are the only ones of either that a rule
-/// plays.
+/// plays. A perk with no spell holds 0, which names no spell.
 fn of_a_guild_perk(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
-  list.any(guild_perk.all(tables), fn(perk) {
+  spell4_id != 0
+  && list.any(guild_perk.all(tables), fn(perk) {
     perk.spell4_id_activate == spell4_id
   })
 }
