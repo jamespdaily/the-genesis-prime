@@ -1850,7 +1850,19 @@ fn after_command(
           time,
         )
       })
-    _ -> Ok(so_far)
+    relayed_movement.Platform(_)
+    | relayed_movement.Velocity(_)
+    | relayed_movement.VelocityDefault(_)
+    | relayed_movement.MoveAsked(_)
+    | relayed_movement.MoveDefault(_)
+    | relayed_movement.Rotation(_)
+    | relayed_movement.Spin(_)
+    | relayed_movement.RotationDefault(_)
+    | relayed_movement.FaceUnit(_)
+    | relayed_movement.FacePoint(_)
+    | relayed_movement.StateFlags(_)
+    | relayed_movement.StateDefault(_)
+    | relayed_movement.Mode(_) -> Ok(so_far)
   }
 }
 

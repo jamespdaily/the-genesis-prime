@@ -7,8 +7,8 @@
 //// - The registry calls `gaps()` of every module of `src` and `dev` that declares it, in the
 ////   order of the modules' names, so a module with gaps is on no list. It reads the source
 ////   from the repository's folder, where the measure and the tests run.
-//// - `test/code_rule/gap_rule` reads the same declarations and fails a `gaps` function that
-////   does not give `List(gap.Entry)`, which no compiler checks.
+//// - `test/code_rule/gap_rule` reads the same declarations and fails a `gaps` that is
+////   no `pub fn gaps() -> List(gap.Entry)`, which no compiler checks.
 //// - The section holds the entries no other section of the measure prints: the engine
 ////   checklists, the later abilities, the press report, the items' uses and the left-out
 ////   parts keep printing what they print.
@@ -41,31 +41,21 @@ pub fn registry() -> List(Entry) {
 @external(erlang, "coverage_gaps_ffi", "once")
 fn once(find: fn() -> List(String)) -> List(String)
 
-/// The names of the modules under the folder that declare `gaps()`. The files are read and
-/// parsed at once, since one after another they take over a second.
+/// The names of the modules under the folder that declare `gaps()`.
 fn declaring_modules(folder: String) -> List(String) {
   let paths = case simplifile.get_files(folder) {
     Ok(paths) -> paths
     Error(why) ->
       panic as { folder <> " not listed: " <> simplifile.describe_error(why) }
   }
-  let sources = list.filter(paths, string.ends_with(_, ".gleam"))
-  at_once(sources, fn(path) { #(path, declares_gaps(path)) })
-  |> list.filter_map(fn(source) {
-    case source {
-      #(path, True) ->
-        Ok(
-          path
-          |> string.remove_prefix(folder <> "/")
-          |> string.remove_suffix(".gleam"),
-        )
-      #(_, False) -> Error(Nil)
-    }
+  list.filter(paths, string.ends_with(_, ".gleam"))
+  |> list.filter(declares_gaps)
+  |> list.map(fn(path) {
+    path
+    |> string.remove_prefix(folder <> "/")
+    |> string.remove_suffix(".gleam")
   })
 }
-
-@external(erlang, "coverage_gaps_ffi", "at_once")
-fn at_once(items: List(a), make: fn(a) -> b) -> List(b)
 
 /// Whether the file declares `gaps()`. Only a file that writes its header is parsed, since
 /// most do not.

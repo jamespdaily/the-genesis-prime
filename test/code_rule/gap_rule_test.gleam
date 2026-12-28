@@ -198,7 +198,7 @@ pub fn a_merged_rule_refuses_every_breach_its_old_rules_refused_test() -> Nil {
 }
 
 pub fn the_registry_calls_the_gaps_of_every_generated_message_module_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(10_000)
   use <- unitest.tags(["code_rule", "gaps"])
   let assert Ok(files) = message_generator.generated_files()
     as "the schema generates its modules"
@@ -233,7 +233,7 @@ fn module_name(path: String) -> String {
 }
 
 pub fn every_module_that_declares_gaps_is_printed_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(10_000)
   use <- unitest.tags(["code_rule", "gaps"])
   let declaring =
     repository.sources(under: ["src", "dev"])
@@ -269,7 +269,7 @@ fn gaps_giving(imports: String, annotation: String) -> SourceFile {
 }
 
 pub fn a_gaps_function_of_another_type_is_a_breach_test() -> Nil {
-  use <- owned_test.run(60_000)
+  use <- owned_test.run(10_000)
   use <- unitest.tag("code_rule")
   let entries = "import genesis_prime/data/gap"
   let other = [
@@ -307,6 +307,22 @@ pub fn a_gaps_function_of_another_type_is_a_breach_test() -> Nil {
         gaps_giving(imports, annotation),
       ])
       == expected
+      as reason
+  })
+  let unfound = [
+    #(
+      ["pub fn gaps(_area: Nil) -> List(gap.Entry) {", "  []", "}"],
+      "one with a parameter",
+    ),
+    #(["fn gaps() -> List(gap.Entry) {", "  []", "}"], "a private one"),
+    #(["pub const gaps: List(gap.Entry) = []"], "a constant"),
+  ]
+  list.each(unfound, fn(row) {
+    let #(declared, reason) = row
+    assert gap_rule.breaches(rule: EntryType, files: [
+        planted.file(module_path, [entries, "", ..declared]),
+      ])
+      == other
       as reason
   })
   rule_report.check_rows(rule: "gap_rule", rows: [

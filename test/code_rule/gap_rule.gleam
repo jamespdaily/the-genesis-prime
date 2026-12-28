@@ -1,7 +1,7 @@
 //// The gap rule: what a module states as a gap reaches the coverage measure.
 ////
 //// ```
-//// EntryType  ──► every `pub fn gaps()` of the files gives `List(gap.Entry)`
+//// EntryType  ──► every `gaps` of the files is a `pub fn gaps() -> List(gap.Entry)`
 //// TestTag    ──► every test that reads a gap registry is tagged `gaps`
 //// ```
 ////
@@ -9,7 +9,8 @@
 ////   declares `pub fn gaps()` and calls it, so no compiler checks what it gives back. A
 ////   declaration is read by the registry's own reader (`gaps.declaration`). Its return
 ////   annotation is `List` of `Entry` from `genesis_prime/data/gap`, by whatever name the
-////   module imports it; a missing annotation is a breach, since it states no type.
+////   module imports it; a missing annotation is a breach, since it states no type. So is a
+////   `gaps` the reader does not find: a private one, one with parameters, a constant.
 //// - `TestTag`: `./check fast` runs the tests tagged `gaps`, so a test that reads a gap
 ////   registry carries the tag. A test reads one when it calls `<module>.gaps()` or
 ////   `gaps.registry()`, itself or through a function of its own file (followed to any depth).
@@ -29,7 +30,7 @@ import tools/coverage/gaps
 
 /// One row of the rule's table: what it reads the files for.
 pub type Rule {
-  /// A `pub fn gaps()` that does not give `List(gap.Entry)`.
+  /// A `gaps` that is no `pub fn gaps() -> List(gap.Entry)`.
   EntryType
   /// A test that reads a gap registry and carries no `gaps` tag.
   TestTag
@@ -48,26 +49,39 @@ pub fn breaches(
 
 /// The breach text of a `gaps` function the registry cannot print.
 pub const entry_type_rule_name =
-  "a `gaps` function that does not give `List(gap.Entry)`"
+  "a `gaps` that is no `pub fn gaps() -> List(gap.Entry)`, so the registry does not print it"
 
-/// The file's `pub fn gaps()`, when it declares one that does not give the entries, at
-/// the line of the declaration.
+/// Each function or constant of the file named `gaps` that the registry does not find or
+/// that does not give the entries, at the line of its declaration.
 fn entry_type_breaches(file: SourceFile) -> List(Breach) {
   let module = syntax.parse(file)
-  case gaps.declaration(module) {
-    None -> []
-    Some(function) ->
-      case gives_entries(module:, annotation: function.return) {
-        True -> []
-        False -> [
-          Breach(
-            path: file.path,
-            line: syntax.line_of(file.text, function.location.start),
-            rule: entry_type_rule_name,
-          ),
-        ]
-      }
+  let printed = case gaps.declaration(module) {
+    Some(function) -> gives_entries(module:, annotation: function.return)
+    None -> False
   }
+  let functions =
+    list.filter_map(module.functions, fn(definition) {
+      let function = definition.definition
+      case function.name == gaps.function_name && !printed {
+        True -> Ok(function.location)
+        False -> Error(Nil)
+      }
+    })
+  let constants =
+    list.filter_map(module.constants, fn(definition) {
+      let constant = definition.definition
+      case constant.name == gaps.function_name {
+        True -> Ok(constant.location)
+        False -> Error(Nil)
+      }
+    })
+  list.map(list.append(functions, constants), fn(location) {
+    Breach(
+      path: file.path,
+      line: syntax.line_of(file.text, location.start),
+      rule: entry_type_rule_name,
+    )
+  })
 }
 
 /// Whether the annotation is a list of `genesis_prime/data/gap`'s `Entry`, by the
