@@ -1,46 +1,44 @@
-//// The items of a guild's bank in the store: a tab's content, and the one transaction of an
-//// item move. Every write to a guild's items runs under that guild's row lock, so the items
-//// need no lock of their own (`guild_requests` takes it, after the writer's row and the
+//// The items of a guild's bank in the store: what its slots hold, what an item move writes and
+//// the disband's mail. Every write to a guild's items runs under that guild's row lock, so the
+//// items need no lock of their own (`guild_requests` takes it, after the writer's row and the
 //// asker's character row, and reads the facts `guild_change.decide` judges).
 ////
 //// A move is written by more than one statement, and each names the row it changes as it was
 //// read: one that changes nothing rolls all of them back. The bank's rows are written before
 //// the bag's.
 
-import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/guilds/guild_bank_change.{
-  type Write, Free, Joins, PutIn, Swaps, TakeOut, Within,
+  type Write, Free, Joins, PutIn, Swap, TakeOut, Within,
 }
 import genesis_prime/platform/store/item_rows
-import genesis_prime/platform/store/service_writer
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store.{type HeldItem, HeldItem, ItemWords}
-import genesis_prime/platform/store/unit_of_work.{
-  type Pool, type RolledBack, Failed, Refused, Unexpected, Unreachable,
-}
+import genesis_prime/platform/store/unit_of_work.{type RolledBack, Failed}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import pog
 
-/// The keys that let one slot hold one item (migrations 0019 and 0157): a move that meets one
-/// found its slot taken.
-const one_in_a_bag_slot = "character_item_one_per_slot"
-
-const one_in_a_bank_slot = "guild_bank_item_one_in_a_slot"
-
-/// What the tabs `tabs` of the guild's bank hold, by tab and slot.
+/// What the tabs `tabs` of the guild's bank hold, by tab and slot: in the slots `slots` alone,
+/// or in every slot when that is empty.
 pub fn load_items(
   connection: pog.Connection,
   guild_id: Int,
-  tabs: List(Int),
+  tabs tabs: List(Int),
+  slots slots: List(Int),
 ) -> Result(List(HeldItem), pog.QueryError) {
-  use found <- result.map(sql.load_guild_bank_items(connection, guild_id, tabs))
+  use found <- result.map(sql.load_guild_bank_items(
+    connection,
+    guild_id,
+    tabs,
+    slots,
+  ))
   list.map(found.rows, item_of)
 }
 
-fn item_of(row: sql.LoadGuildBankItemsRow) -> HeldItem {
+/// A row of the bank as the stack it holds.
+pub fn item_of(row: sql.LoadGuildBankItemsRow) -> HeldItem {
   HeldItem(
     item_guid: row.item_guid,
     item2_id: Item2Id(row.item2_id),
@@ -70,50 +68,9 @@ fn item_of(row: sql.LoadGuildBankItemsRow) -> HeldItem {
   )
 }
 
-/// One item move, fenced by the writer's `epoch` of the service `service`, in one transaction
-/// that rolls back when a row it changes is not as it was read: `GuildStackNotHeld`. `lock`
-/// takes the character's row and then reads and judges: `Error` of the result it gives is the
-/// refusal. A slot found taken by another writer is refused too.
-pub fn move(
-  pool pool: Pool,
-  service service: String,
-  epoch epoch: Int,
-  actor actor: Int,
-  guild_id guild_id: Int,
-  judged judged: fn(pog.Connection) ->
-    Result(Result(Write, GuildResult), pog.QueryError),
-) -> Result(store.GuildsAnswer, Nil) {
-  let work = fn(connection) {
-    use judgement <- result.try(judged(connection) |> result.map_error(Failed))
-    case judgement {
-      Error(refusal) -> Ok(store.GuildChangeRefused(refusal))
-      Ok(write) ->
-        written(connection, actor, guild_id, write)
-        |> result.map(store.GuildChanged)
-    }
-  }
-  let attempted =
-    unit_of_work.attempt_transaction(fn() {
-      service_writer.fenced_transaction(pool:, service:, epoch:, work:)
-    })
-  case attempted {
-    Ok([service_writer.Stale]) -> Ok(store.StaleWriter)
-    Ok([service_writer.Ran(answer)]) -> Ok(answer)
-    Ok([]) -> Ok(store.GuildStackNotHeld)
-    Ok(_) -> panic as "a fenced write gives one answer"
-    Error(Unreachable) -> Error(Nil)
-    Error(Refused(constraint:, ..)) if constraint == one_in_a_bag_slot ->
-      Ok(store.GuildChangeRefused(guild_result.CannotWithdrawBankItem))
-    Error(Refused(constraint:, ..)) if constraint == one_in_a_bank_slot ->
-      Ok(store.GuildChangeRefused(guild_result.CannotDepositBankItem))
-    Error(Refused(error:, ..)) | Error(Unexpected(error:)) ->
-      unit_of_work.exit_with(error)
-  }
-}
-
 /// Writes the move: the items, then the day's count of a withdrawal and the line of the tab's
-/// log for an item that went in or out.
-fn written(
+/// log for an item that went in or out. A statement that changes nothing is `Unchanged`.
+pub fn written(
   connection: pog.Connection,
   actor: Int,
   guild_id: Int,
@@ -121,22 +78,20 @@ fn written(
 ) -> Result(store.GuildChangeDone, RolledBack) {
   use new_guid <- result.try(items(connection, actor, guild_id, write))
   use own_use <- result.try(case write {
-    TakeOut(bank:, ..) ->
-      sql.add_guild_bank_items_taken(
-        connection,
-        guild_id,
-        actor,
-        guild_bank_change.tab_of(bank),
-      )
+    TakeOut(bank:, ..) -> {
+      let from = guild_bank_change.tab_of(bank)
+      let taken =
+        list.index_map(store.no_bank_use.items_taken, fn(none, tab) {
+          case tab == from {
+            True -> 1
+            False -> none
+          }
+        })
+      sql.add_guild_bank_use(connection, guild_id, actor, 0, taken)
       |> unit_of_work.changed
-      |> result.map(fn(row) {
-        Some(store.BankUse(
-          money_taken: row.money_taken,
-          repair_spent: row.repair_spent,
-          items_taken: row.items_taken,
-        ))
-      })
-    PutIn(..) | Within(..) -> Ok(None)
+      |> result.map(fn(row) { Some(use_of(row)) })
+    }
+    PutIn(..) | Within(..) | Swap(..) -> Ok(None)
   })
   use _ <- result.map(case guild_bank_change.logged(write) {
     Error(Nil) -> Ok(Nil)
@@ -157,6 +112,15 @@ fn written(
   store.ItemsMoved(bag: effects.bag, bank: effects.bank, own_use:)
 }
 
+/// What the asker has taken from the bank on the day, as an added withdrawal returns it.
+pub fn use_of(row: sql.AddGuildBankUseRow) -> store.BankUse {
+  store.BankUse(
+    money_taken: row.money_taken,
+    repair_spent: row.repair_spent,
+    items_taken: row.items_taken,
+  )
+}
+
 /// Moves the rows of the write, and gives the guid of the part of a stack it made, or 0.
 fn items(
   connection: pog.Connection,
@@ -171,10 +135,8 @@ fn items(
         connection,
         guild_id,
         place,
-        bag,
+        guild_bank_change.deposited(bag),
         count,
-        // Bit 3 of the flags: no refund is kept in a bank (`guild_bank_change`).
-        deposited: True,
       ))
       use _ <- result.map(take_from_bag(connection, actor, bag, count))
       made
@@ -203,7 +165,6 @@ fn items(
       use _ <- result.map(take_from_bag(connection, actor, bag, count))
       0
     }
-    PutIn(into: Swaps(_), ..) -> panic as "a swap is of two stacks of the bank"
     TakeOut(bank:, count:, bag_index:, onto: None) if part -> {
       use _ <- result.try(take_from_bank(connection, guild_id, bank, count))
       sql.add_bag_item(
@@ -253,7 +214,7 @@ fn items(
     }
     Within(bank:, count:, into: Free(place)) if part -> {
       use _ <- result.try(take_from_bank(connection, guild_id, bank, count))
-      add_to_bank(connection, guild_id, place, bank, count, deposited: False)
+      add_to_bank(connection, guild_id, place, bank, count)
     }
     Within(bank:, into: Free(place), ..) -> {
       use _ <- result.map(placed(connection, guild_id, [#(bank, place)]))
@@ -264,7 +225,7 @@ fn items(
       use _ <- result.map(grow_in_bank(connection, guild_id, stack, count))
       0
     }
-    Within(bank:, into: Swaps(other), ..) -> {
+    Swap(bank:, other:) -> {
       use _ <- result.map(
         placed(connection, guild_id, [
           #(bank, guild_bank_change.place_of(other)),
@@ -283,12 +244,7 @@ fn add_to_bank(
   place: store.BankPlace,
   item: HeldItem,
   count: Int,
-  deposited deposited: Bool,
 ) -> Result(Int, RolledBack) {
-  let flags = case deposited {
-    True -> guild_bank_change.deposited_flags(item.words.item_flags)
-    False -> item.words.item_flags
-  }
   sql.add_guild_bank_item(
     connection,
     guild_id,
@@ -298,7 +254,7 @@ fn add_to_bank(
     count,
     item.words.random_stats,
     item.words.charges,
-    flags,
+    item.words.item_flags,
     item.words.durability_lost,
   )
   |> unit_of_work.changed
@@ -370,22 +326,23 @@ fn placed(
 }
 
 /// Writes the disband's mail: a letter for every ten stacks, the money with the first, to the
-/// character `leader`, each with the body `body`.
+/// character `leader`.
 pub fn mail_the_bank(
   connection: pog.Connection,
   guild_id: Int,
   leader: Int,
-  body: String,
   money: Int,
   items: List(HeldItem),
 ) -> Result(Nil, pog.QueryError) {
   guild_bank_change.letters(items:, money:)
   |> list.try_each(fn(letter) {
     let #(credits, stacks) = letter
+    // The client shows its own subject and body for the letter's sender and never the
+    // stored body, which no mail but a character's and a payment's may leave empty.
     use sent <- result.try(sql.send_exchange_letter(
       connection,
       leader,
-      body,
+      "The money of a disbanded guild's bank.",
       credits,
       store.guild_bank_letter_kind,
     ))

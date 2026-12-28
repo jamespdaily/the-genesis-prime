@@ -858,69 +858,6 @@ returning item_guid;
   |> pog.execute(db)
 }
 
-/// A row you get from running the `add_guild_bank_items_taken` query
-/// defined in `./src/genesis_prime/platform/store/sql/add_guild_bank_items_taken.sql`.
-///
-/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
-/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub type AddGuildBankItemsTakenRow {
-  AddGuildBankItemsTakenRow(
-    money_taken: Int,
-    repair_spent: Int,
-    items_taken: List(Int),
-  )
-}
-
-/// Counts one withdrawal from the tab `$3` (0 to 4) of the guild `$1` by the character `$2`
-/// today (UTC): a count of another day starts again at 0. It returns the day's counts.
-///
-/// > 🐿️ This function was generated automatically using v4.7.0 of
-/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
-///
-pub fn add_guild_bank_items_taken(
-  db: pog.Connection,
-  arg_1: Int,
-  arg_2: Int,
-  arg_3: Int,
-) -> Result(pog.Returned(AddGuildBankItemsTakenRow), pog.QueryError) {
-  let decoder = {
-    use money_taken <- decode.field(0, decode.int)
-    use repair_spent <- decode.field(1, decode.int)
-    use items_taken <- decode.field(2, decode.list(decode.int))
-    decode.success(AddGuildBankItemsTakenRow(
-      money_taken:,
-      repair_spent:,
-      items_taken:,
-    ))
-  }
-
-  "-- Counts one withdrawal from the tab `$3` (0 to 4) of the guild `$1` by the character `$2`
--- today (UTC): a count of another day starts again at 0. It returns the day's counts.
-insert into \"character\".guild_bank_use as used (guild_id, character_id, day, items_taken)
-values ($1, $2, (now() at time zone 'utc')::date, array[
-  ($3 = 0)::int, ($3 = 1)::int, ($3 = 2)::int, ($3 = 3)::int, ($3 = 4)::int])
-on conflict (guild_id, character_id) do update set
-  day = excluded.day,
-  money_taken = case when used.day = excluded.day then used.money_taken else 0 end,
-  repair_spent = case when used.day = excluded.day then used.repair_spent else 0 end,
-  items_taken = case
-    when used.day = excluded.day then array[
-      used.items_taken[1] + excluded.items_taken[1], used.items_taken[2] + excluded.items_taken[2],
-      used.items_taken[3] + excluded.items_taken[3], used.items_taken[4] + excluded.items_taken[4],
-      used.items_taken[5] + excluded.items_taken[5]]
-    else excluded.items_taken
-  end
-returning money_taken, repair_spent, items_taken;
-"
-  |> pog.query
-  |> pog.parameter(pog.int(arg_1))
-  |> pog.parameter(pog.int(arg_2))
-  |> pog.parameter(pog.int(arg_3))
-  |> pog.returning(decoder)
-  |> pog.execute(db)
-}
-
 /// A row you get from running the `add_guild_bank_log` query
 /// defined in `./src/genesis_prime/platform/store/sql/add_guild_bank_log.sql`.
 ///
@@ -932,8 +869,9 @@ pub type AddGuildBankLogRow {
 }
 
 /// A line of the log `$2` of the guild `$1`, of the kind `$3` (0 in, 1 out), by the character
-/// `$4`, of `$5` credits, or of `$5` of the item whose Item2 is `$6` (0 for money). The log keeps its newest 200 lines: the delete reads the log as it was
-/// before the insert, so it keeps 199 of them. It returns the line's id.
+/// `$4`, of `$5` credits, or of `$5` of the item whose Item2 is `$6` (0 for money). The log keeps
+/// its newest 200 lines: the delete reads the log as it was before the insert, so it keeps 199 of
+/// them. It returns the line's id.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -953,8 +891,9 @@ pub fn add_guild_bank_log(
   }
 
   "-- A line of the log `$2` of the guild `$1`, of the kind `$3` (0 in, 1 out), by the character
--- `$4`, of `$5` credits, or of `$5` of the item whose Item2 is `$6` (0 for money). The log keeps its newest 200 lines: the delete reads the log as it was
--- before the insert, so it keeps 199 of them. It returns the line's id.
+-- `$4`, of `$5` credits, or of `$5` of the item whose Item2 is `$6` (0 for money). The log keeps
+-- its newest 200 lines: the delete reads the log as it was before the insert, so it keeps 199 of
+-- them. It returns the line's id.
 with trimmed as (
   delete from \"character\".guild_bank_log
   where entry_id in (
@@ -994,9 +933,9 @@ pub type AddGuildBankUseRow {
   )
 }
 
-/// Adds `$3` credits to what the character `$2` has taken from the bank of the guild `$1` today
-/// (UTC): a count of another day starts again at 0, and a count stops at the largest bigint. It
-/// returns the day's counts.
+/// Adds what the character `$2` has taken from the bank of the guild `$1` today (UTC): `$3`
+/// credits, and `$4` the withdrawals of each of the five tabs. A count of another day starts again
+/// at 0, and the money's stops at the largest bigint. It returns the day's counts.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -1006,6 +945,7 @@ pub fn add_guild_bank_use(
   arg_1: Int,
   arg_2: Int,
   arg_3: Int,
+  arg_4: List(Int),
 ) -> Result(pog.Returned(AddGuildBankUseRow), pog.QueryError) {
   let decoder = {
     use money_taken <- decode.field(0, decode.int)
@@ -1014,25 +954,26 @@ pub fn add_guild_bank_use(
     decode.success(AddGuildBankUseRow(money_taken:, repair_spent:, items_taken:))
   }
 
-  "-- Adds `$3` credits to what the character `$2` has taken from the bank of the guild `$1` today
--- (UTC): a count of another day starts again at 0, and a count stops at the largest bigint. It
--- returns the day's counts.
-insert into \"character\".guild_bank_use (guild_id, character_id, day, money_taken)
-values ($1, $2, (now() at time zone 'utc')::date, $3)
+  "-- Adds what the character `$2` has taken from the bank of the guild `$1` today (UTC): `$3`
+-- credits, and `$4` the withdrawals of each of the five tabs. A count of another day starts again
+-- at 0, and the money's stops at the largest bigint. It returns the day's counts.
+insert into \"character\".guild_bank_use as used (guild_id, character_id, day, money_taken,
+  items_taken)
+values ($1, $2, (now() at time zone 'utc')::date, $3, $4::int[])
 on conflict (guild_id, character_id) do update set
   day = excluded.day,
   money_taken = case
-    when guild_bank_use.day = excluded.day then
-      least(guild_bank_use.money_taken::numeric + excluded.money_taken, 9223372036854775807)::bigint
+    when used.day = excluded.day then
+      least(used.money_taken::numeric + excluded.money_taken, 9223372036854775807)::bigint
     else excluded.money_taken
   end,
-  repair_spent = case
-    when guild_bank_use.day = excluded.day then guild_bank_use.repair_spent
-    else 0
-  end,
+  repair_spent = case when used.day = excluded.day then used.repair_spent else 0 end,
   items_taken = case
-    when guild_bank_use.day = excluded.day then guild_bank_use.items_taken
-    else '{0,0,0,0,0}'
+    when used.day = excluded.day then array[
+      used.items_taken[1] + excluded.items_taken[1], used.items_taken[2] + excluded.items_taken[2],
+      used.items_taken[3] + excluded.items_taken[3], used.items_taken[4] + excluded.items_taken[4],
+      used.items_taken[5] + excluded.items_taken[5]]
+    else excluded.items_taken
   end
 returning money_taken, repair_spent, items_taken;
 "
@@ -1040,6 +981,7 @@ returning money_taken, repair_spent, items_taken;
   |> pog.parameter(pog.int(arg_1))
   |> pog.parameter(pog.int(arg_2))
   |> pog.parameter(pog.int(arg_3))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_4))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -9749,9 +9691,10 @@ pub type LoadGuildBankItemsRow {
   )
 }
 
-/// The items in the tabs `$2` of the bank of the guild `$1`, by tab and then by slot. The
-/// columns after the item's own are its crafted_item row, all NULL for an item no one crafted,
-/// then its item_runes row, NULL for an item no rune was put into.
+/// The items in the tabs `$2` of the bank of the guild `$1`, those in the slots `$3` alone when it
+/// names any, by tab and then by slot. The columns after the item's own are its crafted_item row,
+/// all NULL for an item no one crafted, then its item_runes row, NULL for an item no rune was put
+/// into.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -9760,6 +9703,7 @@ pub fn load_guild_bank_items(
   db: pog.Connection,
   item_guild_id: Int,
   arg_2: List(Int),
+  arg_3: List(Int),
 ) -> Result(pog.Returned(LoadGuildBankItemsRow), pog.QueryError) {
   let decoder = {
     use item_guid <- decode.field(0, decode.int)
@@ -9809,9 +9753,10 @@ pub fn load_guild_bank_items(
     ))
   }
 
-  "-- The items in the tabs `$2` of the bank of the guild `$1`, by tab and then by slot. The
--- columns after the item's own are its crafted_item row, all NULL for an item no one crafted,
--- then its item_runes row, NULL for an item no rune was put into.
+  "-- The items in the tabs `$2` of the bank of the guild `$1`, those in the slots `$3` alone when it
+-- names any, by tab and then by slot. The columns after the item's own are its crafted_item row,
+-- all NULL for an item no one crafted, then its item_runes row, NULL for an item no rune was put
+-- into.
 select
   item.item_guid,
   item.tab::int as tab,
@@ -9834,11 +9779,13 @@ from \"character\".guild_bank_item as item
 left join crafted_item as crafted on crafted.item_guid = item.item_guid
 left join item_runes as runes on runes.item_guid = item.item_guid
 where item.guild_id = $1 and item.tab = any($2::int[])
+  and (cardinality($3::int[]) = 0 or item.slot = any($3::int[]))
 order by item.tab, item.slot;
 "
   |> pog.query
   |> pog.parameter(pog.int(item_guild_id))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

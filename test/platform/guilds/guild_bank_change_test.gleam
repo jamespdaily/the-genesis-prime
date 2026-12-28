@@ -10,7 +10,7 @@
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/guilds/guild_bank_change.{
-  Effects, Free, Joins, PutIn, Swaps, TakeOut, Within,
+  Effects, Free, Joins, PutIn, Swap, TakeOut, Within,
 }
 import genesis_prime/platform/guilds/guild_change.{BankFacts, Facts, Membership}
 import genesis_prime/platform/store/store.{
@@ -602,9 +602,9 @@ pub fn guild_bank_drop_joins_swaps_or_is_refused_test() -> Nil {
   assert inside(1, 0) == Ok(Within(source, 4, Joins(same)))
     as "what does not fit stays"
   assert inside(1, 2) == Ok(Within(source, 2, Joins(same)))
-  assert inside(2, 0) == Ok(Within(source, 8, Swaps(full)))
+  assert inside(2, 0) == Ok(Swap(source, full))
     as "a full stack of the same item has no room"
-  assert inside(3, 0) == Ok(Within(source, 8, Swaps(other)))
+  assert inside(3, 0) == Ok(Swap(source, other))
   assert inside(3, 1) == moved(guild_result.CannotDepositBankItem)
     as "a part cannot swap"
   assert inside(0, 0) == moved(guild_result.UnableToProcess)

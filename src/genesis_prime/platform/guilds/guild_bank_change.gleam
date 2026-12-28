@@ -50,6 +50,8 @@ pub type Write {
   TakeOut(bank: HeldItem, count: Int, bag_index: Int, onto: Option(HeldItem))
   /// `count` of the bank stack `bank` goes to another slot of the bank.
   Within(bank: HeldItem, count: Int, into: Into)
+  /// The two whole stacks of the bank trade their slots.
+  Swap(bank: HeldItem, other: HeldItem)
 }
 
 /// What the bank slot a move aims at holds.
@@ -57,8 +59,6 @@ pub type Into {
   Free(place: BankPlace)
   /// The same item with room, which takes the count.
   Joins(stack: HeldItem)
-  /// Another item, which takes the moved one's slot.
-  Swaps(other: HeldItem)
 }
 
 /// What a write makes of the asker's bag and of the bank.
@@ -94,7 +94,7 @@ pub fn logged(write write: Write) -> Result(Line, Nil) {
     PutIn(bag:, count:, into:) -> {
       let tab = case into {
         Free(place) -> place.tab
-        Joins(stack) | Swaps(stack) -> tab_of(stack)
+        Joins(stack) -> tab_of(stack)
       }
       Ok(Line(tab:, kind: store.PutIn, item2_id: bag.item2_id, count:))
     }
@@ -105,18 +105,13 @@ pub fn logged(write write: Write) -> Result(Line, Nil) {
         item2_id: bank.item2_id,
         count:,
       ))
-    Within(..) -> Error(Nil)
+    Within(..) | Swap(..) -> Error(Nil)
   }
 }
 
 /// The slot of the bank an item lies in.
 pub fn place_of(item item: HeldItem) -> BankPlace {
   BankPlace(tab: tab_of(item), slot: item.bag_index)
-}
-
-/// The flags byte of an item that left a bag for a bank, where no refund is kept.
-pub fn deposited_flags(item_flags item_flags: Int) -> Int {
-  int.bitwise_or(item_flags, refund_gone_bit)
 }
 
 /// The bank slot a message's location and slot name, among the tabs `tabs` the guild has, each
@@ -136,18 +131,23 @@ pub fn place(
   Ok(BankPlace(tab:, slot:))
 }
 
-/// The tabs a move names: those whose content the move turns on.
-pub fn tabs_of(move move: BankItemMove) -> List(Int) {
+/// The slots of the bank a move names: those whose content the move turns on.
+pub fn places_of(move move: BankItemMove) -> List(BankPlace) {
   case move {
-    store.FromBag(to:, ..) -> [to.tab]
-    store.ToBag(from:, ..) -> [from.tab]
-    store.WithinBank(from:, to:, ..) -> list.unique([from.tab, to.tab])
+    store.FromBag(to:, ..) -> [to]
+    store.ToBag(from:, ..) -> [from]
+    store.WithinBank(from:, to:, ..) -> [from, to]
   }
+}
+
+/// The tabs of the slots a move names.
+pub fn tabs_of(move move: BankItemMove) -> List(Int) {
+  places_of(move) |> list.map(fn(place) { place.tab }) |> list.unique
 }
 
 /// What the move writes, else the result its asker is told. `rights` is the asker's rank's
 /// word, `tabs` the tabs the guild has, `taken` the withdrawals of the asker from each tab
-/// today and `items` what the tabs the move names hold.
+/// today and `items` what the slots the move names hold.
 pub fn decide(
   rights rights: Int,
   tabs tabs: List(Int),
@@ -319,8 +319,7 @@ fn within(
     Some(there) ->
       case joining(there, bank, count, stack) {
         Some(count) -> Ok(Within(bank:, count:, into: Joins(there)))
-        None if count == bank.stack_count ->
-          Ok(Within(bank:, count:, into: Swaps(there)))
+        None if count == bank.stack_count -> Ok(Swap(bank:, other: there))
         None -> Error(guild_result.CannotDepositBankItem)
       }
   }
@@ -352,13 +351,13 @@ fn part(item: HeldItem, guid: Int, count: Int) -> HeldItem {
 }
 
 /// The stack `item` as the bank holds it after it leaves a bag: a refund is not kept.
-fn deposited(item: HeldItem) -> HeldItem {
+pub fn deposited(item item: HeldItem) -> HeldItem {
   let words = item.words
   HeldItem(
     ..item,
     words: store.ItemWords(
       ..words,
-      item_flags: deposited_flags(words.item_flags),
+      item_flags: int.bitwise_or(words.item_flags, refund_gone_bit),
       refund: None,
       expires_at_unix_ms: None,
     ),
@@ -404,7 +403,6 @@ pub fn effects(write write: Write, new_guid new_guid: Int) -> Effects {
           BankAdded(in_bank(deposited(moving(bag, count, new_guid)), place)),
         ]
         Joins(stack) -> [bank_grown(stack, count)]
-        Swaps(_) -> []
       }
       Effects(bag: [bag_lowered(bag, count)], bank: news)
     }
@@ -426,18 +424,18 @@ pub fn effects(write write: Write, new_guid new_guid: Int) -> Effects {
           BankAdded(in_bank(moving(bank, count, new_guid), place)),
         ]
         Joins(stack) -> [left, bank_grown(stack, count)]
-        Swaps(other) -> {
-          let from = place_of(bank)
-          let to = place_of(other)
-          [
-            left,
-            BankRemoved(to.tab, other.item_guid),
-            BankAdded(in_bank(bank, to)),
-            BankAdded(in_bank(other, from)),
-          ]
-        }
       }
       Effects(bag: [], bank: news)
+    }
+    Swap(bank:, other:) -> {
+      let from = place_of(bank)
+      let to = place_of(other)
+      Effects(bag: [], bank: [
+        BankRemoved(from.tab, bank.item_guid),
+        BankRemoved(to.tab, other.item_guid),
+        BankAdded(in_bank(bank, to)),
+        BankAdded(in_bank(other, from)),
+      ])
     }
   }
 }
@@ -448,7 +446,7 @@ pub fn makes_part(write write: Write) -> Bool {
     PutIn(bag:, count:, into: Free(_)) -> count < bag.stack_count
     TakeOut(bank:, count:, onto: None, ..) -> count < bank.stack_count
     Within(bank:, count:, into: Free(_)) -> count < bank.stack_count
-    PutIn(..) | TakeOut(..) | Within(..) -> False
+    PutIn(..) | TakeOut(..) | Within(..) | Swap(..) -> False
   }
 }
 

@@ -1,6 +1,7 @@
--- The items in the tabs `$2` of the bank of the guild `$1`, by tab and then by slot. The
--- columns after the item's own are its crafted_item row, all NULL for an item no one crafted,
--- then its item_runes row, NULL for an item no rune was put into.
+-- The items in the tabs `$2` of the bank of the guild `$1`, those in the slots `$3` alone when it
+-- names any, by tab and then by slot. The columns after the item's own are its crafted_item row,
+-- all NULL for an item no one crafted, then its item_runes row, NULL for an item no rune was put
+-- into.
 select
   item.item_guid,
   item.tab::int as tab,
@@ -23,4 +24,5 @@ from "character".guild_bank_item as item
 left join crafted_item as crafted on crafted.item_guid = item.item_guid
 left join item_runes as runes on runes.item_guid = item.item_guid
 where item.guild_id = $1 and item.tab = any($2::int[])
+  and (cardinality($3::int[]) = 0 or item.slot = any($3::int[]))
 order by item.tab, item.slot;
