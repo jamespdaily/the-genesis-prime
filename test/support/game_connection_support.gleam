@@ -324,10 +324,10 @@ pub fn answer(
   feed(state:, event: step.OwnEvent(step.Answered(ask: ask.ask, outcome:)))
 }
 
-/// The map's answer to the join, taken: the entry as it wrote it. The entry's one store ask, the
-/// read of the character's due mail (`mail.listing_request`), is answered with no mail by the unit
-/// driver, which sends nothing; a test that holds the ask itself calls
-/// `unit_driver.hold_the_inbox_ask` first.
+/// The map's answer to the join, taken: the entry as it wrote it. The entry's two store asks, the
+/// read of the character's due mail (`mail.listing_request`) and then of the account's friends,
+/// are answered with none by the unit driver, which sends nothing; a test that holds the asks
+/// itself calls `unit_driver.hold_the_inbox_ask` first.
 pub fn map_joined(
   state state: game_connection.State,
   taken taken: ConnectionStep(Request),

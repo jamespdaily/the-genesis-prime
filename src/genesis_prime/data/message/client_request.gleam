@@ -24,6 +24,7 @@ import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
 import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bar_shortcut.{type CastBarShortcut}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
@@ -183,6 +184,9 @@ import genesis_prime/data/message/network_report.{type NetworkReport}
 import genesis_prime/data/message/path_change_request.{type PathChangeRequest}
 import genesis_prime/data/message/path_place_request.{type PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
+import genesis_prime/data/message/pet_button_pressed.{type PetButtonPressed}
+import genesis_prime/data/message/pet_command_pressed.{type PetCommandPressed}
+import genesis_prime/data/message/pet_stance_chosen.{type PetStanceChosen}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
@@ -331,6 +335,10 @@ pub type ClientRequest {
   ChatChannelPasswordRequest(message: ChatChannelPasswordRequest)
   ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
+  PetStanceChosen(message: PetStanceChosen)
+  PetCommandPressed(message: PetCommandPressed)
+  PetButtonPressed(message: PetButtonPressed)
+  CastBarShortcut(message: CastBarShortcut)
   CastAbility(message: CastAbility)
   CastAbilityAtPoint(message: CastAbilityAtPoint)
   CastActivate(message: CastActivate)
@@ -494,6 +502,16 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       FriendWindow(friend_window_asked.AccountSetPublicNote(message:))
     client_message.AccountSetAutoReplies(message:) ->
       FriendWindow(friend_window_asked.AccountSetAutoReplies(message:))
+    client_message.AccountFriendInviteByEmail(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendInviteByEmail(message:))
+    client_message.AccountFriendInviteByFriend(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendInviteByFriend(message:))
+    client_message.AccountFriendInviteAnswer(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendInviteAnswer(message:))
+    client_message.AccountFriendInviteSeen(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendInviteSeen(message:))
+    client_message.AccountFriendRemove(message:) ->
+      FriendWindow(friend_window_asked.AccountFriendRemove(message:))
     client_message.NeighbourInviteRequest(message:) ->
       FriendWindow(friend_window_asked.NeighbourInviteRequest(message:))
     client_message.NeighbourInviteAnswer(message:) ->
@@ -629,6 +647,10 @@ pub fn of(message: ClientMessage) -> ClientRequest {
     client_message.ChatChannelListRequest(message:) ->
       ChatChannelListRequest(message:)
     client_message.WhoRequest(message:) -> WhoRequest(message:)
+    client_message.PetStanceChosen(message:) -> PetStanceChosen(message:)
+    client_message.PetCommandPressed(message:) -> PetCommandPressed(message:)
+    client_message.PetButtonPressed(message:) -> PetButtonPressed(message:)
+    client_message.CastBarShortcut(message:) -> CastBarShortcut(message:)
     client_message.CastAbility(message:) -> CastAbility(message:)
     client_message.CastAbilityAtPoint(message:) -> CastAbilityAtPoint(message:)
     client_message.CastActivate(message:) -> CastActivate(message:)

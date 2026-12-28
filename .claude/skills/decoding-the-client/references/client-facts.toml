@@ -15931,10 +15931,9 @@ grade = "fairly sure"
 gap = "Read from Ghidra's decompile."
 
 ["opcode.0x96"]
-statement = "Message 0x96 (150), client to world server: cast the spell of a slot the server set with message 0x16c (a type 7 shortcut). Body in wire order: the client's id for the cast (32 bits), the shortcut's slot word modulo 12 (4 bits), the slot word divided by 12 (4 bits), the target unit id (32 bits, 0 for none), then a position as three 32-bit floats: the target unit's, or with no target the game's placed position 0x6d10..0x6d18. A shortcut from a 0x16c set holds its slot (0 to 11) as the slot word, so the fields are the slot and 0, whichever bar the set was put on. The Spell4 id and the bar are not sent: the server knows them from the sets it sent. The press is a release (the button let go); the target is the unit 0x14039dfb0 gives when that unit's word 0x80 is 3 or 9, else the player."
-proof = "Registered in 0x14006c290 (saved C line 650, hash 27b5bfedf49d718d): id 0x96, record 0x1c, writer 0x140093d30. ShortcutInput 0x1405c9b90 (hash 27b5bfedf49d718d) case 7, lines 75-84: target 0x14039dfb0(), bar = word 0x1fc / 12, slot = word 0x1fc % 12, then 0x14039ac90(game, target, word 0x1fc / 12, word 0x1fc % 12, the shortcut's Spell4 id word 0x114). 0x14039ac90 (hash 27b5bfedf49d718d) lines 127-139: record word 0 the pending cast's 0x60, byte 4 the % 12 value, word 2 the / 12 value, word 3 the target's unit id, words 4..6 the position, then SendWorldMessage(game, 0x96, record); writer 0x140093d30 writes 32 bits, byte 4 in 4 bits, word 2 in 4 bits, word 3 in 32 bits, then WriteVector3."
-grade = "fairly sure"
-gap = "Read from Ghidra's decompile; the bytes were not written on the emulator. With two sets on two bars the server cannot tell their slots apart from the message alone; whether the client keeps only one such bar active is not read."
+statement = "Message 0x96 (150), client to world server: cast the spell of a slot the server set with message 0x16c. Body in wire order: the client's id for the cast (32 bits), the slot on the bar (4 bits), the bar (4 bits), the target unit id (32 bits, 0 for none), then a position as three 32-bit floats: the target unit's, or with no target the point the player placed on the ground. A type 6 or type 10 shortcut gives the bar it was put on; a type 7 shortcut gives bar 0 whichever bar it is on. A spell placed on the ground (targeting kind 4, such as Go To Location 41693) sends nothing at the first press; the click that places it sends 0x96, when the client's own cast checks pass, with the same bar and slot, target 0 and the point. So Go To on bar 1 slot 3 is slot 3, bar 1, target 0. The Spell4 id is not sent: the server knows it from the set. The id is that of the pending cast the client has just made, which 0x7fd or 0x7fc answers. One path loses the bar: when click-to-move walks the player into range and casts again, bar 0 is sent; it needs a target unit, so a ground spell never takes it."
+proof = "Writer 0x140093d30 run on {0x11223344, 3, 1, 0xaabbccdd, 1.5, -2.5, 3.5}: 168 bits, bytes 44332211 13 ddccbbaa 0000c03f 000020c0 00006040, so slot (low 4 bits) before bar. `client_oracle.py table`: id 150, 28-byte record, that writer. Bar and slot given: 0x1405c9b90. 0x14039ac90 run from bar 1, slot 3, targeting kind 4 (the cast check, the spell lookups and the target stood in): with nothing being placed it stops at 0x14039b0ab with the placement kept (0x14039b098 slot 3, 0x14039b0a4 bar 1) and no send. The placing click gives them back: 0x1404d8f6a mov r9d, the kept slot; 0x1404d8f71 mov r8d, the kept bar; 0x1404d8f7f call 0x14039ac90. Run with the placement held and the point (1.5, -2.5, 3.5), it reaches 0x14039b2fe call SendWorldMessage with id 0x96, slot 3, bar 1, target 0 and that point. Cast id: 0x14039b295 from the cast StartLocalCast returned. Target: 0x14039b2b0 to 0x14039b2cb. PickCastTarget gives a kind 4 spell no target (table bytes at 0x14055c0c4, entry 4 = 0x14055bf07). Kind: 0x1405691b5 stores Spell4TargetMechanics.targetType; `gleam run -m tools/table_rows -- Spell4Base 25888`, `-- Spell4TargetMechanics 11` (targetType 4). Click-to-move: 0x140559b8e mov r8d, edi (0) and 0x140559b98 cmovnc r8d, eax (7 for a slot of 12 or more); 0x140559650 (saved C, hash 6ba38d868f75acff) refuses with no target."
+grade = "sure"
 
 ["ActionBarShortcutSet.quest_sets"]
 statement = "Two ActionBarShortcutSets carry the spells of checklist objectives the client offers no click for. Set 320 holds spell 36177 'Q4670 - Rocket Barrage' (objective 6540, 'Use the rockets to destroy murgh huts'; Spell4Base 21762: targetType 4, ground-placed, AoE TargetGroup 4339 holds the target creature 17333). Set 365 holds spells 40882 (Scanning) and 41003 'Sampling Kit' (objective 14176, Kain's Logs; Spell4Base 25206: target mechanic 5, the player's target, cast TargetGroup 4809 = creatures 38591 and 38596, range 3, cast time 2000). The server must send each with message 0x16c; the client then casts with 0x96."
@@ -16309,10 +16308,10 @@ gap = "Read from Ghidra's decompile, not run."
 name = "ShortcutSpellRelease"
 
 ["0x1405c9b90"]
-statement = "Slot 0x40 of the shortcut table 0x140b6dce0: hands a button or key state to the shortcut by its type (slot 8). Type 9, a server-given spell shortcut (0x176), runs slot 0x58 (ShortcutSpellRelease 0x1405c97a0) then slot 0x50 (AbilityShortcutInput 0x1405c9900). Type 0xb sends 0x68a and type 0xc sends 0x73; types 1, 2, 6, 7 and 10 have their own cases."
-proof = "Saved C 0x1405c9b90.c (hash 49fd5a78aaad3411): switch on (*(code**)(vtable + 8))(shortcut). HandleSpellShortcut 0x1403b9fb0 makes the shortcut with 0x1405c7150(object, 9). Bytes at 0x140b6dd20 (table + 0x40) = 0x1405c9b90."
+statement = "Hands a button or key state to a shortcut by its type. Type 6, a spell, and type 10, a spell cast by the unit the bar's 0x16c value names, cast on the let-go state with the shortcut's bar and slot (message 0x96, or ground placement first). Type 7 does the same but gives bar 0. Type 9, a server-given spell shortcut (0x176), runs ShortcutSpellRelease 0x1405c97a0 and then AbilityShortcutInput 0x1405c9900. Type 11 sends 0x68a on the let-go state when the unit its bar names exists, and type 12 sends 0x73 on it. Types 1 and 2 have their own functions. Every other type goes to AbilityShortcutInput alone."
+proof = "Listing of 0x1405c9b90: 0x1405c9bc4 calls the type getter, 0x1405c9bcc ja and the 12-entry table at 0x1405c9f7c (bytes e79b5c00 889c5c00 5f9f5c00 5f9f5c00 5f9f5c00 c89e5c00 219e5c00 5f9f5c00 b89e5c00 b89c5c00 469d5c00 c29d5c00 for types 1 to 12). Type 6: 0x1405c9f37 mov r9d, the slot; 0x1405c9f3e mov r8d, the bar; 0x1405c9f45 call 0x14039ac90; type 10 joins it at 0x1405c9d41. Type 7: 0x1405c9e63 mov r8d, edx (the slot word / 12), 0x1405c9e86 the same call. Types 11 and 12: opcode.0x68a and opcode.0x73. Run: a type 6 shortcut of bar 1 slot 3 gives 0x14039ac90 bar 1, slot 3 and its spell; of bar 4, bar 4; a type 7 one of slot 3 gives bar 0, slot 3. Bytes at 0x140b6dd20 (table 0x140b6dce0 + 0x40): 909b5c4001000000."
 grade = "fairly sure"
-gap = "Only case 9 was read through; the cases 1, 2, 6, 7, 10, 0xb and 0xc are named, not read."
+gap = "The functions of types 1 (0x1405c9590, 0x140399d40) and 2 (0x1407784c0) are named, not read."
 name = "ShortcutInput"
 
 ["0x1403b9fb0"]
@@ -17693,10 +17692,9 @@ grade = "fairly sure"
 gap = "That the value is an ItemDisplay id rests on the shared call of record 0x140466d20. The reader of owner word 0x2c8 is not found, and no row or recording names a unit of this type."
 
 ["opcode.0x68e"]
-statement = "Message 0x68e (1678), client to world server: the player picks a pet stance. Body: the pet's unit id (32 bits, 0 for all pets), the stance as one bit (8 bits): 0x01 Assist, 0x02 Stay, 0x04 Passive, 0x08 Defend, 0x10 Aggro. The client does not test the pet's valid-stance mask first, and its stance text changes before any answer."
-proof = "0x14050a270.c (8eb22adb6de47956): SendWorldMessage 0x68e with argument 1 and the table at 0x140b6a874 indexed by argument 2 (bytes at 0x140b6a874: 0, 0x10, 8, 4, 1, 2). ClassResources.lua:889-893 and the names at 810-818."
-grade = "fairly sure"
-gap = "The 32- and 8-bit widths are read from the packed value, not from the message's writer."
+statement = "Message 0x68e (1678), client to world server: the player picks a pet stance. Body: the pet's unit id (32 bits, 0 for all the player's pets), then the stance as one bit (5 bits): 0x01 Assist, 0x02 Stay, 0x04 Passive, 0x08 Defensive, 0x10 Aggressive. The client does not test the pet's valid-stance mask first, waits for no answer, and changes its stance text before any answer. Only a later 0x68f, or a new pet, makes it read the stance it holds again."
+proof = "Writer 0x1400898b0 run on the record {0x11223344, 0x10}: 37 bits, bytes 44 33 22 11 10 (32 then 5). `client_oracle.py table`: id 1678, 8-byte record, that writer, no reader. Pet_SetStance 0x14050a270: 0x14050a2f0 mov r8d, [table + n*4] (bytes at 0x140b6a874: 0, 0x10, 8, 4, 1, 2 as six u32); 0x14050a303 lea edx, [r8-1]; 0x14050a307 cmp edx, 0x1e; 0x14050a30a ja (no send); 0x14050a313 the stance as a byte after the id; 0x14050a31d mov edx, 0x68e; 0x14050a326 call SendWorldMessage, then return 1. Run for n 1 to 5: stances 0x10, 8, 4, 1, 2. The bits' names: 0x14070b3ac test al, 1 with 'Assist', 0x14070b3d7 test al, 2 with the string at 0x140b44038 (bytes 53 74 61 79, 'Stay'), 0x14070b407 test al, 4 'Passive', 0x14070b437 test al, 8 'Defensive', 0x14070b467 test al, 0x10 'Aggressive', in the registration of CodeEnumPetStance (0x14070b382). Id 0 for all pets: LuaDocData/data.xml:2551. ClassResources.lua:889-895 passes 0 and sets the text itself; 937-951 read it again on PetStanceChanged and PetSpawned."
+grade = "sure"
 
 ["0x14050a130"]
 statement = "The Lua function Pet_GetStance(pet unit id): the pet's stance as a number, 1 Aggro, 2 Defend, 3 Passive, 4 Assist, 5 Stay, from the lowest set bit of the stance that 0x68, 0x68f or 0x25e gave. Id 0 takes the listed pet with the lowest unit id. A stance with no bit set gives 4 (Assist); with no such pet it returns nothing."
@@ -27940,10 +27938,10 @@ grade = "sure"
 # Housing: the button bar and the home items (2026-12-22)
 
 ["opcode.0x16c.value"]
-statement = "What the 32-bit value of message 0x16c does. It is a unit id, and only slots of shortcut types 10 and 11 use it. Type 10 takes that unit's copy of the spell the slot names, or the player's when no unit has that id, and keeps the id. Type 11 keeps the id too, and its object id 0, 1 or 2 only picks one of three fixed icons. Every other type ignores the value: a type 3 slot (a game command) is one of the client's 36 shared game command shortcuts, picked by the object id alone."
-proof = "Handler 0x1403b9920 (saved C hash 2580df99bb1ce2aa) passes message word 2 as the last argument of MakeShortcut 0x1403c1bf0 (hash cabfc399c345589f). MakeShortcut case 3 returns the array at 0x140c89d80 [object id] when the id is below 0x24 and never reads the value. Type 10: 0x1405c7d00, FindUnit(value), else the player, value stored at shortcut 0x200. Type 11: 0x1405c7de0, value stored at 0x200, object ids 0, 1 and 2 give Icon_PowerSlash, Icon_SkillMisc_UI_misc_dshbck and Icon_SkillMisc_UI_ss_recharge, any other fails with 0x80004005. Cases 1, 2, 4, 6, 7, 12 and 13 do not read it."
+statement = "What the 32-bit value of message 0x16c does. It is a unit id, and only slots of shortcut types 10 and 11 use it. Type 10 takes that unit's copy of the spell the slot names, or the player's when no unit has that id, and keeps the id. A press of a type 10 slot casts with the shortcut's bar and slot (message 0x96, or ground placement first). Type 11 keeps the id too, and its object id 0, 1 or 2 picks one of three fixed icons. A type 11 slot sends 0x68a with the bar and the slot when the button is let go, and only while the client holds the unit of that id. The unit's right-click menu offers Dismiss through a type 11 slot of object 2 on bars 2 to 6 whose value is that unit's id or 0. Every other type ignores the value: a type 3 slot (a game command) is one of the client's 36 shared game command shortcuts, picked by the object id alone."
+proof = "Handler 0x1403b9920 (saved C hash 2580df99bb1ce2aa) passes message word 2 as the last argument of MakeShortcut 0x1403c1bf0 (hash cabfc399c345589f). MakeShortcut case 3 returns the array at 0x140c89d80 [object id] when the id is below 0x24 and never reads the value. Type 10: 0x1405c7d00, FindUnit(value), else the player, value stored at shortcut 0x200. Type 11: 0x1405c7de0, value stored at 0x200, object ids 0, 1 and 2 give Icon_PowerSlash, Icon_SkillMisc_UI_misc_dshbck and Icon_SkillMisc_UI_ss_recharge, any other fails with 0x80004005. Cases 1, 2, 4, 6, 7, 12 and 13 do not read it. The press of types 10 and 11: records 0x1405c9b90 and opcode.0x68a. Dismiss: records 0x1406f8230 and ActionBarShortcutSet.pet_bars."
 grade = "fairly sure"
-gap = "Read from Ghidra's decompile, not run. What types 10 and 11 do with the kept unit id at a press is not read."
+gap = "The handler and type 10's own function are read from Ghidra's decompile, not run, and the press of a type 10 slot is read, not run."
 
 ["ActionBarShortcutSet.1553.send"]
 statement = "How the server shows and clears the housing bar. Show: 0x16c with bar 7, set 1553, value 0. Clear: 0x16c with bar 7, set 0, value 0. All seven used slots are type 3, so the value is ignored. Bar 7 becomes the active one of bars 7 and 8 when shown, and neither is active when it is cleared. Both messages first release every held ability. A clear leaves the shared game command shortcuts alive, so the set can be sent again. A bar sent before the UI has loaded still shows, because the bar's window asks at its load whether the bar is set. The client empties the bar by itself at every 0xad (0x1403c2230), so the server must send the set again after each 0xad that lands on a plot, plot to plot included, and need not clear it when the player leaves by 0xad."
@@ -29550,6 +29548,43 @@ proof = "`gleam run -m tools/table_rows -- PublicEvent 680`, `-- PublicEventObje
 grade = "fairly sure"
 gap = "Read from the table rows alone: no client instruction that reads them was traced for this record."
 
+["0x1405f6560"]
+name = "ListPublicEventVirtualItems"
+statement = "Lists the virtual items the player's public events hold, for the bag window. It goes through every goal of every event in the client's public event manager and takes those that are open to show. A goal of type 22 (VirtualCollect) gives one entry: the PublicEventObjective row's objectId as the VirtualItem id, the goal's count as last sent by the server, and the objective id. A goal of type 28 gives one entry for each item of its depot. So the client learns an event's virtual items from the goal's count alone."
+proof = "Saved C 0x1405f6560.c (8eb22adb6de47956): the manager DAT_140c65980, its events and their goals; the test of slot 0x68; slot 0x150 (the row's type) equal to 0x16, then the entry of 12 bytes from slot 0x160 (objectId), slot 0x98 (the count) and slot 0x158 (the objective id); the type 0x1c branch walks the list at the goal's word 0x1d. Caller: the Lua function GetVirtualItems 0x1404165e0."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. The goal's slot 0x68 is taken as 'to show' by its use here and was not read. The quest side's list (0x1405fcd70) is a separate function."
+
+["0x140c48c00"]
+statement = "Interaction kind 38 (Datacube) in the interaction kind table: range 0.0, the walk-to flag set, the dead-unit and hostile-unit flags clear, and the handler ActivateUnit, the same as kinds 39 (Interact) and 50 (Spell). The client offers it on a creature with a datacube or a datacube volume that the player has not collected yet. So a click on a lore object with an activate spell casts that spell, as a click on any other object does."
+proof = "Bytes at 0x140c48c00 (0x140c48150 + 38 x 0x48), 72 bytes, read from the PE: 26000000 00000001 01010100 00000000 00000000 ... 0055b040 01000000 a0d43940 01000000: kind 0x26, dead 0, hostile 0, walk-to 1, range 0.0, name 'Datacube', handler 0x14039d4a0. The mark: saved C 0x140479560.c, creature record words 0x7c (datacubeId) and 0x80 (datacubeVolumeId) looked up through 0x1404a7eb0 and 0x1404a7f00, 0x1404a8180 answering 0, then byte 0x23c4 = 0x1914 + 38 x 0x48. Offsets follow record 0x140c48150."
+grade = "fairly sure"
+gap = "Not run live. That 0x1404a8180 means 'already collected' is read from its form, not from the message that fills it."
+
+["PublicEvent.680.optional_rows"]
+statement = "Event 680 has 13 rows beside its main road. Type 0, all on TargetGroup 12254 (Creature2 67516, 67518, 67519, 67520): 4416 count 20, 4584 count 50, 4585 count 100, 4586 count 200. Type 0 on TargetGroup 12567 (unit race 34, Skeech): 4686 count 250. Type 4: 4454 (TargetGroup 12276, 67967) count 1, 4455 (12279, 67968) count 1, 4635 (12461, 68856) count 3. Type 5: 4448 count 2, 4632 count 30. Type 22: 4431 count 10 and 4684 count 100, both VirtualItem 1176, whose text names creature 67965; 4693 count 1, VirtualItem 1190. All have category Optional but 4693, which has Main. No column of the table names a difficulty."
+proof = "`gleam run -m tools/table_rows -- PublicEventObjective publicEventId=680` and `-- PublicEventObjective --columns`; `-- TargetGroup 12254 12567 12276 12279 12461`; `-- VirtualItem 1176 1190`; client texts 630939, 637926, 637929, 637931, 651196, 651216, 653993."
+grade = "fairly sure"
+gap = "Whether 4684, 4686 and 4693 belong to the Veteran version is not settled: only their text ids, which lie among those of the Veteran creatures 69767 (651215) and 69802 (653269), point to it. The group of 4584 to 4586 holds no Veteran Skeech (69629 to 69632). No Creature2 was found for the Black Box of 4693."
+
+["Creature2.67965"]
+statement = "Fragment Zero's cargo crate, Creature2 67965: creation type 8 (collectable), activate spell 1817 with a cast time of 2,000 ms and a range of 2, levels 5 to 8, faction 219. The client offers its click while objective 4431 or 4684 of event 680 is open (prerequisiteIdAnimState 35749: type 118, any of the two equal to 1)."
+proof = "`gleam run -m tools/table_rows -- Creature2 67965`; `-- Prerequisite 35749` (flags 1, types 118 and 118, comparison 1, objects 4431 and 4684, values 1). How the column leads to a click: record Creature2.objective_link."
+grade = "fairly sure"
+gap = "Read from the rows. Not run live."
+
+["Creature2.68856"]
+statement = "Fragment Zero's Facility Defense Control Panel, Creature2 68856, and its two recordings, 67967 (datacube volume 405) and 67968 (406): creation type 10, activate spell 1817, range 5. The client offers the panel's click while objective 4635 is open and the panel's checklist bit is not counted (prerequisiteIdAnimState 36462). The recordings have no such condition."
+proof = "`gleam run -m tools/table_rows -- Creature2 68856 67967 67968`; `-- Prerequisite 36462` (type 118 comparison 1 value 1, and type 119 comparison 2, both on 4635). QuestDirection 2346 of 4635 names WorldLocation2 49354, 49355 and 49356."
+grade = "fairly sure"
+gap = "Read from the rows. Not run live."
+
+["Creature2.68811"]
+statement = "Fragment Zero's Xenobite eggs: Creature2 68811 (small) and 68812 (large), and 69132 (large) and 69133 (small), whose descriptions say 'Spawns Xenobite'. All four are of level 1, unit race 37, faction 248, with no activate spell, so a player destroys them by damage. Their visibility prerequisite 36456 passes while objective 4632 of event 680 is open."
+proof = "`gleam run -m tools/table_rows -- Creature2 68811 68812 69132 69133`; `-- Prerequisite 36456` (type 118, comparison 1, object 4632, value 1). The client never tests the visibility column itself: record Creature2.prerequisiteIdVisibility."
+grade = "fairly sure"
+gap = "Read from the rows. Not run live. No client row links the eggs to 4632 but this prerequisite and their descriptions ('Quest Object')."
+
 ["World.3180.iris_doors"]
 statement = "Each of Fragment Zero's three wings has two PRP_Door_IrisEldanMicro_000 props, and each wing's airlock place lies between its two. Incubation Complex: active prop ids 16071773869041 at (9696, -769, -6097) and 16316587004913 at (9665, -769, -6100), with WorldLocation2 48711 between. Biomatics Chamber: 52694960002010 at (10103, -774, -6118) and 52798039217114 at (10133, -782, -6118), with 48712 between. Life-Overseer's Creche: 46372768142324 at (9834, -782, -6301) and 46269688927220 at (9828, -782, -6332), with 48713 between. A seventh such prop of the world stands far from the three wings. Round each of these doors stands a second prop, PRP_Door_IrisEldanMicro_001, a frame with one collision shape, whose threshold is drawn from both sides."
 proof = "The rows of world 3180 in test/fixture/dungeon_props.tsv, which scripts/data/dungeon_scan.py writes (asset Map/ShiphandLevel6); `gleam run -m tools/table_rows -- WorldLocation2 48711 48712 48713`. The frames, read with a scratch script over scripts/data/dungeon_scan.py: prop 16067478901745 at (9696, -769, -6097) and six more, each at its door's place; the model has one collision shape of 5,400 triangles, and at (9696.2, -6097.1) surfaces that face both ways lie at -769.21 and -767.35, over the cave's floor at -769.5."
@@ -29846,6 +29881,190 @@ proof = "Listing read (query disassemble): 0x14059c2dd test byte ptr [rbx+0x10],
 grade = "sure"
 name = "GetAvailableProperties"
 
+["opcode.0x397"]
+statement = "Message 0x397, client to world server: invite the account registered to this email as an account friend, after text rules 21 and 22. Body in wire order: an email (wide text), a note (wide text)."
+proof = "Writer 0x14007e4b0 run by scripts/message_layout.py draft 0x397. Sender 0x1405ded30: 0x1405dedf7 mov edx, 0x397."
+grade = "sure"
+
+["opcode.0x398"]
+statement = "Message 0x398, client to world server: invite a held character friend to be an account friend (AccountAddByUpgrade), after text rule 22; wrapper value 0x0b. Body in wire order: realm (14 bits), character id (64 bits), a note (wide text)."
+proof = "Writer 0x140086850 run by scripts/message_layout.py draft 0x398. Sender 0x1405dee20: 0x1405def05 mov edx, 0x398."
+grade = "sure"
+
+["opcode.0x39d"]
+statement = "Message 0x39d, client to world server: set the private note on an account friend, after text rule 19. Body in wire order: friendship id (64 bits), a 32-bit value (2 from SetFriendPrivateData), a wide text."
+proof = "Writer 0x14009bc00 run by scripts/message_layout.py draft 0x39d. Sender 0x1405df990: 0x1405dfa78 mov edx, 0x39d. FriendshipLib.SetFriendPrivateData 0x14070ef80 passes 2 as the second word."
+grade = "sure"
+
+["opcode.0x3a1"]
+statement = "Message 0x3a1, client to world server: answer an account friend invite; the bit is 1 to accept. Body in wire order: invite id (64 bits), one bit."
+proof = "Writer 0x140082c10 run by scripts/message_layout.py draft 0x3a1. Sender 0x1405df0e0: 0x1405df17d mov edx, 0x3a1. FriendsList.lua 2159 (true) and 2169 (false)."
+grade = "sure"
+
+["opcode.0x3a2"]
+statement = "Message 0x3a2, client to world server: the player has seen an account friend invite. Body in wire order: invite id (64 bits)."
+proof = "Writer 0x14007d840 run by scripts/message_layout.py draft 0x3a2. Sender 0x1405df020: 0x1405df0a9 mov edx, 0x3a2."
+grade = "sure"
+
+["opcode.0x3af"]
+statement = "Message 0x3af, client to world server: remove an account friend. Body in wire order: friendship id (64 bits)."
+proof = "Writer 0x14007d840 run by scripts/message_layout.py draft 0x3af. Sender 0x1405def50: 0x1405deff4 mov edx, 0x3af."
+grade = "sure"
+
+["opcode.0x399"]
+statement = "Message 0x399, world server to client: an account friend's characters came online: the account id (32 bits), the presence (3 bits), a 32-bit count and that many characters. Each character: name (wide text), realm (14 bits), character id (64 bits), class (14 bits), race (14 bits), path (32 bits), level (32 bits), zone (15 bits), faction (14 bits)."
+proof = "Handler 0x1405e1080: finds the account by id, stores the presence, adds or updates the characters (0x1405dcbe0), raises FriendshipAccountDataUpdate; Lua names from 0x1405dbd60. The client's own reader through scripts/client_oracle.py check 0x399 0700000009000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-26): ACCEPTED whole, 322 bits read; the same bytes cut by one byte are REFUSED. 0x1405e10f5 mov dword ptr [rbx+0x40], eax."
+grade = "sure"
+
+["opcode.0x39a"]
+statement = "Message 0x39a, world server to client: one of an account friend's characters went offline: account id (32 bits), realm (14 bits), character id (64 bits)."
+proof = "Handler 0x1405e1140: drops that character (0x1405dcd60), raises FriendshipAccountDataUpdate. The client's own reader through scripts/client_oracle.py check 0x39a 070000000100c2814101c1804000 (2026-12-26): ACCEPTED whole, 110 bits read; the same bytes cut by one byte are REFUSED. 0x1405e11b1 call 0x1405dcd60."
+grade = "sure"
+
+["opcode.0x39f"]
+statement = "Message 0x39f, world server to client: the account friend invites: a 32-bit value the handler does not read, a 32-bit count, and per invite: invite id (64 bits), type (2 bits, Lua strInviteType), the inviter's display name (wide text), the note (wide text), days until expiry (32-bit float) and a 32-bit word behind bIsNew."
+proof = "Handler 0x1405e1c10 with constructor 0x1405dd0c0; Lua names from 0x1405dd250. The client's own reader through scripts/client_oracle.py check 0x39f 07000000010000000807060504030201113801b401102001a401000080030100000000 (2026-12-26): ACCEPTED whole, 274 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3a0"]
+statement = "Message 0x3a0, world server to client: an account friend invite is gone: a 32-bit value the handler does not read, the invite id (64 bits)."
+proof = "Handler 0x1405e1f20: raises FriendshipAccountInviteRemoved and deletes the invite; an unknown id changes nothing. The client's own reader through scripts/client_oracle.py check 0x3a0 070000000807060504030201 (2026-12-26): ACCEPTED whole, 96 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1fd8 call 0x1405dde60."
+grade = "sure"
+
+["opcode.0x3a3"]
+statement = "Message 0x3a3, world server to client: the account friends list: a 32-bit count, and per account: account id (32 bits), friendship id (64 bits), public note (wide text), days since last online (32-bit float; 0.0 for none), private note (wide text), display name (wide text), presence (3 bits), a 32-bit count and that many characters. Each character: name (wide text), realm (14 bits), character id (64 bits), class (14 bits), race (14 bits), path (32 bits), level (32 bits), zone (15 bits), faction (14 bits)."
+proof = "Handler 0x1405e0bd0 with constructor 0x1405dc130 (text 1 to strPublicNote, text 2 to strPrivateNote, text 3 to strCharacterName); Lua names from 0x1405dc440. The client's own reader through scripts/client_oracle.py check 0x3a3 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-26): ACCEPTED whole, 618 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3a4"]
+statement = "Message 0x3a4, world server to client: the zones of account friends' characters: a 16-bit count, per entry friendship id (64 bits), realm (14 bits), character id (64 bits), zone (15 bits)."
+proof = "Handler 0x1405e1b40 with 0x1405dce30, which raises FriendshipAccountDataUpdate on a change. The client's own reader through scripts/client_oracle.py check 0x3a4 010008070605040302010100c2814101c18040800100 (2026-12-26): ACCEPTED whole, 173 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3ae"]
+statement = "Message 0x3ae, world server to client: the private note of an account friend: friendship id (64 bits), note (wide text)."
+proof = "Handler 0x1405e1940 with 0x1405dca60. The client's own reader through scripts/client_oracle.py check 0x3ae 0807060504030201044e006d00 (2026-12-26): ACCEPTED whole, 104 bits read; the same bytes cut by one byte are REFUSED."
+grade = "sure"
+
+["opcode.0x3b0"]
+statement = "Message 0x3b0, world server to client: an account friend is removed: friendship id (64 bits)."
+proof = "Handler 0x1405e0f80: raises FriendshipAccountFriendRemoved and deletes it. The client's own reader through scripts/client_oracle.py check 0x3b0 0807060504030201 (2026-12-26): ACCEPTED whole, 64 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1051 call 0x1405dc3a0."
+grade = "sure"
+
+["opcode.0x3b1"]
+statement = "Message 0x3b1, world server to client: an account friend's last-online time: account id (32 bits), days (32-bit float; 0.0 clears it, shown online)."
+proof = "Handler 0x1405e1860. The client's own reader through scripts/client_oracle.py check 0x3b1 07000000000080bf (2026-12-26): ACCEPTED whole, 64 bits read; the same bytes cut by one byte are REFUSED. 0x1405e18d5 ucomiss against 0.0."
+grade = "sure"
+
+["opcode.0x3b2"]
+statement = "Message 0x3b2, world server to client: an account friend's character gained a level: account id (32 bits), realm (14 bits), character id (64 bits), level (8 bits)."
+proof = "Handler 0x1405e1a00: stores the level and raises FriendshipAccountCharacterLevelUpdate. The client's own reader through scripts/client_oracle.py check 0x3b2 070000000100c2814101c18040800c (2026-12-26): ACCEPTED whole, 118 bits read; the same bytes cut by one byte are REFUSED. 0x1405e1af6 mov dword ptr [rax+0x24], ecx."
+grade = "sure"
+
+["opcode.0x39f.adds"]
+statement = "Message 0x39f only adds account friend invites: an invite whose id the client holds is passed over, every other one is added, and FriendshipAccountInvitesRecieved is raised. The first 32-bit value of 0x39f and of 0x3a0 is never read by the client. So a new invite is one 0x39f with one entry, and an invite is taken away by 0x3a0 alone."
+proof = "Handler 0x1405e1c10: 0x1405e1ca5 cmp dword ptr [r14+0x4], r13d reads the count behind the first word, which no instruction of the handler reads; 0x1405e1d12 add rbx, 0x18 and 0x1405e1d16 jnz 0x1405e1e9f walk the held ids and pass a held one over. Handler 0x1405e1f20 of 0x3a0 reads only the invite id."
+grade = "sure"
+
+["opcode.0x39f.seen"]
+statement = "Bit 0 of an invite's last word in 0x39f says that the player has seen it: bIsNew is true while the bit is clear. AccountInviteMarkSeen sends 0x3a2 only while the bit is clear and sets the bit itself, so the server answers 0x3a2 with nothing."
+proof = "0x1405dd250: 0x1405dd39e mov ebp, dword ptr [r14+0x30]; 0x1405dd3a2 not ebp; 0x1405dd3a4 and ebp, 0x1. Sender 0x1405df020: 0x1405df09d test al, 0x1; 0x1405df0a1 or eax, 0x1; 0x1405df0a9 mov edx, 0x3a2."
+grade = "sure"
+
+["opcode.0x39f.expiry"]
+statement = "The days until expiry of an account friend invite in 0x39f are positive for a time to come. The UI is given at least 0.000001 days, so an invite whose time has passed still stays in the client's list until 0x3a0 removes it."
+proof = "0x1405dd250: 0x1405dd4b6 maxss xmm7, dword ptr [0x140b79cc0], the constant there being the 32-bit float 1e-6."
+grade = "sure"
+
+["opcode.0x3a3.adds"]
+statement = "Message 0x3a3 only adds account friends: an account id the client holds is passed over and not changed, every other one is added, and FriendshipAccountFriendsRecieved is raised. So a new account friend is one 0x3a3 with one entry, and a held one is changed only by the messages for its parts."
+proof = "Handler 0x1405e0bd0: 0x1405e0ccf call qword ptr [rdi+0x20] compares the account id; 0x1405e0ce1 add rbx, 0x18 and 0x1405e0ce5 jnz 0x1405e0ee7 pass a held one over; 0x1405e0d1b call 0x1405dc130 builds a new one; 0x1405e0f3c call RaiseUiEvent."
+grade = "sure"
+
+["0x1405dcee0.offline"]
+statement = "A last-online value other than 0.0 for an account friend, in 0x3b1 or in 0x3a3, takes the friend offline by itself: the client drops the friend's characters and sets its presence to 3. The value 0.0 clears the time, which the UI shows as online. Message 0x399 does not change the time, so a friend comes online by 0x3b1 with 0.0 and then 0x399."
+proof = "0x1405dcee0: 0x1405dcf72 mov qword ptr [rsi+0x70], 0x0 empties the characters; 0x1405dcf86 mov dword ptr [rsi+0x40], 0x3 sets the presence. ContextMenuPlayer.lua 227 (fLastOnline == 0 is online). Handler 0x1405e1080 of 0x399 writes the presence (0x1405e10f5 mov dword ptr [rbx+0x40], eax) and the characters only."
+grade = "sure"
+
+["0x1403e0b60.rule_21_and_22"]
+statement = "Text rule 21 (the email of an account friend invite) has the flag 0x10: it refuses a space, an empty text and a line break. Text rule 22 (the note of an account friend invite) has the flag 0x80: an empty note is allowed, a line break is not. Their lengths are in 0x1403e0b60.account_rules."
+proof = "InitTextRules 0x1403e0b60: 0x1403e1007 mov dword ptr [0x140c89928], 0x10 (rule 21 = 0x140c89730 + 21 x 0x18); 0x1403e1027 mov dword ptr [0x140c89940], 0x80 (rule 22 = 0x140c89730 + 22 x 0x18). Flag meanings: CheckTextRule 0x1403e1170."
+grade = "sure"
+
+["0x1405dd5a0.lists_lifetime"]
+statement = "The client's friend lists (character friends of 0x3be, friend invites of 0x3ba, account friends of 0x3a3, account friend invites of 0x39f) live in the friends manager, which is part of the game object. The manager is made with every list empty, once for each message 0xad taken at character select, whichever character enters. So after a camp to character select the next entry starts with no friend and no invite, and the server must send the lists again."
+proof = "Manager constructor 0x1405dd5a0: 0x1405dd5aa xor edi, edi; 0x1405dd663 mov qword ptr [rbx+0x258], rdi (character friends, filled by 0x1405dfab0), 0x1405dd66a [rbx+0x260] (friend invites, filled by 0x1405e05d0), 0x1405dd671 [rbx+0x268], 0x1405dd678 [rbx+0x270] (suggested friends), 0x1405dd67f [rbx+0x278] (account friends, filled by 0x1405e0bd0), 0x1405dd686 [rbx+0x280] (account friend invites, filled by 0x1405e1c10). Callers by refs_to, one each: 0x1403e1c1f in the game constructor 0x1403e1400; 0x1400343bc in StartWorldSession 0x140034330, after 0x1400343a8 mov ecx, 0x8020 and the allocation 0x1400343ad; 0x140022510 in HandleMessage00AD 0x140022480; 0x140020ff2 in HandleCharacterSelectMessage 0x140020ea0. None of these calls is behind a test for an existing game object (saved C 0x140034330.c, hash 8eb22adb6de47956)."
+grade = "sure"
+
+["0x1405dd5a0.lists_map_change"]
+statement = "A map change (message 0xad in the world) keeps the client's friend lists: character friends, friend invites, account friends and account friend invites. It makes no new game object and deletes no entry. An entry leaves a list only by its own removal message (0x3c3 for a character friend, 0x3bb for a friend invite, 0x3b0 for an account friend, 0x3a0 for an account friend invite), or when the game object ends."
+proof = "HandleMessage00ADInWorld 0x1403b6de0 puts the same game object behind the new loading screen: 0x1403b71d8 mov qword ptr [rbx+0x60], rdi. The functions that delete an entry, with all their callers by refs_to: 0x1405ddd80 (character friend) from 0x1405e0585 in 0x1405e04b0; 0x1405dded0 (friend invite) from 0x1405e09b1 in 0x1405e08f0; 0x1405dc3a0 (account friend) from 0x1405e1051 in 0x1405e0f80; 0x1405dde60 (account friend invite) from 0x1405e1fd8 in 0x1405e1f20; the other callers are in the manager's end 0x1405dd7c0, itself called only at 0x1403e5394 in the game destructor 0x1403e3350. The four handlers are called only from HandleWorldMessage 0x1403ec6a0 (0x1403f08ff, 0x1403f0983, 0x1403f0a35, 0x1403f0a09). call_paths.py 0x1403b6de0 --to those functions, 0x1405dd5a0, 0x1403e3350 and 0x1403e1400 --depth 6: no path, 1,515 functions walked. LoadWorld's one call on the manager, 0x1403e7a2b call 0x1405df340, only restarts the away timer and may set the own status back from away (saved C 0x1405df340.c, 0x1405df430.c, 0x1405df560.c)."
+grade = "fairly sure"
+gap = "The walk does not follow a call through a register or a class table, and a deletion written inline outside the friends code (0x1405da000 to 0x1405e3fff was searched) would not be seen. A sitting that changes map with a friend in the window, with no list sent again, settles it."
+
+["vector.opcode.0x39f.body"]
+statement = "Message 0x39f's body read by the client: account 7 and one invite (invite id 0x0102030405060708, type 1, name \"Nm\", note \"Hi\", 7.0 days left, seen 0) is the bytes 07000000010000000807060504030201113801b401102001a401000080030100000000 (35 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x39f 07000000010000000807060504030201113801b401102001a401000080030100000000 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x39f. HandleWorldMessage: 0x1403f09f3 call 0x1405e1c10."
+grade = "sure"
+
+["vector.opcode.0x3a0.body"]
+statement = "Message 0x3a0's body read by the client: account 7 and invite id 0x0102030405060708 is the bytes 070000000807060504030201 (12 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3a0 070000000807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3a0. HandleWorldMessage: 0x1403f0a09 call 0x1405e1f20."
+grade = "sure"
+
+["vector.opcode.0x3a3.body"]
+statement = "Message 0x3a3's body read by the client: one friend (account 7, friendship id 0x0102030405060708, public note \"Pub\", -1.0 days since online, private note \"Priv\", name \"Nm\", presence 0) with one character (name \"A B\", realm 1, character id 0x0102030405060708, class 1, race 2, path 3, level 50, zone 6, faction 167) is the bytes 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (78 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3a3 0100000007000000080706050403020106500075006200000080bf085000720069007600044e006d0008000000300802000110020800100e0c0a080604020200016000000040060000c000700a00 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3a3. HandleWorldMessage: 0x1403f0a1f call 0x1405e0bd0."
+grade = "sure"
+
+["vector.opcode.0x3b0.body"]
+statement = "Message 0x3b0's body read by the client: friendship id 0x0102030405060708 is the bytes 0807060504030201 (8 bytes), which the reader takes whole."
+proof = "scripts/client_oracle.py check 0x3b0 0807060504030201 (2026-12-26): ACCEPTED whole; cut by one byte it is REFUSED. test/data/message/account_friend_message_vector_test.gleam checks the codec against them; the handler is in the record opcode.0x3b0. HandleWorldMessage: 0x1403f0a35 call 0x1405e0f80."
+grade = "sure"
+
+# The pet bar commands an Engineer's bots
+
+["opcode.0x73"]
+statement = "Message 0x73 (115), client to world server: a press of a pet command button (shortcut type 12). Body: the action bar (32 bits), then the slot on it, 0 to 11 (32 bits). Sent when the button is let go, not when it goes down. The command is not sent: the server reads it from the set it put on that bar. The client waits for no answer and leaves the button as it was, so every press sends one."
+proof = "ShortcutInput 0x1405c9b90 type 12: 0x1405c9dc2 test edi, edi; 0x1405c9dc4 jnz (only state 0 goes on); 0x1405c9de2 lea edx, [rdi+0x73]; 0x1405c9df1 the bar; 0x1405c9df7 the slot modulo 12; 0x1405c9e0c call SendWorldMessage; 0x1405c9e11 to 0x1405c9e20 only restore and return. Run with bar 1 slots 0, 1 and 2, bar 2 and bar 3 slot 0: records (1,0), (1,1), (1,2), (2,0), (3,0). MakeShortcut 0x1403c1bf0 run for type 12 on bar 1 stores those bars and slots. Writer 0x14007ec70 run on {0x11223344, 0x55667788}: 64 bits, bytes 44 33 22 11 88 77 66 55. `client_oracle.py table`: id 115, 8-byte record, that writer, no reader. No wait: the refresh 0x1405c8ec0 (saved C, hash 73a2c399c3faf4ef) has no case for type 12."
+grade = "sure"
+
+["opcode.0x68a"]
+statement = "Message 0x68a (1674), client to world server: a press of one pet's own command button (shortcut type 11). Body: the action bar (32 bits), then the slot on it, 0 to 11 (32 bits). Sent when the button is let go, and only while the client holds the unit that the bar's 0x16c value names; else the press does nothing. Neither the unit nor the command is sent: the server knows both from the bar. The client waits for no answer and leaves the button as it was."
+proof = "ShortcutInput 0x1405c9b90 type 11: 0x1405c9d46 the kept 0x16c value; 0x1405c9d53 call FindUnit; 0x1405c9d5b jz (no unit, no send); 0x1405c9d61 test edi, edi; 0x1405c9d63 jnz; 0x1405c9d81 mov edx, 0x68a; 0x1405c9d92 the bar; 0x1405c9d98 the slot modulo 12; 0x1405c9dad call SendWorldMessage; 0x1405c9db2 to 0x1405c9dc1 only restore and return. Run with bar 2 slot 0 and bar 3 slot 0 (FindUnit stood in): records (2,0) and (3,0). MakeShortcut 0x1403c1bf0 run for type 11 keeps the bar, slot, object 2 and the value. Writer 0x14007ec70 as in opcode.0x73. `client_oracle.py table`: id 1674, 8-byte record, that writer, no reader. The refresh 0x1405c8ec0 (saved C, hash 73a2c399c3faf4ef) has no case for type 11."
+grade = "sure"
+
+["ActionBarShortcutSet.pet_bars"]
+statement = "The Engineer's pet bar sets. Set 299 is made for action bar 1 (PrimaryPetBar): slots 0 to 2 are pet commands (type 12), 0 attack, 1 stop and return, 2 despawn, and slot 3 is the spell 41693 Go To Location (type 6). Its buttons in the pet bar are slots 0, 1 and 3 of bar 1; no window of the client shows slot 2. Putting a set on bar 1 shows the pet button, and the pet bar when the player has it open; set 0 on bar 1 hides both. Set 299 ignores the 0x16c value. Set 499 holds one pet's command (type 11, object 2, despawn) and keeps the 0x16c value as the pet's unit id. The right-click Dismiss finds it on bars 2 to 6 (PetMiniBar0 to PetMiniBar4) only, and no window draws bars 1 to 3 but the pet bar. The client does not name which set goes on which bar; these are the bars on which its buttons work."
+proof = "`gleam run -m tools/table_rows -- ActionBarShortcutSet 299 499`. MakeShortcut 0x1403c1bf0 run for each slot: type 12 on bar 1 with objects 0, 1, 2; type 6 on bar 1 slot 3; type 11 on bars 2 and 3 keeps the value and object 2; types 6 and 12 keep no value. Bar names: 0x1407587a6 mov rcx, 1.0 after 'PrimaryPetBar'; 0x140758801 2.0 'PetMiniBar0'; 0x14075885c 3.0; 0x1407588b7 4.0; 0x140758912 5.0; 0x14075896d 6.0 'PetMiniBar4'. Commands: 0x1405c6028 text 229250, 0x1405c601e text 232141, 0x1405c6014 text 232142 for objects 0, 1, 2. ClassResources.xml: SBar ContentIds 12, 13 and 15 (12 times the bar plus the slot, as 0x1406f8230 gives it to the Dismiss button, ContextMenuPlayer.lua:998). ClassResources.lua:908-916. ActionBarShortcut.lua:12 starts at bar 4 and 89 gives its buttons bar * 12 + slot; no other SetContentId call or SBar button in the UI folder's Lua and forms names a slot of bars 1 to 3."
+grade = "sure"
+
+["0x1406f8230"]
+statement = "The Lua function GameLib.GetPetDismissCommand(unit): looks on action bars 2 to 6 for a pet command of type 11 with object 2 and gives its content id (bar times 12 plus slot), else -1. A bar whose 0x16c value is another unit's id is passed over. A value of 0 matches every unit, so the server must give each pet's bar that pet's unit id. The unit's right-click menu offers Dismiss only when the result is above 0, and the button then presses that slot. Bar 1 is never searched, so set 299's own despawn command does not give a Dismiss entry."
+proof = "0x1406f8285 mov r14d, 2 (first bar); 0x1406f82f7 cmp r14d, 6 (last); 0x1406f82ba test eax, eax and 0x1406f82be cmp eax, the unit's id, 0x1406f82c1 jnz next bar; 0x1406f82cc cmp eax, 0xb; 0x1406f82da cmp eax, 2; 0x1406f8342 to 0x1406f8346 bar * 12 + slot. Run with set 299 on bar 1 and set 499 on bars 2 and 3 with two unit ids: the first unit gives 24, the second 36, another unit -1, with only bar 1 set -1, and with value 0 on bar 2 any unit 24. ContextMenuPlayer.lua:310 and 998; ContextMenuPlayer.xml: BtnPetDismiss is an ActionBarButton with ContentType SBar."
+grade = "sure"
+name = "LuaGameLibGetPetDismissCommand"
+
+["Spell4.41693"]
+statement = "Spell 41693 (Spell4Base 25888), the pet bar's Go To Location: a player's instant cast placed on the ground (targeting kind 4), range 45, its own cooldown 500 ms, with one effect row, 93721, of type 117 (NPCForceAIMovement, targetFlags 5) whose data columns are all 0. The client's text says what it does: 'Commands your bots to go to a location and stay there.' It sends 0x96 with the point (opcode.0x96)."
+proof = "`gleam run -m tools/table_rows -- Spell4 41693` (castTime 0, spellCoolDown 500, targetMaxRange 45, localizedTextIdActionBarTooltip 368986), `-- Spell4Base 25888` (spell4TargetMechanicId 11, castMethod 0), `-- Spell4TargetMechanics 11` (targetType 4, stored by 0x1405691b5 mov [rcx+0x7c], eax), `-- Spell4Effects spellId=41693`, `-- ActionBarShortcutSet 299` (slot 3). Texts 365056 and 368986 by `client_files.py text`. The name of type 117: record Spell.CodeEnumSpellEffectType.116."
+grade = "sure"
+
+["GameLib.CodeEnumPetStance"]
+statement = "The pet stances, by the client's own names: bit 0x01 Assist, 0x02 Stay, 0x04 Passive, 0x08 Defensive, 0x10 Aggressive. GameLib.CodeEnumPetStance in Lua holds each one's bit number, 0 to 4, which is not the number Pet_SetStance and Pet_GetStance use (1 Aggressive, 2 Defensive, 3 Passive, 4 Assist, 5 Stay)."
+proof = "Registration at 0x14070b382: 0x14070b3ac test al, 1 with 'Assist'; 0x14070b3d7 test al, 2 with the string at 0x140b44038 (bytes 53 74 61 79, 'Stay'); 0x14070b407 test al, 4 'Passive'; 0x14070b437 test al, 8 'Defensive'; 0x14070b467 test al, 0x10 'Aggressive'; each passes the bit number on as the value. Pet_SetStance's table: opcode.0x68e."
+grade = "sure"
+
+["ActionSetLib.CodeEnumShortcutSet"]
+statement = "The action bars 0x16c fills, by the client's own names: 0 VehicleBar, 1 PrimaryPetBar, 2 to 6 PetMiniBar0 to PetMiniBar4, 7 FloatingSpellBar, 8 FloatingDynamicSpellBar."
+proof = "Registration 0x140758630: 0x140758756 mov 0.0 after 'VehicleBar'; 0x1407587a6 1.0 'PrimaryPetBar'; 0x140758801 2.0 'PetMiniBar0'; 0x14075885c 3.0; 0x1407588b7 4.0; 0x140758912 5.0; 0x14075896d 6.0 'PetMiniBar4'; saved C 0x140758630.c for 7.0 'FloatingSpellBar' and 8.0 'FloatingDynamicSpellBar'."
+grade = "sure"
+
+["Spell4.69594"]
+statement = "The client's texts for the pet stances, on the spells 69594 to 69598. Assist: follow the owner and attack any foe that enters combat with the owner. Stay: stay at the current location and remain out of combat. Follow (the stance Passive): follow the owner and never enter combat. Defensive: follow the owner and attack any foe that attacks the owner. Aggressive: follow the owner and attack all foes within the pet's aggro range. The spells do nothing themselves: one Fluff row each."
+proof = "`gleam run -m tools/table_rows -- Spell4 69594 69595 69596 69597 69598` (tooltips 563859, 563861, 563863, 563865, 563867), `-- Spell4Base 46726 46727 46728 46729 46730` (names 563860, 563862, 563864, 563866, 563868), `-- Spell4Effects spellId=` each (type 17). `client_files.py text` of those ids."
+grade = "fairly sure"
+gap = "That these texts hold for the Engineer's bots is read from their names and from 563853 and 563856, which repeat the bots' own command texts 229250 and 232141 with 'pets' for 'bots'. That Follow is the stance Passive rests on its text. The aggro range is given nowhere. A recording of a bot in each stance settles it."
 ["opcode.0x84c"]
 statement = "Message 0x84c, world server to client: the player's whole list of tradeskill bonuses. Body: a 32-bit count, then per entry the bonus kind (TradeskillBonus.tradeskillBonusEnum, 32 bits), three filters of 32 bits each (the tradeskill id, an output item type, a material item type or a direction), a 32-bit float value and a 32-bit whole value. The client first clears all 66 kinds, then applies each entry with a kind below 66 and ignores the others, so an empty list removes every bonus. An entry whose three filters are all 0 changes the kind's own base value; any other is kept under its filters, and two with the same filters combine by the kind's operation. Such a base value counts only when the client asks with no filter at all, which the circuit preview never does (record 0x14079e410)."
 proof = "Reader 0x1400a3ba0: 0x1400a3be2 call ReadBits32 of 0x20 (the count), 0x1400a3bf6 shl rdx, 0x3 (24 bytes each), 0x1400a3c32 call 0x1400a3af0 per entry. 0x1400a3af0: ReadBits32 of 0x20 at 0x1400a3b1e, 0x1400a3b34, 0x1400a3b4a, 0x1400a3b60, 0x1400a3b70 call ReadFloat, 0x1400a3b86 call ReadBits32. The client's own reader (scripts/client_oracle.py check 0x84c) accepts whole a count of 0 (4 bytes) and a count of 2 with two entries (52 bytes), and refuses a count of 2 with one entry. The dispatch case 0x1403ec983 calls 0x1405e57f0 (scripts/client_trace.py 0x84c), whose record names the instructions that use each word. No recording holds an 0x84c; the meaning of each word is settled by that use and by the lookup 0x14079e410."

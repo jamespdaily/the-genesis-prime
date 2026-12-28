@@ -24,6 +24,7 @@ import genesis_prime/character/challenge/challenge.{type Book}
 import genesis_prime/character/character_ask
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
+import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/own_status
@@ -242,6 +243,9 @@ pub type State {
     /// The BindPoint id the character is bound at and the client was told (0x25E at entry,
     /// 0x016D after a bind); 0 when it holds none (the client's `HasBindPoint` finds no row).
     bind_point_id: Int,
+    /// What the client was told of the account's friends and invites; a map change keeps it
+    /// (genesis_prime/character/friendship/account_friends).
+    account_friends: account_friends.State,
     /// The mail the client was listed, with its goods, as the store listed it and the takes and
     /// deletes since have left it; a map change keeps it (genesis_prime/character/mail/mail).
     mail: mail.State,

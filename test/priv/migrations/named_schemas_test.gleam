@@ -27,6 +27,8 @@ const table_schemas = [
   #("account_currency", "account"),
   #("account_daily_login", "account"),
   #("account_entitlement", "account"),
+  #("account_friend_invite", "account"),
+  #("account_friendship", "account"),
   #("account_generic_unlock", "account"),
   #("account_item", "account"),
   #("account_key_binding", "account"),

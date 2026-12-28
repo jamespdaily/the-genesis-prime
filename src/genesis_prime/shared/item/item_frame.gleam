@@ -37,6 +37,10 @@ pub const consume_charge = 1
 /// "You receive" toast.
 pub const salvage = 5
 
+/// The reason of the frames that tell a quest's items: 8 Quest (`Item.CodeEnumItemUpdateReason`),
+/// which writes no loot line.
+pub const quest = 8
+
 /// The reason of the item frames of a resource conversion
 /// (`Item.CodeEnumItemUpdateReason` ResourceConversion).
 pub const resource_conversion = 12

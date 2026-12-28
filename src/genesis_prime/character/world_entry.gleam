@@ -186,6 +186,7 @@ import genesis_prime/character/character_state
 import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/experience
+import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite.{type Invites}
 import genesis_prime/character/friendship/friend_status
 import genesis_prime/character/friendship/friendship
@@ -233,7 +234,6 @@ import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/who_list
 import genesis_prime/data/gap
 import genesis_prime/data/message/achievement_list
-import genesis_prime/data/message/action_bar_shortcuts.{ActionBarShortcuts}
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/friendship_list.{FriendshipList}
 import genesis_prime/data/message/housing_basics.{HousingBasics}
@@ -286,6 +286,7 @@ import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/tradeskill/talent_bonus
 import genesis_prime/shared/unit/copy.{Revisions}
+import genesis_prime/shared/unit/unit_frame
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/start.{
   type Arrival, type Placement, type UnitStart, ArrivesFromPlay,
@@ -2355,6 +2356,7 @@ pub fn joined(
               visiting:,
               home_asked: home_asked_at(entry:),
               bind_point_id:,
+              account_friends: account_friends.NotRead,
               mail: mail.NotListed,
               market:,
               auction:,
@@ -3499,16 +3501,10 @@ fn housing_sent(
 /// The 0x016C that puts the housing bar on bar 7 (`ActionBarShortcutSet.1553.send`). Every
 /// used slot of the set is a game command, so the client ignores the value.
 fn housing_bar_frame() -> Frame {
-  Frame(
-    message_id: action_bar_shortcuts.message_id,
-    body: bit_stream.must(
-      ActionBarShortcuts(
-        bar: housing_bar,
-        shortcut_set_id: housing_shortcut_set,
-        value: 0,
-      ),
-      action_bar_shortcuts.encode,
-    ),
+  unit_frame.action_bar_frame(
+    bar: housing_bar,
+    shortcut_set_id: housing_shortcut_set,
+    value: 0,
   )
 }
 
@@ -3630,7 +3626,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "World entry",
-      missing: "the friend invites and the account friends lists (0x3BA, 0x3A3, 0x39F): a play sends none, since no friend is stored that would fill them and the client's lists start empty",
+      missing: "the friend invites list (0x3BA): a play sends none, since no friend invite is stored and the client's lists are empty at each entry from character select; a map change keeps them, and nothing is sent again (fact 0x1405dd5a0.lists_map_change, only fairly sure)",
     ),
     gap.Entry(
       area: "World entry",

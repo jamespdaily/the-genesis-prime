@@ -112,8 +112,19 @@ pub fn mail_rule_inbox_lists_every_due_row_test() -> Nil {
   let few = rows(count: 3)
   let #(done, outs) =
     support.mail_answered(state: held, rules:, answer: support.due(mails: few))
-  assert done.asking == None as "the read is answered"
-  assert support.asks_nothing(outs:) as "nothing more is asked"
+  // The read is answered; the read of the account's friends alone follows it.
+  assert done.asking == Some(character_ask.ListingAccountFriends)
+  assert list.filter_map(outs, fn(out) {
+      case out {
+        Ask(request:, ..) -> Ok(request)
+        _ -> Error(Nil)
+      }
+    })
+    == [
+      store.AccountFriends(request: store.LoadAccountFriends(
+        account_id: rules.account_id,
+      )),
+    ]
   let assert [inbox] = support.inboxes_of(outs:)
   assert inbox.new_mail == 0
     as "the entry's frame is not a notice of a new mail"

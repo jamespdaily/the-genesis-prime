@@ -763,6 +763,11 @@ fn found(
         session,
         "the store answered the ask for the account with an answer for the player's key bindings",
       )
+    step.Answer(FromStore(store.ForAccountFriends(..))) ->
+      end_for(
+        session,
+        "the store answered the ask for the account with an answer for the account's friends",
+      )
     step.Answer(FromStore(store.ForOwnStatus(..))) ->
       end_for(
         session,

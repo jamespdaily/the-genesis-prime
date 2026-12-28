@@ -223,6 +223,14 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.Activating(press:))
     client_request.CastObjectiveAbility(message: press) ->
       ByUnit(unit.ShortcutPressed(press:))
+    client_request.CastBarShortcut(message: press) ->
+      ByUnit(unit.BarShortcutPressed(press:))
+    client_request.PetStanceChosen(message: choice) ->
+      ByUnit(unit.PetStancePicked(choice:))
+    client_request.PetCommandPressed(message: press) ->
+      ByUnit(unit.PetCommanded(press:))
+    client_request.PetButtonPressed(message: press) ->
+      ByUnit(unit.PetButtonUsed(press:))
     client_request.ClientActivateUnit(message: activation) ->
       ByUnit(unit.UnitActivated(activation:))
     client_request.ClientSetTarget(message: chosen) ->

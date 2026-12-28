@@ -9,6 +9,21 @@
 //// message has is reported as unknown.
 
 import genesis_prime/data/message/ability_hold.{type AbilityHold}
+import genesis_prime/data/message/account_friend_invite_answer.{
+  type AccountFriendInviteAnswer,
+}
+import genesis_prime/data/message/account_friend_invite_by_email.{
+  type AccountFriendInviteByEmail,
+}
+import genesis_prime/data/message/account_friend_invite_by_friend.{
+  type AccountFriendInviteByFriend,
+}
+import genesis_prime/data/message/account_friend_invite_seen.{
+  type AccountFriendInviteSeen,
+}
+import genesis_prime/data/message/account_friend_remove.{
+  type AccountFriendRemove,
+}
 import genesis_prime/data/message/account_item_take_request.{
   type AccountItemTakeRequest,
 }
@@ -40,6 +55,7 @@ import genesis_prime/data/message/cancel_cast.{type CancelCast}
 import genesis_prime/data/message/cast_ability.{type CastAbility}
 import genesis_prime/data/message/cast_ability_at_point.{type CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{type CastActivate}
+import genesis_prime/data/message/cast_bar_shortcut.{type CastBarShortcut}
 import genesis_prime/data/message/cast_bind_point.{type CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{
   type CastObjectiveAbility,
@@ -265,6 +281,9 @@ import genesis_prime/data/message/path_unlock_request.{type PathUnlockRequest}
 import genesis_prime/data/message/pending_removal_leave.{
   type PendingRemovalLeave,
 }
+import genesis_prime/data/message/pet_button_pressed.{type PetButtonPressed}
+import genesis_prime/data/message/pet_command_pressed.{type PetCommandPressed}
+import genesis_prime/data/message/pet_stance_chosen.{type PetStanceChosen}
 import genesis_prime/data/message/ping.{type Ping}
 import genesis_prime/data/message/play_character.{type PlayCharacter}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
@@ -430,6 +449,10 @@ pub type ClientMessage {
   ChatChannelPasswordRequest(message: ChatChannelPasswordRequest)
   ChatChannelListRequest(message: ChatChannelListRequest)
   WhoRequest(message: WhoRequest)
+  PetStanceChosen(message: PetStanceChosen)
+  PetCommandPressed(message: PetCommandPressed)
+  PetButtonPressed(message: PetButtonPressed)
+  CastBarShortcut(message: CastBarShortcut)
   CastAbility(message: CastAbility)
   CastAbilityAtPoint(message: CastAbilityAtPoint)
   CastActivate(message: CastActivate)
@@ -533,6 +556,11 @@ pub type ClientMessage {
   HousingDecorCrateAll(message: HousingDecorCrateAll)
   HousingDecorPropReport(message: HousingDecorPropReport)
   VisitHomeRequest(message: VisitHomeRequest)
+  AccountFriendInviteByEmail(message: AccountFriendInviteByEmail)
+  AccountFriendInviteByFriend(message: AccountFriendInviteByFriend)
+  AccountFriendInviteAnswer(message: AccountFriendInviteAnswer)
+  AccountFriendInviteSeen(message: AccountFriendInviteSeen)
+  AccountFriendRemove(message: AccountFriendRemove)
   NeighbourInviteRequest(message: NeighbourInviteRequest)
   NeighbourInviteAnswer(message: NeighbourInviteAnswer)
   NeighbourEvictRequest(message: NeighbourEvictRequest)
@@ -739,6 +767,14 @@ pub fn decode(
         ChatChannelListRequest,
       )
     0x0959 -> decoded(body, message_id, who_request.decode, WhoRequest)
+    0x068E ->
+      decoded(body, message_id, pet_stance_chosen.decode, PetStanceChosen)
+    0x0073 ->
+      decoded(body, message_id, pet_command_pressed.decode, PetCommandPressed)
+    0x068A ->
+      decoded(body, message_id, pet_button_pressed.decode, PetButtonPressed)
+    0x0096 ->
+      decoded(body, message_id, cast_bar_shortcut.decode, CastBarShortcut)
     0x009A -> decoded(body, message_id, cast_ability.decode, CastAbility)
     0x009B ->
       decoded(
@@ -1104,6 +1140,41 @@ pub fn decode(
       )
     0x0531 ->
       decoded(body, message_id, visit_home_request.decode, VisitHomeRequest)
+    0x0397 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_by_email.decode,
+        AccountFriendInviteByEmail,
+      )
+    0x0398 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_by_friend.decode,
+        AccountFriendInviteByFriend,
+      )
+    0x03A1 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_answer.decode,
+        AccountFriendInviteAnswer,
+      )
+    0x03A2 ->
+      decoded(
+        body,
+        message_id,
+        account_friend_invite_seen.decode,
+        AccountFriendInviteSeen,
+      )
+    0x03AF ->
+      decoded(
+        body,
+        message_id,
+        account_friend_remove.decode,
+        AccountFriendRemove,
+      )
     0x0512 ->
       decoded(
         body,
@@ -1416,6 +1487,10 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     ChatChannelListRequest(message:) ->
       chat_channel_list_request.encode(message)
     WhoRequest(message:) -> who_request.encode(message)
+    PetStanceChosen(message:) -> pet_stance_chosen.encode(message)
+    PetCommandPressed(message:) -> pet_command_pressed.encode(message)
+    PetButtonPressed(message:) -> pet_button_pressed.encode(message)
+    CastBarShortcut(message:) -> cast_bar_shortcut.encode(message)
     CastAbility(message:) -> cast_ability.encode(message)
     CastAbilityAtPoint(message:) -> cast_ability_at_point.encode(message)
     CastActivate(message:) -> cast_activate.encode(message)
@@ -1533,6 +1608,15 @@ pub fn encode(message: ClientMessage) -> Result(BitArray, EncodeError) {
     HousingDecorPropReport(message:) ->
       housing_decor_prop_report.encode(message)
     VisitHomeRequest(message:) -> visit_home_request.encode(message)
+    AccountFriendInviteByEmail(message:) ->
+      account_friend_invite_by_email.encode(message)
+    AccountFriendInviteByFriend(message:) ->
+      account_friend_invite_by_friend.encode(message)
+    AccountFriendInviteAnswer(message:) ->
+      account_friend_invite_answer.encode(message)
+    AccountFriendInviteSeen(message:) ->
+      account_friend_invite_seen.encode(message)
+    AccountFriendRemove(message:) -> account_friend_remove.encode(message)
     NeighbourInviteRequest(message:) -> neighbour_invite_request.encode(message)
     NeighbourInviteAnswer(message:) -> neighbour_invite_answer.encode(message)
     NeighbourEvictRequest(message:) -> neighbour_evict_request.encode(message)
@@ -1661,6 +1745,10 @@ pub fn message_id(message: ClientMessage) -> Int {
     ChatChannelPasswordRequest(..) -> chat_channel_password_request.message_id
     ChatChannelListRequest(..) -> chat_channel_list_request.message_id
     WhoRequest(..) -> who_request.message_id
+    PetStanceChosen(..) -> pet_stance_chosen.message_id
+    PetCommandPressed(..) -> pet_command_pressed.message_id
+    PetButtonPressed(..) -> pet_button_pressed.message_id
+    CastBarShortcut(..) -> cast_bar_shortcut.message_id
     CastAbility(..) -> cast_ability.message_id
     CastAbilityAtPoint(..) -> cast_ability_at_point.message_id
     CastActivate(..) -> cast_activate.message_id
@@ -1764,6 +1852,11 @@ pub fn message_id(message: ClientMessage) -> Int {
     HousingDecorCrateAll(..) -> housing_decor_crate_all.message_id
     HousingDecorPropReport(..) -> housing_decor_prop_report.message_id
     VisitHomeRequest(..) -> visit_home_request.message_id
+    AccountFriendInviteByEmail(..) -> account_friend_invite_by_email.message_id
+    AccountFriendInviteByFriend(..) -> account_friend_invite_by_friend.message_id
+    AccountFriendInviteAnswer(..) -> account_friend_invite_answer.message_id
+    AccountFriendInviteSeen(..) -> account_friend_invite_seen.message_id
+    AccountFriendRemove(..) -> account_friend_remove.message_id
     NeighbourInviteRequest(..) -> neighbour_invite_request.message_id
     NeighbourInviteAnswer(..) -> neighbour_invite_answer.message_id
     NeighbourEvictRequest(..) -> neighbour_evict_request.message_id
@@ -1884,6 +1977,10 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | ChatChannelPasswordRequest(..)
     | ChatChannelListRequest(..)
     | WhoRequest(..)
+    | PetStanceChosen(..)
+    | PetCommandPressed(..)
+    | PetButtonPressed(..)
+    | CastBarShortcut(..)
     | CastAbility(..)
     | CastAbilityAtPoint(..)
     | CastActivate(..)
@@ -1987,6 +2084,11 @@ pub fn inner_frame(message: ClientMessage) -> Option(BitArray) {
     | HousingDecorCrateAll(..)
     | HousingDecorPropReport(..)
     | VisitHomeRequest(..)
+    | AccountFriendInviteByEmail(..)
+    | AccountFriendInviteByFriend(..)
+    | AccountFriendInviteAnswer(..)
+    | AccountFriendInviteSeen(..)
+    | AccountFriendRemove(..)
     | NeighbourInviteRequest(..)
     | NeighbourInviteAnswer(..)
     | NeighbourEvictRequest(..)
@@ -2107,6 +2209,10 @@ pub fn name(message: ClientMessage) -> String {
     ChatChannelPasswordRequest(..) -> "chat_channel_password_request"
     ChatChannelListRequest(..) -> "chat_channel_list_request"
     WhoRequest(..) -> "who_request"
+    PetStanceChosen(..) -> "pet_stance_chosen"
+    PetCommandPressed(..) -> "pet_command_pressed"
+    PetButtonPressed(..) -> "pet_button_pressed"
+    CastBarShortcut(..) -> "cast_bar_shortcut"
     CastAbility(..) -> "cast_ability"
     CastAbilityAtPoint(..) -> "cast_ability_at_point"
     CastActivate(..) -> "cast_activate"
@@ -2210,6 +2316,11 @@ pub fn name(message: ClientMessage) -> String {
     HousingDecorCrateAll(..) -> "housing_decor_crate_all"
     HousingDecorPropReport(..) -> "housing_decor_prop_report"
     VisitHomeRequest(..) -> "visit_home_request"
+    AccountFriendInviteByEmail(..) -> "account_friend_invite_by_email"
+    AccountFriendInviteByFriend(..) -> "account_friend_invite_by_friend"
+    AccountFriendInviteAnswer(..) -> "account_friend_invite_answer"
+    AccountFriendInviteSeen(..) -> "account_friend_invite_seen"
+    AccountFriendRemove(..) -> "account_friend_remove"
     NeighbourInviteRequest(..) -> "neighbour_invite_request"
     NeighbourInviteAnswer(..) -> "neighbour_invite_answer"
     NeighbourEvictRequest(..) -> "neighbour_evict_request"

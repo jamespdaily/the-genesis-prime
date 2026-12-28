@@ -858,7 +858,7 @@ pub type NewCharacter {
 /// What a rule asks the store, grouped by who asks: the STS login's request,
 /// character select's, world entry's, the player's movement's, the player's
 /// items', the account's items', the player's learned recipes', the player's unlocked taxi nodes', the player's tradeskills', the player's achievements',
-/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
+/// the player's path missions', the player's owned titles', the player's bind point's, the player's ignore and rival entries', the player's neighbour links', the account friends', the player's mail's, the player's bug reports' and suggestions', the player's key bindings', the custom chat channels', a character info lookup's, the player's residence's, the reads of another player's home and the player's decor's, so a rule names only the groups it does not ask as a mismatch.
 pub type Request {
   Login(request: LoginRequest)
   Select(request: SelectRequest)
@@ -877,6 +877,8 @@ pub type Request {
   Bind(request: BindRequest)
   Friendships(request: FriendshipsRequest)
   Neighbours(request: NeighbourRequest)
+  /// The friends an account keeps and the invites that wait for it.
+  AccountFriends(request: AccountFriendsRequest)
   Mail(request: MailRequest)
   Support(request: SupportRequest)
   KeySets(request: KeySetsRequest)
@@ -2054,6 +2056,133 @@ pub type DecorRequest {
   )
 }
 
+/// What the friends of an account and the invites between accounts ask the store. A write is one
+/// transaction: the row lock of the acting character (lock_character_for_save.sql), then the row
+/// locks of the accounts it names, the lower id first (lock_accounts.sql), then its statements,
+/// each fenced by the login's `session_epoch`. A write of an older login changes nothing and
+/// answers `AccountFriendsNotHeld`.
+pub type AccountFriendsRequest {
+  /// The account's friends and the invites waiting for it that are not past their end: a read
+  /// that takes no lock. Answered by `ForAccountFriends` with `AccountFriendsListed`.
+  LoadAccountFriends(account_id: AccountId)
+  /// An invite of the actor's account to the account `invitee` names, with `note`. It first
+  /// deletes the invites past their end between the two and those waiting for the invited
+  /// account, then judges the cases of `AccountInviteCase` in their order and stores the invite
+  /// when none stands, to end `wait_seconds` from now. It takes one invite id whatever it
+  /// judged. Answered with `AccountInviteJudged`.
+  InviteAccountFriend(
+    actor: AcceptParty,
+    invitee: AccountInvitee,
+    note: String,
+    friend_limit: Int,
+    invite_limit: Int,
+    wait_seconds: Int,
+  )
+  /// Deletes the invite `invite_id` of the account `inviter` to the actor's account and, from
+  /// what it deleted, stores a friendship row for each of the two, unless either holds
+  /// `friend_limit` friends or the invite is past its end. Answered with
+  /// `AccountInviteAccepted`, `AccountInviteOwnFull`, `AccountInviteInviterFull`,
+  /// `AccountInviteRanOut` or `AccountInviteMissing`.
+  AcceptAccountInvite(
+    actor: AcceptParty,
+    invite_id: Int,
+    inviter: AccountId,
+    friend_limit: Int,
+  )
+  /// Deletes the invite. Answered with `AccountInviteDeclined`, whether it was there or not.
+  DeclineAccountInvite(actor: AcceptParty, invite_id: Int, inviter: AccountId)
+  /// Marks the invite seen. Answered with `AccountInviteSeen`, whether it was there or not.
+  SeeAccountInvite(actor: AcceptParty, invite_id: Int, inviter: AccountId)
+  /// Deletes both rows of the friendship `friendship_id` of the actor's account with `friend`.
+  /// Answered with `AccountFriendRemoved`, or `AccountFriendMissing` when the actor's account
+  /// holds no row with that id.
+  RemoveAccountFriend(actor: AcceptParty, friendship_id: Int, friend: AccountId)
+}
+
+/// How an invite names the invited account.
+pub type AccountInvitee {
+  /// The account whose login name is this email, without regard to case. The text is private:
+  /// no line, error or ask kind holds it.
+  InviteeByEmail(email: String)
+  /// The account of the character whose name folds (`character_name.fold`) to this.
+  InviteeByName(folded_name: String)
+  /// The account of this character.
+  InviteeByCharacter(character_id: CharacterId)
+}
+
+/// What the store judged of an invite, in the order it judges: the first case that stands.
+pub type AccountInviteCase {
+  /// The actor's account holds the most friends it may.
+  JudgedOwnFriendsFull
+  /// No account has the email, name or character.
+  JudgedNobodyFound
+  /// It is the actor's own account.
+  JudgedOwnAccount
+  /// The two accounts are friends already.
+  JudgedAlreadyFriends
+  /// The character named blocks friend requests; judged for an invite by name alone.
+  JudgedCharacterBlocks
+  /// The invited account refuses strangers, and none of its characters lists a character of the
+  /// actor's account as a friend.
+  JudgedRefusesStrangers
+  /// The invited account holds the most waiting invites it may.
+  JudgedInvitesFull
+  /// An invite waits between the two accounts, either way.
+  JudgedInviteWaits
+  /// A character of the invited account ignores a character of the actor's account.
+  JudgedIgnored
+  /// None of the above: the invite is stored.
+  JudgedStored
+}
+
+/// One friend of an account as the load reads it: the friendship's id, the other account, the
+/// name it goes by, its public note and the time its characters were last saved, `None` when it
+/// has no character.
+pub type AccountFriend {
+  AccountFriend(
+    friendship_id: Int,
+    account_id: AccountId,
+    name: String,
+    public_note: String,
+    last_played_unix_ms: Option(Int),
+  )
+}
+
+/// One invite waiting for an account as the load reads it: the invite's id, the inviting account,
+/// the name it goes by, the note, whether the invited player has seen it and the milliseconds
+/// until its end.
+pub type AccountInvite {
+  AccountInvite(
+    invite_id: Int,
+    account_id: AccountId,
+    name: String,
+    note: String,
+    seen: Bool,
+    milliseconds_left: Int,
+  )
+}
+
+/// What the store answers an `AccountFriendsRequest`. `other_names` are the names of all
+/// characters of the other account, for the write's process to tell; they go in no frame and no
+/// line.
+pub type AccountFriendsAnswer {
+  AccountFriendsListed(
+    friends: List(AccountFriend),
+    invites: List(AccountInvite),
+  )
+  AccountInviteJudged(judged: AccountInviteCase, other_names: List(String))
+  AccountInviteAccepted(other_names: List(String))
+  AccountInviteOwnFull
+  AccountInviteInviterFull
+  AccountInviteRanOut
+  AccountInviteMissing
+  AccountInviteDeclined
+  AccountInviteSeen
+  AccountFriendRemoved(other_names: List(String))
+  AccountFriendMissing
+  AccountFriendsNotHeld
+}
+
 /// What the player's ignore and rival entries ask the store.
 pub type FriendshipsRequest {
   /// The character whose name folds (`character_name.fold`, as the unique index of migration 0005
@@ -2118,8 +2247,9 @@ pub type FriendshipsRequest {
   AcceptFriendship(accepter: AcceptParty, inviter: AcceptParty, limit: Int)
 }
 
-/// One of the two characters an accept writes for: the account that holds it, the character and
-/// the `session_epoch` the character's login was told, which fences the write as an add's does.
+/// One of the two characters an accept writes for, or the character a write of the account's
+/// friends acts for: the account that holds it, the character and the `session_epoch` the
+/// character's login was told, which fences the write as an add's does.
 pub type AcceptParty {
   AcceptParty(
     account_id: AccountId,
@@ -3039,23 +3169,23 @@ pub type ItemsRequest {
     credits_held: Int,
     credits_after: Int,
   )
-  /// A loot bag opened or gear salvaged, all or none: only while the login is the character's
+  /// A loot bag opened or an item salvaged, all or none: only while the login is the character's
   /// current one and the row of `bag` is held as `bag` holds it (and each stack of `placed.grow`
   /// as its `held_count` holds it), the bag's row is deleted when `bag_after` is 0 or else set to
   /// the stack count `bag_after`, each stack of `placed.grow` is raised and each of `placed.make`
-  /// inserted as `BuyFromVendor` does it. A yield that joins the bag's own stack is folded into
-  /// `bag_after` and is not in `placed.grow`. With `satchel`, the satchel's count of its material
-  /// is also set to `after`, only while it is held as `held` (no row is 0), in the same
-  /// transaction. Answered by `ItemMade` with the guid of the stack made when `placed.make` holds
-  /// one, `ItemsSaved` when it holds none, and `ItemsNotSaved` when the login is no longer current
-  /// or a row was not as held.
+  /// inserted as `BuyFromVendor` does it. `placed` holds one entry for each kind of item given.
+  /// A yield that joins the bag's own stack is folded into `bag_after` and is in no `grow`. With
+  /// `satchel`, the satchel's count of its material is also set to `after`, only while it is held
+  /// as `held` (no row is 0), in the same transaction. Answered by `StacksMade` with the stacks
+  /// made (none when `placed` makes none), and `ItemsNotSaved` when the login is no longer
+  /// current or a row was not as held.
   OpenBag(
     account_id: AccountId,
     character_id: CharacterId,
     session_epoch: SessionEpoch,
     bag: HeldItem,
     bag_after: Int,
-    placed: Placed,
+    placed: List(Placed),
     satchel: Option(MaterialChange),
   )
   /// A craft, all or none, in one statement: only while the login is the character's current
@@ -3235,6 +3365,7 @@ pub type Answer {
   ForBind(answer: BindAnswer)
   ForFriendships(answer: FriendshipsAnswer)
   ForNeighbours(answer: NeighbourAnswer)
+  ForAccountFriends(answer: AccountFriendsAnswer)
   ForMail(answer: MailAnswer)
   ForSupport(answer: SupportAnswer)
   ForKeySets(answer: KeySetsAnswer)
@@ -3748,9 +3879,10 @@ pub type ItemsAnswer {
   /// was the request's and each row was as the request held it.
   ItemsSaved
   /// A split's rows are saved, the new stack's row having this guid, the
-  /// database's identity for it; so is an opened loot bag's, the new stack being the yield's.
+  /// database's identity for it.
   ItemMade(item_guid: Int)
-  /// A craft's rows are saved: `made` the new stacks, each with the guid the database gave it.
+  /// A craft's, a conversion's or an opened bag's rows are saved: `made` the new stacks, each
+  /// with the guid the database gave it.
   StacksMade(made: List(HeldItem))
   /// A purchase's rows are saved: `amount` is what the character holds of the
   /// purchase's currency after the cost was taken, and `made` the new stacks, each with

@@ -205,6 +205,11 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a save may have committed; the client sends a set
 ////                                                only to the server and asks for it again at entry)
+//// ListingAccountFriends, WritingAccountFriends
+////             an answer of the account friends ─▶ ReadAccountFriends, ReadAccountFriendsWritten
+////             unavailable, not running, ended, no answer in time
+////                                     ─▶ Lost    reason 8, for a write (it may have committed)
+////                                     ─▶ AccountFriendsUnlisted   instead, for a read: a warning
 //// SavingOwnStatus an answer of the save   ─▶ ReadOwnStatusSaved   (saved, name taken, not held,
 ////                                                           refused)
 ////             unavailable, not running, ended, no answer in time
@@ -273,6 +278,7 @@
 
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/chat/dev_command
+import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
 import genesis_prime/character/friendship/own_status
@@ -500,15 +506,15 @@ pub type Kind {
   /// `spend` together with the account's `entries`. The frames, the items and the account's
   /// entries wait for the store's answer.
   UnlockingGeneric(item: HeldItem, spend: item_charge.Spend, entries: List(Int))
-  /// The opening of the loot bag `bag`, or the salvage of the gear `bag`: the store is asked to
-  /// remove it (or lower its stack to `bag_after`) and give the item `yield`, to the satchel as
+  /// The opening of the loot bag `bag`, or the salvage of the item `bag`: the store is asked to
+  /// remove it (or lower its stack to `bag_after`) and give the items `yields`, to the satchel as
   /// `satchel` and to the bags as `placed`. The frames, the items and the satchel wait for the
   /// store's answer.
   OpeningBag(
     bag: HeldItem,
     bag_after: Int,
-    yield: Int,
-    placed: store.Placed,
+    yields: List(Int),
+    placed: List(store.Placed),
     satchel: List(store.MaterialChange),
   )
   /// The craft `crafted`: the store is asked to take its materials, make its item and add its
@@ -651,6 +657,13 @@ pub type Kind {
   SavingKeySetKind(kind: Int)
   /// The store is asked to save a value of the player's own status.
   SavingOwnStatus(write: own_status.Write)
+  /// The store is asked for the account's friends and the invites waiting for it, at an entry
+  /// after the mail listing, after a tell and after a write of the player's own
+  /// (`account_friends.listed`).
+  ListingAccountFriends
+  /// The store is asked to write an invite, an answer to one, a mark or a removal of the
+  /// account's friends; `sent` is what the answer does not carry, and never a typed email.
+  WritingAccountFriends(sent: account_friends.Sent)
   /// The accept of a held friend invite the store is asked to write, both friendship rows in
   /// one transaction: `invite` is the held invite (the answer carries none of it), and the
   /// invitee's list, the client's frames and the sender's tell wait for the answer.
@@ -866,8 +879,8 @@ pub type Reading {
   ReadOpeningBag(
     bag: HeldItem,
     bag_after: Int,
-    yield: Int,
-    placed: store.Placed,
+    yields: List(Int),
+    placed: List(store.Placed),
     satchel: List(store.MaterialChange),
     answer: store.ItemsAnswer,
   )
@@ -1020,6 +1033,13 @@ pub type Reading {
   /// The answer of the save of the kind of key set the client chose.
   ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
   ReadOwnStatusSaved(write: own_status.Write, answer: store.OwnStatusAnswer)
+  /// The store's answer to the read of the account's friends and invites.
+  ReadAccountFriends(answer: store.AccountFriendsAnswer)
+  /// The store's answer to a write of the account's friends.
+  ReadAccountFriendsWritten(
+    sent: account_friends.Sent,
+    answer: store.AccountFriendsAnswer,
+  )
   /// The answer of the write of an accepted invite's two rows.
   ReadAccepting(invite: friend_invite.Held, answer: store.FriendshipsAnswer)
   /// The store's answer about the player an invite to be neighbours names, `None` when it gave
@@ -1081,6 +1101,9 @@ pub type Next {
   /// on and the mail timer asks again. A settle can be repeated, and nothing of the player's bags
   /// or purse waits on its answer.
   MailUnlisted(text: String)
+  /// The read of the account's friends got no answer: the player plays on with the list held,
+  /// and the next entry, tell or write of its own reads it again.
+  AccountFriendsUnlisted(text: String)
   /// The delete of an item that ran out (`inventory.removes_expired`) got no answer: the player
   /// plays on, the item stays and its timer asks again. Nothing the player did waits on it.
   ExpiryUnanswered(text: String)
@@ -1176,6 +1199,8 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
     | SavingKeySet
     | SavingKeySetKind(..)
     | SavingOwnStatus(..)
+    | ListingAccountFriends
+    | WritingAccountFriends(..)
     | Accepting(..)
     | Settling(..)
     | SavingPrivacy(..)
@@ -1259,6 +1284,8 @@ pub fn end_saves(kind kind: Kind) -> Bool {
     | SavingKeySet
     | SavingKeySetKind(..)
     | SavingOwnStatus(..)
+    | ListingAccountFriends
+    | WritingAccountFriends(..)
     | Accepting(..)
     | Settling(..)
     | SavingPrivacy(..)
@@ -1361,6 +1388,8 @@ pub fn next(kind kind: Kind, outcome outcome: Outcome) -> Next {
     | SavingKeySet
     | SavingKeySetKind(..)
     | SavingOwnStatus(..)
+    | ListingAccountFriends
+    | WritingAccountFriends(..)
     | Accepting(..)
     | Settling(..)
     | SavingPrivacy(..)
@@ -1473,6 +1502,8 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
           ReadStore(reading: read(answer))
         store.ForSupport(answer:), ExpectsSupport(read:) ->
           ReadStore(reading: read(answer))
+        store.ForAccountFriends(answer:), ExpectsAccountFriends(read:) ->
+          ReadStore(reading: read(answer))
         store.ForOwnStatus(answer:), ExpectsOwnStatus(read:) ->
           ReadStore(reading: read(answer))
         store.ForKeySets(answer:), ExpectsKeySets(read:) ->
@@ -1497,6 +1528,7 @@ fn next_of_the_store(kind kind: Kind, outcome outcome: Outcome) -> Next {
         | store.ForSupport(..), _
         | store.ForKeySets(..), _
         | store.ForOwnStatus(..), _
+        | store.ForAccountFriends(..), _
         | store.ForChat(..), _
         | store.ForMove(..), _
         | store.ForSchematics(..), _
@@ -1586,11 +1618,21 @@ type Expects {
   ExpectsSupport(read: fn(store.SupportAnswer) -> Reading)
   ExpectsKeySets(read: fn(store.KeySetsAnswer) -> Reading)
   ExpectsOwnStatus(read: fn(store.OwnStatusAnswer) -> Reading)
+  ExpectsAccountFriends(read: fn(store.AccountFriendsAnswer) -> Reading)
   ExpectsAccountItems(read: fn(store.AccountItemsAnswer) -> Reading)
   ExpectsGuilds(read: fn(store.GuildsAnswer) -> Reading)
   /// The asks of the map and of world entry, which `next_of_the_map_or_entry` takes: they
   /// expect no answer of the store.
   ExpectsNone
+}
+
+/// How a line names the way an invite names the invited account.
+fn way_named(way way: account_friends.Way) -> String {
+  case way {
+    account_friends.ByEmail -> "by email"
+    account_friends.ByName -> "by name"
+    account_friends.ByFriend -> "of a friend"
+  }
 }
 
 /// The group of the store's answers `kind` expects: the one place a kind is told it.
@@ -1680,9 +1722,9 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsItems(fn(answer) {
         ReadUnlockingGeneric(item:, spend:, entries:, answer:)
       })
-    OpeningBag(bag:, bag_after:, yield:, placed:, satchel:) ->
+    OpeningBag(bag:, bag_after:, yields:, placed:, satchel:) ->
       ExpectsItems(fn(answer) {
-        ReadOpeningBag(bag:, bag_after:, yield:, placed:, satchel:, answer:)
+        ReadOpeningBag(bag:, bag_after:, yields:, placed:, satchel:, answer:)
       })
     Crafting(crafted:, facts:) ->
       ExpectsItems(fn(answer) { ReadCrafting(crafted:, facts:, answer:) })
@@ -1740,6 +1782,12 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
     SavingOwnStatus(write:) ->
       ExpectsOwnStatus(fn(answer) { ReadOwnStatusSaved(write:, answer:) })
+    ListingAccountFriends ->
+      ExpectsAccountFriends(fn(answer) { ReadAccountFriends(answer:) })
+    WritingAccountFriends(sent:) ->
+      ExpectsAccountFriends(fn(answer) {
+        ReadAccountFriendsWritten(sent:, answer:)
+      })
     Accepting(invite:) ->
       ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
     Settling(asker:) ->
@@ -1964,6 +2012,17 @@ fn what(kind kind: Kind) -> String {
     SavingKeySetKind(..) -> "the save of the kind of key set"
     Accepting(..) -> "the write of an accepted friend invite"
     SavingOwnStatus(..) -> "the save of the player's own status"
+    ListingAccountFriends -> "the read of the account's friends"
+    WritingAccountFriends(sent: account_friends.Inviting(way:, ..)) ->
+      "an account friend invite " <> way_named(way)
+    WritingAccountFriends(sent: account_friends.Accepting(..)) ->
+      "the accept of an account friend invite"
+    WritingAccountFriends(sent: account_friends.Declining(..)) ->
+      "the decline of an account friend invite"
+    WritingAccountFriends(sent: account_friends.Seeing(..)) ->
+      "the mark of an account friend invite seen"
+    WritingAccountFriends(sent: account_friends.Removing(..)) ->
+      "the removal of an account friend"
     Settling(asker: DevCommand) -> "dev command !settle"
     Settling(asker: HousingQuest) -> "the settle of a housing quest's home"
     Decorating(save:) -> decor.save_named(save:)
@@ -2068,6 +2127,8 @@ fn owed_at_a_play(kind kind: Kind) -> Bool {
     | Swapping(..)
     | SavingKeySetKind(..)
     | SavingOwnStatus(..)
+    | ListingAccountFriends
+    | WritingAccountFriends(..)
     | Accepting(..)
     | Settling(..)
     | SavingPrivacy(..)
@@ -2139,6 +2200,7 @@ fn without_answer(
     | ExpectsSupport(..)
     | ExpectsKeySets(..)
     | ExpectsOwnStatus(..)
+    | ExpectsAccountFriends(..)
     | ExpectsAccountItems(..)
     | ExpectsGuilds(..)
     | ExpectsNone -> {
@@ -2146,6 +2208,10 @@ fn without_answer(
       use <- bool.guard(
         kind == ListingMail(listing: mail.MailCame),
         MailUnlisted(text:),
+      )
+      use <- bool.guard(
+        kind == ListingAccountFriends,
+        AccountFriendsUnlisted(text:),
       )
       use <- bool.guard(owed_at_a_play(kind:), OwedAgain(text:))
       case saved_then(kind:) {
@@ -2235,6 +2301,10 @@ fn not_asked(kind kind: Kind) -> Next {
     Accepting(..) -> asked_for(kind:, asked: "a write of an accepted invite")
     SavingOwnStatus(..) ->
       asked_for(kind:, asked: "a save of the player's own status")
+    ListingAccountFriends ->
+      asked_for(kind:, asked: "a read of the account's friends")
+    WritingAccountFriends(..) ->
+      asked_for(kind:, asked: "a write of the account's friends")
     Settling(..) -> asked_for(kind:, asked: "a settle")
     Decorating(save:) -> asked_for(kind:, asked: decor.save_named(save:))
     FindingHome(..) -> asked_for(kind:, asked: "a find of a home")

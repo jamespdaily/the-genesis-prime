@@ -9,6 +9,113 @@ import gleam/json.{type Json}
 import gleam/option.{type Option}
 import pog
 
+/// A row you get from running the `accept_account_invite` query
+/// defined in `./src/genesis_prime/platform/store/sql/accept_account_invite.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type AcceptAccountInviteRow {
+  AcceptAccountInviteRow(verdict: String, other_names: List(String))
+}
+
+/// Accepts the invite `$4` that the account `$5` sent the account `$2`, whose acting character
+/// `$1` is at the login `$3`, when neither account holds `$6` friends. The invite is deleted and
+/// both friendship rows are made from what the delete returned. An invite past its end is
+/// deleted alone, and a full list keeps it. `other_names` are the names of the inviting
+/// account's characters when the invite is accepted. No row means the login has moved on.
+///
+/// The statement runs after lock_accounts.sql in one transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn accept_account_invite(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  invite_id: Int,
+  inviter_account_id: Int,
+  arg_6: Int,
+) -> Result(pog.Returned(AcceptAccountInviteRow), pog.QueryError) {
+  let decoder = {
+    use verdict <- decode.field(0, decode.string)
+    use other_names <- decode.field(1, decode.list(decode.string))
+    decode.success(AcceptAccountInviteRow(verdict:, other_names:))
+  }
+
+  "-- Accepts the invite `$4` that the account `$5` sent the account `$2`, whose acting character
+-- `$1` is at the login `$3`, when neither account holds `$6` friends. The invite is deleted and
+-- both friendship rows are made from what the delete returned. An invite past its end is
+-- deleted alone, and a full list keeps it. `other_names` are the names of the inviting
+-- account's characters when the invite is accepted. No row means the login has moved on.
+--
+-- The statement runs after lock_accounts.sql in one transaction.
+with held as (
+  select 1 as one
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+asked as (
+  select expires_at <= now() as ran_out
+  from account_friend_invite
+  where invite_id = $4 and invitee_account_id = $2 and inviter_account_id = $5
+),
+judged as (
+  select case
+    when not exists (select 1 from asked) then 'missing'
+    when (select ran_out from asked) then 'ran_out'
+    when (select count(*) from account_friendship where account_id = $2) >= $6
+      then 'own_full'
+    when (select count(*) from account_friendship where account_id = $5) >= $6
+      then 'inviter_full'
+    else 'accepted'
+  end as verdict
+  from held
+),
+taken as (
+  delete from account_friend_invite as invite
+  using judged
+  where judged.verdict in ('accepted', 'ran_out')
+    and invite.invite_id = $4
+    and invite.invitee_account_id = $2
+    and invite.inviter_account_id = $5
+  returning invite.inviter_account_id, invite.invitee_account_id, invite.expires_at
+),
+made as (
+  insert into account_friendship (account_id, friend_account_id)
+  select side.account_id, side.friend_account_id
+  from taken,
+  lateral (
+    values
+      (taken.invitee_account_id, taken.inviter_account_id),
+      (taken.inviter_account_id, taken.invitee_account_id)
+  ) as side (account_id, friend_account_id)
+  where taken.expires_at > now()
+)
+select
+  judged.verdict,
+  array(
+    select name from character
+    where account_id = $5 and judged.verdict = 'accepted'
+    order by character_id
+  ) as other_names
+from judged;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(invite_id))
+  |> pog.parameter(pog.int(inviter_account_id))
+  |> pog.parameter(pog.int(arg_6))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `accept_character_friendship` query
 /// defined in `./src/genesis_prime/platform/store/sql/accept_character_friendship.sql`.
 ///
@@ -3799,6 +3906,66 @@ from unnest($2::int[], $3::int[], $4::int[], $5::int[], $6::int[])
   |> pog.execute(db)
 }
 
+/// A row you get from running the `decline_account_invite` query
+/// defined in `./src/genesis_prime/platform/store/sql/decline_account_invite.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type DeclineAccountInviteRow {
+  DeclineAccountInviteRow(held: Int)
+}
+
+/// Deletes the invite `$4` that the account `$5` sent the account `$2`, only while the character
+/// `$1` is the account `$2`'s and at the login `$3`. `held` is 0 when the login has moved on,
+/// and then nothing changed.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn decline_account_invite(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  invite_id: Int,
+  inviter_account_id: Int,
+) -> Result(pog.Returned(DeclineAccountInviteRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(DeclineAccountInviteRow(held:))
+  }
+
+  "-- Deletes the invite `$4` that the account `$5` sent the account `$2`, only while the character
+-- `$1` is the account `$2`'s and at the login `$3`. `held` is 0 when the login has moved on,
+-- and then nothing changed.
+with held as (
+  select 1 as one
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+gone as (
+  delete from account_friend_invite
+  where invite_id = $4
+    and invitee_account_id = $2
+    and inviter_account_id = $5
+    and exists (select 1 from held)
+)
+select count(*)::int as held
+from held;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(invite_id))
+  |> pog.parameter(pog.int(inviter_account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `delete_abandoned_auctions` query
 /// defined in `./src/genesis_prime/platform/store/sql/delete_abandoned_auctions.sql`.
 ///
@@ -4496,6 +4663,48 @@ returning p.residence_id;
   |> pog.parameter(pog.int(r_esidence_id))
   |> pog.parameter(pog.int(p_lot_index))
   |> pog.parameter(pog.int(p_housing_plug_item_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// Deletes the invites past their end that would stand in the way of a new one to the account
+/// `$4`: those that wait for it, and one it sent the account `$2`. Only while the character `$1`
+/// is the account `$2`'s and at the login `$3`. No account has the id 0, which names nobody.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn delete_run_out_account_invites(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  invite_e_account_id: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Deletes the invites past their end that would stand in the way of a new one to the account
+-- `$4`: those that wait for it, and one it sent the account `$2`. Only while the character `$1`
+-- is the account `$2`'s and at the login `$3`. No account has the id 0, which names nobody.
+delete from account_friend_invite as invite
+where invite.expires_at <= now()
+  and (
+    invite.invitee_account_id = $4
+    or (invite.inviter_account_id = $4 and invite.invitee_account_id = $2)
+  )
+  and exists (
+    select 1
+    from character
+    where character.character_id = $1
+      and character.account_id = $2
+      and character.session_epoch = $3
+  );
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(invite_e_account_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -5275,6 +5484,66 @@ where lower(character.name collate \"und-x-icu\") = $1
   |> pog.execute(db)
 }
 
+/// A row you get from running the `find_invitee_account` query
+/// defined in `./src/genesis_prime/platform/store/sql/find_invitee_account.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type FindInviteeAccountRow {
+  FindInviteeAccountRow(account_id: Int, blocks: Bool)
+}
+
+/// The account an account friend invite names, one of three ways: by the login name `$1`
+/// without regard to case (account_login_name_folded), by the character of the folded name `$2`
+/// (as find_character_by_name.sql folds it), or by the character id `$3`. An unused way is
+/// empty or 0. `blocks` says whether the character named by name refuses friend requests: the
+/// other ways do not judge it. No row means nobody is named.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn find_invitee_account(
+  db: pog.Connection,
+  arg_1: String,
+  arg_2: String,
+  character_id: Int,
+) -> Result(pog.Returned(FindInviteeAccountRow), pog.QueryError) {
+  let decoder = {
+    use account_id <- decode.field(0, decode.int)
+    use blocks <- decode.field(1, decode.bool)
+    decode.success(FindInviteeAccountRow(account_id:, blocks:))
+  }
+
+  "-- The account an account friend invite names, one of three ways: by the login name `$1`
+-- without regard to case (account_login_name_folded), by the character of the folded name `$2`
+-- (as find_character_by_name.sql folds it), or by the character id `$3`. An unused way is
+-- empty or 0. `blocks` says whether the character named by name refuses friend requests: the
+-- other ways do not judge it. No row means nobody is named.
+select found.account_id, found.blocks
+from (
+  select account.account_id, false as blocks
+  from account
+  where $1::text <> '' and lower(account.login_name) = lower($1::text)
+  union all
+  select character.account_id, character.friend_requests_blocked
+  from character
+  where $2::text <> '' and lower(character.name collate \"und-x-icu\") = $2::text
+  union all
+  select character.account_id, false
+  from character
+  where character.character_id = $3
+) as found
+limit 1;
+"
+  |> pog.query
+  |> pog.parameter(pog.text(arg_1))
+  |> pog.parameter(pog.text(arg_2))
+  |> pog.parameter(pog.int(character_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `insert_current_craft` query
 /// defined in `./src/genesis_prime/platform/store/sql/insert_current_craft.sql`.
 ///
@@ -5588,6 +5857,157 @@ returning decor_id;
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_16))
   |> pog.parameter(pog.array(fn(value) { pog.float(value) }, arg_17))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `invite_account_friend` query
+/// defined in `./src/genesis_prime/platform/store/sql/invite_account_friend.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type InviteAccountFriendRow {
+  InviteAccountFriendRow(verdict: String, other_names: List(String))
+}
+
+/// Judges an account friend invite of the account `$2`, acting character `$1` at the login `$3`,
+/// to the account `$4` (0 when nobody was found), and stores it when nothing stands against it.
+/// `$5` says that the character named refuses friend requests, `$6` is the note, `$7` the most
+/// friends of an account, `$8` the most invites that wait for one and `$9` how long one waits,
+/// in seconds. The verdict is the first case that holds, in the order of the branches below.
+///
+/// One invite id is taken for every invite judged, stored or not, so the ids tell nobody
+/// whether an address was found. `other_names` are the names of the invited account's
+/// characters when the invite is stored. No row means the login has moved on.
+///
+/// The statement runs after lock_accounts.sql and delete_run_out_account_invites.sql in one
+/// transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn invite_account_friend(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  friend_account_id: Int,
+  arg_5: Bool,
+  arg_6: String,
+  arg_7: Int,
+  arg_8: Int,
+  arg_9: Int,
+) -> Result(pog.Returned(InviteAccountFriendRow), pog.QueryError) {
+  let decoder = {
+    use verdict <- decode.field(0, decode.string)
+    use other_names <- decode.field(1, decode.list(decode.string))
+    decode.success(InviteAccountFriendRow(verdict:, other_names:))
+  }
+
+  "-- Judges an account friend invite of the account `$2`, acting character `$1` at the login `$3`,
+-- to the account `$4` (0 when nobody was found), and stores it when nothing stands against it.
+-- `$5` says that the character named refuses friend requests, `$6` is the note, `$7` the most
+-- friends of an account, `$8` the most invites that wait for one and `$9` how long one waits,
+-- in seconds. The verdict is the first case that holds, in the order of the branches below.
+--
+-- One invite id is taken for every invite judged, stored or not, so the ids tell nobody
+-- whether an address was found. `other_names` are the names of the invited account's
+-- characters when the invite is stored. No row means the login has moved on.
+--
+-- The statement runs after lock_accounts.sql and delete_run_out_account_invites.sql in one
+-- transaction.
+with held as (
+  select 1 as one
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+next_id as materialized (
+  select nextval(pg_get_serial_sequence('account_friend_invite', 'invite_id'))
+    as invite_id
+  from held
+),
+judged as (
+  select case
+    when (select count(*) from account_friendship where account_id = $2) >= $7
+      then 'own_friends_full'
+    when not exists (select 1 from account where account_id = $4)
+      then 'nobody_found'
+    when $4 = $2
+      then 'own_account'
+    when exists (
+      select 1 from account_friendship
+      where account_id = $2 and friend_account_id = $4
+    )
+      then 'already_friends'
+    when $5::boolean
+      then 'character_blocks'
+    when exists (
+      select 1 from account_social where account_id = $4 and ignores_strangers
+    ) and not exists (
+      select 1
+      from character_friendship as entry
+      join character as lister on lister.character_id = entry.character_id
+      join character as listed on listed.character_id = entry.other_character_id
+      where lister.account_id = $4
+        and listed.account_id = $2
+        and entry.friendship_type in (0, 4)
+    )
+      then 'refuses_strangers'
+    when (
+      select count(*) from account_friend_invite
+      where invitee_account_id = $4 and expires_at > now()
+    ) >= $8
+      then 'invites_full'
+    when exists (
+      select 1 from account_friend_invite
+      where (inviter_account_id = $2 and invitee_account_id = $4)
+        or (inviter_account_id = $4 and invitee_account_id = $2)
+    )
+      then 'invite_waits'
+    when exists (
+      select 1
+      from character_friendship as entry
+      join character as lister on lister.character_id = entry.character_id
+      join character as listed on listed.character_id = entry.other_character_id
+      where lister.account_id = $4
+        and listed.account_id = $2
+        and entry.friendship_type = 1
+    )
+      then 'ignored'
+    else 'stored'
+  end as verdict
+  from held
+),
+stored as (
+  insert into account_friend_invite (
+    invite_id, inviter_account_id, invitee_account_id, note, expires_at
+  )
+  select next_id.invite_id, $2, $4, $6, now() + $9::int * interval '1 second'
+  from judged, next_id
+  where judged.verdict = 'stored'
+)
+select
+  judged.verdict,
+  array(
+    select name from character
+    where account_id = $4 and judged.verdict = 'stored'
+    order by character_id
+  ) as other_names
+from judged, next_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(friend_account_id))
+  |> pog.parameter(pog.bool(arg_5))
+  |> pog.parameter(pog.text(arg_6))
+  |> pog.parameter(pog.int(arg_7))
+  |> pog.parameter(pog.int(arg_8))
+  |> pog.parameter(pog.int(arg_9))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -6986,6 +7406,152 @@ order by entitlement_id;
 "
   |> pog.query
   |> pog.parameter(pog.int(account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_account_friend_invites` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_account_friend_invites.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadAccountFriendInvitesRow {
+  LoadAccountFriendInvitesRow(
+    invite_id: Int,
+    inviter_account_id: Int,
+    name: String,
+    note: String,
+    seen: Bool,
+    milliseconds_left: Int,
+  )
+}
+
+/// The account friend invites that wait for the account `$1` and are not past their end, invite
+/// ids ascending. The inviter's name is chosen as load_account_friends.sql chooses a friend's.
+/// `milliseconds_left` is the time until the invite ends.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_account_friend_invites(
+  db: pog.Connection,
+  invite_e_account_id: Int,
+) -> Result(pog.Returned(LoadAccountFriendInvitesRow), pog.QueryError) {
+  let decoder = {
+    use invite_id <- decode.field(0, decode.int)
+    use inviter_account_id <- decode.field(1, decode.int)
+    use name <- decode.field(2, decode.string)
+    use note <- decode.field(3, decode.string)
+    use seen <- decode.field(4, decode.bool)
+    use milliseconds_left <- decode.field(5, decode.int)
+    decode.success(LoadAccountFriendInvitesRow(
+      invite_id:,
+      inviter_account_id:,
+      name:,
+      note:,
+      seen:,
+      milliseconds_left:,
+    ))
+  }
+
+  "-- The account friend invites that wait for the account `$1` and are not past their end, invite
+-- ids ascending. The inviter's name is chosen as load_account_friends.sql chooses a friend's.
+-- `milliseconds_left` is the time until the invite ends.
+select
+  invite.invite_id,
+  invite.inviter_account_id,
+  coalesce(social.display_name, latest.name, 'Account Friend') as name,
+  invite.note,
+  invite.seen,
+  (extract(epoch from invite.expires_at - now()) * 1000)::bigint as milliseconds_left
+from account_friend_invite as invite
+left join account_social as social
+  on social.account_id = invite.inviter_account_id
+left join lateral (
+  select character.name
+  from character
+  where character.account_id = invite.inviter_account_id
+  order by character.last_saved_at desc, character.character_id desc
+  limit 1
+) as latest on true
+where invite.invitee_account_id = $1 and invite.expires_at > now()
+order by invite.invite_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(invite_e_account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_account_friends` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_account_friends.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadAccountFriendsRow {
+  LoadAccountFriendsRow(
+    friendship_id: Int,
+    friend_account_id: Int,
+    name: String,
+    public_note: String,
+    last_played_unix_ms: Option(Int),
+  )
+}
+
+/// The account friends of the account `$1`, one row each, friendship ids ascending. The name is
+/// the friend's display name, else the name of their character saved last, else 'Account Friend'
+/// for an account with neither. `last_played_unix_ms` is when a character of theirs was last
+/// saved, in Unix milliseconds, and null for an account with no character.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_account_friends(
+  db: pog.Connection,
+  friendship_account_id: Int,
+) -> Result(pog.Returned(LoadAccountFriendsRow), pog.QueryError) {
+  let decoder = {
+    use friendship_id <- decode.field(0, decode.int)
+    use friend_account_id <- decode.field(1, decode.int)
+    use name <- decode.field(2, decode.string)
+    use public_note <- decode.field(3, decode.string)
+    use last_played_unix_ms <- decode.field(4, decode.optional(decode.int))
+    decode.success(LoadAccountFriendsRow(
+      friendship_id:,
+      friend_account_id:,
+      name:,
+      public_note:,
+      last_played_unix_ms:,
+    ))
+  }
+
+  "-- The account friends of the account `$1`, one row each, friendship ids ascending. The name is
+-- the friend's display name, else the name of their character saved last, else 'Account Friend'
+-- for an account with neither. `last_played_unix_ms` is when a character of theirs was last
+-- saved, in Unix milliseconds, and null for an account with no character.
+select
+  friendship.friendship_id,
+  friendship.friend_account_id,
+  coalesce(social.display_name, latest.name, 'Account Friend') as name,
+  coalesce(social.public_note, '') as public_note,
+  (extract(epoch from latest.last_saved_at) * 1000)::bigint as \"last_played_unix_ms?\"
+from account_friendship as friendship
+left join account_social as social
+  on social.account_id = friendship.friend_account_id
+left join lateral (
+  select character.name, character.last_saved_at
+  from character
+  where character.account_id = friendship.friend_account_id
+  order by character.last_saved_at desc, character.character_id desc
+  limit 1
+) as latest on true
+where friendship.account_id = $1
+order by friendship.friendship_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(friendship_account_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -9831,6 +10397,53 @@ for no key update;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `lock_accounts` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_accounts.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockAccountsRow {
+  LockAccountsRow(account_id: Int)
+}
+
+/// Takes the row lock of each account of `$1`, lower id first, until the transaction ends, so
+/// two writes of one pair of accounts run one after the other whichever way round they name the
+/// pair, and the statement after it in the transaction sees what the wait let in. It runs after
+/// lock_character_for_save.sql, so a write takes its character, then the accounts: the other
+/// writes take a character first and an account's create takes its account alone, so no cycle
+/// forms. The lock is `no key update`, which a foreign key check does not wait for.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_accounts(
+  db: pog.Connection,
+  arg_1: List(Int),
+) -> Result(pog.Returned(LockAccountsRow), pog.QueryError) {
+  let decoder = {
+    use account_id <- decode.field(0, decode.int)
+    decode.success(LockAccountsRow(account_id:))
+  }
+
+  "-- Takes the row lock of each account of `$1`, lower id first, until the transaction ends, so
+-- two writes of one pair of accounts run one after the other whichever way round they name the
+-- pair, and the statement after it in the transaction sees what the wait let in. It runs after
+-- lock_character_for_save.sql, so a write takes its character, then the accounts: the other
+-- writes take a character first and an account's create takes its account alone, so no cycle
+-- forms. The lock is `no key update`, which a foreign key check does not wait for.
+select account_id
+from account
+where account_id = any($1::bigint[])
+order by account_id
+for no key update;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `lock_character_chat_channels` query
 /// defined in `./src/genesis_prime/platform/store/sql/lock_character_chat_channels.sql`.
 ///
@@ -11758,25 +12371,26 @@ pub type OpenBagRow {
   )
 }
 
-/// A loot bag opened for the character `$1` of the account `$2`, all or none, in one statement:
-/// the bag's stack (the item `$4`, at the place `$5` and `$6`, held with the count `$7`) is
-/// deleted when `$8` is 0 and else set to the count `$8`; each stack of the lists `$10` to `$12`
-/// at the same position (an item's guid, the count it is held with, the count it holds after) is
-/// raised, and a stack of the Item2 `$9` is inserted at each place of the lists `$13` to `$19` (a
-/// location, a bag index, a count, the item's random-stat word, its charges, its flags byte and
-/// the Unix milliseconds it runs out, -1 for never). It changes only while the character is
-/// still held by the login that asks, that is while its `session_epoch` ($3) is still the one
-/// that login was told (load_character.sql), only while the bag's row and each stack to raise
-/// are the character's and as the request holds them (a stack to raise is of the Item2 `$9`);
-/// otherwise it changes nothing and returns no row.
+/// A loot bag opened or an item salvaged for the character `$1` of the account `$2`, all or none,
+/// in one statement: the bag's stack (the item `$4`, at the place `$5` and `$6`, held with the
+/// count `$7`) is deleted when `$8` is 0 and else set to the count `$8`; each stack of the lists
+/// `$9` to `$12` at the same position (an item's guid, its Item2, the count it is held with, the
+/// count it holds after) is raised, and a stack is inserted for each position of the lists `$13`
+/// to `$20` (an Item2, a location, a bag index, a count, the item's random-stat word, its charges,
+/// its flags byte and the Unix milliseconds it runs out, -1 for never). It changes only while the
+/// character is still held by the login that asks, that is while its `session_epoch` ($3) is still
+/// the one that login was told (load_character.sql), only while the bag's row and each stack to
+/// raise are the character's and as the request holds them (a stack to raise is of its listed
+/// Item2); otherwise it changes nothing and returns no row.
 ///
-/// The rows it returns are one for each stack made, each with the item's word, charges, flags
-/// byte and the moment it runs out; one row with no stack when none is made. A place that holds
-/// an item after the statement's changes (the bag's own place is free when the bag is deleted)
-/// breaks the table's `character_item_one_per_slot` at the statement's end and the statement
-/// changes nothing. Whether a stack may hold its new count is the Item2's maxStackCount, which
-/// the rule checks. The statement runs after lock_character_for_save.sql in one transaction, so
-/// it waits for a login that is raising the epoch and then reads the epoch that login stored.
+/// The rows it returns are one for each stack made, in the order listed, each with its Item2,
+/// place, count, word, charges, flags byte and the moment it runs out; one row with no stack when
+/// none is made. A place that holds an item after the statement's changes (the bag's own place is
+/// free when the bag is deleted) breaks the table's `character_item_one_per_slot` at the
+/// statement's end and the statement changes nothing. Whether a stack may hold its new count is
+/// the Item2's maxStackCount, which the rule checks. The statement runs after
+/// lock_character_for_save.sql in one transaction, so it waits for a login that is raising the
+/// epoch and then reads the epoch that login stored.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -11791,7 +12405,7 @@ pub fn open_bag(
   bag_index: Int,
   bag_stack_count: Int,
   stack_count: Int,
-  held_item2_id: Int,
+  arg_9: List(Int),
   arg_10: List(Int),
   arg_11: List(Int),
   arg_12: List(Int),
@@ -11802,6 +12416,7 @@ pub fn open_bag(
   arg_17: List(Int),
   arg_18: List(Int),
   arg_19: List(Int),
+  arg_20: List(Int),
 ) -> Result(pog.Returned(OpenBagRow), pog.QueryError) {
   let decoder = {
     use character_id <- decode.field(0, decode.int)
@@ -11828,29 +12443,30 @@ pub fn open_bag(
     ))
   }
 
-  "-- A loot bag opened for the character `$1` of the account `$2`, all or none, in one statement:
--- the bag's stack (the item `$4`, at the place `$5` and `$6`, held with the count `$7`) is
--- deleted when `$8` is 0 and else set to the count `$8`; each stack of the lists `$10` to `$12`
--- at the same position (an item's guid, the count it is held with, the count it holds after) is
--- raised, and a stack of the Item2 `$9` is inserted at each place of the lists `$13` to `$19` (a
--- location, a bag index, a count, the item's random-stat word, its charges, its flags byte and
--- the Unix milliseconds it runs out, -1 for never). It changes only while the character is
--- still held by the login that asks, that is while its `session_epoch` ($3) is still the one
--- that login was told (load_character.sql), only while the bag's row and each stack to raise
--- are the character's and as the request holds them (a stack to raise is of the Item2 `$9`);
--- otherwise it changes nothing and returns no row.
+  "-- A loot bag opened or an item salvaged for the character `$1` of the account `$2`, all or none,
+-- in one statement: the bag's stack (the item `$4`, at the place `$5` and `$6`, held with the
+-- count `$7`) is deleted when `$8` is 0 and else set to the count `$8`; each stack of the lists
+-- `$9` to `$12` at the same position (an item's guid, its Item2, the count it is held with, the
+-- count it holds after) is raised, and a stack is inserted for each position of the lists `$13`
+-- to `$20` (an Item2, a location, a bag index, a count, the item's random-stat word, its charges,
+-- its flags byte and the Unix milliseconds it runs out, -1 for never). It changes only while the
+-- character is still held by the login that asks, that is while its `session_epoch` ($3) is still
+-- the one that login was told (load_character.sql), only while the bag's row and each stack to
+-- raise are the character's and as the request holds them (a stack to raise is of its listed
+-- Item2); otherwise it changes nothing and returns no row.
 --
--- The rows it returns are one for each stack made, each with the item's word, charges, flags
--- byte and the moment it runs out; one row with no stack when none is made. A place that holds
--- an item after the statement's changes (the bag's own place is free when the bag is deleted)
--- breaks the table's `character_item_one_per_slot` at the statement's end and the statement
--- changes nothing. Whether a stack may hold its new count is the Item2's maxStackCount, which
--- the rule checks. The statement runs after lock_character_for_save.sql in one transaction, so
--- it waits for a login that is raising the epoch and then reads the epoch that login stored.
+-- The rows it returns are one for each stack made, in the order listed, each with its Item2,
+-- place, count, word, charges, flags byte and the moment it runs out; one row with no stack when
+-- none is made. A place that holds an item after the statement's changes (the bag's own place is
+-- free when the bag is deleted) breaks the table's `character_item_one_per_slot` at the
+-- statement's end and the statement changes nothing. Whether a stack may hold its new count is
+-- the Item2's maxStackCount, which the rule checks. The statement runs after
+-- lock_character_for_save.sql in one transaction, so it waits for a login that is raising the
+-- epoch and then reads the epoch that login stored.
 with grown as (
-  select grow.item_guid, grow.held_count, grow.new_count
-  from unnest($10::bigint[], $11::int[], $12::int[])
-    as grow (item_guid, held_count, new_count)
+  select grow.item_guid, grow.item2_id, grow.held_count, grow.new_count
+  from unnest($9::bigint[], $10::int[], $11::int[], $12::int[])
+    as grow (item_guid, item2_id, held_count, new_count)
 ),
 allowed as (
   select character.character_id
@@ -11873,7 +12489,7 @@ allowed as (
       from grown
       join character_item as held on held.item_guid = grown.item_guid
       where held.character_id = $1
-        and held.item2_id = $9
+        and held.item2_id = grown.item2_id
         and held.stack_count = grown.held_count
     ) = (select count(*) from grown)
 ),
@@ -11905,10 +12521,11 @@ raised as (
 ),
 made as (
   insert into character_item (character_id, item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
-  select $1, $9, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
-  from unnest($13::int[], $14::int[], $15::int[], $16::bigint[], $17::int[], $18::int[], $19::bigint[])
-    as new_stack (location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms)
+  select $1, new_stack.item2_id, new_stack.location::smallint, new_stack.bag_index, new_stack.stack_count, new_stack.random_stats, new_stack.charges, new_stack.item_flags::smallint, nullif(new_stack.expires_at_unix_ms, -1)
+  from unnest($13::int[], $14::int[], $15::int[], $16::int[], $17::bigint[], $18::int[], $19::int[], $20::bigint[])
+    with ordinality as new_stack (item2_id, location, bag_index, stack_count, random_stats, charges, item_flags, expires_at_unix_ms, position)
   where exists (select 1 from allowed)
+  order by new_stack.position
   returning item_guid, item2_id, location::int as location, bag_index, stack_count, random_stats, charges, item_flags::int as item_flags, expires_at_unix_ms
 )
 select
@@ -11935,7 +12552,7 @@ order by made.item_guid;
   |> pog.parameter(pog.int(bag_index))
   |> pog.parameter(pog.int(bag_stack_count))
   |> pog.parameter(pog.int(stack_count))
-  |> pog.parameter(pog.int(held_item2_id))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_9))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_10))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_11))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_12))
@@ -11946,6 +12563,7 @@ order by made.item_guid;
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_17))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_18))
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_19))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_20))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -12435,6 +13053,88 @@ where character_id = $1;
 "
   |> pog.query
   |> pog.parameter(pog.int(arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `remove_account_friend` query
+/// defined in `./src/genesis_prime/platform/store/sql/remove_account_friend.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type RemoveAccountFriendRow {
+  RemoveAccountFriendRow(removed: Bool, other_names: List(String))
+}
+
+/// Removes both rows of the friendship of the account `$2` with the account `$5`, only while the
+/// character `$1` is the account `$2`'s and at the login `$3`, and the account's own row of the
+/// pair has the friendship id `$4`. `removed` says that it had, and `other_names` are then the
+/// names of the other account's characters. No row means the login has moved on.
+///
+/// The statement runs after lock_accounts.sql in one transaction.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn remove_account_friend(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  friendship_id: Int,
+  friend_account_id: Int,
+) -> Result(pog.Returned(RemoveAccountFriendRow), pog.QueryError) {
+  let decoder = {
+    use removed <- decode.field(0, decode.bool)
+    use other_names <- decode.field(1, decode.list(decode.string))
+    decode.success(RemoveAccountFriendRow(removed:, other_names:))
+  }
+
+  "-- Removes both rows of the friendship of the account `$2` with the account `$5`, only while the
+-- character `$1` is the account `$2`'s and at the login `$3`, and the account's own row of the
+-- pair has the friendship id `$4`. `removed` says that it had, and `other_names` are then the
+-- names of the other account's characters. No row means the login has moved on.
+--
+-- The statement runs after lock_accounts.sql in one transaction.
+with held as (
+  select 1 as one
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+own as (
+  select 1 as one
+  from account_friendship
+  where friendship_id = $4
+    and account_id = $2
+    and friend_account_id = $5
+    and exists (select 1 from held)
+),
+gone as (
+  delete from account_friendship
+  where exists (select 1 from own)
+    and (
+      (account_id = $2 and friend_account_id = $5)
+      or (account_id = $5 and friend_account_id = $2)
+    )
+)
+select
+  exists (select 1 from own) as removed,
+  array(
+    select name from character
+    where account_id = $5 and exists (select 1 from own)
+    order by character_id
+  ) as other_names
+from held;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(friendship_id))
+  |> pog.parameter(pog.int(friend_account_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -15141,6 +15841,67 @@ limit $24 offset $25;
   |> pog.parameter(pog.int(arg_23))
   |> pog.parameter(pog.int(arg_24))
   |> pog.parameter(pog.int(arg_25))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `see_account_invite` query
+/// defined in `./src/genesis_prime/platform/store/sql/see_account_invite.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SeeAccountInviteRow {
+  SeeAccountInviteRow(held: Int)
+}
+
+/// Marks the invite `$4` that the account `$5` sent the account `$2` as seen, only while the
+/// character `$1` is the account `$2`'s and at the login `$3`. `held` is 0 when the login has
+/// moved on, and then nothing changed.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn see_account_invite(
+  db: pog.Connection,
+  character_id: Int,
+  character_account_id: Int,
+  character_session_epoch: Int,
+  invite_id: Int,
+  inviter_account_id: Int,
+) -> Result(pog.Returned(SeeAccountInviteRow), pog.QueryError) {
+  let decoder = {
+    use held <- decode.field(0, decode.int)
+    decode.success(SeeAccountInviteRow(held:))
+  }
+
+  "-- Marks the invite `$4` that the account `$5` sent the account `$2` as seen, only while the
+-- character `$1` is the account `$2`'s and at the login `$3`. `held` is 0 when the login has
+-- moved on, and then nothing changed.
+with held as (
+  select 1 as one
+  from character
+  where character.character_id = $1
+    and character.account_id = $2
+    and character.session_epoch = $3
+),
+marked as (
+  update account_friend_invite
+  set seen = true
+  where invite_id = $4
+    and invitee_account_id = $2
+    and inviter_account_id = $5
+    and exists (select 1 from held)
+)
+select count(*)::int as held
+from held;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(character_id))
+  |> pog.parameter(pog.int(character_account_id))
+  |> pog.parameter(pog.int(character_session_epoch))
+  |> pog.parameter(pog.int(invite_id))
+  |> pog.parameter(pog.int(inviter_account_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

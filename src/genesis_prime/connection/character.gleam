@@ -1392,7 +1392,10 @@ pub fn neighbour_invite_left(
   list.flat_map(effects, fn(effect) {
     case effect {
       neighbours.Tell(name:, tell:) ->
-        list.map(friend_invite.neighbour_told(name:, tell:), invite_effect)
+        list.map(
+          friend_invite.told_by_name(name:, tell: friend_tell.Neighbour(tell:)),
+          invite_effect,
+        )
       neighbours.CancelsTimer -> [
         connection_state.deadline_timer_move(
           timer: connection_state.timer_of(

@@ -46,6 +46,7 @@ import genesis_prime/data/message/cancel_cast.{type CancelCast, CancelCast}
 import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_ability_at_point
 import genesis_prime/data/message/cast_activate
+import genesis_prime/data/message/cast_bar_shortcut
 import genesis_prime/data/message/cast_bind_point
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/cast_result
@@ -124,8 +125,8 @@ import genesis_prime/unit/cast/state.{
   ClientCast, Completed, CooldownEnds, CooldownKept, CooldownModifierEnds,
   CooldownModifierStarts, Craft, Deflected, Described, Escape, Field, FieldAsked,
   FieldLook, FindFieldUnits, Finish, FinishTold, ForcedMoveStart, Frames,
-  GateFails, Go, GoAsked, GridFinish, Healing, Held, HeldKey, HeldProc, Hit,
-  HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune, Item,
+  GateFails, Go, GoAsked, GoTo, GridFinish, Healing, Held, HeldKey, HeldProc,
+  Hit, HitCaster, HitOtherPlayer, Hold, HoldForCast, Holding, Immune, Item,
   ItemAtPlace, ItemPress, Lingering, Listed, Live, Log, ModifierEnd,
   ModifierStart, NoClientCastId, NoInteraction, NoInteractionWaits, NoItemSpell,
   NodesEnd, NotBuilt, NotSentByClient, OnCaster, OnNamedCreature, OnPlayer,
@@ -2591,6 +2592,7 @@ fn activation_begun(
     primary_target: start.primary_target,
     role: start.role,
     paid: start.paid,
+    placed: None,
     dropping: fn(cast) {
       case start.role {
         Activation(activating: Activating(unit_id:, creature_id:, ..), ..) ->
@@ -2649,6 +2651,7 @@ fn accepted_press(
           primary_target:,
           role:,
           paid:,
+          placed: None,
           dropping:,
         )),
       )
@@ -2720,6 +2723,7 @@ fn press_started(
   primary_target primary_target: Int,
   role role: Role,
   paid paid: Paid,
+  placed placed: Option(Place),
   dropping dropping: fn(State) -> #(State, List(Effect)),
 ) -> #(State, List(Effect)) {
   let #(taken, reserved) = case cast_cost.pays_at_accept(spell:) {
@@ -2740,7 +2744,7 @@ fn press_started(
       spent: paid.spent,
       reserved:,
       spending: None,
-      placed: None,
+      placed:,
     )
   let #(cast, dropped) = dropping(cast)
   #(cast, list.flatten([taken, dropped, started]))
@@ -3469,15 +3473,7 @@ fn pressed_at_point(
   {
     Error(refused) -> Ok(#(cast, [refused]))
     Ok(resolution) -> {
-      let coordinate = fn(bits) {
-        float32.bits(number: bits) |> result.try(float32.value)
-      }
-      let point = {
-        use x <- result.try(coordinate(press.x))
-        use y <- result.try(coordinate(press.y))
-        use z <- result.map(coordinate(press.z))
-        cast_state.PlacedPoint(x:, y:, z:)
-      }
+      let point = placed_point(x: press.x, y: press.y, z: press.z)
       case resolution.ability.targeting.kind, point {
         target_mechanic.Ground, Ok(point) ->
           Ok(press_of(
@@ -3503,6 +3499,22 @@ fn pressed_at_point(
       }
     }
   }
+}
+
+/// The point a press placed, from the bits of its three floats, or `Error(Nil)` when one
+/// is no finite number.
+fn placed_point(
+  x x: Int,
+  y y: Int,
+  z z: Int,
+) -> Result(cast_state.PlacedPoint, Nil) {
+  let coordinate = fn(bits) {
+    float32.bits(number: bits) |> result.try(float32.value)
+  }
+  use x <- result.try(coordinate(x))
+  use y <- result.try(coordinate(y))
+  use z <- result.map(coordinate(z))
+  cast_state.PlacedPoint(x:, y:, z:)
 }
 
 /// A resolved press at the unit it names: the press at the unit's judged target, or the
@@ -5238,18 +5250,119 @@ pub fn action_set_changed(
   bases bases: Set(Spell4BaseId),
   now now: Now,
 ) -> #(State, List(Effect)) {
-  use <- settled(cast:, fired: False, own: [])
-  summon_stepped(
-    cast:,
-    input: summon.ActionSetChanged(bases:),
-    now_ms: now.monotonic_ms,
-  )
+  summons_told(cast:, input: summon.ActionSetChanged(bases:), now:)
+}
+
+/// The caster dismissed these summoned units from its pet bar: each ends, with its limiter.
+pub fn dismissed(
+  cast cast: State,
+  unit_ids unit_ids: List(Int),
+  now now: Now,
+) -> #(State, List(Effect)) {
+  summons_told(cast:, input: summon.Dismissed(unit_ids:), now:)
 }
 
 /// The caster leaves its map: every summon ends, with its limiter.
 pub fn owner_left(cast cast: State, now now: Now) -> #(State, List(Effect)) {
+  summons_told(cast:, input: summon.OwnerLeft, now:)
+}
+
+/// An input of the summon rule that no cast's own go brings.
+fn summons_told(
+  cast cast: State,
+  input input: summon.Input,
+  now now: Now,
+) -> #(State, List(Effect)) {
   use <- settled(cast:, fired: False, own: [])
-  summon_stepped(cast:, input: summon.OwnerLeft, now_ms: now.monotonic_ms)
+  summon_stepped(cast:, input:, now_ms: now.monotonic_ms)
+}
+
+/// The caster's 0x96, a press of a pet bar button that places its spell on the ground
+/// (`opcode.0x96`). `spell` is the button's, `Error` when no bot is out or the slot shows no
+/// such button, which refuses it unknown (4), as does a unit named or a point of no finite
+/// numbers. It is judged as a quest button's press is and its point as a placed press's is,
+/// is cast on the caster at the point, and its last go raises `Completed` with the point.
+pub fn go_to(
+  cast cast: State,
+  press press: cast_bar_shortcut.CastBarShortcut,
+  spell spell: Result(Spell, Nil),
+  caster caster: Caster,
+  now now: Now,
+) -> Result(#(State, List(Effect)), Refusal) {
+  use <- bool.guard(
+    when: press.client_cast_id == 0,
+    return: Error(NoClientCastId),
+  )
+  let now_ms = now.monotonic_ms
+  go_to_pressed(cast:, press:, spell:, caster:, now_ms:)
+  |> result.map(fn(taken) { continued(taken:, caster:, now_ms:) })
+  |> result.map(fn(taken) {
+    settled(cast:, fired: False, own: [], step: fn() { taken })
+  })
+}
+
+fn go_to_pressed(
+  cast cast: State,
+  press press: cast_bar_shortcut.CastBarShortcut,
+  spell spell: Result(Spell, Nil),
+  caster caster: Caster,
+  now_ms now_ms: Int,
+) -> Result(#(State, List(Effect)), Refusal) {
+  let client_cast_id = press.client_cast_id
+  let unknown = fn(spell4_id) {
+    Ok(#(cast, [cast_frame.refused_unknown(client_cast_id:, spell4_id:)]))
+  }
+  case spell, placed_point(x: press.x, y: press.y, z: press.z) {
+    Error(Nil), _ -> unknown(0)
+    Ok(spell), Ok(point) if press.target_unit_id == 0 -> {
+      let spot = press_target.placed_at(caster:, point:)
+      let role =
+        Shortcut(interaction: NoInteraction, aimed: None, from: GoTo(spot:))
+      case
+        press_checked(
+          cast:,
+          caster:,
+          now_ms:,
+          client_cast_id:,
+          spell:,
+          role:,
+          target_subject: None,
+          level_refusal: None,
+        )
+      {
+        Error(taken) -> taken
+        Ok(paid) ->
+          case press_target.point_refusal(spell:, caster:, point:) {
+            Some(Refuse(result:)) ->
+              Ok(
+                #(cast, [
+                  cast_frame.refused(
+                    client_cast_id:,
+                    spell4_id: spell.spell4_id.value,
+                    result:,
+                  ),
+                ]),
+              )
+            Some(_) | None ->
+              Ok(
+                press_started(
+                  cast:,
+                  caster:,
+                  now_ms:,
+                  client_cast_id:,
+                  spell:,
+                  primary_target: caster.unit_id,
+                  role:,
+                  paid:,
+                  placed: Some(spot),
+                  dropping: fn(cast) { #(cast, []) },
+                ),
+              )
+          }
+      }
+    }
+    Ok(spell), _ -> unknown(spell.spell4_id.value)
+  }
 }
 
 /// The end of an input in the world: each live or lingering cast whose spell's
@@ -5976,6 +6089,7 @@ fn start(
         | Some(Craft(..))
         | Some(GridFinish(..))
         | Some(RapidTransport(..))
+        | Some(GoTo(..))
         | None -> 0
       },
     )
@@ -6035,7 +6149,8 @@ fn start(
         | Shortcut(from: Escape, ..)
         | Shortcut(from: Craft(..), ..)
         | Shortcut(from: GridFinish(..), ..)
-        | Shortcut(from: RapidTransport(..), ..) -> WithNothing
+        | Shortcut(from: RapidTransport(..), ..)
+        | Shortcut(from: GoTo(..), ..) -> WithNothing
         Child(counted_with:, ..) -> counted_with
         Base(..) | Stage(..) | Passive(..) -> WithNothing
       },
@@ -7014,12 +7129,14 @@ fn go(
         | Some(Craft(..) as from), True
         | Some(GridFinish(..) as from), True
         | Some(RapidTransport(..) as from), True
+        | Some(GoTo(..) as from), True
         -> [Completed(from:)]
         Some(Recall(..)), False
         | Some(Escape), False
         | Some(Craft(..)), False
         | Some(GridFinish(..)), False
         | Some(RapidTransport(..)), False
+        | Some(GoTo(..)), False
         | Some(QuestButton), _
         | Some(Item(..)), _
         | None, _
@@ -8878,6 +8995,7 @@ fn finish_steps(
     | Some(Recall(..)), _
     | Some(Escape), _
     | Some(RapidTransport(..)), _
+    | Some(GoTo(..)), _
     | Some(Item(..)), _
     | None, _
     -> []

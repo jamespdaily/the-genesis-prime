@@ -26,6 +26,7 @@ import genesis_prime/data/message/cancel_cast.{CancelCast}
 import genesis_prime/data/message/cast_ability.{CastAbility}
 import genesis_prime/data/message/cast_ability_at_point.{CastAbilityAtPoint}
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/cast_bar_shortcut.{CastBarShortcut}
 import genesis_prime/data/message/cast_bind_point.{CastBindPoint}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
@@ -163,6 +164,9 @@ import genesis_prime/data/message/own_commodity_orders_request.{
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
 import genesis_prime/data/message/path_place_request.{PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
+import genesis_prime/data/message/pet_button_pressed.{PetButtonPressed}
+import genesis_prime/data/message/pet_command_pressed.{PetCommandPressed}
+import genesis_prime/data/message/pet_stance_chosen.{PetStanceChosen}
 import genesis_prime/data/message/ping.{Ping}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
@@ -988,6 +992,39 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
         x: 0x3FC00000,
         y: 0xC0100000,
         z: 0x40400000,
+      )),
+    ),
+    #(
+      0x0096,
+      client_message.CastBarShortcut(message: CastBarShortcut(
+        client_cast_id: 0x80002804,
+        slot: 3,
+        bar: 1,
+        target_unit_id: 0,
+        x: 0x3FC00000,
+        y: 0xC0100000,
+        z: 0x40400000,
+      )),
+    ),
+    #(
+      0x0073,
+      client_message.PetCommandPressed(message: PetCommandPressed(
+        bar: 1,
+        slot: 2,
+      )),
+    ),
+    #(
+      0x068A,
+      client_message.PetButtonPressed(message: PetButtonPressed(
+        bar: 2,
+        slot: 0,
+      )),
+    ),
+    #(
+      0x068E,
+      client_message.PetStanceChosen(message: PetStanceChosen(
+        unit_id: 0x40000400,
+        stance: 16,
       )),
     ),
     #(

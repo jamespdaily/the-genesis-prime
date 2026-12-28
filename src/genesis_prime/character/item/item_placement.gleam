@@ -30,6 +30,25 @@ pub fn stack_limit(
   |> result.map_error(fn(error) { Unread(text: item_property.describe(error:)) })
 }
 
+/// Each item of `wanted`, with its amount, placed as `place` does it, one after the other in the
+/// same bags: the placements in the order wanted, or the first item with no place and why.
+pub fn place_all(
+  tables tables: table_store.Tables,
+  items items: List(HeldItem),
+  size size: Int,
+  wanted wanted: List(#(Item2Id, Int)),
+  unix_ms unix_ms: Int,
+) -> Result(List(store.Placed), #(Item2Id, Failure)) {
+  list.try_fold(wanted, #(items, []), fn(so_far, want) {
+    let #(items, placed) = so_far
+    let #(item2_id, amount) = want
+    place(tables:, items:, size:, item2_id:, amount:, item_flags: 0, unix_ms:)
+    |> result.map(fn(done) { #(done.1, [done.0, ..placed]) })
+    |> result.map_error(fn(failure) { #(item2_id, failure) })
+  })
+  |> result.map(fn(done) { list.reverse(done.1) })
+}
+
 /// `amount` of the Item2 placed in the bags of `size` slots that `items` fill, and the items
 /// after the placement (a made stack has no guid yet, 0). A made stack holds `item_flags`,
 /// and only a stack as bound as those is grown.
