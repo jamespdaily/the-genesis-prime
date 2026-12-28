@@ -483,6 +483,7 @@ pub fn a_save_asked_again_holds_the_wear_the_character_has_now_test() -> Nil {
   // connection, whose own save leaves the item out (`game_connection_repair_test`).
   let lost_answers = [
     #("a guild's repair with no answer", unanswered(guild_repair()), []),
+    #("the player's repair with no answer", unanswered(own_repair()), []),
   ]
   let #(periodic, first, _) = periodic_wait(player:, rules:, at: 1000)
   let #(ending, ending_rules, last) = end_wait(player:, rules:)

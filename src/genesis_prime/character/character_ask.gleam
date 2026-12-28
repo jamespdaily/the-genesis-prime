@@ -27,7 +27,8 @@
 ////                                     ─▶ Lost    reason 8; the connection's end saves the place
 ////                                                (a spend: the store may have committed the spend and
 ////                                                its recipes together, so the next entry reads both;
-////                                                no copy and no 0x085F is sent)
+////                                                no copy and no 0x085F is sent; a repair: its items
+////                                                are left out of the save)
 ////                                     ─▶ ExpiryUnanswered   instead, for the delete of an item
 ////                                                that ran out: a warning, the item stays and its
 ////                                                timer asks again, as the player asked for nothing
@@ -1153,6 +1154,7 @@ pub type Next {
 pub fn repaired_items(kind kind: Kind) -> List(store.DurabilityChange) {
   case kind {
     BankingGuild(paying: Some(worn), ..) -> worn
+    Repairing(repair:, ..) -> repair.repaired
     _ -> []
   }
 }

@@ -17,7 +17,9 @@
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/platform/guilds/guilds_rule
-import genesis_prime/platform/socket/exchange.{AskGame, AskStore, FromGame} as _
+import genesis_prime/platform/socket/exchange.{
+  AskGame, AskStore, FromGame, FromStore,
+} as _
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{DurabilityChange}
 import genesis_prime/unit/exchange.{type Request}
@@ -409,6 +411,7 @@ pub fn a_repair_whose_answer_is_lost_is_not_undone_by_the_ends_save_test() -> Ni
         ),
       ),
     )
+  let store_says = fn(answer) { step.Answer(FromStore(answer)) }
   let left_out = [DurabilityChange(2, 5)]
   let whole = [DurabilityChange(1, 0), ..left_out]
   let worn = [DurabilityChange(1, 12), ..left_out]
@@ -419,6 +422,16 @@ pub fn a_repair_whose_answer_is_lost_is_not_undone_by_the_ends_save_test() -> Ni
   ]
   list.each(
     [
+      #(
+        "the player pays",
+        state,
+        0,
+        [
+          #("paid", store_says(store.ForItems(store.ItemsSaved)), whole),
+          #("not paid", store_says(store.ForItems(store.ItemsNotSaved)), worn),
+        ],
+        [#("the store failed", store_says(store.Unavailable)), ..lost],
+      ),
       #(
         "the guild pays",
         member,
@@ -440,9 +453,12 @@ pub fn a_repair_whose_answer_is_lost_is_not_undone_by_the_ends_save_test() -> Ni
       let #(who, state, guild, answered, lost) = payer
       let #(state, asked) =
         durability_support.repair(state:, guid: 1, guild:, limit: 0)
-      let assert AskGame(exchange.AskGuilds(_)) =
-        connection_support.ask_request(asked)
-        as "the guild is asked"
+      let is_right = case connection_support.ask_request(asked) {
+        AskGame(exchange.AskGuilds(_)) -> guild == our_guild
+        AskStore(store.Items(store.RepairItems(..))) -> guild == 0
+        _ -> False
+      }
+      assert is_right as { who <> ": the repair is asked" }
       list.each(answered, fn(row) {
         let #(what, outcome, wear) = row
         let #(state, _) =
