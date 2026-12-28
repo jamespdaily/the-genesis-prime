@@ -831,25 +831,18 @@ pub fn the_stored_dungeons_are_the_records_the_rule_tests_walk_test() -> Nil {
 }
 
 /// The stored records without the later places' dungeons, events and pads
-/// (`content_support.later_places`): a pad is a place's when its row's world is.
+/// (`content_support.later_places`).
 fn without_later_places(
   stored: Selected,
   database database: String,
 ) -> Selected {
   let worlds = content_support.later_places(database:)
-  let of_them = fn(column, table) {
+  let events =
     content_support.ids(
       database:,
-      sql: "select "
-        <> column
-        <> " from "
-        <> table
-        <> " where "
+      sql: "select event_id from dungeon_event where "
         <> content_support.in_later_places(database:),
     )
-  }
-  let events = of_them("event_id", "dungeon_event")
-  let pads = of_them("creature_id", "dungeon_pad")
   Selected(
     dungeons: list.filter(stored.dungeons, fn(record) {
       !list.contains(worlds, record.world_id)
@@ -858,7 +851,7 @@ fn without_later_places(
       !list.contains(events, record.event_id.value)
     }),
     pads: list.filter(stored.pads, fn(pad) {
-      !list.contains(pads, pad.creature_id)
+      !list.contains(worlds, pad.world_id)
     }),
   )
 }
