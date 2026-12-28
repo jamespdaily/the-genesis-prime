@@ -450,6 +450,9 @@ import genesis_prime/data/message/unit_create_bind_point.{
   type UnitCreateBindPoint,
 }
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
+import genesis_prime/data/message/unit_create_destructible.{
+  type UnitCreateDestructible,
+}
 import genesis_prime/data/message/unit_create_door.{type UnitCreateDoor}
 import genesis_prime/data/message/unit_create_ghost.{type UnitCreateGhost}
 import genesis_prime/data/message/unit_create_harvest.{type UnitCreateHarvest}
@@ -592,6 +595,7 @@ pub type ServerMessage {
   UnitCreateStatic(message: UnitCreateStatic)
   UnitCreateDoor(message: UnitCreateDoor)
   UnitCreateHarvest(message: UnitCreateHarvest)
+  UnitCreateDestructible(message: UnitCreateDestructible)
   UnitCreatePlug(message: UnitCreatePlug)
   UnitCreateMailbox(message: UnitCreateMailbox)
   UnitCreateBindPoint(message: UnitCreateBindPoint)
@@ -888,6 +892,14 @@ pub fn decode(
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_harvest.decode, UnitCreateHarvest)
+      })
+      |> result.lazy_or(fn() {
+        decoded(
+          body,
+          message_id,
+          unit_create_destructible.decode,
+          UnitCreateDestructible,
+        )
       })
       |> result.lazy_or(fn() {
         decoded(body, message_id, unit_create_plug.decode, UnitCreatePlug)
@@ -1924,6 +1936,7 @@ pub fn name(message: ServerMessage) -> String {
     UnitCreateStatic(..) -> "unit_create_static"
     UnitCreateDoor(..) -> "unit_create_door"
     UnitCreateHarvest(..) -> "unit_create_harvest"
+    UnitCreateDestructible(..) -> "unit_create_destructible"
     UnitCreatePlug(..) -> "unit_create_plug"
     UnitCreateMailbox(..) -> "unit_create_mailbox"
     UnitCreateBindPoint(..) -> "unit_create_bind_point"

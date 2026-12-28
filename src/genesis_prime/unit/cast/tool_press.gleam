@@ -74,7 +74,9 @@ pub fn barred_of(
         })
         // A creature that makes no served node bars nothing.
         |> result.unwrap(False)
-      creature_unit_type.NonPlayer | creature_unit_type.Turret -> False
+      creature_unit_type.NonPlayer
+      | creature_unit_type.Turret
+      | creature_unit_type.Destructible -> False
     }
   }
 }
