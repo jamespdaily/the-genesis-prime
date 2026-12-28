@@ -105,7 +105,7 @@ def main(env=os.environ) -> int:
         ghidra_project.refuse_while_held(env)
     except (ghidra_env.WrongVersion, query.BadLock, ghidra_project.ProjectHeld) as error:
         sys.exit("name_functions: %s" % error)
-    pairs = name_pairs(check_facts.load(check_facts.FACT_FILE))
+    pairs = name_pairs(check_facts.load_all())
     write = env.get("GHIDRA_WRITE") == "1"
     try:
         outcomes = name_and_save(ghidra_env.settings_from_env(env), pairs, write)

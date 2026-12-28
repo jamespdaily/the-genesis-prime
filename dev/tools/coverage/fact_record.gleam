@@ -1,24 +1,27 @@
-//// The client's fact file as records: the one Gleam reader of it. A record holds
+//// The client's fact files as records: the one Gleam reader of them. A record holds
 //// its statement, its grade and, where the record states one, its gap, which is
 //// the question the record leaves open. The coverage measure and the tests ask it
 //// whether a cited fact exists, how sure it is and what it leaves open.
 ////
 //// ```
-//// client-facts.toml ─▶ parse ─▶ Facts (record name ─▶ Record) ─▶ has_record, grade_of, gap_of
+//// client-facts.toml ─┐
+////                    ├─▶ parse ─▶ Facts (record name ─▶ Record) ─▶ has_record, grade_of, gap_of
+//// facts/*.toml ──────┘
 //// ```
 ////
 //// - **A record's name is its whole table key**, dots included: the fact checker's
-////   `check_facts.py` loads the same file and enforces each record's fields.
+////   `check_facts.py` loads the same files and enforces each record's fields.
 
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import simplifile
 import tom
 
-/// The fact file.
-const path = ".claude/skills/decoding-the-client/references/client-facts.toml"
+/// The folder that holds the fact file and the folder of the topics' files.
+const references_folder = ".claude/skills/decoding-the-client/references"
 
 /// How sure a record is.
 pub type Grade {
@@ -41,30 +44,43 @@ pub type Facts =
 pub type FactFileError {
   /// The file could not be read from disk.
   Unreadable
-  /// The text is not TOML.
+  /// The text is not TOML, which a key that stands twice is not.
   NotToml
   /// A record is not a table of the text fields the checker allows.
   BadRecord(name: String)
 }
 
-/// The fact file of the repository, read from disk.
+/// The fact files of the repository, read from disk.
 pub fn read() -> Result(Facts, FactFileError) {
-  use text <- result.try(
-    simplifile.read(path) |> result.replace_error(Unreadable),
-  )
-  parse(text:)
+  read_from(references: references_folder)
 }
 
-/// The records of the fact files of a references folder. A stub that reads the
-/// one fact file.
+/// The records of the fact files of a references folder: `client-facts.toml` and
+/// each `.toml` file of `facts/`, which may be absent. The texts are read as one
+/// document, so a key in two files is refused as TOML refuses a table that stands
+/// twice.
 pub fn read_from(
   references references: String,
 ) -> Result(Facts, FactFileError) {
-  use text <- result.try(
-    simplifile.read(references <> "/client-facts.toml")
+  let folder = references <> "/facts"
+  use topics <- result.try(case simplifile.read_directory(folder) {
+    Ok(names) ->
+      Ok(
+        list.filter(names, string.ends_with(_, ".toml"))
+        |> list.sort(string.compare)
+        |> list.map(fn(name) { folder <> "/" <> name }),
+      )
+    Error(simplifile.Enoent) -> Ok([])
+    Error(_) -> Error(Unreadable)
+  })
+  use texts <- result.try(
+    list.try_map(
+      [references <> "/client-facts.toml", ..topics],
+      simplifile.read,
+    )
     |> result.replace_error(Unreadable),
   )
-  parse(text:)
+  parse(text: string.join(texts, "\n"))
 }
 
 /// The records of a fact file's text.

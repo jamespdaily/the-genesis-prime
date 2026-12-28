@@ -1,6 +1,7 @@
-# The fact file: two branches that each add records at its end merge without a conflict.
-# A record both sides added or changed comes out twice, which the fact checker refuses
-# (duplicate key), so that case is still merged by hand.
+# The fact file: a new record goes in its topic's file under references/facts/, which has no
+# rule here. This rule stays while an open branch still appends to the old file, so that two
+# such branches merge without a conflict. A record both sides added or changed comes out twice,
+# which the fact checker refuses (duplicate key), so that case is still merged by hand.
 .claude/skills/decoding-the-client/references/client-facts.toml merge=union
 
 # The committed client-table rows: every step appends rows at the end of the same files, so two

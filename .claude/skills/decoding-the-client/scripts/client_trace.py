@@ -841,7 +841,7 @@ def open_client(env) -> Client:
     state = decompiled.load_state(directory)
     if state is None:
         raise Refused("no saved C in %s: run decompiled.py refresh" % directory)
-    return Client(check_support.ref_index(), directory, state, Facts(check_facts.load(check_facts.FACT_FILE)))
+    return Client(check_support.ref_index(), directory, state, Facts(check_facts.load_all()))
 
 
 def run(client: Client, text: str, depth: int, max_chars: int, dispatchers: list[str], out) -> int:
