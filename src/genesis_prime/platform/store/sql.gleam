@@ -5765,6 +5765,29 @@ from unnest(
   |> pog.execute(db)
 }
 
+/// The guild `$1` has bought the bank tab `$2`, which has no name yet.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn insert_guild_tab(
+  db: pog.Connection,
+  arg_1: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The guild `$1` has bought the bank tab `$2`, which has no name yet.
+insert into \"character\".guild_bank_tab (guild_id, tab)
+values ($1, $2);
+"
+  |> pog.query
+  |> pog.parameter(pog.int(arg_1))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `insert_hidden_centres` query
 /// defined in `./src/genesis_prime/platform/store/sql/insert_hidden_centres.sql`.
 ///
@@ -9763,14 +9786,18 @@ pub type LoadGuildStandingsRow {
     last_saved_ms: Int,
     note: String,
     bank_money: Int,
+    influence: Int,
+    bonus_used: Int,
+    bank_tabs: List(String),
     money_taken: Int,
     repair_spent: Int,
   )
 }
 
 /// The guild of each of the characters `$1` that is in one, with the character's own member
-/// record and what its row says of it, the guild's member count and the money in its bank, and
-/// what the character took from the bank today (UTC).
+/// record and what its row says of it, the guild's member count, the money in its bank, its
+/// influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
+/// their order, and what the character took from the bank today (UTC).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -9796,8 +9823,11 @@ pub fn load_guild_standings(
     use last_saved_ms <- decode.field(13, decode.int)
     use note <- decode.field(14, decode.string)
     use bank_money <- decode.field(15, decode.int)
-    use money_taken <- decode.field(16, decode.int)
-    use repair_spent <- decode.field(17, decode.int)
+    use influence <- decode.field(16, decode.int)
+    use bonus_used <- decode.field(17, decode.int)
+    use bank_tabs <- decode.field(18, decode.list(decode.string))
+    use money_taken <- decode.field(19, decode.int)
+    use repair_spent <- decode.field(20, decode.int)
     decode.success(LoadGuildStandingsRow(
       character_id:,
       guild_id:,
@@ -9815,14 +9845,18 @@ pub fn load_guild_standings(
       last_saved_ms:,
       note:,
       bank_money:,
+      influence:,
+      bonus_used:,
+      bank_tabs:,
       money_taken:,
       repair_spent:,
     ))
   }
 
   "-- The guild of each of the characters `$1` that is in one, with the character's own member
--- record and what its row says of it, the guild's member count and the money in its bank, and
--- what the character took from the bank today (UTC).
+-- record and what its row says of it, the guild's member count, the money in its bank, its
+-- influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
+-- their order, and what the character took from the bank today (UTC).
 select
   member.character_id,
   guild.guild_id,
@@ -9844,6 +9878,14 @@ select
   (extract(epoch from character.last_saved_at) * 1000)::bigint as last_saved_ms,
   member.note,
   guild.bank_money,
+  guild.influence,
+  \"character\".bonus_used_today(guild.bonus_day, guild.bonus_used) as bonus_used,
+  array(
+    select tab.name
+    from \"character\".guild_bank_tab as tab
+    where tab.guild_id = guild.guild_id
+    order by tab.tab
+  ) as bank_tabs,
   coalesce(used.money_taken, 0) as money_taken,
   coalesce(used.repair_spent, 0) as repair_spent
 from \"character\".guild_member as member
@@ -9857,6 +9899,43 @@ where member.character_id = any($1::bigint[]);
 "
   |> pog.query
   |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_guild_tabs` query
+/// defined in `./src/genesis_prime/platform/store/sql/load_guild_tabs.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadGuildTabsRow {
+  LoadGuildTabsRow(tab: Int, name: String)
+}
+
+/// The bank tabs the guild `$1` has bought, in the order of their numbers.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_guild_tabs(
+  db: pog.Connection,
+  guild_id: Int,
+) -> Result(pog.Returned(LoadGuildTabsRow), pog.QueryError) {
+  let decoder = {
+    use tab <- decode.field(0, decode.int)
+    use name <- decode.field(1, decode.string)
+    decode.success(LoadGuildTabsRow(tab:, name:))
+  }
+
+  "-- The bank tabs the guild `$1` has bought, in the order of their numbers.
+select tab, name
+from \"character\".guild_bank_tab
+where guild_id = $1
+order by tab;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -11020,11 +11099,12 @@ for update;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LockGuildRow {
-  LockGuildRow(guild_id: Int, bank_money: Int)
+  LockGuildRow(guild_id: Int, bank_money: Int, influence: Int)
 }
 
 /// Takes the row lock of the guild `$1` until the transaction ends, so the changes of one guild
-/// run one after another, and reads the money in its bank. No row means there is no such guild.
+/// run one after another, and reads the money in its bank and its influence. No row means there
+/// is no such guild.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -11036,12 +11116,14 @@ pub fn lock_guild(
   let decoder = {
     use guild_id <- decode.field(0, decode.int)
     use bank_money <- decode.field(1, decode.int)
-    decode.success(LockGuildRow(guild_id:, bank_money:))
+    use influence <- decode.field(2, decode.int)
+    decode.success(LockGuildRow(guild_id:, bank_money:, influence:))
   }
 
   "-- Takes the row lock of the guild `$1` until the transaction ends, so the changes of one guild
--- run one after another, and reads the money in its bank. No row means there is no such guild.
-select guild_id, bank_money
+-- run one after another, and reads the money in its bank and its influence. No row means there
+-- is no such guild.
+select guild_id, bank_money, influence
 from \"character\".guild
 where guild_id = $1
 for update;
@@ -11090,6 +11172,52 @@ for update of guild;
   |> pog.query
   |> pog.parameter(pog.int(member_character_id))
   |> pog.parameter(pog.int(character_account_id))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `lock_guilds` query
+/// defined in `./src/genesis_prime/platform/store/sql/lock_guilds.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LockGuildsRow {
+  LockGuildsRow(guild_id: Int, influence: Int, bonus_used: Int)
+}
+
+/// Takes the row locks of the guilds `$1` in the order of their ids until the transaction ends,
+/// and reads each one's influence and what it has had of today's (UTC) bonus pool. `for no key
+/// update` lets a row that names a guild be written beside it. A guild that is gone has no row.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn lock_guilds(
+  db: pog.Connection,
+  arg_1: List(Int),
+) -> Result(pog.Returned(LockGuildsRow), pog.QueryError) {
+  let decoder = {
+    use guild_id <- decode.field(0, decode.int)
+    use influence <- decode.field(1, decode.int)
+    use bonus_used <- decode.field(2, decode.int)
+    decode.success(LockGuildsRow(guild_id:, influence:, bonus_used:))
+  }
+
+  "-- Takes the row locks of the guilds `$1` in the order of their ids until the transaction ends,
+-- and reads each one's influence and what it has had of today's (UTC) bonus pool. `for no key
+-- update` lets a row that names a guild be written beside it. A guild that is gone has no row.
+select
+  guild_id,
+  influence,
+  \"character\".bonus_used_today(bonus_day, bonus_used) as bonus_used
+from \"character\".guild
+where guild_id = any($1::bigint[])
+order by guild_id
+for no key update;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -16851,6 +16979,40 @@ returning amount;
   |> pog.execute(db)
 }
 
+/// Each guild of `$1` takes the influence of `$2` and has had `$3` of today's (UTC) bonus pool,
+/// the three lists read side by side.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_guild_influence(
+  db: pog.Connection,
+  arg_1: List(Int),
+  arg_2: List(Int),
+  arg_3: List(Int),
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- Each guild of `$1` takes the influence of `$2` and has had `$3` of today's (UTC) bonus pool,
+-- the three lists read side by side.
+update \"character\".guild
+set
+  influence = added.influence,
+  bonus_used = added.bonus_used,
+  bonus_day = (now() at time zone 'utc')::date
+from
+  unnest($1::bigint[], $2::integer[], $3::integer[])
+    as added (guild_id, influence, bonus_used)
+where guild.guild_id = added.guild_id;
+"
+  |> pog.query
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_1))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_2))
+  |> pog.parameter(pog.array(fn(value) { pog.int(value) }, arg_3))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// The character `$2` of the guild `$1` takes the rank `$3`.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
@@ -16905,6 +17067,32 @@ where guild_id = $1 and rank_index = $2;
   |> pog.parameter(pog.int(arg_3))
   |> pog.parameter(pog.int(arg_4))
   |> pog.parameter(pog.int(bank_repair_limit))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// The bank tab `$2` of the guild `$1` is named `$3`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn set_guild_tab_name(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+  name: String,
+) -> Result(pog.Returned(Nil), pog.QueryError) {
+  let decoder = decode.map(decode.dynamic, fn(_) { Nil })
+
+  "-- The bank tab `$2` of the guild `$1` is named `$3`.
+update \"character\".guild_bank_tab
+set name = $3
+where guild_id = $1 and tab = $2;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
+  |> pog.parameter(pog.text(name))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }
@@ -17230,6 +17418,49 @@ returning item.item_guid;
   |> pog.parameter(pog.int(arg_8))
   |> pog.parameter(pog.int(charges))
   |> pog.parameter(pog.int(item_charges))
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `spend_guild_influence` query
+/// defined in `./src/genesis_prime/platform/store/sql/spend_guild_influence.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type SpendGuildInfluenceRow {
+  SpendGuildInfluenceRow(influence: Int, bonus_used: Int)
+}
+
+/// The guild `$1` spends `$2` of its influence; the column's check refuses a sum below 0. It
+/// returns what is left and what the guild has had of today's (UTC) bonus pool.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn spend_guild_influence(
+  db: pog.Connection,
+  guild_id: Int,
+  arg_2: Int,
+) -> Result(pog.Returned(SpendGuildInfluenceRow), pog.QueryError) {
+  let decoder = {
+    use influence <- decode.field(0, decode.int)
+    use bonus_used <- decode.field(1, decode.int)
+    decode.success(SpendGuildInfluenceRow(influence:, bonus_used:))
+  }
+
+  "-- The guild `$1` spends `$2` of its influence; the column's check refuses a sum below 0. It
+-- returns what is left and what the guild has had of today's (UTC) bonus pool.
+update \"character\".guild
+set influence = influence - $2
+where guild_id = $1
+returning
+  influence,
+  \"character\".bonus_used_today(bonus_day, bonus_used) as bonus_used;
+"
+  |> pog.query
+  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_2))
   |> pog.returning(decoder)
   |> pog.execute(db)
 }

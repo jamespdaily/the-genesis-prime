@@ -1204,6 +1204,7 @@ fn sent_by(
     | character_message.ChannelDelivered(..)
     | character_message.GuildEntered(..)
     | character_message.GuildAsked(..)
+    | character_message.GuildTabAsked(..)
     | character_message.GuildDelivered(..)
     | character_message.GuildTold(..)
     | character_message.GuildInviteAnswered(..)
@@ -1706,20 +1707,25 @@ fn taken(
         ),
       )
     character_message.GuildAsked(request:, own_realm:) ->
-      case state.leaving {
-        Some(_) -> dropped(state:, what: "a guild request of a leaving player")
-        None ->
-          guild_decided(
-            state:,
-            decided: guild.operated(
-              state: state.guild,
-              player: guild_player(state:, rules:),
-              request:,
-              realm_id: own_realm,
-              now_ms: now.monotonic_ms,
-            ),
-          )
-      }
+      guild_asked(state:, asked: fn() {
+        guild.operated(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          request:,
+          realm_id: own_realm,
+          now_ms: now.monotonic_ms,
+        )
+      })
+    character_message.GuildTabAsked(request:, own_realm:) ->
+      guild_asked(state:, asked: fn() {
+        guild.tab_asked(
+          state: state.guild,
+          player: guild_player(state:, rules:),
+          request:,
+          realm_id: own_realm,
+          now_ms: now.monotonic_ms,
+        )
+      })
     character_message.GuildDelivered(addressed:) -> {
       let #(guild, effects) =
         guild.delivered(
@@ -5829,6 +5835,7 @@ fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
     session_epoch: state.saves.session_epoch,
     level: state.loaded.level,
     path: state.loaded.path,
+    tables: rules.tables,
   )
 }
 
@@ -5870,6 +5877,18 @@ fn guild_shown(
   let #(state, out, _) =
     copy_sent(state:, change: GuildChanged(nameplate:), before: [])
   #(state, out)
+}
+
+/// What the guild feature decides of a client's request, which a leaving player's is dropped
+/// without.
+fn guild_asked(
+  state state: State,
+  asked asked: fn() -> #(guild.State, List(guild.Effect)),
+) -> #(State, List(Out)) {
+  case state.leaving {
+    Some(_) -> dropped(state:, what: "a guild request of a leaving player")
+    None -> guild_decided(state:, decided: asked())
+  }
 }
 
 /// The guild feature's new state and what it decided, as outs in the order made.
@@ -6018,6 +6037,9 @@ fn guild_founded(
           member_count: 1,
           bank_money: 0,
           bank_use: store.no_bank_use,
+          influence: 0,
+          bonus_used: 0,
+          bank_tabs: [],
           member: store.GuildMemberRow(
             character_id: state.character_id,
             rank_index: 0,
@@ -6091,6 +6113,7 @@ fn guild_founded(
     | store.GuildChanged(..)
     | store.GuildChangeRefused(..)
     | store.GuildBankLogRead(..)
+    | store.GuildInfluenceAdded(..)
     | store.GuildPurseNotHeld
     | store.StaleWriter -> #(state, [
       Ends(level: LogError, text: named <> " was answered as another ask"),
@@ -6513,7 +6536,7 @@ fn forwarded(
       friend_window_asked(state:, rules:, seq:, asked:)
     intent_character.Group(..) ->
       panic as "the group request is the character's own and is not forwarded by the unit"
-    intent_character.GuildOperation(..) ->
+    intent_character.GuildOperation(..) | intent_character.GuildBankTab(..) ->
       panic as "the guild request is the character's own and is not forwarded by the unit"
     intent_character.Channel(..) ->
       panic as "the channel request is the character's own and is not forwarded by the unit"
@@ -8689,6 +8712,14 @@ fn killed_in_full(
         unit: slain,
       ),
     )
+  let base =
+    experience.kill_gain(
+      credit:,
+      player_level: state.loaded.level,
+      tables: rules.tables,
+      numbers: rules.numbers,
+    )
+  let #(state, guilded) = guild_earned(state:, rules:, experience: base)
   let #(state, outs) =
     gained(
       state:,
@@ -8700,13 +8731,33 @@ fn killed_in_full(
           level: state.loaded.level,
           rest_experience: state.rest_experience,
         ),
-        credit:,
+        base:,
+        unit_id: credit.unit_id,
         tables: rules.tables,
-        numbers: rules.numbers,
       ),
       told: Some(told),
     )
-  #(state, list.append(challenged, outs))
+  #(state, list.flatten([challenged, guilded, outs]))
+}
+
+/// A kill paid in full tells the guild the experience it gives before the stop at the highest
+/// level, with the characters of the group.
+fn guild_earned(
+  state state: State,
+  rules rules: Rules,
+  experience experience: Int,
+) -> #(State, List(Out)) {
+  guild_decided(
+    state:,
+    decided: guild.earned(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      experience:,
+      group: list.map(group.members(group: state.group), fn(member) {
+        store.character_id(member.character_id)
+      }),
+    ),
+  )
 }
 
 /// Whether the unit a kill's credit names is Hostile to the player: its faction's level to the

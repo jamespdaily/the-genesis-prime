@@ -4321,6 +4321,11 @@ Item2	32896	first part the prototype salvages into	character_loot_bag_rule_test,
 Item2	32897	second part the prototype salvages into	character_loot_bag_rule_test, game_wire_pushed_item_test
 Creature2	22691	giver of quest 9035	pushed_item_test, game_wire_pushed_item_test
 Creature2	52678	receiver of quest 9035	game_wire_pushed_item_test
+GuildPerk	36	BankTab1, the guild's bank tab 1	guild_bank.requirements
+GuildPerk	3	BankTab2, the guild's bank tab 2	guild_bank.requirements
+GuildPerk	7	BankTab3, the guild's bank tab 3	guild_bank.requirements
+GuildPerk	8	BankTab4, the guild's bank tab 4	guild_bank.requirements
+GuildPerk	9	BankTab5, the guild's bank tab 5	guild_bank.requirements
 Spell4	2823	ground mount summon, a SummonMount row	ride_step_test
 Item2	4101	the mount item of Spell4 18990	character_collected_rule_test
 Item2	41024	the mount item AccountItem 14 gives	character_account_inventory_rule_test

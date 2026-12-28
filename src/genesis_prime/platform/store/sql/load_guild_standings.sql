@@ -1,6 +1,7 @@
 -- The guild of each of the characters `$1` that is in one, with the character's own member
--- record and what its row says of it, the guild's member count and the money in its bank, and
--- what the character took from the bank today (UTC).
+-- record and what its row says of it, the guild's member count, the money in its bank, its
+-- influence, what it has had of today's (UTC) bonus pool and the names of its bank tabs in
+-- their order, and what the character took from the bank today (UTC).
 select
   member.character_id,
   guild.guild_id,
@@ -22,6 +23,14 @@ select
   (extract(epoch from character.last_saved_at) * 1000)::bigint as last_saved_ms,
   member.note,
   guild.bank_money,
+  guild.influence,
+  "character".bonus_used_today(guild.bonus_day, guild.bonus_used) as bonus_used,
+  array(
+    select tab.name
+    from "character".guild_bank_tab as tab
+    where tab.guild_id = guild.guild_id
+    order by tab.tab
+  ) as bank_tabs,
   coalesce(used.money_taken, 0) as money_taken,
   coalesce(used.repair_spent, 0) as repair_spent
 from "character".guild_member as member

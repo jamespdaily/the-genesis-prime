@@ -6,6 +6,7 @@ import bots/game_client.{type Game}
 import genesis_prime/data/message/guild_bank_money_request.{
   GuildBankMoneyRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
@@ -69,6 +70,29 @@ pub fn operate_rank(
       data:,
       name:,
       operation:,
+    )),
+  )
+}
+
+/// Names the bank tab `tab`, counted from 0, with the client's 0x4B3, whose data is the tab
+/// plus 100 (`0x14057f920`).
+pub fn rename_tab(
+  game game: Game,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  tab tab: Int,
+  name name: String,
+) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: guild_bank_tab_request.message_id,
+    encoded: guild_bank_tab_request.encode(GuildBankTabRequest(
+      realm_id:,
+      guild_id:,
+      rank: 0,
+      data: 100 + tab,
+      name:,
+      operation: guild_operation.RenameBankTab,
     )),
   )
 }

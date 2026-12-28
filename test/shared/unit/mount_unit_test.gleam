@@ -44,14 +44,16 @@ fn hoverboard_create() -> Frame {
   let assert Ok(frame) =
     mount_unit.create(
       tables: client_tables.shared(),
-      ride: ride.Ride(
-        key: ride.Key(cast_id: 100, effect_id: Spell4EffectsId(224_965)),
-        mount: ride_support.board(),
-        unit_id: mount,
+      told: ride.Ridden(
+        ride: ride.Ride(
+          key: ride.Key(cast_id: 100, effect_id: Spell4EffectsId(224_965)),
+          mount: ride_support.board(),
+          unit_id: mount,
+        ),
+        level: 3,
+        faction_id: 167,
       ),
       owner_unit_id: owner,
-      level: 3,
-      faction_id: 167,
       place: place_support.live_character_place(),
       server_time: 5000,
     )

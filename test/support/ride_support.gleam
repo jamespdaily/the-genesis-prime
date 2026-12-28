@@ -55,6 +55,11 @@ pub fn board() -> ride.Mount {
   )
 }
 
+/// The mount of Spell4Effects 4742 (Creature2 8725), a ground mount, which has no board.
+pub fn ground() -> ride.Mount {
+  ride.Mount(creature_id: Creature2Id(8725), vehicle_id: 1, board_display_id: 0)
+}
+
 /// The plan of a mount's spell, alone, on the client's tables.
 pub fn planned(spell4_id spell4_id: Int) -> spell_plan.Spell {
   let tables = client_tables.shared()
@@ -144,7 +149,23 @@ pub fn project(
 
 /// `project` at the projector: the rider and every frame written.
 pub fn boarded() -> #(game_connection.State, List(Frame)) {
-  let #(state, steps) = project(state: at_the_projector())
+  boarded_from(state: at_the_projector())
+}
+
+/// The same, with the players of these connections seeing the rider.
+pub fn boarded_seen_by(
+  viewers viewers: List(Int),
+) -> #(game_connection.State, List(Frame)) {
+  boarded_from(state: connection_support.watched_by(
+    state: at_the_projector(),
+    viewers:,
+  ))
+}
+
+fn boarded_from(
+  state state: game_connection.State,
+) -> #(game_connection.State, List(Frame)) {
+  let #(state, steps) = project(state:)
   #(state, frames_of(steps:))
 }
 

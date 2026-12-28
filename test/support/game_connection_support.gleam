@@ -175,6 +175,7 @@ import support/unit_driver
 import support/world_support
 import unit/cast/cast_support
 import unit/cast/class_resource_support
+import unit/life/player_life_support
 import unit/movement/pad_support
 import unit/movement/projector_support
 import unit/spell/strike_support
@@ -2541,21 +2542,32 @@ pub fn moving(
   server_time_ms server_time_ms: Int,
   commands commands: List(relayed_movement.RelayedMovement),
 ) -> move_stamp.Move {
-  move_stamp.Move(unit_id:, generation:, server_time_ms:, commands:)
+  move_stamp.Move(
+    unit_id:,
+    generation:,
+    server_time_ms:,
+    commands:,
+    ride: None,
+    place: player_life_support.place(),
+  )
 }
 
-/// A chunk of a move of the tests' player's unit as its connection sends it to the player of
-/// connection `viewer`, for the sight the map gave that viewer.
+/// A chunk of a move of the tests' player's unit, which ends at `place`, as its connection
+/// sends it to the player of connection `viewer`, for the sight the map gave that viewer.
 pub fn moved_for(
   viewer viewer: Int,
   server_time_ms server_time_ms: Int,
   commands commands: List(relayed_movement.RelayedMovement),
+  place place: Place,
 ) -> move_stamp.Move {
-  moving(
-    unit_id: own_unit_id,
-    generation: viewer_sight(viewer),
-    server_time_ms:,
-    commands:,
+  move_stamp.Move(
+    ..moving(
+      unit_id: own_unit_id,
+      generation: viewer_sight(viewer),
+      server_time_ms:,
+      commands:,
+    ),
+    place:,
   )
 }
 
@@ -2684,7 +2696,12 @@ pub fn event_of(step: Step) -> Event(ConnectionEvent(Message, Answer)) {
     Appears ->
       sent_by_a_peer(news_of(
         unit_id: 9,
-        news: Appeared(unit: another_unit(), generation: generation.first()),
+        news: Appeared(
+          unit: another_unit(),
+          generation: generation.first(),
+          ride: None,
+          place: player_life_support.place(),
+        ),
       ))
     AppearsLater ->
       sent_by_a_peer(news_of(
@@ -2692,6 +2709,8 @@ pub fn event_of(step: Step) -> Event(ConnectionEvent(Message, Answer)) {
         news: Appeared(
           unit: another_unit(),
           generation: generation.after(generation: generation.first()),
+          ride: None,
+          place: player_life_support.place(),
         ),
       ))
     Moves ->
@@ -4879,6 +4898,8 @@ pub fn armor_pressed_at_the_ally(
         news: Appeared(
           unit: UnitCreatePlayer(..another_unit(), unit_id: ally_unit),
           generation: generation.first(),
+          ride: None,
+          place: player_life_support.place(),
         ),
       )),
     )

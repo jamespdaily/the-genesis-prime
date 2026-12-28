@@ -149,6 +149,7 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
       session_epoch: held.saves.session_epoch,
       level: 3,
       path: held.loaded.path,
+      tables: rules.tables,
     )
   let entered = guild.entered(state: held.guild, player:, realm_id: 1).0
   let #(member, _) =

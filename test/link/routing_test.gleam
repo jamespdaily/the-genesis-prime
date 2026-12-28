@@ -430,8 +430,8 @@ pub fn routing_table_test() -> Nil {
         routing.Group,
         "group",
       ),
-      // opcode.0x481 and opcode.0x4b1: the founding and the guild operations.
-      #([0x0481, 0x0490, 0x04B1], routing.Guild, "guild"),
+      // opcode.0x481, opcode.0x4b1 and opcode.0x4b3: the founding and the guild operations.
+      #([0x0481, 0x0490, 0x04B1, 0x04B3], routing.Guild, "guild"),
       // opcode.0xd7: the client sends it from inside 0x038C.
       #([0x00D7], routing.Conversion, "conversion"),
       // opcode.0x1ba, opcode.0x1be and opcode.0x1d2: a custom channel's join, leave
@@ -877,6 +877,7 @@ const owners = [
   #(InsideWorldMessage, 0x0481, CharacterAfterUnit, [PictureFact, PlaceFact]),
   #(InsideWorldMessage, 0x0490, Character, []),
   #(InsideWorldMessage, 0x04B1, Character, []),
+  #(InsideWorldMessage, 0x04B3, Character, []),
   #(InsideWorldMessage, 0x06BD, CharacterAfterUnit, [LifeFact]),
   // The change of the active path, which reads the life for the combat flag and the place for the
   // path log of the zone the player stands in.

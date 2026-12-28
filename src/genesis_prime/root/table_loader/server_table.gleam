@@ -52,6 +52,7 @@ import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/generic_unlock_entry
 import genesis_prime/data/table/generic_unlock_set
+import genesis_prime/data/table/guild_perk
 import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/hook_asset
 import genesis_prime/data/table/housing_build
@@ -388,6 +389,7 @@ pub fn entries() -> List(store.Entry) {
     game_formula.entry(),
     generic_unlock_entry.entry(),
     generic_unlock_set.entry(),
+    guild_perk.entry(),
     guild_standard_part.entry(),
     color_shift.entry(),
     hook_asset.entry(),

@@ -224,10 +224,20 @@ fn watched(number: Int) -> State {
   )
 }
 
+/// `watched` by watch 77, the leader of a group with player 2.
+fn in_group() -> State {
+  feature_support.in_group(
+    state: watched(77),
+    number: 3,
+    leader: groups.id(1),
+    others: [groups.id(2)],
+  )
+}
+
 pub fn group_feature_groups_watch_ended_clears_the_view_test() -> Nil {
   use <- owned_test.run(5000)
   let watch = WatchId(77)
-  let grouped = group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
+  let grouped = in_group()
   let assert Ok(#(after, effects)) =
     group.watch_ended(group: grouped, watch:, end: step.Crashed)
     as "the service's watch is the feature's"
@@ -245,7 +255,7 @@ pub fn group_feature_groups_watch_ended_clears_the_view_test() -> Nil {
     as "the client is out of the group the service held"
   assert list.length(feature_support.frames(effects)) == 1
   assert shell(effects) == [group.StartsRetry(after_ms: retry_ms)]
-  assert after.group == option.None
+  assert after.membership == option.None
 
   let invited =
     group.State(
@@ -316,7 +326,7 @@ pub fn group_feature_only_an_entry_in_a_groups_copy_awaits_no_group_test() -> Ni
 
 pub fn group_feature_groups_watch_stopped_writes_nothing_test() -> Nil {
   use <- owned_test.run(5000)
-  let grouped = group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
+  let grouped = in_group()
   let assert Ok(#(_, effects)) =
     group.watch_ended(group: grouped, watch: WatchId(77), end: step.Stopped)
     as "the service's watch is the feature's"
@@ -664,7 +674,7 @@ pub fn each_group_change_copies_the_group_to_the_unit_test() -> Nil {
       assert #(reason, copied(effects)) == #(reason, [0])
     },
   )
-  let grouped = group.State(..watched(77), group: Some(groups_rule.GroupId(3)))
+  let grouped = in_group()
   assert copied(feature_support.crashed(grouped).1) == [0]
     as "a lost service takes the player out too"
 }
@@ -782,4 +792,45 @@ pub fn a_lost_groups_service_frees_the_clients_queue_test() -> Nil {
       assert #(why, finder_told(again)) == #(why, [])
     },
   )
+}
+
+pub fn group_character_holds_the_characters_of_its_group_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let group = groups_rule.GroupId(3)
+  let after = fn(state, delivery) {
+    feature_support.delivered(state, delivery).0
+  }
+  let joined =
+    after(
+      feature_support.up(1),
+      groups_rule.Joined(
+        roster: groups_rule.Roster(
+          group:,
+          leader: groups.id(1),
+          max_size: 5,
+          members: [groups.leader(1), groups.leader(2)],
+        ),
+      ),
+    )
+  assert group.members(group: joined) == [groups.id(1), groups.id(2)]
+  let added =
+    after(joined, groups_rule.Added(group:, member: groups.leader(3), order: 3))
+  assert group.members(group: added)
+    == [groups.id(1), groups.id(2), groups.id(3)]
+  let removed =
+    after(
+      added,
+      groups_rule.Removed(
+        group:,
+        member: groups.id(2),
+        reason: group_remove_reason.Kicked,
+      ),
+    )
+  assert group.members(group: removed) == [groups.id(1), groups.id(3)]
+  let left =
+    after(removed, groups_rule.Left(group:, reason: group_remove_reason.Left))
+  assert group.members(group: left) == []
+  let #(lost, _) = feature_support.crashed(removed)
+  assert group.members(group: lost) == []
+    as "the service is lost, and its groups with it"
 }

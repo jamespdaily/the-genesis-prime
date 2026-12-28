@@ -22,10 +22,14 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/chat_channel_result
+import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/guild_bank_money_request.{
   GuildBankMoneyRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_count
+import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
+import genesis_prime/data/message/guild_funds
 import genesis_prime/data/message/guild_info_message
 import genesis_prime/data/message/guild_joined
 import genesis_prime/data/message/guild_list
@@ -36,6 +40,7 @@ import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest, GuildOperationRequest,
 }
 import genesis_prime/data/message/guild_own_bank_state
+import genesis_prime/data/message/guild_perk_unlocked
 import genesis_prime/data/message/guild_ranks
 import genesis_prime/data/message/guild_register.{
   type GuildRegister, GuildRegister,
@@ -45,21 +50,26 @@ import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/guild_standard.{GuildStandard}
 import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
+import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
 import genesis_prime/link/message as link_message
+import genesis_prime/platform/groups/groups_rule.{Identity}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
-  type Command, type Delivery, Absent, Addressed, Done, Enter, FromCharacter,
-  InfoChanged, Member, MemberChanged, MessageChanged, RanksChanged, Roster,
-  Standing, Unsettled,
+  type Command, type Delivery, Absent, Addressed, Done, Earned, Enter,
+  FromCharacter, FundsChanged, InfluenceChanged, InfoChanged, Member,
+  MemberChanged, MessageChanged, Notice, RanksChanged, Roster, Standing,
+  TabBought, Unsettled,
 }
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{GuildId}
 import genesis_prime/shared/chat/chat_channel
+import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/guild/guild_tell
 import genesis_prime/shared/unit/copy.{type Nameplate, GuildChanged, Nameplate}
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/message as unit_message
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
@@ -67,9 +77,11 @@ import support/character_rule_driver_support as driver
 import support/character_tables
 import support/facts_support
 import support/game_connection_support
+import support/group_feature_support as feature_support
 import support/guilds_rule_support as guilds
 import support/path_change_support
 import support/path_unlock_support
+import support/place_support
 import support/trainer_support as trainers
 import tools/owned_test
 
@@ -103,6 +115,7 @@ fn player_at(level level: Int) -> Player {
     session_epoch: guilds.session_epoch(),
     level:,
     path: 1,
+    tables: character_tables.shared(),
   )
 }
 
@@ -1450,4 +1463,281 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
       ),
     )
   assert ids(effects) == []
+}
+
+pub fn character_kill_at_the_highest_level_still_tells_its_experience_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(medic, rules) = driver.a_medic_at(level: 50)
+  let own = store.character_id_number(medic.character.loaded.character_id)
+  let state =
+    State(
+      ..medic.character,
+      guild: a_member(),
+      group: feature_support.in_group(
+        state: medic.character.group,
+        number: 1,
+        leader: Identity(realm_id: realm, character_id: own),
+        others: [Identity(realm_id: realm, character_id: own + 1)],
+      ),
+    )
+  // The weight of creature 1939's difficulty row is 0.2: 75,000 of level 50, a quarter of it
+  // for a kill, a fifth of that.
+  let credit =
+    Credit(
+      unit_id: driver.killed_unit_id,
+      creature_id: Creature2Id(1939),
+      faction_id: Faction2Id(219),
+      level: 50,
+      place: place_support.live_character_place(),
+      corpse_for_ms: driver.corpse_for_ms,
+      share: kill_credit.Full,
+      checklist_index: 0,
+    )
+  let #(_, outs) =
+    character_rule.step(
+      state:,
+      rules:,
+      now: world_entry_support.now(),
+      message: character_message.Event(
+        from: medic.unit.address,
+        facts: facts_support.none(),
+        event: character_message.Killed(credit:),
+      ),
+    )
+  assert results(written(outs)) == []
+  assert list.all(written(outs), fn(frame) {
+    frame.message_id != experience_gained.message_id
+  })
+    as "the highest level gains nothing"
+  // The character is told to the service again too, its level not being the one of the view.
+  let kills =
+    list.filter(told_by(outs), fn(command) {
+      case command {
+        Earned(..) -> True
+        _ -> False
+      }
+    })
+  assert kills
+    == [
+      Earned(experience: 3750, group: [
+        store.character_id(own),
+        store.character_id(own + 1),
+      ]),
+    ]
+}
+
+pub fn guild_character_sends_the_influence_first_and_the_perk_last_at_a_purchase_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let guild = GuildId(7)
+  let #(state, first) =
+    given(
+      a_member(),
+      InfluenceChanged(guild:, influence: 200_000, bonus_used: 0),
+    )
+  let #(state, second) = given(state, TabBought(guild:, tab: 0))
+  let #(_, third) =
+    given(
+      state,
+      Notice(
+        guild:,
+        result: guild_result.BankTabBought,
+        name: "Abe",
+        rank_index: 0,
+      ),
+    )
+  let sent = frames(list.flatten([first, second, third]))
+  assert list.map(sent, fn(frame) { frame.message_id })
+    == [
+      guild_funds.message_id,
+      guild_bank_tab_count.message_id,
+      guild_perk_unlocked.message_id,
+      guild_result_notice.message_id,
+    ]
+  let assert [funds] =
+    bot_frames.decoded(sent, guild_funds.message_id, guild_funds.decode)
+  assert #(funds.influence, funds.bonus_influence_remaining)
+    == #(200_000, 200_000)
+  let assert [count] =
+    bot_frames.decoded(
+      sent,
+      guild_bank_tab_count.message_id,
+      guild_bank_tab_count.decode,
+    )
+  assert #(count.guild_id, count.count) == #(7, 1)
+  let assert [perk] =
+    bot_frames.decoded(
+      sent,
+      guild_perk_unlocked.message_id,
+      guild_perk_unlocked.decode,
+    )
+  assert #(perk.guild_id, perk.perk_id) == #(7, 36)
+  let assert [notice] =
+    bot_frames.decoded(
+      sent,
+      guild_result_notice.message_id,
+      guild_result_notice.decode,
+    )
+  assert #(notice.result, notice.name) == #(guild_result.BankTabBought, "Abe")
+}
+
+/// The feature of a member of the guild 7 that holds `influence`, `bonus_used` of the day's
+/// pool, `money` in the bank and these bought tabs, and what it was sent for it.
+fn holding(
+  influence influence: Int,
+  bonus_used bonus_used: Int,
+  money money: Int,
+  tabs tabs: List(String),
+) -> #(Feature, List(Effect)) {
+  let standing =
+    store.GuildStanding(
+      ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+      influence:,
+      bonus_used:,
+      bank_money: money,
+      bank_tabs: tabs,
+    )
+  given(
+    entered(),
+    Standing(guild: Some(standing), online_count: 1, enter_number: 1),
+  )
+}
+
+pub fn guild_character_login_shows_influence_tabs_names_and_perks_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(_, effects) =
+    holding(influence: 600_000, bonus_used: 50_000, money: 0, tabs: [
+      "Herbs",
+      "Ore",
+    ])
+  let assert [message] =
+    bot_frames.decoded(
+      frames(effects),
+      guild_list.message_id,
+      guild_list.decode,
+    )
+    as "one 0x497"
+  let assert [shown] = message.guilds as "the guild"
+  assert #(shown.influence, shown.bonus_influence_remaining)
+    == #(600_000, 150_000)
+  assert #(
+      shown.bank_tab_count,
+      shown.bank_tab_name_1,
+      shown.bank_tab_name_2,
+      shown.bank_tab_name_3,
+    )
+    == #(2, "Herbs", "Ore", "")
+  // Perk n is bit n of the first word: BankTab1 is perk 36 and BankTab2 perk 3.
+  let bits = int.bitwise_shift_left(1, 36) + int.bitwise_shift_left(1, 3)
+  assert shown.unlocked_perks == <<bits:size(64)-little, 0:size(64)>>
+}
+
+/// The influence, bonus left and money of the one 0x48d among the effects.
+fn funds_shown(effects: List(Effect)) -> #(Int, Int, Int) {
+  let assert [funds] =
+    bot_frames.decoded(
+      frames(effects),
+      guild_funds.message_id,
+      guild_funds.decode,
+    )
+    as "one 0x48d"
+  #(funds.influence, funds.bonus_influence_remaining, funds.money)
+}
+
+pub fn guild_character_a_money_move_keeps_the_influence_shown_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let guild = GuildId(7)
+  let #(state, _) =
+    holding(influence: 600_000, bonus_used: 50_000, money: 900, tabs: [])
+  let #(state, moved) = given(state, FundsChanged(guild:, money: 5000))
+  assert funds_shown(moved) == #(600_000, 150_000, 5000)
+  let #(_, earned) =
+    given(
+      state,
+      InfluenceChanged(guild:, influence: 700_000, bonus_used: 100_000),
+    )
+  assert funds_shown(earned) == #(700_000, 100_000, 5000)
+}
+
+pub fn guild_character_a_standing_with_other_funds_alone_sends_the_funds_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let standing = fn(influence, bonus_used, money) {
+    Standing(
+      guild: Some(
+        store.GuildStanding(
+          ..guilds.standing(1, guild: 7, rank: 0, members: 2),
+          influence:,
+          bonus_used:,
+          bank_money: money,
+        ),
+      ),
+      online_count: 1,
+      enter_number: 1,
+    )
+  }
+  let #(state, _) = given(entered(), standing(600_000, 50_000, 900))
+  let rows = [
+    // A level gained after midnight (UTC), when nothing of the pool is used.
+    #("the bonus", standing(600_000, 0, 900), #(600_000, 200_000, 900)),
+    #("the influence", standing(700_000, 50_000, 900), #(700_000, 150_000, 900)),
+    #("the money", standing(600_000, 50_000, 500), #(600_000, 150_000, 500)),
+  ]
+  list.each(rows, fn(row) {
+    let #(what, standing, funds) = row
+    let #(_, effects) = given(state, standing)
+    assert ids(effects) == [guild_funds.message_id] as what
+    assert funds_shown(effects) == funds as what
+  })
+}
+
+pub fn guild_character_refuses_a_perk_that_is_no_tab_and_an_operation_in_the_wrong_message_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let buys = fn(perk) {
+    guild.operated(
+      state: a_member(),
+      player: player(),
+      request: GuildOperationRequest(
+        ..an_operation(guild_operation.UnlockPerk),
+        data: perk,
+      ),
+      realm_id: realm,
+      now_ms: 0,
+    ).1
+  }
+  let asks_a_tab = fn(operation, data) {
+    guild.tab_asked(
+      state: a_member(),
+      player: player(),
+      request: GuildBankTabRequest(
+        realm_id: realm,
+        guild_id: 7,
+        rank: 0,
+        data:,
+        name: "Herbs",
+        operation:,
+      ),
+      realm_id: realm,
+      now_ms: 0,
+    ).1
+  }
+  list.each(
+    [
+      #("no such perk", buys(9999), guild_result.PerkDoesNotExist),
+      #("a perk that is no tab", buys(6), guild_result.UnableToProcess),
+      #(
+        "a purchase in 0x4b3",
+        asks_a_tab(guild_operation.UnlockPerk, 36),
+        guild_result.UnableToProcess,
+      ),
+      #(
+        "a tab's name in 0x4b1",
+        operated(a_member(), guild_operation.RenameBankTab).1,
+        guild_result.UnableToProcess,
+      ),
+    ],
+    fn(one) {
+      let #(name, effects, result) = one
+      assert results(frames(effects)) == [result] as name
+      assert told(effects) == [] as name
+    },
+  )
 }
