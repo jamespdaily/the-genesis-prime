@@ -3532,7 +3532,9 @@ fn load_checks(
           can_move:,
         )
         |> result.map(fn(worked) {
-          let worked = #(worked.0, worked.1, bases)
+          // A stub: the list held for a spawn is not yet the creature's.
+          let held = list.map(bases, fn(entry) { #(entry.0, entry.1 +. 1.0) })
+          let worked = #(worked.0, worked.1, held)
           #(worked, dict.insert(shared, key, worked))
         })
       }
