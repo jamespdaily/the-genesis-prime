@@ -5,8 +5,9 @@
 ////
 //// ```
 //// 0x7EA {banker, 72} ──▶ the banker's window is held; the client opens it itself
-//// 0x4A8 ──▶ checked ──▶ BankMoney asked of the guilds service ──▶ 0x919, 0x4A1
+//// 0x4A8 ──▶ checked ──▶ BankMoney asked of the guilds service ──▶ 0x919
 ////                        every member online ◀── FundsChanged ──▶ 0x48D
+////                                  the asker ◀── BankUseChanged ──▶ 0x4A1
 //// 0x4B1 {31, 1000} ──▶ BankLog ──▶ 0x489
 //// ```
 

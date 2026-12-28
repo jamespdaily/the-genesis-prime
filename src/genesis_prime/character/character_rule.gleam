@@ -6508,41 +6508,37 @@ fn bank_money_asked(
   }
 }
 
-/// The guilds service's answer to a money move: the purse as the store holds it (0x0919) and
-/// what the character has taken today (0x04A1), or why nothing moved. The bank's own money
-/// (0x048D) reaches it as every member.
+/// The guilds service's answer to a money move: the purse as the store holds it (0x0919), or
+/// why nothing moved. The bank's money (0x048D) and what the character has taken today
+/// (0x04A1) follow as the service's deliveries.
 fn bank_money_answered(
   state state: State,
   guild guild: store.GuildId,
   seq seq: Int,
-  answer answer: Result(#(Int, store.BankUse), guild_result.GuildResult),
+  answer answer: Result(Int, guild_result.GuildResult),
 ) -> #(State, List(Out)) {
   case answer {
     Error(result) -> {
       let store.GuildId(guild_id) = guild
       guild_refused(state:, seq:, guild_id:, result:)
     }
-    Ok(#(total, own_use)) -> {
+    Ok(total) -> {
       let currencies =
         currency.with_amount(
           currencies: state.currencies,
           currency_type_id: currency.credits_type,
           total:,
         )
-      let #(state, parts) =
-        guild_parts(
-          state: State(..state, currencies:),
-          decided: guild.moved(state: state.guild, guild:, own_use:),
-        )
-      let #(logs, frames, carried) =
-        sorted(effects: parts, by: fn(part) { part })
-      let purse =
-        currency.changed_frame(currency_type_id: currency.credits_type, total:)
       intent_settled(
-        state:,
+        state: State(..state, currencies:),
         seq:,
-        before: list.append(logs, carried),
-        frames: [purse, ..frames],
+        before: [],
+        frames: [
+          currency.changed_frame(
+            currency_type_id: currency.credits_type,
+            total:,
+          ),
+        ],
         told: quiet,
         copied: [],
       )

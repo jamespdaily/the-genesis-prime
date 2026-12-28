@@ -1073,13 +1073,9 @@ pub type Next {
   ReadMap(answer: map_message.Outgoing)
   /// The trades service's answer to a `Ready` (`Readying`), which the trade feature reads.
   ReadTrades(delivery: trades_rule.Delivery)
-  /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits and
-  /// what the character has taken from the bank today, or why nothing was written.
-  ReadBank(
-    guild: GuildId,
-    seq: Int,
-    answer: Result(#(Int, store.BankUse), GuildResult),
-  )
+  /// What became of a money move with the guild bank (`BankingGuild`): the purse's credits, or
+  /// why nothing was written.
+  ReadBank(guild: GuildId, seq: Int, answer: Result(Int, GuildResult))
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -1428,7 +1424,7 @@ fn next_of_the_guilds(
   case outcome {
     Banked(delivery: guilds_rule.BankAnswered(answer:)) ->
       case answer {
-        guilds_rule.Moved(purse:, own_use:) -> read(Ok(#(purse, own_use)))
+        guilds_rule.Moved(purse:) -> read(Ok(purse))
         guilds_rule.Refused(result:) -> read(Error(result))
         guilds_rule.Unknown -> lost("whether the store moved it is unknown")
       }

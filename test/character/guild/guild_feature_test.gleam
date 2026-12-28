@@ -19,6 +19,7 @@ import genesis_prime/character/guild/guild.{
 }
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/item/currency
+import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/chat_channel_result
 import genesis_prime/data/message/guild_bank_asked
@@ -965,13 +966,30 @@ pub fn guild_character_bank_window_opens_only_at_a_banker_in_reach_test() -> Nil
   out_of_range(a_member_at_the_banker(), 50.0, "walked away")
 }
 
+/// The character's rule given what the service sent it.
+fn sent_by_guilds(
+  state: State,
+  rules: Rules,
+  delivery: Delivery,
+) -> #(State, List(Out)) {
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_message.GuildDelivered(addressed: Addressed(
+      to: state.character_id,
+      delivery:,
+    )),
+  )
+}
+
 pub fn guild_character_money_answer_sends_purse_use_and_no_result_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) = a_member_at_the_banker()
   let answer_to = fn(amount, answer) {
     let #(asked, _) = moved_money(state:, rules:, amount:, gap: 1.0)
     let #(after, outs) = answered(asked, rules, banked(answer))
-    #(currency.credits(currencies: after.currencies), written(outs))
+    #(after, currency.credits(currencies: after.currencies), written(outs))
   }
   let used = fn(frames) {
     bot_frames.decoded(
@@ -998,20 +1016,66 @@ pub fn guild_character_money_answer_sends_purse_use_and_no_result_test() -> Nil 
     ],
     fn(row) {
       let #(name, amount, after, taken) = row
-      let own_use = store.BankUse(money_taken: taken, repair_spent: 0)
-      let #(credits, frames) =
-        answer_to(amount, guilds_rule.Moved(after, own_use))
+      let #(moved, credits, frames) =
+        answer_to(amount, guilds_rule.Moved(after))
       assert credits == after as name
       assert sent(frames, 0x0919) as name
-      assert used(frames) == [#(realm, 7, taken, 0)] as name
-      assert results(frames) == [] as name
+      let #(_, outs) =
+        sent_by_guilds(
+          moved,
+          rules,
+          guilds_rule.BankUseChanged(
+            guild: GuildId(7),
+            bank_use: store.BankUse(money_taken: taken, repair_spent: 0),
+          ),
+        )
+      assert used(written(outs)) == [#(realm, 7, taken, 0)] as name
+      assert results(list.append(frames, written(outs))) == [] as name
     },
   )
-  let #(credits, frames) =
+  let #(_, credits, frames) =
     answer_to(60, guilds_rule.Refused(guild_result.InsufficientMoneyInGuild))
   assert credits == purse
   assert results(frames) == [guild_result.InsufficientMoneyInGuild]
   assert !sent(frames, 0x0919) && used(frames) == []
+}
+
+/// The service answers a settle before it takes the move, and the connection, which waits for
+/// the move's answer alone, reads that settle's standing after it.
+pub fn guild_character_day_use_outlives_an_older_standing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_member_at_the_banker()
+  let #(state, _) = moved_money(state:, rules:, amount: 60, gap: 1.0)
+  let used = store.BankUse(money_taken: 60, repair_spent: 0)
+  let #(state, _) =
+    answered(state, rules, banked(guilds_rule.Moved(purse + 60)))
+  let older =
+    Standing(
+      guild: Some(guilds.standing(1, guild: 7, rank: 0, members: 3)),
+      online_count: 1,
+      enter_number: state.guild.enter_number,
+    )
+  let state =
+    list.fold(
+      [
+        older,
+        guilds_rule.FundsChanged(guild: GuildId(7), money: 940),
+        guilds_rule.BankUseChanged(guild: GuildId(7), bank_use: used),
+      ],
+      state,
+      fn(state, delivery) { sent_by_guilds(state, rules, delivery).0 },
+    )
+  let assert Some(shown) = state.guild.guild as "a member still"
+  assert #(shown.member_count, shown.bank_money, shown.bank_use)
+    == #(3, 940, used)
+}
+
+pub fn guild_character_mailed_bank_lists_the_mail_at_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, rules) = a_bank_member()
+  let state = State(..state, mail: mail.Listed(own_realm: realm, mails: []))
+  let #(_, outs) = sent_by_guilds(state, rules, guilds_rule.BankMailed)
+  assert asks(outs) == [character_ask.ListingMail(listing: mail.MailCame)]
 }
 
 pub fn guild_character_leaving_unit_sends_no_guild_request_test() -> Nil {

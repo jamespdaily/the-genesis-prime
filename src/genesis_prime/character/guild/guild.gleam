@@ -14,7 +14,8 @@
 ////   an operation while one is out ──▶ waits; that `Done` ──▶ tell the first that waits
 //// invite ──▶ `guild_invite`, whose effects are carried out here
 //// ranks, a text or a member's record changed ──▶ the view, then 0x4C5, 0x4A5, 0x48F or 0x4A3
-//// bank money changed ──▶ the view, then 0x48D (`guild_bank` writes the bank's frames)
+//// bank money or the day's use changed ──▶ the view, then 0x48D or 0x4A1 (`guild_bank` writes
+////   the bank's frames)
 //// log request (0x4B1, 31) ──▶ tell BankLog; its lines ──▶ 0x489; its `Done` ends it
 //// guild and officer chat ──▶ `may_say` and `hears` read the view's rank
 //// ```
@@ -76,9 +77,10 @@ import genesis_prime/data/message/guild_standard_part.{
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guilds_rule.{
   type Addressed, type Command, type Member, Absent, BankLog, BankLogRead,
-  BankMailed, Change, ChangeRequest, Done, Enter, FromCharacter, FundsChanged,
-  InfoChanged, LogRequest, MemberChanged, MemberGone, MessageChanged, Notice,
-  RanksChanged, Roster, RosterPart, RosterRequest, Standing, Unsettled,
+  BankMailed, BankUseChanged, Change, ChangeRequest, Done, Enter, FromCharacter,
+  FundsChanged, InfoChanged, LogRequest, MemberChanged, MemberGone,
+  MessageChanged, Notice, RanksChanged, Roster, RosterPart, RosterRequest,
+  Standing, Unsettled,
 }
 import genesis_prime/platform/last_online
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -506,24 +508,6 @@ pub fn bank_asked(
   }
 }
 
-/// The character's own money move was made: the view holds what it has taken today, which
-/// 0x4A1 tells the client.
-pub fn moved(
-  state state: State,
-  guild guild: GuildId,
-  own_use own_use: store.BankUse,
-) -> #(State, List(Effect)) {
-  let state =
-    kept(state, guild, fn(shown) { GuildStanding(..shown, bank_use: own_use) })
-  noticed(state, guild, [
-    Send(guild_bank.own_use(
-      realm_id: state.realm_id,
-      guild_id: number(guild),
-      use_: own_use,
-    )),
-  ])
-}
-
 /// A request refused with `result` about `name`; the state is as it was.
 fn refusal(
   state: State,
@@ -872,6 +856,17 @@ pub fn delivered(
               realm_id: state.realm_id,
               guild_id: number(guild),
               money:,
+            )),
+          ])
+        }
+        BankUseChanged(guild:, bank_use:) -> {
+          let state =
+            kept(state, guild, fn(shown) { GuildStanding(..shown, bank_use:) })
+          noticed(state, guild, [
+            Send(guild_bank.own_use(
+              realm_id: state.realm_id,
+              guild_id: number(guild),
+              use_: bank_use,
             )),
           ])
         }
@@ -1322,6 +1317,7 @@ pub fn gaps() -> List(gap.Entry) {
       "The authenticator bit of a rank's tab rights is stored and never asked for.",
       "The bank window's own use of today is not renewed at midnight (UTC): it shows the old day's until the next money move.",
       "The war party bank (interaction kind 73) is refused.",
+      "The letter that brings a disbanded guild's money shows no sender's name: the client has no text for the name of its creature.",
       "Influence and war coins (0x048D) are not built and sent as 0.",
       "A founder's holomark parts are only checked to exist, not matched to a slot; colours are unchecked; a standard is sent as zero (0x0481, 0x04D0).",
       "War parties, arena teams, circles and communities (guild types 2 to 7 of 0x0481) are not built.",

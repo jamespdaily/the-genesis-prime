@@ -31,7 +31,8 @@
 ////          texts:   MessageChanged or InfoChanged ──▶ the members online
 ////          each:    Done ──▶ actor
 //// bank:    conn ── BankMoney, asked ──▶ guilds ── ChangeGuild(MoveMoney) ──▶ store
-////          guilds ── BankAnswered ──▶ the asker; FundsChanged ──▶ the members online
+////          guilds ── BankAnswered ──▶ the asker; FundsChanged ──▶ the members online;
+////                    BankUseChanged ──▶ the asker
 //// log:     conn ── BankLog ──▶ guilds ── ReadGuildBankLog ──▶ store
 ////          guilds ── BankLogRead, Done ──▶ conn
 //// delete:  link ── CharacterGone ──▶ guilds ── CountGuildMembers ──▶ store
@@ -158,9 +159,8 @@ pub type Request {
 
 /// What the service answers a `BankMoney`.
 pub type BankAnswer {
-  /// The credits moved: the purse holds `purse`, and the character has taken `own_use` from the
-  /// bank today.
-  Moved(purse: Int, own_use: store.BankUse)
+  /// The credits moved, and the purse holds `purse`.
+  Moved(purse: Int)
   /// Nothing was written, and `result` says why.
   Refused(result: GuildResult)
   /// The store may or may not have committed the move.
@@ -188,6 +188,9 @@ pub type Delivery {
   BankAnswered(answer: BankAnswer)
   /// 0x48D: the money in the guild's bank is now `money`.
   FundsChanged(guild: GuildId, money: Int)
+  /// 0x4A1: the character has taken `bank_use` from the bank today. The asker of a move is sent
+  /// it here and not in the answer, which it reads before a `Standing` sent earlier.
+  BankUseChanged(guild: GuildId, bank_use: store.BankUse)
   /// 0x489: the newest lines of the guild's money log, the newest first.
   BankLogRead(guild: GuildId, entries: List(store.BankLogEntry))
   /// The money of the bank of the guild the character disbanded has gone to it by mail.
@@ -961,8 +964,8 @@ fn change_answered(
 }
 
 /// The store's answer to a bank move: the asker is answered first, then each member online is
-/// told the bank's money. With no certain answer the asker is told `Unknown` before anything is
-/// settled, and the settle sends it no second answer.
+/// told the bank's money, and the asker what it has taken today. With no certain answer the
+/// asker is told `Unknown` before anything is settled, and the settle sends it no second answer.
 fn money_answered(
   state state: State,
   actor actor: CharacterId,
@@ -982,8 +985,11 @@ fn money_answered(
       let funds = FundsChanged(guild:, money: bank_money)
       done(
         #(state, [
-          reply(Moved(purse:, own_use:)),
-          ..to_each(state, online_members(state, guild), [funds])
+          reply(Moved(purse:)),
+          ..list.append(
+            to_each(state, online_members(state, guild), [funds]),
+            send(state, actor, BankUseChanged(guild:, bank_use: own_use)),
+          )
         ]),
       )
     }
