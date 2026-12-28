@@ -1071,6 +1071,7 @@ pub fn family_rows() -> List(Row) {
         "channel_retry_timer",
         "who_resend_timer",
         "friend_round_timer",
+        "account_round_timer",
         "connection_world.deadline_due",
       ],
       cover: Independent(not_a_relation_fact),
