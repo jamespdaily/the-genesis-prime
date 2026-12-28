@@ -52,10 +52,8 @@ pub fn answered(
   now now: Now,
   reading reading: character_ask.AchievementReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadSavingAchievements(changes:, answer:) ->
-      achievements_answered(state:, rules:, now:, changes:, answer:)
-  }
+  let character_ask.ReadSavingAchievements(changes:, answer:) = reading
+  achievements_answered(state:, rules:, now:, changes:, answer:)
 }
 
 /// The state with the recipes that the completed achievements among `changes` reward and the

@@ -79,10 +79,8 @@ pub fn answered(
   now now: Now,
   reading reading: character_ask.QuestReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
-      turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
-  }
+  let character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) = reading
+  turn_in_answered(state:, rules:, now:, turn_in:, facts:, seq:, answer:)
 }
 
 /// A request to talk to a unit: the dialog or the vendor's window opens (a tradeskill trainer's window

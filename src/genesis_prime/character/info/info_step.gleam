@@ -26,10 +26,8 @@ pub fn answered(
   now _now: Now,
   reading reading: character_ask.InfoReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadInfo(asked:, answer:) ->
-      info_read(state:, asked:, answer:)
-  }
+  let character_ask.ReadInfo(asked:, answer:) = reading
+  info_read(state:, asked:, answer:)
 }
 
 /// The client asked who the character `asked.character_id` of `asked.realm` is. A realm that is

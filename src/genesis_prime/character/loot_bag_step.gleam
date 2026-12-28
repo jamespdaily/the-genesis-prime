@@ -30,27 +30,25 @@ pub fn answered(
   now now: Now,
   reading reading: character_ask.LootBagReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadOpeningBag(
-      bag:,
-      bag_after:,
-      yields:,
-      placed:,
-      satchel:,
-      answer:,
-    ) ->
-      loot_bag_answered(
-        state:,
-        rules:,
-        now:,
-        bag:,
-        bag_after:,
-        yields:,
-        placed:,
-        satchel:,
-        answer:,
-      )
-  }
+  let character_ask.ReadOpeningBag(
+    bag:,
+    bag_after:,
+    yields:,
+    placed:,
+    satchel:,
+    answer:,
+  ) = reading
+  loot_bag_answered(
+    state:,
+    rules:,
+    now:,
+    bag:,
+    bag_after:,
+    yields:,
+    placed:,
+    satchel:,
+    answer:,
+  )
 }
 
 /// The client's salvage request for an item (0x015E), decided by `loot_bag.decide`. A request

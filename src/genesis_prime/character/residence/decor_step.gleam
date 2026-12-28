@@ -43,10 +43,8 @@ pub fn answered(
   now now: Now,
   reading reading: character_ask.DecorReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadDecor(save:, answer:) ->
-      decor_answered(state:, rules:, now:, save:, answer:)
-  }
+  let character_ask.ReadDecor(save:, answer:) = reading
+  decor_answered(state:, rules:, now:, save:, answer:)
 }
 
 /// What the client asks of the house plot's plug and its house: the plug list, a press of one

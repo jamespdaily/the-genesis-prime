@@ -61,27 +61,25 @@ pub fn answered(
   now now: Now,
   reading reading: character_ask.LootReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadTakingCash(
-      loot_id:,
-      currency_type_id:,
-      held:,
-      looter_unit_id:,
-      taxing:,
-      answer:,
-    ) ->
-      cash_taken_answered(
-        state:,
-        rules:,
-        now:,
-        loot_id:,
-        currency_type_id:,
-        held:,
-        looter_unit_id:,
-        taxing:,
-        answer:,
-      )
-  }
+  let character_ask.ReadTakingCash(
+    loot_id:,
+    currency_type_id:,
+    held:,
+    looter_unit_id:,
+    taxing:,
+    answer:,
+  ) = reading
+  cash_taken_answered(
+    state:,
+    rules:,
+    now:,
+    loot_id:,
+    currency_type_id:,
+    held:,
+    looter_unit_id:,
+    taxing:,
+    answer:,
+  )
 }
 
 /// The first owed item is started. A drop asks the host for the entropy its pick takes, with

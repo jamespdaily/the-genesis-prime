@@ -28,10 +28,8 @@ pub fn answered(
   now _now: Now,
   reading reading: character_ask.CurrencyReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadGranting(grant:, answer:) ->
-      grant_answered(state:, rules:, grant:, answer:)
-  }
+  let character_ask.ReadGranting(grant:, answer:) = reading
+  grant_answered(state:, rules:, grant:, answer:)
 }
 
 /// A development command's `!currency`: the info line, then the store is asked to set the

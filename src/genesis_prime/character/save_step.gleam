@@ -56,10 +56,8 @@ pub fn answered(
   now now: Now,
   reading reading: character_ask.SaveReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadSave(then:, answer:) ->
-      save_answered(state:, rules:, now:, then:, answer:)
-  }
+  let character_ask.ReadSave(then:, answer:) = reading
+  save_answered(state:, rules:, now:, then:, answer:)
 }
 
 /// A save of the player's place is over, whatever its answer: `lines` are what the answer said,

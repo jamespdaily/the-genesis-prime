@@ -52,10 +52,8 @@ pub fn answered(
   now _now: Now,
   reading reading: character_ask.AbilityReading,
 ) -> #(State, List(Out)) {
-  case reading {
-    character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) ->
-      amp_reset_answered(state:, rules:, saved:, frames:, seq:, answer:)
-  }
+  let character_ask.ReadResettingAmps(saved:, frames:, seq:, answer:) = reading
+  amp_reset_answered(state:, rules:, saved:, frames:, seq:, answer:)
 }
 
 /// The client's 0x0151, judged by `amp_reset.take` against the level, the credits, the life and
