@@ -32,6 +32,29 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
+/// The answer to an ask of this feature (`character_ask.HomeReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.HomeReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadHomeFound(by:, name:, seq:, facts:, answer:) ->
+      home_found(state:, rules:, by:, name:, seq:, facts:, answer:)
+    character_ask.ReadHomeRead(rows:, facts:, answer:) ->
+      home_read(state:, rules:, rows:, facts:, answer:)
+    character_ask.ReadPrivacySaved(level:, seq:, answer:) ->
+      privacy_saved(state:, level:, seq:, answer:)
+    character_ask.ReadHomesListed(seq:, answer:) ->
+      homes_listed(state:, rules:, seq:, answer:)
+    character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
+      settle_answered(state:, answer:)
+    character_ask.ReadSettling(asker: character_ask.HousingQuest, answer:) ->
+      home_answered(state:, answer:)
+  }
+}
+
 /// A press of a visit or of the way home (`visit.judge`): the store is asked whose home a name
 /// or an identity is, or the player goes home, or is told why not.
 pub fn visit_asked(

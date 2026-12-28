@@ -20,6 +20,8 @@
 import bots/bot_frames
 import bots/game_client.{type Game}
 import bots/guild_bot
+import bots/item_bot
+import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/chat_line
 import genesis_prime/data/message/chat_line_accepted
 import genesis_prime/data/message/guild_bank_bag_move.{GuildBankBagMove}
@@ -29,6 +31,7 @@ import genesis_prime/data/message/guild_bank_item_removed
 import genesis_prime/data/message/guild_bank_tab
 import genesis_prime/data/message/guild_bank_tab_count
 import genesis_prime/data/message/guild_bank_tab_names
+import genesis_prime/data/message/guild_flags
 import genesis_prime/data/message/guild_funds
 import genesis_prime/data/message/guild_invite
 import genesis_prime/data/message/guild_joined
@@ -46,15 +49,23 @@ import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
 import genesis_prime/data/message/guild_roster
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/vendor_repair.{VendorRepair}
+import genesis_prime/data/message/vendor_repair_done
+import genesis_prime/platform/guilds/guilds_rule
+import genesis_prime/platform/service/service.{TellCall}
 import genesis_prime/platform/socket/frame.{type Frame}
-import genesis_prime/platform/step/step
-import genesis_prime/platform/store/store.{AccountId}
+import genesis_prime/platform/step/step.{ConnectionId}
+import genesis_prime/platform/store/store.{AccountId, GuildId}
+import genesis_prime/platform/store/worker
+import genesis_prime/root/server
 import gleam/dynamic/decode
 import gleam/function
 import gleam/int
 import gleam/list
 import gleam/string
+import platform/store/account_store_support
 import pog
+import root/ask_support
 import support/character_support
 import support/character_tables
 import support/database_support
@@ -63,6 +74,7 @@ import support/game_wire_support.{await_settled, new_player_at_level, send_play}
 import support/login_support
 import support/message_support
 import support/path_unlock_support
+import support/vendor_support
 import tools/owned_test
 
 /// The guild registrar, Creature2 31736 (`activationFlags` 0x100).
@@ -229,6 +241,15 @@ fn two_prepared(
       time:,
       tutorial: False,
     )
+  two_on(started:, time:, prepare:)
+}
+
+/// `two_prepared` on a server already started.
+fn two_on(
+  started started: login_support.Started,
+  time time: Time,
+  prepare prepare: fn(pog.Connection, Int, Int) -> Nil,
+) -> TwoInAGuild {
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(ab, ab_id) =
     new_player_at_level(
@@ -625,15 +646,7 @@ pub fn guild_bank_two_members_see_each_others_deposit_test() -> Nil {
 
   // The line is made a day old on the server's clock.
   let pool = pog.named_connection(started.settings.pool.pool_name)
-  let now_unix_ms = step.unix_milliseconds(driven_time.now(time:))
-  let assert Ok(pog.Returned(rows: [entry_id], ..)) =
-    pog.query(
-      "update guild_bank_log set at = to_timestamp($1::bigint / 1000.0) - interval '1 day' returning entry_id",
-    )
-    |> pog.parameter(pog.int(now_unix_ms))
-    |> pog.returning(decode.at([0], decode.int))
-    |> pog.execute(pool)
-    as "the one line of the log"
+  let entry_id = day_old_line(time:, pool:)
   guild_bot.operate_rank(
     game: ab,
     realm_id: created.realm_id,
@@ -982,4 +995,243 @@ fn counted_rows(pool: pog.Connection, query: String) -> Int {
     |> pog.execute(pool)
     as { "one number is read by " <> query }
   number
+}
+
+/// Makes the one line of a bank log a day old on the server's clock, and gives its id.
+fn day_old_line(time time: Time, pool pool: pog.Connection) -> Int {
+  let now_unix_ms = step.unix_milliseconds(driven_time.now(time:))
+  let assert Ok(pog.Returned(rows: [entry_id], ..)) =
+    pog.query(
+      "update guild_bank_log set at = to_timestamp($1::bigint / 1000.0) - interval '1 day' returning entry_id",
+    )
+    |> pog.parameter(pog.int(now_unix_ms))
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the one line of the log"
+  entry_id
+}
+
+/// A weapon of Item2 13176 the founder carries, broken, so that a repair of all has a cost.
+const worn_weapon = 900_010
+
+// Whole server: a guild's repair and its tax cross a real connection, the route of 0x14C, the guilds service and the store, and reach the client as the bank's new sum and the repair log. No kill drops money yet, so the take of the looted money is asked of the running store and told to the running service, which is what the character's rule does (`guild_tax_rule_test`)
+pub fn guild_repair_and_tax_reach_the_bank_and_its_log_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  // The banker sells too, so that it repairs: every vendor unit does (`0x14050ce90`).
+  let started =
+    game_wire_support.start_with_world_data_over(
+      folder:,
+      content: character_tables.content_tables(),
+      time:,
+      adjusted: fn(settings) {
+        let adjusted =
+          game_wire_support.game_adjusted(
+            tables: character_tables.shared(),
+            tutorial: False,
+            numbers: function.identity,
+            game: function.identity,
+          )(settings)
+        server.Settings(
+          ..adjusted,
+          game: server.Served(..adjusted.game, settings: fn() {
+            connection_state.Settings(
+              ..adjusted.game.settings(),
+              vendors: vendor_support.stocking(creature_ids: [banker]),
+            )
+          }),
+        )
+      },
+    )
+  let TwoInAGuild(
+    started:,
+    ab:,
+    ab_id:,
+    ab_have:,
+    zed:,
+    created:,
+    banker_unit:,
+    ..,
+  ) =
+    two_on(started:, time:, prepare: fn(pool, ab_id, _) {
+      let assert Ok(_) =
+        pog.query(
+          "insert into character_item (item_guid, character_id, item2_id, location, bag_index,
+           stack_count, random_stats, charges, item_flags, durability_lost)
+           overriding system value values ($1, $2, 13176, 1, 0, 1, 0, 0, 0, 25)",
+        )
+        |> pog.parameter(pog.int(worn_weapon))
+        |> pog.parameter(pog.int(ab_id))
+        |> pog.execute(pool)
+        as "the founder carries a broken weapon"
+      Nil
+    })
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(_) =
+    pog.query("update \"character\".guild set bank_money = 5000")
+    |> pog.execute(pool)
+    as "the bank holds money"
+
+  let #(_window, ab_have) =
+    item_bot.open_vendor(game: ab, have: ab_have, unit_id: banker_unit)
+  game_client.send_encoded(
+    game: ab,
+    message_id: vendor_repair.message_id,
+    encoded: vendor_repair.encode(VendorRepair(
+      item_guid: 0,
+      guild_id: created.guild_id,
+      limit: 1_000_000,
+    )),
+  )
+  let #(paid, ab_have) =
+    until(
+      time:,
+      game: ab,
+      have: ab_have,
+      message_id: vendor_repair_done.message_id,
+    )
+  let money = counted_rows(pool, "select bank_money from \"character\".guild")
+  let cost = 5000 - money
+  assert cost > 0 as "the bank paid"
+  let funds =
+    only(
+      frames: paid,
+      message_id: guild_funds.message_id,
+      decode: guild_funds.decode,
+    )
+  assert funds.money == money
+  assert counted_rows(
+      pool,
+      "select durability_lost::bigint from character_item where item_guid = "
+        <> int.to_string(worn_weapon),
+    )
+    == 0
+
+  // The repair log: asked and written under type 2000, with the member and the amount
+  // (`0x14057f020`, `0x14057acf0`), in the layout of the money's lines (`0x140091140`).
+  let entry_id = day_old_line(time:, pool:)
+  guild_bot.operate_rank(
+    game: ab,
+    realm_id: created.realm_id,
+    guild_id: created.guild_id,
+    operation: guild_operation.RequestBankLog,
+    rank: 0,
+    data: 2000,
+    name: "",
+  )
+  let #(read, ab_have) =
+    until(time:, game: ab, have: ab_have, message_id: guild_log.message_id)
+  let assert [log] =
+    list.filter(read, fn(frame) { frame.message_id == guild_log.message_id })
+    as "one log"
+  assert log.body
+    == message_support.packed([
+      #(14, created.realm_id),
+      #(64, created.guild_id),
+      #(1, 1),
+      #(32, 1),
+      #(64, entry_id),
+      #(17, 2000),
+      #(64, ab_id),
+      #(64, 0),
+      #(64, cost),
+      #(64, 0),
+      // -1.0 as a 32-bit float.
+      #(32, 0xbf800000),
+    ])
+
+  // The tax is turned on, and 1,000 credits are looted.
+  guild_bot.operate_rank(
+    game: ab,
+    realm_id: created.realm_id,
+    guild_id: created.guild_id,
+    operation: guild_operation.SetFlags,
+    rank: 0,
+    data: 1,
+    name: "",
+  )
+  let #(flagged, ab_have) =
+    until(time:, game: ab, have: ab_have, message_id: guild_flags.message_id)
+  let flags =
+    only(
+      frames: flagged,
+      message_id: guild_flags.message_id,
+      decode: guild_flags.decode,
+    )
+  assert #(flags.guild_id, flags.flags) == #(created.guild_id, 1)
+  looted(started:, pool:, character: ab_id, guild: created.guild_id, sum: 1000)
+  driven_time.advance(time, ms: 10_000)
+  let #(taxed, _ab_have) =
+    until(time:, game: ab, have: ab_have, message_id: guild_funds.message_id)
+  let funds =
+    only(
+      frames: taxed,
+      message_id: guild_funds.message_id,
+      decode: guild_funds.decode,
+    )
+  assert funds.money == money + 50
+  game_client.close(game: zed)
+  game_client.close(game: ab)
+  login_support.stop(started)
+}
+
+/// What a take of `sum` looted credits of the character asks of the store, and then tells the
+/// guilds service of the tax it paid.
+fn looted(
+  started started: login_support.Started,
+  pool pool: pog.Connection,
+  character character: Int,
+  guild guild: Int,
+  sum sum: Int,
+) -> Nil {
+  let held =
+    counted_rows(
+      pool,
+      "select amount from character_currency where currency_type_id = 1 and character_id = "
+        <> int.to_string(character),
+    )
+  let assert Ok(epoch) =
+    store.session_epoch(counted_rows(
+      pool,
+      "select session_epoch::bigint from character where character_id = "
+        <> int.to_string(character),
+    ))
+    as "the character is logged in"
+  let account =
+    AccountId(counted_rows(
+      pool,
+      "select account_id::bigint from character where character_id = "
+        <> int.to_string(character),
+    ))
+  let take =
+    store.Items(store.TakeTaxedCredits(
+      account_id: account,
+      character_id: store.character_id(character),
+      session_epoch: epoch,
+      held:,
+      after: held + sum,
+      guild: GuildId(guild),
+    ))
+  let #(_, answer) =
+    ask_support.ask_and_wait(send: fn(reply) {
+      worker.ask(
+        started.settings.store,
+        take,
+        account_store_support.ask_deadline(),
+        reply,
+      )
+    })
+  assert answer
+    == store.ForItems(store.CurrencySet(amount: held + sum - sum / 20))
+  let assert Ok(_) =
+    service.send_by_name(
+      name: started.settings.guilds,
+      message: TellCall(message: guilds_rule.FromCharacter(
+        connection: ConnectionId(1),
+        character: store.character_id(character),
+        command: guilds_rule.TaxPaid(GuildId(guild)),
+      )),
+    )
+    as "the guilds service is running"
+  Nil
 }

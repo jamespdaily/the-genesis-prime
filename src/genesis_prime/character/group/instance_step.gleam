@@ -34,6 +34,22 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
+/// What became of an ask about a dungeon's copy (`character_ask.InstanceMapReading`).
+pub fn map_answered(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.InstanceMapReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadCopyUse(visit:, in_use:) -> #(state, [
+      ToUnit(unit_message.EntranceAnswered(from: state.address, visit:, in_use:)),
+    ])
+    character_ask.ReadCopyReset(asker:, world_id:, rest:, kept:, done:) ->
+      reset_answered(state:, asker:, world_id:, rest:, kept:, done:)
+  }
+}
+
 /// A message of the feature `instance` (`instance.take`), forwarded by the unit: it is settled
 /// first, for a move or an ask ends the step.
 pub fn instance_taken(

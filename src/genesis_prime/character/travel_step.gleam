@@ -65,6 +65,40 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
+/// The map's answer to an ask of travel's (`character_ask.TravelMapReading`).
+pub fn map_answered(
+  state state: State,
+  rules rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.TravelMapReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadLeft | character_ask.NoMapHolds ->
+      left_answered(state:, rules:)
+    character_ask.ReadSummoned(..) -> #(state, [])
+    character_ask.ReadNotSummoned(reason:) ->
+      not_summoned(state:, text: not_summoned_text(reason:))
+    character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
+  }
+}
+
+/// The answer to an ask of this feature (`character_ask.TravelReading`).
+pub fn answered(
+  state state: State,
+  rules _rules: Rules,
+  now _now: Now,
+  reading reading: character_ask.TravelReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadPayingFare(fare:, for:, answer:) ->
+      fare_paid_answered(state:, fare:, for:, answer:)
+    character_ask.ReadSavingTaxiNode(node_id:, seq:, answer:) ->
+      taxi_node_answered(state:, node_id:, seq:, answer:)
+    character_ask.ReadBinding(bind_point_id:, answer:) ->
+      bind_answered(state:, bind_point_id:, answer:)
+  }
+}
+
 /// The unit's move, with the entrance of the match's copy the player stands in replaced by
 /// where the player stood before the match. Every way out of a dungeon asks for a move to
 /// that entrance (`dungeon.return_place`); a move to any other place goes where it asks. The

@@ -711,7 +711,7 @@ pub fn a_lost_write_answer_ends_the_connection_and_a_lost_read_is_asked_again_te
     ],
     fn(asking) {
       list.each(lost, fn(outcome) {
-        let assert character_ask.Lost(..) =
+        let assert character_ask.Ended(character_ask.Lost(..)) =
           character_ask.next(kind: kind(asking, Some(1)), outcome:)
         Nil
       })
@@ -725,8 +725,9 @@ pub fn a_lost_write_answer_ends_the_connection_and_a_lost_read_is_asked_again_te
     ],
     fn(kind) {
       list.each(lost, fn(outcome) {
-        let assert character_ask.AuctionUnanswered(..) =
-          character_ask.next(kind:, outcome:)
+        let assert character_ask.ReadStore(character_ask.ForMarket(
+          character_ask.AuctionUnanswered(..),
+        )) = character_ask.next(kind:, outcome:)
         Nil
       })
     },

@@ -14,14 +14,20 @@
 ////   Vendor_BadItemRec, 20 Vendor_NotEnoughCash, 57 Player_CantDoWhileDead. Which of them
 ////   answers a stale client's repair is the server's choice.
 
+import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/platform/guilds/guilds_rule
+import genesis_prime/platform/socket/exchange.{
+  AskGame, AskStore, FromGame, FromStore,
+} as _
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{DurabilityChange}
-import genesis_prime/unit/exchange.{type Request} as _
+import genesis_prime/unit/exchange.{type Request}
 import gleam/list
 import gleam/option.{None, Some}
 import support/durability_support
 import support/game_connection_support as connection_support
+import support/guilds_rule_support as guilds
 import support/vendor_support
 import tools/owned_test
 
@@ -355,4 +361,133 @@ pub fn a_player_dies_and_repairs_all_at_a_vendor_in_the_clients_frame_order_test
     durability_support.answered(state:, taken: asked, answer: store.ItemsSaved)
   assert list.map(written(taken: repaired), fn(frame) { frame.message_id })
     == [0x0919, 0x01A7, 0x01A7, 0x014D]
+}
+
+/// The guild of the player whose bank pays a repair; the number is the test's own.
+const our_guild = 7
+
+/// What the guilds service answers the repair it was asked.
+fn guild_says(answer: guilds_rule.BankAnswer) {
+  step.Answer(FromGame(exchange.FromGuilds(guilds_rule.BankAnswered(answer:))))
+}
+
+/// The store may have paid a repair whose answer is lost, so the save at the connection's end
+/// leaves the repaired item out: its old wear would undo the repair. The end asks that save and
+/// nothing else, so no repair is paid twice. Once an answer came, the save holds what it says.
+pub fn a_repair_whose_answer_is_lost_is_not_undone_by_the_ends_save_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state =
+    durability_support.at_the_vendor(
+      items: [
+        damaged_armor(guid: 1),
+        durability_support.item(
+          guid: 2,
+          item2_id: 13_154,
+          location: 1,
+          bag_index: 0,
+          lost: 5,
+        ),
+      ],
+      credits: 1000,
+    )
+  let #(member, _) =
+    connection_support.feed(
+      state:,
+      event: step.OwnEvent(
+        step.Woken(
+          exchange.SentByGuilds(guilds_rule.Addressed(
+            to: store.character_id(42),
+            delivery: guilds_rule.Standing(
+              guild: Some(guilds.standing(
+                42,
+                guild: our_guild,
+                rank: 0,
+                members: 1,
+              )),
+              online_count: 1,
+              enter_number: 1,
+            ),
+          )),
+        ),
+      ),
+    )
+  let store_says = fn(answer) { step.Answer(FromStore(answer)) }
+  let left_out = [DurabilityChange(2, 5)]
+  let whole = [DurabilityChange(1, 0), ..left_out]
+  let worn = [DurabilityChange(1, 12), ..left_out]
+  let lost = [
+    #("no answer in time", step.NoAnswerInTime),
+    #("the asked process ended", step.EndedBeforeAnswer),
+    #("the server stops", step.StoppedWaiting),
+  ]
+  list.each(
+    [
+      #(
+        "the player pays",
+        state,
+        0,
+        [
+          #("paid", store_says(store.ForItems(store.ItemsSaved)), whole),
+          #("not paid", store_says(store.ForItems(store.ItemsNotSaved)), worn),
+        ],
+        [#("the store failed", store_says(store.Unavailable)), ..lost],
+      ),
+      #(
+        "the guild pays",
+        member,
+        our_guild,
+        [
+          #("paid", guild_says(guilds_rule.Repaired), whole),
+          #(
+            "not paid",
+            guild_says(guilds_rule.Refused(
+              guild_result.InsufficientMoneyInGuild,
+            )),
+            worn,
+          ),
+        ],
+        [#("nobody knows", guild_says(guilds_rule.Unknown)), ..lost],
+      ),
+    ],
+    fn(payer) {
+      let #(who, state, guild, answered, lost) = payer
+      let #(state, asked) =
+        durability_support.repair(state:, guid: 1, guild:, limit: 0)
+      let is_right = case connection_support.ask_request(asked) {
+        AskGame(exchange.AskGuilds(_)) -> guild == our_guild
+        AskStore(store.Items(store.RepairItems(..))) -> guild == 0
+        _ -> False
+      }
+      assert is_right as { who <> ": the repair is asked" }
+      list.each(answered, fn(row) {
+        let #(what, outcome, wear) = row
+        let #(state, _) =
+          connection_support.answer(state:, taken: asked, outcome:)
+        let #(_, ended) =
+          connection_support.at(
+            state:,
+            ms: 2000,
+            event: step.Stopping(deadline_ms: 9000),
+          )
+        assert end_save_wear(taken: ended) == wear as { who <> ", " <> what }
+      })
+      list.each(lost, fn(row) {
+        let #(what, outcome) = row
+        let #(_, ended) =
+          connection_support.answer(state:, taken: asked, outcome:)
+        assert end_save_wear(taken: ended) == left_out
+          as { who <> ", " <> what }
+      })
+    },
+  )
+}
+
+/// The wear in the save of the place that the step asks at the connection's end.
+fn end_save_wear(
+  taken taken: ConnectionStep(Request),
+) -> List(store.DurabilityChange) {
+  let assert AskStore(store.Move(store.SavePlace(wear:, ..))) =
+    connection_support.ask_request(taken)
+    as "the end asks the save of the place"
+  wear
 }

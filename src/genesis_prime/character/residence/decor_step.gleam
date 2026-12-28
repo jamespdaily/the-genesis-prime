@@ -36,6 +36,17 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
+/// The answer to an ask of this feature (`character_ask.DecorReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.DecorReading,
+) -> #(State, List(Out)) {
+  let character_ask.ReadDecor(save:, answer:) = reading
+  decor_answered(state:, rules:, now:, save:, answer:)
+}
+
 /// What the client asks of the house plot's plug and its house: the plug list, a press of one
 /// of the house's doors (`house_door`), or a change judged against the character as it is now
 /// (`house`). An accepted change is saved before the client is told.

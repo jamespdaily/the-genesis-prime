@@ -1622,21 +1622,53 @@ fn items_reading(
 ) -> character_ask.Next {
   character_ask.ReadStore(reading: case kind {
     character_ask.TurningIn(turn_in:, facts:, seq:) ->
-      character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:)
+      character_ask.ForQuest(character_ask.ReadTurnIn(
+        turn_in:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.MovingItem(moving:, facts:, seq:) ->
-      character_ask.ReadMovingItem(moving:, facts:, seq:, answer:)
+      character_ask.ForItem(character_ask.ReadMovingItem(
+        moving:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.Buying(purchase:, facts:, seq:) ->
-      character_ask.ReadBuying(purchase:, facts:, seq:, answer:)
+      character_ask.ForVendor(character_ask.ReadBuying(
+        purchase:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.Selling(sale:, facts:, seq:) ->
-      character_ask.ReadSelling(sale:, facts:, seq:, answer:)
+      character_ask.ForVendor(character_ask.ReadSelling(
+        sale:,
+        facts:,
+        seq:,
+        answer:,
+      ))
     character_ask.Granting(grant:) ->
-      character_ask.ReadGranting(grant:, answer:)
+      character_ask.ForCurrency(character_ask.ReadGranting(grant:, answer:))
     character_ask.Spending(ref:, item:, spend:, facts:, gives:) ->
-      character_ask.ReadSpending(ref:, item:, spend:, facts:, gives:, answer:)
+      character_ask.ForItem(character_ask.ReadSpending(
+        ref:,
+        item:,
+        spend:,
+        facts:,
+        gives:,
+        answer:,
+      ))
     character_ask.Unlocking(unlock:, seq:) ->
-      character_ask.ReadUnlocking(unlock:, seq:, answer:)
+      character_ask.ForPath(character_ask.ReadUnlocking(unlock:, seq:, answer:))
     character_ask.Changing(change:, seq:, place:) ->
-      character_ask.ReadChanging(change:, seq:, place:, answer:)
+      character_ask.ForPath(character_ask.ReadChanging(
+        change:,
+        seq:,
+        place:,
+        answer:,
+      ))
     _ -> panic as "a kind of ask that asks the store for the items"
   })
 }
@@ -1841,7 +1873,9 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
     character_ask.Answered(answer: store.ForMove(answer:))
   }
   let lost = fn(why) {
-    character_ask.Lost(text: "the turn-in of quest 10520: " <> why)
+    character_ask.Ended(character_ask.Lost(
+      text: "the turn-in of quest 10520: " <> why,
+    ))
   }
   let warns = fn(outcome) {
     character_ask.SaveUnanswered(outcome:, saved: character_ask.NotSaved)
@@ -1903,32 +1937,34 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a turn-in met by the server stopping",
       turning,
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      character_ask.Ended(character_ask.Stopped),
     ),
     #(
       "a turn-in answered by a process it did not ask",
       turning,
       character_ask.Misdirected,
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the turn-in of quest 10520: the answer is none a turn-in asked for",
-      ),
+      )),
     ),
     #(
       "a turn-in answered with a save's answer",
       turning,
       moves(store.PlaceSaved),
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the turn-in of quest 10520: the answer is none a turn-in asked for",
-      ),
+      )),
     ),
     #(
       "a save answered",
       saving(after_save.Playing),
       moves(store.PlaceSaved),
-      character_ask.ReadStore(reading: character_ask.ReadSave(
-        then: after_save.Playing,
-        answer: store.PlaceSaved,
-      )),
+      character_ask.ReadStore(
+        reading: character_ask.ForSave(character_ask.ReadSave(
+          then: after_save.Playing,
+          answer: store.PlaceSaved,
+        )),
+      ),
     ),
     #(
       "a save with the store unavailable goes on",
@@ -1964,9 +2000,9 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a save answered with an item answer",
       saving(after_save.Playing),
       items(store.ItemsSaved),
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the answer is none a save of the player's place asked for",
-      ),
+      )),
     ),
   ]
   list.each(rows, fn(row) {
@@ -2085,7 +2121,9 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
   ]
   list.each(item_kinds, fn(entry) {
     let #(name, kind, what, asked, saved) = entry
-    let ends = fn(why) { character_ask.Lost(text: what <> ": " <> why) }
+    let ends = fn(why) {
+      character_ask.Ended(character_ask.Lost(text: what <> ": " <> why))
+    }
     let rows = [
       #(name <> " saved", items(saved), items_reading(kind, saved)),
       #(
@@ -2121,21 +2159,21 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       #(
         name <> " met by the server stopping",
         character_ask.StoppedWaiting,
-        character_ask.Stopped,
+        character_ask.Ended(character_ask.Stopped),
       ),
       #(
         name <> " answered by a process it did not ask",
         character_ask.Misdirected,
-        character_ask.NotAsked(
+        character_ask.Ended(character_ask.NotAsked(
           text: what <> ": the answer is none " <> asked <> " asked for",
-        ),
+        )),
       ),
       #(
         name <> " answered with a save's answer",
         moves(store.PlaceSaved),
-        character_ask.NotAsked(
+        character_ask.Ended(character_ask.NotAsked(
           text: what <> ": the answer is none " <> asked <> " asked for",
-        ),
+        )),
       ),
     ]
     list.each(rows, fn(row) {
@@ -2163,175 +2201,221 @@ pub fn each_character_ask_ends_by_its_row_for_each_outcome_test() -> Nil {
       "a summon the map started",
       summoning,
       summoned,
-      character_ask.ReadMap(answer: map_message.Summoned(unit_id: 5)),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.ReadSummoned(unit_id: 5)),
+      ),
     ),
     #(
       "a summon the map refused",
       summoning,
       refused,
-      character_ask.ReadMap(answer: map_message.NotSummoned(
-        reason: map_message.NoPlayerHere,
-      )),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.ReadNotSummoned(
+          reason: map_message.NoPlayerHere,
+        )),
+      ),
     ),
     #(
       "a summon with the map not running",
       summoning,
       character_ask.NotRunning,
-      character_ask.NotAnswered(text: "the map was not running"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map was not running",
+        )),
+      ),
     ),
     #(
       "a summon whose map ended before it answered",
       summoning,
       character_ask.EndedBeforeAnswer,
-      character_ask.NotAnswered(text: "the map ended before it answered"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map ended before it answered",
+        )),
+      ),
     ),
     #(
       "a summon with no answer in time",
       summoning,
       character_ask.NoAnswerInTime,
-      character_ask.NotAnswered(text: "the map gave no answer in time"),
+      character_ask.ReadMap(
+        character_ask.ForTravelMap(character_ask.NotAnswered(
+          text: "the map gave no answer in time",
+        )),
+      ),
     ),
     #(
       "a summon met by the server stopping",
       summoning,
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      character_ask.Ended(character_ask.Stopped),
     ),
     #(
       "a summon answered by the store",
       summoning,
       items(store.ItemsSaved),
-      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none a summon asked for",
+      )),
     ),
     #(
       "a summon answered by a process it did not ask",
       summoning,
       character_ask.Misdirected,
-      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none a summon asked for",
+      )),
     ),
     #(
       "a summon answered with a leave's answer",
       summoning,
       left,
-      character_ask.NotAsked(text: "the answer is none a summon asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none a summon asked for",
+      )),
     ),
     #(
       "a leave the map answered Left",
       leaving_map,
       left,
-      character_ask.ReadMap(answer: map_message.Left),
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.ReadLeft)),
     ),
     #(
       "a leave with the map not running is done",
       leaving_map,
       character_ask.NotRunning,
-      character_ask.NoMapHolds,
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.NoMapHolds)),
     ),
     #(
       "a leave whose map ended before it answered is done",
       leaving_map,
       character_ask.EndedBeforeAnswer,
-      character_ask.NoMapHolds,
+      character_ask.ReadMap(character_ask.ForTravelMap(character_ask.NoMapHolds)),
     ),
     #(
       "a leave with no answer in time ends the connection",
       leaving_map,
       character_ask.NoAnswerInTime,
-      character_ask.Unanswered(text: "the map gave no answer in time"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the map gave no answer in time",
+      )),
     ),
     #(
       "a leave met by the server stopping",
       leaving_map,
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      character_ask.Ended(character_ask.Stopped),
     ),
     #(
       "a leave answered by the store",
       leaving_map,
       items(store.ItemsSaved),
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the answer is none the leave of the map asked for",
-      ),
+      )),
     ),
     #(
       "a leave answered with a summon's answer",
       leaving_map,
       summoned,
-      character_ask.NotAsked(
+      character_ask.Ended(character_ask.NotAsked(
         text: "the answer is none the leave of the map asked for",
-      ),
+      )),
     ),
     #(
       "a load with the store unavailable",
       character_ask.Loading,
       character_ask.Answered(answer: store.Unavailable),
-      character_ask.Unanswered(text: "the store is unavailable"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the store is unavailable",
+      )),
     ),
     #(
       "a load with the store not running",
       character_ask.Loading,
       character_ask.NotRunning,
-      character_ask.Unanswered(text: "the store was not running"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the store was not running",
+      )),
     ),
     #(
       "a load whose store ended before it answered",
       character_ask.Loading,
       character_ask.EndedBeforeAnswer,
-      character_ask.Unanswered(text: "the store ended before it answered"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the store ended before it answered",
+      )),
     ),
     #(
       "a load with no answer in time",
       character_ask.Loading,
       character_ask.NoAnswerInTime,
-      character_ask.Unanswered(text: "the store gave no answer in time"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the store gave no answer in time",
+      )),
     ),
     #(
       "a load answered by a process it did not ask",
       character_ask.Loading,
       character_ask.Misdirected,
-      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none world entry asked for",
+      )),
     ),
     #(
       "a load answered with an item answer",
       character_ask.Loading,
       items(store.ItemsSaved),
-      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none world entry asked for",
+      )),
     ),
     #(
       "a join with the map not running",
       character_ask.Joining,
       character_ask.NotRunning,
-      character_ask.Unanswered(text: "the map was not running"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the map was not running",
+      )),
     ),
     #(
       "a join whose map ended before it answered",
       character_ask.Joining,
       character_ask.EndedBeforeAnswer,
-      character_ask.Unanswered(text: "the map ended before it answered"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the map ended before it answered",
+      )),
     ),
     #(
       "a join with no answer in time",
       character_ask.Joining,
       character_ask.NoAnswerInTime,
-      character_ask.Unanswered(text: "the map gave no answer in time"),
+      character_ask.Ended(character_ask.Unanswered(
+        text: "the map gave no answer in time",
+      )),
     ),
     #(
       "a join answered by a process it did not ask",
       character_ask.Joining,
       character_ask.Misdirected,
-      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none world entry asked for",
+      )),
     ),
     #(
       "a join answered with a leave's answer",
       character_ask.Joining,
       left,
-      character_ask.NotAsked(text: "the answer is none world entry asked for"),
+      character_ask.Ended(character_ask.NotAsked(
+        text: "the answer is none world entry asked for",
+      )),
     ),
     #(
       "a join met by the server stopping",
       character_ask.Joining,
       character_ask.StoppedWaiting,
-      character_ask.Stopped,
+      character_ask.Ended(character_ask.Stopped),
     ),
   ]
   list.each(map_rows, fn(row) {

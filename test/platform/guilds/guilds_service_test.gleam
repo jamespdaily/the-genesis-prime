@@ -566,12 +566,13 @@ pub fn guild_service_answers_no_one_twice_after_its_restart_test() -> Nil {
   mailbox_support.settled(new)
 
   // The asker's call ends with no answer, on which its connection ends.
-  let assert character_ask.Lost(..) =
+  let assert character_ask.Ended(character_ask.Lost(..)) =
     character_ask.next(
       kind: character_ask.BankingGuild(
         guild: GuildId(guild_id),
         seq: 1,
         facts: facts_support.none(),
+        paying: None,
       ),
       outcome: character_ask.EndedBeforeAnswer,
     )

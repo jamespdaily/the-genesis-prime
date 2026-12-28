@@ -45,6 +45,17 @@ import gleam/int
 import gleam/list
 import gleam/set.{type Set}
 
+/// The answer to an ask of this feature (`character_ask.AchievementReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.AchievementReading,
+) -> #(State, List(Out)) {
+  let character_ask.ReadSavingAchievements(changes:, answer:) = reading
+  achievements_answered(state:, rules:, now:, changes:, answer:)
+}
+
 /// The state with the recipes that the completed achievements among `changes` reward and the
 /// character lacks added to those it is owed, each once.
 pub fn recipes_queued(

@@ -15,7 +15,7 @@ import genesis_prime/character/achievement_stands
 import genesis_prime/character/achievement_step
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_ask
-import genesis_prime/character/character_out.{type Out}
+import genesis_prime/character/character_out.{type Out, Log}
 import genesis_prime/character/character_settings.{type Rules}
 import genesis_prime/character/character_step
 import genesis_prime/character/experience.{Progress}
@@ -26,8 +26,9 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/residence/home_step
 import genesis_prime/character/title_step
 import genesis_prime/character/tradeskill/tradeskill_step
-import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/platform/step/step.{type Now, LogWarning}
 import genesis_prime/shared/unit/unit_facts
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 
@@ -287,4 +288,33 @@ fn achievements_started(
       }
     }
   }
+}
+
+/// A save of the server's own that the next play owes again got no answer: one warning, and the
+/// titles and recipes still owed wait for that play too, so a store that is away is not asked at
+/// each input. While a judging has no answer (`character.StandsAsked`) the subjects owed to the
+/// achievements are dropped as well: the next boundary would otherwise ask the judging again at
+/// once, for as long as the store is away. The next event asks it.
+pub fn owed_again(
+  state state: State,
+  text text: String,
+) -> #(State, List(Out)) {
+  let #(achievements_owed, dropped) = case state.stands {
+    character.StandsAsked(..) -> #(
+      [],
+      "; "
+        <> int.to_string(list.length(state.achievements_owed))
+        <> " subjects owed to the achievements are dropped",
+    )
+    character.StandsOwed(..) | character.StandsJudged -> #(
+      state.achievements_owed,
+      "",
+    )
+  }
+  #(State(..state, titles_owed: [], recipes_owed: [], achievements_owed:), [
+    Log(
+      level: LogWarning,
+      text: text <> "; the next play owes it again" <> dropped,
+    ),
+  ])
 }

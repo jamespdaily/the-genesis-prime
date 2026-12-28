@@ -214,6 +214,7 @@ import genesis_prime/data/message/guild_bank_item_removed.{
 import genesis_prime/data/message/guild_bank_tab.{type GuildBankTab}
 import genesis_prime/data/message/guild_bank_tab_count.{type GuildBankTabCount}
 import genesis_prime/data/message/guild_bank_tab_names.{type GuildBankTabNames}
+import genesis_prime/data/message/guild_flags.{type GuildFlags}
 import genesis_prime/data/message/guild_funds.{type GuildFunds}
 import genesis_prime/data/message/guild_info_message.{type GuildInfoMessage}
 import genesis_prime/data/message/guild_invite.{type GuildInvite}
@@ -810,6 +811,7 @@ pub type ServerMessage {
   GuildBankTabCount(message: GuildBankTabCount)
   GuildBankTabNames(message: GuildBankTabNames)
   GuildPerkUnlocked(message: GuildPerkUnlocked)
+  GuildFlags(message: GuildFlags)
   GuildFunds(message: GuildFunds)
   GuildOwnBankState(message: GuildOwnBankState)
   GuildLog(message: GuildLog)
@@ -1801,6 +1803,7 @@ pub fn decode(
       decoded(body, message_id, guild_bank_tab_names.decode, GuildBankTabNames)
     0x04BD ->
       decoded(body, message_id, guild_perk_unlocked.decode, GuildPerkUnlocked)
+    0x048B -> decoded(body, message_id, guild_flags.decode, GuildFlags)
     0x048D -> decoded(body, message_id, guild_funds.decode, GuildFunds)
     0x04A1 ->
       decoded(body, message_id, guild_own_bank_state.decode, GuildOwnBankState)
@@ -2127,6 +2130,7 @@ pub fn name(message: ServerMessage) -> String {
     GuildBankTabCount(..) -> "guild_bank_tab_count"
     GuildBankTabNames(..) -> "guild_bank_tab_names"
     GuildPerkUnlocked(..) -> "guild_perk_unlocked"
+    GuildFlags(..) -> "guild_flags"
     GuildFunds(..) -> "guild_funds"
     GuildOwnBankState(..) -> "guild_own_bank_state"
     GuildLog(..) -> "guild_log"

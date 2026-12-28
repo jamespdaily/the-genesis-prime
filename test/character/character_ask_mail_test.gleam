@@ -11,7 +11,7 @@
 ////   (`mail_time_rule_test`), as a settle can be repeated.
 
 import genesis_prime/character/character_ask.{
-  Answered, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
+  Answered, Ended, EndedBeforeAnswer, Lost, Mapped, Misdirected, NoAnswerInTime,
   NotAsked, NotRunning, ReadStore, StoppedWaiting,
 }
 import genesis_prime/character/mail/mail
@@ -58,42 +58,62 @@ fn kinds() -> List(
       "the find of the recipient",
       character_ask.FindingMailRecipient(draft:, facts:, seq: 1),
       store.ForFriendships(answer: friendships),
-      character_ask.ReadMailRecipient(
+      character_ask.ForMail(character_ask.ReadMailRecipient(
         draft:,
         facts:,
         seq: 1,
         answer: friendships,
-      ),
+      )),
     ),
     #(
       "the send",
       character_ask.SendingMail(parcel:, facts:, seq: 1),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailSent(parcel:, facts:, seq: 1, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailSent(
+        parcel:,
+        facts:,
+        seq: 1,
+        answer: mail_answer,
+      )),
     ),
     #(
       "the take",
       character_ask.TakingMail(take:, facts:, seq: 1),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailTaken(take:, facts:, seq: 1, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailTaken(
+        take:,
+        facts:,
+        seq: 1,
+        answer: mail_answer,
+      )),
     ),
     #(
       "the inbox read at entry",
       character_ask.ListingMail(listing:),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailListed(listing:, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailListed(
+        listing:,
+        answer: mail_answer,
+      )),
     ),
     #(
       "the open",
       character_ask.OpeningMail(seq: 1),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailOpened(seq: 1, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailOpened(
+        seq: 1,
+        answer: mail_answer,
+      )),
     ),
     #(
       "the delete",
       character_ask.DeletingMail(mail_ids: [7], seq: 1),
       store.ForMail(answer: mail_answer),
-      character_ask.ReadMailDeleted(mail_ids: [7], seq: 1, answer: mail_answer),
+      character_ask.ForMail(character_ask.ReadMailDeleted(
+        mail_ids: [7],
+        seq: 1,
+        answer: mail_answer,
+      )),
     ),
   ]
 }
@@ -119,7 +139,7 @@ pub fn character_ask_mail_lost_test() -> Nil {
     list.each(lost, fn(row) {
       let #(name, outcome, cause) = row
       let as_well = which <> ", " <> name
-      let assert Lost(text:) = character_ask.next(kind:, outcome:)
+      let assert Ended(Lost(text:)) = character_ask.next(kind:, outcome:)
         as { as_well <> ": is lost" }
       assert string.contains(text, cause)
         as { as_well <> ": the line says what went wrong" }
@@ -150,7 +170,7 @@ pub fn character_ask_mail_lost_test() -> Nil {
     ]
     list.each(not_asked, fn(row) {
       let #(name, outcome) = row
-      let assert NotAsked(..) = character_ask.next(kind:, outcome:)
+      let assert Ended(NotAsked(..)) = character_ask.next(kind:, outcome:)
         as { which <> ", " <> name <> ": is none the ask asked for" }
       Nil
     })
@@ -161,7 +181,7 @@ pub fn character_ask_mail_lost_test() -> Nil {
     assert read == reading
       as { which <> ": the reading holds the kind's data and the answer" }
     assert character_ask.next(kind:, outcome: StoppedWaiting)
-      == character_ask.Stopped
+      == character_ask.Ended(character_ask.Stopped)
       as { which <> ": a stop ends the wait" }
     assert character_ask.end_saves(kind:)
       as { which <> ": the end of the connection saves the place" }

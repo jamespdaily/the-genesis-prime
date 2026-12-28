@@ -2,7 +2,8 @@
 //// module, so a change to how a feature treats a message it takes leaves the router alone.
 ////
 //// ```
-//// taken, event_taken, timer_fired: the function is one `case`, and each of its arms is
+//// taken, event_taken, timer_fired, read_store, read_map: the function is one `case`, and each
+////   of its arms is
 ////   feature_step.takes(state:, rules:, now:, field:)    one call
 ////   { use <- from_unit(state:, from:, what: "..")       after the unit check
 ////     feature_step.takes(state:, rules:, now:, field:) }
@@ -20,7 +21,13 @@ import gleam/option.{None, Some}
 import gleam/result
 
 /// The functions of the file that choose the feature of a message.
-const routers = ["taken", "event_taken", "timer_fired"]
+const routers = ["taken", "event_taken", "timer_fired", "read_store", "read_map"]
+
+/// The functions of the router's own file an arm may call: the other routers, and those that
+/// choose by the state which feature answers. Any other helper there is logic kept in the router.
+const own_functions = [
+  "answered", "drawn", "event_taken", "faced", "forwarded", "timer_fired",
+]
 
 /// The one `use` an arm may hold ahead of its call.
 const unit_check = "from_unit"
@@ -42,17 +49,16 @@ pub fn breaches(file file: SourceFile) -> List(Breach) {
         case function.body {
           [glance.Expression(glance.Case(clauses:, ..))] ->
             list.filter_map(clauses, fn(clause) {
-              case clause.guard, holds_one_call(clause.body) {
-                None, True -> Error(Nil)
-                Some(_), _ | None, False ->
-                  Ok(breach(
-                    file,
-                    clause.body.location.start,
-                    "an arm of `"
-                      <> name
-                      <> "` holds more than one call: move its body to the feature's step module",
-                  ))
-              }
+              use fault <- result.map(fault(clause))
+              breach(
+                file,
+                clause.body.location.start,
+                "an arm of `"
+                  <> name
+                  <> "` "
+                  <> fault
+                  <> ": move it to the feature's step module",
+              )
             })
           _ -> [
             breach(
@@ -68,6 +74,33 @@ pub fn breaches(file file: SourceFile) -> List(Breach) {
 
 fn breach(file: SourceFile, offset: Int, rule: String) -> Breach {
   Breach(path: file.path, line: syntax.line_of(file.text, offset), rule:)
+}
+
+/// What of the arm the router decides by itself.
+fn fault(clause: glance.Clause) -> Result(String, Nil) {
+  case clause.guard, clause.body {
+    Some(_), _ -> Ok("has a guard")
+    None, body ->
+      case holds_one_call(body), body {
+        True, _ -> Error(Nil)
+        False, glance.Call(function:, arguments:, ..) ->
+          case is_a_features(function), list.all(arguments, is_plain) {
+            False, _ -> Ok("calls a helper of the router's own file")
+            True, False -> Ok("chooses an argument")
+            True, True -> Ok("holds more than one call")
+          }
+        False, _ -> Ok("holds more than one call")
+      }
+  }
+}
+
+/// A function of a module, or one of the few of this file an arm may call.
+fn is_a_features(function: Expression) -> Bool {
+  case function {
+    glance.FieldAccess(container: glance.Variable(..), ..) -> True
+    glance.Variable(name:, ..) -> list.contains(own_functions, name)
+    _ -> False
+  }
 }
 
 fn holds_one_call(body: Expression) -> Bool {
@@ -96,15 +129,17 @@ fn check_is_the_units(function: Expression) -> Bool {
 
 fn is_call_on_values(expression: Expression) -> Bool {
   case expression {
-    glance.Call(arguments:, ..) ->
-      list.all(arguments, fn(argument) {
-        case argument {
-          glance.ShorthandField(..) -> True
-          glance.LabelledField(item:, ..) | glance.UnlabelledField(item:) ->
-            is_value(item)
-        }
-      })
+    glance.Call(function:, arguments:, ..) ->
+      is_a_features(function) && list.all(arguments, is_plain)
     _ -> False
+  }
+}
+
+fn is_plain(argument: glance.Field(Expression)) -> Bool {
+  case argument {
+    glance.ShorthandField(..) -> True
+    glance.LabelledField(item:, ..) | glance.UnlabelledField(item:) ->
+      is_value(item)
   }
 }
 

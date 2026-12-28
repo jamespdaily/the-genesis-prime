@@ -45,6 +45,23 @@ import genesis_prime/shared/unit/unit_facts
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
+/// The answer to an ask of this feature (`character_ask.GuildReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.GuildReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadFoundingGuild(founding:, held:, seq:, answer:) ->
+      guild_founded(state:, rules:, now:, founding:, held:, seq:, answer:)
+    character_ask.ReadBank(guild:, seq:, answer:) ->
+      bank_money_answered(state:, guild:, seq:, answer:)
+    character_ask.ReadGuildItems(seq:, facts:, bag:) ->
+      bank_items_answered(state:, rules:, now:, facts:, seq:, bag:)
+  }
+}
+
 /// What the guild feature reads of this character.
 pub fn guild_player(state state: State, rules rules: Rules) -> guild.Player {
   guild.Player(
@@ -247,6 +264,7 @@ pub fn guild_founded(
           influence: 0,
           bonus_used: 0,
           bank_tabs: [],
+          flags: 0,
           member: store.GuildMemberRow(
             character_id: state.character_id,
             rank_index: 0,
@@ -440,7 +458,8 @@ pub fn bank_item_asked(
           account_id: rules.account_id,
           session_epoch: state.saves.session_epoch,
         )
-      let asking = Some(character_ask.BankingGuild(guild:, seq:, facts:))
+      let asking =
+        Some(character_ask.BankingGuild(guild:, seq:, facts:, paying: None))
       #(
         State(..state, asking:),
         list.append(list.map(notes, Log(level: LogInfo, text: _)), [asks]),
@@ -537,7 +556,12 @@ pub fn bank_money_asked(
   #(
     State(
       ..state,
-      asking: Some(character_ask.BankingGuild(guild:, seq:, facts:)),
+      asking: Some(character_ask.BankingGuild(
+        guild:,
+        seq:,
+        facts:,
+        paying: None,
+      )),
     ),
     [
       AsksGuildBank(

@@ -26,6 +26,46 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 
+/// The answer to an ask of this feature (`character_ask.ItemStoreReading`).
+pub fn answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  reading reading: character_ask.ItemStoreReading,
+) -> #(State, List(Out)) {
+  case reading {
+    character_ask.ReadTakingAccountItem(
+      seq:,
+      entry_id:,
+      keeps_entry:,
+      grant:,
+      answer:,
+    ) ->
+      account_item_take_answered(
+        state:,
+        rules:,
+        now:,
+        seq:,
+        entry_id:,
+        keeps_entry:,
+        grant:,
+        answer:,
+      )
+    character_ask.ReadGivingAccountItem(answer:) ->
+      account_item_given(state:, rules:, answer:)
+    character_ask.ReadBuyingOffer(seq:, account_currency_type_id:, answer:) ->
+      offer_bought_answered(
+        state:,
+        rules:,
+        seq:,
+        account_currency_type_id:,
+        answer:,
+      )
+    character_ask.ReadListingPurchases(seq:, answer:) ->
+      purchases_listed(state:, seq:, answer:)
+  }
+}
+
 /// The client's store request (`item_store.asked`): the catalog and a refusal are answered at
 /// once, within the limit the state keeps; a purchase that passes and the history ask the store,
 /// and the intent stays unsettled until the answer.

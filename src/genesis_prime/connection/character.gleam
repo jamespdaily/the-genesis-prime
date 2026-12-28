@@ -958,6 +958,38 @@ fn carried_out(
         },
       )
     [
+      character_out.AsksGuildRepair(
+        connection:,
+        guild:,
+        worn:,
+        cost:,
+        account_id:,
+        session_epoch:,
+      ),
+      ..rest
+    ] ->
+      asked_service(
+        session:,
+        now:,
+        rest:,
+        written:,
+        else_panic: "the character asks the guilds service with the player held",
+        ask: fn(character, answer_by_ms) {
+          exchange.AskGuilds(guilds_rule.FromCharacter(
+            connection:,
+            character:,
+            command: guilds_rule.BankRepair(
+              guild:,
+              worn:,
+              cost:,
+              account_id:,
+              session_epoch:,
+              answer_by_ms:,
+            ),
+          ))
+        },
+      )
+    [
       character_out.AsksGuildItem(
         connection:,
         guild:,

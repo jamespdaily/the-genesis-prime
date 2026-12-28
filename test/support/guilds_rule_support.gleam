@@ -204,7 +204,19 @@ pub fn standing(
     influence: 0,
     bonus_used: 0,
     bank_tabs: [],
+    flags: 0,
     member: member(number, rank:),
+  )
+}
+
+/// A character's view of its guild once the service settled it: a member of `standing`.
+pub fn view(standing standing: GuildStanding) -> guild.State {
+  guild.State(
+    ..guild.new(),
+    service: guild.Up(again: False),
+    settled: True,
+    realm_id: 1,
+    guild: Some(standing),
   )
 }
 
