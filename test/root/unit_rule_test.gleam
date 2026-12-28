@@ -542,6 +542,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     )
   let #(_, outs, _) = taken
   let assert [
+    out.TellMap(..),
     out.ToCharacter(character_message.Event(
       from: zone_from,
       facts: zone_facts,
@@ -549,7 +550,7 @@ pub fn the_unit_forwards_each_event_as_a_character_message_test() -> Nil {
     )),
     out.ToCharacter(character_message.Event(from:, facts:, event:)),
   ] = outs
-    as "the zone the client reported is told first, then the move's event"
+    as "the map is told the place, then the character the zone and then the move's event"
   assert zone_from == entered.address
   assert zone_event == character_message.ZoneChanged(world_zone_id: 2)
     as "the zone is the character's to follow"
