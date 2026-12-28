@@ -792,15 +792,8 @@ pub type Reading {
   ForReward(reading: RewardReading)
   /// What an ask of the item store's is answered with.
   ForItemStore(reading: ItemStoreReading)
-  /// The answer of the items to the opening of a loot bag.
-  ReadOpeningBag(
-    bag: HeldItem,
-    bag_after: Int,
-    yields: List(Int),
-    placed: List(store.Placed),
-    satchel: List(store.MaterialChange),
-    answer: store.ItemsAnswer,
-  )
+  /// What the store answers an ask about a loot bag with.
+  ForLootBag(reading: LootBagReading)
   /// What an ask of a craft or a gather is answered with.
   ForCraft(reading: CraftReading)
   /// The answer of the saved achievement bits a kill ticked.
@@ -847,6 +840,19 @@ pub type Reading {
     attempt: Int,
     swap: store.TradeSwap,
     answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What the store answers an ask about a loot bag with.
+pub type LootBagReading {
+  /// The answer of the items to the opening of a loot bag.
+  ReadOpeningBag(
+    bag: HeldItem,
+    bag_after: Int,
+    yields: List(Int),
+    placed: List(store.Placed),
+    satchel: List(store.MaterialChange),
+    answer: store.ItemsAnswer,
   )
 }
 
@@ -1825,7 +1831,14 @@ fn expects(kind kind: Kind) -> Expects {
       })
     OpeningBag(bag:, bag_after:, yields:, placed:, satchel:) ->
       ExpectsItems(fn(answer) {
-        ReadOpeningBag(bag:, bag_after:, yields:, placed:, satchel:, answer:)
+        ForLootBag(ReadOpeningBag(
+          bag:,
+          bag_after:,
+          yields:,
+          placed:,
+          satchel:,
+          answer:,
+        ))
       })
     Crafting(crafted:, facts:) ->
       ExpectsItems(fn(answer) {

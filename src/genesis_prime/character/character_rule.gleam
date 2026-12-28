@@ -866,25 +866,8 @@ fn read_store(
       item_store_step.answered(state:, rules:, now:, reading:)
     character_ask.ForCraft(reading:) ->
       craft_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadOpeningBag(
-      bag:,
-      bag_after:,
-      yields:,
-      placed:,
-      satchel:,
-      answer:,
-    ) ->
-      loot_bag_step.loot_bag_answered(
-        state:,
-        rules:,
-        now:,
-        bag:,
-        bag_after:,
-        yields:,
-        placed:,
-        satchel:,
-        answer:,
-      )
+    character_ask.ForLootBag(reading:) ->
+      loot_bag_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadSavingAchievements(changes:, answer:) ->
       achievement_step.achievements_answered(
         state:,
