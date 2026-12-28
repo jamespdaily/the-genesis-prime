@@ -180,6 +180,16 @@ pub fn a_barred_player_cannot_queue_until_the_time_is_over_test() -> Nil {
   assert scenes.finds(queued, 3) == [scenes.penalty_frame(penalty_ms)]
   assert scenes.held(queued, 4) == Nowhere
 
+  // A target away when its vote passes finds the wait at its next login.
+  let gone =
+    scenes.matched(seats: 3, players: 3)
+    |> scenes.start_kick(1, 2)
+    |> scenes.disconnect(2)
+    |> scenes.kick_vote(3, 2, True)
+  assert scenes.held(gone, 2) == Nowhere
+  let back = scenes.log_in(scenes.cleared(gone), 2)
+  assert penalties(back, 2) == [scenes.penalty_frame(penalty_ms)]
+
   // The time runs through a camp and a new login.
   let waited = scenes.after(barred, 1000)
   list.each(
