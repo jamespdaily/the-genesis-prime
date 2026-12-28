@@ -755,27 +755,8 @@ pub type Reading {
   ForAbility(reading: AbilityReading)
   /// What an ask about a held item is answered with.
   ForItem(reading: ItemReading)
-  /// The answer of the items to a buy or buy back.
-  ReadBuying(
-    purchase: vendor_purchase.Purchase,
-    facts: unit_facts.Facts,
-    seq: Option(Int),
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to a sale.
-  ReadSelling(
-    sale: vendor_sale.Sale,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.ItemsAnswer,
-  )
-  /// The answer of the items to a repair.
-  ReadRepairing(
-    repair: vendor_repair.Repair,
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: store.ItemsAnswer,
-  )
+  /// What an ask of the vendors' is answered with.
+  ForVendor(reading: VendorReading)
   /// What the store answers an ask about the currencies with.
   ForCurrency(reading: CurrencyReading)
   /// What the store answers an ask of the loot with.
@@ -820,6 +801,38 @@ pub type Reading {
   ForDecor(reading: DecorReading)
   /// What an ask of a trade's is answered with, by the store or the trades service.
   ForTrade(reading: TradeReading)
+}
+
+/// What an ask of the vendors' is answered with.
+pub type VendorReading {
+  /// The answer of the items to a buy or buy back.
+  ReadBuying(
+    purchase: vendor_purchase.Purchase,
+    facts: unit_facts.Facts,
+    seq: Option(Int),
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a sale.
+  ReadSelling(
+    sale: vendor_sale.Sale,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// The answer of the items to a repair.
+  ReadRepairing(
+    repair: vendor_repair.Repair,
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: store.ItemsAnswer,
+  )
+  /// What became of a repair the guild's bank was to pay (`BankingGuild`).
+  ReadGuildRepair(
+    worn: List(store.DurabilityChange),
+    facts: unit_facts.Facts,
+    seq: Int,
+    answer: Result(Nil, GuildResult),
+  )
 }
 
 /// What an ask of a trade's is answered with, by the store or the trades service.
@@ -1266,13 +1279,6 @@ pub type Next {
   ReadWorld(answer: store.WorldAnswer)
   /// The map's answer, which the rule of the kind reads (`Summoning`, `LeavingMap`, `Joining`).
   ReadMap(answer: map_message.Outgoing)
-  /// What became of a repair the guild's bank was to pay (`BankingGuild`).
-  ReadGuildRepair(
-    worn: List(store.DurabilityChange),
-    facts: unit_facts.Facts,
-    seq: Int,
-    answer: Result(Nil, GuildResult),
-  )
   /// No map holds the player (the map was not running, or ended before it answered): the leave
   /// is done, as if the map had said `Left`.
   NoMapHolds
@@ -1532,7 +1538,15 @@ fn next_of_the_guilds(
   let lost = fn(why) { Lost(text: what(kind:) <> ": " <> why) }
   let refused = fn(result) {
     case paying {
-      Some(worn) -> ReadGuildRepair(worn:, facts:, seq:, answer: Error(result))
+      Some(worn) ->
+        ReadStore(
+          reading: ForVendor(ReadGuildRepair(
+            worn:,
+            facts:,
+            seq:,
+            answer: Error(result),
+          )),
+        )
       None ->
         ReadStore(
           reading: ForGuild(ReadBank(guild:, seq:, answer: Error(result))),
@@ -1549,7 +1563,14 @@ fn next_of_the_guilds(
         guilds_rule.ItemMoved(bag:), None ->
           ReadStore(reading: ForGuild(ReadGuildItems(seq:, facts:, bag:)))
         guilds_rule.Repaired, Some(worn) ->
-          ReadGuildRepair(worn:, facts:, seq:, answer: Ok(Nil))
+          ReadStore(
+            reading: ForVendor(ReadGuildRepair(
+              worn:,
+              facts:,
+              seq:,
+              answer: Ok(Nil),
+            )),
+          )
         guilds_rule.Refused(result:), _ -> refused(result)
         guilds_rule.Unknown, _ -> lost("whether the store moved it is unknown")
         guilds_rule.Moved(..), Some(_)
@@ -1785,11 +1806,17 @@ fn expects(kind kind: Kind) -> Expects {
         ForItem(ReadMovingSatchel(moving:, facts:, seq:, answer:))
       })
     Buying(purchase:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadBuying(purchase:, facts:, seq:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForVendor(ReadBuying(purchase:, facts:, seq:, answer:))
+      })
     Selling(sale:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadSelling(sale:, facts:, seq:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForVendor(ReadSelling(sale:, facts:, seq:, answer:))
+      })
     Repairing(repair:, facts:, seq:) ->
-      ExpectsItems(fn(answer) { ReadRepairing(repair:, facts:, seq:, answer:) })
+      ExpectsItems(fn(answer) {
+        ForVendor(ReadRepairing(repair:, facts:, seq:, answer:))
+      })
     ChangingRunes(change:, facts:, seq:) ->
       ExpectsItems(fn(answer) {
         ForItem(ReadChangingRunes(change:, facts:, seq:, answer:))

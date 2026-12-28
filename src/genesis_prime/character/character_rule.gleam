@@ -708,16 +708,6 @@ fn answered(
           panic as "not built: the character's load is the entry's own"
         character_ask.ReadMap(answer:) ->
           read_map(state:, rules:, kind:, answer:)
-        character_ask.ReadGuildRepair(worn:, facts:, seq:, answer:) ->
-          vendor_step.guild_repair_answered(
-            state:,
-            rules:,
-            now:,
-            worn:,
-            facts:,
-            seq:,
-            answer:,
-          )
         character_ask.NoMapHolds -> travel_step.left_answered(state:, rules:)
         character_ask.NotAnswered(text:) ->
           travel_step.not_summoned(state:, text:)
@@ -801,36 +791,8 @@ fn read_store(
       ability_step.answered(state:, rules:, now:, reading:)
     character_ask.ForItem(reading:) ->
       item_step.answered(state:, rules:, now:, reading:)
-    character_ask.ReadBuying(purchase:, facts:, seq:, answer:) ->
-      vendor_step.buy_answered(
-        state:,
-        rules:,
-        now:,
-        purchase:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadSelling(sale:, facts:, seq:, answer:) ->
-      vendor_step.sale_answered(
-        state:,
-        rules:,
-        now:,
-        sale:,
-        facts:,
-        seq:,
-        answer:,
-      )
-    character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
-      vendor_step.repair_answered(
-        state:,
-        rules:,
-        now:,
-        repair:,
-        facts:,
-        seq:,
-        answer:,
-      )
+    character_ask.ForVendor(reading:) ->
+      vendor_step.answered(state:, rules:, now:, reading:)
     character_ask.ForCurrency(reading:) ->
       currency_step.answered(state:, rules:, now:, reading:)
     character_ask.ForLoot(reading:) ->
@@ -1024,7 +986,6 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
-    | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.OwedAgain(..) ->
@@ -1059,7 +1020,6 @@ fn ended_without_a_save(
     | character_ask.ReadStore(..)
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
-    | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.OwedAgain(..) ->
