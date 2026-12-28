@@ -1261,28 +1261,40 @@ pub fn a_message_that_names_its_feature_says_which_process_takes_it_test() -> Ni
   let sent = "client_to_server"
   assert read(feature <> process <> reads, sent)
     == Ok([
-      Some(
-        message_schema.Route(
-          feature: "planted",
-          module: "character/planted",
-          reads: [
-            message_schema.PictureFact,
-            message_schema.LifeFact,
-            message_schema.PlaceFact,
-            message_schema.ControlFact,
-          ],
-        ),
-      ),
+      Some(message_schema.Route(
+        feature: "planted",
+        module: "character/planted",
+        reads: [
+          message_schema.PictureFact,
+          message_schema.LifeFact,
+          message_schema.PlaceFact,
+          message_schema.ControlFact,
+        ],
+        own_facts_alone: False,
+      )),
     ])
+  assert read(feature <> process <> "own_facts_alone = true\n", sent)
+    == Ok([
+      Some(message_schema.Route(
+        feature: "planted",
+        module: "character/planted",
+        reads: [],
+        own_facts_alone: True,
+      )),
+    ])
+  assert read(feature <> process <> reads <> "own_facts_alone = true\n", sent)
+    == Error(message_schema.OwnFactsWithPicture("planted"))
+    as "a rule that reads the picture is sent it"
+  assert read(feature <> process <> "own_facts_alone = 1\n", sent)
+    == Error(WrongTypeOfKey("planted", "own_facts_alone"))
   assert read(feature <> process, sent)
     == Ok([
-      Some(
-        message_schema.Route(
-          feature: "planted",
-          module: "character/planted",
-          reads: [],
-        ),
-      ),
+      Some(message_schema.Route(
+        feature: "planted",
+        module: "character/planted",
+        reads: [],
+        own_facts_alone: False,
+      )),
     ])
   assert read("", sent) == Ok([None])
   assert read(feature <> process, "server_to_client")
@@ -1334,6 +1346,10 @@ pub fn a_schema_feature_reaches_the_character_with_no_arm_of_its_own_test() -> N
       #(
         "Route(0x0001, \"character/kite\", [PictureFact])",
         "its route names the feature's module and what it reads",
+      ),
+      #(
+        "pub fn own_facts_alone(request: AfterUnit) -> Bool {\n  case request {\n    Kite(kite_asked.KiteFlown(..)) -> False\n  }\n}",
+        "a message whose entry says nothing carries the unit's picture",
       ),
     ],
     fn(expected) {

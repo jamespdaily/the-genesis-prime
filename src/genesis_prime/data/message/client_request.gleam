@@ -455,99 +455,87 @@ pub type AfterUnit {
   GuildBank(asked: GuildBankAsked)
 }
 
-/// The unit facts the route of this message names.
-pub fn reads(request: AfterUnit) -> List(Fact) {
+/// Whether the unit sends this message on with the player's own facts alone,
+/// with no unit of its picture: its entry says `own_facts_alone`.
+pub fn own_facts_alone(request: AfterUnit) -> Bool {
   case request {
-    Auction(auction_asked.OwnAuctionsRequest(..)) -> []
-    Auction(auction_asked.CreddExchangeRequest(..)) -> []
-    Auction(auction_asked.ItemAuctionCancel(..)) -> [PictureFact, PlaceFact]
-    Auction(auction_asked.ItemAuctionBid(..)) -> [PictureFact, PlaceFact]
-    Auction(auction_asked.ItemAuctionPost(..)) -> [PictureFact, PlaceFact]
-    Auction(auction_asked.ItemAuctionSearch(..)) -> []
-    Market(market_asked.OwnCommodityOrdersRequest(..)) -> []
-    Market(market_asked.CommodityOrderCancel(..)) -> [PictureFact, PlaceFact]
-    Market(market_asked.CommodityInfoRequest(..)) -> []
-    Market(market_asked.CommodityOrderPost(..)) -> [PictureFact, PlaceFact]
-    Trade(trade_asked.TradeItemAdd(..)) -> [PictureFact, PlaceFact, LifeFact]
-    Trade(trade_asked.TradeCommit(..)) -> [PictureFact, PlaceFact, LifeFact]
-    Trade(trade_asked.TradeItemRemove(..)) -> []
-    Trade(trade_asked.TradeMoneySet(..)) -> [PictureFact, PlaceFact, LifeFact]
-    Trade(trade_asked.TradeCancel(..)) -> []
-    Trade(trade_asked.TradeAccept(..)) -> []
-    Trade(trade_asked.TradeDecline(..)) -> []
-    Trade(trade_asked.TradeInvite(..)) -> [PictureFact, PlaceFact, LifeFact]
-    Repair(repair_asked.VendorRepair(..)) -> [PictureFact, LifeFact, PlaceFact]
-    Conversion(conversion_asked.ResourceConvert(..)) -> [PictureFact, PlaceFact]
-    FriendWindow(friend_window_asked.FriendshipLocationsRequest(..)) -> []
-    FriendWindow(friend_window_asked.FriendshipSetNoteByName(..)) -> []
-    FriendWindow(friend_window_asked.FriendshipSetLock(..)) -> []
-    FriendWindow(friend_window_asked.AccountSetDisplayName(..)) -> []
-    FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(..)) -> []
-    FriendWindow(friend_window_asked.AccountSetPresence(..)) -> []
-    FriendWindow(friend_window_asked.AccountSetPublicNote(..)) -> []
-    FriendWindow(friend_window_asked.AccountSetAutoReplies(..)) -> []
-    FriendWindow(friend_window_asked.AccountFriendInviteByEmail(..)) -> []
-    FriendWindow(friend_window_asked.AccountFriendInviteByFriend(..)) -> []
-    FriendWindow(friend_window_asked.AccountFriendInviteAnswer(..)) -> []
-    FriendWindow(friend_window_asked.AccountFriendInviteSeen(..)) -> []
-    FriendWindow(friend_window_asked.AccountFriendRemove(..)) -> []
-    FriendWindow(friend_window_asked.AccountFriendPrivateNoteSet(..)) -> []
-    FriendWindow(friend_window_asked.NeighbourInviteRequest(..)) -> []
-    FriendWindow(friend_window_asked.NeighbourInviteAnswer(..)) -> []
-    FriendWindow(friend_window_asked.NeighbourEvictRequest(..)) -> []
-    FriendWindow(friend_window_asked.NeighbourLevelRequest(..)) -> []
-    HousingPlug(housing_plug_asked.HousingVendorListRequest(..)) -> []
-    HousingPlug(housing_plug_asked.HousingDoorUse(..)) -> [LifeFact, PlaceFact]
-    HousingPlug(housing_plug_asked.HousingPlugUpdate(..)) ->
-      [PictureFact, PlaceFact]
-    HousingDecor(housing_decor_asked.HousingDecorUpdate(..)) ->
-      [PictureFact, LifeFact, PlaceFact]
-    HousingDecor(housing_decor_asked.HousingDecorItemUse(..)) ->
-      [PictureFact, LifeFact, PlaceFact]
-    HousingDecor(housing_decor_asked.HousingEditMode(..)) ->
-      [PictureFact, LifeFact, PlaceFact]
-    HousingDecor(housing_decor_asked.HousingDecorCrateAll(..)) ->
-      [PictureFact, LifeFact, PlaceFact]
-    HousingDecor(housing_decor_asked.HousingDecorPropReport(..)) -> []
-    HousingVisit(housing_visit_asked.VisitHomeRequest(..)) ->
-      [LifeFact, PlaceFact]
-    HousingVisit(housing_visit_asked.ResidencePrivacyRequest(..)) -> []
-    HousingVisit(housing_visit_asked.RandomHomesRequest(..)) -> []
-    HousingVisit(housing_visit_asked.TakeMeHomeRequest(..)) ->
-      [LifeFact, PlaceFact]
-    Instance(instance_asked.GroupInstanceGoto(..)) -> [LifeFact]
-    Instance(instance_asked.PendingRemovalLeave(..)) -> [LifeFact]
-    Instance(instance_asked.SavedInstancesRequest(..)) -> [LifeFact]
-    Instance(instance_asked.SavedInstancesResetRequest(..)) -> [LifeFact]
-    Finder(finder_asked.FinderQueue(..)) -> [LifeFact]
-    Finder(finder_asked.FinderQueueAsGroup(..)) -> [LifeFact]
-    Finder(finder_asked.FinderQueueRandom(..)) -> [LifeFact]
-    Finder(finder_asked.FinderQueueRandomAsGroup(..)) -> [LifeFact]
-    Finder(finder_asked.FinderLeaveQueueAsGroup(..)) -> [LifeFact]
-    Finder(finder_asked.FinderRoleAnswer(..)) -> [LifeFact]
-    Finder(finder_asked.FinderLeaveAllQueues(..)) -> [LifeFact]
-    Finder(finder_asked.FinderLeaveQueue(..)) -> [LifeFact]
-    Finder(finder_asked.FinderReadyAnswer(..)) -> [LifeFact]
-    Finder(finder_asked.FinderLeaveMatch(..)) -> [LifeFact]
-    Finder(finder_asked.FinderTeleport(..)) -> [LifeFact]
-    ItemStore(item_store_asked.StoreCatalogRequest(..)) -> []
-    ItemStore(item_store_asked.StorePurchase(..)) -> []
-    ItemStore(item_store_asked.StorePurchaseForCharacter(..)) -> []
-    ItemStore(item_store_asked.StoreHistoryRequest(..)) -> []
-    RuneSlots(rune_slots_asked.RuneInstallRequest(..)) ->
-      [PictureFact, LifeFact, PlaceFact]
-    RuneSlots(rune_slots_asked.RuneSlotAddRequest(..)) ->
-      [PictureFact, LifeFact, PlaceFact]
-    RuneSlots(rune_slots_asked.RuneSlotClearRequest(..)) ->
-      [PictureFact, LifeFact, PlaceFact]
-    RuneSlots(rune_slots_asked.RuneSlotRerollRequest(..)) ->
-      [PictureFact, LifeFact, PlaceFact]
-    GuildBank(guild_bank_asked.GuildBankMoneyRequest(..)) ->
-      [PictureFact, PlaceFact]
-    GuildBank(guild_bank_asked.GuildBankTabOpen(..)) -> [PictureFact, PlaceFact]
-    GuildBank(guild_bank_asked.GuildBankItemMove(..)) ->
-      [PictureFact, PlaceFact]
-    GuildBank(guild_bank_asked.GuildBankBagMove(..)) -> [PictureFact, PlaceFact]
+    Auction(auction_asked.OwnAuctionsRequest(..)) -> False
+    Auction(auction_asked.CreddExchangeRequest(..)) -> False
+    Auction(auction_asked.ItemAuctionCancel(..)) -> False
+    Auction(auction_asked.ItemAuctionBid(..)) -> False
+    Auction(auction_asked.ItemAuctionPost(..)) -> False
+    Auction(auction_asked.ItemAuctionSearch(..)) -> False
+    Market(market_asked.OwnCommodityOrdersRequest(..)) -> False
+    Market(market_asked.CommodityOrderCancel(..)) -> False
+    Market(market_asked.CommodityInfoRequest(..)) -> False
+    Market(market_asked.CommodityOrderPost(..)) -> False
+    Trade(trade_asked.TradeItemAdd(..)) -> False
+    Trade(trade_asked.TradeCommit(..)) -> False
+    Trade(trade_asked.TradeItemRemove(..)) -> False
+    Trade(trade_asked.TradeMoneySet(..)) -> False
+    Trade(trade_asked.TradeCancel(..)) -> False
+    Trade(trade_asked.TradeAccept(..)) -> False
+    Trade(trade_asked.TradeDecline(..)) -> False
+    Trade(trade_asked.TradeInvite(..)) -> False
+    Repair(repair_asked.VendorRepair(..)) -> False
+    Conversion(conversion_asked.ResourceConvert(..)) -> False
+    FriendWindow(friend_window_asked.FriendshipLocationsRequest(..)) -> False
+    FriendWindow(friend_window_asked.FriendshipSetNoteByName(..)) -> False
+    FriendWindow(friend_window_asked.FriendshipSetLock(..)) -> False
+    FriendWindow(friend_window_asked.AccountSetDisplayName(..)) -> False
+    FriendWindow(friend_window_asked.AccountSetIgnoreStrangers(..)) -> False
+    FriendWindow(friend_window_asked.AccountSetPresence(..)) -> False
+    FriendWindow(friend_window_asked.AccountSetPublicNote(..)) -> False
+    FriendWindow(friend_window_asked.AccountSetAutoReplies(..)) -> False
+    FriendWindow(friend_window_asked.AccountFriendInviteByEmail(..)) -> False
+    FriendWindow(friend_window_asked.AccountFriendInviteByFriend(..)) -> False
+    FriendWindow(friend_window_asked.AccountFriendInviteAnswer(..)) -> False
+    FriendWindow(friend_window_asked.AccountFriendInviteSeen(..)) -> False
+    FriendWindow(friend_window_asked.AccountFriendRemove(..)) -> False
+    FriendWindow(friend_window_asked.AccountFriendPrivateNoteSet(..)) -> False
+    FriendWindow(friend_window_asked.NeighbourInviteRequest(..)) -> False
+    FriendWindow(friend_window_asked.NeighbourInviteAnswer(..)) -> False
+    FriendWindow(friend_window_asked.NeighbourEvictRequest(..)) -> False
+    FriendWindow(friend_window_asked.NeighbourLevelRequest(..)) -> False
+    HousingPlug(housing_plug_asked.HousingVendorListRequest(..)) -> False
+    HousingPlug(housing_plug_asked.HousingDoorUse(..)) -> False
+    HousingPlug(housing_plug_asked.HousingPlugUpdate(..)) -> False
+    HousingDecor(housing_decor_asked.HousingDecorUpdate(..)) -> False
+    HousingDecor(housing_decor_asked.HousingDecorItemUse(..)) -> False
+    HousingDecor(housing_decor_asked.HousingEditMode(..)) -> False
+    HousingDecor(housing_decor_asked.HousingDecorCrateAll(..)) -> False
+    HousingDecor(housing_decor_asked.HousingDecorPropReport(..)) -> True
+    HousingVisit(housing_visit_asked.VisitHomeRequest(..)) -> False
+    HousingVisit(housing_visit_asked.ResidencePrivacyRequest(..)) -> False
+    HousingVisit(housing_visit_asked.RandomHomesRequest(..)) -> False
+    HousingVisit(housing_visit_asked.TakeMeHomeRequest(..)) -> False
+    Instance(instance_asked.GroupInstanceGoto(..)) -> False
+    Instance(instance_asked.PendingRemovalLeave(..)) -> False
+    Instance(instance_asked.SavedInstancesRequest(..)) -> False
+    Instance(instance_asked.SavedInstancesResetRequest(..)) -> False
+    Finder(finder_asked.FinderQueue(..)) -> False
+    Finder(finder_asked.FinderQueueAsGroup(..)) -> False
+    Finder(finder_asked.FinderQueueRandom(..)) -> False
+    Finder(finder_asked.FinderQueueRandomAsGroup(..)) -> False
+    Finder(finder_asked.FinderLeaveQueueAsGroup(..)) -> False
+    Finder(finder_asked.FinderRoleAnswer(..)) -> False
+    Finder(finder_asked.FinderLeaveAllQueues(..)) -> False
+    Finder(finder_asked.FinderLeaveQueue(..)) -> False
+    Finder(finder_asked.FinderReadyAnswer(..)) -> False
+    Finder(finder_asked.FinderLeaveMatch(..)) -> False
+    Finder(finder_asked.FinderTeleport(..)) -> False
+    ItemStore(item_store_asked.StoreCatalogRequest(..)) -> False
+    ItemStore(item_store_asked.StorePurchase(..)) -> False
+    ItemStore(item_store_asked.StorePurchaseForCharacter(..)) -> False
+    ItemStore(item_store_asked.StoreHistoryRequest(..)) -> False
+    RuneSlots(rune_slots_asked.RuneInstallRequest(..)) -> False
+    RuneSlots(rune_slots_asked.RuneSlotAddRequest(..)) -> False
+    RuneSlots(rune_slots_asked.RuneSlotClearRequest(..)) -> False
+    RuneSlots(rune_slots_asked.RuneSlotRerollRequest(..)) -> False
+    GuildBank(guild_bank_asked.GuildBankMoneyRequest(..)) -> False
+    GuildBank(guild_bank_asked.GuildBankTabOpen(..)) -> False
+    GuildBank(guild_bank_asked.GuildBankItemMove(..)) -> False
+    GuildBank(guild_bank_asked.GuildBankBagMove(..)) -> False
   }
 }
 

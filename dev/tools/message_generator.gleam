@@ -655,8 +655,8 @@ fn client_request_module(messages: List(Message)) -> String {
 }
 
 /// The type of a message that names its feature, a variant for each feature, and
-/// the function that gives the unit facts its route names. None for a schema
-/// with no feature.
+/// the function that says which of them the unit sends without its picture. None
+/// for a schema with no feature.
 fn after_unit_type(features: List(#(String, List(Message)))) -> List(String) {
   case features {
     [] -> []
@@ -675,29 +675,46 @@ fn after_unit_type(features: List(#(String, List(Message)))) -> List(String) {
           <> ")"
         }),
         ["}", ""],
-        ["/// The unit facts the route of this message names."],
-        ["pub fn reads(request: AfterUnit) -> List(Fact) {"],
-        ["  case request {"],
-        list.flat_map(features, fn(feature) {
-          list.flat_map(feature.1, fn(message) {
-            case message.route {
-              Some(route) ->
-                value_arm(
-                  pattern: message_schema.type_name(feature.0)
-                    <> "("
-                    <> asked_module_name(feature.0)
-                    <> "."
-                    <> message_schema.type_name(message.name)
-                    <> "(..))",
-                  value: fact_list(route.reads),
-                )
-              None -> []
-            }
-          })
-        }),
-        ["  }", "}", ""],
+        own_facts_function(features),
       ])
   }
+}
+
+/// The function that says which messages the unit sends with the player's own
+/// facts alone, from their entries' `own_facts_alone`. Any other carries the
+/// unit's picture, so an entry that says nothing costs work and hides no unit.
+fn own_facts_function(
+  features: List(#(String, List(Message))),
+) -> List(String) {
+  list.flatten([
+    wrap(
+      "///",
+      "Whether the unit sends this message on with the player's own facts alone, with no unit of its picture: its entry says `own_facts_alone`.",
+    ),
+    ["pub fn own_facts_alone(request: AfterUnit) -> Bool {"],
+    ["  case request {"],
+    list.flat_map(features, fn(feature) {
+      list.flat_map(feature.1, fn(message) {
+        case message.route {
+          Some(route) ->
+            value_arm(
+              pattern: message_schema.type_name(feature.0)
+                <> "("
+                <> asked_module_name(feature.0)
+                <> "."
+                <> message_schema.type_name(message.name)
+                <> "(..))",
+              value: case route.own_facts_alone {
+                True -> "True"
+                False -> "False"
+              },
+            )
+          None -> []
+        }
+      })
+    }),
+    ["  }", "}", ""],
+  ])
 }
 
 /// A case arm `pattern -> value` as `gleam format` lays it out: on one line when

@@ -163,46 +163,25 @@ pub fn the_props_report_carries_the_players_own_facts_alone_test() {
     as "an intent whose rule reads the units"
 }
 
-/// The messages whose rule, or whose store answer, reads the units of the picture, so each is
-/// carried it.
-const read_the_picture = [
-  // A trade's offer and commit are refused with no partner in the picture
-  // (genesis_prime/character/trade/trade `beside_partner`).
-  "trade_item_add", "trade_money_set", "trade_commit",
-  // Their store answer changes what is held, and the quests then count the units that stand
-  // at a place (genesis_prime/character/item/holding_step `items_left`).
-  "item_auction_cancel", "commodity_order_cancel", "housing_plug_update",
-]
-
-/// Every message the character takes after its unit carries the player's own facts, and the
-/// units of its picture exactly when its route names them.
-pub fn every_message_after_the_unit_carries_the_facts_its_route_names_test() {
+/// Every message the character takes after its unit carries the player's own facts and the units
+/// of its picture, but the prop's report alone: a rule sent no picture finds no partner, vendor
+/// or quest place, and refuses what it should take.
+pub fn every_message_after_the_unit_but_the_props_report_carries_the_picture_test() {
   use <- owned_test.run(60_000)
   let entered = a_unit_that_sees_an_object()
   let own = unit_state.own_facts_of(entered:)
-  // Each message, with the units of the picture it carried.
-  let carried =
-    list.map(routed_message.bodies(), fn(sample) {
+  let bare =
+    list.filter_map(routed_message.bodies(), fn(sample) {
       let #(message, body) = sample
-      let assert Ok(route) =
-        list.find(client_request.after_unit, fn(route) {
-          route.message_id == message.id
-        })
-        as { message.name <> " has a route" }
       let assert Ok(intent) =
         intent.for_character(message_id: message.id, body:)
         as { message.name <> " is the character's" }
       let facts = forwarded_facts(entered:, intent:)
-      let seen = case list.contains(route.reads, client_request.PictureFact) {
-        True -> [20]
-        False -> []
-      }
-      assert #(message.name, dict.keys(facts.units)) == #(message.name, seen)
       assert unit_facts.Facts(..facts, units: own.units) == own as message.name
-      #(message.name, dict.keys(facts.units))
+      case dict.keys(facts.units) {
+        [20] -> Error(Nil)
+        _ -> Ok(message.name)
+      }
     })
-  list.each(read_the_picture, fn(name) {
-    assert list.key_find(carried, name) == Ok([20])
-      as { name <> " carries the picture" }
-  })
+  assert bare == ["housing_decor_prop_report"]
 }

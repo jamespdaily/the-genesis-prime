@@ -46,10 +46,17 @@ pub type Message {
 /// Who takes a message of the client: the feature it joins (`feature`, in snake
 /// case), the path of the feature's module under `src/genesis_prime/` (`module`,
 /// which the feature's `[[feature]]` entry gives) and the facts of the unit the
-/// feature reads for it (`reads`, none when the key is absent). The entry's
-/// `process` is not held, since it takes one word, `character_after_unit`.
+/// feature reads for it (`reads`, none when the key is absent), and whether the
+/// unit leaves its picture out of the message (`own_facts_alone`, no when the key
+/// is absent). The entry's `process` is not held, since it takes one word,
+/// `character_after_unit`.
 pub type Route {
-  Route(feature: String, module: String, reads: List(Fact))
+  Route(
+    feature: String,
+    module: String,
+    reads: List(Fact),
+    own_facts_alone: Bool,
+  )
 }
 
 /// A fact of the unit that a feature reads for a message.
@@ -255,6 +262,8 @@ pub type SchemaError {
   UnknownRouteWord(message: String, key: String, word: String)
   /// A message names a feature that no `[[feature]]` entry gives a module.
   FeatureWithoutModule(message: String, feature: String)
+  /// A message says the unit leaves its picture out, and that its feature reads it.
+  OwnFactsWithPicture(message: String)
   /// An array field names a record the schema does not hold.
   UnknownRecord(field: String, record: String)
   /// A field is counted by a field that is not an array before it in the same
@@ -621,8 +630,8 @@ fn check_values_types(
 
 /// The keys a message's entry may hold.
 const message_keys = [
-  "id", "name", "direction", "feature", "process", "reads", "evidence",
-  "summary", "gaps", "fields",
+  "id", "name", "direction", "feature", "process", "reads", "own_facts_alone",
+  "evidence", "summary", "gaps", "fields",
 ]
 
 fn parse_message(
@@ -694,7 +703,10 @@ fn parse_route(
     owner: message,
     key: "feature",
   ))
-  case feature, list.any(["process", "reads"], dict.has_key(table, _)) {
+  case
+    feature,
+    list.any(["process", "reads", "own_facts_alone"], dict.has_key(table, _))
+  {
     None, False -> Ok(None)
     None, True -> Error(MissingKey(table: message, key: "feature"))
     Some(feature), _ -> {
@@ -712,11 +724,24 @@ fn parse_route(
         word -> Error(UnknownRouteWord(message:, key: "process", word:))
       })
       use reads <- result.try(parse_reads(table:, message:))
+      use own_facts_alone <- result.try(
+        case tom.get_bool(table, ["own_facts_alone"]) {
+          Error(tom.NotFound(_)) -> Ok(False)
+          Error(tom.WrongType(..)) ->
+            Error(WrongTypeOfKey(message, "own_facts_alone"))
+          Ok(True) ->
+            case list.contains(reads, PictureFact) {
+              True -> Error(OwnFactsWithPicture(message:))
+              False -> Ok(True)
+            }
+          Ok(False) -> Ok(False)
+        },
+      )
       use module <- result.map(
         dict.get(modules, feature)
         |> result.replace_error(FeatureWithoutModule(message:, feature:)),
       )
-      Some(Route(feature:, module:, reads:))
+      Some(Route(feature:, module:, reads:, own_facts_alone:))
     }
   }
 }
@@ -1384,6 +1409,8 @@ pub fn describe(error: SchemaError) -> String {
       <> " names the feature "
       <> feature
       <> ", which no [[feature]] entry gives a module"
+    OwnFactsWithPicture(message:) ->
+      message <> " says own_facts_alone, and its reads name the picture"
     UnknownRouteWord(message:, key:, word:) ->
       message <> " has the unknown " <> key <> " " <> word
     UnknownRecord(field:, record:) ->

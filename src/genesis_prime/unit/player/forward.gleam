@@ -10,13 +10,14 @@
 ////   intent against the unit as it was when the client sent it (`unit_state.facts_of`).
 //// - **A unit an open talk goal holds is marked** (`event_talk`), from the goals the unit's player
 ////   is told of, so that the character answers a talk to it with no quest of its own.
-//// - **A message whose route names no picture carries the unit's own facts alone:** its rule reads
-////   no other unit. The client sends a prop's report for each of up to 1,000 props, so a picture in
-////   each would grow the load of a plot with the square of its props.
+//// - **A prop's report carries the unit's own facts alone,** as its entry in the message schema
+////   says (`own_facts_alone`): its rule reads no other unit, and the client sends one for each of
+////   up to 1,000 props, so a picture in each would grow the load of a plot with the square of its
+////   props.
 
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
-import genesis_prime/data/message/client_request.{PictureFact}
+import genesis_prime/data/message/client_request
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/public_event
@@ -47,10 +48,10 @@ pub fn forwarded(
         seq:,
         intent:,
         facts: case
-          route_reads(intent:) |> result.map(list.contains(_, PictureFact))
+          after_unit(intent:) |> result.map(client_request.own_facts_alone)
         {
-          Ok(False) -> unit_state.own_facts_of(entered:)
-          Ok(True) | Error(Nil) ->
+          Ok(True) -> unit_state.own_facts_of(entered:)
+          Ok(False) | Error(Nil) ->
             talk_marked(
               facts: unit_state.facts_of(entered:, now:),
               goals: entered.goals,
@@ -109,13 +110,12 @@ fn talk_marked(
   )
 }
 
-/// The unit facts the route of the intent's message names, for a message whose entry in the
-/// message schema names its feature.
-fn route_reads(
+/// The request, when the message's entry in the message schema names its feature.
+fn after_unit(
   intent intent: intent_character.Intent,
-) -> Result(List(client_request.Fact), Nil) {
+) -> Result(client_request.AfterUnit, Nil) {
   case intent {
-    intent_character.AfterUnit(request:) -> Ok(client_request.reads(request))
+    intent_character.AfterUnit(request:) -> Ok(request)
     _ -> Error(Nil)
   }
 }
