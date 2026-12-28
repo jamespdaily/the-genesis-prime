@@ -144,40 +144,57 @@ pub fn baseline_word(answer answer: Answer, reach reach: Reach) -> String {
 /// The result word of a press that reached nothing.
 const nothing_word = "nothing"
 
-const foe_part = "foe"
+/// One thing a press can reach, a yes-or-no field of `Reach`.
+pub type Part {
+  Foe
+  Ally
+  Self
+  Summon
+}
 
-const ally_part = "ally"
+/// Every part, in the order a result word names them.
+pub const parts = [Foe, Ally, Self, Summon]
 
-const self_part = "self"
+/// The word a result holds for a part.
+pub fn part_word(part part: Part) -> String {
+  case part {
+    Foe -> "foe"
+    Ally -> "ally"
+    Self -> "self"
+    Summon -> "summon"
+  }
+}
 
-const summon_part = "summon"
+/// Parts as a result word holds them, joined by "+" (`foe+self`).
+pub fn parts_word(parts parts: List(Part)) -> String {
+  list.map(parts, part_word) |> string.join("+")
+}
 
-/// Every part the press reached, joined by "+" (`foe+self`), else "nothing".
+/// Every part the press reached (`parts_word`), else "nothing".
 fn reach_word(reach reach: Reach) -> String {
-  let parts =
-    [
-      #(reach.foe, foe_part),
-      #(reach.ally, ally_part),
-      #(reach.self, self_part),
-      #(reach.summon, summon_part),
-    ]
-    |> list.key_filter(True)
-  case parts {
+  let reached =
+    list.filter(parts, fn(part) {
+      case part {
+        Foe -> reach.foe
+        Ally -> reach.ally
+        Self -> reach.self
+        Summon -> reach.summon
+      }
+    })
+  case reached {
     [] -> nothing_word
-    [_, ..] -> string.join(parts, "+")
+    [_, ..] -> parts_word(parts: reached)
   }
 }
 
 /// The parts a result word names, none for "nothing", or `Error(Nil)` for a word that is no
 /// reach (a refusal, no answer, a press with no go).
-pub fn parts_of(word word: String) -> Result(List(String), Nil) {
+pub fn parts_of(word word: String) -> Result(List(Part), Nil) {
   use <- bool.guard(word == nothing_word, Ok([]))
-  let parts = string.split(word, "+")
-  let known = [foe_part, ally_part, self_part, summon_part]
-  case list.all(parts, list.contains(known, _)) {
-    True -> Ok(parts)
-    False -> Error(Nil)
-  }
+  string.split(word, "+")
+  |> list.try_map(fn(name) {
+    list.find(parts, fn(part) { part_word(part:) == name })
+  })
 }
 
 /// The answer the frames give to the press `client_cast_id` of the spell `spell4_id` sent at

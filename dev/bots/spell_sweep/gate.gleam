@@ -9,8 +9,10 @@
 //// answer is seen, and does not say that an answer is right.
 
 import bots/spell_sweep/answer
+import bots/spell_sweep/must_reach.{type CalledFor}
 import bots/sweep_gate.{type BadLine, type Verdict, BadLine, Verdict}
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -34,9 +36,10 @@ pub type Line {
   )
 }
 
-/// A run: the classes it seated and the line of each ability it listed.
+/// A run: the classes it seated, the line of each ability it listed and what each line's spell
+/// has to reach, by its Spell4 id.
 pub type Run {
-  Run(seated: List(Int), lines: List(Line))
+  Run(seated: List(Int), lines: List(Line), expected: Dict(Int, CalledFor))
 }
 
 /// The classes the sweep seats, the client's Class ids.
