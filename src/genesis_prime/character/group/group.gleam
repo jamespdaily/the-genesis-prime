@@ -996,6 +996,7 @@ fn service_lost(group group: State, me me: Identity) -> #(State, List(Effect)) {
       service: Down(me:),
       group: None,
       leader: None,
+      members: [],
       awaiting_entry: False,
       invite: None,
       asked_to_join: None,
@@ -1287,6 +1288,18 @@ fn asked_of_finder(
   }
 }
 
+/// The state with the members changed, for a change of the group the player is in.
+fn with_members(
+  group: State,
+  id: groups_rule.GroupId,
+  change: fn(List(Identity)) -> List(Identity),
+) -> State {
+  case group.group == Some(id) {
+    True -> State(..group, members: change(group.members))
+    False -> group
+  }
+}
+
 /// The frame of one delivery, and what the feature keeps of it.
 fn deliver(
   group group: State,
@@ -1386,7 +1399,10 @@ fn deliver(
     groups_rule.Joined(roster:) -> {
       let groups_rule.GroupId(number) = roster.group
       let leader = Some(roster.leader)
-      #(State(..group, group: Some(roster.group), leader:, invite: None), [
+      let members =
+        list.map(roster.members, fn(member) { member.card.identity })
+      let group = State(..group, group: Some(roster.group), leader:, members:)
+      #(State(..group, invite: None), [
         sent(
           group_join.message_id,
           GroupJoin(
@@ -1416,6 +1432,8 @@ fn deliver(
     }
     groups_rule.Added(group: id, member:, order:) -> {
       let groups_rule.GroupId(number) = id
+      let group =
+        with_members(group, id, list.append(_, [member.card.identity]))
       #(group, [
         sent(
           group_add.message_id,
@@ -1430,6 +1448,8 @@ fn deliver(
     }
     groups_rule.Removed(group: id, member:, reason:) -> {
       let groups_rule.GroupId(number) = id
+      let group =
+        with_members(group, id, list.filter(_, fn(one) { one != member }))
       #(group, [
         sent(
           group_remove.message_id,
@@ -1445,7 +1465,7 @@ fn deliver(
       ])
     }
     groups_rule.Left(group: id, reason:) -> #(
-      State(..group, group: None, leader: None),
+      State(..group, group: None, leader: None, members: []),
       [left_frame(group: id, reason:), CopiesToUnit(group_id: 0)],
     )
     groups_rule.Promoted(group: id, leader:) -> {

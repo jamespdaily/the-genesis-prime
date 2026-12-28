@@ -78,7 +78,17 @@ pub fn letters_and_digits_fit(
 /// A guild rank's name (text rule 4): 1 to 16 units the client lets through, with no space
 /// first or last.
 pub fn rank_name_fits(name: String) -> Bool {
-  fits(text: name, least: 1, most: 16, line_breaks_allowed: False)
+  one_line_name_fits(name, most: 16)
+}
+
+/// A guild bank tab's name (text rule 5): 1 to 20 units the client lets through, with no space
+/// first or last.
+pub fn bank_tab_name_fits(name: String) -> Bool {
+  one_line_name_fits(name, most: 20)
+}
+
+fn one_line_name_fits(name: String, most most: Int) -> Bool {
+  fits(text: name, least: 1, most:, line_breaks_allowed: False)
   && !string.starts_with(name, " ")
   && !string.ends_with(name, " ")
 }

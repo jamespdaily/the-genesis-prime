@@ -65,6 +65,9 @@ pub type Event {
   GuildStandingsHeld
   /// A change or roster request of a guild's member that was answered.
   GuildRequestsAnswered
+  /// A bank move asked beside the members' kills that moved its credits
+  /// (`load/load_guild_kills`).
+  GuildBankAsksAnswered
   /// A player sent the list of all its channels (`load/load_channels`).
   ChannelListsSent
   /// A change or member list of a channel that was answered.
@@ -94,6 +97,7 @@ pub fn all() -> List(Event) {
     GroupsFormed,
     GuildStandingsHeld,
     GuildRequestsAnswered,
+    GuildBankAsksAnswered,
     ChannelListsSent,
     ChannelRequestsAnswered,
     RoomDeliveries,
@@ -120,6 +124,7 @@ pub fn name(event: Event) -> String {
     GroupsFormed -> "groups formed"
     GuildStandingsHeld -> "guild standings held"
     GuildRequestsAnswered -> "guild requests answered"
+    GuildBankAsksAnswered -> "guild bank asks answered"
     ChannelListsSent -> "channel lists sent"
     ChannelRequestsAnswered -> "channel requests answered"
     RoomDeliveries -> "deliveries to the full channel"

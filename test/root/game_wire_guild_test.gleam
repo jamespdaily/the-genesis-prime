@@ -650,6 +650,7 @@ pub fn guild_bank_two_members_see_each_others_deposit_test() -> Nil {
   login_support.stop(started)
 }
 
+// Whole server: a purchase and a tab's name cross two real connections, the routes of 0x4B1 and 0x4B3, the guilds service and the store, which no layer below holds together
 pub fn guild_bank_tab_bought_by_one_member_shows_for_the_other_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()

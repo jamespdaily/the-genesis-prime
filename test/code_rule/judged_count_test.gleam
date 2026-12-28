@@ -42,6 +42,8 @@ const groups_path = "dev/load/load_groups.gleam"
 
 const guilds_path = "dev/load/load_guilds.gleam"
 
+const guild_kills_path = "dev/load/load_guild_kills.gleam"
+
 const channels_path = "dev/load/load_channels.gleam"
 
 /// Where each gate event is judged, by the variant's name, and which of `load_judged`'s
@@ -50,8 +52,8 @@ const channels_path = "dev/load/load_channels.gleam"
 /// conditions that the map keeps up, that the delay is within its guard and that no frame
 /// was read after its unit's removal, the store-wait run's events and its conditions, the
 /// friendship run's adds answered and its answers within the limit, the groups run's groups
-/// formed and its service found, and the guilds run's standings and requests and its service
-/// found.
+/// formed and its service found, the guilds run's standings and requests and its service
+/// found, and the guild kills run's bank asks and its service found.
 const gates = [
   #(
     fight_path,
@@ -84,6 +86,9 @@ const gates = [
   #(friendship_path, ["AddsAnswered"], ["answers_within_limit"]),
   #(groups_path, ["GroupsFormed"], ["processes_found_in_every_sample"]),
   #(guilds_path, ["GuildStandingsHeld", "GuildRequestsAnswered"], [
+    "processes_found_in_every_sample",
+  ]),
+  #(guild_kills_path, ["GuildBankAsksAnswered"], [
     "processes_found_in_every_sample",
   ]),
   #(

@@ -8,6 +8,9 @@
 //// - A guild holds at most GameFormula 744's influence, and a day's bonus is at most the pool of
 ////   GameFormula 1020. What the cap leaves no room for is lost, and uses none of the pool.
 
+import gleam/float
+import gleam/int
+
 /// GameFormula 744's cap, and the pool and factor of GameFormula 1020's daily bonus.
 pub type Limits {
   Limits(cap: Int, pool: Int, bonus_factor: Float)
@@ -18,11 +21,23 @@ pub type Held {
   Held(influence: Int, bonus_used: Int)
 }
 
+/// The experience that earns 1 influence.
+const experience_per_influence = 10
+
 /// What the guild holds after kills of `experience` in all.
 pub fn gained(
   held held: Held,
-  experience _experience: Int,
-  limits _limits: Limits,
+  experience experience: Int,
+  limits limits: Limits,
 ) -> Held {
-  held
+  let base = experience / experience_per_influence
+  let pool_left = int.max(limits.pool - held.bonus_used, 0)
+  let bonus =
+    int.min(float.round(int.to_float(base) *. limits.bonus_factor), pool_left)
+  let added = int.min(base + bonus, int.max(limits.cap - held.influence, 0))
+  // What the cap leaves no room for comes off the bonus first, so it uses none of the pool.
+  Held(
+    influence: held.influence + added,
+    bonus_used: held.bonus_used + int.max(added - base, 0),
+  )
 }

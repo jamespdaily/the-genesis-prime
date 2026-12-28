@@ -21,12 +21,17 @@
 //// Every run first enters the players, writes the guilds to the database and kills the service,
 //// so each connection enters again and is sent its guild.
 ////
+//// While the rate is asked, the server's node tells the service each second a kill paid to each
+//// guild's leader with a mover in its group, on the leader's own connection, so the batches of
+//// influence run beside the requests. No creature is fought: the message is the one a
+//// connection sends after such a kill.
+////
 //// - `restart`: every player is sent its guild within `restart_limit_ms` of the kill.
 //// - `rate`: `requests_per_second` for `window_ms`, half roster requests and half changes (a
 ////   member leaves, its leader invites it again, it accepts), a quarter of the changes made
 ////   money moves with the guild bank instead. None is refused, the 99th percentile of the
-////   answers, and that of the bank moves on their own, is under `latency_limit_ms` and the
-////   service's mailbox never holds over `mailbox_bound`.
+////   answers, and that of the bank moves on their own, is under `latency_limit_ms`, the
+////   service's mailbox never holds over `mailbox_bound` and every guild has earned influence.
 //// - `held`: the same rate, and halfway through a lock holds the store asks of two changes, one
 ////   after the other, for `hold_ms`: one held ask ends before a request behind it is too old. A
 ////   request that waited past `age_limit_ms` is refused, and the mailbox is under
@@ -48,8 +53,11 @@ import genesis_prime/data/message/guild_result_notice
 import genesis_prime/data/message/guild_roster
 import genesis_prime/platform/game_settings
 import genesis_prime/platform/guilds/guild_change
+import genesis_prime/platform/guilds/guilds_rule
+import genesis_prime/platform/service/service.{TellCall}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
+import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/guild_requests
 import genesis_prime/platform/store/sql
 import genesis_prime/platform/store/store
@@ -134,6 +142,9 @@ const enter_ms = 120_000
 
 /// How long after the last request its answer is still waited for, in milliseconds.
 const drain_ms = 10_000
+
+/// The experience of one told kill.
+pub const kill_experience = 3750
 
 /// What the run judges.
 type Row {
@@ -320,6 +331,10 @@ pub fn main() -> Nil {
     Rate | Held -> {
       let movers = list.filter(indices(dict.size(members)), is_mover)
       at_the_banker(events:, members:, movers:)
+      let groups = leaders_with_a_mover(members)
+      load_run.in_peer(peer, fn() {
+        start_kills(settings:, groups:, seconds: window_ms / 1000)
+      })
       let sampler =
         load_run.in_peer(peer, fn() {
           load_queue.start_mailboxes(finder:, read_cap: 0)
@@ -353,6 +368,7 @@ pub fn main() -> Nil {
         list.index_map(players, fn(pid, player) { #(player, pid) })
         |> list.filter(fn(pair) { !process.is_alive(pair.1) })
         |> list.map(fn(pair) { pair.0 })
+      let earned = guilds_with_influence(pool: started.data, groups:)
       fn() {
         judged_requests(
           row:,
@@ -360,6 +376,7 @@ pub fn main() -> Nil {
           ended: set.from_list(ended),
           sampled:,
           released_ms: released_ms - sampled_from_ms,
+          earned:,
         )
       }
     }
@@ -379,6 +396,90 @@ fn with_dev_commands(settings: Settings) -> Settings {
 fn is_mover(player: Int) -> Bool {
   let place = player % members_per_guild
   place >= 1 && place <= bank_movers_per_guild
+}
+
+/// Each guild's leader and its first mover, neither of which leaves.
+fn leaders_with_a_mover(members: Dict(Int, Member)) -> List(List(Int)) {
+  list.map(indices(guilds), fn(guild) {
+    let leader = guild * members_per_guild
+    list.map([leader, leader + 1], fn(player) {
+      load_wait_lock.expect(dict.get(members, player), "a member").character_id
+    })
+  })
+}
+
+/// In the server's node: tells the service, once a second for `seconds`, a kill paid to the
+/// first of each of the `groups`, on the connection the service holds it under.
+fn start_kills(
+  settings settings: Settings,
+  groups groups: List(List(Int)),
+  seconds seconds: Int,
+) -> Nil {
+  let service =
+    load_wait_lock.expect(
+      process.named(settings.guilds),
+      "the guilds service is running",
+    )
+  let held = dict.from_list(connections(service))
+  let _pid =
+    process.spawn_unlinked(fn() {
+      list.each(indices(seconds), fn(_) {
+        list.each(groups, fn(group) {
+          let character =
+            load_wait_lock.expect(list.first(group), "a group has members")
+          let connection =
+            load_wait_lock.expect(
+              dict.get(held, character),
+              "the service holds the leader",
+            )
+          tell_kill(settings:, connection:, character:, group:)
+        })
+        process.sleep(1000)
+      })
+    })
+  Nil
+}
+
+/// Tells the service what the connection of `character` does after a kill paid in full.
+pub fn tell_kill(
+  settings settings: Settings,
+  connection connection: Int,
+  character character: Int,
+  group group: List(Int),
+) -> Nil {
+  let _sent =
+    load_wait_lock.expect(
+      service.send_by_name(
+        name: settings.guilds,
+        message: TellCall(message: guilds_rule.FromCharacter(
+          connection: ConnectionId(connection),
+          character: store.character_id(character),
+          command: guilds_rule.Earned(
+            experience: kill_experience,
+            group: list.map(group, store.character_id),
+          ),
+        )),
+      ),
+      "the guilds service is running",
+    )
+  Nil
+}
+
+@external(erlang, "load_guilds_ffi", "connections")
+fn connections(service: process.Pid) -> List(#(Int, Int))
+
+/// How many of the guilds of the `groups` hold influence, read through their leaders.
+pub fn guilds_with_influence(
+  pool pool: pog.Connection,
+  groups groups: List(List(Int)),
+) -> Int {
+  let leaders = list.filter_map(groups, list.first)
+  let read =
+    load_wait_lock.expect(
+      sql.load_guild_standings(pool, leaders),
+      "the leaders' standings were read",
+    )
+  list.count(read.rows, fn(row) { row.influence > 0 })
 }
 
 /// The first leader summons a guild banker, and each mover, once it sees it, takes its credits
@@ -570,14 +671,34 @@ fn entries(
   }
 }
 
-/// Writes the guilds with their ranks and members, as a founding and its joins would leave
-/// them: players `0` to `members_per_guild - 1` in the first, the first of each its leader.
+/// Writes the guilds, players `0` to `members_per_guild - 1` in the first, the first of each
+/// its leader.
 fn write_guilds(
   pool pool: pog.Connection,
   entered entered: Dict(Int, Entry),
   first first: Int,
 ) -> Nil {
-  // The movers are members, who take from the bank what they put in.
+  list.each(indices(guilds), fn(guild) {
+    let members =
+      list.map(indices(members_per_guild), fn(place) {
+        ready(entered, guild * members_per_guild + place).character_id
+      })
+    write_guild(
+      pool:,
+      name: "Load " <> int.to_string(first) <> " " <> int.to_string(guild),
+      members:,
+    )
+  })
+}
+
+/// Writes a guild of this name with its ranks and these members, the first its leader, as a
+/// founding and its joins would leave it. Every rank may take from the bank, for the movers,
+/// who take what they put in.
+pub fn write_guild(
+  pool pool: pog.Connection,
+  name name: String,
+  members members: List(Int),
+) -> Nil {
   let ranks =
     founding.ranks(leader: "Leader", council: "Council", member: "Member")
     |> list.map(fn(rank) {
@@ -586,39 +707,32 @@ fn write_guilds(
         False -> rank
       }
     })
-  list.each(indices(guilds), fn(guild) {
-    // One transaction, since no guild commits without its leader.
-    let written =
-      pog.transaction(pool, fn(connection) {
-        use inserted <- result.try(sql.insert_guild(
-          connection,
-          "Load " <> int.to_string(first) <> " " <> int.to_string(guild),
-        ))
-        let guild_id =
-          load_wait_lock.expect(
-            list.first(inserted.rows),
-            "the guild has an id",
-          ).guild_id
-        use _ <- result.try(guild_requests.insert_ranks(
-          connection,
-          guild_id,
-          ranks,
-        ))
-        list.try_each(indices(members_per_guild), fn(place) {
-          let rank_index = case place {
-            0 -> 0
-            _ -> guild_change.joining_rank
-          }
-          sql.insert_guild_member(
-            connection,
-            guild_id,
-            ready(entered, guild * members_per_guild + place).character_id,
-            rank_index,
-          )
-        })
+  // One transaction, since no guild commits without its leader.
+  let written =
+    pog.transaction(pool, fn(connection) {
+      use inserted <- result.try(sql.insert_guild(connection, name))
+      let guild_id =
+        load_wait_lock.expect(
+          list.first(inserted.rows),
+          "the guild has an id",
+        ).guild_id
+      use _ <- result.try(guild_requests.insert_ranks(
+        connection,
+        guild_id,
+        ranks,
+      ))
+      list.index_map(members, fn(character_id, place) {
+        #(place, character_id)
       })
-    load_wait_lock.expect(written, "the guild was written")
-  })
+      |> list.try_each(fn(member) {
+        let rank_index = case member.0 {
+          0 -> 0
+          _ -> guild_change.joining_rank
+        }
+        sql.insert_guild_member(connection, guild_id, member.1, rank_index)
+      })
+    })
+  load_wait_lock.expect(written, "the guild was written")
 }
 
 fn ready(entered: Dict(Int, Entry), player: Int) -> Entry {
@@ -1026,6 +1140,7 @@ fn judged_requests(
   ended ended: Set(Int),
   sampled sampled: load_queue.Mailboxes,
   released_ms released_ms: Int,
+  earned earned: Int,
 ) -> Nil {
   let series = load_queue.queued_series(mailboxes: sampled)
   let ages = load_queue.ages(mailboxes: sampled)
@@ -1079,6 +1194,13 @@ fn judged_requests(
     )
   let conditions = case row {
     Restart | Rate -> [
+      Condition(
+        held: earned == guilds,
+        said: int.to_string(earned)
+          <> " of "
+          <> int.to_string(guilds)
+          <> " guilds earned influence from the told kills",
+      ),
       Condition(
         held: refused == 0,
         said: int.to_string(refused) <> " requests were refused",

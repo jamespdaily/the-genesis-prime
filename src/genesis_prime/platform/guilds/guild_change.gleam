@@ -33,12 +33,15 @@ pub const second_rank = 1
 /// The last of a guild's ten rank slots. The first, the second and the last are never deleted.
 const last_rank_slot = 9
 
-/// GuildPermission rows 2, 3, 5, 7, 8, 9, 11, 12 and 27, each the bit of its number
-/// (`permission.bits`): bRankCreate, bChangeRankPermissions, bRankRename, bChangeMemberRank,
-/// bInvite, bKick, bMemberChat, bCouncilChat and bMessageOfTheDay.
+/// GuildPermission rows 2, 3, 4, 5, 7, 8, 9, 11, 12, 13 and 27, each the bit of its number
+/// (`permission.bits`): bRankCreate, bChangeRankPermissions, bSpendInfluence, bRankRename,
+/// bChangeMemberRank, bInvite, bKick, bMemberChat, bCouncilChat, bBankTabRename and
+/// bMessageOfTheDay.
 const create_rank_bit = 0x4
 
 const change_rank_bit = 0x8
+
+const spend_influence_bit = 0x10
 
 const rename_rank_bit = 0x20
 
@@ -51,6 +54,8 @@ const kick_bit = 0x200
 const member_chat_bit = 0x800
 
 const council_chat_bit = 0x1000
+
+const rename_tab_bit = 0x2000
 
 const message_of_the_day_bit = 0x8000000
 
@@ -353,8 +358,47 @@ pub fn decide(
       use bank <- result.try(with_value(rank.bank, value))
       Ok(SetRankBank(guild:, rank: store.GuildRank(..rank, bank:)))
     }
-    store.BuyTab(..) | store.NameTab(..) -> Error(guild_result.UnableToProcess)
+    store.BuyTab(guild:, tab:, cost:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, spend_influence_bit)
+      tab_bought(facts.bank, guild, tab:, cost:)
+    }
+    store.NameTab(guild:, tab:, name:) -> {
+      use actor <- result.try(own(facts, guild))
+      use <- needs(actor, rename_tab_bit)
+      use <- bool.guard(
+        !list.contains(facts.bank.tabs, tab),
+        Error(guild_result.NotABankTab),
+      )
+      use <- bool.guard(
+        !text_rule.bank_tab_name_fits(name),
+        Error(guild_result.InvalidBankTabName),
+      )
+      Ok(SetTabName(guild:, tab:, name:))
+    }
   }
+}
+
+/// The purchase of the tab `tab`, counted from 0: tabs are bought in order, each once.
+fn tab_bought(
+  bank: BankFacts,
+  guild: GuildId,
+  tab tab: Int,
+  cost cost: Int,
+) -> Result(Write, GuildResult) {
+  use <- bool.guard(
+    list.contains(bank.tabs, tab),
+    Error(guild_result.PerkIsAlreadyUnlocked),
+  )
+  use <- bool.guard(
+    tab > 0 && !list.contains(bank.tabs, tab - 1),
+    Error(guild_result.RequiresPrereq),
+  )
+  use <- bool.guard(
+    bank.influence < cost,
+    Error(guild_result.InsufficientInfluence),
+  )
+  Ok(InsertTab(guild:, tab:, cost:))
 }
 
 fn put_in(

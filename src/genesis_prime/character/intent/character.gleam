@@ -44,10 +44,10 @@ import genesis_prime/data/message/generic_unlock_request.{
   type GenericUnlockRequest,
 }
 import genesis_prime/data/message/guild_bank_asked.{type GuildBankAsked}
-import genesis_prime/data/message/guild_invite_response
 import genesis_prime/data/message/guild_bank_tab_request.{
   type GuildBankTabRequest,
 }
+import genesis_prime/data/message/guild_invite_response
 import genesis_prime/data/message/guild_operation_request.{
   type GuildOperationRequest,
 }

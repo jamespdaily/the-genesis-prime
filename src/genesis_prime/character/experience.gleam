@@ -243,19 +243,21 @@ fn rest_part(
   int.min(pool, float.round(fraction *. int.to_float(base)))
 }
 
-/// The experience a kill of the creature gives a player of `player_level`: the formula
+/// The experience a kill of the creature gives a player of `player_level`, before the stop at
+/// the highest level and without the rest part: the formula
 /// in the module's head, rounded, 0 for a level difference that gives nothing and 0 for a creature
 /// whose Creature2Difficulty row does not exist (Creature2Difficulty 0, which 17,990
 /// Creature2 rows name, has none: kill experience works as the-eldan-experiment's
 /// does, which gives 0 there). The creature was spawned from its Creature2 row, and
 /// the level-difference multipliers are nine numbers (`game_number`).
-fn gain(
+pub fn kill_gain(
   credit credit: Credit,
   player_level player_level: Int,
-  highest highest: Int,
   tables tables: table_store.Tables,
   numbers numbers: GameNumbers,
 ) -> Int {
+  let assert Ok(highest) = level.highest_level(tables)
+    as "the load requires GameFormula row 145"
   let assert Ok(row) =
     xp_per_level.get(
       tables:,
@@ -293,10 +295,7 @@ pub fn credited(
   tables tables: table_store.Tables,
   numbers numbers: GameNumbers,
 ) -> Credited {
-  let assert Ok(highest) = level.highest_level(tables)
-    as "the load requires GameFormula row 145"
-  let base =
-    gain(credit:, player_level: progress.level, highest:, tables:, numbers:)
+  let base = kill_gain(credit:, player_level: progress.level, tables:, numbers:)
   gained_with_rest(
     progress:,
     base:,

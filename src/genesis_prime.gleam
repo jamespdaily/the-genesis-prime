@@ -19,6 +19,7 @@
 //// into it (genesis_prime/root/sitting).
 
 import envoy
+import genesis_prime/character/guild/guild_bank
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
@@ -611,7 +612,10 @@ pub fn settings(
     guilds: process.new_name("guilds"),
     groups_shutdown_ms: 5000,
     guilds_shutdown_ms: 5000,
-    guilds_limits: guilds_rule.rule().settings,
+    guilds_limits: guilds_rule.Settings(
+      ..guilds_rule.rule().settings,
+      influence: guild_bank.limits(tables:),
+    ),
     channels: process.new_name("channels"),
     channels_shutdown_ms: 5000,
     channels_limits: channels_rule.rule().settings,

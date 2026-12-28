@@ -115,6 +115,7 @@ import genesis_prime/data/message/group_leave.{GroupLeave}
 import genesis_prime/data/message/group_promote.{GroupPromote}
 import genesis_prime/data/message/group_request_answer.{GroupRequestAnswer}
 import genesis_prime/data/message/group_request_join.{GroupRequestJoin}
+import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
@@ -1015,10 +1016,7 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
     ),
     #(
       0x068A,
-      client_message.PetButtonPressed(message: PetButtonPressed(
-        bar: 2,
-        slot: 0,
-      )),
+      client_message.PetButtonPressed(message: PetButtonPressed(bar: 2, slot: 0)),
     ),
     #(
       0x068E,
@@ -1101,6 +1099,17 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
         data: 0,
         name: "Ann",
         operation: guild_operation.Invite,
+      )),
+    ),
+    #(
+      0x04B3,
+      client_message.GuildBankTabRequest(message: GuildBankTabRequest(
+        realm_id: 1,
+        guild_id: 7,
+        rank: 0,
+        data: 100,
+        name: "Herbs",
+        operation: guild_operation.RenameBankTab,
       )),
     ),
     #(

@@ -8590,6 +8590,8 @@ fn killed_in_full(
         unit: slain,
       ),
     )
+  // The guild earns from the experience of the level held as the kill is taken.
+  let #(state, guilded) = guild_earned(state:, rules:, credit:)
   let #(state, outs) =
     gained(
       state:,
@@ -8607,7 +8609,32 @@ fn killed_in_full(
       ),
       told: Some(told),
     )
-  #(state, list.append(challenged, outs))
+  #(state, list.flatten([challenged, guilded, outs]))
+}
+
+/// A kill paid in full tells the guild the experience it gives before the stop at the highest
+/// level, with the characters of the group.
+fn guild_earned(
+  state state: State,
+  rules rules: Rules,
+  credit credit: Credit,
+) -> #(State, List(Out)) {
+  guild_decided(
+    state:,
+    decided: guild.earned(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      experience: experience.kill_gain(
+        credit:,
+        player_level: state.loaded.level,
+        tables: rules.tables,
+        numbers: rules.numbers,
+      ),
+      group: list.map(state.group.members, fn(member) {
+        store.character_id(member.character_id)
+      }),
+    ),
+  )
 }
 
 /// Whether the unit a kill's credit names is Hostile to the player: its faction's level to the
