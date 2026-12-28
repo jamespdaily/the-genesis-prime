@@ -276,6 +276,41 @@ pub fn the_vacuum_line_passes_in_loot_id_order_and_fails_on_a_missing_or_out_of_
   let extra = all |> one_taken(9, other_corpse)
   assert says(extra, Vacuum, 3300, "9") == #(Fail, True)
     as "a drop the vacuum was not expected to take: FAIL"
+  // A kill's money has its own notice. The vacuum takes every drop the server holds, so it
+  // takes money whose notice the bot had not read when it sent the vacuum.
+  let money = fn(state) {
+    heard(
+      state,
+      Notified(
+        owner_unit_id: other_corpse,
+        parent_unit_id: 12,
+        explosion: 0,
+        items: [Item(..drop(loot_id: 9), loot_type: loot.cash_loot_type)],
+      ),
+      3150,
+    )
+  }
+  let money_taken = taken(
+    _,
+    by: own,
+    loot_id: 9,
+    owner: other_corpse,
+    at_ms: 3200,
+  )
+  assert says(all |> money |> money_taken, Vacuum, 3300, "").0 == Pass
+    as "money whose notice came after the send: PASS"
+  let known_money =
+    loot_checks.sent(
+      money(base),
+      loot_checks.Vacuumed(loot_ids: [6, 7, 8]),
+      3160,
+    )
+    |> one_taken(6, corpse)
+    |> one_taken(7, other_corpse)
+    |> one_taken(8, other_corpse)
+    |> money_taken
+  assert says(known_money, Vacuum, 3300, "9") == #(Fail, True)
+    as "money the bot knew of and did not expect to take: FAIL"
   assert says(sent, Vacuum, 9000, "").0 == NotSeen
     as "no 0x8A5 at all: NOT SEEN"
 }
