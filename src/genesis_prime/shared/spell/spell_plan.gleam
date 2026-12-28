@@ -1599,8 +1599,21 @@ pub type MountRow {
   )
 }
 
-/// A SummonVanityPet row (`Spell4Effects.effectType.137`): the pet the cast holds while its
-/// node lasts.
+/// What a summoned unit is, which the summon rule's ends, its holder's turn and the frames its
+/// owner is told turn on.
+pub type SummonKind {
+  /// One of the Engineer's bots.
+  EngineerBot
+  /// The pet of a SummonVanityPet row.
+  VanityPet
+  /// A unit with a time that follows its owner and fights.
+  Fights
+  /// A unit with a time that stands where it was made.
+  Stands
+}
+
+/// A row whose pet its cast holds while its node lasts: a SummonVanityPet row
+/// (`Spell4Effects.effectType.137`).
 pub type PetRow {
   PetRow(
     effect_id: Spell4EffectsId,
@@ -1610,6 +1623,8 @@ pub type PetRow {
     /// dataBits00.
     creature_id: Creature2Id,
     row: lasting.LastingRow,
+    kind: SummonKind,
+    attack: Option(BotAttack),
   )
 }
 
@@ -1813,6 +1828,8 @@ fn pet_reading(
         tag: tag_of(effect:),
         creature_id: Creature2Id(effect.data_bits00),
         row: lasting_row_of(effect:),
+        kind: VanityPet,
+        attack: None,
       )),
     ),
   )

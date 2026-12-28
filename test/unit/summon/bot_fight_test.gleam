@@ -1,5 +1,5 @@
-//// A bot's blow, from the owner's unit to the creature it fights: the Engineer presses the
-//// bot's button on the client's rows, holds a creature that fights them, and the unit's
+//// A bot's or the Geist's blow, from the owner's unit to the creature it fights: the owner
+//// presses the summon's button on the client's rows, holds a creature that fights them, and the unit's
 //// timers run. The attacks are Spell4 34521 (Artillerybot, row 68333), 49983 (Repairbot, row
 //// 119023, its shield 70622's row 179675), 34429 (Diminisherbot, row 68022) and 35503
 //// (Bruiserbot, whose child 49907 holds row 118531).
@@ -12,8 +12,10 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/socket/exchange as connection_exchange
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step.{
   type ConnectionStep, type TimerId, CancelTimer, CreatureStart, OwnEffect,
@@ -26,6 +28,7 @@ import genesis_prime/shared/creature/creature_kind.{Kind}
 import genesis_prime/shared/creature/first_hit
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_id_range
+import genesis_prime/shared/unit/unit_news
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature.{Settings}
@@ -103,12 +106,14 @@ fn summoned(
   base base: Int,
   prepare prepare: fn(unit_state.State) -> unit_state.State,
 ) -> #(Int, Run) {
-  let #(owner, _, run) = summoned_among(level:, base:, prepare:, others: [])
+  let #(owner, _, run) =
+    summoned_among(class_id: 2, level:, base:, prepare:, others: [])
   #(owner, run)
 }
 
 /// `summoned` with other creatures about, and the bag index of the bot's ability.
 fn summoned_among(
+  class_id class_id: Int,
   level level: Int,
   base base: Int,
   prepare prepare: fn(unit_state.State) -> unit_state.State,
@@ -116,7 +121,7 @@ fn summoned_among(
 ) -> #(Int, Int, Run) {
   let #(entered, _, owner, bag_index) =
     connection_support.entered_burst_with_spell_trees(
-      class_id: 2,
+      class_id:,
       level:,
       ability: base,
     )
@@ -216,7 +221,7 @@ fn armed(
     case effect {
       OwnEffect(StartTimer(timer:, after_ms:)) ->
         case timer {
-          TimerId(50) | TimerId(51) -> {
+          TimerId(50) | TimerId(51) | TimerId(53) -> {
             assert !dict.has_key(due, timer)
               as "a bot's timer is started while it runs, which ends the unit's process"
             dict.insert(due, timer, ms + after_ms)
@@ -566,9 +571,15 @@ fn gos_of(
 pub fn a_channel_blow_lands_at_each_pulse_and_the_cast_ends_with_its_channel_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(owner, _, pressed) =
-    summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others: [
-      Other(unit_id: 41, ahead: 1.0, fights: True),
-    ])
+    summoned_among(
+      class_id: 2,
+      level: 50,
+      base: bruiser.0,
+      prepare: unchanged,
+      others: [
+        Other(unit_id: 41, ahead: 1.0, fights: True),
+      ],
+    )
   let bot = unit_id_range.bot_unit_id(owner:, count: 0)
   let open = firing(run: pressed, until_ms: 2499)
   let assert [channel] = channels(frames(open.steps))
@@ -658,9 +669,15 @@ pub fn a_bots_go_marks_the_foes_its_area_chose_and_none_at_its_target_alone_test
   // effect on the foes it chose; the damage row of its child (49907) and of the
   // Artillerybot's shot (34521) is at the target alone (targetFlags 2).
   let #(owner, _, pressed) =
-    summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others: [
-      Other(unit_id: 41, ahead: 1.0, fights: True),
-    ])
+    summoned_among(
+      class_id: 2,
+      level: 50,
+      base: bruiser.0,
+      prepare: unchanged,
+      others: [
+        Other(unit_id: 41, ahead: 1.0, fights: True),
+      ],
+    )
   let pulsed =
     landing(
       run: firing(run: pressed, until_ms: 1250),
@@ -729,7 +746,13 @@ pub fn a_blow_strikes_the_five_nearest_foes_within_three_metres_of_the_bot_test(
     fn(row) {
       let #(name, others, struck) = row
       let #(_, _, pressed) =
-        summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others:)
+        summoned_among(
+          class_id: 2,
+          level: 50,
+          base: bruiser.0,
+          prepare: unchanged,
+          others:,
+        )
       // The first pulse is 250 ms after the channel starts.
       let pulsed = firing(run: pressed, until_ms: 1250)
       assert list.map(blows(pulsed.steps), fn(blow) { blow.0 }) == struck
@@ -741,7 +764,13 @@ pub fn a_blow_strikes_the_five_nearest_foes_within_three_metres_of_the_bot_test(
 pub fn a_bot_replaced_during_its_channel_strikes_no_more_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(_, bag_index, pressed) =
-    summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others: [])
+    summoned_among(
+      class_id: 2,
+      level: 50,
+      base: bruiser.0,
+      prepare: unchanged,
+      others: [],
+    )
   // The second channel starts at 3,000 ms, so 3,300 ms is between its two pulses.
   let open = firing(run: pressed, until_ms: 3300)
   let assert [_, channel] = channels(frames(open.steps))
@@ -764,9 +793,15 @@ pub fn a_bot_replaced_during_its_channel_strikes_no_more_test() -> Nil {
 pub fn two_bots_that_fight_at_once_keep_their_own_timers_and_cast_ids_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(owner, _, pressed) =
-    summoned_among(level: 50, base: bruiser.0, prepare: unchanged, others: [
-      Other(unit_id: 41, ahead: 1.0, fights: True),
-    ])
+    summoned_among(
+      class_id: 2,
+      level: 50,
+      base: bruiser.0,
+      prepare: unchanged,
+      others: [
+        Other(unit_id: 41, ahead: 1.0, fights: True),
+      ],
+    )
   let repairbot =
     connection_support.bag_index_of(
       tables: character_tables.shared(),
@@ -868,7 +903,13 @@ pub fn the_repairbots_shield_reaches_its_owner_test() -> Nil {
 pub fn a_shield_due_after_the_bot_is_gone_restores_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(_, bag_index, pressed) =
-    summoned_among(level: 50, base: repair.0, prepare: unchanged, others: [])
+    summoned_among(
+      class_id: 2,
+      level: 50,
+      base: repair.0,
+      prepare: unchanged,
+      others: [],
+    )
   // Shots go at 1,500 and 4,500 ms, and each one's shield 250 ms later.
   let hurt_once = hurt(pressed, damage: 3000, ms: 1100)
   let first = firing(run: hurt_once, until_ms: 1749)
@@ -881,4 +922,76 @@ pub fn a_shield_due_after_the_bot_is_gone_restores_nothing_test() -> Nil {
   let after =
     firing(run: pressed_again(run: shot, bag_index:, ms: 4600), until_ms: 5349)
   assert shield(after) == held as "the replaced bot's shield went with it"
+}
+
+/// The Geist's summon, Spell4Base 21743, and its attack at tier 1.
+const geist_base = 21_743
+
+const geist_attack = 36_174
+
+pub fn the_geist_strikes_what_its_owner_fights_and_the_blow_is_told_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(owner, _, run) =
+    summoned_among(
+      class_id: 3,
+      level: 50,
+      base: geist_base,
+      prepare: unchanged,
+      others: [],
+    )
+  let steps = firing(run:, until_ms: 5000).steps
+  let geist = unit_id_range.bot_unit_id(owner:, count: 0)
+  let assert [cast, ..] =
+    list.filter(connection_support.starts_in(frames(steps)), fn(cast) {
+      cast.spell4_id == geist_attack
+    })
+    as "the Geist's attack's 0x7ff"
+  assert #(cast.caster_unit_id, cast.primary_target_unit_id)
+    == #(geist, foe_unit)
+  assert list.any(connection_support.gos_in(frames(steps)), fn(go) {
+    go.cast_id == cast.cast_id
+  })
+    as "the owner is written the go"
+  assert list.contains(
+    connection_support.finishes_in(frames(steps)),
+    cast.cast_id,
+  )
+    as "and the end"
+  let told = owned_news(steps, geist)
+  assert list.any(told, fn(news) {
+    case news {
+      unit_news.CastWent(go:) -> go.cast_id == cast.cast_id
+      _ -> False
+    }
+  })
+    as "the map is told the go"
+  assert list.contains(told, unit_news.CastFinished(cast_id: cast.cast_id))
+    as "and the end"
+  let assert [#(struck, tell), ..] = blows(steps) as "the Geist strikes"
+  assert struck == foe_unit
+  let assert strike_tell.PlayerStriker(unit_id: striker, ..) = tell.striker
+    as "the owner strikes, so the threat is theirs"
+  assert striker == owner
+}
+
+/// The news of the unit `unit_id` the steps tell the map, in order.
+fn owned_news(
+  steps: List(ConnectionStep(Request)),
+  unit_id: Int,
+) -> List(unit_news.News) {
+  list.flat_map(steps, support.effects_of)
+  |> list.filter_map(fn(effect) {
+    case effect {
+      OwnEffect(step.Tell(
+        request: connection_exchange.AskGame(exchange.TellMap(told: map_message.OwnedNews(
+          news: unit_news.PeerNews(unit_id: of, news:),
+          ..,
+        ))),
+        ..,
+      ))
+        if of == unit_id
+      -> Ok(news)
+      _ -> Error(Nil)
+    }
+  })
 }
