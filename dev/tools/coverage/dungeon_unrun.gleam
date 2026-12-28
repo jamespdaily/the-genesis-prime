@@ -42,7 +42,7 @@ pub fn counts(
 pub fn report(counts counts: List(Count)) -> String {
   string.join(
     [
-      "Dungeon events, objective rows not run, so the tracker shows none of them:",
+      "Dungeon events, objective rows not run, so the tracker shows none of them, which is a guess of what a player should see:",
       ..list.map(counts, fn(count) {
         "- PublicEvent "
         <> int.to_string(count.event_id)

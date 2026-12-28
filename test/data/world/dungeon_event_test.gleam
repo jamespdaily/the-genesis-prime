@@ -171,8 +171,14 @@ pub fn every_mark_is_on_a_walk_of_its_record_and_an_ambusher_lies_in_one_ambush_
 pub fn every_row_of_a_run_dungeon_event_is_run_once_never_completes_or_is_counted_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
-  let tables = client_tables.shared()
+  let database = database_support.new_database(on: database_support.shared())
+  let tables =
+    content_support.with_stored_dungeons(
+      database:,
+      tables: client_tables.shared(),
+    )
   let events = dungeon_event.all(tables:)
+  assert events != [] as "an event is stored"
   let counts = dungeon_unrun.counts(events:, tables:)
   list.each(events, fn(record) {
     let why = "PublicEvent " <> int.to_string(record.event_id.value)

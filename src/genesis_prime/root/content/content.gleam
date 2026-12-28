@@ -534,7 +534,8 @@ fn read(
   // the load with no term put; a row refused below leaves these two, which nothing reads. A
   // refused dungeon row leaves every dungeon out of the rest of the load, so the other
   // tables' bad rows are named with it.
-  let dungeons = dungeon_rows.select(rows: dungeon_row_sets, tables:)
+  let dungeons =
+    dungeon_rows.select_with_splines(rows: dungeon_row_sets, tables:)
   content_dungeon.put(
     key:,
     selected: result.unwrap(dungeons, or: dungeon_rows.none),

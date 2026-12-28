@@ -3,7 +3,7 @@
 //// Swordmaiden (World 1271, PublicEvent 166), Skullcano (1263, 148), Kel Voreth (1336, 161),
 //// Infestation (1232, 95) and Fragment Zero (3180, 680).
 
-import genesis_prime/data/content/refusal.{Refusal}
+import genesis_prime/data/content/refusal.{Refusal, RowId, RowName}
 import genesis_prime/data/table/id.{
   Creature2Id, Faction2Id, PublicEventId, PublicEventObjectiveId,
 }
@@ -19,6 +19,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import support/character_tables
 import support/content_support
 import support/database_support
 import support/dungeon_content
@@ -370,6 +371,8 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
     )
   }
   let pad_to = fn(row) { Rows(..base(), pads: [row]) }
+  let assert [entrance, ..entrances] = base().entrances
+  let entrance_to = fn(row) { Rows(..base(), entrances: [row, ..entrances]) }
   let part_to = fn(location_id) {
     Rows(
       ..base(),
@@ -388,6 +391,77 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
         GoalRow(..row, creature_ids: [67_999, 999_999])
       }),
       [#("dungeon_goal", "Creature2 999999 has no row")],
+    ),
+    #(
+      "an exit has no Creature2 row",
+      Rows(..base(), dungeons: [
+        DungeonRow(..dungeon, exit_creature_id: 999_999),
+      ]),
+      [#("dungeon", "Creature2 999999 has no row")],
+    ),
+    #(
+      "an entrance has no Creature2 row",
+      entrance_to(EntranceRow(..entrance, creature_id: 999_999)),
+      [#("dungeon_entrance", "Creature2 999999 has no row")],
+    ),
+    #(
+      "a return place has no WorldLocation2 row",
+      entrance_to(EntranceRow(..entrance, return_location_id: 999_999)),
+      [#("dungeon_entrance", "WorldLocation2 999999 has no row")],
+    ),
+    #(
+      "a pad has no Creature2 row",
+      pad_to(PadRow(..pad, creature_id: 999_999)),
+      [#("dungeon_pad", "Creature2 999999 has no row")],
+    ),
+    #(
+      "a door has no Creature2 row",
+      Rows(..base(), doors: [DoorRow(..door, creature_id: 999_999)]),
+      [#("dungeon_door", "Creature2 999999 has no row")],
+    ),
+    #(
+      "the unit whose use opens a door has no Creature2 row",
+      Rows(..base(), doors: [DoorRow(..door, used_creature_id: Some(999_999))]),
+      [#("dungeon_door", "Creature2 999999 has no row")],
+    ),
+    #(
+      "a walker has no Creature2 row",
+      Rows(..base(), walks: [
+        WalkRow(680, 68_886, 4655, False),
+        WalkRow(680, 999_999, 4655, False),
+      ]),
+      [#("dungeon_walk", "Creature2 999999 has no row")],
+    ),
+    #(
+      "an ambusher has no Creature2 row",
+      Rows(..base(), ambushes: [
+        AmbushRow(680, 68_886, 1, 1, [999_999], 90_000),
+      ]),
+      [#("dungeon_walk_ambush", "Creature2 999999 has no row")],
+    ),
+    #(
+      "a window's creature has no Creature2 row",
+      Rows(..base(), windows: [WindowRow(680, 999_999, None, Some(4655))]),
+      [#("dungeon_window", "Creature2 999999 has no row")],
+    ),
+    #("a goal whose row never completes", with_kel_voreth(base(), Some(1695)), [
+      #("dungeon_goal", "PublicEventObjective 1695 never completes"),
+    ]),
+    #(
+      "a timer's objective is a step too",
+      Rows(
+        ..base(),
+        goals: list.append(base().goals, [goal_row(4690, 680, Some(6), 1)]),
+      ),
+      [#("dungeon_event", "its timer's objective is a goal too")],
+    ),
+    #(
+      "a walk that opens with the goal that waits for it",
+      Rows(..base(), walks: [WalkRow(680, 68_886, 4641, False)]),
+      [
+        #("dungeon_goal", "its walk does not set out before it is needed"),
+        #("dungeon_goal", "its walk does not set out before it is needed"),
+      ],
     ),
     #(
       "a pad's landing has no WorldLocation2 row",
@@ -546,6 +620,48 @@ pub fn a_dungeon_row_the_client_or_the_rules_deny_is_refused_test() -> Nil {
       == expected
       as reason
   })
+
+  let assert Error([refused]) =
+    dungeon_rows.select(
+      rows: Rows(..base(), doors: [DoorRow(..door, creature_id: 999_999)]),
+      tables:,
+    )
+  assert refused.row == RowName("680/999999/16071773869041")
+    as "a door is named by its whole key, since one creature is many doors"
+}
+
+pub fn a_walk_along_a_spline_the_client_lacks_is_refused_with_the_other_rows_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let tables = character_tables.content_tables()
+  let assert Ok(_) = dungeon_rows.select_with_splines(rows: base(), tables:)
+    as "the rows the cases start from load"
+  let assert [pad] = base().pads
+  let assert Error(refusals) =
+    dungeon_rows.select_with_splines(
+      rows: Rows(
+        ..base(),
+        pads: [PadRow(..pad, creature_id: 999_999)],
+        parts: list.append(base().parts, [
+          PartRow(680, 68_886, 4, Some(999_999), None, None),
+        ]),
+        ambushes: [AmbushRow(680, 68_886, 1, 9, [69_062], 90_000)],
+      ),
+      tables:,
+    )
+  assert refusals
+    == [
+      Refusal("dungeon_pad", RowId(999_999), "Creature2 999999 has no row"),
+      Refusal(
+        "dungeon_walk_part",
+        RowName("680/68886/4"),
+        "Spline2 999999 has no row",
+      ),
+      Refusal(
+        "dungeon_walk_ambush",
+        RowName("680/68886/1/9"),
+        "Spline2 21838 has no node of eventId 9",
+      ),
+    ]
 }
 
 /// The records with what has no order sorted: entrances, steps, bonus goals and a walk's parts
