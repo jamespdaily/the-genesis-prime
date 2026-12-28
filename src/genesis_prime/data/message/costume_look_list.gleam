@@ -23,7 +23,7 @@ pub type CostumeLookList {
 /// written.
 pub fn encode(message: CostumeLookList) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned_array("item2_ids", message.item2_ids, 16, 32)
+  |> bit_stream.write_unsigned_array("item2_ids", message.item2_ids, 32, 32)
   |> bit_stream.finish
 }
 
@@ -32,7 +32,7 @@ pub fn decode(body: BitArray) -> Result(CostumeLookList, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(item2_ids, reader) <- result.try(bit_stream.read_unsigned_array(
     reader,
-    16,
+    32,
     32,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))

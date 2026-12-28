@@ -25,14 +25,14 @@ pub fn encode(
   message: CostumeLookForgetRequest,
 ) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("item2_id", message.item2_id, 16)
+  |> bit_stream.write_unsigned("item2_id", message.item2_id, 18)
   |> bit_stream.finish
 }
 
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(CostumeLookForgetRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(item2_id, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(item2_id, reader) <- result.try(bit_stream.read_unsigned(reader, 18))
   use Nil <- result.try(bit_stream.finish_reading(reader))
   Ok(CostumeLookForgetRequest(item2_id:))
 }

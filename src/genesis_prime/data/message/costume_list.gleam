@@ -27,7 +27,7 @@ pub fn encode(message: CostumeList) -> Result(BitArray, EncodeError) {
   |> bit_stream.write_array(
     "costumes",
     message.costumes,
-    16,
+    32,
     costume_entry.write,
   )
   |> bit_stream.finish
@@ -38,7 +38,7 @@ pub fn decode(body: BitArray) -> Result(CostumeList, DecodeError) {
   let reader = bit_stream.new_reader(body)
   use #(costumes, reader) <- result.try(bit_stream.read_array(
     reader,
-    16,
+    32,
     costume_entry.read,
   ))
   use Nil <- result.try(bit_stream.finish_reading(reader))

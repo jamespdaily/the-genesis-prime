@@ -39,7 +39,7 @@ pub type CostumeSaveRequest {
 /// written.
 pub fn encode(message: CostumeSaveRequest) -> Result(BitArray, EncodeError) {
   bit_stream.new_writer()
-  |> bit_stream.write_unsigned("index", message.index, 16)
+  |> bit_stream.write_unsigned("index", message.index, 32)
   |> bit_stream.write_unsigned("kind", message.kind, 2)
   |> bit_stream.write_unsigned(
     "mannequin_decor_id",
@@ -61,7 +61,7 @@ pub fn encode(message: CostumeSaveRequest) -> Result(BitArray, EncodeError) {
 /// The message read from the bytes of a body, or why they are not one.
 pub fn decode(body: BitArray) -> Result(CostumeSaveRequest, DecodeError) {
   let reader = bit_stream.new_reader(body)
-  use #(index, reader) <- result.try(bit_stream.read_unsigned(reader, 16))
+  use #(index, reader) <- result.try(bit_stream.read_unsigned(reader, 32))
   use #(kind, reader) <- result.try(bit_stream.read_unsigned(reader, 2))
   use #(mannequin_decor_id, reader) <- result.try(bit_stream.read_unsigned(
     reader,
