@@ -1147,11 +1147,7 @@ pub fn a_topic_file_does_not_depend_on_another_topic_test() -> Nil {
       as { "the topic " <> name <> " is made" }
     text
   }
-  let store = fn(name) {
-    let text = make(name)
-    let assert Ok(Nil) = simplifile.write(topics <> "/" <> name <> ".tsv", text)
-    text
-  }
+  let store = made_topic(client, base, topics, _)
   // A spell the base does not hold is in each topic that names it.
   let assert Ok(shared) = list.last(others)
   let line = "\n" <> int.to_string(shared) <> "\t"
@@ -1235,7 +1231,7 @@ pub fn the_rows_the_base_and_the_topics_join_to_are_compared_with_the_client_tes
   use client, base, topics, others <- in_planted_client
   let #(one, one_effect, two, _) = two_with_effects(others)
   put_roots(topics, "a", [one])
-  let a = made_topic(client, base, topics, "a")
+  let text = made_topic(client, base, topics, "a")
   put_roots(topics, "b", [two])
   made_topic(client, base, topics, "b")
   assert joined(client, base, topics) == []
@@ -1243,27 +1239,27 @@ pub fn the_rows_the_base_and_the_topics_join_to_are_compared_with_the_client_tes
   let path = topics <> "/a.tsv [Spell4]"
   let row = int.to_string(one)
   let assert Ok(line) =
-    list.find(string.split(a, "\n"), string.starts_with(_, row <> "\t"))
+    list.find(string.split(text, "\n"), string.starts_with(_, row <> "\t"))
     as "the topic holds its spell"
   // The second column is the row's `description`.
   let assert [_, _, ..rest] = string.split(line, "\t")
-  let put = fn(text) {
-    let assert Ok(Nil) = simplifile.write(topics <> "/a.tsv", text)
+  let put = fn(changed) {
+    let assert Ok(Nil) = simplifile.write(topics <> "/a.tsv", changed)
     Nil
   }
-  put(string.replace(a, line, string.join([row, "1", ..rest], "\t")))
+  put(string.replace(text, line, string.join([row, "1", ..rest], "\t")))
   assert joined(client, base, topics)
     == [fixture_rows.Difference(path, row, fixture_rows.Changed)]
     as "a row that differs from the client names its topic"
   put(string.replace(
-    a,
+    text,
     line,
     line <> "\n" <> string.join(["999999", "1", ..rest], "\t"),
   ))
   assert joined(client, base, topics)
     == [fixture_rows.Difference(path, "999999", fixture_rows.Removed)]
     as "a row no root reaches is reported"
-  put(without_section(a, "Spell4Effects"))
+  put(without_section(text, "Spell4Effects"))
   assert list.contains(
     joined(client, base, topics),
     fixture_rows.Difference(
@@ -1283,12 +1279,12 @@ pub fn a_step_that_adds_a_closure_rule_holds_the_rows_in_its_own_topic_file_test
   // effects: neither holds one.
   without_base_effects(base)
   put_roots(topics, "b", [two])
-  let b = made_topic(client, base, topics, "b")
+  let other = made_topic(client, base, topics, "b")
   let assert Ok(Nil) =
     fixture_rows.store_topic(
       topics:,
       name: "b",
-      text: without_section(b, "Spell4Effects"),
+      text: without_section(other, "Spell4Effects"),
     )
   // The step that adds the rule names the table it reaches in its own topic.
   put_file(topics <> "/a.tsv", [

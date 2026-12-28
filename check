@@ -828,7 +828,6 @@ ci_only_triggers=(
   "test/tools/test_shard.gleam|test_check_script"
   "test/tools/test_shard_test.gleam|test_check_script"
   "test/fixture/client_tables/**|test_check_script"
-  "test/fixture/client_topics/**|test_check_script"
   ".github/workflows/check.yml|test_repeat_tests"
   "test/genesis_prime_test.gleam|test_repeat_tests"
   "test/fixture/client_tables/**|client-suite"

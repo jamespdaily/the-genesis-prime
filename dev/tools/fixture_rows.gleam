@@ -18,13 +18,16 @@
 //// - **The base** is `test/fixture/client_tables`, a file for each table. A topic
 ////   holds only what the base does not, so no step writes the base. Run with no
 ////   topic, the command makes the base again from its `roots.tsv`.
-//// - **A table with no base file**, which the server newly loads, is held by the
-////   topic that brings it: its roots reach the table, or a line under `[tables]`
-////   (after the line `table`) names it. Name a base table there to have the topic
-////   hold the rows a new rule of the closure reaches from the base's rows.
-//// - **A topic's text** depends on its own roots and `[tables]`, the client's
-////   tables and the base, never on another topic. Two topics may hold one row:
-////   an identical row is read once, and two different rows of one id are refused.
+//// - **A line under `[tables]`** (after the line `table`) names a table the topic
+////   brings: it holds every row of it that the base's and all the topics' roots
+////   reach. Name a table the server newly loads, or the table a new rule of the
+////   closure reaches, so one step's file holds the rows the others need.
+//// - **A topic's text** depends on its own roots, the client's tables and the
+////   base. It depends on another topic only through a table under `[tables]`.
+////   Two topics may hold one row: an identical row is read once, and two
+////   different rows of one id are refused.
+//// - **The comparison** with the client (`joined_differences`) reads the base
+////   and the topics as one, so it generates once whatever their number.
 //// - **A topic file's sections** are `[roots]`, `[tables]`, `[whole]` (the tables
 ////   it brings that go in whole), `[stale]` and one of each table it holds rows
 ////   of. Only the first two are written by hand.
@@ -88,25 +91,13 @@ pub opaque type Client {
   Client(folder: String, digests: Dict(String, Digest))
 }
 
-/// What a topic's text takes from the base's files, read once for all the
-/// topics of a run.
-pub opaque type Base {
-  Base(
-    /// Each table's ids in its file, or nothing for a table with no file.
-    held: Dict(String, Option(Set(Int))),
-    /// What the base's roots reach in the client.
-    closed: Selection,
-    /// The lines of the files of the tables that go in whole and of the stale
-    /// references.
-    whole: Set(String),
-    stale: Set(String),
-  )
-}
-
 /// The sections of a topic's file that are not a table's rows.
 const roots_section = "roots"
 
 const tables_section = "tables"
+
+/// The first line of a list of roots.
+const roots_header = "table\tid\tname\tused_by"
 
 /// The tables smaller than this many bytes of text go in whole.
 const whole_limit = 65_536
@@ -216,7 +207,8 @@ pub fn describe(refusal: Refusal) -> String {
       <> table
       <> ", which has no such column"
     WholeHeader -> "a list of tables does not start with the line `table`"
-    RootsHeader -> ""
+    RootsHeader ->
+      "a list of roots does not start with the line `table`, `id`, `name`, `used_by` separated by tabs"
     NoFileHolds(table:) ->
       "no file holds the table "
       <> table
@@ -238,8 +230,7 @@ pub fn describe(refusal: Refusal) -> String {
 /// The roots of a text: the header line, then a line for each root.
 pub fn parse_roots(text: String) -> Result(List(Root), Refusal) {
   case string.split(text, "\n") {
-    [] -> Ok([])
-    [_header, ..lines] ->
+    [header, ..lines] if header == roots_header ->
       lines
       |> list.filter(fn(line) { line != "" })
       |> list.try_map(fn(line) {
@@ -252,6 +243,7 @@ pub fn parse_roots(text: String) -> Result(List(Root), Refusal) {
           _ -> Error(BadRootLine(line))
         }
       })
+    _ -> Error(RootsHeader)
   }
 }
 
@@ -1953,18 +1945,19 @@ pub fn topic_whole(topic: Topic) -> Result(List(String), Refusal) {
   section(topic, whole_file, parse_whole)
 }
 
-/// The files that hold rows of a table, each with its text: the base's, if it
-/// has one, and each topic's section of the table.
-pub fn table_files(
-  schema schema: tbl_file.Schema,
+/// The files that hold the rows of the base's file `file`, each with its text:
+/// the base's, if it has one, and each topic's section `name`.
+fn held_files(
   base base: String,
+  file file: String,
   topics topics: List(Topic),
+  section name: String,
 ) -> Result(List(#(String, String)), Refusal) {
-  let path = base <> "/" <> schema.file <> ".tsv"
+  let path = base <> "/" <> file <> ".tsv"
   use held <- result.map(read_if_present(path))
   let sections =
     list.filter_map(topics, fn(topic) {
-      dict.get(topic.sections, schema.table)
+      dict.get(topic.sections, name)
       |> result.map(fn(text) { #(topic.path, text) })
     })
   case held {
@@ -1973,20 +1966,13 @@ pub fn table_files(
   }
 }
 
-/// The ids of the rows of a table the base's file holds, or nothing when the
-/// base has no file of the table.
-fn base_ids(
-  base: String,
-  schema: tbl_file.Schema,
-) -> Result(Option(Set(Int)), Refusal) {
-  use held <- result.try(table_files(schema:, base:, topics: []))
-  case held {
-    [] -> Ok(None)
-    _ ->
-      parse_files(schema:, files: held)
-      |> result.map(fn(rows) { Some(set.from_list(list.map(rows, id_of))) })
-      |> result.map_error(Rows)
-  }
+/// The files that hold rows of a table, as `held_files` gives them.
+pub fn table_files(
+  schema schema: tbl_file.Schema,
+  base base: String,
+  topics topics: List(Topic),
+) -> Result(List(#(String, String)), Refusal) {
+  held_files(base:, file: schema.file, topics:, section: schema.table)
 }
 
 /// The lines of the base's file of this name, its header among them.
@@ -1995,132 +1981,95 @@ fn base_lines(base: String, file: String) -> Result(Set(String), Refusal) {
   set.from_list(split_at(text: option.unwrap(text, ""), on: "\n"))
 }
 
-/// The selection with the rows the base's closure holds of each table the topic
-/// brings, and the tables brought: those given, and each table the selection
-/// reaches that the base has no file for.
-fn bring(
-  brought brought: Set(String),
-  selected selected: Selection,
-  unfiled unfiled: fn(String) -> Bool,
-  from closed: Selection,
-  digests digests: Dict(String, Digest),
-) -> Result(#(Selection, Set(String)), Refusal) {
-  let seeds =
-    set.fold(brought, [], fn(seeds, table) {
-      dict.get(closed, table)
-      |> result.map(set.to_list)
-      |> result.unwrap([])
-      |> list.fold(seeds, fn(seeds, id) { [#(table, id), ..seeds] })
-    })
-  use selected <- result.try(walk(queue: seeds, selected:, digests:))
-  case
-    dict.keys(selected)
-    |> list.filter(fn(table) { unfiled(table) && !set.contains(brought, table) })
-  {
-    [] -> Ok(#(selected, brought))
-    more ->
-      bring(
-        brought: list.fold(more, brought, set.insert),
-        selected:,
-        unfiled:,
-        from: closed,
-        digests:,
-      )
-  }
-}
-
-/// The base of the folder, as `topic_text` reads it.
-pub fn read_base(
-  client client: Client,
-  folder folder: String,
-) -> Result(Base, Refusal) {
-  let #(entries, _, _) = context()
-  use held <- result.try(
-    list.try_map(entries, fn(entry) {
-      let schema = store.schema(entry)
-      base_ids(folder, schema) |> result.map(fn(ids) { #(schema.table, ids) })
-    })
-    |> result.map(dict.from_list),
-  )
-  use roots <- result.try(
-    read_file(folder <> "/roots.tsv") |> result.try(parse_roots),
-  )
-  use closed <- result.try(closure(digests: client.digests, roots: pairs(roots)))
-  use whole <- result.try(base_lines(folder, whole_file))
-  use stale <- result.map(base_lines(folder, stale_file))
-  Base(held:, closed:, whole:, stale:)
-}
-
-/// The text of a topic's file: its roots and `[tables]` as they are, then the
-/// client's rows those need that the base does not hold. `topics` are read only
-/// to refuse a table that no file holds, never for the text.
-pub fn topic_text(
-  client client: Client,
-  base base: Base,
-  topic topic: Topic,
+/// The roots of the base's `roots.tsv`, then each topic's.
+pub fn roots_of(
+  base base: String,
   topics topics: List(Topic),
+) -> Result(List(Root), Refusal) {
+  use held <- result.try(
+    read_file(base <> "/roots.tsv") |> result.try(parse_roots),
+  )
+  use more <- result.map(list.try_map(topics, topic_roots))
+  list.append(held, list.flatten(more))
+}
+
+/// The text of the file of the topic `name` in the folder `topics`: its roots
+/// and `[tables]` as they are, then the client's rows those need that the base
+/// does not hold.
+pub fn make_topic(
+  client client: Client,
+  base base: String,
+  topics topics: String,
+  name name: String,
 ) -> Result(String, Refusal) {
+  let path = topics <> "/" <> name <> ".tsv"
+  use every <- result.try(read_topics(topics))
+  use topic <- result.try(
+    list.find(every, fn(topic) { topic.path == path })
+    |> result.replace_error(TopicMissing(path)),
+  )
   let Client(folder:, digests:) = client
-  let Base(held:, closed:, whole: base_whole, stale: base_stale) = base
   let #(entries, _, _) = context()
   use roots <- result.try(topic_roots(topic))
   use named <- result.try(section(topic, tables_section, parse_whole))
   use _ <- result.try(
     check_loaded(list.append(list.map(roots, fn(root) { root.table }), named)),
   )
-  let unfiled = fn(table) { dict.get(held, table) == Ok(None) }
-  use reached <- result.try(walk(
-    queue: pairs(roots),
+  // A named table's rows are those every root reaches, the base's and each
+  // topic's, so no other file has to change.
+  use closed <- result.try(case named {
+    [] -> Ok(dict.new())
+    _ -> {
+      use all <- result.try(roots_of(base:, topics: every))
+      closure(digests:, roots: pairs(all))
+    }
+  })
+  let brought =
+    list.flat_map(named, fn(table) {
+      set.to_list(result.unwrap(dict.get(closed, table), set.new()))
+      |> list.map(fn(id) { #(table, id) })
+    })
+  use selected <- result.try(walk(
+    queue: list.append(pairs(roots), brought),
     selected: dict.new(),
     digests:,
   ))
-  use #(selected, brought) <- result.try(bring(
-    brought: set.from_list(named),
-    selected: reached,
-    unfiled:,
-    from: closed,
-    digests:,
-  ))
-  use sections <- result.try(
+  use made <- result.try(
     list.try_map(entries, fn(entry) {
       let schema = store.schema(entry)
+      use held <- result.try(table_files(schema:, base:, topics: []))
+      use rows <- result.try(
+        parse_files(schema:, files: held) |> result.map_error(Rows),
+      )
       let ids =
         set.difference(
           result.unwrap(dict.get(selected, schema.table), set.new()),
-          case dict.get(held, schema.table) {
-            Ok(Some(ids)) -> ids
-            _ -> set.new()
-          },
+          set.from_list(list.map(rows, id_of)),
         )
-      let brings = unfiled(schema.table) && set.contains(brought, schema.table)
-      case set.is_empty(ids) && !brings {
-        True -> Ok([])
-        False -> {
+      let empty_but_named = held == [] && list.contains(named, schema.table)
+      case !set.is_empty(ids) || empty_but_named {
+        True -> {
           use #(_, read) <- result.map(read_table(entry, folder))
-          [#(schema.table, table_text(read, ids))]
+          Some(#(schema.table, table_text(read, ids)))
         }
-      }
-    })
-    |> result.map(list.flatten),
-  )
-  // The first table the server loads that no file holds.
-  use _ <- result.try(
-    list.try_each(entries, fn(entry) {
-      let table = store.schema(entry).table
-      case
-        !unfiled(table)
-        || list.key_find(sections, table) != Error(Nil)
-        || list.any(topics, fn(other) {
-          other.path != topic.path && dict.has_key(other.sections, table)
-        })
-      {
-        True -> Ok(Nil)
-        False -> Error(NoFileHolds(table))
+        // A table with no base file is another topic's to hold, or no file's.
+        False ->
+          case
+            held == []
+            && !list.any(every, fn(other) {
+              other.path != path && dict.has_key(other.sections, schema.table)
+            })
+          {
+            True -> Error(NoFileHolds(schema.table))
+            False -> Ok(None)
+          }
       }
     }),
   )
+  use base_whole <- result.try(base_lines(base, whole_file))
+  use base_stale <- result.map(base_lines(base, stale_file))
   let whole =
-    set.to_list(brought)
+    set.to_list(set.from_list(named))
     |> list.filter(fn(table) {
       !set.contains(base_whole, table)
       && result.map(dict.get(digests, table), fn(digest) { digest.whole })
@@ -2135,49 +2084,34 @@ pub fn topic_text(
       Error(Nil) -> []
     }
   }
-  Ok(
-    list.flatten([
-      written(roots_section),
-      written(tables_section),
-      case whole {
-        [] -> []
-        _ -> [#(whole_file, whole_text(whole))]
-      },
-      case stale {
-        [] -> []
-        _ -> [#(stale_file, stale_text(stale))]
-      },
-      sections,
-    ])
-    |> list.map(fn(pair) { "[" <> pair.0 <> "]\n" <> pair.1 })
-    |> string.concat,
-  )
+  list.flatten([
+    written(roots_section),
+    written(tables_section),
+    case whole {
+      [] -> []
+      _ -> [#(whole_file, whole_text(whole))]
+    },
+    case stale {
+      [] -> []
+      _ -> [#(stale_file, stale_text(stale))]
+    },
+    option.values(made),
+  ])
+  |> list.map(fn(pair) { "[" <> pair.0 <> "]\n" <> pair.1 })
+  |> string.concat
 }
 
-/// The text `topic_text` makes of the topic `name` of the folder `topics`.
-pub fn make_topic(
-  client client: Client,
-  base base: String,
-  topics topics: String,
-  name name: String,
-) -> Result(String, Refusal) {
-  let path = topics <> "/" <> name <> ".tsv"
-  use held <- result.try(read_topics(topics))
-  use topic <- result.try(
-    list.find(held, fn(topic) { topic.path == path })
-    |> result.replace_error(TopicMissing(path)),
-  )
-  use base <- result.try(read_base(client:, folder: base))
-  topic_text(client:, base:, topic:, topics: held)
-}
-
-/// Writes a topic's file into the folder.
+/// Writes a topic's file into the folder, and the folder's notice.
 pub fn store_topic(
   topics topics: String,
   name name: String,
   text text: String,
 ) -> Result(Nil, Refusal) {
-  write_file(topics <> "/" <> name <> ".tsv", text)
+  use _ <- result.try(write_file(topics <> "/" <> name <> ".tsv", text))
+  write_file(
+    topics <> "/NOTICE",
+    notice("gleam run -m tools/fixture_rows -- <topic>"),
+  )
 }
 
 // ------------------------------------------------------------ differences
@@ -2198,7 +2132,7 @@ pub type Difference {
   Difference(file: String, row: String, change: Change)
 }
 
-/// What a difference says.
+/// What a difference says, with the fix.
 pub fn describe_difference(difference: Difference) -> String {
   let change = case difference.change {
     Added -> "added"
@@ -2210,11 +2144,45 @@ pub fn describe_difference(difference: Difference) -> String {
   <> difference.row
   <> " would be "
   <> change
-  <> " by the generator; run `gleam run -m tools/fixture_rows -- <topic>` for the topic that holds it, or name its table under [tables] in your topic, and commit"
+  <> " by the generator; "
+  <> fix(difference)
+  <> ", and commit"
 }
 
-/// The header of a file's text and its lines by their first `key_columns` cells.
-fn keyed(text: String, key_columns: Int) -> #(String, Dict(String, String)) {
+/// What makes a difference go. A row a file holds is named with that file: a
+/// topic's section as `path [name]`, the base's by its path. A row to add is
+/// named by its table, `stale` or `whole`.
+fn fix(difference: Difference) -> String {
+  let Difference(file:, row:, change:) = difference
+  case change, string.split_once(file, " [") {
+    Added, _ -> {
+      // A line of `stale` or `whole` starts with the table that brings it.
+      let table = case file == stale_file || file == whole_file {
+        True -> result.unwrap(list.first(string.split(row, " ")), row)
+        False -> file
+      }
+      "name "
+      <> table
+      <> " under [tables] in your topic's file, unless its roots reach the row, and run `gleam run -m tools/fixture_rows -- <topic>`"
+    }
+    _, Ok(#(path, _)) -> {
+      let name =
+        string.split(path, "/")
+        |> list.last
+        |> result.unwrap(path)
+        |> string.replace(".tsv", "")
+      "run `gleam run -m tools/fixture_rows -- " <> name <> "`"
+    }
+    _, Error(Nil) ->
+      "make the base again with `gleam run -m tools/fixture_rows`"
+  }
+}
+
+/// The header of a file's text and its lines by their first cells.
+type Keyed =
+  #(String, Dict(String, String))
+
+fn keyed(text: String, key_columns: Int) -> Keyed {
   case string.split(text, "\n") |> list.filter(fn(line) { line != "" }) {
     [header, ..lines] -> #(
       header,
@@ -2240,8 +2208,16 @@ pub fn differences(
   regenerated regenerated: String,
   key_columns key_columns: Int,
 ) -> List(Difference) {
-  let #(old_header, old) = keyed(committed, key_columns)
-  let #(new_header, new) = keyed(regenerated, key_columns)
+  compare(file, keyed(committed, key_columns), keyed(regenerated, key_columns))
+}
+
+fn compare(
+  file: String,
+  committed: Keyed,
+  regenerated: Keyed,
+) -> List(Difference) {
+  let #(old_header, old) = committed
+  let #(new_header, new) = regenerated
   let header = case old_header == new_header {
     True -> []
     False -> [Difference(file:, row: "header", change: Changed)]
@@ -2260,71 +2236,74 @@ pub fn differences(
   list.append(header, rows)
 }
 
-/// The differences of a base file but the rows to add that a topic holds in its
-/// section `name`: what the base lacks, a topic holds.
-pub fn beyond_topics(
-  differences differences: List(Difference),
+/// The rows that differ between the files that hold `file` (`held_files`), read
+/// as one, and the text made of it. Each file is compared by its own rows, so
+/// the made text is read once however many files there are.
+fn held_differences(
+  base base: String,
+  file file: String,
   topics topics: List(Topic),
   section name: String,
+  made made: String,
   key_columns key_columns: Int,
-) -> List(Difference) {
-  let held =
-    list.fold(topics, set.new(), fn(held, topic) {
-      let text = result.unwrap(dict.get(topic.sections, name), "")
-      list.fold(dict.keys(keyed(text, key_columns).1), held, set.insert)
+) -> Result(List(Difference), Refusal) {
+  use held <- result.map(held_files(base:, file:, topics:, section: name))
+  let #(header, rows) = keyed(made, key_columns)
+  let files =
+    list.map(held, fn(pair) {
+      let #(path, text) = pair
+      let label = case path == base <> "/" <> file <> ".tsv" {
+        True -> path
+        False -> path <> " [" <> name <> "]"
+      }
+      #(label, keyed(text, key_columns))
     })
-  list.filter(differences, fn(difference) {
-    difference.change != Added || !set.contains(held, difference.row)
-  })
+  let kept =
+    list.flat_map(files, fn(pair) {
+      let #(label, committed) = pair
+      compare(label, committed, #(
+        header,
+        dict.take(rows, dict.keys(committed.1)),
+      ))
+    })
+  let unheld =
+    list.fold(files, rows, fn(unheld, pair) {
+      dict.drop(unheld, dict.keys(pair.1.1))
+    })
+  let added =
+    dict.keys(unheld)
+    |> list.sort(string.compare)
+    |> list.map(Difference(file: name, row: _, change: Added))
+  case files {
+    [] -> [Difference(file: name, row: "header", change: Added), ..added]
+    _ -> list.append(kept, added)
+  }
 }
 
-/// The rows that differ between a topic's kept sections and those of the text
-/// made for it (`topic_text`). A kept line that the base holds as it is differs
-/// by nothing, since an identical row is read once.
-pub fn topic_differences(
+/// The rows that differ between what the base and the topics hold together, as a
+/// reader joins them, and what the generator makes for all their roots. A row in
+/// one topic that only another topic's roots reach is not a difference.
+pub fn joined_differences(
+  client client: Client,
   base base: String,
-  topic topic: Topic,
-  made made: String,
+  topics topics: String,
 ) -> Result(List(Difference), Refusal) {
-  use made <- result.try(parse_topic(topic.path, made))
-  list.append(dict.keys(topic.sections), dict.keys(made.sections))
-  |> list.unique
-  |> list.filter(fn(name) { name != roots_section && name != tables_section })
-  |> list.sort(string.compare)
-  |> list.try_map(fn(name) {
-    let file = result.unwrap(list.key_find(files(), name), name)
-    use held <- result.map(base_lines(base, file))
-    let #(header, rows) = case
-      split_at(
-        text: result.unwrap(dict.get(topic.sections, name), ""),
-        on: "\n",
-      )
-    {
-      [header, ..rows] -> #(header, rows)
-      [] -> #("", [])
-    }
-    let kept = list.filter(rows, fn(line) { !set.contains(held, line) })
-    differences(
-      file: topic.path <> " [" <> name <> "]",
-      committed: string.join([header, ..kept], "\n"),
-      regenerated: result.unwrap(dict.get(made.sections, name), header),
-      key_columns: case name == stale_file {
-        True -> 4
-        False -> 1
-      },
-    )
+  use topics <- result.try(read_topics(topics))
+  use roots <- result.try(roots_of(base:, topics:))
+  use fixture <- result.try(generate_from(client:, roots:))
+  list.map(made_tables(fixture), fn(made) {
+    let #(table, file, text) = made
+    #(file, table, text, 1)
+  })
+  |> list.append([
+    #(stale_file, stale_file, fixture.stale, 4),
+    #(whole_file, whole_file, fixture.whole, 1),
+  ])
+  |> list.try_map(fn(entry) {
+    let #(file, name, made, key_columns) = entry
+    held_differences(base:, file:, topics:, section: name, made:, key_columns:)
   })
   |> result.map(list.flatten)
-}
-
-/// The rows that differ between what the base and the topics hold together and
-/// what the generator makes for all their roots.
-pub fn joined_differences(
-  client _client: Client,
-  base _base: String,
-  topics _topics: String,
-) -> Result(List(Difference), Refusal) {
-  Error(Usage)
 }
 
 /// The names of the tables the server loads, in the order of its entries, with
@@ -2337,11 +2316,21 @@ pub fn files() -> List(#(String, String)) {
   })
 }
 
-/// The text that says what the files are.
-fn notice() -> String {
+/// The text that says what the files of a folder are.
+fn notice(command: String) -> String {
   "These files are rows copied unchanged from the WildStar client's game tables.
-Run `gleam run -m tools/fixture_rows` to make them again.
+Run `" <> command <> "` to make them again.
 "
+}
+
+/// Each table's name, file name and made text, in the order of `files()`.
+fn made_tables(fixture: Fixture) -> List(#(String, String, String)) {
+  list.map(files(), fn(pair) {
+    let #(table, file) = pair
+    let assert Ok(text) = dict.get(fixture.tables, table)
+      as "fixture.tables holds a text for every file in files()"
+    #(table, file, text)
+  })
 }
 
 /// Writes one file of the fixture.
@@ -2361,10 +2350,8 @@ pub fn write(fixture: Fixture, folder: String) -> Result(Nil, Refusal) {
     }),
   )
   use _ <- result.try(
-    list.try_each(files(), fn(pair) {
-      let #(table, file) = pair
-      let assert Ok(text) = dict.get(fixture.tables, table)
-        as "fixture.tables holds a text for every file in files()"
+    list.try_each(made_tables(fixture), fn(made) {
+      let #(_, file, text) = made
       write_file(folder <> "/" <> file <> ".tsv", text)
     }),
   )
@@ -2376,21 +2363,18 @@ pub fn write(fixture: Fixture, folder: String) -> Result(Nil, Refusal) {
     folder <> "/" <> whole_file <> ".tsv",
     fixture.whole,
   ))
-  write_file(folder <> "/NOTICE", notice())
+  write_file(folder <> "/NOTICE", notice("gleam run -m tools/fixture_rows"))
 }
 
 /// Makes the base's files again from its roots and the client's tables.
 fn make_base() -> Result(Nil, Refusal) {
-  use roots <- result.try(
-    read_file(fixture_folder <> "/roots.tsv") |> result.try(parse_roots),
-  )
+  use roots <- result.try(roots_of(base: fixture_folder, topics: []))
   use fixture <- result.try(generate(roots:, folder: table_folder.path()))
   use _ <- result.map(write(fixture, fixture_folder))
-  list.each(files(), fn(pair) {
-    let assert Ok(text) = dict.get(fixture.tables, pair.0)
-      as "fixture.tables holds a text for every file in files()"
+  list.each(made_tables(fixture), fn(made) {
+    let #(_, file, text) = made
     io.println(
-      pair.1
+      file
       <> ".tsv "
       <> int.to_string(list.length(string.split(text, "\n")) - 2)
       <> " rows, "
@@ -2409,9 +2393,15 @@ fn write_topic(name: String) -> Result(Nil, Refusal) {
     topics: topics_folder,
     name:,
   ))
-  let path = topics_folder <> "/" <> name <> ".tsv"
-  use _ <- result.map(write_file(path, text))
-  io.println(path <> " " <> int.to_string(string.length(text)) <> " bytes")
+  use _ <- result.map(store_topic(topics: topics_folder, name:, text:))
+  io.println(
+    topics_folder
+    <> "/"
+    <> name
+    <> ".tsv "
+    <> int.to_string(string.length(text))
+    <> " bytes",
+  )
 }
 
 /// With no argument makes the base again; with a topic's name makes that

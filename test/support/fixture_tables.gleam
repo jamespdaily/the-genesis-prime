@@ -42,8 +42,6 @@ pub type Rows =
 
 /// Why the rows, or an edit of them, were refused.
 pub type Refusal {
-  /// A file of rows or roots cannot be read.
-  Unreadable(table: String, path: String)
   /// A table's text is not rows of the table.
   Malformed(fixture_rows.TextRefusal)
   /// An edit names a table the rows do not include.
@@ -62,7 +60,7 @@ pub type Refusal {
   ContentTable(table: String)
   /// Neither the base nor a topic holds the table.
   NoFileHolds(table: String)
-  /// A topic's file is refused.
+  /// A list of roots or a topic's file is refused.
   BadTopic(fixture_rows.Refusal)
 }
 
@@ -72,8 +70,6 @@ pub fn describe(refusal: Refusal) -> String {
     NoFileHolds(table:) ->
       fixture_rows.describe(fixture_rows.NoFileHolds(table))
     BadTopic(refusal) -> fixture_rows.describe(refusal)
-    Unreadable(table:, path:) ->
-      "the fixture's file of " <> table <> " cannot be read: " <> path
     Malformed(refusal) -> fixture_rows.describe_text(refusal)
     NoTable(table:) -> "the fixture holds no table " <> table
     NoColumn(table:, column:) ->
@@ -169,17 +165,7 @@ fn roots_of(
   base: String,
   topics: List(fixture_rows.Topic),
 ) -> Result(List(fixture_rows.Root), Refusal) {
-  let path = base <> "/roots.tsv"
-  use text <- result.try(
-    simplifile.read(path)
-    |> result.replace_error(Unreadable(table: "roots", path:)),
-  )
-  {
-    use held <- result.try(fixture_rows.parse_roots(text))
-    use more <- result.map(list.try_map(topics, fixture_rows.topic_roots))
-    list.append(held, list.flatten(more))
-  }
-  |> result.map_error(BadTopic)
+  fixture_rows.roots_of(base:, topics:) |> result.map_error(BadTopic)
 }
 
 /// The roots of the base's folder and of the topics' folder.
