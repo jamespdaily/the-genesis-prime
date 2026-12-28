@@ -496,7 +496,7 @@
 3	32823	cast	ally	-	-	-
 3	33181	unplanned	unplanned	-	-	-
 3	32821	cast	ally	-	-	-
-3	36155	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	36155	cast	foe+self+summon	-	-	-
 3	32814	refused 151	refused 151	-	-	-
 3	36233	cast	ally+self	-	-	-
 3	36821	cast	foe+ally+self	-	-	-
@@ -533,7 +533,7 @@
 3	55127	cast	foe+self	-	-	-
 3	52088	effect	foe	-	-	-
 3	54360	refused 51	refused 51	-	-	-
-3	54324	effect	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	54324	effect	foe+self+summon	-	-	-
 3	54901	cast	ally	-	-	-
 3	54254	confirmed	ally+self	-	-	-
 3	52245	unplanned	unplanned	-	-	-
@@ -547,7 +547,7 @@
 3	55804	cast	ally+self	-	-	-
 3	55381	cast	foe+self	-	-	-
 3	55446	refused 151	refused 151	-	-	-
-3	55895	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	55895	cast	foe+self+summon	-	-	-
 3	55166	cast	ally+self	-	-	-
 3	55124	cast	foe+self	-	-	-
 3	61126	cast	foe+ally+self	-	-	-
@@ -583,7 +583,7 @@
 3	52087	effect	foe	-	-	-
 3	55803	cast	ally+self	-	-	-
 3	55380	cast	foe+self	-	-	-
-3	55894	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	55894	cast	foe+self+summon	-	-	-
 3	54900	effect	ally	-	-	-
 3	55165	cast	ally+self	-	-	-
 3	61125	cast	foe+ally+self	-	-	-
@@ -616,7 +616,7 @@
 3	55083	cast	foe	-	-	-
 3	55802	cast	ally+self	-	-	-
 3	55379	cast	foe+self	-	-	-
-3	55893	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	55893	cast	foe+self+summon	-	-	-
 3	55265	effect	self	-	-	-
 3	55164	cast	ally+self	-	-	-
 3	61124	cast	foe+ally+self	-	-	-
@@ -636,7 +636,7 @@
 3	52052	effect	foe	-	-	-
 3	51359	refused 51	refused 51	-	-	-
 3	55378	cast	foe+self	-	-	-
-3	55892	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	55892	cast	foe+self+summon	-	-	-
 3	55163	cast	ally+self	-	-	-
 3	61123	cast	foe+ally+self	-	-	-
 3	54532	cast	foe	-	-	-
@@ -662,7 +662,7 @@
 3	52338	cast	ally	-	-	-
 3	55800	cast	ally+self	-	-	-
 3	55377	cast	foe+self	-	-	-
-3	55891	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	55891	cast	foe+self+summon	-	-	-
 3	55162	cast	ally+self	-	-	-
 3	61122	cast	foe+ally+self	-	-	-
 3	52351	cast	foe	-	-	-
@@ -685,7 +685,7 @@
 3	55080	effect	foe	-	-	-
 3	55799	cast	ally+self	-	-	-
 3	55376	cast	foe+self	-	-	-
-3	55890	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	55890	cast	foe+self+summon	-	-	-
 3	55161	cast	ally+self	-	-	-
 3	61121	cast	foe+ally+self	-	-	-
 3	51894	unplanned	unplanned	-	-	-
@@ -709,7 +709,7 @@
 3	55079	effect	foe	-	-	-
 3	55798	cast	ally+self	-	-	-
 3	55375	cast	foe+self	-	-	-
-3	55889	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	55889	cast	foe+self+summon	-	-	-
 3	55160	cast	ally+self	-	-	-
 3	61120	cast	foe+ally+self	-	-	-
 3	51893	unplanned	unplanned	-	-	-
@@ -725,7 +725,7 @@
 3	55078	effect	foe	-	-	-
 3	55797	cast	ally+self	-	-	-
 3	55374	cast	foe+self	-	-	-
-3	55888	cast	foe+self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+3	55888	cast	foe+self+summon	-	-	-
 3	55159	cast	ally+self	-	-	-
 3	61119	cast	foe+ally+self	-	-	-
 3	51892	unplanned	unplanned	-	-	-
@@ -988,7 +988,7 @@
 5	38838	no target	foe	-	-	-
 5	38841	cast	foe	-	sample	-
 5	48033	no target	foe	-	-	Its child spell's property rows aim at the primary target, which a child started on its caster does not have, so the caster gets no buff.
-5	39246	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	39246	effect	self+summon	-	-	-
 5	39361	effect	foe	-	-	-
 5	38860	unplanned	unplanned	-	sample	-
 5	39268	no target	foe	-	-	-
@@ -1020,7 +1020,7 @@
 5	59941	cast	foe	-	-	-
 5	60247	cast	foe+self	-	-	-
 5	59531	no target	foe	-	-	-
-5	60287	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	60287	effect	self+summon	-	-	-
 5	59559	no target	foe+self	-	-	-
 5	59503	cast	foe	-	-	-
 5	60357	cast	foe	-	-	-
@@ -1040,7 +1040,7 @@
 5	60244	no target	foe+self	-	-	-
 5	59647	no target	self	-	-	-
 5	59626	cast	foe+self	-	-	-
-5	60284	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	60284	effect	self+summon	-	-	-
 5	60147	cast	self	-	-	-
 5	59235	no target	foe	-	-	-
 5	59361	no target	foe+self	-	-	-
@@ -1058,7 +1058,7 @@
 5	59940	cast	foe+self	-	-	-
 5	59469	no target	foe+self	-	-	-
 5	60246	no target	foe+self	-	-	-
-5	60286	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	60286	effect	self+summon	-	-	-
 5	59558	no target	foe+self	-	-	-
 5	60125	refused 151	refused 151	-	-	-
 5	60356	cast	foe	-	-	-
@@ -1092,7 +1092,7 @@
 5	59939	cast	foe	-	-	-
 5	59354	no target	foe+self	-	-	-
 5	60245	no target	foe+self	-	-	-
-5	60285	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	60285	effect	self+summon	-	-	-
 5	59557	no target	foe+self	-	-	-
 5	60355	cast	foe	-	-	-
 5	59466	no target	foe	-	-	-
@@ -1138,7 +1138,7 @@
 5	59499	cast	foe	-	-	-
 5	59937	cast	foe	-	-	-
 5	60243	no target	foe+self	-	-	-
-5	60283	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	60283	effect	self+summon	-	-	-
 5	59555	no target	foe+self	-	-	-
 5	60353	cast	foe	-	-	-
 5	59912	unplanned	unplanned	-	-	-
@@ -1162,7 +1162,7 @@
 5	59727	unplanned	unplanned	-	-	-
 5	59936	cast	foe	-	-	-
 5	60242	no target	foe+self	-	-	-
-5	60282	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	60282	effect	self+summon	-	-	-
 5	59554	no target	foe	-	-	-
 5	60350	effect	foe	-	-	-
 5	60352	effect	foe	-	-	-
@@ -1187,7 +1187,7 @@
 5	59726	unplanned	unplanned	-	-	-
 5	59935	cast	foe	-	-	-
 5	60241	no target	foe+self	-	-	-
-5	60281	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	60281	effect	self+summon	-	-	-
 5	59553	no target	foe	-	-	-
 5	60351	effect	foe	-	-	-
 5	59825	effect	foe	-	-	-
@@ -1204,7 +1204,7 @@
 5	60141	no target	nothing	-	-	It changes only its caster's resource, which the sweep does not read; this is not shown to be a server fault.
 5	59934	cast	foe	-	-	-
 5	60240	no target	foe+self	-	-	-
-5	60280	effect	self	-	-	Its SummonPet row makes no unit: the server builds a SummonPet row only for the Engineer's bots.
+5	60280	effect	self+summon	-	-	-
 5	59552	no target	foe	-	-	-
 5	59824	effect	foe	-	-	-
 5	59782	effect	foe+self	-	-	-
