@@ -9,9 +9,9 @@
 //// - The client sends no retry of an add (`opcode.0x3b4`), so there is nothing to ask again.
 
 import genesis_prime/character/character_ask.{
-  Accepting, Answered, EndedBeforeAnswer, Finding, Listing, Lost, Mapped,
-  Misdirected, NoAnswerInTime, NotAsked, NotRunning, ReadAccepting, ReadFound,
-  ReadListing, ReadStore, StoppedWaiting,
+  Accepting, Answered, EndedBeforeAnswer, Finding, ForFriendship, Listing, Lost,
+  Mapped, Misdirected, NoAnswerInTime, NotAsked, NotRunning, ReadAccepting,
+  ReadFound, ReadListing, ReadStore, StoppedWaiting,
 }
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship
@@ -172,9 +172,9 @@ fn assert_the_ask_ends(
     as { which <> ": an answer of the friendships is read" }
   assert reading
     == case kind {
-      Finding(then:) -> ReadFound(then:, answer:)
-      Listing(change:) -> ReadListing(change:, answer:)
-      Accepting(invite:) -> ReadAccepting(invite:, answer:)
+      Finding(then:) -> ForFriendship(ReadFound(then:, answer:))
+      Listing(change:) -> ForFriendship(ReadListing(change:, answer:))
+      Accepting(invite:) -> ForFriendship(ReadAccepting(invite:, answer:))
       _ -> panic as "the kinds are a find, a write and an accept"
     }
     as { which <> ": the reading holds the kind's data and the answer" }

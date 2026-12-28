@@ -1408,7 +1408,6 @@ fn entry_not_answered(
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.AccountFriendsUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
     | character_ask.AuctionUnanswered(..)

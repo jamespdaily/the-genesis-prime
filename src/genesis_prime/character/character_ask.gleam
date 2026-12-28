@@ -960,10 +960,8 @@ pub type Reading {
   ReadBinding(bind_point_id: Int, answer: store.BindAnswer)
   /// The answer of a character's row to the request `asked`.
   ReadInfo(asked: CharacterInfoRequest, answer: store.InfoAnswer)
-  /// The answer of the find of a character by name.
-  ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
-  /// The answer of the write of a friend, ignore or rival entry.
-  ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
+  /// What an ask of friendship's is answered with: the lists, the account's friends and the neighbours.
+  ForFriendship(reading: FriendshipReading)
   /// What an ask of the mail's is answered with.
   ForMail(reading: MailReading)
   /// The answer of an auction house ask.
@@ -1021,6 +1019,24 @@ pub type Reading {
   ReadKeySetSaved(answer: store.KeySetsAnswer)
   /// The answer of the save of the kind of key set the client chose.
   ReadKeySetKindSaved(kind: Int, answer: store.KeySetsAnswer)
+  /// The answer of a saved residence, with who asked for it.
+  ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
+  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
+  /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
+  ReadSwap(
+    invite: InviteRef,
+    attempt: Int,
+    swap: store.TradeSwap,
+    answer: Result(store.ItemsAnswer, Nil),
+  )
+}
+
+/// What an ask of friendship's is answered with: the lists, the account's friends and the neighbours.
+pub type FriendshipReading {
+  /// The answer of the find of a character by name.
+  ReadFound(then: friendship.Then, answer: store.FriendshipsAnswer)
+  /// The answer of the write of a friend, ignore or rival entry.
+  ReadListing(change: friendship.Change, answer: store.FriendshipsAnswer)
   ReadOwnStatusSaved(write: own_status.Write, answer: store.OwnStatusAnswer)
   /// The store's answer to the read of the account's friends and invites.
   ReadAccountFriends(answer: store.AccountFriendsAnswer)
@@ -1040,16 +1056,9 @@ pub type Reading {
   )
   /// The answer of the write of a change of the neighbour links.
   ReadNeighbouring(asked: NeighbourAsk, answer: store.NeighbourAnswer)
-  /// The answer of a saved residence, with who asked for it.
-  ReadSettling(asker: SettleAsker, answer: store.ResidenceAnswer)
-  ReadDecor(save: decor.Save, answer: store.DecorAnswer)
-  /// The answer of the items to a swap, `Error(Nil)` when none says what became of it.
-  ReadSwap(
-    invite: InviteRef,
-    attempt: Int,
-    swap: store.TradeSwap,
-    answer: Result(store.ItemsAnswer, Nil),
-  )
+  /// The read of the account's friends got no answer: the player plays on with the list held,
+  /// and the next entry, tell or write of its own reads it again.
+  AccountFriendsUnlisted(text: String)
 }
 
 /// What an ask of the mail's is answered with.
@@ -1126,9 +1135,6 @@ pub type Next {
   /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
   /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
   Unanswered(text: String)
-  /// The read of the account's friends got no answer: the player plays on with the list held,
-  /// and the next entry, tell or write of its own reads it again.
-  AccountFriendsUnlisted(text: String)
   /// The delete of an item that ran out (`inventory.removes_expired`) got no answer: the player
   /// plays on, the item stays and its timer asks again. Nothing the player did waits on it.
   ExpiryUnanswered(text: String)
@@ -1712,9 +1718,11 @@ fn expects(kind kind: Kind) -> Expects {
       ExpectsBind(fn(answer) { ReadBinding(bind_point_id:, answer:) })
     Informing(asked:) -> ExpectsInfo(fn(answer) { ReadInfo(asked:, answer:) })
     Finding(then:) ->
-      ExpectsFriendships(fn(answer) { ReadFound(then:, answer:) })
+      ExpectsFriendships(fn(answer) { ForFriendship(ReadFound(then:, answer:)) })
     Listing(change:) ->
-      ExpectsFriendships(fn(answer) { ReadListing(change:, answer:) })
+      ExpectsFriendships(fn(answer) {
+        ForFriendship(ReadListing(change:, answer:))
+      })
     FindingMailRecipient(draft:, facts:, seq:) ->
       ExpectsFriendships(fn(answer) {
         ForMail(ReadMailRecipient(draft:, facts:, seq:, answer:))
@@ -1761,15 +1769,21 @@ fn expects(kind kind: Kind) -> Expects {
     SavingKeySetKind(kind:) ->
       ExpectsKeySets(fn(answer) { ReadKeySetKindSaved(kind:, answer:) })
     SavingOwnStatus(write:) ->
-      ExpectsOwnStatus(fn(answer) { ReadOwnStatusSaved(write:, answer:) })
+      ExpectsOwnStatus(fn(answer) {
+        ForFriendship(ReadOwnStatusSaved(write:, answer:))
+      })
     ListingAccountFriends ->
-      ExpectsAccountFriends(fn(answer) { ReadAccountFriends(answer:) })
+      ExpectsAccountFriends(fn(answer) {
+        ForFriendship(ReadAccountFriends(answer:))
+      })
     WritingAccountFriends(sent:) ->
       ExpectsAccountFriends(fn(answer) {
-        ReadAccountFriendsWritten(sent:, answer:)
+        ForFriendship(ReadAccountFriendsWritten(sent:, answer:))
       })
     Accepting(invite:) ->
-      ExpectsFriendships(fn(answer) { ReadAccepting(invite:, answer:) })
+      ExpectsFriendships(fn(answer) {
+        ForFriendship(ReadAccepting(invite:, answer:))
+      })
     Settling(asker:) ->
       ExpectsResidence(fn(answer) { ReadSettling(asker:, answer:) })
     Decorating(save:) -> ExpectsDecor(fn(answer) { ReadDecor(save:, answer:) })
@@ -1784,9 +1798,13 @@ fn expects(kind kind: Kind) -> Expects {
     ListingHomes(seq:) ->
       ExpectsHome(fn(answer) { ReadHomesListed(seq:, answer:) })
     FindingNeighbour(by:, name:) ->
-      ExpectsHome(fn(answer) { ReadNeighbourFound(by:, name:, answer:) })
+      ExpectsHome(fn(answer) {
+        ForFriendship(ReadNeighbourFound(by:, name:, answer:))
+      })
     Neighbouring(asked:) ->
-      ExpectsNeighbours(fn(answer) { ReadNeighbouring(asked:, answer:) })
+      ExpectsNeighbours(fn(answer) {
+        ForFriendship(ReadNeighbouring(asked:, answer:))
+      })
     SavingAchievements(changes:) | JudgingAchievements(changes:) ->
       ExpectsAchievements(fn(answer) {
         ReadSavingAchievements(changes:, answer:)
@@ -2192,7 +2210,7 @@ fn without_answer(
       )
       use <- bool.guard(
         kind == ListingAccountFriends,
-        AccountFriendsUnlisted(text:),
+        ReadStore(reading: ForFriendship(AccountFriendsUnlisted(text:))),
       )
       use <- bool.guard(owed_at_a_play(kind:), OwedAgain(text:))
       case saved_then(kind:) {

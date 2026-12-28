@@ -37,7 +37,6 @@ import genesis_prime/character/chat/chat
 import genesis_prime/character/chat/chat_step
 import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/event_step
-import genesis_prime/character/friendship/account_friends
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/friendship_step
 import genesis_prime/character/group/group
@@ -739,15 +738,6 @@ fn answered(
         character_ask.NoMapHolds -> travel_step.left_answered(state:, rules:)
         character_ask.NotAnswered(text:) ->
           travel_step.not_summoned(state:, text:)
-        character_ask.AccountFriendsUnlisted(text:) -> #(
-          State(
-            ..state,
-            account_friends: account_friends.unlisted(
-              state: state.account_friends,
-            ),
-          ),
-          [Log(level: LogWarning, text:)],
-        )
         character_ask.OwedAgain(text:) -> owed_again(state:, text:)
         character_ask.MarketUnanswered(asking:, intent:, text:) ->
           market_step.market_unanswered(state:, now:, asking:, intent:, text:)
@@ -834,16 +824,8 @@ fn read_store(
       home_step.privacy_saved(state:, level:, seq:, answer:)
     character_ask.ReadHomesListed(seq:, answer:) ->
       home_step.homes_listed(state:, rules:, seq:, answer:)
-    character_ask.ReadNeighbourFound(by:, name:, answer:) ->
-      friendship_step.neighbour_found(state:, by:, name:, answer:)
-    character_ask.ReadNeighbouring(asked:, answer:) ->
-      friendship_step.neighbouring_answered(
-        state:,
-        rules:,
-        now:,
-        asked:,
-        answer:,
-      )
+    character_ask.ForFriendship(reading:) ->
+      friendship_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadTurnIn(turn_in:, facts:, seq:, answer:) ->
       quest_step.turn_in_answered(
         state:,
@@ -1113,10 +1095,6 @@ fn read_store(
       travel_step.bind_answered(state:, bind_point_id:, answer:)
     character_ask.ReadInfo(asked:, answer:) ->
       info_step.info_read(state:, asked:, answer:)
-    character_ask.ReadFound(then:, answer:) ->
-      friendship_step.friendship_found(state:, rules:, then:, answer:)
-    character_ask.ReadListing(change:, answer:) ->
-      friendship_step.friendship_listed(state:, change:, answer:)
     character_ask.ForMail(reading:) ->
       mail_step.answered(state:, rules:, now:, reading:)
     character_ask.ReadMarket(asking:, intent:, answer:) ->
@@ -1173,14 +1151,6 @@ fn read_store(
       keys_step.keys_told(state:, effects: keys.saved(answer:))
     character_ask.ReadKeySetKindSaved(kind:, answer:) ->
       keys_step.key_set_kind_saved(state:, kind:, answer:)
-    character_ask.ReadOwnStatusSaved(write:, answer:) ->
-      friendship_step.own_status_saved(state:, rules:, write:, answer:)
-    character_ask.ReadAccountFriends(answer:) ->
-      friendship_step.account_friends_listed(state:, rules:, now:, answer:)
-    character_ask.ReadAccountFriendsWritten(sent:, answer:) ->
-      friendship_step.account_friends_written(state:, rules:, sent:, answer:)
-    character_ask.ReadAccepting(invite:, answer:) ->
-      friendship_step.friendship_accepted(state:, invite:, answer:)
     character_ask.ReadDecor(save:, answer:) ->
       decor_step.decor_answered(state:, rules:, now:, save:, answer:)
     character_ask.ReadSettling(asker: character_ask.DevCommand, answer:) ->
@@ -1374,7 +1344,6 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.AccountFriendsUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
     | character_ask.AuctionUnanswered(..)
@@ -1416,7 +1385,6 @@ fn ended_without_a_save(
     | character_ask.ReadGuildRepair(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
-    | character_ask.AccountFriendsUnlisted(..)
     | character_ask.OwedAgain(..)
     | character_ask.MarketUnanswered(..)
     | character_ask.AuctionUnanswered(..)
