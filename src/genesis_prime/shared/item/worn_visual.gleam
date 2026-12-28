@@ -176,13 +176,73 @@ pub type Worn {
   Worn(drawn: List(Drawn), undrawn: List(#(Item2Id, WornVisualError)))
 }
 
-/// The worn items drawn under the costume worn, `None` for none.
+/// The ItemSlot ids of a costume's seven pieces, in their order (`opcode.0xd8`): chest, legs,
+/// head, shoulder, feet, hands and weapon. A piece's place is its bit in the costume's mask of
+/// shown slots and in the character list's slot mask.
+pub const costume_slots = [1, 2, 3, 4, 5, 6, weapon_slot]
+
+/// The ItemSlot id of a weapon.
+pub const weapon_slot = 20
+
+/// The worn items drawn under the costume worn, `None` for none: a hidden slot draws nothing,
+/// a shown slot draws the costume's piece in place of the worn item, and the worn item where the
+/// costume holds no piece. A piece whose visual cannot be given leaves the worn item and is
+/// named with the undrawn.
 pub fn dressed(
-  tables _tables: table_store.Tables,
+  tables tables: table_store.Tables,
   worn worn: Worn,
-  costume _costume: Option(HeldCostume),
+  costume costume: Option(HeldCostume),
 ) -> Worn {
-  worn
+  case costume {
+    None -> worn
+    Some(costume) -> {
+      let elsewhere =
+        list.filter(worn.drawn, fn(drawn) {
+          !list.contains(costume_slots, drawn.visual.slot.value)
+        })
+      let slots =
+        list.zip(costume_slots, costume.pieces)
+        |> list.index_map(fn(entry, bit) {
+          let #(slot, piece) = entry
+          let shown =
+            int.bitwise_and(costume.shown_slots, int.bitwise_shift_left(1, bit))
+            != 0
+          let under =
+            list.filter(worn.drawn, fn(drawn) {
+              drawn.visual.slot.value == slot
+            })
+          case shown, piece {
+            False, _ -> #([], [])
+            True, 0 -> #(under, [])
+            True, _ ->
+              case of_item(tables:, item2_id: piece) {
+                Ok(Some(visual)) -> #(
+                  [
+                    Drawn(
+                      item2_id: Item2Id(piece),
+                      visual: WornVisual(..visual, slot: ItemSlotId(slot)),
+                    ),
+                  ],
+                  [],
+                )
+                Ok(None) -> #(under, [])
+                Error(error) -> #(under, [#(Item2Id(piece), error)])
+              }
+          }
+        })
+      let #(drawn, unknown) = list.unzip(slots)
+      Worn(
+        drawn: in_slot_order(list.append(list.flatten(drawn), elsewhere)),
+        undrawn: list.append(worn.undrawn, list.flatten(unknown)),
+      )
+    }
+  }
+}
+
+fn in_slot_order(drawn: List(Drawn)) -> List(Drawn) {
+  list.sort(drawn, fn(first, second) {
+    int.compare(first.visual.slot.value, second.visual.slot.value)
+  })
 }
 
 /// The visuals of worn items, in slot order. One rule for the world, which
@@ -202,9 +262,7 @@ pub fn of_items(
         Ok(None) | Error(_) -> Error(Nil)
       }
     })
-    |> list.sort(fn(first, second) {
-      int.compare(first.visual.slot.value, second.visual.slot.value)
-    })
+    |> in_slot_order
   let undrawn =
     list.filter_map(seen, fn(pair) {
       case pair.1 {
@@ -227,11 +285,9 @@ pub type SlotMask {
 /// 6 are bits 0 to 5 and slot 20 is bit 6; any other slot is drawn from the list
 /// alone (`LuaApplyCharacterToActor` 0x140027380).
 fn mask_bit(slot slot: Int) -> Result(Int, Nil) {
-  case slot {
-    20 -> Ok(6)
-    slot if slot >= 1 && slot <= 6 -> Ok(slot - 1)
-    _ -> Error(Nil)
-  }
+  costume_slots
+  |> list.index_map(fn(costume_slot, bit) { #(costume_slot, bit) })
+  |> list.key_find(slot)
 }
 
 /// The slot mask of drawn visuals: a bit for each armour or weapon slot with a

@@ -495,7 +495,7 @@ pub fn the_select_screen_shows_the_worn_costume_test() -> Nil {
     as "two entries"
   assert first.costume_slot_mask == 0x05
     as "bit 0 for the chest and bit 2 for the head; the hidden weapon has none"
-  assert first.costume_item_ids == [chest_costume, 0, head_costume]
+  assert first.costume_item_ids == [chest_costume, 0, head_costume, 0, 0, 0, 0]
     as "the item drawn in each slot"
   assert list.map(first.worn_visuals, fn(visual) { visual.slot }) == [1, 3]
     as "the visuals of the two slots"

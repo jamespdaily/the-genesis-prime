@@ -104,7 +104,7 @@ pub fn of_dressed(
   tables tables: table_store.Tables,
   items items: List(HeldItem),
   level level: Int,
-  costume _costume: Option(HeldCostume),
+  costume costume: Option(HeldCostume),
 ) -> Gear {
   let worn =
     list.filter(items, fn(item) { item.location == bank_place.worn_location })
@@ -140,6 +140,7 @@ pub fn of_dressed(
       tables:,
       item2_ids: list.map(worn, fn(item) { item.item2_id }),
     )
+    |> worn_visual.dressed(tables:, worn: _, costume:)
   let visuals =
     list.map(seen.drawn, fn(drawn) { worn_visual.item_visual(drawn.visual) })
   let undrawn = seen.undrawn

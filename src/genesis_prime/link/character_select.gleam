@@ -41,7 +41,8 @@
 //// - The store's answer goes to its ask's function (`listed`, `created`, `deleted`, `renamed`);
 ////   an answer while no such ask is out is refused.
 //// - The game connection holds the client's frames while an ask is out (`waiting`).
-//// - Costumes and item colour sets stay unsent in the list; `gaps` lists them.
+//// - A character's entry is drawn under the costume it wears (`worn_visual.dressed`): each slot
+////   of the mask names the item drawn there. Item colour sets stay unsent; `gaps` lists them.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
@@ -475,7 +476,11 @@ fn list_effects(
   let index = appearance.index(tables:)
   let worns =
     list.map(characters, fn(listed) {
-      #(listed, worn_visual.of_items(tables:, item2_ids: listed.worn))
+      #(
+        listed,
+        worn_visual.of_items(tables:, item2_ids: listed.worn)
+          |> worn_visual.dressed(tables:, worn: _, costume: listed.costume),
+      )
     })
   let body =
     bit_stream.must(
@@ -519,8 +524,8 @@ fn list_effects(
 
 /// One character as its entry in the list: each field of the row, the body
 /// visuals of its look, no disabled flag, its rename bit from its naming, 0 in the three fields the
-/// client never reads, the worn visuals and slot mask of its worn items, and its bone values; a
-/// last logout only for the selected character.
+/// client never reads, the visuals and slot mask of what it is drawn in (`worn`), and its bone
+/// values; a last logout only for the selected character.
 fn entry(
   listed listed: ListedCharacter,
   selected selected: Option(CharacterId),
@@ -582,10 +587,6 @@ fn entry(
 /// What the character list leaves undone, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
-    gap.Entry(
-      area: "Character select",
-      missing: "real costumes are not sent in the character list (0x117): its costume fields hold the worn gear's slot mask alone, so no costume is drawn at select",
-    ),
     gap.Entry(
       area: "Character select",
       missing: "an item's itemColorSetId is not sent: at select an item with its own display is coloured from its colour set (0x140027380 passes Item2 +0xa8 to 0x140445140), while the list's dyes and the world's 0x262 give colour 0",
