@@ -31,11 +31,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam_community/maths
 import shared/creature/spawn_support
-import support/boss_fight_support.{
-  type Fight, Fight, at, boss_of, cast_times, casts, controlled, finished,
-  fought, fought_by, interrupted, joined, kit_auto, kit_special, moved, news,
-  one_cast, run, strikes, struck, told, unit_of, went, went_phases,
-}
+import support/boss_fight_support.{type Fight, Fight}
 import support/character_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -116,7 +112,10 @@ fn special_attack(
   creature_id creature_id: Int,
   spell4_id spell4_id: Int,
 ) -> creature_combat.Attack {
-  special_of(rows: [kit_special(creature_id, spell4_id, 0)], spell4_id:)
+  special_of(
+    rows: [boss_fight_support.kit_special(creature_id, spell4_id, 0)],
+    spell4_id:,
+  )
 }
 
 /// The attack of the special `spell4_id` of the boss of these rows.
@@ -125,7 +124,7 @@ fn special_of(
   spell4_id spell4_id: Int,
 ) -> creature_combat.Attack {
   let assert Ok(special) =
-    list.find(boss_of(rows:).combat.specials, fn(special) {
+    list.find(boss_fight_support.boss_of(rows:).combat.specials, fn(special) {
       special.attack.spell4_id == Spell4Id(spell4_id)
     })
     as "the kit holds the special"
@@ -349,12 +348,12 @@ pub fn a_boss_reading_takes_fluff_the_mask_a_move_on_a_player_and_the_area_gate_
 fn facing_off(x x: Float, z z: Float, degrees degrees: Float) -> Place {
   let to_boss =
     creature_turn.toward(
-      from: at(x:, z:),
-      target: at(x: 0.0, z: 0.0),
+      from: boss_fight_support.at(x:, z:),
+      target: boss_fight_support.at(x: 0.0, z: 0.0),
       kept: start_place.unturned,
     )
   start_place.turned(
-    place: at(x:, z:),
+    place: boss_fight_support.at(x:, z:),
     facing: start_place.Facing(
       ..to_boss,
       yaw: to_boss.yaw +. degrees *. maths.pi() /. 180.0,
@@ -371,7 +370,10 @@ fn yaw_of(start: SpellStarted) -> Float {
 
 /// The place `metres` from the origin along `yaw`.
 fn along(yaw yaw: Float, metres metres: Float) -> Place {
-  at(x: 0.0 -. maths.sin(yaw) *. metres, z: 0.0 -. maths.cos(yaw) *. metres)
+  boss_fight_support.at(
+    x: 0.0 -. maths.sin(yaw) *. metres,
+    z: 0.0 -. maths.cos(yaw) *. metres,
+  )
 }
 
 /// The content tables with Spell4Telegraph holding row 4606 alone, of Spell4 37223.
@@ -396,41 +398,48 @@ pub fn a_delayed_state_row_lands_in_a_later_go_of_the_same_cast_before_it_finish
   // circle 1469 on its target).
   use tables <- mutilate_tables
   let fight =
-    fought_by(
+    boss_fight_support.fought_by(
       spawn: spawn_support.boss_started(tables:, rows: [
-        kit_special(grond, mutilate, 0),
+        boss_fight_support.kit_special(grond, mutilate, 0),
       ]),
     )
-    |> joined(2, at(2.0, -4.0))
-    |> joined(3, at(-2.0, -4.0))
-    |> run(2500)
+    |> boss_fight_support.joined(2, boss_fight_support.at(2.0, -4.0))
+    |> boss_fight_support.joined(3, boss_fight_support.at(-2.0, -4.0))
+    |> boss_fight_support.run(2500)
   let assert Ok(dies) = dict.get(fight.players, 3) as "player 3"
   let fight =
-    told(fight:, input: creature_fight.PlayerDied(by: dies)) |> run(6000)
-  let start = one_cast(fight, mutilate)
+    boss_fight_support.told(fight:, input: creature_fight.PlayerDied(by: dies))
+    |> boss_fight_support.run(6000)
+  let start = boss_fight_support.one_cast(fight, mutilate)
   let later =
-    list.filter(strikes(fight, mutilate), fn(strike) {
+    list.filter(boss_fight_support.strikes(fight, mutilate), fn(strike) {
       list.contains(strike.3, 78_845)
     })
   assert later
     == [
-      #(2600, unit_of(1), [], [78_845]),
-      #(2600, unit_of(2), [], [78_845]),
+      #(2600, boss_fight_support.unit_of(1), [], [78_845]),
+      #(2600, boss_fight_support.unit_of(2), [], [78_845]),
     ]
     as "200 ms after go 2 the state lands on the units that go selected, less the one that died"
-  assert list.filter(went_phases(fight, start.cast_id), fn(go) { go.1 == 2 })
+  assert list.filter(
+      boss_fight_support.went_phases(fight, start.cast_id),
+      fn(go) { go.1 == 2 },
+    )
     == [#(2400, 2), #(2600, 2)]
     as "the later go carries the phase of the go that names the row"
-  assert finished(fight, start.cast_id) == [5750]
+  assert boss_fight_support.finished(fight, start.cast_id) == [5750]
     as "the cast finishes after its last go"
 }
 
 pub fn a_go_with_a_child_on_each_struck_unit_opens_one_child_cast_for_each_test() -> Nil {
   use <- owned_test.run(60_000)
   let opened =
-    fought(rows: [kit_special(grond, bellow, 0)]) |> joined(2, at(3.0, -4.0))
-  let fight = run(opened, 3500)
-  let children = casts(fight, subdue)
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(grond, bellow, 0),
+    ])
+    |> boss_fight_support.joined(2, boss_fight_support.at(3.0, -4.0))
+  let fight = boss_fight_support.run(opened, 3500)
+  let children = boss_fight_support.casts(fight, subdue)
   assert list.map(children, fn(child) {
       #(
         child.0,
@@ -440,57 +449,70 @@ pub fn a_go_with_a_child_on_each_struck_unit_opens_one_child_cast_for_each_test(
       )
     })
     == [
-      #(3500, bellow, bellow, unit_of(1)),
-      #(3500, bellow, bellow, unit_of(2)),
+      #(3500, bellow, bellow, boss_fight_support.unit_of(1)),
+      #(3500, bellow, bellow, boss_fight_support.unit_of(2)),
     ]
     as "one child for each unit the go strikes, each naming the parent"
   let ids = list.map(children, fn(child) { { child.1 }.cast_id })
-  let parent = one_cast(fight, bellow)
+  let parent = boss_fight_support.one_cast(fight, bellow)
   assert list.unique([parent.cast_id, ..ids]) == [parent.cast_id, ..ids]
     as "each cast has its own id"
-  assert strikes(fight, subdue)
+  assert boss_fight_support.strikes(fight, subdue)
     == [
-      #(3500, unit_of(1), [], [119_503]),
-      #(3500, unit_of(2), [], [119_503]),
+      #(3500, boss_fight_support.unit_of(1), [], [119_503]),
+      #(3500, boss_fight_support.unit_of(2), [], [119_503]),
     ]
     as "Subdue puts its state on its own unit"
   list.each(ids, fn(cast_id) {
-    assert went_phases(fight, cast_id) == [#(3500, 0)]
-    assert finished(fight, cast_id) == [3500]
+    assert boss_fight_support.went_phases(fight, cast_id) == [#(3500, 0)]
+    assert boss_fight_support.finished(fight, cast_id) == [3500]
   })
   // Player 2 is 25 m from player 1 at the go: the 20 m circle lies on the cast's target.
   let away =
-    run(opened, 3000)
-    |> moved(2, at(0.0, 21.0))
-    |> run(5000)
-  assert list.map(casts(away, subdue), fn(child) {
+    boss_fight_support.run(opened, 3000)
+    |> boss_fight_support.moved(2, boss_fight_support.at(0.0, 21.0))
+    |> boss_fight_support.run(5000)
+  assert list.map(boss_fight_support.casts(away, subdue), fn(child) {
       { child.1 }.primary_target_unit_id
     })
-    == [unit_of(1)]
+    == [boss_fight_support.unit_of(1)]
     as "a player the go does not strike has no child"
   // The cast's target leaves the world before the go: the circle on it strikes nobody.
   let assert Ok(target) = dict.get(opened.players, 1) as "player 1"
-  let gone = run(opened, 3000) |> told(input: creature_fight.Unseen(by: target))
+  let gone =
+    boss_fight_support.run(opened, 3000)
+    |> boss_fight_support.told(input: creature_fight.Unseen(by: target))
   // The harness takes the viewers from its players.
-  let nobody = Fight(..gone, players: dict.delete(gone.players, 1)) |> run(5000)
-  assert list.map(went(nobody, one_cast(nobody, bellow).cast_id), fn(go) {
-      { go.1 }.targets
-    })
+  let nobody =
+    Fight(..gone, players: dict.delete(gone.players, 1))
+    |> boss_fight_support.run(5000)
+  assert list.map(
+      boss_fight_support.went(
+        nobody,
+        boss_fight_support.one_cast(nobody, bellow).cast_id,
+      ),
+      fn(go) { { go.1 }.targets },
+    )
     == [[]]
     as "the parent goes and names no one"
-  assert casts(nobody, subdue) == [] as "nobody struck: no child"
+  assert boss_fight_support.casts(nobody, subdue) == []
+    as "nobody struck: no child"
 }
 
 pub fn a_delayed_child_opens_after_its_delay_and_outlives_its_parents_close_test() -> Nil {
   use <- owned_test.run(60_000)
-  let fight = fought(rows: [kit_special(drokk, wave, 0)]) |> run(13_000)
-  let parent = one_cast(fight, wave)
-  assert finished(fight, parent.cast_id) == [4500]
+  let fight =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(drokk, wave, 0),
+    ])
+    |> boss_fight_support.run(13_000)
+  let parent = boss_fight_support.one_cast(fight, wave)
+  assert boss_fight_support.finished(fight, parent.cast_id) == [4500]
     as "the parent closes at its go"
-  let assert [#(4800, child)] = casts(fight, rings)
+  let assert [#(4800, child)] = boss_fight_support.casts(fight, rings)
     as "the rings open 300 ms after the go"
   assert #(child.root_spell4_id, child.parent_spell4_id) == #(wave, wave)
-  assert went_phases(fight, child.cast_id)
+  assert boss_fight_support.went_phases(fight, child.cast_id)
     == [
       #(4800, 0),
       #(6300, 1),
@@ -499,32 +521,41 @@ pub fn a_delayed_child_opens_after_its_delay_and_outlives_its_parents_close_test
       #(10_800, 4),
       #(12_300, 5),
     ]
-  assert finished(fight, child.cast_id) == [12_300]
+  assert boss_fight_support.finished(fight, child.cast_id) == [12_300]
 }
 
 pub fn children_open_at_once_each_keep_their_own_timers_and_answers_test() -> Nil {
   use <- owned_test.run(60_000)
   // Player 2 stands 20 m behind, inside the first sand blast and outside the spin: the
   // blast's box has a negative z offset.
-  let opened = fought(rows: [kit_special(grond, thrash, 0)])
-  let opened = joined(opened, 2, at(0.0, 20.0))
-  let opened = Fight(..opened, silent: [#(unit_of(2), sand_blast)])
-  let fight = run(opened, 12_000)
-  assert cast_times(fight, spin) == [3500]
-  assert cast_times(fight, sand_blast)
+  let opened =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(grond, thrash, 0),
+    ])
+  let opened =
+    boss_fight_support.joined(opened, 2, boss_fight_support.at(0.0, 20.0))
+  let opened =
+    Fight(..opened, silent: [#(boss_fight_support.unit_of(2), sand_blast)])
+  let fight = boss_fight_support.run(opened, 12_000)
+  assert boss_fight_support.cast_times(fight, spin) == [3500]
+  assert boss_fight_support.cast_times(fight, sand_blast)
     == [3500, 4600, 5500, 6100, 6900, 7500, 8200, 9000]
   let ids =
     list.map(
-      list.flat_map([thrash, spin, sand_blast], casts(fight, _)),
+      list.flat_map([thrash, spin, sand_blast], boss_fight_support.casts(
+        fight,
+        _,
+      )),
       fn(cast) { { cast.1 }.cast_id },
     )
   assert list.length(ids) == 10 && list.unique(ids) == ids
     as "ten casts, ten ids"
-  let assert [#(_, first), ..] = casts(fight, sand_blast) as "a first blast"
-  let assert [#(4900, go)] = went(fight, first.cast_id)
+  let assert [#(_, first), ..] = boss_fight_support.casts(fight, sand_blast)
+    as "a first blast"
+  let assert [#(4900, go)] = boss_fight_support.went(fight, first.cast_id)
     as "a strike never answered is left out of its go a second later"
   assert go.targets == []
-  assert finished(fight, first.cast_id) == [4900]
+  assert boss_fight_support.finished(fight, first.cast_id) == [4900]
   let assert [#(_, strike)] =
     list.filter_map(fight.log, fn(logged) {
       case logged {
@@ -540,7 +571,7 @@ pub fn children_open_at_once_each_keep_their_own_timers_and_answers_test() -> Ni
     as "the first blast struck player 2"
   let before = list.length(fight.log)
   let late =
-    told(
+    boss_fight_support.told(
       fight:,
       input: creature_fight.StrikeAnswered(strike_tell.Answered(
         key: strike.key,
@@ -559,57 +590,77 @@ pub fn children_open_at_once_each_keep_their_own_timers_and_answers_test() -> Ni
       }
     })
     as "a sand blast's timer"
-  let stale = told(fight:, input: creature_fight.TimerFired(timer:))
+  let stale =
+    boss_fight_support.told(fight:, input: creature_fight.TimerFired(timer:))
   assert list.length(stale.log) == before
     as "the timer of an ended child does nothing"
   list.each(ids, fn(cast_id) {
-    assert list.length(finished(fight, cast_id)) == 1
+    assert list.length(boss_fight_support.finished(fight, cast_id)) == 1
   })
 }
 
 /// Grond's Thrash at 4800 ms: the parent, the spin and the second sand blast are open.
 fn mid_thrash() -> #(Fight, List(Int)) {
-  let fight = fought(rows: [kit_special(grond, thrash, 0)]) |> run(4800)
-  let assert [_, #(_, second)] = casts(fight, sand_blast) as "two blasts so far"
+  let fight =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(grond, thrash, 0),
+    ])
+    |> boss_fight_support.run(4800)
+  let assert [_, #(_, second)] = boss_fight_support.casts(fight, sand_blast)
+    as "two blasts so far"
   #(fight, [
-    one_cast(fight, thrash).cast_id,
-    one_cast(fight, spin).cast_id,
+    boss_fight_support.one_cast(fight, thrash).cast_id,
+    boss_fight_support.one_cast(fight, spin).cast_id,
     second.cast_id,
   ])
 }
 
 fn strikes_after(fight: Fight, ms: Int) -> List(#(Int, Int)) {
-  list.flat_map([spin, sand_blast, rings], struck(fight, _))
+  list.flat_map([spin, sand_blast, rings], boss_fight_support.struck(fight, _))
   |> list.filter(fn(strike) { strike.0 > ms })
 }
 
 fn casts_after(fight: Fight, ms: Int) -> List(Int) {
-  list.flat_map([spin, sand_blast, rings], cast_times(fight, _))
+  list.flat_map([spin, sand_blast, rings], boss_fight_support.cast_times(
+    fight,
+    _,
+  ))
   |> list.filter(fn(at_ms) { at_ms > ms })
 }
 
 pub fn a_boss_that_dies_or_leashes_ends_every_child_and_starts_no_waiting_one_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(fight, open) = mid_thrash()
-  let died = told(fight:, input: creature_fight.Killed) |> run(20_000)
+  let died =
+    boss_fight_support.told(fight:, input: creature_fight.Killed)
+    |> boss_fight_support.run(20_000)
   list.each(open, fn(cast_id) {
-    assert finished(died, cast_id) == [4800] as "the death finishes each cast"
+    assert boss_fight_support.finished(died, cast_id) == [4800]
+      as "the death finishes each cast"
   })
   assert casts_after(died, 4800) == [] && strikes_after(died, 4800) == []
     as "no late cast and no late hit"
   // The only player's answer to a strike of the spin says it is dead.
-  let fight = fought(rows: [kit_special(grond, thrash, 0)]) |> run(4800)
-  let leashed = run(Fight(..fight, dead: [#(unit_of(1), spin)]), 20_000)
-  let assert [_, #(_, second)] = casts(leashed, sand_blast)
+  let fight =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(grond, thrash, 0),
+    ])
+    |> boss_fight_support.run(4800)
+  let leashed =
+    boss_fight_support.run(
+      Fight(..fight, dead: [#(boss_fight_support.unit_of(1), spin)]),
+      20_000,
+    )
+  let assert [_, #(_, second)] = boss_fight_support.casts(leashed, sand_blast)
     as "two blasts before the spin's next go"
   list.each(
     [
-      one_cast(leashed, thrash).cast_id,
-      one_cast(leashed, spin).cast_id,
+      boss_fight_support.one_cast(leashed, thrash).cast_id,
+      boss_fight_support.one_cast(leashed, spin).cast_id,
       second.cast_id,
     ],
     fn(cast_id) {
-      assert list.length(finished(leashed, cast_id)) == 1
+      assert list.length(boss_fight_support.finished(leashed, cast_id)) == 1
         as "the leash closes every open cast"
     },
   )
@@ -617,24 +668,30 @@ pub fn a_boss_that_dies_or_leashes_ends_every_child_and_starts_no_waiting_one_te
   assert casts_after(leashed, 5000) == []
   // The wave's parent has closed and its rings are waiting.
   let waiting =
-    fought(rows: [kit_special(drokk, wave, 0)])
-    |> run(4600)
-  let died = told(fight: waiting, input: creature_fight.Killed) |> run(20_000)
-  assert casts(died, rings) == [] as "a waiting child of a dead boss is dropped"
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(drokk, wave, 0),
+    ])
+    |> boss_fight_support.run(4600)
+  let died =
+    boss_fight_support.told(fight: waiting, input: creature_fight.Killed)
+    |> boss_fight_support.run(20_000)
+  assert boss_fight_support.casts(died, rings) == []
+    as "a waiting child of a dead boss is dropped"
 }
 
 pub fn a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_child_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(fight, open) = mid_thrash()
-  let broken = controlled(fight) |> run(20_000)
+  let broken =
+    boss_fight_support.controlled(fight) |> boss_fight_support.run(20_000)
   // An interrupt's one news writes 0x7f9 and the cast's 0x7fe (`unit_news.CastInterrupted`).
   list.each(open, fn(cast_id) {
-    assert interrupted(broken, cast_id) == [4800]
-    assert finished(broken, cast_id) == []
+    assert boss_fight_support.interrupted(broken, cast_id) == [4800]
+    assert boss_fight_support.finished(broken, cast_id) == []
   })
   assert casts_after(broken, 4800) == [] && strikes_after(broken, 4800) == []
     as "the spin and every sand blast end"
-  assert list.any(news(broken), fn(said) {
+  assert list.any(boss_fight_support.news(broken), fn(said) {
     case said {
       #(4800, unit_news.CreatureFaces(face: creature_turn.Fixed(..), ..)) ->
         True
@@ -645,53 +702,65 @@ pub fn a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_chi
   // A state that does not hold his facing breaks the cast too: the turn ends with it.
   let fighter = creature_fight.Fighter(..fight.fighter, holds_a_state: True)
   let turned_back =
-    told(fight: Fight(..fight, fighter:), input: creature_fight.Controlled)
-  assert list.filter_map(news(turned_back), fn(said) {
+    boss_fight_support.told(
+      fight: Fight(..fight, fighter:),
+      input: creature_fight.Controlled,
+    )
+  assert list.filter_map(boss_fight_support.news(turned_back), fn(said) {
       case said {
         #(4800, unit_news.CreatureFaces(face:, ..)) -> Ok(face)
         _ -> Error(Nil)
       }
     })
     |> list.last
-    == Ok(creature_turn.Unit(unit_id: unit_of(1)))
+    == Ok(creature_turn.Unit(unit_id: boss_fight_support.unit_of(1)))
     as "he faces his target again at once"
   // The rings have no cast bar, and their parent has closed: they run on.
   let released =
-    fought(rows: [kit_special(drokk, wave, 0)])
-    |> run(5000)
-    |> controlled
-    |> run(13_000)
-  let child = one_cast(released, rings)
-  assert finished(released, child.cast_id) == [12_300]
-  assert interrupted(released, child.cast_id) == []
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(drokk, wave, 0),
+    ])
+    |> boss_fight_support.run(5000)
+    |> boss_fight_support.controlled
+    |> boss_fight_support.run(13_000)
+  let child = boss_fight_support.one_cast(released, rings)
+  assert boss_fight_support.finished(released, child.cast_id) == [12_300]
+  assert boss_fight_support.interrupted(released, child.cast_id) == []
   // His next attack is charging as the state takes hold: it breaks, and the rings of the wave
   // that closed before it run on.
   let homing_barrage = 39_342
   let charging =
-    fought(rows: [
-      kit_special(drokk, wave, 0),
-      kit_special(drokk, homing_barrage, 1),
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(drokk, wave, 0),
+      boss_fight_support.kit_special(drokk, homing_barrage, 1),
     ])
-    |> run(12_000)
-  let assert [#(homing_ms, homing)] = casts(charging, homing_barrage)
+    |> boss_fight_support.run(12_000)
+  let assert [#(homing_ms, homing)] =
+    boss_fight_support.casts(charging, homing_barrage)
     as "one Homing Barrage"
-  let child = one_cast(charging, rings)
+  let child = boss_fight_support.one_cast(charging, rings)
   let broken =
-    fought(rows: [
-      kit_special(drokk, wave, 0),
-      kit_special(drokk, homing_barrage, 1),
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(drokk, wave, 0),
+      boss_fight_support.kit_special(drokk, homing_barrage, 1),
     ])
-    |> run(homing_ms + 100)
-    |> controlled
-    |> run(13_000)
-  assert interrupted(broken, homing.cast_id) == [homing_ms + 100]
-  assert interrupted(broken, child.cast_id) == []
-  assert finished(broken, child.cast_id) == [12_300]
+    |> boss_fight_support.run(homing_ms + 100)
+    |> boss_fight_support.controlled
+    |> boss_fight_support.run(13_000)
+  assert boss_fight_support.interrupted(broken, homing.cast_id)
+    == [homing_ms + 100]
+  assert boss_fight_support.interrupted(broken, child.cast_id) == []
+  assert boss_fight_support.finished(broken, child.cast_id) == [12_300]
   // The boss holds a state as the rings fall due.
-  let held = fought(rows: [kit_special(drokk, wave, 0)]) |> run(4600)
+  let held =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(drokk, wave, 0),
+    ])
+    |> boss_fight_support.run(4600)
   let fighter = creature_fight.Fighter(..held.fighter, holds_a_state: True)
-  let held = run(Fight(..held, fighter:), 13_000)
-  assert casts(held, rings) == [] as "a child that falls due then is never cast"
+  let held = boss_fight_support.run(Fight(..held, fighter:), 13_000)
+  assert boss_fight_support.casts(held, rings) == []
+    as "a child that falls due then is never cast"
 }
 
 pub fn a_viewer_that_arrives_during_a_child_cast_or_a_turn_is_sent_it_test() -> Nil {
@@ -730,17 +799,26 @@ pub fn a_viewer_that_arrives_during_a_child_cast_or_a_turn_is_sent_it_test() -> 
     }
   })
     as "the turn under way is sent with its start"
-  let fight = fought(rows: [kit_special(drokk, wave, 0)]) |> run(5000)
-  assert started(arrives(fight)) == [one_cast(fight, rings).cast_id]
+  let fight =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(drokk, wave, 0),
+    ])
+    |> boss_fight_support.run(5000)
+  assert started(arrives(fight))
+    == [boss_fight_support.one_cast(fight, rings).cast_id]
     as "a child open after its parent closed is sent"
 }
 
 pub fn a_turning_boss_opens_two_sand_blasts_in_two_directions_test() -> Nil {
   use <- owned_test.run(60_000)
-  let fight = fought(rows: [kit_special(grond, thrash, 0)])
+  let fight =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(grond, thrash, 0),
+    ])
   let fighter = creature_fight.Fighter(..fight.fighter, still: False)
-  let fight = run(Fight(..fight, fighter:), 9000)
-  let assert [#(3500, first), #(4600, second), ..] = casts(fight, sand_blast)
+  let fight = boss_fight_support.run(Fight(..fight, fighter:), 9000)
+  let assert [#(3500, first), #(4600, second), ..] =
+    boss_fight_support.casts(fight, sand_blast)
     as "two blasts"
   // Spell4Effects 88833: once round in 5500 ms from go 1, at 3500 ms.
   let turned = float.absolute_value(yaw_of(second) -. yaw_of(first))
@@ -749,7 +827,7 @@ pub fn a_turning_boss_opens_two_sand_blasts_in_two_directions_test() -> Nil {
   assert float.loosely_equals(turned, with: 72.0, tolerating: 0.1)
     as "1100 ms of the turn apart"
   // A cast's turn to its target is a path of one point; a walk has more.
-  assert list.all(news(fight), fn(said) {
+  assert list.all(boss_fight_support.news(fight), fn(said) {
     case said.1 {
       unit_news.CreatureMoved(path: creature_path.Timed(rest: [], ..)) -> True
       unit_news.CreatureMoved(..) -> False
@@ -764,19 +842,28 @@ pub fn a_player_the_spin_struck_is_not_struck_by_a_sand_blast_for_a_second_test(
   // Player 2 is struck by the spin at 3500 ms and moves out of it, into the first blast's
   // path; player 3 stands in that path and was never in the spin.
   let fight =
-    fought(rows: [kit_special(grond, thrash, 0)])
-    |> joined(2, at(0.0, -4.5))
-    |> joined(3, at(0.0, 25.0))
-    |> run(3600)
-    |> moved(2, at(0.0, 20.0))
-    |> run(3900)
-  assert struck(fight, sand_blast) == [#(3900, unit_of(3))]
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(grond, thrash, 0),
+    ])
+    |> boss_fight_support.joined(2, boss_fight_support.at(0.0, -4.5))
+    |> boss_fight_support.joined(3, boss_fight_support.at(0.0, 25.0))
+    |> boss_fight_support.run(3600)
+    |> boss_fight_support.moved(2, boss_fight_support.at(0.0, 20.0))
+    |> boss_fight_support.run(3900)
+  assert boss_fight_support.struck(fight, sand_blast)
+    == [#(3900, boss_fight_support.unit_of(3))]
     as "the first blast passes over the two the spin holds"
   // Its hold ended at 4500 ms: the second blast, going at 5000 ms, strikes it.
-  let fight = run(fight, 4700)
-  let assert [_, #(_, second)] = casts(fight, sand_blast) as "a second blast"
-  let fight = moved(fight, 2, along(yaw_of(second), -20.0)) |> run(5000)
-  assert list.contains(struck(fight, sand_blast), #(5000, unit_of(2)))
+  let fight = boss_fight_support.run(fight, 4700)
+  let assert [_, #(_, second)] = boss_fight_support.casts(fight, sand_blast)
+    as "a second blast"
+  let fight =
+    boss_fight_support.moved(fight, 2, along(yaw_of(second), -20.0))
+    |> boss_fight_support.run(5000)
+  assert list.contains(boss_fight_support.struck(fight, sand_blast), #(
+    5000,
+    boss_fight_support.unit_of(2),
+  ))
 }
 
 pub fn blinding_flash_strikes_and_blinds_only_a_player_who_faces_gurka_test() -> Nil {
@@ -785,34 +872,45 @@ pub fn blinding_flash_strikes_and_blinds_only_a_player_who_faces_gurka_test() ->
   // each side of the way to the boss. Player 1 faces it, 2 away, 3 and 4 a degree inside and
   // outside the arc.
   let opened =
-    fought(rows: [kit_special(gurka, blinding_flash, 0)])
-    |> moved(1, facing_off(0.0, -4.0, 0.0))
-    |> joined(2, facing_off(3.0, -4.0, 180.0))
-    |> joined(3, facing_off(-3.0, -4.0, 44.0))
-    |> joined(4, facing_off(5.0, -4.0, -46.0))
-  let fight = run(opened, 8000)
-  assert struck(fight, blinding_flash)
-    == [#(5500, unit_of(1)), #(5500, unit_of(3))]
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(gurka, blinding_flash, 0),
+    ])
+    |> boss_fight_support.moved(1, facing_off(0.0, -4.0, 0.0))
+    |> boss_fight_support.joined(2, facing_off(3.0, -4.0, 180.0))
+    |> boss_fight_support.joined(3, facing_off(-3.0, -4.0, 44.0))
+    |> boss_fight_support.joined(4, facing_off(5.0, -4.0, -46.0))
+  let fight = boss_fight_support.run(opened, 8000)
+  assert boss_fight_support.struck(fight, blinding_flash)
+    == [
+      #(5500, boss_fight_support.unit_of(1)),
+      #(5500, boss_fight_support.unit_of(3)),
+    ]
     as "damage row 102003 strikes a player who faces the boss"
-  assert list.map(casts(fight, blind), fn(cast) {
+  assert list.map(boss_fight_support.casts(fight, blind), fn(cast) {
       #(cast.0, { cast.1 }.primary_target_unit_id)
     })
-    == [#(5800, unit_of(1)), #(5800, unit_of(3))]
-    as "and Proxy row 102002 blinds the same, 300 ms after the go"
-  assert strikes(fight, blind)
     == [
-      #(5800, unit_of(1), [], [122_772]),
-      #(5800, unit_of(3), [], [122_772]),
+      #(5800, boss_fight_support.unit_of(1)),
+      #(5800, boss_fight_support.unit_of(3)),
+    ]
+    as "and Proxy row 102002 blinds the same, 300 ms after the go"
+  assert boss_fight_support.strikes(fight, blind)
+    == [
+      #(5800, boss_fight_support.unit_of(1), [], [122_772]),
+      #(5800, boss_fight_support.unit_of(3), [], [122_772]),
     ]
   // Player 3 leaves the world between the go and the blind's delay.
-  let gone = run(opened, 5600)
+  let gone = boss_fight_support.run(opened, 5600)
   let assert Ok(left) = dict.get(gone.players, 3) as "player 3"
-  let gone = told(fight: gone, input: creature_fight.Unseen(by: left))
-  let gone = Fight(..gone, players: dict.delete(gone.players, 3)) |> run(8000)
-  assert list.map(casts(gone, blind), fn(cast) {
+  let gone =
+    boss_fight_support.told(fight: gone, input: creature_fight.Unseen(by: left))
+  let gone =
+    Fight(..gone, players: dict.delete(gone.players, 3))
+    |> boss_fight_support.run(8000)
+  assert list.map(boss_fight_support.casts(gone, blind), fn(cast) {
       { cast.1 }.primary_target_unit_id
     })
-    == [unit_of(1)]
+    == [boss_fight_support.unit_of(1)]
     as "a delayed child of a player who left is never cast"
 }
 
@@ -821,18 +919,33 @@ pub fn gronds_bite_strikes_everyone_in_its_cone_and_still_alternates_test() -> N
   // TelegraphDamage 1406: a cone from 8 to 18 m, 40 degrees across. Player 1, the target, is
   // nearer than 8 m; player 2 is in the cone and player 3 beside it.
   let fight =
-    fought(rows: [kit_auto(grond, 37_281, 0), kit_auto(grond, 37_282, 1)])
-    |> joined(2, at(0.0, -12.0))
-    |> joined(3, at(12.0, 0.0))
-    |> run(3000)
-  assert struck(fight, 37_281) == [#(1500, unit_of(1)), #(1500, unit_of(2))]
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_auto(grond, 37_281, 0),
+      boss_fight_support.kit_auto(grond, 37_282, 1),
+    ])
+    |> boss_fight_support.joined(2, boss_fight_support.at(0.0, -12.0))
+    |> boss_fight_support.joined(3, boss_fight_support.at(12.0, 0.0))
+    |> boss_fight_support.run(3000)
+  assert boss_fight_support.struck(fight, 37_281)
+    == [
+      #(1500, boss_fight_support.unit_of(1)),
+      #(1500, boss_fight_support.unit_of(2)),
+    ]
     as "the bite strikes its target and everyone in the cone"
-  assert struck(fight, 37_282) == [#(3000, unit_of(1)), #(3000, unit_of(2))]
+  assert boss_fight_support.struck(fight, 37_282)
+    == [
+      #(3000, boss_fight_support.unit_of(1)),
+      #(3000, boss_fight_support.unit_of(2)),
+    ]
     as "the second auto follows"
-  let refused = fought(rows: [kit_auto(grond, 37_281, 0)])
+  let refused =
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_auto(grond, 37_281, 0),
+    ])
   let fighter = creature_fight.Fighter(..refused.fighter, attack_refused: True)
-  let refused = run(Fight(..refused, fighter:), 6000)
-  assert struck(refused, 37_281) == [] as "a refused attack bites no one"
+  let refused = boss_fight_support.run(Fight(..refused, fighter:), 6000)
+  assert boss_fight_support.struck(refused, 37_281) == []
+    as "a refused attack bites no one"
 }
 
 pub fn drokks_wave_strikes_ring_by_ring_around_where_it_began_test() -> Nil {
@@ -840,26 +953,28 @@ pub fn drokks_wave_strikes_ring_by_ring_around_where_it_began_test() -> Nil {
   // TelegraphDamage 2066 (a 10 m circle, go 0), 2067, 2068, 2069, 2108 and 2154 (rings 12 to
   // 17, 19 to 24, 26 to 31, 33 to 38 and 40 to 45 m, gos 1 to 5).
   let fight =
-    fought(rows: [kit_special(drokk, wave, 0)])
-    |> joined(2, at(14.0, 0.0))
-    |> joined(3, at(0.0, 21.0))
-    |> joined(4, at(-28.0, 0.0))
-    |> joined(5, at(0.0, -35.0))
-    |> joined(6, at(42.0, 0.0))
+    boss_fight_support.fought(rows: [
+      boss_fight_support.kit_special(drokk, wave, 0),
+    ])
+    |> boss_fight_support.joined(2, boss_fight_support.at(14.0, 0.0))
+    |> boss_fight_support.joined(3, boss_fight_support.at(0.0, 21.0))
+    |> boss_fight_support.joined(4, boss_fight_support.at(-28.0, 0.0))
+    |> boss_fight_support.joined(5, boss_fight_support.at(0.0, -35.0))
+    |> boss_fight_support.joined(6, boss_fight_support.at(42.0, 0.0))
   let fighter = creature_fight.Fighter(..fight.fighter, still: False)
   // The target runs off after the rings open, and the boss after it.
   let fight =
-    run(Fight(..fight, fighter:), 4900)
-    |> moved(1, at(0.0, 50.0))
-    |> run(13_000)
-  assert struck(fight, rings)
+    boss_fight_support.run(Fight(..fight, fighter:), 4900)
+    |> boss_fight_support.moved(1, boss_fight_support.at(0.0, 50.0))
+    |> boss_fight_support.run(13_000)
+  assert boss_fight_support.struck(fight, rings)
     == [
-      #(4800, unit_of(1)),
-      #(6300, unit_of(2)),
-      #(7800, unit_of(3)),
-      #(9300, unit_of(4)),
-      #(10_800, unit_of(5)),
-      #(12_300, unit_of(6)),
+      #(4800, boss_fight_support.unit_of(1)),
+      #(6300, boss_fight_support.unit_of(2)),
+      #(7800, boss_fight_support.unit_of(3)),
+      #(9300, boss_fight_support.unit_of(4)),
+      #(10_800, boss_fight_support.unit_of(5)),
+      #(12_300, boss_fight_support.unit_of(6)),
     ]
     as "each ring strikes at its go, around where the wave began"
 }
@@ -926,8 +1041,8 @@ pub fn a_gate_on_a_spell_no_normal_cast_puts_is_decided_at_load_test() -> Nil {
   let stab =
     special_of(
       rows: [
-        kit_special(octog, harpoon, 0),
-        kit_special(octog, scab_stab, 1),
+        boss_fight_support.kit_special(octog, harpoon, 0),
+        boss_fight_support.kit_special(octog, scab_stab, 1),
       ],
       spell4_id: scab_stab,
     )
@@ -1002,7 +1117,10 @@ pub fn a_child_the_kit_names_is_left_out_of_its_parent_test() -> Nil {
 
 /// Mordechai's Pin and Vicious Barrage, both due as the fight starts, Pin first.
 fn mordechais_kit() -> List(Row) {
-  [kit_special(mordechai, pin, 0), kit_special(mordechai, barrage, 1)]
+  [
+    boss_fight_support.kit_special(mordechai, pin, 0),
+    boss_fight_support.kit_special(mordechai, barrage, 1),
+  ]
 }
 
 /// Each state `spell4_id` put on a player: its time, the unit, the row and how long it lasts.
@@ -1036,30 +1154,40 @@ pub fn pins_stun_holds_until_big_bang_strikes_test() -> Nil {
   use <- owned_test.run(60_000)
   // Pin (39481) is cast at 1500 ms. Its stun 159089 has delayTime 666 and durationTime 4000;
   // Proxy 86533 casts Big Bang (castTime 3000) 1500 ms after its go.
-  let opened = fought(rows: mordechais_kit()) |> joined(2, at(3.0, -4.0))
-  let fight = run(opened, 6500)
-  assert cast_times(fight, pin) == [1500]
-  assert cast_times(fight, big_bang) == [3000]
+  let opened =
+    boss_fight_support.fought(rows: mordechais_kit())
+    |> boss_fight_support.joined(2, boss_fight_support.at(3.0, -4.0))
+  let fight = boss_fight_support.run(opened, 6500)
+  assert boss_fight_support.cast_times(fight, pin) == [1500]
+  assert boss_fight_support.cast_times(fight, big_bang) == [3000]
   let stun = lasts.of_row(until_removed: False, duration_ms: 4000)
   assert list.filter(states_put(fight, pin), fn(state) { state.2 == 159_089 })
-    == [#(2166, unit_of(1), 159_089, stun)]
+    == [#(2166, boss_fight_support.unit_of(1), 159_089, stun)]
     as "the stun lands 666 ms after the go and holds to 6166 ms"
-  assert struck(fight, big_bang) == [#(6000, unit_of(1)), #(6000, unit_of(2))]
+  assert boss_fight_support.struck(fight, big_bang)
+    == [
+      #(6000, boss_fight_support.unit_of(1)),
+      #(6000, boss_fight_support.unit_of(2)),
+    ]
     as "Big Bang strikes while the pinned player is still stunned"
   // The pinned player dies before Big Bang is cast.
-  let dying = run(opened, 2500)
+  let dying = boss_fight_support.run(opened, 2500)
   let assert Ok(pinned) = dict.get(dying.players, 1) as "player 1"
   let fight =
-    told(fight: dying, input: creature_fight.PlayerDied(by: pinned))
-    |> run(6500)
-  assert cast_times(fight, big_bang) == [3000]
-  assert struck(fight, big_bang) == [#(6000, unit_of(2))]
+    boss_fight_support.told(
+      fight: dying,
+      input: creature_fight.PlayerDied(by: pinned),
+    )
+    |> boss_fight_support.run(6500)
+  assert boss_fight_support.cast_times(fight, big_bang) == [3000]
+  assert boss_fight_support.struck(fight, big_bang)
+    == [#(6000, boss_fight_support.unit_of(2))]
     as "Big Bang strikes who is inside"
 }
 
 /// The times the boss set off along a path: a turn to face someone is a path of one point.
 fn walks(fight: Fight) -> List(Int) {
-  list.filter_map(news(fight), fn(said) {
+  list.filter_map(boss_fight_support.news(fight), fn(said) {
     case said.1 {
       unit_news.CreatureMoved(path: creature_path.Timed(rest: [], ..)) ->
         Error(Nil)
@@ -1085,21 +1213,29 @@ pub fn mordechai_holds_still_from_pin_until_big_bang_goes_off_test() -> Nil {
     ],
     fn(tables) {
       let started = fn(rows) {
-        fought_by(spawn: spawn_support.boss_started(tables:, rows:))
+        boss_fight_support.fought_by(spawn: spawn_support.boss_started(
+          tables:,
+          rows:,
+        ))
       }
-      let near = started(mordechais_kit()) |> run(5999)
-      assert strikes(near, punch) == [] as "no punch"
-      assert cast_times(near, barrage) == [] as "and no other cast"
-      let opened = started([kit_special(mordechai, pin, 0)])
+      let near = started(mordechais_kit()) |> boss_fight_support.run(5999)
+      assert boss_fight_support.strikes(near, punch) == [] as "no punch"
+      assert boss_fight_support.cast_times(near, barrage) == []
+        as "and no other cast"
+      let opened = started([boss_fight_support.kit_special(mordechai, pin, 0)])
       let opened =
         Fight(
           ..opened,
           fighter: creature_fight.Fighter(..opened.fighter, still: False),
         )
-      let away = run(opened, 3500) |> moved(1, at(0.0, -40.0)) |> run(5999)
+      let away =
+        boss_fight_support.run(opened, 3500)
+        |> boss_fight_support.moved(1, boss_fight_support.at(0.0, -40.0))
+        |> boss_fight_support.run(5999)
       assert walks(away) == [1500]
         as "his one path is Pin's leap: no walk after a player who runs off"
-      assert walks(run(away, 12_000)) != [1500] as "he follows once it went off"
+      assert walks(boss_fight_support.run(away, 12_000)) != [1500]
+        as "he follows once it went off"
     },
   )
 }
@@ -1110,21 +1246,28 @@ pub fn mordechai_does_not_turn_while_big_bang_is_to_come_test() -> Nil {
   // 6 m wide and 65 m long along his facing. Player 1, the target, stands in it with player 3;
   // player 2 stands aside and is the next target once player 1 dies.
   let opened =
-    fought(rows: mordechais_kit())
-    |> joined(2, at(12.0, 0.0))
-    |> joined(3, at(0.0, -9.0))
-  let big_bang_strikes = fn(fight) { struck(run(fight, 6500), big_bang) }
+    boss_fight_support.fought(rows: mordechais_kit())
+    |> boss_fight_support.joined(2, boss_fight_support.at(12.0, 0.0))
+    |> boss_fight_support.joined(3, boss_fight_support.at(0.0, -9.0))
+  let big_bang_strikes = fn(fight) {
+    boss_fight_support.struck(boss_fight_support.run(fight, 6500), big_bang)
+  }
   let steps_aside = fn(ms) {
-    run(opened, ms) |> moved(1, at(-12.0, 0.0)) |> big_bang_strikes
+    boss_fight_support.run(opened, ms)
+    |> boss_fight_support.moved(1, boss_fight_support.at(-12.0, 0.0))
+    |> big_bang_strikes
   }
   let dies = {
-    let charging = run(opened, 3500)
+    let charging = boss_fight_support.run(opened, 3500)
     let assert Ok(target) = dict.get(charging.players, 1) as "player 1"
-    told(fight: charging, input: creature_fight.PlayerDied(by: target))
+    boss_fight_support.told(
+      fight: charging,
+      input: creature_fight.PlayerDied(by: target),
+    )
     |> big_bang_strikes
   }
   assert [steps_aside(2500), steps_aside(3500), dies]
-    == list.repeat([#(6000, unit_of(3))], 3)
+    == list.repeat([#(6000, boss_fight_support.unit_of(3))], 3)
     as "the player left in the box is struck, and the one who moved is not"
 }
 
@@ -1137,27 +1280,38 @@ fn let_go(fight: Fight) -> Fight {
       attack_refused: False,
       turn_held: False,
     )
-  told(fight: Fight(..fight, fighter:), input: creature_fight.ControlEnded)
+  boss_fight_support.told(
+    fight: Fight(..fight, fighter:),
+    input: creature_fight.ControlEnded,
+  )
 }
 
 pub fn a_stun_after_pin_closed_drops_or_breaks_big_bang_test() -> Nil {
   use <- owned_test.run(60_000)
   // Pin closed at 2166 ms; Big Bang waits until 3000 ms, then charges until 6000 ms.
   list.each([2500, 3500], fn(stun_ms) {
-    let stunned = fought(rows: mordechais_kit()) |> run(stun_ms) |> controlled
-    let fight = run(stunned, stun_ms + 1000) |> let_go |> run(7000)
-    assert strikes(fight, big_bang) == [] as "no Big Bang lands"
+    let stunned =
+      boss_fight_support.fought(rows: mordechais_kit())
+      |> boss_fight_support.run(stun_ms)
+      |> boss_fight_support.controlled
+    let fight =
+      boss_fight_support.run(stunned, stun_ms + 1000)
+      |> let_go
+      |> boss_fight_support.run(7000)
+    assert boss_fight_support.strikes(fight, big_bang) == []
+      as "no Big Bang lands"
     case stun_ms < 3000 {
       True -> {
-        assert casts(fight, big_bang) == [] as "the waiting Big Bang is dropped"
+        assert boss_fight_support.casts(fight, big_bang) == []
+          as "the waiting Big Bang is dropped"
       }
       False -> {
-        let cast = one_cast(fight, big_bang)
-        assert interrupted(fight, cast.cast_id) == [stun_ms]
+        let cast = boss_fight_support.one_cast(fight, big_bang)
+        assert boss_fight_support.interrupted(fight, cast.cast_id) == [stun_ms]
           as "the charging Big Bang is broken"
       }
     }
-    assert cast_times(fight, barrage) == [stun_ms + 1500]
+    assert boss_fight_support.cast_times(fight, barrage) == [stun_ms + 1500]
       as "the boss acts again at his first tick after the stun"
   })
 }
@@ -1166,12 +1320,17 @@ pub fn a_stun_while_pins_answer_is_out_ends_the_hold_after_pin_test() -> Nil {
   use <- owned_test.run(60_000)
   // Pin's last go is at 2166 ms; player 1 never answers, so it closes at its deadline, 1000 ms
   // later. Pin's delay row 86662 would then hold him for 6500 ms.
-  let opened = fought(rows: mordechais_kit())
-  let opened = Fight(..opened, silent: [#(unit_of(1), pin)])
+  let opened = boss_fight_support.fought(rows: mordechais_kit())
+  let opened = Fight(..opened, silent: [#(boss_fight_support.unit_of(1), pin)])
   let fight =
-    run(opened, 2300) |> controlled |> run(2800) |> let_go |> run(9999)
-  assert casts(fight, big_bang) == [] as "the waiting Big Bang is dropped"
-  assert cast_times(fight, barrage) == [4666]
+    boss_fight_support.run(opened, 2300)
+    |> boss_fight_support.controlled
+    |> boss_fight_support.run(2800)
+    |> let_go
+    |> boss_fight_support.run(9999)
+  assert boss_fight_support.casts(fight, big_bang) == []
+    as "the waiting Big Bang is dropped"
+  assert boss_fight_support.cast_times(fight, barrage) == [4666]
     as "he acts an attack interval after Pin closes, with no hold"
 }
 
@@ -1187,47 +1346,71 @@ pub fn vicious_barrage_strikes_along_four_facings_test() -> Nil {
   let opened =
     list.fold(
       [-1, 0, 1, 2, 3],
-      fought(rows: [kit_special(mordechai, barrage, 0)]),
+      boss_fight_support.fought(rows: [
+        boss_fight_support.kit_special(mordechai, barrage, 0),
+      ]),
       fn(fight, number) {
-        joined(fight, number + 3, along(facing(number), 20.0))
+        boss_fight_support.joined(
+          fight,
+          number + 3,
+          along(facing(number), 20.0),
+        )
       },
     )
-  let fight = run(opened, 12_000)
-  assert cast_times(fight, barrage_child) == [3000, 4500, 6000, 7500]
-  assert strikes(fight, barrage) == [] as "the parent's own rows strike no one"
+  let fight = boss_fight_support.run(opened, 12_000)
+  assert boss_fight_support.cast_times(fight, barrage_child)
+    == [3000, 4500, 6000, 7500]
+  assert boss_fight_support.strikes(fight, barrage) == []
+    as "the parent's own rows strike no one"
   // A child opens as a turn starts, so its 0x7ff still has the facing before that turn.
-  list.map2(casts(fight, barrage_child), [0, 0, 1, 2], fn(cast, number) {
-    assert float.loosely_equals(
-      yaw_of(cast.1),
-      with: facing(number),
-      tolerating: 0.001,
-    )
-  })
-  list.index_map(casts(fight, barrage_child), fn(cast, number) {
-    let gos = list.map([500, 750, 1000, 1250], int.add(cast.0, _))
-    let struck_by_it = fn(player) {
-      list.filter_map(struck(fight, barrage_child), fn(strike) {
-        case strike.1 == unit_of(player) && list.contains(gos, strike.0) {
-          True -> Ok(strike.0)
-          False -> Error(Nil)
-        }
-      })
-    }
-    assert struck_by_it(number + 3) == gos
-      as "each child strikes along the facing at its own gos"
-    assert struck_by_it(number + 2) == []
-      as "and not along the facing before it"
-  })
+  list.map2(
+    boss_fight_support.casts(fight, barrage_child),
+    [0, 0, 1, 2],
+    fn(cast, number) {
+      assert float.loosely_equals(
+        yaw_of(cast.1),
+        with: facing(number),
+        tolerating: 0.001,
+      )
+    },
+  )
+  list.index_map(
+    boss_fight_support.casts(fight, barrage_child),
+    fn(cast, number) {
+      let gos = list.map([500, 750, 1000, 1250], int.add(cast.0, _))
+      let struck_by_it = fn(player) {
+        list.filter_map(
+          boss_fight_support.struck(fight, barrage_child),
+          fn(strike) {
+            case
+              strike.1 == boss_fight_support.unit_of(player)
+              && list.contains(gos, strike.0)
+            {
+              True -> Ok(strike.0)
+              False -> Error(Nil)
+            }
+          },
+        )
+      }
+      assert struck_by_it(number + 3) == gos
+        as "each child strikes along the facing at its own gos"
+      assert struck_by_it(number + 2) == []
+        as "and not along the facing before it"
+    },
+  )
   // He dies during the second turn.
   let died =
-    run(opened, 4700)
-    |> told(input: creature_fight.Killed)
-    |> run(12_000)
-  assert cast_times(died, barrage_child) == [3000, 4500]
-  list.each(casts(died, barrage_child), fn(cast) {
-    assert list.length(finished(died, { cast.1 }.cast_id)) == 1
+    boss_fight_support.run(opened, 4700)
+    |> boss_fight_support.told(input: creature_fight.Killed)
+    |> boss_fight_support.run(12_000)
+  assert boss_fight_support.cast_times(died, barrage_child) == [3000, 4500]
+  list.each(boss_fight_support.casts(died, barrage_child), fn(cast) {
+    assert list.length(boss_fight_support.finished(died, { cast.1 }.cast_id))
+      == 1
   })
-  assert list.filter(struck(died, barrage_child), fn(strike) { strike.0 > 4700 })
+  assert list.filter(boss_fight_support.struck(died, barrage_child), fn(strike) {
+      strike.0 > 4700
+    })
     == []
     as "the turn and every child end"
 }

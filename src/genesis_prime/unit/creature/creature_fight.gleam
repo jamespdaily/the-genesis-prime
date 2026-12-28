@@ -3078,7 +3078,7 @@ fn charges(
   let here = creature_path.place_at(path: state.path, now_ms:)
   let cast_id = minted(state:, fighter:)
   let #(state, ends) = generation(state)
-  let assert Fighting(target:, ..) = state.status
+  let assert Fighting(target:, children:, ..) as fighting = state.status
     as "a creature charges only while Fighting"
   let spell4_id = attack.spell4_id
   let #(round, opened) =
@@ -3101,8 +3101,6 @@ fn charges(
   let state =
     State(..state, next_cast: cast_state.number_of(cast_id:) + 1, ready_at:)
   let effects = list.append(turned, opened)
-  let assert Fighting(children:, ..) as fighting = state.status
-    as "a creature charges only while Fighting"
   case attack.cast {
     Charged(field: Some(_), cast_ms:, ..) ->
       tick_after(
