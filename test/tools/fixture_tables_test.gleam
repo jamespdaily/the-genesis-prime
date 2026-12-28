@@ -5,6 +5,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/faction2
 import genesis_prime/data/table/faction2_relationship
 import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id}
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/loader/tbl_file
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4
@@ -15,7 +16,9 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/set
 import gleam/string
+import qcheck
 import simplifile
 import support/client_tables
 import support/fixture_tables
@@ -752,4 +755,115 @@ pub fn the_next_id_of_a_table_is_its_highest_committed_id_plus_one_and_an_unknow
   assert fixture_tables.next_id(table: "NoSuchTable")
     == Error(fixture_tables.NoTable(table: "NoSuchTable"))
     as "a table the fixture lacks is refused by its name"
+}
+
+/// The header and the rows' lines of the committed Spell4 file.
+fn spell4_lines() -> #(String, List(String)) {
+  let assert Ok(text) =
+    simplifile.read(
+      fixture_tables.folder <> "/" <> spell4.schema.file <> ".tsv",
+    )
+  let assert [header, ..lines] =
+    string.split(text, "\n") |> list.filter(fn(line) { line != "" })
+  #(header, lines)
+}
+
+/// The line of Electrocute (Spell4 41276), a root.
+fn electrocute_line(lines: List(String)) -> String {
+  let id = fixture_tables.root("Spell4", 41_276)
+  let assert Ok(line) =
+    list.find(lines, string.starts_with(_, int.to_string(id) <> "\t"))
+  line
+}
+
+/// Spell4 loaded from a file of these lines by the server's own table reader.
+fn loaded_spell4(
+  header header: String,
+  lines lines: List(String),
+) -> Result(List(spell4.Spell4), store.LoadError) {
+  let assert Ok(rows) =
+    fixture_tables.parse_table(
+      schema: spell4.schema,
+      text: string.join([header, ..lines], "\n") <> "\n",
+    )
+    as "the lines are rows of Spell4"
+  use folder <- planted_table.in_folder([
+    planted_table.file(spell4.schema, rows),
+  ])
+  store.read(
+    from: folder,
+    entries: [spell4.entry()],
+    requirements: [],
+    derivations: [],
+  )
+  |> result.map(spell4.all)
+}
+
+pub fn a_row_both_sides_of_a_join_added_is_read_once_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(header, lines) = spell4_lines()
+  let twice = electrocute_line(lines)
+  let assert Ok(loaded) =
+    loaded_spell4(header:, lines: list.append(lines, [twice]))
+    as "a file that holds a row twice loads"
+  assert Ok(loaded) == loaded_spell4(header:, lines:)
+    as "the row is held once, and no row differs"
+}
+
+pub fn two_different_rows_of_one_id_are_refused_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(header, lines) = spell4_lines()
+  let line = electrocute_line(lines)
+  // The second column is the row's `description`.
+  let assert [id, _, ..rest] = string.split(line, "\t")
+  let other = string.join([id, "1", ..rest], "\t")
+  assert other != line as "the two lines differ"
+  let refusal = fixture_rows.TwoRowsOfOneId(table: "Spell4", id: 41_276)
+  assert fixture_tables.parse_table(
+      schema: spell4.schema,
+      text: string.join([header, line, other], "\n") <> "\n",
+    )
+    == Error(fixture_tables.Malformed(refusal))
+  let text = fixture_rows.describe_text(refusal)
+  assert string.contains(text, "Spell4") as "the text names the table"
+  assert string.contains(text, "41276") as "the text names the id"
+}
+
+pub fn rows_out_of_id_order_load_the_same_table_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(header, lines) = spell4_lines()
+  let assert Ok(loaded) = loaded_spell4(header:, lines: list.reverse(lines))
+    as "rows out of id order load"
+  assert Ok(loaded) == loaded_spell4(header:, lines:)
+}
+
+// A union join of `roots.tsv` and of the table files holds the rows of both
+// sides: this is what makes those rows what the two root lists together reach.
+pub fn the_closure_of_two_root_lists_is_the_two_closures_together_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let reach = fixture_tables.reach()
+  let roots =
+    list.map(fixture_tables.roots(), fn(root) { #(root.table, root.id) })
+  let by_index =
+    dict.from_list(list.index_map(roots, fn(root, index) { #(index, root) }))
+  let subset =
+    qcheck.list_from(qcheck.bounded_int(from: 0, to: dict.size(by_index) - 1))
+  let closure = fn(indices) {
+    let assert Ok(selected) =
+      fixture_rows.closure_of(
+        reach:,
+        roots: list.filter_map(indices, dict.get(by_index, _)),
+      )
+      as "the committed roots reach committed rows"
+    selected
+  }
+  qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(25),
+    qcheck.tuple2(subset, subset),
+    fn(drawn) {
+      let #(one, other) = drawn
+      assert closure(list.append(one, other))
+        == dict.combine(closure(one), closure(other), set.union)
+    },
+  )
 }

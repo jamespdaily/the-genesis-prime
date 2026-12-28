@@ -55,6 +55,18 @@ pub fn read() -> Result(Facts, FactFileError) {
   parse(text:)
 }
 
+/// The records of the fact files of a references folder. A stub that reads the
+/// one fact file.
+pub fn read_from(
+  references references: String,
+) -> Result(Facts, FactFileError) {
+  use text <- result.try(
+    simplifile.read(references <> "/client-facts.toml")
+    |> result.replace_error(Unreadable),
+  )
+  parse(text:)
+}
+
 /// The records of a fact file's text.
 pub fn parse(text text: String) -> Result(Facts, FactFileError) {
   use document <- result.try(tom.parse(text) |> result.replace_error(NotToml))

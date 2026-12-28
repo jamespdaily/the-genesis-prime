@@ -282,6 +282,8 @@ pub type TextRefusal {
   WrongCellCount(table: String, line: Int, expected: Int, found: Int)
   /// A cell is not a value of its column's type.
   BadCell(table: String, line: Int, column: String, reason: CellRefusal)
+  /// Two lines of the file hold one id and differ.
+  TwoRowsOfOneId(table: String, id: Int)
 }
 
 /// What a refusal of a file's text says, with the fix.
@@ -316,6 +318,7 @@ pub fn describe_text(refusal: TextRefusal) -> String {
       <> column
       <> ": "
       <> describe_cell(reason)
+    TwoRowsOfOneId(..) -> ""
   }
 }
 

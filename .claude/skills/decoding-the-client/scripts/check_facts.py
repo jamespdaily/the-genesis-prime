@@ -120,6 +120,11 @@ def load(path: Path) -> dict[str, Record]:
     return records
 
 
+def load_all() -> dict[str, Record]:
+    """Stub: reads the one fact file."""
+    return load(FACT_FILE)
+
+
 def record_problems(records: dict[str, Record], function_entries: set[str] | None) -> list[Problem]:
     """Each record's fields, grade, gap, name and wording, against the rules above.
     function_entries holds the keys known to be a function's entry; None when
