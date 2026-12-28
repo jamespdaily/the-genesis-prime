@@ -13,8 +13,7 @@
 //// - **A channel's price** (`0x14070c8c0`) is its base (GameFormula 602: dataint0, dataint01
 ////   and dataint02 by channel) times the slot's factor (GameFormula 1326) times the ramp's
 ////   costMultiplier times GameFormula 602's datafloat0 to the power (level + datafloat01) /
-////   datafloat02, in 32-bit floats, rounded up, at least 1. The client's power and the server's
-////   can differ in the last bit, so a price can differ by 1 credit: the server charges its own.
+////   datafloat02, in 32-bit floats, rounded up, at least 1.
 //// - **What the client pays for** (`0x14073faf0`): the channels whose ramp differs from the
 ////   saved costume's, whether or not the slot is shown; in service tokens a save costs
 ////   GameFormula 1176's dataint0 when its price in credits is not 0.
@@ -49,12 +48,6 @@ const tokens_formula = 1176
 
 /// The bit a packed dye with any channel holds.
 const any_dye = 0x8000_0000
-
-/// The bits of one channel's rampIndex in a packed dye.
-const index_bits = 10
-
-/// The mask of one channel's rampIndex.
-const index_mask = 0x3ff
 
 /// One of the seven pieces of a save, as the dyes read it.
 pub type Piece {
@@ -136,11 +129,7 @@ fn channel_judged(
     dye_color_ramp.get(tables:, id: DyeColorRampId(ramp_id))
     |> result.replace_error(save_result.InvalidDye),
   )
-  let saved =
-    int.bitwise_and(
-      int.bitwise_shift_right(piece.saved, channel * index_bits),
-      index_mask,
-    )
+  let saved = worn_visual.dye_channel(dye: piece.saved, channel:)
   // A saved dye stays, even when the dye or the channel is no longer there: the client sends
   // it back with every save of the costume.
   use <- bool.guard(
@@ -192,8 +181,8 @@ fn has_channel(
   }
 }
 
-/// Whether the wearer may use the ramp's dye: the client's own test of a type 245
-/// prerequisite. A ramp no entry unlocks is not usable.
+/// Whether the wearer may use the ramp's dye: the client's own test of a type 245 prerequisite
+/// (`0x1403c16e0`). A ramp no entry unlocks, or whose prerequisite has no row, is not usable.
 fn unlocked(
   tables tables: table_store.Tables,
   wearer wearer: equip_requirement.Wearer,
@@ -257,7 +246,11 @@ fn channel_price(
 fn packed(channels: List(Channel)) -> Int {
   let indexes =
     list.index_fold(channels, 0, fn(packed, channel, place) {
-      packed + int.bitwise_shift_left(channel.ramp_index, place * index_bits)
+      packed
+      + int.bitwise_shift_left(
+        channel.ramp_index,
+        place * worn_visual.dye_channel_bits,
+      )
     })
   case indexes {
     0 -> 0

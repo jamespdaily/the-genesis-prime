@@ -37,9 +37,10 @@
 ////   outside a Novice set.
 
 import genesis_prime/data/message/item_visual.{type ItemVisual, ItemVisual}
+import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/id.{
-  type Item2Id, type ItemDisplayId, type ItemSlotId, Item2Id, Item2TypeId,
-  ItemDisplayId, ItemSlotId,
+  type Item2Id, type ItemDisplayId, type ItemSlotId, DyeColorRampId, Item2Id,
+  Item2TypeId, ItemColorSetId, ItemDisplayId, ItemSlotId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/item2_type
@@ -273,6 +274,54 @@ fn dyed(drawn drawn: List(Drawn), slot slot: Int, dye dye: Int) -> List(Drawn) {
     case one.visual.slot.value == slot {
       True -> Drawn(..one, visual: WornVisual(..one.visual, dye:))
       False -> one
+    }
+  })
+}
+
+/// The bits of one channel's rampIndex in a packed dye, channel 0 lowest (`0x14073f5c0`).
+pub const dye_channel_bits = 10
+
+/// The rampIndex a packed dye holds in a channel, 0 for an undyed one.
+pub fn dye_channel(dye dye: Int, channel channel: Int) -> Int {
+  int.bitwise_and(
+    int.bitwise_shift_right(dye, channel * dye_channel_bits),
+    0x3ff,
+  )
+}
+
+/// What is drawn with each undyed channel of a dye taken from the item's colour set, as the
+/// client fills it in the world (`0x140458db0`). For the character list, whose reader stores a
+/// visual's dye as it comes (`0x1400201f0`). A visual with no dye keeps none: there the client
+/// reads the set itself.
+pub fn channels_filled(
+  tables tables: table_store.Tables,
+  drawn drawn: List(Drawn),
+) -> List(Drawn) {
+  list.map(drawn, fn(one) {
+    let WornVisual(color_set:, dye:, ..) = one.visual
+    case dye, item_color_set.get(tables:, id: ItemColorSetId(color_set)) {
+      0, _ | _, Error(Nil) -> one
+      _, Ok(set) -> {
+        let filled =
+          [
+            set.dye_color_ramp_id00,
+            set.dye_color_ramp_id01,
+            set.dye_color_ramp_id02,
+          ]
+          |> list.index_fold(dye, fn(filled, ramp_id, channel) {
+            let ramp = dye_color_ramp.get(tables:, id: DyeColorRampId(ramp_id))
+            case dye_channel(dye:, channel:), ramp {
+              0, Ok(ramp) ->
+                filled
+                + int.bitwise_shift_left(
+                  ramp.ramp_index,
+                  channel * dye_channel_bits,
+                )
+              _, _ -> filled
+            }
+          })
+        Drawn(..one, visual: WornVisual(..one.visual, dye: filled))
+      }
     }
   })
 }

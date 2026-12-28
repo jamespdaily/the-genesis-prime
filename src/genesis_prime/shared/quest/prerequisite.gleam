@@ -1494,6 +1494,19 @@ pub fn held_effect_ids(row row: prerequisite_table.Prerequisite) -> List(Int) {
   })
 }
 
+/// The Item2 ids whose looks must not be unlocked for the row to pass: the objectId of each type
+/// 275 condition with the comparison 2, and none for a row that one condition is enough for.
+pub fn looks_refused(row row: prerequisite_table.Prerequisite) -> List(Int) {
+  use <- bool.guard(when: is_any(row:), return: [])
+  list.filter_map(kept_conditions(row:), fn(condition) {
+    let #(type_id, comparison, object_id, _) = condition
+    case type_id == 275 && comparison_of(comparison) == NotFound {
+      True -> Ok(object_id)
+      False -> Error(Nil)
+    }
+  })
+}
+
 /// The comparison and the Spell4 of a condition that reads a live cast: type 15, whether a live
 /// cast of the Spell4 has the unit as a target, and type 50, whether a cast of it by the check's
 /// second unit holds a node on the unit (`Prerequisite.prerequisiteTypeId.15` and `.50`). The

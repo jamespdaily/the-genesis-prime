@@ -253,12 +253,7 @@ fn kept(
         paid:,
         answered:,
       )
-    // The unit's items copy carries the unlocked looks, which type 275 reads.
-    costume.Forgot(..) -> {
-      let #(state, copied, waits) =
-        holding_step.items_copied(state:, items: state.items, before: answered)
-      settled(state:, seq:, frames: answered, copied:, waits:)
-    }
+    costume.Forgot(..) -> looks_copied(state:, seq:, frames: answered)
     // The unit redraws the player when the costume worn now draws something else.
     costume.Saved(paid:, ..) -> {
       let #(state, spent) = paid_for(state:, paid:)
@@ -266,6 +261,18 @@ fn kept(
     }
     costume.Wore(..) -> redrawn(state:, rules:, seq:, frames: answered)
   }
+}
+
+/// The intent's end with the unit's items copy, which writes `frames` first and carries the
+/// unlocked looks, which type 275 reads.
+fn looks_copied(
+  state state: State,
+  seq seq: Int,
+  frames frames: List(Frame),
+) -> #(State, List(Out)) {
+  let #(state, copied, waits) =
+    holding_step.items_copied(state:, items: state.items, before: frames)
+  settled(state:, seq:, frames:, copied:, waits:)
 }
 
 /// The intent's end with the unit's new gear, which writes `frames` first.
@@ -346,43 +353,43 @@ fn unlocked(
   answered answered: List(Frame),
 ) -> #(State, List(Out)) {
   let item_flags = int.bitwise_or(item.words.item_flags, flags_set)
-  let items =
-    inventory.changed(items: state.items, guid: item.item_guid, with: fn(held) {
-      HeldItem(..held, words: ItemWords(..held.words, item_flags:))
-    })
-  let flagged = case item_flags == item.words.item_flags {
-    True -> []
-    False -> [
-      inventory.item_flags_changed_frame(guid: item.item_guid, item_flags:),
-    ]
-  }
   let #(currencies, spent) = currency.paid(currencies: state.currencies, paid:)
-  // An item whose flags do not change makes no items copy of its own, and the copy carries the
-  // unlocked looks.
-  let #(state, looked) = case flagged {
-    [] -> {
-      let #(state, copied, _) =
-        holding_step.items_copied(state:, items: state.items, before: [])
-      #(state, copied)
-    }
-    _ -> #(state, [])
+  case item_flags == item.words.item_flags {
+    True ->
+      looks_copied(
+        state: State(..state, currencies:),
+        seq:,
+        frames: list.append(spent, answered),
+      )
+    // The copy of the changed items carries the looks too.
+    False ->
+      holding_step.items_left(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq: Some(seq),
+        left: ItemsLeft(
+          logs: [],
+          frames: [
+            inventory.item_flags_changed_frame(
+              guid: item.item_guid,
+              item_flags:,
+            ),
+            ..list.append(spent, answered)
+          ],
+          items: inventory.changed(
+            items: state.items,
+            guid: item.item_guid,
+            with: fn(held) {
+              HeldItem(..held, words: ItemWords(..held.words, item_flags:))
+            },
+          ),
+          currencies:,
+          buyback: state.buyback,
+          spend_answered: None,
+          timer: fn(_) { [] },
+        ),
+      )
   }
-  let #(state, left) =
-    holding_step.items_left(
-      state:,
-      rules:,
-      now:,
-      facts:,
-      seq: Some(seq),
-      left: ItemsLeft(
-        logs: [],
-        frames: list.flatten([flagged, spent, answered]),
-        items:,
-        currencies:,
-        buyback: state.buyback,
-        spend_answered: None,
-        timer: fn(_) { [] },
-      ),
-    )
-  #(state, list.append(looked, left))
 }

@@ -62,6 +62,7 @@ import gleam/option.{None, Some}
 import gleam/string
 import support/character_support
 import support/character_tables
+import support/costume_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -510,6 +511,46 @@ pub fn the_select_screen_shows_the_worn_costume_test() -> Nil {
   assert second.costume_slot_mask == 0x41
     && second.costume_item_ids == [novice_chest, 0, 0, 0, 0, 0, novice_weapon]
     as "with no stored costume the worn items show"
+}
+
+/// `0x1400201f0` stores a visual's dye as it comes, where the world's readers fill its undyed
+/// channels from the colour set (`0x140458db0`), so the list sends it filled. The chest 447 names
+/// the ItemColorSet 319, whose ramps 156, 106 and 116 have the rampIndexes 155, 105 and 115.
+pub fn an_undyed_channel_of_a_dyed_piece_keeps_the_items_colour_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let chest_dye_of = fn(dye) {
+    let dressed =
+      store.ListedCharacter(
+        character: stored(id: 1, name: "Ab Cd", level: 1),
+        worn: [Item2Id(447)],
+        costume: Some(
+          store.HeldCostume(
+            ..costume_support.chest_only(
+              index: 0,
+              shown_slots: 0x7F,
+              item2_id: 0,
+            ),
+            dyes: [dye, 0, 0, 0, 0, 0, 0],
+          ),
+        ),
+      )
+    let assert [entry] =
+      entries(listed_worn([dressed], tables: fixture_tables.shared()))
+      as "one entry"
+    let assert [visual] = entry.worn_visuals as "the chest alone"
+    assert visual.item_color_set_id == 319 as "the chest's own colour set"
+    visual.dye
+  }
+  let packed = fn(first, second, third) {
+    0x8000_0000 + first + second * 1024 + third * 1_048_576
+  }
+  assert chest_dye_of(packed(3, 0, 0)) == packed(3, 105, 115)
+    as "channels 1 and 2 keep the chest's colours"
+  assert chest_dye_of(packed(0, 4, 0)) == packed(155, 4, 115)
+    as "channels 0 and 2 keep them"
+  assert chest_dye_of(packed(3, 4, 5)) == packed(3, 4, 5)
+    as "a dye of every channel is sent as it is"
+  assert chest_dye_of(0) == 0 as "with no dye the client reads the set itself"
 }
 
 pub fn each_entry_carries_the_worn_items_of_its_own_character_in_the_lists_order_test() -> Nil {

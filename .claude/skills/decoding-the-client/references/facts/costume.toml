@@ -130,10 +130,9 @@ gap = "That the server binds the item is the text's word; no recording shows it.
 # Dyes and colours
 
 ["0x14070c8c0"]
-statement = "The credit price of dyeing one channel of one costume slot: the channel's base (384, 256 and 128 for channels 0, 1 and 2, GameFormula 602), times the slot's factor (1.0 chest and legs, 0.7 head and shoulder, 0.8 feet and hands, GameFormula 1326), times the ramp's cost multiplier, times 5 to the power (player level - 10) / 10, rounded up and at least 1. A weapon is free."
-proof = "Saved C 0x14070c8c0 (73a2c399c3faf4ef): FindGameFormulaRow(0x52e) at lines 51, 69 and 87, the return of 0 for another slot at line 102, FindGameFormulaRow(0x25a) at lines 119 to 139. The base by 0x14070cf60. Rows: `gleam run -m tools/table_rows -- GameFormula 602 1326`."
-grade = "fairly sure"
-gap = "The order of the 32-bit products was read with llvm-objdump; the client's power and the server's can differ in the last bit, so a price can differ by 1 credit. Compare the window's price with the server's for three ramps at two levels."
+statement = "The credit price of dyeing one channel of one costume slot: the channel's base (384, 256 and 128 for channels 0, 1 and 2, GameFormula 602), times the slot's factor (1.0 chest and legs, 0.7 head and shoulder, 0.8 feet and hands, GameFormula 1326), times the ramp's cost multiplier, times 5 to the power (player level - 10) / 10, each product and quotient a 32-bit float, rounded up and at least 1. The level is the unit's own (its word 0x38, record 0x1403d9a60). A weapon is free."
+proof = "Saved C 0x14070c8c0 (73a2c399c3faf4ef): FindGameFormulaRow(0x52e) at lines 51, 69 and 87, the return of 0 for another slot at line 102, FindGameFormulaRow(0x25a) at lines 119 to 139. The base by 0x14070cf60. Rows: `gleam run -m tools/table_rows -- GameFormula 602 1326`. By llvm-objdump 0x14070cb5f mov edi, dword ptr [rax + 0x38] the level; 0x14070cbf9 addss and 0x14070cbfe divss the exponent, 0x14070cc02 call 0x1408fbfc0 the power, 0x14070cc07 mulss factor times multiplier, 0x14070cc1f and 0x14070cc28 mulss the power and the base. Run in the CPU emulator with the two rows for levels 1 to 50, slots 1 to 6, 3 channels and the ramps' 4 multipliers: all 3,600 prices equal those of the same steps in the server's float32 module."
+grade = "sure"
 name = "DyeChannelCost"
 
 ["0x14073faf0"]

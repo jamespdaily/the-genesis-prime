@@ -124,8 +124,8 @@ pub type Purchase {
 }
 
 /// Who buys, as a purchase is judged: the player's realm and character, the entries that wait in
-/// the account's inventory, the unlocks the account holds and its count of each entitlement
-/// (given plus stored).
+/// the account's inventory, the unlocks the account holds, the looks it has unlocked and its count
+/// of each entitlement (given plus stored).
 pub type Buyer {
   Buyer(
     tables: table_store.Tables,
@@ -133,6 +133,7 @@ pub type Buyer {
     character_id: Int,
     held: List(store.HeldAccountItem),
     generic_unlocks: Set(Int),
+    looks: Set(Int),
     counts: Dict(Int, Int),
   )
 }
@@ -298,6 +299,14 @@ fn judged(
 }
 
 fn takeable(row row: account_item.AccountItem, buyer buyer: Buyer) -> Bool {
+  use <- bool.guard(
+    when: account_inventory.look_unlocked(
+      tables: buyer.tables,
+      row:,
+      looks: buyer.looks,
+    ),
+    return: False,
+  )
   account_inventory.grant_of(tables: buyer.tables, row:)
   |> result.map(fn(grant) {
     account_inventory.allowed(

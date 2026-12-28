@@ -22,7 +22,9 @@
 //// - **A currency below 5** (C.R.E.D.D., Realm Transfer, Rename Token) is shown from the held
 ////   entries alone, so no total of one is sent and no take of one is built.
 //// - **A take and a purchase judge a grant the same way** (`allowed`): a take against what the
-////   account has, a purchase against the entries that wait in the inventory too.
+////   account has, a purchase against the entries that wait in the inventory too. A purchase also
+////   refuses a costume item whose look the account has unlocked (`look_unlocked`), which the
+////   client's window still offers.
 //// - **A multi-claim entry stays** after a take (`AccountItem.flags.multiRedeem`), so no 0x097C
 ////   is sent for it.
 
@@ -44,10 +46,11 @@ import genesis_prime/data/message/bit_stream
 import genesis_prime/data/table/account_item.{type AccountItem}
 import genesis_prime/data/table/entitlement
 import genesis_prime/data/table/id.{
-  type Item2Id, AccountItemId, EntitlementId, Item2Id,
+  type Item2Id, AccountItemId, EntitlementId, Item2Id, PrerequisiteId,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/player/account_currency_frame
@@ -279,6 +282,24 @@ pub fn allowed(
       )
       allowed_by_counts(tables:, grant:, counts:, waiting:)
     }
+  }
+}
+
+/// Whether the row can no longer be taken because the account has unlocked its look: the
+/// prerequisite of a costume item asks that the look is not unlocked yet (type 275,
+/// `Prerequisite.prerequisiteTypeId.275.account_items`). A take judges the whole prerequisite on
+/// the player; a purchase, which another character of the account may take, judges only this.
+pub fn look_unlocked(
+  tables tables: table_store.Tables,
+  row row: AccountItem,
+  looks looks: Set(Int),
+) -> Bool {
+  case
+    prerequisite_table.get(tables:, id: PrerequisiteId(row.prerequisite_id))
+  {
+    Ok(named) ->
+      list.any(prerequisite.looks_refused(row: named), set.contains(looks, _))
+    Error(Nil) -> False
   }
 }
 

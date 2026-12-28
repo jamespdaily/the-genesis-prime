@@ -1285,9 +1285,8 @@ fn generic_unlock_result_told(
   )
 }
 
-/// The store is asked to use up one of `item` and give the account `entries`. An item whose row
-/// takes nothing to use up is a gap: the grant is not saved without a use, so it is answered as
-/// invalid and logged.
+/// The store is asked to use up one of `item` and give the account `entries`: the grant is saved
+/// with the use, never without one.
 fn generic_unlock_asked(
   state state: State,
   rules rules: Rules,

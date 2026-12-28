@@ -475,11 +475,11 @@ fn list_effects(
   let index = appearance.index(tables:)
   let worns =
     list.map(characters, fn(listed) {
-      #(
-        listed,
+      let worn =
         worn_visual.of_items(tables:, item2_ids: listed.worn)
-          |> worn_visual.dressed(tables:, worn: _, costume: listed.costume),
-      )
+        |> worn_visual.dressed(tables:, worn: _, costume: listed.costume)
+      let drawn = worn_visual.channels_filled(tables:, drawn: worn.drawn)
+      #(listed, worn_visual.Worn(..worn, drawn:))
     })
   let body =
     bit_stream.must(
