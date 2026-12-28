@@ -17728,7 +17728,7 @@ returning amount;
 ///
 pub fn set_guild_flags(
   db: pog.Connection,
-  guild_id: Int,
+  arg_1: Int,
   flags: Int,
 ) -> Result(pog.Returned(Nil), pog.QueryError) {
   let decoder = decode.map(decode.dynamic, fn(_) { Nil })
@@ -17739,7 +17739,7 @@ set flags = $2
 where guild_id = $1;
 "
   |> pog.query
-  |> pog.parameter(pog.int(guild_id))
+  |> pog.parameter(pog.int(arg_1))
   |> pog.parameter(pog.int(flags))
   |> pog.returning(decoder)
   |> pog.execute(db)

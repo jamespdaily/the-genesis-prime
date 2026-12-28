@@ -13,7 +13,7 @@
 
 import character/character_loot_support as loot
 import character/quest/dorian_support
-import character/vendor/vendor_window_support.{at_the_window}
+import character/vendor/vendor_window_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask.{Answered}
 import genesis_prime/character/character_out.{type Out, Ask}
@@ -101,7 +101,7 @@ fn gear_given(outs outs: List(Out)) -> Bool {
 pub fn a_repaired_broken_item_gives_its_stats_again_test() -> Nil {
   use <- owned_test.run(60_000)
   let broken = [weapon(item2_id: 13_176, location: 0, bag_index: 16, lost: 25)]
-  let #(state, rules) = at_the_window(items: broken)
+  let #(state, rules) = vendor_window_support.at_the_window(items: broken)
   let worn = fn(items) {
     gear.of_items(tables: rules.tables, items:, level: state.loaded.level)
   }
@@ -132,7 +132,7 @@ pub fn a_repaired_broken_item_gives_its_stats_again_test() -> Nil {
 pub fn a_repair_of_an_offered_item_takes_the_offer_back_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules) =
-    at_the_window(items: [
+    vendor_window_support.at_the_window(items: [
       weapon(item2_id: 12_585, location: 1, bag_index: 0, lost: 10),
     ])
   let #(state, outs) =
@@ -212,7 +212,7 @@ pub fn a_repair_with_the_players_own_guild_is_asked_and_another_is_refused_test(
   let items = [
     weapon(item2_id: 13_176, location: 0, bag_index: 16, lost: 25),
   ]
-  let #(state, rules) = at_the_window(items:)
+  let #(state, rules) = vendor_window_support.at_the_window(items:)
   let state = member(state)
   let credits = state.currencies
   let worn = [store.DurabilityChange(item_guid: 60, lost: 25)]
@@ -240,7 +240,11 @@ pub fn a_repair_with_the_players_own_guild_is_asked_and_another_is_refused_test(
   list.each(
     [
       #("another guild", state, repairs_on_guild(60, 8, 0)),
-      #("no guild at all", at_the_window(items:).0, repairs_on_guild(60, 7, 0)),
+      #(
+        "no guild at all",
+        vendor_window_support.at_the_window(items:).0,
+        repairs_on_guild(60, 7, 0),
+      ),
       #("all over the limit", state, repairs_on_guild(0, 7, cost - 1)),
     ],
     fn(row) {

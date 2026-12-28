@@ -6,7 +6,7 @@
 import character/character_loot_support as loot
 import character/character_take_support as take_support
 import character/quest/dorian_support
-import character/vendor/vendor_window_support.{at_the_window}
+import character/vendor/vendor_window_support
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_out.{type Out, Guilded}
 import genesis_prime/character/character_settings.{type Rules}
@@ -74,7 +74,7 @@ fn sale_asks(member: fn(State) -> State) -> List(store.Request) {
       ),
     ),
   ]
-  let #(state, rules) = at_the_window(items:)
+  let #(state, rules) = vendor_window_support.at_the_window(items:)
   let assert Ok(body) =
     vendor_sale_message.encode(vendor_sale_message.VendorSale(
       place: ItemPlace(location: 1, bag_index: 2),
