@@ -1370,34 +1370,31 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
 
 /// Captain Hugo's way back after the talk at the airlock, as waypoints no more than 45
 /// units apart: the nodes of the client's splines 21842 and 21920 with points between
-/// those far apart, and whether an ambush holds him there.
+/// those far apart, and the Creature2 of the Skeech that lie in wait there.
 const hugos_way_back = [
-  #(9861.4, -781.1, -6220.8, False),
-  #(9866.1, -782.2, -6189.3, False),
-  #(9870.9, -783.4, -6157.8, True),
-  #(9869.8, -783.2, -6126.2, False),
-  #(9864.9, -782.9, -6092.8, False),
-  #(9885.7, -783.1, -6071.3, True),
-  #(9896.7, -783.6, -6047.6, False),
-  #(9888.0, -781.2, -6017.7, False),
-  #(9879.3, -778.7, -5987.7, True),
-  #(9874.0, -769.4, -5944.7, False),
-  #(9868.2, -766.2, -5906.3, False),
-  #(9858.9, -765.8, -5880.7, False),
-  #(9856.0, -766.0, -5856.7, False),
-  #(9848.1, -766.0, -5838.6, False),
+  #(9861.4, -781.1, -6220.8, []),
+  #(9866.1, -782.2, -6189.3, []),
+  #(9870.9, -783.4, -6157.8, [69_062]),
+  #(9869.8, -783.2, -6126.2, []),
+  #(9864.9, -782.9, -6092.8, []),
+  #(9885.7, -783.1, -6071.3, [69_063]),
+  #(9896.7, -783.6, -6047.6, []),
+  #(9888.0, -781.2, -6017.7, []),
+  #(9879.3, -778.7, -5987.7, [69_064, 69_065]),
+  #(9874.0, -769.4, -5944.7, []),
+  #(9868.2, -766.2, -5906.3, []),
+  #(9858.9, -765.8, -5880.7, []),
+  #(9856.0, -766.0, -5856.7, []),
+  #(9848.1, -766.0, -5838.6, []),
 ]
 
-/// The walker keeps with Hugo to the ship, and waits out each ambush's 90 seconds.
+/// The walker keeps with Hugo to the ship, and kills the Skeech of each ambush.
 fn keeps_with_hugo(walker: Walker) -> Walker {
   list.fold(hugos_way_back, walker, fn(walker, waypoint) {
     let #(x, y, z, ambush) = waypoint
     let walker = walk_to(walker, x, y, z)
-    driven_time.advance(time: walker.time, ms: case ambush {
-      True -> 100_000
-      False -> 8000
-    })
-    settle(walker)
+    driven_time.advance(time: walker.time, ms: 8000)
+    list.fold(ambush, settle(walker), kill_all)
   })
 }
 
@@ -1513,11 +1510,14 @@ pub fn hugo_runs_to_the_ship_and_the_event_ends_test() -> Nil {
   assert list.contains(succeeded(walker), 4445)
   // Hugo leaves his cell, runs to the door of his room, pauses and runs to the airlock,
   // some 80 seconds.
+  driven_time.advance(time: walker.time, ms: 20_000)
+  let walker = settle(walker)
+  assert list.contains(succeeded(walker), 4655)
   let walker = walk_to(walker, 9830.7, -780.8, -6316.0)
+  assert list.contains(succeeded(walker), 4446)
   let walker = walk_to(walker, 9853.2, -779.3, -6263.2)
   driven_time.advance(time: walker.time, ms: 90_000)
   let walker = settle(walker)
-  assert list.contains(succeeded(walker), 4655)
   let assert [#(hugo_id, _)] = shown_of(walker, 68_886)
   assert ran(walker, hugo_id)
   let walker = talk_to(walker, #(hugo_id, #(9853.2, -779.35, -6263.22)))

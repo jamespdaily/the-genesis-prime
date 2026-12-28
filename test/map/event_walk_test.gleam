@@ -83,36 +83,45 @@ pub fn hugo_goes_on_only_while_someone_is_close_test() -> Nil {
 
 pub fn hugo_goes_on_from_where_he_stopped_test() -> Nil {
   use <- owned_test.run(5000)
-  let here =
-    creature_path.place_at(
-      path: event_walk.path(straight_way()),
-      now_ms: 2000,
+  // The server's monotonic clock may read below zero.
+  let start = -600_000
+  let assert Ok(walk) =
+    event_walk.start(
+      company: WithTheGroup,
+      legs: [Along([point(0.0, 0.0), point(100.0, 0.0)])],
+      now_ms: start,
     )
+  let here =
+    creature_path.place_at(path: event_walk.path(walk), now_ms: start + 2000)
   assert creature_path.distance(here, point(14.0, 0.0)) <. 0.001
   let stopped =
-    event_walk.accompanied(state: straight_way(), living: [], now_ms: 2000)
+    event_walk.accompanied(state: walk, living: [], now_ms: start + 2000)
   assert event_walk.next_change(stopped) == None
-  let still = event_walk.accompanied(state: stopped, living: [], now_ms: 9000)
+  let still =
+    event_walk.accompanied(state: stopped, living: [], now_ms: start + 9000)
   assert event_walk.path(still) == Standing(at: here)
 
   let resumed =
     event_walk.accompanied(
       state: still,
       living: [point(20.0, 0.0)],
-      now_ms: 10_000,
+      now_ms: start + 10_000,
     )
   assert event_walk.path(resumed)
     == Running(
       from: here,
       via: [],
       to: point(100.0, 0.0),
-      started_ms: 10_000,
+      started_ms: start + 10_000,
       speed: 7.0,
     )
   // 86 units are left, at 7 a second.
-  assert event_walk.next_change(resumed) == Some(22_286)
+  assert event_walk.next_change(resumed) == Some(start + 22_286)
   let on =
-    creature_path.place_at(path: event_walk.path(resumed), now_ms: 11_000)
+    creature_path.place_at(
+      path: event_walk.path(resumed),
+      now_ms: start + 11_000,
+    )
   assert creature_path.distance(on, point(21.0, 0.0)) <. 0.001
 }
 
@@ -193,8 +202,7 @@ pub fn hugo_never_leaves_his_path_and_never_goes_back_test() -> Nil {
   let #(walk, _) =
     list.fold([1, 2, 3, 4], #(walk, now_ms), fn(run, _) {
       let #(walk, now_ms) = run
-      let here =
-        creature_path.place_at(path: event_walk.path(walk), now_ms:)
+      let here = creature_path.place_at(path: event_walk.path(walk), now_ms:)
       let walk = event_walk.accompanied(state: walk, living: [here], now_ms:)
       let now_ms = now_ms + 30_000
       #(settled(walk, now_ms), now_ms)
@@ -221,7 +229,8 @@ pub fn an_ambush_holds_hugo_until_its_skeech_are_dead_or_90_seconds_pass_test() 
   assert !event_walk.wants_company(held)
 
   // While a Skeech lives it stays; with all dead it goes on at once.
-  let kept = event_walk.cleared(state: held, dead: fn(_) { False }, now_ms: 20_000)
+  let kept =
+    event_walk.cleared(state: held, dead: fn(_) { False }, now_ms: 20_000)
   assert event_walk.path(kept) == Standing(at: point(70.0, 0.0))
   let freed =
     event_walk.cleared(

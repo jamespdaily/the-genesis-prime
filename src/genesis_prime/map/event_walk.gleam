@@ -1,68 +1,227 @@
-//// The walk a dungeon's event has one creature make.
+//// The walk a dungeon's event has one creature make: the ways the content load made of the
+//// client's splines (`genesis_prime/root/content/event_walks`), with the pauses and the
+//// ambushes between them. A pure rule: a time and who stands where in, the path the creature
+//// is on out.
+////
+//// ```
+//// a way ─▶ arrived ─▶ the next leg
+//// a pause ─▶ its time passed ─▶ the next leg
+//// an ambush ─▶ its creatures dead, or its time passed ─▶ the next leg
+////
+//// a walker that keeps with the group, on a way:
+////   nobody living within 45 units ─▶ it stands ─▶ one is close again ─▶ the rest of the way
+//// ```
+////
+//// The speed of 7 units a second, "close" as 45 units and an ambush's time are bezgelor's.
+//// That a walker with nobody close stops and goes on from there is this project's guess.
 
 import genesis_prime/data/table/id.{type Creature2Id}
-import genesis_prime/data/world/dungeon_event.{type Company, type Mark}
+import genesis_prime/data/world/dungeon_event.{
+  type Company, type Mark, Alone, AtEnd, AtPause, WithTheGroup,
+}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/shared/creature/creature_path.{type Path}
-import genesis_prime/shared/creature/spawn.{type WalkLeg, Along}
-import gleam/option.{type Option, None}
+import genesis_prime/shared/creature/creature_path.{type Path, Running, Standing}
+import genesis_prime/shared/creature/spawn.{type WalkLeg, Along, Ambush, Pause}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+
+/// Units a second (bezgelor).
+const speed = 7.0
+
+/// How near one of the living keeps a walker going, in units (bezgelor).
+const company_units = 45.0
 
 /// A walk under way.
 pub opaque type State {
-  State(at: Place)
+  State(
+    company: Company,
+    /// The legs done.
+    done: List(WalkLeg),
+    /// The leg under way and those after it.
+    ahead: List(WalkLeg),
+    /// What it does on the leg under way.
+    doing: Doing,
+    /// Where it stands when it is not on the move.
+    at: Place,
+  )
+}
+
+type Doing {
+  Walking(path: Path)
+  /// Nobody is close: the rest of the way, to be run from the time one is.
+  Waiting(from: Place, via: List(Place), to: Place)
+  /// A pause or an ambush, until its time.
+  Held(until_ms: Int)
+  Over
 }
 
 /// The walk of `legs`, started at `now_ms`; `Error` for legs that do not begin with a way.
 pub fn start(
-  company _company: Company,
+  company company: Company,
   legs legs: List(WalkLeg),
-  now_ms _now_ms: Int,
+  now_ms now_ms: Int,
 ) -> Result(State, Nil) {
   case legs {
-    [Along(points: [from, ..]), ..] -> Ok(State(at: from))
+    [Along(points: [from, ..]), ..] ->
+      Ok(enter(
+        State(company:, done: [], ahead: legs, doing: Over, at: from),
+        now_ms,
+      ))
     _ -> Error(Nil)
   }
 }
 
+/// The state once the first leg ahead has begun at `now_ms`.
+fn enter(state: State, now_ms: Int) -> State {
+  case state.ahead {
+    [] -> State(..state, doing: Over)
+    [Along(points: [from, ..more]), ..] -> {
+      let #(via, to) = case list.reverse(more) {
+        [] -> #([], from)
+        [to, ..before] -> #(list.reverse(before), to)
+      }
+      let assert Ok(path) =
+        creature_path.through(from:, via:, to:, speed:, now_ms:)
+        as "the content load refuses a way of more points than one message holds"
+      case path {
+        Running(..) -> State(..state, doing: Walking(path))
+        _ -> finish(State(..state, at: to), now_ms)
+      }
+    }
+    [Along(points: []), ..] -> finish(state, now_ms)
+    [Pause(ms:), ..] -> State(..state, doing: Held(now_ms + ms))
+    [Ambush(at_most_ms:, ..), ..] ->
+      State(..state, doing: Held(now_ms + at_most_ms))
+  }
+}
+
+/// The state once the leg under way is done at `now_ms`.
+fn finish(state: State, now_ms: Int) -> State {
+  case state.ahead {
+    [] -> State(..state, doing: Over)
+    [leg, ..ahead] ->
+      enter(State(..state, done: [leg, ..state.done], ahead:), now_ms)
+  }
+}
+
+/// The path the creature is on: a way while it moves, else where it stands.
 pub fn path(state state: State) -> Path {
-  creature_path.Standing(at: state.at)
+  case state.doing {
+    Walking(path:) -> path
+    Waiting(from:, ..) -> Standing(at: from)
+    Held(..) | Over -> Standing(at: state.at)
+  }
 }
 
-pub fn next_change(state _state: State) -> Option(Int) {
-  None
+/// When the walk next changes by itself, `None` while it waits for company or is over.
+pub fn next_change(state state: State) -> Option(Int) {
+  case state.doing {
+    Walking(path:) -> Some(creature_path.arrives_ms(path:, now_ms: 0))
+    Held(until_ms:) -> Some(until_ms)
+    Waiting(..) | Over -> None
+  }
 }
 
-pub fn changed(state state: State, at_ms _at_ms: Int) -> State {
-  state
+/// The state once the change due by `at_ms` is made: a way arrived, or a pause or an ambush
+/// over. A walk with none due is unchanged.
+pub fn changed(state state: State, at_ms at_ms: Int) -> State {
+  case next_change(state) {
+    Some(due_ms) if due_ms <= at_ms ->
+      case state.doing {
+        Walking(path: Running(to:, ..)) -> finish(State(..state, at: to), at_ms)
+        _ -> finish(state, at_ms)
+      }
+    _ -> state
+  }
 }
 
+/// The state once an ambush whose creatures `dead` holds as all dead is over.
 pub fn cleared(
   state state: State,
-  dead _dead: fn(List(Creature2Id)) -> Bool,
-  now_ms _now_ms: Int,
+  dead dead: fn(List(Creature2Id)) -> Bool,
+  now_ms now_ms: Int,
 ) -> State {
-  state
+  case state.doing, state.ahead {
+    Held(..), [Ambush(creatures:, ..), ..] ->
+      case dead(creatures) {
+        True -> finish(state, now_ms)
+        False -> state
+      }
+    _, _ -> state
+  }
 }
 
+/// The state at `now_ms` with the living players at `living`: a walker that keeps with the
+/// group stands while none is close and goes on from there once one is.
 pub fn accompanied(
   state state: State,
-  living _living: List(Place),
-  now_ms _now_ms: Int,
+  living living: List(Place),
+  now_ms now_ms: Int,
 ) -> State {
-  state
+  let close = fn(here) {
+    list.any(living, fn(one) {
+      creature_path.distance(from: here, to: one) <=. company_units
+    })
+  }
+  case state.company, state.doing {
+    Alone, _ -> state
+    WithTheGroup, Walking(path:) ->
+      case
+        close(creature_path.place_at(path:, now_ms:)),
+        creature_path.rest_of(path:, now_ms:)
+      {
+        False, Running(from:, via:, to:, ..) ->
+          State(..state, doing: Waiting(from:, via:, to:))
+        _, _ -> state
+      }
+    WithTheGroup, Waiting(from:, via:, to:) ->
+      case close(from) {
+        True ->
+          State(
+            ..state,
+            doing: Walking(Running(from:, via:, to:, started_ms: now_ms, speed:)),
+          )
+        False -> state
+      }
+    WithTheGroup, _ -> state
+  }
 }
 
-pub fn wants_company(state _state: State) -> Bool {
-  False
+/// Whether where the living stand can change the walk now.
+pub fn wants_company(state state: State) -> Bool {
+  case state.company, state.doing {
+    WithTheGroup, Walking(..) | WithTheGroup, Waiting(..) -> True
+    WithTheGroup, Held(..) | WithTheGroup, Over | Alone, _ -> False
+  }
 }
 
-pub fn reached(state _state: State, mark _mark: Mark) -> Bool {
-  False
+/// Whether the walk has come to the mark: past its pause, or at its end.
+pub fn reached(state state: State, mark mark: Mark) -> Bool {
+  case mark {
+    AtPause ->
+      list.any(state.done, fn(leg) {
+        case leg {
+          Pause(..) -> True
+          Along(..) | Ambush(..) -> False
+        }
+      })
+    AtEnd -> state.doing == Over
+  }
 }
 
+/// Whether the walker has come to the ambush of these creatures.
 pub fn ambushed(
-  state _state: State,
-  creatures _creatures: List(Creature2Id),
+  state state: State,
+  creatures creatures: List(Creature2Id),
 ) -> Bool {
-  False
+  let here = case state.doing, state.ahead {
+    Held(..), [leg, ..] -> [leg, ..state.done]
+    _, _ -> state.done
+  }
+  list.any(here, fn(leg) {
+    case leg {
+      Ambush(creatures: held, ..) -> held == creatures
+      Along(..) | Pause(..) -> False
+    }
+  })
 }

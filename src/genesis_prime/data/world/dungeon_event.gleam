@@ -15,9 +15,23 @@
 ////   Fragment Zero's (680).
 //// - **Fragment Zero's** order of steps is bezgelor's guess. That 4421 and 4420 are done at
 ////   Jo's and Syrus's own spots (WorldLocation2 48716 and 48726), not at their rows' places,
-////   that 4447 is done at 48683, and which airlock door opens after which goal are this
-////   project's guesses. 4641 and 4642 are talks, done as uses of the unit. The friendly
-////   Skeech (Creature2 67991) stands for the event though no goal names it.
+////   and which airlock door opens after which goal are this project's guesses. 4641 and 4642
+////   are talks, done as uses of the unit. The friendly Skeech (Creature2 67991) stands for the
+////   event though no goal names it.
+//// - **Fragment Zero's walks** go by the client's splines (`World.3180.escort_splines`):
+////   Captain Hugo from his cell to the airlock (21838, 21841, then straight by WorldLocation2
+////   48672 and 48529 to 49299), back to the ship (21842, 21920), and the friendly Skeech
+////   (21412). No spline goes through the airlock: the one straight line from 21841's end to
+////   49299 passes through the wall beside the second door, worked out from the client's
+////   models, where the way by those two rows crosses only the two doors. He stops at the
+////   nodes of 21842 whose eventId is 1, 2 and 3.
+////   The client leaves what completes 4655 and 4447 to the server
+////   (`PublicEventObjective.type_25`). That 4655 ends with his pause at his door, 4641 waits
+////   for him at the airlock and 4447 ends as he reaches the ship is this project's reading of
+////   the goals' texts; that 4655 comes right after he is found is worked out from the place
+////   its direction points to (`QuestDirection.2352`). Which Creature2 stands when
+////   (`Creature2.68860` has their descriptions), and which Skeech lie in wait where, are
+////   guesses.
 //// - **The orders** are retail guides' and another server's (bezgelor). No row gives one:
 ////   no objective has a parent or a display order. The goals' texts agree: 445 says the
 ////   Blood Pit is fought through first, 313 "gain access to the summoning area".
@@ -709,12 +723,20 @@ const fragment_zero =
       [Arrived(PublicEventObjectiveId(4443), place: None)],
       [Counted(PublicEventObjectiveId(4444))],
       [Used(PublicEventObjectiveId(4445))],
+      [
+        Walked(
+          PublicEventObjectiveId(4655),
+          creature: Creature2Id(68_886),
+          mark: AtPause,
+        ),
+      ],
       [Arrived(PublicEventObjectiveId(4446), place: None)],
       [Used(PublicEventObjectiveId(4641))],
       [
-        Arrived(
+        Walked(
           PublicEventObjectiveId(4447),
-          place: Some(WorldLocation2Id(48_683)),
+          creature: Creature2Id(68_860),
+          mark: AtEnd,
         ),
       ],
       [Used(PublicEventObjectiveId(4642))],
@@ -771,12 +793,7 @@ const fragment_zero =
     ],
     timer: TimerBonus(PublicEventObjectiveId(4690), within_ms: 1_800_000),
     medals: None,
-    held: [
-      PublicEventObjectiveId(4425),
-      PublicEventObjectiveId(4445),
-      PublicEventObjectiveId(4641),
-      PublicEventObjectiveId(4642),
-    ],
+    held: [PublicEventObjectiveId(4425)],
     doors: [
       PropDoor(
         Creature2Id(65_769),
@@ -810,34 +827,103 @@ const fragment_zero =
       ),
     ],
     unrun: [
-      PublicEventObjectiveId(4655),
       PublicEventObjectiveId(4684),
       PublicEventObjectiveId(4686),
       PublicEventObjectiveId(4693),
     ],
-    walks: [],
-    windows: [],
-    waits: [],
+    walks: [
+      // Captain Hugo goes from his cell to his room's door, stops, and runs to the airlock.
+      Walk(
+        creature: Creature2Id(68_886),
+        opens: PublicEventObjectiveId(4655),
+        company: Alone,
+        parts: [
+          Spline(21_838, ambushes: []),
+          Pause(5000),
+          Spline(21_841, ambushes: []),
+          Straight(WorldLocation2Id(48_672)),
+          Straight(WorldLocation2Id(48_529)),
+          Straight(WorldLocation2Id(49_299)),
+        ],
+      ),
+      // His way back to the ship, with the group and through three ambushes.
+      Walk(
+        creature: Creature2Id(68_860),
+        opens: PublicEventObjectiveId(4447),
+        company: WithTheGroup,
+        parts: [
+          Spline(
+            21_842,
+            ambushes: [
+              Ambush(1, [Creature2Id(69_062)], at_most_ms: 90_000),
+              Ambush(2, [Creature2Id(69_063)], at_most_ms: 90_000),
+              Ambush(
+                3,
+                [Creature2Id(69_064), Creature2Id(69_065)],
+                at_most_ms: 90_000,
+              ),
+            ],
+          ),
+          Spline(21_920, ambushes: []),
+        ],
+      ),
+      // The friendly Skeech.
+      Walk(
+        creature: Creature2Id(67_991),
+        opens: PublicEventObjectiveId(4422),
+        company: Alone,
+        parts: [Spline(21_412, ambushes: [])],
+      ),
+    ],
+    windows: [
+      Window(
+        Creature2Id(67_961),
+        from: None,
+        until: Some(PublicEventObjectiveId(4655)),
+      ),
+      Window(
+        Creature2Id(68_886),
+        from: Some(PublicEventObjectiveId(4655)),
+        until: Some(PublicEventObjectiveId(4447)),
+      ),
+      Window(
+        Creature2Id(68_860),
+        from: Some(PublicEventObjectiveId(4447)),
+        until: Some(PublicEventObjectiveId(4642)),
+      ),
+      Window(
+        Creature2Id(68_854),
+        from: Some(PublicEventObjectiveId(4642)),
+        until: None,
+      ),
+    ],
+    waits: [
+      Wait(
+        PublicEventObjectiveId(4641),
+        creature: Creature2Id(68_886),
+        mark: AtEnd,
+      ),
+    ],
     bystanders: [Creature2Id(67_991)],
     gaps: [
-      "Captain Hugo does not run back to the ship: he is not escorted or ambushed, the wait before it (4655) is not run, and \"Get back to the ship\" (4447) is done when every player stands there, a stand-in",
+      "Captain Hugo cannot be hurt and his way back cannot fail, and the Skeech that lie in wait for him attack only players",
+      "Captain Hugo does not run on into the ship after his last talk (spline 21963), says none of his lines and casts no Life-Overseer's Boon, and the Veteran version's runner (Creature2 69695) is not used",
+      "Captain Hugo's speed of 7 units a second, the 45 units beyond which he waits and the ambushes' 90 s are another server's; his pause of 5 s, where the Skeech lie in wait and which of them do are this project's guesses or that server's",
       "Fragment Zero's goals of 100 cargo crates (4684) and of 250 Skeech (4686) are not run: 100 crates do not stand, and whether they belong to the Veteran version is not known",
       "Fragment Zero's goal of the ship's Black Box (4693) is not run: no unit of it was found among the Creature2 rows its \"Black Box\" texts name, ids 69764 to 69860 and 70380 to 70420, and the loot tables of item 1190",
       "a recording of Fragment Zero does not enter the lore collection",
       "a recording of Fragment Zero used before Jo is found counts nothing: the player can use it again once she is",
       "the Xenobite eggs that hatch (Creature2 69132 and 69133) are not placed",
       "a knockback can slide a Xenobite egg",
-      "after Fragment Zero's event ends the found Captain Hugo stands in his cell again, since a player's goals are forgotten with the event",
       "that Fragment Zero's tiers of 50, 100 and 200 Skeech open one after the other, and that all its cargo crates stand at once, are guesses",
       "Fragment Zero has no low gravity, space helmet, bone trap, security beam, hologram or objective ring",
-      "Fragment Zero's friendly Skeech does not walk, and Captain Hugo is gone from sight once he is found, until his next goal opens, since his run is not built",
       "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
       "the ambushers of Fragment Zero are not marked as targets",
       "Quest2 10126, the expedition's quest, does not complete at the event's success",
       "a player above level 9 enters Fragment Zero at its own level, where the client's documentation says retail scaled it down",
       "no Ambusher or Trapper of Fragment Zero stands anywhere but at the ambush",
       "the arrival circles of Fragment Zero ignore height, so a player on a floor above or below a circle counts",
-      "the first and the eighteenth step of Fragment Zero show no number of players waited for, since the client reads no needed count for their types",
+      "the first step of Fragment Zero shows no number of players waited for, since the client reads no needed count for its type",
       "one player who stands still elsewhere holds up each goal of Fragment Zero that waits for all",
       "the creatures of Fragment Zero's wings chase in straight lines",
       "that a player can walk Fragment Zero from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
@@ -879,6 +965,22 @@ pub fn arrival_location(
   option.unwrap(place, WorldLocation2Id(row.world_location2_id))
 }
 
+/// The creatures of the record's walks: each walker, each window's and each ambusher.
+fn walk_creatures(record: DungeonEvent) -> List(Creature2Id) {
+  list.flatten([
+    list.map(record.walks, fn(walk) { walk.creature }),
+    list.map(record.windows, fn(window) { window.creature }),
+    list.flat_map(record.walks, fn(walk) {
+      use part <- list.flat_map(walk.parts)
+      case part {
+        Spline(ambushes:, ..) ->
+          list.flat_map(ambushes, fn(ambush) { ambush.creatures })
+        Straight(..) | Pause(..) -> []
+      }
+    }),
+  ])
+}
+
 /// The WorldLocation2 rows of the record's arrival circles, 0 for a goal with none.
 fn arrival_locations(
   tables tables: table_store.Tables,
@@ -890,6 +992,16 @@ fn arrival_locations(
       public_event_objective.get(tables:, id: objective)
       |> result.map(arrival_location(row: _, place:))
     Counted(..) | Named(..) | UsedOf(..) | Used(..) | Walked(..) -> Error(Nil)
+  }
+}
+
+/// The WorldLocation2 rows the record's walks go straight to.
+fn walk_locations(record: DungeonEvent) -> List(WorldLocation2Id) {
+  use walk <- list.flat_map(record.walks)
+  use part <- list.filter_map(walk.parts)
+  case part {
+    Straight(to:) -> Ok(to)
+    Spline(..) | Pause(..) -> Error(Nil)
   }
 }
 
@@ -926,10 +1038,11 @@ pub fn requirements() -> List(table_store.Requirement) {
     ),
     table_store.Requirement(
       from_table: "dungeon events",
-      column: "WorldLocation2 id of an arrival goal",
+      column: "WorldLocation2 id of an arrival goal or a walk",
       to_table: "WorldLocation2",
       missing: fn(tables) {
         list.flat_map(all(), arrival_locations(tables:, record: _))
+        |> list.append(list.flat_map(all(), walk_locations))
         |> list.filter(fn(id) {
           result.is_error(world_location2.get(tables:, id:))
         })
@@ -964,7 +1077,8 @@ pub fn goal_creatures(
 }
 
 /// The Creature2 ids the records need to stand whatever their own rows give: those their
-/// goals of uses and talks name or whose TargetGroups list them, and their bystanders.
+/// goals of uses and talks name or whose TargetGroups list them, their bystanders and the
+/// creatures of their walks.
 pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
   list.flat_map(all(), fn(record) {
     let used =
@@ -980,12 +1094,13 @@ pub fn standing_creatures(tables tables: table_store.Tables) -> Set(Int) {
           Counted(..) | Named(..) | Arrived(..) | Walked(..) -> []
         }
       })
-    list.append(used, list.map(record.bystanders, fn(id) { id.value }))
+    let others = list.append(record.bystanders, walk_creatures(record))
+    list.append(used, list.map(others, fn(id) { id.value }))
   })
   |> set.from_list
 }
 
-/// The creatures the record's goals and doors name, and its bystanders.
+/// The creatures the record's goals and doors name, its bystanders and its walks'.
 fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
   list.flatten([
     list.flat_map(goals(record), fn(goal) {
@@ -1003,6 +1118,7 @@ fn creatures_named(record: DungeonEvent) -> List(Creature2Id) {
       }
     }),
     record.bystanders,
+    walk_creatures(record),
   ])
 }
 
@@ -1012,6 +1128,11 @@ fn named(record: DungeonEvent) -> List(PublicEventObjectiveId) {
     list.map(goals(record), fn(goal) { goal.objective }),
     [record.timer.objective],
     record.unrun,
+    list.map(record.walks, fn(walk) { walk.opens }),
+    list.map(record.waits, fn(wait) { wait.objective }),
+    option.values(
+      list.flat_map(record.windows, fn(window) { [window.from, window.until] }),
+    ),
   ])
 }
 

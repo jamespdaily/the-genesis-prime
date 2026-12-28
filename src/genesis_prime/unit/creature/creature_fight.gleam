@@ -832,6 +832,10 @@ pub type Input {
   /// The route's timer restarted the walk: `path` is the same route with the passes counted again. The
   /// entries held are of the walk that ended and are dropped.
   Restarted(path: Path)
+  /// The map: a dungeon's event has the creature go along `path`, or stand where it is told. A
+  /// creature at rest takes it, faces as the path ends and its viewers are sent the rest of it;
+  /// one that fights, walks home or lies dead drops it.
+  Led(path: Path)
   /// The notice timer fired (`creature.notice_timer`), or a viewer arrived (`creature.Seen`, which gives
   /// the check an input of its own). It carries no news: the check after every input finds the player
   /// the route has brought in range.
@@ -1231,6 +1235,7 @@ fn stepped(
       }
     }
     Restarted(path:) -> #(State(..state, path:, entries: dict.new()), [])
+    Led(path:) -> led(state:, alive:, path:, now_ms:)
     NoticeDue -> #(state, [])
     Withdrew(by:) -> #(State(..state, near: set.delete(state.near, by)), [])
     PlayerDied(by:) -> fell(state:, fighter:, by:, now_ms:)
@@ -1370,6 +1375,33 @@ fn stepped(
 /// (`can_be_moved`); else its path is built from where it is (`move_path`), an open charge is
 /// broken as `held` does when the throw displaces the creature, and the creature takes the
 /// path (`path_taken`).
+fn led(
+  state state: State,
+  alive alive: Bool,
+  path path: Path,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect)) {
+  case state.status, alive {
+    Resting, True -> {
+      let end =
+        creature_path.place_at(
+          path:,
+          now_ms: creature_path.arrives_ms(path:, now_ms:),
+        )
+      let #(state, left) = flight_cleared(state:)
+      let news = case creature_path.rest_of(path:, now_ms:) {
+        Standing(at:) -> unit_news.CreaturePlaced(place: at, at_ms: now_ms)
+        rest -> unit_news.CreatureMoved(path: rest)
+      }
+      #(
+        State(..state, path:, turn: Fixed(start_place.facing(end))),
+        list.append(left, [ToViewers(news)]),
+      )
+    }
+    Resting, False | Fighting(..), _ | Returning(..), _ -> #(state, [])
+  }
+}
+
 fn thrown(
   state state: State,
   fighter fighter: Fighter,

@@ -54,8 +54,8 @@ import genesis_prime/shared/combat/strike_tell.{
   StackTell, Strike,
 }
 import genesis_prime/shared/creature/creature_combat
-import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_kind.{Kind}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/creature_unit_type
@@ -5682,9 +5682,10 @@ pub fn a_fighting_or_dead_creature_drops_a_walk_test() -> Nil {
     let #(why, state, walks) = row
     let #(_, taken) =
       told(state:, at_ms: 6500, message: creature.Walk(path: walk_of_70()))
+    let rest = creature_path.rest_of(path: walk_of_70(), now_ms: 6500)
     let moved =
       list.any(sent(taken), fn(one) {
-        one.1 == PeerNews(unit_id: 7, news: CreatureMoved(path: walk_of_70()))
+        one.1 == PeerNews(unit_id: 7, news: CreatureMoved(path: rest))
       })
     assert #(why, moved) == #(why, walks)
     assert #(why, sent(taken) == []) == #(why, !walks)

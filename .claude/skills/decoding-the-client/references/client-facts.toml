@@ -30146,3 +30146,34 @@ name = "TradeskillBonusSetValue"
 statement = "Message 0x84c's body read by the client. Two entries: kind 6, filters 1, 365 and 214, value 1.0, whole value 7; and kind 12, filters 21, 4 and 0, value 0.0, whole value 0; are the 416 bits 02000000 06000000 01000000 6d010000 d6000000 0000803f 07000000 0c000000 15000000 04000000 00000000 00000000 00000000 (52 bytes). No entries are the 32 bits 00000000 (4 bytes). The reader takes both back whole."
 proof = "The client's own reader 0x1400a3ba0 run through scripts/client_oracle.py check 0x84c on these bytes (2026-12-27): both results 'ACCEPTED whole', bits_read 416 of 416 and 32 of 32. The bytes are the values packed in the reader's order and widths (record opcode.0x84c); test/data/message/tradeskill_bonus_list_message_test.gleam asserts them. The reader reads seven words of 32 bits, so it cannot tell the fields apart: what each means is record 0x1405e57f0's."
 grade = "sure"
+
+["0x1405f7920"]
+name = "PublicEventObjectiveCountsUnits"
+statement = "Whether a public event objective's count is a number of things done. Types 0, 2, 3, 4, 5, 10, 14, 17, 18 and 22 answer yes. Types 1, 8, 15 and 16 answer yes unless their type-specific flag 2 is set. Every other type, 25 among them, answers no."
+proof = "Saved C 0x1405f7920.c (8eb22adb6de47956): the switch on slot 0x150 (the row's type), the cases that return 1, and the test of bit 1 of the row's word 0xc (type-specific flags) for cases 1, 8, 0xf and 0x10."
+grade = "fairly sure"
+gap = "Read from the decompile, not run. Its callers were not read, so the name rests on the cases."
+
+["World.3180.escort_splines"]
+statement = "World 3180 (Fragment Zero) holds the paths of Captain Hugo's way back as Spline2 rows. 21838, length 56, from (9597.4, -817.0, -6524.2), WorldLocation2 48674, to (9568.4, -817.0, -6482.2), where its node has eventId 1. 21841, length 383.5, from there to (9826.61, -781.41, -6339.61) at the inner airlock door. 21842, length 368, from (9853.9, -779.6, -6256.8) to (9868.2, -766.2, -5906.3), with eventId 1, 2, 3 and 4 on the nodes at 100, 196, 285 and 368 units. 21920, length 71, from there to (9848.1, -766.0, -5838.6), where its node has eventId 9. 21963, length 32, on into the ship, with eventId 1 on node 3, counted from 0. 21412, length 128, from (9870.6, -766.3, -5923.6) to (9897.8, -783.1, -6042.1), is the friendly Skeech's. No row names the creature that walks a spline."
+proof = "`gleam run -m tools/table_rows -- Spline2 worldId=3180`; `-- Spline2Node splineId=<id>` for each of the six. A spline is travelled from its second node to its second-last: each end and each length here is measured so from the table's nodes, a length as the summed chords, by a scratch script. Who walks them is worked out from the retail record: every sighting of Captain Hugo (Jabbithole zones 277 and 279, normal and Veteran pages) lies within 6.3 units of the first five and nearly all within 1; every sighting of the friendly Skeech E-754 lies within 3.7 of 21412."
+grade = "fairly sure"
+gap = "What the eventIds of the nodes start is the server's, and no client row says it. The client loads eventId with the node (record 0x140633380); no reader of it was searched for."
+
+["PublicEventObjective.type_25"]
+statement = "A public event objective of type 25 (ScriptWithoutMax) shows its text and no needed number. The client takes its status and count from the server and holds no rule for what completes it. In event 680 the rows 4447 (stay close to Captain Hugo; TargetGroup 12458, flags 0x02011000) and 4655 (wait while he prepares) have this type, with count 0 and failure time 0."
+proof = "Records 0x1405f7a10 (types 9, 23, 24, 25 and 31 never use the server's needed count) and 0x1405f7920 (25 answers no). `gleam run -m tools/table_rows -- PublicEventObjective 4447 4655`. No Lua file of the extracted UI holds the type's name but the documentation file."
+grade = "fairly sure"
+gap = "Read from the decompile and the rows, not run live."
+
+["QuestDirection.2352"]
+statement = "Objective 4655 (wait for Captain Hugo while he prepares to leave) points into the room where Hugo is found: its QuestDirection 2352 names WorldLocation2 49403 at (9613.8, -815.5, -6494.8), radius 60, and the way in through 48665, 48664 and 48672, the same way as objective 4445's direction 2304. Spline 21838, Hugo's first path, lies wholly inside that circle."
+proof = "`gleam run -m tools/table_rows -- PublicEventObjective 4445 4655` (questDirectionId 2304 and 2352); `-- QuestDirection 2304 2352`; `-- QuestDirectionEntry` of the entries they name; `-- WorldLocation2 49403 48665 48664 48672`."
+grade = "fairly sure"
+gap = "That the wait therefore comes right after 4445 is worked out from the place; no row gives the order of the event's goals."
+
+["Creature2.68860"]
+statement = "Fragment Zero has a Captain Hugo for each part of its end, all of faction 466: 67961 is found (use, objective 4445) and shows only while 4445 has not succeeded (visibility prerequisite 36463); 68886 is talked to at the airlock (4641); 68860 is described as the runner; 68854 is talked to at the ship (4642); 69695 is the Veteran runner. The Skeech of his escape are 69062 Brawler, 69063 Fighter, 69064 Berserker and 69065 Shaman, of level 6 and faction 248."
+proof = "`gleam run -m tools/table_rows -- Creature2 67961 68886 68860 68854 69695 69062 69063 69064 69065` (descriptions, factionId, prerequisiteIdVisibility); `-- Prerequisite 36463` (type 118, comparison 2, object 4445, value 2)."
+grade = "fairly sure"
+gap = "Read from the rows. No row says where 68860 or the four Skeech stand."

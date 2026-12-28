@@ -201,7 +201,7 @@ pub fn the_run_is_cut_at_its_event_nodes_test() -> Nil {
     let #(before, after, event_id) = cut
     let assert Ok(end) = list.last(before)
     let assert Ok(start) = list.first(after)
-    assert end == start
+    assert creature_path.distance(end, start) <. 0.001
     assert creature_path.distance(end, event_place(tables, 21_842, event_id))
       <. 0.1
   })
@@ -219,7 +219,9 @@ pub fn the_run_is_cut_at_its_event_nodes_test() -> Nil {
     ],
     fn(row) {
       let #(way, units) = row
-      assert float.loosely_equals(way_length(way), units, tolerating: 2.0)
+      // A curve is no shorter than the straight lines between its nodes.
+      let length = way_length(way)
+      assert length >=. units -. 0.1 && length <=. units *. 1.01
     },
   )
 }

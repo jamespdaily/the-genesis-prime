@@ -18,8 +18,8 @@
 //// - The props a door claims: the scan's list (scripts/data/dungeon_scan.py) of every prop
 ////   of a built dungeon whose model holds more than one collision shape; that such a model
 ////   can open is this project's guess from the files.
-//// - Those of event 680 (Fragment Zero, World 3180): nineteen goals are steps, ten stand
-////   beside them as bonus goals, 4690 is the timer bonus and 4 are not run. Which Creature2 finishes each goal is its row's
+//// - Those of event 680 (Fragment Zero, World 3180): twenty goals are steps, ten stand
+////   beside them as bonus goals, 4690 is the timer bonus and 3 are not run. Which Creature2 finishes each goal is its row's
 ////   TargetGroup; the eight ambushers of 4425 are 67999 and 68000, each within 10 of
 ////   WorldLocation2 49225 (9894.7, -6032.5), where retail records see them (this project's
 ////   spread). The Skeech 67991 walks beside no goal. Creature2 65769 is the airlocks' iris
@@ -139,7 +139,7 @@ pub fn every_row_of_a_run_dungeon_event_is_a_step_a_bonus_a_named_gap_or_never_c
         976, 977, 5178, 5344,
       ]),
       #(95, [231, 1006, 4698, 4699]),
-      #(680, [4655, 4684, 4686, 4693]),
+      #(680, [4684, 4686, 4693]),
       #(145, [
         464, 539, 540, 554, 555, 556, 557, 558, 559, 561, 562, 828, 842, 843,
         844, 2380, 2381, 2382, 2487, 4867, 5177, 5343,
@@ -685,7 +685,7 @@ fn fragment_zero_has_what_its_goals_need(key: store.Key) -> Nil {
       list.map(objects, fn(one) { one.creature_id.value }),
     ))
   let fought = [67_999, 68_000, 67_526, 67_527, 67_528, 69_088, 67_522]
-  let used = [67_966, 67_931, 67_961, 68_886, 68_854]
+  let used = [67_966, 67_931, 67_961, 68_886, 68_860, 68_854]
   list.each(list.flatten([fought, used, [67_991]]), fn(creature) {
     assert set.contains(started, creature) as int.to_string(creature)
   })

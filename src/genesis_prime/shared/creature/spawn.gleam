@@ -145,6 +145,7 @@ import genesis_prime/shared/creature/creature_combat.{
 }
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kind, type Kinds}
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/creature_spawn.{
@@ -175,6 +176,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -352,13 +354,69 @@ pub type WalkLeg {
   Ambush(creatures: List(Creature2Id), at_most_ms: Int)
 }
 
-/// The spawns with these walks: each walker is found by the sphere of its way, as a routed
-/// creature is by its route's.
+/// The spawns with these walks: each walker is found by a sphere that holds its spawn's place
+/// and every point of its way, as a routed creature is found by its route's.
 pub fn with_walks(
   world world: WorldSpawns,
-  walks _walks: Dict(Creature2Id, List(WalkLeg)),
+  walks walks: Dict(Creature2Id, List(WalkLeg)),
 ) -> WorldSpawns {
-  world
+  use <- bool.guard(when: dict.is_empty(walks), return: world)
+  let bound_of = fn(id, place) {
+    let walked =
+      dict.get(world.by_id, id)
+      |> result.try(fn(spawn) { dict.get(walks, spawn.creature_id) })
+    case walked {
+      Ok(legs) -> Some(walk_bound(place, legs))
+      Error(Nil) -> dict.get(world.bounds, id) |> option.from_result
+    }
+  }
+  let spread =
+    routed_world_spawns(
+      spawns: dict.values(world.by_id)
+        |> list.sort(fn(a, b) { in_id_order(a.id, b.id) }),
+      objects: dict.values(world.objects)
+        |> list.sort(fn(a, b) { in_id_order(a.id, b.id) }),
+      bound_of:,
+    )
+  WorldSpawns(..spread, walks:)
+}
+
+fn in_id_order(first: SpawnId, second: SpawnId) -> order.Order {
+  let SpawnId(first) = first
+  let SpawnId(second) = second
+  int.compare(first, second)
+}
+
+/// The sphere around `from` and the points of the legs: the middle of their box, out to the
+/// farthest of them. A way runs straight from point to point, so it stays inside.
+fn walk_bound(from: Place, legs: List(WalkLeg)) -> RouteBound {
+  let points =
+    list.flat_map(legs, fn(leg) {
+      case leg {
+        Along(points:) -> points
+        Pause(..) | Ambush(..) -> []
+      }
+    })
+    |> list.prepend(from)
+  let middle = fn(of: fn(Place) -> Float) {
+    let values = list.map(points, of)
+    let low = list.fold(values, of(from), float.min)
+    let high = list.fold(values, of(from), float.max)
+    { low +. high } /. 2.0
+  }
+  let centre =
+    start_place.moved(
+      place: from,
+      x: middle(start_place.x),
+      y: middle(start_place.y),
+      z: middle(start_place.z),
+    )
+  RouteBound(
+    centre:,
+    radius: list.fold(points, 0.0, fn(radius, point) {
+      float.max(radius, creature_path.distance(from: centre, to: point))
+    }),
+  )
 }
 
 /// The sphere that holds every place a creature that walks a route can be at (`creature_route.bound`): a player

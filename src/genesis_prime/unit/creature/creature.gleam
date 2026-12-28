@@ -919,7 +919,8 @@ pub fn step(
         StopNow -> #(state, Effects([Stop]))
         StopAtRespawn -> #(State(..state, retiring: True), Effects([]))
       }
-    OwnEvent(Told(message: Walk(..))) -> #(state, Effects([]))
+    OwnEvent(Told(message: Walk(path:))) ->
+      fought_alone(state:, input: creature_fight.Led(path:), now_ms:)
     OwnEvent(Told(message: Strike(tell:))) -> struck(state:, tell:, now_ms:)
     OwnEvent(Told(message: Approached(member:))) ->
       fought_alone(state:, input: creature_fight.Approached(member:), now_ms:)

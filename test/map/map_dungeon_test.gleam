@@ -45,8 +45,8 @@ import genesis_prime/platform/step/step.{
   ServiceTimerFired, Started, TimerId, UnitNotStarted, WatchId,
 }
 import genesis_prime/shared/creature/creature_path
-import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{
   type DoorStand, type StaticObject, DoorOpen, StaticObject,
 }
@@ -1235,7 +1235,27 @@ fn wing_creature(
 /// it, and a cargo crate at each of the spawns `crates`. Spawn 9, the boss of 4423, stands by
 /// the start, so that it can be slain early.
 fn fragment_zero_state(crates crates: List(Int)) -> State {
-  fragment_zero_walking(crates:, walks: dict.new())
+  fragment_zero_walking(crates:, walks: short_walks())
+}
+
+/// A walk that is over a moment after it starts, for each of the two walkers that steps wait
+/// for.
+fn short_walks() -> Dict(Creature2Id, List(spawn.WalkLeg)) {
+  let legs = [spawn.Along([in_wing(hall_48682)]), spawn.Pause(100)]
+  dict.from_list([#(Creature2Id(68_886), legs), #(Creature2Id(68_860), legs)])
+}
+
+/// The events' timer that the step `taken` set fires, so a walk of `short_walks` is over.
+fn walk_over(
+  state: State,
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let assert [#(timer, after_ms)] = spawns.timers(taken)
+  spawns.feed(
+    state:,
+    at_ms: 7000 + after_ms,
+    event: OwnEvent(ServiceTimerFired(timer: TimerId(timer))),
+  )
 }
 
 /// The same with these walks for its walkers.
@@ -1328,33 +1348,35 @@ fn talk_told(
   )
 }
 
-/// What player 1's walk from the start through 4446 did: the state with the first talk open,
-/// the step that opened the ambush's goal, the state after the ambush, the step that opened
-/// the lab's and the step that opened the talk's.
+/// What player 1's walk from the start through 4446 did: the state after it, the step that
+/// opened the ambush's goal, the step of the last ambusher's death, the step that opened the
+/// lab's goal and the step that found Hugo.
 type Walked {
   Walked(
     state: State,
     ambushed: QuietServiceStep(map_message.Outgoing),
     last_ambusher: QuietServiceStep(map_message.Outgoing),
     lab: QuietServiceStep(map_message.Outgoing),
-    hall: QuietServiceStep(map_message.Outgoing),
+    found: QuietServiceStep(map_message.Outgoing),
   )
 }
 
+/// The walk, with Hugo at the airlock and the first talk open.
 fn walked_to_the_first_talk(crates crates: List(Int)) -> Walked {
-  walked_to_the_first_talk_in(fragment_zero_state(crates:))
+  let walked = walked_to_the_first_talk_in(fragment_zero_state(crates:))
+  let #(state, _) = walk_over(walked.state, walked.found)
+  Walked(..walked, state:)
 }
 
 /// The same walk in this map.
 fn walked_to_the_first_talk_in(state: State) -> Walked {
-  let #(state, joined, readied) =
-    boards(state, 6000, 1, in_wing(start_48725))
+  let #(state, joined, readied) = boards(state, 6000, 1, in_wing(start_48725))
   assert list.filter(
       list.append(starts_at(joined), starts_at(readied)),
       list.contains([16, 17, 18, ..ambushers], _),
     )
-    == []
-    as "no held creature stands before its goal"
+    == [16]
+    as "only the Hugo who is to be found stands before his goal"
   // The lab's first boss, slain before its step.
   let state = slays(state, [9])
   let #(state, _) = walks(state, #(9870.3, -5920.8))
@@ -1374,9 +1396,9 @@ fn walked_to_the_first_talk_in(state: State) -> Walked {
   let #(state, _) = walks(state, #(9831.4, -6313.7))
   let #(state, _) = walks(state, creche_48680)
   let state = slays(state, [15])
-  let #(state, _) = uses(state, [16])
-  let #(state, hall) = walks(state, hall_48682)
-  Walked(state:, ambushed:, last_ambusher:, lab:, hall:)
+  let #(state, found) = uses(state, [16])
+  let #(state, _) = walks(state, hall_48682)
+  Walked(state:, ambushed:, last_ambusher:, lab:, found:)
 }
 
 pub fn a_talk_told_after_its_player_left_counts_test() -> Nil {
@@ -1424,14 +1446,16 @@ pub fn held_creatures_appear_with_their_goals_and_a_reset_copy_has_its_doors_shu
   assert counted_of(walked.last_ambusher, walked.state, 1, 4425) == [8]
   assert counted_of(walked.lab, walked.state, 1, 4423) == [1]
     as "the boss slain early counts when its step opens"
-  assert list.contains(starts_at(walked.hall), 17)
-  assert !list.contains(starts_at(walked.hall), 18)
+  assert list.contains(starts_at(walked.found), 17)
+  assert !list.contains(starts_at(walked.found), 18)
 
   let state = walked.state
   let from = map_support.unit(state:, connection: 1)
-  let #(state, _) = talk_told(state, from, 17)
-  let #(state, rest) = walks(state, rest_48683)
-  assert list.contains(starts_at(rest), 18)
+  let #(state, talked) = talk_told(state, from, 17)
+  assert !list.contains(starts_at(talked), 18)
+  let #(state, led_back) = walk_over(state, talked)
+  assert list.contains(starts_at(led_back), 18)
+  let #(state, _) = walks(state, rest_48683)
   let #(state, last) = talk_told(state, from, 18)
   assert counted_of(last, state, 1, 4642) == [1]
 
@@ -1506,7 +1530,8 @@ pub fn a_counted_crate_leaves_every_players_sight_until_a_new_copy_test() -> Nil
 
   // The event ends, and the crate stays out of sight; the next one stands.
   let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 2)
-  let #(state, _) = talk_told(state, from, 17)
+  let #(state, talked) = talk_told(state, from, 17)
+  let #(state, _) = walk_over(state, talked)
   let #(state, _) = walks(state, rest_48683)
   let #(state, last) = talk_told(state, from, 18)
   assert counted_of(last, state, 1, 4642) == [1]
@@ -1635,11 +1660,8 @@ fn shows_him_at(
       started_ms: 7000,
       speed: 7.0,
     )
-  let assert [
-    CreatureAppeared(place:, ..),
-    CreatureMoved(path: rest),
-    ..
-  ] = news
+  let assert [CreatureAppeared(place:, ..), CreatureMoved(path: rest), ..] =
+    news
     as "he appears, then walks on"
   let here = in_wing(#(hugo_at.0 +. units, hugo_at.1))
   assert creature_path.distance(place, here) <. 0.1
@@ -1706,9 +1728,10 @@ pub fn a_walker_is_in_sight_along_its_whole_way_test() -> Nil {
       ]),
     ])
   let walker =
-    Spawn(..spawn_support.battle_beast(number: 1, x: 100.0), creature_id: Creature2Id(
-      68_886,
-    ))
+    Spawn(
+      ..spawn_support.battle_beast(number: 1, x: 100.0),
+      creature_id: Creature2Id(68_886),
+    )
   let standing = spawn_support.battle_beast(number: 2, x: 110.0)
   let state =
     map_support.in_map_with_walks(
