@@ -835,12 +835,9 @@ pub fn every_row_of_the_abilities_with_a_timed_caster_proxy_is_read_but_the_rows
   let unread =
     unread_rows_of(tables:, spell4_ids: [47_866, 58_586, 38_787, 39_180])
   let by_row = list.sort(unread, fn(a, b) { int.compare(a.0, b.0) })
-  assert list.map(by_row, fn(row) { row.0 })
-    == [85_311, 85_327, 123_744, 228_474]
-    as "47866's Proc 123744 sits behind a persistence prerequisite, 38787's Proc 228474 waits for an event the server does not raise and 39180's rows 85311 (Spell4 39185) and 85327 (Spell4 39189) are of effect type 5, which no rule reads"
-  let assert [first_type_5, second_type_5, persisted, waiting] = by_row
-  assert first_type_5.1 == Ok(spell_plan.LeftOut(why: spell_plan.TypeNotRead))
-  assert second_type_5.1 == Ok(spell_plan.LeftOut(why: spell_plan.TypeNotRead))
+  assert list.map(by_row, fn(row) { row.0 }) == [123_744, 228_474]
+    as "47866's Proc 123744 sits behind a persistence prerequisite and 38787's Proc 228474 waits for an event the server does not raise"
+  let assert [persisted, waiting] = by_row
   assert persisted.1
     == Ok(spell_plan.LeftOut(why: spell_plan.ProcBehindPersistence))
   let assert Ok(spell_plan.LeftOut(why: spell_plan.ProcKindWaits(..))) =

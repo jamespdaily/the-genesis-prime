@@ -148,10 +148,36 @@ pub type Formula {
 pub fn formula_of(
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(Formula, Nil) {
-  use multiplier <- result.map(float32.of_column(number: effect.data_bits00))
+  unsigned_base_formula(
+    effect:,
+    multiplier: effect.data_bits00,
+    base: effect.data_bits01,
+  )
+}
+
+/// A Transference row's formula (`Spell4Effects.effectType.5`): a damage row's, with the
+/// multiplier in dataBits02 and the flat base in dataBits03 (`0x140565600`).
+pub fn transference_formula_of(
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(Formula, Nil) {
+  unsigned_base_formula(
+    effect:,
+    multiplier: effect.data_bits02,
+    base: effect.data_bits03,
+  )
+}
+
+/// The formula of a row whose multiplier column is a float and whose base column is an
+/// unsigned integer, with the row's parameters.
+fn unsigned_base_formula(
+  effect effect: spell4_effects.Spell4Effects,
+  multiplier multiplier: Int,
+  base base: Int,
+) -> Result(Formula, Nil) {
+  use multiplier <- result.map(float32.of_column(number: multiplier))
   Formula(
     multiplier:,
-    base: unsigned_unit_value(number: effect.data_bits01),
+    base: unsigned_unit_value(number: base),
     parameters: parameters_of(effect:),
   )
 }

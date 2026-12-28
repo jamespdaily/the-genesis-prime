@@ -1089,7 +1089,8 @@ fn only_strike_and_delay(
           BossKit(..) -> Ok(Nil)
           Ordinary -> refused
         }
-      effect_kind.VitalModifier
+      effect_kind.Transference
+      | effect_kind.VitalModifier
       | effect_kind.Fluff
       | effect_kind.ForceRemove
       | effect_kind.PropertyModifier

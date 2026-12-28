@@ -92,30 +92,6 @@ fn asked(cast_id cast_id: Int, phase phase: Int) -> GoAsked {
   )
 }
 
-fn selection(
-  asked asked: GoAsked,
-  units units: List(Int),
-  damaging damaging: Bool,
-) -> Selection {
-  Selection(
-    asked:,
-    units: list.map(units, fn(unit_id) { Aimed(unit_id:, life: 3) }),
-    area: units,
-    blows: case damaging {
-      True -> [strike_support.damage_effect()]
-      False -> []
-    },
-    controls: [],
-    ticking: [],
-    gates: [],
-    players: [],
-    acts_on_each_unit: False,
-    leaves_out_primary: False,
-    heals: [],
-    stacks: [],
-  )
-}
-
 /// 12 seed bytes for each unit: the critical hit roll's 4 bytes, the deflect roll's, then
 /// the glance roll's (a number n is the fraction n / 2^32).
 fn entropy(rolls rolls: List(#(Int, Int, Int))) -> BitArray {
@@ -184,7 +160,7 @@ fn timers(effects effects: List(Effect)) -> List(strike.Effect) {
 pub fn a_go_that_strikes_several_creatures_tells_each_in_selection_order_with_its_own_rolls_and_arms_one_timer_test() -> Nil {
   use <- owned_test.run(5000)
   let chosen =
-    selection(
+    strike_support.selection(
       asked: asked(cast_id: 5, phase: 0),
       units: [10, 11, 12],
       damaging: True,
@@ -266,7 +242,7 @@ pub fn a_strike_tells_whether_its_player_is_dead_by_the_health_it_holds_test() -
     let #(_, effects) =
       strike.begin(
         strike: strike.new(),
-        selection: selection(
+        selection: strike_support.selection(
           asked: asked(cast_id: 5, phase: 0),
           units: [10],
           damaging: True,
@@ -396,7 +372,7 @@ pub fn a_hit_of_shreds_stage_proxy_works_9_at_the_novices_power_and_carries_the_
     strike.begin(
       strike: strike.new(),
       selection: Selection(
-        ..selection(
+        ..strike_support.selection(
           asked: asked(cast_id: 5, phase: 0),
           units: [10],
           damaging: False,
@@ -458,7 +434,7 @@ pub fn every_unit_of_a_go_is_told_the_same_unfinished_blow_test() -> Nil {
     )
   let chosen =
     Selection(
-      ..selection(
+      ..strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10, 11],
         damaging: True,
@@ -496,7 +472,7 @@ pub fn the_casters_vitals_at_the_go_are_in_the_blow_test() -> Nil {
   }
   let chosen =
     Selection(
-      ..selection(
+      ..strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: True,
@@ -533,7 +509,11 @@ pub fn answers_out_of_order_are_listed_in_selection_order_when_the_round_closes_
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(asked: go, units: [10, 11, 12], damaging: True),
+      selection: strike_support.selection(
+        asked: go,
+        units: [10, 11, 12],
+        damaging: True,
+      ),
       now_ms: 1000,
     )
   let key = fn(unit_id) {
@@ -583,7 +563,11 @@ pub fn a_creature_that_died_in_flight_is_left_out_and_the_count_is_not_refilled_
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(asked: go, units: [10, 11, 12], damaging: True),
+      selection: strike_support.selection(
+        asked: go,
+        units: [10, 11, 12],
+        damaging: True,
+      ),
       now_ms: 1000,
     )
   let key = fn(unit_id) {
@@ -625,7 +609,11 @@ pub fn a_silent_creature_is_left_out_at_the_deadline_on_a_driven_timer_test() ->
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(asked: go, units: [10, 11], damaging: True),
+      selection: strike_support.selection(
+        asked: go,
+        units: [10, 11],
+        damaging: True,
+      ),
       now_ms: 1000,
     )
   let #(state, _) =
@@ -662,7 +650,7 @@ pub fn the_timer_is_set_again_after_it_fired_with_a_round_still_waiting_test() -
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: True,
@@ -681,7 +669,11 @@ pub fn an_answer_for_a_closed_round_is_dropped_test() -> Nil {
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(asked: go, units: [10, 11], damaging: True),
+      selection: strike_support.selection(
+        asked: go,
+        units: [10, 11],
+        damaging: True,
+      ),
       now_ms: 1000,
     )
   let #(state, _) = strike.timer_fired(strike: state, now: at(ms: 2000))
@@ -701,7 +693,7 @@ pub fn a_later_phase_is_never_written_before_an_earlier_one_test() -> Nil {
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: True,
@@ -711,7 +703,7 @@ pub fn a_later_phase_is_never_written_before_an_earlier_one_test() -> Nil {
   let #(state, _) =
     begun(
       state:,
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 1),
         units: [11],
         damaging: True,
@@ -744,7 +736,7 @@ pub fn an_empty_selection_waits_behind_the_casts_earlier_rounds_test() -> Nil {
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: True,
@@ -754,7 +746,7 @@ pub fn an_empty_selection_waits_behind_the_casts_earlier_rounds_test() -> Nil {
   let #(state, empty) =
     begun(
       state:,
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 1),
         units: [],
         damaging: True,
@@ -774,7 +766,7 @@ pub fn the_one_strike_timer_moves_to_the_next_open_deadline_test() -> Nil {
   let #(state, first) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: True,
@@ -784,7 +776,7 @@ pub fn the_one_strike_timer_moves_to_the_next_open_deadline_test() -> Nil {
   let #(state, second) =
     begun(
       state:,
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 6, phase: 0),
         units: [11],
         damaging: True,
@@ -815,7 +807,7 @@ pub fn a_go_that_selects_no_foe_closes_at_once_with_no_tell_and_no_timer_test() 
   let #(_, effects) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [],
         damaging: True,
@@ -832,7 +824,7 @@ pub fn a_spell_that_only_selects_names_each_unit_at_once_without_a_tell_test() -
   let #(_, effects) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: False,
@@ -864,7 +856,7 @@ pub fn the_player_leaving_cancels_the_timer_and_drops_later_answers_test() -> Ni
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: True,
@@ -889,7 +881,7 @@ pub fn health_news_of_a_unit_of_an_open_round_is_held_until_the_rounds_go_test()
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10, 11],
         damaging: True,
@@ -940,7 +932,7 @@ pub fn a_closing_rounds_timer_effects_come_before_its_go_so_the_rounds_the_go_be
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: True,
@@ -959,7 +951,7 @@ pub fn a_closing_rounds_timer_effects_come_before_its_go_so_the_rounds_the_go_be
   let #(state, child) =
     begun(
       state:,
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 1),
         units: [10],
         damaging: True,
@@ -994,7 +986,7 @@ pub fn the_news_held_for_a_unit_is_dropped_when_the_unit_is_forgotten_test() -> 
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10, 11],
         damaging: True,
@@ -2020,9 +2012,12 @@ fn stunning(
   units units: List(Int),
   aim aim: spell_plan.Aim,
 ) -> Selection {
-  Selection(..selection(asked:, units:, damaging: False), controls: [
-    stun_row(aim:),
-  ])
+  Selection(
+    ..strike_support.selection(asked:, units:, damaging: False),
+    controls: [
+      stun_row(aim:),
+    ],
+  )
 }
 
 pub fn a_stun_with_no_damage_is_told_to_each_unit_with_the_next_instance_ids_of_the_casters_count_test() -> Nil {
@@ -2123,7 +2118,7 @@ pub fn union_control_row_is_both_a_restriction_and_a_told_state_test() -> Nil {
   // The caster is unit 7 (`strike_support.attacker`); the area holds units 10 and 11.
   let chosen =
     Selection(
-      ..selection(
+      ..strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10, 11],
         damaging: False,
@@ -2153,7 +2148,7 @@ pub fn a_knockback_control_is_told_with_its_drawn_move_and_the_strikers_place_te
     as "the spell's one state lands in phase 0"
   let chosen =
     Selection(
-      ..selection(
+      ..strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10, 11],
         damaging: False,
@@ -2249,7 +2244,7 @@ pub fn each_throwing_row_and_unit_takes_its_own_draw_bytes_test() -> Nil {
     spell_plan.CrowdControl(..first_row, effect_id: Spell4EffectsId(56_251))
   let chosen =
     Selection(
-      ..selection(
+      ..strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10, 11],
         damaging: False,
@@ -3072,7 +3067,7 @@ pub fn a_tick_while_the_last_is_open_closes_in_order_test() -> Nil {
   let #(state, _) =
     begun(
       state: strike.new(),
-      selection: selection(
+      selection: strike_support.selection(
         asked: asked(cast_id: 5, phase: 0),
         units: [10],
         damaging: True,
@@ -3813,7 +3808,11 @@ pub fn a_refused_stack_only_strike_leaves_its_place_answered_test() -> Nil {
     begun(
       state: strike.new(),
       selection: with_stacks(
-        selection: selection(asked: go, units: [10], damaging: False),
+        selection: strike_support.selection(
+          asked: go,
+          units: [10],
+          damaging: False,
+        ),
         units: [10],
       ),
       now_ms: 1000,
@@ -3837,7 +3836,11 @@ pub fn a_refused_stack_only_strike_leaves_its_place_answered_test() -> Nil {
     begun(
       state: strike.new(),
       selection: with_stacks(
-        selection: selection(asked: go, units: [10], damaging: True),
+        selection: strike_support.selection(
+          asked: go,
+          units: [10],
+          damaging: True,
+        ),
         units: [10],
       ),
       now_ms: 1000,
@@ -3862,7 +3865,7 @@ pub fn a_creature_told_a_stack_that_misses_the_deadline_is_left_out_and_listed_i
     begun(
       state: strike.new(),
       selection: with_stacks(
-        selection: selection(asked: go, units:, damaging: True),
+        selection: strike_support.selection(asked: go, units:, damaging: True),
         units: [10, 11, 12, 13, 14],
       ),
       now_ms: 1000,
@@ -3903,7 +3906,11 @@ pub fn a_push_off_marks_an_answered_place_and_leaves_a_waiting_one_test() -> Nil
     begun(
       state: strike.new(),
       selection: with_stacks(
-        selection: selection(asked: go, units: [10, 11], damaging: True),
+        selection: strike_support.selection(
+          asked: go,
+          units: [10, 11],
+          damaging: True,
+        ),
         units: [10, 11],
       ),
       now_ms: 1000,

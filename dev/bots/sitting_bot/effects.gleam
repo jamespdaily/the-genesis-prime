@@ -22,6 +22,10 @@
 ////   spell 0, which no Spell4 row has.
 //// - Gap: 0x937 (another unit's health) is not read; the bot's own vitals are
 ////   0x92f and 0x938.
+//// - Gap: a drain's damage and heal are in no go or tick but in a combat log
+////   entry (0x247 type 15), which is not read: a drain's row prints as an
+////   effect bit in its go, with no numbers, and its tick prints nothing
+////   (opcode.0x247.transference).
 //// - The deaths and loot grants the quest-item drop check judges are not effects either: `read_drop`
 ////   reads them for that check alone (`bots/sitting_bot/drop_checks`).
 //// - The replies the equip check judges are not effects: `read_equip` reads them for that check
