@@ -23,7 +23,7 @@ import gleam/order
 import gleam/result
 
 /// What a player asks of the finder.
-pub type Ask {
+pub type Ask(id) {
   /// Queue alone for the maps of the MatchingGameMap rows; `random` when it named none and
   /// these are the ones it may play.
   Queue(maps: List(Int), roles: Int, random: Bool)
@@ -35,6 +35,31 @@ pub type Ask {
   /// The answer to the ready window.
   Answer(accept: Bool)
   LeaveMatch
+  /// Start a vote to kick `target` out of the match.
+  StartKick(target: id)
+  /// A vote in the vote to kick `target`.
+  CastKick(target: id, yes: Bool)
+  /// Start a vote to disband the match.
+  StartDisband
+  /// A vote in the vote to disband.
+  CastDisband(yes: Bool)
+  /// The asker stands in its match's copy, whose dungeon's event has ended.
+  Finished
+}
+
+/// What a player is told of its match's votes.
+pub type VoteNews(id) {
+  KickStarted(starter: id, target: id)
+  KickCancelled
+  KickFailed
+  KickPassed
+  KickRefused(why: match_rule.KickRefusal)
+  DisbandStarted
+  /// The vote to disband is over without passing.
+  DisbandFailed
+  DisbandRefused(why: match_rule.DisbandRefusal)
+  /// A vote put the player out of its match: it is moved out of the copy at once.
+  PutOut
 }
 
 /// What a member answers to a role check.
@@ -112,6 +137,8 @@ pub type Notice(id) {
   /// The match it is in, shown to a player who enters the world.
   MatchShown(matching_game_map_id: Int)
   MatchLeft
+  MatchFinished
+  Voting(news: VoteNews(id))
 }
 
 /// How a player came into its match.
@@ -268,7 +295,7 @@ pub fn ask(
   state state: State(id, card),
   player player: id,
   card card: card,
-  ask ask: Ask,
+  ask ask: Ask(id),
   party party: Option(Party(id, card)),
   now now: Now,
 ) -> Done(id, card) {
@@ -300,6 +327,10 @@ pub fn ask(
           [Ignored("an answer with no ready check")],
         )
       }
+    StartKick(..) | CastKick(..) | StartDisband | CastDisband(..) | Finished -> #(
+      state,
+      [],
+    )
     LeaveMatch ->
       case place {
         Holding(..) -> unmatched(state, player)

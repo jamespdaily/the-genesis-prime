@@ -332,10 +332,12 @@ pub fn every_way_out_of_a_party_ends_the_match_for_that_player_test() -> Nil {
     [2],
     [1, 3],
   )
+  // A connected player of an unfinished match is kicked by a vote alone.
+  let finished = scenes.finishes(three, 1) |> scenes.cleared
   out(
     "is kicked",
     scenes.tell(
-      three,
+      finished,
       1,
       groups_rule.Kick(from: groups.id(1), group:, member: groups.id(2)),
     ),

@@ -453,6 +453,8 @@ fn next(
     finder_rule.Refused(..), _
     | finder_rule.LeftQueue, _
     | finder_rule.PartyLeftQueue(..), _
+    | finder_rule.MatchFinished, _
+    | finder_rule.Voting(..), _
     -> Some(at)
   }
 }

@@ -7,6 +7,32 @@ import gleam/dict.{type Dict}
 import gleam/list
 import gleam/result
 
+/// Why a vote to kick is refused.
+pub type KickRefusal {
+  /// The asker is in no match.
+  KickUnmatched
+  /// The match is finished, or has too few players.
+  KickDisabled
+  KickOneself
+  /// The target is not in the asker's match.
+  KickStranger
+  /// A vote of either kind runs.
+  KickRunning
+  /// The asker waits after a vote to kick it started.
+  KickStarterWaits(left_ms: Int)
+  /// The match waits after its last vote to kick.
+  KickMatchWaits(left_ms: Int)
+}
+
+/// Why a vote to disband is refused.
+pub type DisbandRefusal {
+  DisbandUnmatched
+  DisbandFinished
+  DisbandRunning
+  /// The asker waits after a failed vote to disband it started.
+  DisbandStarterWaits(left_ms: Int)
+}
+
 /// One match, its players in the order of its ready check.
 pub type Match(id, came) {
   Match(number: Int, map: Int, players: List(#(id, came)))

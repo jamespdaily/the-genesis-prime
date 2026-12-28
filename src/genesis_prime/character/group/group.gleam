@@ -1302,7 +1302,7 @@ fn asked_of_finder(
   group group: State,
   connection connection: ConnectionId,
   card card: fn(Int) -> Card,
-  ask ask: Option(finder_rule.Ask),
+  ask ask: Option(finder_rule.Ask(Identity)),
 ) -> List(Effect) {
   case ask, group.service {
     Some(ask), Up(watch:, me:) -> [

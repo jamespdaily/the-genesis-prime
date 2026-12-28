@@ -649,7 +649,7 @@ pub fn a_refused_ready_check_takes_the_whole_party_out_test() -> Nil {
 }
 
 /// Whether the service logs what the player's connection tells it, and sends nothing.
-fn only_logged(scene: Scene, number: Int, ask: finder_rule.Ask) -> Bool {
+fn only_logged(scene: Scene, number: Int, ask: finder_rule.Ask(groups_rule.Identity)) -> Bool {
   let assert Some(connection) = scenes.seat(scene, number).connection
   let #(_, done) =
     groups.told_at(

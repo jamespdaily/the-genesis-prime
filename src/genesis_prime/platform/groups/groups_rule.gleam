@@ -238,7 +238,7 @@ pub type Command {
   /// connection, which `ReportTaken` names.
   Report(from: Identity, request: Int, values: MemberValues)
   /// What the character of `card` asks of the group finder (`finder_rule`).
-  Finds(card: Card, ask: finder_rule.Ask)
+  Finds(card: Card, ask: finder_rule.Ask(Identity))
 }
 
 /// What the service sends a connection: a `Delivery` for the character `to`.
@@ -1591,7 +1591,7 @@ fn marked_values(state: State, roster: Roster) -> List(Changed) {
 fn found(
   state state: State,
   card card: Card,
-  ask ask: finder_rule.Ask,
+  ask ask: finder_rule.Ask(Identity),
   now now: Now,
 ) -> Done {
   let identity = card.identity

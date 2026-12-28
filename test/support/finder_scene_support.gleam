@@ -16,6 +16,22 @@ import genesis_prime/character/group/finder
 import genesis_prime/character/group/group
 import genesis_prime/character/residence/residence_map
 import genesis_prime/data/message/finder_asked.{type FinderAsked}
+import genesis_prime/data/message/finder_disband_refused.{FinderDisbandRefused}
+import genesis_prime/data/message/finder_disband_vote_failed.{
+  FinderDisbandVoteFailed,
+}
+import genesis_prime/data/message/finder_disband_vote_started.{
+  FinderDisbandVoteStarted,
+}
+import genesis_prime/data/message/finder_kick_refused.{FinderKickRefused}
+import genesis_prime/data/message/finder_kick_vote_cancelled.{
+  FinderKickVoteCancelled,
+}
+import genesis_prime/data/message/finder_kick_vote_failed.{FinderKickVoteFailed}
+import genesis_prime/data/message/finder_kick_vote_passed.{FinderKickVotePassed}
+import genesis_prime/data/message/finder_kick_vote_started.{
+  FinderKickVoteStarted,
+}
 import genesis_prime/data/message/finder_leave_all_queues.{FinderLeaveAllQueues}
 import genesis_prime/data/message/finder_leave_match.{FinderLeaveMatch}
 import genesis_prime/data/message/finder_leave_queue.{FinderLeaveQueue}
@@ -24,6 +40,7 @@ import genesis_prime/data/message/finder_leave_queue_as_group.{
 }
 import genesis_prime/data/message/finder_match_entered.{FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{FinderMatchExited}
+import genesis_prime/data/message/finder_match_finished.{FinderMatchFinished}
 import genesis_prime/data/message/finder_match_joined.{FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{FinderMatchReady}
@@ -43,6 +60,9 @@ import genesis_prime/data/message/finder_role_answer.{FinderRoleAnswer}
 import genesis_prime/data/message/finder_role_check.{FinderRoleCheck}
 import genesis_prime/data/message/finder_state.{FinderState}
 import genesis_prime/data/message/finder_teleport.{FinderTeleport}
+import genesis_prime/data/message/group_left.{GroupLeft}
+import genesis_prime/data/message/group_remove.{GroupRemove}
+import genesis_prime/data/message/group_remove_reason.{type GroupRemoveReason}
 import genesis_prime/data/message/match_queue_result
 import genesis_prime/data/message/match_type.{type MatchType}
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
@@ -644,7 +664,7 @@ fn delivered(scene: Scene, connection: Int, addressed: Addressed) -> Scene {
 /// The ids of the finder's frames.
 pub const finder_ids = [
   0x5df, 0x5e1, 0x5e3, 0x5ca, 0x5cc, 0x5bc, 0x5c0, 0x5c6, 0x5bf, 0x5dc, 0x5f1,
-  0x600,
+  0x600, 0x5be, 0x5d9, 0x60d, 0x612, 0x614, 0x616, 0x61a, 0x61f, 0x621, 0x623,
 ]
 
 /// Every frame the player was sent since the last `cleared`, in order.
@@ -885,4 +905,197 @@ pub fn left_frames() -> List(Frame) {
 /// The copy of Kel Voreth a player alone enters.
 pub fn own_copy(number: Int) -> MapId {
   MapId(world_id: kel_voreth_world, instance: number)
+}
+
+// ---- a match and its votes ----
+
+/// `seats` players, of whom the first `players` queued alone, waited for a full team in vain,
+/// accepted and arrived in the match's copy, with nothing told yet.
+pub fn matched(seats seats: Int, players players: Int) -> Scene {
+  let numbers = groups.numbers(players)
+  numbers
+  |> list.fold(new(seats), queue)
+  |> after(45_000)
+  |> accept_all(numbers)
+  |> inside(numbers)
+  |> cleared
+}
+
+/// Players 1 and 2 queue as a party the first leads, and 3 and 4 alone: they are one match,
+/// whose party is that of 1 and 2 with 3 and 4 added to it, all inside, with nothing told yet.
+pub fn matched_with_party() -> Scene {
+  new(4)
+  |> invite(1, 2)
+  |> press(1, queue_as_group_asked())
+  |> takes(1, 4)
+  |> takes(2, 4)
+  |> queue(3)
+  |> queue(4)
+  |> after(45_000)
+  |> accept_all([1, 2, 3, 4])
+  |> inside([1, 2, 3, 4])
+  |> cleared
+}
+
+/// The copy of Kel Voreth the player's match plays in.
+pub fn match_copy(scene: Scene, number: Int) -> MapId {
+  case group_id(scene, number) {
+    0 -> own_copy(number)
+    group -> MapId(world_id: kel_voreth_world, instance: -group)
+  }
+}
+
+/// Each of the players arrives in its match's copy.
+pub fn inside(scene: Scene, numbers: List(Int)) -> Scene {
+  list.fold(numbers, scene, fn(scene, number) {
+    arrive(scene, number, match_copy(scene, number))
+  })
+}
+
+/// The player is on its way into `map`: the groups are told it stands there, and it has not
+/// arrived.
+pub fn loading_into(scene: Scene, number: Int, map: MapId) -> Scene {
+  let seat = seat(scene, number)
+  let #(state, effects) =
+    group.syncs(
+      group: seat.group,
+      copy: map,
+      stand: residence_map.stand(tables: fixture_tables.shared(), map:),
+    )
+  carried(put(scene, number, Seat(..seat, group: state)), number, effects)
+}
+
+/// The player's connection asks the finder `ask` of the service.
+pub fn say(
+  scene: Scene,
+  number: Int,
+  ask: finder_rule.Ask(groups_rule.Identity),
+) -> Scene {
+  tell(scene, number, groups_rule.Finds(card: groups.card(number), ask:))
+}
+
+pub fn start_kick(scene: Scene, by: Int, target: Int) -> Scene {
+  say(scene, by, finder_rule.StartKick(groups.id(target)))
+}
+
+pub fn kick_vote(scene: Scene, by: Int, target: Int, yes: Bool) -> Scene {
+  say(scene, by, finder_rule.CastKick(target: groups.id(target), yes:))
+}
+
+pub fn start_disband(scene: Scene, by: Int) -> Scene {
+  say(scene, by, finder_rule.StartDisband)
+}
+
+pub fn disband_vote(scene: Scene, by: Int, yes: Bool) -> Scene {
+  say(scene, by, finder_rule.CastDisband(yes:))
+}
+
+/// The dungeon's event of the match's copy ends, as the player tells it.
+pub fn finishes(scene: Scene, number: Int) -> Scene {
+  say(scene, number, finder_rule.Finished)
+}
+
+/// The player's frames whose ids are among `ids`, in the order sent.
+pub fn ids_of(scene: Scene, number: Int, ids: List(Int)) -> List(Int) {
+  list.filter(frame_ids(scene, number), list.contains(ids, _))
+}
+
+pub fn kick_started_frame(by starter: Int, on target: Int) -> Frame {
+  message_support.encoded_frame(
+    finder_kick_vote_started.message_id,
+    finder_kick_vote_started.encode(FinderKickVoteStarted(
+      starter_realm_id: groups.realm,
+      starter_character_id: starter,
+      target_realm_id: groups.realm,
+      target_character_id: target,
+    )),
+  )
+}
+
+pub fn kick_cancelled_frame() -> Frame {
+  message_support.encoded_frame(
+    finder_kick_vote_cancelled.message_id,
+    finder_kick_vote_cancelled.encode(FinderKickVoteCancelled),
+  )
+}
+
+pub fn kick_failed_frame() -> Frame {
+  message_support.encoded_frame(
+    finder_kick_vote_failed.message_id,
+    finder_kick_vote_failed.encode(FinderKickVoteFailed),
+  )
+}
+
+pub fn kick_passed_frame() -> Frame {
+  message_support.encoded_frame(
+    finder_kick_vote_passed.message_id,
+    finder_kick_vote_passed.encode(FinderKickVotePassed),
+  )
+}
+
+pub fn kick_refused_frame(result result: Int, wait wait_ms: Int) -> Frame {
+  message_support.encoded_frame(
+    finder_kick_refused.message_id,
+    finder_kick_refused.encode(FinderKickRefused(
+      result: match_queue_result.from_value(result),
+      cooldown_ms: wait_ms,
+    )),
+  )
+}
+
+pub fn disband_started_frame() -> Frame {
+  message_support.encoded_frame(
+    finder_disband_vote_started.message_id,
+    finder_disband_vote_started.encode(FinderDisbandVoteStarted),
+  )
+}
+
+pub fn disband_failed_frame() -> Frame {
+  message_support.encoded_frame(
+    finder_disband_vote_failed.message_id,
+    finder_disband_vote_failed.encode(FinderDisbandVoteFailed),
+  )
+}
+
+pub fn disband_refused_frame(result result: Int, wait wait_ms: Int) -> Frame {
+  message_support.encoded_frame(
+    finder_disband_refused.message_id,
+    finder_disband_refused.encode(FinderDisbandRefused(
+      result: match_queue_result.from_value(result),
+      cooldown_ms: wait_ms,
+    )),
+  )
+}
+
+pub fn match_finished_frame() -> Frame {
+  message_support.encoded_frame(
+    finder_match_finished.message_id,
+    finder_match_finished.encode(FinderMatchFinished),
+  )
+}
+
+/// 0x42d: the player is out of the group `group`.
+pub fn group_left_frame(group: Int, reason: GroupRemoveReason) -> Frame {
+  message_support.encoded_frame(
+    group_left.message_id,
+    group_left.encode(GroupLeft(group_id: group, reason:)),
+  )
+}
+
+/// 0x450: the player `number` is out of the group `group`.
+pub fn member_removed_frame(
+  group: Int,
+  number: Int,
+  reason: GroupRemoveReason,
+) -> Frame {
+  message_support.encoded_frame(
+    group_remove.message_id,
+    group_remove.encode(GroupRemove(
+      group_id: group,
+      word_value: 0,
+      realm_id: groups.realm,
+      character_id: number,
+      reason:,
+    )),
+  )
 }

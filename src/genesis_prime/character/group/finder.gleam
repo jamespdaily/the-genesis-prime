@@ -131,7 +131,7 @@ pub fn asked(
   player player: Player,
   up up: Bool,
   asked asked: FinderAsked,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case asked {
     finder_asked.FinderQueue(message:) ->
       queue(
@@ -218,7 +218,7 @@ pub fn delivered(
   stands stands: Option(MapId),
   may_play may_play: fn(Int) -> Bool,
   world_of world_of: fn(Int) -> Result(Int, Nil),
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case notice {
     finder_rule.Queued(maps:, roles:, random:, as_party:, average_wait_ms:) ->
       unasked(
@@ -341,6 +341,7 @@ pub fn delivered(
         start: None,
         world_of:,
       ))
+    finder_rule.MatchFinished | finder_rule.Voting(..) -> unasked(#(state, []))
     finder_rule.MatchLeft ->
       unasked(#(Nowhere, [match_left(), state_frame(Nowhere)]))
   }
@@ -477,15 +478,15 @@ pub fn gaps() -> List(gap.Entry) {
 /// A button that asks the groups service and does nothing else.
 fn asks(
   state: State,
-  ask: finder_rule.Ask,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+  ask: finder_rule.Ask(Identity),
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   #(state, Some(ask), [])
 }
 
 /// A button that asks the groups service nothing.
 fn unasked(
   decided: #(State, List(Effect)),
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   #(decided.0, None, decided.1)
 }
 
@@ -526,7 +527,7 @@ fn queue(
   player: Player,
   up: Bool,
   wanted: Wanted,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case never_sent(player, wanted) {
     Some(why) -> #(state, None, [
       Log(LogWarning, "a queue the client never sends was refused: " <> why),
@@ -700,7 +701,7 @@ fn refused(state: State, result: MatchQueueResult) -> #(State, List(Effect)) {
 fn leave_queue_of(
   state: State,
   kind: MatchType,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case kind == match_type.Dungeon {
     True -> asks(state, finder_rule.LeaveQueue)
     False -> #(state, None, [
@@ -717,7 +718,7 @@ fn asks_roles(
   random random: Bool,
   leads leads: Bool,
   may_play may_play: fn(Int) -> Bool,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   let playable = list.filter(maps, may_play)
   let fits = case random {
     True -> playable != []
@@ -740,7 +741,7 @@ fn role_answer(
   state: State,
   player: Player,
   message: FinderRoleAnswer,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   let refused_answer = fn(why) {
     #(state, None, [Log(LogWarning, "a role answer was refused: " <> why)])
   }
@@ -773,7 +774,7 @@ fn role_answer(
 fn leave_match(
   state: State,
   player: Player,
-) -> #(State, Option(finder_rule.Ask), List(Effect)) {
+) -> #(State, Option(finder_rule.Ask(Identity)), List(Effect)) {
   case state {
     Matched(match) -> {
       let inside = match.inside && player.stands == Some(match.copy)
