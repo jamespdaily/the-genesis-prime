@@ -11,7 +11,6 @@
 
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/service/service
-import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/shared/creature/boss_ability.{Auto, Row, Special}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_turn
@@ -215,20 +214,13 @@ pub fn a_boss_childs_cast_reaches_the_player_as_its_own_cast_test() -> Nil {
   Nil
 }
 
-/// The kit of this boss as the committed boss_ability rows hold it (migration 0128).
-fn committed_kit(
-  database database: String,
-  creature_id creature_id: Int,
-) -> List(boss_ability.Row) {
-  let assert Ok(rows) =
-    content_boss_ability.rows(db: content_support.connect(database:))
-    as "the query ran"
-  list.filter(rows, fn(row) { row.creature_id == creature_id })
-}
-
 pub fn stormtalon_and_ondu_cast_their_fields_from_the_kits_test() -> Nil {
   use <- owned_test.run(60_000)
-  let database = database_support.new_database(on: database_support.shared())
+  // The kits as the committed boss_ability rows hold them (migration 0128).
+  let kits =
+    content_support.boss_ability_rows(
+      database: database_support.new_database(on: database_support.shared()),
+    )
   // The boss, its field, the field's go count (`0x14053d1f0`) and how long the fight is run:
   // past the kit's first time of the field (58,000 and 15,000 ms), the casts that hold its
   // attack tick up, its 10 s and the strikes, and short of its second time.
@@ -243,7 +235,7 @@ pub fn stormtalon_and_ondu_cast_their_fields_from_the_kits_test() -> Nil {
           spawns: [
             spawn_support.boss_started(
               tables: character_tables.content_tables(),
-              rows: committed_kit(database:, creature_id:),
+              rows: list.filter(kits, fn(row) { row.creature_id == creature_id }),
             ),
           ],
           respawn_ms: 600_000,
