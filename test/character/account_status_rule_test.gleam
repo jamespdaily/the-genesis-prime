@@ -165,7 +165,7 @@ fn table(
         Absent | Here(..) -> Error(Nil)
       }
     })
-  Ok(LookedUp(players:, hidden:, start:, age_ms:))
+  Ok(LookedUp(..who_support.looked_up(players:), hidden:, start:, age_ms:))
 }
 
 /// What one frame of the account friends' status tells the client.

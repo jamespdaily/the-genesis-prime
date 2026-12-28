@@ -39,7 +39,6 @@ import support/game_connection_support
 import support/path_change_support as path_support
 import support/spell_tables
 import tools/owned_test
-import unit/life/player_life_support
 
 /// The news that another player, of the unit id `unit_id`, appeared beside `viewer` in no
 /// group.
@@ -55,11 +54,9 @@ fn appeared(
     )
   PeerNews(
     unit_id:,
-    news: unit_news.Appeared(
+    news: game_connection_support.appeared(
       unit: UnitCreatePlayer(..seen, unit_id:, group_id: 0),
       generation: generation.first(),
-      ride: None,
-      place: player_life_support.place(),
     ),
   )
 }

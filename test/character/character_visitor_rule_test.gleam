@@ -54,13 +54,11 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{
   type HeldDecor, FreeDecor, HeldDecor, HomeRead, NoOwner,
 }
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/friendship/friend_tell
 import genesis_prime/shared/friendship/neighbour_tell
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/map_answer
-import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/shared/unit/unit_report
@@ -75,6 +73,7 @@ import support/decor_entry_support
 import support/decor_rule_support
 import support/facts_support
 import support/friendship_support
+import support/game_connection_support
 import support/house_door_support
 import support/item_builder
 import support/neighbour_support
@@ -1445,13 +1444,8 @@ pub fn a_visitor_is_in_the_homes_group_while_it_visits_test() -> Nil {
       character_message.MapLost(
         from: shown.unit,
         carried: unit_carried.Carried(
-          move_seq: 0,
+          ..game_connection_support.carried(),
           report_seq: 5,
-          unrelayed_logged: set.new(),
-          sprint_setting: sprint_rule.sprint_setting,
-          charges: ability_charges.new(),
-          camping: False,
-          moving: False,
         ),
         report: a_report(shown),
       ),

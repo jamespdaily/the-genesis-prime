@@ -206,6 +206,12 @@ import genesis_prime/data/message/group_operation_result.{
 }
 import genesis_prime/data/message/group_remove.{type GroupRemove}
 import genesis_prime/data/message/group_request_result.{type GroupRequestResult}
+import genesis_prime/data/message/guild_bank_item_added.{type GuildBankItemAdded}
+import genesis_prime/data/message/guild_bank_item_count.{type GuildBankItemCount}
+import genesis_prime/data/message/guild_bank_item_removed.{
+  type GuildBankItemRemoved,
+}
+import genesis_prime/data/message/guild_bank_tab.{type GuildBankTab}
 import genesis_prime/data/message/guild_bank_tab_count.{type GuildBankTabCount}
 import genesis_prime/data/message/guild_bank_tab_names.{type GuildBankTabNames}
 import genesis_prime/data/message/guild_funds.{type GuildFunds}
@@ -797,6 +803,10 @@ pub type ServerMessage {
   StorePurchaseHistory(message: StorePurchaseHistory)
   ItemRunesChanged(message: ItemRunesChanged)
   RuneResult(message: RuneResult)
+  GuildBankTab(message: GuildBankTab)
+  GuildBankItemAdded(message: GuildBankItemAdded)
+  GuildBankItemRemoved(message: GuildBankItemRemoved)
+  GuildBankItemCount(message: GuildBankItemCount)
   GuildBankTabCount(message: GuildBankTabCount)
   GuildBankTabNames(message: GuildBankTabNames)
   GuildPerkUnlocked(message: GuildPerkUnlocked)
@@ -1763,6 +1773,28 @@ pub fn decode(
     0x056D ->
       decoded(body, message_id, item_runes_changed.decode, ItemRunesChanged)
     0x085D -> decoded(body, message_id, rune_result.decode, RuneResult)
+    0x047A -> decoded(body, message_id, guild_bank_tab.decode, GuildBankTab)
+    0x046F ->
+      decoded(
+        body,
+        message_id,
+        guild_bank_item_added.decode,
+        GuildBankItemAdded,
+      )
+    0x0470 ->
+      decoded(
+        body,
+        message_id,
+        guild_bank_item_removed.decode,
+        GuildBankItemRemoved,
+      )
+    0x0476 ->
+      decoded(
+        body,
+        message_id,
+        guild_bank_item_count.decode,
+        GuildBankItemCount,
+      )
     0x0478 ->
       decoded(body, message_id, guild_bank_tab_count.decode, GuildBankTabCount)
     0x0479 ->
@@ -2088,6 +2120,10 @@ pub fn name(message: ServerMessage) -> String {
     StorePurchaseHistory(..) -> "store_purchase_history"
     ItemRunesChanged(..) -> "item_runes_changed"
     RuneResult(..) -> "rune_result"
+    GuildBankTab(..) -> "guild_bank_tab"
+    GuildBankItemAdded(..) -> "guild_bank_item_added"
+    GuildBankItemRemoved(..) -> "guild_bank_item_removed"
+    GuildBankItemCount(..) -> "guild_bank_item_count"
     GuildBankTabCount(..) -> "guild_bank_tab_count"
     GuildBankTabNames(..) -> "guild_bank_tab_names"
     GuildPerkUnlocked(..) -> "guild_perk_unlocked"

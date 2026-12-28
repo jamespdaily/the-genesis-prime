@@ -14,7 +14,7 @@ import genesis_prime/data/message/item_charges_changed.{ItemChargesChanged}
 import genesis_prime/data/message/item_count_changed.{ItemCountChanged}
 import genesis_prime/data/message/item_durability_changed.{ItemDurabilityChanged}
 import genesis_prime/data/message/item_removed.{ItemRemoved}
-import genesis_prime/data/message/shared_item.{SharedItem}
+import genesis_prime/data/message/shared_item.{type SharedItem, SharedItem}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store
@@ -66,15 +66,28 @@ pub const crafting = 17
 /// (`Item.CodeEnumItemUpdateReason`).
 pub const mail = 20
 
-/// 0x111 for a stored item, added for `reason`, with its stored words (see
-/// `item_added_frame`), the random-stat and rune slot words as `sent_words.of` gives them,
-/// and as its time left its moment less `now_unix_ms`.
+/// The reason of the frames that tell an item moved between the bags and the guild bank: 22
+/// GuildBank (`Item.CodeEnumItemUpdateReason`).
+pub const guild_bank = 22
+
+/// 0x111 for a stored item, added for `reason`, as `shared_item_of` reads it.
 pub fn held_item_frame(
   tables tables: table_store.Tables,
   item item: store.HeldItem,
   now_unix_ms now_unix_ms: Int,
   reason reason: Int,
 ) -> Frame {
+  added_frame(shared_item_of(tables:, item:, now_unix_ms:), reason:)
+}
+
+/// A stored item as the client keeps one, with its stored words (see `shared_item`), the
+/// random-stat and rune slot words as `sent_words.of` gives them, and as its time left its
+/// moment less `now_unix_ms`.
+pub fn shared_item_of(
+  tables tables: table_store.Tables,
+  item item: store.HeldItem,
+  now_unix_ms now_unix_ms: Int,
+) -> SharedItem {
   let sent =
     sent_words.of(
       tables:,
@@ -82,7 +95,7 @@ pub fn held_item_frame(
       item_guid: item.item_guid,
       words: item.words,
     )
-  item_added_frame(
+  shared_item(
     item_guid: item.item_guid,
     item_id: item.item2_id.value,
     location: item.location,
@@ -100,19 +113,10 @@ pub fn held_item_frame(
       most: durability.most_of(tables:, item:),
       lost: item.words.durability_lost,
     ),
-    reason:,
   )
 }
 
-/// 0x111 for an item the character holds, with the fraction `durability` of its most
-/// durability left (`opcode.0x111.durability`; 1.0 for an ability), added for `reason`,
-/// carrying the item's random-stat word (`opcode.0x111.shared_item_random_stats`) and rune
-/// slot word (`opcode.0x111.rune_words`; both 0 for an ability),
-/// the charges it has left (`opcode.0x111.charges`; 0 for an ability, which has none) and
-/// its flags byte (`opcode.0x111.shared_item_unnamed`; 0 for an ability) and the milliseconds
-/// it has left to run out (`opcode.0x111.time_left`; 0 for an item that does not, and for an
-/// ability). Every other value
-/// the client's code does not name is 0 (`opcode.0x111.shared_item_unnamed`), the lists empty.
+/// 0x111 for an item the character holds, added for `reason` (see `shared_item`).
 pub fn item_added_frame(
   item_guid item_guid: Int,
   item_id item_id: Int,
@@ -127,6 +131,54 @@ pub fn item_added_frame(
   durability durability: Float,
   reason reason: Int,
 ) -> Frame {
+  added_frame(
+    shared_item(
+      item_guid:,
+      item_id:,
+      location:,
+      bag_index:,
+      stack_count:,
+      sent:,
+      charges:,
+      item_flags:,
+      time_left_ms:,
+      refund:,
+      durability:,
+    ),
+    reason:,
+  )
+}
+
+fn added_frame(item: SharedItem, reason reason: Int) -> Frame {
+  let body =
+    bit_stream.must(
+      ItemAdded(held_item: held_item.HeldItem(item:, reason:)),
+      item_added.encode,
+    )
+  Frame(message_id: item_added.message_id, body:)
+}
+
+/// An item with the fraction `durability` of its most durability left
+/// (`opcode.0x111.durability`; 1.0 for an ability), its random-stat word
+/// (`opcode.0x111.shared_item_random_stats`) and rune slot word (`opcode.0x111.rune_words`;
+/// both 0 for an ability), the charges it has left (`opcode.0x111.charges`; 0 for an ability,
+/// which has none), its flags byte (`opcode.0x111.shared_item_unnamed`; 0 for an ability) and
+/// the milliseconds it has left to run out (`opcode.0x111.time_left`; 0 for an item that does
+/// not, and for an ability). Every other value the client's code does not name is 0
+/// (`opcode.0x111.shared_item_unnamed`), the lists empty.
+fn shared_item(
+  item_guid item_guid: Int,
+  item_id item_id: Int,
+  location location: Int,
+  bag_index bag_index: Int,
+  stack_count stack_count: Int,
+  sent sent: sent_words.SentWords,
+  charges charges: Int,
+  item_flags item_flags: Int,
+  time_left_ms time_left_ms: Int,
+  refund refund: Option(item_refund.Offer),
+  durability durability: Float,
+) -> SharedItem {
   let #(window_ms, kind, amount, currency_type_id) = case refund {
     Some(item_refund.Offer(window_ms:, unit_price:, currency_type_id:)) -> #(
       window_ms,
@@ -136,42 +188,34 @@ pub fn item_added_frame(
     )
     None -> #(0, 0, 0, 0)
   }
-  let body =
-    bit_stream.must(
-      ItemAdded(held_item: held_item.HeldItem(
-        item: SharedItem(
-          item_guid:,
-          crafter_character_id: sent.crafter_character_id,
-          item_id:,
-          location:,
-          bag_index:,
-          stack_count:,
-          charges:,
-          random_stats: sent.random_stats,
-          rune_slots: sent.rune_slots,
-          field_10: 0,
-          durability: float32.to_bits(durability),
-          dye_channels: 0,
-          item_flags:,
-          refund_window_ms: window_ms,
-          time_left_ms:,
-          soulbound_trade_window_ms: 0,
-          refund_cost_0_kind: kind,
-          refund_cost_0_value_a: amount,
-          refund_cost_0_value_b: currency_type_id,
-          refund_cost_1_kind: 0,
-          refund_cost_1_value_a: 0,
-          refund_cost_1_value_b: 0,
-          budget_item_id: sent.core_item2_id,
-          stat_multipliers: sent.multipliers,
-          socketed_rune_item_ids: sent.rune_item_ids,
-          field_27: 0,
-        ),
-        reason:,
-      )),
-      item_added.encode,
-    )
-  Frame(message_id: item_added.message_id, body:)
+  SharedItem(
+    item_guid:,
+    crafter_character_id: sent.crafter_character_id,
+    item_id:,
+    location:,
+    bag_index:,
+    stack_count:,
+    charges:,
+    random_stats: sent.random_stats,
+    rune_slots: sent.rune_slots,
+    field_10: 0,
+    durability: float32.to_bits(durability),
+    dye_channels: 0,
+    item_flags:,
+    refund_window_ms: window_ms,
+    time_left_ms:,
+    soulbound_trade_window_ms: 0,
+    refund_cost_0_kind: kind,
+    refund_cost_0_value_a: amount,
+    refund_cost_0_value_b: currency_type_id,
+    refund_cost_1_kind: 0,
+    refund_cost_1_value_a: 0,
+    refund_cost_1_value_b: 0,
+    budget_item_id: sent.core_item2_id,
+    stat_multipliers: sent.multipliers,
+    socketed_rune_item_ids: sent.rune_item_ids,
+    field_27: 0,
+  )
 }
 
 /// The 0x17F that gives a held item's stack its new count, with the reason the client

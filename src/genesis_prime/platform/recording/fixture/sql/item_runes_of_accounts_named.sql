@@ -1,5 +1,6 @@
 -- The item_runes rows of the items `items_of_characters_of_accounts_named.sql` lists, in the
--- order of their guids, with every column: the runes a filled item keeps beside its row.
+-- order of their guids, with every column: the rune slots an item keeps beside its row once
+-- its slots or runes were changed.
 select
   item_guid,
   slot_word,

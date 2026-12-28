@@ -32,7 +32,8 @@ select
     order by tab.tab
   ) as bank_tabs,
   coalesce(used.money_taken, 0) as money_taken,
-  coalesce(used.repair_spent, 0) as repair_spent
+  coalesce(used.repair_spent, 0) as repair_spent,
+  coalesce(used.items_taken, '{0,0,0,0,0}') as items_taken
 from "character".guild_member as member
 join "character".guild as guild on guild.guild_id = member.guild_id
 join character on character.character_id = member.character_id

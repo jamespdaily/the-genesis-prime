@@ -113,5 +113,11 @@ pub const after_unit = [
   Route(0x0828, ItemStore, []),
   Route(0x082E, ItemStore, []),
   Route(0x085B, RuneSlots, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x0859, RuneSlots, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x085A, RuneSlots, [PictureFact, LifeFact, PlaceFact]),
+  Route(0x085C, RuneSlots, [PictureFact, LifeFact, PlaceFact]),
   Route(0x04A8, GuildBank, [PictureFact, PlaceFact]),
+  Route(0x0477, GuildBank, [PictureFact, PlaceFact]),
+  Route(0x0471, GuildBank, [PictureFact, PlaceFact]),
+  Route(0x0473, GuildBank, [PictureFact, PlaceFact]),
 ]

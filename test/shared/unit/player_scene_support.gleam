@@ -1034,36 +1034,7 @@ fn store_answered(
 fn store_answer(request request: store.Request) -> step.Outcome(Answer) {
   case request {
     store.Move(request: store.SavePlace(..)) -> connection_support.place_saved()
-    store.Login(..)
-    | store.Select(..)
-    | store.World(..)
-    | store.Items(..)
-    | store.AccountItems(..)
-    | store.Schematics(..)
-    | store.TaxiNodes(..)
-    | store.Tradeskills(..)
-    | store.Talents(..)
-    | store.Achievements(..)
-    | store.PathMissions(..)
-    | store.Titles(..)
-    | store.Bind(..)
-    | store.Friendships(..)
-    | store.Neighbours(..)
-    | store.Mail(..)
-    | store.Support(..)
-    | store.Chat(..)
-    | store.KeySets(..)
-    | store.OwnStatusWrite(..)
-    | store.AccountFriends(..)
-    | store.Residence(..)
-    | store.Homes(..)
-    | store.Info(..)
-    | store.Guilds(..)
-    | store.GridCraft(..)
-    | store.Decor(..)
-    | store.Market(..)
-    | store.AuctionHouse(..) ->
-      panic as "the scene answers the store's save of a camp and no other ask"
+    _ -> panic as "the scene answers the store's save of a camp and no other ask"
   }
 }
 

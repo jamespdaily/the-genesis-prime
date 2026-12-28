@@ -142,6 +142,7 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
   assert entry(held) == None
   let player =
     guild.Player(
+      ..guilds.player(1),
       connection: rules.connection,
       character_id: held.character_id,
       name: held.loaded.name,
@@ -149,7 +150,6 @@ pub fn the_who_row_holds_the_name_of_the_characters_guild_test() -> Nil {
       session_epoch: held.saves.session_epoch,
       level: 3,
       path: held.loaded.path,
-      tables: rules.tables,
     )
   let entered = guild.entered(state: held.guild, player:, realm_id: 1).0
   let #(member, _) =

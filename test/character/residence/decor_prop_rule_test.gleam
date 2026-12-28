@@ -47,18 +47,16 @@ import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store.{
   type HeldDecor, DecorPosition, DecorRotation, FreeDecor, HeldDecor, Placement,
 }
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/map_answer
-import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/set
 import support/character_rule_driver_support as driver
 import support/character_tables
 import support/decor_entry_support
 import support/decor_rule_support
+import support/game_connection_support
 import tools/owned_test
 
 const residence_id = 9
@@ -918,13 +916,8 @@ pub fn a_lost_map_clears_the_held_props_and_late_reports_are_quiet_test() {
       character_message.MapLost(
         from: state.unit,
         carried: unit_carried.Carried(
-          move_seq: 0,
+          ..game_connection_support.carried(),
           report_seq: 5,
-          unrelayed_logged: set.new(),
-          sprint_setting: sprint_rule.sprint_setting,
-          charges: ability_charges.new(),
-          camping: False,
-          moving: False,
         ),
         report: unit_report.Report(
           revision: 5,

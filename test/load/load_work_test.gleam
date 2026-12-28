@@ -195,10 +195,18 @@ fn variant_of(line line: String) -> Result(String, Nil) {
   }
 }
 
-/// The variants of the map's type `type_name`, from its source.
-fn variants_of(type_name type_name: String) -> List(String) {
+/// The source of the map's message module.
+fn map_messages() -> String {
   let assert Ok(source) = simplifile.read("src/genesis_prime/map/message.gleam")
     as "the map's message module"
+  source
+}
+
+/// The variants of the type `type_name` in `source`.
+fn variants_of(
+  source source: String,
+  type_name type_name: String,
+) -> List(String) {
   let assert [_, after] =
     string.split(source, "\npub type " <> type_name <> " {\n")
     as { "the " <> type_name <> " type" }
@@ -209,32 +217,49 @@ fn variants_of(type_name type_name: String) -> List(String) {
 /// The kinds of input the map handles: the variants of its `Message` but `Tells`, which holds
 /// the variants of `Told`, and of `Told` but `FromCharacter`, which holds the variants of
 /// `CharacterTold`; the two wrappers have no handler of their own.
-fn message_variants() -> List(String) {
+fn message_variants(source source: String) -> List(String) {
   list.append(
-    list.filter(variants_of(type_name: "Message"), fn(variant) {
+    list.filter(variants_of(source:, type_name: "Message"), fn(variant) {
       variant != "Tells"
     }),
     list.append(
-      list.filter(variants_of(type_name: "Told"), fn(variant) {
+      list.filter(variants_of(source:, type_name: "Told"), fn(variant) {
         variant != "FromCharacter"
       }),
-      variants_of(type_name: "CharacterTold"),
+      variants_of(source:, type_name: "CharacterTold"),
     ),
   )
 }
 
+/// The types of `types` that the reader finds no variant of in `source`.
+fn types_without_variants(
+  source source: String,
+  types types: List(String),
+) -> List(String) {
+  list.filter(types, fn(type_name) { variants_of(source:, type_name:) == [] })
+}
+
+pub fn a_type_the_reader_finds_no_variant_of_fails_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The variant of the second type is indented too far for the reader.
+  let source =
+    "\npub type Told {\n  Moved(x: Int)\n}\n\npub type CharacterTold {\n    Chatted\n}\n"
+  assert types_without_variants(source:, types: ["Told", "CharacterTold"])
+    == ["CharacterTold"]
+}
+
 pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
   use <- owned_test.run(10_000)
-  let variants = message_variants()
-  // `TalkedInCopy`, a player's talk that an event's goal holds, makes them 33.
-  assert list.length(variants) == 33
-    as {
-      "the Message, Told and CharacterTold types have 33 variants but Tells and FromCharacter, found "
-      <> string.join(variants, " ")
-    }
-  assert list.contains(variants_of(type_name: "Message"), "Tells")
+  let source = map_messages()
+  let variants = message_variants(source:)
+  assert types_without_variants(source:, types: [
+      "Message", "Told", "CharacterTold",
+    ])
+    == []
+    as "the reader finds a variant of each type"
+  assert list.contains(variants_of(source:, type_name: "Message"), "Tells")
     as "the Message type holds the tells in Tells"
-  assert list.contains(variants_of(type_name: "Told"), "FromCharacter")
+  assert list.contains(variants_of(source:, type_name: "Told"), "FromCharacter")
     as "the Told type holds the character's tells in FromCharacter"
   let named =
     list.filter_map(load_work.rows(), fn(row: Row) {
@@ -244,6 +269,8 @@ pub fn every_message_the_rule_handles_has_a_row_test() -> Nil {
     assert list.contains(named, variant)
       as { "a handler row for the message " <> variant }
   })
+  assert list.filter(named, fn(name) { !list.contains(variants, name) }) == []
+    as "no handler row is left of a message that is gone"
   list.each(load_work.rows(), fn(row: Row) {
     assert row.handlers != []
       as { "the row " <> row.kind <> " names a handler" }

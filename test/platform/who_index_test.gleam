@@ -17,7 +17,6 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/who_index.{
   type Message, type Outgoing, type State, type WhoRow, Enter, Exit, Put, Remove,
-  WhoRow,
 }
 import gleam/dict.{type Dict}
 import gleam/int
@@ -26,6 +25,7 @@ import gleam/string
 import qcheck
 import root/ask_support
 import support/connection_rule_support as support
+import support/who_support
 import tools/owned_test
 
 const first = ConnectionId(1)
@@ -40,13 +40,7 @@ fn row(
   connection connection: step.ConnectionId,
   name name: String,
 ) -> WhoRow(String) {
-  WhoRow(
-    character_id: character,
-    connection:,
-    player: name,
-    hides: who_index.hides_nobody(),
-    account_id: 1000 + character,
-  )
+  who_support.who_row(character:, connection:, player: name)
 }
 
 fn told(

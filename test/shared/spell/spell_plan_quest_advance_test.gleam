@@ -6,7 +6,8 @@
 //// - Spell4 24501 (the Experimental Loftite Railgun): 89873 (quest 3769 index 0, amount 1,
 ////   delayTime 6000, every phase, aimed at the caster 1), 89874 (quest 3785 index 0, amount 1,
 ////   delayTime 0, caster apply prerequisite 14533) and 89875 (a DespawnUnit, type 97, aimed at
-////   the primary target 2), 89883 (type 71, which no rule reads).
+////   the primary target 2), 89883 (type 71, listed like a Fluff row and acted on by no rule,
+////   `Spell4Effects.effectType.71`).
 //// - Spell4 45904 (Ignite Tower 2): 107313 (quest 8262 index 2, amount 2, delayTime 1500,
 ////   every phase).
 //// - `Spell4Effects.targetFlags` (a guess, the client has no reader of the column): bit 1 the
@@ -22,6 +23,7 @@ import genesis_prime/shared/spell/spell_plan.{
   QuestAdvance, QuestAdvanceEffect,
 }
 import genesis_prime/shared/spell/spend
+import gleam/int
 import gleam/list
 import gleam/option.{None}
 import support/spell_tables
@@ -83,8 +85,9 @@ pub fn a_type_42_row_plans_its_quest_index_amount_delay_and_gate_test() -> Nil {
     )
     == [89_875]
     as "the spell's DespawnUnit row 89875 keeps its kind"
-  assert list.length(railgun.effects) == 3
-    as "the plan holds the two advances and the despawn: the type 71 row 89883 is read by no rule"
+  assert list.sort(spell_tables.listed_effect_ids(spell: railgun), int.compare)
+    == [89_873, 89_874, 89_875, 89_883]
+    as "the plan holds the two advances, the despawn and the type 71 row 89883, which is kept for its time and acted on by no rule"
   let tower = spell_tables.client_spell(spell4_id: 45_904)
   assert list.map(
       spell_plan.payloads(spell: tower, as_kind: spell_plan.as_quest_advance),

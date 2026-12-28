@@ -22,10 +22,11 @@ import genesis_prime/shared/unit/unit_news.{
 }
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, Some}
 import map/map_support
 import support/character_support
 import support/connection_rule_support as support
+import support/game_connection_support
 import support/map_spawn_support as spawns
 import support/place_support
 import support/unit_support
@@ -148,9 +149,8 @@ pub fn appeared(
   owner owner: Int,
   generation generation: Generation,
 ) -> PeerNews {
-  PeerNews(
-    unit_id: unit_of(connection: owner),
-    news: Appeared(
+  let assert Appeared(..) as bare =
+    game_connection_support.appeared(
       unit: player_unit.create(
         unit: unit_support.bare_unit(
           character: character_support.character(number: owner),
@@ -161,9 +161,10 @@ pub fn appeared(
         realm_id: 1,
       ),
       generation:,
-      ride: None,
-      place: place_support.live_character_place(),
-    ),
+    )
+  PeerNews(
+    unit_id: unit_of(connection: owner),
+    news: Appeared(..bare, place: place_support.live_character_place()),
   )
 }
 

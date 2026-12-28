@@ -1,24 +1,32 @@
 //// The frames of a guild bank, which a member's connection writes
 //// (`genesis_prime/character/guild/guild`): the influence and money (0x48D), what the player
-//// has taken today (0x4A1), the lines of its money log (0x489), and the count (0x478) and
-//// names (0x479) of its tabs and the perk a purchase unlocks (0x4BD). Also the reading of the
-//// amount of the client's money move (0x4A8) and of the key of its log request, the perks that
-//// are bank tabs and the table rows a guild's influence turns on.
+//// has taken today (0x4A1), the lines of a log (0x489), the count (0x478) and names (0x479) of
+//// its tabs and the perk a purchase unlocks (0x4BD), a tab's content (0x47A) and its changes
+//// (0x46F, 0x470, 0x476). Also the reading of the amount of the client's money move (0x4A8)
+//// and of the key of its log request, the perks that are bank tabs and the table rows the bank
+//// and a guild's influence turn on.
 ////
 //// ```
 //// 0x7EA {banker, 72} ──▶ the banker's window is held; the client opens it itself
 //// 0x4A8 ──▶ checked ──▶ BankMoney asked of the guilds service ──▶ 0x919
 ////                        every member online ◀── FundsChanged ──▶ 0x48D
 ////                                  the asker ◀── BankUseChanged ──▶ 0x4A1
-//// 0x4B1 {31, 1000} ──▶ BankLog ──▶ 0x489
+//// 0x477 {tab} ──▶ BankTab ──▶ 0x47A
+//// 0x473 / 0x471 ──▶ checked (guild/guild_items) ──▶ BankItem asked ──▶ the bags' frames
+////                        every member online ◀── BankItemsChanged ──▶ 0x470, 0x46F, 0x476
+//// 0x4B1 {31, 1000 or 100000 + 1000 x tab} ──▶ BankLog ──▶ 0x489
 //// 0x4B1 {25, perk} ──▶ BuyTab  ──▶ every member online ──▶ 0x48D, 0x478, 0x4BD, 0x4C9
 //// 0x4B3 {22, tab}  ──▶ NameTab ──▶ every member online ──▶ 0x479
 //// ```
 
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/guild_bank_item_added.{GuildBankItemAdded}
+import genesis_prime/data/message/guild_bank_item_count.{GuildBankItemCount}
+import genesis_prime/data/message/guild_bank_item_removed.{GuildBankItemRemoved}
 import genesis_prime/data/message/guild_bank_state.{
   type GuildBankState, GuildBankState,
 }
+import genesis_prime/data/message/guild_bank_tab.{GuildBankTab}
 import genesis_prime/data/message/guild_bank_tab_count.{GuildBankTabCount}
 import genesis_prime/data/message/guild_bank_tab_names.{GuildBankTabNames}
 import genesis_prime/data/message/guild_funds.{GuildFunds}
@@ -26,6 +34,7 @@ import genesis_prime/data/message/guild_log.{GuildLog}
 import genesis_prime/data/message/guild_log_entry.{GuildLogEntry}
 import genesis_prime/data/message/guild_own_bank_state.{GuildOwnBankState}
 import genesis_prime/data/message/guild_perk_unlocked.{GuildPerkUnlocked}
+import genesis_prime/data/message/shared_item.{type SharedItem}
 import genesis_prime/data/table/guild_perk
 import genesis_prime/data/table/id.{GuildPerkId}
 import genesis_prime/data/table/loader/formula_requirement
@@ -60,6 +69,13 @@ const cap_formula = 744
 
 /// The GameFormula row of the daily bonus: dataint0 is the pool and datafloat0 the factor.
 const bonus_formula = 1020
+
+/// The GameFormula row whose dataint0 is the slots of one tab.
+const slots_formula = 644
+
+/// The GameFormula rows whose dataint0 is the withdrawals a day that a rank's limit indexes 1
+/// to 6 allow, in the order of the indexes.
+const daily_formulas = [757, 758, 759, 760, 761, 762]
 
 /// The tab, counted from 0, that the perk `perk` unlocks; `Error(Nil)` for a perk that is no
 /// tab.
@@ -109,39 +125,67 @@ pub fn requirements() -> List(table_store.Requirement) {
         })
       },
     ),
-    ..list.map([cap_formula, bonus_formula], fn(id) {
-      formula_requirement.row_present(
-        from_table: "the server's guild influence",
-        id:,
-      )
-    })
+    ..list.map(
+      [cap_formula, bonus_formula, slots_formula, ..daily_formulas],
+      fn(id) {
+        formula_requirement.row_present(
+          from_table: "the server's guild bank and influence",
+          id:,
+        )
+      },
+    )
   ]
+}
+
+/// The slots of one tab.
+pub fn tab_slots(tables tables: table_store.Tables) -> Int {
+  formula_requirement.required_row(tables:, id: slots_formula).dataint0
+}
+
+/// The withdrawals a day that a rank's limit indexes 1 to 6 allow.
+pub fn daily_limits(tables tables: table_store.Tables) -> List(Int) {
+  list.map(daily_formulas, fn(id) {
+    formula_requirement.required_row(tables:, id:).dataint0
+  })
 }
 
 /// A log of a guild's bank that the client asks by its key.
 pub type AskedLog {
-  /// The money's, which the guilds service reads.
-  MoneyLog
-  /// The repairs' or a tab's, which no line is written to.
+  /// The money's or a tab's, which the guilds service reads: `store.guild_money_log` or the
+  /// tab counted from 0.
+  StoredLog(log: Int)
+  /// The repairs', which no line is written to.
   EmptyLog
 }
+
+/// The key of the log of the tab 0, which also is the type of a line of an item put in; each
+/// later tab's is 1000 more (`GuildBankLog.lua`).
+const first_tab_key = 100_000
 
 /// The log of a log request's key: 1000 the money's, 2000 the repairs' and 100000 plus 1000
 /// for each tab the items' (`GuildBankLog.lua`, `0x14057f020`). `Error(Nil)` for another key.
 pub fn asked_log(key key: Int) -> Result(AskedLog, Nil) {
   case key {
-    _ if key == money_key -> Ok(MoneyLog)
-    2000 | 100_000 | 101_000 | 102_000 | 103_000 | 104_000 -> Ok(EmptyLog)
+    _ if key == money_key -> Ok(StoredLog(store.guild_money_log))
+    2000 -> Ok(EmptyLog)
+    100_000 | 101_000 | 102_000 | 103_000 | 104_000 ->
+      Ok(StoredLog({ key - first_tab_key } / 1000))
     _ -> Error(Nil)
   }
 }
 
-/// What the player has taken from the bank today, as the client keeps it. The items of each tab
-/// are sent as none, since a tab holds no item.
+/// What the player has taken from the bank today, as the client keeps it: the withdrawals from
+/// each of ten tabs, of which a guild has five.
 pub fn state(use_: store.BankUse) -> GuildBankState {
+  let taken =
+    list.append(use_.items_taken, list.repeat(0, 10))
+    |> list.take(10)
+    |> list.fold(<<>>, fn(bytes, count) {
+      <<bytes:bits, count:little-size(32)>>
+    })
   GuildBankState(
     money_withdrawn_today: use_.money_taken,
-    items_withdrawn_today: <<0:size(320)>>,
+    items_withdrawn_today: taken,
     money_repair_today: use_.repair_spent,
   )
 }
@@ -243,12 +287,14 @@ pub fn own_use(
   )
 }
 
-/// 0x489 with the lines of a bank's log, the newest first. A line of money is its type and 32
-/// bytes: the character, 8 the client does not read for money, the credits and 8 more
-/// (`0x14057acf0`). Its age is in days, below 0.0 for the past.
+/// 0x489 with the lines of the bank's log `log`, the newest first. A line is its type and 32
+/// bytes: of money, the character, 8 the client does not read, the credits and 8 more
+/// (`0x14057acf0`); of an item, the character, the Item2 id, the count in 4 bytes and 12 more.
+/// Its age is in days, below 0.0 for the past.
 pub fn log(
   realm_id realm_id: Int,
   guild_id guild_id: Int,
+  log log: Int,
   entries entries: List(store.BankLogEntry),
   now_unix_ms now_unix_ms: Int,
 ) -> Frame {
@@ -259,15 +305,24 @@ pub fn log(
         store.PutIn -> 0
         store.TakenOut -> 1
       }
-      GuildLogEntry(
-        entry_id: entry.entry_id,
-        entry_type: money_key + next,
-        data: <<
+      let #(key, data) = case log == store.guild_money_log {
+        True -> #(money_key, <<
           character:little-size(64),
           0:size(64),
           entry.amount:little-size(64),
           0:size(64),
-        >>,
+        >>)
+        False -> #(first_tab_key + 1000 * log, <<
+          character:little-size(64),
+          entry.item2_id:little-size(64),
+          entry.amount:little-size(32),
+          0:size(96),
+        >>)
+      }
+      GuildLogEntry(
+        entry_id: entry.entry_id,
+        entry_type: key + next,
+        data:,
         age_days: float32.to_bits(
           last_online.days_ago(int.max(now_unix_ms - entry.at_ms, 0)),
         ),
@@ -277,5 +332,64 @@ pub fn log(
     message_id: guild_log.message_id,
     message: GuildLog(realm_id:, guild_id:, bank_log: 1, entries:),
     encode: guild_log.encode,
+  )
+}
+
+/// 0x47A with what the tab `tab`, counted from 0, holds.
+pub fn tab_content(
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  tab tab: Int,
+  items items: List(SharedItem),
+) -> Frame {
+  frame.of(
+    message_id: guild_bank_tab.message_id,
+    message: GuildBankTab(
+      realm_id:,
+      guild_id:,
+      location: store.bank_location(tab),
+      items:,
+    ),
+    encode: guild_bank_tab.encode,
+  )
+}
+
+/// 0x46F with an item new in its tab's slot; the client ignores one whose guid it holds.
+pub fn item_added(
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  item item: SharedItem,
+) -> Frame {
+  frame.of(
+    message_id: guild_bank_item_added.message_id,
+    message: GuildBankItemAdded(realm_id:, guild_id:, item:),
+    encode: guild_bank_item_added.encode,
+  )
+}
+
+/// 0x470: the item is out of its tab.
+pub fn item_removed(
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  item_guid item_guid: Int,
+) -> Frame {
+  frame.of(
+    message_id: guild_bank_item_removed.message_id,
+    message: GuildBankItemRemoved(realm_id:, guild_id:, item_guid:),
+    encode: guild_bank_item_removed.encode,
+  )
+}
+
+/// 0x476: the stack of the tab has this count.
+pub fn item_count(
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  item_guid item_guid: Int,
+  count count: Int,
+) -> Frame {
+  frame.of(
+    message_id: guild_bank_item_count.message_id,
+    message: GuildBankItemCount(realm_id:, guild_id:, item_guid:, count:),
+    encode: guild_bank_item_count.encode,
   )
 }

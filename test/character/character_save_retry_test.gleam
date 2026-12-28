@@ -21,19 +21,17 @@ import genesis_prime/data/message/disconnect_reason
 import genesis_prime/data/world/event_medal.{Gold, Speed}
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/store
-import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/player/after_save
-import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/unit_carried
 import genesis_prime/shared/unit/unit_report
 import genesis_prime/unit/message as unit_message
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/set
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/durability_support
 import support/facts_support
+import support/game_connection_support
 import support/quest_support
 import tools/owned_test
 
@@ -171,15 +169,7 @@ fn end_wait(
 }
 
 fn the_carried() -> unit_carried.Carried {
-  unit_carried.Carried(
-    move_seq: 0,
-    report_seq: 5,
-    unrelayed_logged: set.new(),
-    sprint_setting: sprint_rule.sprint_setting,
-    charges: ability_charges.new(),
-    camping: False,
-    moving: False,
-  )
+  unit_carried.Carried(..game_connection_support.carried(), report_seq: 5)
 }
 
 pub fn a_save_tick_a_quest_botch_a_camp_a_lost_map_and_the_units_last_message_start_no_save_during_the_end_retry_wait_test() -> Nil {

@@ -148,7 +148,8 @@ pub type Intent {
   GuildBank(asked: GuildBankAsked)
   /// 0x014C, the repair at the open vendor.
   Repair(asked: RepairAsked)
-  /// 0x085B, the runes put into an item's slots.
+  /// 0x085B, 0x0859, 0x085A and 0x085C: runes put into an item's slots, and a slot added,
+  /// emptied or rerolled.
   RuneSlots(asked: RuneSlotsAsked)
   /// 0x00D7, a resource conversion (genesis_prime/character/item/conversion).
   Conversion(asked: ConversionAsked)

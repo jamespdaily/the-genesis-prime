@@ -9,7 +9,9 @@ import genesis_prime/data/message/who_response.{type WhoResponse}
 import genesis_prime/data/message/who_term.{type WhoTerm}
 import genesis_prime/data/message/who_term_player
 import genesis_prime/platform/socket/exchange.{AskGame} as _
-import genesis_prime/platform/step/step.{type ConnectionStep, OwnEffect}
+import genesis_prime/platform/step/step.{
+  type ConnectionId, type ConnectionStep, OwnEffect,
+}
 import genesis_prime/platform/who_index.{type WhoRow}
 import genesis_prime/platform/who_table.{type Command}
 import genesis_prime/shared/chat/who.{type WhoPlayer, WhoPlayer}
@@ -53,6 +55,29 @@ pub fn player(character character: Int, name name: String) -> WhoPlayer {
     public_note: "",
     presence: friendship_presence.Available,
   )
+}
+
+/// The row of the character `character` for the connection's player, kept from no one, of the
+/// account `player` gives that character: a test names over it (`WhoRow(..who_row(..), ...)`)
+/// only the fields it is about.
+pub fn who_row(
+  character character: Int,
+  connection connection: ConnectionId,
+  player player: player,
+) -> WhoRow(player) {
+  who_index.WhoRow(
+    character_id: character,
+    connection:,
+    player:,
+    hides: who_index.hides_nobody(),
+    account_id: 1000 + character,
+  )
+}
+
+/// A read of the table that found these players: none kept from the asker, at no table's
+/// start and no age.
+pub fn looked_up(players players: List(player)) -> who_table.LookedUp(player) {
+  who_table.LookedUp(players:, hidden: [], start: 0, age_ms: 0)
 }
 
 /// The /who term that asks for the players whose name holds `text`.

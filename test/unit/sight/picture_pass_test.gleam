@@ -64,7 +64,6 @@ import support/game_connection_support
 import support/place_support
 import support/shown_creature_support
 import tools/owned_test
-import unit/life/player_life_support
 
 fn now_at(ms: Int) -> Now {
   Now(..world_entry_support.now(), monotonic_ms: ms)
@@ -210,15 +209,13 @@ fn player_appearing(
   unit_id unit_id: Int,
   generation generation: Generation,
 ) -> unit_news.News {
-  unit_news.Appeared(
+  game_connection_support.appeared(
     unit: UnitCreatePlayer(
       ..unit,
       unit_id:,
       tail: UnitCreateTail(..unit.tail, movement_commands: []),
     ),
     generation:,
-    ride: None,
-    place: player_life_support.place(),
   )
 }
 

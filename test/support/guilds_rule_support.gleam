@@ -4,6 +4,7 @@
 //// own choices. A character's rank 0 is the leader's and 9 the lowest, a guess the server
 //// makes.
 
+import genesis_prime/character/guild/guild
 import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/platform/guilds/guild_change
 import genesis_prime/platform/guilds/guild_influence
@@ -22,6 +23,7 @@ import genesis_prime/platform/store/store.{
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import support/character_tables
 
 /// The wall clock of the tests' first moment, in Unix milliseconds: a moment in 2023.
 pub const start_unix_ms = 1_700_000_000_000
@@ -76,6 +78,21 @@ pub fn character(number: Int) -> store.CharacterId {
 pub fn session_epoch() -> store.SessionEpoch {
   let assert Ok(epoch) = store.session_epoch(1) as "a login's epoch"
   epoch
+}
+
+/// The character `number`'s player as the guild rule's characters send it, with no name, level
+/// or path: a test names over it (`guild.Player(..player(n), ...)`) only the fields it is about.
+pub fn player(number number: Int) -> guild.Player {
+  guild.Player(
+    connection: ConnectionId(number),
+    character_id: character(number),
+    name: "",
+    account_id: store.AccountId(number),
+    session_epoch: session_epoch(),
+    level: 0,
+    path: 0,
+    tables: character_tables.shared(),
+  )
 }
 
 pub fn connection(number: Int) -> ConnectionId {
@@ -183,7 +200,7 @@ pub fn standing(
     ],
     member_count: members,
     bank_money: 0,
-    bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
+    bank_use: store.no_bank_use,
     influence: 0,
     bonus_used: 0,
     bank_tabs: [],

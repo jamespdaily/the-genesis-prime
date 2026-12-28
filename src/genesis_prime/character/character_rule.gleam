@@ -184,6 +184,7 @@ import genesis_prime/character/guild/founding
 import genesis_prime/character/guild/guild
 import genesis_prime/character/guild/guild_bank
 import genesis_prime/character/guild/guild_invite
+import genesis_prime/character/guild/guild_items
 import genesis_prime/character/info/info
 import genesis_prime/character/instance
 import genesis_prime/character/intent/character as intent_character
@@ -193,6 +194,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/item/equip_requirement
 import genesis_prime/character/item/inventory
 import genesis_prime/character/item/item_placement
+import genesis_prime/character/item/rune_edit
 import genesis_prime/character/item/rune_install
 import genesis_prime/character/item/satchel_move
 import genesis_prime/character/item/supply_satchel
@@ -275,7 +277,6 @@ import genesis_prime/data/message/chair_sit_request.{type ChairSitRequest}
 import genesis_prime/data/message/character_info_request.{
   type CharacterInfoRequest,
 }
-import genesis_prime/data/message/code_enum_tradeskill_result
 import genesis_prime/data/message/communicator_message.{CommunicatorMessage}
 import genesis_prime/data/message/conversion_asked
 import genesis_prime/data/message/disconnect_reason.{
@@ -301,6 +302,7 @@ import genesis_prime/data/message/guild_bank_asked
 import genesis_prime/data/message/guild_bank_money_request.{
   type GuildBankMoneyRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_open.{type GuildBankTabOpen}
 import genesis_prime/data/message/guild_register
 import genesis_prime/data/message/guild_result
 import genesis_prime/data/message/housing_decor_asked.{type HousingDecorAsked}
@@ -326,7 +328,6 @@ import genesis_prime/data/message/residence_privacy_level.{
 }
 import genesis_prime/data/message/resource_convert.{type ResourceConvert}
 import genesis_prime/data/message/rune_install_request.{type RuneInstallRequest}
-import genesis_prime/data/message/rune_slots_asked
 import genesis_prime/data/message/schematic_learned
 import genesis_prime/data/message/take_loot.{type TakeLoot}
 import genesis_prime/data/message/trade_asked.{type TradeAsked}
@@ -573,6 +574,15 @@ pub type Out {
     amount: Int,
     held: Int,
     cap: Int,
+    account_id: store.AccountId,
+    session_epoch: store.SessionEpoch,
+  )
+  /// An item move with the guild bank, asked of the guilds service with the player held.
+  AsksGuildItem(
+    connection: ConnectionId,
+    guild: store.GuildId,
+    move: store.BankItemMove,
+    limits: store.BankItemLimits,
     account_id: store.AccountId,
     session_epoch: store.SessionEpoch,
   )
@@ -2385,6 +2395,8 @@ fn answered(
           trade_delivered(state:, rules:, now:, delivery:)
         character_ask.ReadBank(guild:, seq:, answer:) ->
           bank_money_answered(state:, guild:, seq:, answer:)
+        character_ask.ReadGuildItems(seq:, facts:, bag:) ->
+          bank_items_answered(state:, rules:, now:, facts:, seq:, bag:)
         character_ask.NoMapHolds -> left_answered(state:, rules:)
         character_ask.NotAnswered(text:) -> not_summoned(state:, text:)
         character_ask.MailUnlisted(text:) ->
@@ -2545,8 +2557,8 @@ fn read_store(
       sale_answered(state:, rules:, now:, sale:, facts:, seq:, answer:)
     character_ask.ReadRepairing(repair:, facts:, seq:, answer:) ->
       repair_answered(state:, rules:, now:, repair:, facts:, seq:, answer:)
-    character_ask.ReadChangingRunes(install:, facts:, seq:, answer:) ->
-      runes_answered(state:, rules:, now:, install:, facts:, seq:, answer:)
+    character_ask.ReadChangingRunes(change:, facts:, seq:, answer:) ->
+      runes_answered(state:, rules:, now:, change:, facts:, seq:, answer:)
     character_ask.ReadConverting(converting:, facts:, seq:, answer:) ->
       conversion_answered(
         state:,
@@ -5239,6 +5251,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.ReadBank(..)
+    | character_ask.ReadGuildItems(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
@@ -5280,6 +5293,7 @@ fn ended_without_a_save(
     | character_ask.ReadMap(..)
     | character_ask.ReadTrades(..)
     | character_ask.ReadBank(..)
+    | character_ask.ReadGuildItems(..)
     | character_ask.NoMapHolds
     | character_ask.NotAnswered(..)
     | character_ask.MailUnlisted(..)
@@ -5999,11 +6013,19 @@ fn guild_refused(
   guild_id guild_id: Int,
   result result: guild_result.GuildResult,
 ) -> #(State, List(Out)) {
-  let #(state, parts) =
-    guild_parts(state:, decided: #(
-      state.guild,
-      guild.refused(state: state.guild, guild_id:, result:),
-    ))
+  guild_settled(state:, seq:, decided: #(
+    state.guild,
+    guild.refused(state: state.guild, guild_id:, result:),
+  ))
+}
+
+/// The client's intent `seq` settled with what the guild feature decided of it.
+fn guild_settled(
+  state state: State,
+  seq seq: Int,
+  decided decided: #(guild.State, List(guild.Effect)),
+) -> #(State, List(Out)) {
+  let #(state, parts) = guild_parts(state:, decided:)
   let #(logs, frames, carried) = sorted(effects: parts, by: fn(part) { part })
   intent_settled(
     state:,
@@ -6127,6 +6149,8 @@ fn guild_founded(
     | store.GuildChanged(..)
     | store.GuildChangeRefused(..)
     | store.GuildBankLogRead(..)
+    | store.GuildBankTabRead(..)
+    | store.GuildStackNotHeld
     | store.GuildInfluenceAdded(..)
     | store.GuildPurseNotHeld
     | store.StaleWriter -> #(state, [
@@ -6630,12 +6654,222 @@ fn forwarded(
       plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.HousingVisit(asked:) ->
       visit_asked(state:, rules:, seq:, facts:, asked:)
-    intent_character.RuneSlots(asked: rune_slots_asked.RuneInstallRequest(
-      message:,
-    )) -> rune_fill_requested(state:, rules:, facts:, seq:, message:)
+    intent_character.RuneSlots(asked:) ->
+      case rune_edit.received(asked:) {
+        rune_edit.Fill(message:) ->
+          rune_fill_requested(state:, rules:, facts:, seq:, message:)
+        rune_edit.Shape(asked:) ->
+          rune_slot_asked(state:, rules:, facts:, seq:, asked:)
+      }
     intent_character.GuildBank(asked: guild_bank_asked.GuildBankMoneyRequest(
       message:,
     )) -> bank_money_asked(state:, rules:, seq:, facts:, message:)
+    intent_character.GuildBank(asked: guild_bank_asked.GuildBankTabOpen(
+      message:,
+    )) -> bank_tab_asked(state:, rules:, now:, seq:, facts:, message:)
+    intent_character.GuildBank(asked: guild_bank_asked.GuildBankItemMove(
+      message:,
+    )) ->
+      bank_item_asked(
+        state:,
+        rules:,
+        seq:,
+        facts:,
+        realm_id: message.realm_id,
+        guild_id: message.guild_id,
+        judged: guild_items.bank_move(message:, holds: _),
+        now:,
+      )
+    intent_character.GuildBank(asked: guild_bank_asked.GuildBankBagMove(
+      message:,
+    )) ->
+      bank_item_asked(
+        state:,
+        rules:,
+        seq:,
+        facts:,
+        realm_id: message.realm_id,
+        guild_id: message.guild_id,
+        judged: guild_items.bag_move(message:, holds: _),
+        now:,
+      )
+  }
+}
+
+/// Carries out `at` with the guild a client's request at its banker names, refused unless it is
+/// the character's own of this realm, in a view that holds, and the banker's window is held.
+fn at_the_guild_banker(
+  state state: State,
+  rules rules: Rules,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  at at: fn(store.GuildId) -> #(State, List(Out)),
+) -> #(State, List(Out)) {
+  let refused = fn(result) { guild_refused(state:, seq:, guild_id:, result:) }
+  let at_the_banker = fn() {
+    interaction.guild_banker_held(
+      window: state.window,
+      player: standing_of(state:, place: facts.place),
+      facts:,
+      tables: rules.tables,
+    )
+  }
+  case guild.bank_asked(state: state.guild, realm_id:, guild_id:) {
+    Error(result) -> refused(result)
+    Ok(guild) ->
+      case at_the_banker() {
+        False -> refused(guild_result.BankerOutOfRange)
+        True -> at(guild)
+      }
+  }
+}
+
+/// The client opened a tab of its guild's bank that it has not loaded (0x0477).
+fn bank_tab_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  message message: GuildBankTabOpen,
+) -> #(State, List(Out)) {
+  use _ <- at_the_guild_banker(
+    state:,
+    rules:,
+    seq:,
+    facts:,
+    realm_id: message.realm_id,
+    guild_id: message.guild_id,
+  )
+  guild_settled(
+    state:,
+    seq:,
+    decided: guild.tab_opened(
+      state: state.guild,
+      player: guild_player(state:, rules:),
+      location: message.location,
+      now_ms: now.monotonic_ms,
+    ),
+  )
+}
+
+/// The client's item move with its guild's bank (0x0473, 0x0471): one `judged` refuses is
+/// answered at once, and one that passes asks the guilds service, with the intent unsettled
+/// until its answer.
+fn bank_item_asked(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  seq seq: Int,
+  facts facts: unit_facts.Facts,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  judged judged: fn(guild_items.Holds) ->
+    Result(guild_items.Asked, guild_result.GuildResult),
+) -> #(State, List(Out)) {
+  use guild <- at_the_guild_banker(
+    state:,
+    rules:,
+    seq:,
+    facts:,
+    realm_id:,
+    guild_id:,
+  )
+  let holds =
+    guild_items.Holds(
+      tables: rules.tables,
+      items: state.items,
+      loaded: state.guild.loaded,
+      tabs: guild.tab_count(state: state.guild),
+      allowed: allowances_of(state:, rules:),
+      offered: trade.offered(trade: state.trade, items: state.items),
+      now_unix_ms: step.unix_milliseconds(now:),
+    )
+  case judged(holds) {
+    Error(result) -> guild_refused(state:, seq:, guild_id:, result:)
+    Ok(guild_items.Asked(move:, limits:, notes:)) -> {
+      let asks =
+        AsksGuildItem(
+          connection: rules.connection,
+          guild:,
+          move:,
+          limits:,
+          account_id: rules.account_id,
+          session_epoch: state.saves.session_epoch,
+        )
+      let asking = Some(character_ask.BankingGuild(guild:, seq:, facts:))
+      #(
+        State(..state, asking:),
+        list.append(list.map(notes, Log(level: LogInfo, text: _)), [asks]),
+      )
+    }
+  }
+}
+
+/// An item moved: the client is told what its bags became. The tabs' changes reach it as
+/// they reach every member, by the service's news and in the service's order; the client
+/// keeps a bank's items with the guild and apart from its bags (`0x14057d190`,
+/// `0x14057d370`), so the two need no order between them.
+fn bank_items_answered(
+  state state: State,
+  rules rules: Rules,
+  now now: Now,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  bag bag: List(store.BagChange),
+) -> #(State, List(Out)) {
+  let now_unix_ms = step.unix_milliseconds(now:)
+  let #(items, frames) =
+    list.map_fold(bag, state.items, fn(items, change) {
+      bag_changed(rules, now_unix_ms, items, change)
+    })
+  let held_before = state.items
+  items_left(
+    state:,
+    rules:,
+    now:,
+    facts:,
+    seq: Some(seq),
+    left: ItemsLeft(
+      logs: [],
+      frames:,
+      items:,
+      currencies: state.currencies,
+      buyback: state.buyback,
+      spend_answered: None,
+      timer: fn(after) { items_timer(before: held_before, after:, now:) },
+    ),
+  )
+}
+
+/// What one change of the bags leaves of the held items, and the frame that tells it.
+fn bag_changed(
+  rules: Rules,
+  now_unix_ms: Int,
+  items: List(HeldItem),
+  change: store.BagChange,
+) -> #(List(HeldItem), Frame) {
+  let reason = item_frame.guild_bank
+  case change {
+    store.BagGone(item_guid:) -> #(
+      inventory.without(items:, guid: item_guid),
+      item_frame.item_removed_frame(guid: item_guid, reason:),
+    )
+    store.BagCounted(item_guid:, count:) -> #(
+      inventory.restacked(items:, guid: item_guid, count:),
+      item_frame.count_changed_frame(guid: item_guid, count:, reason:),
+    )
+    store.BagGot(item:) -> #(
+      list.append(items, [item]),
+      item_frame.held_item_frame(
+        tables: rules.tables,
+        item:,
+        now_unix_ms:,
+        reason:,
+      ),
+    )
   }
 }
 
@@ -6649,44 +6883,31 @@ fn bank_money_asked(
   facts facts: unit_facts.Facts,
   message message: GuildBankMoneyRequest,
 ) -> #(State, List(Out)) {
-  let refused = fn(result) {
-    guild_refused(state:, seq:, guild_id: message.guild_id, result:)
-  }
-  let asked =
-    guild.bank_asked(
-      state: state.guild,
-      realm_id: message.realm_id,
-      guild_id: message.guild_id,
-    )
-  let at_the_banker = fn() {
-    interaction.guild_banker_held(
-      window: state.window,
-      player: standing_of(state:, place: facts.place),
-      facts:,
-      tables: rules.tables,
-    )
-  }
-  case asked {
-    Error(result) -> refused(result)
-    Ok(guild) ->
-      case at_the_banker() {
-        False -> refused(guild_result.BankerOutOfRange)
-        True -> #(
-          State(..state, asking: Some(character_ask.BankingGuild(guild:, seq:))),
-          [
-            AsksGuildBank(
-              connection: rules.connection,
-              guild:,
-              amount: guild_bank.amount(written: message.amount),
-              held: currency.credits(currencies: state.currencies),
-              cap: currency.credits_cap(tables: rules.tables),
-              account_id: rules.account_id,
-              session_epoch: state.saves.session_epoch,
-            ),
-          ],
-        )
-      }
-  }
+  use guild <- at_the_guild_banker(
+    state:,
+    rules:,
+    seq:,
+    facts:,
+    realm_id: message.realm_id,
+    guild_id: message.guild_id,
+  )
+  #(
+    State(
+      ..state,
+      asking: Some(character_ask.BankingGuild(guild:, seq:, facts:)),
+    ),
+    [
+      AsksGuildBank(
+        connection: rules.connection,
+        guild:,
+        amount: guild_bank.amount(written: message.amount),
+        held: currency.credits(currencies: state.currencies),
+        cap: currency.credits_cap(tables: rules.tables),
+        account_id: rules.account_id,
+        session_epoch: state.saves.session_epoch,
+      ),
+    ],
+  )
 }
 
 /// The guilds service's answer to a money move: the purse as the store holds it (0x0919), or
@@ -10286,6 +10507,7 @@ fn quest_state_write(out out: Out) -> Result(fn(List(Frame)) -> Out, Nil) {
     | Channelled(..)
     | Traded(..)
     | AsksGuildBank(..)
+    | AsksGuildItem(..)
     | Listed(..)
     | RunCommand(..)
     | Goes(..)
@@ -11257,6 +11479,18 @@ fn drawn(
         entropy:,
       )
     Some(character.Rolling(
+      waiting: character.WaitingRuneSlot(asked:, facts:, seq:),
+      ..,
+    )) ->
+      rune_slot_drawn(
+        state: State(..state, rolling: None),
+        rules:,
+        asked:,
+        facts:,
+        seq:,
+        entropy:,
+      )
+    Some(character.Rolling(
       waiting: character.WaitingGather(gathered:, facts:),
       ..,
     )) ->
@@ -11486,18 +11720,14 @@ fn roll_drawn(
   range range: roll.Range,
   entropy entropy: BitArray,
 ) -> #(State, List(Out)) {
-  case random.words(bytes: entropy) {
-    [word, ..] ->
-      writing(state, [
-        roll.frame(
-          realm:,
-          character_id: store.character_id_number(id: state.character_id),
-          range:,
-          result: roll.result(range:, word:),
-        ),
-      ])
-    [] -> panic as "the host draws the word a roll asks for"
-  }
+  writing(state, [
+    roll.frame(
+      realm:,
+      character_id: store.character_id_number(id: state.character_id),
+      range:,
+      result: roll.result(range:, word: random.first_word(bytes: entropy)),
+    ),
+  ])
 }
 
 /// The store is asked to save the turn-in with the place the facts hold: the entropy rolls its
@@ -15912,125 +16142,152 @@ fn rune_fill_requested(
   use <- unless_offered(state:, guids: [message.item_guid], refused: fn(guid) {
     intent_refused(state:, seq:, frame: busy_frame(guid))
   })
-  case
-    rune_install.plan(
+  rune_change_judged(
+    state:,
+    rules:,
+    facts:,
+    seq:,
+    judged: rune_install.plan(
       tables: rules.tables,
       items: state.items,
       offered: trade.offered(trade: state.trade, items: state.items),
       wearer: wearer_of(state:, rules:, place: facts.place),
       guid: message.item_guid,
       ids: message.rune_item_ids,
-    )
-  {
-    Ok(install) ->
+    ),
+  )
+}
+
+/// 0x0859, 0x085A and 0x085C: a slot added to an item, emptied or rerolled. A request that
+/// rolls an element draws it first; then it goes as a fill does (`rune_fill_requested`).
+fn rune_slot_asked(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  asked asked: rune_edit.Asked,
+) -> #(State, List(Out)) {
+  draws_or(
+    state:,
+    count: rune_edit.entropy_needed(asked:),
+    waiting: character.WaitingRuneSlot(asked:, facts:, seq:),
+    otherwise: rune_slot_drawn(
+      state: _,
+      rules:,
+      asked:,
+      facts:,
+      seq:,
+      entropy: <<>>,
+    ),
+  )
+}
+
+fn rune_slot_drawn(
+  state state: State,
+  rules rules: Rules,
+  asked asked: rune_edit.Asked,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  entropy entropy: BitArray,
+) -> #(State, List(Out)) {
+  use <- unless_offered(state:, guids: [asked.item_guid], refused: fn(guid) {
+    intent_refused(state:, seq:, frame: busy_frame(guid))
+  })
+  rune_change_judged(
+    state:,
+    rules:,
+    facts:,
+    seq:,
+    judged: rune_edit.plan(
+      tables: rules.tables,
+      items: state.items,
+      currencies: state.currencies,
+      asked:,
+      entropy:,
+    ),
+  )
+}
+
+/// A judged rune request: an accepted change is asked of the store, and a refusal answered.
+fn rune_change_judged(
+  state state: State,
+  rules rules: Rules,
+  facts facts: unit_facts.Facts,
+  seq seq: Int,
+  judged judged: Result(rune_install.Change, rune_install.Refusal),
+) -> #(State, List(Out)) {
+  case judged {
+    Ok(change) ->
       asks_store(
         state:,
-        request: store.Items(store.ChangeItemRunes(
+        request: rune_install.request(
+          change:,
           account_id: rules.account_id,
           character_id: state.character_id,
           session_epoch: state.saves.session_epoch,
-          item: install.item,
-          flags_set: install.flags_set,
-          runes: install.runes,
-          taken: install.taken,
-        )),
-        kind: character_ask.ChangingRunes(install:, facts:, seq:),
+        ),
+        kind: character_ask.ChangingRunes(change:, facts:, seq:),
       )
-    Error(rune_install.Refused(code:)) ->
-      intent_refused(
-        state:,
-        seq:,
-        frame: rune_install.result_frame(result: code),
-      )
-    Error(rune_install.Broken(item2_id:, error:)) -> #(state, [
-      Breaks(
-        text: "a rune fill cannot read the tables for Item2 "
-        <> int.to_string(item2_id.value)
-        <> ": "
-        <> equip_requirement.describe(error:),
-      ),
-    ])
+    Error(refusal) ->
+      case rune_install.reply(refusal:) {
+        rune_install.Told(frame:) -> intent_refused(state:, seq:, frame:)
+        rune_install.Broke(text:) -> #(state, [Breaks(text:)])
+      }
   }
 }
 
-/// The store answered the runes put into an item. Saved: the runes leave the bags, the item
-/// is soulbound and holds them, and the client is told in that order, then the result
-/// (`rune_install.installed`). A save the store did not make changes nothing and is told
-/// UnknownError. Any other answer ends the connection, the state kept.
+/// The store answered a rune request's change: what the answer leaves is held and told
+/// (`rune_install.answered`). An answer no rune change settles on ends the connection, the
+/// state kept.
 fn runes_answered(
   state state: State,
   rules rules: Rules,
   now now: Now,
-  install install: rune_install.Install,
+  change change: rune_install.Change,
   facts facts: unit_facts.Facts,
   seq seq: Int,
   answer answer: store.ItemsAnswer,
 ) -> #(State, List(Out)) {
-  let named =
-    "the runes put into item " <> int.to_string(install.item.item_guid)
   let held_before = state.items
-  let left = fn(logs, frames, items) {
-    items_left(
-      state:,
-      rules:,
-      now:,
-      facts:,
-      seq: Some(seq),
-      left: ItemsLeft(
-        logs:,
-        frames:,
-        items:,
-        currencies: state.currencies,
-        buyback: state.buyback,
-        spend_answered: None,
-        timer: fn(held) { items_timer(before: held_before, after: held, now:) },
-      ),
+  case
+    rune_install.answered(
+      tables: rules.tables,
+      change:,
+      items: state.items,
+      currencies: state.currencies,
+      answer:,
+      now_unix_ms: step.unix_milliseconds(now:),
     )
-  }
-  let not_made = fn(level, why) {
-    left(
-      [Log(level:, text: named <> " changed nothing: " <> why)],
-      [
-        rune_install.result_frame(
-          result: code_enum_tradeskill_result.UnknownError,
-        ),
-      ],
-      state.items,
-    )
-  }
-  case answer {
-    store.ItemsSaved -> {
-      let #(items, frames) =
-        rune_install.installed(items: state.items, install:)
-      left([], frames, items)
-    }
-    store.ItemsNotSaved ->
-      not_made(
-        LogWarning,
-        "a later login holds the character, or the item or the runes are not as the server held them",
-      )
-    store.SaveRefused(constraint:) ->
-      not_made(
-        LogError,
-        "the store refused the change by the constraint " <> constraint,
-      )
-    store.CurrencySet(..)
-    | store.ItemMade(..)
-    | store.StacksMade(..)
-    | store.Bought(..)
-    | store.Sold(..)
-    | store.TurnedIn(..)
-    | store.DailyLoginClaimed(..)
-    | store.RewardTrackClaimed(..)
-    | store.RewardTrackAlreadyClaimed(..)
-    | store.DailyLoginAlreadyClaimed(..) ->
+  {
+    Error(Nil) ->
       items_answer_ends(
         state:,
-        named:,
+        named: rune_install.named(change:),
         answer:,
-        held: "the item and the runes",
-        asked: "a rune fill",
+        held: "the item, the runes and the credits",
+        asked: "a rune change",
       )
+    Ok(rune_install.Answered(items:, currencies:, effects:)) -> {
+      let #(logs, frames) = inventory_effects(effects:)
+      items_left(
+        state:,
+        rules:,
+        now:,
+        facts:,
+        seq: Some(seq),
+        left: ItemsLeft(
+          logs:,
+          frames:,
+          items:,
+          currencies:,
+          buyback: state.buyback,
+          spend_answered: None,
+          timer: fn(held) {
+            items_timer(before: held_before, after: held, now:)
+          },
+        ),
+      )
+    }
   }
 }
 

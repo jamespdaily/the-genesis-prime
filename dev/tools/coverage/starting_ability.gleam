@@ -665,43 +665,7 @@ fn counted_namings(
     list.flat_map(effects_of(tables:, spells:), fn(effect) {
       let gate = case effect_kind.kind_of(effect.effect_type) {
         effect_kind.Proxy -> [#("dataBits06", effect.data_bits06)]
-        effect_kind.Damage
-        | effect_kind.VitalModifier
-        | effect_kind.Fluff
-        | effect_kind.ForceRemove
-        | effect_kind.CrowdControl
-        | effect_kind.PropertyModifier
-        | effect_kind.ForcedMove
-        | effect_kind.CooldownModifier
-        | effect_kind.Stealth
-        | effect_kind.RemoveStealth
-        | effect_kind.Heal(..)
-        | effect_kind.ShieldOverload
-        | effect_kind.Proc
-        | effect_kind.InterruptArmor
-        | effect_kind.Scale
-        | effect_kind.ItemVisualSwap
-        | effect_kind.RavelSignal
-        | effect_kind.PropertyConversion
-        | effect_kind.FullScreenEffect
-        | effect_kind.DisguiseOutfit
-        | effect_kind.Absorption
-        | effect_kind.Activate
-        | effect_kind.Immunity
-        | effect_kind.SummonPet
-        | effect_kind.SummonMount
-        | effect_kind.GiveSchematic
-        | effect_kind.Despawn
-        | effect_kind.UnitState
-        | effect_kind.NpcExecutionDelay
-        | effect_kind.QuestAdvance
-        | effect_kind.ChargeChange
-        | effect_kind.Teleport
-        | effect_kind.RapidTransport
-        | effect_kind.UnlockActionBar
-        | effect_kind.FacilityModification
-        | effect_kind.UnlockMount
-        | effect_kind.Unread(..) -> []
+        _ -> []
       }
       named(table: "Spell4Effects", id: effect.id, columns: [
         #("prerequisiteIdCasterApply", effect.prerequisite_id_caster_apply),

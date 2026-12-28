@@ -36,6 +36,12 @@ import genesis_prime/data/message/client_set_target.{ClientSetTarget}
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/game_hello_reply.{GameHelloReply}
+import genesis_prime/data/message/guild_bank_item_added.{type GuildBankItemAdded}
+import genesis_prime/data/message/guild_bank_item_count.{type GuildBankItemCount}
+import genesis_prime/data/message/guild_bank_item_removed.{
+  type GuildBankItemRemoved,
+}
+import genesis_prime/data/message/guild_bank_tab.{type GuildBankTab}
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/held_item.{type HeldItem}
 import genesis_prime/data/message/innate_index_set
@@ -1224,6 +1230,52 @@ pub fn held_items_in(frames frames: List(Frame)) -> List(HeldItem) {
   |> list.map(fn(added) { added.held_item })
 }
 
+/// The guild bank tab contents each 0x47A among the frames gives, in order.
+pub fn bank_tabs_in(frames frames: List(Frame)) -> List(GuildBankTab) {
+  decoded_in(
+    frames:,
+    message_id: guild_bank_tab.message_id,
+    decode: guild_bank_tab.decode,
+    name: "0x047A",
+  )
+}
+
+/// The items each 0x46F among the frames puts in a guild bank tab, in order.
+pub fn bank_items_added_in(
+  frames frames: List(Frame),
+) -> List(GuildBankItemAdded) {
+  decoded_in(
+    frames:,
+    message_id: guild_bank_item_added.message_id,
+    decode: guild_bank_item_added.decode,
+    name: "0x046F",
+  )
+}
+
+/// The items each 0x470 among the frames takes out of a guild bank tab, in order.
+pub fn bank_items_removed_in(
+  frames frames: List(Frame),
+) -> List(GuildBankItemRemoved) {
+  decoded_in(
+    frames:,
+    message_id: guild_bank_item_removed.message_id,
+    decode: guild_bank_item_removed.decode,
+    name: "0x0470",
+  )
+}
+
+/// The guild bank stack counts each 0x476 among the frames gives, in order.
+pub fn bank_item_counts_in(
+  frames frames: List(Frame),
+) -> List(GuildBankItemCount) {
+  decoded_in(
+    frames:,
+    message_id: guild_bank_item_count.message_id,
+    decode: guild_bank_item_count.decode,
+    name: "0x0476",
+  )
+}
+
 /// The unit, its tagger and the tagger's group each 0x93e among the frames names, in order
 /// (opcode.0x93e).
 pub fn tags_in(frames frames: List(Frame)) -> List(#(Int, Int, Int)) {
@@ -2197,23 +2249,7 @@ pub fn last_position(
 ) -> #(Float, Float, Float) {
   case command {
     relayed_movement.Position(placed) -> standing(placed)
-    relayed_movement.Time(_)
-    | relayed_movement.Platform(_)
-    | relayed_movement.TimedPath(_)
-    | relayed_movement.Path(_)
-    | relayed_movement.SplineWalk(_)
-    | relayed_movement.Velocity(_)
-    | relayed_movement.VelocityDefault(_)
-    | relayed_movement.MoveAsked(_)
-    | relayed_movement.MoveDefault(_)
-    | relayed_movement.Rotation(_)
-    | relayed_movement.Spin(_)
-    | relayed_movement.RotationDefault(_)
-    | relayed_movement.FaceUnit(_)
-    | relayed_movement.FacePoint(_)
-    | relayed_movement.StateFlags(_)
-    | relayed_movement.StateDefault(_)
-    | relayed_movement.Mode(_) -> at
+    _ -> at
   }
 }
 
