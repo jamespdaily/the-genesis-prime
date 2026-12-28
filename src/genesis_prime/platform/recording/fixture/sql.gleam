@@ -675,7 +675,8 @@ pub type ItemRunesOfAccountsNamedRow {
 }
 
 /// The item_runes rows of the items `items_of_characters_of_accounts_named.sql` lists, in the
-/// order of their guids, with every column: the runes a filled item keeps beside its row.
+/// order of their guids, with every column: the rune slots an item keeps beside its row once
+/// its slots or runes were changed.
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -696,7 +697,8 @@ pub fn item_runes_of_accounts_named(
   }
 
   "-- The item_runes rows of the items `items_of_characters_of_accounts_named.sql` lists, in the
--- order of their guids, with every column: the runes a filled item keeps beside its row.
+-- order of their guids, with every column: the rune slots an item keeps beside its row once
+-- its slots or runes were changed.
 select
   item_guid,
   slot_word,

@@ -32,7 +32,6 @@ import genesis_prime/shared/combat/area.{Point, Pose}
 import genesis_prime/shared/combat/hit.{type Description, Description}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{Deflected, GoAsked, Hit} as cast_state
-import gleam/dict
 import gleam/list
 import gleam/option.{None}
 import support/place_support
@@ -440,24 +439,17 @@ pub fn a_go_asked_carries_the_pose_its_cast_started_at_not_where_the_caster_stan
   assert parent_asked.started_at == started_at
     as "the parent's go carries the press's pose"
   let #(_, started) =
-    cast.went(
-      cast: state,
-      caster: cast_state.Caster(..support.caster(), place: moved),
-      now: support.at(ms: 1000),
-      cast_id: parent_asked.cast_id,
-      phase: parent_asked.phase,
-      spell: Error(Nil),
-      struck: support.hits([20]),
-      gates_passed: dict.new(),
-      poses: dict.new(),
-      indexes: dict.new(),
-      units: dict.new(),
-      rolls: [],
-      heal_rolls: [],
-      fired: False,
-      node_left_out: dict.new(),
-      stack_lodged: [],
-      in_area: [],
+    support.answer_go(
+      support.GoAnswer(
+        ..support.go_answer(
+          cast: state,
+          now: support.at(ms: 1000),
+          cast_id: parent_asked.cast_id,
+          phase: parent_asked.phase,
+        ),
+        caster: cast_state.Caster(..support.caster(), place: moved),
+        struck: support.hits([20]),
+      ),
     )
   let assert [child_asked] = support.goes_asked(effects: started)
     as "the parent's go starts the child, which asks for its own go"

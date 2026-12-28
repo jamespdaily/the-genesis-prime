@@ -108,26 +108,30 @@ pub fn an_area_aimed_unit_state_row_keeps_its_delay_and_phase_test() -> Nil {
   use <- owned_test.run(60_000)
   // The shape of Spell4Effects 204411: targetFlags 4, state 6, delayTime 500, durationTime
   // 2000, phaseFlags 2.
-  assert unit_states_of(
-      rows: spell_tables.rows_with_effect(
-        effect: state_row(id: 99_098, target_flags: 4, columns: [
-          #("delayTime", Integer(500)),
-          #("durationTime", Integer(2000)),
-          #("phaseFlags", Integer(2)),
-        ]),
-      ),
+  let rows =
+    spell_tables.rows_with_effect(
+      effect: state_row(id: 99_098, target_flags: 4, columns: [
+        #("delayTime", Integer(500)),
+        #("durationTime", Integer(2000)),
+        #("phaseFlags", Integer(2)),
+      ]),
     )
-    == [
+  let planned = fn(phase_flags) {
+    [
       spell_plan.UnitState(
         effect_id: Spell4EffectsId(99_098),
-        phase_flags: 2,
+        phase_flags:,
         aim: spell_plan.AimsAtArea,
         row: unit_state.Row(state: 6, delay_ms: 500, duration_ms: 2000),
         condition: Always,
         tag: spend.EqualTo(value: 0),
       ),
     ]
+  }
+  assert unit_states_of(rows: spell_tables.with_two_gos(rows:)) == planned(2)
     as "the delay of 500 and the second phase are kept"
+  assert unit_states_of(rows:) == planned(-1)
+    as "a Normal cast has one go, which takes the row (`Spell4Effects.phaseFlags.normal`)"
 }
 
 pub fn a_unit_state_row_aimed_at_the_caster_alone_is_left_out_by_name_test() -> Nil {

@@ -23,6 +23,8 @@ import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_special
+import genesis_prime/shared/spell/spell_plan
+import gleam/dict
 import gleam/list
 import gleam/set
 import gleam/string
@@ -31,6 +33,7 @@ import support/client_tables
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/planted_table
 import tools/owned_test
 import unitest
 
@@ -168,6 +171,36 @@ pub fn a_creature_with_boss_abilities_attacks_with_them_alone_test() -> Nil {
       auto_attack_rows: [],
     )
     as "the creature's other rows are still checked"
+  Nil
+}
+
+pub fn a_boss_kit_with_a_facility_modification_row_still_loads_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Buck 40118 with a FacilityModification row added: a copy of one of its own rows with the
+  // effect type 71, which no creature's strike carries, so a boss's kit goes without it
+  // (`creature_attack` `omitted`).
+  let assert Ok([first, ..]) =
+    dict.get(
+      spell_plan.effects_by_spell(tables: fixture_tables.shared()),
+      40_118,
+    )
+    as "Buck has effect rows"
+  use tables <- fixture_tables.added(
+    table: "Spell4Effects",
+    copy_of: first.id,
+    id: 999_071,
+    with: [#("effectType", planted_table.Integer(71))],
+  )
+  let assert Ok(_) =
+    creature_kind.select(
+      rows: [spawn_support.default_kind_row],
+      special_rows: [],
+      auto_attack_rows: [],
+      boss_rows: [buck()],
+      no_strike: set.new(),
+      tables:,
+    )
+    as "the kit loads with the row left out"
   Nil
 }
 

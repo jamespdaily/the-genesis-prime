@@ -14,6 +14,7 @@ import genesis_prime/character/item/equip_requirement.{type Wearer, Wearer}
 import genesis_prime/character/quest/quest.{type Asker, Asker}
 import genesis_prime/character/quest/quest_turn_in.{type Taken}
 import genesis_prime/character/reputation_standing
+import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/vendor/vendor_trade.{type Effect}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/data/table/id.{Quest2Id, RaceId}
@@ -39,6 +40,7 @@ import support/planted_table.{type Cell, Integer}
 import support/quest_entry_support
 import support/quest_support
 import support/quest_walker_support
+import support/tradeskill_learn_support
 import support/vendor_support
 import unit/life/player_life_support
 
@@ -463,4 +465,53 @@ pub fn two_tradeskill_rows() -> List(
   #(String, Int, List(#(String, planted_table.Cell))),
 ) {
   [receiving(7415), #("Quest2Reward", 2471, [#("quest2Id", Integer(7415))])]
+}
+
+/// What `quest_turn_in.answered` takes for a saved turn-in.
+pub type Answering {
+  Answering(
+    tables: table_store.Tables,
+    turn_in: quest_turn_in.TurnIn,
+    items: List(HeldItem),
+    currencies: Currencies,
+    account_currencies: AccountCurrencies,
+    tradeskills: List(store.HeldTradeskill),
+    talents: tradeskill_book.Talents,
+    answer: store.ItemsAnswer,
+    now_unix_ms: Int,
+  )
+}
+
+/// The store's `answer` to `turn_in` for a player with no item, credit, currency, tradeskill or
+/// talent: a test names over it (`Answering(..answering(..), ...)`) only what its player holds.
+pub fn answering(
+  turn_in turn_in: quest_turn_in.TurnIn,
+  answer answer: store.ItemsAnswer,
+) -> Answering {
+  Answering(
+    tables: character_tables.shared(),
+    turn_in:,
+    items: [],
+    currencies: credits(total: 0),
+    account_currencies: no_account_currencies(),
+    tradeskills: [],
+    talents: tradeskill_learn_support.no_talents(),
+    answer:,
+    now_unix_ms: 0,
+  )
+}
+
+/// What the turn-in rule makes of the store's answer.
+pub fn answered(answering: Answering) -> quest_turn_in.Answered {
+  quest_turn_in.answered(
+    tables: answering.tables,
+    turn_in: answering.turn_in,
+    items: answering.items,
+    currencies: answering.currencies,
+    account_currencies: answering.account_currencies,
+    tradeskills: answering.tradeskills,
+    talents: answering.talents,
+    answer: answering.answer,
+    now_unix_ms: answering.now_unix_ms,
+  )
 }

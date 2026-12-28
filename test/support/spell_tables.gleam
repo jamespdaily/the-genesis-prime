@@ -1175,13 +1175,54 @@ pub fn with_column(
   name name: String,
   cell cell: Cell,
 ) -> List(Cell) {
-  list.zip(spell4.schema.columns, row)
+  with_column_of(schema: spell4.schema, row:, name:, cell:)
+}
+
+/// A planted row of the table of `schema` with one column set.
+fn with_column_of(
+  schema schema: tbl_file.Schema,
+  row row: List(Cell),
+  name name: String,
+  cell cell: Cell,
+) -> List(Cell) {
+  list.zip(schema.columns, row)
   |> list.map(fn(pair) {
     case pair.0.name == name {
       True -> cell
       False -> pair.1
     }
   })
+}
+
+/// `rows` with Telekinetic Strike a Multiphase spell (Spell4Base castMethod 8) of two gos,
+/// its two SpellPhase rows planted, so a row's phaseFlags names a go of its own. The
+/// fixture's strike is a Normal cast, whose one go also takes a row that names later gos
+/// only (`spell_plan.effects_by_spell`).
+pub fn with_two_gos(rows rows: Rows) -> Rows {
+  let go = fn(order) {
+    planted_table.row(spell_phase.schema, [
+      #("ID", Integer(99_001 + order)),
+      #("spell4IdOwner", Integer(32_893)),
+      #("orderIndex", Integer(order)),
+      #("phaseDelay", Integer(500 * order)),
+    ])
+  }
+  Rows(
+    ..rows,
+    spell4_base: list.map(rows.spell4_base, fn(row) {
+      case row {
+        [Integer(id), ..] if id == strike_base ->
+          with_column_of(
+            schema: spell4_base.schema,
+            row:,
+            name: "castMethod",
+            cell: Integer(8),
+          )
+        other -> other
+      }
+    }),
+    spell_phases: sorted_by_id([go(0), go(1), ..rows.spell_phases]),
+  )
 }
 
 /// The client's rows with Telekinetic Strike's Spell4 row changed in one column.
@@ -1466,19 +1507,50 @@ pub fn volatility_row() -> server_proxy.Row {
   server_proxy.Row(spell4_base_id: 26_468, phase: 1, spell4_id: 42_148)
 }
 
+/// The row of migration 0151: Ricochet's base 25626, go 0, the gain 35741.
+pub fn ricochet_row() -> server_proxy.Row {
+  server_proxy.Row(spell4_base_id: 25_626, phase: 0, spell4_id: 35_741)
+}
+
+/// The server's Proxies of these rows, selected over the client's rows and these plans of
+/// them, built once under the name.
+fn selected_proxies(
+  name name: String,
+  rows rows: List(server_proxy.Row),
+  plans plans: fn(table_store.Tables) -> spell_plan.Plans,
+) -> server_proxy.ServerProxies {
+  database_support.once(name, fn() {
+    let tables = fixture_tables.shared()
+    let assert Ok(proxies) =
+      server_proxy.select(rows:, tables:, plans: plans(tables))
+      as "the server's rows select"
+    proxies
+  })
+}
+
+/// The server's Proxies of the seed row and Ricochet's, selected over the plans of every
+/// ability, later levels' included: Ricochet is learned at level 20.
+pub fn proxies_with_ricochet() -> server_proxy.ServerProxies {
+  selected_proxies(
+    name: "spell_tables_proxies_with_ricochet",
+    rows: [volatility_row(), ricochet_row()],
+    plans: spell_plan.plans_with_later,
+  )
+}
+
 /// The server's Proxies of the seed row, selected over the client's rows
 /// (genesis_prime/shared/spell/server_proxy), built once. The value holds the planned spell
 /// and no table, so a connection made with other tables can plant it.
 pub fn server_proxies() -> server_proxy.ServerProxies {
-  database_support.once("spell_tables_server_proxies", fn() {
-    let tables = fixture_tables.shared()
-    let assert Ok(plans) = spell_plan.build(tables:)
-      as "the fixture's rows build the spell plans"
-    let assert Ok(proxies) =
-      server_proxy.select(rows: [volatility_row()], tables:, plans:)
-      as "the seed row selects"
-    proxies
-  })
+  selected_proxies(
+    name: "spell_tables_server_proxies",
+    rows: [volatility_row()],
+    plans: fn(tables) {
+      let assert Ok(plans) = spell_plan.build(tables:)
+        as "the fixture's rows build the spell plans"
+      plans
+    },
+  )
 }
 
 /// The plans of the client's rows with the server's Proxy planted, built once.

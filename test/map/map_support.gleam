@@ -1,7 +1,7 @@
 //// What the tests of the map's rule share: the map's realm, a map with no
 //// players and a character of a known look.
 
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{type Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/public_event
 import genesis_prime/map/map.{type State}
@@ -14,7 +14,7 @@ import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/option
 import gleam/set
 import shared/creature/spawn_support
@@ -74,12 +74,24 @@ pub fn in_map_with_objects(
   spawns spawns: List(Spawn),
   objects objects: List(StaticObject),
 ) -> State {
+  in_map_with_walks(map:, spawns:, objects:, walks: dict.new())
+}
+
+/// As `in_map_with_objects`, with the walks of its dungeon events' walkers.
+pub fn in_map_with_walks(
+  map map: MapId,
+  spawns spawns: List(Spawn),
+  objects objects: List(StaticObject),
+  walks walks: Dict(Creature2Id, spawn.Way),
+) -> State {
   built(
     map:,
     incarnation: 1,
     tables: character_tables.shared(),
-    spawns:,
-    objects:,
+    world: spawn.with_walks(
+      world: spawn.world_spawns(spawns:, objects:),
+      walks:,
+    ),
     kinds: default_kinds(),
     summons: spawn_support.summon_checks(),
     events: [],
@@ -122,8 +134,7 @@ pub fn on_tables(
     map: ship,
     incarnation: 1,
     tables:,
-    spawns:,
-    objects: [],
+    world: spawn.world_spawns(spawns:, objects: []),
     kinds:,
     summons: spawn_support.summon_checks(),
     events:,
@@ -142,8 +153,7 @@ pub fn with_summons(
     map: ship,
     incarnation:,
     tables: character_tables.shared(),
-    spawns:,
-    objects:,
+    world: spawn.world_spawns(spawns:, objects:),
     kinds:,
     summons:,
     events: [],
@@ -159,8 +169,7 @@ fn built(
   map map: MapId,
   incarnation incarnation: Int,
   tables tables: table_store.Tables,
-  spawns spawns: List(Spawn),
-  objects objects: List(StaticObject),
+  world world: spawn.WorldSpawns,
   kinds kinds: Kinds,
   summons summons: spawn.SummonChecks,
   events events: List(public_event.Record),
@@ -170,7 +179,7 @@ fn built(
     incarnation:,
     realm_id:,
     tables:,
-    spawns: spawn.world_spawns(spawns:, objects:),
+    spawns: world,
     summons:,
     kinds:,
     numbers: spawn_support.numbers,

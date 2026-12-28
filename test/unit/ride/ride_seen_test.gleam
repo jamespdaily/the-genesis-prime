@@ -137,14 +137,14 @@ fn riding_appears(
   ride ride: ride.Ride,
   at place: Place,
 ) -> Event(ConnectionEvent(Message, Answer)) {
-  connection_support.sent_by_a_peer(connection_support.news_of(
-    unit_id: rider,
-    news: Appeared(
+  let assert Appeared(..) as bare =
+    connection_support.appeared(
       unit: connection_support.another_unit(),
       generation: generation.first(),
-      ride: Some(told(ride)),
-      place:,
-    ),
+    )
+  connection_support.sent_by_a_peer(connection_support.news_of(
+    unit_id: rider,
+    news: Appeared(..bare, ride: Some(told(ride)), place:),
   ))
 }
 

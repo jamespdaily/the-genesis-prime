@@ -790,6 +790,23 @@ pub fn a_proxy_that_starts_a_spell_holding_tier_proxies_with_no_choice_is_left_o
   // value in each of the five tier Proxies (one edited Proxy would leave the other four
   // alike), so no two siblings are alike and the Proxy that starts the spell is read.
   let tier_proxies = [180_595, 180_596, 180_597, 180_598, 180_599]
+  // The phases are told apart in a spell of several gos only, so 70756 is made a channel
+  // (Spell4Base 47674 castMethod 1) for that field; in the Normal cast it is, the masks of
+  // later gos only all name its one go. The channel alone picks no tier.
+  let several_gos = [
+    #("Spell4Base", 47_674, [#("castMethod", Integer(1))]),
+    #("Spell4", 70_756, [
+      #("channelPulseTime", Integer(1000)),
+      #("channelMaxTime", Integer(5000)),
+    ]),
+  ]
+  assert proxy_read_with(
+      id: 180_600,
+      place: spell_tables.pressed,
+      edits: several_gos,
+    )
+    == left_out
+    as "as a channel, tier Proxies that are alike still leave the Proxy out"
   [
     #(
       "emmValue",
@@ -803,15 +820,16 @@ pub fn a_proxy_that_starts_a_spell_holding_tier_proxies_with_no_choice_is_left_o
     #("dataBits06", "dataBits06"),
   ]
   |> list.each(fn(field) {
-    let differing =
-      list.index_map(tier_proxies, fn(id, index) {
-        #("Spell4Effects", id, [#(field.0, Integer(index + 1))])
-      })
+    let differing = differing_tiers(tier_proxies:, field: field.0)
+    let for_field = case field.0 {
+      "phaseFlags" -> several_gos
+      _ -> []
+    }
     let assert Ok(Applied(spell_plan.ReadProxy(targets: chosen, ..))) =
       proxy_read_with(
         id: 180_600,
         place: spell_tables.pressed,
-        edits: differing,
+        edits: list.append(differing, for_field),
       )
       as {
         "tier Proxies that differ in their "
@@ -820,6 +838,13 @@ pub fn a_proxy_that_starts_a_spell_holding_tier_proxies_with_no_choice_is_left_o
       }
     assert chosen == [spell_plan.OnCaster]
   })
+  assert proxy_read_with(
+      id: 180_600,
+      place: spell_tables.pressed,
+      edits: differing_tiers(tier_proxies:, field: "phaseFlags"),
+    )
+    == left_out
+    as "in the Normal cast, phaseFlags 2 and 4 both name its one go, so two tier Proxies are alike (`Spell4Effects.phaseFlags.normal`)"
   let one_tier =
     list.map([180_596, 180_597, 180_598, 180_599], fn(id) {
       #("Spell4Effects", id, [#("spellId", Integer(33_262))])
@@ -828,6 +853,16 @@ pub fn a_proxy_that_starts_a_spell_holding_tier_proxies_with_no_choice_is_left_o
     proxy_read_with(id: 180_600, place: spell_tables.pressed, edits: one_tier)
     as "one tier Proxy left in the spell: one tier is no choice to make, so the Proxy is read"
   assert alone == [spell_plan.OnCaster]
+}
+
+/// Edits that give the tier Proxies 1, 2, 3 and so on in the column `field`.
+fn differing_tiers(
+  tier_proxies tier_proxies: List(Int),
+  field field: String,
+) -> List(#(String, Int, List(#(String, planted_table.Cell)))) {
+  list.index_map(tier_proxies, fn(id, index) {
+    #("Spell4Effects", id, [#(field, Integer(index + 1))])
+  })
 }
 
 pub fn union_gain_row_is_still_refused_test() -> Nil {

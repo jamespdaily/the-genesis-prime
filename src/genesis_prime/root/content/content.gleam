@@ -178,6 +178,7 @@ import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/creature_names
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/creature_special as content_creature_special
+import genesis_prime/root/content/event_walks
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
@@ -528,7 +529,7 @@ fn read(
     server_proxy.select(
       rows: proxy_rows,
       tables:,
-      plans: spell_plan.plans(tables:),
+      plans: spell_plan.plans_with_later(tables:),
     )
   let proxy_refusals = case proxies {
     Ok(..) -> []
@@ -1079,10 +1080,19 @@ fn judge_spawns(
       start: Judged(..nothing_judged(), refusals: planned),
       judge: fn(world_id, judged) {
         let world = spawn.judge_world(plan:, world_id:)
+        let #(walked, walk_refusals) = case world.spawns {
+          option.None -> #(option.None, [])
+          option.Some(spawns) ->
+            case event_walks.added(tables:, world_id:, spawns:) {
+              Ok(spawns) -> #(option.Some(spawns), [])
+              Error(refusals) -> #(option.None, refusals)
+            }
+        }
         let held = !refused && judged.refusals == []
-        let refusals = list.append(judged.refusals, world.refusals)
-        let put = case held && world.refusals == [] {
-          True -> world.spawns
+        let world_refusals = list.append(world.refusals, walk_refusals)
+        let refusals = list.append(judged.refusals, world_refusals)
+        let put = case held && world_refusals == [] {
+          True -> walked
           False -> option.None
         }
         #(

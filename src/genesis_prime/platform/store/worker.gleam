@@ -2783,8 +2783,9 @@ fn ended_mail(owner owner: MailOwner) -> Result(List(Int), RolledBack) {
   }
 }
 
-/// A mailed item, with no runes: a filled item is soulbound, and the mail takes a soulbound item
-/// only when it is bound to the account, which no armor or weapon is.
+/// A mailed item, with the slots of a shaped item. Its slots are all empty: a filled item is
+/// soulbound, and the mail takes a soulbound item only when it is bound to the account, which no
+/// armor or weapon is.
 fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
   store.MailedItem(
     item_guid: row.item_guid,
@@ -2803,6 +2804,10 @@ fn mailed_item(row: sql.ListDueMailItemsRow) -> store.MailedItem {
         charge_step: row.charge_step,
         split: row.split,
         crafter_character_id: row.crafter_character_id,
+      ),
+      runes: item_rows.runes(
+        slot_word: row.rune_slot_word,
+        rune_item_ids: row.rune_item_ids,
       ),
     ),
   )
@@ -4302,6 +4307,8 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
       flags_set:,
       runes:,
       taken:,
+      paid:,
+      made:,
     ) ->
       change_item_runes(
         pool:,
@@ -4312,6 +4319,8 @@ fn items(pool: Pool, request: ItemsRequest) -> Result(ItemsAnswer, Nil) {
         flags_set:,
         runes:,
         taken:,
+        paid:,
+        made:,
       )
     store.RepairItems(
       account_id:,
@@ -6270,8 +6279,9 @@ fn repair_items(
   |> items_answer(saved: fn(_) { ItemsSaved })
 }
 
-/// The runes put into an item: change_item_runes.sql, answered with `ItemsSaved` when it took
-/// the rune stacks, set the item's flags and stored its runes.
+/// A change of an item's rune slots: change_item_runes.sql, answered with `ItemsSaved` when
+/// it took the change, or with `ItemMade` when the change made the rune that came out of a
+/// slot.
 fn change_item_runes(
   pool pool: Pool,
   account_id account_id: store.AccountId,
@@ -6281,9 +6291,30 @@ fn change_item_runes(
   flags_set flags_set: Int,
   runes runes: store.ItemRunes,
   taken taken: List(store.SoldStack),
+  paid paid: Option(store.CurrencyChange),
+  made made: Option(store.Returned),
 ) -> Result(ItemsAnswer, Nil) {
   let AccountId(account_id) = account_id
   let character_id = store.character_id_number(character_id)
+  let paid =
+    option.unwrap(
+      paid,
+      store.CurrencyChange(currency_type_id: 0, held: 0, after: 0),
+    )
+  // A rune that comes out is one stack to make, or none.
+  let made =
+    stack_columns(placed: case made {
+      Some(store.Returned(item2_id:, stack:)) -> [
+        store.Placed(item2_id:, grow: [], make: [stack]),
+      ]
+      None -> []
+    })
+  // What the statement reads of an item with no item_runes row.
+  let held =
+    option.unwrap(
+      item.words.runes,
+      store.ItemRunes(slot_word: 0, rune_item_ids: []),
+    )
   locked(pool:, account_id:, character_id:, statement: fn(connection) {
     sql.change_item_runes(
       connection,
@@ -6299,13 +6330,30 @@ fn change_item_runes(
       list.map(taken, fn(stack) { stack.location }),
       list.map(taken, fn(stack) { stack.held_count }),
       list.map(taken, fn(stack) { stack.sold_count }),
-      case item.words.runes {
-        Some(held) -> held.rune_item_ids
-        None -> []
-      },
+      held.rune_item_ids,
+      paid.currency_type_id,
+      paid.held,
+      paid.held - paid.after,
+      made.made_item2_ids,
+      made.made_locations,
+      made.made_bag_indexes,
+      made.made_stack_counts,
+      made.made_words.random_stats,
+      made.made_words.charges,
+      made.made_words.item_flags,
+      held.slot_word,
     )
   })
-  |> items_answer(saved: fn(_) { ItemsSaved })
+  |> items_answer(saved: fn(rows) {
+    case rows {
+      [row] ->
+        case row.made_guid {
+          0 -> ItemsSaved
+          item_guid -> store.ItemMade(item_guid:)
+        }
+      _ -> panic as "the statement changes one item or none"
+    }
+  })
 }
 
 /// A purchase: buy_from_vendor.sql, answered with `Bought`, the amount left of the

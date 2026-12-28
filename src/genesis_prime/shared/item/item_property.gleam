@@ -2024,6 +2024,12 @@ const rune_budget_bands = Bands(early: 991, middle: 65, late: 253)
 /// (0x14041e670), whose exact value is this 64-bit float.
 const single_precision_e = 2.7182817459106445
 
+/// The client's powf (0x1408fbfc0) of the 32-bit e, as a 32-bit float: `Error(Nil)` when it
+/// has no value.
+pub fn power_of_e(exponent exponent: Float) -> Result(Float, Nil) {
+  float.power(single_precision_e, exponent) |> result.map(float32.rounded)
+}
+
 /// A curve of three bands at a power level (0x14041e670, 0x14041f1b0,
 /// 0x14041deb0): `f0 x e^(f01 x m) + f02 x m^f03` of the row the level selects,
 /// at `m = level - dataint0`, with each step rounded to 32 bits as the client's
@@ -2049,8 +2055,7 @@ fn banded_curve(
     float.power(offset, row.datafloat03) |> result.replace_error(no_value),
   )
   use growth <- result.map(
-    float.power(single_precision_e, float32.product(row.datafloat01, offset))
-    |> result.map(float32.rounded)
+    power_of_e(float32.product(row.datafloat01, offset))
     |> result.replace_error(no_value),
   )
   float32.sum(

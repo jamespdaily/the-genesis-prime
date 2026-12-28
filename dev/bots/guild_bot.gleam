@@ -3,9 +3,12 @@
 //// the codec and sends it as a world message.
 
 import bots/game_client.{type Game}
+import genesis_prime/data/message/guild_bank_bag_move.{type GuildBankBagMove}
+import genesis_prime/data/message/guild_bank_item_move.{type GuildBankItemMove}
 import genesis_prime/data/message/guild_bank_money_request.{
   GuildBankMoneyRequest,
 }
+import genesis_prime/data/message/guild_bank_tab_open.{GuildBankTabOpen}
 import genesis_prime/data/message/guild_bank_tab_request.{GuildBankTabRequest}
 import genesis_prime/data/message/guild_invite_response.{GuildInviteResponse}
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
@@ -126,5 +129,42 @@ pub fn bank(
       guild_id:,
       amount: written,
     )),
+  )
+}
+
+/// Asks for what the guild bank tab at the item location `location` holds, at the banker whose
+/// window the client has opened.
+pub fn open_tab(
+  game game: Game,
+  realm_id realm_id: Int,
+  guild_id guild_id: Int,
+  location location: Int,
+) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: guild_bank_tab_open.message_id,
+    encoded: guild_bank_tab_open.encode(GuildBankTabOpen(
+      realm_id:,
+      guild_id:,
+      location:,
+    )),
+  )
+}
+
+/// Moves an item between the bags and the guild bank.
+pub fn move_bag_item(game game: Game, move move: GuildBankBagMove) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: guild_bank_bag_move.message_id,
+    encoded: guild_bank_bag_move.encode(move),
+  )
+}
+
+/// Moves an item inside the guild bank.
+pub fn move_item(game game: Game, move move: GuildBankItemMove) -> Nil {
+  game_client.send_encoded(
+    game:,
+    message_id: guild_bank_item_move.message_id,
+    encoded: guild_bank_item_move.encode(move),
   )
 }
