@@ -3347,7 +3347,7 @@ fn go_reached(
     Error(Nil) ->
       case attack.cast {
         Charged(
-          field: Some(creature_combat.Field(finish_after_ms: Some(at_ms))),
+          field: Some(creature_combat.Field(finish_after_ms: Some(at_ms), ..)),
           ..,
         ) -> {
           let #(state, ends) = generation(state)

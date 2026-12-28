@@ -30,6 +30,7 @@ import genesis_prime/shared/creature/creature_combat.{
 import genesis_prime/shared/creature/creature_path.{type Path}
 import genesis_prime/shared/creature/creature_turn.{type Face}
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
+import genesis_prime/shared/creature/field_unit.{type FieldUnit}
 import genesis_prime/shared/spell/ride.{type Ridden}
 import gleam/option.{type Option}
 
@@ -95,6 +96,10 @@ pub type News {
   /// Sent by the owner's unit, after its own unit's create, to each viewer and in each
   /// snapshot it builds.
   PetAppeared(pet: Pet)
+  /// A field's unit stands at its spot.
+  FieldStood(unit: FieldUnit, unit_id: Int, place: Place)
+  /// A field's unit is gone.
+  FieldGone(unit_id: Int)
   /// A creature's or a bot's unit is gone from the viewer's sight: 0x355 (opcode.0x355). A
   /// player's unit never leaves by it: a player's removal is the map's `PlayerUnseen`,
   /// which keeps the viewer's memory of the sight that ended.

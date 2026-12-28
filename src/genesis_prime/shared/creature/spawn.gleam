@@ -2549,9 +2549,10 @@ fn field_of(plan: SpecialPlan) -> Option(creature_combat.Field) {
     return: None,
   )
   Some(
-    creature_combat.Field(finish_after_ms: spell_plan.finish_after_ms(
-      spell: plan.spell,
-    )),
+    creature_combat.Field(
+      finish_after_ms: spell_plan.finish_after_ms(spell: plan.spell),
+      unit: None,
+    ),
   )
 }
 

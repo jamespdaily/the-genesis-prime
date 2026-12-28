@@ -7,12 +7,18 @@
 //// The fight is driven by its rule alone (`support/boss_fight_support`): player 1 approaches
 //// at 0 ms, 4 m ahead of the boss, and the first attack tick, at 1500 ms, casts the field. A
 //// field stands where its target stood then: a circle of 3 m (TelegraphDamage 2301) for
-//// Stormtalon.
+//// Stormtalon. Its 0x7ff is cast on a unit at that spot (Creature2 37388 for Stormtalon,
+//// `Spell4Base.creature2IdPositionalAoe`), which the viewers are told of before it.
 
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/shared/creature/boss_ability.{Row, Special}
 import genesis_prime/shared/creature/creature_attack
+import genesis_prime/shared/creature/field_unit.{FieldUnit}
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_id_range
 import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/creature/creature_fight
 import gleam/list
 import support/boss_fight_support.{type Fight, Fight}
@@ -527,4 +533,168 @@ pub fn a_viewer_who_arrives_before_the_finish_sees_the_field_test() -> Nil {
     })
     == 9
     as "and each of its gos"
+}
+
+/// The id of the unit of the field whose 0x7ff is `start`.
+fn spot_unit(start: SpellStarted) -> Int {
+  unit_id_range.field_unit_id(
+    creature: boss_fight_support.boss_unit,
+    cast_number: cast_state.number_of(cast_id: start.cast_id),
+  )
+}
+
+pub fn a_field_is_cast_at_its_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fight = field_cast(stormtalon, storm)
+  let start = boss_fight_support.one_cast(fight, storm)
+  let unit_id = spot_unit(start)
+  let #(before, _) =
+    list.split_while(boss_fight_support.news(fight), fn(said) {
+      case said.1 {
+        unit_news.CastStarted(..) -> False
+        _ -> True
+      }
+    })
+  let assert Ok(#(at_ms, unit_news.FieldStood(unit:, unit_id: stood, place:))) =
+    list.last(before)
+    as "the unit's 0x262 comes right before the 0x7ff"
+  assert at_ms == cast_at && stood == unit_id
+  assert unit
+    == FieldUnit(
+      creature_id: Creature2Id(37_388),
+      display_info_id: 23_539,
+      faction_id: 682,
+    )
+  assert place == boss_fight_support.at(0.0, -4.0) as "where its target stood"
+  assert start.primary_target_unit_id == unit_id
+  assert start.initial_positions != []
+    && list.all(start.initial_positions, fn(position) {
+      position.unit_id == unit_id
+    })
+    as "the circles are drawn at the unit"
+}
+
+pub fn a_field_strikes_after_its_first_target_has_left_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fight =
+    field_cast(stormtalon, storm)
+    |> boss_fight_support.joined(
+      player: 2,
+      place: boss_fight_support.at(0.0, -4.0),
+    )
+    |> boss_fight_support.run(cast_at + 1500)
+    |> boss_fight_support.left(player: 1)
+    |> boss_fight_support.run(20_000)
+  let after =
+    list.filter(boss_fight_support.struck(fight, storm), fn(strike) {
+      strike.0 > cast_at + 1500
+    })
+  assert list.map(after, fn(strike) { strike.1 })
+    == [20, 20, 20, 20, 20, 20, 20, 20]
+    as "each later pulse strikes who stands at the spot"
+}
+
+/// The news from the end of the cast `cast_id` on, the end's own first.
+fn from_end(fight: Fight, cast_id: Int) -> List(#(Int, unit_news.News)) {
+  list.drop_while(boss_fight_support.news(fight), fn(said) {
+    case said.1 {
+      unit_news.CastFinished(cast_id: ended)
+      | unit_news.CastInterrupted(cast_id: ended) -> ended != cast_id
+      _ -> True
+    }
+  })
+}
+
+pub fn a_field_unit_goes_after_its_finish_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let cast = fn() { field_cast(stormtalon, storm) }
+  // What ends the field, and when.
+  list.each(
+    [
+      #("its time", boss_fight_support.run(cast(), 20_000), cast_at + 10_000),
+      #(
+        "death",
+        boss_fight_support.told(
+          fight: boss_fight_support.run(cast(), cast_at + 2000),
+          input: creature_fight.Killed,
+        ),
+        cast_at + 2000,
+      ),
+      #(
+        "leash",
+        {
+          let fight = cast()
+          Fight(
+            ..fight,
+            fighter: creature_fight.Fighter(
+              ..fight.fighter,
+              can_move: False,
+              still: False,
+            ),
+          )
+          |> boss_fight_support.run(cast_at + 2000)
+          |> boss_fight_support.moved(
+            player: 1,
+            place: boss_fight_support.at(0.0, -70.0),
+          )
+          |> boss_fight_support.run(cast_at + 3000)
+        },
+        cast_at + 3000,
+      ),
+      #(
+        "a stun before the first go",
+        boss_fight_support.run(cast(), cast_at + 500) |> hit(Stun),
+        cast_at + 500,
+      ),
+    ],
+    fn(case_) {
+      let #(_name, fight, end) = case_
+      let start = boss_fight_support.one_cast(fight, storm)
+      let fight = boss_fight_support.run(fight, 30_000)
+      let assert [#(ended_at, _), #(gone_at, unit_news.FieldGone(unit_id:)), ..] =
+        from_end(fight, start.cast_id)
+        as "the unit's 0x355 follows the cast's end"
+      assert ended_at == end && gone_at == end && unit_id == spot_unit(start)
+      assert list.count(boss_fight_support.news(fight), fn(said) {
+          case said.1 {
+            unit_news.FieldGone(..) -> True
+            _ -> False
+          }
+        })
+        == 1
+        as "once"
+    },
+  )
+}
+
+pub fn a_viewer_who_arrives_gets_the_unit_before_the_cast_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // While it pulses, and after its last go with the finish still to come.
+  list.each([cast_at + 3000, cast_at + 9700], fn(arrives_ms) {
+    let fight =
+      field_cast(stormtalon, storm) |> boss_fight_support.run(arrives_ms)
+    let start = boss_fight_support.one_cast(fight, storm)
+    let sent =
+      creature_fight.arrival_news(
+        state: fight.state,
+        fighter: fight.fighter,
+        now_ms: fight.now_ms,
+      )
+    let assert [
+      unit_news.FieldStood(unit_id:, place:, ..),
+      unit_news.CastStarted(start: again),
+      ..
+    ] =
+      list.drop_while(sent, fn(news) {
+        case news {
+          unit_news.FieldStood(..) -> False
+          _ -> True
+        }
+      })
+      as "the unit, then the 0x7ff"
+    assert unit_id == spot_unit(start)
+      && again.cast_id == start.cast_id
+      && again.primary_target_unit_id == unit_id
+      && place == boss_fight_support.at(0.0, -4.0)
+  })
 }

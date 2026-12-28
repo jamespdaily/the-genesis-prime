@@ -7,6 +7,7 @@ import genesis_prime/data/table/id.{type Spell4Id}
 import genesis_prime/shared/combat/area.{type Anchor, type Inside, type Row}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/hit.{type Defence, type Offence}
+import genesis_prime/shared/creature/field_unit.{type FieldUnit}
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/telegraph_entries.{type Draw}
@@ -132,7 +133,7 @@ pub type Cast {
 /// field's pulses. `finish_after_ms` is when the cast ends, counted from its start, when
 /// that is after the last pulse (`spell_plan.finish_after_ms`); none ends it with the last go.
 pub type Field {
-  Field(finish_after_ms: Option(Int))
+  Field(finish_after_ms: Option(Int), unit: Option(FieldUnit))
 }
 
 /// The gos of a cast: none for a cast with no timeline (`Instant`, `InCone`).

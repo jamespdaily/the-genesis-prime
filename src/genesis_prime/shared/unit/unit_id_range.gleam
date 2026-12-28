@@ -68,6 +68,14 @@ pub fn bot_cast_id(owner owner: Int, count count: Int) -> Int {
   of_owner(first: bot_id_first, owner:, count:)
 }
 
+/// The unit id of a field's unit.
+pub fn field_unit_id(
+  creature _creature: Int,
+  cast_number _cast_number: Int,
+) -> Int {
+  0
+}
+
 /// Whether `unit_id` is a vanity pet's.
 pub fn is_pet(unit_id unit_id: Int) -> Bool {
   result.is_ok(bot_owner(unit_id:))
