@@ -283,7 +283,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Duels",
-      missing: "The reasons 7, cannot duel now, and 10, another phase, are never sent.",
+      missing: "The reason 7, that a player cannot duel at the moment, and the reason 10, another phase, are never sent.",
     ),
   ]
 }
