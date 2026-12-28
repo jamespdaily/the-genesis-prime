@@ -625,7 +625,7 @@ pub fn tab_opened(
 
 /// Whether the character's rank sees the tab.
 fn sees(guild: GuildStanding, tab: Int) -> Bool {
-  list.find(guild.ranks, fn(rank) { rank.rank_index == guild.member.rank_index })
+  own_rank(guild)
   |> result.map(fn(rank) {
     guild_bank_change.visible(rights: rank.bank.tab_rights, tab:)
   })
@@ -1572,9 +1572,14 @@ fn held(state: State, channel_id: Int) -> Result(GuildStanding, Nil) {
 
 /// The permission word of the character's rank, 0 for a rank the view does not hold.
 fn own_rights(guild: GuildStanding) -> Int {
-  list.find(guild.ranks, fn(rank) { rank.rank_index == guild.member.rank_index })
+  own_rank(guild)
   |> result.map(fn(rank) { rank.permissions })
   |> result.unwrap(0)
+}
+
+/// The character's rank, when the view holds it.
+fn own_rank(guild: GuildStanding) -> Result(store.GuildRank, Nil) {
+  list.find(guild.ranks, fn(rank) { rank.rank_index == guild.member.rank_index })
 }
 
 /// A watch ended; `Error(Nil)` when it is not the feature's.
