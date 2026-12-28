@@ -409,20 +409,22 @@ fn walked(
   player player: Duellist,
   now_ms now_ms: Int,
 ) -> #(Duels, List(Effect)) {
-  let placed = fn(side: Side) {
-    case side.address == player.address {
-      True -> Side(..side, place: player.place)
-      False -> side
-    }
-  }
-  let kept =
-    Duel(
-      ..duel,
-      challenger: placed(duel.challenger),
-      opponent: placed(duel.opponent),
-    )
   case duel.stage {
-    Waiting(..) | Countdown(..) -> #(held(duels:, duel: kept), [])
+    Waiting(..) | Countdown(..) -> {
+      let placed = fn(side: Side) {
+        case side.address == player.address {
+          True -> Side(..side, place: player.place)
+          False -> side
+        }
+      }
+      let kept =
+        Duel(
+          ..duel,
+          challenger: placed(duel.challenger),
+          opponent: placed(duel.opponent),
+        )
+      #(held(duels:, duel: kept), [])
+    }
     Active(circle:) ->
       case circled(circle:, of: player.address, place: player.place, now_ms:) {
         #(_, []) -> #(duels, [])
@@ -681,6 +683,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Duels",
       missing: "The edge of a duel's circle is not drawn: no message for it was found in the client.",
+    ),
+    gap.Entry(
+      area: "Duels",
+      missing: "A duellist on a moving platform is judged at the last place it had off the platform, so the platform carries it out of the circle, or back in, unseen.",
     ),
     gap.Entry(
       area: "Duels",

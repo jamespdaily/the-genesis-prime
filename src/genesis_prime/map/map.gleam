@@ -571,8 +571,9 @@
 //// - **A map that ends** ends its creatures: each watches the run.
 //// - **Static objects** (genesis_prime/shared/creature/static_object) are the map's own
 ////   units, with no process: their sight is decided with the creatures', from the
-////   same `spawn_cell.near`, and kept for each player (`objects`). The decor's props are
-////   static objects too, not in the cells: each prop the map holds is checked. The objects a
+////   same `spawn_cell.near`, and kept for each player (`objects`). The decor's props and
+////   the duels' flags are static objects too, not in the cells: each one the map holds is
+////   checked. The objects a
 ////   join or a move brings into sight go to the player's connection in one
 ////   `ObjectsSeen`, in spawn order, each as its 0x262 stamped with the map's
 ////   server time; the ones it leaves, in one `ObjectsUnseen` of their ids. A
@@ -3242,8 +3243,8 @@ fn flag_stood(
   case
     spawn.prop_object(checks: state.settings.summons, id:, creature_id:, place:)
   {
-    // The load checks the two rows, so this is a bug of the tables' checks: the duel has
-    // no flag and goes on.
+    // The load checks that the two rows exist, and not what they hold: the duel has no flag
+    // and goes on.
     Error(error) -> #(state, [
       log_error(
         state:,
@@ -3306,8 +3307,8 @@ fn seeing_both(
   }
 }
 
-/// The duels' timer fired: each challenge whose time is over ends, and each countdown that
-/// is over starts its duel.
+/// The duels' timer fired: each challenge whose time is over ends, each countdown that is
+/// over starts its duel, and a player whose time beyond the circle is over loses.
 fn duels_due(
   state state: State,
   now_ms now_ms: Int,
