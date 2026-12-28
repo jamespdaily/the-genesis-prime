@@ -801,6 +801,9 @@ pub type Reading {
   ForDecor(reading: DecorReading)
   /// What an ask of a trade's is answered with, by the store or the trades service.
   ForTrade(reading: TradeReading)
+  /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
+  /// player plays on, so a store that is away disconnects no player for it.
+  OwedAgain(text: String)
 }
 
 /// What an ask of the vendors' is answered with.
@@ -1296,9 +1299,6 @@ pub type Next {
   /// ends with reason 8, logged as a warning, since a process that is slow or gone is not by
   /// itself a bug of the server. Nothing is saved: nothing is held, or the place was.
   Unanswered(text: String)
-  /// A save nobody asked for and the next play owes again got no answer (`owed_at_a_play`): the
-  /// player plays on, so a store that is away disconnects no player for it.
-  OwedAgain(text: String)
   /// The server began stopping: the connection stops waiting.
   Stopped
   /// The answer is none this ask asked: reason 8, a server's bug.
@@ -2454,7 +2454,10 @@ fn without_answer(
         kind == ListingAccountFriends,
         ReadStore(reading: ForFriendship(AccountFriendsUnlisted(text:))),
       )
-      use <- bool.guard(owed_at_a_play(kind:), OwedAgain(text:))
+      use <- bool.guard(
+        owed_at_a_play(kind:),
+        ReadStore(reading: OwedAgain(text:)),
+      )
       case saved_then(kind:) {
         Some(_) -> SaveUnanswered(outcome:, saved:)
         None -> Lost(text:)

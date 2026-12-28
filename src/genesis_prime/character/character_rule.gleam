@@ -93,7 +93,6 @@ import genesis_prime/shared/chat/chat_tell
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
-import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -711,7 +710,6 @@ fn answered(
         character_ask.NoMapHolds -> travel_step.left_answered(state:, rules:)
         character_ask.NotAnswered(text:) ->
           travel_step.not_summoned(state:, text:)
-        character_ask.OwedAgain(text:) -> owed_again(state:, text:)
         character_ask.SaveUnanswered(outcome:, saved:) ->
           save_step.save_unanswered(
             state:,
@@ -744,32 +742,6 @@ fn answered(
       }
     }
   }
-}
-
-/// A save of the server's own that the next play owes again got no answer: one warning, and the
-/// titles and recipes still owed wait for that play too, so a store that is away is not asked at
-/// each input. While a judging has no answer (`character.StandsAsked`) the subjects owed to the
-/// achievements are dropped as well: the next boundary would otherwise ask the judging again at
-/// once, for as long as the store is away. The next event asks it.
-fn owed_again(state state: State, text text: String) -> #(State, List(Out)) {
-  let #(achievements_owed, dropped) = case state.stands {
-    character.StandsAsked(..) -> #(
-      [],
-      "; "
-        <> int.to_string(list.length(state.achievements_owed))
-        <> " subjects owed to the achievements are dropped",
-    )
-    character.StandsOwed(..) | character.StandsJudged -> #(
-      state.achievements_owed,
-      "",
-    )
-  }
-  #(State(..state, titles_owed: [], recipes_owed: [], achievements_owed:), [
-    Log(
-      level: LogWarning,
-      text: text <> "; the next play owes it again" <> dropped,
-    ),
-  ])
 }
 
 /// The store's answer, read by the rule of the kind that asked for it: the table gave the kind's
@@ -833,6 +805,7 @@ fn read_store(
       title_step.answered(state:, rules:, now:, reading:)
     character_ask.ForGuild(reading:) ->
       guild_step.answered(state:, rules:, now:, reading:)
+    character_ask.OwedAgain(text:) -> owed_step.owed_again(state:, text:)
   }
 }
 
@@ -987,8 +960,7 @@ fn failed_while_a_save_is_held(next next: character_ask.Next) -> List(Out) {
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..)
-    | character_ask.OwedAgain(..) ->
+    | character_ask.NotAnswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
@@ -1021,8 +993,7 @@ fn ended_without_a_save(
     | character_ask.ReadWorld(..)
     | character_ask.ReadMap(..)
     | character_ask.NoMapHolds
-    | character_ask.NotAnswered(..)
-    | character_ask.OwedAgain(..) ->
+    | character_ask.NotAnswered(..) ->
       panic as "an answer for the ask's own rule is read, and a save that got none is decided by its own rule"
   }
 }
