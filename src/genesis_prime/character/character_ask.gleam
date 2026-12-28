@@ -1374,6 +1374,19 @@ pub fn saved_then(kind kind: Kind) -> Option(AfterSave) {
   }
 }
 
+/// Whether `kind` is out in a stay that is ending: the save of an end, a camp or a rejoin, or the
+/// leave of the map.
+pub fn ends_the_stay(kind kind: Kind) -> Bool {
+  case saved_then(kind:), kind {
+    Some(after_save.Leaving(..)), _
+    | Some(after_save.Camped), _
+    | Some(after_save.Rejoining(..)), _
+    | None, LeavingMap(..)
+    -> True
+    Some(after_save.Playing), _ | None, _ -> False
+  }
+}
+
 /// Whether an end of the connection while `kind` is out saves the player's place: the kinds
 /// whose own request holds the place (a turn-in, an AMP reset, a save), that leave the stay or
 /// that hold no player yet do not, since the last save stands; every other kind is a player in
