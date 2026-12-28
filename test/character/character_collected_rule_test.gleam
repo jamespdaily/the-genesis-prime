@@ -11,7 +11,7 @@ import character/ability/limited_action_set_support as limited
 import character/world_entry_support
 import genesis_prime/character/character.{type State}
 import genesis_prime/character/character_ask.{Answered}
-import genesis_prime/character/character_rule.{type Out, Ask, ToLink, ToUnit}
+import genesis_prime/character/character_rule.{type Out, Ask}
 import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/ability_tier.{AbilityTier}
@@ -19,19 +19,17 @@ import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/mount_unlocked
 import genesis_prime/data/table/id.{Spell4BaseId}
-import genesis_prime/link/message as link_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
-import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{ForItems, ItemsSaved}
 import genesis_prime/shared/spell/ability_book
-import genesis_prime/unit/message as unit_message
 import gleam/list
 import shared/item/item_charge_support
 import support/character_intent_support
 import support/character_rule_driver_support as driver
 import support/facts_support
 import support/fixture_tables
+import support/mail_support
 import tools/owned_test
 
 const mount_item = 4101
@@ -116,32 +114,12 @@ fn asks(outs: List(Out)) -> Int {
   })
 }
 
-/// The frames the outs write, at once or by the unit before an items copy, or with a settled
-/// intent.
-fn written(outs outs: List(Out)) -> List(Frame) {
-  list.flat_map(outs, fn(out) {
-    case out {
-      ToLink(link_message.Frames(frames:)) -> frames
-      ToLink(link_message.Settled(frames:, ..)) -> frames
-      ToUnit(unit_message.Copy(before:, ..)) -> before
-      _ -> []
-    }
-  })
-}
-
-fn only(frames frames: List(Frame), message_id message_id: Int) -> Frame {
-  let assert [frame] =
-    list.filter(frames, fn(frame) { frame.message_id == message_id })
-    as "one frame of the id"
-  frame
-}
-
 pub fn a_new_mount_is_told_as_an_item_a_book_entry_and_a_line_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(state, rules, address) = holding_two()
   let #(_, _, answered) =
     used(state:, rules:, address:, ref: 1, guid: first_guid)
-  let frames = written(outs: answered)
+  let frames = mail_support.written(outs: answered)
   assert list.filter_map(frames, fn(frame) {
       case list.contains([0x0111, 0x01A0, 0x0129], frame.message_id) {
         True -> Ok(frame.message_id)
@@ -155,14 +133,18 @@ pub fn a_new_mount_is_told_as_an_item_a_book_entry_and_a_line_test() -> Nil {
   let item = added.held_item.item
   assert #(item.location, item.bag_index, item.item_id) == #(4, 256, 8740)
   let assert Ok(tiers) =
-    ability_tiers.decode(only(frames:, message_id: 0x01A0).body)
+    ability_tiers.decode(
+      world_entry_support.only_frame(frames:, message_id: 0x01A0).body,
+    )
     as "0x1a0 decodes"
   assert tiers.tiers
     == list.map([0, 1, 2, 3], fn(set) {
       AbilityTier(spell4_base_id: 8740, tier: 1, action_set_index: set)
     })
   let assert Ok(line) =
-    mount_unlocked.decode(only(frames:, message_id: 0x0129).body)
+    mount_unlocked.decode(
+      world_entry_support.only_frame(frames:, message_id: 0x0129).body,
+    )
     as "0x129 decodes"
   assert line.spell4_id == 18_990
 }
@@ -179,7 +161,7 @@ pub fn a_second_item_of_one_mount_before_the_answer_stays_test() -> Nil {
   assert list.length(driver.warnings(outs:)) == 1 as "one log line"
   assert list.any(after.items, fn(held) { held.item_guid == second_guid })
     as "the item stays"
-  assert written(outs:)
+  assert mail_support.written(outs:)
     |> list.filter(fn(frame) { frame.message_id == 0x0129 })
     == []
 }
@@ -213,7 +195,12 @@ pub fn a_mount_is_saved_on_an_action_bar_test() -> Nil {
       ),
     )
   let assert Ok(answer) =
-    action_set.decode(only(frames: written(outs:), message_id: 0x019D).body)
+    action_set.decode(
+      world_entry_support.only_frame(
+        frames: mail_support.written(outs:),
+        message_id: 0x019D,
+      ).body,
+    )
     as "0x19d decodes"
   assert answer.result == 1 as "saved"
 }

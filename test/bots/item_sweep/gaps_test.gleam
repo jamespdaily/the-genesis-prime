@@ -27,9 +27,9 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap names the rows whose spell has no Spell4 row, for which the client sends no use"
   assert says(["285", "not build"])
     as "a gap names the 285 the server answers for a spell it does not build"
-  assert says(["285", "1195", "name no refusal"])
+  assert says(["285", "972", "name no refusal"])
     as "a gap counts the 285 where the rows name no refusal"
-  assert says(["285", "72", "260", "18", "prerequisite is not evaluated"])
+  assert says(["285", "72", "156", "18", "prerequisite is not evaluated"])
     as "a gap counts the 285 behind each prerequisite the rows allow"
   assert says(["285", "49", "quest's 28", "checks the spell before the quest"])
     as "a gap counts the 285 where the rows name the quest's 28 first"
@@ -41,7 +41,9 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
     as "a gap counts the 89 the creature outside the spell's target group gives"
   assert says(["180", "earlier in the run", "schematic"])
     as "a gap names the 180 an earlier item's schematic gives"
-  assert says(["no target", "707", "337", "244", "119"])
+  assert says(["17", "earlier in the run", "owns the mount", "15 items"])
+    as "a gap counts the 17 an earlier item's mount gives"
+  assert says(["no target", "915", "337", "244", "119"])
     as "a gap counts the no target answers by what their spells hold"
   assert says(["ground", "position", "91", "1 item whose rows name a quest"])
     as "a gap names the position a ground spell's use carries"
@@ -52,10 +54,10 @@ pub fn the_gaps_name_class_prerequisites_cooldown_groups_the_type_127_effect_and
 /// The gap that counts the "no target" answers says what the sweep now reads of them: the
 /// child casts a Proxy row gives (326 give them; the 6 items behind a type 115 gate and
 /// the 5 behind a type 71 gate give none), the recipes of the 244
-/// GiveSchematic rows, the 119 with no effect row and the 7 with other effects, and that the item
-/// is consumed in 678 and kept in 29. It no longer says the sweep reads no effect, and it leaves
+/// GiveSchematic rows, the 119 with no effect row and the 215 with other effects, and that the item
+/// is consumed in 886 and kept in 29. It no longer says the sweep reads no effect, and it leaves
 /// open whether retail sends a Proxy's child as its own cast.
-pub fn the_gap_text_states_the_gave_counts_and_678_consumed_29_kept_test() -> Nil {
+pub fn the_gap_text_states_the_gave_counts_and_886_consumed_29_kept_test() -> Nil {
   use <- owned_test.run(5000)
   use <- unitest.tags(["registry", "coverage", "gaps"])
   let assert [entry] =
@@ -67,7 +69,7 @@ pub fn the_gap_text_states_the_gave_counts_and_678_consumed_29_kept_test() -> Ni
   let text = entry.missing
   list.each(
     [
-      "707",
+      "915",
       "326 gave a child cast",
       "83602",
       "6 items, 61514, 61735, 85543, 86550, 90286 and 91771",
@@ -76,7 +78,7 @@ pub fn the_gap_text_states_the_gave_counts_and_678_consumed_29_kept_test() -> Ni
       "prerequisite of type 71",
       "244",
       "119",
-      "678 consumed, 29 kept",
+      "886 consumed, 29 kept",
       "retail",
     ],
     fn(part) {
