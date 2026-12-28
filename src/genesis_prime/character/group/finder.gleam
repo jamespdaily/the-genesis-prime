@@ -200,6 +200,10 @@ pub fn asked(
       asks(state, finder_rule.Answer(accept: message.accepted == 1))
     finder_asked.FinderLeaveMatch(..) -> leave_match(state, player)
     finder_asked.FinderTeleport(..) -> unasked(teleport(state, player))
+    finder_asked.FinderKickVoteStart(..)
+    | finder_asked.FinderKickVote(..)
+    | finder_asked.FinderDisbandVoteStart(..)
+    | finder_asked.FinderDisbandVote(..) -> unasked(#(state, []))
   }
 }
 

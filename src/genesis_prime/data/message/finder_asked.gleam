@@ -4,6 +4,14 @@
 //// What the client asks of the feature `finder`: one variant for each message
 //// whose entry in `schema.toml` names the feature.
 
+import genesis_prime/data/message/finder_disband_vote.{type FinderDisbandVote}
+import genesis_prime/data/message/finder_disband_vote_start.{
+  type FinderDisbandVoteStart,
+}
+import genesis_prime/data/message/finder_kick_vote.{type FinderKickVote}
+import genesis_prime/data/message/finder_kick_vote_start.{
+  type FinderKickVoteStart,
+}
 import genesis_prime/data/message/finder_leave_all_queues.{
   type FinderLeaveAllQueues,
 }
@@ -51,4 +59,14 @@ pub type FinderAsked {
   /// 0x0606: the match panel's Teleport to Instance: take me into my match; an
   /// empty body.
   FinderTeleport(message: FinderTeleport)
+  /// 0x05D1: the player menu's Vote to kick, or /votekick: a vote to kick the
+  /// named player starts.
+  FinderKickVoteStart(message: FinderKickVoteStart)
+  /// 0x0617: a vote in a vote to kick: the player it is about and whether to
+  /// kick it.
+  FinderKickVote(message: FinderKickVote)
+  /// 0x05D3: a vote to disband the match starts; an empty body.
+  FinderDisbandVoteStart(message: FinderDisbandVoteStart)
+  /// 0x0624: a vote in a vote to disband.
+  FinderDisbandVote(message: FinderDisbandVote)
 }

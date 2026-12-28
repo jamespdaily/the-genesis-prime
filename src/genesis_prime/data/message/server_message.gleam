@@ -136,8 +136,33 @@ import genesis_prime/data/message/delete_character_result.{
 import genesis_prime/data/message/disconnect_notice.{type DisconnectNotice}
 import genesis_prime/data/message/enter_world.{type EnterWorld}
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
+import genesis_prime/data/message/finder_disband_refused.{
+  type FinderDisbandRefused,
+}
+import genesis_prime/data/message/finder_disband_vote_failed.{
+  type FinderDisbandVoteFailed,
+}
+import genesis_prime/data/message/finder_disband_vote_started.{
+  type FinderDisbandVoteStarted,
+}
+import genesis_prime/data/message/finder_kick_refused.{type FinderKickRefused}
+import genesis_prime/data/message/finder_kick_vote_cancelled.{
+  type FinderKickVoteCancelled,
+}
+import genesis_prime/data/message/finder_kick_vote_failed.{
+  type FinderKickVoteFailed,
+}
+import genesis_prime/data/message/finder_kick_vote_passed.{
+  type FinderKickVotePassed,
+}
+import genesis_prime/data/message/finder_kick_vote_started.{
+  type FinderKickVoteStarted,
+}
 import genesis_prime/data/message/finder_match_entered.{type FinderMatchEntered}
 import genesis_prime/data/message/finder_match_exited.{type FinderMatchExited}
+import genesis_prime/data/message/finder_match_finished.{
+  type FinderMatchFinished,
+}
 import genesis_prime/data/message/finder_match_joined.{type FinderMatchJoined}
 import genesis_prime/data/message/finder_match_left.{type FinderMatchLeft}
 import genesis_prime/data/message/finder_match_ready.{type FinderMatchReady}
@@ -145,6 +170,7 @@ import genesis_prime/data/message/finder_member_accepted.{
   type FinderMemberAccepted,
 }
 import genesis_prime/data/message/finder_member_roles.{type FinderMemberRoles}
+import genesis_prime/data/message/finder_penalties.{type FinderPenalties}
 import genesis_prime/data/message/finder_queue_joined.{type FinderQueueJoined}
 import genesis_prime/data/message/finder_ready_check_off.{
   type FinderReadyCheckOff,
@@ -795,6 +821,16 @@ pub type ServerMessage {
   FinderMatchEntered(message: FinderMatchEntered)
   FinderMatchExited(message: FinderMatchExited)
   FinderMatchLeft(message: FinderMatchLeft)
+  FinderKickVoteStarted(message: FinderKickVoteStarted)
+  FinderKickVoteCancelled(message: FinderKickVoteCancelled)
+  FinderKickVoteFailed(message: FinderKickVoteFailed)
+  FinderKickVotePassed(message: FinderKickVotePassed)
+  FinderKickRefused(message: FinderKickRefused)
+  FinderDisbandRefused(message: FinderDisbandRefused)
+  FinderDisbandVoteStarted(message: FinderDisbandVoteStarted)
+  FinderDisbandVoteFailed(message: FinderDisbandVoteFailed)
+  FinderMatchFinished(message: FinderMatchFinished)
+  FinderPenalties(message: FinderPenalties)
   StoreCatalogBegin(message: StoreCatalogBegin)
   StoreCatalogOffers(message: StoreCatalogOffers)
   StoreCatalogEnd(message: StoreCatalogEnd)
@@ -1744,6 +1780,66 @@ pub fn decode(
       decoded(body, message_id, finder_match_exited.decode, FinderMatchExited)
     0x05DC ->
       decoded(body, message_id, finder_match_left.decode, FinderMatchLeft)
+    0x0614 ->
+      decoded(
+        body,
+        message_id,
+        finder_kick_vote_started.decode,
+        FinderKickVoteStarted,
+      )
+    0x060D ->
+      decoded(
+        body,
+        message_id,
+        finder_kick_vote_cancelled.decode,
+        FinderKickVoteCancelled,
+      )
+    0x0612 ->
+      decoded(
+        body,
+        message_id,
+        finder_kick_vote_failed.decode,
+        FinderKickVoteFailed,
+      )
+    0x061A ->
+      decoded(
+        body,
+        message_id,
+        finder_kick_vote_passed.decode,
+        FinderKickVotePassed,
+      )
+    0x0616 ->
+      decoded(body, message_id, finder_kick_refused.decode, FinderKickRefused)
+    0x0623 ->
+      decoded(
+        body,
+        message_id,
+        finder_disband_refused.decode,
+        FinderDisbandRefused,
+      )
+    0x0621 ->
+      decoded(
+        body,
+        message_id,
+        finder_disband_vote_started.decode,
+        FinderDisbandVoteStarted,
+      )
+    0x061F ->
+      decoded(
+        body,
+        message_id,
+        finder_disband_vote_failed.decode,
+        FinderDisbandVoteFailed,
+      )
+    0x05BE ->
+      decoded(
+        body,
+        message_id,
+        finder_match_finished.decode,
+        FinderMatchFinished,
+      )
+    0x05D9 ->
+      decoded(body, message_id, finder_penalties.decode, FinderPenalties)
     0x0988 ->
       decoded(body, message_id, store_catalog_begin.decode, StoreCatalogBegin)
     0x098B ->
@@ -2114,6 +2210,16 @@ pub fn name(message: ServerMessage) -> String {
     FinderMatchEntered(..) -> "finder_match_entered"
     FinderMatchExited(..) -> "finder_match_exited"
     FinderMatchLeft(..) -> "finder_match_left"
+    FinderKickVoteStarted(..) -> "finder_kick_vote_started"
+    FinderKickVoteCancelled(..) -> "finder_kick_vote_cancelled"
+    FinderKickVoteFailed(..) -> "finder_kick_vote_failed"
+    FinderKickVotePassed(..) -> "finder_kick_vote_passed"
+    FinderKickRefused(..) -> "finder_kick_refused"
+    FinderDisbandRefused(..) -> "finder_disband_refused"
+    FinderDisbandVoteStarted(..) -> "finder_disband_vote_started"
+    FinderDisbandVoteFailed(..) -> "finder_disband_vote_failed"
+    FinderMatchFinished(..) -> "finder_match_finished"
+    FinderPenalties(..) -> "finder_penalties"
     StoreCatalogBegin(..) -> "store_catalog_begin"
     StoreCatalogOffers(..) -> "store_catalog_offers"
     StoreCatalogEnd(..) -> "store_catalog_end"

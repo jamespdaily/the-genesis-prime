@@ -524,6 +524,10 @@ pub fn own_facts_alone(request: AfterUnit) -> Bool {
     Finder(finder_asked.FinderReadyAnswer(..)) -> False
     Finder(finder_asked.FinderLeaveMatch(..)) -> False
     Finder(finder_asked.FinderTeleport(..)) -> False
+    Finder(finder_asked.FinderKickVoteStart(..)) -> False
+    Finder(finder_asked.FinderKickVote(..)) -> False
+    Finder(finder_asked.FinderDisbandVoteStart(..)) -> False
+    Finder(finder_asked.FinderDisbandVote(..)) -> False
     ItemStore(item_store_asked.StoreCatalogRequest(..)) -> False
     ItemStore(item_store_asked.StorePurchase(..)) -> False
     ItemStore(item_store_asked.StorePurchaseForCharacter(..)) -> False
@@ -646,6 +650,10 @@ pub const after_unit = [
   Route(0x05C8, "character/group/finder", [LifeFact]),
   Route(0x05DA, "character/group/finder", [LifeFact]),
   Route(0x0606, "character/group/finder", [LifeFact]),
+  Route(0x05D1, "character/group/finder", [LifeFact]),
+  Route(0x0617, "character/group/finder", [LifeFact]),
+  Route(0x05D3, "character/group/finder", [LifeFact]),
+  Route(0x0624, "character/group/finder", [LifeFact]),
   Route(0x082D, "character/item_store/item_store", []),
   Route(0x082A, "character/item_store/item_store", []),
   Route(0x0828, "character/item_store/item_store", []),
@@ -831,6 +839,14 @@ pub fn of(message: ClientMessage) -> ClientRequest {
       AfterUnit(Finder(finder_asked.FinderLeaveMatch(message:)))
     client_message.FinderTeleport(message:) ->
       AfterUnit(Finder(finder_asked.FinderTeleport(message:)))
+    client_message.FinderKickVoteStart(message:) ->
+      AfterUnit(Finder(finder_asked.FinderKickVoteStart(message:)))
+    client_message.FinderKickVote(message:) ->
+      AfterUnit(Finder(finder_asked.FinderKickVote(message:)))
+    client_message.FinderDisbandVoteStart(message:) ->
+      AfterUnit(Finder(finder_asked.FinderDisbandVoteStart(message:)))
+    client_message.FinderDisbandVote(message:) ->
+      AfterUnit(Finder(finder_asked.FinderDisbandVote(message:)))
     client_message.StoreCatalogRequest(message:) ->
       AfterUnit(ItemStore(item_store_asked.StoreCatalogRequest(message:)))
     client_message.StorePurchase(message:) ->
