@@ -180,35 +180,29 @@ pub fn every_message_after_the_unit_carries_the_facts_its_route_names_test() {
   use <- owned_test.run(60_000)
   let entered = a_unit_that_sees_an_object()
   let own = unit_state.own_facts_of(entered:)
-  list.each(routed_message.bodies(), fn(sample) {
-    let #(message, body) = sample
-    let assert Ok(route) =
-      list.find(client_request.after_unit, fn(route) {
-        route.message_id == message.id
-      })
-      as { message.name <> " has a route" }
-    let assert Ok(intent) = intent.for_character(message_id: message.id, body:)
-      as { message.name <> " is the character's" }
-    let facts = forwarded_facts(entered:, intent:)
-    let seen = case list.contains(route.reads, client_request.PictureFact) {
-      True -> [20]
-      False -> []
-    }
-    assert #(message.name, dict.keys(facts.units)) == #(message.name, seen)
-    assert unit_facts.Facts(..facts, units: own.units) == own as message.name
-  })
+  // Each message, with the units of the picture it carried.
   let carried =
-    list.filter_map(routed_message.bodies(), fn(sample) {
+    list.map(routed_message.bodies(), fn(sample) {
       let #(message, body) = sample
+      let assert Ok(route) =
+        list.find(client_request.after_unit, fn(route) {
+          route.message_id == message.id
+        })
+        as { message.name <> " has a route" }
       let assert Ok(intent) =
         intent.for_character(message_id: message.id, body:)
         as { message.name <> " is the character's" }
-      case dict.keys(forwarded_facts(entered:, intent:).units) {
-        [20] -> Ok(message.name)
-        _ -> Error(Nil)
+      let facts = forwarded_facts(entered:, intent:)
+      let seen = case list.contains(route.reads, client_request.PictureFact) {
+        True -> [20]
+        False -> []
       }
+      assert #(message.name, dict.keys(facts.units)) == #(message.name, seen)
+      assert unit_facts.Facts(..facts, units: own.units) == own as message.name
+      #(message.name, dict.keys(facts.units))
     })
   list.each(read_the_picture, fn(name) {
-    assert list.contains(carried, name) as { name <> " carries the picture" }
+    assert list.key_find(carried, name) == Ok([20])
+      as { name <> " carries the picture" }
   })
 }

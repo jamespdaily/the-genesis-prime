@@ -7,7 +7,9 @@
 #   process = "character_after_unit"   who takes it, the one word the key has: the character,
 #                                      with the player in the world, after the unit read its facts
 #   reads = ["picture", "life"]        the unit facts the feature reads for it, of picture, life,
-#                                      place and control; left out when it reads none
+#                                      place and control; left out when it reads none. Without
+#                                      "picture" the unit carries no picture, so a rule that
+#                                      reads one finds no unit, and no check says so
 # A feature has one `[[feature]]` entry, above the first message: its name and the path of its
 # module under `src/genesis_prime/`.
 #
