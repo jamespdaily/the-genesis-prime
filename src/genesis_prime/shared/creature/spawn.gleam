@@ -1140,9 +1140,8 @@ pub fn world_ids(plan plan: Plan) -> List(Int) {
 
 /// The second pass for one world: the rows of the world are judged as `select_routed` judges them.
 /// What the spawns share (`Shared`) lives for this world only: every collection of the loading
-/// process copies it, and one carried across worlds grows with each (measured with a list for
-/// each creature, level, display and faction: 310 MiB flat, the loading twice as long and
-/// 300 MiB more held). The same creature in two worlds is worked out in each, with the same values.
+/// process copies it, and one carried across worlds would grow with each world. The same creature
+/// in two worlds is worked out in each, with the same values.
 pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
   let #(_shared, judged) =
     dict.get(plan.rows_by_world, world_id)
