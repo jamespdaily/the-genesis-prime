@@ -157,3 +157,41 @@ grade = "sure"
 statement = "Reads the display's own colour set for a model piece with no colour of its own (record ItemDisplay.itemColorSetId)."
 proof = "0x1401e4bad mov ecx, dword ptr [rax + 0xf4]."
 grade = "sure"
+
+# Stylist
+
+["Creature2.activationFlags.stylist"]
+statement = "Bit 0x1000 of a creature's activationFlags marks a stylist: the client offers interaction kind 69 on it, which opens the character customisation window, within 6.0 of the unit."
+proof = "0x140479560: 0x140479eaa test with 0x1000 and 0x140479eb3 the kind's entry. SetInteraction 0x1403a71f0 raises ShowDye for kind 0x45, which CharacterCustomization.lua line 146 opens on. Range: bytes at 0x140c494c8 (llvm-objdump -s) 0000c040 = 6.0, in the entry whose kind word at 0x140c494b8 is 0x45. Ten Creature2 rows hold exactly 0x1000: 32177, 51913, 51914, 65347, 65351, 65394, 65408, 65465, 71501 and 71502."
+grade = "sure"
+
+["opcode.0x144"]
+statement = "Message 0x144 (324), client to world server: a new look bought at a stylist. Body in wire order: the race (5 bits), the sex (2 bits), a label count (32 bits), that many labels and then as many values (32 bits each), a bone count (32 bits) and that many bone values (floats), and whether to pay in service tokens (1 bit). It carries the whole look, not the changes, and names no unit. The client closes its window after sending it."
+proof = "Sender 0x1404fd1c0 (saved C 8eb22adb6de47956): the labels in the order of the look's map. Writer 0x14008b9d0 (saved C 8eb22adb6de47956): WriteBitsSlow widths 5, 2 and 0x20, the two arrays of the label count's size, a 0x20-bit bone count with that many words and one bit. The commit 0x140520280 sends and then raises CommitCustomizationChangesResult."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; no purchase has been seen live."
+
+["opcode.0x145"]
+statement = "Message 0x145 (325), world server to client: the result of a new look, one 3-bit value. The client raises the interface event CharacterRecustomizationResult with it. The documented results are Success, UnknownError, NoChanges, InsufficientFunds and OutOfRange. No stock add-on registers the event."
+proof = "Reader 0x14007fdc0 (three bits); the dispatcher's case at 0x1403f10d3 raises the event whose name is at 0x140afb620. UI/LuaDocData/data.xml names the results with no numbers; the 203 .lua files of the client's UI folder hold no CharacterRecustomizationResult."
+grade = "fairly sure"
+gap = "The number of each result was not read."
+
+["0x1404ff150"]
+statement = "Whether a face label changed in the stylist's window: labels 1, 21 and 22. When one did, the bone sliders cost nothing extra."
+proof = "Saved C 0x1404ff150 (8eb22adb6de47956): each changed label against the list at 0x140b0fb48, bytes 01000000 15000000 16000000 (llvm-objdump -s). Its result 0 is what lets 0x1404fd530 price the bones."
+grade = "sure"
+name = "FaceLabelChanged"
+
+["opcode.0x931"]
+statement = "Message 0x931 (2353), world server to client: a unit's bone values. Body: the unit id (32 bits), a count (32 bits) and that many values (32 bits each). The client ignores an unknown unit, else it puts the values in place of the unit's own and gives them to the unit's model at its next update."
+proof = "Registered in 0x14006c290 line 708 with reader 0x14007a550. Dispatched in 0x1403ec6a0 at 0x1403ed674 to 0x1403da5c0 (saved C 8eb22adb6de47956): FindUnit, the copy of the values to unit 0xd28, a flag set at unit 0xf4. The unit's update 0x140467990 reads the flag (record 0x140467990)."
+grade = "fairly sure"
+gap = "No live bone change has been seen by a second player."
+
+["0x140467990"]
+statement = "In a unit's update, new bone values go to its model when message 0x931 flagged them, there is at least one value and the unit is not shown as another body."
+proof = "Saved C 0x140467990: the flag at unit 0xf4, the bone list at 0xd28 not empty, 0xf0 zero and the model's words 0xec and 0xe8 at 0x34 and 0xd8; then the model's vtable slot 0x138 with the bones."
+grade = "fairly sure"
+gap = "Read from Ghidra's decompile; the model's slot is read by use only."
+name = "UpdateUnit"
