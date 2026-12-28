@@ -1187,8 +1187,33 @@ pub fn a_reset_retires_a_live_held_creature_test() -> Nil {
     spawns.creature_ended(state:, at_ms: 9200, watch: WatchId(boss_life))
   assert starts_at(ended) == []
   let #(_, joined, _) = boards(state, 9300, 1, deck())
-  // The panel's creature still runs, so only a parasite no longer held would start.
+  // The panel's creature has not ended, so only a parasite no longer held would start.
   assert starts_at(joined) == [] as "the boss is held again"
+}
+
+/// The dead creature's word on who hit it comes as late as its death does.
+pub fn a_kill_shared_after_a_reset_pays_no_player_of_the_new_run_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let state = in_kel_voreth()
+  let #(unit_id, life) = spawns.creature_of(state:, spawn: 1)
+  let shared = fn(state, at_ms) {
+    let #(_, taken) =
+      spawns.share_kill(
+        state:,
+        at_ms:,
+        life:,
+        credit: news_of.credit(unit_id:, creature_id: 24_039, faction_id: 874),
+        hits: [],
+        fights: False,
+      )
+    list.length(spawns.credits_sent(taken))
+  }
+  assert shared(state, 9000) == 1 as "in its own run the kill is owed"
+  let #(state, _) = spawns.leave(state:, at_ms: 9000, connection: 1)
+  let #(state, _) = reset(state, 9100)
+  let #(state, _) = spawns.join(state:, at_ms: 9200, connection: 1, x: 95.0)
+  let #(state, _) = spawns.ready(state:, at_ms: 9200, connection: 1)
+  assert shared(state, 9300) == 0 as "the new run owes nothing for it"
 }
 
 pub fn a_death_told_after_a_reset_counts_in_no_run_test() -> Nil {
@@ -1903,6 +1928,7 @@ pub fn a_live_walker_is_told_each_change_and_starts_again_on_a_new_copy_test() -
   assert list.all(told, fn(sent) { sent.1 == "Retire" })
     as "nobody is told a walk"
   assert list.count(told, fn(sent) { sent.0 == walker }) == 1
+  assert list.unique(told) == told as "nobody is retired twice"
   let #(state, _) =
     spawns.creature_ended(state:, at_ms: 112_200, watch: WatchId(life))
   let #(_, joined, readied) = boards(state, 113_000, 1, in_wing(start_48725))

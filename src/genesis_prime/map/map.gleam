@@ -2246,7 +2246,8 @@ fn relayed(
 /// A creature's death with the players that hit it: each player the kill is owed to
 /// (genesis_prime/shared/combat/kill_share) is sent its credit, then the map's events take
 /// the kill once, by every hitter still in the map and every player paid in full, and owed to
-/// those paid in full. Dropped for a creature the map no longer runs.
+/// those paid in full. Dropped for a creature the map no longer runs, and for one of a life
+/// started before the dungeon's copy was made new.
 fn kill_shared(
   state state: State,
   life life: Int,
@@ -2257,7 +2258,8 @@ fn kill_shared(
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let unit_id = credit.unit_id
   use <- bool.guard(
-    when: result.is_error(running(state:, unit_id:, life:)),
+    when: result.is_error(running(state:, unit_id:, life:))
+      || !dungeon_copy.of_this_run(copy: state.copy, life:),
     return: #(state, Effects([])),
   )
   let members =
@@ -2484,50 +2486,40 @@ fn events_step(
   let #(state, timed) = event_timer_moved(state:, now_ms:)
   let doors = doors_changed(state:, before:)
   // Before what is held: a creature started there is told its walk as it starts.
-  let #(state, walked) = walks_changed(state:, before:)
+  let walked = walks_changed(state:, before:)
   let #(state, held) = holding_changed(state:, before:, now_ms:)
   #(state, list.flatten([done, doors, walked, held, marks, timed]))
 }
 
 /// Carry out what changed in the walks of the events since they were `before`: the live
-/// creature of each walker whose path differs is sent it, and one whose walk is gone, which
-/// a run made new does, is told to retire, so it starts again at its spawn.
+/// creature of each walker whose path differs is sent it. A walk goes only with a run made
+/// new, which has retired the walker by then (`started_again`).
 fn walks_changed(
   state state: State,
   before before: public_event.State,
-) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+) -> List(Effect(ServiceEffect(Outgoing))) {
   // Every move of a player steps the events, and most change nothing.
-  use <- bool.guard(when: state.events == before, return: #(state, []))
+  use <- bool.guard(when: state.events == before, return: [])
   let was = public_event.walks(before)
   let now = public_event.walks(state.events)
-  use <- bool.guard(when: was == now, return: #(state, []))
+  use <- bool.guard(when: was == now, return: [])
   let changed =
     dict.filter(state.settings.spawns.by_id, fn(_, stored) {
       dict.get(was, stored.creature_id) != dict.get(now, stored.creature_id)
     })
   dict.to_list(changed)
   |> list.sort(fn(one, other) { spawn_id.compare(one.0, other.0) })
-  |> list.fold(#(state, []), fn(taken, entry) {
-    let #(state, done) = taken
+  |> list.filter_map(fn(entry) {
     let #(spawn, stored) = entry
     case dict.get(state.spawns, spawn), dict.get(now, stored.creature_id) {
-      Ok(Live(unit_id:, life:, ..)), Ok(path) -> #(
-        state,
-        list.append(done, [
-          tell_creature(
-            state:,
-            unit_id:,
-            life:,
-            message: map_message.Walk(path:),
-          ),
-        ]),
-      )
-      Ok(Live(unit_id:, life:, relations:, ..)), Error(Nil) -> {
-        let #(state, told) =
-          retired(state:, spawn:, unit_id:, life:, relations:)
-        #(state, list.append(done, told))
-      }
-      _, _ -> taken
+      Ok(Live(unit_id:, life:, ..)), Ok(path) ->
+        Ok(tell_creature(
+          state:,
+          unit_id:,
+          life:,
+          message: map_message.Walk(path:),
+        ))
+      _, _ -> Error(Nil)
     }
   })
 }
