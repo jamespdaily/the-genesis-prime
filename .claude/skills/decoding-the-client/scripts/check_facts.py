@@ -1,8 +1,10 @@
-"""The fact file's checker: every record well formed, every cited client address recorded.
+"""The fact files' checker: every record well formed, every cited client address recorded.
 
-A record is one TOML table in references/client-facts.toml, keyed by a client
-address (lower-case, 0x-prefixed), an opcode, a table column, an enum or a Lua
-function. Its fields:
+A record is one TOML table, keyed by a client address (lower-case, 0x-prefixed), an
+opcode, a table column, an enum or a Lua function. The records are in
+references/client-facts.toml and in the files of references/facts/, one for each
+topic: a new record goes in its topic's file there, named by the topic, and an old
+one is edited where it stands. A key is in one place only. A record's fields:
 
   statement  what the client does, in the game's or the message's terms
   proof      how it was read: the instructions, the bytes or table rows, the test that checks it
@@ -85,7 +87,8 @@ class Problem:
 
 
 def load(path: Path) -> dict[str, Record]:
-    """Reads the fact file; a duplicate key or a malformed table raises ValueError naming it."""
+    """Reads one fact file; a duplicate key or a malformed table raises ValueError saying which.
+    `load_all` puts the file's name before it."""
     text = Path(path).read_text()
     seen = set()
     for line in text.splitlines():
@@ -100,7 +103,7 @@ def load(path: Path) -> dict[str, Record]:
     try:
         tables = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
-        raise ValueError("%s: %s" % (path, error)) from error
+        raise ValueError(str(error)) from error
     records = {}
     for key, table in tables.items():
         if not isinstance(table, dict):
@@ -117,6 +120,34 @@ def load(path: Path) -> dict[str, Record]:
         records[key] = Record(
             key, table["statement"], table["proof"], table["grade"], table.get("gap"), table.get("name")
         )
+    return records
+
+
+def fact_folder() -> Path:
+    """The folder of the topics' files, beside the fact file."""
+    return FACT_FILE.with_name("facts")
+
+
+def load_all() -> dict[str, Record]:
+    """Every record of the fact file and of the topics' files. A file that does not load,
+    a key in two files, and an entry of the topics' folder that is no .toml file directly in
+    it, which nothing would read, raise ValueError naming the file or both."""
+    for entry in sorted(fact_folder().glob("*")):
+        if not entry.name.startswith(".") and not (entry.is_file() and entry.suffix == ".toml"):
+            raise ValueError("%s: the folder %s holds one .toml file for each topic, nothing else"
+                             % (entry.name, fact_folder().name))
+    records: dict[str, Record] = {}
+    held_in: dict[str, str] = {}
+    for path in [FACT_FILE, *sorted(fact_folder().glob("*.toml"))]:
+        try:
+            found = load(path)
+        except ValueError as error:
+            raise ValueError("%s: %s" % (path.name, error)) from error
+        for key in found:
+            if key in held_in:
+                raise ValueError("%s: this key is in both %s and %s" % (key, held_in[key], path.name))
+            held_in[key] = path.name
+        records.update(found)
     return records
 
 
@@ -168,18 +199,20 @@ def named_test_file_problems(records: dict[str, Record], repository: Path) -> li
 
 def cited_addresses(repository: Path) -> dict[str, list[str]]:
     """Every 0x14xxxxxxx address in the repository's tracked files, outside the
-    fact file and lines that assign a PLANTED_ name: address -> ["file:line", ...]."""
+    fact files and lines that assign a PLANTED_ name: address -> ["file:line", ...]."""
     try:
         skipped = FACT_FILE.relative_to(REPOSITORY).as_posix()
+        topics = fact_folder().relative_to(REPOSITORY).as_posix() + "/"
     except ValueError:
-        skipped = None
+        skipped = topics = None
     listed = subprocess.run(
         ["git", "ls-files", "-z"], cwd=repository, check=True, capture_output=True, text=True
     ).stdout
     cited: dict[str, list[str]] = {}
     for relative in sorted(filter(None, listed.split("\0"))):
         path = Path(repository) / relative
-        if relative == skipped or not path.is_file():
+        is_topic = topics is not None and relative.startswith(topics) and relative.endswith(".toml")
+        if relative == skipped or is_topic or not path.is_file():
             continue
         data = path.read_bytes()
         if b"\0" in data:
@@ -223,13 +256,13 @@ def function_entries(pe, records: dict[str, Record]) -> set[str]:
 
 
 def main(argv: list[str]) -> int:
-    """Checks the fact file against the repository. The name rule needs the
+    """Checks the fact files against the repository. The name rule needs the
     client at $WILDSTAR_CLIENT_EXE to know the function entries; without it,
     main says on stderr that the rule was not checked. Each problem goes to stdout."""
     try:
-        records = load(FACT_FILE)
+        records = load_all()
     except ValueError as error:
-        print("%s: %s" % (FACT_FILE.name, error))
+        print(error)
         return 1
     entries = None
     exe = os.environ.get("WILDSTAR_CLIENT_EXE")

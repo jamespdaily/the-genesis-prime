@@ -370,8 +370,8 @@ PYTHON_STUB = """#!/bin/sh
 echo "python3.13 $*" >>"$PLANT_LOG"
 case "$*" in
   *check_facts.py*)
-    grep -q PLANTED_FACT_ERROR .claude/skills/decoding-the-client/references/client-facts.toml 2>/dev/null && { echo "planted fact-file error"; exit 1; }
-    grep -q PLANTED_FACT_FORM .claude/skills/decoding-the-client/references/client-facts.toml 2>/dev/null && echo "check WARNING: rule fact_checker_form: planted: statement holds a struct offset"
+    grep -rq PLANTED_FACT_ERROR .claude/skills/decoding-the-client/references 2>/dev/null && { echo "planted fact-file error"; exit 1; }
+    grep -rq PLANTED_FACT_FORM .claude/skills/decoding-the-client/references 2>/dev/null && echo "check WARNING: rule fact_checker_form: planted: statement holds a struct offset"
     exit 0 ;;
   *client_files.py*) [ -n "$PLANT_TOKENS_STALE" ] && exit 1; exit 0 ;;
 esac
@@ -1561,6 +1561,7 @@ class LightScopeTest(unittest.TestCase):
     def test_a_file_under_the_skills_folder_that_is_not_markdown_is_not_light(self):
         for path in (
             ".claude/skills/decoding-the-client/references/client-facts.toml",
+            ".claude/skills/decoding-the-client/references/facts/planted.toml",
             ".claude/skills/decoding-the-client/scripts/seed.py",
         ):
             with self.subTest(path=path):
@@ -3527,8 +3528,8 @@ class WorkerCountTest(unittest.TestCase):
 
 
 class FactFileMergeTest(unittest.TestCase):
-    """The fact file merges by union (.gitattributes): every step appends its records at
-    the end, so two branches' records would otherwise conflict on every merge."""
+    """The fact file merges by union (.gitattributes) while an open branch still appends
+    its records at the end, so two such branches' records would otherwise conflict."""
 
     FACT_FILE = FACT_FILE
 
@@ -3561,8 +3562,8 @@ class FactFileMergeTest(unittest.TestCase):
 
 
 class ClientTableMergeTest(unittest.TestCase):
-    """The committed client-table rows merge by union (.gitattributes): every step appends
-    rows at the end of the same files, so two branches' rows would otherwise conflict."""
+    """The committed client-table rows merge by union (.gitattributes): two
+    branches that each add rows to the same file would otherwise conflict."""
 
     FOLDER = REPOSITORY / "test" / "fixture" / "client_tables"
 
