@@ -37,6 +37,15 @@ pub fn carriers_peak() -> Int
 @external(erlang, "literal_area_ffi", "persistent_term_memory")
 pub fn persistent_term_memory() -> Int
 
+/// Runs `body` and gives its value with the bytes the persistent terms grew by
+/// while it ran: what the terms `body` stored take, when no other process stores
+/// or erases one meanwhile.
+pub fn growth(during body: fn() -> a) -> #(a, Int) {
+  let held = persistent_term_memory()
+  let value = body()
+  #(value, persistent_term_memory() - held)
+}
+
 /// How many persistent terms the VM holds now.
 @external(erlang, "literal_area_ffi", "persistent_term_count")
 pub fn persistent_term_count() -> Int
