@@ -10,44 +10,26 @@ import genesis_prime/data/message/pet_removed
 import genesis_prime/data/message/unit_create_pet
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_property.{UnitProperty}
-import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4Id}
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/platform/socket/frame.{Frame}
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/summon/summoned_unit
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{None}
 import support/fixture_tables
 import support/pet_support
 import support/place_support
 import tools/owned_test
+import unit/cast/cast_support
 
 const bot_unit_id = 1_073_748_992
 
 const owner_unit_id = 7
 
-/// The first pet of the owner: the upper half of its 1,024 ids.
-const pet_unit_id = 1_073_749_504
-
-/// The summon of the Vind pup (Spell4 78503 of Spell4Base 54313), held by its own cast 1.
-fn pet_summon() -> summon.Summon {
-  summon.Summon(
-    ..pet_support.summon(pet_unit_id, 54_313),
-    spell4_id: Spell4Id(78_503),
-    spell4_base: Spell4BaseId(54_313),
-    bot: summon.Bot(creature_id: Creature2Id(69_515), attack: None),
-    limiter: Some(1),
-  )
-}
-
 /// The state with the pet out and no bot.
 fn pet_out() -> summoned_unit.State {
-  holding(pet_summon())
-}
-
-fn ids(frames: List(Frame)) -> List(Int) {
-  list.map(frames, fn(one) { one.message_id })
+  holding(cast_support.vind_pup_summon())
 }
 
 fn pet() -> unit_news.Pet {
@@ -148,9 +130,9 @@ pub fn leaving_the_map_tells_the_owner_each_pet_is_gone_test() -> Nil {
 pub fn a_pet_shows_no_pet_bar_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  assert ids(summoned_unit.made_frames(
+  assert cast_support.ids(summoned_unit.made_frames(
       state: pet_out(),
-      summon: pet_summon(),
+      summon: cast_support.vind_pup_summon(),
       pet: pet(),
       server_time_ms: 90_000,
     ))
@@ -172,7 +154,8 @@ pub fn a_pet_shows_no_pet_bar_test() -> Nil {
   let #(_, frames, refused) =
     summoned_unit.stance_picked(state: both, unit_id: 0, bits: 0x02, now_ms: 0)
   assert refused == None
-  assert ids(frames) == [0x68f] as "a stance for all answers for the bot only"
+  assert cast_support.ids(frames) == [0x68f]
+    as "a stance for all answers for the bot only"
 }
 
 pub fn a_pet_is_told_as_a_unit_and_then_as_a_pet_test() -> Nil {
@@ -180,7 +163,7 @@ pub fn a_pet_is_told_as_a_unit_and_then_as_a_pet_test() -> Nil {
   let assert [Frame(create_id, create_body), Frame(added_id, added_body)] =
     summoned_unit.made_frames(
       state: pet_out(),
-      summon: pet_summon(),
+      summon: cast_support.vind_pup_summon(),
       pet: pet(),
       server_time_ms: 90_000,
     )
@@ -188,21 +171,24 @@ pub fn a_pet_is_told_as_a_unit_and_then_as_a_pet_test() -> Nil {
   assert #(create_id, added_id) == #(0x262, 0x68)
   let assert Ok(create) = unit_create_pet.decode(create_body)
   assert #(create.unit_id, create.owner_unit_id)
-    == #(pet_unit_id, owner_unit_id)
+    == #(cast_support.first_pet_unit_id, owner_unit_id)
   // bezgelor's pet that is no bot: no valid stance, and Assist.
   assert pet_added.decode(added_body)
     == Ok(pet_added.PetAdded(
-      unit_id: pet_unit_id,
+      unit_id: cast_support.first_pet_unit_id,
       spell4_id: 78_503,
       valid_stances: 0,
       stance: 0x01,
     ))
   let assert [Frame(removed_id, removed_body), Frame(gone_id, gone_body)] =
-    summoned_unit.gone_frames(state: pet_out(), summon: pet_summon())
+    summoned_unit.gone_frames(
+      state: pet_out(),
+      summon: cast_support.vind_pup_summon(),
+    )
     as "0x77f while the unit still exists, then 0x355"
   assert #(removed_id, gone_id) == #(0x77f, 0x355)
   assert pet_removed.decode(removed_body)
-    == Ok(pet_removed.PetRemoved(unit_id: pet_unit_id))
+    == Ok(pet_removed.PetRemoved(unit_id: cast_support.first_pet_unit_id))
   let assert Ok(destroyed) = unit_destroyed.decode(gone_body)
-  assert destroyed.unit_id == pet_unit_id
+  assert destroyed.unit_id == cast_support.first_pet_unit_id
 }

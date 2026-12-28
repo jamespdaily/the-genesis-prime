@@ -7,7 +7,6 @@ import genesis_prime/data/table/id.{
   Creature2Id, Spell4BaseId, Spell4EffectsId, Spell4Id,
 }
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/shared/spell/ability_book.{Collected, Pet}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/summon.{
   type Effect, type State, ActionSetChanged, Bot, Dismissed, EndCast, Gone, Key,
@@ -350,47 +349,24 @@ fn pet_summoned(cast_id: Int, pet: #(Int, Int, Int, Int)) -> summon.Input {
   )
 }
 
-/// The Engineer who holds the Vind pup, at its place 0 of the collection.
+/// The Engineer who holds the Vind pup.
 fn engineer_with_a_pet() -> cast_state.Caster {
   cast_state.Caster(..engineer(faction: exile), collected: [
-    Collected(
-      spell4_id: vind_pup.1,
-      position: 0,
-      base: Spell4BaseId(vind_pup.0),
-      kind: Pet,
-    ),
+    support.vind_pup_held(),
   ])
-}
-
-/// The state with the Vind pup summoned at `ms`: the request and then the timers of its cast
-/// of 2,000 ms.
-fn with_a_pet(
-  state: cast_state.State,
-  at ms: Int,
-) -> #(cast_state.State, List(cast_state.Effect)) {
-  let #(state, asked) =
-    cast.pet_asked(
-      cast: state,
-      caster: engineer_with_a_pet(),
-      base: Spell4BaseId(vind_pup.0),
-      plans: support.plans_of([spell_tables.client_spell(vind_pup.1)]),
-      now: support.at(ms:),
-    )
-  let #(state, steps) =
-    support.run_timers_until_as(
-      caster: engineer_with_a_pet(),
-      state:,
-      effects: asked,
-      from_ms: ms,
-      until_ms: ms + 3000,
-    )
-  #(state, list.append(asked, list.flat_map(steps, fn(step) { step.1 })))
 }
 
 pub fn a_pet_is_no_bot_for_the_limit_test() -> Nil {
   use <- owned_test.run(60_000)
   let plans = plans(artillery_spell: 42_814)
-  let #(state, effects) = with_a_pet(cast_state.new(), at: 1000)
+  let #(state, effects) =
+    support.pet_asked(
+      state: cast_state.new(),
+      caster: engineer_with_a_pet(),
+      base: vind_pup.0,
+      plans: support.plans_of([spell_tables.client_spell(vind_pup.1)]),
+      at: 1000,
+    )
   let assert [pet] = made(effects) as "the pet is out"
   let #(state, first) = press(state:, plans:, bag: 0, at: 5000)
   let #(state, second) = press(state:, plans:, bag: 1, at: 9000)

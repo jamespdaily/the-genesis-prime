@@ -11,12 +11,12 @@
 import character/world_entry_support
 import genesis_prime/character/ability/ability_book_frame
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4Id}
+import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/step/step.{LogDebug, Now}
+import genesis_prime/platform/step/step.{Now}
 import genesis_prime/platform/store/store.{CollectedSpell}
 import genesis_prime/shared/creature/creature_path
-import genesis_prime/shared/spell/ability_book.{Collected, Mount, Pet}
+import genesis_prime/shared/spell/ability_book.{Collected, Mount}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/unit/unit_news
@@ -41,22 +41,13 @@ import support/unit_driver
 import tools/owned_test
 import unit/cast/cast_support as support
 
-const vind_pup_base = 54_313
-
-const vind_pup = 78_503
-
 /// The state flags of a player who is moving.
 const moving = 2
 
 /// A caster who holds the Vind pup at place 0 and the mount of Spell4 18990 at place 1.
 fn owner() -> cast_state.Caster {
   cast_state.Caster(..support.caster(), collected: [
-    Collected(
-      spell4_id: vind_pup,
-      position: 0,
-      base: Spell4BaseId(vind_pup_base),
-      kind: Pet,
-    ),
+    support.vind_pup_held(),
     Collected(
       spell4_id: 18_990,
       position: 1,
@@ -67,47 +58,22 @@ fn owner() -> cast_state.Caster {
 }
 
 fn plans() -> spell_plan.Plans {
-  support.plans_of([spell_tables.client_spell(vind_pup)])
+  support.plans_of([spell_tables.client_spell(support.vind_pup)])
 }
 
-/// The request of `caster` for the pet of `base` at `ms`, and the timers of what it starts.
+/// `support.pet_asked` with the Vind pup's plan.
 fn asked(
   state state: cast_state.State,
   caster caster: cast_state.Caster,
   base base: Int,
   at ms: Int,
 ) -> #(cast_state.State, List(cast_state.Effect)) {
-  let #(state, effects) =
-    cast.pet_asked(
-      cast: state,
-      caster:,
-      base: Spell4BaseId(base),
-      plans: plans(),
-      now: support.at(ms:),
-    )
-  let #(state, steps) =
-    support.run_timers_until_as(
-      caster:,
-      state:,
-      effects:,
-      from_ms: ms,
-      until_ms: ms + 3000,
-    )
-  #(state, list.append(effects, list.flat_map(steps, fn(step) { step.1 })))
+  support.pet_asked(state:, caster:, base:, plans: plans(), at: ms)
 }
 
 fn out(state: cast_state.State) -> option.Option(Int) {
   summon.pet(cast_state.summons(state))
   |> option.map(fn(pet) { pet.spell4_id.value })
-}
-
-fn logged(effects: List(cast_state.Effect)) -> Int {
-  list.count(effects, fn(effect) {
-    case effect {
-      cast_state.Log(level: LogDebug, ..) -> True
-      _ -> False
-    }
-  })
 }
 
 pub fn a_pet_is_summoned_from_the_action_bar_test() -> Nil {
@@ -120,7 +86,7 @@ pub fn a_pet_is_summoned_from_the_action_bar_test() -> Nil {
         faction: 167,
         level: 12,
       ),
-      collected: [CollectedSpell(spell4_id: vind_pup, position: 2)],
+      collected: [CollectedSpell(spell4_id: support.vind_pup, position: 2)],
     )
   let collected = played.unit.copies.collected
   let assert [added] =
@@ -129,7 +95,7 @@ pub fn a_pet_is_summoned_from_the_action_bar_test() -> Nil {
       collected:,
     ))
     as "the pet's ability item"
-  assert #(added.bag_index, added.base) == #(258, vind_pup_base)
+  assert #(added.bag_index, added.base) == #(258, support.vind_pup_base)
   let plans =
     unit_settings.held_plans(
       unit_settings: world_entry_support.unit_settings(),
@@ -152,7 +118,7 @@ pub fn a_pet_is_summoned_from_the_action_bar_test() -> Nil {
       from_ms: 1000,
       until_ms: 4000,
     )
-  assert out(state) == Some(vind_pup)
+  assert out(state) == Some(support.vind_pup)
 }
 
 pub fn the_same_request_summons_and_then_dismisses_test() -> Nil {
@@ -161,12 +127,12 @@ pub fn the_same_request_summons_and_then_dismisses_test() -> Nil {
     asked(
       state: cast_state.new(),
       caster: owner(),
-      base: vind_pup_base,
+      base: support.vind_pup_base,
       at: 1000,
     )
-  assert out(state) == Some(vind_pup)
+  assert out(state) == Some(support.vind_pup)
   let #(state, effects) =
-    asked(state:, caster: owner(), base: vind_pup_base, at: 5000)
+    asked(state:, caster: owner(), base: support.vind_pup_base, at: 5000)
   assert out(state) == None
   assert list.any(effects, fn(effect) {
     case effect {
@@ -186,7 +152,8 @@ pub fn an_unknown_pet_is_refused_test() -> Nil {
     let #(state, effects) =
       asked(state: cast_state.new(), caster: owner(), base:, at: 1000)
     assert out(state) == None
-    assert logged(effects) == 1 as int.to_string(base)
+    assert list.length(support.debug_lines(effects:)) == 1
+      as int.to_string(base)
     assert list.length(effects) == 1 as "nothing to the client"
   })
 }
@@ -195,9 +162,14 @@ pub fn a_moving_owners_request_starts_no_cast_test() -> Nil {
   use <- owned_test.run(60_000)
   let caster = cast_state.Caster(..owner(), state_flags: moving)
   let #(state, effects) =
-    asked(state: cast_state.new(), caster:, base: vind_pup_base, at: 1000)
+    asked(
+      state: cast_state.new(),
+      caster:,
+      base: support.vind_pup_base,
+      at: 1000,
+    )
   assert out(state) == None
-  assert logged(effects) == 1
+  assert list.length(support.debug_lines(effects:)) == 1
   assert list.length(effects) == 1 as "nothing to the client"
 }
 
@@ -207,11 +179,11 @@ pub fn a_running_pet_cast_outlives_a_move_and_ends_with_the_clients_cancel_test(
     cast.pet_asked(
       cast: cast_state.new(),
       caster: owner(),
-      base: Spell4BaseId(vind_pup_base),
+      base: Spell4BaseId(support.vind_pup_base),
       plans: plans(),
       now: support.at(ms: 1000),
     )
-  let cast_id = support.started_cast_id(effects:, spell4_id: vind_pup)
+  let cast_id = support.started_cast_id(effects:, spell4_id: support.vind_pup)
   let #(moved, _) =
     support.run_timers_until_as(
       caster: cast_state.Caster(..owner(), state_flags: moving),
@@ -220,7 +192,8 @@ pub fn a_running_pet_cast_outlives_a_move_and_ends_with_the_clients_cancel_test(
       from_ms: 1000,
       until_ms: 4000,
     )
-  assert out(moved) == Some(vind_pup) as "the owner moved during the cast"
+  assert out(moved) == Some(support.vind_pup)
+    as "the owner moved during the cast"
   // A jump ends the cast by the client's own 0x801.
   let assert Ok(#(cancelled, _)) =
     support.cancelled_in(
@@ -242,9 +215,6 @@ pub fn a_running_pet_cast_outlives_a_move_and_ends_with_the_clients_cancel_test(
   assert out(cancelled) == None
 }
 
-/// The pet of a unit's test, out: its summon and the id of the first pet of the owner 7.
-const pet_unit_id = 1_073_749_504
-
 pub fn a_pet_keeps_a_riders_pace_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(entered, _, _, _) =
@@ -255,19 +225,12 @@ pub fn a_pet_keeps_a_riders_pace_test() -> Nil {
     )
   let assert Some(unit) = unit_driver.unit_of(entered)
   let start = movement.place(state: unit.movement)
-  let pet =
-    summon.Summon(
-      ..pet_support.summon(pet_unit_id, vind_pup_base),
-      spell4_id: Spell4Id(vind_pup),
-      bot: summon.Bot(creature_id: Creature2Id(69_515), attack: None),
-      limiter: Some(1),
-    )
   let unit =
     unit_state.State(
       ..unit,
       summoned: summoned_unit.added(
         state: unit.summoned,
-        summon: pet,
+        summon: support.vind_pup_summon(),
         pet: unit_news.Pet(..pet_support.pet(), place: start),
       ),
     )
@@ -287,7 +250,10 @@ pub fn a_pet_keeps_a_riders_pace_test() -> Nil {
         movement: movement.placed(state: unit.movement, place: owner),
       )
     let assert Ok(running) =
-      summoned_unit.running(state: unit.summoned, unit_id: pet_unit_id)
+      summoned_unit.running(
+        state: unit.summoned,
+        unit_id: support.first_pet_unit_id,
+      )
       as "the pet is out"
     let here = bot_step.place(bot: running.bot, now_ms:)
     assert creature_path.distance(from: here, to: owner) <=. 40.0

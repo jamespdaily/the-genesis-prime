@@ -70,6 +70,7 @@ import genesis_prime/shared/item/worn_visual.{WornVisual}
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
@@ -83,6 +84,7 @@ import genesis_prime/shared/spell/spell_plan.{
   NoWeaponNeeded, Normal, Spell, StealthRow,
 }
 import genesis_prime/shared/spell/spend
+import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/spell/ticking
@@ -109,6 +111,7 @@ import shared/quest/prerequisite_support
 import support/attacker_support
 import support/client_tables
 import support/fixture_tables
+import support/pet_support
 import support/place_support
 import support/quest_support
 import support/spell_tables
@@ -4011,4 +4014,61 @@ pub fn armor_modifier_row(
     armor: None,
     factor: None,
   )
+}
+
+/// The Vind pup: Spell4 78503 of Spell4Base 54313, whose SummonVanityPet row names Creature2
+/// 69515.
+pub const vind_pup_base = 54_313
+
+pub const vind_pup = 78_503
+
+/// The first pet of the owner 7: the upper half of its 1,024 ids.
+pub const first_pet_unit_id = 1_073_749_504
+
+/// The Vind pup held at place 0 of the collection.
+pub fn vind_pup_held() -> ability_book.Collected {
+  ability_book.Collected(
+    spell4_id: vind_pup,
+    position: 0,
+    base: Spell4BaseId(vind_pup_base),
+    kind: ability_book.Pet,
+  )
+}
+
+/// The Vind pup out as the first pet of the owner 7, held by its own cast 1.
+pub fn vind_pup_summon() -> summon.Summon {
+  summon.Summon(
+    ..pet_support.summon(first_pet_unit_id, vind_pup_base),
+    spell4_id: Spell4Id(vind_pup),
+    bot: summon.Bot(creature_id: Creature2Id(69_515), attack: None),
+    limiter: Some(1),
+  )
+}
+
+/// The request of `caster` for the pet of `base` at `ms`, and the timers of what it starts,
+/// for 3,000 ms: the state and every effect.
+pub fn pet_asked(
+  state state: cast_state.State,
+  caster caster: Caster,
+  base base: Int,
+  plans plans: spell_plan.Plans,
+  at ms: Int,
+) -> #(cast_state.State, List(Effect)) {
+  let #(state, asked) =
+    cast.pet_asked(
+      cast: state,
+      caster:,
+      base: Spell4BaseId(base),
+      plans:,
+      now: at(ms:),
+    )
+  let #(state, steps) =
+    run_timers_until_as(
+      caster:,
+      state:,
+      effects: asked,
+      from_ms: ms,
+      until_ms: ms + 3000,
+    )
+  #(state, list.append(asked, list.flat_map(steps, fn(step) { step.1 })))
 }
