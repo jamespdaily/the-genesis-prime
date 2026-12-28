@@ -1087,6 +1087,9 @@ fn forwarded(
       decor_step.plug_asked(state:, rules:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.HousingVisit(asked:)) ->
       home_step.visit_asked(state:, rules:, seq:, facts:, asked:)
+    // Stub: the guild standard's change and the holomark choice are not yet taken.
+    intent_character.AfterUnit(client_request.Holomark(asked: _)) ->
+      character_step.answered_intent(state:, seq:, logged: [], frames: [])
     intent_character.AfterUnit(client_request.Costume(asked:)) ->
       costume_step.asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->

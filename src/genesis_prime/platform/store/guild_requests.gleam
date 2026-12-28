@@ -71,6 +71,7 @@ pub fn run(
       currency_type_id:,
       held:,
       cost:,
+      banner: _,
     ) ->
       found_guild(
         pool:,
@@ -252,6 +253,7 @@ fn standing(
     flags: row.flags,
     perks: list.filter(read.perks, fn(perk) { perk.guild_id == row.guild_id })
       |> list.map(perk_held),
+    banner: store.no_banner,
     member: store.GuildMemberRow(
       character_id: store.character_id(row.character_id),
       rank_index: row.rank_index,
@@ -582,7 +584,8 @@ fn facts(
     | store.PayRepair(..)
     | store.SetFlags(..)
     | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> Ok(option.None)
+    | store.ActivatePerk(..)
+    | store.SetBanner(..) -> Ok(option.None)
   })
   use bank <- result.map(case change {
     store.MoveMoney(..) | store.PayRepair(..) ->
@@ -601,7 +604,8 @@ fn facts(
     | store.SetInfo(..)
     | store.SetNote(..)
     | store.SetRankBank(..)
-    | store.SetFlags(..) -> Ok(untabbed(money, influence))
+    | store.SetFlags(..)
+    | store.SetBanner(..) -> Ok(untabbed(money, influence))
     store.BuyPerk(..) | store.ActivatePerk(..) -> {
       use rows <- result.map(sql.load_guild_perks(connection, [guild_id]))
       guild_change.BankFacts(
@@ -885,6 +889,8 @@ fn written(
   write: guild_change.Write,
 ) -> Result(store.GuildChangeDone, RolledBack) {
   case write {
+    guild_change.WriteBanner(..) ->
+      panic as "stub: the banner is not written yet"
     guild_change.MoveItem(guild: store.GuildId(guild_id), write:) ->
       guild_bank_requests.written(connection, actor, guild_id, write)
     guild_change.Insert(guild: store.GuildId(guild_id), rank_index:) -> {
@@ -1214,7 +1220,13 @@ fn found_guild(
       )),
     )
     use <- bool.guard(paid.rows == [], Error(FounderMoved))
-    use made <- result.try(failed(sql.insert_guild(connection, name)))
+    use made <- result.try(
+      failed(sql.insert_guild(
+        connection,
+        name,
+        store.banner_numbers(store.no_banner),
+      )),
+    )
     let guild_id = case made.rows {
       [sql.InsertGuildRow(guild_id:)] -> guild_id
       _ -> panic as "an insert gives the row it made"

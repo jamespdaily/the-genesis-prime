@@ -136,6 +136,14 @@ pub fn rebased(
   )
 }
 
+/// The look with the guild's marks `marks`. Stub: they are not kept.
+pub fn marked(
+  look look: Look,
+  marks _marks: List(ItemVisual),
+) -> #(Look, List(ItemVisual)) {
+  #(look, [])
+}
+
 /// The item visuals a 0x262 of the player lists: the base with each disguised slot's
 /// entry replaced by what shows there, or added.
 pub fn visuals(look look: Look) -> List(ItemVisual) {

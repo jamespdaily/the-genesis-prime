@@ -7,6 +7,7 @@
 //// rank number is a higher rank.
 
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/text_rule
 import genesis_prime/platform/guilds/guild_bank_change
 import genesis_prime/platform/store/store.{
@@ -196,6 +197,7 @@ pub type Write {
   SetMemberNote(guild: GuildId, member: CharacterId, note: String)
   /// The guild's influence goes down by `cost` and it has the tab, with no name.
   InsertTab(guild: GuildId, tab: Int, cost: Int)
+  WriteBanner(guild: GuildId, banner: GuildStandard, cost: Int)
   SetTabName(guild: GuildId, tab: Int, name: String)
   /// The items of `worn` end whole, the bank pays `cost`, and the day's repair use and the
   /// repair log grow by it.
@@ -480,6 +482,7 @@ pub fn decide(
       use <- needs(actor, change_rank_bit)
       Ok(SetGuildFlags(guild:, flags:))
     }
+    store.SetBanner(..) -> Error(guild_result.UnableToProcess)
   }
 }
 
@@ -577,7 +580,8 @@ pub fn news(
     | SetMemberNote(..)
     | SetTabName(..)
     | PayRepair(..)
-    | SetGuildFlags(..) -> []
+    | SetGuildFlags(..)
+    | WriteBanner(..) -> []
   }
 }
 

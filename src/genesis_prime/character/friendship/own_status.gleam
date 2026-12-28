@@ -52,6 +52,7 @@ import genesis_prime/data/message/friendship_presence.{
 }
 import genesis_prime/data/message/friendship_set_lock.{type FriendshipSetLock}
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
+import genesis_prime/data/message/holomark_visibility.{type HolomarkVisibility}
 import genesis_prime/data/text_rule
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type LogLevel, LogWarning}
@@ -146,6 +147,8 @@ pub type Asked {
   SetsIgnoreStrangers(message: AccountSetIgnoreStrangers)
   /// 0x00B8.
   SetsLock(message: FriendshipSetLock)
+  /// 0x010C.
+  SetsHolomark(message: HolomarkVisibility)
 }
 
 /// A save the rule asks, named by the value it changes.
@@ -155,6 +158,7 @@ pub type Write {
   WritesPublicNote(social: AccountSocial)
   WritesStrangers(social: AccountSocial)
   WritesBlock(blocked: Bool)
+  WritesHolomark(choice: store.HolomarkChoice)
 }
 
 /// What the rule carries out, in order.
@@ -192,6 +196,7 @@ pub fn asked(
     SetsIgnoreStrangers(message:) ->
       strangers_asked(state:, ignores: message.ignore_strangers == 1)
     SetsLock(message:) -> lock_asked(state:, blocked: message.blocked == 1)
+    SetsHolomark(..) -> #(state, [])
   }
 }
 
@@ -355,7 +360,8 @@ pub fn saved(
         | WritesPresence(..)
         | WritesPublicNote(..)
         | WritesStrangers(..)
-        | WritesBlock(..) ->
+        | WritesBlock(..)
+        | WritesHolomark(..) ->
           not_saved(state:, write:, why: "the display name is taken")
       }
     store.OwnStatusNotHeld ->
@@ -389,6 +395,7 @@ fn stored(
       ),
       [flags_sent(blocked:)],
     )
+    WritesHolomark(..) -> #(state, [])
   }
 }
 
@@ -404,7 +411,10 @@ fn not_saved(
     WritesStrangers(..) -> [
       Send(frame: privacy_flags(state.stored.social.ignores_strangers)),
     ]
-    WritesPresence(..) | WritesDisplayName(..) | WritesPublicNote(..) -> []
+    WritesPresence(..)
+    | WritesDisplayName(..)
+    | WritesPublicNote(..)
+    | WritesHolomark(..) -> []
   }
   #(state, [
     Log(level: LogWarning, text: "the own status was not saved: " <> why),
@@ -436,6 +446,13 @@ pub fn request(
         character_id:,
         session_epoch:,
         blocked:,
+      )
+    WritesHolomark(choice:) ->
+      store.SaveHolomarkChoice(
+        account_id:,
+        character_id:,
+        session_epoch:,
+        choice:,
       )
   })
 }

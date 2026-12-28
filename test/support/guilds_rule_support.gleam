@@ -218,6 +218,7 @@ pub fn standing(
     flags: 0,
     perks: [],
     member: member(number, rank:),
+    banner: store.no_banner,
   )
 }
 
@@ -246,6 +247,7 @@ pub fn view_with_perks(
     standing: GuildStanding(
       ..standing(1, guild: 7, rank: 0, members: 1),
       perks: held,
+      banner: store.no_banner,
     ),
   )
 }

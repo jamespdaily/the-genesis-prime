@@ -123,7 +123,7 @@ pub fn applied(
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.
         TitleChanged(title_id:) -> Ok(titled(held:, title_id:, written:))
-        GuildChanged(nameplate:) -> Ok(guilded(held:, nameplate:, written:))
+        GuildChanged(nameplate:, ..) -> Ok(guilded(held:, nameplate:, written:))
         GroupChanged(group_id:) -> Ok(grouped(held:, group_id:, written:))
         // The unit writes nothing for the items: `copies` holds them, and what it reads (the
         // item a press names, the checks of a prerequisite) is read from there.

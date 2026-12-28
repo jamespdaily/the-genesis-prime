@@ -700,6 +700,28 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
       )
     },
   )
+  // A part of another place (GuildStandardPart types 3, 4 and 5 are the background, the
+  // foreground and the scan lines), and a colour that is no DyeColorRamp row.
+  list.each(
+    [
+      GuildStandard(..standard, background_icon: part(5)),
+      GuildStandard(..standard, foreground_icon: part(6)),
+      GuildStandard(..standard, scan_lines: part(4)),
+      GuildStandard(
+        ..standard,
+        background_icon: GuildStandardPart(..part(4), color_1: 16_000),
+      ),
+    ],
+    fn(standard) {
+      refused_with(
+        there,
+        GuildRegister(..a_request(), standard:),
+        1.0,
+        guild_result.InvalidStandard,
+        "a part of another place or an unknown colour",
+      )
+    },
+  )
   refused_with(
     there,
     GuildRegister(..a_request(), alternate_cost: 1),
@@ -707,8 +729,8 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
     guild_result.UnableToProcess,
     "a service token payment",
   )
-  // Part 1 is a row of GuildStandardPart: the choice passes and is dropped.
-  let chosen = GuildStandard(..standard, background_icon: part(1))
+  // Part 4 is a background icon: the choice passes and the founding keeps it.
+  let chosen = GuildStandard(..standard, background_icon: part(4))
   let #(_, outs) =
     registered(
       state: there.0,
@@ -716,8 +738,8 @@ pub fn guild_character_create_refuses_a_bad_standard_or_flag_test() -> Nil {
       register: GuildRegister(..a_request(), standard: chosen),
       gap: 1.0,
     )
-  let assert [character_ask.FoundingGuild(..)] = asks(outs)
-  Nil
+  let assert [character_ask.FoundingGuild(founding:, ..)] = asks(outs)
+  assert founding.banner == chosen
 }
 
 /// The character that asked the store for the guild of `a_request`, with the ask's outs.
@@ -1229,7 +1251,7 @@ pub fn guild_character_create_answers_what_the_store_refused_test() -> Nil {
 fn copied_nameplates(outs: List(Out)) -> List(Option(Nameplate)) {
   list.filter_map(outs, fn(out) {
     case out {
-      ToUnit(unit_message.Copy(change: GuildChanged(nameplate:), ..)) ->
+      ToUnit(unit_message.Copy(change: GuildChanged(nameplate:, ..), ..)) ->
         Ok(nameplate)
       _ -> Error(Nil)
     }
@@ -1465,6 +1487,7 @@ pub fn guild_character_own_rank_moves_its_rights_test() -> Nil {
             ranks:,
             message_of_the_day: "Raid at 8",
             info_message: "Be kind.",
+            banner: store.no_banner,
           ),
         ),
         online_count: 1,
@@ -1604,6 +1627,7 @@ fn holding(
       bonus_used:,
       bank_money: money,
       bank_tabs: tabs,
+      banner: store.no_banner,
     )
   given(
     entered(),
@@ -1677,6 +1701,7 @@ pub fn guild_character_a_standing_with_other_funds_alone_sends_the_funds_test() 
           influence:,
           bonus_used:,
           bank_money: money,
+          banner: store.no_banner,
         ),
       ),
       online_count: 1,
@@ -1711,6 +1736,7 @@ pub fn guild_character_a_standing_with_another_day_use_sends_the_use_test() -> N
           ..guilds.standing(1, guild: 7, rank: 0, members: 2),
           influence:,
           bank_use:,
+          banner: store.no_banner,
         ),
       ),
       online_count: 1,
@@ -2025,6 +2051,7 @@ pub fn guild_character_a_tab_that_leaves_sight_is_loaded_anew_test() -> Nil {
       ..standing,
       member: guilds.member(1, rank:),
       ranks: ranks(own),
+      banner: store.no_banner,
     )
   }
   let #(played, _) = at_the_bank([])

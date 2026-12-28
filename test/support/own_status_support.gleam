@@ -64,7 +64,11 @@ pub fn holding(
     ..state,
     chat: chat.presence_set(chat: state.chat, presence: now),
     status: own_status.State(
-      stored: store.OwnStatus(social: stored, friend_requests_blocked: False),
+      stored: store.OwnStatus(
+        social: stored,
+        friend_requests_blocked: False,
+        holomark: store.no_holomark_choice,
+      ),
       presence: now,
       away_reply: Some("Away"),
       busy_reply: Some("Later"),

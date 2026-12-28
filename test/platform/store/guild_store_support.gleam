@@ -126,6 +126,7 @@ pub fn found(
     currency_type_id: 1,
     held:,
     cost:,
+    banner: store.no_banner,
   ))
 }
 

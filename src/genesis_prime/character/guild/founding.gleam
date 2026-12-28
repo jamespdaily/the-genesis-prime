@@ -12,6 +12,7 @@ import genesis_prime/data/ascii
 import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_register.{type GuildRegister}
 import genesis_prime/data/message/guild_result.{type GuildResult}
+import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/table/game_formula
 import genesis_prime/data/table/guild_standard_part
 import genesis_prime/data/table/id.{GameFormulaId, GuildStandardPartId}
@@ -39,7 +40,12 @@ const member_permissions = 0x800
 
 /// The guild a checked request founds: its name, its ranks and what it costs in credits.
 pub type Founding {
-  Founding(name: String, ranks: List(store.GuildRank), cost: Int)
+  Founding(
+    name: String,
+    ranks: List(store.GuildRank),
+    cost: Int,
+    banner: GuildStandard,
+  )
 }
 
 /// What the check reads of the character who asks.
@@ -137,7 +143,7 @@ pub fn checked(
     when: request.alternate_cost != 0,
     return: Error(guild_result.UnableToProcess),
   )
-  Ok(Founding(name: request.name, ranks:, cost:))
+  Ok(Founding(name: request.name, ranks:, cost:, banner: store.no_banner))
 }
 
 /// 3 to 25 letters of the client's text rules and digits, with single spaces between words.

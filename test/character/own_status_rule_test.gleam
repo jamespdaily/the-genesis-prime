@@ -16,20 +16,26 @@
 //// - The states kept and the values saved are the game rule the step states: away is held for
 ////   the play only, busy and invisible are kept over a login (a marked guess).
 
+import character/character_take_support
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_out.{Invited}
 import genesis_prime/character/character_rule
+import genesis_prime/character/character_settings
 import genesis_prime/character/friendship/friend_invite
 import genesis_prime/character/friendship/own_status
+import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/account_presence
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/friendship_presence.{
   Available, Away, Busy, Invisible,
 }
 import genesis_prime/data/message/friendship_status.{FriendshipStatus}
+import genesis_prime/data/message/holomark_asked
+import genesis_prime/data/message/holomark_visibility.{HolomarkVisibility}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -41,6 +47,7 @@ import gleam/option.{None, Some}
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/character_tables
+import support/facts_support
 import support/friend_invite_support as invites_support
 import support/friendship_support
 import support/own_status_support as support
@@ -384,6 +391,101 @@ pub fn a_saved_value_is_told_and_a_refused_save_puts_the_old_one_back_test() -> 
   assert social == store.AccountSocial(..old, public_note: "x")
 }
 
+/// The step on the client's 0x10C with these four flags (`0x1403cc480`).
+fn holomark_asked(
+  state state: character.State,
+  rules rules: character_settings.Rules,
+  flags flags: #(Int, Int, Int, Int),
+) -> #(character.State, List(character_out.Out)) {
+  let #(hide_left, hide_right, hide_back, near) = flags
+  character_rule.step(
+    state:,
+    rules:,
+    now: world_entry_support.now(),
+    message: character_take_support.forwarded(
+      intent: intent_character.AfterUnit(
+        client_request.Holomark(
+          asked: holomark_asked.HolomarkVisibility(message: HolomarkVisibility(
+            hide_left:,
+            hide_right:,
+            hide_back:,
+            near:,
+          )),
+        ),
+      ),
+      facts: facts_support.none(),
+    ),
+  )
+}
+
+/// The character's flags hold bit 1 for blocked friend requests (value 2), and for the holomark
+/// 0x20 left hidden, 0x40 right hidden, 0x80 back hidden and 0x200 near (`0x1403cc480`).
+pub fn character_holomark_choice_sets_only_its_four_flags_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(state, rules) = friendship_support.a_player()
+  let blocked =
+    character.State(
+      ..state,
+      status: own_status.State(
+        ..state.status,
+        stored: store.OwnStatus(
+          ..state.status.stored,
+          friend_requests_blocked: True,
+        ),
+      ),
+    )
+  let choice = fn(left_hidden, right_hidden, back_hidden, near) {
+    store.HolomarkChoice(left_hidden:, right_hidden:, back_hidden:, near:)
+  }
+  [
+    #("left", #(1, 0, 0, 0), choice(True, False, False, False), 2 + 0x20),
+    #("right", #(0, 1, 0, 0), choice(False, True, False, False), 2 + 0x40),
+    #("back", #(0, 0, 1, 0), choice(False, False, True, False), 2 + 0x80),
+    #("near", #(0, 0, 0, 1), choice(False, False, False, True), 2 + 0x200),
+    #("all four", #(1, 1, 1, 1), choice(True, True, True, True), 2 + 0x2E0),
+  ]
+  |> list.each(fn(row) {
+    let #(what, flags, wanted, word) = row
+    let #(asking, outs) = holomark_asked(state: blocked, rules:, flags:)
+    let assert [store.SaveHolomarkChoice(choice: saved, ..)] =
+      support.saves(outs)
+      as { what <> ": one save" }
+    assert saved == wanted as what
+    assert asking.status.stored == blocked.status.stored
+      as { what <> ": nothing is held as stored before the answer" }
+
+    let #(after, outs) =
+      support.answered(state: asking, rules:, answer: store.OwnStatusSaved)
+    assert friendship_support.written(outs) == [support.flags_frame(word)]
+      as what
+    assert after.status.stored
+      == store.OwnStatus(..blocked.status.stored, holomark: wanted)
+      as { what <> ": only the choice changes" }
+
+    // Not saved: the client is told the stored flags.
+    let #(refused, outs) =
+      support.answered(state: asking, rules:, answer: store.OwnStatusNotHeld)
+    assert friendship_support.written(outs) == [support.flags_frame(2)]
+      as { what <> ": not saved" }
+    assert refused.status.stored == blocked.status.stored as what
+  })
+
+  // The choice as stored is answered at once, with no save.
+  let #(_, outs) = holomark_asked(state: blocked, rules:, flags: #(0, 0, 0, 0))
+  assert friendship_support.written(outs) == [support.flags_frame(2)]
+  assert support.saves(outs) == []
+
+  // The block keeps the holomark's bits.
+  let #(asking, _) =
+    holomark_asked(state: blocked, rules:, flags: #(0, 0, 0, 1))
+  let #(near, _) =
+    support.answered(state: asking, rules:, answer: store.OwnStatusSaved)
+  let #(asking, _) = support.asked(state: near, rules:, asked: support.lock(0))
+  let #(_, outs) =
+    support.answered(state: asking, rules:, answer: store.OwnStatusSaved)
+  assert friendship_support.written(outs) == [support.flags_frame(0x200)]
+}
+
 pub fn the_status_survives_a_map_change_and_ends_at_a_camp_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = character_tables.shared()
@@ -396,6 +498,7 @@ pub fn the_status_survives_a_map_change_and_ends_at_a_camp_test() -> Nil {
         busy_reply: Some("Later"),
       ),
       friend_requests_blocked: False,
+      holomark: store.no_holomark_choice,
     )
   let played =
     world_entry_support.entry_with_status(
@@ -480,7 +583,11 @@ pub fn a_play_starts_with_the_stored_status_test() -> Nil {
       world_entry_support.entry_with_status(
         tables:,
         character: medic,
-        status: store.OwnStatus(social:, friend_requests_blocked: blocked),
+        status: store.OwnStatus(
+          social:,
+          friend_requests_blocked: blocked,
+          holomark: store.no_holomark_choice,
+        ),
       )
     #(
       list.filter(
@@ -545,6 +652,7 @@ pub fn a_blocked_player_refuses_a_friend_request_test() -> Nil {
         stored: store.OwnStatus(
           ..state.status.stored,
           friend_requests_blocked: True,
+          holomark: store.no_holomark_choice,
         ),
       ),
     )

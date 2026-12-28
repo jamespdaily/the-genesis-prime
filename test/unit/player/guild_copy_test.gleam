@@ -29,7 +29,7 @@ fn told(
     unit:,
     unit_settings: unit_take_support.the_unit_settings(),
     revision:,
-    change: copy.GuildChanged(nameplate:),
+    change: copy.GuildChanged(nameplate:, holomark: None),
   )
 }
 

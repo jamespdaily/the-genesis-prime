@@ -50,8 +50,16 @@ import genesis_prime/data/message/guild_ranks
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_result_notice.{type GuildResultNotice}
 import genesis_prime/data/message/guild_roster
+import genesis_prime/data/message/guild_standard.{
+  type GuildStandard, GuildStandard,
+}
+import genesis_prime/data/message/guild_standard_change.{GuildStandardChange}
+import genesis_prime/data/message/guild_standard_changed
+import genesis_prime/data/message/guild_standard_part.{GuildStandardPart}
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/unit_create_player
+import genesis_prime/data/message/unit_item_visuals_changed
 import genesis_prime/data/message/vendor_repair.{VendorRepair}
 import genesis_prime/data/message/vendor_repair_done
 import genesis_prime/platform/guilds/guilds_rule
@@ -1335,4 +1343,155 @@ fn looted(
     )
     as "the guilds service is running"
   Nil
+}
+
+/// A banner: background 4, foreground 5 and scan lines 6 (GuildStandardPart types 3, 4 and 5),
+/// with the colour 2 (DyeColorRamp).
+fn a_banner() -> GuildStandard {
+  let part = fn(part_id) {
+    GuildStandardPart(part_id:, color_1: 2, color_2: 2, color_3: 2)
+  }
+  GuildStandard(
+    background_icon: part(4),
+    foreground_icon: part(5),
+    scan_lines: part(6),
+  )
+}
+
+/// Whether some 0x933 among the frames draws the holomark on the unit: the model that holds the
+/// marks (ItemDisplay 5411 in slot 56) and background part 4's display 2634 in slot 54.
+fn wears_the_banner(frames: List(Frame), unit_id: Int) -> Bool {
+  bot_frames.decoded(
+    frames,
+    unit_item_visuals_changed.message_id,
+    unit_item_visuals_changed.decode,
+  )
+  |> list.any(fn(changed) {
+    changed.unit_id == unit_id
+    && list.any(changed.item_visuals, fn(visual) {
+      visual.slot == 56 && visual.display_id == 5411
+    })
+    && list.any(changed.item_visuals, fn(visual) {
+      visual.slot == 54 && visual.display_id == 2634
+    })
+  })
+}
+
+/// The unit of the player named `name` that the frames create.
+fn unit_named(frames: List(Frame), name: String) -> Int {
+  let assert [unit_id, ..] =
+    list.filter_map(frames, fn(frame) {
+      case
+        frame.message_id == unit_create_player.message_id,
+        unit_create_player.decode(frame.body)
+      {
+        True, Ok(created) if created.name == name -> Ok(created.unit_id)
+        _, _ -> Error(Nil)
+      }
+    })
+    as "the player is in sight"
+  unit_id
+}
+
+// Whole server: the change passes the socket, the connection, the character, the guilds service, the store, then each member's character, unit and map to both clients, which no layer below holds together
+pub fn guild_banner_changed_by_one_member_shows_for_the_other_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let TwoInAGuild(
+    started:,
+    ab:,
+    ab_have:,
+    zed:,
+    zed_id:,
+    zed_have:,
+    created:,
+    zed_seen:,
+    ..,
+  ) =
+    two_prepared(time:, prepare: fn(pool, _, zed_id) {
+      character_support.move_to(
+        pool:,
+        character_id: zed_id,
+        world_id: 51,
+        world_zone_id: 2546,
+        position: beside,
+      )
+    })
+  let ab_unit = unit_named(zed_seen, "Ab Cd")
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let assert Ok(_) =
+    pog.query("update \"character\".guild set influence = 100")
+    |> pog.execute(pool)
+    as "the guild holds the 100 a change costs (GameFormula 945)"
+
+  game_client.send_encoded(
+    game: ab,
+    message_id: guild_standard_change.message_id,
+    encoded: guild_standard_change.encode(GuildStandardChange(
+      realm_id: created.realm_id,
+      guild_id: created.guild_id,
+      standard: a_banner(),
+    )),
+  )
+  let told = fn(frames) {
+    bot_frames.decoded(
+      frames,
+      guild_standard_changed.message_id,
+      guild_standard_changed.decode,
+    )
+    |> list.map(fn(changed) { #(changed.guild_id, changed.standard) })
+  }
+  // The sender first.
+  let #(mine, _) =
+    until(
+      time:,
+      game: ab,
+      have: ab_have,
+      message_id: guild_standard_changed.message_id,
+    )
+  assert told(mine) == [#(created.guild_id, a_banner())]
+  let #(theirs, zed_have) =
+    await_settled(
+      time:,
+      game: zed,
+      have: zed_have,
+      what: "the other member's 0x4d0 and the changer's holomark",
+      found: fn(frames) {
+        told(frames) != [] && wears_the_banner(frames, ab_unit)
+      },
+    )
+  assert told(theirs) == [#(created.guild_id, a_banner())]
+  let assert Ok(pog.Returned(rows: [influence], ..)) =
+    pog.query("select influence::bigint from \"character\".guild")
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(pool)
+    as "the guild's influence is read"
+  assert influence == 0 as "the change cost 100"
+
+  // A relog: the standing carries the banner, and the changer's unit wears it.
+  let #(again, zed_have) =
+    game_client.camp_and_play(game: zed, have: zed_have, character_id: zed_id)
+  driven_time.advance(time, ms: 1)
+  let #(listed, _) =
+    await_settled(
+      time:,
+      game: zed,
+      have: zed_have,
+      what: "the guild list and the holomarks after a relog",
+      found: fn(frames) {
+        let frames = list.append(again, frames)
+        list.any(frames, fn(frame) { frame.message_id == guild_list.message_id })
+        && list.any(frames, fn(frame) {
+          frame.message_id == unit_item_visuals_changed.message_id
+        })
+      },
+    )
+  let assert [listing] =
+    bot_frames.decoded(
+      list.append(again, listed),
+      guild_list.message_id,
+      guild_list.decode,
+    )
+    as "one list of guilds"
+  assert list.map(listing.guilds, fn(guild) { guild.standard }) == [a_banner()]
 }

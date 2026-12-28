@@ -76,6 +76,7 @@ fn standing_of_7(rank rank: Int, members members: Int) -> GuildStanding {
   store.GuildStanding(
     ..guilds.standing(1, guild: 7, rank:, members:),
     ranks: guild_store_support.ranks(),
+    banner: store.no_banner,
   )
 }
 

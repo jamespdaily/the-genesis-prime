@@ -52,6 +52,7 @@ fn a_member(permissions permissions: Int) -> #(State, Rules) {
           bank: guild_change.no_bank,
         ),
       ],
+      banner: store.no_banner,
     )
   let view = guild.State(..guilds.view(standing:), listed: True)
   #(State(..state, guild: view), rules)

@@ -1318,7 +1318,8 @@ fn shown(change: store.GuildChange, guild_name: String) -> String {
     | store.PayRepair(..)
     | store.SetFlags(..)
     | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> guild_name
+    | store.ActivatePerk(..)
+    | store.SetBanner(..) -> guild_name
   }
 }
 
@@ -1394,7 +1395,8 @@ fn change_asked(
     | store.PayRepair(..)
     | store.SetFlags(..)
     | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> own_guild(state, actor, presence, change.guild)
+    | store.ActivatePerk(..)
+    | store.SetBanner(..) -> own_guild(state, actor, presence, change.guild)
   }
   case write_epoch(state, late:, view:) {
     Ok(epoch) ->
@@ -1476,6 +1478,9 @@ fn written_told(
     }
     store.MoneyMoved(..) | store.ItemsMoved(..) | store.RepairPaid(..) ->
       panic as "a bank move is asked, not a change"
+    store.BannerWritten(..) ->
+      #(state, [])
+      |> ending(actor, change, name, None)
     store.FlagsWritten(flags:) ->
       text_written(
         state,
@@ -1951,7 +1956,8 @@ fn announced(change: store.GuildChange) -> Option(#(GuildResult, Int)) {
     | store.PayRepair(..)
     | store.SetFlags(..)
     | store.BuyPerk(..)
-    | store.ActivatePerk(..) -> None
+    | store.ActivatePerk(..)
+    | store.SetBanner(..) -> None
   }
 }
 

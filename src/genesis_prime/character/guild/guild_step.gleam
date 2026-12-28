@@ -86,7 +86,7 @@ pub fn guild_shown(
   let #(state, out, _) =
     character_step.copy_sent(
       state:,
-      change: GuildChanged(nameplate:),
+      change: GuildChanged(nameplate:, holomark: None),
       before: [],
     )
   #(state, out)
@@ -186,6 +186,7 @@ pub fn guild_registered(
           currency_type_id: currency.credits_type,
           held: founder.credits,
           cost: founding.cost,
+          banner: founding.banner,
         )),
         kind: character_ask.FoundingGuild(
           founding:,
@@ -279,6 +280,7 @@ pub fn guild_founded(
           bank_tabs: [],
           flags: 0,
           perks: [],
+          banner: founding.banner,
           member: store.GuildMemberRow(
             character_id: state.character_id,
             rank_index: 0,

@@ -3009,6 +3009,7 @@ fn own_status_of(row row: sql.LoadOwnStatusRow) -> store.OwnStatus {
       busy_reply: row.busy_reply,
     ),
     friend_requests_blocked: row.friend_requests_blocked,
+    holomark: store.no_holomark_choice,
   )
 }
 
@@ -3065,6 +3066,7 @@ fn own_status_saved(
         refused: store.OwnStatusRefused,
       )
     }
+    store.SaveHolomarkChoice(..) -> Ok(store.OwnStatusNotHeld)
   }
 }
 

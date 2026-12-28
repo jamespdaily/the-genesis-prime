@@ -1669,6 +1669,7 @@ pub fn guild_rule_bank_ask_with_an_unknown_answer_unsettles_the_members_test() -
             ranks:,
             bank_money: 940,
             bank_use: bank_use_60,
+            banner: store.no_banner,
           ),
         )
       }

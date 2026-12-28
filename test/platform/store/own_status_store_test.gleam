@@ -15,7 +15,7 @@ import genesis_prime/platform/store/store.{
   type AccountId, type OwnStatus, type SessionEpoch, AccountSocial,
   CharacterLoaded, DisplayNameTaken, ForOwnStatus, ForWorld, LoadCharacter,
   OwnStatus, OwnStatusNotHeld, OwnStatusRefused, OwnStatusSaved, OwnStatusWrite,
-  SaveAccountSocial, SaveFriendRequestsBlocked, World,
+  SaveAccountSocial, SaveFriendRequestsBlocked, SaveHolomarkChoice, World,
 }
 import gleam/option.{None, Some}
 import platform/store/account_store_support.{type Store}
@@ -88,7 +88,12 @@ pub fn the_status_is_stored_and_loaded_test() -> Nil {
   }
   assert save(account, mine, epoch, social) == OwnStatusSaved
   let #(newer, status) = loaded(store:, account:, character_id: mine)
-  assert status == OwnStatus(social:, friend_requests_blocked: False)
+  assert status
+    == OwnStatus(
+      social:,
+      friend_requests_blocked: False,
+      holomark: store.no_holomark_choice,
+    )
 
   // The row is the account's: the other character of it loads the same.
   let #(_, status) = loaded(store:, account:, character_id: theirs)
@@ -141,7 +146,12 @@ pub fn the_status_is_stored_and_loaded_test() -> Nil {
   let #(epoch, _) = loaded(store:, account:, character_id: mine)
   assert block(epoch, True) == OwnStatusSaved
   let #(newer, status) = loaded(store:, account:, character_id: mine)
-  assert status == OwnStatus(social:, friend_requests_blocked: True)
+  assert status
+    == OwnStatus(
+      social:,
+      friend_requests_blocked: True,
+      holomark: store.no_holomark_choice,
+    )
   let #(_, status) = loaded(store:, account:, character_id: theirs)
   assert status.friend_requests_blocked == False
   assert block(epoch, False) == OwnStatusNotHeld
@@ -162,6 +172,48 @@ pub fn the_status_is_stored_and_loaded_test() -> Nil {
   assert save(account, mine, epoch, empty) == OwnStatusSaved
   let #(_, status) = loaded(store:, account:, character_id: mine)
   assert status.social == empty
+
+  account_store_support.stop(store)
+}
+
+pub fn character_holomark_choice_survives_a_relog_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let store = account_store_support.start_store(pool_size: 2)
+  let #(account, mine, theirs) =
+    account_store_support.two_characters(store:, class_id: 1)
+  let #(epoch, status) = loaded(store:, account:, character_id: mine)
+  assert status.holomark == store.no_holomark_choice
+
+  let choice =
+    store.HolomarkChoice(
+      left_hidden: True,
+      right_hidden: False,
+      back_hidden: True,
+      near: True,
+    )
+  let save = fn(epoch, choice) {
+    write(
+      store:,
+      request: SaveHolomarkChoice(
+        account_id: account,
+        character_id: store.character_id(mine),
+        session_epoch: epoch,
+        choice:,
+      ),
+    )
+  }
+  assert save(epoch, choice) == OwnStatusSaved
+  let #(_, status) = loaded(store:, account:, character_id: mine)
+  assert status == OwnStatus(..store.no_own_status, holomark: choice)
+    as "the choice is the character's, and nothing else changes"
+  let #(_, status) = loaded(store:, account:, character_id: theirs)
+  assert status.holomark == store.no_holomark_choice
+    as "the other character has its own"
+
+  // A login that is not the character's newest changes nothing.
+  assert save(epoch, store.no_holomark_choice) == OwnStatusNotHeld
+  let #(_, status) = loaded(store:, account:, character_id: mine)
+  assert status.holomark == choice
 
   account_store_support.stop(store)
 }

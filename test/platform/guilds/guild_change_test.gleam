@@ -13,6 +13,8 @@
 //// - `0x1403e0b60.rule_4`, `rule_14`, `rule_15` and `rule_17`: a rank name is 1 to 16 UTF-16
 ////   units, the message of the day 0 to 200, a note 0 to 32 and the info text 0 to 400; line
 ////   breaks pass in the message and the info text.
+//// - GuildPermission row 10 is bEmblemAndStandard, and GameFormula 945's dataint0 is 100, the
+////   influence a new standard costs.
 //// - The result of each refusal is the server's guess among the client's results, and so are
 ////   the cap of 500 members and the rank 9 of a new member.
 
@@ -20,12 +22,12 @@ import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/guilds/guild_change.{
   type Facts, type Membership, type Write, BankFacts, Delete, DeleteRank, Facts,
   Insert, InsertRank, InsertTab, Membership, MoveMember, PassLead, Remove,
-  SetInfoText, SetMemberNote, SetMessage, SetRank, SetTabName,
+  SetInfoText, SetMemberNote, SetMessage, SetRank, SetTabName, WriteBanner,
 }
 import genesis_prime/platform/store/store.{
   type GuildChange, type GuildId, type GuildRank, AddRank, BuyTab, Demote,
   Disband, GuildId, GuildRank, Join, Kick, Leave, MakeLeader, ModifyRank,
-  MoveMoney, NameTab, Promote, RemoveRank, RenameRank, SetInfo,
+  MoveMoney, NameTab, Promote, RemoveRank, RenameRank, SetBanner, SetInfo,
   SetMessageOfTheDay, SetNote, SetRankBank,
 }
 import gleam/dict.{type Dict}
@@ -1581,6 +1583,54 @@ pub fn guild_decide_names_only_a_bought_tab_test() -> Nil {
     #("a line break", facts, name(0, "He\nrbs"), bad),
     #("a refused unit", facts, name(0, "He\u{00A0}rbs"), bad),
   ])
+}
+
+// ---- the guild's banner ----
+
+/// `permission.bits` 10, the client's bEmblemAndStandard.
+const emblem_and_standard = 0x400
+
+pub fn guild_decide_banner_needs_the_right_and_100_influence_test() -> Nil {
+  use <- owned_test.run(5000)
+  let banner = store.no_banner
+  let change = SetBanner(guild: ours, banner:, cost: 100)
+  let by = fn(permissions, influence) {
+    with_tabs(permissions:, influence:, tabs: [])
+  }
+  guilds.check_decisions([
+    #(
+      "the right and 100 influence",
+      by(emblem_and_standard, 100),
+      change,
+      Ok(WriteBanner(guild: ours, banner:, cost: 100)),
+    ),
+    #(
+      "99 influence",
+      by(emblem_and_standard, 99),
+      change,
+      Error(guild_result.InsufficientInfluence),
+    ),
+    #(
+      "every right but bEmblemAndStandard",
+      by(0x28003ffc - emblem_and_standard, 100),
+      change,
+      Error(guild_result.RankLacksSufficientPermissions),
+    ),
+    #(
+      "no member",
+      Facts(..by(emblem_and_standard, 100), actor: None),
+      change,
+      Error(guild_result.NotInAGuild),
+    ),
+    #(
+      "another guild's banner",
+      by(emblem_and_standard, 100),
+      SetBanner(guild: theirs, banner:, cost: 100),
+      Error(guild_result.NotInThatGuild),
+    ),
+  ])
+  assert guild_result.to_value(guild_result.RankLacksSufficientPermissions) == 5
+  assert guild_result.to_value(guild_result.InsufficientInfluence) == 82
 }
 
 // ---- the guild's repairs, flags and tax ----
