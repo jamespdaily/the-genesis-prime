@@ -1,6 +1,7 @@
 //// The store's rows of items as the items they hold, for the statements of
 //// `genesis_prime/platform/store/worker`: a stack a statement made, its refund, and what a
-//// crafted item keeps (the crafted_item table) and a filled item's runes (the item_runes table). Also a row of the account's currencies as the
+//// crafted item keeps (the crafted_item table) and the rune slots of an item whose slots or
+//// runes were changed (the item_runes table). Also a row of the account's currencies as the
 //// total it holds, which `genesis_prime/platform/store/item_store_requests` reads too.
 
 import genesis_prime/data/table/id.{type Item2Id, Item2Id}
@@ -10,7 +11,8 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 
 /// What a row holds of an item's runes: the columns of its item_runes row, which are all set,
-/// or all NULL for an item no rune was put into, as the left join gives them.
+/// or all NULL for an item whose slots and runes were never changed, as the left join gives
+/// them.
 pub fn runes(
   slot_word slot_word: Option(Int),
   rune_item_ids rune_item_ids: Option(List(Int)),

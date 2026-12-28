@@ -14938,8 +14938,8 @@ gap = "The weighted pick 0x14040bb10 and the kind-4 pick 0x14040e9e0 are read fr
 name = "RollItemRandomStats"
 
 ["0x14040efb0"]
-statement = "Gives an armor or weapon item's rune slot range: its current slot count, its maximum and the maximum again. Families other than armor (1) and weapon (2) get 0, 0, 0. Below the power level GameFormula 1024 dataint01 (5) all are 0. Otherwise the current count is ItemRuneInstance.definedSocketCount (or ItemQuality.defaultRunes with no instance row) plus the slots added to the item; the maximum is GameFormula 2382 dataint03 (3; also 3 when the row is missing) when Item2.flags bit 20 and the power-level override are set, else ItemRuneInstance.socketCountMax when that is non-zero, else ItemQuality.maxRunes plus the added slots; the maximum is capped at 8 and the current count at the maximum. It fails (0x80004005) when no maximum is asked for, or when the item's quality has no ItemQuality row. Through FillItemInfo 0x1404445d0 (armor and weapon rows that are not proxies) no Item2 row fails: all 30,253 such rows have quality 1 to 7, and ItemQuality holds rows 1 to 7."
-proof = "Instructions of 0x14040efb0: 0x14040efce mov eax, 0x80004005 (no maximum pointer); 0x14040effb family record +0x140, 0x14040f003 cmp 1 (family - 1 above 1 returns 0); 0x14040f011 lea rdi, [rcx+8] (the built properties when none is given); 0x14040f041 FindGameFormulaRow 0x400, 0x14040f04b mov ebx, [rax+8] (dataint01); 0x14040f05c cmp [rdi+4] (power level, per record 0x14040d060); 0x14040f06b ItemRuneInstance (0x14020df20, record +0x170); 0x14040f075 ItemQuality (0x14020ce20, properties +0); 0x14040f082 mov eax, 0x80004005 (no quality row); 0x14040f093 [rax+0x24] defaultRunes; 0x14040f096 add [rdi+0x12c]; 0x14040f09f test [rbp+0x14c], 0x100000; 0x14040f0ab test byte [rdi+0x20], 8; 0x14040f0b6 FindGameFormulaRow 0x94e, 0x14040f0c0 [rax+0x10] (dataint03); 0x14040f0d1 [rbx+0x30] socketCountMax; 0x14040f0d8 [rcx+0x28] maxRunes; 0x14040f0e3 cap 8. FillItemInfo: 0x140444bd5 family 1 or 2, 0x140444be2 cmp [rsi+0x10], 0, 0x140444be8 test [rdi+0x14c], 0x4000 (not a proxy), 0x140444c0d call, 0x140444c14 js. Rows: `gleam run -m tools/table_rows -- GameFormula 1024 2382`, `-- ItemQuality`, `-- ItemRuneInstance --columns`, `-- Item2` (30,253 family 1 or 2 rows without flag 0x4000, qualities 1 to 7)."
+statement = "Gives an armor or weapon item's rune slot range: its current slot count, its maximum and the maximum again. Families other than armor (1) and weapon (2) get 0, 0, 0. Below the power level GameFormula 1024 dataint01 (5) all are 0. Otherwise the current count is ItemRuneInstance.definedSocketCount (or ItemQuality.defaultRunes with no instance row) plus the slots an imbuement adds to the item; the maximum is GameFormula 2382 dataint03 (3; also 3 when the row is missing) when Item2.flags bit 20 and the power-level override are set, else ItemRuneInstance.socketCountMax when that is non-zero, else ItemQuality.maxRunes plus the imbuement's slots; the maximum is capped at 8 and the current count at the maximum. The imbuement's slots are those of a reward of type 6 (ApplyItemImbuements 0x14040d6b0). The slots the rune slot word counts as added (its bits 3 to 5) are not among them: SetItemRuneSlotCount 0x14040cf90 adds those afterwards, and then the bonus slots (bits 0 to 2), to the current count only and never past the maximum. It fails (0x80004005) when no maximum is asked for, or when the item's quality has no ItemQuality row. Through FillItemInfo 0x1404445d0 (armor and weapon rows that are not proxies) no Item2 row fails: all 30,253 such rows have quality 1 to 7, and ItemQuality holds rows 1 to 7."
+proof = "Instructions of 0x14040efb0: 0x14040efce mov eax, 0x80004005 (no maximum pointer); 0x14040effb family record +0x140, 0x14040f003 cmp 1 (family - 1 above 1 returns 0); 0x14040f011 lea rdi, [rcx+8] (the built properties when none is given); 0x14040f041 FindGameFormulaRow 0x400, 0x14040f04b mov ebx, [rax+8] (dataint01); 0x14040f05c cmp [rdi+4] (power level, per record 0x14040d060); 0x14040f06b ItemRuneInstance (0x14020df20, record +0x170); 0x14040f075 ItemQuality (0x14020ce20, properties +0); 0x14040f082 mov eax, 0x80004005 (no quality row); 0x14040f093 [rax+0x24] defaultRunes; 0x14040f096 add [rdi+0x12c]; 0x14040f09f test [rbp+0x14c], 0x100000; 0x14040f0ab test byte [rdi+0x20], 8; 0x14040f0b6 FindGameFormulaRow 0x94e, 0x14040f0c0 [rax+0x10] (dataint03); 0x14040f0d1 [rbx+0x30] socketCountMax; 0x14040f0d8 [rcx+0x28] maxRunes; 0x14040f0e3 cap 8. FillItemInfo: 0x140444bd5 family 1 or 2, 0x140444be2 cmp [rsi+0x10], 0, 0x140444be8 test [rdi+0x14c], 0x4000 (not a proxy), 0x140444c0d call, 0x140444c14 js. Rows: `gleam run -m tools/table_rows -- GameFormula 1024 2382`, `-- ItemQuality`, `-- ItemRuneInstance --columns`, `-- Item2` (30,253 family 1 or 2 rows without flag 0x4000, qualities 1 to 7). The imbuement's slots are the property word +0x12c, added to the count and, with no socketCountMax, to maxRunes (saved C b94a1e3e5c2b3902); 0x14040d6b0 raises it for a type 6 reward (0x14040da4d cmp ecx,0x6, 0x14040da9c add [r12+0x12c]). 0x14040cf90: 0x14040cff1 calls this function with the count at properties +0x130 and the maximum at builder +0xd0 and +0xd4, then 0x14040cffa to 0x14040d032 add the bytes 8 and 9 of the block at builder +0xa0 to the count, each sum capped at a maximum. For a held item that block is its unpacked rune slot word (byte 8 bits 3 to 5, byte 9 bits 0 to 2): BuildHeldItemProperties puts it at builder +0x70 (0x14056a8bf, 0x14056a8c3) and PrepareItemPropertyBuilder copies +0x70 to +0xa0 (0x14040c635, 0x14040c642)."
 grade = "sure"
 name = "GetItemRuneSlotRange"
 
@@ -15805,8 +15805,8 @@ proof = "Registered in 0x14006c290 (ad8f7cc3426fd648, line 565), reader 0x14008f
 grade = "sure"
 
 ["opcode.0x5a3.attachment_properties"]
-statement = "Message 0x5a3 (mail list), world server to client: a 1-bit flag, a 32-bit count, then mail records; each mail holds a count of attachments, and each attachment is laid out as: 18-bit item id, u32 stack, u32, random-stat word (u64), rune slots (u32), the 4+3x10 value (u64), 18-bit category-143 id, five 32-bit float multipliers and eight u32 list B. The Lua mail builder makes each attachment's properties with a FIXED count of 5 multipliers, so they must be 1.0f for an unchanged stat."
-proof = "Registered in the second table 0x1400a8190 (cc54e920d5411539, line 17), reader 0x1400a9f60 (8eb22adb6de47956), mail record 0x1400a9900, attachment reader 0x1400a9450 (8eb22adb6de47956). Dispatch case 0x1403ef1bb calls 0x14062a340. Lua builder 0x1406b33f0 (49fd5a78aaad3411; keys arAttachments, itemAttached, nStackCount) calls 0x14040bd50 on +0x10, sets count 5 with floats at +0x2c, list B count 8 at +0x40, then BuildItemProperties. Layout offsets: mail record 0x68 bytes, attachment count +0x58; attachment 0x60 bytes: item id +0, stack +4, u32 +8, word +0x10, rune slots +0x18, value +0x20, category id +0x28, multipliers +0x2c, list B +0x40."
+statement = "Message 0x5a3 (mail list), world server to client: a 1-bit flag, a 32-bit count, then mail records; each mail holds a count of attachments, and each attachment is laid out as: 18-bit item id, u32 stack, u32, random-stat word (u64), rune slots (u32), the 4+3x10 value (u64), 18-bit category-143 id, five 32-bit float multipliers and eight u32 list B, the Item2 ids of the runes in the item's slots, 0 for an empty one. The Lua mail builder makes each attachment's properties with a FIXED count of 5 multipliers, so they must be 1.0f for an unchanged stat."
+proof = "Registered in the second table 0x1400a8190 (cc54e920d5411539, line 17), reader 0x1400a9f60 (8eb22adb6de47956), mail record 0x1400a9900, attachment reader 0x1400a9450 (8eb22adb6de47956). Dispatch case 0x1403ef1bb calls 0x14062a340. Lua builder 0x1406b33f0 (49fd5a78aaad3411; keys arAttachments, itemAttached, nStackCount) calls 0x14040bd50 on +0x10, sets count 5 with floats at +0x2c, list B count 8 at +0x40, then BuildItemProperties. Layout offsets: mail record 0x68 bytes, attachment count +0x58; attachment 0x60 bytes: item id +0, stack +4, u32 +8, word +0x10, rune slots +0x18, value +0x20, category id +0x28, multipliers +0x2c, list B +0x40. List B is the runes: the builder puts 8 at property builder 0x60 and list B at 0x68 (local_7e8, local_7e0 against local_848), where BuildHeldItemProperties 0x14056a430 puts a held item's rune count and rune ids (item 0xb8 and 0xbc, which 0x14056aba0 writes from message 0x56d)."
 grade = "fairly sure"
 gap = "Read from the decompile only; the u32 at +8 is not named."
 
@@ -16093,7 +16093,7 @@ gap = "What reads +0x10c, +0x11c and +0x120 (rune socketing) is not read; the se
 name = "SetRuneCraftingGroups"
 
 ["0x14040cf90"]
-statement = "Sets an item's rune slot count: for families other than armor (1) and weapon (2) it is 0; for those, 0x14040efb0 counts the item's own slots, then the added slots a builder may carry (none for held items) add up to the limits it gives; refuses (0x95) when the count fails."
+statement = "Sets an item's rune slot count: for families other than armor (1) and weapon (2) it is 0; for those, 0x14040efb0 counts the item's own slots, then the added and the bonus slots a builder may carry (for a held item, those its rune slot word counts; record 0x14040efb0) add up to the limits it gives; refuses (0x95) when the count fails."
 proof = "Saved C 0x14040cf90.c (hash 8eb22adb6de47956): added slots are builder +0xa0 bytes 8 and 9; family test on record +0x140; out +0x12c (8 bytes) = 0 and builder +0xd0 = 0 otherwise; 0x14040efb0(record, out, out +0x130, builder +0xd0, builder +0xd4). Called by SetItemPowerLevelAndBudgetScale 0x14040d060 and ApplyItemImbuements 0x14040d6b0."
 grade = "fairly sure"
 gap = "Read from the saved C, not the listing. 0x14040efb0 is read (record 0x14040efb0): it fails only when the item's quality has no ItemQuality row, and no Item2 row of this client has such a quality."
@@ -27521,7 +27521,7 @@ grade = "sure"
 name = "BuildRuneSlotAddInfo"
 
 ["0x14059d130"]
-statement = "The Lua function CraftingLib.GetEngravingInfo(item): it always builds all three parts of its answer (0x1405a2a60, 0x1405a24f0 and BuildRuneSlotAddInfo 0x1405a20d0), whichever part the caller wants. The stock window calls it to add a slot, to reroll a slot and to remove a rune."
+statement = "The Lua function CraftingLib.GetEngravingInfo(item): it always builds all three parts of its answer (0x1405a2a60, BuildRuneRerollInfo 0x1405a24f0 and BuildRuneSlotAddInfo 0x1405a20d0), whichever part the caller wants. The stock window calls it to add a slot, to reroll a slot and to remove a rune."
 proof = "Saved C 0x14059d130.c (8eb22adb6de47956): the three calls in that order. Runecrafting.lua lines 914, 1026 and 1095. 0x14059d1de call 0x1405a2a60; 0x14059d1ee call 0x1405a24f0; 0x14059d1fe call 0x1405a20d0, with no branch between them. Bytes at 0x140b6cf20 are the name pointer 0x140b20bb8 ('GetEngravingInfo') and then 0x14059d130."
 grade = "sure"
 name = "GetEngravingInfo"
@@ -30545,3 +30545,252 @@ statement = "Text rule 5 is GameLib.CodeEnumUserText.GuildBankTabName: flags 0x2
 proof = "InitTextRules 0x1403e0b60, saved C: rule slot 0x140c897a8 (table base 0x140c89730, stride 0x18, index 5): flags 2, least 1, bound 0x15. CheckTextRule 0x1403e1170 gives the flags their meaning; GameLib.CodeEnumUserText has GuildBankTabName = 5; GuildBank.lua OnLeaderOptionsEditBoxChanged calls GameLib.IsTextValid with it."
 grade = "fairly sure"
 gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x859"]
+statement = "Message 0x859 (2137), client to game server: add a rune slot to a held item. Body: the item's guid (64 bits), one bit that says an element was chosen, and the element (5 bits, the client's rune type 7 to 12, else 0). The client sets the bit only when the element is Air to Life. A chosen element is paid with service tokens."
+proof = "Sender 0x14051ed80 (saved C, hash 13906f95d07bb7f9): the bit is 1 when the element map 0x14040f320 gives 1 to 6. Its parser 0x14051f300 takes the element from the Lua call's fourth argument and clears one that maps outside 1 to 6. message_layout.py draft 2137 gives 64, 1 and 5 bits. The stock window passes the slot number as that argument for a random add, so a seventh or eighth slot would be sent as a chosen element."
+grade = "fairly sure"
+gap = "Read from the saved C and the layout oracle; no client vector."
+
+["opcode.0x85a"]
+statement = "Message 0x85a (2138), client to game server: clear the rune of a slot. Body: the item's guid (64 bits), the slot counted from 0 (32 bits), one bit to recover the rune (else it is destroyed) and one bit to pay with service tokens. The client sends it only for a slot below 8 that holds a rune."
+proof = "Sender 0x14051e580 (saved C, hash 13906f95d07bb7f9): it tests the slot against 8 and the held rune. Parser 0x14051ebd0: the slot is the Lua slot less 1, the two bits are the truth of the fourth and fifth arguments. Runecrafting.lua calls it with (false, false) to destroy, (true, false) to recover for gold and (true, true) for tokens. message_layout.py draft 2138 gives 64, 32, 1 and 1 bits."
+grade = "fairly sure"
+gap = "Read from the saved C and the layout oracle; no client vector."
+
+["opcode.0x85c"]
+statement = "Message 0x85c (2140), client to game server: reroll the type of an empty slot. Body: the item's guid (64 bits), the slot counted from 0 (32 bits) and the element (5 bits: the client's rune type 7 to 12 to choose one, 0 for a random one). The client sends it for a slot that holds no rune."
+proof = "Sender 0x14051dc00 (saved C, hash 13906f95d07bb7f9): it sends when the slot is 8 or more or the slot holds no rune. Parser 0x14051e420: the slot is the Lua slot less 1, and an element that maps outside 1 to 6 is 0. message_layout.py draft 2140 gives 64, 32 and 5 bits."
+grade = "fairly sure"
+gap = "Read from the saved C and the layout oracle; no client vector. The client offers a reroll of every empty slot, a Fusion slot too (0x1405a24f0; Runecrafting.lua line 859 shows the button on each slot with no rune), so refusing a Fusion slot is the server's decision."
+
+["0x140513cc0"]
+statement = "The base gold cost of a rune operation on an item, in copper: with v = GameFormula 1327 datafloat0 (4.8e6) x the item quality's runeCostMultiplier / 100, and x = datafloat02 / datafloat03 x the item's power level, the value is exp(datafloat01 x exp(x)) x v, rounded up to a whole number, times 100."
+proof = "Disassembly of 0x140513cc0: the GameFormula 1327 fields and the ItemQuality multiplier in 32-bit floats; the power base constant at 0x140b79f98 is e (bytes 54 f8 2d 40). The function was emulated with its GameFormula values and the ItemQuality multiplier planted in the caches it fills, for qualities 3, 5 and 7 at power levels 10, 50 and 70; MOVMSKPS, which the emulator lacks, was replaced by XOR EAX,EAX, its value for the positive numbers here. test/character/item/rune_edit_rule_test.gleam rune_shape_costs_equal_the_clients_test holds the results."
+grade = "sure"
+name = "RuneCostBase"
+
+["0x140513f30"]
+statement = "The cost to add a rune slot: in gold, the base cost x GameFormula 962 datafloat01 (1.0) / 100 rounded up, times 100; in service tokens, GameFormula 1313 dataint0 (10) + dataint01 (5) x the item quality's defaultRunes."
+proof = "Saved C 0x140513f30.c (hash 73a2c399c3faf4ef): GameFormula 0x3c2 and 0x521. 0x140514083 CALL 0x140513cc0 takes the base cost. The gold path was emulated. The function was emulated with its GameFormula values and the ItemQuality multiplier planted in the caches it fills, for qualities 3, 5 and 7 at power levels 10, 50 and 70; MOVMSKPS, which the emulator lacks, was replaced by XOR EAX,EAX, its value for the positive numbers here. test/character/item/rune_edit_rule_test.gleam rune_shape_costs_equal_the_clients_test holds the results."
+grade = "sure"
+name = "RuneSlotAddCost"
+
+["0x1405143c0"]
+statement = "The cost to clear a rune: to recover it for gold, the add cost x GameFormula 963 datafloat0 (3.0) / 100 rounded up, times 100; for service tokens, from GameFormula 1314 and the rune's quality."
+proof = "Saved C 0x1405143c0.c (hash 73a2c399c3faf4ef): GameFormula 0x3c3 and 0x522. 0x140514576 CALL 0x140513f30 takes the add cost. The gold path was emulated. The function was emulated with its GameFormula values and the ItemQuality multiplier planted in the caches it fills, for qualities 3, 5 and 7 at power levels 10, 50 and 70; MOVMSKPS, which the emulator lacks, was replaced by XOR EAX,EAX, its value for the positive numbers here. test/character/item/rune_edit_rule_test.gleam rune_shape_costs_equal_the_clients_test holds the results."
+grade = "sure"
+name = "RuneClearCost"
+
+["0x140514170"]
+statement = "The cost to reroll a rune slot: in gold, the base cost x GameFormula 964 datafloat01 (0.17) / 100 rounded up, times 100; in service tokens, GameFormula 1312 dataint0 (3) + dataint01 (3) x the item quality's defaultRunes."
+proof = "Saved C 0x140514170.c (hash 73a2c399c3faf4ef): GameFormula 0x3c4 and 0x520. 0x1405142d1 CALL 0x140513cc0 takes the base cost. The gold path was emulated. The function was emulated with its GameFormula values and the ItemQuality multiplier planted in the caches it fills, for qualities 3, 5 and 7 at power levels 10, 50 and 70; MOVMSKPS, which the emulator lacks, was replaced by XOR EAX,EAX, its value for the positive numbers here. test/character/item/rune_edit_rule_test.gleam rune_shape_costs_equal_the_clients_test holds the results."
+grade = "sure"
+name = "RuneSlotRerollCost"
+
+["0x1405a24f0"]
+statement = "Builds the reroll part (tRerollInfo) of GetEngravingInfo's answer for an item: monCost and monServiceTokenCost, from RuneSlotRerollCost (0x140514170), and arAllowed, one entry for each of the item's counted rune slots, numbered from 1: true for a slot with no rune, false for a filled one. It tests neither the slot's type nor anything of the item's ItemRuneInstance row. When no counted slot is empty, the answer carries no tRerollInfo; for an item without instance data it carries one with no cost and no arAllowed."
+proof = "Saved C 0x1405a24f0.c (hash 73a2c399c3faf4ef): 0x140514170 gives monCost (third argument 0) and monServiceTokenCost (1); ItemRuneInstance is looked up (0x14020df20) and the row not used; a loop up to the count at properties +0x130 sets arAllowed[slot + 1] true when the item has no rune block (+0x4a8 is 0), the slot is above 7 or the rune id at +0x478 + 4 x slot is 0, else false; arAllowed and tRerollInfo are set only when an entry is true. Without the item's record (+0x4a0) or instance data (+0x498) tRerollInfo is set to the table as it stands."
+grade = "fairly sure"
+gap = "Read from the saved C, not the listing."
+name = "BuildRuneRerollInfo"
+
+["0x1405a2a60"]
+statement = "Builds the clear part of GetEngravingInfo: per slot the gold cost to destroy, which is 0, the gold cost to recover and the service token cost."
+proof = "Saved C 0x1405a2a60.c (hash 8eb22adb6de47956): monCost is written from a zeroed value; monExtractGoldCost and monServiceTokenCost come from 0x1405143c0."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "BuildRuneClearInfo"
+
+["0x14051ed80"]
+statement = "Sends the add-a-slot request, message 0x859, for a held item."
+proof = "Saved C 0x14051ed80.c (hash 13906f95d07bb7f9)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "SendRuneSlotAdd"
+
+["0x14051f300"]
+statement = "Reads the Lua arguments of the add-a-slot button: the item and the element."
+proof = "Saved C 0x14051f300.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "ReadRuneSlotAddArguments"
+
+["0x14051e580"]
+statement = "Sends the clear request, message 0x85a, for a held item."
+proof = "Saved C 0x14051e580.c (hash 13906f95d07bb7f9)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "SendRuneSlotClear"
+
+["0x14051ebd0"]
+statement = "Reads the Lua arguments of the clear button: the item, the slot, recover and service token."
+proof = "Saved C 0x14051ebd0.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "ReadRuneSlotClearArguments"
+
+["0x14051dc00"]
+statement = "Sends the reroll request, message 0x85c, for a held item."
+proof = "Saved C 0x14051dc00.c (hash 13906f95d07bb7f9)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "SendRuneSlotReroll"
+
+["0x14051e420"]
+statement = "Reads the Lua arguments of the reroll button: the item, the slot and the element."
+proof = "Saved C 0x14051e420.c (hash 8eb22adb6de47956)."
+grade = "fairly sure"
+gap = "Read from the saved C."
+name = "ReadRuneSlotRerollArguments"
+
+# Guild bank items: the moves, the tab content and its news (2026-12-27)
+
+["opcode.0x477"]
+statement = "Message 0x477, client to world server: open a guild bank tab. Body: the guild identity (realm 14 bits, guild id 64 bits), then the tab's item location (9 bits; 100 + tab for a guild, 200 + tab for a war party). Sent only when the client has not loaded that tab."
+proof = "Registered in 0x14006c290 with writer 0x140091750; sender 0x14057ee50 calls SendWorldMessage with 0x477 when the tab object is absent or not loaded."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x471"]
+statement = "Message 0x471, client to world server: move an item inside the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), the moved item's guid (u64), the guid of the item at the destination (u64, 0 when empty), the source location, the destination location (each 9 bits of location and 32 bits of slot), and a count (u32, 0 for the whole stack)."
+proof = "Registered in 0x14006c290 with writer 0x140091980; sender 0x14057f0b0, the branch where both locations are bank tabs."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x473"]
+statement = "Message 0x473, client to world server: move an item between the bag and the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), the bank item's guid (u64; for a deposit the item at the destination, or 0), the bag item's guid (u64; 0 for a withdrawal), the Item2 id of the bank item the first guid names (18 bits; 0 for a deposit whose destination is empty), the destination location, the source location (each 9 bits of location and 32 bits of slot), one bit (1 for a move to any free bag slot, with destination location 1 and slot 0), and a count (u32, 0 for the whole stack)."
+proof = "Registered in 0x14006c290 with writer 0x140091840; sender 0x14057f0b0, the branches where one location is the bag. Saved C 2580df99bb1ce2aa: from the bag to the bank, the first guid and the Item2 field are both read from the item at the destination, and each is the 0 it starts as when there is none."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x470"]
+statement = "Message 0x470, world server to client: an item left the guild bank. Body: the guild identity (realm 14 bits, guild id 64 bits), then the item's guid (u64)."
+proof = "Registered in 0x14006c290 with reader 0x140092600; world handler 0x14057d370."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["opcode.0x476"]
+statement = "Message 0x476, world server to client: a guild bank stack has a new count. Body: the guild identity (realm 14 bits, guild id 64 bits), the item's guid (u64), the count (u32)."
+proof = "Registered in 0x14006c290 with reader 0x140092660; world handler 0x14057d530."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+
+["0x14057ee50"]
+statement = "Opens a guild bank tab: when the tab is not loaded it sends message 0x477 with the tab's location; when it is loaded it only marks the tab as the open one."
+proof = "Saved C 2580df99bb1ce2aa: the location is 100 + tab for guild type 1 and 200 + tab for the other type; SendWorldMessage 0x477."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "OpenGuildBankTab"
+
+["0x140091750"]
+statement = "Writes the body of message 0x477: the guild identity and a 9-bit item location."
+proof = "Saved C 73a2c399c3faf4ef: registered as the writer of 0x477 in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildBankTabOpen"
+
+["0x14057f0b0"]
+statement = "Moves an item that touches the guild bank: it sends message 0x471 when both places are bank tabs, and message 0x473 when one place is the bag. An empty source is refused in the client."
+proof = "Saved C 2580df99bb1ce2aa: tests each location against 100 to 299 and the bag, then fills and sends 0x471 or 0x473."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "MoveGuildBankItem"
+
+["0x140091980"]
+statement = "Writes the body of message 0x471."
+proof = "Saved C 73a2c399c3faf4ef: registered as the writer of 0x471 in 0x14006c290; calls 0x140090fb0 for the part behind the identity."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildBankItemMove"
+
+["0x140090fb0"]
+statement = "Writes the part of message 0x471 behind the guild identity: two item guids, two item locations and a count."
+proof = "Saved C b94a1e3e5c2b3902: called by 0x140091980."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildBankItemMoveBody"
+
+["0x140091840"]
+statement = "Writes the body of message 0x473."
+proof = "Saved C b94a1e3e5c2b3902: registered as the writer of 0x473 in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "WriteGuildBankBagMove"
+
+["0x140092470"]
+statement = "Reads message 0x47a: the guild identity, a 9-bit tab location, a count and that many shared item records."
+proof = "Saved C c46bd29540ae9b90: registered as the reader of 0x47a in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildBankTab"
+
+["0x14057cdc0"]
+statement = "Handles message 0x47a: it fills the tab, skipping an item whose guid it already holds, marks the tab as loaded and raises GuildBankTab. A tab outside the guild's tab count gives the player result 64."
+proof = "Saved C b94a1e3e5c2b3902: RaiseUiEvent 'GuildBankTab'; result 0x40 outside the count; called from the world dispatcher's case for 0x47a."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankTab"
+
+["0x140092580"]
+statement = "Reads message 0x46f: the guild identity and one shared item record."
+proof = "Saved C c46bd29540ae9b90: registered as the reader of 0x46f in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildBankItemAdded"
+
+["0x14057d190"]
+statement = "Handles message 0x46f: it puts the item in its tab. An item whose guid the tab already holds is ignored. The item is kept with the guild, apart from the player's own held items."
+proof = "Saved C b94a1e3e5c2b3902: called from the world dispatcher's case for 0x46f (0x1403f021b); it writes only the guild object's item table and tabs."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankItemAdded"
+
+["0x140092600"]
+statement = "Reads the guild identity and a 64-bit value: the body of messages 0x470 (an item's guid) and 0x48a (a log entry's id)."
+proof = "Saved C 8eb22adb6de47956: registered as the reader of both in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildIdentityAndU64"
+
+["0x14057d370"]
+statement = "Handles message 0x470: it takes the item with this guid out of the guild bank, and leaves the player's own held items as they are."
+proof = "Saved C 8eb22adb6de47956: called from the world dispatcher's case for 0x470; it writes only the guild object's item table and tabs."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankItemRemoved"
+
+["0x140092660"]
+statement = "Reads message 0x476: the guild identity, an item's guid and its new count."
+proof = "Saved C 8eb22adb6de47956: registered as the reader of 0x476 in 0x14006c290."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "ReadGuildBankItemCount"
+
+["0x14057d530"]
+statement = "Handles message 0x476: it sets the count of the guild bank item with this guid."
+proof = "Saved C 8eb22adb6de47956: called from the world dispatcher's case for 0x476."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildBankItemCount"
+
+["0x140584b00"]
+statement = "Handles message 0x495: it takes the guild off the player's list and destroys it, with its bank tabs and their items."
+proof = "Saved C 8eb22adb6de47956: calls the destructor 0x14057b140."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "HandleGuildRemoved"
+
+["0x14057b140"]
+statement = "Destroys a guild object and frees its bank tabs and their items."
+proof = "Saved C 73a2c399c3faf4ef: walks the tab list and frees each tab."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "DestroyGuild"
+
+["0x1405848f0"]
+statement = "Adds a guild from the data of message 0x493: it makes a new guild object, so its bank tabs are not loaded."
+proof = "Saved C 8eb22adb6de47956: called by 0x140584190; calls the constructor 0x14057b840."
+grade = "fairly sure"
+gap = "Read from Ghidra's saved decompile only, not run."
+name = "AddGuild"

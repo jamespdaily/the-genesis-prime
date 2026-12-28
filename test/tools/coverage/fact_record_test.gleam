@@ -3,10 +3,18 @@
 //// - `0x140566ad0` is graded sure and states no gap: the fact file's record of the flat part
 ////   of the client's value formula.
 
+import envoy
 import gleam/dict
+import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
+import gleam/string
+import simplifile
 import support/fact_file.{NoRecord}
-import tools/coverage/fact_record.{BadRecord, FairlySure, Guess, Record, Sure}
+import support/planted_table
+import tools/coverage/fact_record.{
+  BadRecord, FairlySure, Guess, NotToml, Record, Sure,
+}
 import tools/owned_test
 
 const planted =
@@ -72,4 +80,40 @@ pub fn the_tests_reader_gives_a_records_grade_and_gap_and_names_a_missing_record
     == Error(NoRecord(name: "no.such.record"))
   assert fact_file.gap_of(record: "no.such.record")
     == Error(NoRecord(name: "no.such.record"))
+}
+
+pub fn the_coverage_measure_reads_a_record_of_the_folder_test() -> Nil {
+  use <- owned_test.run(5000)
+  use references <- planted_table.with_folder(result.unwrap(
+    envoy.get("TMPDIR"),
+    "/tmp",
+  ))
+  let assert Ok(Nil) =
+    simplifile.write(
+      references <> "/client-facts.toml",
+      "[\"Old.a\"]\nstatement = \"old\"\ngrade = \"sure\"\n",
+    )
+  let names = fn() {
+    let assert Ok(facts) = fact_record.read_from(references:)
+      as "the planted facts read"
+    list.sort(dict.keys(facts), string.compare)
+  }
+  assert names() == ["Old.a"] as "a fact file with no folder beside it"
+  let assert Ok(Nil) = simplifile.create_directory(references <> "/facts")
+  let assert Ok(Nil) =
+    simplifile.write(
+      references <> "/facts/rune-fill.toml",
+      "[\"Topic.b\"]\nstatement = \"topic\"\ngrade = \"guess\"\ngap = \"g\"\n",
+    )
+  assert names() == ["Old.a", "Topic.b"]
+  let assert Ok(facts) = fact_record.read_from(references:)
+  assert fact_record.grade_of(facts:, key: "Old.a") == Some(Sure)
+  assert fact_record.grade_of(facts:, key: "Topic.b") == Some(Guess)
+  let assert Ok(Nil) =
+    simplifile.write(
+      references <> "/facts/salvage.toml",
+      "[\"Old.a\"]\nstatement = \"again\"\ngrade = \"sure\"\n",
+    )
+  assert fact_record.read_from(references:) == Error(NotToml)
+    as "a key in two files is refused"
 }

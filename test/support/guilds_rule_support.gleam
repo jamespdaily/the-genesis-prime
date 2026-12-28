@@ -200,7 +200,7 @@ pub fn standing(
     ],
     member_count: members,
     bank_money: 0,
-    bank_use: store.BankUse(money_taken: 0, repair_spent: 0),
+    bank_use: store.no_bank_use,
     influence: 0,
     bonus_used: 0,
     bank_tabs: [],
