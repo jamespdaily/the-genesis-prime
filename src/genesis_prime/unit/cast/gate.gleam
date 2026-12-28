@@ -1227,7 +1227,7 @@ pub fn gates_gate(
       case decided.1 {
         prerequisite.NotRead(prerequisite_type:) ->
           Ok(#(decided.0, prerequisite_type))
-        _ -> Error(Nil)
+        prerequisite.Passes | prerequisite.Fails -> Error(Nil)
       }
     })
   let failed =

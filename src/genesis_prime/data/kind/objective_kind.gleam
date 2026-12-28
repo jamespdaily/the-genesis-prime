@@ -1,7 +1,7 @@
 //// The kind of a QuestObjective row, decoded once from its `type` and `data`: the one
 //// place the server names the client's objective types. A rule that sorts objectives
-//// by type matches on `Kind`, so a new variant names every place that must handle it,
-//// and the coverage measure counts a type through `is_counted`, so a rule and the
+//// by type matches on `Kind`, so a new variant names every place that sorts them (one that
+//// looks for a single kind ignores the rest), and the coverage measure counts a type through `is_counted`, so a rule and the
 //// measure cannot disagree. Each variant carries what the row's `data` names for its
 //// type; types with no variant are `Unread`.
 ////

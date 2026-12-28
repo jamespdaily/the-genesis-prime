@@ -1,7 +1,7 @@
 //// The kind of a Quest2Reward row, decoded once from its type and object: the one place
 //// the server names the numbers of the client's reward types. A rule that sorts rewards
-//// matches on `Kind`, so a type that gains a variant names every place that must handle
-//// it. Each variant carries what the row's object names for its type; types with no
+//// matches on `Kind`, so a type that gains a variant names every place that sorts them;
+//// one that looks for a single kind ignores the rest. Each variant carries what the row's object names for its type; types with no
 //// variant are `Unread`.
 ////
 //// ```text

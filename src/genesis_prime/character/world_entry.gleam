@@ -890,7 +890,7 @@ pub fn take(
 pub fn group_held(entry entry: State) -> Result(group.State, Nil) {
   case entry {
     Joining(group:, ..) -> Ok(group)
-    _ -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -901,7 +901,7 @@ pub fn channels_held(
   case entry {
     Joining(channels:, character:, ..) ->
       Ok(#(channels, character.character_id, character.name))
-    _ -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -911,7 +911,7 @@ pub fn guild_held(
 ) -> Result(#(guild.State, store.CharacterId), Nil) {
   case entry {
     Joining(guild:, character:, ..) -> Ok(#(guild, character.character_id))
-    _ -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -929,7 +929,7 @@ pub fn neighbour_invite_held(
           name: character.name,
         ),
       ))
-    _ -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -937,7 +937,7 @@ pub fn neighbour_invite_held(
 pub fn invites_held(entry entry: State) -> Result(Invites, Nil) {
   case entry {
     Joining(invites:, ..) -> Ok(invites)
-    _ -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 
@@ -986,7 +986,7 @@ pub fn refused_save(
         )
       Ok(save)
     }
-    _ -> Error(Nil)
+    Loading(..) | Placing(..) | Finding(..) | Filling(..) -> Error(Nil)
   }
 }
 

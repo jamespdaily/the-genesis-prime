@@ -6780,7 +6780,7 @@ fn struck_aim_of(planned planned: ReadRow) -> Result(Aim, Nil) {
       list.find_map(effects, fn(effect) {
         struck_aim_of_kind(kind: effect.kind)
       })
-    _ -> Error(Nil)
+    ReadProc(..) | ReadProxy(..) -> Error(Nil)
   }
 }
 

@@ -598,7 +598,7 @@ pub fn deadline_of(
 }
 
 /// The player and its holder when the character is in the world, `None` for every other
-/// status: the one place the statuses are listed to pick out `InWorld`.
+/// status: the one place that picks out `InWorld`.
 pub fn in_the_world(
   status status: Status,
 ) -> Option(#(Holder, character.State, unit_handle.Unit)) {

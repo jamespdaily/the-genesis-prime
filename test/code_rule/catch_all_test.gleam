@@ -4,12 +4,13 @@
 //// clause matches a constructor other than `True`, `False`, `Ok`, `Error`,
 //// `Some`, `None` or `Nil`; a catch-all over integers or strings, or beside
 //// only those constructors, passes. One form passes too: a catch-all whose body
-//// is `Error(Nil)` or `None`, where exactly one other clause stands in the
-//// `case`, so code that looks for one constructor may ignore the others; a
-//// catch-all with any other body could judge a new constructor wrongly in
-//// silence. The breach is reported at the catch-all pattern's line. The rule binds the server's code (`src/`); a test or a tool in
-//// `dev/` may use a catch-all to pick one case. Every case is
-//// planted in a made-up file.
+//// is `Error(Nil)` or `None`, where exactly one other clause with exactly one
+//// pattern stands in the `case`, so code that looks for one constructor may
+//// ignore the others; a catch-all with any other body could judge a new
+//// constructor wrongly in silence. The breach is reported at the catch-all
+//// pattern's line. The rule binds the server's code (`src/`); a test or a tool
+//// in `dev/` may use a catch-all to pick one case. Every case is planted in a
+//// made-up file.
 
 import code_rule/catch_all
 import code_rule/planted
@@ -103,6 +104,14 @@ pub fn a_catch_all_that_answers_nothing_beside_one_constructor_is_not_a_breach_t
   use <- unitest.tag("code_rule")
   assert breach_lines_by_body(["Error(Nil)", "None"])
     == [#("Error(Nil)", []), #("None", [])]
+}
+
+pub fn a_catch_all_that_answers_nothing_beside_two_constructors_of_one_clause_is_a_breach_test() -> Nil {
+  use <- owned_test.run(5000)
+  use <- unitest.tag("code_rule")
+  let lines =
+    shape_case(["    Circle | Rectangle(..) -> Ok(Nil)", "    _ -> Error(Nil)"])
+  assert breach_lines(lines) == [9]
 }
 
 pub fn a_catch_all_that_answers_nothing_beside_two_clauses_is_a_breach_test() -> Nil {

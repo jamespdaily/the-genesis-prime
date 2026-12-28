@@ -237,7 +237,7 @@ fn first_unread(
     list.find_map(verdicts, fn(verdict) {
       case verdict {
         prerequisite.NotRead(prerequisite_type:) -> Ok(prerequisite_type)
-        _ -> Error(Nil)
+        prerequisite.Passes | prerequisite.Fails -> Error(Nil)
       }
     })
   case unread {

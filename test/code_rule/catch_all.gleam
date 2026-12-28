@@ -75,16 +75,16 @@ fn clause_breaches(
   file: SourceFile,
   clauses: List(glance.Clause),
 ) -> List(Breach) {
-  let patterns =
-    clauses
-    |> list.flat_map(fn(clause) { clause.patterns })
-    |> list.flatten
+  let alternatives = list.flat_map(clauses, fn(clause) { clause.patterns })
+  let patterns = list.flatten(alternatives)
   case list.any(patterns, names_a_growing_constructor) {
     False -> []
     True ->
       list.flat_map(clauses, fn(clause) {
         let ignores_the_rest =
-          list.length(clauses) == 2 && answers_nothing(clause.body)
+          list.length(alternatives) == 2
+          && list.length(clauses) == 2
+          && answers_nothing(clause.body)
         case clause.guard, ignores_the_rest {
           Some(_), _ | None, True -> []
           None, False -> catch_all_starts(clause.patterns)

@@ -1585,7 +1585,9 @@ pub fn stack_nodes(
                 ))
               False -> Error(Nil)
             }
-          _ -> Error(Nil)
+          spell_plan.PropertyChange(..)
+          | spell_plan.LookChange(..)
+          | spell_plan.AbsorbChange(..) -> Error(Nil)
         }
       },
     ),
@@ -1637,7 +1639,9 @@ fn phase_of(
         fn(modifier) {
           case modifier.change {
             spell_plan.StruckChange(aim:, ..) -> Ok(aim)
-            _ -> Error(Nil)
+            spell_plan.PropertyChange(..)
+            | spell_plan.LookChange(..)
+            | spell_plan.AbsorbChange(..) -> Error(Nil)
           }
         },
       ),
@@ -1653,7 +1657,8 @@ fn phase_of(
         fn(proc) {
           case proc.holder {
             spell_plan.HeldByAreaAllies -> Ok(spell_plan.AimsAtArea)
-            _ -> Error(Nil)
+            spell_plan.HeldByCaster | spell_plan.HeldByPrimaryTarget ->
+              Error(Nil)
           }
         },
       ),

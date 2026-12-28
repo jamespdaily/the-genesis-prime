@@ -1,7 +1,7 @@
 //// The kind of an ItemStat entry or an ItemRandomStat row, decoded once from its kind
 //// number and data: the one place the server names the client's item stat kinds. A rule
 //// that reads an item's stats matches on `Kind`, so a new variant names every place that
-//// must handle it; a kind no rule reads is `Unread`.
+//// sorts them, and one that looks for a single kind ignores the rest; a kind no rule reads is `Unread`.
 ////
 //// ```text
 //// ItemStat entry (kind, data) / ItemRandomStat row -> kind_of / of_stat / of_random_row
