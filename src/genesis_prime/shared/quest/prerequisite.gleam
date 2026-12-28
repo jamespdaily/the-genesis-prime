@@ -603,10 +603,6 @@ pub const world_difficulty = 0
 /// The server holds no prime levels.
 pub const world_prime_level = 0
 
-/// Whether the client holds a duel (type 204). The client sets it when 0x0895 arrives and
-/// clears it at 0x0894; the server sends neither, so no player is in one.
-pub const in_duel = False
-
 /// The Healthy Gaming state the client holds (type 269): 0 until a 0x04DA arrives. The
 /// server sends none, so the state is 0.
 pub const healthy_gaming_state = 0

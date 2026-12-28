@@ -1,21 +1,31 @@
-//// The unit's side of a duel: the player's challenge and its no go to the map with what
-//// only the unit knows, and the map's news becomes the client's messages. The map decides
-//// (genesis_prime/map/duel).
+//// The unit's side of a duel: the player's challenge, its yes, no and give-up go to the map
+//// with what only the unit knows, and the map's news becomes the client's messages. The map
+//// decides (genesis_prime/map/duel).
 ////
 //// ```
 //// 0xEC ─▶ the target, and whether each of the two is in combat ─▶ map
-//// 0xE9 ─▶ the challenger whose question the client was last sent ─▶ map
-//// map news ─▶ 0xEB, 0x896, 0x894
+//// 0xE8, 0xE9 ─▶ the challenger whose question the client was last sent ─▶ map
+//// 0xEA ─▶ map, only while the player is in a duel
+//// map news ─▶ 0xEB, 0x896, 0x893, 0x895, 0x894
 //// ```
 ////
 //// - **The opponent** is the player's target: 0xEC has no body (`opcode.0xec`).
 //// - **The combat** of the target is what the unit's own picture holds of it, at most one
 ////   news behind: the map holds no combat flag.
+//// - **A yes right after another player's question** was most likely meant for the question
+////   before, since it has no body (`opcode.0xe8`): one less than 1,000 ms after that question
+////   is dropped, and the question stays open until it runs out. The 1,000 ms are this
+////   server's marked guess. A player's first question, and a question of the same player
+////   again, take a yes at once.
+//// - **In a duel** from the news of its start to the news of its end that names the player,
+////   as the client is (`opcode.0x895`, `opcode.0x894`).
 
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/duel_challenged.{DuelChallenged}
+import genesis_prime/data/message/duel_countdown.{DuelCountdown}
 import genesis_prime/data/message/duel_ended.{DuelEnded}
 import genesis_prime/data/message/duel_failed.{DuelFailed}
+import genesis_prime/data/message/duel_started.{DuelStarted}
 import genesis_prime/map/message.{type DuelNews} as map_message
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{LogDebug}
@@ -27,7 +37,11 @@ import genesis_prime/unit/sight/shown.{
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import gleam/dict
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
+
+/// How soon after another player's question a yes is still taken for the one before: a
+/// marked guess.
+const late_yes_ms = 1000
 
 /// The player asked its target to a duel (0xEC).
 pub fn requested(
@@ -75,23 +89,106 @@ pub fn declined(
   }
 }
 
-/// The map's news of a duel: the client's message, and the challenger kept when the news
-/// asks this player.
+/// The player accepted the challenge made to it (0xE8), taken at `now_ms`.
+pub fn accepted(
+  entered entered: unit_state.State,
+  now_ms now_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  case entered.duel_challenger, entered.duel_yes_from_ms {
+    None, _ ->
+      dropped(
+        entered,
+        "a duel was accepted with no challenge sent to the client",
+      )
+    Some(_), Some(from_ms) if now_ms < from_ms ->
+      dropped(
+        entered,
+        "a duel was accepted right after another player's question",
+      )
+    Some(challenger_unit_id), _ -> #(entered, [
+      unit_tell.to_the_map(told: map_message.DuelAccepted(
+        from: entered.address,
+        challenger_unit_id:,
+      )),
+    ])
+  }
+}
+
+/// The player gave up its duel (0xEA). The client sends it only after the start
+/// (`opcode.0xea`), so with no duel nothing is told.
+pub fn forfeited(
+  entered entered: unit_state.State,
+) -> #(unit_state.State, List(Out)) {
+  case entered.duel_opponent {
+    Some(_) -> #(entered, [
+      unit_tell.to_the_map(told: map_message.DuelForfeited(
+        from: entered.address,
+      )),
+    ])
+    None -> dropped(entered, "a duel was given up with no duel under way")
+  }
+}
+
+/// What the client asked is dropped, with a debug line.
+fn dropped(
+  entered: unit_state.State,
+  text: String,
+) -> #(unit_state.State, List(Out)) {
+  #(entered, [out.Log(level: LogDebug, text:)])
+}
+
+/// The map's news of a duel, taken at `now_ms`: the client's message, the challenger kept
+/// when the news asks this player, and the opponent held from the start to the end.
 pub fn told(
   entered entered: unit_state.State,
+  now_ms now_ms: Int,
   news news: DuelNews,
 ) -> #(unit_state.State, List(Out)) {
+  let own = entered.unit_id
   let entered = case news {
     map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id:)
-      if opponent_unit_id == entered.unit_id
-    -> unit_state.State(..entered, duel_challenger: Some(challenger_unit_id))
+      if opponent_unit_id == own
+    ->
+      unit_state.State(
+        ..entered,
+        duel_challenger: Some(challenger_unit_id),
+        duel_yes_from_ms: yes_from(
+          before: entered.duel_challenger,
+          challenger_unit_id:,
+          now_ms:,
+        ),
+      )
+    // The start goes to the two alone.
+    map_message.DuelStarted(challenger_unit_id:, opponent_unit_id:) ->
+      unit_state.State(
+        ..entered,
+        duel_opponent: Some(case challenger_unit_id == own {
+          True -> opponent_unit_id
+          False -> challenger_unit_id
+        }),
+      )
+    map_message.DuelEnded(winner_unit_id:, loser_unit_id:, ..)
+      if winner_unit_id == own || loser_unit_id == own
+    -> unit_state.State(..entered, duel_opponent: None)
     map_message.DuelChallenged(..)
     | map_message.DuelFailed(..)
     | map_message.DuelCountsDown(..)
-    | map_message.DuelStarted(..)
     | map_message.DuelEnded(..) -> entered
   }
   #(entered, [out.Write(frame_of(news))])
+}
+
+/// The time from which a yes to the question of `challenger_unit_id`, sent at `now_ms`, is
+/// taken: none, unless the question before it was another player's.
+fn yes_from(
+  before before: Option(Int),
+  challenger_unit_id challenger_unit_id: Int,
+  now_ms now_ms: Int,
+) -> Option(Int) {
+  case before {
+    Some(unit_id) if unit_id != challenger_unit_id -> Some(now_ms + late_yes_ms)
+    Some(_) | None -> None
+  }
 }
 
 /// The message of the news.
@@ -102,8 +199,22 @@ pub fn frame_of(news news: DuelNews) -> Frame {
         message_id: duel_failed.message_id,
         body: bit_stream.must(DuelFailed(reason:), duel_failed.encode),
       )
-    map_message.DuelCountsDown(..) | map_message.DuelStarted(..) ->
-      Frame(message_id: 0, body: <<>>)
+    map_message.DuelCountsDown(challenger_unit_id:, opponent_unit_id:) ->
+      Frame(
+        message_id: duel_countdown.message_id,
+        body: bit_stream.must(
+          DuelCountdown(challenger_unit_id:, opponent_unit_id:),
+          duel_countdown.encode,
+        ),
+      )
+    map_message.DuelStarted(challenger_unit_id:, opponent_unit_id:) ->
+      Frame(
+        message_id: duel_started.message_id,
+        body: bit_stream.must(
+          DuelStarted(challenger_unit_id:, opponent_unit_id:),
+          duel_started.encode,
+        ),
+      )
     map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id:) ->
       Frame(
         message_id: duel_challenged.message_id,

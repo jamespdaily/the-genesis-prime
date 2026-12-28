@@ -289,6 +289,8 @@ pub type Told {
   /// `challenger_unit_id` (0xE8). A tell, from a connection.
   DuelAccepted(from: UnitAddress, challenger_unit_id: Int)
   /// The player of the unit `from` gives up its duel (0xEA). A tell, from a connection.
+  /// Not a re-wrap: the unit builds it from its client's request, and the character's
+  /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
   DuelForfeited(from: UnitAddress)
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).

@@ -120,7 +120,9 @@ pub fn checker_of(
     materials:,
     book: ability_book.bag(loadout:, level:),
     world_difficulty: prerequisite.world_difficulty,
-    in_duel: prerequisite.in_duel,
+    // No item asks for a duel: no Item2 row names one of the Prerequisite rows that hold a
+    // type 204 condition.
+    in_duel: False,
     healthy_gaming_state: prerequisite.healthy_gaming_state,
     tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
     bar: None,

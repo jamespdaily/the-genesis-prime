@@ -22,6 +22,7 @@ import genesis_prime/character/vendor/vendor_sale
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
 import genesis_prime/link/dropped
+import genesis_prime/map/duel
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/bind_creature
 import genesis_prime/shared/item/appearance
@@ -107,6 +108,7 @@ import gleam/list
 ///   (genesis_prime/shared/tradeskill/talent_bonus).
 /// - GameFormula rows 1203 and 1204, the most looks an account unlocks and the price of one
 ///   (genesis_prime/character/costume/costume).
+/// - GameFormula row 896, the countdown of a duel (genesis_prime/map/duel).
 pub fn all() -> List(store.Requirement) {
   list.flatten([
     departures.requirements(),
@@ -146,5 +148,6 @@ pub fn all() -> List(store.Requirement) {
     circuit.requirements(),
     talent_bonus.requirements(),
     costume.requirements(),
+    duel.requirements(),
   ])
 }

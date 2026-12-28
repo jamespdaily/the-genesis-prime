@@ -602,7 +602,9 @@ fn intended(
       )
     intent_unit.DuelRequested -> duel.requested(entered: state)
     intent_unit.DuelDeclined -> duel.declined(entered: state)
-    intent_unit.DuelAccepted | intent_unit.DuelForfeited -> #(state, [])
+    intent_unit.DuelAccepted ->
+      duel.accepted(entered: state, now_ms: now.monotonic_ms)
+    intent_unit.DuelForfeited -> duel.forfeited(entered: state)
     intent_unit.PetStancePicked(choice:) ->
       drive.stance_chosen(entered: state, now:, choice:)
     intent_unit.PetCommanded(press:) ->
