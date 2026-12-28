@@ -141,6 +141,15 @@ const spot_slack = 0.5
 /// not leave it outside the range of a target of hit radius 0: the server's own choice.
 const inside_range = 0.1
 
+/// The speed a pet runs at.
+pub fn pet_speed(
+  bot _bot: Bot,
+  owner _owner: Place,
+  now_ms _now_ms: Int,
+) -> Float {
+  8.0
+}
+
 /// A bot that stands at `place` with no cast open.
 pub fn new(place place: Place) -> Bot {
   Bot(

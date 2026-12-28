@@ -1673,7 +1673,7 @@ fn licence_wanted(
     list.filter_map(entered.copies.collected, fn(held) {
       case held.kind {
         ability_book.Licence(speed:) -> Ok(#(speed, held.spell4_id))
-        ability_book.Mount -> Error(Nil)
+        ability_book.Mount | ability_book.Pet -> Error(Nil)
       }
     })
     |> list.max(fn(one, other) { float.compare(one.0, other.0) })

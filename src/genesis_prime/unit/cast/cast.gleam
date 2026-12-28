@@ -5453,6 +5453,17 @@ fn holds_mount_row(
   |> result.unwrap(False)
 }
 
+/// The client's 0x82f for the pet of `base`.
+pub fn pet_asked(
+  cast cast: State,
+  caster _caster: Caster,
+  base _base: Spell4BaseId,
+  plans _plans: spell_plan.Plans,
+  now _now: Now,
+) -> #(State, List(Effect)) {
+  #(cast, [])
+}
+
 /// The caster dismissed these summoned units from its pet bar: each ends, with its limiter.
 pub fn dismissed(
   cast cast: State,

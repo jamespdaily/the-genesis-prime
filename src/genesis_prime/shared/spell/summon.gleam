@@ -71,6 +71,16 @@ pub type Input {
     bot: Bot,
     alive: Bool,
   )
+  /// A go of the unit `owner` applied the pet row of a cast of the spell `spell4_id` of
+  /// `spell4_base`, which summons `creature_id`.
+  PetSummoned(
+    owner: Int,
+    key: Key,
+    spell4_id: Spell4Id,
+    spell4_base: Spell4BaseId,
+    creature_id: Creature2Id,
+    alive: Bool,
+  )
   /// The limiter's cast `limiter` that the cast `cast_id` started has started.
   LimiterStarted(cast_id: Int, limiter: Int)
   /// The cast `limiter` has ended by the cast rule: the owner removed the buff, or a row
@@ -107,6 +117,11 @@ pub fn summons(state state: State) -> List(Summon) {
   state.summons
 }
 
+/// The pet that is out.
+pub fn pet(state _state: State) -> Option(Summon) {
+  None
+}
+
 /// The most summons out at once: the stacks Spell4StackGroup 1189 lets the limiter 56487
 /// hold. The rule keeps the limit itself, since Artillerybot tier 4's own caster check
 /// (Prerequisite 15375) passes with two out.
@@ -138,6 +153,7 @@ pub fn step(state state: State, input input: Input) -> #(State, List(Effect)) {
         list.append(replaced, [Made(made)]),
       )
     }
+    PetSummoned(..) -> #(state, [])
     LimiterStarted(cast_id:, limiter:) -> {
       let waits = fn(one: Summon) {
         one.key.cast_id == cast_id && one.limiter == None

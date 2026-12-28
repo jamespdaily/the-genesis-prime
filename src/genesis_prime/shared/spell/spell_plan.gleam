@@ -1596,6 +1596,20 @@ pub type MountRow {
   )
 }
 
+/// A SummonVanityPet row (`Spell4Effects.effectType.137`): the pet the cast holds while its
+/// node lasts.
+pub type PetRow {
+  PetRow(
+    effect_id: Spell4EffectsId,
+    phase_flags: Int,
+    condition: Condition,
+    tag: spend.Tag,
+    /// dataBits00.
+    creature_id: Creature2Id,
+    row: lasting.LastingRow,
+  )
+}
+
 /// The mask and value of a spell's caster Spell4Conditions row, 0 and 0 for none
 /// (`Spell4.spell4ConditionsIdCaster`).
 pub type ConditionBits {
@@ -1987,6 +2001,11 @@ pub fn as_dismount(kind kind: Kind) -> Result(Dismount, Nil) {
     DismountEffect(dismount:) -> Ok(dismount)
     _ -> Error(Nil)
   }
+}
+
+/// The payload of a SummonVanityPet row, and nothing for a payload of another kind.
+pub fn as_pet(kind _kind: Kind) -> Result(PetRow, Nil) {
+  Error(Nil)
 }
 
 /// The payload of an effect of kind `SummonEffect`, and nothing for one of another kind.

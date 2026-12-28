@@ -584,6 +584,7 @@ fn intended(
         now:,
         press:,
       )
+    intent_unit.PetAsked(request: _) -> #(state, [])
     intent_unit.RideLeaveAsked ->
       connection_casting.ride_stepped(
         entered: state,

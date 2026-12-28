@@ -67,6 +67,7 @@ import genesis_prime/data/message/tradeskill_craft.{type TradeskillCraft}
 import genesis_prime/data/message/tradeskill_grid_finish.{
   type TradeskillGridFinish,
 }
+import genesis_prime/data/message/vanity_pet_request.{type VanityPetRequest}
 import genesis_prime/data/message/world_entry_options.{type WorldEntryOptions}
 import genesis_prime/data/message/world_zone_changed.{type WorldZoneChanged}
 
@@ -104,6 +105,8 @@ pub type Intent {
   ShortcutPressed(press: CastObjectiveAbility)
   /// 0x0096, the press of a button of a bar that places its spell on the ground.
   BarShortcutPressed(press: CastBarShortcut)
+  /// 0x082F, the ask to summon or dismiss a vanity pet.
+  PetAsked(request: VanityPetRequest)
   /// 0x01AF, the ask to get off a mount. It carries no field.
   RideLeaveAsked
   /// 0x068E, the choice of a pet's stance.

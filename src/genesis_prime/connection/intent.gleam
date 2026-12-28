@@ -214,6 +214,8 @@ fn taken(message message: ClientMessage) -> Taken {
       ByUnit(unit.ShortcutPressed(press:))
     client_request.CastBarShortcut(message: press) ->
       ByUnit(unit.BarShortcutPressed(press:))
+    client_request.VanityPetRequest(message: request) ->
+      ByUnit(unit.PetAsked(request:))
     client_request.LeaveRideRequest(message: _) -> ByUnit(unit.RideLeaveAsked)
     client_request.PetStanceChosen(message: choice) ->
       ByUnit(unit.PetStancePicked(choice:))

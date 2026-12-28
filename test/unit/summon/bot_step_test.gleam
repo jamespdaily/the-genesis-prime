@@ -630,3 +630,26 @@ pub fn a_follow_run_that_ends_within_reach_stays_on_the_owners_trail_test() -> N
   assert taken_ms(on, 700) >= 3900
     as "it still runs the corner, not straight at its owner"
 }
+
+pub fn a_pet_follows_and_never_attacks_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The owner is 20 m off and a creature that fights it stands between them: the pet, which
+  // has no attack, runs to 2.5 m short of its owner at the pace of its way, 17.5 m in
+  // 1,250 ms (bezgelor).
+  let bot = bot_step.new(place: pet_support.here(0.0, 0.0))
+  let owner = pet_support.here(20.0, 0.0)
+  let #(bot, effects) =
+    step_at(
+      bot:,
+      attack: None,
+      owner:,
+      target: Some(foe(at: pet_support.here(10.0, 0.0))),
+      speed: bot_step.pet_speed(bot:, owner:, now_ms: 0),
+      at: 0,
+    )
+  let assert [bot_step.Ran(path:), Wait(after_ms:)] = effects
+    as "a run and nothing else"
+  assert near(start_place.x(creature_path.end(path)), 17.5)
+  assert after_ms >= 1249 && after_ms <= 1251
+  assert bot_step.casting_at(bot) == None
+}

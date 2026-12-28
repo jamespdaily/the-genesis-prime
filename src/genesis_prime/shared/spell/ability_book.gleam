@@ -156,6 +156,8 @@ pub type Collected {
 pub type Kept {
   /// A mount: it has a bag index a press names.
   Mount
+  /// A vanity pet: it has a bag index a press names.
+  Pet
   /// A riding licence, which adds `speed` to the mount's speed while its holder rides
   /// (`spell_plan.licence_speed`). No press names it: the client's book holds it, so that an
   /// item that asks for it knows the player has it, and no bag slot does.

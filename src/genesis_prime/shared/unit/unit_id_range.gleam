@@ -51,6 +51,11 @@ pub fn bot_cast_id(owner owner: Int, count count: Int) -> Int {
   of_owner(first: bot_id_first, owner:, count:)
 }
 
+/// Whether `unit_id` is a pet's.
+pub fn is_pet(unit_id _unit_id: Int) -> Bool {
+  False
+}
+
 /// The unit id of the owner of the bot `unit_id`, or `Error(Nil)` for an id that is no bot's.
 pub fn bot_owner(unit_id unit_id: Int) -> Result(Int, Nil) {
   let owner = { unit_id - bot_id_first } / ids_per_owner

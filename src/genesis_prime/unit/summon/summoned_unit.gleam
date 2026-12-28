@@ -138,6 +138,11 @@ pub fn bot(state state: State, unit_id unit_id: Int) -> Result(Running, Nil) {
   list.find(state.bots, fn(one) { one.summon.unit_id == unit_id })
 }
 
+/// The bot or the pet of the unit `unit_id`, when one is out.
+pub fn running(state state: State, unit_id unit_id: Int) -> Result(Running, Nil) {
+  bot(state:, unit_id:)
+}
+
 /// The timer of a bot.
 pub fn timer(running running: Running) -> TimerId {
   TimerId(first_timer + running.slot)
